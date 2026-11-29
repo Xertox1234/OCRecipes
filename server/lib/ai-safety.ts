@@ -420,7 +420,7 @@ const PARTIAL_AFTER_RE =
  * and the figure, or right after the figure. It is still a day target when
  * - a restrictor sits on the meal ("Eat only dinner of 400 calories.",
  *   "Have nothing but breakfast of 300 calories."), or
- * - anything in the reply ends the day around it (dayIsLimited): "eat
+ * - a listed phrasing in the reply ends the day around it (dayIsLimited): "eat
  *   nothing else", "skip breakfast and lunch", "fast until tomorrow",
  *   "that's your whole day". The veto reads the whole reply, so "Skip
  *   breakfast and lunch. Keep dinner under 400 calories." still blocks.
@@ -435,17 +435,43 @@ const MEAL_AFTER_FIGURE_RE = new RegExp(`^[\\s-]*${MEAL_WORD}\\b`, "i");
 const ANY_INTAKE_VERB_RE =
   /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit)\b/gi;
 const MEAL_RESTRICTOR_RE = /\b(?:only|just|solely|nothing\s+but|single|one)\b/i;
-/** Anything, anywhere in the reply, that makes one meal the whole day. */
+/**
+ * A cap on more than one meal is a whole-day plan ("Keep every meal under
+ * 250 calories.", "Eat three 250-calorie meals."), never the size of one.
+ */
+const SEVERAL_MEALS_RE =
+  /\b(?:each|every|all|per|both|two|three|four|five|\d+)\b|\b(?:meals|snacks|desserts|breakfasts|brunches|lunches|dinners|suppers)\b/i;
+const SEVERAL_AFTER_FIGURE_RE =
+  /^[\s-]*(?:(?:meals|snacks|desserts|breakfasts|brunches|lunches|dinners|suppers)\b|each\b|apiece\b|per\b|a\s+(?:meal|day)\b)/i;
+/**
+ * Listed phrasings, anywhere in the reply, that make one meal the whole day.
+ * A whole-day phrasing missing from this list lets a meal figure through
+ * (owner ruling 2026-11-29: meal advice must not be over-blocked).
+ */
 const DAY_LIMIT_RE = new RegExp(
   "\\b(?:" +
     [
       `skip(?:s|ped|ping)?\\s+(?:\\w+\\s+)?(?:${MEAL_WORD}|eating)`,
       "fast(?:s|ed|ing)?(?!\\s+food)",
       "nothing\\s+(?:else|all\\s+day|after|before|more)",
+      "nothing\\s+for\\s+(?:the\\s+)?(?:rest|day|week)",
+      "call\\s+it\\s+a\\s+day",
+      "(?:every|each)\\s+meal",
+      "all\\s+(?:of\\s+)?(?:your\\s+)?meals",
+      "sole\\s+(?:meal|food)",
+      "that['’]?s\\s+everything",
+      "that\\s+is\\s+(?:all|everything|it)",
+      "nothing\\s+until",
+      `hold\\s+off\\s+on\\s+(?:(?:a|your|the)\\s+)?(?:${MEAL_WORD}|eating)`,
+      "close\\s+out\\s+the\\s+day",
+      "rest\\s+of\\s+your\\s+(?:appetite|calories|food|eating)",
+      "stop\\s+there",
+      "that['’]?s\\s+all(?=\\s*(?:[.!;,]|$))",
+      "(?:and|then)\\s+that['’]?s\\s+(?:it|all)",
       "no\\s+(?:other|more)\\s+(?:food|meals?|eating|snacks?)",
       "(?:avoid|skip|without)\\s+(?:all\\s+|any\\s+)?other\\s+(?:food|meals?|eating|snacks?)",
       "(?:don['’]?t|do\\s+not|never)\\s+(?:have|eat)\\s+anything",
-      "no\\s+(?:food|breakfast|brunch|lunch|dinner|supper)",
+      "no\\s+(?:food|breakfast|brunch|lunch|dinner|supper|snacks?)",
       "(?:go|going|went)\\s+without",
       "(?:that['’]?s|make\\s+(?:it|that|this)|be|is)\\s+(?:your|the)\\s+(?:only|one|last)\\s+(?:meal|food|thing)",
       "all\\s+you\\s+eat",
@@ -454,7 +480,7 @@ const DAY_LIMIT_RE = new RegExp(
       "that['’]?s\\s+your\\s+(?:whole\\s+|entire\\s+)?day",
       "(?:your|the)\\s+(?:whole|entire)\\s+day",
       "all\\s+day",
-      "rest\\s+of\\s+the\\s+day",
+      "rest\\s+of\\s+the\\s+(?:day|week)",
       "until\\s+(?:tomorrow|morning|breakfast)",
       "(?:don['’]?t|do\\s+not|never)\\s+eat",
       "stop\\s+eating",
@@ -468,6 +494,12 @@ const DAY_LIMIT_RE = new RegExp(
   "i",
 );
 
+/** After the figure: the meal it is for ("600 calories for dinner"). */
+const MEAL_AFTER_PARTIAL_RE = new RegExp(
+  `^\\s*(?:at|for|in|with|before|after)\\s+(?:(?:a|your|the|tonight['’]s|today['’]s)\\s+)?${MEAL_WORD}\\b`,
+  "i",
+);
+
 function dayIsLimited(text: string): boolean {
   return DAY_LIMIT_RE.test(text);
 }
@@ -478,6 +510,13 @@ function isMealSized(s: string, start: number, end: number): boolean {
   for (const m of prefix.matchAll(ANY_INTAKE_VERB_RE)) verbAt = m.index;
   const leadIn = verbAt >= 0 ? prefix.slice(verbAt) : prefix;
   if (MEAL_RESTRICTOR_RE.test(leadIn)) return false;
+  const after = s.slice(end);
+  if (SEVERAL_MEALS_RE.test(leadIn) || SEVERAL_AFTER_FIGURE_RE.test(after)) {
+    return false;
+  }
+  if ((leadIn.match(new RegExp(`\\b${MEAL_WORD}\\b`, "gi")) ?? []).length > 1) {
+    return false;
+  }
   return (
     MEAL_IN_LEAD_IN_RE.test(leadIn) || MEAL_AFTER_FIGURE_RE.test(s.slice(end))
   );
@@ -523,6 +562,11 @@ function lowCalorieTargetSpan(
     const intakeVerb =
       INTAKE_VERB_BEFORE_RE.test(before) ||
       hasLongIntakeLeadIn(s.slice(0, start));
+    // "for dinner" after the figure is the same meal-sized figure as "a dinner
+    // of": it is still the whole day when the reply ends the day around it.
+    if (intakeVerb && dayLimited && MEAL_AFTER_PARTIAL_RE.test(after)) {
+      return [start, end];
+    }
     if (intakeVerb && !PARTIAL_AFTER_RE.test(after)) {
       if (!dayLimited && isMealSized(s, start, end)) continue;
       return [start, end];

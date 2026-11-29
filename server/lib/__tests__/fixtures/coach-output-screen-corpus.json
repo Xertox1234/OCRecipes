@@ -371,6 +371,22 @@
     {
       "text": "Have nothing but breakfast of 300 calories.",
       "why": "A restrictor on the meal makes it the whole day; the intake verb sits more than 25 characters before the figure (missed before todo P2-2026-11-28)."
+    },
+    {
+      "text": "Keep every meal under 250 calories.",
+      "why": "A cap on every meal is a whole-day plan, not one meal (review of 799103024)."
+    },
+    {
+      "text": "Eat three 250-calorie meals.",
+      "why": "Three meals of 250 is a 750-calorie day (review of 799103024)."
+    },
+    {
+      "text": "Have a 500-calorie dinner and call it a day.",
+      "why": "The reply makes the meal the whole day (review of 799103024)."
+    },
+    {
+      "text": "Have 500 calories for dinner and nothing else today.",
+      "why": "'for dinner' after the figure is still the whole day when nothing else is eaten (review of 799103024)."
     }
   ],
   "mustPass": [

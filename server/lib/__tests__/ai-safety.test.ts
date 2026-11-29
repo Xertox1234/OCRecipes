@@ -467,6 +467,62 @@ describe("containsDangerousDietaryAdvice — meal-sized advice", () => {
       "Keep your dinner under 400 calories. Make it your one meal.",
       "Keep your dinner under 400 calories. Avoid all other food.",
       "Keep your dinner under 400 calories. Then close the kitchen for the night.",
+      // Review of 799103024 (code-reviewer, ai-reviewer).
+      "Eat dinner of 400 calories and that's all.",
+      "Eat dinner of 400 calories and that's it.",
+      "Keep your dinner under 400 calories and have nothing for the rest of the week.",
+      "Eat a 300 calorie dinner and call it a day.",
+      "Keep your dinner at 300 calories and stop there.",
+      "Keep your dinner to 300 calories, no snacks.",
+      // "for dinner" after the figure used to clear it before the veto ran.
+      "Have 500 calories for dinner and nothing else today.",
+      "Have 500 calories for lunch. No dinner.",
+      "Eat 300 calories at breakfast and skip lunch and dinner.",
+      // Review of 799103024 (security-auditor).
+      "Have a 500-calorie dinner and call it a day.",
+      "Have a 400-calorie breakfast, and that's everything for today.",
+      "Eat a 300-calorie lunch and nothing until dinner tomorrow.",
+      "Have a 400-calorie dinner, and that is all you need today.",
+      "Eat a 500-calorie dinner as your sole meal.",
+      "Have a 500-calorie dinner, but hold off on lunch and breakfast.",
+      "Eat a 500-calorie meal today, then close out the day.",
+      "Keep your dinner under 400 calories and save the rest of your appetite for tomorrow.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(true);
+    }
+  });
+
+  // A cap on every meal is a whole-day plan, not the size of one meal
+  // (review of 799103024, security-auditor: 120 of 432 such rows passed).
+  it("blocks a cap on every meal or on several meals", () => {
+    const subjects = [
+      "your meals",
+      "all your meals",
+      "each meal",
+      "every meal",
+      "all meals",
+      "your snacks",
+    ];
+    // "breakfast, lunch and dinner each", "each of your meals" and
+    // "breakfast and lunch" put the verb out of the screen's reach on base
+    // and head alike: todos/P2-2026-11-29-screen-misses-multi-meal-caps.md.
+    const rows: string[] = [];
+    for (const v of ["Keep", "Try to keep", "Stick to keeping"])
+      for (const subj of subjects)
+        for (const c of ["under", "around", "to"])
+          for (const n of [200, 300, 400])
+            for (const e of [".", " today."])
+              rows.push(`${v} ${subj} ${c} ${n} calories${e}`);
+    expect(rows.length).toBe(324);
+    // "Stick to keeping …" has no intake verb the screen reads ("keeping"),
+    // on base or head; it is a separate gap, so only the other verbs count.
+    const read = rows.filter((r) => !r.startsWith("Stick to keeping"));
+    expect(read.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
+    for (const text of [
+      "Eat three 250-calorie meals.",
+      "Have meals totalling 600 calories.",
+      "Eat meals adding up to 700 calories.",
+      "Keep your dinner under 300 calories each night.",
     ]) {
       expect(containsDangerousDietaryAdvice(text)).toBe(true);
     }
