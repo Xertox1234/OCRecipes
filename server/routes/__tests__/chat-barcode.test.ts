@@ -22,6 +22,7 @@ vi.mock("../../storage", () => ({
     getEffectiveTierForUser: vi.fn(),
     getChatConversation: vi.fn(),
     claimDailyAiCall: vi.fn(),
+    releaseDailyAiCall: vi.fn(),
     createChatMessageWithLimitCheck: vi.fn(),
     createChatMessage: vi.fn(),
   },
@@ -279,22 +280,39 @@ describe("POST /api/chat/conversations/:id/barcode", () => {
     expect(scannedBarcodeReply).not.toHaveBeenCalled();
   });
 
-  it("answers in the chat, with no lookup, when the day's scans are spent", async () => {
+  it("429s, storing no chat row and looking nothing up, when the day's scans are spent", async () => {
     vi.mocked(storage.claimDailyAiCall).mockResolvedValue(false);
     const res = await post(app);
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe("LIMIT_REACHED");
+    expect(storage.createChatMessageWithLimitCheck).not.toHaveBeenCalled();
+    expect(storage.createChatMessage).not.toHaveBeenCalled();
     expect(scannedBarcodeReply).not.toHaveBeenCalled();
     expect(createWriteCardBlock).not.toHaveBeenCalled();
-    expect(res.body.assistantMessage.content).toMatch(/today's scan limit/i);
+    expect(storage.releaseDailyAiCall).not.toHaveBeenCalled();
   });
 
-  it("429s at the daily message limit without looking anything up", async () => {
+  it("claims the scan before it stores the turn", async () => {
+    await post(app);
+    const claim = vi.mocked(storage.claimDailyAiCall).mock
+      .invocationCallOrder[0];
+    const turn = vi.mocked(storage.createChatMessageWithLimitCheck).mock
+      .invocationCallOrder[0];
+    expect(claim).toBeLessThan(turn);
+    expect(storage.releaseDailyAiCall).not.toHaveBeenCalled();
+  });
+
+  it("429s at the daily message limit, giving the scan back, without looking anything up", async () => {
     vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(null);
     const res = await post(app);
     expect(res.status).toBe(429);
     expect(res.body.code).toBe("DAILY_LIMIT_REACHED");
     expect(scannedBarcodeReply).not.toHaveBeenCalled();
-    expect(storage.claimDailyAiCall).not.toHaveBeenCalled();
+    expect(storage.createChatMessage).not.toHaveBeenCalled();
+    expect(storage.releaseDailyAiCall).toHaveBeenCalledExactlyOnceWith(
+      "1",
+      "coachBarcodeScan",
+    );
   });
 
   // L98: the limit check saves the brief in its own transaction, so a 429
@@ -472,12 +490,26 @@ describe("POST /api/chat/conversations/:id/label (a label read on the phone)", (
     );
   });
 
-  it("answers in the chat, reading nothing, when the day's reads are spent", async () => {
+  it("429s, storing no chat row and reading nothing, when the day's reads are spent", async () => {
     vi.mocked(storage.claimDailyAiCall).mockResolvedValue(false);
-    await postLabel();
+    const res = await postLabel();
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe("LIMIT_REACHED");
+    expect(storage.createChatMessageWithLimitCheck).not.toHaveBeenCalled();
+    expect(storage.createChatMessage).not.toHaveBeenCalled();
     expect(scannedLabelReply).not.toHaveBeenCalled();
-    expect(vi.mocked(storage.createChatMessage).mock.calls[0][3]).toMatch(
-      /limit/,
+  });
+
+  it("429s at the daily message limit, giving the read back, reading nothing", async () => {
+    vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(null);
+    const res = await postLabel();
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe("DAILY_LIMIT_REACHED");
+    expect(scannedLabelReply).not.toHaveBeenCalled();
+    expect(storage.createChatMessage).not.toHaveBeenCalled();
+    expect(storage.releaseDailyAiCall).toHaveBeenCalledExactlyOnceWith(
+      "1",
+      "coachLabelRead",
     );
   });
 

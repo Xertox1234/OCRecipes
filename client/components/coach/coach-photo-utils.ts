@@ -27,12 +27,16 @@ const COPY = {
     rateLimited: "Too many photos at once. Please wait a moment and try again.",
     inFlight: "The Coach is still answering. Send the photo after the reply.",
     premium: "Sending photos to the Coach needs Coach Pro.",
+    capReached:
+      "You've reached today's photo limit. Tell the Coach what you ate and it will log it for you.",
     fallback: "Couldn't send that photo. Please try again.",
   },
   barcode: {
     rateLimited: "Too many scans at once. Please wait a moment and try again.",
     inFlight: "The Coach is still answering. Scan again after the reply.",
     premium: "Scanning for the Coach needs Coach Pro.",
+    capReached:
+      "You've reached today's scan limit. Tell the Coach what you ate and it will log it for you.",
     fallback: "Couldn't send that barcode. Please try again.",
   },
 } as const;
@@ -50,6 +54,14 @@ export function coachPhotoFailure(
     switch (err.code) {
       case ErrorCode.DAILY_LIMIT_REACHED:
         return { atDailyLimit: true, message: null, maybeSaved: false };
+      case ErrorCode.LIMIT_REACHED:
+        // The day's scan or photo count is spent; nothing was stored and
+        // typed messages still work, so no coaching-limit banner.
+        return {
+          atDailyLimit: false,
+          message: copy.capReached,
+          maybeSaved: false,
+        };
       case ErrorCode.AI_SHARING_REQUIRED:
         // photo-upload raises the AI-sharing prompt itself.
         return { atDailyLimit: false, message: null, maybeSaved: false };

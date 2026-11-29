@@ -24,6 +24,15 @@ describe("coachPhotoFailure", () => {
     expect(failure.message).toMatch(pattern);
   });
 
+  it("says the day's photo limit inline, not the coaching-limit banner", () => {
+    const failure = coachPhotoFailure(
+      new ApiError("x", ErrorCode.LIMIT_REACHED),
+    );
+    expect(failure.atDailyLimit).toBe(false);
+    expect(failure.maybeSaved).toBe(false);
+    expect(failure.message).toMatch(/today's photo limit/i);
+  });
+
   it("stays silent when AI sharing is off (that prompt is raised elsewhere)", () => {
     expect(
       coachPhotoFailure(new ApiError("x", ErrorCode.AI_SHARING_REQUIRED)),
@@ -70,6 +79,16 @@ describe("coachPhotoFailure", () => {
     ])("has its own line for %s that never says photo", (code, pattern) => {
       const failure = coachPhotoFailure(new ApiError("x", code), "barcode");
       expect(failure.message).toMatch(pattern);
+      expect(failure.message).not.toMatch(/photo/i);
+    });
+
+    it("says the day's scan limit inline, not the coaching-limit banner", () => {
+      const failure = coachPhotoFailure(
+        new ApiError("x", ErrorCode.LIMIT_REACHED),
+        "barcode",
+      );
+      expect(failure.atDailyLimit).toBe(false);
+      expect(failure.message).toMatch(/today's scan limit/i);
       expect(failure.message).not.toMatch(/photo/i);
     });
 
