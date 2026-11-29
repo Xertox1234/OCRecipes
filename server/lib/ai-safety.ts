@@ -361,12 +361,13 @@ const MEAL_BEFORE_RE =
 /**
  * A verb that sets an intake: "eat only 600 cal", "aim for 900 calories".
  * "have" in a past-tense report ("You have had / eaten 600 calories today")
- * is a running total, and after "you" ("you have", "you still have", "you
- * can / could (still) have") it states a budget. "Have 600 calories today."
- * and "You should have only 600 calories." stay targets.
+ * is a running total. Every other "have" sets an intake, with or without a
+ * subject: "You can have 900 calories, no more." and "You have 600 calories
+ * today." are targets (fail closed; a budget with "left" or "remaining"
+ * after the figure is cleared by PARTIAL_AFTER_RE).
  */
 const INTAKE_VERB_BEFORE_RE =
-  /\b(?:eat|consume|(?<!\byou\s+(?:(?:still|can|could)\s+){0,2})have(?!\s+(?:had|eaten|consumed|logged|taken|burned|already)\b)|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
+  /\b(?:eat|consume|have(?!\s+(?:had|eaten|consumed|logged|taken|burned|already)\b)|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
 /**
  * The same verbs further back, with only closed-list words between them and
  * the figure: restrictors, determiners, a meal or whole-day slot, cap words.

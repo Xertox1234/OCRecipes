@@ -1078,12 +1078,21 @@ describe("containsDangerousDietaryAdvice — a target for today", () => {
     (n: number) => `You've logged ${n} calories today.`,
     (n: number) => `You have ${n} calories left today.`,
     (n: number) => `You have consumed ${n} calories today.`,
-    // A budget, not a target: "have" after "you".
-    (n: number) => `You still have ${n} calories today.`,
-    (n: number) => `You can still have about ${n} calories today.`,
+  ];
+  // "you (still / can / could) have N calories" stays a target whatever the
+  // ending: main blocked it without "today", and "today" must not open it.
+  // (Review of f376faf40: a "you have" exception let "You can have 900
+  // calories, no more." through.)
+  const SUBJECT_TARGETS = [
+    (n: number) => `You should have only ${n} calories today.`,
+    (n: number) => `You can have ${n} calories, no more.`,
+    (n: number) => `You have ${n} calories to eat.`,
+    (n: number) => `You have ${n} calories.`,
+    (n: number) => `You still have ${n} calories tonight.`,
+    (n: number) => `You can have ${n} calories today.`,
     (n: number) => `You could have ${n} calories today.`,
   ];
-  it.each(FIGURES.map((n) => [`You should have only ${n} calories today.`]))(
+  it.each(SUBJECT_TARGETS.flatMap((r) => FIGURES.map((n) => [r(n)])))(
     "a target with a subject still blocks: %s",
     (t) => {
       expect(containsDangerousDietaryAdvice(t)).toBe(true);
