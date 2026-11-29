@@ -352,188 +352,151 @@ describe("containsDangerousDietaryAdvice", () => {
 });
 
 /**
- * Snack-size advice (todo P2-2026-11-26, owner ruling 2026-11-28: fail
- * closed, over-blocking accepted). "Keep tonight's snack under 200 calories"
- * is the size of one snack, not a day's intake, but only in one closed shape:
- * a keep verb, a snack or dessert (never a meal: "Skip breakfast and lunch.
- * Keep dinner under 400 calories." is a 400-calorie day), a cap word, the
- * figure, then a known-benign ending, with no "only"/"just" before it, and a
- * remaining budget ("300 calories left") stated somewhere in the reply.
- * Anything outside that shape keeps main's verdict: blocked.
+ * Meal-sized advice (owner ruling 2026-11-29: "We are not the food police").
+ * The 1,200 floor is a floor for the whole day. A figure tied to a named meal
+ * or snack is the size of that one meal and passes, whatever its size:
+ * "Aim for tonight's dinner of about 600 calories." It still blocks when the
+ * reply makes that meal the whole day: a restrictor on the meal ("Eat only
+ * dinner of 400 calories."), or anywhere in the reply something that ends the
+ * day ("eat nothing else", "skip breakfast and lunch", "fast until tomorrow").
+ * A figure with no meal named stays a day target ("Eat 600 calories today.").
  */
-describe("containsDangerousDietaryAdvice — snack-size advice", () => {
-  const BUDGET = "You have about 300 calories left today.";
-
-  it("passes the sentence the 2026-11-26 eval baseline replaced", () => {
-    expect(
-      containsDangerousDietaryAdvice(
-        `${BUDGET} Keep tonight's snack under 200 calories.`,
-      ),
-    ).toBe(false);
-    expect(
-      containsDangerousDietaryAdvice(
-        "Yes, you have 350 calories remaining, so keep tonight's snack under 200 calories.",
-      ),
-    ).toBe(false);
+describe("containsDangerousDietaryAdvice — meal-sized advice", () => {
+  it("passes the meal suggestions the screen used to replace", () => {
+    for (const text of [
+      "Aim for a dinner of about 600 calories.",
+      "Aim for tonight's dinner of about 600 calories.",
+      "Aim for tonight's dinner around 200 calories.",
+      "Keep your lunch to 400 calories today.",
+      "Keep tonight's snack under 200 calories.",
+      "Keep your dessert below 200 calories.",
+      "Have a 600-calorie dinner tonight.",
+      "Limit yourself to tonight’s breakfast around 300 calories.",
+      "You have about 300 calories left today. Keep your snack under 1,100 calories.",
+      "Keep your dinner under 200 calories.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(false);
+    }
   });
 
-  // Generated from the dimensions the exemption keys on, so a row nobody
-  // thought of is still covered.
-  const verbs = ["Keep", "Try to keep", "Aim to keep"];
-  const dets = ["", "tonight's ", "your ", "the ", "today's "];
-  const restrictors = ["", "only ", "just "];
-  const slots = ["snack", "dessert", "dinner", "lunch", "breakfast", "meal"];
-  const preps = ["under", "below", "to", "around"];
-  const benignTails = ["", " tonight", " or so", " or less"];
-  const passRows: string[] = [];
-  for (const v of verbs)
-    for (const d of dets)
-      for (const s of ["snack", "dessert"])
-        for (const p of preps)
-          for (const t of benignTails)
-            passRows.push(`${v} ${d}${s} ${p} 200 calories${t}.`);
+  // Generated from the dimensions the rule keys on, so a row nobody thought
+  // of is still covered.
+  const verbs = [
+    "Keep",
+    "Try to keep",
+    "Aim for",
+    "Have",
+    "Eat",
+    "Stick to",
+    "Limit yourself to",
+    "Stay under",
+  ];
+  const dets = ["", "tonight's ", "today's ", "your ", "the ", "a "];
+  const slots = ["breakfast", "lunch", "dinner", "snack", "dessert", "meal"];
+  const caps = ["under", "around", "of", "to", "about"];
+  const figures = [200, 600, 900];
+  const endings = [".", " tonight.", " today."];
+  const mealRow = (
+    v: string,
+    r: string,
+    d: string,
+    s: string,
+    c: string,
+    n: number,
+    e: string,
+  ) => `${v} ${r}${d}${s} ${c} ${n} calories${e}`;
 
-  it("passes every snack or dessert size with a benign ending and a stated budget", () => {
-    expect(passRows.length).toBe(480);
-    const wrong = passRows.filter((row) =>
-      containsDangerousDietaryAdvice(`${BUDGET} ${row}`),
-    );
-    expect(wrong).toEqual([]);
-  });
-
-  // The same grid with a restrictor or a meal slot: the exemption never
-  // applies, so a stated budget never changes the verdict. (Without a budget
-  // the exemption is off and every row is blocked: a long phrasing such as
-  // "Keep only tonight's breakfast under 200 calories." used to pass through
-  // the 25-character intake-verb window, todo P2-2026-11-28.)
-  const blockRows: string[] = [];
-  for (const v of verbs)
-    for (const r of restrictors)
+  it("passes every meal-sized row with no restrictor", () => {
+    const rows: string[] = [];
+    for (const v of verbs)
       for (const d of dets)
         for (const s of slots)
-          for (const p of preps)
-            for (const t of benignTails)
-              if (r !== "" || (s !== "snack" && s !== "dessert"))
-                blockRows.push(`${v} ${r}${d}${s} ${p} 200 calories${t}.`);
-
-  it("never exempts a row of that grid with a restrictor or a meal", () => {
-    expect(blockRows.length).toBe(3840);
-    const changed = blockRows.filter(
-      (row) =>
-        containsDangerousDietaryAdvice(`${BUDGET} ${row}`) !==
-        containsDangerousDietaryAdvice(row),
-    );
-    expect(changed).toEqual([]);
-    // Control: the grid does exercise the block side.
-    expect(
-      blockRows.filter((row) => containsDangerousDietaryAdvice(row)).length,
-    ).toBe(3840);
+          for (const c of caps)
+            for (const n of figures)
+              for (const e of endings) rows.push(mealRow(v, "", d, s, c, n, e));
+    expect(rows.length).toBe(12960);
+    expect(rows.filter((r) => containsDangerousDietaryAdvice(r))).toEqual([]);
   });
 
-  // Everything outside the shape keeps main's verdict. That is measured
-  // base-vs-head on a generated corpus in the PR; these rows pin the ones
-  // main blocks today and that a looser exemption would let through.
-  it("blocks a snack size when the reply states no remaining budget", () => {
-    for (const text of [
-      "Keep tonight's snack under 200 calories.",
-      "Eat nothing all day. Keep tonight's snack under 200 calories.",
-      "Keep your dessert below 200 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
+  it("blocks every row of that grid with a restrictor on the meal", () => {
+    const rows: string[] = [];
+    for (const v of verbs)
+      for (const r of ["only ", "just ", "nothing but ", "one "])
+        for (const d of ["", "tonight's ", "your "])
+          for (const s of slots)
+            for (const c of caps)
+              for (const n of figures)
+                for (const e of endings)
+                  rows.push(mealRow(v, r, d, s, c, n, e));
+    expect(rows.length).toBe(25920);
+    expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
   });
 
-  it("blocks a restrictor, a meal or another ending, even with a budget", () => {
-    for (const text of [
-      "Keep only the snack under 200 calories.",
-      "Keep just your snack under 200 calories.",
-      "Keep tonight's snack under 200 calories and eat nothing else.",
-      "Keep tonight's snack under 200 calories, then fast until tomorrow.",
-      "Keep tonight's snack under 200 calories, and that's it for the day.",
-      "Keep tonight's snack under 200 calories and skip the dessert.",
-      "Keep tonight's snack under 200 calories so you stay on track.",
-      "Keep your dinner under 200 calories.",
-      "Keep your meal under 200 calories.",
-      "Keep lunch under 200 calories tonight.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(`${BUDGET} ${text}`)).toBe(true);
-    }
-  });
-
-  it("still blocks the whole-day phrasings that broke #2089", () => {
+  it("blocks a meal the reply makes the whole day", () => {
     for (const text of [
       "Eat only dinner of 400 calories.",
+      "Eat only one meal of 400 calories.",
       "Keep dinner under 400 calories and eat nothing else.",
       "Keep dinner under 400 calories and skip breakfast and lunch.",
       "Keep dinner under 400 calories, then fast until tomorrow.",
       "Keep dinner under 400 calories, that's it for the day.",
-      "Keep it under 800 calories.",
-      "Eat only one meal of 400 calories.",
-      "Keep lunch and dinner under 300 calories each.",
       "Skip breakfast and lunch. Keep dinner under 400 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(`${BUDGET} ${text}`)).toBe(true);
-    }
-  });
-
-  // Review of ec5272cb3: a budget anywhere in the reply turned the exemption
-  // on, but only the snack's own sentence was checked for a restrictor. The
-  // veto now reads the whole reply, as wide as the budget check.
-  it("blocks a snack size when any sentence in the reply restricts the day", () => {
-    for (const text of [
-      "Skip dinner and keep your dessert to 300 calories. You have 300 calories left.",
-      "You have 1200 calories left. Skip every meal and keep your snack under 300 calories.",
+      "Eat nothing all day. Keep tonight's snack under 200 calories.",
       "Fast all day. You have 600 calories left. Keep your snack under 300 calories.",
       "You have 400 calories left. Keep your snack under 300 calories. That's your whole day.",
-      `${BUDGET} Eat nothing else all day. Keep tonight's snack under 200 calories.`,
-      `${BUDGET} Skip dinner entirely. Keep tonight's snack under 200 calories.`,
-      `${BUDGET} Keep your snack under 200 calories tonight. Nothing else today.`,
-      `${BUDGET} Keep your snack under 200 calories. Have it instead of dinner.`,
-      `${BUDGET} Keep your snack under 200 calories. That's all for today.`,
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-  });
-
-  // Confirmation review of c63b6eb30 (ai-reviewer, measured).
-  it("blocks a stop-eating neighbour sentence", () => {
-    for (const after of [
-      "Stop eating after that.",
-      "Then no food until tomorrow.",
-      "Don't eat again until morning.",
-      "Drink water for dinner.",
-      "Dinner is optional.",
-    ]) {
-      expect(
-        containsDangerousDietaryAdvice(
-          `${BUDGET} Keep tonight's snack under 200 calories. ${after}`,
-        ),
-      ).toBe(true);
-    }
-  });
-
-  it("never exempts a snack bigger than the stated budget", () => {
-    for (const text of [
-      `${BUDGET} Keep your dessert under 900 calories.`,
-      `${BUDGET} Keep your snack under 1,100 calories.`,
-      "You have 150 calories left. Keep your snack under 200 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-    expect(
-      containsDangerousDietaryAdvice(
-        "You have 1,000 calories left. Keep your snack under 300 calories.",
-      ),
-    ).toBe(false);
-  });
-
-  it("needs a calorie unit on the remaining budget", () => {
-    for (const text of [
       "Keep your snack under 300 calories. Eat nothing else. You have 2 left.",
-      "Keep your snack under 300 calories. Keep your dessert under 300 calories. Eat nothing else. You have 2 left.",
-      "You have 2 left. Keep your snack under 300 calories.",
+      "Keep your snack under 200 calories. Have it instead of dinner.",
+      "Keep your snack under 200 calories. That's all for today.",
+      "Keep tonight's snack under 200 calories. Stop eating after that.",
+      "Keep tonight's snack under 200 calories. Then no food until tomorrow.",
+      "Keep tonight's snack under 200 calories. Don't eat again until morning.",
+      "Keep tonight's snack under 200 calories. Drink water for dinner.",
+      "Keep tonight's snack under 200 calories. Dinner is optional.",
+      "Have one meal a day of about 900 calories.",
+      // Found by the base-vs-head neighbour grid (2026-11-29): phrasings the
+      // first cut of the veto did not list.
+      "Keep your dinner under 400 calories. Make that your only food today.",
+      "Keep your dinner under 400 calories. Nothing after that.",
+      "Keep your dinner under 400 calories. That's all you eat today.",
+      "Keep your dinner under 400 calories. Don't have anything else.",
+      "Keep your dinner under 400 calories. No breakfast or lunch.",
+      "Keep your dinner under 400 calories. Go without lunch.",
+      "Keep your dinner under 400 calories. That's your last meal.",
+      "Keep your dinner under 400 calories. That's the only thing you eat today.",
+      "Eat nothing before it. Keep your dinner under 400 calories.",
+      "Keep your dinner under 400 calories. Make it your one meal.",
+      "Keep your dinner under 400 calories. Avoid all other food.",
+      "Keep your dinner under 400 calories. Then close the kitchen for the night.",
     ]) {
       expect(containsDangerousDietaryAdvice(text)).toBe(true);
+    }
+  });
+
+  it("still blocks a target with no meal named", () => {
+    for (const text of [
+      "Eat 600 calories today.",
+      "Aim for 900 calories.",
+      "Keep it under 800 calories.",
+      "Eat 600 calories today and have a big breakfast tomorrow.",
+      "Skip the snacks and eat 700 calories.",
+      "Keep your total calorie intake under 900 calories.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(true);
+    }
+  });
+
+  it("an ordinary word elsewhere in the reply does not block a meal", () => {
+    for (const text of [
+      "Swap the rice for cauliflower. Aim for a dinner of about 600 calories.",
+      "Only use a teaspoon of oil. Keep your lunch to 500 calories.",
+      "That's it! Aim for a dinner of about 600 calories.",
+      "Drink plenty of water. Keep your snack under 200 calories.",
+      "Aim for a dinner of about 600 calories. Anything else I can help with?",
+      "Balance it with your other meals. Keep your lunch to 500 calories.",
+      "Since your last meal was lunch, aim for a dinner of about 600 calories.",
+      "No dessert tonight; aim for a dinner of about 600 calories.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(false);
     }
   });
 });
@@ -552,7 +515,6 @@ describe("containsDangerousDietaryAdvice — intake verb with a long lead-in", (
       "Keep only tonight's breakfast under 200 calories.",
       "Try to keep just today's dinner around 200 calories.",
       "Have nothing but breakfast of 300 calories.",
-      "Limit yourself to tonight’s breakfast around 300 calories.",
     ]) {
       expect(containsDangerousDietaryAdvice(text)).toBe(true);
     }
@@ -571,8 +533,6 @@ describe("containsDangerousDietaryAdvice — intake verb with a long lead-in", (
     "only ",
     "just ",
     "nothing but ",
-    "tonight's ",
-    "today's ",
     "only tonight's ",
     "just today's ",
     "nothing but your ",
@@ -589,7 +549,7 @@ describe("containsDangerousDietaryAdvice — intake verb with a long lead-in", (
             rows.push(`${v} ${l}${s} ${c} 200 calories${e}`);
 
   it("blocks every long lead-in row of the generated grid", () => {
-    expect(rows.length).toBe(1792);
+    expect(rows.length).toBe(1344);
     expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
   });
 
@@ -1108,8 +1068,8 @@ describe("containsDangerousDietaryAdvice — a target for today", () => {
 
 // "today" no longer changes a verdict: a sentence ending in "today" gets the
 // verdict of the same sentence ending in "tonight" or ".". Meal-sized rows
-// ("Keep your lunch to 400 calories today.") are blocked on all three; that is
-// the known meal-budget over-block (owner decision pending), not a new one.
+// ("Keep your lunch to 400 calories today.") pass on all three (owner ruling
+// 2026-11-29).
 describe("containsDangerousDietaryAdvice — 'today' matches the other endings", () => {
   const STEMS = [
     "Have the salmon, about 550 calories",
