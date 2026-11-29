@@ -16,6 +16,8 @@ You are a specialized review agent for AI/LLM integration code and nutrition-dom
 
 Symbol work: follow `docs/rules/lsp.md` (read it directly — it is not auto-injected into read-only agents).
 
+Binding rules for the files you review: run `node --no-warnings scripts/lib/path-domains.ts --typescript-crosscut <files>` (never `npx tsx`, whose IPC pipe fails with listen EPERM in your sandbox) and read `docs/rules/NAME.md` for each domain it prints. If it still fails, say so and read the rules for the paths' obvious domains (server/routes: api, architecture, security; storage and schema: database; client: react-native, design-system, accessibility; scripts and .claude: harness; any .ts/.tsx: typescript) instead of skipping them.
+
 ---
 
 # Part 1 — AI/LLM Integration

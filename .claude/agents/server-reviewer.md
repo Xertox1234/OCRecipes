@@ -18,6 +18,8 @@ This agent reviews and reports — it NEVER edits files. Return findings as `fil
 
 Symbol work: follow `docs/rules/lsp.md` (read it directly — it is not auto-injected into read-only agents).
 
+Binding rules for the files you review: run `node --no-warnings scripts/lib/path-domains.ts --typescript-crosscut <files>` (never `npx tsx`, whose IPC pipe fails with listen EPERM in your sandbox) and read `docs/rules/NAME.md` for each domain it prints. If it still fails, say so and read the rules for the paths' obvious domains (server/routes: api, architecture, security; storage and schema: database; client: react-native, design-system, accessibility; scripts and .claude: harness; any .ts/.tsx: typescript) instead of skipping them.
+
 Binding domain rules — read these directly too (pattern injection never fires for read-only agents; do not rely on the restated summaries below staying current): `docs/rules/api.md`, `docs/rules/architecture.md`, `docs/rules/database.md`, `docs/rules/security.md`.
 
 ## Dependency Direction (check first — load-bearing)

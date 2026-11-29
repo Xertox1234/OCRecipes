@@ -16,6 +16,8 @@ This agent **reviews and reports; it NEVER edits files**. Return findings as `fi
 
 Symbol work: follow `docs/rules/lsp.md` (read it directly — it is not auto-injected into read-only agents).
 
+Binding rules for the files you review: run `node --no-warnings scripts/lib/path-domains.ts --typescript-crosscut <files>` (never `npx tsx`, whose IPC pipe fails with listen EPERM in your sandbox) and read `docs/rules/NAME.md` for each domain it prints. If it still fails, say so and read the rules for the paths' obvious domains (server/routes: api, architecture, security; storage and schema: database; client: react-native, design-system, accessibility; scripts and .claude: harness; any .ts/.tsx: typescript) instead of skipping them.
+
 Before flagging a symbol as unused, or asserting a rename / signature change is safe, confirm the blast radius with `findReferences` / call-hierarchy — do not rely on grep.
 
 **Never execute a shell fragment or command whose exec target is an outward-facing, PATH-resolved CLI** (`eas`, mutating `gh`, `railway`, `npm publish`, remote `psql`) — "read-only" does not constrain Bash, and a probe is one typo from a production mutation. Reason from the fragment's text; if execution is truly required, stub the binary under its EXACT real name, prepend the stub dir to PATH, verify with `command -v <name>` that the stub resolves, and assert a stub-side sentinel answered. Incident + full rule: `docs/solutions/conventions/never-execute-an-outward-facing-cli-fragment-in-review-2026-08-16.md` (a mis-named `fake-eas` stub published a real OTA during a review).
