@@ -131,6 +131,16 @@ describe("Favourite Recipe Routes", () => {
 
       expect(res.status).toBe(400);
     });
+
+    // An id past the Postgres integer range threw in the query (500).
+    it("returns 400 for a recipeId past the Postgres integer range", async () => {
+      const res = await request(app)
+        .post("/api/favourite-recipes/toggle")
+        .send({ recipeId: 2147483648, recipeType: "mealPlan" });
+
+      expect(res.status).toBe(400);
+      expect(storage.toggleFavouriteRecipe).not.toHaveBeenCalled();
+    });
   });
 
   describe("GET /api/favourite-recipes/check", () => {

@@ -564,7 +564,7 @@ export function register(app: Express): void {
           items: z
             .array(
               z.object({
-                id: z.number().int().positive(),
+                id: z.int32().positive(),
                 sortOrder: z.number().int().min(0),
               }),
             )

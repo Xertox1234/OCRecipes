@@ -62,13 +62,13 @@ export const createMealPlanRecipeSchema = z.object({
     )
     .max(200)
     .optional(),
-  sourceCommunityRecipeId: z.number().int().positive().optional().nullable(),
+  sourceCommunityRecipeId: z.int32().positive().optional().nullable(),
 });
 
 export const addMealPlanItemSchema = z
   .object({
-    recipeId: z.number().int().positive().optional().nullable(),
-    scannedItemId: z.number().int().positive().optional().nullable(),
+    recipeId: z.int32().positive().optional().nullable(),
+    scannedItemId: z.int32().positive().optional().nullable(),
     // Inline recipe: created together with the plan item in one transaction.
     recipe: createMealPlanRecipeSchema
       .omit({ sourceCommunityRecipeId: true })
@@ -77,7 +77,7 @@ export const addMealPlanItemSchema = z
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     servings: boundedNumericStringField(NUTRITION_CAPS.servings),
     audience: z.enum(MEAL_AUDIENCES).default("self"),
-    familyProfileId: z.number().int().positive().nullable().default(null),
+    familyProfileId: z.int32().positive().nullable().default(null),
   })
   .refine(
     // Same rule as `mealAudienceInputSchema`: a profile id exactly for `profile`.

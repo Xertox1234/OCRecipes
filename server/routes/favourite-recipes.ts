@@ -8,7 +8,7 @@ import { formatZodError, handleRouteError, parseQueryInt } from "./_helpers";
 import { crudRateLimit } from "./_rate-limiters";
 
 const toggleFavouriteSchema = z.object({
-  recipeId: z.number().int().positive(),
+  recipeId: z.int32().positive(),
   recipeType: z.enum(["mealPlan", "community"]),
 });
 

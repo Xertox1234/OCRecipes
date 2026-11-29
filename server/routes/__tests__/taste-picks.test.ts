@@ -187,6 +187,15 @@ describe("Taste Picks Routes", () => {
       expect(res.status).toBe(400);
     });
 
+    // An id past the Postgres integer range threw in the query (500).
+    it("returns 400 for a recipeId past the Postgres integer range", async () => {
+      const res = await request(app)
+        .put("/api/taste-picks")
+        .send({ recipeIds: [1, 2147483648] });
+      expect(res.status).toBe(400);
+      expect(storage.setTastePicks).not.toHaveBeenCalled();
+    });
+
     it("accepts empty recipeIds array", async () => {
       vi.mocked(storage.setTastePicks).mockResolvedValue({
         picks: [],

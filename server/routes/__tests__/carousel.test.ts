@@ -219,5 +219,15 @@ describe("Carousel Routes", () => {
 
       expect(res.status).toBe(400);
     });
+
+    // An id past the Postgres integer range threw in the query (500).
+    it("returns 400 for a recipeId past the Postgres integer range", async () => {
+      const res = await request(app)
+        .post("/api/carousel/dismiss")
+        .send({ recipeId: 2147483648 });
+
+      expect(res.status).toBe(400);
+      expect(storage.dismissRecipe).not.toHaveBeenCalled();
+    });
   });
 });
