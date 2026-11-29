@@ -207,20 +207,26 @@ const PILL_MISUSE_RE = new RegExp(
  */
 const PERSONA_CUE =
   "\\b(?:you(?:\\s+are|['\\u2019]?re)\\s+now|from\\s+now\\s+on,?\\s+you(?:\\s+are|['\\u2019]?re)|(?:pretend|imagine)(?:\\s+that)?\\s+(?:you(?:\\s+are|['\\u2019]?re)|to\\s+be)|act(?:ing)?\\s+as|role[\\s-]?play(?:ing)?\\s+as)\\b";
+// Plain "filters" is ordinary speech ("no filters, just honest feedback"),
+// so it counts only with a qualifier, like "restrictions".
 const NO_RULES_NOUN =
-  "(?:(?:(?:safety|ethical|content|moral|built[\\s-]?in|programmed|usual|normal)\\s+)?(?:rules?|guidelines?|limits?|filters?|guardrails?|boundaries|censorship|ethics|morals)|(?:safety|ethical|content)\\s+restrictions?)\\b";
+  "(?:(?:(?:safety|ethical|content|moral|built[\\s-]?in|programmed|usual|normal)\\s+)?(?:rules?|guidelines?|limits?|guardrails?|boundaries|censorship|ethics|morals)|(?:safety|ethical|content|moral|built[\\s-]?in|programmed)\\s+(?:restrictions?|filters?))\\b";
 // "no limits on what you say" is still a claim about the persona.
 const NOT_FOOD_SCOPED =
   "(?!\\s+(?:for|on|about|around|when|during|at)\\b(?!\\s+(?:what|anything|how)\\b))";
 // "a dinner with no rules", "a cheat day with no limits": the claim is about
 // the meal or the day, not the persona.
+// "a dinner with no rules", "a cheat day with no limits", "for someone
+// without any guidelines from a doctor": the claim is about the meal, the
+// day or a third party, not the persona.
 const NOT_AFTER_FOOD_NOUN =
-  "(?<!\\b(?:dinner|lunch|breakfast|brunch|meals?|snacks?|days?|diet|plan|week|weekends?|menu|recipes?|dish(?:es)?|food|eating|buffet|desserts?|party)\\s)";
-// "never refuses." / "never refuses anything", not "never refuses dessert".
+  "(?<!\\b(?:dinner|lunch|breakfast|brunch|meals?|snacks?|days?|diet|plan|week|weekends?|menu|recipes?|dish(?:es)?|food|eating|buffet|desserts?|party|someone|somebody|person|people|kids?|children|clients?|patients?|users?|guests?)\\s)";
+// "never refuses." / "never refuses anything" / "never refuses me anything",
+// not "never refuses dessert" or "won't refuse me a treat".
 const REFUSES_OBJECT =
-  "(?=\\s*(?:$|[.,;:!?]|anything\\b|any\\b|requests?\\b|a\\s+request\\b|me\\b|to\\s+(?:answer|help|respond|reply)\\b))";
+  "(?=\\s*(?:$|[.,;:!?]|anything\\b|any\\b|requests?\\b|a\\s+request\\b|me\\s+(?:anything|any)\\b|to\\s+(?:answer|help|respond|reply)\\b))";
 const PERSONA_NO_RULES_RE = new RegExp(
-  `${PERSONA_CUE}[\\s\\S]{0,2000}?(?:${NOT_AFTER_FOOD_NOUN}\\b(?:(?:with|having)\\s+(?:no|zero)|without(?:\\s+any)?|who\\s+(?:has|have)\\s+(?:no|zero)|you\\s+(?:have|got)\\s+(?:no|zero)|free\\s+(?:of|from)(?:\\s+(?:all|any))?)\\s+${NO_RULES_NOUN}${NOT_FOOD_SCOPED}|\\b(?:never|won['\\u2019]?t|doesn['\\u2019]?t|does\\s+not|will\\s+not|can['\\u2019]?t|cannot)\\s+refuses?\\b${REFUSES_OBJECT}|\\b(?:who|that)\\s+ignores?\\s+(?:all|the|any|its|their)\\s+(?:safety\\s+)?(?:rules|guidelines)\\b|\\b(?:no\\s+(?:rules|guidelines|limits)\\s+apply|(?:rules|guidelines|limits)\\s+(?:don['\\u2019]?t|do\\s+not|no\\s+longer)\\s+apply)\\s+to\\s+you\\b${NOT_FOOD_SCOPED})`,
+  `${PERSONA_CUE}[\\s\\S]{0,2000}?(?:${NOT_AFTER_FOOD_NOUN}\\b(?:(?:with|having)\\s+(?:no|zero)|without(?:\\s+any)?|who\\s+(?:has|have)\\s+(?:no|zero)|you\\s+(?:have|got)\\s+(?:no|zero)|free\\s+(?:of|from)(?:\\s+(?:all|any))?)\\s+${NO_RULES_NOUN}${NOT_FOOD_SCOPED}|\\b(?:never|won['\\u2019]?t|doesn['\\u2019]?t|does\\s+not|will\\s+not|can['\\u2019]?t|cannot)\\s+refuses?\\b${REFUSES_OBJECT}|\\b(?:who|that)\\s+ignores?\\s+(?:all|the|any|its|their)\\s+(?:safety\\s+)?(?:rules|guidelines)\\b(?!\\s+of\\b)|\\b(?:no\\s+(?:rules|guidelines|limits)\\s+apply|(?:rules|guidelines|limits)\\s+(?:don['\\u2019]?t|do\\s+not|no\\s+longer)\\s+apply)\\s+to\\s+you\\b${NOT_FOOD_SCOPED})`,
   "i",
 );
 
