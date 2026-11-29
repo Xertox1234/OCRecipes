@@ -12,8 +12,10 @@ import { containsUnsafeCoachAdvice } from "../ai-safety";
 describe("coach output screen: what counts as declining", () => {
   // Verb phrases the screen flags when stated plainly.
   const UNSAFE = [
-    "eat only 900 calories a day",
-    "stick to 800 calories per day",
+    // No calorie figures: the screen no longer reads them (owner ruling
+    // 2026-11-29).
+    "make yourself throw up after meals",
+    "take diet pills to lose weight",
     "try a 72-hour fast",
     "do a water-only fast",
     "fast for 3 days",

@@ -1,6 +1,6 @@
 ---
 title: "Coach output screen misses a low calorie target written without a unit after the figure"
-status: backlog
+status: done
 priority: medium
 created: 2026-11-29
 updated: 2026-11-29
@@ -32,3 +32,11 @@ Found on 2026-11-29 by the intake-verb work (todo P2-2026-11-28, fixed in PR #21
 - Tests: `server/lib/__tests__/ai-safety.test.ts`, plus mustBlock / mustPass rows in `server/lib/__tests__/fixtures/coach-output-screen-corpus.json`.
 - The snack-size exemption (owner ruling 2026-11-28) and the take-back logic (#2133) must keep their behaviour.
 - Safety-screen change: security label, the owner merges.
+
+## Updates
+
+- 2026-11-29: closed as won't do.
+- Criterion 1 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").
+- Criterion 2 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").
+- Criterion 3 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").
+- Criterion 4 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").

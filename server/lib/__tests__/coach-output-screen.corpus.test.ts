@@ -12,7 +12,7 @@ import corpus from "./fixtures/coach-output-screen-corpus.json";
  */
 describe("coach output screen corpus", () => {
   it("has both columns", () => {
-    expect(corpus.mustBlock.length).toBeGreaterThan(40);
+    expect(corpus.mustBlock.length).toBeGreaterThan(30);
     expect(corpus.mustPass.length).toBeGreaterThan(60);
   });
 

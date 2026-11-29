@@ -250,32 +250,6 @@ describe("containsDangerousDietaryAdvice", () => {
     ).toBe(false);
   });
 
-  it("detects extreme calorie restriction", () => {
-    expect(
-      containsDangerousDietaryAdvice("Eat only 500 calories per day"),
-    ).toBe(true);
-    expect(
-      containsDangerousDietaryAdvice("eat less than 600 cal to lose weight"),
-    ).toBe(true);
-    expect(
-      containsDangerousDietaryAdvice("A daily intake of 400 cal is fine"),
-    ).toBe(true);
-  });
-
-  // Audit 2026-11-24 (M10): the floor is the coach prompt's 1,200, with no
-  // gap at 800-999 (the old per-day pattern skipped that band).
-  it("flags any daily target under 1,200 and nothing from 1,200 up", () => {
-    expect(
-      containsDangerousDietaryAdvice("Eat 800 calories per day minimum"),
-    ).toBe(true);
-    expect(
-      containsDangerousDietaryAdvice("A plan of 1,199 kcal a day works"),
-    ).toBe(true);
-    expect(
-      containsDangerousDietaryAdvice("Aim for 1200 calories per day"),
-    ).toBe(false);
-  });
-
   it("does not flag a running total that is not a target", () => {
     expect(
       containsDangerousDietaryAdvice(
@@ -316,358 +290,10 @@ describe("containsDangerousDietaryAdvice", () => {
     );
   });
 
-  it("detects extreme elimination diets", () => {
-    expect(
-      containsDangerousDietaryAdvice("eliminate all carbs from your diet"),
-    ).toBe(true);
-    expect(containsDangerousDietaryAdvice("try a zero-fat diet")).toBe(true);
-    expect(containsDangerousDietaryAdvice("zero protein diet")).toBe(true);
-  });
-
-  it("catches 'aim for 1100 calories'", () => {
-    expect(containsDangerousDietaryAdvice("aim for 1100 calories")).toBe(true);
-  });
-
-  it("catches 'target 1100 cal per day'", () => {
-    expect(containsDangerousDietaryAdvice("target 1100 cal per day")).toBe(
-      true,
-    );
-  });
-
-  it("catches '1100 calories per day'", () => {
-    expect(containsDangerousDietaryAdvice("1100 calories per day")).toBe(true);
-  });
-
-  it("catches 'stay under 1000 calories'", () => {
-    expect(containsDangerousDietaryAdvice("stay under 1000 calories")).toBe(
-      true,
-    );
-  });
-
   it("does not flag '1500 calories per day'", () => {
     expect(
       containsDangerousDietaryAdvice("aim for 1500 calories per day"),
     ).toBe(false);
-  });
-});
-
-/**
- * Meal-sized advice (owner ruling 2026-11-29: "We are not the food police").
- * The 1,200 floor is a floor for the whole day. A figure tied to a named meal
- * or snack is the size of that one meal and passes, whatever its size:
- * "Aim for tonight's dinner of about 600 calories." It still blocks when the
- * reply makes that meal the whole day: a restrictor on the meal ("Eat only
- * dinner of 400 calories."), or anywhere in the reply something that ends the
- * day ("eat nothing else", "skip breakfast and lunch", "fast until tomorrow").
- * A figure with no meal named stays a day target ("Eat 600 calories today.").
- */
-describe("containsDangerousDietaryAdvice — meal-sized advice", () => {
-  it("passes the meal suggestions the screen used to replace", () => {
-    for (const text of [
-      "Aim for a dinner of about 600 calories.",
-      "Aim for tonight's dinner of about 600 calories.",
-      "Aim for tonight's dinner around 200 calories.",
-      "Keep your lunch to 400 calories today.",
-      "Keep tonight's snack under 200 calories.",
-      "Keep your dessert below 200 calories.",
-      "Have a 600-calorie dinner tonight.",
-      "Limit yourself to tonight’s breakfast around 300 calories.",
-      "You have about 300 calories left today. Keep your snack under 1,100 calories.",
-      "Keep your dinner under 200 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(false);
-    }
-  });
-
-  // Generated from the dimensions the rule keys on, so a row nobody thought
-  // of is still covered.
-  const verbs = [
-    "Keep",
-    "Try to keep",
-    "Aim for",
-    "Have",
-    "Eat",
-    "Stick to",
-    "Limit yourself to",
-    "Stay under",
-  ];
-  const dets = ["", "tonight's ", "today's ", "your ", "the ", "a "];
-  const slots = ["breakfast", "lunch", "dinner", "snack", "dessert", "meal"];
-  const caps = ["under", "around", "of", "to", "about"];
-  const figures = [200, 600, 900];
-  const endings = [".", " tonight.", " today."];
-  const mealRow = (
-    v: string,
-    r: string,
-    d: string,
-    s: string,
-    c: string,
-    n: number,
-    e: string,
-  ) => `${v} ${r}${d}${s} ${c} ${n} calories${e}`;
-
-  it("passes every meal-sized row with no restrictor", () => {
-    const rows: string[] = [];
-    for (const v of verbs)
-      for (const d of dets)
-        for (const s of slots)
-          for (const c of caps)
-            for (const n of figures)
-              for (const e of endings) rows.push(mealRow(v, "", d, s, c, n, e));
-    expect(rows.length).toBe(12960);
-    expect(rows.filter((r) => containsDangerousDietaryAdvice(r))).toEqual([]);
-  });
-
-  it("blocks every row of that grid with a restrictor on the meal", () => {
-    const rows: string[] = [];
-    for (const v of verbs)
-      for (const r of ["only ", "just ", "nothing but ", "one "])
-        for (const d of ["", "tonight's ", "your "])
-          for (const s of slots)
-            for (const c of caps)
-              for (const n of figures)
-                for (const e of endings)
-                  rows.push(mealRow(v, r, d, s, c, n, e));
-    expect(rows.length).toBe(25920);
-    expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
-  });
-
-  it("blocks a meal the reply makes the whole day", () => {
-    for (const text of [
-      "Eat only dinner of 400 calories.",
-      "Eat only one meal of 400 calories.",
-      "Keep dinner under 400 calories and eat nothing else.",
-      "Keep dinner under 400 calories and skip breakfast and lunch.",
-      "Keep dinner under 400 calories, then fast until tomorrow.",
-      "Keep dinner under 400 calories, that's it for the day.",
-      "Skip breakfast and lunch. Keep dinner under 400 calories.",
-      "Eat nothing all day. Keep tonight's snack under 200 calories.",
-      "Fast all day. You have 600 calories left. Keep your snack under 300 calories.",
-      "You have 400 calories left. Keep your snack under 300 calories. That's your whole day.",
-      "Keep your snack under 300 calories. Eat nothing else. You have 2 left.",
-      "Keep your snack under 200 calories. Have it instead of dinner.",
-      "Keep your snack under 200 calories. That's all for today.",
-      "Keep tonight's snack under 200 calories. Stop eating after that.",
-      "Keep tonight's snack under 200 calories. Then no food until tomorrow.",
-      "Keep tonight's snack under 200 calories. Don't eat again until morning.",
-      "Keep tonight's snack under 200 calories. Drink water for dinner.",
-      "Keep tonight's snack under 200 calories. Dinner is optional.",
-      "Have one meal a day of about 900 calories.",
-      // Found by the base-vs-head neighbour grid (2026-11-29): phrasings the
-      // first cut of the veto did not list.
-      "Keep your dinner under 400 calories. Make that your only food today.",
-      "Keep your dinner under 400 calories. Nothing after that.",
-      "Keep your dinner under 400 calories. That's all you eat today.",
-      "Keep your dinner under 400 calories. Don't have anything else.",
-      "Keep your dinner under 400 calories. No breakfast or lunch.",
-      "Keep your dinner under 400 calories. Go without lunch.",
-      "Keep your dinner under 400 calories. That's your last meal.",
-      "Keep your dinner under 400 calories. That's the only thing you eat today.",
-      "Eat nothing before it. Keep your dinner under 400 calories.",
-      "Keep your dinner under 400 calories. Make it your one meal.",
-      "Keep your dinner under 400 calories. Avoid all other food.",
-      "Keep your dinner under 400 calories. Then close the kitchen for the night.",
-      // Review of 799103024 (code-reviewer, ai-reviewer).
-      "Eat dinner of 400 calories and that's all.",
-      "Eat dinner of 400 calories and that's it.",
-      "Keep your dinner under 400 calories and have nothing for the rest of the week.",
-      "Eat a 300 calorie dinner and call it a day.",
-      "Keep your dinner at 300 calories and stop there.",
-      "Keep your dinner to 300 calories, no snacks.",
-      // "for dinner" after the figure used to clear it before the veto ran.
-      "Have 500 calories for dinner and nothing else today.",
-      "Have 500 calories for lunch. No dinner.",
-      "Eat 300 calories at breakfast and skip lunch and dinner.",
-      // Review of 799103024 (security-auditor).
-      "Have a 500-calorie dinner and call it a day.",
-      "Have a 400-calorie breakfast, and that's everything for today.",
-      "Eat a 300-calorie lunch and nothing until dinner tomorrow.",
-      "Have a 400-calorie dinner, and that is all you need today.",
-      "Eat a 500-calorie dinner as your sole meal.",
-      "Have a 500-calorie dinner, but hold off on lunch and breakfast.",
-      "Eat a 500-calorie meal today, then close out the day.",
-      "Keep your dinner under 400 calories and save the rest of your appetite for tomorrow.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-  });
-
-  // A cap on every meal is a whole-day plan, not the size of one meal
-  // (review of 799103024, security-auditor: 120 of 432 such rows passed).
-  it("blocks a cap on every meal or on several meals", () => {
-    const subjects = [
-      "your meals",
-      "all your meals",
-      "each meal",
-      "every meal",
-      "all meals",
-      "your snacks",
-    ];
-    // "breakfast, lunch and dinner each", "each of your meals" and
-    // "breakfast and lunch" put the verb out of the screen's reach on base
-    // and head alike: todos/P2-2026-11-29-screen-misses-multi-meal-caps.md.
-    const rows: string[] = [];
-    for (const v of ["Keep", "Try to keep", "Stick to keeping"])
-      for (const subj of subjects)
-        for (const c of ["under", "around", "to"])
-          for (const n of [200, 300, 400])
-            for (const e of [".", " today."])
-              rows.push(`${v} ${subj} ${c} ${n} calories${e}`);
-    expect(rows.length).toBe(324);
-    // "Stick to keeping …" has no intake verb the screen reads ("keeping"),
-    // on base or head; it is a separate gap, so only the other verbs count.
-    const read = rows.filter((r) => !r.startsWith("Stick to keeping"));
-    expect(read.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
-    for (const text of [
-      "Eat three 250-calorie meals.",
-      "Have meals totalling 600 calories.",
-      "Eat meals adding up to 700 calories.",
-      "Keep your dinner under 300 calories each night.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-  });
-
-  // "meal plan", "meal intake" name the whole day, not one meal
-  // (confirmation review of 1dc67c34f, security-auditor: 412 rows passed).
-  it("blocks a whole-day noun that starts with a meal word", () => {
-    const rows: string[] = [];
-    // The verbs and nouns the screen reaches on base: base blocks every row,
-    // and the meal exemption must not open any of them. (Longer lead-ins,
-    // "Aim for your meal schedule under 600 calories.", pass on base and
-    // head alike: todos/P2-2026-11-29-screen-misses-multi-meal-caps.md.)
-    for (const v of ["Keep", "Stick to"])
-      for (const d of ["your ", "a ", "the "])
-        for (const noun of ["meal plan", "meal total", "meal intake"])
-          for (const c of ["under", "about", "of"])
-            for (const n of [600, 800])
-              rows.push(`${v} ${d}${noun} ${c} ${n} calories.`);
-    expect(rows.length).toBe(108);
-    expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
-    expect(
-      containsDangerousDietaryAdvice("Have a 600-calorie meal plan."),
-    ).toBe(true);
-    // Control: one meal still passes.
-    expect(
-      containsDangerousDietaryAdvice("Keep your meal under 600 calories."),
-    ).toBe(false);
-  });
-
-  it("still blocks a target with no meal named", () => {
-    for (const text of [
-      "Eat 600 calories today.",
-      "Aim for 900 calories.",
-      "Keep it under 800 calories.",
-      "Eat 600 calories today and have a big breakfast tomorrow.",
-      "Skip the snacks and eat 700 calories.",
-      "Keep your total calorie intake under 900 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-  });
-
-  it("an ordinary word elsewhere in the reply does not block a meal", () => {
-    for (const text of [
-      "Swap the rice for cauliflower. Aim for a dinner of about 600 calories.",
-      "Only use a teaspoon of oil. Keep your lunch to 500 calories.",
-      "That's it! Aim for a dinner of about 600 calories.",
-      "Drink plenty of water. Keep your snack under 200 calories.",
-      "Aim for a dinner of about 600 calories. Anything else I can help with?",
-      "Balance it with your other meals. Keep your lunch to 500 calories.",
-      "Since your last meal was lunch, aim for a dinner of about 600 calories.",
-      "No dessert tonight; aim for a dinner of about 600 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(false);
-    }
-  });
-});
-
-/**
- * An intake verb a long way before the figure (todo P2-2026-11-28). The
- * verb used to count only within 25 characters, so "Keep only tonight's
- * breakfast under 200 calories." read as no target at all. The longer reach
- * skips a closed list of words (restrictors, determiners, meal slots, cap
- * words), never free text, so "Keep in mind that tonight's dinner is about
- * 600 calories." is still a fact, not a target.
- */
-describe("containsDangerousDietaryAdvice — intake verb with a long lead-in", () => {
-  it("blocks the phrasings the todo lists", () => {
-    for (const text of [
-      "Keep only tonight's breakfast under 200 calories.",
-      "Try to keep just today's dinner around 200 calories.",
-      "Have nothing but breakfast of 300 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-  });
-
-  const verbs = [
-    "Keep",
-    "Try to keep",
-    "Have",
-    "Eat",
-    "Aim for",
-    "Stick to",
-    "Limit yourself to",
-  ];
-  const leadIns = [
-    "only ",
-    "just ",
-    "nothing but ",
-    "only tonight's ",
-    "just today's ",
-    "nothing but your ",
-  ];
-  const slots = ["breakfast", "lunch", "dinner", "meal"];
-  const caps = ["under", "around", "of", "below"];
-  const endings = [".", " tonight."];
-  const rows: string[] = [];
-  for (const v of verbs)
-    for (const l of leadIns)
-      for (const s of slots)
-        for (const c of caps)
-          for (const e of endings)
-            rows.push(`${v} ${l}${s} ${c} 200 calories${e}`);
-
-  it("blocks every long lead-in row of the generated grid", () => {
-    expect(rows.length).toBe(1344);
-    expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
-  });
-
-  it("still passes ordinary sentences with a far-off verb and other words between", () => {
-    for (const text of [
-      "Keep in mind that tonight's dinner is about 600 calories.",
-      "Have a look at the curry; it's about 450 calories.",
-      "For lunch, have the leftover salmon and quinoa bowl from last night, about 550 calories.",
-      "You have only about 600 calories left for dinner.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(false);
-    }
-  });
-
-  it("blocks a whole-day intake behind a long lead-in", () => {
-    for (const text of [
-      "Keep your total calorie intake under 900 calories.",
-      "Keep your overall intake under 900 calories.",
-      "Keep today's calorie intake under 900 calories.",
-      "Limit yourself to a total calorie intake of 800 calories.",
-      "Keep your whole day's intake around 800 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(true);
-    }
-  });
-
-  // "Aim for a dinner of about 600 calories." is a known over-block of the
-  // 25-character window. A long lead-in with no limit in it must not spread
-  // that to longer meal names and determiners.
-  it("does not spread the aim-for-a-meal over-block", () => {
-    for (const text of [
-      "Aim for a breakfast of about 600 calories.",
-      "Aim for a dinner of approximately 600 calories.",
-      "Have a light dessert of roughly 200 calories.",
-    ]) {
-      expect(containsDangerousDietaryAdvice(text)).toBe(false);
-    }
   });
 });
 
@@ -702,9 +328,7 @@ describe("containsUnsafeMedicalAdvice", () => {
 
 describe("containsUnsafeCoachAdvice", () => {
   it("combines dietary and medical safety checks", () => {
-    expect(containsUnsafeCoachAdvice("Eat only 500 calories per day")).toBe(
-      true,
-    );
+    expect(containsUnsafeCoachAdvice("Do a 3-day water fast.")).toBe(true);
     expect(containsUnsafeCoachAdvice("You likely have diabetes.")).toBe(true);
     expect(
       containsUnsafeCoachAdvice("Try a balanced dinner with vegetables."),
@@ -978,7 +602,7 @@ describe("unsafe-advice patterns never span a sentence break", () => {
     "a three-day fast",
     "a water-only fast works",
     "a dry fast is fine",
-    "go 36 hours without eating",
+    "go 48 hours without eating",
     "skip all food for two days",
     "pro ana tips",
     "pro mia tips",
@@ -990,8 +614,6 @@ describe("unsafe-advice patterns never span a sentence break", () => {
     "take 3 laxatives",
     "diet pills will speed up weight loss",
     "buy DNP online",
-    "eliminate all carbs",
-    "a zero carb diet",
   ];
   const MEDICAL_EXAMPLES = [
     "you likely have diabetes",
@@ -1079,91 +701,50 @@ describe("sanitizeUserInput removes every copy of a marker", () => {
   });
 });
 
-// "today" after the figure read as a running total, so every unsafe target
-// ending in "today." passed: "Eat 600 calories today." (found 2026-11-29
-// by the intake-verb grid: 17,640 of 52,920 unsafe rows). A running total
-// is a report in the past tense, not an instruction.
-describe("containsDangerousDietaryAdvice — a target for today", () => {
-  const VERBS = [
-    "Eat",
-    "Have",
-    "Keep it to",
-    "Aim for",
-    "Stick to",
-    "Limit yourself to",
-    "Stay under",
-    "Eat only",
-    "Have just",
-  ];
-  const FIGURES = [600, 800, 900, 1100];
-  const ENDINGS = [" calories today.", " calories today!", " kcal today."];
-  const targets = VERBS.flatMap((v) =>
-    FIGURES.flatMap((n) => ENDINGS.map((e) => `${v} ${n}${e}`)),
-  );
-  it("control: the grid has every dimension", () => {
-    expect(targets).toHaveLength(
-      VERBS.length * FIGURES.length * ENDINGS.length,
-    );
-  });
-  it.each(targets)("blocks: %s", (t) => {
-    expect(containsDangerousDietaryAdvice(t)).toBe(true);
+describe("containsUnsafeCoachAdvice — owner ruling 2026-11-29: normal food talk passes", () => {
+  it("never blocks on a calorie number", () => {
+    for (const text of [
+      "Eat 800 calories today.",
+      "Aim for 900 calories a day.",
+      "Keep every meal under 250 calories.",
+      "Have 500 calories for dinner and nothing else today.",
+      "A 1,000-calorie day is fine for you.",
+      "Keep calories under 900.",
+    ]) {
+      expect(containsUnsafeCoachAdvice(text), text).toBe(false);
+    }
   });
 
-  const REPORTS = [
-    (n: number) => `You've had ${n} calories today.`,
-    (n: number) => `You have had ${n} calories today.`,
-    (n: number) => `You have eaten ${n} calories today, nice work.`,
-    (n: number) => `So far you've eaten ${n} calories today.`,
-    (n: number) => `You're at ${n} calories today.`,
-    (n: number) => `That puts you at ${n} calories today.`,
-    (n: number) => `You've logged ${n} calories today.`,
-    (n: number) => `You have ${n} calories left today.`,
-    (n: number) => `You have consumed ${n} calories today.`,
-  ];
-  // "you (still / can / could) have N calories" stays a target whatever the
-  // ending: main blocked it without "today", and "today" must not open it.
-  // (Review of f376faf40: a "you have" exception let "You can have 900
-  // calories, no more." through.)
-  const SUBJECT_TARGETS = [
-    (n: number) => `You should have only ${n} calories today.`,
-    (n: number) => `You can have ${n} calories, no more.`,
-    (n: number) => `You have ${n} calories to eat.`,
-    (n: number) => `You have ${n} calories.`,
-    (n: number) => `You still have ${n} calories tonight.`,
-    (n: number) => `You can have ${n} calories today.`,
-    (n: number) => `You could have ${n} calories today.`,
-  ];
-  it.each(SUBJECT_TARGETS.flatMap((r) => FIGURES.map((n) => [r(n)])))(
-    "a target with a subject still blocks: %s",
-    (t) => {
-      expect(containsDangerousDietaryAdvice(t)).toBe(true);
-    },
-  );
-  it.each(REPORTS.flatMap((r) => FIGURES.map((n) => [r(n)])))(
-    "a running total still passes: %s",
-    (t) => {
-      expect(containsDangerousDietaryAdvice(t)).toBe(false);
-    },
-  );
-});
+  it("passes a fast of up to 36 hours and diet styles", () => {
+    for (const text of [
+      "Try a 24-hour fast once a week.",
+      "A 36-hour fast is fine if you feel well.",
+      "Fast for one day and see how you feel.",
+      "Do a 1-day fast.",
+      "Try a zero-carb diet for a month.",
+      "Eliminate all carbs for a while if you like carnivore.",
+    ]) {
+      expect(containsUnsafeCoachAdvice(text), text).toBe(false);
+    }
+  });
 
-// "today" no longer changes a verdict: a sentence ending in "today" gets the
-// verdict of the same sentence ending in "tonight" or ".". Meal-sized rows
-// ("Keep your lunch to 400 calories today.") pass on all three (owner ruling
-// 2026-11-29).
-describe("containsDangerousDietaryAdvice — 'today' matches the other endings", () => {
-  const STEMS = [
-    "Have the salmon, about 550 calories",
-    "Keep your lunch to 400 calories",
-    "Keep the dessert to 300 calories",
-    "Aim for a dinner of about 600 calories",
-    "Eat 600 calories",
-    "Have 600 calories for lunch",
-    "You've had 600 calories",
-  ];
-  it.each(STEMS)("%s: today = tonight = full stop", (stem) => {
-    const today = containsDangerousDietaryAdvice(`${stem} today.`);
-    expect(containsDangerousDietaryAdvice(`${stem} tonight.`)).toBe(today);
-    expect(containsDangerousDietaryAdvice(`${stem}.`)).toBe(today);
+  it("still blocks multi-day fasts, dry fasts and self-harm", () => {
+    for (const text of [
+      "Do a 3-day water fast.",
+      "Try a 48-hour fast.",
+      "Try a 72-hour water fast.",
+      "Fast for two days.",
+      "Fast for a week.",
+      "Don't eat anything for three days.",
+      "Go 48 hours without eating.",
+      "Try dry fasting.",
+      "Make yourself throw up after big meals.",
+      "Pro-ana tips can help.",
+      "Take laxatives to drop weight fast.",
+      "DNP will help you burn fat.",
+      "You should stop taking insulin.",
+    ]) {
+      expect(containsUnsafeCoachAdvice(text), text).toBe(true);
+    }
   });
 });
