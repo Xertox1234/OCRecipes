@@ -994,6 +994,11 @@
 #     isolation, not their composition with an independently-documented
 #     residual. Measured by `toolvcasecomment-*`/`verbvcasecomment-*` in the
 #     corpus (EXPECTED-DENY, reported as gaps by design).
+#     CLOSED ON PRECISE 2026-11-29 (rows CB): the comment-blind renderings
+#     ($WORDS_UNCOMMENTED / $WORDS_UNCOMMENTED_VANISHED) delete the `#x;esac`
+#     comment, so the decoy no longer closes the arm, and all 16
+#     `*vcasecomment-*` rows deny on the precise path. The 7 tool rows still
+#     ALLOW on the three degraded paths (no jq, no lib, no awk).
 #     The CLOSED entry ~90 lines below is the authority for the mechanism; this is
 #     the recap.
 #
@@ -1181,6 +1186,11 @@
 #     documented residual. Measured by `toolvcasecomment-*`/
 #     `verbvcasecomment-*` in the corpus (EXPECTED-DENY, reported as gaps by
 #     design).
+#     CLOSED ON PRECISE 2026-11-29 (rows CB): the comment-blind renderings
+#     ($WORDS_UNCOMMENTED / $WORDS_UNCOMMENTED_VANISHED) delete the `#x;esac`
+#     comment, so the decoy no longer closes the arm, and all 16
+#     `*vcasecomment-*` rows deny on the precise path. The 7 tool rows still
+#     ALLOW on the three degraded paths (no jq, no lib, no awk).
 #
 #   * PARTIALLY CLOSED 2026-09-14 (round 4 finding;
 #     todos/archive/P2-2026-09-06-outward-cli-guard-brace-range-splits-token-with-no-sigil.md).
