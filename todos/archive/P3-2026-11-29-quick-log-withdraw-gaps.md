@@ -1,6 +1,6 @@
 ---
 title: "Quick Log withdraw: two paths still keep a food the user never saw"
-status: backlog
+status: done
 priority: low
 created: 2026-11-29
 updated: 2026-11-29
@@ -26,9 +26,9 @@ Both are Low: rare failures, and the food can be deleted from the diary.
 
 ## Acceptance Criteria
 
-- [ ] A `persistCoachReply` rejection after a Quick Log withdraws the log (the same withdraw call #2139 uses), and the error still reaches the caller.
-- [ ] `deliverOfferToolCall` checks the abort signal before it saves, and an aborted turn saves nothing.
-- [ ] A failing test first for each one (`npx vitest run <file>`).
+- [x] A `persistCoachReply` rejection after a Quick Log withdraws the log (the same withdraw call #2139 uses), and the error still reaches the caller.
+- [x] `deliverOfferToolCall` checks the abort signal before it saves, and an aborted turn saves nothing.
+- [x] A failing test first for each one (`npx vitest run <file>`).
 
 ## Implementation Notes
 

@@ -261,13 +261,22 @@ export async function* finalizeTurn(
   }
 
   if (fullResponse && !isAborted()) {
-    await persistCoachReply(
-      conversationId,
-      userId,
-      turnKey,
-      textContent,
-      blocks.length > 0 ? { blocks } : null,
-    );
+    try {
+      await persistCoachReply(
+        conversationId,
+        userId,
+        turnKey,
+        textContent,
+        blocks.length > 0 ? { blocks } : null,
+      );
+    } catch (err) {
+      // No saved message will show the food logged at once: withdraw it, and
+      // let the error reach the caller as before.
+      if (loggedShown && reply.loggedAtOnce) {
+        await withdrawFoodLoggedAtOnce(reply.loggedAtOnce, userId);
+      }
+      throw err;
+    }
   } else if (loggedShown && reply.loggedAtOnce) {
     // The client left after the card was placed: the route's abort path
     // saves only the partial text, so the card and its Undo would be lost.

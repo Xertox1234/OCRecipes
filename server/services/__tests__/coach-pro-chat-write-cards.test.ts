@@ -1577,6 +1577,90 @@ describe("handleCoachChat with write cards", () => {
       );
     });
 
+    it("a log the user never got to see is withdrawn: the reply could not be saved, and the error still reaches the caller", async () => {
+      vi.mocked(generateCoachProResponse).mockImplementation(
+        proposeAll([{ kind: "food", args: foodArgs }], []),
+      );
+      vi.mocked(storage.createChatMessage).mockRejectedValue(
+        new Error("db down"),
+      );
+      await expect(collect(handleCoachChat(quick()))).rejects.toThrow(
+        "db down",
+      );
+      expect(storage.withdrawLoggedWriteCard).toHaveBeenCalledWith(
+        LOGGED_ID,
+        "user-42",
+        expect.any(Function),
+      );
+    });
+
+    it("a log the user never got to see is withdrawn: the client left before the offer was saved, and nothing is saved", async () => {
+      vi.stubEnv("RECIPE_FINDER_ENABLED", "true");
+      vi.stubEnv("RECIPE_OFFER_ENABLED", "true");
+      try {
+        let aborted = false;
+        vi.mocked(generateCoachProResponse).mockImplementation(async function* (
+          ...args: Parameters<typeof generateCoachProResponse>
+        ): AsyncGenerator<CoachProChunk> {
+          await args[7]?.onWriteCardProposal?.({
+            kind: "food",
+            args: foodArgs,
+          });
+          await args[7]?.onWriteCardProposal?.({
+            kind: "grocery",
+            args: groceryArgs,
+          });
+          const lead: CoachProChunk = {
+            type: "content",
+            content: "Logged.",
+          };
+          yield lead;
+          const tool: CoachProChunk = {
+            type: "terminal_tool",
+            name: "offer_recipe",
+            args: JSON.stringify({ dish: "Chili", from_conversation: false }),
+          };
+          yield tool;
+        });
+        // The client leaves while the grocery card's row is written, after
+        // the stream ended and the logged food was placed.
+        vi.mocked(storage.createWriteCard).mockImplementation(async () => {
+          aborted = true;
+          return {
+            card: createMockCoachWriteCard({
+              id: CARD_ID,
+              kind: "grocery",
+              payload: groceryPayload,
+            }),
+            previous: null,
+          };
+        });
+        await collect(
+          handleCoachChat(
+            quick({
+              isAborted: () => aborted,
+              finder: {
+                userMessageId: 77,
+                features: {
+                  catalogSave: true,
+                  recipeGeneration: true,
+                  dailyRecipeGenerations: 20,
+                },
+              },
+            }),
+          ),
+        );
+        expect(storage.createChatMessage).not.toHaveBeenCalled();
+        expect(storage.withdrawLoggedWriteCard).toHaveBeenCalledWith(
+          LOGGED_ID,
+          "user-42",
+          expect.any(Function),
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("tells the Coach what it already logged, so a change is not logged twice", async () => {
       vi.mocked(storage.getLatestLoggedFoodCard).mockResolvedValue(
         loggedCard(),
