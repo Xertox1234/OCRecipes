@@ -3976,15 +3976,22 @@ _out_sw_scan() {
       # judged with it and without it (as a glued word is).
       if (wval ~ /^\$\{?(SHELL|BASH)([^A-Za-z0-9_]|$)/) r = "sh"
       else { r = strx(wval); gsub(/[[:space:]]/, "x", r) }
+      # A redirect target (`2>/dev/null`, `>&1`, `2>"$(mktemp)"`) stays in the context, as a
+      # placeholder when it renders empty, so the redirect pattern does not take the next word
+      # as its target; it is never the command or one of its arguments (rows RT).
+      if (rtgt && r == "") r = "x"
       if (!wq && wval ~ /^\$[A-Za-z_][A-Za-z0-9_]*$/) glued = 1
       if (r != "" || glued) ctxadd(r, glued)
       glued = 0
-      if (base(r) ~ RUNNER || (nw == 0 && r ~ /^\.?\.?\//)) anyshell = 1
-      if (first == "" && (wval == "command" || wval == "builtin")) { }
-      else if (first == "") { first = base(wval); skipping = 1 }
-      else if (skipping && ((first == "echo" && wval ~ /^-[neE]+$/) || (first == "printf" && wval == "--"))) { }
-      else if (alen < 65536) { skipping = 0; if (argstart < 0) argstart = wstart; av[++na] = wval; alen += length(wval) + 1; argend = endp }
-      nw++
+      if (rtgt) rtgt = 0
+      else {
+        if (base(r) ~ RUNNER || (nw == 0 && r ~ /^\.?\.?\//)) anyshell = 1
+        if (first == "" && (wval == "command" || wval == "builtin")) { }
+        else if (first == "") { first = base(wval); skipping = 1 }
+        else if (skipping && ((first == "echo" && wval ~ /^-[neE]+$/) || (first == "printf" && wval == "--"))) { }
+        else if (alen < 65536) { skipping = 0; if (argstart < 0) argstart = wstart; av[++na] = wval; alen += length(wval) + 1; argend = endp }
+        nw++
+      }
     }
     inword = 0; wval = ""; wb = ""; wq = 0
   }
@@ -3998,7 +4005,7 @@ _out_sw_scan() {
       if (first == "printf") v = pfmt(); else { v = av[1]; for (k = 2; k <= na; k++) v = v " " av[k] }
       if (needle(v)) { pend = 1; ps = argstart; pe = argend; pv = v }
     }
-    nw = 0; na = 0; alen = 0; first = ""; argstart = -1; skipping = 0; ctx = ""; ctxg = ""
+    nw = 0; na = 0; alen = 0; first = ""; argstart = -1; skipping = 0; ctx = ""; ctxg = ""; rtgt = 0
     cb = 1
   }
   # `$(` and an opening backtick push the words of the outer command and start a new one; the
@@ -4006,6 +4013,8 @@ _out_sw_scan() {
   # substitution continues it (`bash -c $(true) BODY`). A plain `(` opens a subshell.
   function push(t,   k) {
     emitword(pos)
+    # A substitution as a redirect target (`2>$(mktemp)`) is that target: a placeholder word.
+    if (rtgt) { ctxadd("x"); rtgt = 0 }
     pt[++pz] = t; sc[pz] = ctx; scg[pz] = ctxg; snw[pz] = nw; sfi[pz] = first; ssk[pz] = skipping
     sas[pz] = argstart; sae[pz] = argend; sal[pz] = alen; sna[pz] = (na <= 64) ? na : 0
     for (k = 1; k <= sna[pz]; k++) sav[pz, k] = av[k]
@@ -4103,7 +4112,7 @@ _out_sw_scan() {
       if (c == "&" && substr(line, i + 1, 1) == ">") {
         emitword(pos); op = c
         while (i < L && index("<>&|", substr(line, i + 1, 1))) op = op substr(line, ++i, 1)
-        ctxadd(op); cb = 1
+        ctxadd(op); cb = 1; rtgt = 1
         continue
       }
       if (c == "\n" || c == ";" || c == "&") { endcmd(";", pos); if (c == "\n") { bd = 0; bk = 0 } continue }
@@ -4136,7 +4145,7 @@ _out_sw_scan() {
           op = wval wb c; inword = 0; wval = ""; wb = ""
         } else { emitword(pos); op = c }
         while (i < L && index("<>&|", substr(line, i + 1, 1))) op = op substr(line, ++i, 1)
-        ctxadd(op); cb = 1
+        ctxadd(op); cb = 1; rtgt = 1
         continue
       }
       if (bd > 0) { if (c == "{") bd++; else if (c == "}") bd-- }
