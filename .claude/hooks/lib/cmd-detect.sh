@@ -1263,7 +1263,13 @@ _cmd_vanish_pass() {
           # like any other `$(...)`, so a gated verb split by one renders as
           # rejoined. That is an over-DENIAL, which this rendering documents as
           # its safe direction.
+          # A substitution right after a redirect operator is its target, and bash never runs a
+          # redirect whose target expands to nothing (ambiguous redirect): a placeholder word stands
+          # in, so the redirect does not take the next word (the tool) as its file
+          # (`2>$(echo x) eas update`; guard-outward-cli rows ST). Blanks and a backslash-newline line
+          # continuation may sit between the operator and the substitution, as bash joins them.
           if (c == "$" && i < n && substr(buf, i+1, 1) == "(") {
+            if (d == 0 && s == 0 && out ~ /[<>]&?([ \t]|\\\n)*$/) out = out PH
             depth++; state[depth] = 0; kind[depth] = "P"; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
             i++
@@ -1271,7 +1277,10 @@ _cmd_vanish_pass() {
           }
           if (c == BT) {
             if (s == 0 && d >= 1 && kind[d] == "B") { depth--; cmdpos[depth] = 0 }
-            else { depth++; state[depth] = 0; kind[depth] = "B"; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
+            else {
+              if (d == 0 && s == 0 && out ~ /[<>]&?([ \t]|\\\n)*$/) out = out PH
+              depth++; state[depth] = 0; kind[depth] = "B"; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0
+            }
             continue
           }
           # BARE-PAREN DEPTH, per level, state 0 ONLY (2026-09-06) -- the mirror
