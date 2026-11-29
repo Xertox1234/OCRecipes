@@ -1040,3 +1040,19 @@ re-run of the same head passed. The rows time with `date +%s` (whole seconds), s
 not. The ND5e comment records 1.3 s under `LC_ALL=C` on a laptop, so the bound has room locally
 but not on a slow runner. Not fixed. Options, none taken yet: time with a finer clock, or loosen the
 bound to sit just under the hook's 10 s timeout, which is the limit the rows actually protect.
+
+### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
+
+`npx tsx <file>` starts the tsx CLI, which opens an IPC pipe at
+`/tmp/claude-501/tsx-501/<pid>.pipe`; a sandboxed Bash call is refused:
+`Error: listen EPERM: operation not permitted /tmp/claude-501/tsx-501/54847.pipe` (reproduced
+2026-11-29 with the sandbox on). Plain `node` runs `scripts/lib/path-domains.ts` with Node 24's
+built-in type stripping and needs no pipe (the file has no imports): `node --no-warnings
+scripts/lib/path-domains.ts --typescript-crosscut server/lib/ai-safety.ts` printed `api,
+architecture, security, typescript` in the same sandbox. The review dispatch template
+(`docs/AI_WORKFLOW.md`), the five reviewer agents and `todo-executor.md` Step 3b now use that
+form. Not fixed: `.claude/skills/codify/SKILL.md` Step 1 (line 62) is write-protected and still
+says `git diff <resolved-range> --name-only | xargs npx tsx scripts/lib/path-domains.ts --routing
+--typescript-crosscut`. Replacement: `git diff <resolved-range> --name-only | xargs node
+--no-warnings scripts/lib/path-domains.ts --routing --typescript-crosscut`. (`--no-warnings` only
+hides the MODULE_TYPELESS_PACKAGE_JSON notice on stderr; stdout is the same without it.)

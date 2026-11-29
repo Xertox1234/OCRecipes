@@ -45,15 +45,25 @@ describe("dispatch template (docs/AI_WORKFLOW.md)", () => {
   });
 
   it("has the reviewer load the binding rules for the changed files", () => {
+    // Plain node (built-in type stripping), not `npx tsx`: tsx's CLI opens an IPC
+    // pipe that the reviewer sandbox refuses (listen EPERM), and the reviewers then
+    // skipped the rules.
     expect(template).toContain(
-      'npx tsx "<WORKTREE>/scripts/lib/path-domains.ts" --typescript-crosscut <those files>',
+      'node --no-warnings "<WORKTREE>/scripts/lib/path-domains.ts" --typescript-crosscut <those files>',
     );
+    expect(template).not.toContain("npx tsx");
     expect(template).toContain("<WORKTREE>/docs/rules/NAME.md");
+  });
+
+  it("tells a reviewer whose rules command fails to read the obvious domains, not skip", () => {
+    expect(template).toMatch(
+      /If that command fails[^.]*say so[^.]*read <WORKTREE>\/docs\/rules\/NAME\.md for the obvious domains/,
+    );
   });
 
   it("the rules command, filled in, prints the domains of the files", () => {
     const m =
-      /`(npx tsx "<WORKTREE>\/scripts\/lib\/path-domains\.ts"[^`]*)`/.exec(
+      /`(node --no-warnings "<WORKTREE>\/scripts\/lib\/path-domains\.ts"[^`]*)`/.exec(
         template,
       );
     expect(m).not.toBeNull();
@@ -69,9 +79,9 @@ describe("dispatch template (docs/AI_WORKFLOW.md)", () => {
     });
     // control: a docs-only input prints nothing, so the step is skipped
     const none = execFileSync(
-      "npx",
+      "node",
       [
-        "tsx",
+        "--no-warnings",
         path.join(ROOT, "scripts/lib/path-domains.ts"),
         "--typescript-crosscut",
         "docs/AI_WORKFLOW.md",
