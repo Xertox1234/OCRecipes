@@ -116,7 +116,7 @@ function getSessionForUser(
 // ============================================================================
 
 const createSessionSchema = z.object({
-  sourceCommunityRecipeId: z.number().int().positive().optional(),
+  sourceCommunityRecipeId: z.int32().positive().optional(),
 });
 
 export function register(app: Express): void {

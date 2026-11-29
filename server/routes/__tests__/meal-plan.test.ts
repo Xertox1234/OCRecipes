@@ -274,6 +274,24 @@ describe("Meal Plan Routes", () => {
       expect(storage.createMealPlanRecipe).not.toHaveBeenCalled();
     });
 
+    // An id past the Postgres integer range threw in the popularity
+    // increment after the save.
+    it("returns 400 for a sourceCommunityRecipeId past the Postgres integer range, and saves nothing", async () => {
+      vi.mocked(storage.createMealPlanRecipe).mockResolvedValue(mockRecipe);
+
+      const res = await request(app)
+        .post("/api/meal-plan/recipes")
+        .set("Authorization", "Bearer token")
+        .send({
+          title: "Chicken Salad",
+          ingredients: [{ name: "Chicken", quantity: "200", unit: "g" }],
+          sourceCommunityRecipeId: 2147483648,
+        });
+
+      expect(res.status).toBe(400);
+      expect(storage.createMealPlanRecipe).not.toHaveBeenCalled();
+    });
+
     it("generates an auto-image for a premium user only until the daily cap is claimed", async () => {
       mockPremium();
       let used = 0;
@@ -753,6 +771,28 @@ describe("Meal Plan Routes", () => {
       expect(res.status).toBe(400);
     });
 
+    // An id past the Postgres integer range threw in the query (500).
+    it.each([
+      ["recipeId", { recipeId: 2147483648 }],
+      ["scannedItemId", { scannedItemId: 2147483648 }],
+      [
+        "familyProfileId",
+        { recipeId: 1, audience: "profile", familyProfileId: 2147483648 },
+      ],
+    ])(
+      "returns 400 for a %s past the Postgres integer range",
+      async (_label, ids) => {
+        vi.mocked(storage.getMealPlanRecipe).mockResolvedValue(mockRecipe);
+        const res = await request(app)
+          .post("/api/meal-plan/items")
+          .set("Authorization", "Bearer token")
+          .send({ plannedDate: "2025-01-01", mealType: "dinner", ...ids });
+
+        expect(res.status).toBe(400);
+        expect(storage.addMealPlanItem).not.toHaveBeenCalled();
+      },
+    );
+
     it("returns 400 with both recipeId and scannedItemId", async () => {
       const res = await request(app)
         .post("/api/meal-plan/items")
@@ -1152,6 +1192,16 @@ describe("Meal Plan Routes", () => {
       const res = await patch("3", { audience: "profile", familyProfileId: 7 });
       expect(res.status).toBe(409);
       expect(res.body.code).toBe("ALREADY_CONFIRMED");
+    });
+
+    // An id past the Postgres integer range threw in the update (500).
+    it("reorder returns 400 for an item id past the Postgres integer range", async () => {
+      const res = await request(app)
+        .patch("/api/meal-plan/reorder")
+        .set("Authorization", "Bearer token")
+        .send({ items: [{ id: 2147483648, sortOrder: 0 }] });
+      expect(res.status).toBe(400);
+      expect(storage.reorderMealPlanItems).not.toHaveBeenCalled();
     });
 
     it("is not shadowed by the reorder route", async () => {

@@ -330,6 +330,18 @@ describe("Cookbook Routes", () => {
       expect(res.status).toBe(201);
     });
 
+    // An id past the Postgres integer range threw in the insert (500).
+    it("returns 400 for a recipeId past the Postgres integer range", async () => {
+      vi.mocked(storage.getCookbook).mockResolvedValue(mockCookbook);
+
+      const res = await request(app)
+        .post("/api/cookbooks/1/recipes")
+        .send({ recipeId: 2147483648, recipeType: "mealPlan" });
+
+      expect(res.status).toBe(400);
+      expect(storage.addRecipeToCookbook).not.toHaveBeenCalled();
+    });
+
     it("returns 409 when recipe already in cookbook", async () => {
       vi.mocked(storage.getCookbook).mockResolvedValue(mockCookbook);
       vi.mocked(storage.addRecipeToCookbook).mockResolvedValue(undefined);

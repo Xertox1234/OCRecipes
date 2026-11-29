@@ -85,7 +85,7 @@ const attachCandidateSchema = z
 const MIN_COVER_CANDIDATES = 2;
 
 const addRecipeSchema = z.object({
-  recipeId: z.number().int().positive(),
+  recipeId: z.int32().positive(),
   recipeType: z.enum(["mealPlan", "community"]).default("mealPlan"),
 });
 

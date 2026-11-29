@@ -215,6 +215,22 @@ describe("Cooking Routes", () => {
       expect(res.body.createdAt).toBeDefined();
     });
 
+    // The create route drops a body it can't parse instead of answering 400.
+    // An id past the Postgres integer range used to be kept, then threw in
+    // the popularity increment after the log.
+    it("drops a sourceCommunityRecipeId past the Postgres integer range", async () => {
+      setupPremiumMock();
+
+      const res = await request(app)
+        .post("/api/cooking/sessions")
+        .set("Authorization", "Bearer token")
+        .send({ sourceCommunityRecipeId: 2147483648 });
+
+      expect(res.status).toBe(201);
+      const session = cookingSessionStore._internals.store.get(res.body.id);
+      expect(session?.sourceCommunityRecipeId).toBeUndefined();
+    });
+
     it("returns 403 for free tier user", async () => {
       setupFreeMock();
 
