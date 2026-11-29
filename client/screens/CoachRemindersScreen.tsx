@@ -26,6 +26,7 @@ import {
 import type { ReminderMutes } from "@shared/types/reminders";
 import { QUERY_KEYS } from "@/lib/query-keys";
 import { dietaryProfileQueryOptions } from "@/hooks/useDietaryProfile";
+import { showRemindersLoading } from "./CoachRemindersScreen-utils";
 
 interface ReminderToggleConfig {
   key: keyof ReminderMutes;
@@ -133,6 +134,8 @@ export default function CoachRemindersScreen() {
     }
   }, [isError]);
 
+  const showLoading = showRemindersLoading({ data, isLoading, isError });
+
   // While a change is saving, show the chosen value; a failed save clears
   // `variables`, so the switch goes back to the server copy.
   const mutes: ReminderMutes = {
@@ -152,8 +155,9 @@ export default function CoachRemindersScreen() {
         {"Turn off categories you don't want the Coach to remind you about."}
       </ThemedText>
 
-      {isLoading ? (
-        // Not switches that all read "on" before the settings are known.
+      {showLoading ? (
+        // Not switches that all read "on" before the settings are known —
+        // including a first fetch paused offline.
         <ActivityIndicator
           style={styles.loading}
           color={theme.textSecondary}

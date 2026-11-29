@@ -98,6 +98,7 @@ import {
   isPhotoTurnText,
   turnStartBlocked,
   draftToRestore,
+  removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
 import { CoachMessageRow } from "@/components/coach/CoachMessageRow";
 import { useCoachStream } from "@/hooks/useCoachStream";
@@ -1092,21 +1093,17 @@ export default function CoachChat({
     // A photo turn's text is a placeholder; there is nothing to resend.
     if (!lastUserMsg || isPhotoTurnText(lastUserMsg.content)) return;
 
+    // Nothing else may start a turn (a photo, a second tap) while the two
+    // rows are being removed and deleted: the resend below would then be
+    // refused with the exchange already gone. Set before the first await.
+    setStartingTurn(true);
     const msgQueryKey = chatMessagesKey(conversationId);
-    const snapshot = queryClient.getQueryData<ChatMessage[]>(msgQueryKey);
     // Both rows go: the question is resent as a new turn, and a cached copy
     // left here would show it twice while the reply regenerates.
-    queryClient.setQueryData<ChatMessage[]>(
-      msgQueryKey,
-      (old) =>
-        old?.filter((m) => m.id !== lastMsg.id && m.id !== lastUserMsg.id) ??
-        [],
-    );
-
-    // Nothing else may start a turn (a photo, a second tap) while the two
-    // rows are being deleted: the resend below would then be refused with
-    // the exchange already gone.
-    setStartingTurn(true);
+    const snapshot = await removeExchangeForRetry(queryClient, msgQueryKey, [
+      lastMsg.id,
+      lastUserMsg.id,
+    ]);
     try {
       // Delete assistant then user message (in order — each was "most recent" at time of delete)
       await deleteChatMessage(lastMsg.id);

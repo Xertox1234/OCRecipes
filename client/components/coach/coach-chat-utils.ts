@@ -9,6 +9,7 @@ import {
   COACH_BARCODE_USER_TEXT,
   COACH_PHOTO_USER_TEXT,
 } from "@shared/lib/coach-photo";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { ChatMessage } from "@/hooks/useChat";
 import { savedRecipeIdFromMetadata } from "@/components/recipe-chat/saved-recipe-utils";
 
@@ -359,4 +360,24 @@ export function draftToRestore(turn: {
   const floor = turn.lastSavedIdAtSend ?? Number.NEGATIVE_INFINITY;
   const saved = turn.messages.some((m) => m.role === "user" && m.id > floor);
   return saved ? null : turn.sentText;
+}
+
+/**
+ * Regenerate's optimistic step: drops the last exchange's rows from the
+ * cached message list and returns the list as it was, for the rollback.
+ * An in-flight refetch is cancelled first — it would otherwise land after
+ * this write and put the removed exchange back.
+ */
+export async function removeExchangeForRetry(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  messageIds: readonly number[],
+): Promise<ChatMessage[] | undefined> {
+  await queryClient.cancelQueries({ queryKey });
+  const snapshot = queryClient.getQueryData<ChatMessage[]>(queryKey);
+  queryClient.setQueryData<ChatMessage[]>(
+    queryKey,
+    (old) => old?.filter((m) => !messageIds.includes(m.id)) ?? [],
+  );
+  return snapshot;
 }

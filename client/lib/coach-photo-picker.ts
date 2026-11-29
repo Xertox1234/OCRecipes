@@ -1,6 +1,7 @@
 import { Alert, Linking, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
+import { COACH_CAMERA_OPEN_KEY } from "./coach-camera-mark";
 
 export type CoachPhotoSource = "camera" | "library";
 
@@ -28,14 +29,12 @@ const SOURCES = {
   },
 } as const;
 
-/**
- * Set while the Coach's camera is open on Android, holding when it opened.
- * Android can destroy the app while the camera is in front; the photo then
- * arrives only through `getPendingResultAsync` after the restart, and the
- * mark says the pending result is the Coach's (other screens use the camera
- * too). Coach chat audit 2026-11-24, L28.
- */
-export const COACH_CAMERA_OPEN_KEY = "@ocrecipes/coach_camera_open";
+// The mark's key and its sign-out clear live in coach-camera-mark.ts, which
+// has no expo-image-picker import, so the auth teardown can use it.
+export {
+  COACH_CAMERA_OPEN_KEY,
+  clearCoachCameraMark,
+} from "./coach-camera-mark";
 
 /** An older mark is a camera the user walked away from, not a lost photo. */
 const CAMERA_MARK_MAX_AGE_MS = 30 * 60 * 1000;
