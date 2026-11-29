@@ -683,7 +683,9 @@ export async function getDuePushes( // idor-safe: scheduler's cross-user batch; 
     .select({
       userId: coachWeeklyReports.userId,
       id: coachWeeklyReports.id,
-      content: coachWeeklyReports.content,
+      // Only the headline: the whole report is about 60 times what the push
+      // needs, for up to `limit` rows (coach audit 2026-11-24).
+      headline: sql<unknown>`${coachWeeklyReports.content} -> 'headline'`,
       // Read now, not when the row was written: the user may have turned
       // pushes off while the report was being generated (L95). No settings
       // row means the default, on.
@@ -706,7 +708,7 @@ export async function getDuePushes( // idor-safe: scheduler's cross-user batch; 
   return rows.map((r) => ({
     userId: r.userId,
     id: r.id,
-    headline: r.content.headline,
+    headline: typeof r.headline === "string" ? r.headline : "",
     pushEnabled: r.pushEnabled,
   }));
 }

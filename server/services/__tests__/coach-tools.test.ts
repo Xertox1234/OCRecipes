@@ -1989,6 +1989,40 @@ describe("coach tool argument limits", () => {
     expect(result).toMatchObject({ expiringWithinDays: 3 });
   });
 
+  // The day count is whole days: 1.5 is refused, 7 is answered.
+  it("refuses a fractional pantry day count without querying", async () => {
+    vi.mocked(storage.getExpiringPantryItems).mockClear();
+    const result = await executeToolCall(
+      "get_pantry_items",
+      { expiringWithinDays: 1.5 },
+      "user-1",
+    );
+    expect(result).toMatchObject({ error: true, code: "INVALID_ARGS" });
+    expect(storage.getExpiringPantryItems).not.toHaveBeenCalled();
+    expect(
+      await executeToolCall(
+        "get_pantry_items",
+        { expiringWithinDays: 7 },
+        "user-1",
+      ),
+    ).toMatchObject({ expiringWithinDays: 7 });
+  });
+
+  it("tells the model the pantry day count is an integer", () => {
+    const tool = getToolDefinitions().find(
+      (t) =>
+        (t as { function: { name: string } }).function.name ===
+        "get_pantry_items",
+    ) as unknown as {
+      function: {
+        parameters: { properties: { expiringWithinDays: { type: string } } };
+      };
+    };
+    expect(tool.function.parameters.properties.expiringWithinDays.type).toBe(
+      "integer",
+    );
+  });
+
   it("refuses an oversized substitution list without the paid call", async () => {
     vi.mocked(getSubstitutions).mockClear();
     const ingredients = Array.from({ length: 31 }, (_, i) => ({

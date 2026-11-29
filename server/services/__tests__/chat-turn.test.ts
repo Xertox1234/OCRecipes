@@ -6,6 +6,8 @@ import { storage } from "../../storage";
 import { handleCoachChat } from "../coach-pro-chat";
 import { runTurn, type TurnInput } from "../chat-turn";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
+import { createMockCoachNotebookEntry } from "../../__tests__/factories/chat";
+import { createMockUserProfile } from "../../__tests__/factories/user";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -14,6 +16,8 @@ vi.mock("../../storage", () => ({
     refundUndeliveredMessage: vi.fn(),
     createChatMessage: vi.fn(),
     areCoachNotesPaused: vi.fn(),
+    getActiveNotebookEntries: vi.fn(),
+    getUserProfile: vi.fn(),
   },
 }));
 
@@ -175,6 +179,8 @@ describe("runTurn (coach path)", () => {
       } as unknown as typeof handleCoachChat);
       vi.mocked(storage.getChatMessageByTurnKey).mockResolvedValue(undefined);
       vi.mocked(storage.areCoachNotesPaused).mockResolvedValue(paused);
+      vi.mocked(storage.getActiveNotebookEntries).mockResolvedValue([]);
+      vi.mocked(storage.getUserProfile).mockResolvedValue(undefined);
 
       await runTurn({
         ...makeInput(res),
@@ -189,6 +195,60 @@ describe("runTurn (coach path)", () => {
         paused ? ["quick_replies"] : ["commitment_card", "quick_replies"],
       );
     }
+  });
+
+  // Audit 2026-11-24 R68: the settle path filters a kept partial's blocks
+  // as finalizeTurn does — only confirmed notebook ids, and no allergy
+  // card for an allergy already on the profile.
+  it("R68: a kept partial carries no unconfirmed memory ref or known-allergy card", async () => {
+    const fence =
+      'Noted.\n```coach_blocks\n[{"type":"memory_refs","ids":[11,12]},{"type":"action_card","title":"Add peanuts","subtitle":"To your allergies","action":{"type":"add_allergy","allergen":"peanuts"},"actionLabel":"Add"},{"type":"quick_replies","options":[{"label":"A","message":"a"},{"label":"B","message":"b"}]}]\n```';
+    const res = makeRes();
+    vi.mocked(handleCoachChat).mockImplementation(async function* () {
+      yield { type: "content", content: fence };
+      res.emit("close");
+      throw new Error("aborted");
+    } as unknown as typeof handleCoachChat);
+    vi.mocked(storage.getChatMessageByTurnKey).mockResolvedValue(undefined);
+    vi.mocked(storage.areCoachNotesPaused).mockResolvedValue(false);
+    vi.mocked(storage.getActiveNotebookEntries).mockResolvedValue([
+      createMockCoachNotebookEntry({
+        id: 11,
+        type: "goal",
+        content: "More protein",
+        status: "active",
+        confirmedAt: new Date("2026-11-20T00:00:00Z"),
+      }),
+      createMockCoachNotebookEntry({
+        id: 12,
+        type: "goal",
+        content: "Less sugar",
+        status: "active",
+        confirmedAt: null,
+      }),
+    ]);
+    vi.mocked(storage.getUserProfile).mockResolvedValue(
+      createMockUserProfile({
+        allergies: [{ name: "peanuts", severity: "mild" }],
+      }),
+    );
+
+    await runTurn({
+      ...makeInput(res),
+      features: { coachPro: true },
+    } as unknown as TurnInput);
+
+    const saved = vi.mocked(storage.createChatMessage).mock.calls[0];
+    expect((saved[4] as { blocks: unknown[] }).blocks).toEqual([
+      { type: "memory_refs", ids: [11] },
+      {
+        type: "quick_replies",
+        options: [
+          { label: "A", message: "a" },
+          { label: "B", message: "b" },
+        ],
+      },
+    ]);
   });
 
   it("H6: a disconnect after content keeps the partial as the reply", async () => {

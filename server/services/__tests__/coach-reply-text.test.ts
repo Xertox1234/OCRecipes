@@ -177,4 +177,36 @@ describe("streamVisibleText", () => {
       "Two eggs have about 12 g protein.",
     );
   });
+
+  // Coach chat audit 2026-11-24: a tail held back mid-stream must come out
+  // once the reply is finished, so the shown text equals the saved text.
+  describe("finished reply", () => {
+    const finishedCases = [
+      "Eggs are fine. see your notes",
+      "Use olive oil `",
+      'Before.\n```coach_blocks\n[{"a":1}]\n```\nAfter.',
+      `${CITE_REPLY} More text.`,
+      'Try this ```coach_blocks\n[{"a":',
+    ];
+
+    it("equals the saved text before trimming", () => {
+      for (const raw of finishedCases) {
+        expect(streamVisibleText(raw, { finished: true })).toBe(
+          stripCitationMarkers(extractBlockFences(raw).text),
+        );
+      }
+    });
+
+    it("starts with what was shown mid-stream", () => {
+      for (const raw of finishedCases) {
+        for (let i = 0; i <= raw.length; i++) {
+          expect(
+            streamVisibleText(raw, { finished: true }).startsWith(
+              streamVisibleText(raw.slice(0, i)),
+            ),
+          ).toBe(true);
+        }
+      }
+    });
+  });
 });

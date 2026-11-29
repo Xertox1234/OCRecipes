@@ -2,8 +2,7 @@ import type { CoachIntent } from "../coach-intent-classifier";
 import { EmptyCoachReplyError } from "./empty-reply";
 import { storage } from "../../storage";
 import { fireAndForget } from "../../lib/fire-and-forget";
-import { filterMemoryRefs } from "../memory-refs";
-import { filterAllergyCards } from "../allergy-cards";
+import { filterUnbackedBlocks } from "../coach-reply-block-filters";
 import { dropCommitmentCards, parseBlocksFromContent } from "../coach-blocks";
 import { buildTrail } from "../coach-step-labels";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -80,20 +79,9 @@ async function proReplyBlocks(
     const parsedBlocks = parseBlocksFromContent(fullResponse);
     textContent = parsedBlocks.text;
     // R1: a reply may cite only confirmed entries the prompt was given.
-    const confirmedIds = new Set(
-      turn.notebookEntries
-        .filter(
-          (e) =>
-            e.status === "active" &&
-            e.confirmedAt != null &&
-            (e.type === "goal" ||
-              e.type === "preference" ||
-              e.type === "commitment"),
-        )
-        .map((e) => e.id),
-    );
-    blocks = filterAllergyCards(
-      filterMemoryRefs(parsedBlocks.blocks, confirmedIds),
+    blocks = filterUnbackedBlocks(
+      parsedBlocks.blocks,
+      turn.notebookEntries,
       turn.context.dietaryProfile.allergies.map((a) => a.name),
     );
     // Coach's notes are paused: accepting a commitment card would save

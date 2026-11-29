@@ -211,6 +211,21 @@ describe("weekly-reports storage", () => {
       ]);
     });
 
+    // Coach audit 2026-11-24: the batch reads only the headline, not the
+    // whole report. A stored headline that is not a string never reaches
+    // the push body as a non-string.
+    it("a due push whose stored headline is not a string gets an empty body", async () => {
+      const r = await wr.insertWeeklyReport(
+        user.id,
+        row("2026-11-01", { pushDueAt: new Date("2026-11-08T18:00:00Z") }),
+      );
+      await tx.execute(
+        sql`UPDATE coach_weekly_reports SET content = jsonb_set(content, '{headline}', '42') WHERE id = ${r!.id}`,
+      );
+      const list = await wr.getDuePushes(new Date("2026-11-08T19:00:00Z"));
+      expect(list.find((p) => p.id === r!.id)?.headline).toBe("");
+    });
+
     // Audit 2026-11-24 L95: a push can be waiting on a row inserted after the
     // user turned pushes off; the sender must see the current setting.
     it("a due push carries the user's current push setting", async () => {

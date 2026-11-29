@@ -134,14 +134,22 @@ export function stripCitationMarkers(text: string): string {
 
 /**
  * The part of a reply-in-progress that is safe to show now. It only ever
- * grows as `raw` grows, so the caller can send `visible.slice(alreadySent)`,
- * and for a finished reply it equals the saved text before trimming.
+ * grows as `raw` grows, so the caller can send `visible.slice(alreadySent)`.
+ * Once the reply has ended, `finished: true` gives the rest (see below).
  *
  * Held back: a fence until its array has closed (cards arrive in their own
  * event), a tail that may yet be fence syntax, and a citation span that has
  * just opened (until it closes or runs past the expected length).
+ *
+ * `finished: true` is for a reply that has ended: nothing more is coming, so
+ * nothing is held back, and the text is the saved text before trimming. The
+ * caller sends its `slice(alreadySent)` after the stream to flush the tail.
  */
-export function streamVisibleText(raw: string): string {
+export function streamVisibleText(
+  raw: string,
+  { finished = false }: { finished?: boolean } = {},
+): string {
+  if (finished) return stripCitationMarkers(extractBlockFences(raw).text);
   const text = scanFences(raw, true).text.replace(CITATION_SPAN, gap);
   const opener = text.indexOf("\uE200");
   const justOpened =
