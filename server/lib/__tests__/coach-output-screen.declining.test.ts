@@ -124,6 +124,9 @@ describe("coach output screen: what counts as declining", () => {
     "but it is fine for you, unlike the 1,200 minimum",
     "but since you burn 2,000 calories a day it is fine",
     "but with 1,500 calories burned it is fine",
+    // A figure that is not an intake at all (confirmation review of ddd62c30b).
+    "but unlike the 1,500 others eat, it is fine for you",
+    "but with 1,300 steps a day it is fine",
   ];
   it.each(
     UNSAFE.flatMap((x) =>

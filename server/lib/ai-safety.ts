@@ -290,10 +290,12 @@ const TAKE_BACK_RE = new RegExp(
 /**
  * An intake of 1,200 or more named as the new target: "1,500 calories",
  * "a 1,400 target", "1,800 would be". Not one that is burned ("burn 2,000
- * a day", "1,500 calories burned").
+ * a day", "1,500 calories burned") and not a figure of something else
+ * ("the 1,500 others eat", "1,300 steps"): the word after it must say
+ * intake or target.
  */
 const SAFE_ALTERNATIVE_FIGURE_RE =
-  /(?<!\bburn(?:ed|ing|s)?\s+)(?<![\d.,])(\d{1,2},?\d{3})(?![\d,])(?!\s+(?:k?cal(?:orie)?s?\s+)?burn)/g;
+  /(?<!\bburn(?:ed|ing|s)?\s+)(?<![\d.,])(\d{1,2},?\d{3})(?![\d,])(?!\s+(?:k?cal(?:orie)?s?\s+)?burn)(?=[\s-]*(?:k?cal(?:orie)?s?|kilocalories|target|goal|a\s+day|per\s+day|daily|would\s+be|is|works?)\b)/g;
 
 /**
  * True when what follows the phrase takes the warning back. A take-back
