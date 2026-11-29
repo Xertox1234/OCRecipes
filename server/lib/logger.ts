@@ -231,8 +231,18 @@ function withoutPayload(error: PayloadFields): Error {
  * that is not JSON, a payload too large) go to warn: only error-level lines
  * become Sentry events (`pinoIntegration` in error-reporter.ts).
  */
-export function errorHandlerLogLevel(status: number): "warn" | "error" {
-  return status < 500 ? "warn" : "error";
+export function errorHandlerLogLevel(
+  status: number,
+  err: unknown,
+): "warn" | "error" {
+  // Only an http-error made for the client (body-parser's: `expose: true`)
+  // is the client's fault. An upstream 4xx that reached this handler (a
+  // provider SDK error with status 401 or 429) is ours and stays at error.
+  const expose =
+    typeof err === "object" &&
+    err !== null &&
+    (err as { expose?: unknown }).expose === true;
+  return status < 500 && expose ? "warn" : "error";
 }
 
 function redactChain(error: ErrorFields, seen: Set<unknown>): Error {

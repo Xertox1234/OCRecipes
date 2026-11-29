@@ -220,11 +220,12 @@ function setupErrorHandler(app: express.Application) {
 
     const status = error.status || error.statusCode || 500;
 
-    // Under 500 is the client's fault (a body that is not JSON, too large):
-    // warn, so it does not become a Sentry event.
-    logger[errorHandlerLogLevel(status)](
+    // A client-made http-error under 500 (a body that is not JSON, too
+    // large) is warn, so it does not become a Sentry event.
+    const level = errorHandlerLogLevel(status, err);
+    logger[level](
       { err: toError(err) },
-      status < 500 ? "request rejected" : "internal server error",
+      level === "warn" ? "request rejected" : "internal server error",
     );
 
     if (res.headersSent) {

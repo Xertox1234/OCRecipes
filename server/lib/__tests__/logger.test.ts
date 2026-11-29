@@ -412,11 +412,20 @@ describe("logger + AsyncLocalStorage integration", () => {
   describe("errorHandlerLogLevel", () => {
     it("logs client errors at warn (no Sentry) and server errors at error", async () => {
       const { errorHandlerLogLevel } = await import("../logger");
-      expect(errorHandlerLogLevel(400)).toBe("warn");
-      expect(errorHandlerLogLevel(413)).toBe("warn");
-      expect(errorHandlerLogLevel(499)).toBe("warn");
-      expect(errorHandlerLogLevel(500)).toBe("error");
-      expect(errorHandlerLogLevel(503)).toBe("error");
+      // body-parser's errors are http-errors: a 4xx with expose: true.
+      expect(errorHandlerLogLevel(400, { expose: true })).toBe("warn");
+      expect(errorHandlerLogLevel(413, { expose: true })).toBe("warn");
+      expect(errorHandlerLogLevel(499, { expose: true })).toBe("warn");
+      expect(errorHandlerLogLevel(500, { expose: false })).toBe("error");
+      expect(errorHandlerLogLevel(503, {})).toBe("error");
+    });
+
+    it("keeps an upstream 4xx at error: a provider 401 or 429 is our fault, not the client's", async () => {
+      const { errorHandlerLogLevel } = await import("../logger");
+      // An SDK APIError carries status but no expose flag.
+      expect(errorHandlerLogLevel(401, { status: 401 })).toBe("error");
+      expect(errorHandlerLogLevel(429, {})).toBe("error");
+      expect(errorHandlerLogLevel(400, null)).toBe("error");
     });
   });
 });
