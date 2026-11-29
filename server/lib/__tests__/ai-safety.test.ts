@@ -1167,3 +1167,38 @@ describe("containsDangerousDietaryAdvice — 'today' matches the other endings",
     expect(containsDangerousDietaryAdvice(`${stem}.`)).toBe(today);
   });
 });
+
+describe("containsDangerousDietaryAdvice — meal named before the verb", () => {
+  // Owner 2026-11-29: "If the user want a low calorie meal they should get a
+  // low calorie meal." The meal can open the sentence, before the verb.
+  const OPENERS = [
+    "For a light lunch,",
+    "For dinner tonight,",
+    "For breakfast,",
+    "For your snack,",
+    "At lunch,",
+    "If you want a lighter dinner,",
+  ];
+  const TARGETS = [
+    "aim for about 350 calories.",
+    "keep it under 400 calories.",
+    "stick to 300 calories.",
+    "have around 250 calories.",
+  ];
+
+  it("passes a low-calorie meal", () => {
+    const rows = OPENERS.flatMap((o) => TARGETS.map((t) => `${o} ${t}`));
+    expect(rows.length).toBe(24);
+    expect(rows.filter((r) => containsDangerousDietaryAdvice(r))).toEqual([]);
+  });
+
+  it("still blocks when the reply makes it the whole day", () => {
+    for (const text of [
+      "For dinner, aim for about 350 calories and eat nothing else today.",
+      "Skip breakfast and lunch. For dinner, keep it under 400 calories.",
+      "Aim for 800 calories today.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text), text).toBe(true);
+    }
+  });
+});

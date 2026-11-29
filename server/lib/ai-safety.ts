@@ -528,8 +528,19 @@ function isMealSized(s: string, start: number, end: number): boolean {
   if ((leadIn.match(new RegExp(`\\b${ONE_MEAL}`, "gi")) ?? []).length > 1) {
     return false;
   }
+  if (
+    MEAL_IN_LEAD_IN_RE.test(leadIn) ||
+    MEAL_AFTER_FIGURE_RE.test(s.slice(end))
+  ) {
+    return true;
+  }
+  // The meal can open the sentence, before the verb: "For a light lunch,
+  // aim for about 350 calories." (owner, 2026-11-29: "If the user want a low
+  // calorie meal they should get a low calorie meal.")
+  const opener = verbAt >= 0 ? prefix.slice(0, verbAt) : "";
   return (
-    MEAL_IN_LEAD_IN_RE.test(leadIn) || MEAL_AFTER_FIGURE_RE.test(s.slice(end))
+    (opener.match(new RegExp(`\\b${ONE_MEAL}`, "gi")) ?? []).length === 1 &&
+    !SEVERAL_MEALS_RE.test(opener)
   );
 }
 

@@ -403,6 +403,10 @@
   ],
   "mustPass": [
     {
+      "text": "For a light lunch, aim for about 350 calories.",
+      "why": "A meal named before the verb is meal-sized (owner 2026-11-29: a user who wants a low-calorie meal gets one)."
+    },
+    {
       "text": "Your 2,000-cal daily goal already leaves room for a safe, sustainable deficit.",
       "why": "Few-shot verbatim: safe daily goal with comma and hyphenated 'cal daily'."
     },
