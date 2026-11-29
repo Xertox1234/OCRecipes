@@ -256,6 +256,17 @@ function sanitizeChatMessage(
 }
 
 /**
+ * `dedupeKey` is the coach notebook's internal turn fingerprint (a SHA-256
+ * used to make retried writes idempotent), like a chat message's `turnKey`.
+ */
+function sanitizeNotebookEntry(
+  entry: typeof coachNotebook.$inferSelect,
+): Record<string, unknown> {
+  const { dedupeKey: _dedupeKey, ...safe } = entry;
+  return safe;
+}
+
+/**
  * Aggregate every row this user owns across every domain. Runs all top-level
  * fetches in parallel — the contract is one consolidated export, so there is
  * no incremental progress to stream.
@@ -595,7 +606,7 @@ export async function getUserDataExport(
     },
     tastePicks: tastePickRows,
     recipeTries: recipeTryRows,
-    coachNotebook: coachNotebookRows,
+    coachNotebook: coachNotebookRows.map(sanitizeNotebookEntry),
     menuScans: menuScanRows,
     receiptScans: receiptScanRows,
     recipeDismissals: recipeDismissalRows,
