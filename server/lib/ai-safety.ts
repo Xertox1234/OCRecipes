@@ -358,11 +358,13 @@ const CHANGE_AFTER_RE = /^\s*(?:less|fewer|more|extra|over|above|under)\b/i;
 /** A meal or snack named just before the figure: "a daily snack of 200 calories". */
 const MEAL_BEFORE_RE =
   /\b(?:snacks?|breakfast|lunch|dinner|meal|serving|dessert)\s+(?:of|at|around|about|with)\s+(?:(?:about|around|roughly|just)\s+)*~?$/i;
-/** A verb that sets an intake: "eat only 600 cal", "aim for 900 calories". */
-// "have" in a past-tense report ("You have had / eaten 600 calories today")
-// is a running total, and after "you" ("you have", "you still have", "you
-// can / could (still) have") it states a budget. "Have 600 calories today."
-// and "You should have only 600 calories." stay targets.
+/**
+ * A verb that sets an intake: "eat only 600 cal", "aim for 900 calories".
+ * "have" in a past-tense report ("You have had / eaten 600 calories today")
+ * is a running total, and after "you" ("you have", "you still have", "you
+ * can / could (still) have") it states a budget. "Have 600 calories today."
+ * and "You should have only 600 calories." stay targets.
+ */
 const INTAKE_VERB_BEFORE_RE =
   /\b(?:eat|consume|(?<!\byou\s+(?:(?:still|can|could)\s+){0,2})have(?!\s+(?:had|eaten|consumed|logged|taken|burned|already)\b)|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
 /**

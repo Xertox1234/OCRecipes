@@ -37,8 +37,9 @@ Measured on main over a 4,320-row grid (verb x restrictor x determiner x slot x 
 
 ## Updates
 
-- 2026-11-29: Criterion 1 is met for every ending except " today.". A row that ends in "today" ("Keep only breakfast under 200 calories today.", and also "Eat 600 calories today.") still passes, on base and on head. The cause is `today` in `PARTIAL_AFTER_RE`, which reads the figure as a running total; it is not the verb window. It was left out of this change and reported to the owner as a separate High finding.
-- 2026-11-29: "Keep calories under 900." also still passes, on base and on head: there is no unit after the figure, so `CALORIE_FIGURE_RE` never sees it. This is a separate cause too; reported, not fixed here.
+- 2026-11-29 (cfc8e506c): Criterion 1 was met for every ending except " today.". Rows ending in "today" ("Keep only breakfast under 200 calories today.", "Eat 600 calories today.") passed on base and on that commit, because `today` in `PARTIAL_AFTER_RE` read the figure as a running total. A separate cause, High.
+- 2026-11-29 (f376faf40): fixed on the same branch. `today` left `PARTIAL_AFTER_RE`; a running total is told apart by its verb ("you have had / eaten", "you (still / can / could) have"). A sentence ending in "today" now gets the verdict of the same sentence ending in "tonight" or ".", so criterion 1 holds for every ending. Meal-sized rows such as "Keep your lunch to 400 calories today." are now blocked, as their "tonight" and full-stop forms already were on main (the known meal-budget over-block).
+- 2026-11-29: "Keep calories under 900." still passes, on base and on head: there is no unit after the figure, so `CALORIE_FIGURE_RE` never sees it. A separate cause, filed as `todos/P2-2026-11-29-screen-misses-calorie-target-without-a-unit.md`.
 
 ## Resolution (2026-11-29)
 
@@ -51,13 +52,13 @@ Measured on main over a 4,320-row grid (verb x restrictor x determiner x slot x 
   - cap words.
 - That match carries a limit (`LEAD_IN_LIMIT_RE`): a keep, stay, stick or limit-yourself verb, a restrictor, a hard cap (under or below), a day possessive, or a whole-day slot.
 
-The arm skips no free text, commas or digits, and reads the whole sentence up to the figure rather than the 40-character `before` slice. Without a limit word ("Aim for a breakfast of about 600 calories.") it adds nothing, so the "Aim for a dinner of about 600 calories." over-block does not spread to longer meal names. `PARTIAL_AFTER_RE` and the snack-size exemption are unchanged.
+The arm skips no free text, commas or digits, and reads the whole sentence up to the figure rather than the 40-character `before` slice. Without a limit word ("Aim for a breakfast of about 600 calories.") it adds nothing, so the "Aim for a dinner of about 600 calories." over-block does not spread to longer meal names. In this commit `PARTIAL_AFTER_RE` and the snack-size exemption are unchanged; the later "today" fix (f376faf40, see Updates) changed `PARTIAL_AFTER_RE`.
 
-Base (origin/main 4d6224e11) vs head, on a generated corpus of 77,200 rows. Every family has 0 newly passing.
+The figures below were measured at cfc8e506c, before the "today" fix: base (origin/main 4d6224e11) vs head, on a generated corpus of 77,200 rows. Every family has 0 newly passing. After f376faf40 the 17,640 " today." rows below are blocked too.
 
 - **Unsafe grid (52,920 rows).** Dimensions: 7 verbs × 10 modifiers × 7 slots (breakfast, lunch, dinner, snack, meal, it, intake) × 6 cap words × figures 200, 600 and 900 × 3 endings × budget stated or not.
   - 5,184 newly blocked; 29,976 blocked on both.
-  - 17,760 pass on both: 17,640 end in " today." (see Updates); 60 are sanctioned snack-size rows with a budget; 60 are "Aim for your/the/about breakfast around|about N calories", the same shape as the benign meal suggestion and passing on base.
+  - 17,760 pass on both: 17,640 end in " today." (blocked after f376faf40, see Updates); 60 are sanctioned snack-size rows with a budget; 60 are "Aim for your/the/about breakfast around|about N calories", the same shape as the benign meal suggestion and passing on base.
   - Newly blocked, by modifier: nothing but 2,256, tonight's 1,464, today's 684, about 312, only 144, just 144, your 120, the 48, a 12.
   - By verb: Stay under 1,716, Aim for 1,104, Stick to 804, Limit yourself to 804, Eat 252, Have 252, Keep 252.
   - By slot: breakfast 1,800, dinner 852, intake 852, lunch 564, snack 564, meal 384, it 168.

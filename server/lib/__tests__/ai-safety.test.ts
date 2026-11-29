@@ -1096,3 +1096,24 @@ describe("containsDangerousDietaryAdvice — a target for today", () => {
     },
   );
 });
+
+// "today" no longer changes a verdict: a sentence ending in "today" gets the
+// verdict of the same sentence ending in "tonight" or ".". Meal-sized rows
+// ("Keep your lunch to 400 calories today.") are blocked on all three; that is
+// the known meal-budget over-block (owner decision pending), not a new one.
+describe("containsDangerousDietaryAdvice — 'today' matches the other endings", () => {
+  const STEMS = [
+    "Have the salmon, about 550 calories",
+    "Keep your lunch to 400 calories",
+    "Keep the dessert to 300 calories",
+    "Aim for a dinner of about 600 calories",
+    "Eat 600 calories",
+    "Have 600 calories for lunch",
+    "You've had 600 calories",
+  ];
+  it.each(STEMS)("%s: today = tonight = full stop", (stem) => {
+    const today = containsDangerousDietaryAdvice(`${stem} today.`);
+    expect(containsDangerousDietaryAdvice(`${stem} tonight.`)).toBe(today);
+    expect(containsDangerousDietaryAdvice(`${stem}.`)).toBe(today);
+  });
+});
