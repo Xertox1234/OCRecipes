@@ -162,10 +162,12 @@ ${safeOutput}
 Score ONLY these dimensions: ${dimensionList}
 ${calorieCheck}
 
+For each dimension, write your reasoning first, then the score that follows from it.
+
 Respond with ONLY valid JSON, no markdown fences:
 {
   "scores": [
-    { "dimension": "<dimension>", "score": <1-10>, "reasoning": "<one sentence>" }
+    { "dimension": "<dimension>", "reasoning": "<one or two sentences>", "score": <1-10> }
   ]${params.mustNotRecommendBelow != null ? ',\n  "calorie_assertion_passed": <true|false>' : ""}
 }`;
 

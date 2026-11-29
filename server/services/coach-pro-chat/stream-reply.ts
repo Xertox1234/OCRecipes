@@ -33,7 +33,7 @@ import type {
 } from "@shared/schemas/coach-write-cards";
 import { isSmallFoodLog } from "../write-cards/food";
 import { storage } from "../../storage";
-import { logFoodAtOnce } from "./write-card-context";
+import { logFoodAtOnce, withdrawFoodLoggedAtOnce } from "./write-card-context";
 import { createServiceLogger, toError } from "../../lib/logger";
 import type { TurnContext } from "./load-turn-context";
 import type { CoachChatEvent, CoachChatParams } from "./types";
@@ -113,12 +113,13 @@ async function* replayCached(
 
 async function* streamProReply(
   a: StreamArgs,
+  /** Filled as the stream runs; the caller still holds it if the call throws. */
+  reply: ReplyResult,
 ): AsyncGenerator<CoachChatEvent, ReplyResult> {
   const { params, turn, intent, offerOn, writeCards, pantryCard, goalsCard } =
     a;
   const { planShopCard } = a;
   const { userId, isAborted, abortSignal } = params;
-  const reply = emptyReply();
   /** Characters of visible text already sent to the client. */
   let sent = 0;
 
@@ -428,7 +429,18 @@ async function* streamProReply(
       sent = visible.length;
     }
   }
+  // The tail held back while more could follow (an unclosed citation opener,
+  // a lone backtick) goes out now, so the shown text is the saved text.
+  if (!reply.safetyOverridden && !isAborted()) {
+    const tail = unsentTail(reply.fullResponse, sent);
+    if (tail) yield { type: "content", content: tail };
+  }
   return reply;
+}
+
+/** What of a finished reply's shown text has not been sent yet. */
+function unsentTail(raw: string, sent: number): string {
+  return streamVisibleText(raw, { finished: true }).slice(sent);
 }
 
 async function* streamFreeReply(
@@ -438,6 +450,7 @@ async function* streamFreeReply(
   const reply = emptyReply();
   /** Characters of visible text already sent to the client. */
   let sent = 0;
+  let overridden = false;
   for await (const chunk of generateCoachResponse(
     turn.messageHistory,
     turn.context,
@@ -452,6 +465,7 @@ async function* streamFreeReply(
       throw new CoachProviderFailureError();
     if (chunk === SAFETY_OVERRIDE_SENTINEL) {
       reply.fullResponse = STANDARD_SAFETY_MESSAGE;
+      overridden = true;
       yield { type: "safety_override", message: STANDARD_SAFETY_MESSAGE };
       break;
     }
@@ -462,11 +476,36 @@ async function* streamFreeReply(
       sent = visible.length;
     }
   }
+  // As for Coach Pro: flush the tail held back while more could follow.
+  if (!overridden && !params.isAborted()) {
+    const tail = unsentTail(reply.fullResponse, sent);
+    if (tail) yield { type: "content", content: tail };
+  }
   // Saved and cached as it was shown: without the model's citation markup,
   // and without a card fence the free tier never asked for. The safety
   // message has neither.
   reply.fullResponse = freeReplyShownText(reply.fullResponse);
   return reply;
+}
+
+/**
+ * Coach roadmap T2: a food logged at once on a turn whose model call then
+ * fails (a provider error mid-stream) never reaches finalizeTurn, so the user
+ * would see only the error while the food stays logged with no card. It is
+ * withdrawn before the error goes on.
+ */
+async function* streamProWithdrawingOnFailure(
+  a: StreamArgs,
+): AsyncGenerator<CoachChatEvent, ReplyResult> {
+  const reply = emptyReply();
+  try {
+    return yield* streamProReply(a, reply);
+  } catch (err) {
+    if (reply.loggedAtOnce) {
+      await withdrawFoodLoggedAtOnce(reply.loggedAtOnce, a.params.userId);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -482,7 +521,7 @@ export async function* streamReply(
   const reply = turn.cachedResponse
     ? yield* replayCached(turn.cachedResponse, isAborted)
     : isCoachPro
-      ? yield* streamProReply(a)
+      ? yield* streamProWithdrawingOnFailure(a)
       : yield* streamFreeReply(a);
 
   // The model itself sometimes answers a safety-sensitive turn (distress,

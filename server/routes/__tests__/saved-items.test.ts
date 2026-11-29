@@ -133,6 +133,23 @@ describe("Saved Items Routes", () => {
       expect(res.body.code).toBe("LIMIT_REACHED");
     });
 
+    // An id past the Postgres integer range threw in the insert (500).
+    it("returns 400 for a sourceItemId past the Postgres integer range", async () => {
+      vi.mocked(storage.createSavedItem).mockClear();
+
+      const res = await request(app)
+        .post("/api/saved-items")
+        .set("Authorization", "Bearer token")
+        .send({
+          type: "recipe",
+          title: "Greek Yogurt Bowl",
+          sourceItemId: 2147483648,
+        });
+
+      expect(res.status).toBe(400);
+      expect(storage.createSavedItem).not.toHaveBeenCalled();
+    });
+
     it("returns 400 for missing required fields", async () => {
       const res = await request(app)
         .post("/api/saved-items")

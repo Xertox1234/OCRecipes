@@ -376,6 +376,22 @@ describe("Suggestions Routes", () => {
       expect(res.status).toBe(400);
     });
 
+    // An id past the Postgres integer range threw in the cache query (500).
+    it("returns 400 for a cacheId past the Postgres integer range", async () => {
+      vi.mocked(storage.getScannedItem).mockResolvedValue(mockItem);
+
+      const res = await request(app)
+        .post("/api/items/1/suggestions/0/instructions")
+        .set("Authorization", "Bearer token")
+        .send({
+          suggestionTitle: "Yogurt Bowl",
+          suggestionType: "recipe",
+          cacheId: 2147483648,
+        });
+
+      expect(res.status).toBe(400);
+    });
+
     it("returns 400 for invalid suggestion index", async () => {
       vi.mocked(storage.getScannedItem).mockResolvedValue(mockItem);
 

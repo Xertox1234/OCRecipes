@@ -13,7 +13,10 @@ import {
   deriveMessageView,
   draftToRestore,
   turnStartBlocked,
+  removeExchangeForRetry,
 } from "../coach-chat-utils";
+import { QueryClient } from "@tanstack/react-query";
+import type { ChatMessage } from "@/hooks/useChat";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 const validDays = [
@@ -682,5 +685,64 @@ describe("draftToRestore", () => {
         currentInput: "",
       }),
     ).toBeNull();
+  });
+});
+
+describe("removeExchangeForRetry", () => {
+  const msg = (id: number, role: ChatMessage["role"]): ChatMessage => ({
+    id,
+    conversationId: 1,
+    role,
+    content: `m${id}`,
+    metadata: null,
+    createdAt: "2026-11-29T00:00:00Z",
+  });
+  const key = ["/api/chat/conversations", 1, "messages"];
+  const full = [
+    msg(1, "user"),
+    msg(2, "assistant"),
+    msg(3, "user"),
+    msg(4, "assistant"),
+  ];
+
+  it("drops the two rows and returns the pre-removal snapshot", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, full);
+    const snapshot = await removeExchangeForRetry(qc, key, [4, 3]);
+    expect(snapshot).toEqual(full);
+    expect(qc.getQueryData<ChatMessage[]>(key)?.map((m) => m.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("cancels an in-flight refetch so it cannot write the removed exchange back", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, full);
+    let resolveFetch!: (rows: ChatMessage[]) => void;
+    const inFlight = qc
+      .fetchQuery({
+        queryKey: key,
+        staleTime: 0,
+        queryFn: () =>
+          new Promise<ChatMessage[]>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      })
+      .catch(() => undefined);
+
+    await removeExchangeForRetry(qc, key, [4, 3]);
+    // The server answer that was already on its way still has both rows.
+    resolveFetch(full);
+    await inFlight;
+
+    expect(qc.getQueryData<ChatMessage[]>(key)?.map((m) => m.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("leaves an empty list when nothing was cached", async () => {
+    const qc = new QueryClient();
+    expect(await removeExchangeForRetry(qc, key, [4, 3])).toBeUndefined();
+    expect(qc.getQueryData(key)).toEqual([]);
   });
 });

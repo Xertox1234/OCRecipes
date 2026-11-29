@@ -5,7 +5,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { PressableScale } from "@/components/PressableScale";
-import { withOpacity } from "@/constants/theme";
+import { quickReplyChipColors } from "./quick-replies-utils";
 import {
   chatBlockEntrance,
   chatBlockRiseEntrance,
@@ -41,6 +41,7 @@ const QuickReplies = React.memo(function QuickReplies({
   // Unmounting the Animated.View plays its exit, so the row fades out
   // instead of vanishing when a reply is picked.
   if (used) return null;
+  const chipColors = quickReplyChipColors(theme);
   return (
     <Animated.View
       exiting={
@@ -69,8 +70,8 @@ const QuickReplies = React.memo(function QuickReplies({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: withOpacity(theme.link, 0.15),
-                  borderColor: withOpacity(theme.link, 0.3),
+                  backgroundColor: chipColors.fill,
+                  borderColor: chipColors.border,
                 },
               ]}
               onPress={() => {
@@ -80,7 +81,7 @@ const QuickReplies = React.memo(function QuickReplies({
               accessibilityRole="button"
               accessibilityLabel={option.label}
             >
-              <Text style={[styles.chipText, { color: theme.link }]}>
+              <Text style={[styles.chipText, { color: chipColors.text }]}>
                 {option.label}
               </Text>
             </PressableScale>

@@ -26,7 +26,7 @@ import {
 const instructionsRequestSchema = z.object({
   suggestionTitle: z.string().min(1).max(200),
   suggestionType: z.enum(["recipe", "craft", "pairing"]),
-  cacheId: z.number().int().positive().optional(),
+  cacheId: z.int32().positive().optional(),
 });
 
 export function register(app: Express): void {

@@ -30,6 +30,11 @@ function withMapLock<T>(step: () => Promise<T>): Promise<T> {
   return run;
 }
 
+// Bumped by every clear. A save started before a sign-out captures the old
+// value and stops instead of scheduling (or storing an id) after the clear:
+// its reminder carries the previous user's text.
+let clearGeneration = 0;
+
 /**
  * Cancel every OS-scheduled coach reminder, clear delivered ones from the tray
  * and drop the global id map. Reminders carry the signed-in user's journal
@@ -39,24 +44,30 @@ function withMapLock<T>(step: () => Promise<T>): Promise<T> {
  * throws; returns false if any step failed so the durable-owner marker is not
  * advanced and the next auth resolution retries.
  */
-export async function clearScheduledCoachReminders(): Promise<boolean> {
-  let ok = true;
-  try {
-    await Notifications.cancelAllScheduledNotificationsAsync();
-  } catch {
-    ok = false;
-  }
-  try {
-    await Notifications.dismissAllNotificationsAsync();
-  } catch {
-    ok = false;
-  }
-  try {
-    await AsyncStorage.removeItem(STORAGE_KEY);
-  } catch {
-    ok = false;
-  }
-  return ok;
+export function clearScheduledCoachReminders(): Promise<boolean> {
+  // Saves that have not reached the lock yet must not schedule afterwards.
+  clearGeneration++;
+  // In the lock, so a save already scheduling finishes first and its
+  // reminder is then cancelled with the rest.
+  return withMapLock(async () => {
+    let ok = true;
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+    } catch {
+      ok = false;
+    }
+    try {
+      await Notifications.dismissAllNotificationsAsync();
+    } catch {
+      ok = false;
+    }
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEY);
+    } catch {
+      ok = false;
+    }
+    return ok;
+  });
 }
 
 export function useNotebookNotifications() {
@@ -66,10 +77,13 @@ export function useNotebookNotifications() {
       content: string,
       followUpDate: string,
     ): Promise<void> => {
+      const generation = clearGeneration;
+      const cleared = () => generation !== clearGeneration;
       const granted = await requestNotificationPermission();
       if (!granted) return;
 
       await withMapLock(async () => {
+        if (cleared()) return;
         const map = await getNotificationMap();
         const existing = map[String(entryId)];
         if (existing) {
@@ -86,6 +100,7 @@ export function useNotebookNotifications() {
         const [year, month, day] = followUpDate.split("-").map(Number);
         const fireDate = new Date(year, month - 1, day, 9, 0, 0);
         if (fireDate <= new Date()) return;
+        if (cleared()) return;
 
         const id = await Notifications.scheduleNotificationAsync({
           content: {
@@ -110,6 +125,10 @@ export function useNotebookNotifications() {
           },
         });
 
+        // A clear was asked for while this was scheduling: it is queued
+        // behind this step and cancels the reminder itself, so don't store
+        // the previous user's id.
+        if (cleared()) return;
         map[String(entryId)] = id;
         await setNotificationMap(map);
       });

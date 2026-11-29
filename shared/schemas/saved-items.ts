@@ -10,7 +10,7 @@ export const createSavedItemSchema = z.object({
   difficulty: z.string().max(50).optional(),
   timeEstimate: z.string().max(50).optional(),
   instructions: z.string().max(10000).optional(),
-  sourceItemId: z.number().int().positive().optional(),
+  sourceItemId: z.int32().positive().optional(),
   sourceProductName: z.string().max(200).optional(),
 });
 

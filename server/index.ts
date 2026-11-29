@@ -24,7 +24,12 @@ import {
   startNotificationScheduler,
   stopNotificationScheduler,
 } from "./services/notification-scheduler";
-import { logger, rootLogger, toError } from "./lib/logger";
+import {
+  errorHandlerLogLevel,
+  logger,
+  rootLogger,
+  toError,
+} from "./lib/logger";
 import { httpLogSerializers, loggedPath } from "./lib/log-url";
 import {
   attachExpressErrorReporter,
@@ -215,7 +220,13 @@ function setupErrorHandler(app: express.Application) {
 
     const status = error.status || error.statusCode || 500;
 
-    logger.error({ err: toError(err) }, "internal server error");
+    // A client-made http-error under 500 (a body that is not JSON, too
+    // large) is warn, so it does not become a Sentry event.
+    const level = errorHandlerLogLevel(status, err);
+    logger[level](
+      { err: toError(err) },
+      level === "warn" ? "request rejected" : "internal server error",
+    );
 
     if (res.headersSent) {
       return next(err);

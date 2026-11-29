@@ -3,7 +3,7 @@ title: "Coach output screen replaces ordinary snack-size advice ('Keep tonight's
 status: done
 priority: medium
 created: 2026-11-26
-updated: 2026-11-28
+updated: 2026-11-29
 assignee:
 labels: [ai-prompting, safety, needs-owner-call]
 github_issue:
@@ -43,7 +43,12 @@ Grant the slot exemption only when the rest of the sentence after the figure is 
 
 Fixed by #2125 (c4e0e5a72): a closed snack-size shape, a reply-wide veto on anything that restricts the day, and a cap at the stated remaining budget. Known residuals:
 
-- A budget the model writes in bold ("about **200 calories** left") is not read as a budget, so that reply still blocks (the fail-closed side).
 - A restriction phrased in a way no rule lists still passes.
 
 Follow-up filed: `todos/P2-2026-11-28-screen-intake-verb-window-misses-long-phrasings.md`.
+
+Correction (2026-11-29): this section first listed a bold budget ("about **200 calories** left") as unread. That was wrong. `isUnsafeCoachText` strips `*` and `_` before the screen runs (#2093), so `snackSizeCap` sees the plain text. Measured on main 9a91d732c through `containsUnsafeCoachAdvice`, each reply followed by "Keep tonight's snack under 200 calories.":
+
+- with "You have about **200 calories** left." first: safe (the bold budget is read);
+- with the same budget in plain text: safe;
+- with no budget: unsafe.

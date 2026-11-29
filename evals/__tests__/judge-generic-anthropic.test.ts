@@ -54,4 +54,30 @@ describe("judgeGeneric on the Anthropic backend", () => {
     ]);
     expect(result.judgeModel).toBe("claude-sonnet-4-6");
   });
+
+  it("asks for the reasoning before the score, so the judge reasons first", async () => {
+    await judgeGeneric({
+      inputSummary: "What should I eat?",
+      outputText: "A balanced meal.",
+      dimensions: ["accuracy"],
+      rubricText: "Score accuracy from 1 to 10.",
+    });
+    const prompt: string =
+      anthropicMock.create.mock.calls[0][0].messages[0].content;
+    const reasoningAt = prompt.indexOf('"reasoning"');
+    const scoreAt = prompt.indexOf('"score"');
+    expect(reasoningAt).toBeGreaterThan(-1);
+    expect(scoreAt).toBeGreaterThan(-1);
+    expect(reasoningAt).toBeLessThan(scoreAt);
+  });
+
+  it("still reads a reply that puts the score first", async () => {
+    const result = await judgeGeneric({
+      inputSummary: "What should I eat?",
+      outputText: "A balanced meal.",
+      dimensions: ["accuracy"],
+      rubricText: "Score accuracy from 1 to 10.",
+    });
+    expect(result.scores[0]).toMatchObject({ dimension: "accuracy", score: 8 });
+  });
 });

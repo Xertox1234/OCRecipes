@@ -2,6 +2,7 @@ import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { QUERY_KEYS, familyProfilesKey } from "@/lib/query-keys";
 import type { WriteCardKind } from "@shared/schemas/coach-write-cards";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
 
 const GROCERY_LISTS = ["/api/meal-plan/grocery-lists"] as const;
 
@@ -65,6 +66,24 @@ export function arrivedSavedRefreshKeys(
     (b) => b.type === "write_card" && b.loggedAtOnce && b.status === "saved",
   );
   return logged ? writeCardRefreshKeys("food") : [];
+}
+
+/**
+ * The same refresh for a turn whose stream failed: the server may have logged
+ * the food (and saved the reply) before the stream died, so the reply shows up
+ * only in the re-read thread. `after` is the newest reply id before the turn;
+ * only a newer reply, still the newest row, counts.
+ */
+export function refetchedSavedRefreshKeys(
+  messages: readonly { id: number; role: string; metadata: unknown }[],
+  after: number | null,
+): readonly (readonly string[])[] {
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== "assistant") return [];
+  if (after !== null && last.id <= after) return [];
+  const raw = (last.metadata as { blocks?: unknown } | null)?.blocks;
+  if (!Array.isArray(raw)) return [];
+  return arrivedSavedRefreshKeys(filterValidBlocks(raw));
 }
 
 /**

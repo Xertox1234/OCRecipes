@@ -2,8 +2,7 @@ import type { CoachIntent } from "../coach-intent-classifier";
 import { EmptyCoachReplyError } from "./empty-reply";
 import { storage } from "../../storage";
 import { fireAndForget } from "../../lib/fire-and-forget";
-import { filterMemoryRefs } from "../memory-refs";
-import { filterAllergyCards } from "../allergy-cards";
+import { filterUnbackedBlocks } from "../coach-reply-block-filters";
 import { dropCommitmentCards, parseBlocksFromContent } from "../coach-blocks";
 import { buildTrail } from "../coach-step-labels";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -29,11 +28,18 @@ interface ReplyBlocks {
   textContent: string;
   blocks: CoachBlock[];
   wroteCard: boolean;
+  /** The food logged at once during the turn leads the blocks (T2). */
+  loggedShown: boolean;
 }
 
 /** The free tier's reply is plain text: no blocks, no card, no trail. */
 function freeReplyBlocks(reply: ReplyResult): ReplyBlocks {
-  return { textContent: reply.fullResponse, blocks: [], wroteCard: false };
+  return {
+    textContent: reply.fullResponse,
+    blocks: [],
+    wroteCard: false,
+    loggedShown: false,
+  };
 }
 
 /**
@@ -73,20 +79,9 @@ async function proReplyBlocks(
     const parsedBlocks = parseBlocksFromContent(fullResponse);
     textContent = parsedBlocks.text;
     // R1: a reply may cite only confirmed entries the prompt was given.
-    const confirmedIds = new Set(
-      turn.notebookEntries
-        .filter(
-          (e) =>
-            e.status === "active" &&
-            e.confirmedAt != null &&
-            (e.type === "goal" ||
-              e.type === "preference" ||
-              e.type === "commitment"),
-        )
-        .map((e) => e.id),
-    );
-    blocks = filterAllergyCards(
-      filterMemoryRefs(parsedBlocks.blocks, confirmedIds),
+    blocks = filterUnbackedBlocks(
+      parsedBlocks.blocks,
+      turn.notebookEntries,
       turn.context.dietaryProfile.allergies.map((a) => a.name),
     );
     // Coach's notes are paused: accepting a commitment card would save
@@ -148,6 +143,7 @@ async function proReplyBlocks(
   // not do. A reply the safety check replaced carries no card either: the
   // card would sit under the safety message, offering what it withdrew.
   let wroteCard = false;
+  let loggedShown = false;
   // Coach roadmap T2: a food logged at once during the turn leads its cards.
   // A reply that will never show it (the client left, the safety message
   // replaced it, it came back empty) has it withdrawn instead.
@@ -155,6 +151,7 @@ async function proReplyBlocks(
     if (fullResponse && !reply.safetyOverridden && !isAborted()) {
       blocks = [...blocks, reply.loggedAtOnce];
       wroteCard = true;
+      loggedShown = true;
     } else {
       await withdrawFoodLoggedAtOnce(reply.loggedAtOnce, userId);
     }
@@ -211,7 +208,7 @@ async function proReplyBlocks(
   if (!reply.safetyOverridden && trail.length > 0) {
     blocks = [{ type: "checked_trail", items: trail }, ...blocks];
   }
-  return { textContent, blocks, wroteCard };
+  return { textContent, blocks, wroteCard, loggedShown };
 }
 
 /**
@@ -228,7 +225,7 @@ export async function* finalizeTurn(
     params;
   const { fullResponse } = reply;
 
-  const { textContent, blocks, wroteCard } = isCoachPro
+  const { textContent, blocks, wroteCard, loggedShown } = isCoachPro
     ? await proReplyBlocks(params, turn, reply)
     : freeReplyBlocks(reply);
 
@@ -271,6 +268,10 @@ export async function* finalizeTurn(
       textContent,
       blocks.length > 0 ? { blocks } : null,
     );
+  } else if (loggedShown && reply.loggedAtOnce) {
+    // The client left after the card was placed: the route's abort path
+    // saves only the partial text, so the card and its Undo would be lost.
+    await withdrawFoodLoggedAtOnce(reply.loggedAtOnce, userId);
   }
 
   // Cache write after DB write (ordering fix: cache should only exist for persisted messages)

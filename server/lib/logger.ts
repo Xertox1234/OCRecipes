@@ -150,8 +150,141 @@ function needsRedaction(error: Error, seen: Set<Error>): boolean {
  */
 function redactedError(value: unknown): unknown {
   if (!(value instanceof Error)) return value;
-  if (!needsRedaction(value, new Set())) return value;
-  return redactChain(value, new Set());
+  if (needsRedaction(value, new Set())) return redactChain(value, new Set());
+  if (chainCarriesPayload(value, new Set()))
+    return withoutPayloadChain(value, new Set());
+  return value;
+}
+
+/** Whether the error, or anything under it (`cause`, `errors`), carries a payload. */
+function chainCarriesPayload(error: Error, seen: Set<Error>): boolean {
+  if (seen.has(error)) return false;
+  seen.add(error);
+  return (
+    carriesPayload(error) ||
+    nestedErrors(error).some((nested) => chainCarriesPayload(nested, seen))
+  );
+}
+
+/**
+ * The payload strip applied at every level: pino walks `cause` itself and
+ * appends each cause's message, so a provider error wrapped by another one
+ * (voice-transcription.ts) must lose its body there too.
+ */
+function withoutPayloadChain(error: ErrorFields, seen: Set<Error>): Error {
+  seen.add(error);
+  const safe = withoutPayload(error, carriesPayload(error)) as ErrorFields;
+  const hidden = { writable: true, configurable: true, enumerable: false };
+  if (error.cause instanceof Error && !seen.has(error.cause)) {
+    Object.defineProperty(safe, "cause", {
+      ...hidden,
+      value: withoutPayloadChain(error.cause, seen),
+    });
+  }
+  if (Array.isArray(error.errors)) {
+    Object.defineProperty(safe, "errors", {
+      ...hidden,
+      value: error.errors.map((item: unknown) =>
+        item instanceof Error && !seen.has(item)
+          ? withoutPayloadChain(item, seen)
+          : item,
+      ),
+    });
+  }
+  return safe;
+}
+
+/**
+ * Own fields that hold what the user sent or what a provider sent back:
+ * body-parser's raw request text (`body`), an OpenAI SDK APIError's provider
+ * error body (`error` — an OpenRouter moderation block quotes the user's
+ * input in `metadata.flagged_input`) and response `headers`, and an
+ * InStreamError's SSE event (`payload`).
+ */
+const PAYLOAD_FIELDS = ["body", "error", "headers", "payload"] as const;
+
+const BODY_PARSE_FAILED_MESSAGE = "Request body is not valid JSON";
+
+type PayloadFields = Error & {
+  type?: unknown;
+  status?: unknown;
+  error?: unknown;
+};
+
+function carriesPayload(error: PayloadFields): boolean {
+  return (
+    error.type === "entity.parse.failed" ||
+    PAYLOAD_FIELDS.some((field) =>
+      Object.prototype.hasOwnProperty.call(error, field),
+    )
+  );
+}
+
+/**
+ * The message to keep. JSON.parse's message quotes the start of the input;
+ * an APIError's message is `JSON.stringify(error)` when the provider body has
+ * no string `message` (openai `APIError.makeMessage`).
+ */
+function safePayloadMessage(error: PayloadFields): string {
+  if (error.type === "entity.parse.failed") return BODY_PARSE_FAILED_MESSAGE;
+  const body = error.error;
+  if (
+    typeof body === "object" &&
+    body !== null &&
+    typeof (body as { message?: unknown }).message !== "string"
+  ) {
+    return typeof error.status === "number"
+      ? `${error.status} provider error (body withheld)`
+      : "provider error (body withheld)";
+  }
+  return error.message;
+}
+
+/**
+ * A copy of the error, same prototype (so `instanceof` and pino's `type`
+ * still name the class), with the payload fields gone and every other own
+ * field (status, code, type, cause...) kept.
+ */
+function withoutPayload(error: PayloadFields, strip = true): Error {
+  const message = strip ? safePayloadMessage(error) : error.message;
+  const safe = Object.create(Object.getPrototypeOf(error)) as Error;
+  // V8's `stack` is an accessor bound to the original error, so it is read
+  // here and set as a plain value rather than copied. `strip: false` is a
+  // plain copy, for a level above the one that carries the payload.
+  const skipped: PropertyKey[] = strip
+    ? [...PAYLOAD_FIELDS, "message", "stack"]
+    : ["message", "stack"];
+  for (const key of Reflect.ownKeys(error)) {
+    if (skipped.includes(key)) continue;
+    const descriptor = Object.getOwnPropertyDescriptor(error, key);
+    if (descriptor) Object.defineProperty(safe, key, descriptor);
+  }
+  const hidden = { writable: true, configurable: true, enumerable: false };
+  Object.defineProperty(safe, "message", { ...hidden, value: message });
+  Object.defineProperty(safe, "stack", {
+    ...hidden,
+    value: error.stack?.replace(error.message, () => message),
+  });
+  return safe;
+}
+
+/**
+ * Level for the app's final Express error handler. Client errors (a body
+ * that is not JSON, a payload too large) go to warn: only error-level lines
+ * become Sentry events (`pinoIntegration` in error-reporter.ts).
+ */
+export function errorHandlerLogLevel(
+  status: number,
+  err: unknown,
+): "warn" | "error" {
+  // Only an http-error made for the client (body-parser's: `expose: true`)
+  // is the client's fault. An upstream 4xx that reached this handler (a
+  // provider SDK error with status 401 or 429) is ours and stays at error.
+  const expose =
+    typeof err === "object" &&
+    err !== null &&
+    (err as { expose?: unknown }).expose === true;
+  return status < 500 && expose ? "warn" : "error";
 }
 
 function redactChain(error: ErrorFields, seen: Set<unknown>): Error {

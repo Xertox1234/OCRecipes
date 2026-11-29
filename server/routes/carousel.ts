@@ -9,7 +9,7 @@ import { crudRateLimit } from "./_rate-limiters";
 import { handleRouteError, formatZodError } from "./_helpers";
 
 const dismissSchema = z.object({
-  recipeId: z.number().int().positive(),
+  recipeId: z.int32().positive(),
   // Optional: app versions from before the reason sheet send only recipeId.
   reason: z.enum(RECIPE_DISMISS_REASONS).optional(),
 });

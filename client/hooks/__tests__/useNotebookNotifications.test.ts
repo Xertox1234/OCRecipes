@@ -185,4 +185,84 @@ describe("clearScheduledCoachReminders", () => {
     mockAsyncStorage.removeItem.mockRejectedValue(new Error("disk"));
     await expect(clearScheduledCoachReminders()).resolves.toBe(false);
   });
+
+  // Sign-out vs a reminder save (coach chat audit 2026-11-24): a schedule
+  // already in flight used to land after the cancel-all, leaving an OS
+  // notification with the previous user's commitment text.
+  describe("against a reminder save in flight", () => {
+    let stored: string | null;
+    beforeEach(() => {
+      stored = null;
+      mockRequestNotificationPermission.mockResolvedValue(true);
+      mockPushRegistered.mockReturnValue(false);
+      mockCancel.mockResolvedValue(undefined);
+      mockAsyncStorage.getItem.mockImplementation(async () => stored);
+      mockAsyncStorage.setItem.mockImplementation(
+        async (_key: string, value: string) => {
+          stored = value;
+        },
+      );
+      mockAsyncStorage.removeItem.mockImplementation(async () => {
+        stored = null;
+      });
+    });
+
+    it("a save waiting on the permission prompt schedules and stores nothing after the clear", async () => {
+      let grant = (_ok: boolean) => {};
+      mockRequestNotificationPermission.mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          grant = resolve;
+        }),
+      );
+      mockScheduleNotificationAsync.mockResolvedValue("scheduled-id");
+      const { result } = renderHook(() => useNotebookNotifications());
+      await act(async () => {
+        const save = result.current.scheduleCommitmentReminder(
+          42,
+          "Previous user's commitment",
+          "2099-01-04",
+        );
+        await expect(clearScheduledCoachReminders()).resolves.toBe(true);
+        grant(true);
+        await save;
+      });
+      expect(mockScheduleNotificationAsync).not.toHaveBeenCalled();
+      expect(stored).toBeNull();
+    });
+
+    it("waits for a save already scheduling, then cancels it and drops its id", async () => {
+      let finishSchedule = (_id: string) => {};
+      let scheduled = false;
+      mockScheduleNotificationAsync.mockReturnValue(
+        new Promise<string>((resolve) => {
+          finishSchedule = (id) => {
+            scheduled = true;
+            resolve(id);
+          };
+        }),
+      );
+      const cancelAllSawSchedule: boolean[] = [];
+      mockCancelAll.mockImplementation(async () => {
+        cancelAllSawSchedule.push(scheduled);
+      });
+      const { result } = renderHook(() => useNotebookNotifications());
+      await act(async () => {
+        const save = result.current.scheduleCommitmentReminder(
+          42,
+          "Previous user's commitment",
+          "2099-01-04",
+        );
+        // Let the save reach scheduleNotificationAsync.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(mockScheduleNotificationAsync).toHaveBeenCalledTimes(1);
+        const clear = clearScheduledCoachReminders();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        finishSchedule("scheduled-id");
+        await Promise.all([save, clear]);
+      });
+      // The cancel-all ran after the OS had the reminder, so it removed it.
+      expect(cancelAllSawSchedule).toEqual([true]);
+      expect(stored).toBeNull();
+    });
+  });
 });

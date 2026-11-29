@@ -276,7 +276,15 @@ export async function extractNotebookEntries(
     const content = response.choices[0]?.message?.content;
     if (!content) return [];
 
-    const parsed = JSON.parse(content);
+    // JSON.parse's message quotes the start of the reply (which can repeat
+    // what the user said), and the catch below logs at error, so a Sentry
+    // event. Replace it, without the original as `cause`.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      throw new Error("Notebook extraction reply is not valid JSON");
+    }
     const result = extractionResultSchema.safeParse(parsed);
 
     if (!result.success) {

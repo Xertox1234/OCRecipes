@@ -26,7 +26,20 @@ import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
 import { AppState } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
-import { RESUME_DEAD_SOCKET_MS } from "@/lib/sse-xhr";
+import { RESUME_DEAD_SOCKET_MS, pollUntilTurnSettled } from "@/lib/sse-xhr";
+
+// Partial mock: a spy that calls the real poll, so the rest of this file sees
+// the real behaviour and the tests below can count the calls.
+vi.mock("@/lib/sse-xhr", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/sse-xhr")>();
+  return {
+    ...actual,
+    pollUntilTurnSettled: vi.fn(
+      (...args: Parameters<typeof actual.pollUntilTurnSettled>) =>
+        actual.pollUntilTurnSettled(...args),
+    ),
+  };
+});
 
 const { mockApiRequest, mockGetApiUrl, mockTokenStorage, mockNotifyStream } =
   vi.hoisted(() => ({
@@ -483,6 +496,45 @@ describe("useSendMessage", () => {
       queryKey: ["/api/chat/conversations/1/messages"],
     });
     invalidate.mockRestore();
+  });
+
+  // The server may still be writing a reply cut before its first token, so
+  // one re-read can come too early: keep polling until the turn settles.
+  it("polls the conversation's messages once after a clean close with no tokens", async () => {
+    const { wrapper } = createQueryWrapper();
+    mockTokenStorage.get.mockResolvedValue("token");
+
+    const { result } = renderHook(() => useSendMessage(1), { wrapper });
+    await act(async () => {
+      const p = result.current.sendMessage("test");
+      await Promise.resolve();
+      await Promise.resolve();
+      xhrInstance.simulateChunks(['data: {"status":"Thinking"}\n']);
+      await p;
+    });
+
+    expect(vi.mocked(pollUntilTurnSettled)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(pollUntilTurnSettled)).toHaveBeenCalledWith(
+      expect.anything(),
+      ["/api/chat/conversations/1/messages"],
+    );
+  });
+
+  it("does not poll after a server-sent error", async () => {
+    const { wrapper } = createQueryWrapper();
+    mockTokenStorage.get.mockResolvedValue("token");
+
+    const { result } = renderHook(() => useSendMessage(1), { wrapper });
+    await act(async () => {
+      const p = result.current.sendMessage("test");
+      await Promise.resolve();
+      await Promise.resolve();
+      xhrInstance.simulateChunks(['data: {"error":"x"}\n']);
+      await p;
+    });
+
+    expect(result.current.requestError).toBe(CHAT_GENERIC_ERROR);
+    expect(vi.mocked(pollUntilTurnSettled)).not.toHaveBeenCalled();
   });
 
   it("a server-sent error with no reply is reported once, not also as interrupted", async () => {

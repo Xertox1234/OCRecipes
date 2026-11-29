@@ -115,6 +115,16 @@ export function clearFormAnswers(key: string): void {
   formAnswers.delete(key);
 }
 
+/**
+ * Sign-out sweep (clearDurableLocalState): the key is the form itself, so
+ * the next account getting an identical form in this app run would be
+ * pre-filled with the previous user's answers. Synchronous; cannot throw.
+ * The `sessions` map stays: it is keyed by a unique server cardId.
+ */
+export function clearAllFormAnswers(): void {
+  formAnswers.clear();
+}
+
 /** Tests only: these stores live for the whole app run, so tests reset them. */
 export function resetWriteCardSessions(): void {
   sessions.clear();

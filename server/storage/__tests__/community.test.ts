@@ -37,6 +37,7 @@ const {
   logRecipeGeneration,
   logRecipeGenerationWithLimitCheck,
   claimDailyAiCall,
+  releaseDailyAiCall,
   getCommunityRecipes,
   createCommunityRecipe,
   createRecipeWithLimitCheck,
@@ -171,6 +172,54 @@ describe("community storage", () => {
         await logRecipeGenerationWithLimitCheck(testUser.id, 1, null),
       ).toBe(false);
       expect(await claimDailyAiCall(testUser.id, "menuScan", 6)).toBe(true);
+    });
+  });
+
+  // releaseDailyAiCall
+  // --------------------------------------------------------------------------
+  describe("releaseDailyAiCall", () => {
+    it("gives back one claim, so the next claim fits under the cap", async () => {
+      expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 1)).toBe(
+        true,
+      );
+      // CONTROL: the cap is spent before the release.
+      expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 1)).toBe(
+        false,
+      );
+      await releaseDailyAiCall(testUser.id, "coachBarcodeScan");
+      expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 1)).toBe(
+        true,
+      );
+    });
+
+    it("gives back exactly one, and only of that user's kind", async () => {
+      const other = await createTestUser(tx);
+      await claimDailyAiCall(testUser.id, "coachBarcodeScan", 5);
+      await claimDailyAiCall(testUser.id, "coachBarcodeScan", 5);
+      await claimDailyAiCall(testUser.id, "coachLabelRead", 1);
+      await claimDailyAiCall(other.id, "coachBarcodeScan", 1);
+      await releaseDailyAiCall(testUser.id, "coachBarcodeScan");
+      // One of the two barcode claims is left: a cap of 2 has one slot.
+      expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 2)).toBe(
+        true,
+      );
+      expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 2)).toBe(
+        false,
+      );
+      expect(await claimDailyAiCall(testUser.id, "coachLabelRead", 1)).toBe(
+        false,
+      );
+      expect(await claimDailyAiCall(other.id, "coachBarcodeScan", 1)).toBe(
+        false,
+      );
+    });
+
+    it("never touches the recipe generation quota", async () => {
+      await logRecipeGenerationWithLimitCheck(testUser.id, 1, null);
+      await releaseDailyAiCall(testUser.id, "coachBarcodeScan");
+      expect(await getDailyRecipeGenerationCount(testUser.id, new Date())).toBe(
+        1,
+      );
     });
   });
 

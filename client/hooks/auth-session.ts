@@ -23,6 +23,9 @@ import { clearOfflineQueue } from "@/lib/offline-queue";
 import { clearHomeActionsState } from "@/lib/home-actions-storage";
 import { clearFeatureTipsState } from "@/lib/feature-tips-storage";
 import { clearBriefSeen } from "@/lib/coach-brief-seen";
+import { clearCoachDisclaimerDismissed } from "@/lib/coach-disclaimer-storage";
+import { clearCoachCameraMark } from "@/lib/coach-camera-mark";
+import { clearAllFormAnswers } from "@/components/coach/blocks/write-cards/write-card-session";
 import { clearRecentSearches } from "@/lib/recent-recipe-searches-storage";
 import { clearScheduledCoachReminders } from "@/hooks/useNotebookNotifications";
 import { reconcileDurableOwner, AUTH_STORAGE_KEY } from "@/lib/durable-owner";
@@ -175,6 +178,10 @@ export async function clearDurableLocalState(): Promise<boolean> {
   // family profile id, which queryClient.clear() below does not reach.
   // Synchronous and cannot throw.
   clearPendingAudience();
+  // A Coach form's answers in progress: a module map keyed by the form
+  // itself, so an identical form for the next account would be pre-filled.
+  // Synchronous and cannot throw.
+  clearAllFormAnswers();
   try {
     if (!(await clearOfflineQueue())) ok = false;
     // Clear this device's per-user home-action history (recent-actions list +
@@ -189,6 +196,12 @@ export async function clearDurableLocalState(): Promise<boolean> {
     // The day the full Coach brief was last shown: the next account on this
     // phone would otherwise get the short brief on its first visit.
     if (!(await clearBriefSeen())) ok = false;
+    // The Coach AI disclaimer's dismissal: one global key, so the next account
+    // on this phone would otherwise never see the disclaimer.
+    if (!(await clearCoachDisclaimerDismissed())) ok = false;
+    // The Android camera mark: after a process kill it would offer the next
+    // account the previous user's pending Coach photo.
+    if (!(await clearCoachCameraMark())) ok = false;
     // Recent recipe searches: same global, non-namespaced key with the same
     // cross-user bleed risk on a shared device; clear them on every session-ending
     // path. Non-throwing; a failed wipe feeds `ok` so the durable-owner marker is

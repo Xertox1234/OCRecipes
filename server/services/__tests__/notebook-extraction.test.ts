@@ -234,6 +234,34 @@ describe("Notebook Extraction", () => {
     expect(entries[0].followUpDate).toBe("2026-09-04");
   });
 
+  // JSON.parse's SyntaxError quotes the start of the input, and this line is
+  // logged at error level (a Sentry event).
+  it("a prose reply logs a fixed message, not a snippet of the reply", async () => {
+    const { logger } = await import("../../lib/logger");
+    mockCreate.mockResolvedValue(
+      mockCompletion("ZZMARKER you said you have diabetes and want to"),
+    );
+
+    const entries = await extractNotebookEntries(
+      [{ role: "user", content: "hi" }],
+      "user-1",
+      1,
+      { now: new Date("2026-09-05T03:00:00Z"), tz: "UTC" },
+    );
+
+    expect(entries).toEqual([]);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [fields] = vi.mocked(logger.error).mock.calls[0] as unknown as [
+      { err: Error },
+    ];
+    expect(fields.err.message).toBe(
+      "Notebook extraction reply is not valid JSON",
+    );
+    expect(
+      JSON.stringify([fields.err.message, fields.err.stack, fields.err.cause]),
+    ).not.toContain("ZZMARKER");
+  });
+
   it("adds the shared system prompt boundary to the extractor prompt", async () => {
     mockCreate.mockResolvedValue(
       mockCompletion(JSON.stringify({ entries: [] })),

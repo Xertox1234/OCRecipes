@@ -7,7 +7,7 @@ import { defineTool, type CoachToolEntry } from "./types";
 
 const getPantryItemsSchema = z.object({
   // Bounded: a huge count made an Invalid Date that threw in the query.
-  expiringWithinDays: z.number().min(0).max(365).optional(),
+  expiringWithinDays: z.number().int().min(0).max(365).optional(),
 });
 
 // Titles and product names can come from other users' public recipes or an
@@ -44,9 +44,9 @@ const getPantryItemsTool = defineTool({
         type: "object",
         properties: {
           expiringWithinDays: {
-            type: "number",
+            type: "integer",
             description:
-              "If provided, only return items expiring within this many days.",
+              "If provided, only return items expiring within this many whole days (0 to 365).",
           },
         },
         required: [],

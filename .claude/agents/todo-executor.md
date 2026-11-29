@@ -189,7 +189,7 @@ If no label matches, read `CLAUDE.md` for general project guidance.
 **3b — File-path pattern + rules supplement:** After the read-back and (if run) the researcher, derive the rules domains for the extracted source paths from the single source of truth, `scripts/lib/path-domains.ts` (also behind `.claude/hooks/lib/domain-map.sh` and `.github/copilot-instructions.md`) — never a hand-copied table:
 
 ```bash
-npx tsx scripts/lib/path-domains.ts --typescript-crosscut <source file paths...>   # prints the comma-separated union of rules domains, plus typescript for any .ts/.tsx input
+node --no-warnings scripts/lib/path-domains.ts --typescript-crosscut <source file paths...>   # plain node, not the tsx CLI (listen EPERM on its IPC pipe in the sandbox); prints the comma-separated union of rules domains, plus typescript for any .ts/.tsx input
 ```
 
 `--typescript-crosscut` adds `typescript` for any `.ts`/`.tsx` file (rationale: `.claude/skills/codify/SKILL.md` Step 1). This runs on both paths — it is how the short-circuit path loads domain patterns. Read `docs/rules/{domain}.md` (full) and the first 80 lines of `docs/legacy-patterns/{domain}.md` for any domain not already covered by the label lookup.
