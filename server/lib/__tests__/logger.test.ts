@@ -260,4 +260,163 @@ describe("logger + AsyncLocalStorage integration", () => {
       expect(toError(plain)).toBe(plain);
     });
   });
+
+  describe("request and provider payloads stay out of the log", () => {
+    async function viaRootLogger(err: unknown): Promise<string> {
+      const pino = (await import("pino")).default;
+      const { rootLogger } = await import("../logger");
+      const serializers = (
+        rootLogger as unknown as Record<
+          symbol,
+          Record<string, (e: unknown) => unknown>
+        >
+      )[pino.symbols.serializersSym];
+      return JSON.stringify(serializers.err(err));
+    }
+
+    async function viaRequestLogger(err: Error): Promise<string> {
+      const pino = (await import("pino")).default;
+      const { httpLogSerializers } = await import("../log-url");
+      // pino-http (wrapSerializers on) hands the custom serializer the
+      // stock-serialized error, the thrown one on `raw`.
+      return JSON.stringify(
+        httpLogSerializers.err(pino.stdSerializers.err(err)),
+      );
+    }
+
+    /** The error body-parser's JSON parser passes to next() (http-errors). */
+    function bodyParseFailure() {
+      return Object.assign(
+        new SyntaxError(
+          `Unexpected token 'Z', "ZZMARKER-p"... is not valid JSON`,
+        ),
+        {
+          status: 400,
+          statusCode: 400,
+          expose: true,
+          body: "ZZMARKER-password and the rest of the chat message",
+          type: "entity.parse.failed",
+        },
+      );
+    }
+
+    async function providerError(errorBody: Record<string, unknown>) {
+      const OpenAI = (await import("openai")).default;
+      return new OpenAI.APIError(
+        403,
+        errorBody,
+        undefined,
+        new Headers({ "x-request-id": "req-1", "x-marker": "ZZMARKER-hdr" }),
+      );
+    }
+
+    const moderationBlock = {
+      code: 403,
+      message: "openai/gpt-4o requires moderation. Your input was flagged",
+      metadata: { flagged_input: "ZZMARKER-input", reasons: ["harassment"] },
+    };
+
+    it("control: the stock serializer exposes the body and the snippet", async () => {
+      const pino = (await import("pino")).default;
+      const out = JSON.stringify(pino.stdSerializers.err(bodyParseFailure()));
+      expect(out).toContain("ZZMARKER-password");
+      expect(out).toContain("ZZMARKER-p");
+      const provider = JSON.stringify(
+        pino.stdSerializers.err(await providerError(moderationBlock)),
+      );
+      expect(provider).toContain("ZZMARKER-input");
+    });
+
+    it("a JSON parse failure logs neither the body nor the snippet", async () => {
+      for (const out of [
+        await viaRootLogger(bodyParseFailure()),
+        await viaRequestLogger(bodyParseFailure()),
+      ]) {
+        expect(out).not.toContain("ZZMARKER");
+        const parsed = JSON.parse(out);
+        expect(parsed.message).toBe("Request body is not valid JSON");
+        expect(parsed.statusCode).toBe(400);
+        expect(parsed).not.toHaveProperty("body");
+      }
+    });
+
+    it("toError returns a parse failure without body or snippet, same class", async () => {
+      const { toError } = await import("../logger");
+      const safe = toError(bodyParseFailure()) as Error &
+        Record<string, unknown>;
+      expect(safe).toBeInstanceOf(SyntaxError);
+      expect(safe.message).toBe("Request body is not valid JSON");
+      expect(safe.stack).not.toContain("ZZMARKER");
+      expect(safe.body).toBeUndefined();
+      expect(safe.status).toBe(400);
+    });
+
+    it("a provider APIError keeps status and code, drops the error body and headers", async () => {
+      const OpenAI = (await import("openai")).default;
+      const { toError } = await import("../logger");
+      const err = await providerError(moderationBlock);
+      for (const out of [
+        await viaRootLogger(err),
+        await viaRequestLogger(err),
+      ]) {
+        expect(out).not.toContain("ZZMARKER");
+        const parsed = JSON.parse(out);
+        expect(parsed).not.toHaveProperty("error");
+        expect(parsed).not.toHaveProperty("headers");
+        expect(parsed.status).toBe(403);
+        expect(parsed.code).toBe(403);
+        expect(parsed.message).toBe(err.message);
+      }
+      expect(toError(err)).toBeInstanceOf(OpenAI.APIError);
+    });
+
+    it("an APIError whose message is the JSON body gets a fixed message", async () => {
+      const { toError } = await import("../logger");
+      const err = await providerError({
+        metadata: { flagged_input: "ZZMARKER-input" },
+      });
+      expect(err.message).toContain("ZZMARKER-input"); // control
+      const out = await viaRootLogger(err);
+      expect(out).not.toContain("ZZMARKER");
+      expect(JSON.parse(out).message).toBe(
+        "403 provider error (body withheld)",
+      );
+      const safe = toError(err);
+      expect(JSON.stringify([safe.message, safe.stack])).not.toContain(
+        "ZZMARKER",
+      );
+    });
+
+    it("an InStreamError drops its payload", async () => {
+      const { InStreamError } = await import("../ai-failure");
+      const err = new InStreamError({
+        error: { message: "ZZMARKER-stream", flagged_input: "ZZMARKER-input" },
+      });
+      const out = await viaRootLogger(err);
+      expect(out).not.toContain("ZZMARKER");
+      expect(JSON.parse(out).message).toBe("OpenRouter in-stream error");
+    });
+
+    it("an ordinary error is unchanged", async () => {
+      const { toError } = await import("../logger");
+      const plain = Object.assign(new Error("ordinary failure"), {
+        code: "E_X",
+      });
+      expect(toError(plain)).toBe(plain);
+      const parsed = JSON.parse(await viaRootLogger(plain));
+      expect(parsed.message).toBe("ordinary failure");
+      expect(parsed.code).toBe("E_X");
+    });
+  });
+
+  describe("errorHandlerLogLevel", () => {
+    it("logs client errors at warn (no Sentry) and server errors at error", async () => {
+      const { errorHandlerLogLevel } = await import("../logger");
+      expect(errorHandlerLogLevel(400)).toBe("warn");
+      expect(errorHandlerLogLevel(413)).toBe("warn");
+      expect(errorHandlerLogLevel(499)).toBe("warn");
+      expect(errorHandlerLogLevel(500)).toBe("error");
+      expect(errorHandlerLogLevel(503)).toBe("error");
+    });
+  });
 });

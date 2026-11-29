@@ -239,7 +239,6 @@ async function lookupAPINinjas(query: string): Promise<NutritionData | null> {
     const item = parsed.data[0];
     if (item.calories === null || item.protein_g === null) {
       log.info(
-        { query },
         "API Ninjas: calories or protein premium-gated — refusing result",
       );
       return null;
@@ -388,7 +387,7 @@ export async function batchNutritionLookup(
         // An outage for one item must not fail the whole batch. It comes back
         // null (uncached), so a later call can still find it.
         if (!(error instanceof UpstreamUnavailableError)) throw error;
-        log.warn({ item }, "nutrition sources unavailable for batch item");
+        log.warn("nutrition sources unavailable for batch item");
       }
       if (data && data.calories > 0) {
         await writeNutritionCache(item, data, { allowOverwrite: true });
