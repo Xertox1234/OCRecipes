@@ -56,7 +56,7 @@ describe("coach-prompt template version", () => {
   // The hash feeds coach cache keys. A pure module move must not change it;
   // an intentional prompt edit updates this pin on purpose.
   it("matches the pinned value (last intended edit: 1,200 floor, 500/day refusal example and 'extreme restriction' decline dropped, owner ruling 2026-11-29)", () => {
-    expect(getSystemPromptTemplateVersion()).toBe("4bd70bd4ce13d76f");
+    expect(getSystemPromptTemplateVersion()).toBe("098134507037498d");
   });
 });
 

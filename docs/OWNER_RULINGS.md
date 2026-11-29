@@ -42,7 +42,7 @@ user data.
   making yourself vomit, pro-ana; laxatives or diet pills for weight loss; DNP; a diagnosis or a
   medication change. A 24-36 hour fast and diet styles ("zero-carb", "eliminate all carbs") pass.
   The coach's system prompt no longer tells it to refuse plans under 1,200 a day. Kept as they are:
-  the intent classifier's refusal of a user request under 1,200 (`calorie_restriction_below_1200`),
+  the refusal of a user's own request for a whole-day plan under 1,200 (the intent classifier's `calorie_restriction_below_1200` routes it to the prompt's DECLINE case, which names it),
   the 1,200 goal minimum, and the notebook rule. Replaces the same day's "not the food police"
   meal rule and the 1,200 output floor. Don't propose new calorie or meal-size blocks.
 - **"Possible allergen" level** (2026-11-15): ambiguous foods (cookies, chocolate, pesto…) warn for
