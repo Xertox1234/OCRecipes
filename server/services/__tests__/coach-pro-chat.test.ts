@@ -1251,6 +1251,57 @@ describe("handleCoachChat", () => {
       );
     });
 
+    // Coach chat audit 2026-11-24: the tail streamVisibleText held back
+    // (an unclosed citation opener, a lone backtick) was never sent, so the
+    // streamed reply came out shorter than the saved one.
+    describe("a held-back tail is sent once the reply ends", () => {
+      const tails = [
+        ["unclosed citation", ["Eggs are fine. see", " your notes"]],
+        ["lone backtick", ["Use olive oil ", "`"]],
+      ] as const;
+
+      function streamedOf(events: CoachChatEvent[]): string {
+        return events
+          .filter((e) => e.type === "content")
+          .map((e) => (e as { content: string }).content)
+          .join("");
+      }
+
+      it.each(tails)("free tier: %s", async (_name, chunks) => {
+        vi.mocked(generateCoachResponse).mockReturnValue(
+          fakeStream([...chunks]),
+        );
+
+        const events = await collectEvents(
+          handleCoachChat(makeParams({ isCoachPro: false })),
+        );
+
+        const saved = vi.mocked(storage.createChatMessage).mock.calls[0][3];
+        expect(streamedOf(events).trim()).toBe(saved);
+      });
+
+      it.each(tails)("Coach Pro: %s", async (_name, chunks) => {
+        const actual =
+          await vi.importActual<typeof import("../coach-blocks")>(
+            "../coach-blocks",
+          );
+        vi.mocked(parseBlocksFromContent).mockImplementation(
+          actual.parseBlocksFromContent,
+        );
+        vi.mocked(generateCoachProResponse).mockReturnValue(
+          fakeProStream([...chunks]),
+        );
+
+        const events = await collectEvents(
+          handleCoachChat(makeParams({ isCoachPro: true })),
+        );
+
+        const saved = vi.mocked(storage.createChatMessage).mock.calls[0][3];
+        expect(saved).toBeTruthy();
+        expect(streamedOf(events).trim()).toBe(saved);
+      });
+    });
+
     it("free tier: a card fence the model wrote anyway is neither shown nor saved", async () => {
       vi.mocked(generateCoachResponse).mockReturnValue(
         fakeStream(['Eggs are fine.\n```coach_blocks\n[{"type":"x"}]\n```']),

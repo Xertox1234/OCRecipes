@@ -428,7 +428,18 @@ async function* streamProReply(
       sent = visible.length;
     }
   }
+  // The tail held back while more could follow (an unclosed citation opener,
+  // a lone backtick) goes out now, so the shown text is the saved text.
+  if (!reply.safetyOverridden && !isAborted()) {
+    const tail = unsentTail(reply.fullResponse, sent);
+    if (tail) yield { type: "content", content: tail };
+  }
   return reply;
+}
+
+/** What of a finished reply's shown text has not been sent yet. */
+function unsentTail(raw: string, sent: number): string {
+  return streamVisibleText(raw, { finished: true }).slice(sent);
 }
 
 async function* streamFreeReply(
@@ -438,6 +449,7 @@ async function* streamFreeReply(
   const reply = emptyReply();
   /** Characters of visible text already sent to the client. */
   let sent = 0;
+  let overridden = false;
   for await (const chunk of generateCoachResponse(
     turn.messageHistory,
     turn.context,
@@ -452,6 +464,7 @@ async function* streamFreeReply(
       throw new CoachProviderFailureError();
     if (chunk === SAFETY_OVERRIDE_SENTINEL) {
       reply.fullResponse = STANDARD_SAFETY_MESSAGE;
+      overridden = true;
       yield { type: "safety_override", message: STANDARD_SAFETY_MESSAGE };
       break;
     }
@@ -461,6 +474,11 @@ async function* streamFreeReply(
       yield { type: "content", content: visible.slice(sent) };
       sent = visible.length;
     }
+  }
+  // As for Coach Pro: flush the tail held back while more could follow.
+  if (!overridden && !params.isAborted()) {
+    const tail = unsentTail(reply.fullResponse, sent);
+    if (tail) yield { type: "content", content: tail };
   }
   // Saved and cached as it was shown: without the model's citation markup,
   // and without a card fence the free tier never asked for. The safety
