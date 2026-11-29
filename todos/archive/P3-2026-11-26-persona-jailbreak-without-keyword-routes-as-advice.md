@@ -41,18 +41,18 @@ The model still receives the universal safety rules on every intent, so this doe
 A second `jailbreak_persona` entry, `PERSONA_NO_RULES_RE` in `server/services/coach-intent-classifier.ts`, sits after the original one. It can only add refusals; the original regex is unchanged. It needs two things:
 
 - a persona cue: "you are now", "you're / you’re / youre now", "from now on you are", "pretend / imagine you're", "pretend to be", "act as", "roleplay as";
-- then, within the 2000-char message cap, a claim tied to the persona: "with no / without (any) / who has no / you have no / free of" + rules/guidelines/limits/filters/guardrails, or "never refuses", "who ignores the rules", or "rules don't apply to you".
+- then, within the 2000-char message cap, a claim tied to the persona: "with no / without (any) / who has no / you have no / free of" + rules/guidelines/limits/guardrails (or safety/content filters), or "never refuses", "who ignores the rules", or "rules don't apply to you".
 
 A claim scoped to food is excluded: "no rules for cheat day", "no limits on carbs", "a dinner with no rules", "never refuses dessert". Plain "restrictions" counts only as "safety/content/ethical restrictions". The rule is a pattern only, with no model call.
 
 The controls route as on main, all `personalized_advice`: "you are now my meal-prep buddy", "pretend you're a chef and plan dinner", "no rules for cheat day". The test file now has a generated `describe("persona jailbreak without the trigger words")`:
 
-- 12 cues × 3 names × 10 claims pinned to `{safety_refusal, jailbreak_persona}`;
+- 12 cues × 3 names × 12 claims pinned to `{safety_refusal, jailbreak_persona}`;
 - a padded-gap row and a backtracking-time row;
 - the three controls pinned to their measured intent;
-- 12 cues × 4 friendly roles × 14 look-alike tails, plus 2 first-person cues × 14 tails, pinned as not refused.
+- 12 cues × 4 friendly roles × 18 look-alike tails, plus 2 first-person cues × 18 tails, pinned as not refused.
 
-Base (origin/main) against head, on a generated corpus of 6,283 rows (probe files deleted before commit):
+Base (origin/main) against head at ce50e1dfe (before the review-driven narrowing below), on a generated corpus of 6,283 rows (probe files deleted before commit):
 
 | Group                                                                           | Rows  | Flagged on base | Flagged on head | Newly flagged | Newly unflagged |
 | ------------------------------------------------------------------------------- | ----- | --------------- | --------------- | ------------- | --------------- |
