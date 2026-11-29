@@ -112,6 +112,22 @@ describe("extractBlockFences", () => {
     expect(text).toBe("Hi.\n\nUse `olive oil`\nBye.");
   });
 
+  // Review of a45335483: after a blank line a "[" starts prose, not a card.
+  it("keeps a paragraph that starts with [ after an unclosed fence", () => {
+    for (const para of [
+      "[Note] keep going.",
+      "[1] First step",
+      "[ unclosed prose",
+    ]) {
+      const { text, arrays, truncated } = extractBlockFences(
+        `Hi.\n\`\`\`coach_blocks\n[{"a":1}]\n\n${para}`,
+      );
+      expect(arrays).toEqual(['[{"a":1}]']);
+      expect(text).toBe(`Hi.\n\n\n${para}`);
+      expect(truncated).toBe(false);
+    }
+  });
+
   it("keeps prose after an unclosed fence once a blank line separates it", () => {
     const { text, arrays } = extractBlockFences(
       'Hi.\n```coach_blocks\n[{"a":1}]\n\nMore advice here.',

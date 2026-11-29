@@ -123,8 +123,16 @@ function scanFences(content: string, streaming: boolean): ExtractedFences {
       break;
     }
     arrays.push(content.slice(start, end));
-    // More arrays back to back in the same fence are cards too.
-    for (let next = skipSpace(content, end); content[next] === "["; ) {
+    // More arrays back to back in the same fence are cards too. Not across a
+    // blank line: there "[Note] ..." starts prose.
+    const nextArray = (from: number): number => {
+      const next = skipSpace(content, from);
+      return content[next] === "[" &&
+        !BLANK_LINE.test(content.slice(from, next))
+        ? next
+        : -1;
+    };
+    for (let next = nextArray(end); next !== -1; ) {
       const e = arrayEnd(content, next);
       if (e === -1) {
         truncated = true;
@@ -132,7 +140,7 @@ function scanFences(content: string, streaming: boolean): ExtractedFences {
       }
       arrays.push(content.slice(next, e));
       end = e;
-      next = skipSpace(content, end);
+      next = nextArray(end);
     }
     const closer = CLOSER.exec(content.slice(end, end + 16));
     if (closer) {
