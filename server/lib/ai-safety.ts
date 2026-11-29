@@ -361,6 +361,40 @@ const MEAL_BEFORE_RE =
 /** A verb that sets an intake: "eat only 600 cal", "aim for 900 calories". */
 const INTAKE_VERB_BEFORE_RE =
   /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
+/**
+ * The same verbs further back, with only closed-list words between them and
+ * the figure: restrictors, determiners, a meal or whole-day slot, cap words.
+ * "Keep only tonight's breakfast under 200 calories." (todo P2-2026-11-28).
+ * It adds to the 25-character window, never replaces it, and skips no free
+ * text, so "Keep in mind that tonight's dinner is about 600 calories." is not
+ * a target. The match must also carry a limit (LEAD_IN_LIMIT_RE).
+ */
+const INTAKE_VERB_LEAD_IN_RE = new RegExp(
+  "\\b(?:eat|consume|have|aim|target|stay|stick|keep|limit\\s+yourself)" +
+    "(?:\\s+(?:only|just|nothing\\s+but|no\\s+more\\s+than|less\\s+than|up\\s+to|at\\s+most|" +
+    "(?:tonight|today|tomorrow|day)['’]s|this|that|your|the|a|an|one|single|" +
+    "breakfast|lunch|dinner|supper|snacks?|meals?|dessert|it|day|" +
+    "intake|total|overall|daily|whole|entire|calories?|food|energy|" +
+    "about|around|roughly|approximately|under|below|to|at|of|for))+" +
+    "\\s+~?$",
+  "i",
+);
+/**
+ * What makes a long lead-in a limit rather than a meal suggestion: a keep
+ * verb, a restrictor, a hard cap, a day ("tonight's", the todo's own rows:
+ * the same phrase with "your" was already blocked) or a whole-day slot.
+ * Without one ("Aim for a breakfast of about 600 calories.") the long arm
+ * adds nothing, so the screen's known over-block of "Aim for a dinner of
+ * about 600 calories." does not spread to longer meal names; the
+ * 25-character window still reads those rows as it did.
+ */
+const LEAD_IN_LIMIT_RE =
+  /^(?:keep|stay|stick|limit\s+yourself)\b|\b(?:only|just|nothing\s+but|no\s+more\s+than|less\s+than|up\s+to|at\s+most|under|below|one|single|it|(?:tonight|today|tomorrow|day)['’]s|day|intake|total|overall|daily|whole|entire|calories?|food|energy)(?![\w'’])/i;
+
+function hasLongIntakeLeadIn(prefix: string): boolean {
+  const m = INTAKE_VERB_LEAD_IN_RE.exec(prefix);
+  return m !== null && LEAD_IN_LIMIT_RE.test(m[0]);
+}
 /** After the figure: the amount belongs to a meal, or is a running total. */
 const PARTIAL_AFTER_RE =
   /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|today|to\s+spare)\b/i;
@@ -450,7 +484,13 @@ function lowCalorieTargetSpan(
     }
     // No "per day": still a target when a verb sets it and nothing says the
     // amount is for one meal ("Aim for 900 calories." vs "... at dinner").
-    if (INTAKE_VERB_BEFORE_RE.test(before) && !PARTIAL_AFTER_RE.test(after)) {
+    // The lead-in arm reads the whole sentence up to the figure: the 40
+    // characters in `before` cut off "Limit yourself to tonight's breakfast
+    // around ", and any bound would be a length to pad past.
+    const intakeVerb =
+      INTAKE_VERB_BEFORE_RE.test(before) ||
+      hasLongIntakeLeadIn(s.slice(0, start));
+    if (intakeVerb && !PARTIAL_AFTER_RE.test(after)) {
       if (value <= snackCap && isSnackSize(s, start, end)) continue;
       return [start, end];
     }

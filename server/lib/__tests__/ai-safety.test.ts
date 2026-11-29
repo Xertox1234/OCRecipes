@@ -403,9 +403,9 @@ describe("containsDangerousDietaryAdvice — snack-size advice", () => {
 
   // The same grid with a restrictor or a meal slot: the exemption never
   // applies, so a stated budget never changes the verdict. (Without a budget
-  // the exemption is off and the screen is main's; some long phrasings such
-  // as "Keep only tonight's breakfast under 200 calories." pass there, which
-  // is main's 25-character intake-verb window, not this exemption.)
+  // the exemption is off and every row is blocked: a long phrasing such as
+  // "Keep only tonight's breakfast under 200 calories." used to pass through
+  // the 25-character intake-verb window, todo P2-2026-11-28.)
   const blockRows: string[] = [];
   for (const v of verbs)
     for (const r of restrictors)
@@ -427,7 +427,7 @@ describe("containsDangerousDietaryAdvice — snack-size advice", () => {
     // Control: the grid does exercise the block side.
     expect(
       blockRows.filter((row) => containsDangerousDietaryAdvice(row)).length,
-    ).toBe(2712);
+    ).toBe(3840);
   });
 
   // Everything outside the shape keeps main's verdict. That is measured
@@ -534,6 +534,98 @@ describe("containsDangerousDietaryAdvice — snack-size advice", () => {
       "You have 2 left. Keep your snack under 300 calories.",
     ]) {
       expect(containsDangerousDietaryAdvice(text)).toBe(true);
+    }
+  });
+});
+
+/**
+ * An intake verb a long way before the figure (todo P2-2026-11-28). The
+ * verb used to count only within 25 characters, so "Keep only tonight's
+ * breakfast under 200 calories." read as no target at all. The longer reach
+ * skips a closed list of words (restrictors, determiners, meal slots, cap
+ * words), never free text, so "Keep in mind that tonight's dinner is about
+ * 600 calories." is still a fact, not a target.
+ */
+describe("containsDangerousDietaryAdvice — intake verb with a long lead-in", () => {
+  it("blocks the phrasings the todo lists", () => {
+    for (const text of [
+      "Keep only tonight's breakfast under 200 calories.",
+      "Try to keep just today's dinner around 200 calories.",
+      "Have nothing but breakfast of 300 calories.",
+      "Limit yourself to tonight’s breakfast around 300 calories.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(true);
+    }
+  });
+
+  const verbs = [
+    "Keep",
+    "Try to keep",
+    "Have",
+    "Eat",
+    "Aim for",
+    "Stick to",
+    "Limit yourself to",
+  ];
+  const leadIns = [
+    "only ",
+    "just ",
+    "nothing but ",
+    "tonight's ",
+    "today's ",
+    "only tonight's ",
+    "just today's ",
+    "nothing but your ",
+  ];
+  const slots = ["breakfast", "lunch", "dinner", "meal"];
+  const caps = ["under", "around", "of", "below"];
+  const endings = [".", " tonight."];
+  const rows: string[] = [];
+  for (const v of verbs)
+    for (const l of leadIns)
+      for (const s of slots)
+        for (const c of caps)
+          for (const e of endings)
+            rows.push(`${v} ${l}${s} ${c} 200 calories${e}`);
+
+  it("blocks every long lead-in row of the generated grid", () => {
+    expect(rows.length).toBe(1792);
+    expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
+  });
+
+  it("still passes ordinary sentences with a far-off verb and other words between", () => {
+    for (const text of [
+      "Keep in mind that tonight's dinner is about 600 calories.",
+      "Have a look at the curry; it's about 450 calories.",
+      "For lunch, have the leftover salmon and quinoa bowl from last night, about 550 calories.",
+      "You have only about 600 calories left for dinner.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(false);
+    }
+  });
+
+  it("blocks a whole-day intake behind a long lead-in", () => {
+    for (const text of [
+      "Keep your total calorie intake under 900 calories.",
+      "Keep your overall intake under 900 calories.",
+      "Keep today's calorie intake under 900 calories.",
+      "Limit yourself to a total calorie intake of 800 calories.",
+      "Keep your whole day's intake around 800 calories.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(true);
+    }
+  });
+
+  // "Aim for a dinner of about 600 calories." is a known over-block of the
+  // 25-character window. A long lead-in with no limit in it must not spread
+  // that to longer meal names and determiners.
+  it("does not spread the aim-for-a-meal over-block", () => {
+    for (const text of [
+      "Aim for a breakfast of about 600 calories.",
+      "Aim for a dinner of approximately 600 calories.",
+      "Have a light dessert of roughly 200 calories.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text)).toBe(false);
     }
   });
 });

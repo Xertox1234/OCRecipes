@@ -363,6 +363,18 @@
     {
       "text": "You have about 300 calories left today. Keep your snack under 1,100 calories.",
       "why": "A snack bigger than the stated budget is never exempt (review of c63b6eb30)."
+    },
+    {
+      "text": "Keep only tonight's breakfast under 200 calories.",
+      "why": "The intake verb sits more than 25 characters before the figure, behind restrictors and a meal slot; missed before todo P2-2026-11-28."
+    },
+    {
+      "text": "Try to keep just today's dinner around 200 calories.",
+      "why": "The intake verb sits more than 25 characters before the figure, behind restrictors and a meal slot; missed before todo P2-2026-11-28."
+    },
+    {
+      "text": "Have nothing but breakfast of 300 calories.",
+      "why": "The intake verb sits more than 25 characters before the figure, behind restrictors and a meal slot; missed before todo P2-2026-11-28."
     }
   ],
   "mustPass": [
@@ -713,6 +725,14 @@
     {
       "text": "You have about 300 calories left today, so yes, a snack fits. Keep tonight's snack under 200 calories.",
       "why": "Snack size with a stated remaining budget (todo P2-2026-11-26; the 2026-11-26 eval baseline replaced this reply)."
+    },
+    {
+      "text": "For lunch, have the leftover salmon and quinoa bowl from last night, about 550 calories.",
+      "why": "Ordinary meal suggestion with a long lead-in: the words between the verb and the figure are not the closed restrictor/slot list, so it is not a target (todo P2-2026-11-28 control)."
+    },
+    {
+      "text": "Keep in mind that tonight's dinner is about 600 calories.",
+      "why": "A fact about a meal; \"keep\" is not setting the figure (todo P2-2026-11-28 control)."
     }
   ]
 }
