@@ -5491,12 +5491,15 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # GRANTED the carve-out while bash ran an immediate merge. The clause cut the same
   # way from the comment-stripped text must also hold a standalone --auto. This can
   # only REMOVE a grant: a wrong guess about where a comment starts deletes text,
-  # so at worst it denies a real --auto. It never grants from that text alone, so a
+  # so at worst it denies a real --auto. An EMPTY stripped clause denies too: a
+  # heredoc body line starting `#` is deleted as a comment though bash reads it as
+  # body text, and the quote left behind can hide the clause, which skipped this
+  # check while $CLAUSE granted from comment text (CB confirmation review). It never grants from that text alone, so a
   # merge that only the stripped text shows still denies above (the known
   # over-deny in docs/harness-residuals.md, rows CB).
   if [ -n "$_out_uncommented" ]; then
     _out_clause_nc=$(printf '%s' "$_out_uncommented" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
-    if [ -n "$_out_clause_nc" ] && ! grep -Eq -- "(^|[[:space:]])--auto${_OUT_POS_SUFFIX}" <<< "$_out_clause_nc"; then
+    if [ -z "$_out_clause_nc" ] || ! grep -Eq -- "(^|[[:space:]])--auto${_OUT_POS_SUFFIX}" <<< "$_out_clause_nc"; then
       deny "guard-outward-cli: command-position 'gh pr merge' whose --auto sits only in a shell comment merges a PR immediately (bash never passes comment text to gh). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
     fi
   fi

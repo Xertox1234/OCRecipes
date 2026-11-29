@@ -8056,6 +8056,12 @@ assert_allow "CB review control 'gh pr merge 5 --auto --body <DQ>fix #12<DQ>' st
 assert_allow "CB review control 'gh pr merge 5 --auto # a\<NL>ls' stays allowed" "$(jsonc $'gh pr merge 5 --auto # a\\\nls')"
 assert_allow "CB review control 'echo hi # it's<NL>gh api repos/o/r' stays allowed" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r')"
 
+# CB confirmation review: a heredoc body line starting `#` emptied the comment-stripped clause,
+# which skipped the --auto check (an immediate merge, allowed on main). It now fails closed; the
+# second row is the known over-deny that costs.
+assert_deny "CB confirm heredoc <#> body then a merge with --auto in a comment denies" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 # --auto')" "only in a shell comment"
+assert_deny "CB confirm KNOWN OVER-DENY: heredoc <#> body then a real --auto merge" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 --auto')" "deny"
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8334,9 +8340,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2113 -> 2130 (a redirect target read as a word): +17 = RT, 12 deny rows and 5 controls.
 # 2130 -> 2157 (a substitution as a redirect target): +27 = ST, 21 deny rows and 6 controls
 # (5 deny rows and 1 control with a backslash-newline, from its security review).
-# 2157 -> 2207 (a comment hid the next line): +50 = CB, 37 deny rows and 13 controls
-# (16 deny and 6 controls from its review round).
-EXPECTED_TOTAL=2207
+# 2157 -> 2209 (a comment hid the next line): +52 = CB, 39 deny rows and 13 controls
+# (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
+EXPECTED_TOTAL=2209
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
