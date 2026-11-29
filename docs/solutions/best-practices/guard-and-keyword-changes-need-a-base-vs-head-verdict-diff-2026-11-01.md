@@ -3,9 +3,10 @@ title: 'A guard or keyword-regex change needs a base-vs-head verdict comparison 
 track: knowledge
 category: best-practices
 module: harness
-tags: [harness, hooks, testing, nutrition]
-applies_to: [.claude/hooks/*.sh, .claude/hooks/lib/*, shared/constants/diet-conflicts.ts, shared/constants/allergens.ts]
+tags: [harness, hooks, testing, nutrition, ai-prompting, security]
+applies_to: [.claude/hooks/*.sh, .claude/hooks/lib/*, shared/constants/diet-conflicts.ts, shared/constants/allergens.ts, server/lib/ai-safety.ts, server/services/coach-reply-text.ts]
 created: '2026-11-01'
+last_updated: '2026-11-29'
 ---
 
 # Guard and keyword changes need a base-vs-head verdict comparison
@@ -65,6 +66,32 @@ The same runs also found pre-existing gaps, recorded rather than fixed: git-safe
 is silent on `sudo`/`env`/`command`-wrapped, brace-grouped and quoted `git` (docs/harness-residuals.md),
 and diet conflicts flag "meat substitute"/"imitation meat"/"chicken-free"
 (`todos/P3-2026-11-01-diet-conflict-substitute-words-flag-meat.md`).
+
+## Reading the diff: every newly-passing row, one by one (2026-11-29)
+
+The same comparison applies to the Coach output screen (`server/lib/ai-safety.ts`) and the reply
+fence scanner (`server/services/coach-reply-text.ts`), and on 2026-11-29 it showed the fault in
+both before review did. Both times the author read the output as a category and missed it:
+
+- **#2145, the "today" fix.** The base-vs-head grid printed 60 rows newly passing. They were
+  summed up as "budget phrasings main over-blocked" and the change was committed. The
+  confirmation review generated its own 306 rows, without "today", and found 27 of them were
+  targets that main blocked and head let through ("You can have 900 calories, no more."): the
+  "have after you" exception added for "today" applied to every ending. Fixed in 2f8265713.
+- **#2147, the fence scanner.** Each fix widened what the scanner drops, and each review found
+  ordinary prose now dropped that main kept ("Use `olive oil`" after an unclosed fence; a
+  "[Note] …" paragraph). The totals improved every round while single replies got worse.
+
+So:
+
+- **A newly-passing row in a safety check is a regression until read.** List every one, and
+  give each a reason of its own. A label for the whole group is not a reason.
+- **An exception added for one shape gets tested on every shape it can reach.** Vary the
+  dimension the exception does not key on (the ending, the subject, what follows), not only the
+  one the bug report named.
+- **For a rule that drops or allows more, count "worse than base" per row**, not net totals.
+  #2147's final corpus (784 replies) reported fence content shown 239 → 49 and prose lost
+  216 → 54, but the merge rested on a separate count: 0 replies worse than main.
 
 ## Related Files
 

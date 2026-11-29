@@ -1041,6 +1041,13 @@ not. The ND5e comment records 1.3 s under `LC_ALL=C` on a laptop, so the bound h
 but not on a slow runner. Not fixed. Options, none taken yet: time with a finer clock, or loosen the
 bound to sit just under the hook's 10 s timeout, which is the limit the rows actually protect.
 
+Hit again on 2026-11-29, four times in one day: the `Lint · Types · Patterns` job of #2134, #2140,
+#2141 and #2147 failed on the same two rows ("ND5e 24850 ssh words before a merge without --auto:
+the deny in under 5 s" and its `--auto` control). None of the four touched `.claude/hooks/`, and a
+re-run of the failed job passed each time. Each cost a re-run and about 10 minutes before the
+merge. Still not fixed: loosening the bound changes no CI time, so the freeze does not block it; it
+waits for an owner decision on which option to take.
+
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
 `npx tsx <file>` starts the tsx CLI, which opens an IPC pipe at
