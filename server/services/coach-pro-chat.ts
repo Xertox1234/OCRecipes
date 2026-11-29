@@ -12,7 +12,6 @@
  * keep route handlers thin.
  */
 
-import { storage } from "../storage";
 import { matchesSelfHarm } from "./coach-intent-classifier";
 import { coachTurnIntents } from "./coach-pro-chat/visible-reply";
 import {
@@ -37,6 +36,7 @@ import { finalizeTurn } from "./coach-pro-chat/finalize-turn";
 import { persistCoachReply } from "./coach-pro-chat/offer-delivery";
 import {
   ARCHIVE_THROTTLE_MS,
+  archiveNotebookIfDue,
   lastArchivedAt,
   shouldRunArchive,
 } from "./coach-pro-chat/notebook";
@@ -67,8 +67,7 @@ export const _testInternals = {
  * it to once per 24h per user.
  */
 export async function tryArchiveNotebook(userId: string): Promise<void> {
-  if (!shouldRunArchive(`open:${userId}`, Date.now())) return;
-  await storage.archiveOldEntries(userId, 30);
+  await archiveNotebookIfDue(userId);
 }
 
 /**

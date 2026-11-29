@@ -55,6 +55,15 @@ type RouteProps = RouteProp<RootStackParamList, "NotebookEntry">;
 
 const NOTE_MAX_LENGTH = 500;
 
+/** The stored follow-up instant as the form's local YYYY-MM-DD, or null. */
+function followUpToLocalDate(value: string | Date): string;
+function followUpToLocalDate(
+  value: string | Date | null | undefined,
+): string | null;
+function followUpToLocalDate(value: string | Date | null | undefined) {
+  return value ? toLocalDateString(new Date(value)) : null;
+}
+
 const QUICK_DATES = [
   { label: "Tomorrow", days: 1 },
   { label: "In 3 days", days: 3 },
@@ -147,9 +156,7 @@ export default function NotebookEntryScreen() {
     maxLength: NOTE_MAX_LENGTH,
   });
   const [followUpDate, setFollowUpDate] = useState<string | null>(
-    entry?.followUpDate
-      ? toLocalDateString(new Date(entry.followUpDate))
-      : null,
+    followUpToLocalDate(entry?.followUpDate),
   );
 
   // Re-seed the form when entry?.id changes (adjusted during render, not in an
@@ -164,11 +171,7 @@ export default function NotebookEntryScreen() {
     if (entry) {
       setType(entry.type);
       setContent(entry.content);
-      setFollowUpDate(
-        entry.followUpDate
-          ? toLocalDateString(new Date(entry.followUpDate))
-          : null,
-      );
+      setFollowUpDate(followUpToLocalDate(entry.followUpDate));
     }
   }
 
@@ -186,10 +189,7 @@ export default function NotebookEntryScreen() {
     : entry !== undefined &&
       (content !== entry.content ||
         type !== entry.type ||
-        followUpDate !==
-          (entry.followUpDate
-            ? toLocalDateString(new Date(entry.followUpDate))
-            : null));
+        followUpDate !== followUpToLocalDate(entry.followUpDate));
 
   // Disabled only while saving, or when an edit changed nothing. An empty
   // note is a press that says what's missing.
@@ -259,7 +259,7 @@ export default function NotebookEntryScreen() {
           await scheduleCommitmentReminder(
             savedEntry.id,
             savedEntry.content,
-            toLocalDateString(new Date(savedEntry.followUpDate)),
+            followUpToLocalDate(savedEntry.followUpDate),
           );
         } else {
           await cancelCommitmentReminder(savedEntry.id);
@@ -286,63 +286,69 @@ export default function NotebookEntryScreen() {
     releaseVoice,
   ]);
 
-  const handleMarkComplete = useCallback(() => {
-    if (!entryId) return;
-    Alert.alert("Mark complete", "Mark this entry as completed?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Complete",
-        onPress: () => {
-          void (async () => {
-            try {
-              await updateEntry.mutateAsync({
-                id: entryId,
-                status: "completed",
-              });
-            } catch {
-              toast.error("Couldn't update the entry. Please try again.");
-              return;
-            }
-            try {
-              await cancelCommitmentReminder(entryId);
-            } catch {
-              toast.error(REMINDER_NOT_UPDATED);
-            }
-            leave();
-          })();
+  // Confirm, set the status, drop the entry's reminder, leave. A failed status
+  // change stays on the form; a failed reminder cancel only warns.
+  const confirmStatusChange = useCallback(
+    (opts: {
+      title: string;
+      message: string;
+      action: string;
+      status: "completed" | "archived";
+      failure: string;
+    }) => {
+      if (!entryId) return;
+      Alert.alert(opts.title, opts.message, [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: opts.action,
+          onPress: () => {
+            void (async () => {
+              try {
+                await updateEntry.mutateAsync({
+                  id: entryId,
+                  status: opts.status,
+                });
+              } catch {
+                toast.error(opts.failure);
+                return;
+              }
+              try {
+                await cancelCommitmentReminder(entryId);
+              } catch {
+                toast.error(REMINDER_NOT_UPDATED);
+              }
+              leave();
+            })();
+          },
         },
-      },
-    ]);
-  }, [entryId, updateEntry, cancelCommitmentReminder, leave, toast]);
+      ]);
+    },
+    [entryId, updateEntry, cancelCommitmentReminder, leave, toast],
+  );
 
-  const handleArchive = useCallback(() => {
-    if (!entryId) return;
-    Alert.alert("Archive entry", "Move this entry to archive?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Archive",
-        onPress: () => {
-          void (async () => {
-            try {
-              await updateEntry.mutateAsync({
-                id: entryId,
-                status: "archived",
-              });
-            } catch {
-              toast.error("Couldn't archive the entry. Please try again.");
-              return;
-            }
-            try {
-              await cancelCommitmentReminder(entryId);
-            } catch {
-              toast.error(REMINDER_NOT_UPDATED);
-            }
-            leave();
-          })();
-        },
-      },
-    ]);
-  }, [entryId, updateEntry, cancelCommitmentReminder, leave, toast]);
+  const handleMarkComplete = useCallback(
+    () =>
+      confirmStatusChange({
+        title: "Mark complete",
+        message: "Mark this entry as completed?",
+        action: "Complete",
+        status: "completed",
+        failure: "Couldn't update the entry. Please try again.",
+      }),
+    [confirmStatusChange],
+  );
+
+  const handleArchive = useCallback(
+    () =>
+      confirmStatusChange({
+        title: "Archive entry",
+        message: "Move this entry to archive?",
+        action: "Archive",
+        status: "archived",
+        failure: "Couldn't archive the entry. Please try again.",
+      }),
+    [confirmStatusChange],
+  );
 
   const sourceLabel = isCreate
     ? "Added by you"

@@ -28,6 +28,7 @@ import {
 import { createHash } from "crypto";
 import { insightKey, sameTip } from "@shared/lib/coach-stats";
 import { coachNotesPaused } from "@shared/lib/health-consent";
+import { SPEAKABLE_NOTEBOOK_TYPES } from "@shared/lib/notebook-speakable";
 
 /**
  * SQL form of `coachNotesPaused` (shared/lib/health-consent.ts): true for a
@@ -76,7 +77,7 @@ export async function getActiveNotebookEntries(
       // (coach chat audit 2026-11-24, M51).
       .orderBy(
         sql`CASE WHEN ${coachNotebook.confirmedAt} IS NOT NULL
-        AND ${inArray(coachNotebook.type, ["goal", "preference", "commitment"])}
+        AND ${inArray(coachNotebook.type, [...SPEAKABLE_NOTEBOOK_TYPES])}
         THEN 0 ELSE 1 END`,
         desc(coachNotebook.updatedAt),
       )

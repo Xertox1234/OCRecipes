@@ -2390,8 +2390,7 @@ describe("shouldRunArchive (time-gated archiveOldEntries)", () => {
 describe("tryArchiveNotebook", () => {
   it("calls archiveOldEntries when throttle allows", async () => {
     const { tryArchiveNotebook } = await import("../coach-pro-chat");
-    // Clear the in-memory throttle state — tryArchiveNotebook uses "open:" prefix
-    coachProInternals.lastArchivedAt.delete("open:user-archive-test");
+    coachProInternals.lastArchivedAt.delete("user-archive-test");
 
     await tryArchiveNotebook("user-archive-test");
 
@@ -2401,10 +2400,23 @@ describe("tryArchiveNotebook", () => {
     );
   });
 
+  it("shares one throttle key with the chat-turn archival", async () => {
+    const { tryArchiveNotebook } = await import("../coach-pro-chat");
+    coachProInternals.lastArchivedAt.delete("user-one-key");
+    vi.mocked(storage.archiveOldEntries).mockClear();
+
+    await tryArchiveNotebook("user-one-key");
+    expect(coachProInternals.shouldRunArchive("user-one-key", Date.now())).toBe(
+      false,
+    );
+    await tryArchiveNotebook("user-one-key");
+
+    expect(storage.archiveOldEntries).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call archiveOldEntries when throttle blocks", async () => {
     const { tryArchiveNotebook } = await import("../coach-pro-chat");
-    // Set last archived to now so throttle blocks — tryArchiveNotebook uses "open:" prefix
-    coachProInternals.lastArchivedAt.set("open:user-throttled", Date.now());
+    coachProInternals.lastArchivedAt.set("user-throttled", Date.now());
 
     vi.mocked(storage.archiveOldEntries).mockClear();
     await tryArchiveNotebook("user-throttled");
