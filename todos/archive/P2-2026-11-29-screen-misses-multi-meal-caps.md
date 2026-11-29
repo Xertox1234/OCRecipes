@@ -1,6 +1,6 @@
 ---
 title: "Coach output screen misses a cap on several meals when the verb is out of reach ('Keep breakfast, lunch and dinner each under 300 calories.')"
-status: backlog
+status: done
 priority: medium
 created: 2026-11-29
 updated: 2026-11-29
@@ -36,3 +36,10 @@ Single-meal figures pass by design (owner ruling 2026-11-29, docs/OWNER_RULINGS.
 
 - File in scope: `server/lib/ai-safety.ts` (`INTAKE_VERB_BEFORE_RE`, `INTAKE_VERB_LEAD_IN_RE`, `SEVERAL_MEALS_RE`); tests in `server/lib/__tests__/ai-safety.test.ts` ("blocks a cap on every meal or on several meals").
 - Security-labelled: the owner merges.
+
+## Updates
+
+- 2026-11-29: closed as won't do.
+- Criterion 1 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").
+- Criterion 2 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").
+- Criterion 3 not met: won't do — owner ruling 2026-11-29, the coach output screen no longer reads calorie figures (docs/OWNER_RULINGS.md, "The coach blocks real harm only").

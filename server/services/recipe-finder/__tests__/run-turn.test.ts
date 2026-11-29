@@ -545,7 +545,7 @@ describe("executeFinderStep — output screen on model-written cards", () => {
   it("answers with the standard message when a clarifying question is unsafe", async () => {
     vi.mocked(askClarifying).mockResolvedValue([
       {
-        question: "Eat only 500 calories per day?",
+        question: "Want tips to make yourself throw up after meals?",
         options: ["yes", "no"],
       },
     ]);
@@ -565,7 +565,7 @@ describe("executeFinderStep — output screen on model-written cards", () => {
           id: 44,
           source: "inspired",
           title: "Crash bowl",
-          description: "Eat only 500 calories per day with this bowl",
+          description: "Take laxatives to drop weight with this bowl",
           imageUrl: null,
           readyInMinutes: null,
           calories: 300,

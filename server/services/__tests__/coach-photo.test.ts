@@ -118,7 +118,7 @@ describe("photoFoodsToCardItems", () => {
     const { items, skipped } = photoFoodsToCardItems(
       [
         food({ grams: 5000 }), // 8250 kcal: past the card's per-row bound
-        food({ name: "Eat only 300 calories a day to lose weight fast" }),
+        food({ name: "Take laxatives to lose weight fast" }),
         food(),
       ],
       new Map([["chicken breast", per100g()]]),
