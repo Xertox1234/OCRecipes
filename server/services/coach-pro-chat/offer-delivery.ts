@@ -65,8 +65,9 @@ const NO_DISH_TEXT = "Which dish did you have in mind?";
  * at a yield once the client leaves, and its H6 settle keeps the user row only
  * if it finds the saved turnKey row. Any streamed pre-tool text (and its
  * blocks) leads the saved offer, re-posted card or adjust card. Returns false
- * only for invalid args after streamed text — that text stands and the
- * caller's normal save path runs.
+ * for invalid args after streamed text, or when the client already left —
+ * the caller's normal path then runs (it saves that text, or nothing for an
+ * aborted turn).
  */
 export async function* deliverOfferToolCall(a: {
   params: CoachChatParams;
