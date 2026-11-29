@@ -1,6 +1,6 @@
 ---
 title: "One recipe-generation tail for RecipeChef and the Coach finder; split notification-scheduler; the finder schema cycle"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
 updated: 2026-11-26
@@ -25,9 +25,9 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 
 ## Acceptance Criteria
 
-- [ ] One generation-tail function, used by both turns. Their existing tests pass unedited, except for imports.
-- [ ] One generic per-user reminder sender. The weekly-report runner moves to its own module. `notification-scheduler.ts` is under 600 lines.
-- [ ] `npx madge --circular` no longer reports the finder schema cycle.
+- [x] One generation-tail function, used by both turns. Their existing tests pass unedited, except for imports.
+- [x] One generic per-user reminder sender. The weekly-report runner moves to its own module. `notification-scheduler.ts` is under 600 lines.
+- [x] `npx madge --circular` no longer reports the finder schema cycle.
 
 ## Implementation Notes
 

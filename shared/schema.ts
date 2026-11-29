@@ -26,7 +26,7 @@ import type { DerivedRecipeAllergen } from "./constants/allergens";
 import type { DietConflictId } from "./constants/diet-conflicts";
 import type { MealAudience } from "./types/family";
 import type { ChatMessageReportReason } from "./constants/chat-message-report";
-import type { SpiceLevel } from "./schemas/recipe-finder";
+import type { SpiceLevel } from "./constants/spice-level";
 import type { MealSuggestion } from "./types/meal-suggestions";
 import type {
   ReminderMutes,
