@@ -30,8 +30,10 @@ import {
   sanitizeContextField,
   containsUnsafeCoachAdvice,
   containsUnsafeCoachAdviceInValue,
+  sanitizeSingleLineField,
 } from "../lib/ai-safety";
 import { dropCommitmentCards, parseBlocksFromContent } from "./coach-blocks";
+import { filterUnbackedBlocks } from "./coach-reply-block-filters";
 import type { ChatConversation, ChatMessage } from "@shared/schema";
 import type { finderActionSchema } from "@shared/schemas/recipe-finder";
 import type { z } from "zod";
@@ -607,12 +609,30 @@ async function settleAbortedCoachTurn(ctx: TurnContext): Promise<void> {
     const partialText = containsUnsafeCoachAdvice(strippedText)
       ? STANDARD_SAFETY_MESSAGE
       : strippedText;
+    // The same card filters as a finished turn (audit 2026-11-24 R68), read
+    // only when there are cards to filter.
+    let blocks = parsedPartial.blocks;
+    if (blocks.length > 0) {
+      const [notebookEntries, profile] = await Promise.all([
+        storage.getActiveNotebookEntries(req.userId),
+        storage.getUserProfile(req.userId),
+      ]);
+      blocks = filterUnbackedBlocks(
+        blocks,
+        notebookEntries,
+        // As the coach context reads them (coach-context-builder).
+        (profile?.allergies ?? [])
+          .filter((a) => a?.name)
+          .map((a) => sanitizeSingleLineField(a.name, 100)),
+      );
+    }
     // Coach's notes are paused: a commitment card would save nothing.
-    const blocks =
-      parsedPartial.blocks.some((b) => b.type === "commitment_card") &&
+    if (
+      blocks.some((b) => b.type === "commitment_card") &&
       (await storage.areCoachNotesPaused(req.userId))
-        ? dropCommitmentCards(parsedPartial.blocks)
-        : parsedPartial.blocks;
+    ) {
+      blocks = dropCommitmentCards(blocks);
+    }
     if (!partialText && blocks.length === 0) {
       // Nothing reached the user: the message and its daily-limit claim
       // go, which hands the slot back. Paid recipe-finder claims on the
