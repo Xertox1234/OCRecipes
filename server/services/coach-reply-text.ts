@@ -41,8 +41,11 @@ function arrayEnd(content: string, start: number): number {
 const CLOSER = /^[ \t\r\n]*`{1,3}>?/;
 /** A blank line: where fence leftovers end and prose starts again. */
 const BLANK_LINE = /\n[ \t]*\r?\n/;
-/** A closer that ends a line, alone or glued to the body (`}```). */
-const CLOSER_LINE = /`{1,3}>?[ \t]*(?=\r?\n|$)/;
+/**
+ * A closer that ends a line: alone on it, or glued to the JSON it closes
+ * (`}```, `]```). Not after other text: "Use `olive oil`" is prose.
+ */
+const CLOSER_LINE = /(?:(?:^|\n)[ \t]*|[}\]])`{1,3}>?[ \t]*(?=\r?\n|$)/;
 
 function skipSpace(content: string, i: number): number {
   while (i < content.length && /\s/.test(content[i])) i++;

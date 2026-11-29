@@ -103,6 +103,15 @@ describe("extractBlockFences", () => {
     }
   });
 
+  // Review of e75a3c791: a prose line ending in inline code is not a closer.
+  it("keeps a prose line that ends in inline code after an unclosed fence", () => {
+    const { text, arrays } = extractBlockFences(
+      'Hi.\n```coach_blocks\n[{"a":1}]\nUse `olive oil`\nBye.',
+    );
+    expect(arrays).toEqual(['[{"a":1}]']);
+    expect(text).toBe("Hi.\n\nUse `olive oil`\nBye.");
+  });
+
   it("keeps prose after an unclosed fence once a blank line separates it", () => {
     const { text, arrays } = extractBlockFences(
       'Hi.\n```coach_blocks\n[{"a":1}]\n\nMore advice here.',
