@@ -151,8 +151,47 @@ function needsRedaction(error: Error, seen: Set<Error>): boolean {
 function redactedError(value: unknown): unknown {
   if (!(value instanceof Error)) return value;
   if (needsRedaction(value, new Set())) return redactChain(value, new Set());
-  if (carriesPayload(value)) return withoutPayload(value);
+  if (chainCarriesPayload(value, new Set()))
+    return withoutPayloadChain(value, new Set());
   return value;
+}
+
+/** Whether the error, or anything under it (`cause`, `errors`), carries a payload. */
+function chainCarriesPayload(error: Error, seen: Set<Error>): boolean {
+  if (seen.has(error)) return false;
+  seen.add(error);
+  return (
+    carriesPayload(error) ||
+    nestedErrors(error).some((nested) => chainCarriesPayload(nested, seen))
+  );
+}
+
+/**
+ * The payload strip applied at every level: pino walks `cause` itself and
+ * appends each cause's message, so a provider error wrapped by another one
+ * (voice-transcription.ts) must lose its body there too.
+ */
+function withoutPayloadChain(error: ErrorFields, seen: Set<Error>): Error {
+  seen.add(error);
+  const safe = withoutPayload(error, carriesPayload(error)) as ErrorFields;
+  const hidden = { writable: true, configurable: true, enumerable: false };
+  if (error.cause instanceof Error && !seen.has(error.cause)) {
+    Object.defineProperty(safe, "cause", {
+      ...hidden,
+      value: withoutPayloadChain(error.cause, seen),
+    });
+  }
+  if (Array.isArray(error.errors)) {
+    Object.defineProperty(safe, "errors", {
+      ...hidden,
+      value: error.errors.map((item: unknown) =>
+        item instanceof Error && !seen.has(item)
+          ? withoutPayloadChain(item, seen)
+          : item,
+      ),
+    });
+  }
+  return safe;
 }
 
 /**
@@ -206,12 +245,15 @@ function safePayloadMessage(error: PayloadFields): string {
  * still name the class), with the payload fields gone and every other own
  * field (status, code, type, cause...) kept.
  */
-function withoutPayload(error: PayloadFields): Error {
-  const message = safePayloadMessage(error);
+function withoutPayload(error: PayloadFields, strip = true): Error {
+  const message = strip ? safePayloadMessage(error) : error.message;
   const safe = Object.create(Object.getPrototypeOf(error)) as Error;
   // V8's `stack` is an accessor bound to the original error, so it is read
-  // here and set as a plain value rather than copied.
-  const skipped: PropertyKey[] = [...PAYLOAD_FIELDS, "message", "stack"];
+  // here and set as a plain value rather than copied. `strip: false` is a
+  // plain copy, for a level above the one that carries the payload.
+  const skipped: PropertyKey[] = strip
+    ? [...PAYLOAD_FIELDS, "message", "stack"]
+    : ["message", "stack"];
   for (const key of Reflect.ownKeys(error)) {
     if (skipped.includes(key)) continue;
     const descriptor = Object.getOwnPropertyDescriptor(error, key);

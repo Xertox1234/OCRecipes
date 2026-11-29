@@ -370,6 +370,24 @@ describe("logger + AsyncLocalStorage integration", () => {
       expect(toError(err)).toBeInstanceOf(OpenAI.APIError);
     });
 
+    it("a provider APIError wrapped as a cause is stripped too (review of 13e4313d4)", async () => {
+      const { toError } = await import("../logger");
+      const inner = await providerError({
+        metadata: { flagged_input: "ZZMARKER-wrapped" },
+      });
+      const outer = new Error("wrapped", { cause: inner });
+      for (const out of [
+        await viaRootLogger(outer),
+        await viaRequestLogger(outer),
+      ]) {
+        expect(out).not.toContain("ZZMARKER");
+        expect(JSON.parse(out).message).toContain("wrapped");
+      }
+      const safe = toError(outer) as Error & { cause?: Error };
+      expect(safe.cause?.message).toBe("403 provider error (body withheld)");
+      expect(safe.cause).not.toHaveProperty("error");
+    });
+
     it("an APIError whose message is the JSON body gets a fixed message", async () => {
       const { toError } = await import("../logger");
       const err = await providerError({
