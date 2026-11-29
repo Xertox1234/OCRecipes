@@ -6,6 +6,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { AUTH_STORAGE_KEY } from "@/lib/durable-owner";
 import { setPendingAudience, takePendingAudience } from "@/lib/plan-audience";
+import {
+  getFormAnswers,
+  setFormAnswers,
+} from "@/components/coach/blocks/write-cards/write-card-session";
 import type { User } from "@shared/types/auth";
 
 import { useAuth, AUTH_ME_TIMEOUT_MS } from "../useAuth";
@@ -1235,6 +1239,71 @@ describe("useAuth", () => {
       });
 
       expect(takePendingAudience(slot)).toBeNull();
+    });
+
+    // Coach chat audit 2026-11-24: the AI disclaimer's dismissal is one global
+    // key, so without this the next account on the phone never sees it.
+    it("clearDurableLocalState clears the Coach disclaimer dismissal", async () => {
+      mockTokenStorage.get.mockResolvedValue(null);
+      mockApiRequest.mockResolvedValue({
+        json: () => Promise.resolve({ user: fakeUser, token: "new-token" }),
+      });
+      mockAsyncStorage["@ocrecipes/coach_disclaimer_dismissed"] = "true";
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await act(async () => {
+        await result.current.login("testuser", "password123");
+      });
+
+      expect(
+        mockAsyncStorage["@ocrecipes/coach_disclaimer_dismissed"],
+      ).toBeUndefined();
+      expect(mockAsyncStorage["@ocrecipes_durable_owner"]).toBe(
+        String(fakeUser.id),
+      );
+    });
+
+    // A Coach form's answers in progress live in a module map; an identical
+    // form for the next account would otherwise be pre-filled with them.
+    it("clearDurableLocalState forgets Coach form answers in progress", async () => {
+      mockTokenStorage.get.mockResolvedValue(null);
+      mockApiRequest.mockResolvedValue({
+        json: () => Promise.resolve({ user: fakeUser, token: "new-token" }),
+      });
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      setFormAnswers("form", ["Peanuts"]);
+
+      await act(async () => {
+        await result.current.login("testuser", "password123");
+      });
+
+      expect(getFormAnswers("form")).toBeUndefined();
+    });
+
+    // After an Android process kill the camera mark would offer the next
+    // account the previous user's pending Coach photo.
+    it("clearDurableLocalState clears the Coach camera mark", async () => {
+      mockTokenStorage.get.mockResolvedValue(null);
+      mockApiRequest.mockResolvedValue({
+        json: () => Promise.resolve({ user: fakeUser, token: "new-token" }),
+      });
+      mockAsyncStorage["@ocrecipes/coach_camera_open"] = String(Date.now());
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await act(async () => {
+        await result.current.login("testuser", "password123");
+      });
+
+      expect(mockAsyncStorage["@ocrecipes/coach_camera_open"]).toBeUndefined();
+      expect(mockAsyncStorage["@ocrecipes_durable_owner"]).toBe(
+        String(fakeUser.id),
+      );
     });
 
     // Privacy audit 2026-11-10, L4.

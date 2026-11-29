@@ -28,3 +28,17 @@ export async function setCoachDisclaimerDismissed(): Promise<void> {
     // Swallow — UI has already updated, persistence is best-effort.
   }
 }
+
+/**
+ * Forgets the dismissal, so the next account on this phone sees the
+ * disclaimer. Called from the sign-out sweep (clearDurableLocalState).
+ * Never throws; `false` means the removal failed.
+ */
+export async function clearCoachDisclaimerDismissed(): Promise<boolean> {
+  try {
+    await AsyncStorage.removeItem(COACH_DISCLAIMER_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}

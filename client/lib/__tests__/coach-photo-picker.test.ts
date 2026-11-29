@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import {
   pickCoachPhoto,
   recoverCoachCameraPhoto,
+  clearCoachCameraMark,
   COACH_CAMERA_OPEN_KEY,
 } from "../coach-photo-picker";
 
@@ -200,5 +201,24 @@ describe("the camera on Android (audit 2026-11-24, L28)", () => {
     RN.Platform.OS = "ios";
     expect(await recoverCoachCameraPhoto()).toBeNull();
     expect(mockAsyncStorage.getItem).not.toHaveBeenCalled();
+  });
+});
+
+// Sign-out sweep: after an Android process kill the mark would offer the
+// next account the previous user's pending photo.
+describe("clearCoachCameraMark", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("removes the camera mark and reports success", async () => {
+    mockAsyncStorage.removeItem.mockResolvedValue(undefined);
+    await expect(clearCoachCameraMark()).resolves.toBe(true);
+    expect(mockAsyncStorage.removeItem).toHaveBeenCalledWith(
+      COACH_CAMERA_OPEN_KEY,
+    );
+  });
+
+  it("returns false instead of throwing when the removal fails", async () => {
+    mockAsyncStorage.removeItem.mockRejectedValue(new Error("disk"));
+    await expect(clearCoachCameraMark()).resolves.toBe(false);
   });
 });
