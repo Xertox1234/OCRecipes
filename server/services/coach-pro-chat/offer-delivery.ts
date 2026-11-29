@@ -80,6 +80,10 @@ export async function* deliverOfferToolCall(a: {
   maybeAutoTitle: () => void;
 }): AsyncGenerator<CoachChatEvent, boolean> {
   const { conversationId, userId, content, turnKey } = a.params;
+  // A client that already left gets nothing saved. Not handled: the caller's
+  // normal path saves nothing for an aborted turn and withdraws any food
+  // logged at once.
+  if (a.params.isAborted()) return false;
   const save = (text: string, metadata: Record<string, unknown> | null) =>
     persistCoachReply(conversationId, userId, turnKey, text, metadata);
 
