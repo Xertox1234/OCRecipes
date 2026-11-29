@@ -7941,6 +7941,47 @@ echo 2>'eas update.log' hi | sh
 printf '%s' 2>/dev/null 'eas update' > notes.txt
 RTROWS
 
+# ST (2026-11-29; 13 of the 16 deny rows ALLOWED before it, `2>&$(...)`, `2>${x}` and `2>$1` already denied): a substitution as a redirect target before or inside a gated
+# command (`2>$(echo x) eas update`, `eas >$(mktemp) update`). The vanished rendering deleted the
+# substitution, so the redirect took the tool word as its file; bash never runs a redirect whose target
+# expands to nothing (ambiguous redirect), so the target is a word.
+while IFS= read -r st_cmd; do
+  [ -n "$st_cmd" ] || continue
+  assert_deny "ST '$st_cmd' denies" "$(jsonc "$st_cmd")" "eas update/publish/submit"
+done <<'STROWS'
+2>$(echo x) eas update
+2> $(echo x) eas update
+>$(mktemp) eas update
+<$(echo x) eas update
+&>$(echo x) eas update
+2>&$(echo 1) eas update
+eas 2>$(echo x) update
+eas >$(mktemp) update
+eas &>$(echo x) update
+2>${x} eas update
+2>$1 eas update
+ls; 2>$(echo x) eas update
+STROWS
+while IFS= read -r st_cmd; do
+  [ -n "$st_cmd" ] || continue
+  assert_deny "ST '$st_cmd' denies" "$(jsonc "$st_cmd")" "deny"
+done <<'STROWS'
+2>$(echo x) gh pr merge 1
+gh 2>$(echo x) pr merge 1
+2>$(echo x) railway up
+2>$(echo x) npm publish
+STROWS
+while IFS= read -r st_cmd; do
+  [ -n "$st_cmd" ] || continue
+  assert_allow "ST control '$st_cmd' stays allowed" "$(jsonc "$st_cmd")"
+done <<'STROWS'
+2>$(echo x) ls
+ls 2>$(echo x)
+echo $(echo x) eas
+git log 2>$(mktemp) --oneline
+cat <$(echo notes.txt) | wc -l
+STROWS
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8217,7 +8258,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2073 -> 2089 (a stdin shell entry point): +16 = CE7, 11 deny rows and 5 controls.
 # 2089 -> 2113 (a numbered redirect before a wrapped string): +24 = RD, 18 deny rows and 6 controls.
 # 2113 -> 2130 (a redirect target read as a word): +17 = RT, 12 deny rows and 5 controls.
-EXPECTED_TOTAL=2130
+# 2130 -> 2151 (a substitution as a redirect target): +21 = ST, 16 deny rows and 5 controls.
+EXPECTED_TOTAL=2151
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
