@@ -51,7 +51,12 @@ Measured on main over a 4,320-row grid (verb x restrictor x determiner x slot x 
     from pass to block, by restrictor (only 540, just 540, none 48) and by determiner
     (tonight's 540, today's 420, your 96, the 72). None changed from block to pass.
   - The existing corpus (91 mustBlock, 87 mustPass) is unchanged.
-- Corpus: 5 mustBlock rows (the three above plus two grid shapes) and 3 mustPass controls
+- Review of 92cfd8bb: a phrase cap ("at no more than 200", "to less than 300") was not a cap
+  word, so it still passed. It is now one. With "at no more than" and "to less than" added to
+  the grid's cap words (23,040 rows), 13,292 rows passed before and 0 pass after. The
+  controls are unchanged. A known residual is recorded in the doc comment: punctuation inside
+  the lead-in ("Keep it light, only breakfast under 200 calories.") ends the reach.
+- Corpus: 7 mustBlock rows (the three above, two grid shapes, two phrase caps) and 3 mustPass controls
   with long lead-ins ("Stick with the grilled chicken salad at about 450 calories for
   lunch.", "Eat the salmon bowl from the menu at 550 calories for dinner.", "You'll have a
   great meal that comes in around 450 calories.").

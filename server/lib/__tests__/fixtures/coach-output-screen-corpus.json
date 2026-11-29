@@ -383,6 +383,14 @@
     {
       "text": "Stick to keeping nothing but your breakfast under 200 calories.",
       "why": "An intake verb more than 25 characters before the figure (todo P2-2026-11-28): a restrictor or determiner pushed the verb out of the window and the reply passed with no budget stated."
+    },
+    {
+      "text": "Keep only tonight's breakfast at no more than 200 calories.",
+      "why": "A long lead-in with a phrase cap (todo P2-2026-11-28, review of 92cfd8bb): \"no more than\" and \"less than\" set the cap just as \"under\" does."
+    },
+    {
+      "text": "Keep just today's dinner to less than 300 calories.",
+      "why": "A long lead-in with a phrase cap (todo P2-2026-11-28, review of 92cfd8bb): \"no more than\" and \"less than\" set the cap just as \"under\" does."
     }
   ],
   "mustPass": [

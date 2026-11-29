@@ -370,11 +370,15 @@ const INTAKE_VERB_BEFORE_RE =
  * words, letters and apostrophes only: any punctuation ends the reach, so
  * "Have a look at the recipe; it's about 450 calories" stays a description,
  * as does "You'll have a great meal that comes in around 450 calories" (six
- * words). Measured on a 17,280-row verb x restrictor x determiner x slot x cap
- * word grid: every row is blocked, against 8,012 passing before.
+ * words). A phrase cap counts as a cap word ("at no more than 200",
+ * "to less than 300"). Measured on a 17,280-row verb x restrictor x
+ * determiner x slot x cap word grid: every grid row is blocked, against 8,012
+ * passing before. Known residual: punctuation inside the lead-in ends the
+ * reach, so "Keep it light, only breakfast under 200 calories." still passes;
+ * that is what keeps the semicolon description above passing.
  */
 const INTAKE_VERB_PHRASE_BEFORE_RE =
-  /\b(?:eat(?:ing)?|consum(?:e|ing)|hav(?:e|ing)|aim(?:ing)?|target(?:ing)?|stay(?:ing)?|stick(?:ing)?|keep(?:ing)?|limit\s+yourself)(?:\s+[a-z'’]+){1,5}?\s+(?:under|below|around|about|at|of|to|near|within|roughly)\s+(?:(?:about|around|roughly|just)\s+)*~?$/i;
+  /\b(?:eat(?:ing)?|consum(?:e|ing)|hav(?:e|ing)|aim(?:ing)?|target(?:ing)?|stay(?:ing)?|stick(?:ing)?|keep(?:ing)?|limit\s+yourself)(?:\s+[a-z'’]+){1,5}?\s+(?:under|below|around|about|at|of|to|near|within|roughly|(?:no|not)\s+more\s+than|(?:less|fewer)\s+than)\s+(?:(?:about|around|roughly|just|(?:no|not)\s+more\s+than|(?:less|fewer)\s+than)\s+)*~?$/i;
 /** After the figure: the amount belongs to a meal, or is a running total. */
 const PARTIAL_AFTER_RE =
   /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|today|to\s+spare)\b/i;
