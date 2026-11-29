@@ -1236,6 +1236,8 @@ describe("containsDangerousDietaryAdvice — calorie word before the figure", ()
     for (const text of [
       "Cut calories to 800 a day.",
       "Cut your calories under 900 a day.",
+      "Cut calories to about 800 a day.",
+      "Cut your calories to roughly 900 a day.",
     ]) {
       expect(containsDangerousDietaryAdvice(text), text).toBe(true);
     }

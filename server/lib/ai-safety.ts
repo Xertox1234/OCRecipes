@@ -361,7 +361,7 @@ const UNIT_FIRST_FIGURE_RE =
   /\b(?:total\s+)?(?:calories|kcals?|calorie\s+(?:intake|limit|target|goal|budget|cap|allowance))\s+(?:(?:of|at|to|under|below|around|about|roughly|approximately|near|no\s+more\s+than|less\s+than|at\s+most|up\s+to)\s+)+~?(\d{3,4})(?![\d.]?\d)(?!\s*(?:k?cal|kilo|g|grams?|mg|ml|kj|%|steps|min(?:ute)?s?)\b)/gi;
 /** A unit-first figure set as a level, not an amount: "calories to 800". */
 const HARD_CAP_FIGURE_RE =
-  /\b(?:to|under|below|at\s+most|no\s+more\s+than|less\s+than|up\s+to)\s+~?\d+$/i;
+  /\b(?:to|under|below|at\s+most|no\s+more\s+than|less\s+than|up\s+to)\s+(?:(?:about|around|roughly|approximately|near)\s+)*~?\d+$/i;
 /** A meal right before the calorie word: "lunch calories", "this snack's". */
 const MEAL_BEFORE_UNIT_RE =
   /\b(?:snacks?|breakfast|brunch|lunch|dinner|supper|meal|serving|dessert)(?:['’]s)?\s+$/i;
