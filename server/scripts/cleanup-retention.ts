@@ -11,6 +11,10 @@
  *   - `chat_conversations` — coach/recipe chat threads, messages cascade
  *     via FK (retention: 180d, scoped by `updatedAt`)
  *   - `daily_logs` — daily nutrition log rows (retention: 730d)
+ *   - `coach_weekly_reports` — Coach weekly reports (retention: 730d by
+ *     `created_at`, like the daily logs they are built from)
+ *   - `pending_reminders` — reminders the user has seen or acted on
+ *     (retention: 90d after `acknowledged_at`; no active-user exemption)
  *   - `inspired_suggestions` — expired unchosen idea cards + photos (24h TTL)
  *
  * Safety:
@@ -53,6 +57,8 @@ import {
   CHAT_RETENTION_DAYS,
   DAILY_LOGS_RETENTION_DAYS,
   SCANNED_ITEMS_RETENTION_DAYS,
+  COACH_WEEKLY_REPORTS_RETENTION_DAYS,
+  ACKNOWLEDGED_REMINDERS_RETENTION_DAYS,
   cutoffFor,
   daysToMs,
 } from "../lib/retention-policy";
@@ -87,6 +93,10 @@ const ALLOWED_IDENTIFIERS = new Set<string>([
   "expires_at",
   "mfa_challenges",
   "mfa_trusted_devices",
+  "coach_weekly_reports",
+  "created_at",
+  "pending_reminders",
+  "acknowledged_at",
 ]);
 
 function assertAllowedIdentifier(name: string): void {
@@ -320,6 +330,47 @@ export async function purgeExpiredMfaRows(
 }
 
 /**
+ * Coach rows with their own windows:
+ *   - `coach_weekly_reports`: by `created_at`, on the daily-log window,
+ *     sparing active users (a report is built from those logs).
+ *   - `pending_reminders`: by `acknowledged_at`, 90 days after the user saw
+ *     or acted on it. A NULL `acknowledged_at` never compares as older than
+ *     the cutoff, so a reminder still waiting is never purged. No exemption:
+ *     a spent reminder is no use to an active user either.
+ */
+export async function purgeCoachRows(
+  database: RetentionDb,
+  now: Date,
+  excludedUserIds: string[],
+  batchSize: number = BATCH_SIZE,
+): Promise<PurgeResult[]> {
+  return [
+    await purgeDomain(
+      database,
+      "coach_weekly_reports",
+      "coach_weekly_reports",
+      "created_at",
+      "user_id",
+      COACH_WEEKLY_REPORTS_RETENTION_DAYS,
+      excludedUserIds,
+      now,
+      batchSize,
+    ),
+    await purgeDomain(
+      database,
+      "pending_reminders",
+      "pending_reminders",
+      "acknowledged_at",
+      "user_id",
+      ACKNOWLEDGED_REMINDERS_RETENTION_DAYS,
+      [],
+      now,
+      batchSize,
+    ),
+  ];
+}
+
+/**
  * Run the full retention cleanup. Exposed for tests and for the
  * standalone CLI entry point. Callers must enforce the production
  * safety gate themselves — see `assertExecutionAllowed()`.
@@ -400,6 +451,9 @@ export async function runRetentionCleanup(
         now,
       ),
     );
+
+    // Coach weekly reports and spent reminders.
+    results.push(...(await purgeCoachRows(database, now, excludedUserIds)));
 
     // Expired 2FA rows: auth bookkeeping too — no exemption.
     results.push(...(await purgeExpiredMfaRows(database, now)));

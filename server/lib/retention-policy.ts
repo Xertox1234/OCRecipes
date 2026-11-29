@@ -30,6 +30,18 @@
 export const SCANNED_ITEMS_RETENTION_DAYS = 365;
 export const CHAT_RETENTION_DAYS = 180;
 export const DAILY_LOGS_RETENTION_DAYS = 730;
+/**
+ * Coach weekly reports are built from daily logs, so they go on the same
+ * window, by `created_at`, with the same active-user exemption (owner
+ * ruling 2026-11-29, coach chat audit close-out).
+ */
+export const COACH_WEEKLY_REPORTS_RETENTION_DAYS = DAILY_LOGS_RETENTION_DAYS;
+/**
+ * A pending reminder the user has seen or acted on is spent: it goes 90
+ * days after `acknowledged_at`, with no active-user exemption. An
+ * unacknowledged one is never purged here (owner ruling 2026-11-29).
+ */
+export const ACKNOWLEDGED_REMINDERS_RETENTION_DAYS = 90;
 
 /**
  * Interaction note — daily_logs ↔ scanned_items cascade:

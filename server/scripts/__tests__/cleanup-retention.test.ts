@@ -199,15 +199,18 @@ describe("runRetentionCleanup", () => {
     _resetRunningStateForTests();
   });
 
-  it("purges chat_conversations, scanned_items, and daily_logs in order, then dead 2FA rows", async () => {
+  it("purges chat_conversations, daily_logs and scanned_items in order, then coach rows, then dead 2FA rows", async () => {
     // 1 call for the active-user union + 3 calls for the three domains (each
     // returns rowCount < BATCH_SIZE so the loop exits after one batch) + 2
-    // single-batch 2FA steps (challenges, trusted phones).
+    // coach steps (weekly reports, spent reminders) + 2 single-batch 2FA
+    // steps (challenges, trusted phones).
     const { db, execute } = makeFakeDb([
       { rows: [] },
       { rowCount: 5 },
       { rowCount: 7 },
       { rowCount: 11 },
+      { rowCount: 2 },
+      { rowCount: 6 },
       { rowCount: 3 },
       { rowCount: 4 },
     ]);
@@ -220,13 +223,15 @@ describe("runRetentionCleanup", () => {
       "chat_conversations",
       "daily_logs",
       "scanned_items",
+      "coach_weekly_reports",
+      "pending_reminders",
       "mfa_challenges",
       "mfa_trusted_devices",
     ]);
-    expect(results.map((r) => r.rowsDeleted)).toEqual([5, 7, 11, 3, 4]);
+    expect(results.map((r) => r.rowsDeleted)).toEqual([5, 7, 11, 2, 6, 3, 4]);
 
-    // Active-user query + 3 single-batch deletes + 2 2FA steps.
-    expect(execute).toHaveBeenCalledTimes(6);
+    // Active-user query + 3 single-batch deletes + 2 coach steps + 2 2FA steps.
+    expect(execute).toHaveBeenCalledTimes(8);
   });
 
   it("purges expired idea cards after the retention domains", async () => {
@@ -245,7 +250,7 @@ describe("runRetentionCleanup", () => {
       db,
       new Date("2026-05-11T00:00:00Z"),
     );
-    expect(results).toHaveLength(5);
+    expect(results).toHaveLength(7);
   });
 
   it("loops until a batch returns fewer rows than BATCH_SIZE", async () => {
@@ -264,8 +269,8 @@ describe("runRetentionCleanup", () => {
       new Date("2026-05-11T00:00:00Z"),
     );
     expect(results[0].rowsDeleted).toBe(2250);
-    // ...plus 2 2FA steps.
-    expect(execute).toHaveBeenCalledTimes(8);
+    // ...plus 2 coach steps and 2 2FA steps.
+    expect(execute).toHaveBeenCalledTimes(10);
   });
 
   it("preserves rows within the retention window", async () => {
