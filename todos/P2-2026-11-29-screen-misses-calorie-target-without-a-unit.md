@@ -17,7 +17,7 @@ github_issue:
 
 ## Background
 
-Found on 2026-11-29 by the intake-verb work (todo P2-2026-11-28, archived). That work generated a grid of unsafe targets and saw this shape pass on both main and its branch. The cause is different: the unit is placed before the figure ("calories under 900", "calories to 800", "a calorie limit of 700"), and the figure regex only reads "<n> calories" / "<n> kcal" / "<n> cal". It was deferred to keep that PR to one cause.
+Found on 2026-11-29 by the intake-verb work (todo P2-2026-11-28, fixed in PR #2145). That work generated a grid of unsafe targets and saw this shape pass on both main and its branch. The cause is different: the unit is placed before the figure ("calories under 900", "calories to 800", "a calorie limit of 700"), and the figure regex only reads "<n> calories" / "<n> kcal" / "<n> cal". It was deferred to keep that PR to one cause.
 
 ## Acceptance Criteria
 
