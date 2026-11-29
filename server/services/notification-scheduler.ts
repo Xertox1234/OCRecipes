@@ -203,8 +203,9 @@ export interface LocalHourReminderOptions {
   localHour?: number;
 }
 
-/** Local hour each per-user reminder is delivered at. */
 export { runWeeklyReports };
+
+/** Local hour each per-user reminder is delivered at. */
 export const COMMITMENT_LOCAL_HOUR = 9;
 export const DAILY_CHECKIN_LOCAL_HOUR = 9;
 export const MEAL_LOG_LOCAL_HOUR = 12;
