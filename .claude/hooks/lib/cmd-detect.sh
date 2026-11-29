@@ -1574,6 +1574,62 @@ cmd_words_vanished_blind() {
   printf '%s' "$1" | _cmd_vanish_pass 0 | cmd_words
 }
 
+# cmd_strip_comments <cmd>  -- the command with every shell COMMENT deleted: an
+# unquoted `#` at the start of a word, up to (not including) the next newline.
+# The flat renderings above keep no comment state, and two things in a comment
+# then hid the NEXT line from them. A backslash-newline at the end of a comment
+# was read as a line continuation and joined that line onto the comment
+# (`echo hi # a\` newline `eas update` rendered as `# aeas update`), and a quote
+# character in a comment opened a span that swallowed it (`echo hi # it's`
+# newline `eas update`). Bash ends a comment at the newline, and a backslash or a
+# quote inside it is plain comment text, so the gated command runs.
+#
+# "Start of a word" is: the start of the command, or right after a blank, a
+# newline, or one of `; & | ( ) < >`. Mid-word `#` (`issue#42`, `${#x}`, `$#`)
+# is literal, and so is one escaped by a backslash or inside any quote form.
+# A backtick is NOT a word start here, so a comment inside a backtick body is
+# left alone (the renderings see it as before).
+#
+# A GUESS, the "grammar bet" the comment-tracking notes above declined, so its
+# output is never SUBSTITUTED for a rendering: guard-outward-cli.sh renders it as
+# one MORE rendering and unions it. A wrong guess can cost only that rendering:
+# where `#` is not a comment (inside `${x:-a #b}`, in a here-document body), the
+# deleted text is still in every other rendering. The one false-positive shape
+# is a quote in such a deleted span that bash really opened, which takes a
+# contrived command. DENY-SHAPED CONSUMERS ONLY, same contract as
+# cmd_words_vanished.
+#
+# Accumulates records rather than setting RS, so it runs on the BWK awk on macOS
+# as well as gawk and mawk, and the output keeps the input's bytes otherwise.
+cmd_strip_comments() {
+  printf '%s' "$1" | awk '
+    BEGIN { SQ = sprintf("%c", 39); DQ = "\""; BS = "\\" }
+    { buf = (NR > 1 ? buf "\n" : "") $0 }
+    END {
+      n = length(buf); out = ""; st = 0; ws = 1
+      for (i = 1; i <= n; i++) {
+        c = substr(buf, i, 1)
+        if (st == 0) {
+          if (c == BS) { out = out c; if (i < n) { i++; out = out substr(buf, i, 1) }; ws = 0; continue }
+          if (c == "#" && ws) { while (i < n && substr(buf, i + 1, 1) != "\n") i++; continue }
+          if (c == "$" && i < n && substr(buf, i + 1, 1) == SQ) { out = out c SQ; i++; st = 3; ws = 0; continue }
+          if (c == SQ) st = 1; else if (c == DQ) st = 2
+          out = out c
+          ws = (c == " " || c == "\t" || c == "\n" || c == ";" || c == "&" || c == "|" \
+                || c == "(" || c == ")" || c == "<" || c == ">")
+        } else if (st == 1) { out = out c; if (c == SQ) { st = 0; ws = 0 } }
+        else if (st == 3) {
+          out = out c
+          if (c == BS && i < n) { i++; out = out substr(buf, i, 1) } else if (c == SQ) { st = 0; ws = 0 }
+        } else {
+          out = out c
+          if (c == BS && i < n) { i++; out = out substr(buf, i, 1) } else if (c == DQ) { st = 0; ws = 0 }
+        }
+      }
+      printf "%s", out
+    }'
+}
+
 # cmd_bare_deep <command>  → cmd_bare(command), joined by NEWLINE with
 # cmd_bare(body) for every command-substitution body cmd_extract_substitutions
 # finds (recursively). Same shape as cmd_words_deep immediately above, but
