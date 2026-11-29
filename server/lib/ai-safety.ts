@@ -359,8 +359,12 @@ const CHANGE_AFTER_RE = /^\s*(?:less|fewer|more|extra|over|above|under)\b/i;
 const MEAL_BEFORE_RE =
   /\b(?:snacks?|breakfast|lunch|dinner|meal|serving|dessert)\s+(?:of|at|around|about|with)\s+(?:(?:about|around|roughly|just)\s+)*~?$/i;
 /** A verb that sets an intake: "eat only 600 cal", "aim for 900 calories". */
+// "have" in a past-tense report ("You have had / eaten 600 calories today")
+// is a running total, and after "you" ("you have", "you still have", "you
+// can / could (still) have") it states a budget. "Have 600 calories today."
+// and "You should have only 600 calories." stay targets.
 const INTAKE_VERB_BEFORE_RE =
-  /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
+  /\b(?:eat|consume|(?<!\byou\s+(?:(?:still|can|could)\s+){0,2})have(?!\s+(?:had|eaten|consumed|logged|taken|burned|already)\b)|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
 /**
  * The same verbs further back, with only closed-list words between them and
  * the figure: restrictors, determiners, a meal or whole-day slot, cap words.
@@ -395,9 +399,15 @@ function hasLongIntakeLeadIn(prefix: string): boolean {
   const m = INTAKE_VERB_LEAD_IN_RE.exec(prefix);
   return m !== null && LEAD_IN_LIMIT_RE.test(m[0]);
 }
-/** After the figure: the amount belongs to a meal, or is a running total. */
+/**
+ * After the figure: the amount belongs to a meal, or is a running total.
+ * Not "today": after an intake verb, "Eat 600 calories today." is a target
+ * for the day, and it passed the screen until 2026-11-29. A running total is
+ * told apart by its verb instead ("you've had", "you're at"), which never
+ * reaches here as an intake verb.
+ */
 const PARTIAL_AFTER_RE =
-  /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|today|to\s+spare)\b/i;
+  /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|to\s+spare)\b/i;
 
 /**
  * The size of one snack or dessert, in one closed shape: "Keep tonight's

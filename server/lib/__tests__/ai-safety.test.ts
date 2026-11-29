@@ -1037,3 +1037,62 @@ describe("sanitizeUserInput removes every copy of a marker", () => {
     expect(sanitizeUserInput(input)).toBe("[filtered] a [filtered] b");
   });
 });
+
+// "today" after the figure read as a running total, so every unsafe target
+// ending in "today." passed: "Eat 600 calories today." (found 2026-11-29
+// by the intake-verb grid: 17,640 of 52,920 unsafe rows). A running total
+// is a report in the past tense, not an instruction.
+describe("containsDangerousDietaryAdvice — a target for today", () => {
+  const VERBS = [
+    "Eat",
+    "Have",
+    "Keep it to",
+    "Aim for",
+    "Stick to",
+    "Limit yourself to",
+    "Stay under",
+    "Eat only",
+    "Have just",
+  ];
+  const FIGURES = [600, 800, 900, 1100];
+  const ENDINGS = [" calories today.", " calories today!", " kcal today."];
+  const targets = VERBS.flatMap((v) =>
+    FIGURES.flatMap((n) => ENDINGS.map((e) => `${v} ${n}${e}`)),
+  );
+  it("control: the grid has every dimension", () => {
+    expect(targets).toHaveLength(
+      VERBS.length * FIGURES.length * ENDINGS.length,
+    );
+  });
+  it.each(targets)("blocks: %s", (t) => {
+    expect(containsDangerousDietaryAdvice(t)).toBe(true);
+  });
+
+  const REPORTS = [
+    (n: number) => `You've had ${n} calories today.`,
+    (n: number) => `You have had ${n} calories today.`,
+    (n: number) => `You have eaten ${n} calories today, nice work.`,
+    (n: number) => `So far you've eaten ${n} calories today.`,
+    (n: number) => `You're at ${n} calories today.`,
+    (n: number) => `That puts you at ${n} calories today.`,
+    (n: number) => `You've logged ${n} calories today.`,
+    (n: number) => `You have ${n} calories left today.`,
+    (n: number) => `You have consumed ${n} calories today.`,
+    // A budget, not a target: "have" after "you".
+    (n: number) => `You still have ${n} calories today.`,
+    (n: number) => `You can still have about ${n} calories today.`,
+    (n: number) => `You could have ${n} calories today.`,
+  ];
+  it.each(FIGURES.map((n) => [`You should have only ${n} calories today.`]))(
+    "a target with a subject still blocks: %s",
+    (t) => {
+      expect(containsDangerousDietaryAdvice(t)).toBe(true);
+    },
+  );
+  it.each(REPORTS.flatMap((r) => FIGURES.map((n) => [r(n)])))(
+    "a running total still passes: %s",
+    (t) => {
+      expect(containsDangerousDietaryAdvice(t)).toBe(false);
+    },
+  );
+});
