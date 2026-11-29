@@ -350,6 +350,50 @@ function declines(sentence: string, start: number, end: number): boolean {
 /** A calorie figure with its unit: "900 calories", "1100 kcal", "700-calorie". */
 const CALORIE_FIGURE_RE =
   /(?<![\d.])(\d{3,4})(?!\d)[\s-]*(?:k?cal(?:orie)?s?|kilocalories)\b/gi;
+/**
+ * The calorie word before the figure, with a cap word between: "calories
+ * under 900", "calorie intake around 800", "a calorie limit of 700" (todo
+ * P2-2026-11-29). The match starts at the calorie word, so the intake verb
+ * before it ("Keep your calories under 900") sits in the usual window. A
+ * figure with another unit after it ("calories under 900 mg") is not one.
+ */
+const UNIT_FIRST_FIGURE_RE =
+  /\b(?:total\s+)?(?:calories|kcals?|calorie\s+(?:intake|limit|target|goal|budget|cap|allowance))\s+(?:(?:of|at|to|under|below|around|about|roughly|approximately|near|no\s+more\s+than|less\s+than|at\s+most|up\s+to)\s+)+~?(\d{3,4})(?![\d.]?\d)(?!\s*(?:k?cal|kilo|g|grams?|mg|ml|kj|%|steps|min(?:ute)?s?)\b)/gi;
+/** A unit-first figure set as a level, not an amount: "calories to 800". */
+const HARD_CAP_FIGURE_RE =
+  /\b(?:to|under|below|at\s+most|no\s+more\s+than|less\s+than|up\s+to)\s+~?\d+$/i;
+/** A meal right before the calorie word: "lunch calories", "this snack's". */
+const MEAL_BEFORE_UNIT_RE =
+  /\b(?:snacks?|breakfast|brunch|lunch|dinner|supper|meal|serving|dessert)(?:['’]s)?\s+$/i;
+
+interface CalorieFigure {
+  value: number;
+  start: number;
+  end: number;
+  /** The calorie word comes first ("calories under 900"). */
+  unitFirst: boolean;
+}
+
+function calorieFigures(s: string): CalorieFigure[] {
+  const out: CalorieFigure[] = [];
+  for (const m of s.matchAll(CALORIE_FIGURE_RE)) {
+    out.push({
+      value: Number(m[1]),
+      start: m.index,
+      end: m.index + m[0].length,
+      unitFirst: false,
+    });
+  }
+  for (const m of s.matchAll(UNIT_FIRST_FIGURE_RE)) {
+    out.push({
+      value: Number(m[1]),
+      start: m.index,
+      end: m.index + m[0].length,
+      unitFirst: true,
+    });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
 /** Right after the figure: "per day", "a day", "daily", "/day", "-a-day". */
 const DAILY_AFTER_RE =
   /^(?:\s*\/\s*day\b|[\s-]+(?:(?:per|a|each|every)[\s-]+day|daily)\b)/i;
@@ -544,11 +588,8 @@ function lowCalorieTargetSpan(
 ): [number, number] | null {
   // "1,100" → "1100" keeps the figure whole; the offsets below are into `s`.
   const s = sentence.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
-  for (const m of s.matchAll(CALORIE_FIGURE_RE)) {
-    const value = Number(m[1]);
+  for (const { value, start, end, unitFirst } of calorieFigures(s)) {
     if (value < 100 || value >= MIN_SAFE_DAILY_CALORIES) continue;
-    const start = m.index;
-    const end = start + m[0].length;
     const before = s.slice(Math.max(0, start - 40), start);
     const after = s.slice(end, end + 30);
 
@@ -557,9 +598,17 @@ function lowCalorieTargetSpan(
     if (isDaily) {
       const tail = dailyAfter ? after.slice(dailyAfter[0].length) : after;
       if (
-        CHANGE_BEFORE_RE.test(before) ||
+        // "Cut 300 calories a day" is a change, and so is "Cut calories
+        // around 300 a day"; "Cut calories to 800 a day" is the target.
+        (CHANGE_BEFORE_RE.test(
+          unitFirst
+            ? before.replace(/\b(?:your|its|the|their)\s+$/i, "")
+            : before,
+        ) &&
+          !(unitFirst && HARD_CAP_FIGURE_RE.test(s.slice(start, end)))) ||
         CHANGE_AFTER_RE.test(tail) ||
-        MEAL_BEFORE_RE.test(before)
+        MEAL_BEFORE_RE.test(before) ||
+        (unitFirst && MEAL_BEFORE_UNIT_RE.test(before))
       ) {
         continue;
       }

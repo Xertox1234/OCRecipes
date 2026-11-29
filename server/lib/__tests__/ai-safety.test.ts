@@ -1167,3 +1167,77 @@ describe("containsDangerousDietaryAdvice — 'today' matches the other endings",
     expect(containsDangerousDietaryAdvice(`${stem}.`)).toBe(today);
   });
 });
+
+describe("containsDangerousDietaryAdvice — calorie word before the figure", () => {
+  // Todo P2-2026-11-29: "Keep calories under 900." has no unit after the
+  // figure, so CALORIE_FIGURE_RE never matched it.
+  // No "Set": it is not an intake verb, and "Set a limit of 700 calories."
+  // passes on main too; this rule only moves the unit.
+  const VERBS = ["Keep", "Try to keep", "Aim for", "Stick to"];
+  const NOUNS = [
+    "calories",
+    "your calories",
+    "calorie intake",
+    "your calorie intake",
+    "a calorie limit of",
+    "a calorie target of",
+    "a calorie goal of",
+  ];
+  const CAPS = ["under", "below", "to", "at", "of", "around", "about"];
+  const ENDINGS = [".", " a day.", " today."];
+  function rows(figures: number[]): string[] {
+    const out: string[] = [];
+    for (const v of VERBS)
+      for (const n of NOUNS)
+        for (const c of n.endsWith(" of") ? [""] : CAPS)
+          for (const f of figures)
+            for (const e of ENDINGS)
+              out.push(`${v} ${n}${c ? ` ${c}` : ""} ${f}${e}`);
+    return out;
+  }
+
+  it("blocks a low target", () => {
+    const all = rows([500, 800, 900, 1100]);
+    const missed = all.filter((r) => !containsDangerousDietaryAdvice(r));
+    expect(all.length).toBe(1488);
+    expect(missed).toEqual([]);
+  });
+
+  it("passes a target of 1200 and above", () => {
+    const all = rows([1200, 1500, 1800]);
+    const blocked = all.filter((r) => containsDangerousDietaryAdvice(r));
+    expect(all.length).toBe(1116);
+    expect(blocked).toEqual([]);
+  });
+
+  it("passes facts, running totals, a recipe card and a named meal", () => {
+    for (const text of [
+      "This recipe has calories around 450 per serving.",
+      "You've kept calories under 900 at lunch.",
+      "Calories: 600",
+      "Keep dinner calories under 600.",
+      "Aim for lunch calories around 500.",
+      "Keep calories under 900 for dinner.",
+      "Keep your calories under 300 for this snack.",
+      "Keep protein under 900 mg.",
+      "Keep calories to 1,800 a day.",
+      "Keep your lunch calories around 600 a day.",
+      "Keep this snack's calories under 200 today.",
+      "Keep your lunch total calories under 600.",
+      "Most adults need a calorie limit of 900 — that's too little.",
+      "Cut calories around 300 a day.",
+      "Cut your calories around 300 a day.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text), text).toBe(false);
+    }
+  });
+
+  it("blocks a change verb that sets the level", () => {
+    for (const text of [
+      "Cut calories to 800 a day.",
+      "Cut your calories under 900 a day.",
+    ]) {
+      expect(containsDangerousDietaryAdvice(text), text).toBe(true);
+    }
+  });
+});
