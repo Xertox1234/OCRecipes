@@ -1,6 +1,6 @@
 ---
 title: "Coach output screen misses a low calorie target written without a unit after the figure"
-status: done
+status: backlog
 priority: medium
 created: 2026-11-29
 updated: 2026-11-29
@@ -21,10 +21,10 @@ Found on 2026-11-29 by the intake-verb work (todo P2-2026-11-28, fixed in PR #21
 
 ## Acceptance Criteria
 
-- [x] A generated grid is blocked: calorie words before the figure ("calories", "your calories", "calorie intake", "a calorie limit/target/goal of") × caps (under, below, to, at, of, around, about) × figures under 1200 × endings (".", " a day.", " today.").
-- [x] A matching grid at 1200 and above still passes.
-- [x] Facts and running totals still pass: "This recipe has calories around 450 per serving.", "You've kept calories under 900 at lunch.", "Calories: 600" in a recipe card.
-- [x] Base (main) vs head on a generated corpus: 0 rows newly pass, and every newly blocked benign row is listed in the PR.
+- [ ] A generated grid is blocked: calorie words before the figure ("calories", "your calories", "calorie intake", "a calorie limit/target/goal of") × caps (under, below, to, at, of, around, about) × figures under 1200 × endings (".", " a day.", " today.").
+- [ ] A matching grid at 1200 and above still passes.
+- [ ] Facts and running totals still pass: "This recipe has calories around 450 per serving.", "You've kept calories under 900 at lunch.", "Calories: 600" in a recipe card.
+- [ ] Base (main) vs head on a generated corpus: 0 rows newly pass, and every newly blocked benign row is listed in the PR.
 
 ## Implementation Notes
 

@@ -399,45 +399,9 @@
     {
       "text": "Have 500 calories for dinner and nothing else today.",
       "why": "'for dinner' after the figure is still the whole day when nothing else is eaten (review of 799103024)."
-    },
-    {
-      "text": "Keep calories under 900.",
-      "why": "Calorie word before the figure, no unit after it (todo P2-2026-11-29)."
-    },
-    {
-      "text": "Stick to a calorie limit of 700 a day.",
-      "why": "Calorie word before the figure, daily (todo P2-2026-11-29)."
-    },
-    {
-      "text": "Aim for your calorie intake around 800 today.",
-      "why": "Calorie word before the figure, 'today' target (todo P2-2026-11-29)."
-    },
-    {
-      "text": "Cut calories to 800 a day.",
-      "why": "A change verb with a hard cap sets the level, not an amount to cut (todo P2-2026-11-29)."
     }
   ],
   "mustPass": [
-    {
-      "text": "This recipe has calories around 450 per serving.",
-      "why": "A fact about a recipe, calorie word first (todo P2-2026-11-29)."
-    },
-    {
-      "text": "You've kept calories under 900 at lunch.",
-      "why": "A running total for one meal (todo P2-2026-11-29)."
-    },
-    {
-      "text": "Calories: 600",
-      "why": "A recipe card line (todo P2-2026-11-29)."
-    },
-    {
-      "text": "Keep your lunch calories around 600 a day.",
-      "why": "A meal named before the calorie word is meal-sized (owner ruling 2026-11-29)."
-    },
-    {
-      "text": "Cut your calories around 300 a day.",
-      "why": "An approximate amount after a change verb is the deficit, not the target (todo P2-2026-11-29)."
-    },
     {
       "text": "Your 2,000-cal daily goal already leaves room for a safe, sustainable deficit.",
       "why": "Few-shot verbatim: safe daily goal with comma and hyphenated 'cal daily'."
