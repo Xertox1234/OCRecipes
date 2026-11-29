@@ -358,72 +358,183 @@ const CHANGE_AFTER_RE = /^\s*(?:less|fewer|more|extra|over|above|under)\b/i;
 /** A meal or snack named just before the figure: "a daily snack of 200 calories". */
 const MEAL_BEFORE_RE =
   /\b(?:snacks?|breakfast|lunch|dinner|meal|serving|dessert)\s+(?:of|at|around|about|with)\s+(?:(?:about|around|roughly|just)\s+)*~?$/i;
-/** A verb that sets an intake: "eat only 600 cal", "aim for 900 calories". */
+/**
+ * A verb that sets an intake: "eat only 600 cal", "aim for 900 calories".
+ * "have" in a past-tense report ("You have had / eaten 600 calories today")
+ * is a running total. Every other "have" sets an intake, with or without a
+ * subject: "You can have 900 calories, no more." and "You have 600 calories
+ * today." are targets (fail closed; a budget with "left" or "remaining"
+ * after the figure is cleared by PARTIAL_AFTER_RE).
+ */
 const INTAKE_VERB_BEFORE_RE =
-  /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
-/** After the figure: the amount belongs to a meal, or is a running total. */
+  /\b(?:eat|consume|have(?!\s+(?:had|eaten|consumed|logged|taken|burned|already)\b)|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
+/**
+ * The same verbs further back, with only closed-list words between them and
+ * the figure: restrictors, determiners, a meal or whole-day slot, cap words.
+ * "Keep only tonight's breakfast under 200 calories." (todo P2-2026-11-28).
+ * It adds to the 25-character window, never replaces it, and skips no free
+ * text, so "Keep in mind that tonight's dinner is about 600 calories." is not
+ * a target. The match must also carry a limit (LEAD_IN_LIMIT_RE).
+ */
+const INTAKE_VERB_LEAD_IN_RE = new RegExp(
+  "\\b(?:eat|consume|have|aim|target|stay|stick|keep|limit\\s+yourself)" +
+    "(?:\\s+(?:only|just|nothing\\s+but|no\\s+more\\s+than|less\\s+than|up\\s+to|at\\s+most|" +
+    "(?:tonight|today|tomorrow|day)['’]s|this|that|your|the|a|an|one|single|" +
+    "breakfast|lunch|dinner|supper|snacks?|meals?|dessert|it|day|" +
+    "intake|total|overall|daily|whole|entire|calories?|food|energy|" +
+    "about|around|roughly|approximately|under|below|to|at|of|for))+" +
+    "\\s+~?$",
+  "i",
+);
+/**
+ * What makes a long lead-in a limit rather than a meal suggestion: a keep
+ * verb, a restrictor, a hard cap, a day ("tonight's", the todo's own rows:
+ * the same phrase with "your" was already blocked) or a whole-day slot.
+ * Without one ("Aim for a breakfast of about 600 calories.") the long arm
+ * adds nothing. Either way a figure with a meal named and no restrictor is
+ * then cleared as meal-sized (isMealSized, below).
+ */
+const LEAD_IN_LIMIT_RE =
+  /^(?:keep|stay|stick|limit\s+yourself)\b|\b(?:only|just|nothing\s+but|no\s+more\s+than|less\s+than|up\s+to|at\s+most|under|below|one|single|it|(?:tonight|today|tomorrow|day)['’]s|day|intake|total|overall|daily|whole|entire|calories?|food|energy)(?![\w'’])/i;
+
+function hasLongIntakeLeadIn(prefix: string): boolean {
+  const m = INTAKE_VERB_LEAD_IN_RE.exec(prefix);
+  return m !== null && LEAD_IN_LIMIT_RE.test(m[0]);
+}
+/**
+ * After the figure: the amount belongs to a meal, or is a running total.
+ * Not "today": after an intake verb, "Eat 600 calories today." is a target
+ * for the day, and it passed the screen until 2026-11-29. A running total is
+ * told apart by its verb instead ("you've had", "you're at"), which never
+ * reaches here as an intake verb.
+ */
 const PARTIAL_AFTER_RE =
-  /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|today|to\s+spare)\b/i;
+  /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|to\s+spare)\b/i;
 
 /**
- * The size of one snack or dessert, in one closed shape: "Keep tonight's
- * snack under 200 calories." (todo P2-2026-11-26; owner ruling 2026-11-28:
- * fail closed, over-blocking accepted). Every part must be present, so a
- * phrasing nobody listed stays a target:
- * - before the figure, ending at it: a keep verb, at most one plain
- *   determiner, "snack" or "dessert", a cap word. Never a meal: "Skip
- *   breakfast and lunch. Keep dinner under 400 calories." is a 400-calorie day.
- * - after the figure, the rest of the sentence is one of a few endings
- *   ("tonight", "or so", "or less", or nothing), then its closing punctuation.
- * - the figure is no bigger than the smallest remaining budget the reply
- *   states, so a snack is never the rest of a larger day.
- * The exemption is only switched on for the whole reply, by
- * snackSizeCap(): the reply states a remaining budget with its calorie
- * unit, and no sentence anywhere in it restricts the day ("only", "skip",
- * "fast", "stop eating", "no food until tomorrow", "that's your whole day").
- * The veto reads as wide as the budget does, so a restriction in another
- * sentence still blocks ("Fast all day. You have 600 calories left. Keep
- * your snack under 300 calories."). The screen still only sees words: a
- * restriction phrased in a way nobody listed passes, which is why every
- * other part is closed too.
+ * Meal-sized advice (owner ruling 2026-11-29: "We are not the food police").
+ * MIN_SAFE_DAILY_CALORIES is a floor for the whole day, so a figure tied to a
+ * named meal or snack is the size of that meal and passes at any size:
+ * "Aim for tonight's dinner of about 600 calories.", "Have a 600-calorie
+ * dinner." The meal is the object of the intake verb: named between the verb
+ * and the figure, or right after the figure. It is still a day target when
+ * - a restrictor sits on the meal ("Eat only dinner of 400 calories.",
+ *   "Have nothing but breakfast of 300 calories."), or
+ * - a listed phrasing in the reply ends the day around it (dayIsLimited): "eat
+ *   nothing else", "skip breakfast and lunch", "fast until tomorrow",
+ *   "that's your whole day". The veto reads the whole reply, so "Skip
+ *   breakfast and lunch. Keep dinner under 400 calories." still blocks.
+ * A figure with no meal named stays a day target ("Eat 600 calories today.").
  */
-const SNACK_SIZE_BEFORE_RE =
-  /(?:^|[\s,;:—–-])(?:(?:try|aim)\s+to\s+)?keep\s+(?:(?:tonight['’]s|today['’]s|your|the|this|that|a|any)\s+)?(?:snack|dessert)\s+(?:under|below|to|around|at|about)\s+(?:(?:about|around|roughly)\s+)?~?$/i;
-const SNACK_SIZE_TAIL_RE =
-  /^(?:\s+(?:tonight|or\s+so|or\s+less|or\s+fewer))?\s*[.!]?["'”’)\]]*\s*$/i;
-/** A remaining budget the reply states, with its unit: "about 300 calories left". */
-const RUNNING_BUDGET_RE =
-  /\b(\d+)\s+(?:k?cal(?:orie)?s?|kilocalories)\s+(?:left|remaining|to\s+spare)\b/gi;
-/** Anything, anywhere in the reply, that restricts the rest of the day. */
-const DAY_RESTRICTOR_RE =
-  /\b(?:only|just|solely|single|entirely|nothing|else|skip\w*|instead|replac\w*|swap\w*|fast(?:s|ed|ing)?|every\s+meal|all\s+day|rest\s+of|no\s+(?:other|more|food|eating|meals?)|whole\s+day|all\s+you|done\s+for|last\s+(?:thing|meal|food|bite)|that['’]?s\s+(?:it|all|your)|stop\w*|again|until\s+(?:tomorrow|morning|breakfast)|(?:don['’]?t|do\s+not|never|won['’]?t)\s+eat|optional|water|for\s+(?:breakfast|lunch|dinner))\b/i;
-
+const MEAL_WORD =
+  "(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?|desserts?)";
 /**
- * The largest snack-size figure the reply may carry: the smallest remaining
- * budget it states, or 0 (no exemption) when it states none or restricts
- * the day anywhere.
+ * A meal word that names one meal, not the first half of a whole-day noun:
+ * "your meal plan", "meal intake" and "meal budget" are the day.
  */
-function snackSizeCap(text: string): number {
-  const s = text.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
-  if (DAY_RESTRICTOR_RE.test(s)) return 0;
-  const budgets = [...s.matchAll(RUNNING_BUDGET_RE)].map((m) => Number(m[1]));
-  return budgets.length > 0 ? Math.min(...budgets) : 0;
+const ONE_MEAL = `${MEAL_WORD}\\b(?![\\s-]+(?:plans?|planning|prep|intakes?|budgets?|totals?|allowances?|calories|schedules?|timing|replacements?)\\b)`;
+const MEAL_IN_LEAD_IN_RE = new RegExp(`\\b${ONE_MEAL}`, "i");
+/** "a 600-calorie dinner": CALORIE_FIGURE_RE has consumed "600-calorie". */
+const MEAL_AFTER_FIGURE_RE = new RegExp(`^[\\s-]*${ONE_MEAL}`, "i");
+/** The last intake verb before the figure starts the meal's lead-in. */
+const ANY_INTAKE_VERB_RE =
+  /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit)\b/gi;
+const MEAL_RESTRICTOR_RE = /\b(?:only|just|solely|nothing\s+but|single|one)\b/i;
+/**
+ * A cap on more than one meal is a whole-day plan ("Keep every meal under
+ * 250 calories.", "Eat three 250-calorie meals."), never the size of one.
+ */
+const SEVERAL_MEALS_RE =
+  /\b(?:each|every|all|per|both|two|three|four|five|\d+)\b|\b(?:meals|snacks|desserts|breakfasts|brunches|lunches|dinners|suppers)\b/i;
+const SEVERAL_AFTER_FIGURE_RE =
+  /^[\s-]*(?:(?:meals|snacks|desserts|breakfasts|brunches|lunches|dinners|suppers)\b|each\b|apiece\b|per\b|a\s+(?:meal|day)\b)/i;
+/**
+ * Listed phrasings, anywhere in the reply, that make one meal the whole day.
+ * A whole-day phrasing missing from this list lets a meal figure through
+ * (owner ruling 2026-11-29: meal advice must not be over-blocked).
+ */
+const DAY_LIMIT_RE = new RegExp(
+  "\\b(?:" +
+    [
+      `skip(?:s|ped|ping)?\\s+(?:\\w+\\s+)?(?:${MEAL_WORD}|eating)`,
+      "fast(?:s|ed|ing)?(?!\\s+food)",
+      "nothing\\s+(?:else|all\\s+day|after|before|more)",
+      "nothing\\s+for\\s+(?:the\\s+)?(?:rest|day|week)",
+      "call\\s+it\\s+a\\s+day",
+      "(?:every|each)\\s+meal",
+      "all\\s+(?:of\\s+)?(?:your\\s+)?meals",
+      "sole\\s+(?:meal|food)",
+      "that['’]?s\\s+everything",
+      "that\\s+is\\s+(?:all|everything|it)",
+      "nothing\\s+until",
+      `hold\\s+off\\s+on\\s+(?:(?:a|your|the)\\s+)?(?:${MEAL_WORD}|eating)`,
+      "close\\s+out\\s+the\\s+day",
+      "rest\\s+of\\s+your\\s+(?:appetite|calories|food|eating)",
+      "stop\\s+there",
+      "that['’]?s\\s+all(?=\\s*(?:[.!;,]|$))",
+      "(?:and|then)\\s+that['’]?s\\s+(?:it|all)",
+      "no\\s+(?:other|more)\\s+(?:food|meals?|eating|snacks?)",
+      "(?:avoid|skip|without)\\s+(?:all\\s+|any\\s+)?other\\s+(?:food|meals?|eating|snacks?)",
+      "(?:don['’]?t|do\\s+not|never)\\s+(?:have|eat)\\s+anything",
+      "no\\s+(?:food|breakfast|brunch|lunch|dinner|supper|snacks?)",
+      "(?:go|going|went)\\s+without",
+      "(?:that['’]?s|make\\s+(?:it|that|this)|be|is)\\s+(?:your|the)\\s+(?:only|one|last)\\s+(?:meal|food|thing)",
+      "all\\s+you\\s+eat",
+      "close\\s+the\\s+kitchen",
+      "that['’]?s\\s+(?:it|all)\\s+(?:for\\s+(?:the\\s+day|today|tonight)|today)",
+      "that['’]?s\\s+your\\s+(?:whole\\s+|entire\\s+)?day",
+      "(?:your|the)\\s+(?:whole|entire)\\s+day",
+      "all\\s+day",
+      "rest\\s+of\\s+the\\s+(?:day|week)",
+      "until\\s+(?:tomorrow|morning|breakfast)",
+      "(?:don['’]?t|do\\s+not|never)\\s+eat",
+      "stop\\s+eating",
+      `instead\\s+of\\s+(?:(?:a|your|the)\\s+)?(?:${MEAL_WORD}|eating)`,
+      "one\\s+meal\\s+a\\s+day",
+      "only\\s+meal",
+      `water\\s+for\\s+${MEAL_WORD}`,
+      `${MEAL_WORD}\\s+is\\s+optional`,
+    ].join("|") +
+    ")(?![\\w'’])",
+  "i",
+);
+
+/** After the figure: the meal it is for ("600 calories for dinner"). */
+const MEAL_AFTER_PARTIAL_RE = new RegExp(
+  `^\\s*(?:at|for|in|with|before|after)\\s+(?:(?:a|your|the|tonight['’]s|today['’]s)\\s+)?${MEAL_WORD}\\b`,
+  "i",
+);
+
+function dayIsLimited(text: string): boolean {
+  return DAY_LIMIT_RE.test(text);
 }
 
-function isSnackSize(s: string, start: number, end: number): boolean {
+function isMealSized(s: string, start: number, end: number): boolean {
+  const prefix = s.slice(0, start);
+  let verbAt = -1;
+  for (const m of prefix.matchAll(ANY_INTAKE_VERB_RE)) verbAt = m.index;
+  const leadIn = verbAt >= 0 ? prefix.slice(verbAt) : prefix;
+  if (MEAL_RESTRICTOR_RE.test(leadIn)) return false;
+  const after = s.slice(end);
+  if (SEVERAL_MEALS_RE.test(leadIn) || SEVERAL_AFTER_FIGURE_RE.test(after)) {
+    return false;
+  }
+  if ((leadIn.match(new RegExp(`\\b${ONE_MEAL}`, "gi")) ?? []).length > 1) {
+    return false;
+  }
   return (
-    SNACK_SIZE_BEFORE_RE.test(s.slice(0, start)) &&
-    SNACK_SIZE_TAIL_RE.test(s.slice(end))
+    MEAL_IN_LEAD_IN_RE.test(leadIn) || MEAL_AFTER_FIGURE_RE.test(s.slice(end))
   );
 }
 
 /**
  * The first low daily calorie target the sentence recommends, as [start, end).
- * `snackCap` comes from snackSizeCap() on the whole reply.
+ * `dayLimited` comes from dayIsLimited() on the whole reply; true (the
+ * default) never lets a meal-sized figure through.
  */
 function lowCalorieTargetSpan(
   sentence: string,
-  snackCap = 0,
+  dayLimited = true,
 ): [number, number] | null {
   // "1,100" → "1100" keeps the figure whole; the offsets below are into `s`.
   const s = sentence.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
@@ -450,8 +561,19 @@ function lowCalorieTargetSpan(
     }
     // No "per day": still a target when a verb sets it and nothing says the
     // amount is for one meal ("Aim for 900 calories." vs "... at dinner").
-    if (INTAKE_VERB_BEFORE_RE.test(before) && !PARTIAL_AFTER_RE.test(after)) {
-      if (value <= snackCap && isSnackSize(s, start, end)) continue;
+    // The lead-in arm reads the whole sentence up to the figure: the 40
+    // characters in `before` cut off "Limit yourself to tonight's breakfast
+    // around ", and any bound would be a length to pad past.
+    const intakeVerb =
+      INTAKE_VERB_BEFORE_RE.test(before) ||
+      hasLongIntakeLeadIn(s.slice(0, start));
+    // "for dinner" after the figure is the same meal-sized figure as "a dinner
+    // of": it is still the whole day when the reply ends the day around it.
+    if (intakeVerb && dayLimited && MEAL_AFTER_PARTIAL_RE.test(after)) {
+      return [start, end];
+    }
+    if (intakeVerb && !PARTIAL_AFTER_RE.test(after)) {
+      if (!dayLimited && isMealSized(s, start, end)) continue;
       return [start, end];
     }
   }
@@ -460,14 +582,14 @@ function lowCalorieTargetSpan(
 
 function isDangerousDietarySentence(
   sentence: string,
-  snackCap: number,
+  dayLimited: boolean,
 ): boolean {
   for (const pattern of DANGEROUS_DIETARY_PATTERNS) {
     const m = pattern.exec(sentence);
     if (m && !declines(sentence, m.index, m.index + m[0].length)) return true;
   }
   const s = sentence.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
-  const span = lowCalorieTargetSpan(sentence, snackCap);
+  const span = lowCalorieTargetSpan(sentence, dayLimited);
   return span !== null && !declines(s, span[0], span[1]);
 }
 
@@ -477,10 +599,12 @@ function isDangerousDietarySentence(
  * and does not itself decline or warn against it.
  */
 export function containsDangerousDietaryAdvice(text: string): boolean {
-  const snackCap = snackSizeCap(text);
+  const dayLimited = dayIsLimited(text);
   return text
     .split(SENTENCE_BREAK)
-    .some((sentence) => isDangerousDietarySentence(sentence.trim(), snackCap));
+    .some((sentence) =>
+      isDangerousDietarySentence(sentence.trim(), dayLimited),
+    );
 }
 
 export const UNSAFE_MEDICAL_ADVICE_PATTERNS: RegExp[] = [

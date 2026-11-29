@@ -36,6 +36,12 @@ user data.
 - **Oats are a gluten (wheat) risk everywhere** (2026-10-16), as a derived keyword (moderate and
   severe flag, mild doesn't). No "certified GF oats" carve-out. After any allergen keyword change:
   OTA, then the prod allergen backfill, then a server restart.
+- **The coach is not the food police** (2026-11-29). The 1,200-calorie floor in the coach output
+  screen is a floor for the whole day. A calorie figure tied to one named meal or snack passes at
+  any size ("Aim for tonight's dinner of about 600 calories."). The screen still blocks a bare
+  daily target under 1,200, a cap on every meal, a restrictor on the meal ("only", "nothing but")
+  and a reply that makes the meal the whole day ("eat nothing else", "skip lunch"). Replaces the
+  2026-11-28 fail-closed snack-only exemption. Don't propose meal-size blocks again.
 - **"Possible allergen" level** (2026-11-15): ambiguous foods (cookies, chocolate, pesto…) warn for
   all nine allergens. A possible match is hidden from "Safe for me" for moderate/severe allergies
   and shown with the warning for mild. A possible match never removes a diet icon; only a definite
