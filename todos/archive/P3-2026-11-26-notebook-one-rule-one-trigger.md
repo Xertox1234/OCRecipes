@@ -1,6 +1,6 @@
 ---
 title: "Coach notebook: one speakable-entry rule, one archival trigger, NotebookEntryScreen's repeated status flow"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
 updated: 2026-11-26
@@ -25,11 +25,17 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 
 ## Acceptance Criteria
 
-- [ ] One exported predicate (or SQL fragment) defines a speakable entry, and all four sites use it.
-- [ ] Archival has one entry point and one throttle key.
-- [ ] NotebookEntryScreen's two status handlers share one helper. Its date conversion is one function.
-- [ ] Existing notebook storage, route and screen tests pass. One test pins each shared rule.
+- [x] One exported predicate (or SQL fragment) defines a speakable entry, and all four sites use it.
+- [x] Archival has one entry point and one throttle key.
+- [x] NotebookEntryScreen's two status handlers share one helper. Its date conversion is one function.
+- [x] Existing notebook storage, route and screen tests pass. One test pins each shared rule.
 
 ## Implementation Notes
 
 - Files: `server/storage/coach-notebook.ts`, `server/storage/coach-notebook-memory.ts`, `server/services/coach-pro-chat.ts`, `server/routes/chat.ts`, `client/screens/NotebookEntryScreen.tsx`.
+
+## Updates
+
+- Criterion 1 evidence: `shared/lib/notebook-speakable.ts`, used by coach-notebook.ts, coach-notebook-memory.ts, coach-context-builder.ts, coach-reply-block-filters.ts; test `shared/lib/__tests__/notebook-speakable.test.ts`.
+- Criterion 2 evidence: `archiveNotebookIfDue` in coach-pro-chat/notebook.ts; test "shares one throttle key" in coach-pro-chat.test.ts.
+- Criterion 3 evidence: `confirmStatusChange` and `followUpToLocalDate` in NotebookEntryScreen.tsx; existing NotebookEntryScreen tests.

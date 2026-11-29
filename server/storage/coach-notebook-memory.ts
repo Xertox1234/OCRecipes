@@ -26,13 +26,9 @@ import { deleteCommitmentReminders } from "./reminders";
 import { insightKey, sameTip } from "@shared/lib/coach-stats";
 import { MAX_NOTEBOOK_ENTRIES } from "@shared/schemas/coach-notebook";
 import { applyMoodDelta } from "@shared/lib/mood";
+import { SPEAKABLE_NOTEBOOK_TYPES } from "@shared/lib/notebook-speakable";
 
-/** The only notebook types the coach may say out loud, or show in the popup. */
-export const SPEAKABLE_NOTEBOOK_TYPES = [
-  "goal",
-  "preference",
-  "commitment",
-] as const;
+export { SPEAKABLE_NOTEBOOK_TYPES };
 
 const UNSEEN_WINDOW_DAYS = 7;
 const MAX_UNSEEN = 10;

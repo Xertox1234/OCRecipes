@@ -1,5 +1,6 @@
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { CoachNotebookEntry } from "@shared/schema";
+import { isSpeakableNotebookEntry } from "@shared/lib/notebook-speakable";
 import { filterMemoryRefs } from "./memory-refs";
 import { filterAllergyCards } from "./allergy-cards";
 
@@ -16,16 +17,7 @@ export function filterUnbackedBlocks(
   profileAllergyNames: readonly string[],
 ): CoachBlock[] {
   const confirmedIds = new Set(
-    notebookEntries
-      .filter(
-        (e) =>
-          e.status === "active" &&
-          e.confirmedAt != null &&
-          (e.type === "goal" ||
-            e.type === "preference" ||
-            e.type === "commitment"),
-      )
-      .map((e) => e.id),
+    notebookEntries.filter(isSpeakableNotebookEntry).map((e) => e.id),
   );
   return filterAllergyCards(
     filterMemoryRefs(blocks, confirmedIds),

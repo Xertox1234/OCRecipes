@@ -18,21 +18,7 @@ import type { MeasurementUnit } from "@shared/lib/units";
 import type { CoachNotebookEntry, DailyLog, UserProfile } from "@shared/schema";
 import { decayedMood, moodBand } from "@shared/lib/mood";
 import { coachNotesPaused } from "@shared/lib/health-consent";
-
-/** The only notebook types the coach may mention (visible memory, 2026-11-08). */
-const SPEAKABLE_TYPES = new Set(["goal", "preference", "commitment"]);
-
-function isSpeakable(e: {
-  type: string;
-  status: string;
-  confirmedAt: Date | null;
-}): boolean {
-  return (
-    e.status === "active" &&
-    e.confirmedAt != null &&
-    SPEAKABLE_TYPES.has(e.type)
-  );
-}
+import { isSpeakableNotebookEntry } from "@shared/lib/notebook-speakable";
 
 export interface CoachContextData {
   goals: {
@@ -553,10 +539,10 @@ export function assembleCoachContext(a: {
         content: sanitizeContextField(e.content, 500),
         updatedAt: e.updatedAt,
       });
-      const mentionable = notebookEntries.filter(isSpeakable);
+      const mentionable = notebookEntries.filter(isSpeakableNotebookEntry);
       const background = notebookEntries.filter(
         (e) =>
-          !isSpeakable(e) &&
+          !isSpeakableNotebookEntry(e) &&
           e.status === "active" &&
           e.type !== "emotional_context",
       );

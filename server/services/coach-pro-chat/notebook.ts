@@ -144,7 +144,14 @@ export async function extractAndStoreNotebook(a: {
   // Archive notebook entries older than 30 days to bound growth.
   // Time-gated to once per day per user so we do not hammer the DB
   // on every assistant turn.
-  if (shouldRunArchive(userId, Date.now())) {
-    await storage.archiveOldEntries(userId, 30);
-  }
+  await archiveNotebookIfDue(userId);
+}
+
+/**
+ * The one archival entry point (chat turns and GET messages both call it):
+ * runs `archiveOldEntries` at most once per day per user, one throttle key.
+ */
+export async function archiveNotebookIfDue(userId: string): Promise<void> {
+  if (!shouldRunArchive(userId, Date.now())) return;
+  await storage.archiveOldEntries(userId, 30);
 }
