@@ -66,6 +66,76 @@ describe("extractBlockFences", () => {
     expect(truncated).toBe(true);
   });
 
+  // Coach chat audit 2026-11-24, bundle C review: fence content after the
+  // array leaked into the prose, and a fence with no array ate the rest of
+  // the reply. A closing fence line before the next blank line ends a fence.
+  it("drops what sits between the array and a later closing line", () => {
+    const { text, arrays } = extractBlockFences(
+      'Hi.\n```coach_blocks\n[{"a":1}]\n,{"x":1}]\n```\nBye.',
+    );
+    expect(arrays).toEqual(['[{"a":1}]']);
+    expect(text).toBe("Hi.\n\nBye.");
+  });
+
+  it("drops a closing line that comes after long whitespace", () => {
+    const { text } = extractBlockFences(
+      `Hi.\n\`\`\`coach_blocks\n[{"a":1}]${" ".repeat(30)}\n\`\`\`\nBye.`,
+    );
+    expect(text).toBe("Hi.\n\nBye.");
+  });
+
+  it("reads a second array in the same fence as cards", () => {
+    const { text, arrays } = extractBlockFences(
+      'Hi.\n```coach_blocks\n[{"a":1}]\n[{"b":2}]\n```\nBye.',
+    );
+    expect(arrays).toEqual(['[{"a":1}]', '[{"b":2}]']);
+    expect(text).toBe("Hi.\n\nBye.");
+  });
+
+  it("keeps the prose after a closed fence that holds no array", () => {
+    for (const body of ["", '{"type":"a"}\n', "not json\n"]) {
+      const { text, arrays, truncated } = extractBlockFences(
+        `Hi.\n\`\`\`coach_blocks\n${body}\`\`\`\nBye.`,
+      );
+      expect(arrays).toEqual([]);
+      expect(text).toBe("Hi.\n\nBye.");
+      expect(truncated).toBe(false);
+    }
+  });
+
+  // Review of e75a3c791: a prose line ending in inline code is not a closer.
+  it("keeps a prose line that ends in inline code after an unclosed fence", () => {
+    const { text, arrays } = extractBlockFences(
+      'Hi.\n```coach_blocks\n[{"a":1}]\nUse `olive oil`\nBye.',
+    );
+    expect(arrays).toEqual(['[{"a":1}]']);
+    expect(text).toBe("Hi.\n\nUse `olive oil`\nBye.");
+  });
+
+  // Review of a45335483: after a blank line a "[" starts prose, not a card.
+  it("keeps a paragraph that starts with [ after an unclosed fence", () => {
+    for (const para of [
+      "[Note] keep going.",
+      "[1] First step",
+      "[ unclosed prose",
+    ]) {
+      const { text, arrays, truncated } = extractBlockFences(
+        `Hi.\n\`\`\`coach_blocks\n[{"a":1}]\n\n${para}`,
+      );
+      expect(arrays).toEqual(['[{"a":1}]']);
+      expect(text).toBe(`Hi.\n\n\n${para}`);
+      expect(truncated).toBe(false);
+    }
+  });
+
+  it("keeps prose after an unclosed fence once a blank line separates it", () => {
+    const { text, arrays } = extractBlockFences(
+      'Hi.\n```coach_blocks\n[{"a":1}]\n\nMore advice here.',
+    );
+    expect(arrays).toEqual(['[{"a":1}]']);
+    expect(text).toBe("Hi.\n\n\nMore advice here.");
+  });
+
   it("returns text with no fence unchanged, however long", () => {
     const long = "word ".repeat(5000);
     expect(extractBlockFences(long).text).toBe(long);
@@ -136,11 +206,33 @@ describe("streamVisibleText", () => {
     );
   });
 
+  // Malformed fences (bundle C review): at no cut may fence content show, and
+  // the finished text must equal the saved text.
+  const MALFORMED = [
+    'Hi.\n```coach_blocks\n[{"a":1}]\n,{"x":1}]\n```\nBye.',
+    'Hi.\n```coach_blocks\n[{"a":1}]\n[{"b":2}]\n```\nBye.',
+    'Hi.\n```coach_blocks\n{"type":"a"}\n```\nBye.',
+    "Hi.\n```coach_blocks\n```\nBye.",
+    `Hi.\n\`\`\`coach_blocks\n[{"a":1}]${" ".repeat(30)}\n\`\`\`\nBye.`,
+  ];
+
+  it("never shows content of a malformed fence, at any cut", () => {
+    for (const raw of MALFORMED) {
+      for (const shown of shownAtEveryCut(raw)) {
+        expect(shown).not.toContain("`");
+        expect(shown).not.toContain('"');
+      }
+      expect(streamVisibleText(raw, { finished: true })).toBe("Hi.\n\nBye.");
+    }
+  });
+
   it("only ever grows: each cut's text starts with the cut before it", () => {
     for (const raw of [
       BAD_CLOSER_REPLY,
       `${CITE_REPLY} More text.`,
       "Use `olive oil` here. Done.",
+      ...MALFORMED,
+      'Hi.\n```coach_blocks\n[{"a":1}]\n\nMore advice here.',
     ]) {
       const shown = shownAtEveryCut(raw);
       for (let i = 1; i < shown.length; i++) {

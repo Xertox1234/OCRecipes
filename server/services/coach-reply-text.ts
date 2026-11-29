@@ -39,6 +39,34 @@ function arrayEnd(content: string, start: number): number {
 
 /** Whitespace, then what a model writes to close a fence: 1-3 backticks, maybe `>`. */
 const CLOSER = /^[ \t\r\n]*`{1,3}>?/;
+/** A blank line: where fence leftovers end and prose starts again. */
+const BLANK_LINE = /\n[ \t]*\r?\n/;
+/**
+ * A closer that ends a line: alone on it, or glued to the JSON it closes
+ * (`}```, `]```). Not after other text: "Use `olive oil`" is prose.
+ */
+const CLOSER_LINE = /(?:(?:^|\n)[ \t]*|[}\]])`{1,3}>?[ \t]*(?=\r?\n|$)/;
+
+function skipSpace(content: string, i: number): number {
+  while (i < content.length && /\s/.test(content[i])) i++;
+  return i;
+}
+
+/**
+ * Index just past a closer line after `from`, or -1. Only a closer before the
+ * next blank line and the next opener counts: past those the text is prose
+ * again (or another fence), so a later code block is never taken for one.
+ */
+function closerLineEnd(content: string, from: number): number {
+  const rest = content.slice(from);
+  let limit = rest.length;
+  const blank = rest.search(BLANK_LINE);
+  if (blank !== -1) limit = blank;
+  const nextOpen = rest.indexOf(FENCE_OPEN);
+  if (nextOpen !== -1 && nextOpen < limit) limit = nextOpen;
+  const m = CLOSER_LINE.exec(rest.slice(0, limit));
+  return m ? from + m.index + m[0].length : -1;
+}
 
 export interface ExtractedFences {
   /** The reply without its fences. Not trimmed. */
@@ -77,18 +105,61 @@ function scanFences(content: string, streaming: boolean): ExtractedFences {
       break;
     }
     text += content.slice(pos, open);
-    let start = open + FENCE_OPEN.length;
-    while (start < content.length && /\s/.test(content[start])) start++;
-    const end = content[start] === "[" ? arrayEnd(content, start) : -1;
+    const start = skipSpace(content, open + FENCE_OPEN.length);
+    if (content[start] !== "[") {
+      // No array: skip the fence to its closer line, keeping the prose after
+      // it. With no closer it is half-written, dropped to the end.
+      const close = closerLineEnd(content, start);
+      if (close === -1) {
+        truncated = true;
+        break;
+      }
+      pos = close;
+      continue;
+    }
+    let end = arrayEnd(content, start);
     if (end === -1) {
       truncated = true;
       break;
     }
     arrays.push(content.slice(start, end));
+    // More arrays back to back in the same fence are cards too. Not across a
+    // blank line: there "[Note] ..." starts prose.
+    const nextArray = (from: number): number => {
+      const next = skipSpace(content, from);
+      return content[next] === "[" &&
+        !BLANK_LINE.test(content.slice(from, next))
+        ? next
+        : -1;
+    };
+    for (let next = nextArray(end); next !== -1; ) {
+      const e = arrayEnd(content, next);
+      if (e === -1) {
+        truncated = true;
+        return { text, arrays, truncated };
+      }
+      arrays.push(content.slice(next, e));
+      end = e;
+      next = nextArray(end);
+    }
     const closer = CLOSER.exec(content.slice(end, end + 16));
-    // Only whitespace so far after the array: the closer may still be coming.
-    if (streaming && !closer && /^[ \t\r\n]*$/.test(content.slice(end))) break;
-    pos = end + (closer ? closer[0].length : 0);
+    if (closer) {
+      pos = end + closer[0].length;
+      continue;
+    }
+    // Leftovers, then a closer line: all of it is fence, not prose.
+    const close = closerLineEnd(content, end);
+    if (close !== -1) {
+      pos = close;
+      continue;
+    }
+    // No closer yet. While streaming, until a blank line follows the array
+    // the rest may still turn out to be fence leftovers.
+    const rest = content.slice(end);
+    if (streaming && (/^[ \t\r\n]*$/.test(rest) || !BLANK_LINE.test(rest))) {
+      break;
+    }
+    pos = end;
   }
   return { text, arrays, truncated };
 }
