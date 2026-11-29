@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   arrivedSavedRefreshKeys,
   loggedAtOnceReceipt,
+  refetchedSavedRefreshKeys,
   writeCardRefreshKeys,
 } from "../write-card-refresh";
 
@@ -93,6 +94,74 @@ describe("arrivedSavedRefreshKeys", () => {
       arrivedSavedRefreshKeys([{ type: "quick_replies", options: [] }]),
     ).toEqual([]);
     expect(arrivedSavedRefreshKeys([])).toEqual([]);
+  });
+});
+
+// A stream that dies after the server logged the food: the reply comes back
+// only in the onError re-read, so its saved card has to refresh the totals.
+describe("refetchedSavedRefreshKeys", () => {
+  const savedCard = {
+    type: "write_card",
+    cardId: "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
+    kind: "food",
+    payload: {
+      items: [
+        {
+          name: "Apple",
+          unitLabel: "apple",
+          perUnit: { calories: 95, protein: 0, carbs: 25, fat: 0 },
+          count: 1,
+          source: "estimate",
+        },
+      ],
+      mealType: "snack",
+      day: "today",
+    },
+    status: "saved",
+    loggedAtOnce: true,
+  };
+  const reply = (id: number, blocks: unknown[]) => ({
+    id,
+    role: "assistant" as const,
+    metadata: { blocks },
+  });
+
+  it("refreshes the diary and totals when the newest re-read reply logged food at once", () => {
+    expect(
+      refetchedSavedRefreshKeys(
+        [{ id: 10, role: "user", metadata: null }, reply(11, [savedCard])],
+        9,
+      ),
+    ).toEqual(writeCardRefreshKeys("food"));
+  });
+
+  it("nothing when the newest reply is the one already shown before the turn", () => {
+    expect(refetchedSavedRefreshKeys([reply(11, [savedCard])], 11)).toEqual([]);
+  });
+
+  it("nothing when the turn's reply was never saved (newest row is the question)", () => {
+    expect(
+      refetchedSavedRefreshKeys(
+        [reply(11, [savedCard]), { id: 12, role: "user", metadata: null }],
+        11,
+      ),
+    ).toEqual([]);
+  });
+
+  it("nothing for a card still waiting on Save, junk metadata or no messages", () => {
+    expect(
+      refetchedSavedRefreshKeys(
+        [reply(12, [{ ...savedCard, status: "live" }])],
+        null,
+      ),
+    ).toEqual([]);
+    expect(
+      refetchedSavedRefreshKeys(
+        [{ id: 12, role: "assistant", metadata: { blocks: "nope" } }],
+        null,
+      ),
+    ).toEqual([]);
+    expect(refetchedSavedRefreshKeys([], null)).toEqual([]);
   });
 });
 

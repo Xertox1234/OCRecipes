@@ -81,6 +81,7 @@ import {
 import {
   arrivedSavedRefreshKeys,
   loggedAtOnceReceipt,
+  refetchedSavedRefreshKeys,
 } from "@/lib/write-card-refresh";
 import { useQueryClient } from "@tanstack/react-query";
 import { Spacing } from "@/constants/theme";
@@ -523,6 +524,7 @@ export default function CoachChat({
       const convId = activeConvIdRef.current;
       const epoch = turnEpochRef.current;
       const sent = sentTurnRef.current;
+      const replyBefore = lastAssistantIdRef.current;
       const reread =
         convId !== null
           ? queryClient
@@ -533,16 +535,23 @@ export default function CoachChat({
       // refused, or handed back), it goes back into the input: it would
       // otherwise be gone from the screen and the user would retype it.
       void reread.then(() => {
+        const rows =
+          convId !== null
+            ? (queryClient.getQueryData<ChatMessage[]>(
+                chatMessagesKey(convId),
+              ) ?? [])
+            : [];
+        // The server may have logged a food at once (T2) before the stream
+        // died: refresh the day's totals as onDone would have. Before the
+        // epoch check — the log happened even if a newer turn has started.
+        for (const queryKey of refetchedSavedRefreshKeys(rows, replyBefore)) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
         if (turnEpochRef.current !== epoch) return;
         const draft = draftToRestore({
           sentText: sent?.text ?? null,
           lastSavedIdAtSend: sent?.lastSavedId ?? null,
-          messages:
-            convId !== null
-              ? (queryClient.getQueryData<ChatMessage[]>(
-                  chatMessagesKey(convId),
-                ) ?? [])
-              : [],
+          messages: rows,
           currentInput: inputTextRef.current,
         });
         if (draft !== null) setInputText(draft);
