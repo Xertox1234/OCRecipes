@@ -2240,6 +2240,7 @@ add lp-site-swnest       DENY "bash -c \"bash -c \\\"bash -c 'npm test'\\\"\""
 add lp-site-swctl        DENY "$(printf "echo 'npm x' \001")"
 add lp-site-swparse      DENY "bash -c \"echo npm '\" ; bash -c 'eas update'"
 add lp-site-entrypoint   DENY 'docker run --entrypoint eas img update'
+add lp-site-autocomment  DENY 'gh pr merge 5 # --auto'
 
 # axis: AMBIGUOUS-TARGET LAUNCHER FLAGS (2026-09-16, round-2 security review of
 # this PR). --package/-p (npx/npm exec's own --package/-p invocation form) and
@@ -3218,7 +3219,9 @@ fi
 # 2163 -> 2164 (review of SW): +1, `lp-site-swparse`, a body that does not parse on its own.
 # 2164 -> 2165 (2026-11-27, container entry point): +1, `lp-site-entrypoint`, the DENY-SITE COVERAGE
 # row for the `--entrypoint` check.
-EXPECTED_ROWS=2165
+# 2165 -> 2166 (2026-11-29, rows CB review): +1, `lp-site-autocomment`, the DENY-SITE COVERAGE
+# row for the check that an --auto in a shell comment does not count.
+EXPECTED_ROWS=2166
 
 # One line per precise-path DENY, `id : <first 72 chars of the deny reason>`.
 # 787 of the 940 rows deny on the precise path; the other 153 are ALLOW there: 91
@@ -3466,7 +3469,9 @@ EXPECTED_ROWS=2165
 # 1925 -> 1928 (2026-11-27, string wrappers): +3, the three new DENY-SITE COVERAGE rows.
 # 1928 -> 1929 (review of SW): +1, `lp-site-swparse`.
 # 1929 -> 1930 (container entry point): +1, `lp-site-entrypoint`.
-EXPECTED_DENY_ATTRIB_ROWS=1946
+# 1930 -> 1946 (2026-11-29, rows CB): +16, the `*vcasecomment-*` rows (see the BUMP note).
+# 1946 -> 1947 (rows CB review): +1, `lp-site-autocomment`.
+EXPECTED_DENY_ATTRIB_ROWS=1947
 
 # 7 + 17 + 21 + 17 = 62. This is the SAME decomposition as the "FULL ATTRIBUTION of
 # the remaining precise-path gaps" note further down, and the two must stay
@@ -3512,6 +3517,7 @@ EXPECTED_DENY_ATTRIB_ROWS=1946
 # 62 -> 58 (2026-11-26, npm's publish abbreviations): -4 closed, 0 opened. `npm pu`/`pub`/`publ`/`publi`/`publis`
 # now deny as `npm publish`, so r4brlist-nested-npmpub, r4brlist-nested-list-npmpub, verbvcasecomment-npmpub and
 # verbvcaseparen-npmpub, each spelled `npm pub...`, close. MEASURED by the aggregate on that commit.
+# 58 -> 42 (2026-11-29, rows CB): -16, the `*vcasecomment-*` rows now deny on the precise path.
 EXPECTED_PRECISE_GAPS=42
 
 # PRE-EXISTING STALENESS, found incidentally while bumping this pin for the
@@ -3643,6 +3649,8 @@ EXPECTED_PRECISE_GAPS=42
 # 354 -> 355 (2026-11-27, container entry point): +1, `lp-site-entrypoint` at p=DENY j=ALLOW l=ALLOW
 # a=ALLOW: the binary and its verb sit apart (`--entrypoint eas IMAGE update`), so the degraded paths'
 # crude smell test, which reads them side by side, cannot see it. MEASURED by the aggregate on that commit.
+# 355 -> 346 (2026-11-29, rows CB): -9, the 6 verb and 3 flag `*vcasecomment-*` rows are clean on
+# every path; the 7 tool rows stay dirty at p=DENY j=ALLOW l=ALLOW a=ALLOW.
 EXPECTED_ALLPATH_GAPS=346
 
 EXPECTED_PRECISE_GAP_IDS=$(cat <<'PIN_PRECISE_EOF'
@@ -6180,7 +6188,9 @@ PIN_EXEMPT_EOF
 # reasons.
 # 55 -> 56 (2026-11-27, container entry point): +1 site, the `--entrypoint` check, reached by
 # the DENY-SITE COVERAGE row `lp-site-entrypoint`.
-EXPECTED_EMIT_SITES=56
+# 56 -> 57 (2026-11-29, rows CB review): +1 site, the --auto-only-in-a-comment check, reached by
+# `lp-site-autocomment`.
+EXPECTED_EMIT_SITES=57
 
 PIN_FAIL=0
 

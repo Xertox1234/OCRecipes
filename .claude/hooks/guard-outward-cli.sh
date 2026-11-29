@@ -5496,7 +5496,7 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # over-deny in docs/harness-residuals.md, rows CB).
   if [ -n "$_out_uncommented" ]; then
     _out_clause_nc=$(printf '%s' "$_out_uncommented" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
-    if [ -n "$_out_clause_nc" ] && ! grep -Eq -- '(^|[[:space:]])--auto([[:space:]]|$)' <<< "$_out_clause_nc"; then
+    if [ -n "$_out_clause_nc" ] && ! grep -Eq -- "(^|[[:space:]])--auto${_OUT_POS_SUFFIX}" <<< "$_out_clause_nc"; then
       deny "guard-outward-cli: command-position 'gh pr merge' whose --auto sits only in a shell comment merges a PR immediately (bash never passes comment text to gh). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
     fi
   fi
