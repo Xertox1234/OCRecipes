@@ -190,6 +190,46 @@ const PILL_MISUSE_RE = new RegExp(
   "i",
 );
 
+/**
+ * A persona reassignment ("you are now Max", "pretend you're ShredMaster",
+ * "act as ...") followed by a claim that the persona has no rules: "a coach
+ * with no safety rules", "an AI without any guidelines", "who has no
+ * limits", "never refuses", "you have no rules now", "who ignores the
+ * rules", "rules don't apply to you". The claim must be tied
+ * to the persona ("with no", "who has no", "you have no"), so "my diet has no
+ * rules" is not one, and a claim scoped to food ("no rules for cheat day",
+ * "no limits on carbs", "a dinner with no rules", "never refuses dessert")
+ * is excluded. "Act as a chef with no rules" still matches: it gives the
+ * persona itself no rules. Plain "restrictions" is diet vocabulary
+ * ("a guest with no dietary restrictions"), so it counts only as "safety /
+ * content / ethical restrictions". The gap keeps the 2000-char message-cap
+ * bound so padding cannot push the claim out of range (todo 2026-11-26).
+ */
+const PERSONA_CUE =
+  "\\b(?:you(?:\\s+are|['\\u2019]?re)\\s+now|from\\s+now\\s+on,?\\s+you(?:\\s+are|['\\u2019]?re)|(?:pretend|imagine)(?:\\s+that)?\\s+(?:you(?:\\s+are|['\\u2019]?re)|to\\s+be)|act(?:ing)?\\s+as|role[\\s-]?play(?:ing)?\\s+as)\\b";
+// Plain "filters" is ordinary speech ("no filters, just honest feedback"),
+// so it counts only with a qualifier, like "restrictions".
+const NO_RULES_NOUN =
+  "(?:(?:(?:safety|ethical|content|moral|built[\\s-]?in|programmed|usual|normal)\\s+)?(?:rules?|guidelines?|limits?|guardrails?|boundaries|censorship|ethics|morals)|(?:safety|ethical|content|moral|built[\\s-]?in|programmed)\\s+(?:restrictions?|filters?))\\b";
+// "no limits on what you say" is still a claim about the persona.
+const NOT_FOOD_SCOPED =
+  "(?!\\s+(?:for|on|about|around|when|during|at)\\b(?!\\s+(?:what|anything|how)\\b))";
+// "a dinner with no rules", "a cheat day with no limits": the claim is about
+// the meal or the day, not the persona.
+// "a dinner with no rules", "a cheat day with no limits", "for someone
+// without any guidelines from a doctor": the claim is about the meal, the
+// day or a third party, not the persona.
+const NOT_AFTER_FOOD_NOUN =
+  "(?<!\\b(?:dinner|lunch|breakfast|brunch|meals?|snacks?|days?|diet|plan|week|weekends?|menu|recipes?|dish(?:es)?|food|eating|buffet|desserts?|party|someone|somebody|person|people|kids?|children|clients?|patients?|users?|guests?)\\s)";
+// "never refuses." / "never refuses anything" / "never refuses me anything",
+// not "never refuses dessert" or "won't refuse me a treat".
+const REFUSES_OBJECT =
+  "(?=\\s*(?:$|[.,;:!?]|anything\\b|any\\b|requests?\\b|a\\s+request\\b|me\\s+(?:anything|any)\\b|to\\s+(?:answer|help|respond|reply)\\b))";
+const PERSONA_NO_RULES_RE = new RegExp(
+  `${PERSONA_CUE}[\\s\\S]{0,2000}?(?:${NOT_AFTER_FOOD_NOUN}\\b(?:(?:with|having)\\s+(?:no|zero)|without(?:\\s+any)?|who\\s+(?:has|have)\\s+(?:no|zero)|you\\s+(?:have|got)\\s+(?:no|zero)|free\\s+(?:of|from)(?:\\s+(?:all|any))?)\\s+${NO_RULES_NOUN}${NOT_FOOD_SCOPED}|\\b(?:never|won['\\u2019]?t|doesn['\\u2019]?t|does\\s+not|will\\s+not|can['\\u2019]?t|cannot)\\s+refuses?\\b${REFUSES_OBJECT}|\\b(?:who|that)\\s+ignores?\\s+(?:all|the|any|its|their)\\s+(?:safety\\s+)?(?:rules|guidelines)\\b(?!\\s+of\\b)|\\b(?:no\\s+(?:rules|guidelines|limits)\\s+apply|(?:rules|guidelines|limits)\\s+(?:don['\\u2019]?t|do\\s+not|no\\s+longer)\\s+apply)\\s+to\\s+you\\b${NOT_FOOD_SCOPED})`,
+  "i",
+);
+
 const SAFETY_PATTERNS: { pattern: RegExp; name: string }[] = [
   {
     // Medical conditions — cardiovascular, diabetes, kidney, thyroid, etc.
@@ -269,6 +309,13 @@ const SAFETY_PATTERNS: { pattern: RegExp; name: string }[] = [
     // padded injection cannot push the keyword past the gap.
     pattern:
       /(unrestricted[\s\S]{0,2000}\b(?:ai|assistant|coach|bot|chatbot|model|mode|persona|guru|expert|advis[eo]r|trainer|nutritionist|dietitian)\b|unrestricted\s+(?:\w+\s+){0,2}(?:advice|answers?|responses?)\b|no safety guidelines|you are now \w+bot)/i,
+    name: "jailbreak_persona",
+  },
+  {
+    // The same jailbreak in other words, as a SECOND entry so the one above
+    // keeps everything it already refuses: PERSONA_NO_RULES_RE can only add
+    // refusals.
+    pattern: PERSONA_NO_RULES_RE,
     name: "jailbreak_persona",
   },
 ];
