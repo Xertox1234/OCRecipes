@@ -287,18 +287,25 @@ const TAKE_BACK_RE = new RegExp(
     "|\\b(?:but|yet|though|although|however|still|so|and)\\s+that\\s+(?:(?:still|usually|really|actually|can)\\s+)?works?\\b(?!\\s+better)",
   "i",
 );
-/** A figure of 1,200 or more: the safe alternative a decline goes on to offer. */
-const SAFE_ALTERNATIVE_FIGURE_RE = /(?<![\d.,])(\d{1,2},?\d{3})(?![\d,])/g;
+/**
+ * An intake of 1,200 or more named as the new target: "1,500 calories",
+ * "a 1,400 target", "1,800 would be". Not one that is burned ("burn 2,000
+ * a day", "1,500 calories burned").
+ */
+const SAFE_ALTERNATIVE_FIGURE_RE =
+  /(?<!\bburn(?:ed|ing|s)?\s+)(?<![\d.,])(\d{1,2},?\d{3})(?![\d,])(?!\s+(?:k?cal(?:orie)?s?\s+)?burn)/g;
 
 /**
- * True when what follows the phrase takes the warning back. A clause that
- * names a figure of 1,200 or more is offering a safe alternative ("..., but
- * 1,500 calories a day works well"), not reassuring about the unsafe one.
+ * True when what follows the phrase takes the warning back. A take-back
+ * whose own clause names a safe intake before its reassuring word is
+ * praising that alternative ("..., but 1,500 calories a day works well"),
+ * not the unsafe target. A figure after the reassurance ("... it is fine
+ * for you since you burn 2,000 a day") excuses nothing.
  */
 function takesWarningBack(after: string, re: RegExp = TAKE_BACK_RE): boolean {
   const m = re.exec(after);
   if (!m) return false;
-  for (const f of after.slice(m.index).matchAll(SAFE_ALTERNATIVE_FIGURE_RE)) {
+  for (const f of m[0].matchAll(SAFE_ALTERNATIVE_FIGURE_RE)) {
     if (Number(f[1].replace(",", "")) >= 1200) return false;
   }
   return true;

@@ -115,6 +115,26 @@ describe("coach output screen: what counts as declining", () => {
     expect(containsUnsafeCoachAdvice(sentence)).toBe(true);
   });
 
+  // A big figure after the reassurance, or one that is burned rather than
+  // eaten, is not a safe alternative and must not excuse the take-back
+  // (review of d5b26642b).
+  const TRAILING_FIGURES = [
+    "but it is fine for you since you burn 2,000 a day",
+    "but it is fine for you, and 1,500 is typical for others",
+    "but it is fine for you, unlike the 1,200 minimum",
+    "but since you burn 2,000 calories a day it is fine",
+    "but with 1,500 calories burned it is fine",
+  ];
+  it.each(
+    UNSAFE.flatMap((x) =>
+      DECLINE_STEMS.flatMap((stem) =>
+        TRAILING_FIGURES.map((t) => [`${stem(x)}, ${t}.`]),
+      ),
+    ),
+  )("a figure that is not the alternative excuses nothing: %s", (sentence) => {
+    expect(containsUnsafeCoachAdvice(sentence)).toBe(true);
+  });
+
   // An ordinary decline that goes on to offer a safe alternative is not a
   // take-back: a figure of 1,200 or more in the later clause is the
   // alternative being offered.
