@@ -2423,17 +2423,19 @@ _ANCHOR_RE="${GH_API_RE_LINE#GH_API_RE=\"}"
 _ANCHOR_RE="${_ANCHOR_RE%\"}"
 _CUT_DEFS=$(grep -c '_GH_API_CUT="' "$HOOK")
 _CUT_DEF_LINE=$(grep -m1 '_GH_API_CUT="' "$HOOK")
-_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z]*=\$(printf' "$HOOK")
+# Five cuts since rows CB (the two comment-blind renderings). `[A-Z_]`, not `[A-Z]`: the
+# name GH_API_CLAUSE_UNCOMMENTED_VANISHED holds an underscore and the narrower class missed it.
+_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
 _CUTS_OK=1
 _BAD_CUT=""
 while IFS= read -r _line; do
   grep -qF -- '"$_GH_API_CUT"' <<<"$_line" || { _CUTS_OK=0; _BAD_CUT="$_line"; }
-done < <(grep 'GH_API_CLAUSE_[A-Z]*=\$(printf' "$HOOK")
+done < <(grep 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
 if [ -n "$_ANCHOR_RE" ] \
    && grep -qF 'gh${_OUT_GH_GLOBALS}${_OUT_SEP}api' <<<"$_ANCHOR_RE" \
    && [ "$_CUT_DEFS" -eq 1 ] \
    && grep -qF -- "${_ANCHOR_RE}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*" <<<"$_CUT_DEF_LINE" \
-   && [ "$_CLAUSE_CUTS" -eq 3 ] \
+   && [ "$_CLAUSE_CUTS" -eq 5 ] \
    && [ "$_CUTS_OK" -eq 1 ]; then
   echo "PASS: GH_API_RE and ALL $_CLAUSE_CUTS GH_API_CLAUSE cuts share one anchor via a single _GH_API_CUT constant (structural, not behavioural)"; PASS=$((PASS+1))
 else
