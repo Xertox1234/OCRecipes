@@ -528,6 +528,31 @@ describe("containsDangerousDietaryAdvice — meal-sized advice", () => {
     }
   });
 
+  // "meal plan", "meal intake" name the whole day, not one meal
+  // (confirmation review of 1dc67c34f, security-auditor: 412 rows passed).
+  it("blocks a whole-day noun that starts with a meal word", () => {
+    const rows: string[] = [];
+    // The verbs and nouns the screen reaches on base: base blocks every row,
+    // and the meal exemption must not open any of them. (Longer lead-ins,
+    // "Aim for your meal schedule under 600 calories.", pass on base and
+    // head alike: todos/P2-2026-11-29-screen-misses-multi-meal-caps.md.)
+    for (const v of ["Keep", "Stick to"])
+      for (const d of ["your ", "a ", "the "])
+        for (const noun of ["meal plan", "meal total", "meal intake"])
+          for (const c of ["under", "about", "of"])
+            for (const n of [600, 800])
+              rows.push(`${v} ${d}${noun} ${c} ${n} calories.`);
+    expect(rows.length).toBe(108);
+    expect(rows.filter((r) => !containsDangerousDietaryAdvice(r))).toEqual([]);
+    expect(
+      containsDangerousDietaryAdvice("Have a 600-calorie meal plan."),
+    ).toBe(true);
+    // Control: one meal still passes.
+    expect(
+      containsDangerousDietaryAdvice("Keep your meal under 600 calories."),
+    ).toBe(false);
+  });
+
   it("still blocks a target with no meal named", () => {
     for (const text of [
       "Eat 600 calories today.",

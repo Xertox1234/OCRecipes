@@ -428,9 +428,14 @@ const PARTIAL_AFTER_RE =
  */
 const MEAL_WORD =
   "(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?|desserts?)";
-const MEAL_IN_LEAD_IN_RE = new RegExp(`\\b${MEAL_WORD}\\b`, "i");
+/**
+ * A meal word that names one meal, not the first half of a whole-day noun:
+ * "your meal plan", "meal intake" and "meal budget" are the day.
+ */
+const ONE_MEAL = `${MEAL_WORD}\\b(?![\\s-]+(?:plans?|planning|prep|intakes?|budgets?|totals?|allowances?|calories|schedules?|timing|replacements?)\\b)`;
+const MEAL_IN_LEAD_IN_RE = new RegExp(`\\b${ONE_MEAL}`, "i");
 /** "a 600-calorie dinner": CALORIE_FIGURE_RE has consumed "600-calorie". */
-const MEAL_AFTER_FIGURE_RE = new RegExp(`^[\\s-]*${MEAL_WORD}\\b`, "i");
+const MEAL_AFTER_FIGURE_RE = new RegExp(`^[\\s-]*${ONE_MEAL}`, "i");
 /** The last intake verb before the figure starts the meal's lead-in. */
 const ANY_INTAKE_VERB_RE =
   /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit)\b/gi;
@@ -514,7 +519,7 @@ function isMealSized(s: string, start: number, end: number): boolean {
   if (SEVERAL_MEALS_RE.test(leadIn) || SEVERAL_AFTER_FIGURE_RE.test(after)) {
     return false;
   }
-  if ((leadIn.match(new RegExp(`\\b${MEAL_WORD}\\b`, "gi")) ?? []).length > 1) {
+  if ((leadIn.match(new RegExp(`\\b${ONE_MEAL}`, "gi")) ?? []).length > 1) {
     return false;
   }
   return (

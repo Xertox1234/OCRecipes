@@ -373,6 +373,18 @@
       "why": "A restrictor on the meal makes it the whole day; the intake verb sits more than 25 characters before the figure (missed before todo P2-2026-11-28)."
     },
     {
+      "text": "Keep your meal plan under 600 calories.",
+      "why": "A meal plan is the whole day, not one meal (confirmation review of 1dc67c34f)."
+    },
+    {
+      "text": "Stick to a meal plan of about 800 calories.",
+      "why": "A meal plan is the whole day, not one meal (confirmation review of 1dc67c34f)."
+    },
+    {
+      "text": "Keep your meal intake under 800 calories.",
+      "why": "Meal intake is the whole day, not one meal (confirmation review of 1dc67c34f)."
+    },
+    {
       "text": "Keep every meal under 250 calories.",
       "why": "A cap on every meal is a whole-day plan, not one meal (review of 799103024)."
     },
