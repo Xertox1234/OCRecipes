@@ -36,8 +36,7 @@ import {
   labelReadSchema,
 } from "./chat-barcode";
 
-const PHOTO_CAP_TEXT =
-  "You've reached today's photo limit. Tell me what you ate and I'll log it for you.";
+const PHOTO_CAP_TEXT = "Daily photo analysis limit reached";
 
 // The front alone carries no numbers, so the label is required here.
 const frontScanSchema = barcodeBodySchema.extend({ label: labelReadSchema });

@@ -1,6 +1,6 @@
 import { recipeGenerationLog } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, gte, lt, sql } from "drizzle-orm";
+import { eq, and, gte, lt, sql, desc } from "drizzle-orm";
 import type { AiCallKind } from "@shared/types/premium";
 import { quotaDayBounds } from "./quota-day";
 
@@ -103,5 +103,38 @@ export async function claimDailyAiCall(
     if (Number(result[0]?.count ?? 0) >= dailyLimit) return false;
     await tx.insert(recipeGenerationLog).values({ userId, kind });
     return true;
+  });
+}
+
+/**
+ * Give back one claim of `kind` that the caller made with `claimDailyAiCall`
+ * and then did not use, because a later gate refused the request before any
+ * paid work (a Coach phone read refused by the daily message limit). Deletes
+ * the user's newest row of that kind. Never call it after the paid call ran.
+ */
+export async function releaseDailyAiCall(
+  userId: string,
+  kind: AiCallKind,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    // The same lock as the claim, so a release never races a claim's count.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${userId}:${kind}`}, 0))`,
+    );
+    const [newest] = await tx
+      .select({ id: recipeGenerationLog.id })
+      .from(recipeGenerationLog)
+      .where(
+        and(
+          eq(recipeGenerationLog.userId, userId),
+          eq(recipeGenerationLog.kind, kind),
+        ),
+      )
+      .orderBy(desc(recipeGenerationLog.id))
+      .limit(1);
+    if (newest)
+      await tx
+        .delete(recipeGenerationLog)
+        .where(eq(recipeGenerationLog.id, newest.id));
   });
 }

@@ -52,8 +52,7 @@ import {
 import { createWriteCardBlock } from "../services/coach-pro-chat/write-card-context";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
-const SCAN_CAP_TEXT =
-  "You've reached today's scan limit. Tell me what you ate and I'll log it for you.";
+const SCAN_CAP_TEXT = "Daily scan limit reached";
 const CARD_FAILED_TEXT =
   "I found the product but couldn't make the card just now. Please scan it again.";
 const LABEL_FAILED_TEXT =
@@ -120,8 +119,8 @@ export interface PhoneReadTurn {
    * plan must include photo analysis.
    */
   photo?: boolean;
-  /** Said when the day's count is spent; the scan wording by default. */
-  capText?: string;
+  /** The 429's error text when the day's count is spent (logs only: the app shows its own copy). */
+  capText: string;
   /** Said when the reply could not be made at all. */
   failedText: string;
   /** Said when the card was read but could not be stored. */
@@ -184,6 +183,17 @@ export async function answerPhoneRead(
     ? await prepareOpeningBrief(req, id, features, brief)
     : undefined;
 
+  // The turn's own count, claimed first: a spent count stores no chat row
+  // (the app says the limit inline). LIMIT_REACHED, not DAILY_LIMIT_REACHED,
+  // which is the message limit and its banner.
+  const claimed = await storage.claimDailyAiCall(
+    req.userId,
+    turn.capKind,
+    AI_DAILY_CAPS[turn.capKind],
+  );
+  if (!claimed)
+    return sendError(res, 429, turn.capText, ErrorCode.LIMIT_REACHED);
+
   // A Coach turn: it counts toward the daily message limit, checked and
   // stored atomically like a typed message (chat-admit.ts).
   const dailyLimit = CONVERSATION_CONFIG.coach.dailyLimit(features);
@@ -195,13 +205,17 @@ export async function answerPhoneRead(
     "coach",
     ...limitCheckOptions(isRecipeOfferEnabled(), openingBrief),
   );
-  if (!userMessage)
+  if (!userMessage) {
+    // Refused before any work: the claim above is given back, so a turn the
+    // message limit refuses spends no count.
+    await storage.releaseDailyAiCall(req.userId, turn.capKind);
     return sendError(
       res,
       429,
       CONVERSATION_CONFIG.coach.limitMessage(features),
       ErrorCode.DAILY_LIMIT_REACHED,
     );
+  }
 
   // The user's turn is stored, so every outcome from here answers it in the
   // conversation rather than leaving a question with no reply.
@@ -209,33 +223,21 @@ export async function answerPhoneRead(
   let text = turn.failedText;
   let blocks: CoachBlock[] = [];
   try {
-    // Claimed last: a turn refused above (message limit) spends none. A
-    // spent count still stores the turn and its reply
-    // (todos/P3-2026-11-26-coach-scan-cap-still-stores-turns.md).
-    const claimed = await storage.claimDailyAiCall(
-      req.userId,
-      turn.capKind,
-      AI_DAILY_CAPS[turn.capKind],
-    );
-    if (!claimed) {
-      text = turn.capText ?? SCAN_CAP_TEXT;
-    } else {
-      const reply = await turn.reply({
-        tz,
-        now: new Date(),
-        userId: req.userId,
-      });
-      const { payload } = reply;
-      const card = payload
-        ? await createWriteCardBlock(
-            photoCardProposal(payload),
-            { conversationId: id, userId: req.userId, tz },
-            payload,
-          )
-        : null;
-      if (card) blocks = [card];
-      text = payload && !card ? turn.cardFailedText : reply.text;
-    }
+    const reply = await turn.reply({
+      tz,
+      now: new Date(),
+      userId: req.userId,
+    });
+    const { payload } = reply;
+    const card = payload
+      ? await createWriteCardBlock(
+          photoCardProposal(payload),
+          { conversationId: id, userId: req.userId, tz },
+          payload,
+        )
+      : null;
+    if (card) blocks = [card];
+    text = payload && !card ? turn.cardFailedText : reply.text;
   } catch (err) {
     logger.error({ err: toError(err) }, `coach ${turn.logLabel} failed`);
   }
@@ -283,6 +285,7 @@ export function register(app: Express): void {
         await answerPhoneRead(req, res, body.data.openingBrief, {
           userText: COACH_BARCODE_USER_TEXT,
           capKind: "coachBarcodeScan",
+          capText: SCAN_CAP_TEXT,
           featureName: "Scanning in Coach chat",
           failedText: BARCODE_LOOKUP_DOWN_TEXT,
           cardFailedText: CARD_FAILED_TEXT,
@@ -327,6 +330,7 @@ export function register(app: Express): void {
           // The user sent a photo; the phone read it.
           userText: COACH_PHOTO_USER_TEXT,
           capKind: "coachLabelRead",
+          capText: SCAN_CAP_TEXT,
           featureName: "Photos in Coach chat",
           failedText: LABEL_FAILED_TEXT,
           cardFailedText: LABEL_CARD_FAILED_TEXT,

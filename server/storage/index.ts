@@ -306,6 +306,7 @@ export const storage = {
   logRecipeGenerationWithLimitCheck:
     community.logRecipeGenerationWithLimitCheck,
   claimDailyAiCall: community.claimDailyAiCall,
+  releaseDailyAiCall: community.releaseDailyAiCall,
   getCommunityRecipes: community.getCommunityRecipes,
   createCommunityRecipe: community.createCommunityRecipe,
   createRecipeWithLimitCheck: community.createRecipeWithLimitCheck,
