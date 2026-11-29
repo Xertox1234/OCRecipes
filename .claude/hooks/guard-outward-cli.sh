@@ -818,7 +818,7 @@
 #     spans vanish and rejoin, so cmd_words_vanished reconstructs the flag;
 #     a non-empty body is DELETED by that same rendering, leaving `--ad`, and
 #     WORDS_DEEP keeps the body's literal text but not the fused word. So the
-#     flag appears in none of the FOUR renderings scan_renderings reads.
+#     flag appears in none of the renderings scan_renderings read then (four).
 #     Pre-existing and not a regression (base ALLOWs identically). NOT fixed
 #     here, and deliberately not patched: the one-line move (widening the merge
 #     CLAUSE's `grep -qF '$'` to the `$`+backtick class its gh api sibling
@@ -4438,6 +4438,7 @@ fi
 # deep one above or $WORDS_VANISHED. Span-derived, like $WORDS_VANISHED.
 WORDS_UNCOMMENTED=""
 WORDS_UNCOMMENTED_VANISHED=""
+_out_uncommented=""
 if case "$CMD" in *'#'*) true ;; *) false ;; esac; then
   _out_uncommented=$(cmd_strip_comments "$CMD")
   if [ "$_out_uncommented" != "$CMD" ]; then
@@ -4580,7 +4581,7 @@ fi
 # `eas build --auto-submit` (and --auto-submit-with-profile) submits the
 # resulting binary to the store as soon as the build finishes — a store
 # mutation wearing a build command's name. Plain `eas build` stays allowed.
-# Flag scan via scan_renderings (see its definition for why all four renderings are read
+# Flag scan via scan_renderings (see its definition for why every rendering is read
 # and why they must stay newline-joined). No trailing boundary, so
 # `--auto-submit-with-profile` is caught by the same pattern. Leading boundary
 # is `_OUT_FLAG_LEAD` (see its own definition) so a default-value expansion
@@ -5484,6 +5485,21 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   if [ "$HAS_REAL_AUTO" != "yes" ]; then
     deny "guard-outward-cli: command-position 'gh pr merge' without a REAL --auto flag merges a PR immediately. A '--auto' token consumed as the VALUE of a preceding value-taking flag (--body/-b, --body-file/-F, --subject/-t, --author-email/-A, --match-head-commit/-c, --repo/-R, ...) does not count as --auto. 'gh pr merge --auto ...' (this repo's sanctioned /todo automerge mechanism) stays allowed — branch protection still gates the actual merge. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
   fi
+  # Rows CB: the --auto must survive deleting the comments. $CLAUSE is cut from
+  # $WORDS, which keeps comment text, so `gh pr merge 5 # --auto` (and the same
+  # --auto hidden on the next line by a backslash or a quote in the comment)
+  # GRANTED the carve-out while bash ran an immediate merge. The clause cut the same
+  # way from the comment-stripped text must also hold a standalone --auto. This can
+  # only REMOVE a grant: a wrong guess about where a comment starts deletes text,
+  # so at worst it denies a real --auto. It never grants from that text alone, so a
+  # merge that only the stripped text shows still denies above (the known
+  # over-deny in docs/harness-residuals.md, rows CB).
+  if [ -n "$_out_uncommented" ]; then
+    _out_clause_nc=$(printf '%s' "$_out_uncommented" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
+    if [ -n "$_out_clause_nc" ] && ! grep -Eq -- '(^|[[:space:]])--auto([[:space:]]|$)' <<< "$_out_clause_nc"; then
+      deny "guard-outward-cli: command-position 'gh pr merge' whose --auto sits only in a shell comment merges a PR immediately (bash never passes comment text to gh). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+    fi
+  fi
   # --admin ("use administrator privileges to merge a PR that does not meet
   # requirements") contradicts the --auto carve-out's own premise (that branch
   # protection still gates the merge) — deny regardless of --auto. A
@@ -5505,7 +5521,7 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # whitespace-only check). The boundary class is "not a word/dash character"
   # rather than strictly whitespace, so it also catches `--admin=true`,
   # `--admin=1`, and a trailing quote/comma/etc.
-  # Flag scan via scan_renderings — see its definition for why all four renderings are read
+  # Flag scan via scan_renderings — see its definition for why every rendering is read
   # and why they must stay newline-joined (this check is the seam example there).
   # Leading boundary is `_OUT_FLAG_LEAD` (see its own definition) so a
   # default-value expansion (`${x:---admin}`) cannot donate the flag's
@@ -5858,7 +5874,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   }
   GH_API_CLAUSE_DEEP=$(printf '%s' "$WORDS_DEEP" | grep -oiE "$_GH_API_CUT")
   # ADDED 2026-09-05 (vanishing sigil, Task 7): the occurrence count above is
-  # now a MAXIMUM across all three renderings, so it can be 1 because the VANISHED
+  # now a MAXIMUM across the renderings (five since rows CB), so it can be 1 because the VANISHED
   # rendering saw a split verb (`gh a${UNSET}pi ...`) that WORDS_DEEP cannot
   # see. In exactly that case the cut just above yields an EMPTY clause — and
   # this block ALLOWS by default on an empty clause (unlike the `gh pr merge`

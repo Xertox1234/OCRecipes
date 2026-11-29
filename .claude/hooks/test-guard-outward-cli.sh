@@ -8012,7 +8012,7 @@ assert_deny "CB 'echo hi|# x\<NL>eas update' denies" "$(jsonc $'echo hi|# x\\\ne
 assert_deny "CB 'echo ${#PATH} # x\<NL>eas update' denies" "$(jsonc $'echo ${#PATH} # x\\\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # it's<NL>eas update' denies" "$(jsonc $'echo hi # it\'s\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # it's<NL>eas update # '' denies" "$(jsonc $'echo hi # it\'s\neas update # \'')" "eas update/publish/submit"
-assert_deny "CB 'echo hi # say 'x<NL>eas update' denies" "$(jsonc $'echo hi # say "x\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # say <DQ>x<NL>eas update' denies" "$(jsonc $'echo hi # say "x\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # it's\<NL>eas update' denies" "$(jsonc $'echo hi # it\'s\\\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # a\<NL>gh pr merge 1' denies" "$(jsonc $'echo hi # a\\\ngh pr merge 1')" "deny"
 assert_deny "CB 'echo hi # don't<NL>gh pr merge 1' denies" "$(jsonc $'echo hi # don\'t\ngh pr merge 1')" "deny"
@@ -8029,6 +8029,32 @@ assert_allow "CB control 'ls # don't\<NL>ls' stays allowed" "$(jsonc $'ls # don\
 # CB: the case docs/harness-residuals.md recorded under the heredoc quote pass (a `'` in a
 # comment, then a heredoc): bash runs the gated command after the quote that closes.
 assert_deny "CB comment quote then heredoc denies" "$(jsonc $'echo # \'\ncat <<\'X\'\na\'\nb\'\nX\necho \'abc\n\' ; eas update --branch preview')" "eas update/publish/submit"
+
+# CB review round (2026-11-29): a backslash-newline before the comment, an --auto that sits
+# only in a comment (a grant forgery, allowed on main), the gh api clause readers, and the
+# carve-out's controls. The last deny row is a KNOWN OVER-DENY, pinned on purpose.
+assert_deny "CB review 'echo a \<NL># it's<NL>eas update' denies" "$(jsonc $'echo a \\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review '\<NL># it's<NL>eas update' denies" "$(jsonc $'\\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'ls;\<NL># it's<NL>eas update' denies" "$(jsonc $'ls;\\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review '(\<NL># it's<NL>eas update)' denies" "$(jsonc $'(\\\n# it\'s\neas update)')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL># a\<NL>eas update' denies" "$(jsonc $'echo a \\\n# a\\\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL># say <DQ>x<NL>eas update' denies" "$(jsonc $'echo a \\\n# say "x\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL>\<NL># it's<NL>eas update' denies" "$(jsonc $'echo a \\\n\\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL># don't<NL>gh pr merge 1' denies" "$(jsonc $'echo a \\\n# don\'t\ngh pr merge 1')" "deny"
+assert_deny "CB review 'gh pr merge 5 # --auto' denies" "$(jsonc $'gh pr merge 5 # --auto')" "only in a shell comment"
+assert_deny "CB review 'gh pr merge 5 # \<NL> --auto' denies" "$(jsonc $'gh pr merge 5 # \\\n --auto')" "deny"
+assert_deny "CB review 'gh pr merge 5 # it's<NL>x' --auto' denies" "$(jsonc $'gh pr merge 5 # it\'s\nx\' --auto')" "deny"
+assert_deny "CB review 'echo hi # a\<NL>gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\ngh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X $M' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X $M')" "gh api"
+assert_deny "CB review 'echo hi # a\<NL>$(true) gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\n$(true) gh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review '# it's fine<NL>gh pr merge 5 --auto' denies" "$(jsonc $'# it\'s fine\ngh pr merge 5 --auto')" "deny"
+assert_allow "CB review control 'echo a\<NL># it's<NL>eas update' stays allowed" "$(jsonc $'echo a\\\n# it\'s\neas update')"
+assert_allow "CB review control 'echo a \<NL>  # it's<NL>ls' stays allowed" "$(jsonc $'echo a \\\n  # it\'s\nls')"
+assert_allow "CB review control 'gh pr merge 5 --auto # it's fine' stays allowed" "$(jsonc $'gh pr merge 5 --auto # it\'s fine')"
+assert_allow "CB review control 'gh pr merge 5 --auto --body <DQ>fix #12<DQ>' stays allowed" "$(jsonc $'gh pr merge 5 --auto --body "fix #12"')"
+assert_allow "CB review control 'gh pr merge 5 --auto # a\<NL>ls' stays allowed" "$(jsonc $'gh pr merge 5 --auto # a\\\nls')"
+assert_allow "CB review control 'echo hi # it's<NL>gh api repos/o/r' stays allowed" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r')"
 
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
@@ -8308,8 +8334,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2113 -> 2130 (a redirect target read as a word): +17 = RT, 12 deny rows and 5 controls.
 # 2130 -> 2157 (a substitution as a redirect target): +27 = ST, 21 deny rows and 6 controls
 # (5 deny rows and 1 control with a backslash-newline, from its security review).
-# 2157 -> 2185 (a comment hid the next line): +28 = CB, 21 deny rows and 7 controls.
-EXPECTED_TOTAL=2185
+# 2157 -> 2207 (a comment hid the next line): +50 = CB, 37 deny rows and 13 controls
+# (16 deny and 6 controls from its review round).
+EXPECTED_TOTAL=2207
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

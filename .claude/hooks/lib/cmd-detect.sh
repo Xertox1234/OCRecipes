@@ -1025,8 +1025,9 @@ cmd_words_deep() {
 # not newline-joined with anything -- there is nothing to join). WIRED
 # 2026-09-05 into guard-outward-cli.sh, which is its only caller: it feeds
 # $WORDS_SCAN (the boolean-matcher union), _out_max_count (the per-rendering
-# occurrence maximum), all three GH_API_CLAUSE cuts, gh_pr_clause_has_repo's clause
-# loop and scan_renderings' flag scan. Never $WORDS, whose one grant-shaped
+# occurrence maximum), the GH_API_CLAUSE cuts (all of them; see _GH_API_ITEMS), gh_pr_clause_has_repo's clause
+# loop and scan_renderings' flag scan, and since rows CB it is also run on the
+# comment-stripped text ($WORDS_UNCOMMENTED_VANISHED). Never $WORDS, whose one grant-shaped
 # reader must not see a deletion-synthesized flag.
 #
 # EVERY CONSUMER UNIONS THIS IN; NONE SUBSTITUTES IT FOR the deep rendering, and
@@ -1610,7 +1611,13 @@ cmd_strip_comments() {
       for (i = 1; i <= n; i++) {
         c = substr(buf, i, 1)
         if (st == 0) {
-          if (c == BS) { out = out c; if (i < n) { i++; out = out substr(buf, i, 1) }; ws = 0; continue }
+          # A backslash-newline is removed before bash splits words, so it leaves the
+          # word-start state as it was (`echo a \` newline `# x` is a comment).
+          if (c == BS) {
+            out = out c
+            if (i < n) { i++; out = out substr(buf, i, 1); if (substr(buf, i, 1) != "\n") ws = 0 } else ws = 0
+            continue
+          }
           if (c == "#" && ws) { while (i < n && substr(buf, i + 1, 1) != "\n") i++; continue }
           if (c == "$" && i < n && substr(buf, i + 1, 1) == SQ) { out = out c SQ; i++; st = 3; ws = 0; continue }
           if (c == SQ) st = 1; else if (c == DQ) st = 2
