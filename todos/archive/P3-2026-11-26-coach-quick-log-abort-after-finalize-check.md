@@ -1,9 +1,9 @@
 ---
 title: "A food logged at once can outlive a client that leaves after finalize's abort check"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-11-29
 assignee:
 labels: [deferred, server]
 github_issue:
@@ -37,8 +37,29 @@ entry can be edited in the food log. A fix: catch in `handleCoachChat`
 
 ## Acceptance Criteria
 
-- [ ] A turn that ends aborted after its food was logged at once either
+- [x] A turn that ends aborted after its food was logged at once either
       withdraws the log or stores the reply with its write_card block, so the
       card and its Undo are reachable.
-- [ ] A test covers an abort that lands after finalize's first check.
-- [ ] A model call that throws after the food was logged withdraws the log.
+- [x] A test covers an abort that lands after finalize's first check.
+- [x] A model call that throws after the food was logged withdraws the log.
+
+## Resolution (2026-11-29)
+
+- `finalizeTurn` (server/services/coach-pro-chat/finalize-turn.ts) now records
+  whether the food logged at once was placed in the reply's blocks
+  (`loggedShown`). If the client has left by the time the reply would be
+  saved, `persistCoachReply` is skipped and the route's abort path stores
+  only the partial text, so the log is withdrawn with
+  `withdrawFoodLoggedAtOnce`.
+- `streamReply` (server/services/coach-pro-chat/stream-reply.ts) runs the Pro
+  stream through `streamProWithdrawingOnFailure`, which withdraws a food
+  logged at once when the model call throws (a provider error mid-stream,
+  `CoachProviderFailureError` included) and then rethrows. It sits there
+  rather than in `handleCoachChat` because only the stream holds the logged
+  block until it returns.
+- Tests in `server/services/__tests__/coach-pro-chat-write-cards.test.ts`
+  ("a small food log applied at once"): "a log the user never got to see is
+  withdrawn: the client left after the card was placed, before the reply was
+  saved" and "a log the user never got to see is withdrawn: the model call
+  failed after it was logged". Both failed before the change (no
+  `withdrawLoggedWriteCard` call) and pass after it.

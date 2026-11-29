@@ -33,7 +33,7 @@ import type {
 } from "@shared/schemas/coach-write-cards";
 import { isSmallFoodLog } from "../write-cards/food";
 import { storage } from "../../storage";
-import { logFoodAtOnce } from "./write-card-context";
+import { logFoodAtOnce, withdrawFoodLoggedAtOnce } from "./write-card-context";
 import { createServiceLogger, toError } from "../../lib/logger";
 import type { TurnContext } from "./load-turn-context";
 import type { CoachChatEvent, CoachChatParams } from "./types";
@@ -113,12 +113,13 @@ async function* replayCached(
 
 async function* streamProReply(
   a: StreamArgs,
+  /** Filled as the stream runs; the caller still holds it if the call throws. */
+  reply: ReplyResult,
 ): AsyncGenerator<CoachChatEvent, ReplyResult> {
   const { params, turn, intent, offerOn, writeCards, pantryCard, goalsCard } =
     a;
   const { planShopCard } = a;
   const { userId, isAborted, abortSignal } = params;
-  const reply = emptyReply();
   /** Characters of visible text already sent to the client. */
   let sent = 0;
 
@@ -470,6 +471,26 @@ async function* streamFreeReply(
 }
 
 /**
+ * Coach roadmap T2: a food logged at once on a turn whose model call then
+ * fails (a provider error mid-stream) never reaches finalizeTurn, so the user
+ * would see only the error while the food stays logged with no card. It is
+ * withdrawn before the error goes on.
+ */
+async function* streamProWithdrawingOnFailure(
+  a: StreamArgs,
+): AsyncGenerator<CoachChatEvent, ReplyResult> {
+  const reply = emptyReply();
+  try {
+    return yield* streamProReply(a, reply);
+  } catch (err) {
+    if (reply.loggedAtOnce) {
+      await withdrawFoodLoggedAtOnce(reply.loggedAtOnce, a.params.userId);
+    }
+    throw err;
+  }
+}
+
+/**
  * Streams the reply: the cached replay, else the tier's generator. Ends with
  * the safety re-scan, so it runs after the stream and before any persistence.
  */
@@ -482,7 +503,7 @@ export async function* streamReply(
   const reply = turn.cachedResponse
     ? yield* replayCached(turn.cachedResponse, isAborted)
     : isCoachPro
-      ? yield* streamProReply(a)
+      ? yield* streamProWithdrawingOnFailure(a)
       : yield* streamFreeReply(a);
 
   // The model itself sometimes answers a safety-sensitive turn (distress,
