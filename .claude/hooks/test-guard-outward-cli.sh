@@ -7910,6 +7910,37 @@ echo hi 2>'eas update.log'
 sh &>/dev/null -c 'ls'
 RDROWS
 
+# RT (2026-11-29, all ALLOWED before it): a redirect target read as a word. Among an echo/printf
+# argument list piped into a shell (`echo 2>&1 '...' | sh`), and a substitution as the target before a
+# wrapped string (`sh 2>$(echo x) -c '...'`).
+while IFS= read -r rt_cmd; do
+  [ -n "$rt_cmd" ] || continue
+  assert_deny "RT '$rt_cmd' denies" "$(jsonc "$rt_cmd")" "eas update/publish/submit"
+done <<'RTROWS'
+echo 2>&1 'eas update' | sh
+echo -n 2>/dev/null 'eas update' | bash
+printf '%s' 2>/dev/null 'eas update' | sh
+2>&1 echo 'eas update' | sh
+echo 'eas' 2>&1 'update' | sh
+echo &>/dev/null 'eas update' | sh
+sh 2>$(echo x) -c 'eas update'
+sh 2>"$(echo x)" -c 'eas update'
+sh 2>`echo x` -c 'eas update'
+sh >$(mktemp) -c 'eas update'
+eval 2>$(mktemp) 'eas update'
+bash >$(mktemp) <<< 'eas update'
+RTROWS
+while IFS= read -r rt_cmd; do
+  [ -n "$rt_cmd" ] || continue
+  assert_allow "RT control '$rt_cmd' stays allowed" "$(jsonc "$rt_cmd")"
+done <<'RTROWS'
+echo 2>&1 'ls' | sh
+echo 2>&1 'eas update' | cat
+sh 2>$(echo x) -c 'ls'
+echo 2>'eas update.log' hi | sh
+printf '%s' 2>/dev/null 'eas update' > notes.txt
+RTROWS
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8185,7 +8216,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2056 -> 2073 (a runner before compose's entry-point shell): +17 = CE6, 12 deny rows and 5 controls.
 # 2073 -> 2089 (a stdin shell entry point): +16 = CE7, 11 deny rows and 5 controls.
 # 2089 -> 2113 (a numbered redirect before a wrapped string): +24 = RD, 18 deny rows and 6 controls.
-EXPECTED_TOTAL=2113
+# 2113 -> 2130 (a redirect target read as a word): +17 = RT, 12 deny rows and 5 controls.
+EXPECTED_TOTAL=2130
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
