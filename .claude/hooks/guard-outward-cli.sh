@@ -4099,6 +4099,13 @@ _out_sw_scan() {
       # pattern ends the command, and a `#` after it opens a comment.
       if (c == ")") { if (ar > 0) ar--; if (pz > 0) { if (pop() == "S") { cb = 0; continue } } else endcmd(")", pos); cb = 1; continue }
       if (c == "`") { if (pz > 0 && pt[pz] == "B") { pop(); cb = 0 } else { push("B"); cb = 1 } continue }
+      # `&>` and `&>>` redirect both streams; bash never reads that `&` as a command end (rows RD).
+      if (c == "&" && substr(line, i + 1, 1) == ">") {
+        emitword(pos); op = c
+        while (i < L && index("<>&|", substr(line, i + 1, 1))) op = op substr(line, ++i, 1)
+        ctxadd(op); cb = 1
+        continue
+      }
       if (c == "\n" || c == ";" || c == "&") { endcmd(";", pos); if (c == "\n") { bd = 0; bk = 0 } continue }
       if (c == "<" && substr(line, i + 1, 1) == "<" && substr(line, i + 2, 1) != "<" && ar == 0 && bd == 0 && bk == 0) {
         emitword(pos); ctxadd("<<"); i += 2; strip = 0
@@ -4122,7 +4129,12 @@ _out_sw_scan() {
         i--; cb = 1; continue
       }
       if (c == "<" || c == ">") {
-        emitword(pos); op = c
+        # An unquoted file-descriptor number glued before the operator is part of the redirect,
+        # not a word: `sh 2>&1 -c` reads `sh 2>& 1 -c`, which `$_OUT_SEP` absorbs, and `sh 0<<<`
+        # reads `sh 0<<<`, which the here-string patterns take (rows RD).
+        if (inword && !wq && (wval wb) ~ /^[0-9]+$/) {
+          op = wval wb c; inword = 0; wval = ""; wb = ""
+        } else { emitword(pos); op = c }
         while (i < L && index("<>&|", substr(line, i + 1, 1))) op = op substr(line, ++i, 1)
         ctxadd(op); cb = 1
         continue
@@ -4206,9 +4218,9 @@ _out_sw_scan() {
 _OUT_CE_WORDS='('"$_OUT_SEP"'[^[:space:];&|()`{}<>]+)*'"$_OUT_SEP"
 _OUT_CE_RUN='((docker|podman)'"$_OUT_FLAG_RUN"'(container'"$_OUT_FLAG_RUN"')?run|(docker'"$_OUT_FLAG_RUN"'compose|docker-compose|podman-compose)'"$_OUT_FLAG_RUN"'run)'
 _OUT_SW_SH='(/[^[:space:]]*/)?(r?ba|z|da|k|mk|a|fi|tc|c|y)?sh'
-_OUT_SW_SHELL_RE='^(.*[[:space:]])?'"$_OUT_SW_SH"'(('"$_OUT_SEP"'[-+][^[:space:]]*('"$_OUT_SEP"'[^-+[:space:]][^[:space:]]*)?)*'"$_OUT_SEP"'-[A-Za-z]*c[A-Za-z]*('"$_OUT_SEP"'[-+][^[:space:]]*)*'"$_OUT_SEP"'|('"$_OUT_SEP"'[-+][^[:space:]]*)*[[:space:]]*<<<[[:space:]]*)$'
+_OUT_SW_SHELL_RE='^(.*[[:space:]])?'"$_OUT_SW_SH"'(('"$_OUT_SEP"'[-+][^[:space:]]*('"$_OUT_SEP"'[^-+[:space:]][^[:space:]]*)?)*'"$_OUT_SEP"'-[A-Za-z]*c[A-Za-z]*('"$_OUT_SEP"'[-+][^[:space:]]*)*'"$_OUT_SEP"'|('"$_OUT_SEP"'[-+][^[:space:]]*)*('"$_OUT_SEP"'|[[:space:]]*)[0-9]*<<<[[:space:]]*)$'
 _OUT_SW_WORDS='('"$_OUT_SEP"'[^[:space:]]+)*'"$_OUT_SEP"
-_OUT_SW_CMDPOS_RE='^[[:space:]]*(([{!]|if|while|until|then|do|else|elif)[[:space:]]+)*('"$_OUT_WRAPPER_WORD"'[[:space:]]+)*((('"$_OUT_PATH_PREFIX"')?'"$_OUT_WRAPPER_WORD$_OUT_FLAG_RUN"')|(('"$_OUT_PATH_PREFIX"')?'"$_OUT_PRIV_WORD"'))*('"$_OUT_PATH_PREFIX"')?(eval('"$_OUT_SEP"'--)?'"$_OUT_SEP"'|trap('"$_OUT_SEP"'--)?'"$_OUT_SEP"'|(ssh|autossh|slogin|rsh)'"$_OUT_FLAG_RUN"'([^[:space:]]+'"$_OUT_SEP"')*|mosh'"$_OUT_SW_WORDS"'--'"$_OUT_SEP"'|(su|runuser|flock)'"$_OUT_SW_WORDS"'(-c|--command)'"$_OUT_SEP"'|script'"$_OUT_SW_WORDS"'(-[A-Za-z]*c|--command)'"$_OUT_SEP"'|env'"$_OUT_SW_WORDS"'(-[A-Za-z]*S|--split-string)'"$_OUT_SEP"'|watch'"$_OUT_FLAG_RUN"'|watchexec'"$_OUT_FLAG_RUN"'|nix-shell'"$_OUT_SW_WORDS"'(--run|--command)'"$_OUT_SEP"'|git'"$_OUT_FLAG_RUN"'submodule'"$_OUT_FLAG_RUN"'foreach'"$_OUT_FLAG_RUN"'|entr'"$_OUT_SW_WORDS"'-[A-Za-z]*s[A-Za-z]*'"$_OUT_SW_WORDS"'|'"$_OUT_CE_RUN$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?'"$_OUT_SW_WORDS"'-[A-Za-z]*c[A-Za-z]*'"$_OUT_SW_WORDS"'|(docker'"$_OUT_FLAG_RUN"'compose|docker-compose|podman-compose)'"$_OUT_FLAG_RUN"'run'"$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')|(docker'"$_OUT_FLAG_RUN"'compose|docker-compose|podman-compose)'"$_OUT_FLAG_RUN"'run'"$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?x+["'"'"']?-[A-Za-z]*c[A-Za-z]*["'"'"']?(x+[^[:space:]]*)?'"$_OUT_SW_WORDS"'|'"$_OUT_CE_RUN$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?('"$_OUT_SEP"'[^[:space:]]+)*[[:space:]]*<<<[[:space:]]*|nodemon'"$_OUT_SW_WORDS"'(-x|--exec)'"$_OUT_SEP"'|(parallel|sem)('"$_OUT_SEP"'-[^[:space:]]*)*'"$_OUT_SEP"':::'"$_OUT_SW_WORDS"'|(tmux|screen)'"$_OUT_SW_WORDS"')$'
+_OUT_SW_CMDPOS_RE='^[[:space:]]*(([{!]|if|while|until|then|do|else|elif)[[:space:]]+)*('"$_OUT_WRAPPER_WORD"'[[:space:]]+)*((('"$_OUT_PATH_PREFIX"')?'"$_OUT_WRAPPER_WORD$_OUT_FLAG_RUN"')|(('"$_OUT_PATH_PREFIX"')?'"$_OUT_PRIV_WORD"'))*('"$_OUT_PATH_PREFIX"')?(eval('"$_OUT_SEP"'--)?'"$_OUT_SEP"'|trap('"$_OUT_SEP"'--)?'"$_OUT_SEP"'|(ssh|autossh|slogin|rsh)'"$_OUT_FLAG_RUN"'([^[:space:]]+'"$_OUT_SEP"')*|mosh'"$_OUT_SW_WORDS"'--'"$_OUT_SEP"'|(su|runuser|flock)'"$_OUT_SW_WORDS"'(-c|--command)'"$_OUT_SEP"'|script'"$_OUT_SW_WORDS"'(-[A-Za-z]*c|--command)'"$_OUT_SEP"'|env'"$_OUT_SW_WORDS"'(-[A-Za-z]*S|--split-string)'"$_OUT_SEP"'|watch'"$_OUT_FLAG_RUN"'|watchexec'"$_OUT_FLAG_RUN"'|nix-shell'"$_OUT_SW_WORDS"'(--run|--command)'"$_OUT_SEP"'|git'"$_OUT_FLAG_RUN"'submodule'"$_OUT_FLAG_RUN"'foreach'"$_OUT_FLAG_RUN"'|entr'"$_OUT_SW_WORDS"'-[A-Za-z]*s[A-Za-z]*'"$_OUT_SW_WORDS"'|'"$_OUT_CE_RUN$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?'"$_OUT_SW_WORDS"'-[A-Za-z]*c[A-Za-z]*'"$_OUT_SW_WORDS"'|(docker'"$_OUT_FLAG_RUN"'compose|docker-compose|podman-compose)'"$_OUT_FLAG_RUN"'run'"$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')|(docker'"$_OUT_FLAG_RUN"'compose|docker-compose|podman-compose)'"$_OUT_FLAG_RUN"'run'"$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?x+["'"'"']?-[A-Za-z]*c[A-Za-z]*["'"'"']?(x+[^[:space:]]*)?'"$_OUT_SW_WORDS"'|'"$_OUT_CE_RUN$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?('"$_OUT_SEP"'[^[:space:]]+)*[[:space:]]*[0-9]*<<<[[:space:]]*|nodemon'"$_OUT_SW_WORDS"'(-x|--exec)'"$_OUT_SEP"'|(parallel|sem)('"$_OUT_SEP"'-[^[:space:]]*)*'"$_OUT_SEP"':::'"$_OUT_SW_WORDS"'|(tmux|screen)'"$_OUT_SW_WORDS"')$'
 _OUT_SW_PIPE_RE='^[[:space:]]*([{(!][[:space:]]*)*('"$_OUT_WRAPPER_WORD"'[[:space:]]+)*((('"$_OUT_PATH_PREFIX"')?'"$_OUT_WRAPPER_WORD$_OUT_FLAG_RUN"')|(('"$_OUT_PATH_PREFIX"')?'"$_OUT_PRIV_WORD"'))*('"$_OUT_SW_SH"'|('"$_OUT_PATH_PREFIX"')?'"$_OUT_CE_RUN$_OUT_SW_WORDS"'--entrypoint(=|'"$_OUT_SEP"')x*["'"'"']?([^[:space:]]*x["'"'"']?)?'"$_OUT_SW_SH"'["'"'"']?(x+[^[:space:]]*)?|('"$_OUT_PATH_PREFIX"')?(parallel|sem)|(source|\.)[[:space:]]+(/dev/stdin|/proc/self/fd/0|-))'"$_OUT_POS_SUFFIX"
 # An ssh option that runs a local command (`-o ProxyCommand=...`, `LocalCommand`,
 # `KnownHostsCommand`, `RemoteCommand`): ssh hands its value to /bin/sh -c.

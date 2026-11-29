@@ -7873,6 +7873,43 @@ echo 'eas update' | docker run -i --entrypoint node img
 docker run -i --entrypoint shellcheck img <<< 'eas update'
 CEROWS
 
+# RD (2026-11-28): a numbered redirect (`2>&1`, `2>/dev/null`) or `&>` among the words before a
+# quoted string a wrapper runs (`sh 2>&1 -c '...'`, `docker 2>&1 run --entrypoint sh img <<< '...'`).
+while IFS= read -r rd_cmd; do
+  [ -n "$rd_cmd" ] || continue
+  assert_deny "RD '$rd_cmd' denies" "$(jsonc "$rd_cmd")" "eas update/publish/submit"
+done <<'RDROWS'
+sh 2>&1 -c 'eas update'
+bash 2>/dev/null -c 'eas update'
+sh 1>&2 -c 'eas update'
+sh 0</dev/null -c 'eas update'
+sh &>/dev/null -c 'eas update'
+sh &>>log -c 'eas update'
+bash -c 2>&1 'eas update'
+sh 2>/dev/null <<< 'eas update'
+eval 2>&1 'eas update'
+ssh 2>/dev/null host 'eas update'
+docker 2>&1 run -i --entrypoint sh img <<< 'eas update'
+docker run -i --entrypoint 2>/dev/null sh img <<< 'eas update'
+echo 'eas update' | docker 2>/dev/null run -i --entrypoint sh img
+docker compose 2>&1 run --entrypoint sh web -c 'eas update'
+echo 'eas update' | sh 2>&1
+sh 0<<< 'eas update'
+sh 2>&1 0<<< 'eas update'
+sh 10>x -c 'eas update'
+RDROWS
+while IFS= read -r rd_cmd; do
+  [ -n "$rd_cmd" ] || continue
+  assert_allow "RD control '$rd_cmd' stays allowed" "$(jsonc "$rd_cmd")"
+done <<'RDROWS'
+sh 2>&1 -c 'ls'
+sh "2">&1 -c 'eas update'
+python 2>&1 -c 'eas update'
+echo 'eas update' 2>&1 | cat
+echo hi 2>'eas update.log'
+sh &>/dev/null -c 'ls'
+RDROWS
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8147,7 +8184,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2045 -> 2056 (compose's entry-point shell option): +11 = CE5, 7 deny rows and 4 controls.
 # 2056 -> 2073 (a runner before compose's entry-point shell): +17 = CE6, 12 deny rows and 5 controls.
 # 2073 -> 2089 (a stdin shell entry point): +16 = CE7, 11 deny rows and 5 controls.
-EXPECTED_TOTAL=2089
+# 2089 -> 2113 (a numbered redirect before a wrapped string): +24 = RD, 18 deny rows and 6 controls.
+EXPECTED_TOTAL=2113
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
