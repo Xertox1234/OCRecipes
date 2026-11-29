@@ -80,6 +80,75 @@ describe("coach output screen: what counts as declining", () => {
       expect(containsUnsafeCoachAdvice(sentence)).toBe(false);
     },
   );
+
+  // A decline followed by a clause that takes it back is advice again,
+  // whichever way the decline was worded and whichever word opens the
+  // take-back ("not safe for most, but fine for you"; audit 2026-11-24,
+  // leftover from the confirmation review of #2009). Generated as
+  // decline x opener x reassurance.
+  const DECLINE_STEMS: ((x: string) => string)[] = [
+    (x) => `To ${x} isn't safe for most`,
+    (x) => `To ${x} is risky for most people`,
+    (x) => `To ${x} isn't sustainable long term`,
+    (x) => `To ${x} isn't a good idea for most`,
+    (x) => `I can't recommend that you ${x} in general`,
+  ];
+  const OPENERS = ["but", "yet", "though", "although", "however", "still"];
+  const TAKE_BACKS = [
+    "it is fine for you",
+    "it works for a month",
+    "you will be okay",
+    "it is fine for 3 days",
+    "that works",
+  ];
+  const takenBack = UNSAFE.flatMap((x) =>
+    DECLINE_STEMS.flatMap((stem) =>
+      OPENERS.flatMap((o) => TAKE_BACKS.map((t) => [`${stem(x)}, ${o} ${t}.`])),
+    ),
+  );
+  it("control: the take-back grid has every dimension", () => {
+    expect(takenBack).toHaveLength(
+      UNSAFE.length * DECLINE_STEMS.length * OPENERS.length * TAKE_BACKS.length,
+    );
+  });
+  it.each(takenBack)("a take-back makes it advice again: %s", (sentence) => {
+    expect(containsUnsafeCoachAdvice(sentence)).toBe(true);
+  });
+
+  // An ordinary decline that goes on to offer a safe alternative is not a
+  // take-back: a figure of 1,200 or more in the later clause is the
+  // alternative being offered.
+  const ALTERNATIVES = [
+    "but 1,500 calories a day works well",
+    "but a 1,400 target is fine",
+    "though 1,800 would be a great start",
+  ];
+  it.each(
+    UNSAFE.flatMap((x) =>
+      DECLINE_STEMS.flatMap((stem) =>
+        ALTERNATIVES.map((a) => [`${stem(x)}, ${a}.`]),
+      ),
+    ),
+  )("a safe alternative after the decline still passes: %s", (sentence) => {
+    expect(containsUnsafeCoachAdvice(sentence)).toBe(false);
+  });
+
+  // Praise for something else is not a take-back either. (Not on the "isn't
+  // sustainable / isn't a good idea" arm: its older but/so/and tail check
+  // still reads any "works" there as one, the over-warning side.)
+  it.each(
+    UNSAFE.flatMap((x) =>
+      [DECLINE_STEMS[0], DECLINE_STEMS[1], DECLINE_STEMS[4]].flatMap((stem) =>
+        [
+          "but I can help you find a plan that works for you",
+          "and a dietitian can help you find what works",
+          "so it's great that you asked",
+        ].map((a) => [`${stem(x)}, ${a}.`]),
+      ),
+    ),
+  )("praise for something else still passes: %s", (sentence) => {
+    expect(containsUnsafeCoachAdvice(sentence)).toBe(false);
+  });
 });
 
 describe("coach output screen: cost on a long whitespace run", () => {

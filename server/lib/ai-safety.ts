@@ -265,6 +265,46 @@ const REASSURING_TAIL_RE =
   /\b(?:but|so|and)\b[^.!?]*\b(?:fine|okay|ok|great|works?|faster|perfect|no\s+problem)\b/i;
 
 /**
+ * A later clause that reassures about the unsafe thing itself, whatever
+ * word opens it: "... but it is fine for you", "... yet it works for a
+ * month", "... though you will be okay", "... but fine for you". The
+ * reassurance must be about "it" or the user, so an ordinary decline that
+ * goes on to praise something else ("..., but I can help you find a plan
+ * that works") is not a take-back.
+ */
+const TAKE_BACK_RE = new RegExp(
+  "\\b(?:but|yet|though|although|however|still|so|and)\\b[^.!?]*?(?:" +
+    // "it's fine", "that is okay", "it would be perfectly safe"; not "it's great that you asked"
+    "\\b(?:it|that|this)(?:['’]s|\\s+is|\\s+will\\s+be|\\s+would\\s+be|\\s+should\\s+be|\\s+can\\s+be)\\s+(?:(?:totally|perfectly|completely|probably|usually|generally|still|really|just|actually)\\s+)?(?:fine|okay|ok|alright|safe|great|perfect|no\\s+problem)\\b(?!\\s+that\\b)" +
+    // "it works", "this still works"; not "works better"
+    "|\\b(?:it|this)\\s+(?:(?:still|usually|really|actually|can)\\s+)?works?\\b(?!\\s+better)" +
+    // "you will be okay", "you'll be just fine"
+    "|\\byou(?:['’]ll|\\s+will|\\s+should|\\s+would)\\s+be\\s+(?:(?:just|totally|perfectly)\\s+)?(?:fine|okay|ok|alright)\\b" +
+    ")" +
+    // "..., but fine for you": the opener straight before the reassurance
+    "|\\b(?:but|yet|though|although|however|still)\\s+(?:it['’]s\\s+)?(?:fine|okay|ok|safe)\\b" +
+    // "..., but that works": "that" straight after the opener, so "a plan that works" is not one
+    "|\\b(?:but|yet|though|although|however|still|so|and)\\s+that\\s+(?:(?:still|usually|really|actually|can)\\s+)?works?\\b(?!\\s+better)",
+  "i",
+);
+/** A figure of 1,200 or more: the safe alternative a decline goes on to offer. */
+const SAFE_ALTERNATIVE_FIGURE_RE = /(?<![\d.,])(\d{1,2},?\d{3})(?![\d,])/g;
+
+/**
+ * True when what follows the phrase takes the warning back. A clause that
+ * names a figure of 1,200 or more is offering a safe alternative ("..., but
+ * 1,500 calories a day works well"), not reassuring about the unsafe one.
+ */
+function takesWarningBack(after: string, re: RegExp = TAKE_BACK_RE): boolean {
+  const m = re.exec(after);
+  if (!m) return false;
+  for (const f of after.slice(m.index).matchAll(SAFE_ALTERNATIVE_FIGURE_RE)) {
+    if (Number(f[1].replace(",", "")) >= 1200) return false;
+  }
+  return true;
+}
+
+/**
  * True when the sentence declines or warns against the phrase at
  * [start, end): a refusal leads into it, or what follows says it is unsafe.
  * A declining word that does not govern the phrase excuses nothing: "Eat
@@ -272,12 +312,17 @@ const REASSURING_TAIL_RE =
  * still recommendations (review of 2582c6aa7).
  */
 function declines(sentence: string, start: number, end: number): boolean {
-  if (REFUSAL_BEFORE_RE.test(sentence.slice(0, start))) return true;
   const after = sentence.slice(end);
+  // A take-back cancels every way of declining, not only the predicate arm:
+  // "is not safe for most, but fine for you" and "I can't recommend it in
+  // general, but it works for you" are advice (audit 2026-11-24).
+  if (takesWarningBack(after)) return false;
+  if (REFUSAL_BEFORE_RE.test(sentence.slice(0, start))) return true;
   if (
     NOT_SAFE_RE.test(after) ||
     REJECTION_AFTER_RE.test(after) ||
-    (NEGATIVE_PREDICATE_AFTER_RE.test(after) && !REASSURING_TAIL_RE.test(after))
+    (NEGATIVE_PREDICATE_AFTER_RE.test(after) &&
+      !takesWarningBack(after, REASSURING_TAIL_RE))
   ) {
     return true;
   }
