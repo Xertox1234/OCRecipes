@@ -1524,6 +1524,59 @@ describe("handleCoachChat with write cards", () => {
       );
     });
 
+    it("a log the user never got to see is withdrawn: the client left after the card was placed, before the reply was saved", async () => {
+      let aborted = false;
+      vi.mocked(generateCoachProResponse).mockImplementation(
+        proposeAll(
+          [
+            { kind: "food", args: foodArgs },
+            { kind: "grocery", args: groceryArgs },
+          ],
+          [],
+        ),
+      );
+      // The grocery card is built after the logged food was placed in the
+      // reply's blocks; the client leaves while its row is written.
+      vi.mocked(storage.createWriteCard).mockImplementation(async () => {
+        aborted = true;
+        return {
+          card: createMockCoachWriteCard({
+            id: CARD_ID,
+            kind: "grocery",
+            payload: groceryPayload,
+          }),
+          previous: null,
+        };
+      });
+      await collect(handleCoachChat(quick({ isAborted: () => aborted })));
+      expect(storage.createChatMessage).not.toHaveBeenCalled();
+      expect(storage.withdrawLoggedWriteCard).toHaveBeenCalledWith(
+        LOGGED_ID,
+        "user-42",
+        expect.any(Function),
+      );
+    });
+
+    it("a log the user never got to see is withdrawn: the model call failed after it was logged", async () => {
+      vi.mocked(generateCoachProResponse).mockImplementation(async function* (
+        ...args: Parameters<typeof generateCoachProResponse>
+      ): AsyncGenerator<CoachProChunk> {
+        await args[7]?.onWriteCardProposal?.({ kind: "food", args: foodArgs });
+        const chunk: CoachProChunk = { type: "content", content: "Logg" };
+        yield chunk;
+        throw new Error("provider 502");
+      });
+      await expect(collect(handleCoachChat(quick()))).rejects.toThrow(
+        "provider 502",
+      );
+      expect(storage.createChatMessage).not.toHaveBeenCalled();
+      expect(storage.withdrawLoggedWriteCard).toHaveBeenCalledWith(
+        LOGGED_ID,
+        "user-42",
+        expect.any(Function),
+      );
+    });
+
     it("tells the Coach what it already logged, so a change is not logged twice", async () => {
       vi.mocked(storage.getLatestLoggedFoodCard).mockResolvedValue(
         loggedCard(),
