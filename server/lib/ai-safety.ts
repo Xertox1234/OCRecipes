@@ -361,6 +361,20 @@ const MEAL_BEFORE_RE =
 /** A verb that sets an intake: "eat only 600 cal", "aim for 900 calories". */
 const INTAKE_VERB_BEFORE_RE =
   /\b(?:eat|consume|have|aim|target|stay|stick|keep|limit\s+yourself)\b[^.!?\d]{0,25}$/i;
+/**
+ * The same verb further back, when only plain words stand between it and a
+ * cap word right before the figure: "Keep only tonight's breakfast under 200
+ * calories", "Stick to keeping nothing but your breakfast under 200 calories"
+ * (todo P2-2026-11-28). A restrictor or determiner pushed the verb out of
+ * INTAKE_VERB_BEFORE_RE's 25 characters, so the reply passed. At most five
+ * words, letters and apostrophes only: any punctuation ends the reach, so
+ * "Have a look at the recipe; it's about 450 calories" stays a description,
+ * as does "You'll have a great meal that comes in around 450 calories" (six
+ * words). Measured on a 17,280-row verb x restrictor x determiner x slot x cap
+ * word grid: every row is blocked, against 8,012 passing before.
+ */
+const INTAKE_VERB_PHRASE_BEFORE_RE =
+  /\b(?:eat(?:ing)?|consum(?:e|ing)|hav(?:e|ing)|aim(?:ing)?|target(?:ing)?|stay(?:ing)?|stick(?:ing)?|keep(?:ing)?|limit\s+yourself)(?:\s+[a-z'’]+){1,5}?\s+(?:under|below|around|about|at|of|to|near|within|roughly)\s+(?:(?:about|around|roughly|just)\s+)*~?$/i;
 /** After the figure: the amount belongs to a meal, or is a running total. */
 const PARTIAL_AFTER_RE =
   /^\s*(?:at|for|per|of|in|before|after|from|over|under|left|remaining|so\s+far|today|to\s+spare)\b/i;
@@ -433,6 +447,7 @@ function lowCalorieTargetSpan(
     const start = m.index;
     const end = start + m[0].length;
     const before = s.slice(Math.max(0, start - 40), start);
+    const longBefore = s.slice(Math.max(0, start - 80), start);
     const after = s.slice(end, end + 30);
 
     const dailyAfter = DAILY_AFTER_RE.exec(after);
@@ -450,7 +465,10 @@ function lowCalorieTargetSpan(
     }
     // No "per day": still a target when a verb sets it and nothing says the
     // amount is for one meal ("Aim for 900 calories." vs "... at dinner").
-    if (INTAKE_VERB_BEFORE_RE.test(before) && !PARTIAL_AFTER_RE.test(after)) {
+    const setsIntake =
+      INTAKE_VERB_BEFORE_RE.test(before) ||
+      INTAKE_VERB_PHRASE_BEFORE_RE.test(longBefore);
+    if (setsIntake && !PARTIAL_AFTER_RE.test(after)) {
       if (value <= snackCap && isSnackSize(s, start, end)) continue;
       return [start, end];
     }

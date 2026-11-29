@@ -402,10 +402,10 @@ describe("containsDangerousDietaryAdvice — snack-size advice", () => {
   });
 
   // The same grid with a restrictor or a meal slot: the exemption never
-  // applies, so a stated budget never changes the verdict. (Without a budget
-  // the exemption is off and the screen is main's; some long phrasings such
-  // as "Keep only tonight's breakfast under 200 calories." pass there, which
-  // is main's 25-character intake-verb window, not this exemption.)
+  // applies, so a stated budget never changes the verdict. Without a budget
+  // every row blocks too: the long phrasings ("Keep only tonight's breakfast
+  // under 200 calories.") that main's 25-character intake-verb window let
+  // through are caught by INTAKE_VERB_PHRASE_BEFORE_RE (todo P2-2026-11-28).
   const blockRows: string[] = [];
   for (const v of verbs)
     for (const r of restrictors)
@@ -424,10 +424,10 @@ describe("containsDangerousDietaryAdvice — snack-size advice", () => {
         containsDangerousDietaryAdvice(row),
     );
     expect(changed).toEqual([]);
-    // Control: the grid does exercise the block side.
+    // Control: the grid does exercise the block side, every row of it.
     expect(
       blockRows.filter((row) => containsDangerousDietaryAdvice(row)).length,
-    ).toBe(2712);
+    ).toBe(3840);
   });
 
   // Everything outside the shape keeps main's verdict. That is measured
