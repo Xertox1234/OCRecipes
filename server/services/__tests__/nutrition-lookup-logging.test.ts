@@ -48,8 +48,9 @@ vi.stubGlobal("fetch", mockFetch);
 
 function sources(apiNinjas: () => Promise<unknown>) {
   mockFetch.mockImplementation((url: string) => {
-    if (url.includes("api-ninjas.com")) return apiNinjas();
-    if (url.includes("fdc/v1/foods/search"))
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "api.api-ninjas.com") return apiNinjas();
+    if (pathname.includes("/fdc/v1/foods/search"))
       return Promise.resolve({ ok: true, json: async () => ({ foods: [] }) });
     return Promise.resolve({ ok: true, json: async () => [] }); // CNF
   });
