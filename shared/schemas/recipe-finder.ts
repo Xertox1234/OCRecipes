@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { COOKING_TIME_IDS } from "../constants/cooking-times";
 import { mealTypeSchema } from "../constants/meal-types";
+import { spiceLevelSchema, type SpiceLevel } from "../constants/spice-level";
 import { SUGGESTION_DESCRIPTION_MAX } from "./inspired-recipes";
 
 /** Max rows in one finder list (D3: 3–5 close matches). */
@@ -43,8 +44,7 @@ export const finderButtonSchema = z.enum([
 ]);
 export type FinderButton = z.infer<typeof finderButtonSchema>;
 
-export const spiceLevelSchema = z.enum(["mild", "medium", "hot"]);
-export type SpiceLevel = z.infer<typeof spiceLevelSchema>;
+export { spiceLevelSchema, type SpiceLevel };
 
 export const cookingTimeSchema = z.enum(COOKING_TIME_IDS);
 

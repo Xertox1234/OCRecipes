@@ -17,51 +17,24 @@
  * Usage: call startNotificationScheduler() once at server startup.
  */
 import cron from "node-cron";
-import pLimit from "p-limit";
 import { logger, toError } from "../lib/logger";
 import { reportError } from "../lib/error-reporter";
 import { storage } from "../storage";
 import { civilHourInTz, parseTimezone } from "../lib/civil-date";
 import { notify } from "./notifications/notify";
-import {
-  generateWeeklyReportForUser,
-  sendDueWeeklyReportPushes,
-} from "./weekly-report/generate";
-import { reportWeekFor } from "./weekly-report/week-window";
+import { forEachUserPaged, runBounded } from "./reminder-paging";
+import { runWeeklyReports } from "./weekly-report/run";
 import {
   nudgeAboutExpiringPantry,
   PANTRY_EXPIRY_LOCAL_HOUR,
 } from "./proactive-coach/pantry-expiry";
 import type { ReminderMutes } from "@shared/types/reminders";
 
-/**
- * Max number of per-user reminder tasks processed concurrently. Bounds DB
- * round-trips so a 500-user page runs in ~50 rounds of 10 rather than 500
- * serial awaits, without unbounded `Promise.all` overwhelming the connection
- * pool. Idempotency is enforced by the `pending_reminders_user_type_day_idx`
- * unique index (createPendingReminder uses onConflictDoNothing), so parallel
- * execution cannot create duplicate reminders.
- */
-const REMINDER_CONCURRENCY = 10;
-
 function isMuted(
   mutes: ReminderMutes | null | undefined,
   type: keyof ReminderMutes,
 ): boolean {
   return !!mutes?.[type];
-}
-
-/**
- * Run `task` for each item with at most `REMINDER_CONCURRENCY` in flight.
- * Each task is awaited via Promise.all; callers must keep their own try/catch
- * inside `task` so one user's failure never rejects the whole batch.
- */
-async function runBounded<T>(
-  items: readonly T[],
-  task: (item: T) => Promise<void>,
-): Promise<void> {
-  const limit = pLimit(REMINDER_CONCURRENCY);
-  await Promise.all(items.map((item) => limit(() => task(item))));
 }
 
 const DUE_COMMITMENT_PAGE_SIZE = 500;
@@ -231,33 +204,10 @@ export interface LocalHourReminderOptions {
 }
 
 /** Local hour each per-user reminder is delivered at. */
+export { runWeeklyReports };
 export const COMMITMENT_LOCAL_HOUR = 9;
 export const DAILY_CHECKIN_LOCAL_HOUR = 9;
 export const MEAL_LOG_LOCAL_HOUR = 12;
-
-/**
- * Iterate all user IDs in cursor-based pages (500 at a time) and invoke
- * `processPage` with each full page. Keeps the scheduler's heap footprint
- * bounded regardless of user count by never loading all IDs at once.
- *
- * Throws on any page fetch failure; callers should catch and return.
- */
-async function forEachUserPaged(
-  processPage: (userIds: string[]) => Promise<void>,
-): Promise<void> {
-  const PAGE_SIZE = 500;
-  let cursor: string | null = null;
-
-  while (true) {
-    const page = await storage.getUserIdPage(cursor, PAGE_SIZE);
-    if (page.length === 0) break;
-
-    await processPage(page);
-
-    cursor = page[page.length - 1];
-    if (page.length < PAGE_SIZE) break;
-  }
-}
 
 function filterByLocalHour(
   userIds: string[],
@@ -271,11 +221,24 @@ function filterByLocalHour(
   );
 }
 
-/** Create a daily check-in pending reminder for each unmuted user. */
-export async function sendDailyCheckinReminders(
-  opts: LocalHourReminderOptions = {},
+interface LocalHourReminderSpec {
+  type: "daily-checkin" | "meal-log";
+  /** Tail of the "failed to fetch user IDs for ..." log line. */
+  idsFailLabel: string;
+  /** Runs for each due, unmuted user; day-bucket with the given timezone. */
+  send: (userId: string, now: Date, tz: string) => Promise<void>;
+}
+
+/**
+ * One per-user reminder sender: page through users, keep those whose local
+ * hour is due, skip muted ones, then run `spec.send` with bounded concurrency.
+ */
+async function sendLocalHourReminders(
+  spec: LocalHourReminderSpec,
+  opts: LocalHourReminderOptions,
 ): Promise<void> {
   const now = opts.now ?? new Date();
+  const { type } = spec;
   try {
     await forEachUserPaged(async (pageUserIds) => {
       let mutes: Map<string, ReminderMutes | null>;
@@ -291,26 +254,20 @@ export async function sendDailyCheckinReminders(
       } catch (err) {
         logger.error(
           { err },
-          "notification-scheduler: failed to batch-fetch users for daily-checkin page",
+          `notification-scheduler: failed to batch-fetch users for ${type} page`,
         );
         return;
       }
 
       await runBounded(userIds, async (userId) => {
         try {
-          if (isMuted(mutes.get(userId), "daily-checkin")) return;
-
+          if (isMuted(mutes.get(userId), type)) return;
           // Day-bucket in the user's stored timezone (NULL/invalid → "UTC").
-          const tz = parseTimezone(tzMap.get(userId));
-          const summary = await storage.getDailySummary(userId, now, tz);
-
-          await notify(userId, "daily-checkin", {
-            context: { calories: Math.round(summary.totalCalories) },
-          });
+          await spec.send(userId, now, parseTimezone(tzMap.get(userId)));
         } catch (err) {
           logger.error(
             { err, userId },
-            "notification-scheduler: failed daily-checkin reminder for user",
+            `notification-scheduler: failed ${type} reminder for user`,
           );
         }
       });
@@ -318,63 +275,46 @@ export async function sendDailyCheckinReminders(
   } catch (err) {
     logger.error(
       { err },
-      "notification-scheduler: failed to fetch user IDs for daily checkin",
+      `notification-scheduler: failed to fetch user IDs for ${spec.idsFailLabel}`,
     );
   }
 }
 
-/** Create a meal-log pending reminder for users who have no logs today. */
-export async function sendMealLogReminders(
+/** Create a daily check-in pending reminder for each unmuted user. */
+export function sendDailyCheckinReminders(
   opts: LocalHourReminderOptions = {},
 ): Promise<void> {
-  const now = opts.now ?? new Date();
-  try {
-    await forEachUserPaged(async (pageUserIds) => {
-      let mutes: Map<string, ReminderMutes | null>;
-      let tzMap: Map<string, string | null>;
-      let userIds: string[];
-      try {
-        // Timezones first so the mutes query only covers users who are
-        // actually due this hour.
-        tzMap = await storage.getUserTimezones(pageUserIds);
-        userIds = filterByLocalHour(pageUserIds, tzMap, now, opts.localHour);
-        if (userIds.length === 0) return;
-        mutes = await storage.getReminderMutes(userIds);
-      } catch (err) {
-        logger.error(
-          { err },
-          "notification-scheduler: failed to batch-fetch users for meal-log page",
-        );
-        return;
-      }
+  return sendLocalHourReminders(
+    {
+      type: "daily-checkin",
+      idsFailLabel: "daily checkin",
+      send: async (userId, now, tz) => {
+        const summary = await storage.getDailySummary(userId, now, tz);
+        await notify(userId, "daily-checkin", {
+          context: { calories: Math.round(summary.totalCalories) },
+        });
+      },
+    },
+    opts,
+  );
+}
 
-      await runBounded(userIds, async (userId) => {
-        try {
-          if (isMuted(mutes.get(userId), "meal-log")) return;
-
-          // Day-bucket in the user's stored timezone (NULL/invalid → "UTC").
-          const tz = parseTimezone(tzMap.get(userId));
-
-          const logs = await storage.getDailyLogs(userId, now, tz);
-          if (logs.length > 0) return;
-
-          await notify(userId, "meal-log", {
-            context: { lastLoggedAt: null },
-          });
-        } catch (err) {
-          logger.error(
-            { err, userId },
-            "notification-scheduler: failed meal-log reminder for user",
-          );
-        }
-      });
-    });
-  } catch (err) {
-    logger.error(
-      { err },
-      "notification-scheduler: failed to fetch user IDs for meal-log reminders",
-    );
-  }
+/** Create a meal-log pending reminder for users who have no logs today. */
+export function sendMealLogReminders(
+  opts: LocalHourReminderOptions = {},
+): Promise<void> {
+  return sendLocalHourReminders(
+    {
+      type: "meal-log",
+      idsFailLabel: "meal-log reminders",
+      send: async (userId, now, tz) => {
+        const logs = await storage.getDailyLogs(userId, now, tz);
+        if (logs.length > 0) return;
+        await notify(userId, "meal-log", { context: { lastLoggedAt: null } });
+      },
+    },
+    opts,
+  );
 }
 
 /**
@@ -428,121 +368,6 @@ export async function sendPantryExpiryNudges(
     logger.error(
       { err },
       "notification-scheduler: failed to fetch user IDs for pantry-expiry nudges",
-    );
-  }
-}
-
-/** Fewest users tried before "failed for every user it tried" is an alarm. */
-const WEEKLY_REPORT_ALL_FAILED_MIN_TRIED = 2;
-
-/**
- * Coach weekly report, run every hour: write the report for each user whose
- * local time is Sunday 18:00–21:59 (the later ticks catch up a missed one —
- * see WEEKLY_REPORT_CATCH_UP_HOURS), then send every push that is due (including
- * ones held overnight). Generation is idempotent per (user, week) and pushes
- * are claimed before sending, so a re-run sends nothing twice.
- */
-export async function runWeeklyReports(now: Date): Promise<void> {
-  // Counts only — one summary line per tick, never report or health data.
-  const counts = {
-    inWindow: 0,
-    created: 0,
-    exists: 0,
-    skippedNotPro: 0,
-    skippedDisabled: 0,
-    failed: 0,
-    // Of `created`: reports written with the template because the AI call
-    // failed, or because its reply was unusable.
-    aiCallFailed: 0,
-    badReply: 0,
-  };
-  try {
-    await forEachUserPaged(async (pageUserIds) => {
-      let tzMap: Map<string, string | null>;
-      try {
-        tzMap = await storage.getUserTimezones(pageUserIds);
-      } catch (err) {
-        logger.error(
-          { err: toError(err) },
-          "notification-scheduler: failed to fetch timezones for weekly report page",
-        );
-        return;
-      }
-      const due = pageUserIds.filter(
-        (id) => reportWeekFor(now, parseTimezone(tzMap.get(id))).isReportDue,
-      );
-      counts.inWindow += due.length;
-      await runBounded(due, async (userId) => {
-        try {
-          const result = await generateWeeklyReportForUser(
-            userId,
-            now,
-            parseTimezone(tzMap.get(userId)),
-          );
-          if (result === "created") counts.created++;
-          else if (result === "created-ai-call-failed") {
-            counts.created++;
-            counts.aiCallFailed++;
-          } else if (result === "created-bad-reply") {
-            counts.created++;
-            counts.badReply++;
-          } else if (result === "exists") counts.exists++;
-          else if (result === "skipped-not-pro") counts.skippedNotPro++;
-          else counts.skippedDisabled++;
-        } catch (err) {
-          counts.failed++;
-          logger.error(
-            { err: toError(err), userId },
-            "notification-scheduler: failed weekly report for user",
-          );
-        }
-      });
-    });
-  } catch (err) {
-    logger.error(
-      { err },
-      "notification-scheduler: failed to page users for weekly report",
-    );
-  }
-  // A tick that wrote nothing and failed nothing says nothing: a catch-up
-  // hour where everyone already has the report or is skipped for their plan
-  // or setting (those are checked before "already has one", so they recur on
-  // every tick of the window).
-  if (counts.created + counts.failed > 0) {
-    logger.info(counts, "notification-scheduler: weekly report run");
-    // Users skipped for their plan or setting, or already done, were not tried.
-    const tried =
-      counts.inWindow -
-      counts.exists -
-      counts.skippedNotPro -
-      counts.skippedDisabled;
-    // A single failing user is that user's problem (logged above), not a
-    // systemic one: in a catch-up hour everyone else already has the report,
-    // so `tried` shrinks to whoever failed last time.
-    if (
-      tried >= WEEKLY_REPORT_ALL_FAILED_MIN_TRIED &&
-      counts.failed === tried
-    ) {
-      logger.error(
-        { inWindow: counts.inWindow, tried, failed: counts.failed },
-        "notification-scheduler: weekly report failed for every user it tried",
-      );
-    }
-    // One error for the run, not one per user: the writer only warns. An
-    // unusable reply is counted in the summary and raises nothing.
-    if (counts.aiCallFailed > 0) {
-      logger.error(
-        { created: counts.created, aiCallFailed: counts.aiCallFailed },
-        "notification-scheduler: weekly report AI call failed, template text used",
-      );
-    }
-  }
-  try {
-    await sendDueWeeklyReportPushes(now);
-  } catch (err) {
-    logger.error(
-      { err },
-      "notification-scheduler: failed sending weekly report pushes",
     );
   }
 }

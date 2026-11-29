@@ -21,7 +21,6 @@ import {
   generateRecipeChatResponse,
   buildRecipeContext,
   buildRemixSystemPrompt,
-  type RecipeChatRecipe,
 } from "./recipe-chat";
 import { remixConversationMetadataSchema } from "@shared/schemas/recipe-chat";
 import { logger, toError } from "../lib/logger";
@@ -29,9 +28,13 @@ import { handleCoachChat, STANDARD_SAFETY_MESSAGE } from "./coach-pro-chat";
 import {
   sanitizeContextField,
   containsUnsafeCoachAdvice,
-  containsUnsafeCoachAdviceInValue,
   sanitizeSingleLineField,
 } from "../lib/ai-safety";
+import {
+  buildRecipeReply,
+  emptyRecipeReply,
+  foldRecipeEvent,
+} from "./recipe-reply-tail";
 import { dropCommitmentCards, parseBlocksFromContent } from "./coach-blocks";
 import { filterUnbackedBlocks } from "./coach-reply-block-filters";
 import type { ChatConversation, ChatMessage } from "@shared/schema";
@@ -370,10 +373,7 @@ async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
     );
   }
 
-  let fullTextResponse = "";
-  let recipeData: RecipeChatRecipe | null = null;
-  let allergenWarning: string | null = null;
-  let recipeImageUrl: string | null = null;
+  const reply = emptyRecipeReply();
 
   const sanitizedScreenContext = ctx.body.screenContext
     ? sanitizeContextField(ctx.body.screenContext, 200)
@@ -403,17 +403,9 @@ async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
 
     if ("done" in event && event.done) {
       // Terminal event — handled after loop
-    } else if ("recipe" in event && event.recipe) {
-      recipeData = event.recipe;
-      allergenWarning = event.allergenWarning;
-      sink.sendRaw(eventJson);
-    } else if ("imageUrl" in event && event.imageUrl) {
-      recipeImageUrl = event.imageUrl;
+    } else if (foldRecipeEvent(reply, event)) {
       sink.sendRaw(eventJson);
     } else if ("imageUnavailable" in event && event.imageUnavailable) {
-      sink.sendRaw(eventJson);
-    } else if ("content" in event && event.content) {
-      fullTextResponse += event.content;
       sink.sendRaw(eventJson);
     }
   }
@@ -424,11 +416,8 @@ async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
   // recipe card or title. The card is checked as the decoded object the
   // client shows: the generator also accepts a bare JSON object with no
   // fence, which the text check cannot decode.
-  const unsafeReply =
-    !state.aborted &&
-    ((fullTextResponse !== "" && containsUnsafeCoachAdvice(fullTextResponse)) ||
-      containsUnsafeCoachAdviceInValue(recipeData));
-  if (unsafeReply) {
+  const out = buildRecipeReply(reply, "Here's a recipe for you!");
+  if (!state.aborted && out.unsafe) {
     sink.sendRaw(JSON.stringify({ safety_override: STANDARD_SAFETY_MESSAGE }));
     await storage.createChatMessage(
       id,
@@ -442,37 +431,23 @@ async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
 
   // Save the assistant message with the recipe in metadata. A disconnect
   // does not skip this (recipe/remix finish-and-save policy, P2-2026-09-24).
-  if (!state.aborted && (fullTextResponse || recipeData)) {
-    const metadata = recipeData
-      ? {
-          metadataVersion: 1,
-          recipe: recipeData,
-          allergenWarning,
-          imageUrl: recipeImageUrl,
-        }
-      : null;
-
-    // Strip the JSON code block — recipe is in metadata; only save conversational text
-    const conversationalText = fullTextResponse
-      .replace(/\n*```json[\s\S]*?```\s*/g, "")
-      .trim();
-
+  if (!state.aborted && (reply.text || reply.recipe)) {
     await storage.createChatMessage(
       id,
       req.userId,
       "assistant",
-      conversationalText || "Here's a recipe for you!",
-      metadata,
+      out.content,
+      out.metadata,
     );
   }
 
   // Auto-title from the recipe name on the first exchange (fire-and-forget);
   // history.length is the count before this exchange. Same `aborted`
   // semantics as the persistence gate above.
-  if (!state.aborted && recipeData && history.length <= 1) {
+  if (!state.aborted && reply.recipe && history.length <= 1) {
     fireAndForget(
       "recipe-chat-auto-title",
-      storage.updateChatConversationTitle(id, req.userId, recipeData.title),
+      storage.updateChatConversationTitle(id, req.userId, reply.recipe.title),
     );
   }
 }

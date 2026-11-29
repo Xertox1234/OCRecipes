@@ -10,15 +10,12 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { CoachChatEvent } from "../coach-pro-chat";
 import { storage } from "../../storage";
 import { fireAndForget } from "../../lib/fire-and-forget";
+import { generateRecipeChatResponse } from "../recipe-chat";
 import {
-  containsUnsafeCoachAdvice,
-  containsUnsafeCoachAdviceInValue,
-  STANDARD_SAFETY_MESSAGE,
-} from "../../lib/ai-safety";
-import {
-  generateRecipeChatResponse,
-  type RecipeChatRecipe,
-} from "../recipe-chat";
+  buildRecipeReply,
+  emptyRecipeReply,
+  foldRecipeEvent,
+} from "../recipe-reply-tail";
 import {
   prepareFinderTurn,
   executeFinderStep,
@@ -195,10 +192,7 @@ export async function* runCoachFinderTurn(
     allergenDetail = turn.allergenDetail;
   }
 
-  let text = "";
-  let recipe: RecipeChatRecipe | null = null;
-  let allergenWarning: string | null = null;
-  let imageUrl: string | null = null;
+  const reply = emptyRecipeReply();
   // Only the adjusted (offer-flag) path asks for extended allergen detail;
   // every other call keeps today's two-argument shape.
   const events = allergenDetail
@@ -206,38 +200,23 @@ export async function* runCoachFinderTurn(
         allergenDetail,
       })
     : generateRecipeChatResponse(generation, profile);
-  for await (const event of events) {
-    if ("recipe" in event && event.recipe) {
-      recipe = event.recipe;
-      allergenWarning = event.allergenWarning;
-    } else if ("imageUrl" in event && event.imageUrl) {
-      imageUrl = event.imageUrl;
-    } else if ("content" in event && event.content) {
-      text += event.content;
-    }
-  }
+  for await (const event of events) foldRecipeEvent(reply, event);
   // Output screen. This reply is saved here and never passes through the
-  // coach reply's own screen, so it is checked here: the text, and the card
-  // as the decoded object the app shows. Nothing was shown yet, so a hit is
-  // saved and shown as the standard message, with no card.
-  if (
-    containsUnsafeCoachAdvice(text) ||
-    containsUnsafeCoachAdviceInValue(recipe)
-  ) {
-    await persistAssistant(p, STANDARD_SAFETY_MESSAGE, null);
-    yield { type: "content", content: STANDARD_SAFETY_MESSAGE };
+  // coach reply's own screen. Nothing was shown yet, so a hit is saved and
+  // shown as the standard message, with no card.
+  const out = buildRecipeReply(
+    reply,
+    reply.recipe
+      ? "Here's a recipe for you!"
+      : "Sorry, I couldn't create a recipe right now. Please try again.",
+  );
+  if (out.unsafe) {
+    await persistAssistant(p, out.content, null);
+    yield { type: "content", content: out.content };
     return;
   }
-  const conversational =
-    text.replace(/\n*```json[\s\S]*?```\s*/g, "").trim() ||
-    (recipe
-      ? "Here's a recipe for you!"
-      : "Sorry, I couldn't create a recipe right now. Please try again.");
-  await persistAssistant(
-    p,
-    conversational,
-    recipe ? { metadataVersion: 1, recipe, allergenWarning, imageUrl } : null,
-  );
+  const conversational = out.content;
+  await persistAssistant(p, conversational, out.metadata);
   maybeAutoTitle(p);
   yield { type: "content", content: conversational };
 }
