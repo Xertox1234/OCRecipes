@@ -7999,7 +7999,7 @@ assert_allow "ST continuation control '2>\\<NL>$(echo x) ls' stays allowed" "$(j
 # apostrophe), so a gated command on the next line was hidden. Each row holds a newline,
 # so each is its own assertion.
 assert_deny "CB 'echo hi # a\<NL>eas update' denies" "$(jsonc $'echo hi # a\\\neas update')" "eas update/publish/submit"
-assert_deny "CB 'echo hi # a\<NL>$(true) eas update' denies" "$(jsonc $'echo hi # a\\\n$(true) eas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # a\<NL>\$(true) eas update' denies" "$(jsonc $'echo hi # a\\\n$(true) eas update')" "eas update/publish/submit"
 assert_deny "CB '# a\<NL>eas update' denies" "$(jsonc $'# a\\\neas update')" "eas update/publish/submit"
 assert_deny "CB '#\<NL>eas update' denies" "$(jsonc $'#\\\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi #\<NL>eas update' denies" "$(jsonc $'echo hi #\\\neas update')" "eas update/publish/submit"
@@ -8009,7 +8009,7 @@ assert_deny "CB 'echo hi;# a\<NL>eas update' denies" "$(jsonc $'echo hi;# a\\\ne
 assert_deny "CB '(# a\<NL>eas update)' denies" "$(jsonc $'(# a\\\neas update)')" "eas update/publish/submit"
 assert_deny "CB 'f() { # a\<NL>eas update; }' denies" "$(jsonc $'f() { # a\\\neas update; }')" "eas update/publish/submit"
 assert_deny "CB 'echo hi|# x\<NL>eas update' denies" "$(jsonc $'echo hi|# x\\\neas update')" "eas update/publish/submit"
-assert_deny "CB 'echo ${#PATH} # x\<NL>eas update' denies" "$(jsonc $'echo ${#PATH} # x\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo \${#PATH} # x\<NL>eas update' denies" "$(jsonc $'echo ${#PATH} # x\\\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # it's<NL>eas update' denies" "$(jsonc $'echo hi # it\'s\neas update')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # it's<NL>eas update # '' denies" "$(jsonc $'echo hi # it\'s\neas update # \'')" "eas update/publish/submit"
 assert_deny "CB 'echo hi # say <DQ>x<NL>eas update' denies" "$(jsonc $'echo hi # say "x\neas update')" "eas update/publish/submit"
@@ -8046,8 +8046,8 @@ assert_deny "CB review 'gh pr merge 5 # \<NL> --auto' denies" "$(jsonc $'gh pr m
 assert_deny "CB review 'gh pr merge 5 # it's<NL>x' --auto' denies" "$(jsonc $'gh pr merge 5 # it\'s\nx\' --auto')" "deny"
 assert_deny "CB review 'echo hi # a\<NL>gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\ngh api repos/o/r -X POST')" "gh api"
 assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X POST')" "gh api"
-assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X $M' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X $M')" "gh api"
-assert_deny "CB review 'echo hi # a\<NL>$(true) gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\n$(true) gh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X \$M' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X $M')" "gh api"
+assert_deny "CB review 'echo hi # a\<NL>\$(true) gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\n$(true) gh api repos/o/r -X POST')" "gh api"
 assert_deny "CB review '# it's fine<NL>gh pr merge 5 --auto' denies" "$(jsonc $'# it\'s fine\ngh pr merge 5 --auto')" "deny"
 assert_allow "CB review control 'echo a\<NL># it's<NL>eas update' stays allowed" "$(jsonc $'echo a\\\n# it\'s\neas update')"
 assert_allow "CB review control 'echo a \<NL>  # it's<NL>ls' stays allowed" "$(jsonc $'echo a \\\n  # it\'s\nls')"

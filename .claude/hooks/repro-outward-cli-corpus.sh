@@ -5936,6 +5936,7 @@ lp-site-swnest     : this command nests quoted strings that a wrapper runs as co
 lp-site-swctl      : this command holds a \\001 or \\002 control character, which the string-
 lp-site-swparse    : a quoted string that a wrapper here runs as code does not parse on its o
 lp-site-entrypoint : a container run names an outward-facing CLI (eas/railway/npm/pnpm/yarn/g
+lp-site-autocomment : command-position 'gh pr merge' whose --auto sits only in a shell comment
 lp-af-npx-pkgeq    : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
 lp-af-npx-pkgsp    : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
 lp-af-npx-peq      : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
