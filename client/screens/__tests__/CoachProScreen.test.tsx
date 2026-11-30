@@ -5,6 +5,11 @@ import { renderComponent } from "../../../test/utils/render-component";
 import { REFRESH_ON_FOCUS_SETTLE_MS } from "@/hooks/useRefreshOnFocus";
 import CoachProScreen from "../CoachProScreen";
 
+// Shared with mockSetParams inside the hoisted block below.
+const routeStateRef = vi.hoisted(() => ({
+  params: {} as { selectedConversationId?: number; initialMessage?: string },
+}));
+
 const {
   mockAcknowledge,
   mockAcknowledgeType,
@@ -20,6 +25,10 @@ const {
   mockNavigate,
   briefState,
   savesState,
+  focusEffectCbs,
+  mockSetParams,
+  mockViewCoachConversation,
+  mockLeaveConversation,
 } = vi.hoisted(() => ({
   mockAcknowledge: vi.fn(),
   mockAcknowledgeType: vi.fn(),
@@ -31,6 +40,20 @@ const {
   // Captures the latest callback CoachProScreen's useRefreshOnFocus passes to
   // useFocusEffect, so tests can simulate a refocus by invoking it directly.
   focusEffectCb: { current: null as (() => void) | null },
+  // Every callback any useFocusEffect was given, in call order (the screen
+  // has two: viewing the open conversation, and refresh-on-focus).
+  focusEffectCbs: [] as (() => void | (() => void))[],
+  // Like the real one, it clears the params it is given (a param read and
+  // cleared once must be gone on the next render).
+  mockSetParams: vi.fn((patch: Record<string, unknown>) => {
+    const next: Record<string, unknown> = { ...routeStateRef.params, ...patch };
+    for (const key of Object.keys(next)) {
+      if (next[key] === undefined) delete next[key];
+    }
+    routeStateRef.params = next;
+  }),
+  mockViewCoachConversation: vi.fn(),
+  mockLeaveConversation: vi.fn(),
   // Stable, like the real navigation object; records "blur" listeners.
   mockAddListener: vi.fn((_event: string, _cb: () => void) => () => {}),
   premiumContextState: { isPremiumResolved: true },
@@ -40,7 +63,7 @@ const {
     data: [] as { id: number; title: string; isPinned: boolean }[],
   },
   mockCreateConversation: vi.fn(),
-  routeState: { params: {} as { selectedConversationId?: number } },
+  routeState: routeStateRef,
   keyboardState: { visible: false },
   mockNavigate: vi.fn(),
   savesState: {
@@ -90,13 +113,18 @@ vi.mock("@/hooks/useKeyboardVisible", () => ({
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
     navigate: mockNavigate,
-    setParams: vi.fn(),
+    setParams: mockSetParams,
     addListener: mockAddListener,
   }),
   useRoute: () => ({ params: routeState.params }),
   useFocusEffect: (cb: () => void) => {
+    focusEffectCbs.push(cb);
     focusEffectCb.current = cb;
   },
+}));
+
+vi.mock("@/hooks/useCoachUnreadReplies", () => ({
+  viewCoachConversation: mockViewCoachConversation,
 }));
 
 // Non-zero so the input bar's tab-bar padding is distinguishable from its own.
@@ -162,7 +190,11 @@ vi.mock("@/components/coach/CoachChat", () => ({
     onReplyDone,
     onDismissReminder,
     onTurnBusyChange,
+    initialMessage,
+    onInitialMessageSent,
   }: {
+    initialMessage?: string | null;
+    onInitialMessageSent?: () => void;
     onTurnBusyChange?: (busy: boolean) => void;
     onReplyDone?: () => void;
     onDismissReminder?: (t: string) => void;
@@ -181,6 +213,10 @@ vi.mock("@/components/coach/CoachChat", () => ({
       <div>{`conversation:${String(conversationId)}`}</div>
       <div>{`input-pad:${String(inputBarStyle?.paddingBottom)}`}</div>
       <div>{`brief:${openingBrief ? openingBrief.form : "none"}`}</div>
+      <div>{`initial:${String(initialMessage ?? null)}`}</div>
+      <button onClick={() => onInitialMessageSent?.()}>
+        mock-initial-sent
+      </button>
       <button onClick={() => openingBrief?.onShown?.()}>
         mock-brief-shown
       </button>
@@ -200,6 +236,8 @@ vi.mock("@/components/coach/CoachChat", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   focusEffectCb.current = null;
+  focusEffectCbs.length = 0;
+  mockViewCoachConversation.mockImplementation(() => mockLeaveConversation);
   mockAcknowledge.mockResolvedValue(undefined);
   mockAcknowledgeType.mockResolvedValue(undefined);
   // Defaults preserve the original harness: Coach Pro user, premium resolved.
@@ -652,5 +690,144 @@ describe("CoachProScreen — brief Not today", () => {
     fireEvent.click(screen.getByText("mock-dismiss"));
     expect(mockAcknowledgeType).toHaveBeenCalledWith("meal-log");
     expect(mockAcknowledge).not.toHaveBeenCalled();
+  });
+});
+
+// One coach chat, PR 2 (docs/superpowers/plans/2026-11-30-one-coach-chat.md).
+describe("CoachProScreen — the conversation on screen (Coach replied)", () => {
+  const thread = { id: 7, title: "What should I eat", isPinned: false };
+  // The view callback is the useFocusEffect that is not refresh-on-focus
+  // (focusEffectCb.current), the latest one given.
+  const viewFocus = () =>
+    focusEffectCbs.filter((cb) => cb !== focusEffectCb.current).at(-1);
+
+  it("marks the open conversation viewed on focus and clears it on blur", () => {
+    conversationsState.data = [thread];
+    renderComponent(<CoachProScreen />);
+    const focus = viewFocus();
+    expect(focus).toBeTypeOf("function");
+    let leave: void | (() => void) = undefined;
+    act(() => {
+      leave = focus!();
+    });
+    expect(mockViewCoachConversation).toHaveBeenLastCalledWith(
+      expect.anything(),
+      7,
+    );
+    expect(mockLeaveConversation).not.toHaveBeenCalled();
+    act(() => (leave as unknown as () => void)());
+    expect(mockLeaveConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("views nothing on a new draft", () => {
+    renderComponent(<CoachProScreen />);
+    act(() => {
+      viewFocus()!();
+    });
+    expect(mockViewCoachConversation).toHaveBeenLastCalledWith(
+      expect.anything(),
+      null,
+    );
+  });
+});
+
+describe("CoachProScreen — an opening message (Weekly Report's Ask coach)", () => {
+  const thread = { id: 7, title: "What should I eat", isPinned: false };
+
+  it("starts a draft without the brief, hands the message over once and clears the param", () => {
+    conversationsState.data = [thread];
+    routeState.params = { initialMessage: "How was my week?" };
+    const { rerender } = renderComponent(<CoachProScreen />);
+    expect(screen.getByText("conversation:null")).toBeDefined();
+    expect(screen.getByText("initial:How was my week?")).toBeDefined();
+    expect(screen.getByText("brief:none")).toBeDefined();
+    expect(mockSetParams).toHaveBeenCalledWith(
+      expect.objectContaining({ initialMessage: undefined }),
+    );
+    expect(routeState.params.initialMessage).toBeUndefined();
+
+    fireEvent.click(screen.getByText("mock-initial-sent"));
+    expect(screen.getByText("initial:null")).toBeDefined();
+    rerender(<CoachProScreen />);
+    expect(screen.getByText("initial:null")).toBeDefined();
+    // The draft stays a draft: the thread bar's auto-select did not win.
+    expect(screen.getByText("conversation:null")).toBeDefined();
+  });
+
+  it("the draft it starts carries no brief to the server either", () => {
+    routeState.params = { initialMessage: "How was my week?" };
+    renderComponent(<CoachProScreen />);
+    // Never fetched for this draft.
+    expect(briefState.useCoachBrief).not.toHaveBeenLastCalledWith(
+      expect.anything(),
+      true,
+    );
+  });
+
+  it("waits while a reply is on its way, then opens the draft", () => {
+    conversationsState.data = [thread];
+    const { rerender } = renderComponent(<CoachProScreen />);
+    expect(screen.getByText("conversation:7")).toBeDefined();
+    fireEvent.click(screen.getByText("mock-busy"));
+
+    routeState.params = { initialMessage: "How was my week?" };
+    rerender(<CoachProScreen />);
+    expect(screen.getByText("conversation:7")).toBeDefined();
+    expect(screen.getByText("initial:null")).toBeDefined();
+
+    fireEvent.click(screen.getByText("mock-idle"));
+    expect(screen.getByText("conversation:null")).toBeDefined();
+    expect(screen.getByText("initial:How was my week?")).toBeDefined();
+  });
+
+  it("ignores a param that is not a string (a repeated query key)", () => {
+    conversationsState.data = [thread];
+    routeState.params = {
+      initialMessage: ["a", "b"] as unknown as string,
+    };
+    renderComponent(<CoachProScreen />);
+    expect(screen.getByText("initial:null")).toBeDefined();
+    expect(screen.getByText("conversation:7")).toBeDefined();
+  });
+});
+
+describe("CoachProScreen — a malformed conversation id", () => {
+  const thread = { id: 7, title: "What should I eat", isPinned: false };
+
+  it.each([0, -5, Number.NaN, 1.5])(
+    "shows the not-found notice for %s and never sends a message that came with it",
+    (badId) => {
+      conversationsState.data = [thread];
+      routeState.params = {
+        selectedConversationId: badId,
+        initialMessage: "How was my week?",
+      };
+      renderComponent(<CoachProScreen />);
+      expect(screen.getByText("This chat couldn't be found.")).toBeDefined();
+      expect(screen.queryByText(`conversation:${badId}`)).toBeNull();
+      expect(screen.queryByText("initial:How was my week?")).toBeNull();
+      expect(routeState.params).toEqual({});
+
+      fireEvent.click(screen.getByRole("button", { name: "Start a new chat" }));
+      expect(screen.queryByText("This chat couldn't be found.")).toBeNull();
+      expect(screen.getByText("conversation:null")).toBeDefined();
+      expect(screen.getByText("initial:null")).toBeDefined();
+    },
+  );
+
+  it("marks no conversation viewed while the notice shows", () => {
+    conversationsState.data = [thread];
+    routeState.params = { selectedConversationId: 0 };
+    renderComponent(<CoachProScreen />);
+    const focus = focusEffectCbs
+      .filter((cb) => cb !== focusEffectCb.current)
+      .at(-1);
+    act(() => {
+      focus!();
+    });
+    expect(mockViewCoachConversation).toHaveBeenLastCalledWith(
+      expect.anything(),
+      null,
+    );
   });
 });

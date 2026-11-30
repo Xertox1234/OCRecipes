@@ -285,6 +285,11 @@ export interface MessageViewContext {
   savedRecipeIds: ReadonlyMap<number, number>;
   /** The text of the user's last message: a photo turn has no Regenerate. */
   lastUserText?: string | null;
+  /**
+   * A free user at the day's limit: Regenerate would delete the reply and
+   * its resend would be refused, so there is none.
+   */
+  retryHeld?: boolean;
 }
 
 /**
@@ -345,6 +350,7 @@ export function deriveMessageView(
   // turn's text is a placeholder: resending it would delete the food card
   // and ask Coach about a photo that is no longer there.
   const isRetryTarget =
+    !ctx.retryHeld &&
     !ctx.showLiveReply &&
     isAssistant &&
     !hasFinderBlock &&

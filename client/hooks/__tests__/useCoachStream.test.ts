@@ -41,6 +41,14 @@ const { mockTokenStorage, mockGetApiUrl, mockNotifyStream, mockQueryClient } =
   }));
 
 vi.mock("@/lib/token-storage", () => ({ tokenStorage: mockTokenStorage }));
+// The "Coach replied" mark (notifyWhenAway). The real one writes the query
+// cache, which the mocked queryClient above does not have.
+const { mockNoteCoachReplyFinished } = vi.hoisted(() => ({
+  mockNoteCoachReplyFinished: vi.fn(),
+}));
+vi.mock("@/hooks/useCoachUnreadReplies", () => ({
+  noteCoachReplyFinished: mockNoteCoachReplyFinished,
+}));
 vi.mock("@/lib/query-client", () => ({
   getApiUrl: mockGetApiUrl,
   notifyIfStreamSessionExpired: mockNotifyStream,
@@ -1174,5 +1182,158 @@ describe("useCoachStream — text store (audit L36)", () => {
     expect(a.result.current.streamingContent).toBe("");
     expect(followed).toBeGreaterThan(f0);
     expect(b.result.current.streamingContent).toBe("Hello");
+  });
+});
+
+// One coach chat, PR 2: the merged chat marks a reply that finished while the
+// user was elsewhere (Coach tab dot + toast), as useSendMessage did for the
+// free chat. Only a real finish of the CURRENT session's stream marks it.
+describe("useCoachStream notifyWhenAway", () => {
+  const appStateChange = () => {
+    const calls = vi.mocked(AppState.addEventListener).mock.calls;
+    return calls[calls.length - 1][1] as (s: string) => void;
+  };
+
+  beforeEach(() => {
+    mockNoteCoachReplyFinished.mockClear();
+  });
+
+  // The session check re-reads the token (a promise): flush it the same way
+  // in the positive control and in every negative.
+  async function flushTokenReads() {
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+  }
+
+  async function setupNotifying(notifyWhenAway?: boolean) {
+    const onDone = vi.fn();
+    const onError = vi.fn();
+    const { useCoachStream } = await import("../useCoachStream");
+    const { result } = renderHook(() =>
+      useCoachStream({
+        onDone,
+        onError,
+        ...(notifyWhenAway !== undefined && { notifyWhenAway }),
+      }),
+    );
+    return { result, onDone, onError };
+  }
+
+  async function finishReply() {
+    act(() => {
+      mockXhr.emit({ content: "All done." });
+      mockXhr.emit({ done: true });
+    });
+    act(() => {
+      vi.advanceTimersByTime(HOLD_GATE_MS + 10_000);
+    });
+    await flushTokenReads();
+  }
+
+  it("marks a reply that really finished, for its conversation", async () => {
+    const { result, onDone } = await setupNotifying(true);
+    await startAndFlush(result);
+    await finishReply();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockNoteCoachReplyFinished).toHaveBeenCalledExactlyOnceWith(
+      mockQueryClient,
+      1,
+    );
+  });
+
+  it("is off by default (the Ask Coach overlay)", async () => {
+    const { result, onDone } = await setupNotifying();
+    await startAndFlush(result);
+    await finishReply();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  it("does not mark the partial a dead socket hands to onDone", async () => {
+    const { result, onDone } = await setupNotifying(true);
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Half a" });
+      appStateChange()("background");
+      appStateChange()("active");
+    });
+    act(() => {
+      vi.advanceTimersByTime(RESUME_DEAD_SOCKET_MS);
+    });
+    await flushTokenReads();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  it("does not mark an aborted reply", async () => {
+    const { result } = await setupNotifying(true);
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Some words" });
+      result.current.abortStream();
+    });
+    act(() => {
+      vi.advanceTimersByTime(HOLD_GATE_MS + 10_000);
+    });
+    await flushTokenReads();
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  it("does not mark a reply aborted after `done` but before it finished showing", async () => {
+    const { result, onDone } = await setupNotifying(true);
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "steady words arrive ".repeat(20) });
+      mockXhr.emit({ done: true });
+    });
+    act(() => {
+      vi.advanceTimersByTime(HOLD_GATE_MS + DRAIN_INTERVAL_MS * 2);
+      result.current.abortStream();
+    });
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await flushTokenReads();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  it("does not mark a reply that ended in an error", async () => {
+    const { result, onError } = await setupNotifying(true);
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Some words" });
+      mockXhr.emit({ error: "boom" });
+    });
+    act(() => {
+      vi.advanceTimersByTime(HOLD_GATE_MS + 10_000);
+    });
+    await flushTokenReads();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  it("does not mark a reply when the session changed before it finished", async () => {
+    // Sent as one account; another (or nobody) is signed in by the finish.
+    mockTokenStorage.get
+      .mockResolvedValueOnce("test-token")
+      .mockResolvedValueOnce("other-token");
+    const { result, onDone } = await setupNotifying(true);
+    await startAndFlush(result);
+    await finishReply();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
+  });
+
+  it("does not mark a reply when the token can't be read at the finish", async () => {
+    mockTokenStorage.get
+      .mockResolvedValueOnce("test-token")
+      .mockRejectedValueOnce(new Error("keychain locked"));
+    const { result, onDone } = await setupNotifying(true);
+    await startAndFlush(result);
+    await finishReply();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockNoteCoachReplyFinished).not.toHaveBeenCalled();
   });
 });

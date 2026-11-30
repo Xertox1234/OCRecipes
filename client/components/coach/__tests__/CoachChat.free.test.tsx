@@ -491,3 +491,34 @@ describe("CoachChat (free) — daily limit", () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 });
+
+// Regenerate deletes the last exchange, then resends the question as a new
+// turn — which spends one of the day's messages (the server counts claims,
+// and deleting a message does not give its claim back). At the limit that
+// resend is refused, so the old reply would be gone for nothing.
+describe("CoachChat (free) — Regenerate at the daily limit", () => {
+  const thread = () => [
+    message({ id: 1, role: "user", content: "hi" }),
+    message({ id: 2, role: "assistant", content: "Hello there." }),
+  ];
+
+  it("offers no Regenerate once the day's limit is reached", () => {
+    messagesState.data = thread();
+    renderChat();
+    expect(screen.getByLabelText("Regenerate response")).toBeTruthy();
+    act(() => {
+      coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
+    });
+    expect(screen.queryByLabelText("Regenerate response")).toBeNull();
+  });
+
+  it("a Pro user keeps Regenerate (control)", () => {
+    premium.features = new Set(["coachPro"]);
+    messagesState.data = thread();
+    renderChat({ isCoachPro: true });
+    act(() => {
+      coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
+    });
+    expect(screen.getByLabelText("Regenerate response")).toBeTruthy();
+  });
+});
