@@ -2423,7 +2423,7 @@ _ANCHOR_RE="${GH_API_RE_LINE#GH_API_RE=\"}"
 _ANCHOR_RE="${_ANCHOR_RE%\"}"
 _CUT_DEFS=$(grep -c '_GH_API_CUT="' "$HOOK")
 _CUT_DEF_LINE=$(grep -m1 '_GH_API_CUT="' "$HOOK")
-# Five cuts since rows CB (the two comment-blind renderings). `[A-Z_]`, not `[A-Z]`: the
+# Seven cuts since rows HQ (the two comment-blind renderings of rows CB, the two heredoc ones). `[A-Z_]`, not `[A-Z]`: the
 # name GH_API_CLAUSE_UNCOMMENTED_VANISHED holds an underscore and the narrower class missed it.
 _CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
 _CUTS_OK=1
@@ -2435,7 +2435,7 @@ if [ -n "$_ANCHOR_RE" ] \
    && grep -qF 'gh${_OUT_GH_GLOBALS}${_OUT_SEP}api' <<<"$_ANCHOR_RE" \
    && [ "$_CUT_DEFS" -eq 1 ] \
    && grep -qF -- "${_ANCHOR_RE}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*" <<<"$_CUT_DEF_LINE" \
-   && [ "$_CLAUSE_CUTS" -eq 5 ] \
+   && [ "$_CLAUSE_CUTS" -eq 7 ] \
    && [ "$_CUTS_OK" -eq 1 ]; then
   echo "PASS: GH_API_RE and ALL $_CLAUSE_CUTS GH_API_CLAUSE cuts share one anchor via a single _GH_API_CUT constant (structural, not behavioural)"; PASS=$((PASS+1))
 else
@@ -8073,15 +8073,34 @@ assert_deny "HQ 'cat <<-X<NL><TAB>it's<NL><TAB>X<NL>eas update # '' denies" "$(j
 assert_deny "HQ 'cat <<X >f<NL>don't<NL>X<NL>eas update # it's' denies" "$(jsonc $'cat <<X >f\ndon\'t\nX\neas update # it\'s')" "eas update/publish/submit"
 assert_deny "HQ 'cat <<X<NL>say <DQ>hi<NL>X<NL>eas update # <DQ>' denies" "$(jsonc $'cat <<X\nsay "hi\nX\neas update # "')" "eas update/publish/submit"
 assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>ls<NL>eas update # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\nls\neas update # \'')" "eas update/publish/submit"
-assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>gh pr merge 5 # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\ngh pr merge 5 # \'')" "deny"
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>gh pr merge 5 # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\ngh pr merge 5 # \'')" "without a REAL --auto"
 assert_deny "HQ KNOWN OVER-DENY (a real --auto merge; no grant is read from stripped text) 'cat <<X<NL>it's<NL>X<NL>gh pr merge 5 --auto # don't' denies" "$(jsonc $'cat <<X\nit\'s\nX\ngh pr merge 5 --auto # don\'t')" "deny"
-assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>railway up # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\nrailway up # \'')" "deny"
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>railway up # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\nrailway up # \'')" "railway up/deploy"
 assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>\$(true) eas update # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\n$(true) eas update # \'')" "eas update/publish/submit"
 assert_allow "HQ control 'cat <<X<NL>it's<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\nls # \'')"
 assert_allow "HQ control 'cat <<X<NL>it's<NL>eas update<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\nit\'s\neas update\nX\nls # \'')"
 assert_allow "HQ control 'cat <<X<NL>it's<NL>X<NL>echo <DQ>eas update<DQ> # '' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\necho "eas update" # \'')"
 assert_allow "HQ control 'cat <<X<NL>hi<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\nhi\nX\nls # \'')"
 assert_allow "HQ control 'echo 'a' # it's<NL>ls' stays allowed" "$(jsonc $'echo \'a\' # it\'s\nls')"
+
+# HQ security review: the first version read the heredoc pass output INSTEAD of $CMD in the
+# comment-blind renderings, so a heredoc body line `# '` was stripped as a comment and the gated
+# line vanished (DENY on main -> ALLOW, and an --auto grant forgery). And a REAL unclosed quote
+# after the heredoc discarded the pass, though bash -c runs every complete line before it.
+assert_deny "HQ review 'cat <<X<NL># '<NL>X<NL>eas update # '' denies" "$(jsonc $'cat <<X\n# \'\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<X<NL># it's<NL>X<NL>eas update # '' denies" "$(jsonc $'cat <<X\n# it\'s\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<X<NL>#'<NL>X<NL>eas update # don't' denies" "$(jsonc $'cat <<X\n#\'\nX\neas update # don\'t')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<X<NL># say <DQ>hi<NL>X<NL>eas update # <DQ>' denies" "$(jsonc $'cat <<X\n# say "hi\nX\neas update # "')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<'X'<NL># '<NL>X<NL>eas update # '' denies" "$(jsonc $'cat <<\'X\'\n# \'\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<-X<NL><TAB># '<NL><TAB>X<NL>eas update # '' denies" "$(jsonc $'cat <<-X\n\t# \'\n\tX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<X<NL># '<NL>X<NL>gh pr merge 5 # --auto '' denies" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 # --auto \'')" "deny"
+assert_deny "HQ review 'cat <<X<NL># '<NL>X<NL>gh pr merge 5 # ' --auto' denies" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 # \' --auto')" "deny"
+assert_deny "HQ review 'cat <<X<NL>it's<NL>X<NL>eas update<NL>echo '' denies" "$(jsonc $'cat <<X\nit\'s\nX\neas update\necho \'')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<X<NL>it's<NL>X<NL>eas update<NL>echo <DQ>' denies" "$(jsonc $'cat <<X\nit\'s\nX\neas update\necho "')" "eas update/publish/submit"
+assert_deny "HQ review 'cat <<X<NL>it's<NL>X<NL>eas update # x<NL>echo '' denies" "$(jsonc $'cat <<X\nit\'s\nX\neas update # x\necho \'')" "eas update/publish/submit"
+assert_allow "HQ review control 'cat <<X<NL># '<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\n# \'\nX\nls # \'')"
+assert_allow "HQ review control 'cat <<X<NL>it's<NL>X<NL>ls<NL>echo '' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\nls\necho \'')"
+assert_allow "HQ review control 'cat <<X<NL>it's<NL>X<NL>echo 'eas update' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\necho \'eas update')"
 
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
@@ -8363,8 +8382,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (5 deny rows and 1 control with a backslash-newline, from its security review).
 # 2157 -> 2209 (a comment hid the next line): +52 = CB, 39 deny rows and 13 controls
 # (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
-# 2209 -> 2225 (a heredoc quote and a comment quote): +16 = HQ, 11 deny rows and 5 controls.
-EXPECTED_TOTAL=2225
+# 2209 -> 2239 (a heredoc quote and a comment quote): +30 = HQ, 22 deny rows and 8 controls
+# (11 deny and 3 controls from its security review).
+EXPECTED_TOTAL=2239
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
