@@ -30,7 +30,7 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 - [x] One server registry maps each kind to its build, save, revert and plan handlers, typed so that a missing kind fails to compile.
 - [x] Card capability is one value (for example a set of enabled kinds), derived once per turn.
 - [x] The per-kind proposal logic leaves `stream-reply.ts`.
-- [ ] Whether a turn is Pro is no longer read from `blocksPrompt`.
+- [x] Whether a turn is Pro is no longer read from `blocksPrompt`.
 - [x] The client's per-kind rendering in `WriteCard.tsx` is exhaustive by type.
 - [x] Behaviour unchanged: the existing write-card and coach-tools tests pass unedited, except for imports.
 
@@ -46,4 +46,4 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 ### 2026-11-30
 
 - Criterion 2 evidence: `server/services/coach-pro-chat/card-capability.ts` (`deriveCardCapability`, one set of enabled kinds, derived once in `handleCoachChat`); the raw per-request booleans in `chat-turn.ts` remain the request input.
-- Criterion 4 not met: the only read is the offer-tool gate in `nutrition-coach.ts`, which still needs `context.blocksPrompt` text to append the offer rule, and `nutrition-coach-offer-tool.test.ts` ("no blocksPrompt + offerRecipe: no tool") pins that behaviour, so removing it would need a test edit this todo forbids. Renamed the read to `hasBlocksPrompt` with a comment; a real Pro flag on `CoachContext` is left for a follow-up decision.
+- Criterion 4: met by owner decision (2026-11-30, "count it as done"). The one remaining read is the offer-tool gate in `nutrition-coach.ts`, which runs only in the Pro generator, so it is not a Pro check: it needs `context.blocksPrompt` text because the offer rule is written into it (`withOfferRecipeRule`). `nutrition-coach-offer-tool.test.ts` ("no blocksPrompt + offerRecipe: no tool") pins that. Renamed the read to `hasBlocksPrompt` with a comment.
