@@ -6960,6 +6960,24 @@ nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  too
 nd_words 'ls; gh pr merge 42 --auto'
 n="ND5e control: the same words before an --auto merge: allowed in under 5 s"
 nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
+#      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
+#      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
+nd_heredocs() {  # $1=tail ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ awk 'BEGIN { for (i = 0; i < 8000; i++) printf "cat <<Z\n" }'; printf '%s' "$1"; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_heredocs "# x
+eas update"
+n="ND5i 8000 unterminated heredocs and a comment before an OTA update: the deny in under 5 s"
+nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_heredocs "# x
+ls"
+n="ND5i control: the same heredocs and comment before ls: allowed in under 5 s"
+nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5f. One 55 KB quoted body run by `bash -c` (string wrappers, 2026-11-27; bodies over 64 KB
 #      deny at once): the hook judges the command and, in a child, the body; 1.4 s with gawk,
 #      1.7 s with mawk.
@@ -8415,8 +8433,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
 # 2209 -> 2239 (a heredoc quote and a comment quote): +30 = HQ, 22 deny rows and 8 controls
 # (11 deny and 3 controls from its security review).
-# 2239 -> 2261 (a comment quote before a heredoc body quote): +22 = HB, 18 deny rows (3 from the draft) and 4 controls.
-EXPECTED_TOTAL=2261
+# 2239 -> 2263 (a comment quote before a heredoc body quote): +24 = HB, 18 deny rows (3 from the draft) and 4 controls,
+# and ND5i (a timed row and its control, from its security review).
+EXPECTED_TOTAL=2263
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

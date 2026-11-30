@@ -1637,16 +1637,13 @@ cmd_strip_comments() {
       }
       return w
     }
-    # 1 when a line from position p on is the terminator of queued heredoc h.
-    function term(h, p,   e, line, t) {
-      while (p <= n) {
-        e = index(substr(buf, p), "\n"); line = (e ? substr(buf, p, e - 1) : substr(buf, p))
-        t = line; if (QD[h]) sub(/^\t+/, "", t)
-        if (t == QW[h]) return 1
-        if (!e) return 0
-        p += e
-      }
-      return 0
+    # 1 when the line starting at position p, or a later one, is the terminator of queued
+    # heredoc h. A table lookup (LAST/LASTT, built once in END): a scan of the rest of the
+    # command here, once per `<<`, took 8000 unterminated `cat <<Z` lines past the 10 s hook
+    # timeout, where a timed-out hook fails open (HB security review).
+    function term(h, p) {
+      if (!(p in START)) return 0
+      return (QD[h] ? LASTT[QW[h]] : LAST[QW[h]]) >= START[p]
     }
     BEGIN { SQ = sprintf("%c", 39); DQ = "\""; BS = "\\" }
     { buf = (NR > 1 ? buf "\n" : "") $0 }
@@ -1654,11 +1651,18 @@ cmd_strip_comments() {
       # body: inside heredoc qh of the nq queued. ar/sb/pb/bk: inside `((`, `$[`, `${` or an
       # unclosed `[` in the word, where `<<` is a shift and not a heredoc (as _out_heredoc_close).
       n = length(buf); out = ""; st = 0; ws = 1; nq = 0; qh = 1; body = 0; ar = 0; sb = 0; pb = 0; bk = 0
+      # The lines, once: START maps a line start position to its line number; LAST and LASTT map
+      # a line text (LASTT: leading tabs removed, for `<<-`) to the last line number it is on.
+      m = split(buf, LN, "\n"); p = 1
+      for (k = 1; k <= m; k++) {
+        START[p] = k; LAST[LN[k]] = k; t = LN[k]; sub(/^\t+/, "", t); LASTT[t] = k
+        p += length(LN[k]) + 1
+      }
       for (i = 1; i <= n; i++) {
         # The terminator line of the body being read: close the quote the body left open (the
         # renderings fed from this text carry quote state across lines), keep the line as is.
         if (body && (i == 1 || substr(buf, i - 1, 1) == "\n")) {
-          e = index(substr(buf, i), "\n"); line = (e ? substr(buf, i, e - 1) : substr(buf, i))
+          line = LN[START[i]]
           t = line; if (QD[qh]) sub(/^\t+/, "", t)
           if (t == QW[qh]) {
             if (st == 1 || st == 3) out = out SQ; else if (st == 2) out = out DQ
