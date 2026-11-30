@@ -8127,6 +8127,12 @@ assert_allow "HB control 'cat <<X # <DQ><NL>it's<NL>X<NL>ls' stays allowed" "$(j
 assert_allow "HB control 'cat <<X # <DQ><NL>it's<NL>X<NL>echo 'eas update'' stays allowed" "$(jsonc $'cat <<X # "\nit\'s\nX\necho \'eas update\'')"
 assert_allow "HB control '# <DQ><NL>ls' stays allowed" "$(jsonc $'# "\nls')"
 
+# HB draft: the first version DROPPED each body, which hid a `bash <<X` body bash runs and a
+# line misread as the body of a shift (`$((1<<X))`): DENY on main -> ALLOW. Bodies are kept now.
+assert_deny "HB draft 'echo \$((1<<X)) # it's<NL>eas update<NL>X' denies" "$(jsonc $'echo $((1<<X)) # it\'s\neas update\nX')" "eas update/publish/submit"
+assert_deny "HB draft '(( y = 1<<X )) # it's<NL>eas update<NL>X' denies" "$(jsonc $'(( y = 1<<X )) # it\'s\neas update\nX')" "eas update/publish/submit"
+assert_deny "HB draft 'bash <<X # it's<NL>eas update<NL>X' denies" "$(jsonc $'bash <<X # it\'s\neas update\nX')" "eas update/publish/submit"
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8409,8 +8415,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
 # 2209 -> 2239 (a heredoc quote and a comment quote): +30 = HQ, 22 deny rows and 8 controls
 # (11 deny and 3 controls from its security review).
-# 2239 -> 2258 (a comment quote before a heredoc body quote): +19 = HB, 15 deny rows and 4 controls.
-EXPECTED_TOTAL=2258
+# 2239 -> 2261 (a comment quote before a heredoc body quote): +22 = HB, 18 deny rows (3 from the draft) and 4 controls.
+EXPECTED_TOTAL=2261
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

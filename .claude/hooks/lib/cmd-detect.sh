@@ -1595,7 +1595,9 @@ cmd_words_vanished_blind() {
 # output is never SUBSTITUTED for a rendering: guard-outward-cli.sh renders it as
 # one MORE rendering and unions it. A wrong guess can cost only that rendering:
 # where `#` is not a comment (inside `${x:-a #b}`), the deleted text is still in
-# every other rendering.
+# every other rendering. The one false-positive shape is a quote in such a deleted
+# span that bash really opened, which takes a contrived command. DENY-SHAPED
+# CONSUMERS ONLY, same contract as cmd_words_vanished.
 #
 # HERE-DOCUMENT BODIES (rows HB, 2026-11-30): a quote in a comment BEFORE a heredoc
 # and the other quote type in its body (`# "`, `cat <<X`, `it's`, `X`, then the
@@ -1604,16 +1606,16 @@ cmd_words_vanished_blind() {
 # end. Bash ends a body at its terminator line whatever it holds and reads no `#`
 # or quote in it. So an unquoted `<<` (not `<<<`, not in a comment) queues its
 # delimiter (quotes and backslashes removed, `<<-` strips leading tabs), and at
-# the next unquoted newline each queued body is replaced by EMPTY lines up to its
-# terminator, which is kept. Bodies are dropped rather than kept: the renderings
-# fed from this text know no heredocs, so a kept body quote would open there. The
-# body text stays in every other rendering (union-only). A body whose terminator
-# line is never found is not modelled: that heredoc and the ones queued after it
-# are read as plain text, as before (this also covers the heredoc pass output
-# with a closing quote inserted ahead of a terminator). The one false-positive shape
-# is a quote in such a deleted span that bash really opened, which takes a
-# contrived command. DENY-SHAPED CONSUMERS ONLY, same contract as
-# cmd_words_vanished.
+# the next unquoted newline each queued body is read up to its terminator. The
+# body text is KEPT as written, `#` included (bash runs a
+# `bash <<X` body; dropping it hid that text, DENY on main -> ALLOW, measured on
+# the first draft), and when the body left a quote open, the matching closing
+# quote is inserted just before the terminator line, as _out_heredoc_close does:
+# the renderings fed from this text carry quote state across lines. A `<<` inside
+# `((`, `$[`, `${` or an unclosed `[` is a shift and is not queued (same rule as
+# that pass). A body whose terminator line is never found is not modelled: that
+# heredoc and the ones queued after it are read as plain text, as before (this
+# also covers the heredoc pass output with a closing quote already inserted).
 #
 # Accumulates records rather than setting RS, so it runs on the BWK awk on macOS
 # as well as gawk and mawk, and the output keeps the input's bytes otherwise.
@@ -1635,13 +1637,12 @@ cmd_strip_comments() {
       }
       return w
     }
-    # Position of the last character of the terminator line of queued heredoc h when its body
-    # starts at p, or 0 when no line ends it.
+    # 1 when a line from position p on is the terminator of queued heredoc h.
     function term(h, p,   e, line, t) {
       while (p <= n) {
         e = index(substr(buf, p), "\n"); line = (e ? substr(buf, p, e - 1) : substr(buf, p))
         t = line; if (QD[h]) sub(/^\t+/, "", t)
-        if (t == QW[h]) return p + length(line) - 1
+        if (t == QW[h]) return 1
         if (!e) return 0
         p += e
       }
@@ -1650,33 +1651,25 @@ cmd_strip_comments() {
     BEGIN { SQ = sprintf("%c", 39); DQ = "\""; BS = "\\" }
     { buf = (NR > 1 ? buf "\n" : "") $0 }
     END {
-      n = length(buf); out = ""; st = 0; ws = 1; nq = 0; qh = 1
+      # body: inside heredoc qh of the nq queued. ar/sb/pb/bk: inside `((`, `$[`, `${` or an
+      # unclosed `[` in the word, where `<<` is a shift and not a heredoc (as _out_heredoc_close).
+      n = length(buf); out = ""; st = 0; ws = 1; nq = 0; qh = 1; body = 0; ar = 0; sb = 0; pb = 0; bk = 0
       for (i = 1; i <= n; i++) {
+        # The terminator line of the body being read: close the quote the body left open (the
+        # renderings fed from this text carry quote state across lines), keep the line as is.
+        if (body && (i == 1 || substr(buf, i - 1, 1) == "\n")) {
+          e = index(substr(buf, i), "\n"); line = (e ? substr(buf, i, e - 1) : substr(buf, i))
+          t = line; if (QD[qh]) sub(/^\t+/, "", t)
+          if (t == QW[qh]) {
+            if (st == 1 || st == 3) out = out SQ; else if (st == 2) out = out DQ
+            st = 0; out = out line; i += length(line) - 1; ws = 0
+            qh++
+            if (qh > nq || !term(qh, i + 2)) { body = 0; qh = nq + 1 }
+            continue
+          }
+        }
         c = substr(buf, i, 1)
         if (st == 0) {
-          # The first unquoted newline after a queued `<<` starts its body. Each body becomes
-          # empty lines and its terminator line is kept; the loop then reads on from the
-          # newline after the last terminator. No terminator: stop modelling, read as text.
-          if (c == "\n" && nq >= qh) {
-            out = out c; p = i + 1
-            while (qh <= nq) {
-              e = term(qh, p)
-              if (!e) { qh = nq + 1; break }
-              while (p <= e) {
-                k = index(substr(buf, p), "\n")
-                if (!k || p + k - 1 > e) { out = out substr(buf, p, e - p + 1); p = e + 1; break }
-                out = out "\n"; p += k
-              }
-              qh++
-              if (qh <= nq) { if (p <= n) { out = out "\n"; p++ } }
-            }
-            i = p - 1; ws = 1; continue
-          }
-          if (c == "<" && substr(buf, i + 1, 1) == "<" && substr(buf, i + 2, 1) != "<" \
-              && (i == 1 || substr(buf, i - 1, 1) != "<")) {
-            w = delim(i + 2); if (w != "") { nq++; QW[nq] = w; QD[nq] = DASH }
-            out = out "<<"; i++; ws = 1; continue
-          }
           # A backslash-newline is removed before bash splits words, so it leaves the
           # word-start state as it was (`echo a \` newline `# x` is a comment).
           if (c == BS) {
@@ -1684,7 +1677,24 @@ cmd_strip_comments() {
             if (i < n) { i++; out = out substr(buf, i, 1); if (substr(buf, i, 1) != "\n") ws = 0 } else ws = 0
             continue
           }
-          if (c == "#" && ws) { while (i < n && substr(buf, i + 1, 1) != "\n") i++; continue }
+          if (!body) {
+            if (c == "#" && ws) { while (i < n && substr(buf, i + 1, 1) != "\n") i++; continue }
+            if (!ar && c == "(" && substr(buf, i + 1, 1) == "(") { ar = 2; out = out "(("; i++; ws = 1; continue }
+            if (ar && c == "(") ar++; else if (ar && c == ")") ar--
+            if (!sb && c == "$" && substr(buf, i + 1, 1) == "[") { sb = 1; out = out "$["; i++; ws = 0; continue }
+            if (sb && c == "]") sb = 0
+            if (c == "$" && substr(buf, i + 1, 1) == "{") { pb++; out = out "${"; i++; ws = 0; continue }
+            if (pb && c == "}") pb--
+            if (c == "[") bk = 1; else if (c == "]" || index(" \t\n;&|()", c)) bk = 0
+            if (!ar && !sb && !pb && !bk && c == "<" && substr(buf, i + 1, 1) == "<" && substr(buf, i + 2, 1) != "<" \
+                && (i == 1 || substr(buf, i - 1, 1) != "<")) {
+              w = delim(i + 2); if (w != "") { nq++; QW[nq] = w; QD[nq] = DASH }
+              out = out "<<"; i++; ws = 1; continue
+            }
+            # The first unquoted newline after a queued `<<` starts its body. A body whose
+            # terminator line is never found is not modelled: read on as plain text, as before.
+            if (c == "\n" && nq >= qh) { if (term(qh, i + 1)) body = 1; else qh = nq + 1 }
+          }
           if (c == "$" && i < n && substr(buf, i + 1, 1) == SQ) { out = out c SQ; i++; st = 3; ws = 0; continue }
           if (c == SQ) st = 1; else if (c == DQ) st = 2
           out = out c
