@@ -8062,6 +8062,27 @@ assert_allow "CB review control 'echo hi # it's<NL>gh api repos/o/r' stays allow
 assert_deny "CB confirm heredoc <#> body then a merge with --auto in a comment denies" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 # --auto')" "only in a shell comment"
 assert_deny "CB confirm KNOWN OVER-DENY: heredoc <#> body then a real --auto merge" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 --auto')" "deny"
 
+# HQ (2026-11-30, a heredoc quote and a comment quote): a quote in a heredoc body and a quote
+# in a later comment hid the gated command. The heredoc pass closed the body's quote at the
+# terminator, then found the comment's quote open at the end and discarded its result. Bash
+# reads neither quote. Each row holds a newline, so each is its own assertion.
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>eas update # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<'X'<NL>it's<NL>X<NL>eas update # '' denies" "$(jsonc $'cat <<\'X\'\nit\'s\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<<DQ>X<DQ><NL>it's<NL>X<NL>eas update # '' denies" "$(jsonc $'cat <<"X"\nit\'s\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<-X<NL><TAB>it's<NL><TAB>X<NL>eas update # '' denies" "$(jsonc $'cat <<-X\n\tit\'s\n\tX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<X >f<NL>don't<NL>X<NL>eas update # it's' denies" "$(jsonc $'cat <<X >f\ndon\'t\nX\neas update # it\'s')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<X<NL>say <DQ>hi<NL>X<NL>eas update # <DQ>' denies" "$(jsonc $'cat <<X\nsay "hi\nX\neas update # "')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>ls<NL>eas update # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\nls\neas update # \'')" "eas update/publish/submit"
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>gh pr merge 5 # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\ngh pr merge 5 # \'')" "deny"
+assert_deny "HQ KNOWN OVER-DENY (a real --auto merge; no grant is read from stripped text) 'cat <<X<NL>it's<NL>X<NL>gh pr merge 5 --auto # don't' denies" "$(jsonc $'cat <<X\nit\'s\nX\ngh pr merge 5 --auto # don\'t')" "deny"
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>railway up # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\nrailway up # \'')" "deny"
+assert_deny "HQ 'cat <<X<NL>it's<NL>X<NL>\$(true) eas update # '' denies" "$(jsonc $'cat <<X\nit\'s\nX\n$(true) eas update # \'')" "eas update/publish/submit"
+assert_allow "HQ control 'cat <<X<NL>it's<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\nls # \'')"
+assert_allow "HQ control 'cat <<X<NL>it's<NL>eas update<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\nit\'s\neas update\nX\nls # \'')"
+assert_allow "HQ control 'cat <<X<NL>it's<NL>X<NL>echo <DQ>eas update<DQ> # '' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\necho "eas update" # \'')"
+assert_allow "HQ control 'cat <<X<NL>hi<NL>X<NL>ls # '' stays allowed" "$(jsonc $'cat <<X\nhi\nX\nls # \'')"
+assert_allow "HQ control 'echo 'a' # it's<NL>ls' stays allowed" "$(jsonc $'echo \'a\' # it\'s\nls')"
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8342,7 +8363,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (5 deny rows and 1 control with a backslash-newline, from its security review).
 # 2157 -> 2209 (a comment hid the next line): +52 = CB, 39 deny rows and 13 controls
 # (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
-EXPECTED_TOTAL=2209
+# 2209 -> 2225 (a heredoc quote and a comment quote): +16 = HQ, 11 deny rows and 5 controls.
+EXPECTED_TOTAL=2225
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -3743,9 +3743,9 @@ _out_heredoc_close() {
           }
           if (c == "\n" && !body && nq >= qh) body = 1
           if (c == "$" && (substr(buf, i + 1, 1) == SQ || substr(buf, i + 1, 1) == DQ)) {
-            st = (substr(buf, i + 1, 1) == SQ) ? 3 : 2; out = out c substr(buf, i + 1, 1); i++; continue
+            st = (substr(buf, i + 1, 1) == SQ) ? 3 : 2; ocm = cm; out = out c substr(buf, i + 1, 1); i++; continue
           }
-          if (c == SQ) st = 1; else if (c == DQ) st = 2
+          if (c == SQ) { st = 1; ocm = cm } else if (c == DQ) { st = 2; ocm = cm }
         } else if (st == 1) { if (c == SQ) st = 0 }
         else {
           if (c == BS) { out = out c substr(buf, i + 1, 1); i++; continue }
@@ -3756,14 +3756,28 @@ _out_heredoc_close() {
       # Keep the result only if it ends with every quote closed. A command whose quotes do not
       # close is a syntax error the shell stops at, so nothing after it runs; declining there keeps
       # the old reading (which denied), and the bypass needs closed quotes to run at all.
-      if (!ins || st != 0) exit 1
+      if (!ins) exit 1
+      # Exit 2 (rows HQ): the quote left open was opened INSIDE A COMMENT, which bash never
+      # reads as a quote. The output is printed but is NOT a replacement for the command:
+      # the guard reads it only as the source of its comment-blind renderings (union-only).
+      if (st != 0) { if (ocm) { printf "%s", out; exit 2 }; exit 1 }
       printf "%s", out
     }'
 }
 # No `<<`, no heredoc: skip the extra awk process on the common path.
+# _OUT_HDC_NC (rows HQ): the pass's output when it ends with a quote open that a COMMENT
+# opened (exit 2). A heredoc body's quote, closed at its terminator, followed by a quote in a
+# later comment (`cat <<X`, `it's`, `X`, then the gated command with `# '`) left that quote
+# open to the end, the pass discarded its result, and the body's quote hid the gated line
+# from every rendering. Not substituted for $CMD: the comment-blind renderings below read it
+# instead of $CMD, so it can only add denies (and remove an --auto grant), never grant.
+_OUT_HDC_NC=""
 case "$CMD" in *'<<'*)
-  if _OUT_HDC=$(printf '%s' "$CMD" | _out_heredoc_close 2>/dev/null); then
+  _OUT_HDC=$(printf '%s' "$CMD" | _out_heredoc_close 2>/dev/null); _out_hdc_rc=$?
+  if [ "$_out_hdc_rc" -eq 0 ]; then
     CMD=$_OUT_HDC
+  elif [ "$_out_hdc_rc" -eq 2 ]; then
+    _OUT_HDC_NC=$_OUT_HDC
   fi ;;
 esac
 
@@ -4440,7 +4454,7 @@ WORDS_UNCOMMENTED=""
 WORDS_UNCOMMENTED_VANISHED=""
 _out_uncommented=""
 if case "$CMD" in *'#'*) true ;; *) false ;; esac; then
-  _out_uncommented=$(cmd_strip_comments "$CMD")
+  _out_uncommented=$(cmd_strip_comments "${_OUT_HDC_NC:-$CMD}")
   if [ "$_out_uncommented" != "$CMD" ]; then
     WORDS_UNCOMMENTED=$(cmd_words_deep "$_out_uncommented")
     WORDS_UNCOMMENTED_VANISHED=$(cmd_words_vanished "$_out_uncommented")
