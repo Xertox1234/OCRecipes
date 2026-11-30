@@ -33,7 +33,7 @@ L37 (the Ask Coach sheet) was fixed in bundle K with a `ChatBubble` memo and a s
 - [x] L35: a render-count test shows a streamed tick, and a write-card edit on one card, re-render only the rows they touch.
 - [x] L36: a render-count test shows a streamed tick no longer re-renders the screen's input bar or list header, for example by moving the streaming text into the footer component.
 - [x] L116: the finder props travel as one stable object or a context.
-- [ ] Existing CoachChat tests pass. Checked on the simulator: streaming, quick replies, write cards, the finder.
+- [x] Existing CoachChat tests pass. Checked on the simulator: streaming, quick replies, write cards, the finder.
 
 ## Implementation Notes
 
@@ -48,4 +48,4 @@ L37 (the Ask Coach sheet) was fixed in bundle K with a `ChatBubble` memo and a s
 - Criterion 2 evidence: `client/components/coach/__tests__/CoachChat.render-cost.test.tsx` (write-card edit re-renders only its row); `CoachMessageRow` memo uses `areRowPropsEqual`; `handleSend` reads edits via a ref.
 - Criterion 3 evidence: same test file (a streamed tick leaves the input bar and saved rows alone); `useCoachStream` gains `textStore` and `trackText`; `LiveStreamingBubble` subscribes. Hook test in `useCoachStream.test.ts`.
 - Criterion 4 evidence: `FinderContext` object (`blocks/index.tsx`), built once with `useMemo` in `CoachChat.tsx`; `BlockRenderer` takes `finder` instead of seven props.
-- Criterion 5 not met: existing coach tests pass (hook doubles updated for `textStore`), but the simulator check of streaming, quick replies, write cards and the finder was not run. needs a person: run it on the simulator.
+- Criterion 5 evidence: existing coach tests pass (hook doubles updated for `textStore`). Simulator check 2026-11-30 (iPhone 17 Pro, demo Coach Pro account, local server + Metro on 5abb40fd1): a streamed reply grew between two frames 1.5 s apart and the finished text stayed on screen; the brief's quick reply sent and then hid; a food write card logged once ("Logged to Breakfast · 224 cal", one card, two `daily_logs` rows) with Undo; the recipe search ran ("Searching recipes…", "Checked: quick chicken dinner recipes") but the model answered in text, so no finder card rendered — the finder-card props path is covered by tests only.
