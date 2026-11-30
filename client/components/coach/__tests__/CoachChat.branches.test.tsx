@@ -1191,7 +1191,10 @@ describe("CoachChat — mic adornment", () => {
 
 // ── speech-driven effects ────────────────────────────────────────────────────
 describe("CoachChat — speech effects", () => {
+  // Coach Pro's mic: without it the composer mic only dictates
+  // (CoachChat.free.test.tsx).
   it("auto-sends when speech finalizes", () => {
+    state.hasVoice = true;
     state.speech = {
       ...state.speech,
       isFinal: true,
@@ -1206,6 +1209,7 @@ describe("CoachChat — speech effects", () => {
   });
 
   it("sends interim transcript as a warm-up while listening when isCoachPro", () => {
+    state.hasVoice = true;
     state.speech = {
       ...state.speech,
       isListening: true,
@@ -2080,6 +2084,7 @@ describe("CoachChat — brief Not today / Drop it", () => {
   });
 });
 
+// Coach Pro's: without it the cards are read-only (CoachChat.free.test.tsx).
 describe("CoachChat — write cards (spec 2026-11-09)", () => {
   const A = "11111111-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
   const B = "22222222-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -2114,7 +2119,7 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
         metadata: { blocks: [card(A)] },
       }),
     ];
-    renderCoachChat({ conversationId: 7 });
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
     act(() => state.onWriteCardEdit?.(A, { counts: [3] }));
     fireEvent.change(screen.getByTestId("text-input"), {
       target: { value: "make it toast too" },
@@ -2136,7 +2141,7 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
         metadata: { blocks: [card(A)] },
       }),
     ];
-    renderCoachChat({ conversationId: 7 });
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
     fireEvent.change(screen.getByTestId("text-input"), {
       target: { value: "hi" },
     });
@@ -2162,7 +2167,7 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
         metadata: { blocks: [card(B, A)] },
       }),
     ];
-    renderCoachChat({ conversationId: 7 });
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
     const cards = screen.getAllByTestId("block-write_card");
     expect(cards.map((c) => c.getAttribute("data-status"))).toEqual([
       "replaced",

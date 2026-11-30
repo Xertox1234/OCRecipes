@@ -16,7 +16,8 @@ interface StreamingBubbleProps {
   streamBlocks: CoachBlock[];
   onBlockAction: (action: Record<string, unknown>) => void;
   onQuickReply: (message: string) => void;
-  ttsSpeak: (messageId: number, text: string) => void;
+  /** Read aloud (Coach Pro); left out, the bubble has no speak control. */
+  ttsSpeak?: (messageId: number, text: string) => void;
   isSpeaking: boolean;
   speakingMessageId: number | null;
   /** Coach write cards: edits per card, and the setter (owned by the chat). */
@@ -44,7 +45,7 @@ const StreamingBubble = memo(function StreamingBubble({
         <ChatBubble
           role="assistant"
           content={streamingContent}
-          onSpeak={() => ttsSpeak(-1, streamingContent)}
+          onSpeak={ttsSpeak ? () => ttsSpeak(-1, streamingContent) : undefined}
           isSpeaking={speakingMessageId === -1 && isSpeaking}
           animateEntry
         />

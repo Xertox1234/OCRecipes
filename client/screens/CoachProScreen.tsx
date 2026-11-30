@@ -101,8 +101,13 @@ export default function CoachProScreen() {
   // Visible memory R2: new notebook saves pop up under the Notebook icon.
   // Checked on open, when a reply finishes, and on a later refocus (saves
   // made from the Ask Coach sheet show here).
+  // The Notebook is Coach Pro's (owner ruling 2026-11-30): without it there
+  // is no Notebook button, no popup, and no look for saves.
   const notebookSaves = useNotebookSaves();
-  const { checkForSaves, confirm: confirmSaves } = notebookSaves;
+  const { checkForSaves: checkAllSaves, confirm: confirmSaves } = notebookSaves;
+  const checkForSaves = useCallback(() => {
+    if (isCoachPro) checkAllSaves();
+  }, [isCoachPro, checkAllSaves]);
   useEffect(() => {
     checkForSaves();
   }, [checkForSaves]);
@@ -438,27 +443,31 @@ export default function CoachProScreen() {
             </ThemedText>
           </Pressable>
         </ScrollView>
-        <Animated.View style={notebookPulseStyle}>
-          <Pressable
-            onPress={() => navigation.navigate("NotebookScreen")}
-            style={({ pressed }) => [
-              styles.notebookButton,
-              (pressed || (hasSaves && reducedMotion)) && {
-                backgroundColor: theme.backgroundSecondary,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Notebook"
-          >
-            <Feather name="book-open" size={18} color={theme.link} />
-          </Pressable>
-        </Animated.View>
+        {isCoachPro ? (
+          <Animated.View style={notebookPulseStyle}>
+            <Pressable
+              onPress={() => navigation.navigate("NotebookScreen")}
+              style={({ pressed }) => [
+                styles.notebookButton,
+                (pressed || (hasSaves && reducedMotion)) && {
+                  backgroundColor: theme.backgroundSecondary,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Notebook"
+            >
+              <Feather name="book-open" size={18} color={theme.link} />
+            </Pressable>
+          </Animated.View>
+        ) : null}
       </View>
-      <SavedToNotebookPopup
-        saves={notebookSaves.saves}
-        onUndo={notebookSaves.undo}
-        top={(threadBarBottom ?? insets.top + THREAD_BAR_FALLBACK_HEIGHT) + 4}
-      />
+      {isCoachPro ? (
+        <SavedToNotebookPopup
+          saves={notebookSaves.saves}
+          onUndo={notebookSaves.undo}
+          top={(threadBarBottom ?? insets.top + THREAD_BAR_FALLBACK_HEIGHT) + 4}
+        />
+      ) : null}
       <CoachChat
         conversationId={conversationId}
         onCreateConversation={handleCreateConversation}

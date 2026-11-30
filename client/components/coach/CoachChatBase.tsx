@@ -42,6 +42,10 @@ interface CoachChatBaseProps {
   /** Node rendered inside the input bar to the right of the TextInput when
    *  the send button is hidden (e.g. a mic button). */
   inputAdornment?: ReactNode;
+  /** Node rendered beside the TextInput whether or not the send button
+   *  shows (e.g. a dictation mic that fills the box and must stay reachable
+   *  to stop once the words land). */
+  persistentAdornment?: ReactNode;
   /** Whether the TextInput should support multiple lines. Defaults to false. */
   multilineInput?: boolean;
   /** Return sends even when the input is multiline. Defaults to sending only
@@ -89,6 +93,7 @@ export function CoachChatBase({
   placeholder = "Ask your coach...",
   inputAccessibilityLabel = "Message your nutrition coach",
   inputAdornment,
+  persistentAdornment,
   multilineInput = false,
   submitOnReturn = !multilineInput,
   keyboardVerticalOffset = 0,
@@ -156,6 +161,7 @@ export function CoachChatBase({
             onFocus={() => setInputFocused(true)}
             onBlur={() => setInputFocused(false)}
           />
+          {persistentAdornment ?? null}
           {showSendButton ? (
             // Pops in as it replaces the input adornment (mic) on first keystroke.
             <Animated.View

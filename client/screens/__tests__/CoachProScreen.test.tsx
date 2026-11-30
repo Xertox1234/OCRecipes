@@ -431,6 +431,26 @@ describe("CoachProScreen — premium gate (coachPro)", () => {
     renderComponent(<CoachProScreen />);
     expect(screen.getByText("coach-pro:true")).toBeTruthy();
   });
+
+  // Owner ruling 2026-11-30 (one coach chat, decision 7): the Notebook stays
+  // Coach Pro's. The Coach Pro side is covered by "saved to your notebook".
+  it("free tier: no Notebook button, no save popup, no save checks", () => {
+    mockUsePremiumFeature.mockReturnValue(false);
+    savesState.saves = [
+      { id: 4, type: "preference", content: "You avoid dairy", label: null },
+    ];
+    renderComponent(<CoachProScreen />);
+    expect(screen.queryByRole("button", { name: "Notebook" })).toBeNull();
+    expect(screen.queryByText("Saved to your notebook")).toBeNull();
+    fireEvent.click(screen.getByText("mock-reply-done"));
+    act(() => {
+      focusEffectCb.current?.();
+    });
+    act(() => {
+      focusEffectCb.current?.();
+    });
+    expect(savesState.checkForSaves).not.toHaveBeenCalled();
+  });
 });
 
 describe("CoachProScreen — thread bar refetch on refocus", () => {
