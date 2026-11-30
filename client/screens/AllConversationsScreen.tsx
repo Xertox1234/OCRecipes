@@ -26,8 +26,8 @@ import {
   useChatConversations,
   useDeleteConversation,
   usePinConversation,
-  type ChatConversation,
 } from "@/hooks/useChat";
+import type { ChatConversation } from "@/types/api";
 import {
   REFRESH_ON_FOCUS_SETTLE_MS,
   useRefreshOnFocus,

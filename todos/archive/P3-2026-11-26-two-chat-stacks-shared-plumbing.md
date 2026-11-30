@@ -1,9 +1,9 @@
 ---
 title: "Free chat and Coach Pro: one streaming client, one opening-brief helper, ChatScreen split, mutation-defaults cycle"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-11-30
 assignee:
 labels: [deferred, client-state, maintainability]
 github_issue:
@@ -28,14 +28,25 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 
 ## Acceptance Criteria
 
-- [ ] The owner has said whether the two stacks should stay separate (L121).
+- [x] The owner has said whether the two stacks should stay separate (L121).
 - [ ] One shared helper for the stream request, its error mapping and abort/reconcile, used by both clients (L118).
-- [ ] One `useOpeningBrief`-style helper for the brief state and the acknowledge-once logic (L122).
+- [x] One `useOpeningBrief`-style helper for the brief state and the acknowledge-once logic (L122).
 - [ ] ChatScreen's three module-level components move to their own files (L120).
-- [ ] `npx madge --circular` no longer reports the mutation-defaults ↔ useChat cycle (S1).
+- [x] `npx madge --circular` no longer reports the mutation-defaults ↔ useChat cycle (S1).
 - [ ] Existing chat tests pass. Free and Coach Pro chats checked on the simulator.
 
 ## Implementation Notes
 
 - Files: `client/hooks/useChat.ts`, `client/hooks/useCoachStream.ts`, `client/screens/ChatScreen.tsx`, `client/screens/CoachProScreen.tsx`, `client/lib/mutation-defaults.ts`, `client/lib/chat-error-copy.ts`.
 - Do the ChatScreen extraction (L120) first: it is mechanical and lowers the conflict surface for the rest.
+
+## Updates
+
+### 2026-11-30
+
+- Owner chose to MERGE the two stacks (L121): one Coach chat, CoachProScreen + CoachChat, for every plan (`docs/superpowers/plans/2026-11-30-one-coach-chat.md`, PRs #2160, #2161, #2163 and PR 4). ChatListScreen, ChatScreen, `chatRouteId.ts`, `coachInitialRoute.ts` and `useShowsCoachPro.ts` are deleted in PR 4.
+- L122 done: ChatScreen and ChatListScreen are gone, so the opening-brief state and acknowledge-once logic live only in CoachProScreen; `briefFormFor` (`client/components/coach/opening-brief-decision.ts`) has no other caller. Nothing is left to share.
+- S1 done: `ChatConversation` moved from `client/hooks/useChat.ts` to `client/types/api.ts`. `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx client/lib/mutation-defaults.ts client/hooks/useChat.ts` reported `hooks/useChat.ts > lib/mutation-defaults.ts` before and no longer does (only the three pre-existing `shared/schema.ts` cycles remain). Without `--ts-config` madge cannot resolve the `@/` aliases and reports no cycle either way.
+- Criterion 2 moved to todos/P3-2026-11-30-recipe-and-coach-streaming-shared-client.md (L118 narrows to recipe chat vs Coach chat streaming: `useSendMessage` vs `useCoachStream`).
+- Criterion 4 not met: moot — ChatScreen is deleted (L120), so there is nothing to extract.
+- Criterion 6 needs a person: free and Coach Pro chats on the simulator after PR 4 (the tests touching the deleted code were run single-file in PR 4).

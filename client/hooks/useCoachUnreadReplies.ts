@@ -8,7 +8,7 @@ import { skipToken, useQuery, type QueryClient } from "@tanstack/react-query";
 // most common case — the signal is FOCUS, not unmount. Two pieces of session
 // state let the rest of the app tell the user:
 //
-//  - which Coach conversation is on screen right now (ChatScreen writes it
+//  - which Coach conversation is on screen right now (CoachProScreen writes it
 //    while focused and clears it on blur and unmount), and
 //  - which conversations hold a reply the user has not seen (the red dot on
 //    the Coach tab).

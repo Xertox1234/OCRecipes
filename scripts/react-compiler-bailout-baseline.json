@@ -35,7 +35,6 @@
   "client/hooks/useSafeTabBarHeight.ts",
   "client/hooks/useScrollLinkedHeader.ts",
   "client/screens/BatchSummaryScreen.tsx",
-  "client/screens/ChatScreen.tsx",
   "client/screens/CookSessionCaptureScreen.tsx",
   "client/screens/CookSessionReviewScreen.tsx",
   "client/screens/FrontLabelConfirmScreen.tsx",
