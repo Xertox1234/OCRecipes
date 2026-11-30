@@ -20,7 +20,8 @@ interface CoachMessageRowProps {
   view: MessageView;
   /** This message is the one being read aloud right now. */
   isSpeaking: boolean;
-  onSpeak: (messageId: number, content: string) => void;
+  /** Read aloud (Coach Pro); left out, the bubble has no speak control. */
+  onSpeak?: (messageId: number, content: string) => void;
   /** A live reply is streaming below this row. */
   showLiveReply: boolean;
   isActive: boolean;
@@ -80,7 +81,11 @@ function CoachMessageRowImpl({
         <ChatBubble
           role={msg.role as "user" | "assistant"}
           content={msg.content}
-          onSpeak={isAssistant ? () => onSpeak(msg.id, msg.content) : undefined}
+          onSpeak={
+            isAssistant && onSpeak
+              ? () => onSpeak(msg.id, msg.content)
+              : undefined
+          }
           isSpeaking={isSpeaking}
         />
       )}

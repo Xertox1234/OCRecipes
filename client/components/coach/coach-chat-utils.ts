@@ -247,6 +247,31 @@ export function lockOlderWriteCards(
   );
 }
 
+/**
+ * Write cards for a user without Coach Pro (a lapsed subscriber reopening
+ * old chats; owner ruling 2026-11-30): read-only, through the card's own
+ * locked and saved looks. A card still live shows "Expired" (no controls, no
+ * Save); a food logged at once loses its Undo. Blocks are replaced only
+ * where something changes.
+ */
+export function readOnlyWriteCards(
+  blockLists: readonly CoachBlock[][],
+): CoachBlock[][] {
+  const changes = (b: CoachBlock): b is WriteCardBlockLike =>
+    b.type === "write_card" && (b.status === "live" || !!b.loggedAtOnce);
+  return blockLists.map((blocks) =>
+    blocks.some(changes)
+      ? blocks.map((b) => {
+          if (!changes(b)) return b;
+          const { loggedAtOnce, ...rest } = b;
+          return rest.status === "live"
+            ? { ...rest, status: "expired" as const }
+            : rest;
+        })
+      : blocks,
+  );
+}
+
 // ── Per-message view (CoachChat rows) ────────────────────────────────
 
 /** The list-level state a message row's flags are derived from. */

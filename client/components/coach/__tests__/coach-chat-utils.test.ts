@@ -10,6 +10,7 @@ import {
   filterValidBlocks,
   latestLiveWriteCard,
   lockOlderWriteCards,
+  readOnlyWriteCards,
   deriveMessageView,
   draftToRestore,
   turnStartBlocked,
@@ -479,6 +480,20 @@ describe("write cards in the chat (spec 2026-11-09)", () => {
     const out = lockOlderWriteCards(lists);
     expect(out[0][0]).toMatchObject({ status: "saved" });
     expect(out[1][0]).toMatchObject({ status: "live" });
+  });
+
+  // Without Coach Pro (owner ruling 2026-11-30): no Save, no Undo.
+  it("readOnlyWriteCards expires live cards and drops the at-once Undo", () => {
+    const logged = { ...food(B, "saved"), loggedAtOnce: true } as CoachBlock;
+    const lists = [[reply, food(A)], [logged], [food(C, "replaced")], [reply]];
+    const out = readOnlyWriteCards(lists);
+    expect(out[0][0]).toBe(reply);
+    expect(out[0][1]).toMatchObject({ cardId: A, status: "expired" });
+    expect(out[1][0]).toMatchObject({ cardId: B, status: "saved" });
+    expect(out[1][0]).not.toHaveProperty("loggedAtOnce");
+    // Nothing to change: the same block and list come back.
+    expect(out[2]).toBe(lists[2]);
+    expect(out[3]).toBe(lists[3]);
   });
 });
 
