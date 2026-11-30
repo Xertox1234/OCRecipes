@@ -128,6 +128,14 @@ export function CoachChatBase({
       {/* Message list — fills remaining space */}
       <View style={styles.listContainer}>{children}</View>
 
+      {/* Above the input bar, not below it: on the Coach tab the bar is padded
+          by the tab bar's height, so anything after it is drawn under the tab
+          bar (the daily-limit notice was invisible there, 2026-11-30). */}
+      {streamingError ? (
+        <InlineError message={streamingError} style={styles.inlineError} />
+      ) : null}
+      {inlineBanner ?? null}
+
       {/* Input bar */}
       {showInputBar && (
         <View
@@ -191,11 +199,6 @@ export function CoachChatBase({
           />
         </View>
       )}
-
-      {streamingError ? (
-        <InlineError message={streamingError} style={styles.inlineError} />
-      ) : null}
-      {inlineBanner ?? null}
     </KeyboardAvoidingView>
   );
 }
