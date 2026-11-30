@@ -1,6 +1,6 @@
 ---
 title: "Coach photo turns are stored after the day's photo count is spent"
-status: backlog
+status: done
 priority: low
 created: 2026-11-29
 updated: 2026-11-29
@@ -31,10 +31,10 @@ is the in-memory rate limit (10 a minute).
 
 ## Acceptance Criteria
 
-- [ ] When the day's photo count is spent, the photo route stores no chat row
+- [x] When the day's photo count is spent, the photo route stores no chat row
       (429 `LIMIT_REACHED`, as the phone-read routes).
-- [ ] A turn refused by the message limit still spends no photo count.
-- [ ] Route tests cover both orders.
+- [x] A turn refused by the message limit still spends no photo count.
+- [x] Route tests cover both orders.
 
 ## Implementation Notes
 

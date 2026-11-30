@@ -18,6 +18,7 @@ vi.mock("../../storage", () => ({
     getEffectiveTierForUser: vi.fn(),
     getChatConversation: vi.fn(),
     claimDailyAiCall: vi.fn(),
+    releaseDailyAiCall: vi.fn(),
     createChatMessageWithLimitCheck: vi.fn(),
     createChatMessage: vi.fn(),
   },
@@ -367,31 +368,31 @@ describe("POST /api/chat/conversations/:id/photo", () => {
     expect(res.status).toBe(400);
   });
 
-  it("answers in the chat, with no analysis, when the daily photo cap is spent", async () => {
+  it("429s LIMIT_REACHED and stores no chat row when the daily photo cap is spent", async () => {
     vi.mocked(storage.claimDailyAiCall).mockResolvedValue(false);
     const res = await post(app);
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe("LIMIT_REACHED");
     expect(storage.claimDailyAiCall).toHaveBeenCalledWith(
       "1",
       "photoAnalysis",
       expect.any(Number),
     );
+    expect(storage.createChatMessageWithLimitCheck).not.toHaveBeenCalled();
+    expect(storage.createChatMessage).not.toHaveBeenCalled();
     expect(buildPhotoReply).not.toHaveBeenCalled();
-    expect(storage.createChatMessage).toHaveBeenCalledWith(
-      1,
-      "1",
-      "assistant",
-      expect.stringMatching(/photo limit/i),
-      null,
-    );
   });
 
-  it("429s at the daily message limit without spending a photo credit", async () => {
+  it("429s at the daily message limit and gives the photo claim back", async () => {
     vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(null);
     const res = await post(app);
     expect(res.status).toBe(429);
     expect(res.body.code).toBe("DAILY_LIMIT_REACHED");
-    expect(storage.claimDailyAiCall).not.toHaveBeenCalled();
+    expect(storage.releaseDailyAiCall).toHaveBeenCalledWith(
+      "1",
+      "photoAnalysis",
+    );
+    expect(storage.createChatMessage).not.toHaveBeenCalled();
     expect(buildPhotoReply).not.toHaveBeenCalled();
   });
 

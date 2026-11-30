@@ -143,6 +143,17 @@ export function register(app: Express): void {
             )
           : undefined;
 
+        // The turn's own count, claimed first: a spent count stores no chat
+        // row (the app says the limit inline). LIMIT_REACHED, not
+        // DAILY_LIMIT_REACHED, which is the message limit and its banner.
+        const claimed = await storage.claimDailyAiCall(
+          req.userId,
+          "photoAnalysis",
+          AI_DAILY_CAPS.photoAnalysis,
+        );
+        if (!claimed)
+          return sendError(res, 429, PHOTO_CAP_TEXT, ErrorCode.LIMIT_REACHED);
+
         // A photo is a Coach turn: it counts toward the daily message limit,
         // checked and stored atomically like a typed message (chat-admit.ts).
         const dailyLimit = CONVERSATION_CONFIG.coach.dailyLimit(features);
@@ -154,13 +165,17 @@ export function register(app: Express): void {
           "coach",
           ...limitCheckOptions(isRecipeOfferEnabled(), brief),
         );
-        if (!userMessage)
+        if (!userMessage) {
+          // Refused before any work: the claim above is given back, so a
+          // turn the message limit refuses spends no count.
+          await storage.releaseDailyAiCall(req.userId, "photoAnalysis");
           return sendError(
             res,
             429,
             CONVERSATION_CONFIG.coach.limitMessage(features),
             ErrorCode.DAILY_LIMIT_REACHED,
           );
+        }
 
         // The user's turn is stored, so every outcome from here answers it
         // in the conversation rather than leaving a question with no reply.
@@ -168,41 +183,30 @@ export function register(app: Express): void {
         let text = ANALYSIS_FAILED_TEXT;
         let blocks: CoachBlock[] = [];
         try {
-          // Same daily cap as the Scan screen's analysis, claimed last: a
-          // turn refused above (message limit) must not spend a photo credit.
-          const claimed = await storage.claimDailyAiCall(
-            req.userId,
-            "photoAnalysis",
-            AI_DAILY_CAPS.photoAnalysis,
-          );
-          if (!claimed) {
-            text = PHOTO_CAP_TEXT;
-          } else {
-            const reply = await buildPhotoReply(imageBase64, {
-              tz,
-              now: new Date(),
-              userId: req.userId,
-              features,
-            });
-            const cardCtx = { conversationId: id, userId: req.userId, tz };
-            const { payload, pantry } = reply;
-            const card = payload
+          const reply = await buildPhotoReply(imageBase64, {
+            tz,
+            now: new Date(),
+            userId: req.userId,
+            features,
+          });
+          const cardCtx = { conversationId: id, userId: req.userId, tz };
+          const { payload, pantry } = reply;
+          const card = payload
+            ? await createWriteCardBlock(
+                photoCardProposal(payload),
+                cardCtx,
+                payload,
+              )
+            : pantry
               ? await createWriteCardBlock(
-                  photoCardProposal(payload),
+                  { kind: "pantry", args: pantry.args },
                   cardCtx,
-                  payload,
+                  pantry.payload,
                 )
-              : pantry
-                ? await createWriteCardBlock(
-                    { kind: "pantry", args: pantry.args },
-                    cardCtx,
-                    pantry.payload,
-                  )
-                : null;
-            if (card) blocks = [card];
-            else if (reply.suggestions) blocks = [reply.suggestions];
-            text = (payload || pantry) && !card ? CARD_FAILED_TEXT : reply.text;
-          }
+              : null;
+          if (card) blocks = [card];
+          else if (reply.suggestions) blocks = [reply.suggestions];
+          text = (payload || pantry) && !card ? CARD_FAILED_TEXT : reply.text;
         } catch (err) {
           logger.error({ err: toError(err) }, "coach photo analysis failed");
         }
