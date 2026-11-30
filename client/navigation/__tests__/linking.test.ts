@@ -57,18 +57,6 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-function leafRouteOf(
-  state: ReturnType<typeof getStateFromPath>,
-): { name: string; params?: object } | undefined {
-  let route = state?.routes[state.routes.length - 1] as
-    | { name: string; params?: object; state?: typeof state }
-    | undefined;
-  while (route?.state) {
-    route = route.state.routes[route.state.routes.length - 1] as typeof route;
-  }
-  return route;
-}
-
 describe("linking config", () => {
   it("includes both custom scheme and universal link prefixes", () => {
     expect(linking.prefixes).toContain("ocrecipes://");
@@ -106,12 +94,12 @@ describe("linking config", () => {
 
   it("opens CoachPro on the conversation from a chat/<id> link", () => {
     const state = getStateFromPath("chat/5", linking.config);
-    const main = state?.routes[0] as {
+    const main = state?.routes[0] as unknown as {
       name: string;
       state?: { routes: { name: string; state?: unknown }[] };
     };
     expect(main.name).toBe("Main");
-    const coachTab = main.state?.routes[0] as {
+    const coachTab = main.state?.routes[0] as unknown as {
       name: string;
       state?: { routes: { name: string; params?: object }[] };
     };
@@ -134,7 +122,7 @@ describe("linking config", () => {
     const action = getActionFromState(
       getStateFromPath("chat/5", linking.config)!,
       linking.config,
-    ) as {
+    ) as unknown as {
       payload: {
         params: {
           params: { screen: string; params: object; pop?: boolean };
@@ -180,7 +168,7 @@ describe("linking config", () => {
   });
 
   it("a malformed chat/<id> link reaches CoachPro with id 0 (its not-found notice)", () => {
-    const route = leafRouteOf(getStateFromPath("chat/abc", linking.config));
+    const route = parseLink("chat/abc");
     expect(route?.name).toBe("CoachPro");
     expect(route?.params).toEqual({ selectedConversationId: 0 });
   });
