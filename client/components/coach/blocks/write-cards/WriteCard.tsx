@@ -86,11 +86,6 @@ function canSave(block: WriteCardBlock, edits: WriteCardEdits): boolean {
           edits as GroceryCardEdits,
         ).length > 0
       );
-    case "plan":
-      return (
-        planKept(block.payload as PlanCardPayload, edits as PlanCardEdits)
-          .length > 0
-      );
     case "pantry":
       return (
         pantryKept(block.payload as PantryCardPayload, edits as PantryCardEdits)
@@ -117,39 +112,129 @@ function canSave(block: WriteCardBlock, edits: WriteCardEdits): boolean {
       const picked = (edits as FamilyCardEdits).severities ?? [];
       return p.allergens.every((_, i) => picked[i] != null);
     }
+    case "plan":
+      return (
+        planKept(block.payload as PlanCardPayload, edits as PlanCardEdits)
+          .length > 0
+      );
+    default:
+      return unhandledKind(block.kind);
   }
 }
 
+/** Compile-time proof a switch over the card kind handled every kind. */
+function unhandledKind(kind: never): never {
+  throw new Error(`Unhandled write card kind: ${String(kind)}`);
+}
+
 function lockedSummary(block: WriteCardBlock): string {
-  if (block.kind === "food") {
-    const p = block.payload as FoodCardPayload;
-    return `${p.items.map((i) => i.name).join(", ")} · ${mealChipLabel(p.mealType)}`;
+  switch (block.kind) {
+    case "food": {
+      const p = block.payload as FoodCardPayload;
+      return `${p.items.map((i) => i.name).join(", ")} · ${mealChipLabel(p.mealType)}`;
+    }
+    case "grocery": {
+      const n = (block.payload as GroceryCardPayload).items.length;
+      return `${n} grocery item${n === 1 ? "" : "s"}`;
+    }
+    case "pantry": {
+      const n = (block.payload as PantryCardPayload).rows.length;
+      return `${n} pantry change${n === 1 ? "" : "s"}`;
+    }
+    case "allergy":
+      return `${allergenWord((block.payload as AllergyCardPayload).allergen)} allergy`;
+    case "goals": {
+      const n = (block.payload as GoalsCardPayload).rows.length;
+      return `${n} daily goal${n === 1 ? "" : "s"}`;
+    }
+    case "family":
+      return `${(block.payload as FamilyCardPayload).name}, family member`;
+    case "reminders":
+      return (block.payload as RemindersCardPayload).changes
+        .map((c) => REMINDER_LABELS[c.key])
+        .join(", ");
+    case "plan": {
+      const n = (block.payload as PlanCardPayload).rows.length;
+      return `${n} planned meal${n === 1 ? "" : "s"}`;
+    }
+    default:
+      return unhandledKind(block.kind);
   }
-  if (block.kind === "grocery") {
-    const n = (block.payload as GroceryCardPayload).items.length;
-    return `${n} grocery item${n === 1 ? "" : "s"}`;
+}
+
+function cardBody(
+  block: WriteCardBlock,
+  edits: WriteCardEdits,
+  onEdit: (edits: WriteCardEdits) => void,
+) {
+  switch (block.kind) {
+    case "food":
+      return (
+        <FoodWriteCard
+          payload={block.payload as FoodCardPayload}
+          edits={edits as FoodCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "grocery":
+      return (
+        <GroceryWriteCard
+          payload={block.payload as GroceryCardPayload}
+          edits={edits as GroceryCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "pantry":
+      return (
+        <PantryWriteCard
+          payload={block.payload as PantryCardPayload}
+          edits={edits as PantryCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "allergy":
+      return (
+        <AllergyWriteCard
+          payload={block.payload as AllergyCardPayload}
+          edits={edits as AllergyCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "goals":
+      return (
+        <GoalsWriteCard
+          payload={block.payload as GoalsCardPayload}
+          edits={edits as GoalsCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "family":
+      return (
+        <FamilyWriteCard
+          payload={block.payload as FamilyCardPayload}
+          edits={edits as FamilyCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "reminders":
+      return (
+        <RemindersWriteCard
+          payload={block.payload as RemindersCardPayload}
+          edits={edits as RemindersCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    case "plan":
+      return (
+        <PlanWriteCard
+          payload={block.payload as PlanCardPayload}
+          edits={edits as PlanCardEdits}
+          onEdit={onEdit}
+        />
+      );
+    default:
+      return unhandledKind(block.kind);
   }
-  if (block.kind === "pantry") {
-    const n = (block.payload as PantryCardPayload).rows.length;
-    return `${n} pantry change${n === 1 ? "" : "s"}`;
-  }
-  if (block.kind === "allergy") {
-    return `${allergenWord((block.payload as AllergyCardPayload).allergen)} allergy`;
-  }
-  if (block.kind === "goals") {
-    const n = (block.payload as GoalsCardPayload).rows.length;
-    return `${n} daily goal${n === 1 ? "" : "s"}`;
-  }
-  if (block.kind === "family") {
-    return `${(block.payload as FamilyCardPayload).name}, family member`;
-  }
-  if (block.kind === "reminders") {
-    return (block.payload as RemindersCardPayload).changes
-      .map((c) => REMINDER_LABELS[c.key])
-      .join(", ");
-  }
-  const n = (block.payload as PlanCardPayload).rows.length;
-  return `${n} planned meal${n === 1 ? "" : "s"}`;
 }
 
 /**
@@ -275,55 +360,7 @@ export default function WriteCard({
       onUndo={handleUndo}
       lockedSummary={lockedSummary(block)}
     >
-      {block.kind === "food" ? (
-        <FoodWriteCard
-          payload={block.payload as FoodCardPayload}
-          edits={edits as FoodCardEdits}
-          onEdit={onEdit}
-        />
-      ) : block.kind === "grocery" ? (
-        <GroceryWriteCard
-          payload={block.payload as GroceryCardPayload}
-          edits={edits as GroceryCardEdits}
-          onEdit={onEdit}
-        />
-      ) : block.kind === "pantry" ? (
-        <PantryWriteCard
-          payload={block.payload as PantryCardPayload}
-          edits={edits as PantryCardEdits}
-          onEdit={onEdit}
-        />
-      ) : block.kind === "allergy" ? (
-        <AllergyWriteCard
-          payload={block.payload as AllergyCardPayload}
-          edits={edits as AllergyCardEdits}
-          onEdit={onEdit}
-        />
-      ) : block.kind === "goals" ? (
-        <GoalsWriteCard
-          payload={block.payload as GoalsCardPayload}
-          edits={edits as GoalsCardEdits}
-          onEdit={onEdit}
-        />
-      ) : block.kind === "family" ? (
-        <FamilyWriteCard
-          payload={block.payload as FamilyCardPayload}
-          edits={edits as FamilyCardEdits}
-          onEdit={onEdit}
-        />
-      ) : block.kind === "reminders" ? (
-        <RemindersWriteCard
-          payload={block.payload as RemindersCardPayload}
-          edits={edits as RemindersCardEdits}
-          onEdit={onEdit}
-        />
-      ) : (
-        <PlanWriteCard
-          payload={block.payload as PlanCardPayload}
-          edits={edits as PlanCardEdits}
-          onEdit={onEdit}
-        />
-      )}
+      {cardBody(block, edits, onEdit)}
     </WriteCardShell>
   );
 }

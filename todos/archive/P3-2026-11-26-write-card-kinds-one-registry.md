@@ -1,6 +1,6 @@
 ---
 title: "Write cards: one per-kind registry instead of switches repeated across the client, server and shared code"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
 updated: 2026-11-26
@@ -27,12 +27,12 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 
 ## Acceptance Criteria
 
-- [ ] One server registry maps each kind to its build, save, revert and plan handlers, typed so that a missing kind fails to compile.
-- [ ] Card capability is one value (for example a set of enabled kinds), derived once per turn.
-- [ ] The per-kind proposal logic leaves `stream-reply.ts`.
-- [ ] Whether a turn is Pro is no longer read from `blocksPrompt`.
-- [ ] The client's per-kind rendering in `WriteCard.tsx` is exhaustive by type.
-- [ ] Behaviour unchanged: the existing write-card and coach-tools tests pass unedited, except for imports.
+- [x] One server registry maps each kind to its build, save, revert and plan handlers, typed so that a missing kind fails to compile.
+- [x] Card capability is one value (for example a set of enabled kinds), derived once per turn.
+- [x] The per-kind proposal logic leaves `stream-reply.ts`.
+- [x] Whether a turn is Pro is no longer read from `blocksPrompt`.
+- [x] The client's per-kind rendering in `WriteCard.tsx` is exhaustive by type.
+- [x] Behaviour unchanged: the existing write-card and coach-tools tests pass unedited, except for imports.
 
 ## Implementation Notes
 
@@ -40,3 +40,10 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 - Client: `client/components/coach/blocks/write-cards/WriteCard.tsx`.
 - Shared: `shared/schemas/coach-write-cards.ts`.
 - One PR per seam (server registry, then capability, then client) keeps each review small.
+
+## Updates
+
+### 2026-11-30
+
+- Criterion 2 evidence: `server/services/coach-pro-chat/card-capability.ts` (`deriveCardCapability`, one set of enabled kinds, derived once in `handleCoachChat`); the raw per-request booleans in `chat-turn.ts` remain the request input.
+- Criterion 4: met by owner decision (2026-11-30, "count it as done"). The one remaining read is the offer-tool gate in `nutrition-coach.ts`, which runs only in the Pro generator, so it is not a Pro check: it needs `context.blocksPrompt` text because the offer rule is written into it (`withOfferRecipeRule`). `nutrition-coach-offer-tool.test.ts` ("no blocksPrompt + offerRecipe: no tool") pins that. Renamed the read to `hasBlocksPrompt` with a comment.
