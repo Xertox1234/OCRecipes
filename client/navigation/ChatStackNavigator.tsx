@@ -55,7 +55,9 @@ type LibraryRoutes = Pick<
 export type ChatStackParamList = LibraryRoutes & {
   ChatList: undefined;
   Chat: { conversationId: number } | { initialMessage: string } | undefined;
-  CoachPro: { selectedConversationId?: number } | undefined;
+  CoachPro:
+    | { selectedConversationId?: number; initialMessage?: string }
+    | undefined;
 };
 
 const Stack = createNativeStackNavigator<ChatStackParamList>();

@@ -310,6 +310,12 @@ export default function CoachChat({
   } | null>(null);
   const [streamingError, setStreamingError] = useState<string | null>(null);
   const [isAtDailyLimit, setIsAtDailyLimit] = useState(false);
+  // Regenerate spends one of the day's messages (deleting the exchange does
+  // not give its slot back), so a free user at the limit gets none: the old
+  // reply would be deleted and its resend refused. Known only once a send
+  // was refused (the client has no count before that); the next send clears
+  // it. Coach Pro is unchanged.
+  const retryHeld = !isCoachPro && isAtDailyLimit;
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [optimisticMessage, setOptimisticMessage] = useState<string | null>(
     null,
@@ -485,6 +491,9 @@ export default function CoachChat({
     // The live text is shown by the footer, which subscribes to textStore:
     // a tick must not re-render this screen (audit L36).
     trackText: false,
+    // A reply that finishes while the user is elsewhere lights the Coach
+    // tab's dot and the "Coach replied" toast (the overlay leaves this off).
+    notifyWhenAway: true,
     onDone: (fullText, blocks) => {
       refreshAfterBriefSend();
       onReplyDone?.();
@@ -1136,7 +1145,15 @@ export default function CoachChat({
   const handleRetry = useCallback(async () => {
     // turnBlocked: Regenerate during a photo upload used to delete the last
     // exchange and then have its resend refused.
-    if (!messages || messages.length < 2 || showLiveReply || turnBlocked()) {
+    // retryHeld: the button is hidden then; never delete for a resend that
+    // a known limit would refuse.
+    if (
+      !messages ||
+      messages.length < 2 ||
+      showLiveReply ||
+      retryHeld ||
+      turnBlocked()
+    ) {
       return;
     }
     const lastMsg = messages[messages.length - 1];
@@ -1180,15 +1197,25 @@ export default function CoachChat({
     handleSend,
     turnBlocked,
     setStartingTurn,
+    retryHeld,
   ]);
 
-  // Auto-send suggestion chip messages
+  // Auto-send a message the host hands in (Weekly Report's "Ask coach").
+  // One a busy turn would refuse is not reported sent — the host keeps it —
+  // and goes out when the turn ends (turnBlocked changes then). The ref
+  // sends each message once, even if the host never clears it; it resets
+  // when the prop clears, so the same text can come again later.
+  const initialSentRef = useRef<string | null>(null);
   useEffect(() => {
-    if (initialMessage) {
-      void handleSend(initialMessage);
-      onInitialMessageSent?.();
+    if (!initialMessage) {
+      initialSentRef.current = null;
+      return;
     }
-  }, [initialMessage]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (initialSentRef.current === initialMessage || turnBlocked()) return;
+    initialSentRef.current = initialMessage;
+    void handleSend(initialMessage);
+    onInitialMessageSent?.();
+  }, [initialMessage, turnBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleBlockAction = useCallback(
     (action: Record<string, unknown>) => {
@@ -1469,6 +1496,7 @@ export default function CoachChat({
           lastAssistantMessageId,
           savedRecipeIds,
           lastUserText,
+          retryHeld,
         });
         return (
           <CoachMessageRow
@@ -1534,6 +1562,7 @@ export default function CoachChat({
       usedQuickReplies,
       savedRecipeIds,
       hasVoice,
+      retryHeld,
     ],
   );
 

@@ -23,10 +23,13 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { useNotebookSaves } from "@/hooks/useNotebookSaves";
 import SavedToNotebookPopup from "@/components/coach/SavedToNotebookPopup";
 import {
+  useFocusEffect,
   useNavigation,
   useRoute,
   type RouteProp,
 } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
+import { viewCoachConversation } from "@/hooks/useCoachUnreadReplies";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
@@ -74,6 +77,10 @@ export default function CoachProScreen() {
     silentError: true,
   });
   const [conversationId, setConversationId] = useState<number | null>(null);
+  // A route named a conversation id that cannot exist (a malformed link:
+  // present but not a positive integer — docs/rules/react-native.md). The
+  // chat gives way to a not-found notice; the id is never opened.
+  const [notFound, setNotFound] = useState(false);
   // A reply (or a photo) is on its way in the open thread. The chat below is
   // one mounted component, so switching threads now would draw that reply in
   // the other thread; the thread controls wait until it is done.
@@ -84,6 +91,19 @@ export default function CoachProScreen() {
   // Bottom edge of the thread bar, measured: the save popup hangs just under
   // it (absolute children ignore the container's safe-area padding).
   const [threadBarBottom, setThreadBarBottom] = useState<number | null>(null);
+  // Which conversation is on screen, so a reply that finishes while the user
+  // is elsewhere is flagged unread (the tab dot and the "Coach replied"
+  // toast). FOCUS is the signal: this tab screen stays mounted when its tab
+  // loses focus. Re-runs when the open thread changes; the cleanup runs on
+  // blur and unmount. Opening a conversation also clears its unread mark.
+  const queryClient = useQueryClient();
+  const viewedConversationId = notFound ? null : conversationId;
+  useFocusEffect(
+    useCallback(
+      () => viewCoachConversation(queryClient, viewedConversationId),
+      [queryClient, viewedConversationId],
+    ),
+  );
   const {
     data: coachConversations = [],
     isError: conversationsError,
@@ -172,13 +192,26 @@ export default function CoachProScreen() {
   // values already in memory — never switched after a later fetch lands. A
   // conversation named by the route always wins.
   const { hasPending: hasPendingReminder } = usePendingReminders();
-  const [isNewDraft, setIsNewDraft] = useState(() =>
-    shouldOpenBriefDraft({
-      hasPendingReminder,
-      lastSeen: getCachedLastBriefSeenDate(),
-      today: localDateString(new Date()),
-      hasExplicitConversation: route.params?.selectedConversationId != null,
-    }),
+  // An opening message (Weekly Report's "Ask coach") goes out in a new draft
+  // with no brief: the brief would be sent ahead of it and answered instead.
+  // Kept for that draft until its first send creates the conversation.
+  const [draftWithoutBrief, setDraftWithoutBrief] = useState(
+    () => typeof route.params?.initialMessage === "string",
+  );
+  // The opening message, once taken from the route, until CoachChat has sent
+  // it (onInitialMessageSent).
+  const [pendingInitialMessage, setPendingInitialMessage] = useState<
+    string | null
+  >(null);
+  const [isNewDraft, setIsNewDraft] = useState(
+    () =>
+      draftWithoutBrief ||
+      shouldOpenBriefDraft({
+        hasPendingReminder,
+        lastSeen: getCachedLastBriefSeenDate(),
+        today: localDateString(new Date()),
+        hasExplicitConversation: route.params?.selectedConversationId != null,
+      }),
   );
   // Frozen per draft: marking today seen must not swap the brief on screen.
   const [draftForm, setDraftForm] = useState<BriefForm>(() =>
@@ -197,11 +230,17 @@ export default function CoachProScreen() {
         hasPendingReminder,
       ),
     );
+    setDraftWithoutBrief(false);
+    setNotFound(false);
     setIsNewDraft(true);
     setConversationId(null);
   }, [hasPendingReminder, turnBusy]);
   const isDraft = conversationId === null;
-  const { brief } = useCoachBrief(draftForm, isDraft);
+  const { brief: fetchedBrief } = useCoachBrief(
+    draftForm,
+    isDraft && !draftWithoutBrief,
+  );
+  const brief = draftWithoutBrief ? null : fetchedBrief;
   // The conversation the draft's first send created, and the brief it showed:
   // kept on screen until that conversation's saved copy loads (CoachChat
   // hides it once messages arrive), so the brief never blinks out mid-send.
@@ -246,18 +285,53 @@ export default function CoachProScreen() {
     setConversationId(null);
   }
 
-  // Apply a conversation selected from AllConversationsScreen (navigation param pattern
-  // replaces the non-serializable onSelect callback that was previously passed as a route param).
+  // One-shot route params, read and cleared together (navigation param
+  // pattern: AllConversationsScreen's pick, Weekly Report's opening message).
+  // Mid-reply they wait: this effect runs again when the reply is done.
+  const routeSelectedId = route.params?.selectedConversationId;
+  // Typed as a string, but a deep link's repeated query key arrives as an
+  // array: anything else is dropped.
+  const routeInitialMessage: unknown = route.params?.initialMessage;
   useEffect(() => {
-    const selectedId = route.params?.selectedConversationId;
-    // Mid-reply the pick waits: this effect runs again when the reply is done.
-    if (selectedId !== undefined && !turnBusy) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param; the state must land together with the navigation.setParams clear below
-      setIsNewDraft(false);
-      setConversationId(selectedId);
-      navigation.setParams({ selectedConversationId: undefined });
+    if (routeSelectedId === undefined && routeInitialMessage === undefined) {
+      return;
     }
-  }, [route.params?.selectedConversationId, navigation, turnBusy]);
+    if (turnBusy) return;
+    if (
+      routeSelectedId !== undefined &&
+      !isConversationIdParam(routeSelectedId)
+    ) {
+      // Malformed: never opened, and a message that came with it is dropped
+      // unsent (the handler-level guard, docs/rules/react-native.md).
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param; the state must land together with the navigation.setParams clear
+      setNotFound(true);
+      setPendingInitialMessage(null);
+    } else if (
+      typeof routeInitialMessage === "string" &&
+      routeInitialMessage.trim().length > 0
+    ) {
+      // A new draft, set in the same update as the message, so the thread
+      // bar's render-phase auto-select cannot open a thread under it.
+      setNotFound(false);
+      setDraftWithoutBrief(true);
+      setIsNewDraft(true);
+      setConversationId(null);
+      setPendingInitialMessage(routeInitialMessage);
+    } else if (routeSelectedId !== undefined) {
+      setNotFound(false);
+      setDraftWithoutBrief(false);
+      setIsNewDraft(false);
+      setConversationId(routeSelectedId);
+    }
+    navigation.setParams({
+      selectedConversationId: undefined,
+      initialMessage: undefined,
+    });
+  }, [routeSelectedId, routeInitialMessage, navigation, turnBusy]);
+  const handleInitialMessageSent = useCallback(
+    () => setPendingInitialMessage(null),
+    [],
+  );
 
   const { cancelStaleReminders } = useNotebookNotifications();
   const { data: notebookEntries = [], isLoading: isEntriesLoading } =
@@ -288,6 +362,7 @@ export default function CoachProScreen() {
     setBriefThread(brief ? { id: result.id, brief } : null);
     setConversationId(result.id);
     setIsNewDraft(false);
+    setDraftWithoutBrief(false);
     return result.id;
   }, [createConversation, brief]);
 
@@ -383,6 +458,7 @@ export default function CoachProScreen() {
                 key={conversation.id}
                 onPress={() => {
                   if (turnBusy) return;
+                  setNotFound(false);
                   setIsNewDraft(false);
                   setConversationId(conversation.id);
                 }}
@@ -468,31 +544,59 @@ export default function CoachProScreen() {
           top={(threadBarBottom ?? insets.top + THREAD_BAR_FALLBACK_HEIGHT) + 4}
         />
       ) : null}
-      <CoachChat
-        conversationId={conversationId}
-        onCreateConversation={handleCreateConversation}
-        isCoachPro={isCoachPro}
-        warmUpHook={warmUpHook}
-        onMessageSent={handleSend}
-        inputBarStyle={{
-          paddingBottom: keyboardVisible ? Spacing.sm : tabBarHeight,
-        }}
-        onReminderHandled={handleMessageSent}
-        onReplyDone={checkForSaves}
-        onTurnBusyChange={setTurnBusy}
-        onDismissReminder={(type) => {
-          acknowledgeType(type).catch((err) =>
-            logger.warn("[CoachProScreen] acknowledgeType failed", err),
-          );
-        }}
-        openingBrief={
-          shownBrief
-            ? { brief: shownBrief, form: draftForm, onShown: onBriefShown }
-            : null
-        }
-      />
+      {notFound ? (
+        <View style={styles.notFound}>
+          <ThemedText
+            style={[styles.notFoundText, { color: theme.textSecondary }]}
+          >
+            {"This chat couldn't be found."}
+          </ThemedText>
+          <Pressable
+            onPress={startDraft}
+            hitSlop={12}
+            style={styles.notFoundButton}
+            accessibilityRole="button"
+            accessibilityLabel="Start a new chat"
+          >
+            <ThemedText style={{ color: theme.link }}>
+              Start a new chat
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : (
+        <CoachChat
+          conversationId={conversationId}
+          initialMessage={pendingInitialMessage}
+          onInitialMessageSent={handleInitialMessageSent}
+          onCreateConversation={handleCreateConversation}
+          isCoachPro={isCoachPro}
+          warmUpHook={warmUpHook}
+          onMessageSent={handleSend}
+          inputBarStyle={{
+            paddingBottom: keyboardVisible ? Spacing.sm : tabBarHeight,
+          }}
+          onReminderHandled={handleMessageSent}
+          onReplyDone={checkForSaves}
+          onTurnBusyChange={setTurnBusy}
+          onDismissReminder={(type) => {
+            acknowledgeType(type).catch((err) =>
+              logger.warn("[CoachProScreen] acknowledgeType failed", err),
+            );
+          }}
+          openingBrief={
+            shownBrief
+              ? { brief: shownBrief, form: draftForm, onShown: onBriefShown }
+              : null
+          }
+        />
+      )}
     </View>
   );
+}
+
+/** A conversation id from a route: present ids must be positive integers. */
+function isConversationIdParam(id: unknown): id is number {
+  return typeof id === "number" && Number.isInteger(id) && id > 0;
 }
 
 /** Spoken on a thread control that is held while a reply is on its way. */
@@ -542,5 +646,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pinIcon: { marginRight: 3 },
+  notFound: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xl,
+  },
+  notFoundText: { textAlign: "center" },
+  notFoundButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    marginTop: Spacing.md,
+  },
   seeAllChip: { width: 72 },
 });
