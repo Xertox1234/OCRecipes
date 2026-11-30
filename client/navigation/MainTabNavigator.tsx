@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Feather } from "@expo/vector-icons";
@@ -24,7 +24,6 @@ import { useToast } from "@/context/ToastContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { usePendingReminders } from "@/hooks/usePendingReminders";
-import { useShowsCoachPro } from "@/hooks/useShowsCoachPro";
 import { loadLastBriefSeenDate } from "@/lib/coach-brief-seen";
 import {
   subscribeToCoachReplyReady,
@@ -99,7 +98,7 @@ function AnimatedTabIcon({
 /**
  * Turns "a Coach reply landed while you were elsewhere" into a toast whose
  * action opens that conversation. The reply finishes inside a streaming XHR
- * callback outside the React tree (`useSendMessage`), so it publishes to a
+ * callback outside the React tree (`useCoachStream`), so it publishes to a
  * module-level emitter and this component, inside the toast provider, listens
  * — the bridge pattern from
  * docs/solutions/design-patterns/module-level-emitter-bridge-out-of-tree-to-toast-2026-05-28.md.
@@ -112,14 +111,6 @@ function AnimatedTabIcon({
  */
 function CoachReplyToastBridge(): null {
   const toast = useToast();
-  // Read when Open is tapped, not when the toast was raised: a toast raised
-  // while the plan is loading (which routes as Coach Pro) can be tapped after
-  // the plan resolves to free.
-  const showCoachPro = useShowsCoachPro();
-  const showCoachProRef = useRef(showCoachPro);
-  useEffect(() => {
-    showCoachProRef.current = showCoachPro;
-  }, [showCoachPro]);
 
   useEffect(
     () =>
@@ -127,8 +118,8 @@ function CoachReplyToastBridge(): null {
         toast.info("Coach replied — tap to open", {
           action: {
             label: "Open",
-            onPress: () =>
-              openCoachConversation(conversationId, showCoachProRef.current),
+            // CoachPro for every plan (one Coach chat, 2026-11-30).
+            onPress: () => openCoachConversation(conversationId),
           },
         });
       }),

@@ -1,13 +1,13 @@
 /**
  * Where "open this Coach conversation" lands, extracted for testability (no
- * React or RN dependencies). Coach Pro chats are drawn by CoachPro
- * (CoachChat), which shows a reply's write cards; the plain Chat screen draws
- * text only, so a Coach Pro user sent there sees a reply with its card
- * missing.
+ * React or RN dependencies): CoachPro, for every plan (one Coach chat, owner
+ * decision 2026-11-30). CoachChat hides the Pro tools for a free user.
  */
 
 /**
- * Whether Coach routes go to CoachPro. While the plan is unknown (loading, or
+ * Pending deletion with the unrouted ChatScreen (PR 4 of
+ * docs/superpowers/plans/2026-11-30-one-coach-chat.md), its only caller via
+ * useShowsCoachPro. Whether Coach routes go to CoachPro. While the plan is unknown (loading, or
  * a failed check whose features read free) keep Coach Pro routing, so a Coach
  * Pro user is never routed to Chat (owner ruling 2026-11-02; CoachProScreen
  * assumes access until the plan is known too).
@@ -19,34 +19,29 @@ export function showsCoachPro(
   return isCoachPro || !isPremiumResolved;
 }
 
-export type CoachConversationParams =
-  | {
-      screen: "CoachPro";
-      params: { selectedConversationId: number };
-      pop: true;
-    }
-  | { screen: "Chat"; params: { conversationId: number }; pop: true };
+export type CoachConversationParams = {
+  screen: "CoachPro";
+  params: { selectedConversationId: number };
+  pop: true;
+};
 
 /**
  * The Coach-stack half of the route to a conversation (the caller wraps it in
  * Main → CoachTab). `pop: true` is the one the Coach stack sees: it returns
- * to the existing CoachPro, or to an existing Chat for that conversation
- * (found via Chat's `getId`), instead of pushing a second copy.
+ * to the existing CoachPro instead of pushing a second copy.
  */
 export function coachConversationParams(
   conversationId: number,
-  showCoachPro: boolean,
 ): CoachConversationParams {
-  return showCoachPro
-    ? {
-        screen: "CoachPro",
-        params: { selectedConversationId: conversationId },
-        pop: true,
-      }
-    : { screen: "Chat", params: { conversationId }, pop: true };
+  return {
+    screen: "CoachPro",
+    params: { selectedConversationId: conversationId },
+    pop: true,
+  };
 }
 
 /**
+ * Pending deletion with the unrouted ChatScreen (PR 4), its only caller.
  * Whether a Chat screen opened on `openedConversationId` should hand over to
  * CoachPro. This is what catches the `ocrecipes://chat/<id>` link, whose
  * route is fixed in linking.ts before the plan can be read.

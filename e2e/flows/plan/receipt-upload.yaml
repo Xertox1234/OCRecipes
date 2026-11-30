@@ -6,8 +6,8 @@ tags:
   - upload
 env:
   # Its own premium account, seeded by e2e-regression.yml (seed-e2e-user.sh with PREMIUM=1). The
-  # shared USERNAME account stays free: premium changes the Coach tab's first screen, which the
-  # chat and tab flows assert.
+  # shared USERNAME account stays free: the Coach tab opens the same screen for every plan, but
+  # premium changes which tools it shows (the chat flow taps the free coach's starter prompts).
   PREMIUM_USERNAME: e2epremium
   PASSWORD: ${PASSWORD}
 # Sign the premium account out however the flow ended (pass or fail), so the flows after this one
