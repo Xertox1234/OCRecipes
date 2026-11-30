@@ -1594,8 +1594,23 @@ cmd_words_vanished_blind() {
 # A GUESS, the "grammar bet" the comment-tracking notes above declined, so its
 # output is never SUBSTITUTED for a rendering: guard-outward-cli.sh renders it as
 # one MORE rendering and unions it. A wrong guess can cost only that rendering:
-# where `#` is not a comment (inside `${x:-a #b}`, in a here-document body), the
-# deleted text is still in every other rendering. The one false-positive shape
+# where `#` is not a comment (inside `${x:-a #b}`), the deleted text is still in
+# every other rendering.
+#
+# HERE-DOCUMENT BODIES (rows HB, 2026-11-30): a quote in a comment BEFORE a heredoc
+# and the other quote type in its body (`# "`, `cat <<X`, `it's`, `X`, then the
+# gated command, or the same with `# "` on the `cat <<X` line) hid the gated line:
+# the stripper deleted the comment but then read the body quote as open to the
+# end. Bash ends a body at its terminator line whatever it holds and reads no `#`
+# or quote in it. So an unquoted `<<` (not `<<<`, not in a comment) queues its
+# delimiter (quotes and backslashes removed, `<<-` strips leading tabs), and at
+# the next unquoted newline each queued body is replaced by EMPTY lines up to its
+# terminator, which is kept. Bodies are dropped rather than kept: the renderings
+# fed from this text know no heredocs, so a kept body quote would open there. The
+# body text stays in every other rendering (union-only). A body whose terminator
+# line is never found is not modelled: that heredoc and the ones queued after it
+# are read as plain text, as before (this also covers the heredoc pass output
+# with a closing quote inserted ahead of a terminator). The one false-positive shape
 # is a quote in such a deleted span that bash really opened, which takes a
 # contrived command. DENY-SHAPED CONSUMERS ONLY, same contract as
 # cmd_words_vanished.
@@ -1604,13 +1619,64 @@ cmd_words_vanished_blind() {
 # as well as gawk and mawk, and the output keeps the input's bytes otherwise.
 cmd_strip_comments() {
   printf '%s' "$1" | awk '
+    # Delimiter of the heredoc whose `<<` ends just before position p; sets DASH for `<<-`.
+    function delim(p,   w, c, q) {
+      DASH = 0
+      if (substr(buf, p, 1) == "-") { DASH = 1; p++ }
+      while (substr(buf, p, 1) == " " || substr(buf, p, 1) == "\t") p++
+      w = ""; q = ""
+      while (p <= n) {
+        c = substr(buf, p, 1)
+        if (q != "") { if (c == q) q = ""; else w = w c; p++; continue }
+        if (c == SQ || c == DQ) { q = c; p++; continue }
+        if (c == BS) { w = w substr(buf, p + 1, 1); p += 2; continue }
+        if (index(" \t\n;&|()<>", c)) break
+        w = w c; p++
+      }
+      return w
+    }
+    # Position of the last character of the terminator line of queued heredoc h when its body
+    # starts at p, or 0 when no line ends it.
+    function term(h, p,   e, line, t) {
+      while (p <= n) {
+        e = index(substr(buf, p), "\n"); line = (e ? substr(buf, p, e - 1) : substr(buf, p))
+        t = line; if (QD[h]) sub(/^\t+/, "", t)
+        if (t == QW[h]) return p + length(line) - 1
+        if (!e) return 0
+        p += e
+      }
+      return 0
+    }
     BEGIN { SQ = sprintf("%c", 39); DQ = "\""; BS = "\\" }
     { buf = (NR > 1 ? buf "\n" : "") $0 }
     END {
-      n = length(buf); out = ""; st = 0; ws = 1
+      n = length(buf); out = ""; st = 0; ws = 1; nq = 0; qh = 1
       for (i = 1; i <= n; i++) {
         c = substr(buf, i, 1)
         if (st == 0) {
+          # The first unquoted newline after a queued `<<` starts its body. Each body becomes
+          # empty lines and its terminator line is kept; the loop then reads on from the
+          # newline after the last terminator. No terminator: stop modelling, read as text.
+          if (c == "\n" && nq >= qh) {
+            out = out c; p = i + 1
+            while (qh <= nq) {
+              e = term(qh, p)
+              if (!e) { qh = nq + 1; break }
+              while (p <= e) {
+                k = index(substr(buf, p), "\n")
+                if (!k || p + k - 1 > e) { out = out substr(buf, p, e - p + 1); p = e + 1; break }
+                out = out "\n"; p += k
+              }
+              qh++
+              if (qh <= nq) { if (p <= n) { out = out "\n"; p++ } }
+            }
+            i = p - 1; ws = 1; continue
+          }
+          if (c == "<" && substr(buf, i + 1, 1) == "<" && substr(buf, i + 2, 1) != "<" \
+              && (i == 1 || substr(buf, i - 1, 1) != "<")) {
+            w = delim(i + 2); if (w != "") { nq++; QW[nq] = w; QD[nq] = DASH }
+            out = out "<<"; i++; ws = 1; continue
+          }
           # A backslash-newline is removed before bash splits words, so it leaves the
           # word-start state as it was (`echo a \` newline `# x` is a comment).
           if (c == BS) {
