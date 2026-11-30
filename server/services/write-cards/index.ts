@@ -2,78 +2,22 @@ import type { CoachWriteCard, CoachWriteCardSavedRefs } from "@shared/schema";
 import {
   WRITE_CARD_EDITS_SCHEMAS,
   type FoodCardEdits,
-  type AllergyCardEdits,
-  type FoodCardPayload,
-  type GoalsCardEdits,
   type GroceryCardEdits,
-  type GroceryCardPayload,
   type PantryCardEdits,
   type PlanCardEdits,
-  type PlanCardPayload,
-  type FamilyCardEdits,
-  type RemindersCardEdits,
   type WriteCardEdits,
   type WriteCardKind,
   type WriteCardPayload,
 } from "@shared/schemas/coach-write-cards";
-import {
-  foodCounts,
-  groceryKept,
-  mealLabel,
-  planKept,
-  planShoppingOn,
-  writeCardReceipt,
-} from "@shared/lib/coach-write-card-math";
+import { writeCardReceipt } from "@shared/lib/coach-write-card-math";
 import type { WriteCardTx } from "../../storage/coach-write-cards";
 import type { AfterCommit } from "../../storage/meal-plan-recipes-crud";
-import { buildFoodPayload, performFoodSave, revertFoodSave } from "./food";
-import {
-  buildGroceryPayload,
-  groceryReceipt,
-  performGrocerySave,
-  revertGrocerySave,
-} from "./grocery";
-import {
-  buildPantryPayload,
-  describePantry,
-  pantryReceipt,
-  performPantrySave,
-  revertPantrySave,
-} from "./pantry";
-import {
-  buildPlanPayload,
-  performPlanSave,
-  planReceipt,
-  planShoppingList,
-  revertPlanSave,
-  startPlanImageJobs,
-} from "./plan";
-import {
-  buildAllergyPayload,
-  describeAllergy,
-  performAllergySave,
-  revertAllergySave,
-} from "./allergy";
-import {
-  buildGoalsPayload,
-  describeGoals,
-  performGoalsSave,
-  revertGoalsSave,
-} from "./goals";
-import {
-  buildRemindersPayload,
-  describeReminders,
-  performRemindersSave,
-  revertRemindersSave,
-} from "./reminders";
-import {
-  buildFamilyPayload,
-  describeFamily,
-  performFamilySave,
-  revertFamilySave,
-} from "./family";
+import { groceryReceipt } from "./grocery";
+import { pantryReceipt } from "./pantry";
+import { planReceipt, startPlanImageJobs } from "./plan";
 import { WriteCardEditError } from "./errors";
 import { readCardPayload, STALE_CARD_RECEIPT } from "./payload";
+import { describeFood, handlersFor } from "./registry";
 import type { WriteCardProposal } from "./tool-args";
 
 export { WriteCardEditError };
@@ -93,26 +37,9 @@ export async function buildWriteCardPayload(
   p: WriteCardProposal,
   ctx: { userId: string; tz: string; now: Date },
 ): Promise<WriteCardPayload> {
-  switch (p.kind) {
-    case "food":
-      return buildFoodPayload(p.args, { tz: ctx.tz, now: ctx.now });
-    case "grocery":
-      return buildGroceryPayload(p.args, ctx.userId);
-    case "plan":
-      return buildPlanPayload(p.args, ctx.userId, p.pool, {
-        shopping: p.shopping,
-      });
-    case "pantry":
-      return buildPantryPayload(p.args, ctx.userId);
-    case "goals":
-      return buildGoalsPayload(p.args, ctx.userId);
-    case "allergy":
-      return buildAllergyPayload(p.args, ctx.userId);
-    case "reminders":
-      return buildRemindersPayload(p.args, ctx.userId);
-    case "family":
-      return buildFamilyPayload(p.args, ctx.userId);
-  }
+  // The registry types each handler to its own kind; the proposal's kind
+  // picks the pair at runtime.
+  return handlersFor(p.kind).build(p as never, ctx);
 }
 
 /** The card's stored edits, or none when they no longer parse. */
@@ -135,39 +62,7 @@ export async function performWriteCardSave(
   if (!parsed.success) {
     throw new WriteCardEditError("These changes can't be saved.");
   }
-  switch (card.kind) {
-    case "food":
-      return performFoodSave(tx, card, parsed.data, {
-        userId: ctx.userId,
-        tz: ctx.tz,
-        now: ctx.now,
-      });
-    case "grocery":
-      return performGrocerySave(tx, card, parsed.data, ctx);
-    case "plan":
-      return performPlanSave(tx, card, parsed.data, {
-        userId: ctx.userId,
-        afterCommit: ctx.afterCommit,
-      });
-    case "pantry":
-      return performPantrySave(tx, card, parsed.data, {
-        userId: ctx.userId,
-        now: ctx.now,
-      });
-    case "goals":
-      return performGoalsSave(tx, card, parsed.data, { userId: ctx.userId });
-    case "allergy":
-      return performAllergySave(tx, card, parsed.data, {
-        userId: ctx.userId,
-        afterCommit: ctx.afterCommit,
-      });
-    case "reminders":
-      return performRemindersSave(tx, card, parsed.data, {
-        userId: ctx.userId,
-      });
-    case "family":
-      return performFamilySave(tx, card, parsed.data, { userId: ctx.userId });
-  }
+  return handlersFor(card.kind).save(tx, card, parsed.data as never, ctx);
 }
 
 export async function revertWriteCardSave(
@@ -175,24 +70,7 @@ export async function revertWriteCardSave(
   card: CoachWriteCard,
   afterCommit?: AfterCommit,
 ): Promise<void> {
-  switch (card.kind) {
-    case "food":
-      return revertFoodSave(tx, card);
-    case "grocery":
-      return revertGrocerySave(tx, card);
-    case "plan":
-      return revertPlanSave(tx, card, afterCommit);
-    case "pantry":
-      return revertPantrySave(tx, card);
-    case "goals":
-      return revertGoalsSave(tx, card);
-    case "allergy":
-      return revertAllergySave(tx, card, afterCommit);
-    case "reminders":
-      return revertRemindersSave(tx, card);
-    case "family":
-      return revertFamilySave(tx, card);
-  }
+  return handlersFor(card.kind).revert(tx, card, afterCommit);
 }
 
 /** Work that must wait for the save to commit (plan covers). */
@@ -227,52 +105,6 @@ const TOOL_FOR_KIND: Record<Exclude<WriteCardKind, "allergy">, string> = {
   reminders: "set_reminders",
   family: "add_family_member",
 };
-
-const fmt = (n: number) => String(Math.round(n));
-
-function describeFood(p: FoodCardPayload, e: FoodCardEdits): string {
-  const counts = foodCounts(p, e);
-  const items = p.items
-    .map(
-      (it, i) =>
-        `${counts[i]} × ${it.name} (${fmt(it.perUnit.calories)} cal each)`,
-    )
-    .join(", ");
-  return `${items}; ${mealLabel(e.mealType ?? p.mealType)}; ${e.day ?? p.day}`;
-}
-
-function describeGrocery(p: GroceryCardPayload, e: GroceryCardEdits): string {
-  const kept = new Set(groceryKept(p, e));
-  const items = p.items
-    .map((it) => {
-      const amount = [it.quantity, it.unit].filter(Boolean).join(" ");
-      return `${it.name}${amount ? ` (${amount})` : ""} — ${kept.has(it) ? "ticked" : "unticked"}`;
-    })
-    .join("; ");
-  const choice = e.listId ?? p.defaultListId ?? "new";
-  const list =
-    choice === "new"
-      ? `a new list "${p.newListName}"`
-      : (p.lists.find((l) => l.id === choice)?.title ?? "a list");
-  return `${items}; list: ${list}`;
-}
-
-function describePlan(p: PlanCardPayload, e: PlanCardEdits): string {
-  const meals = planKept(p, e)
-    .map(
-      (r) =>
-        `${r.plannedDate} ${r.mealType}: ${r.recipe.title} (${fmt(r.recipe.calories)} cal, ${fmt(r.recipe.protein)} g protein)`,
-    )
-    .join("; ");
-  // A combined card (A1): the model must know the list is already handled.
-  const list = planShoppingList(p, e);
-  if (list === null) return meals;
-  return `${meals}; shopping for these meals: ${
-    planShoppingOn(p, e)
-      ? `added to ${list} on save`
-      : "switched off by the user"
-  }`;
-}
 
 /**
  * Coach roadmap T2: the prompt line for the conversation's latest food log
@@ -316,39 +148,5 @@ export function describeLiveCard(card: CoachWriteCard): string | null {
 }
 
 function describeLiveCardBody(card: CoachWriteCard): string | null {
-  const e = storedEdits(card);
-  switch (card.kind) {
-    case "food": {
-      const p = readCardPayload(card, "food");
-      return p && describeFood(p, e as FoodCardEdits);
-    }
-    case "grocery": {
-      const p = readCardPayload(card, "grocery");
-      return p && describeGrocery(p, e as GroceryCardEdits);
-    }
-    case "plan": {
-      const p = readCardPayload(card, "plan");
-      return p && describePlan(p, e as PlanCardEdits);
-    }
-    case "pantry": {
-      const p = readCardPayload(card, "pantry");
-      return p && describePantry(p, e as PantryCardEdits);
-    }
-    case "goals": {
-      const p = readCardPayload(card, "goals");
-      return p && describeGoals(p, e as GoalsCardEdits);
-    }
-    case "allergy": {
-      const p = readCardPayload(card, "allergy");
-      return p && describeAllergy(p, e as AllergyCardEdits);
-    }
-    case "reminders": {
-      const p = readCardPayload(card, "reminders");
-      return p && describeReminders(p, e as RemindersCardEdits);
-    }
-    case "family": {
-      const p = readCardPayload(card, "family");
-      return p && describeFamily(p, e as FamilyCardEdits);
-    }
-  }
+  return handlersFor(card.kind).describe(card, storedEdits(card) as never);
 }
