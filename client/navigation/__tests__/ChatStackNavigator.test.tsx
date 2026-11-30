@@ -155,7 +155,7 @@ describe("ChatStackNavigator — CoachPro is the Coach tab for every plan", () =
     expect(registeredScreenNames[0]).toBe("CoachPro");
   });
 
-  it("registers no Chat or ChatList route (ChatListScreen and ChatScreen are unrouted)", () => {
+  it("registers no Chat or ChatList route (one Coach chat for every plan)", () => {
     mockUsePremiumFeature.mockReturnValue(false);
 
     renderComponent(<ChatStackNavigator />);

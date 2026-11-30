@@ -1,31 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { CommonActions, StackRouter } from "@react-navigation/core";
-import {
-  coachConversationParams,
-  shouldHandOffToCoachPro,
-  showsCoachPro,
-} from "../coachConversationRoute";
+import { coachConversationParams } from "../coachConversationRoute";
 
 /**
  * Where "open this Coach conversation" lands: CoachPro, for every plan (one
- * Coach chat, owner decision 2026-11-30). `showsCoachPro` and
- * `shouldHandOffToCoachPro` now serve only the unrouted ChatScreen, deleted
- * with it in PR 4 of docs/superpowers/plans/2026-11-30-one-coach-chat.md.
+ * Coach chat, owner decision 2026-11-30).
  */
-describe("showsCoachPro (pending deletion with ChatScreen)", () => {
-  it("is true for a Coach Pro user", () => {
-    expect(showsCoachPro(true, true)).toBe(true);
-  });
-
-  it("is false for a free user once the plan is known", () => {
-    expect(showsCoachPro(false, true)).toBe(false);
-  });
-
-  it("is true while the plan is still loading (owner ruling 2026-11-02)", () => {
-    expect(showsCoachPro(false, false)).toBe(true);
-  });
-});
-
 describe("coachConversationParams", () => {
   it("sends every plan to CoachPro with the conversation selected, popping back to it", () => {
     expect(coachConversationParams(5)).toEqual({
@@ -33,25 +13,6 @@ describe("coachConversationParams", () => {
       params: { selectedConversationId: 5 },
       pop: true,
     });
-  });
-});
-
-describe("shouldHandOffToCoachPro (pending deletion with ChatScreen)", () => {
-  it("hands a Chat opened on a conversation over to CoachPro for a Pro user", () => {
-    expect(shouldHandOffToCoachPro(5, true)).toBe(true);
-  });
-
-  it("keeps a free user on Chat", () => {
-    expect(shouldHandOffToCoachPro(5, false)).toBe(false);
-  });
-
-  it("keeps a new chat (no id: the Weekly Report's initialMessage path) on Chat", () => {
-    expect(shouldHandOffToCoachPro(null, true)).toBe(false);
-  });
-
-  it("keeps a malformed link id (0 or negative) on Chat, which shows its error", () => {
-    expect(shouldHandOffToCoachPro(0, true)).toBe(false);
-    expect(shouldHandOffToCoachPro(-3, true)).toBe(false);
   });
 });
 

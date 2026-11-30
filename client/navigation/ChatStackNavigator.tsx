@@ -48,12 +48,6 @@ type LibraryRoutes = Pick<
 >;
 
 export type ChatStackParamList = LibraryRoutes & {
-  // Not registered: one Coach chat for every plan (owner decision
-  // 2026-11-30). Kept only so the unrouted ChatListScreen / ChatScreen still
-  // type-check until they are deleted (PR 4 of
-  // docs/superpowers/plans/2026-11-30-one-coach-chat.md).
-  ChatList: undefined;
-  Chat: { conversationId: number } | { initialMessage: string } | undefined;
   CoachPro:
     | { selectedConversationId?: number; initialMessage?: string }
     | undefined;

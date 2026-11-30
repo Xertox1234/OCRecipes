@@ -6,7 +6,7 @@ import { useFocusEffect } from "@react-navigation/native";
  * `settleMs` option) used by the chat-list callers.
  *
  * Why a follow-up at all: the refocus this hook reacts to usually lands in the
- * SAME navigation transition as a chat-stream abort (ChatScreen popping,
+ * SAME navigation transition as a chat-stream abort (RecipeChatScreen dismissing,
  * CoachOverlayContent dismissing), whose cleanup marks the chat queries stale
  * with `invalidateQueries({ refetchType: "none" })` precisely to avoid racing
  * the server's post-disconnect settle. The immediate refetch below races it
