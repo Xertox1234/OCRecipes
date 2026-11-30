@@ -1053,7 +1053,9 @@ hook's 10 s timeout. Not caused by #2156: timed on this laptop (Homebrew bash 5.
 ND5e deny took 62.3 s on the hook before #2156 (ea080ca) and 63.2 s after it (bbcc644), and the
 `--auto` control 124.4 s and 124.0 s. Still open: on that bash the ND5e/ND5f rows take far longer than
 the 1.3 s the ND5e comment records, so the whole hook test file fails those rows locally at any bound
-near the timeout; CI's runner is the reference.
+near the timeout; CI's runner is the reference. Not the bash version: the ND5e deny took 62.3 s under
+`/bin/bash` 3.2.57 and 62.1 s under Homebrew 5.3.15 on the same laptop, and the full file there took
+556 s on the ND5c control. Cause on that machine not found.
 
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
