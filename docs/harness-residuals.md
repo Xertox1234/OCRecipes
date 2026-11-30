@@ -1047,8 +1047,13 @@ Hit again on 2026-11-29, four times in one day: the `Lint · Types · Patterns` 
 #2141 and #2147 failed on the same two rows ("ND5e 24850 ssh words before a merge without --auto:
 the deny in under 5 s" and its `--auto` control). None of the four touched `.claude/hooks/`, and a
 re-run of the failed job passed each time. Each cost a re-run and about 10 minutes before the
-merge. Still not fixed: loosening the bound changes no CI time, so the freeze does not block it; it
-waits for an owner decision on which option to take.
+merge. FIXED 2026-11-30 (owner chose the looser bound): main itself failed the same two rows at
+bbcc644, so all ten ND5 timing rows now pass at 9 whole seconds or less (`-le 9`), just under the
+hook's 10 s timeout. Not caused by #2156: timed on this laptop (Homebrew bash 5.3.15, load 3), the
+ND5e deny took 62.3 s on the hook before #2156 (ea080ca) and 63.2 s after it (bbcc644), and the
+`--auto` control 124.4 s and 124.0 s. Still open: on that bash the ND5e/ND5f rows take far longer than
+the 1.3 s the ND5e comment records, so the whole hook test file fails those rows locally at any bound
+near the timeout; CI's runner is the reference.
 
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
