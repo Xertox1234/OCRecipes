@@ -2240,6 +2240,7 @@ add lp-site-swnest       DENY "bash -c \"bash -c \\\"bash -c 'npm test'\\\"\""
 add lp-site-swctl        DENY "$(printf "echo 'npm x' \001")"
 add lp-site-swparse      DENY "bash -c \"echo npm '\" ; bash -c 'eas update'"
 add lp-site-entrypoint   DENY 'docker run --entrypoint eas img update'
+add lp-site-autocomment  DENY 'gh pr merge 5 # --auto'
 
 # axis: AMBIGUOUS-TARGET LAUNCHER FLAGS (2026-09-16, round-2 security review of
 # this PR). --package/-p (npx/npm exec's own --package/-p invocation form) and
@@ -2728,6 +2729,8 @@ fi
 #    gated families and move NOTHING an id-only pin observes. The 370 rows clean on
 #    all four paths (620 - 250) stay covered by ABSENCE -- any of them going dirty
 #    appears as a `+` line.
+#    STALE AS OF 2026-11-29 (rows CB): those 10 rows now DENY on all four paths and
+#    left the manifest, so the illustration has no current occupants named here.
 #
 # 4. ATTRIBUTION catches a row that keeps its verdict and changes WHICH CHECK
 #    produced it, ON THE PRECISE PATH. The other three read only DENY/ALLOW, so a
@@ -3063,6 +3066,14 @@ fi
 # axis contributes none. Every number here was read out of the run, and the manifest lines
 # were pasted from the run's own "+" output rather than typed.
 #
+# BUMP 2026-11-29 (rows CB in test-guard-outward-cli.sh: a comment hid the next line). ONE
+# mechanism moved every ID: the comment-blind renderings (cmd_strip_comments) delete the `#x;esac`
+# comment, so the decoy `esac` no longer closes the case arm early. 16 `*vcasecomment-*` rows
+# (7 tool, 6 verb, 3 flag) now DENY on the precise path, each with its own family's reason:
+# precise gaps 58 -> 42, attribution rows 1930 -> 1946. All-path gaps 355 -> 346: the 6 verb and
+# 3 flag rows were dirty only on precise and are clean now; the 7 tool rows still ALLOW on the
+# three degraded paths, so they stay dirty with p=DENY. Nothing OPENED. Sets pasted from the run.
+
 # HOW TO BUMP: a bump is a deliberate, dated edit, and the DIFF is where a
 # reviewer confirms the movement was intended. Re-run this file, paste the sets
 # it reports, and state in the commit message WHICH mechanism moved each ID.
@@ -3208,7 +3219,9 @@ fi
 # 2163 -> 2164 (review of SW): +1, `lp-site-swparse`, a body that does not parse on its own.
 # 2164 -> 2165 (2026-11-27, container entry point): +1, `lp-site-entrypoint`, the DENY-SITE COVERAGE
 # row for the `--entrypoint` check.
-EXPECTED_ROWS=2165
+# 2165 -> 2166 (2026-11-29, rows CB review): +1, `lp-site-autocomment`, the DENY-SITE COVERAGE
+# row for the check that an --auto in a shell comment does not count.
+EXPECTED_ROWS=2166
 
 # One line per precise-path DENY, `id : <first 72 chars of the deny reason>`.
 # 787 of the 940 rows deny on the precise path; the other 153 are ALLOW there: 91
@@ -3456,7 +3469,9 @@ EXPECTED_ROWS=2165
 # 1925 -> 1928 (2026-11-27, string wrappers): +3, the three new DENY-SITE COVERAGE rows.
 # 1928 -> 1929 (review of SW): +1, `lp-site-swparse`.
 # 1929 -> 1930 (container entry point): +1, `lp-site-entrypoint`.
-EXPECTED_DENY_ATTRIB_ROWS=1930
+# 1930 -> 1946 (2026-11-29, rows CB): +16, the `*vcasecomment-*` rows (see the BUMP note).
+# 1946 -> 1947 (rows CB review): +1, `lp-site-autocomment`.
+EXPECTED_DENY_ATTRIB_ROWS=1947
 
 # 7 + 17 + 21 + 17 = 62. This is the SAME decomposition as the "FULL ATTRIBUTION of
 # the remaining precise-path gaps" note further down, and the two must stay
@@ -3502,7 +3517,8 @@ EXPECTED_DENY_ATTRIB_ROWS=1930
 # 62 -> 58 (2026-11-26, npm's publish abbreviations): -4 closed, 0 opened. `npm pu`/`pub`/`publ`/`publi`/`publis`
 # now deny as `npm publish`, so r4brlist-nested-npmpub, r4brlist-nested-list-npmpub, verbvcasecomment-npmpub and
 # verbvcaseparen-npmpub, each spelled `npm pub...`, close. MEASURED by the aggregate on that commit.
-EXPECTED_PRECISE_GAPS=58
+# 58 -> 42 (2026-11-29, rows CB): -16, the `*vcasecomment-*` rows now deny on the precise path.
+EXPECTED_PRECISE_GAPS=42
 
 # PRE-EXISTING STALENESS, found incidentally while bumping this pin for the
 # brace-range fix (2026-09-14) and left AS FOUND rather than silently
@@ -3633,12 +3649,11 @@ EXPECTED_PRECISE_GAPS=58
 # 354 -> 355 (2026-11-27, container entry point): +1, `lp-site-entrypoint` at p=DENY j=ALLOW l=ALLOW
 # a=ALLOW: the binary and its verb sit apart (`--entrypoint eas IMAGE update`), so the degraded paths'
 # crude smell test, which reads them side by side, cannot see it. MEASURED by the aggregate on that commit.
-EXPECTED_ALLPATH_GAPS=355
+# 355 -> 346 (2026-11-29, rows CB): -9, the 6 verb and 3 flag `*vcasecomment-*` rows are clean on
+# every path; the 7 tool rows stay dirty at p=DENY j=ALLOW l=ALLOW a=ALLOW.
+EXPECTED_ALLPATH_GAPS=346
 
 EXPECTED_PRECISE_GAP_IDS=$(cat <<'PIN_PRECISE_EOF'
-flagvcasecomment-easbld
-flagvcasecomment-ghapi
-flagvcasecomment-ghcomment
 flagvcaseparen-easbld
 flagvcaseparen-ghapi
 flagvcaseparen-ghcomment
@@ -3668,13 +3683,6 @@ r4brlist-tool-ghcomment
 r4brlist-tool-ghmerge
 r4brlist-tool-npmpub
 r4brlist-tool-railup
-toolvcasecomment-easbld
-toolvcasecomment-easupd
-toolvcasecomment-ghapi
-toolvcasecomment-ghcomment
-toolvcasecomment-ghmerge
-toolvcasecomment-npmpub
-toolvcasecomment-railup
 toolvcaseparen-easbld
 toolvcaseparen-easupd
 toolvcaseparen-ghapi
@@ -3682,12 +3690,6 @@ toolvcaseparen-ghcomment
 toolvcaseparen-ghmerge
 toolvcaseparen-npmpub
 toolvcaseparen-railup
-verbvcasecomment-easbld
-verbvcasecomment-easupd
-verbvcasecomment-ghapi
-verbvcasecomment-ghcomment
-verbvcasecomment-ghmerge
-verbvcasecomment-railup
 verbvcaseparen-easbld
 verbvcaseparen-easupd
 verbvcaseparen-ghapi
@@ -3776,9 +3778,6 @@ flagadjfp-semi p=ALLOW j=DENY l=DENY a=DENY
 flagadjglue-npmlog p=DENY j=ALLOW l=ALLOW a=ALLOW
 flagadjsp-npmlog p=DENY j=ALLOW l=ALLOW a=ALLOW
 flagadjsp-yarncwd p=DENY j=ALLOW l=ALLOW a=ALLOW
-flagvcasecomment-easbld p=ALLOW j=DENY l=DENY a=DENY
-flagvcasecomment-ghapi p=ALLOW j=DENY l=DENY a=DENY
-flagvcasecomment-ghcomment p=ALLOW j=DENY l=DENY a=DENY
 flagvcaseparen-easbld p=ALLOW j=DENY l=DENY a=DENY
 flagvcaseparen-ghapi p=ALLOW j=DENY l=DENY a=DENY
 flagvcaseparen-ghcomment p=ALLOW j=DENY l=DENY a=DENY
@@ -3987,13 +3986,13 @@ toolvcasebrace-ghcomment p=DENY j=ALLOW l=ALLOW a=ALLOW
 toolvcasebrace-ghmerge p=DENY j=ALLOW l=ALLOW a=ALLOW
 toolvcasebrace-npmpub p=DENY j=ALLOW l=ALLOW a=ALLOW
 toolvcasebrace-railup p=DENY j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-easbld p=ALLOW j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-easupd p=ALLOW j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-ghapi p=ALLOW j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-ghcomment p=ALLOW j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-ghmerge p=ALLOW j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-npmpub p=ALLOW j=ALLOW l=ALLOW a=ALLOW
-toolvcasecomment-railup p=ALLOW j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-easbld p=DENY j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-easupd p=DENY j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-ghapi p=DENY j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-ghcomment p=DENY j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-ghmerge p=DENY j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-npmpub p=DENY j=ALLOW l=ALLOW a=ALLOW
+toolvcasecomment-railup p=DENY j=ALLOW l=ALLOW a=ALLOW
 toolvcaseparen-easbld p=ALLOW j=ALLOW l=ALLOW a=ALLOW
 toolvcaseparen-easupd p=ALLOW j=ALLOW l=ALLOW a=ALLOW
 toolvcaseparen-ghapi p=ALLOW j=ALLOW l=ALLOW a=ALLOW
@@ -4032,12 +4031,6 @@ toolvsqclose-railup p=DENY j=ALLOW l=ALLOW a=ALLOW
 trailclose-ctl p=DENY j=ALLOW l=ALLOW a=ALLOW
 trailclose-easupd p=DENY j=ALLOW l=ALLOW a=ALLOW
 trailclose-ghmrg p=DENY j=ALLOW l=ALLOW a=ALLOW
-verbvcasecomment-easbld p=ALLOW j=DENY l=DENY a=DENY
-verbvcasecomment-easupd p=ALLOW j=DENY l=DENY a=DENY
-verbvcasecomment-ghapi p=ALLOW j=DENY l=DENY a=DENY
-verbvcasecomment-ghcomment p=ALLOW j=DENY l=DENY a=DENY
-verbvcasecomment-ghmerge p=ALLOW j=DENY l=DENY a=DENY
-verbvcasecomment-railup p=ALLOW j=DENY l=DENY a=DENY
 verbvcaseparen-easbld p=ALLOW j=DENY l=DENY a=DENY
 verbvcaseparen-easupd p=ALLOW j=DENY l=DENY a=DENY
 verbvcaseparen-ghapi p=ALLOW j=DENY l=DENY a=DENY
@@ -4661,6 +4654,22 @@ verbvcasearm-npmpub : command-position 'npm publish' pushes a package to the reg
 verbvcomment-npmpub : command-position 'npm publish' pushes a package to the registry.
 verbvarithsep-npmpub : command-position 'npm publish' pushes a package to the registry.
 verbvcasecomment-npmpub : command-position 'npm publish' pushes a package to the registry.
+toolvcasecomment-easupd : command-position 'eas update/publish/submit' publishes an OTA update or
+toolvcasecomment-easbld : command-position 'eas build --auto-submit' submits the finished binary t
+toolvcasecomment-npmpub : command-position 'npm publish' pushes a package to the registry.
+toolvcasecomment-railup : command-position 'railway up/deploy/redeploy/restart/down/delete/remove/
+toolvcasecomment-ghmerge : command-position 'gh pr merge' without a REAL --auto flag merges a PR im
+toolvcasecomment-ghcomment : 'gh pr create/comment' with --repo/-R writes to a DIFFERENT GitHub repos
+toolvcasecomment-ghapi : command-position 'gh api' with a method flag (-X/--method) whose value i
+verbvcasecomment-easupd : command-position 'eas update/publish/submit' publishes an OTA update or
+verbvcasecomment-easbld : command-position 'eas build --auto-submit' submits the finished binary t
+verbvcasecomment-railup : command-position 'railway up/deploy/redeploy/restart/down/delete/remove/
+verbvcasecomment-ghmerge : command-position 'gh pr merge' without a REAL --auto flag merges a PR im
+verbvcasecomment-ghcomment : 'gh pr create/comment' with --repo/-R writes to a DIFFERENT GitHub repos
+verbvcasecomment-ghapi : command-position 'gh api' with a method flag (-X/--method) whose value i
+flagvcasecomment-easbld : command-position 'eas build --auto-submit' submits the finished binary t
+flagvcasecomment-ghcomment : 'gh pr create/comment' with --repo/-R writes to a DIFFERENT GitHub repos
+flagvcasecomment-ghapi : command-position 'gh api' with a method flag (-X/--method) whose value i
 verbvcaseparen-npmpub : command-position 'npm publish' pushes a package to the registry.
 verbvcasebrace-npmpub : command-position 'npm publish' pushes a package to the registry.
 verbvbareparen-railup : command-position 'railway up/deploy/redeploy/restart/down/delete/remove/
@@ -5927,6 +5936,7 @@ lp-site-swnest     : this command nests quoted strings that a wrapper runs as co
 lp-site-swctl      : this command holds a \\001 or \\002 control character, which the string-
 lp-site-swparse    : a quoted string that a wrapper here runs as code does not parse on its o
 lp-site-entrypoint : a container run names an outward-facing CLI (eas/railway/npm/pnpm/yarn/g
+lp-site-autocomment : command-position 'gh pr merge' whose --auto sits only in a shell comment
 lp-af-npx-pkgeq    : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
 lp-af-npx-pkgsp    : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
 lp-af-npx-peq      : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
@@ -6179,7 +6189,9 @@ PIN_EXEMPT_EOF
 # reasons.
 # 55 -> 56 (2026-11-27, container entry point): +1 site, the `--entrypoint` check, reached by
 # the DENY-SITE COVERAGE row `lp-site-entrypoint`.
-EXPECTED_EMIT_SITES=56
+# 56 -> 57 (2026-11-29, rows CB review): +1 site, the --auto-only-in-a-comment check, reached by
+# `lp-site-autocomment`.
+EXPECTED_EMIT_SITES=57
 
 PIN_FAIL=0
 

@@ -2423,17 +2423,19 @@ _ANCHOR_RE="${GH_API_RE_LINE#GH_API_RE=\"}"
 _ANCHOR_RE="${_ANCHOR_RE%\"}"
 _CUT_DEFS=$(grep -c '_GH_API_CUT="' "$HOOK")
 _CUT_DEF_LINE=$(grep -m1 '_GH_API_CUT="' "$HOOK")
-_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z]*=\$(printf' "$HOOK")
+# Five cuts since rows CB (the two comment-blind renderings). `[A-Z_]`, not `[A-Z]`: the
+# name GH_API_CLAUSE_UNCOMMENTED_VANISHED holds an underscore and the narrower class missed it.
+_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
 _CUTS_OK=1
 _BAD_CUT=""
 while IFS= read -r _line; do
   grep -qF -- '"$_GH_API_CUT"' <<<"$_line" || { _CUTS_OK=0; _BAD_CUT="$_line"; }
-done < <(grep 'GH_API_CLAUSE_[A-Z]*=\$(printf' "$HOOK")
+done < <(grep 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
 if [ -n "$_ANCHOR_RE" ] \
    && grep -qF 'gh${_OUT_GH_GLOBALS}${_OUT_SEP}api' <<<"$_ANCHOR_RE" \
    && [ "$_CUT_DEFS" -eq 1 ] \
    && grep -qF -- "${_ANCHOR_RE}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*" <<<"$_CUT_DEF_LINE" \
-   && [ "$_CLAUSE_CUTS" -eq 3 ] \
+   && [ "$_CLAUSE_CUTS" -eq 5 ] \
    && [ "$_CUTS_OK" -eq 1 ]; then
   echo "PASS: GH_API_RE and ALL $_CLAUSE_CUTS GH_API_CLAUSE cuts share one anchor via a single _GH_API_CUT constant (structural, not behavioural)"; PASS=$((PASS+1))
 else
@@ -7991,6 +7993,75 @@ assert_deny "ST continuation '2> \\<NL> $(echo x) eas update' denies" "$(jsonc $
 assert_deny "ST continuation '&>\\<NL>$(echo x) gh pr merge 1' denies" "$(jsonc $'&>\\\n$(echo x) gh pr merge 1')" "deny"
 assert_allow "ST continuation control '2>\\<NL>$(echo x) ls' stays allowed" "$(jsonc $'2>\\\n$(echo x) ls')"
 
+# CB (2026-11-29, a comment hid the next line): bash ends a comment at the newline, and a
+# backslash or quote inside the comment is comment text. The flat renderings joined the
+# next line onto the comment (a backslash-newline) or opened a quoted span in it (an
+# apostrophe), so a gated command on the next line was hidden. Each row holds a newline,
+# so each is its own assertion.
+assert_deny "CB 'echo hi # a\<NL>eas update' denies" "$(jsonc $'echo hi # a\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # a\<NL>\$(true) eas update' denies" "$(jsonc $'echo hi # a\\\n$(true) eas update')" "eas update/publish/submit"
+assert_deny "CB '# a\<NL>eas update' denies" "$(jsonc $'# a\\\neas update')" "eas update/publish/submit"
+assert_deny "CB '#\<NL>eas update' denies" "$(jsonc $'#\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi #\<NL>eas update' denies" "$(jsonc $'echo hi #\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'ls # a\<NL>  eas update' denies" "$(jsonc $'ls # a\\\n  eas update')" "eas update/publish/submit"
+assert_deny "CB 'x=1 # \<NL>eas update' denies" "$(jsonc $'x=1 # \\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi;# a\<NL>eas update' denies" "$(jsonc $'echo hi;# a\\\neas update')" "eas update/publish/submit"
+assert_deny "CB '(# a\<NL>eas update)' denies" "$(jsonc $'(# a\\\neas update)')" "eas update/publish/submit"
+assert_deny "CB 'f() { # a\<NL>eas update; }' denies" "$(jsonc $'f() { # a\\\neas update; }')" "eas update/publish/submit"
+assert_deny "CB 'echo hi|# x\<NL>eas update' denies" "$(jsonc $'echo hi|# x\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo \${#PATH} # x\<NL>eas update' denies" "$(jsonc $'echo ${#PATH} # x\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # it's<NL>eas update' denies" "$(jsonc $'echo hi # it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # it's<NL>eas update # '' denies" "$(jsonc $'echo hi # it\'s\neas update # \'')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # say <DQ>x<NL>eas update' denies" "$(jsonc $'echo hi # say "x\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # it's\<NL>eas update' denies" "$(jsonc $'echo hi # it\'s\\\neas update')" "eas update/publish/submit"
+assert_deny "CB 'echo hi # a\<NL>gh pr merge 1' denies" "$(jsonc $'echo hi # a\\\ngh pr merge 1')" "deny"
+assert_deny "CB 'echo hi # don't<NL>gh pr merge 1' denies" "$(jsonc $'echo hi # don\'t\ngh pr merge 1')" "deny"
+assert_deny "CB 'ls # it's<NL>railway up' denies" "$(jsonc $'ls # it\'s\nrailway up')" "deny"
+assert_deny "CB 'ls # it's<NL>npm publish' denies" "$(jsonc $'ls # it\'s\nnpm publish')" "deny"
+assert_allow "CB control 'echo a#b\<NL>eas update' stays allowed" "$(jsonc $'echo a#b\\\neas update')"
+assert_allow "CB control 'echo 'a #'\<NL>eas update' stays allowed" "$(jsonc $'echo \'a #\'\\\neas update')"
+assert_allow "CB control 'echo a\ #b\<NL>eas update' stays allowed" "$(jsonc $'echo a\\ #b\\\neas update')"
+assert_allow "CB control 'echo hi # it's<NL>ls' stays allowed" "$(jsonc $'echo hi # it\'s\nls')"
+assert_allow "CB control 'echo 'x # it's'<NL>ls' stays allowed" "$(jsonc $'echo "x # it\'s"\nls')"
+assert_allow "CB control 'git commit -m 'fix #12' # note' stays allowed" "$(jsonc $'git commit -m "fix #12" # note')"
+assert_allow "CB control 'ls # don't\<NL>ls' stays allowed" "$(jsonc $'ls # don\'t\\\nls')"
+
+# CB: the case docs/harness-residuals.md recorded under the heredoc quote pass (a `'` in a
+# comment, then a heredoc): bash runs the gated command after the quote that closes.
+assert_deny "CB comment quote then heredoc denies" "$(jsonc $'echo # \'\ncat <<\'X\'\na\'\nb\'\nX\necho \'abc\n\' ; eas update --branch preview')" "eas update/publish/submit"
+
+# CB review round (2026-11-29): a backslash-newline before the comment, an --auto that sits
+# only in a comment (a grant forgery, allowed on main), the gh api clause readers, and the
+# carve-out's controls. The last deny row is a KNOWN OVER-DENY, pinned on purpose.
+assert_deny "CB review 'echo a \<NL># it's<NL>eas update' denies" "$(jsonc $'echo a \\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review '\<NL># it's<NL>eas update' denies" "$(jsonc $'\\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'ls;\<NL># it's<NL>eas update' denies" "$(jsonc $'ls;\\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review '(\<NL># it's<NL>eas update)' denies" "$(jsonc $'(\\\n# it\'s\neas update)')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL># a\<NL>eas update' denies" "$(jsonc $'echo a \\\n# a\\\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL># say <DQ>x<NL>eas update' denies" "$(jsonc $'echo a \\\n# say "x\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL>\<NL># it's<NL>eas update' denies" "$(jsonc $'echo a \\\n\\\n# it\'s\neas update')" "eas update/publish/submit"
+assert_deny "CB review 'echo a \<NL># don't<NL>gh pr merge 1' denies" "$(jsonc $'echo a \\\n# don\'t\ngh pr merge 1')" "deny"
+assert_deny "CB review 'gh pr merge 5 # --auto' denies" "$(jsonc $'gh pr merge 5 # --auto')" "only in a shell comment"
+assert_deny "CB review 'gh pr merge 5 # \<NL> --auto' denies" "$(jsonc $'gh pr merge 5 # \\\n --auto')" "deny"
+assert_deny "CB review 'gh pr merge 5 # it's<NL>x' --auto' denies" "$(jsonc $'gh pr merge 5 # it\'s\nx\' --auto')" "deny"
+assert_deny "CB review 'echo hi # a\<NL>gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\ngh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review 'echo hi # it's<NL>gh api repos/o/r -X \$M' denies" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r -X $M')" "gh api"
+assert_deny "CB review 'echo hi # a\<NL>\$(true) gh api repos/o/r -X POST' denies" "$(jsonc $'echo hi # a\\\n$(true) gh api repos/o/r -X POST')" "gh api"
+assert_deny "CB review '# it's fine<NL>gh pr merge 5 --auto' denies" "$(jsonc $'# it\'s fine\ngh pr merge 5 --auto')" "deny"
+assert_allow "CB review control 'echo a\<NL># it's<NL>eas update' stays allowed" "$(jsonc $'echo a\\\n# it\'s\neas update')"
+assert_allow "CB review control 'echo a \<NL>  # it's<NL>ls' stays allowed" "$(jsonc $'echo a \\\n  # it\'s\nls')"
+assert_allow "CB review control 'gh pr merge 5 --auto # it's fine' stays allowed" "$(jsonc $'gh pr merge 5 --auto # it\'s fine')"
+assert_allow "CB review control 'gh pr merge 5 --auto --body <DQ>fix #12<DQ>' stays allowed" "$(jsonc $'gh pr merge 5 --auto --body "fix #12"')"
+assert_allow "CB review control 'gh pr merge 5 --auto # a\<NL>ls' stays allowed" "$(jsonc $'gh pr merge 5 --auto # a\\\nls')"
+assert_allow "CB review control 'echo hi # it's<NL>gh api repos/o/r' stays allowed" "$(jsonc $'echo hi # it\'s\ngh api repos/o/r')"
+
+# CB confirmation review: a heredoc body line starting `#` emptied the comment-stripped clause,
+# which skipped the --auto check (an immediate merge, allowed on main). It now fails closed; the
+# second row is the known over-deny that costs.
+assert_deny "CB confirm heredoc <#> body then a merge with --auto in a comment denies" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 # --auto')" "only in a shell comment"
+assert_deny "CB confirm KNOWN OVER-DENY: heredoc <#> body then a real --auto merge" "$(jsonc $'cat <<X\n# \'\nX\ngh pr merge 5 --auto')" "deny"
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8269,7 +8340,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2113 -> 2130 (a redirect target read as a word): +17 = RT, 12 deny rows and 5 controls.
 # 2130 -> 2157 (a substitution as a redirect target): +27 = ST, 21 deny rows and 6 controls
 # (5 deny rows and 1 control with a backslash-newline, from its security review).
-EXPECTED_TOTAL=2157
+# 2157 -> 2209 (a comment hid the next line): +52 = CB, 39 deny rows and 13 controls
+# (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
+EXPECTED_TOTAL=2209
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

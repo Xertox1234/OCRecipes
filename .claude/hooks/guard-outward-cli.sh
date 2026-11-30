@@ -818,7 +818,7 @@
 #     spans vanish and rejoin, so cmd_words_vanished reconstructs the flag;
 #     a non-empty body is DELETED by that same rendering, leaving `--ad`, and
 #     WORDS_DEEP keeps the body's literal text but not the fused word. So the
-#     flag appears in none of the FOUR renderings scan_renderings reads.
+#     flag appears in none of the renderings scan_renderings read then (four).
 #     Pre-existing and not a regression (base ALLOWs identically). NOT fixed
 #     here, and deliberately not patched: the one-line move (widening the merge
 #     CLAUSE's `grep -qF '$'` to the `$`+backtick class its gh api sibling
@@ -994,6 +994,11 @@
 #     isolation, not their composition with an independently-documented
 #     residual. Measured by `toolvcasecomment-*`/`verbvcasecomment-*` in the
 #     corpus (EXPECTED-DENY, reported as gaps by design).
+#     CLOSED ON PRECISE 2026-11-29 (rows CB): the comment-blind renderings
+#     ($WORDS_UNCOMMENTED / $WORDS_UNCOMMENTED_VANISHED) delete the `#x;esac`
+#     comment, so the decoy no longer closes the arm, and all 16
+#     `*vcasecomment-*` rows deny on the precise path. The 7 tool rows still
+#     ALLOW on the three degraded paths (no jq, no lib, no awk).
 #     The CLOSED entry ~90 lines below is the authority for the mechanism; this is
 #     the recap.
 #
@@ -1181,6 +1186,11 @@
 #     documented residual. Measured by `toolvcasecomment-*`/
 #     `verbvcasecomment-*` in the corpus (EXPECTED-DENY, reported as gaps by
 #     design).
+#     CLOSED ON PRECISE 2026-11-29 (rows CB): the comment-blind renderings
+#     ($WORDS_UNCOMMENTED / $WORDS_UNCOMMENTED_VANISHED) delete the `#x;esac`
+#     comment, so the decoy no longer closes the arm, and all 16
+#     `*vcasecomment-*` rows deny on the precise path. The 7 tool rows still
+#     ALLOW on the three degraded paths (no jq, no lib, no awk).
 #
 #   * PARTIALLY CLOSED 2026-09-14 (round 4 finding;
 #     todos/archive/P2-2026-09-06-outward-cli-guard-brace-range-splits-token-with-no-sigil.md).
@@ -1532,7 +1542,7 @@ _OUT_FLAG_LEAD='(^|[^-A-Za-z0-9]|\$\{(!([A-Za-z_][A-Za-z0-9_]*|[0-9]+)(\[[^]]*\]
 _OUT_REPO_FLAG_RE="${_OUT_FLAG_LEAD}"'(--repo([^-A-Za-z0-9]|$)|-R)'
 
 # gh_pr_clause_has_repo <subcommand-alternation> → exit 0 if the first
-# `gh pr <sub>` clause in ANY of the three renderings (deep, vanished, blind) carries
+# `gh pr <sub>` clause in ANY of the five renderings (deep, vanished, blind, and the two comment-blind ones) carries
 # --repo/-R. (Said "$WORDS_DEEP" only until 2026-09-06; the fix for finding C3
 # rewrote every comment INSIDE the function and left this summary one paragraph
 # above it untouched — the exact comment-drift class this file's whole defect
@@ -1687,7 +1697,7 @@ gh_pr_clause_has_repo() {
   # SIGPIPE (docs/rules/harness.md). Written as a pipeline this check would fail
   # OPEN on exactly the inputs it is supposed to catch.
   local clauses
-  for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND"; do
+  for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED"; do
     clauses=$(printf '%s' "$rendering" | grep -oiE "$re")
     [ -n "$clauses" ] || continue
     # grep is line-oriented and `grep -o` puts each clause on its own line, so a
@@ -4413,6 +4423,33 @@ else
   WORDS_VANISHED_BLIND=""
 fi
 
+# The comment-blind rendering (rows CB): $WORDS_DEEP of the command with its
+# comments deleted (lib/cmd-detect.sh:cmd_strip_comments). The other renderings
+# keep no comment state, so a backslash-newline or a quote inside a comment
+# joined the NEXT line onto it or swallowed it, and a gated command there was
+# hidden (`echo hi # it's` newline `eas update`). Its own variable, unioned and
+# counted per rendering like the two above, because deleting a comment is a
+# guess about where one starts. Skipped when the command holds no `#`, and
+# emptied when deleting comments changed nothing.
+#
+# $WORDS_UNCOMMENTED_VANISHED is the vanishing rendering of the same text, for a
+# vanishing sigil on the hidden line (`echo hi # a\` newline `$(true) <gated>`),
+# which only the vanishing rendering rejoins. Emptied when it equals either the
+# deep one above or $WORDS_VANISHED. Span-derived, like $WORDS_VANISHED.
+WORDS_UNCOMMENTED=""
+WORDS_UNCOMMENTED_VANISHED=""
+_out_uncommented=""
+if case "$CMD" in *'#'*) true ;; *) false ;; esac; then
+  _out_uncommented=$(cmd_strip_comments "$CMD")
+  if [ "$_out_uncommented" != "$CMD" ]; then
+    WORDS_UNCOMMENTED=$(cmd_words_deep "$_out_uncommented")
+    WORDS_UNCOMMENTED_VANISHED=$(cmd_words_vanished "$_out_uncommented")
+    [ "$WORDS_UNCOMMENTED_VANISHED" = "$WORDS_UNCOMMENTED" ] && WORDS_UNCOMMENTED_VANISHED=""
+    [ "$WORDS_UNCOMMENTED_VANISHED" = "$WORDS_VANISHED" ] && WORDS_UNCOMMENTED_VANISHED=""
+    [ "$WORDS_UNCOMMENTED" = "$WORDS_DEEP" ] && WORDS_UNCOMMENTED=""
+  fi
+fi
+
 # Union, for BOOLEAN detection ONLY. Every consumer switched to this is of the
 # form `if grep -Eqi ... ; then deny`, so over-matching can only ever ADD a
 # deny -- the safe direction, and the same monotonicity argument WORDS_DEEP
@@ -4429,16 +4466,18 @@ fi
 #      test-guard-outward-cli.sh pin that it does.
 WORDS_SCAN="$WORDS_DEEP
 $WORDS_VANISHED
-$WORDS_VANISHED_BLIND"
+$WORDS_VANISHED_BLIND
+$WORDS_UNCOMMENTED
+$WORDS_UNCOMMENTED_VANISHED"
 
-# Occurrence count across all THREE renderings, taking the LARGEST rather than
+# Occurrence count across all FIVE renderings (two comment-blind ones joined with rows CB), taking the LARGEST rather than
 # counting the union. Preserves the ambiguity semantics exactly (two real
 # invocations still count 2, one still counts 1) while letting a verb that only
 # the vanished rendering can see raise its block's count from 0 to 1 -- without
 # which the merge and gh api blocks, both GATED BEHIND their counters, are
 # never entered at all and a mid-token split falls straight through to ALLOW.
 _out_max_count() {  # $1=regex -> largest per-rendering match count
-  # THREE renderings, each counted SEPARATELY and the largest returned — never
+  # FIVE renderings, each counted SEPARATELY and the largest returned — never
   # counted over a concatenation. That distinction is the whole point of this
   # helper and it was re-learned the hard way: folding the paren-blind rendering
   # into $WORDS_VANISHED as a second LINE made one `gh api` count as two and
@@ -4446,7 +4485,7 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
   # the ambiguity semantics exact (two real invocations still count 2, one still
   # counts 1) no matter how many renderings are added here.
   local r n best=0
-  for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND"; do
+  for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED"; do
     [ -n "$r" ] || continue
     n=$(printf '%s' "$r" | grep -oiE "$1" | wc -l | tr -d '[:space:]')
     [ "${n:-0}" -gt "$best" ] && best=${n:-0}
@@ -4465,7 +4504,7 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
 # gets waved through.
 #
 # RENAMED from `scan_both` 2026-09-06 (security review of PR #926, finding C4).
-# It reads FOUR renderings now (a fourth joined 2026-09-07), and a name asserting a count while the body
+# It reads SIX renderings now (a fourth joined 2026-09-07, the two comment-blind ones with rows CB), and a name asserting a count while the body
 # reads three is the kind of drift this file has been bitten by before.
 #
 # $WORDS_VANISHED ADDED in the same change, and this was an effective GRANT, not
@@ -4513,7 +4552,9 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
 scan_renderings() { grep -Eq "$1" <<< "$CMD
 $WORDS
 $WORDS_VANISHED
-$WORDS_VANISHED_BLIND"; }
+$WORDS_VANISHED_BLIND
+$WORDS_UNCOMMENTED
+$WORDS_UNCOMMENTED_VANISHED"; }
 
 # Necessary-substring fast path (project_per_bash_hook_overhead): a command
 # without ANY of these literal substrings cannot match any predicate below.
@@ -4540,7 +4581,7 @@ fi
 # `eas build --auto-submit` (and --auto-submit-with-profile) submits the
 # resulting binary to the store as soon as the build finishes — a store
 # mutation wearing a build command's name. Plain `eas build` stays allowed.
-# Flag scan via scan_renderings (see its definition for why all four renderings are read
+# Flag scan via scan_renderings (see its definition for why every rendering is read
 # and why they must stay newline-joined). No trailing boundary, so
 # `--auto-submit-with-profile` is caught by the same pattern. Leading boundary
 # is `_OUT_FLAG_LEAD` (see its own definition) so a default-value expansion
@@ -5444,6 +5485,24 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   if [ "$HAS_REAL_AUTO" != "yes" ]; then
     deny "guard-outward-cli: command-position 'gh pr merge' without a REAL --auto flag merges a PR immediately. A '--auto' token consumed as the VALUE of a preceding value-taking flag (--body/-b, --body-file/-F, --subject/-t, --author-email/-A, --match-head-commit/-c, --repo/-R, ...) does not count as --auto. 'gh pr merge --auto ...' (this repo's sanctioned /todo automerge mechanism) stays allowed — branch protection still gates the actual merge. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
   fi
+  # Rows CB: the --auto must survive deleting the comments. $CLAUSE is cut from
+  # $WORDS, which keeps comment text, so `gh pr merge 5 # --auto` (and the same
+  # --auto hidden on the next line by a backslash or a quote in the comment)
+  # GRANTED the carve-out while bash ran an immediate merge. The clause cut the same
+  # way from the comment-stripped text must also hold a standalone --auto. This can
+  # only REMOVE a grant: a wrong guess about where a comment starts deletes text,
+  # so at worst it denies a real --auto. An EMPTY stripped clause denies too: a
+  # heredoc body line starting `#` is deleted as a comment though bash reads it as
+  # body text, and the quote left behind can hide the clause, which skipped this
+  # check while $CLAUSE granted from comment text (CB confirmation review). It never grants from that text alone, so a
+  # merge that only the stripped text shows still denies above (the known
+  # over-deny in docs/harness-residuals.md, rows CB).
+  if [ -n "$_out_uncommented" ]; then
+    _out_clause_nc=$(printf '%s' "$_out_uncommented" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
+    if [ -z "$_out_clause_nc" ] || ! grep -Eq -- "(^|[[:space:]])--auto${_OUT_POS_SUFFIX}" <<< "$_out_clause_nc"; then
+      deny "guard-outward-cli: command-position 'gh pr merge' whose --auto sits only in a shell comment merges a PR immediately (bash never passes comment text to gh). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+    fi
+  fi
   # --admin ("use administrator privileges to merge a PR that does not meet
   # requirements") contradicts the --auto carve-out's own premise (that branch
   # protection still gates the merge) — deny regardless of --auto. A
@@ -5465,7 +5524,7 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # whitespace-only check). The boundary class is "not a word/dash character"
   # rather than strictly whitespace, so it also catches `--admin=true`,
   # `--admin=1`, and a trailing quote/comma/etc.
-  # Flag scan via scan_renderings — see its definition for why all four renderings are read
+  # Flag scan via scan_renderings — see its definition for why every rendering is read
   # and why they must stay newline-joined (this check is the seam example there).
   # Leading boundary is `_OUT_FLAG_LEAD` (see its own definition) so a
   # default-value expansion (`${x:---admin}`) cannot donate the flag's
@@ -5788,7 +5847,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   # unequal when both are extended by their own suffixes. A rendering that was
   # previously checked therefore cannot newly collapse into DEEP and vanish.
   _GH_API_CUT="${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS}${_OUT_SEP}api${_OUT_POS_SUFFIX}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*"
-  for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND"; do
+  for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED"; do
     [ -n "$_gh_api_r" ] || continue
     _gh_api_cut_n=$(printf '%s' "$_gh_api_r" | grep -oiE "$_GH_API_CUT" | wc -l | tr -d '[:space:]')
     for _gh_api_re in "$GH_API_RE" "$GH_API_RE_SEPSAFE"; do
@@ -5818,7 +5877,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   }
   GH_API_CLAUSE_DEEP=$(printf '%s' "$WORDS_DEEP" | grep -oiE "$_GH_API_CUT")
   # ADDED 2026-09-05 (vanishing sigil, Task 7): the occurrence count above is
-  # now a MAXIMUM across all three renderings, so it can be 1 because the VANISHED
+  # now a MAXIMUM across the renderings (five since rows CB), so it can be 1 because the VANISHED
   # rendering saw a split verb (`gh a${UNSET}pi ...`) that WORDS_DEEP cannot
   # see. In exactly that case the cut just above yields an EMPTY clause — and
   # this block ALLOWS by default on an empty clause (unlike the `gh pr merge`
@@ -5867,6 +5926,18 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   # De-duplicated against BOTH earlier cuts so the common case still costs one pass.
   GH_API_CLAUSE_BLIND=$(printf '%s' "$WORDS_VANISHED_BLIND" | grep -oiE "$_GH_API_CUT")
   GH_API_CLAUSE_BLIND=$(_gh_api_minus "$(_gh_api_minus "$GH_API_CLAUSE_BLIND" "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")
+  # The comment-blind rendering is a fourth cut (rows CB). It deletes comments, not
+  # spans that may expand to something, so it is NOT span-derived: a clause in it
+  # is read as literally as a deep one. De-duplicated against the three above.
+  GH_API_CLAUSE_UNCOMMENTED=$(printf '%s' "$WORDS_UNCOMMENTED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_UNCOMMENTED=$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus "$GH_API_CLAUSE_UNCOMMENTED" \
+    "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")" "$GH_API_CLAUSE_BLIND")
+  # Its vanishing twin is span-derived, so its clauses carry the same marker as the
+  # vanished cut. De-duplicated against all four cuts above.
+  GH_API_CLAUSE_UNCOMMENTED_VANISHED=$(printf '%s' "$WORDS_UNCOMMENTED_VANISHED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_UNCOMMENTED_VANISHED=$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus \
+    "$GH_API_CLAUSE_UNCOMMENTED_VANISHED" "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")" \
+    "$GH_API_CLAUSE_BLIND")" "$GH_API_CLAUSE_UNCOMMENTED")
   # The checks below run once per CLAUSE, every rendering's clauses in turn (a
   # vanished/blind clause the deep cut already holds was cancelled just above, so
   # the common case still costs one pass per occurrence). $GH_API_CLAUSE is the
@@ -5896,6 +5967,8 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
     printf '%s\n' "$GH_API_CLAUSE_DEEP"     | sed -n 's/^\(..*\)$/no \1/p'
     printf '%s\n' "$GH_API_CLAUSE_VANISHED" | sed -n 's/^\(..*\)$/yes \1/p'
     printf '%s\n' "$GH_API_CLAUSE_BLIND"    | sed -n 's/^\(..*\)$/yes \1/p'
+    printf '%s\n' "$GH_API_CLAUSE_UNCOMMENTED" | sed -n 's/^\(..*\)$/no \1/p'
+    printf '%s\n' "$GH_API_CLAUSE_UNCOMMENTED_VANISHED" | sed -n 's/^\(..*\)$/yes \1/p'
   )
   while IFS= read -r _GH_API_ITEM; do
   _GH_API_SPAN_DERIVED=${_GH_API_ITEM%% *}
