@@ -166,10 +166,19 @@ Then re-rank.
 
 ## Speak: the road to rung 10
 
-- [ ] **V0. Realtime voice spike.** Research only, no feature. Answer: which
+- [x] **V0. Realtime voice spike.** Research only, no feature. Answer: which
       provider carries realtime audio (models go through OpenRouter today, which
       may not), which React Native native module it needs, and what a minute
-      costs. Value: de-risks the goal. Size: S.
+      costs. Value: de-risks the goal. Size: S. PR #2164. Findings:
+      `docs/superpowers/specs/2026-11-30-realtime-voice-spike.md`. OpenRouter has no
+      realtime session, so V3 needs OpenAI Realtime (a new direct route) or
+      Gemini Live on Vertex (the backup provider, but a new model); either
+      needs an owner ruling. The phone needs `react-native-webrtc` (or
+      LiveKit's SDK with a server agent); echo cancelling on the speaker is
+      the riskiest part and needs a real-phone proof first. A conversation
+      minute costs roughly $0.01 to $0.11 depending on the model, more as a
+      conversation grows, so V3 needs a minute cap. A realtime model speaks
+      before its transcript can be screened, so V3 also needs a safety plan.
 - [x] **V1. Cook mode.** Step cards with timers, read aloud with `expo-speech`.
       Value: high. Size: M. PR #2030. A full-screen cook view opened from the
       Coach's recipe card ("Cook") and from the recipe page ("Start Cooking"):
