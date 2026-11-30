@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ChatBubble } from "@/components/ChatBubble";
-import BlockRenderer from "@/components/coach/blocks";
+import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import ReportReplyButton from "@/components/coach/ReportReplyButton";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";
@@ -13,12 +13,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
-import type {
-  FinderAction,
-  FinderButton,
-  FinderItem,
-} from "@shared/schemas/recipe-finder";
-
 type BlockRendererProps = React.ComponentProps<typeof BlockRenderer>;
 
 interface CoachMessageRowProps {
@@ -33,14 +27,9 @@ interface CoachMessageRowProps {
   usedQuickReplies: ReadonlySet<string>;
   onBlockAction: NonNullable<BlockRendererProps["onAction"]>;
   onQuickReply: NonNullable<BlockRendererProps["onQuickReply"]>;
-  lockedFinderButtons: FinderButton[];
-  onFinderAction: (action: FinderAction, label: string) => void;
-  onLockedFinderButton: (button: FinderButton) => void;
-  onOpenFinderItem: (item: FinderItem) => void;
-  onMakeFinderItem: (item: FinderItem, flowId: string) => void;
-  makingFinderItemId: number | null;
-  expiredFinderFlowIds: ReadonlySet<string>;
+  finder: FinderContext;
   adjustChoices: AdjustChoicesStore;
+  /** Only the edits of this row's own write cards. */
   writeCardEdits: Record<string, WriteCardEdits>;
   onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
   generated:
@@ -64,13 +53,7 @@ function CoachMessageRowImpl({
   usedQuickReplies,
   onBlockAction,
   onQuickReply,
-  lockedFinderButtons,
-  onFinderAction,
-  onLockedFinderButton,
-  onOpenFinderItem,
-  onMakeFinderItem,
-  makingFinderItemId,
-  expiredFinderFlowIds,
+  finder,
   adjustChoices,
   writeCardEdits,
   onWriteCardEdit,
@@ -112,13 +95,7 @@ function CoachMessageRowImpl({
             blockKey={bKey}
             isUsed={usedQuickReplies.has(bKey)}
             isActive={isActive}
-            lockedFinderButtons={lockedFinderButtons}
-            onFinderAction={onFinderAction}
-            onLockedFinderButton={onLockedFinderButton}
-            onOpenFinderItem={onOpenFinderItem}
-            onMakeFinderItem={onMakeFinderItem}
-            makingFinderItemId={makingFinderItemId}
-            expiredFinderFlowIds={expiredFinderFlowIds}
+            finder={finder}
             messageContent={msg.content}
             adjustChoices={adjustChoices}
             writeCardEdits={
@@ -166,7 +143,54 @@ function CoachMessageRowImpl({
   );
 }
 
-export const CoachMessageRow = React.memo(CoachMessageRowImpl);
+function shallowEqualRecord(a: object, b: object): boolean {
+  if (a === b) return true;
+  const aRec = a as Record<string, unknown>;
+  const bRec = b as Record<string, unknown>;
+  const ka = Object.keys(aRec);
+  if (ka.length !== Object.keys(bRec).length) return false;
+  return ka.every((k) => Object.is(aRec[k], bRec[k]));
+}
+
+/**
+ * The chat builds `view` and the per-row edits fresh for every row on every
+ * render; compare them by content so a tick elsewhere leaves this row alone.
+ * Every other prop is compared by identity.
+ */
+export function areRowPropsEqual(
+  prev: CoachMessageRowProps,
+  next: CoachMessageRowProps,
+): boolean {
+  const keys = Object.keys(next) as (keyof CoachMessageRowProps)[];
+  return keys.every((k) => {
+    if (k === "view") {
+      const a = prev.view;
+      const b = next.view;
+      const blocksSame =
+        a.blocksForMsg === b.blocksForMsg ||
+        (!!a.blocksForMsg &&
+          !!b.blocksForMsg &&
+          a.blocksForMsg.length === b.blocksForMsg.length &&
+          a.blocksForMsg.every((blk, i) => blk === b.blocksForMsg?.[i]));
+      return (
+        blocksSame &&
+        shallowEqualRecord(
+          { ...a, blocksForMsg: null },
+          { ...b, blocksForMsg: null },
+        )
+      );
+    }
+    if (k === "writeCardEdits") {
+      return shallowEqualRecord(prev.writeCardEdits, next.writeCardEdits);
+    }
+    return Object.is(prev[k], next[k]);
+  });
+}
+
+export const CoachMessageRow = React.memo(
+  CoachMessageRowImpl,
+  areRowPropsEqual,
+);
 
 const styles = StyleSheet.create({
   retryButton: {

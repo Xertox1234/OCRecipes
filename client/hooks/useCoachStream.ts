@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   buildCoachStreamBody,
   type CoachStreamExtras,
@@ -61,7 +67,71 @@ export const STREAM_INACTIVITY_MS = SSE_TIMEOUT_MS + 5_000;
 // OkHttp total-call cap, not an idle one.
 export const XHR_TIMEOUT_MS = STREAM_INACTIVITY_MS + 25_000;
 
+/** What the live reply shows: the revealed text and the step line under it. */
+export interface StreamTextSnapshot {
+  content: string;
+  status: string;
+}
+
+/**
+ * The live reply's text, outside React state. A reply ticks about 20 times a
+ * second; as state in the screen it re-rendered the whole chat on every tick
+ * (coach chat audit 2026-11-24, L36). Only a component that subscribes (see
+ * `useStreamText`) re-renders on a tick.
+ */
+export interface StreamTextStore {
+  get: () => StreamTextSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  setContent: (next: string | ((prev: string) => string)) => void;
+  setStatus: (next: string) => void;
+}
+
+export function createStreamTextStore(
+  initial?: Partial<StreamTextSnapshot>,
+): StreamTextStore {
+  let snapshot: StreamTextSnapshot = { content: "", status: "", ...initial };
+  const listeners = new Set<() => void>();
+  const commit = (next: StreamTextSnapshot) => {
+    // A no-op write keeps the snapshot (and so every subscriber) untouched.
+    if (next.content === snapshot.content && next.status === snapshot.status) {
+      return;
+    }
+    snapshot = next;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    get: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setContent: (next) =>
+      commit({
+        ...snapshot,
+        content: typeof next === "function" ? next(snapshot.content) : next,
+      }),
+    setStatus: (status) => commit({ ...snapshot, status }),
+  };
+}
+
+/** Subscribes the calling component to a live reply's text. */
+export function useStreamText(store: StreamTextStore): StreamTextSnapshot {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
+
+// Never written: what a host that opted out of text tracking subscribes to.
+const IDLE_TEXT_STORE = createStreamTextStore();
+
 interface UseCoachStreamOptions {
+  /**
+   * Whether this hook's host re-renders as the reply's text arrives
+   * (default). A host that shows the text through `textStore` instead (the
+   * chat screen) passes false; `streamingContent` and `statusText` then stay
+   * empty.
+   */
+  trackText?: boolean;
   onDone?: (fullText: string, blocks?: CoachBlock[]) => void;
   // `code` is the machine-readable ApiError code parsed from a non-200 stream
   // response body (e.g. "DAILY_LIMIT_REACHED"); undefined for SSE-level errors
@@ -81,14 +151,21 @@ export interface UseCoachStreamReturn {
   streamingContent: string;
   statusText: string;
   isStreaming: boolean;
+  /** The live text, for a component that subscribes with `useStreamText`. */
+  textStore: StreamTextStore;
 }
 
 export function useCoachStream({
   onDone,
   onError,
+  trackText = true,
 }: UseCoachStreamOptions): UseCoachStreamReturn {
-  const [streamingContent, setStreamingContent] = useState("");
-  const [statusText, setStatusText] = useState("");
+  const [textStore] = useState(createStreamTextStore);
+  const { setContent: setStreamingContent, setStatus: setStatusText } =
+    textStore;
+  const { content: streamingContent, status: statusText } = useStreamText(
+    trackText ? textStore : IDLE_TEXT_STORE,
+  );
   const [isStreaming, setIsStreaming] = useState(false);
 
   // Callback refs — keep latest values without triggering re-renders
@@ -218,7 +295,7 @@ export function useCoachStream({
       }
       setStreamingContent((prev) => prev + chunk);
     }, DRAIN_INTERVAL_MS);
-  }, [stopDrain]);
+  }, [stopDrain, setStatusText, setStreamingContent]);
 
   const abortStream = useCallback(() => {
     streamEpochRef.current += 1;
@@ -239,7 +316,7 @@ export function useCoachStream({
     setIsStreaming(false);
     setStatusText("");
     setStreamingContent("");
-  }, [stopDrain, disposeHealth]);
+  }, [stopDrain, disposeHealth, setStatusText, setStreamingContent]);
 
   // Abort XHR and drain interval on unmount
   useEffect(() => {
@@ -467,7 +544,14 @@ export function useCoachStream({
           );
         });
     },
-    [startDrain, stopDrain, disposeHealth, abortStream],
+    [
+      startDrain,
+      stopDrain,
+      disposeHealth,
+      abortStream,
+      setStatusText,
+      setStreamingContent,
+    ],
   );
 
   return {
@@ -476,5 +560,6 @@ export function useCoachStream({
     streamingContent,
     statusText,
     isStreaming,
+    textStore,
   };
 }
