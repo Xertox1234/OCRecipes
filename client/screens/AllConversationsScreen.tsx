@@ -101,7 +101,7 @@ export default function AllConversationsScreen() {
   // a query observer mounts, so pick it up on refocus instead of waiting for
   // a manual pull-to-refresh. `refetch` is stable across `activeSegment`
   // switches (react-query keeps the same observer instance for this
-  // component's lifetime — see ChatListScreen.tsx), so whichever tab is
+  // component's lifetime and only swaps its query key), so whichever tab is
   // active when the screen refocuses is the one that gets refreshed.
   const refetchOnFocus = useCallback(() => {
     void refetch();
