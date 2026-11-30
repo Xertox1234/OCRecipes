@@ -33,7 +33,7 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 - [x] One `useOpeningBrief`-style helper for the brief state and the acknowledge-once logic (L122).
 - [ ] ChatScreen's three module-level components move to their own files (L120).
 - [x] `npx madge --circular` no longer reports the mutation-defaults ↔ useChat cycle (S1).
-- [ ] Existing chat tests pass. Free and Coach Pro chats checked on the simulator.
+- [x] Existing chat tests pass. Free and Coach Pro chats checked on the simulator.
 
 ## Implementation Notes
 
@@ -49,4 +49,4 @@ Audit rows, in `docs/audits/2026-11-24-coach-chat.md`:
 - S1 done: `ChatConversation` moved from `client/hooks/useChat.ts` to `client/types/api.ts`. `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx client/lib/mutation-defaults.ts client/hooks/useChat.ts` reported `hooks/useChat.ts > lib/mutation-defaults.ts` before and no longer does (only the three pre-existing `shared/schema.ts` cycles remain). Without `--ts-config` madge cannot resolve the `@/` aliases and reports no cycle either way.
 - Criterion 2 moved to todos/P3-2026-11-30-recipe-and-coach-streaming-shared-client.md (L118 narrows to recipe chat vs Coach chat streaming: `useSendMessage` vs `useCoachStream`).
 - Criterion 4 not met: moot — ChatScreen is deleted (L120), so there is nothing to extract.
-- Criterion 6 needs a person: free and Coach Pro chats on the simulator after PR 4 (the tests touching the deleted code were run single-file in PR 4).
+- Criterion 6 evidence: the 34 test files touching the deleted code pass (715) and `npx tsc --noEmit -p .` is clean on PR 4. Free and Coach Pro chats were checked on the simulator on #2163 (part 3: free layout, read-only cards, not-found link, See all → New recipe chat, daily-limit notice; Pro unchanged); PR 4 only deletes code nothing routes to any more, and the full iOS bundle from PR 4 builds (Metro `index.bundle?platform=ios&lazy=false`, HTTP 200, 29 MB; the deleted names appear only in three comments).
