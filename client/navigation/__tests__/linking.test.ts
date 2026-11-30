@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // @react-navigation/core is the declared dependency (package.json) that owns
 // getStateFromPath; native re-exports it unchanged and also loads here since
 // #1214, but would pull its whole NavigationContainer graph for one function.
-import { getStateFromPath } from "@react-navigation/core";
+import {
+  CommonActions,
+  getActionFromState,
+  getStateFromPath,
+  StackRouter,
+} from "@react-navigation/core";
 
 // linking.ts now imports react-native's `Linking` for getInitialURL/subscribe.
 // The globally-aliased RN mock (test/mocks/react-native.ts) only exports
@@ -73,13 +78,99 @@ describe("linking config", () => {
     expect(recipeDetail.parse.recipeId("42")).toBe(42);
   });
 
-  it("configures Chat path with numeric parse", () => {
-    const chat =
+  // One Coach chat for every plan (2026-11-30): the URL stays chat/<id> —
+  // delivered pushes carry ocrecipes://chat/<id>
+  // (server/services/proactive-coach/pantry-expiry.ts) — but it now opens
+  // CoachPro on that conversation. The Chat route is gone.
+  it("configures the chat/<id> path on CoachPro with numeric parse", () => {
+    const coachTab =
       // @ts-expect-error — nested screen config typing is loosely indexed
-      linking.config!.screens.Main.screens.CoachTab.screens.Chat;
+      linking.config!.screens.Main.screens.CoachTab.screens;
 
-    expect(chat.path).toBe("chat/:conversationId");
-    expect(chat.parse.conversationId("7")).toBe(7);
+    expect(coachTab.Chat).toBeUndefined();
+    expect(coachTab.CoachPro.path).toBe("chat/:selectedConversationId");
+    expect(coachTab.CoachPro.parse.selectedConversationId("7")).toBe(7);
+  });
+
+  it("opens CoachPro on the conversation from a chat/<id> link", () => {
+    const state = getStateFromPath("chat/5", linking.config);
+    const main = state?.routes[0] as unknown as {
+      name: string;
+      state?: { routes: { name: string; state?: unknown }[] };
+    };
+    expect(main.name).toBe("Main");
+    const coachTab = main.state?.routes[0] as unknown as {
+      name: string;
+      state?: { routes: { name: string; params?: object }[] };
+    };
+    expect(coachTab.name).toBe("CoachTab");
+    // Only CoachPro: no Chat route under it to land on first.
+    expect(coachTab.state?.routes).toEqual([
+      {
+        name: "CoachPro",
+        params: { selectedConversationId: 5 },
+        path: "chat/5",
+      },
+    ]);
+  });
+
+  // A warm link (app already open, Coach stack [CoachPro, GroceryLists]):
+  // React Navigation's linking turns the state into a nested navigate with
+  // `pop: true` at each level, so the Coach stack returns to its CoachPro
+  // instead of stacking a second one. Run through the REAL StackRouter.
+  it("a warm chat/<id> link pops the Coach stack back to its CoachPro", () => {
+    const action = getActionFromState(
+      getStateFromPath("chat/5", linking.config)!,
+      linking.config,
+    ) as unknown as {
+      payload: {
+        params: {
+          params: { screen: string; params: object; pop?: boolean };
+        };
+      };
+    };
+    const target = action.payload.params.params;
+    expect(target).toMatchObject({
+      screen: "CoachPro",
+      params: { selectedConversationId: 5 },
+      pop: true,
+    });
+
+    const router = StackRouter({});
+    const options = {
+      routeNames: ["CoachPro", "GroceryLists"],
+      routeParamList: {},
+      routeGetIdList: {},
+    };
+    const initial = router.getInitialState(options);
+    const onLibrary = router.getStateForAction(
+      initial,
+      CommonActions.navigate("GroceryLists"),
+      options,
+    )!;
+    expect(onLibrary.routes.map((r) => r.name)).toEqual([
+      "CoachPro",
+      "GroceryLists",
+    ]);
+
+    const next = router.getStateForAction(
+      onLibrary as typeof initial,
+      CommonActions.navigate({
+        name: target.screen,
+        params: target.params,
+        pop: target.pop,
+      }),
+      options,
+    )!;
+    expect(next.routes.map((r) => r.name)).toEqual(["CoachPro"]);
+    expect(next.routes[0].key).toBe(initial.routes[0].key);
+    expect(next.routes[0].params).toEqual({ selectedConversationId: 5 });
+  });
+
+  it("a malformed chat/<id> link reaches CoachPro with id 0 (its not-found notice)", () => {
+    const route = parseLink("chat/abc");
+    expect(route?.name).toBe("CoachPro");
+    expect(route?.params).toEqual({ selectedConversationId: 0 });
   });
 
   it("configures NutritionDetail as a path string", () => {
@@ -117,7 +208,7 @@ describe("linking config", () => {
   });
 
   // A screen that auto-sends route.params.initialMessage (RecipeChatScreen,
-  // ChatScreen) must never receive it from a link: a tapped URL would post
+  // CoachProScreen) must never receive it from a link: a tapped URL would post
   // link-chosen text to the AI as the user's own message, with no tap.
   // These go through linking.getStateFromPath (the wrapper every URL source
   // uses), not the bare parser: a repeated key arrives as an array, which
@@ -164,8 +255,8 @@ describe("linking config", () => {
     "coach chat drops a link-supplied initialMessage (%s)",
     (_label, query) => {
       const route = parseLink(`chat/5?${query}`);
-      expect(route?.name).toBe("Chat");
-      expect(route?.params).toEqual({ conversationId: 5 });
+      expect(route?.name).toBe("CoachPro");
+      expect(route?.params).toEqual({ selectedConversationId: 5 });
     },
   );
 
@@ -273,12 +364,12 @@ describe("linking config", () => {
     expect(recipeDetail.parse.recipeId("abc")).toBe(0);
   });
 
-  it("returns 0 when conversationId parse receives a non-numeric string", () => {
-    const chat =
+  it("returns 0 when selectedConversationId parse receives a non-numeric string", () => {
+    const coachPro =
       // @ts-expect-error — nested screen config typing is loosely indexed
-      linking.config!.screens.Main.screens.CoachTab.screens.Chat;
+      linking.config!.screens.Main.screens.CoachTab.screens.CoachPro;
 
-    expect(chat.parse.conversationId("abc")).toBe(0);
+    expect(coachPro.parse.selectedConversationId("abc")).toBe(0);
   });
 });
 

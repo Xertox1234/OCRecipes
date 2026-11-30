@@ -65,7 +65,6 @@ vi.mock("@/hooks/useChat", () => ({
 vi.mock("@/navigation/openCoachConversation", () => ({
   openCoachConversation: vi.fn(),
 }));
-vi.mock("@/hooks/useShowsCoachPro", () => ({ useShowsCoachPro: () => false }));
 vi.mock("@/hooks/useAcknowledgeReminders", () => ({
   useAcknowledgeReminders: () => ({ acknowledge: vi.fn() }),
 }));

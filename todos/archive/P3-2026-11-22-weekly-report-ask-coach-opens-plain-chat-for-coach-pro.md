@@ -1,9 +1,9 @@
 ---
 title: "Weekly Report's ask-the-coach opens the plain chat for a Coach Pro user"
-status: backlog
+status: done
 priority: low
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-11-30
 assignee:
 labels: [deferred, react-native, coach]
 github_issue:
@@ -30,9 +30,9 @@ no id, so the first send does not pull the user out mid-reply.
 
 ## Acceptance Criteria
 
-- [ ] A Coach Pro user who asks the coach from the Weekly Report gets the reply's write cards.
+- [x] A Coach Pro user who asks the coach from the Weekly Report gets the reply's write cards.
 - [ ] A free user's Weekly Report question still opens `Chat` and auto-sends as today.
-- [ ] Tests cover both plans.
+- [x] Tests cover both plans.
 
 ## Implementation Notes
 
@@ -55,3 +55,19 @@ no id, so the first send does not pull the user out mid-reply.
 ### 2026-11-22
 
 - Initial creation (deferred from the Coach Pro links fix).
+
+### 2026-11-30
+
+- Done in One Coach chat, part 3 (plan `docs/superpowers/plans/2026-11-30-one-coach-chat.md`, PR 3).
+  `openCoachWithMessage` now opens `CoachPro` with a one-shot `initialMessage` for every plan
+  (`client/navigation/openCoachConversation.ts`); `CoachProScreen` reads and clears it, starts a
+  brief-less draft and auto-sends it once (part 2, #2161), so a Coach Pro user's reply shows its
+  write cards. The Risk is settled: a starting message's draft shows no brief.
+- Criterion 2 not met: superseded by the owner's decision of 2026-11-30 (one Coach chat for every
+  plan, todo `todos/P3-2026-11-26-two-chat-stacks-shared-plumbing.md`). A free user's Weekly
+  Report question now opens the same `CoachPro` screen (Pro tools hidden) and auto-sends there;
+  the plain `Chat` screen is no longer routed.
+- Criterion 3: the route no longer depends on the plan, so one helper test covers both
+  (`client/navigation/__tests__/openCoachConversation.test.ts`); the free and Pro sides of the
+  auto-send are covered by `CoachProScreen.test.tsx` (part 2) and `CoachChat.free.test.tsx`
+  (part 1).

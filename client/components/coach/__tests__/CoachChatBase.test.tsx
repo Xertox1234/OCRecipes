@@ -63,3 +63,28 @@ describe("CoachChatBase — input Return behaviour", () => {
     expect(lastInput().blurOnSubmit).toBe(true);
   });
 });
+
+// On the Coach tab the input bar is padded by the tab bar's height, so
+// anything rendered after it sits under the tab bar: the daily-limit notice
+// and the send error were invisible there (simulator check 2026-11-30).
+describe("CoachChatBase — notices sit above the input bar", () => {
+  it("renders the inline banner and the streaming error before the input bar", () => {
+    const { container } = renderComponent(
+      <CoachChatBase
+        {...base}
+        streamingError="SEND-ERROR"
+        inlineBanner={<span>LIMIT-NOTICE</span>}
+        persistentAdornment={<span>INPUT-BAR</span>}
+      >
+        {null}
+      </CoachChatBase>,
+    );
+    const text = container.textContent ?? "";
+    const bar = text.indexOf("INPUT-BAR");
+    expect(bar).toBeGreaterThan(-1);
+    expect(text.indexOf("LIMIT-NOTICE")).toBeGreaterThan(-1);
+    expect(text.indexOf("SEND-ERROR")).toBeGreaterThan(-1);
+    expect(text.indexOf("LIMIT-NOTICE")).toBeLessThan(bar);
+    expect(text.indexOf("SEND-ERROR")).toBeLessThan(bar);
+  });
+});

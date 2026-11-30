@@ -121,10 +121,11 @@ describe("AllConversationsScreen — Coach and Recipes tabs", () => {
     expect(recipeTab.getAttribute("aria-selected")).toBe("false");
     expect(mockUseChatConversations).toHaveBeenLastCalledWith("coach", {
       search: undefined,
+      pollPendingRecipeTurns: false,
     });
   });
 
-  it("a coach row opens Coach Pro on that conversation", () => {
+  it("a coach row opens CoachPro on that conversation", () => {
     mockUseChatConversations.mockReturnValue({
       data: [conv(7, "Protein ideas")],
       isLoading: false,
@@ -160,8 +161,13 @@ describe("AllConversationsScreen — Coach and Recipes tabs", () => {
     );
   });
 
-  it("a free-tier user's coach row opens the plain Chat screen", () => {
-    premiumState.coachPro = false;
+  // One Coach chat for every plan (owner decision 2026-11-30): a free user's
+  // row, and a row tapped while the plan is unknown, open CoachPro too.
+  it.each([
+    ["a free user", { coachPro: false, isPremiumResolved: true }],
+    ["an unknown plan", { coachPro: false, isPremiumResolved: false }],
+  ])("%s's coach row opens CoachPro as well", (_who, plan) => {
+    Object.assign(premiumState, plan);
     mockUseChatConversations.mockReturnValue({
       data: [conv(9, "Free chat")],
       isLoading: false,
@@ -174,37 +180,27 @@ describe("AllConversationsScreen — Coach and Recipes tabs", () => {
       "Main",
       {
         screen: "CoachTab",
-        params: { screen: "Chat", params: { conversationId: 9 }, pop: true },
-      },
-      { pop: true },
-    );
-  });
-
-  it("while the plan is unknown (loading or a failed check), a coach row still opens Coach Pro", () => {
-    // Unknown status falls back to free-tier features; a failed check is not
-    // "loading", so it must be keyed on isPremiumResolved (owner ruling 2026-11-02).
-    premiumState.coachPro = false;
-    premiumState.isPremiumResolved = false;
-    mockUseChatConversations.mockReturnValue({
-      data: [conv(10, "Loading chat")],
-      isLoading: false,
-    });
-
-    renderComponent(<AllConversationsScreen />);
-    fireEvent.click(screen.getByLabelText("Open conversation: Loading chat"));
-
-    expect(mockNavigate).toHaveBeenCalledWith(
-      "Main",
-      {
-        screen: "CoachTab",
         params: {
           screen: "CoachPro",
-          params: { selectedConversationId: 10 },
+          params: { selectedConversationId: 9 },
           pop: true,
         },
       },
       { pop: true },
     );
+  });
+
+  // ChatListScreen's recipe "+" is gone with that screen (owner decision
+  // 2026-11-30): the Recipes tab here starts a new recipe chat instead.
+  it("the Recipes tab has a New recipe chat button that opens a new RecipeChat", () => {
+    renderComponent(<AllConversationsScreen />);
+    expect(screen.queryByLabelText("New recipe chat")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Recipe chats"));
+    const button = screen.getByRole("button", { name: "New recipe chat" });
+    fireEvent.click(button);
+
+    expect(mockNavigate).toHaveBeenCalledWith("RecipeChat", {});
   });
 
   it("the Recipes tab lists recipe chats, and a row reopens that recipe chat", () => {
@@ -219,8 +215,11 @@ describe("AllConversationsScreen — Coach and Recipes tabs", () => {
     expect(
       screen.getByLabelText("Recipe chats").getAttribute("aria-selected"),
     ).toBe("true");
+    // Recipe/remix turns pending a post-abort save resolve only in the
+    // recipe list, so it polls while that segment shows (as ChatListScreen did).
     expect(mockUseChatConversations).toHaveBeenLastCalledWith("recipe", {
       search: undefined,
+      pollPendingRecipeTurns: true,
     });
     fireEvent.click(screen.getByLabelText("Open conversation: Vegan tacos"));
     expect(mockNavigate).toHaveBeenCalledWith("RecipeChat", {

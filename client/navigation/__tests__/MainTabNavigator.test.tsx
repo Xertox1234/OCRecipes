@@ -30,7 +30,6 @@ import {
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
 import MainTabNavigator from "../MainTabNavigator";
 import { loadLastBriefSeenDate } from "@/lib/coach-brief-seen";
-import { getChatRouteId } from "../chatRouteId";
 
 /**
  * Pins the wiring seam a pure `getTabContentA11y` unit test can't cover:
@@ -57,12 +56,6 @@ const { mockReminders, mockToast, mockNavigationRef } = vi.hoisted(() => ({
     dismiss: vi.fn(),
   },
   mockNavigationRef: { isReady: vi.fn(() => true), navigate: vi.fn() },
-}));
-
-// The plan-based route choice — mutable so a test can be a Coach Pro user.
-const mockShowsCoachPro = vi.hoisted(() => ({ value: false }));
-vi.mock("@/hooks/useShowsCoachPro", () => ({
-  useShowsCoachPro: () => mockShowsCoachPro.value,
 }));
 
 vi.mock("@/lib/coach-brief-seen", () => ({
@@ -387,7 +380,10 @@ describe("MainTabNavigator — Coach reply ready toast", () => {
     expect(mockToast.info).not.toHaveBeenCalled();
   });
 
-  it("tapping Open goes to that conversation through the nested route, popping back to the existing Main", async () => {
+  // One Coach chat for every plan (owner decision 2026-11-30): Open goes to
+  // CoachPro with the conversation selected, whatever the plan. No Chat route
+  // is left in the Coach stack.
+  it("tapping Open goes to that conversation in CoachPro through the nested route, popping back to the existing Main", async () => {
     const { queryClient } = renderWithClient();
     act(() => {
       noteCoachReplyFinished(queryClient, 5);
@@ -396,88 +392,29 @@ describe("MainTabNavigator — Coach reply ready toast", () => {
 
     openAction().onPress();
 
-    // Nested form: a bare navigate("Chat") from outside the Coach stack is
-    // silently dropped (bare-navigate-cannot-descend-into-an-unrelated-nested-
-    // navigator). `pop: true` returns to the existing Main instead of pushing
-    // a second one when a root modal is open (next test).
+    // Nested form: a bare navigate("CoachPro") from outside the Coach stack
+    // is silently dropped (bare-navigate-cannot-descend-into-an-unrelated-
+    // nested-navigator). `pop: true` returns to the existing Main instead of
+    // pushing a second one when a root modal is open (next describe).
     expect(mockNavigationRef.navigate).toHaveBeenCalledOnce();
     expect(mockNavigationRef.navigate).toHaveBeenCalledWith(
       "Main",
       {
         screen: "CoachTab",
-        // The nested `pop` is the one the Coach stack sees (the outer one stops
-        // at the root stack); with `getId` on Chat it pops back to an existing
-        // Chat for that conversation instead of moving it to the top.
-        params: { screen: "Chat", params: { conversationId: 5 }, pop: true },
+        // The nested `pop` is the one the Coach stack sees (the outer one
+        // stops at the root stack): it returns to the existing CoachPro.
+        params: {
+          screen: "CoachPro",
+          params: { selectedConversationId: 5 },
+          pop: true,
+        },
       },
       { pop: true },
     );
     expect(mockNavigationRef.navigate).not.toHaveBeenCalledWith(
-      "Chat",
+      "CoachPro",
       expect.anything(),
     );
-  });
-
-  // The plain Chat screen draws no write cards, so a Coach Pro user's Open
-  // goes to CoachPro (which does), with the conversation selected.
-  it("tapping Open takes a Coach Pro user to that conversation in CoachPro", async () => {
-    mockShowsCoachPro.value = true;
-    try {
-      const { queryClient } = renderWithClient();
-      act(() => {
-        noteCoachReplyFinished(queryClient, 5);
-      });
-      await settle();
-
-      openAction().onPress();
-
-      expect(mockNavigationRef.navigate).toHaveBeenCalledOnce();
-      expect(mockNavigationRef.navigate).toHaveBeenCalledWith(
-        "Main",
-        {
-          screen: "CoachTab",
-          params: {
-            screen: "CoachPro",
-            params: { selectedConversationId: 5 },
-            pop: true,
-          },
-        },
-        { pop: true },
-      );
-    } finally {
-      mockShowsCoachPro.value = false;
-    }
-  });
-
-  // While the plan is loading the route assumes Coach Pro. A toast raised
-  // then can be tapped after the plan resolves to free: Open must use the
-  // plan as it is at the tap, not as it was when the toast was raised.
-  it("tapping Open uses the plan as it is at the tap, not when the toast was raised", async () => {
-    mockShowsCoachPro.value = true;
-    try {
-      const { queryClient, rerender } = renderWithClient();
-      act(() => {
-        noteCoachReplyFinished(queryClient, 5);
-      });
-      await settle();
-
-      mockShowsCoachPro.value = false;
-      rerender(<MainTabNavigator />);
-      await settle();
-      openAction().onPress();
-
-      expect(mockNavigationRef.navigate).toHaveBeenCalledOnce();
-      expect(mockNavigationRef.navigate).toHaveBeenCalledWith(
-        "Main",
-        {
-          screen: "CoachTab",
-          params: { screen: "Chat", params: { conversationId: 5 }, pop: true },
-        },
-        { pop: true },
-      );
-    } finally {
-      mockShowsCoachPro.value = false;
-    }
   });
 
   // A mocked navigationRef cannot tell "return to the existing Main" from
@@ -563,17 +500,13 @@ describe("MainTabNavigator — Coach reply ready toast", () => {
 
   // Same recipe one level down: the nested action the Coach stack receives is
   // derived FROM THE TAPPED ARGS the way useNavigationBuilder does (name =
-  // params.screen, params = params.params, pop = params.pop). The
-  // `routeGetIdList: {}` runs are the denominator: they reproduce the re-point
-  // the `getId` fix removes.
+  // params.screen, params = params.params, pop = params.pop).
   describe("against the real Coach StackRouter", () => {
-    const routeNames = ["ChatList", "Chat", "CoachPro", "GroceryLists"];
-    const withGetId = {
-      routeNames,
+    const options = {
+      routeNames: ["CoachPro", "GroceryLists"],
       routeParamList: {},
-      routeGetIdList: { Chat: getChatRouteId },
+      routeGetIdList: {},
     };
-    const withoutGetId = { ...withGetId, routeGetIdList: {} };
     const router = StackRouter({});
     const names = (state: { routes: { name: string }[] }) =>
       state.routes.map((route) => route.name);
@@ -597,80 +530,37 @@ describe("MainTabNavigator — Coach reply ready toast", () => {
       });
     }
 
-    // Build a Coach stack by dispatching real navigate actions.
-    function stackOf(...steps: [string, object | undefined][]) {
-      let state = router.getInitialState(withGetId);
-      for (const [name, params] of steps) {
-        const next = router.getStateForAction(
-          state,
-          CommonActions.navigate(name, params),
-          withGetId,
-        );
-        // A pushed route is always a full state; narrow on `stale`.
-        if (!next || next.stale !== false) {
-          throw new Error(`expected ${name} to be pushed`);
-        }
-        state = next;
+    function onLibraryScreen() {
+      const initial = router.getInitialState(options);
+      const next = router.getStateForAction(
+        initial,
+        CommonActions.navigate("GroceryLists"),
+        options,
+      );
+      if (!next || next.stale !== false) {
+        throw new Error("expected GroceryLists to be pushed");
       }
-      if (state.stale !== false) throw new Error("expected a full state");
-      return state;
+      expect(names(next)).toEqual(["CoachPro", "GroceryLists"]);
+      return next;
     }
 
-    it("a different conversation is pushed, leaving the current Chat untouched", async () => {
-      const state = stackOf(["Chat", { conversationId: 7 }]);
+    it("pop is forwarded: pops back to the existing CoachPro, discarding what sits above it", async () => {
+      const state = onLibraryScreen();
       const action = await nestedAction();
 
-      const next = router.getStateForAction(state, action, withGetId)!;
+      const next = router.getStateForAction(state, action, options)!;
 
-      expect(names(next)).toEqual(["ChatList", "Chat", "Chat"]);
-      expect(next.routes[1].key).toBe(state.routes[1].key);
-      expect(next.routes[1].params).toEqual({ conversationId: 7 });
-      expect(next.routes[2].params).toEqual({ conversationId: 5 });
-    });
+      expect(names(next)).toEqual(["CoachPro"]);
+      expect(next.routes[0].key).toBe(state.routes[0].key);
+      expect(next.routes[0].params).toEqual({ selectedConversationId: 5 });
 
-    it("control (no getId): the same action re-points the current Chat in place", async () => {
-      const state = stackOf(["Chat", { conversationId: 7 }]);
-      const action = await nestedAction();
-
-      const next = router.getStateForAction(state, action, withoutGetId)!;
-
-      expect(names(next)).toEqual(["ChatList", "Chat"]);
-      expect(next.routes[1].key).toBe(state.routes[1].key);
-      expect(next.routes[1].params).toEqual({ conversationId: 5 });
-    });
-
-    it("the same conversation reuses its route (no duplicate)", async () => {
-      const state = stackOf(["Chat", { conversationId: 5 }]);
-      const action = await nestedAction();
-
-      const next = router.getStateForAction(state, action, withGetId)!;
-
-      expect(names(next)).toEqual(["ChatList", "Chat"]);
-      expect(next.routes[1].key).toBe(state.routes[1].key);
-      expect(next.routes[1].params).toEqual({ conversationId: 5 });
-    });
-
-    it("pop is forwarded: pops back to the existing Chat, discarding what sits above it", async () => {
-      const state = stackOf(
-        ["Chat", { conversationId: 5 }],
-        ["GroceryLists", undefined],
-      );
-      expect(names(state)).toEqual(["ChatList", "Chat", "GroceryLists"]);
-      const action = await nestedAction();
-
-      const next = router.getStateForAction(state, action, withGetId)!;
-
-      expect(names(next)).toEqual(["ChatList", "Chat"]);
-      expect(next.routes[1].key).toBe(state.routes[1].key);
-      expect(next.routes[1].params).toEqual({ conversationId: 5 });
-
-      // Control: with the nested pop stripped the route is MOVED to the top.
+      // Control: with the nested pop stripped a second CoachPro is stacked.
       const stripped = router.getStateForAction(
-        state,
+        onLibraryScreen(),
         await nestedAction(true),
-        withGetId,
+        options,
       )!;
-      expect(names(stripped)).toEqual(["ChatList", "GroceryLists", "Chat"]);
+      expect(names(stripped)).toEqual(["CoachPro", "GroceryLists", "CoachPro"]);
     });
   });
 
