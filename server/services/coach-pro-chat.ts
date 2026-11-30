@@ -31,6 +31,7 @@ import { isRecipeOfferEnabled } from "./recipe-finder";
 import { runCoachFinderTurn } from "./recipe-finder/coach-turn";
 import { resolveFinderEntry } from "./coach-pro-chat/finder-gate";
 import { loadTurnContext } from "./coach-pro-chat/load-turn-context";
+import { deriveCardCapability } from "./coach-pro-chat/card-capability";
 import { streamReply } from "./coach-pro-chat/stream-reply";
 import { finalizeTurn } from "./coach-pro-chat/finalize-turn";
 import { persistCoachReply } from "./coach-pro-chat/offer-delivery";
@@ -77,20 +78,8 @@ export async function tryArchiveNotebook(userId: string): Promise<void> {
 export async function* handleCoachChat(
   params: CoachChatParams,
 ): AsyncGenerator<CoachChatEvent> {
-  const { conversationId, userId, content, turnKey, isCoachPro } = params;
-  // Write cards ride on Coach Pro's blocks; the free tier never gets them.
-  const writeCards = !!params.writeCards && isCoachPro;
-  const pantryCard = writeCards && !!params.pantryCard;
-  const goalsCard = writeCards && !!params.goalsCard;
-  const remindersCard = writeCards && !!params.remindersCard;
-  const familyCard = writeCards && !!params.familyCard;
-  const planShopCard = writeCards && !!params.planShopCard;
-  const quickLog = writeCards && !!params.quickLog;
-  const dayProgressCard = writeCards && !!params.dayProgressCard;
-  const weekProgressCard = writeCards && !!params.weekProgressCard;
-  const moreCharts = writeCards && !!params.moreCharts;
-  const labelCompareCard = writeCards && !!params.labelCompareCard;
-  const weeklyReportCard = writeCards && !!params.weeklyReportCard;
+  const { conversationId, userId, content, turnKey } = params;
+  const cards = deriveCardCapability(params);
 
   // Suicide or self-harm: the crisis message, from the server, on both tiers
   // (audit 2026-11-24, H3). The model is never called, so the reply cannot
@@ -141,13 +130,13 @@ export async function* handleCoachChat(
   }
 
   const turn = await loadTurnContext(params, {
-    writeCards,
-    quickLog,
-    dayProgressCard,
-    weekProgressCard,
-    moreCharts,
-    labelCompareCard,
-    weeklyReportCard,
+    writeCards: cards.enabled,
+    quickLog: cards.quickLog,
+    dayProgressCard: cards.dayProgress,
+    weekProgressCard: cards.weekProgress,
+    moreCharts: cards.moreCharts,
+    labelCompareCard: cards.labelCompare,
+    weeklyReportCard: cards.weeklyReport,
     intent,
     finderHistory: finder.history,
   });
@@ -156,13 +145,7 @@ export async function* handleCoachChat(
     turn,
     intent,
     offerOn,
-    writeCards,
-    pantryCard,
-    goalsCard,
-    remindersCard,
-    familyCard,
-    planShopCard,
-    quickLog,
+    cards,
   });
   yield* finalizeTurn(params, turn, reply, intent);
 }

@@ -1,0 +1,72 @@
+import { describe, it, expect } from "vitest";
+import { cardToolOptions, deriveCardCapability } from "../card-capability";
+import { WRITE_CARD_HANDLERS } from "../../write-cards/registry";
+import { WRITE_CARD_KINDS } from "@shared/schemas/coach-write-cards";
+import type { CoachChatParams } from "../types";
+
+const params = (p: Partial<CoachChatParams>) =>
+  ({ isCoachPro: true, ...p }) as CoachChatParams;
+
+describe("deriveCardCapability", () => {
+  it("is off for the free tier whatever the app sent", () => {
+    const cap = deriveCardCapability(
+      params({ isCoachPro: false, writeCards: true, pantryCard: true }),
+    );
+    expect(cap.enabled).toBe(false);
+    expect(cap.kinds.size).toBe(0);
+    expect(cap.quickLog).toBe(false);
+  });
+
+  it("collects the optional kinds once", () => {
+    const cap = deriveCardCapability(
+      params({ writeCards: true, goalsCard: true, familyCard: true }),
+    );
+    expect([...cap.kinds].sort()).toEqual(["family", "goals"]);
+  });
+});
+
+describe("cardToolOptions", () => {
+  const cap = deriveCardCapability(
+    params({
+      writeCards: true,
+      pantryCard: true,
+      goalsCard: true,
+      remindersCard: true,
+    }),
+  );
+
+  it("drops goals and reminders on a safety turn, keeps pantry", () => {
+    expect(cardToolOptions(cap, "safety_refusal")).toEqual({
+      writeCards: true,
+      pantryCard: true,
+    });
+  });
+
+  it("offers every enabled kind otherwise", () => {
+    expect(cardToolOptions(cap, "general_fact")).toEqual({
+      writeCards: true,
+      pantryCard: true,
+      goalsCard: true,
+      remindersCard: true,
+    });
+  });
+
+  it("gives nothing when cards are off", () => {
+    expect(
+      cardToolOptions(deriveCardCapability(params({})), "general_fact"),
+    ).toEqual({});
+  });
+});
+
+describe("write-card handler registry", () => {
+  it("has handlers for every kind", () => {
+    for (const kind of WRITE_CARD_KINDS) {
+      expect(Object.keys(WRITE_CARD_HANDLERS[kind]).sort()).toEqual([
+        "build",
+        "describe",
+        "revert",
+        "save",
+      ]);
+    }
+  });
+});
