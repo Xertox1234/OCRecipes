@@ -298,10 +298,14 @@ export async function* generateCoachProResponse(
     intent ?? classifyIntent(lastUserMessage, { recipeRequests: false }).intent;
   // One flag drives both the tool and the prompt rule so the model is never
   // told to call a tool it does not have (safety turns get neither).
+  // The tier is this function's own (the Pro generator); `blocksPrompt` is
+  // read only as prompt text to carry the offer rule, never as a Pro flag
+  // (audit 2026-11-24, L131).
+  const hasBlocksPrompt = !!context.blocksPrompt;
   const offerTool =
     !!options?.offerRecipe &&
     isRecipeFinderEnabled() &&
-    !!context.blocksPrompt &&
+    hasBlocksPrompt &&
     resolvedIntent !== "safety_refusal";
   const promptContext: CoachContext = offerTool
     ? {

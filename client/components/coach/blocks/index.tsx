@@ -26,6 +26,19 @@ import type {
   FinderItem,
 } from "@shared/schemas/recipe-finder";
 
+/** What a recipe finder block needs from the chat (audit L116). */
+export interface FinderContext {
+  lockedButtons?: FinderButton[];
+  onAction: (action: FinderAction, label: string) => void;
+  onLockedButton: (button: FinderButton) => void;
+  onOpenItem: (item: FinderItem) => void;
+  /** "Make this mine" on a finder idea card. */
+  onMakeItem?: (item: FinderItem, flowId: string) => void;
+  /** The idea card being made right now, if any. */
+  makingItemId?: number | null;
+  expiredFlowIds?: ReadonlySet<string>;
+}
+
 interface BlockRendererProps {
   block: CoachBlock;
   onAction?: (action: Record<string, unknown>) => void;
@@ -34,15 +47,8 @@ interface BlockRendererProps {
   blockKey?: string;
   /** Recipe finder: only the latest assistant message's block is active. */
   isActive?: boolean;
-  lockedFinderButtons?: FinderButton[];
-  onFinderAction?: (action: FinderAction, label: string) => void;
-  onLockedFinderButton?: (button: FinderButton) => void;
-  onOpenFinderItem?: (item: FinderItem) => void;
-  /** "Make this mine" on a finder idea card. */
-  onMakeFinderItem?: (item: FinderItem, flowId: string) => void;
-  /** The idea card being made right now, if any. */
-  makingFinderItemId?: number | null;
-  expiredFinderFlowIds?: ReadonlySet<string>;
+  /** The recipe finder's props, as one object the chat keeps stable. */
+  finder?: FinderContext;
   /** The message's text — the recipe offer shows it (the chat hides the
    *  bubble under a finder block). */
   messageContent?: string;
@@ -93,13 +99,7 @@ function renderBlock(
     isUsed,
     blockKey,
     isActive,
-    lockedFinderButtons,
-    onFinderAction,
-    onLockedFinderButton,
-    onOpenFinderItem,
-    onMakeFinderItem,
-    makingFinderItemId,
-    expiredFinderFlowIds,
+    finder,
     messageContent,
     adjustChoices,
     writeCardEdits,
@@ -175,13 +175,13 @@ function renderBlock(
           content={messageContent}
           adjustChoices={adjustChoices}
           isActive={!!isActive}
-          lockedButtons={lockedFinderButtons}
-          onAction={onFinderAction ?? noop}
-          onLockedButton={onLockedFinderButton ?? noop}
-          onOpenItem={onOpenFinderItem ?? noop}
-          onMakeItem={onMakeFinderItem}
-          makingId={makingFinderItemId}
-          expiredFlowIds={expiredFinderFlowIds}
+          lockedButtons={finder?.lockedButtons}
+          onAction={finder?.onAction ?? noop}
+          onLockedButton={finder?.onLockedButton ?? noop}
+          onOpenItem={finder?.onOpenItem ?? noop}
+          onMakeItem={finder?.onMakeItem}
+          makingId={finder?.makingItemId}
+          expiredFlowIds={finder?.expiredFlowIds}
         />
       );
     default:

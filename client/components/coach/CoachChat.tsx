@@ -101,10 +101,11 @@ import {
   draftToRestore,
   removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
+import type { FinderContext } from "@/components/coach/blocks";
 import { CoachMessageRow } from "@/components/coach/CoachMessageRow";
 import { useCoachStream } from "@/hooks/useCoachStream";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
-import StreamingBubble from "@/components/coach/StreamingBubble";
+import { LiveStreamingBubble } from "@/components/coach/StreamingBubble";
 import { JumpToLatestButton } from "@/components/coach/JumpToLatestButton";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { apiRequest } from "@/lib/query-client";
@@ -171,6 +172,21 @@ function isScrollView(ref: unknown): ref is ScrollView {
   );
 }
 
+/** The edits for the write cards among `blocks`, or one shared empty object. */
+const NO_CARD_EDITS: Record<string, WriteCardEdits> = {};
+function editsForBlocks(
+  blocks: readonly CoachBlock[] | undefined,
+  all: Record<string, WriteCardEdits>,
+): Record<string, WriteCardEdits> {
+  let own: Record<string, WriteCardEdits> | null = null;
+  for (const block of blocks ?? []) {
+    if (block.type !== "write_card") continue;
+    const edits = all[block.cardId];
+    if (edits) (own ??= {})[block.cardId] = edits;
+  }
+  return own ?? NO_CARD_EDITS;
+}
+
 export default function CoachChat({
   conversationId,
   onCreateConversation,
@@ -222,7 +238,9 @@ export default function CoachChat({
   );
   const { mutateAsync: saveRecipeFromChat } = useSaveRecipeFromChat();
   // messageId → the community recipe id it was saved as (this session).
-  const savedRecipeIdsRef = useRef<Map<number, number>>(new Map());
+  const [savedRecipeIds, setSavedRecipeIds] = useState<
+    ReadonlyMap<number, number>
+  >(() => new Map());
   const { data: favouriteIds } = useFavouriteRecipeIds();
   const { mutate: toggleFavourite } = useToggleFavouriteRecipe();
   const addFavourite = useAddFavouriteRecipe();
@@ -256,9 +274,17 @@ export default function CoachChat({
   const [writeCardEdits, setWriteCardEdits] = useState<
     Record<string, WriteCardEdits>
   >({});
+  // Mirrored for handleSend: an edit must not change its identity, or every
+  // row's onQuickReply changes and the row memo never holds (audit L35).
+  const writeCardEditsRef = useRef<Record<string, WriteCardEdits>>({});
   const handleWriteCardEdit = useCallback(
-    (cardId: string, edits: WriteCardEdits) =>
-      setWriteCardEdits((prev) => ({ ...prev, [cardId]: edits })),
+    (cardId: string, edits: WriteCardEdits) => {
+      writeCardEditsRef.current = {
+        ...writeCardEditsRef.current,
+        [cardId]: edits,
+      };
+      setWriteCardEdits(writeCardEditsRef.current);
+    },
     [],
   );
   // The latest assistant message id when the footer took the finished
@@ -330,12 +356,10 @@ export default function CoachChat({
   // the receipt already does).
   const finishedReceiptRef = useRef<string | null>(null);
   const activeConvIdRef = useRef<number | null>(null);
-  const usedQuickRepliesRef = useRef<Set<string>>(new Set());
-  const [quickReplyVersion, setQuickReplyVersion] = useState(0);
-  // extraData must be treated immutably (FlatList is a PureComponent and
-  // React Compiler does not protect its internal class-component compare) —
-  // an inline array literal would re-render every visible cell per keystroke.
-  const listExtraData = useMemo(() => [quickReplyVersion], [quickReplyVersion]);
+  // Plain state, replaced (never mutated) on a tap: the row memo compares it.
+  const [usedQuickReplies, setUsedQuickReplies] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   const {
     isListening,
@@ -449,13 +473,10 @@ export default function CoachChat({
     void queryClient.invalidateQueries({ queryKey: COACH_BRIEF_KEY });
   };
 
-  const {
-    startStream,
-    abortStream,
-    streamingContent,
-    statusText,
-    isStreaming,
-  } = useCoachStream({
+  const { startStream, abortStream, textStore, isStreaming } = useCoachStream({
+    // The live text is shown by the footer, which subscribes to textStore:
+    // a tick must not re-render this screen (audit L36).
+    trackText: false,
     onDone: (fullText, blocks) => {
       refreshAfterBriefSend();
       onReplyDone?.();
@@ -589,27 +610,34 @@ export default function CoachChat({
     }
   }, [isStreaming]);
 
-  // Announce streaming sentences progressively as they arrive (iOS VoiceOver only)
-  useEffect(() => {
-    if (!isStreaming || !streamingContent) return;
+  // Announce streaming sentences progressively as they arrive (iOS VoiceOver
+  // only). Subscribed to the store, not driven by render: a tick re-renders
+  // nothing here.
+  useEffect(
+    () =>
+      textStore.subscribe(() => {
+        // prevStreamingRef mirrors isStreaming (set by the effect above).
+        const text = textStore.get().content;
+        if (!prevStreamingRef.current || !text) return;
 
-    const text = streamingContent;
-    const startIdx = announcedOffset(text, announcedTextRef.current);
-    const remaining = text.slice(startIdx);
+        const startIdx = announcedOffset(text, announcedTextRef.current);
+        const remaining = text.slice(startIdx);
 
-    const boundaryMatch = remaining.match(/[.?!]\s/);
-    if (!boundaryMatch || boundaryMatch.index === undefined) return;
+        const boundaryMatch = remaining.match(/[.?!]\s/);
+        if (!boundaryMatch || boundaryMatch.index === undefined) return;
 
-    const endIdx = startIdx + boundaryMatch.index + 1;
-    const sentence = text.slice(startIdx, endIdx).trim();
+        const endIdx = startIdx + boundaryMatch.index + 1;
+        const sentence = text.slice(startIdx, endIdx).trim();
 
-    if (sentence.length > 0) {
-      announcedTextRef.current = text.slice(0, endIdx);
-      if (Platform.OS === "ios") {
-        AccessibilityInfo.announceForAccessibility(sentence);
-      }
-    }
-  }, [streamingContent, isStreaming]);
+        if (sentence.length > 0) {
+          announcedTextRef.current = text.slice(0, endIdx);
+          if (Platform.OS === "ios") {
+            AccessibilityInfo.announceForAccessibility(sentence);
+          }
+        }
+      }),
+    [textStore],
+  );
 
   // `silentError` opts this query out of the global QueryCache toast net — the
   // blank-thread error below is the contextual surface for a failed history load,
@@ -1038,7 +1066,9 @@ export default function CoachChat({
       activeConvIdRef.current = convId;
       const currentWarmUpId = isCoachPro ? warmUpHook.getWarmUpId() : null;
       const live = latestLiveWriteCard(writeCardLists);
-      const liveEdits = live ? writeCardEdits[live.cardId] : undefined;
+      const liveEdits = live
+        ? writeCardEditsRef.current[live.cardId]
+        : undefined;
       startStream(convId, content, {
         warmUpId: currentWarmUpId,
         ...(briefForm && { openingBrief: briefForm }),
@@ -1075,7 +1105,6 @@ export default function CoachChat({
       setInputText,
       haptics,
       followLatest,
-      writeCardEdits,
       writeCardLists,
     ],
   );
@@ -1256,11 +1285,7 @@ export default function CoachChat({
       // must leave it in place.
       if (turnBlocked()) return;
       if (blockKey) {
-        usedQuickRepliesRef.current = new Set([
-          ...usedQuickRepliesRef.current,
-          blockKey,
-        ]);
-        setQuickReplyVersion((v) => v + 1);
+        setUsedQuickReplies((prev) => new Set(prev).add(blockKey));
       }
       void handleSend(message);
     },
@@ -1341,16 +1366,13 @@ export default function CoachChat({
   /** Resolves the saved community recipe id, or null if nothing was saved. */
   const handleSaveGeneratedRecipe = useCallback(
     async (messageId: number): Promise<number | null> => {
-      const known = savedRecipeIdsRef.current.get(messageId);
+      const known = savedRecipeIds.get(messageId);
       if (known !== undefined) return known;
       if (!conversationId || savingRecipeMessageId !== null) return null;
       setSavingRecipeMessageId(messageId);
       try {
         const saved = await saveRecipeFromChat({ conversationId, messageId });
-        savedRecipeIdsRef.current = new Map([
-          ...savedRecipeIdsRef.current,
-          [messageId, saved.id],
-        ]);
+        setSavedRecipeIds((prev) => new Map(prev).set(messageId, saved.id));
         if (saved.savedItemStatus === "limit_reached") {
           // info toasts are silent — the save still succeeded.
           haptics.notification(Haptics.NotificationFeedbackType.Success);
@@ -1367,7 +1389,14 @@ export default function CoachChat({
         setSavingRecipeMessageId(null);
       }
     },
-    [conversationId, savingRecipeMessageId, saveRecipeFromChat, haptics, toast],
+    [
+      conversationId,
+      savingRecipeMessageId,
+      savedRecipeIds,
+      saveRecipeFromChat,
+      haptics,
+      toast,
+    ],
   );
 
   // The card's heart (ruling 2026-09-29): toggles the saved copy; on an
@@ -1389,6 +1418,32 @@ export default function CoachChat({
     [toggleFavourite, handleSaveGeneratedRecipe, addFavourite],
   );
 
+  const finderContext = useMemo<FinderContext>(
+    () => ({
+      lockedButtons: finderLocks,
+      onAction: handleFinderAction,
+      onLockedButton: openUpgrade,
+      onOpenItem: handleOpenFinderItem,
+      onMakeItem: handleMakeFinderItem,
+      makingItemId: makingFinderItemId,
+      expiredFlowIds: expiredFinderFlowIds,
+    }),
+    [
+      finderLocks,
+      handleFinderAction,
+      openUpgrade,
+      handleOpenFinderItem,
+      handleMakeFinderItem,
+      makingFinderItemId,
+      expiredFinderFlowIds,
+    ],
+  );
+
+  const handleSaveRecipeRow = useCallback(
+    (messageId: number) => void handleSaveGeneratedRecipe(messageId),
+    [handleSaveGeneratedRecipe],
+  );
+
   const renderItem = useCallback(
     ({ item }: { item: ChatListItem }) => {
       if (item.type === "message") {
@@ -1398,7 +1453,7 @@ export default function CoachChat({
           heldReplyId,
           showLiveReply,
           lastAssistantMessageId,
-          savedRecipeIds: savedRecipeIdsRef.current,
+          savedRecipeIds,
           lastUserText,
         });
         return (
@@ -1411,18 +1466,12 @@ export default function CoachChat({
             onSpeak={ttsSpeak}
             showLiveReply={showLiveReply}
             isActive={!showLiveReply && msg.id === lastAssistantMessageId}
-            usedQuickReplies={usedQuickRepliesRef.current}
+            usedQuickReplies={usedQuickReplies}
             onBlockAction={handleBlockAction}
             onQuickReply={handleQuickReply}
-            lockedFinderButtons={finderLocks}
-            onFinderAction={handleFinderAction}
-            onLockedFinderButton={openUpgrade}
-            onOpenFinderItem={handleOpenFinderItem}
-            onMakeFinderItem={handleMakeFinderItem}
-            makingFinderItemId={makingFinderItemId}
-            expiredFinderFlowIds={expiredFinderFlowIds}
+            finder={finderContext}
             adjustChoices={adjustChoices}
-            writeCardEdits={writeCardEdits}
+            writeCardEdits={editsForBlocks(view.blocksForMsg, writeCardEdits)}
             onWriteCardEdit={handleWriteCardEdit}
             generated={generatedRecipes.get(msg.id)}
             isSavingRecipe={savingRecipeMessageId === msg.id}
@@ -1434,7 +1483,7 @@ export default function CoachChat({
                   f.recipeType === "community",
               )
             }
-            onSaveRecipe={(id) => void handleSaveGeneratedRecipe(id)}
+            onSaveRecipe={handleSaveRecipeRow}
             onFavouriteRecipe={handleFavouriteGeneratedRecipe}
             onRetry={handleRetry}
           />
@@ -1461,33 +1510,29 @@ export default function CoachChat({
       ttsSpeak,
       lastAssistantMessageId,
       heldReplyId,
-      finderLocks,
-      handleFinderAction,
-      openUpgrade,
-      handleOpenFinderItem,
-      handleMakeFinderItem,
-      makingFinderItemId,
-      expiredFinderFlowIds,
+      finderContext,
       adjustChoices,
       generatedRecipes,
       savingRecipeMessageId,
-      handleSaveGeneratedRecipe,
+      handleSaveRecipeRow,
       handleFavouriteGeneratedRecipe,
       favouriteIds,
+      usedQuickReplies,
+      savedRecipeIds,
     ],
   );
 
   const streamingFooter = useMemo(
     () =>
       showLiveReply || isSendingPhoto || streamBlocks.length > 0 ? (
-        <StreamingBubble
-          streamingContent={streamingContent}
-          statusText={
+        <LiveStreamingBubble
+          textStore={textStore}
+          statusOverride={
             isSendingPhoto
               ? sendingBarcode
                 ? "Looking up that barcode..."
                 : "Looking at your photo..."
-              : statusText
+              : null
           }
           isStreaming={showLiveReply || isSendingPhoto}
           streamBlocks={lockedStreamBlocks}
@@ -1504,8 +1549,7 @@ export default function CoachChat({
       showLiveReply,
       isSendingPhoto,
       sendingBarcode,
-      streamingContent,
-      statusText,
+      textStore,
       streamBlocks,
       lockedStreamBlocks,
       writeCardEdits,
@@ -1726,7 +1770,7 @@ export default function CoachChat({
         data={chatItems}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        extraData={listExtraData}
+        extraData={usedQuickReplies}
         ListHeaderComponent={briefHeader ?? undefined}
         ListFooterComponent={streamingFooter ?? undefined}
         ListEmptyComponent={historyErrorEmpty ?? undefined}
