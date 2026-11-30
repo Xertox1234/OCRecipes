@@ -66,6 +66,12 @@ vi.mock("@/hooks/useCoachStream", () => ({
     streamingContent: "",
     statusText: "",
     isStreaming: false,
+    textStore: {
+      get: () => ({ content: "", status: "" }),
+      subscribe: () => () => {},
+      setContent: () => {},
+      setStatus: () => {},
+    },
   }),
 }));
 vi.mock("@/hooks/useChat", () => ({

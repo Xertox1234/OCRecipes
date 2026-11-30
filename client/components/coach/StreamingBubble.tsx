@@ -1,4 +1,4 @@
-import React, { memo } from "react";
+import React, { memo, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { LayoutAnimationConfig } from "react-native-reanimated";
 import { ChatBubble } from "@/components/ChatBubble";
@@ -6,6 +6,7 @@ import BlockRenderer from "@/components/coach/blocks";
 import { CoachStatusRow } from "@/components/coach/CoachStatusRow";
 import { blockEntranceDelays } from "@/components/coach/blocks/block-entrance";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { StreamTextStore } from "@/hooks/useCoachStream";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 
 interface StreamingBubbleProps {
@@ -78,6 +79,33 @@ const StreamingBubble = memo(function StreamingBubble({
         />
       ) : null}
     </View>
+  );
+});
+
+/**
+ * The footer's bubble, subscribed to the live text: a tick re-renders only
+ * this, not the chat screen (audit L36). `statusOverride` replaces the step
+ * line (a photo or barcode on its way).
+ */
+export const LiveStreamingBubble = memo(function LiveStreamingBubble({
+  textStore,
+  statusOverride,
+  ...rest
+}: Omit<StreamingBubbleProps, "streamingContent" | "statusText"> & {
+  textStore: StreamTextStore;
+  statusOverride: string | null;
+}) {
+  const { content, status } = useSyncExternalStore(
+    textStore.subscribe,
+    textStore.get,
+    textStore.get,
+  );
+  return (
+    <StreamingBubble
+      {...rest}
+      streamingContent={content}
+      statusText={statusOverride ?? status}
+    />
   );
 });
 

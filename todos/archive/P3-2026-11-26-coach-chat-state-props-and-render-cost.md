@@ -1,6 +1,6 @@
 ---
 title: "CoachChat: plain state for used quick replies, fewer drilled props, a row memo that holds, streaming text out of the screen"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
 updated: 2026-11-26
@@ -29,13 +29,23 @@ L37 (the Ask Coach sheet) was fixed in bundle K with a `ChatBubble` memo and a s
 
 ## Acceptance Criteria
 
-- [ ] L115: used quick replies and accepted commitments are plain state (a `Set` in `useState`), with no version counters.
-- [ ] L35: a render-count test shows a streamed tick, and a write-card edit on one card, re-render only the rows they touch.
-- [ ] L36: a render-count test shows a streamed tick no longer re-renders the screen's input bar or list header, for example by moving the streaming text into the footer component.
-- [ ] L116: the finder props travel as one stable object or a context.
+- [x] L115: used quick replies and accepted commitments are plain state (a `Set` in `useState`), with no version counters.
+- [x] L35: a render-count test shows a streamed tick, and a write-card edit on one card, re-render only the rows they touch.
+- [x] L36: a render-count test shows a streamed tick no longer re-renders the screen's input bar or list header, for example by moving the streaming text into the footer component.
+- [x] L116: the finder props travel as one stable object or a context.
 - [ ] Existing CoachChat tests pass. Checked on the simulator: streaming, quick replies, write cards, the finder.
 
 ## Implementation Notes
 
 - Files: `client/components/coach/CoachChat.tsx`, `CoachMessageRow.tsx`, `StreamingBubble.tsx`, `client/hooks/useCoachStream.ts`, `client/components/ChatBubble.tsx` (already memoized).
 - Order: L115, then L35, then L36. L116 is independent.
+
+## Updates
+
+### 2026-11-30
+
+- Criterion 1 evidence: `acceptedCommitmentsRef`/`commitmentVersion` no longer exist (grep of client/ and shared/ finds none); `usedQuickRepliesRef`/`quickReplyVersion` are now a `useState` Set in `CoachChat.tsx`. `savedRecipeIdsRef` (same freeze hazard once the memo holds) became state too.
+- Criterion 2 evidence: `client/components/coach/__tests__/CoachChat.render-cost.test.tsx` (write-card edit re-renders only its row); `CoachMessageRow` memo uses `areRowPropsEqual`; `handleSend` reads edits via a ref.
+- Criterion 3 evidence: same test file (a streamed tick leaves the input bar and saved rows alone); `useCoachStream` gains `textStore` and `trackText`; `LiveStreamingBubble` subscribes. Hook test in `useCoachStream.test.ts`.
+- Criterion 4 evidence: `FinderContext` object (`blocks/index.tsx`), built once with `useMemo` in `CoachChat.tsx`; `BlockRenderer` takes `finder` instead of seven props.
+- Criterion 5 not met: existing coach tests pass (hook doubles updated for `textStore`), but the simulator check of streaming, quick replies, write cards and the finder was not run. needs a person: run it on the simulator.

@@ -1147,3 +1147,32 @@ describe("useCoachStream offline and dead-socket guards", () => {
     expect(result.current.isStreaming).toBe(true);
   });
 });
+
+describe("useCoachStream — text store (audit L36)", () => {
+  it("keeps the host still while the text ticks when trackText is false", async () => {
+    const { useCoachStream, createStreamTextStore } = await import(
+      "../useCoachStream"
+    );
+    expect(createStreamTextStore().get()).toEqual({ content: "", status: "" });
+    let still = 0;
+    let followed = 0;
+    const a = renderHook(() => {
+      still += 1;
+      return useCoachStream({ trackText: false });
+    });
+    const b = renderHook(() => {
+      followed += 1;
+      return useCoachStream({});
+    });
+    const [s0, f0] = [still, followed];
+    act(() => {
+      a.result.current.textStore.setContent("Hello");
+      b.result.current.textStore.setContent("Hello");
+    });
+    expect(a.result.current.textStore.get().content).toBe("Hello");
+    expect(still).toBe(s0);
+    expect(a.result.current.streamingContent).toBe("");
+    expect(followed).toBeGreaterThan(f0);
+    expect(b.result.current.streamingContent).toBe("Hello");
+  });
+});

@@ -91,6 +91,12 @@ vi.mock("@/hooks/useCoachStream", () => ({
       streamingContent: streamState.content,
       statusText: "",
       isStreaming: streamState.isStreaming,
+      textStore: ((snap) => ({
+        get: () => snap,
+        subscribe: () => () => {},
+        setContent: () => {},
+        setStatus: () => {},
+      }))({ content: streamState.content, status: "" }),
     };
   },
 }));

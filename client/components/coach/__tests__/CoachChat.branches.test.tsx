@@ -123,6 +123,12 @@ vi.mock("@/hooks/useCoachStream", () => ({
       streamingContent: state.streamingContent,
       statusText: state.statusText,
       isStreaming: state.isStreaming,
+      textStore: ((snap) => ({
+        get: () => snap,
+        subscribe: () => () => {},
+        setContent: () => {},
+        setStatus: () => {},
+      }))({ content: state.streamingContent, status: state.statusText }),
     };
   },
 }));
@@ -265,23 +271,20 @@ vi.mock("@/components/coach/blocks", () => ({
     block,
     onAction,
     onQuickReply,
-    onFinderAction,
-    onOpenFinderItem,
-    onMakeFinderItem,
-    makingFinderItemId,
-    expiredFinderFlowIds,
-    lockedFinderButtons,
+    finder,
     isActive,
     onWriteCardEdit,
   }: {
     onWriteCardEdit?: (cardId: string, edits: Record<string, unknown>) => void;
-    lockedFinderButtons?: string[];
+    finder?: {
+      lockedButtons?: string[];
+      onAction?: (a: unknown, label: string) => void;
+      onOpenItem?: (item: unknown) => void;
+      onMakeItem?: (item: unknown, flowId: string) => void;
+      makingItemId?: number | null;
+      expiredFlowIds?: ReadonlySet<string>;
+    };
     block: { type: string; [k: string]: unknown };
-    onFinderAction?: (a: unknown, label: string) => void;
-    onOpenFinderItem?: (item: unknown) => void;
-    onMakeFinderItem?: (item: unknown, flowId: string) => void;
-    makingFinderItemId?: number | null;
-    expiredFinderFlowIds?: ReadonlySet<string>;
     isActive?: boolean;
     onAction?: (action: Record<string, unknown>) => void;
     onQuickReply?: (message: string, blockKey?: string) => void;
@@ -290,12 +293,12 @@ vi.mock("@/components/coach/blocks", () => ({
     // block.action a given render was mounted with) via `state.onAction?.(...)`.
     state.onAction = onAction ?? null;
     if (onWriteCardEdit) state.onWriteCardEdit = onWriteCardEdit;
-    state.onFinderAction = onFinderAction ?? null;
-    state.lockedFinderButtons = lockedFinderButtons;
-    state.onOpenFinderItem = onOpenFinderItem ?? null;
-    state.onMakeFinderItem = onMakeFinderItem ?? null;
-    state.makingFinderItemId = makingFinderItemId;
-    state.expiredFinderFlowIds = expiredFinderFlowIds;
+    state.onFinderAction = finder?.onAction ?? null;
+    state.lockedFinderButtons = finder?.lockedButtons;
+    state.onOpenFinderItem = finder?.onOpenItem ?? null;
+    state.onMakeFinderItem = finder?.onMakeItem ?? null;
+    state.makingFinderItemId = finder?.makingItemId;
+    state.expiredFinderFlowIds = finder?.expiredFlowIds;
     return (
       <div
         data-testid={`block-${block.type}`}
@@ -321,6 +324,23 @@ vi.mock("@/components/coach/blocks", () => ({
 
 // Thin StreamingBubble double — presence proves the streamingFooter branch.
 vi.mock("@/components/coach/StreamingBubble", () => ({
+  LiveStreamingBubble: ({
+    textStore,
+    statusOverride,
+    streamBlocks,
+  }: {
+    textStore: { get: () => { content: string; status: string } };
+    statusOverride: string | null;
+    streamBlocks: unknown[];
+  }) => (
+    <div
+      data-testid="streaming-bubble"
+      data-blocks={String(streamBlocks.length)}
+    >
+      {textStore.get().content}
+      {statusOverride ?? textStore.get().status}
+    </div>
+  ),
   default: ({
     streamingContent,
     statusText,
