@@ -197,7 +197,7 @@ Then re-rank.
       answering a card (a form, a food log) by voice.
 - [ ] **V3. Realtime voice.** Interruptible spoken conversation. Value: high.
       Size: L. Needs V0. Provider: OpenAI Realtime direct (owner ruling
-      2026-11-30). Step 1, the echo-cancelling proof (PR #PRNUM): a dev-only
+      2026-11-30). Step 1, the echo-cancelling proof (PR #2168): a dev-only
       test screen (Settings, development builds) that talks to OpenAI
       Realtime over WebRTC, with a server route that mints a one-minute key;
       no Coach features. Waiting on the owner's phone test (steps in the

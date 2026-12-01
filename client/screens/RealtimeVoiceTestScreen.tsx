@@ -89,8 +89,12 @@ export default function RealtimeVoiceTestScreen() {
   const streamRef = useRef<MediaStream | null>(null);
   const channelRef = useRef<DataChannel | null>(null);
   const inCallRef = useRef<InCall | null>(null);
+  // Bumped by every Start and every Stop: a start() whose number is no longer
+  // current was cancelled while it awaited, and must not bring a session back.
+  const runRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  const stop = useCallback(() => {
+  const teardown = useCallback(() => {
     channelRef.current?.close();
     channelRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -99,29 +103,52 @@ export default function RealtimeVoiceTestScreen() {
     pcRef.current = null;
     inCallRef.current?.stop();
     inCallRef.current = null;
-    setStatus((current) => (current === "error" ? current : "idle"));
   }, []);
 
-  // Leaving the screen ends the session (and its billing).
-  useEffect(() => stop, [stop]);
+  const stop = useCallback(() => {
+    runRef.current += 1;
+    teardown();
+    if (mountedRef.current) {
+      setStatus((current) => (current === "error" ? current : "idle"));
+    }
+  }, [teardown]);
+
+  // Leaving the screen ends the session (and its billing), including one
+  // still connecting: the bumped run number makes that start() give up.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stop();
+    };
+  }, [stop]);
 
   const start = useCallback(async () => {
+    const run = ++runRef.current;
+    const cancelled = () => run !== runRef.current;
+    // Set at once, so the Start button is gone before the first await.
+    setStatus("connecting");
     setProblem(null);
     dispatch({ kind: "reset" });
+    const fail = (message: string) => {
+      teardown();
+      setStatus("error");
+      setProblem(message);
+    };
+
     const modules = loadNativeModules();
     if (!modules) {
-      setStatus("error");
-      setProblem(
+      fail(
         "This build has no WebRTC module. Rebuild the development client (npx expo run:ios or run:android).",
       );
       return;
     }
-    if (!(await hasMicPermission())) {
-      setStatus("error");
-      setProblem("Microphone permission was not given.");
+    const permitted = await hasMicPermission();
+    if (cancelled()) return;
+    if (!permitted) {
+      fail("Microphone permission was not given.");
       return;
     }
-    setStatus("connecting");
     const { webrtc, inCall } = modules;
     // Which step failed, shown as fixed copy (no provider text in the UI).
     let step =
@@ -129,17 +156,24 @@ export default function RealtimeVoiceTestScreen() {
     try {
       const res = await apiRequest("POST", "/api/realtime-voice-test/session");
       const { clientSecret } = (await res.json()) as { clientSecret: string };
+      if (cancelled()) return;
 
       // A call-style audio session: iOS voice processing (echo cancelling)
       // only runs in this mode. Then route to the loudspeaker, the hard case.
+      // The ref is set first so a throw below still stops it.
+      inCallRef.current = inCall;
       inCall.start({ media: "audio" });
       inCall.setForceSpeakerphoneOn(speaker);
-      inCallRef.current = inCall;
 
       step = "Could not open the microphone.";
       const pc = new webrtc.RTCPeerConnection();
       pcRef.current = pc;
       const stream = await webrtc.mediaDevices.getUserMedia({ audio: true });
+      if (cancelled()) {
+        // stop() ran before this stream existed: release it here.
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       // The voice's audio track plays by itself once it arrives.
@@ -151,6 +185,15 @@ export default function RealtimeVoiceTestScreen() {
           dispatch({ kind: "event", event: JSON.parse(String(message.data)) });
         } catch {
           // Not JSON: ignore.
+        }
+      });
+      // A dropped connection ends the test instead of showing "Live".
+      pc.addEventListener("connectionstatechange", () => {
+        if (cancelled()) return;
+        if (pc.connectionState === "failed") {
+          fail("The connection dropped.");
+        } else if (pc.connectionState === "closed") {
+          stop();
         }
       });
 
@@ -165,21 +208,22 @@ export default function RealtimeVoiceTestScreen() {
           "Content-Type": "application/sdp",
         },
       });
+      if (cancelled()) return;
       if (!answer.ok) {
         step = `OpenAI did not accept the connection (status ${answer.status}).`;
         throw new Error("call refused");
       }
-      await pc.setRemoteDescription({
-        type: "answer",
-        sdp: await answer.text(),
-      });
+      const sdp = await answer.text();
+      if (cancelled()) return;
+      await pc.setRemoteDescription({ type: "answer", sdp });
+      if (cancelled()) return;
       setStatus("live");
     } catch {
-      stop();
-      setStatus("error");
-      setProblem(step);
+      // A cancelled run's error is not news, and a newer run owns the refs.
+      if (cancelled()) return;
+      fail(step);
     }
-  }, [speaker, stop]);
+  }, [speaker, stop, teardown]);
 
   const toggleSpeaker = useCallback((value: boolean) => {
     setSpeaker(value);
@@ -235,15 +279,22 @@ export default function RealtimeVoiceTestScreen() {
         Tell a long story
       </Button>
 
+      {/* Only the connection status is announced; the speaking state
+          changes too often during a barge-in test. */}
       <ThemedText type="body" accessibilityLiveRegion="polite">
         {status === "connecting"
           ? "Connecting…"
           : live
-            ? `Live. ${state.voiceSpeaking ? "Voice speaking." : "Listening."} Interruptions: ${state.interruptions}`
+            ? "Live."
             : status === "error"
               ? "Not connected."
               : "Not started."}
       </ThemedText>
+      {live ? (
+        <ThemedText type="body">
+          {`${state.voiceSpeaking ? "Voice speaking." : "Listening."} Interruptions: ${state.interruptions}`}
+        </ThemedText>
+      ) : null}
       {problem ? (
         <ThemedText type="small" style={{ color: theme.error }}>
           {problem}
