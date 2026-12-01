@@ -70,6 +70,8 @@ interface SettingsItemConfig {
   subtitle?: string;
   danger?: boolean;
   iosOnly?: boolean;
+  /** Shown only in a development build (`__DEV__`). */
+  devOnly?: boolean;
 }
 
 const SETTINGS_ITEMS: SettingsItemConfig[] = [
@@ -98,6 +100,13 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     icon: "shield-off",
     label: "Withdraw health-data consent",
     subtitle: "Removes your allergies, conditions and body details",
+  },
+  {
+    id: "realtimeVoiceTest",
+    icon: "mic",
+    label: "Realtime voice test",
+    subtitle: "Development builds only",
+    devOnly: true,
   },
   { id: "signout", icon: "log-out", label: "Sign Out" },
   {
@@ -291,6 +300,9 @@ export default function SettingsScreen() {
         case "coachReminders":
           navigation.navigate("CoachReminders");
           break;
+        case "realtimeVoiceTest":
+          navigation.navigate("RealtimeVoiceTest");
+          break;
         case "subscription":
           if (isPremium) {
             if (Platform.OS === "ios") {
@@ -420,6 +432,7 @@ export default function SettingsScreen() {
   const visibleItems = SETTINGS_ITEMS.filter(
     (item) =>
       (!item.iosOnly || Platform.OS === "ios") &&
+      (!item.devOnly || __DEV__) &&
       // Nothing to withdraw until the consent is on record.
       (item.id !== "withdrawHealthConsent" || healthConsented),
   );

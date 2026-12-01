@@ -196,7 +196,13 @@ Then re-rank.
       Off when a screen reader is on. Left for later: a wake word, and
       answering a card (a form, a food log) by voice.
 - [ ] **V3. Realtime voice.** Interruptible spoken conversation. Value: high.
-      Size: L. Needs V0.
+      Size: L. Needs V0. Provider: OpenAI Realtime direct (owner ruling
+      2026-11-30). Step 1, the echo-cancelling proof (PR #PRNUM): a dev-only
+      test screen (Settings, development builds) that talks to OpenAI
+      Realtime over WebRTC, with a server route that mints a one-minute key;
+      no Coach features. Waiting on the owner's phone test (steps in the
+      spike doc). Then the V3 spec: tools and cards, the safety cut-off,
+      the model and the minute cap.
 - [ ] **V4. Live camera while talking.** Point at a shelf and ask about it.
       Value: high. Size: L. Needs V3 and S1.
 - [x] **V5. On-device OCR pre-read.** Read label text on the phone before

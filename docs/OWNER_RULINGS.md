@@ -103,6 +103,11 @@ user data.
   raise new Gemini releases unprompted.
 - **The gpt-4o/mini primary migration (Azure deadline 2027-04-14) waits** for the owner's own
   research (2026-11-03). Don't start it or push for it.
+- **Realtime voice uses OpenAI Realtime direct** (2026-11-30; owner: "Open AI real time"). An
+  exception for realtime voice (Coach roadmap V3) only: text rows stay on OpenRouter with the
+  Vertex backup, and "no OpenAI-direct fallback" still holds for them. Before it reaches users,
+  OpenAI must be named in `AI_RECIPIENTS` and on the privacy page (see server/CLAUDE.md,
+  `VOICE_TRANSCRIPTION_ENABLED`). Still open: the mini or the flagship model, and the minute cap.
 - **Image generation is Runware only** (2026-10-18).
 - **Spoonacular is discovery only** (2026-10-12/19): its results are never shown; only recipe
   titles feed inspired-recipe prompts. Any cache of Spoonacular data needs their written permission
