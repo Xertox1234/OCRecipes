@@ -72,6 +72,53 @@ export function isOpeningBriefMessage(message: { metadata: unknown }): boolean {
   );
 }
 
+/** At most this many tiles: `statsFor` makes three at most. */
+const MAX_SAVED_STATS = 3;
+
+/**
+ * The saved brief's metadata. It keeps the stat tiles the brief was shown
+ * with, so the saved row draws them too once the first message is sent; the
+ * server renders them from the user's own data, never from the client.
+ */
+export function openingBriefMetadata(
+  stats: readonly BriefStat[],
+): Record<string, unknown> {
+  if (stats.length === 0) return { ...OPENING_BRIEF_METADATA };
+  return {
+    ...OPENING_BRIEF_METADATA,
+    stats: stats.map(({ value, label }) => ({ value, label })),
+  };
+}
+
+function isBriefStat(x: unknown): x is BriefStat {
+  return (
+    typeof x === "object" &&
+    x !== null &&
+    typeof (x as { value?: unknown }).value === "string" &&
+    typeof (x as { label?: unknown }).label === "string"
+  );
+}
+
+/**
+ * The stat tiles of a saved opening brief row, checked on read (metadata is
+ * untyped jsonb). Empty for any other row, and for a brief saved before the
+ * tiles were kept.
+ */
+export function savedBriefStats(message: {
+  role: string;
+  metadata: unknown;
+}): BriefStat[] {
+  if (message.role !== "assistant" || !isOpeningBriefMessage(message)) {
+    return [];
+  }
+  const raw = (message.metadata as { stats?: unknown }).stats;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isBriefStat)
+    .slice(0, MAX_SAVED_STATS)
+    .map(({ value, label }) => ({ value, label }));
+}
+
 const MAX_CHIPS = 3;
 const MAX_TILE_CHARS = 18;
 

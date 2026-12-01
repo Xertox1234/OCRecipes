@@ -428,6 +428,21 @@ describe("admitTurn — opening brief", () => {
     expect(storage.acknowledgeReminders).not.toHaveBeenCalled();
   });
 
+  // The saved row draws its stat tiles from this, so they stay once the
+  // first message is sent. Rendered here from the user's data, not sent.
+  it("saves the brief's stat tiles with it", async () => {
+    const stats = [
+      { value: "1,949", label: "Remaining" },
+      { value: "146 g", label: "Protein to go" },
+    ];
+    vi.mocked(buildCoachBrief).mockResolvedValue({ ...brief, stats });
+    await admitTurn(args({ openingBrief: "full" }));
+    expect(briefOpt()).toEqual({
+      content: brief.text,
+      metadata: { kind: "opening_brief", stats },
+    });
+  });
+
   it("saves nothing itself when the limit is reached", async () => {
     vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(null);
     expect(await admitTurn(args({ openingBrief: "full" }))).toBeNull();
