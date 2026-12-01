@@ -7,7 +7,7 @@ module: server
 applies_to: ["server/services/coach-tools.ts", "server/services/coach-pro-chat.ts", "server/services/write-cards/**/*.ts"]
 symptoms: ["the coach's reply lists items the card under it does not show", "the coach says 'tap the card' and no card appears", "a write tool returns a fixed 'card shown' message and the real card is built after the model has finished its reply", "a builder that can throw or drop rows runs at end of turn, with its error only logged"]
 created: 2026-11-16
-last_updated: 2026-11-24
+last_updated: 2026-11-30
 severity: medium
 ---
 
@@ -61,6 +61,7 @@ Work the card out inside the tool call and return what changed.
 
 
 - 2026-11-24 (PR #2010): the plan and food write tools still returned a fixed "shown" message. They now build the card during the tool call and return `{kind, shown, ...}`; when the card cannot be built the result says so and no card is sent.
+- 2026-11-30: a result that is true can still be read as the wrong event. The food logged at once said "This food is already logged … Do not call log_food_item again … that would log it twice", and the reply told the user "already logged, so I didn't add them again" after the one call that logged it. A result describing a save this call just made opens with that fact ("This call just logged this food …"), then says what to tell the user, and puts any do-not-repeat warning last. Never word it "already …": that also fits an earlier save. A prompt rule that reacts to the result quotes the result's own opening words, and a test pins both.
 
 ## Related Files
 
