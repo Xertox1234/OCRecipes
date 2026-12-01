@@ -15,6 +15,7 @@ import {
   draftToRestore,
   turnStartBlocked,
   removeExchangeForRetry,
+  refusedNewConversation,
 } from "../coach-chat-utils";
 import { QueryClient } from "@tanstack/react-query";
 import type { ChatMessage } from "@/hooks/useChat";
@@ -759,5 +760,58 @@ describe("removeExchangeForRetry", () => {
     const qc = new QueryClient();
     expect(await removeExchangeForRetry(qc, key, [4, 3])).toBeUndefined();
     expect(qc.getQueryData(key)).toEqual([]);
+  });
+});
+
+// A first send refused at the daily limit left its new conversation behind as
+// an empty "New Chat" (todo 2026-11-30). Only the conversation THIS send made,
+// still empty, is handed back to be deleted.
+describe("refusedNewConversation", () => {
+  const created = { convId: 9, epoch: 3 };
+
+  it("hands back the conversation this send created when it is still empty", () => {
+    expect(
+      refusedNewConversation({ convId: 9, created, epoch: 3, messages: [] }),
+    ).toBe(9);
+  });
+
+  it("keeps a conversation the user opened (this send created none)", () => {
+    expect(
+      refusedNewConversation({
+        convId: 9,
+        created: null,
+        epoch: 3,
+        messages: [],
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps a conversation created by an earlier turn", () => {
+    expect(
+      refusedNewConversation({ convId: 9, created, epoch: 4, messages: [] }),
+    ).toBeNull();
+  });
+
+  it("keeps a different conversation", () => {
+    expect(
+      refusedNewConversation({ convId: 8, created, epoch: 3, messages: [] }),
+    ).toBeNull();
+  });
+
+  it("keeps a conversation that has messages", () => {
+    expect(
+      refusedNewConversation({
+        convId: 9,
+        created,
+        epoch: 3,
+        messages: [{ id: 1, role: "assistant" }],
+      }),
+    ).toBeNull();
+  });
+
+  it("does nothing without a conversation", () => {
+    expect(
+      refusedNewConversation({ convId: null, created, epoch: 3, messages: [] }),
+    ).toBeNull();
   });
 });
