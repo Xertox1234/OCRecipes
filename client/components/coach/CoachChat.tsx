@@ -119,6 +119,7 @@ import { chatMessagesKey } from "@/lib/query-keys";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { chatRequestErrorCopy } from "@/lib/chat-error-copy";
 import { pollUntilTurnSettled } from "@/lib/sse-xhr";
+import { markChatTurnStale } from "@/lib/chat-stream";
 import type { useCoachWarmUp } from "@/hooks/useCoachWarmUp";
 import type {
   ChatStackParamList,
@@ -1709,18 +1710,8 @@ export default function CoachChat({
       // Unmounting mid-answer makes the server settle the turn after we're
       // gone (refund or partial reply, H6) — mark the conversation stale so
       // the next view refetches it instead of serving the pre-settle cache.
-      // `refetchType: "none"` avoids racing the server's write.
       const convId = activeConvIdRef.current;
-      if (convId !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: chatMessagesKey(convId),
-          refetchType: "none",
-        });
-        void queryClient.invalidateQueries({
-          queryKey: ["/api/chat/conversations"],
-          refetchType: "none",
-        });
-      }
+      if (convId !== null) markChatTurnStale(queryClient, convId);
     };
   }, [abortStream, queryClient]);
 

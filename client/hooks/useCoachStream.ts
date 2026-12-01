@@ -9,18 +9,13 @@ import {
   buildCoachStreamBody,
   type CoachStreamExtras,
 } from "@/lib/coach-stream-body";
-import {
-  getApiUrl,
-  notifyIfStreamSessionExpired,
-  queryClient,
-} from "@/lib/query-client";
+import { queryClient } from "@/lib/query-client";
 import { tokenStorage } from "@/lib/token-storage";
-import { getDeviceTimezone } from "@/lib/timezone";
 import {
-  streamSse,
-  watchStreamHealth,
-  pollUntilTurnSettled,
-} from "@/lib/sse-xhr";
+  handleChatStreamRefusal,
+  openChatStream,
+  pollChatTurnSettled,
+} from "@/lib/chat-stream";
 import { randomUuidV4 } from "@/lib/uuid";
 import {
   stripCoachBlocksFence,
@@ -41,8 +36,6 @@ import {
 import { coachRevealPacing, coachStepPacing } from "@/constants/animations";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
-import { parseErrorCode } from "@/lib/chat-error-copy";
-import { raiseIfAiSharingRequired } from "@/lib/ai-sharing-events";
 import { noteCoachReplyFinished } from "@/hooks/useCoachUnreadReplies";
 
 // Exported so tests can import and verify against them. How much text each
@@ -430,52 +423,41 @@ export function useCoachStream({
             onErrorRef.current?.(msg, code);
           };
 
-          // Required, not decorative: the server anchors notebook follow-up
-          // dates and the coach's "today" in this zone, and falls back to UTC
-          // without it. This raw XHR bypasses `apiRequest`, which adds no
-          // header either — every caller passes it explicitly.
-          const headers: Record<string, string> = {
-            "Content-Type": "application/json",
-            "X-Timezone": getDeviceTimezone(),
-          };
-          if (token) headers["Authorization"] = `Bearer ${token}`;
-
           startDrain();
-
-          // Offline fails fast with the network copy. A resume with no bytes
-          // (data or server ping) for 20 s is a dead socket: abort quietly
-          // and reconcile with whatever the server saved. The server's coach
-          // path settles on the close: partial reply saved, or the turn
-          // refunded (user message deleted) — onDone's refetch shows either.
-          disposeHealth();
-          const health = watchStreamHealth((reason) => {
-            if (epoch !== streamEpochRef.current) return;
-            if (reason === "offline") {
-              controller.abort();
-              fail("Network error");
-              return;
-            }
-            const partial = stripCoachBlocksFence(accumulatedRef.current);
-            abortStream();
-            onDoneRef.current?.(partial);
-            cancelPollRef.current?.();
-            cancelPollRef.current = pollUntilTurnSettled(queryClient, [
-              `/api/chat/conversations/${conversationId}/messages`,
-            ]);
-          });
-          disposeHealthRef.current = health.dispose;
 
           const turnKey = randomUuidV4();
           const body = buildCoachStreamBody(userMessage, turnKey, extras);
 
-          streamSse({
-            url: `${getApiUrl()}/api/chat/conversations/${conversationId}/messages`,
+          disposeHealth();
+          disposeHealthRef.current = openChatStream({
+            conversationId,
+            token,
             body: JSON.stringify(body),
-            headers,
             timeoutMs: XHR_TIMEOUT_MS,
             inactivityMs: STREAM_INACTIVITY_MS,
             signal: controller.signal,
-            onBytes: health.noteBytes,
+            // Offline fails fast with the network copy. A resume with no
+            // bytes (data or server ping) for 20 s is a dead socket: abort
+            // quietly and reconcile with whatever the server saved. The
+            // server's coach path settles on the close: partial reply saved,
+            // or the turn refunded (user message deleted) — onDone's refetch
+            // shows either.
+            onHealthTrip: (reason) => {
+              if (epoch !== streamEpochRef.current) return;
+              if (reason === "offline") {
+                controller.abort();
+                fail("Network error");
+                return;
+              }
+              const partial = stripCoachBlocksFence(accumulatedRef.current);
+              abortStream();
+              onDoneRef.current?.(partial);
+              cancelPollRef.current?.();
+              cancelPollRef.current = pollChatTurnSettled(
+                queryClient,
+                conversationId,
+              );
+            },
             onEvent: (data) => {
               if (data.error) {
                 fail(String(data.error));
@@ -539,22 +521,15 @@ export function useCoachStream({
             onClose: (outcome) => {
               if (epoch === streamEpochRef.current) disposeHealth();
               switch (outcome.kind) {
-                case "http-error":
-                  // This raw XHR bypasses the apiRequest 401 interceptor; a
-                  // dead token must still end the session (with the toast).
-                  void notifyIfStreamSessionExpired(
+                case "http-error": {
+                  const code = handleChatStreamRefusal(
                     outcome.status,
                     outcome.responseText,
                     token,
                   );
-                  {
-                    const code = parseErrorCode(outcome.responseText);
-                    // A refusal for AI being off opens the question
-                    // (privacy audit H3).
-                    raiseIfAiSharingRequired(code);
-                    fail(`${outcome.status}: ${outcome.responseText}`, code);
-                  }
+                  fail(`${outcome.status}: ${outcome.responseText}`, code);
                   break;
+                }
                 case "network":
                   fail("Network error");
                   break;
