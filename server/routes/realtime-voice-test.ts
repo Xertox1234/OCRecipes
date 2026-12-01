@@ -2,7 +2,8 @@
  * POST /api/realtime-voice-test/session — mints a one-minute OpenAI Realtime
  * client secret for the dev-only realtime voice test screen (Coach roadmap
  * V3, step 1). Answers 404 unless the test is switched on (see
- * isRealtimeVoiceTestEnabled), checked before anything else runs.
+ * isRealtimeVoiceTestEnabled), checked after sign-in and the rate limit
+ * (the order /api/food/transcribe uses) and before any provider call.
  */
 import type { Express, NextFunction, Request, Response } from "express";
 import { ErrorCode } from "@shared/constants/error-codes";
@@ -30,10 +31,10 @@ function requireRealtimeVoiceTestEnabled(
 export function register(app: Express): void {
   app.post(
     "/api/realtime-voice-test/session",
-    requireRealtimeVoiceTestEnabled,
     requireAuth,
     // Ten a minute per user: each secret can start a paid session.
     photoRateLimit,
+    requireRealtimeVoiceTestEnabled,
     async (_req: AuthenticatedRequest, res: Response) => {
       try {
         res.json(await mintRealtimeTestSecret());
