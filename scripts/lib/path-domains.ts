@@ -106,6 +106,7 @@ export const LLM_TOUCHING_SERVICES: ReadonlySet<string> = new Set([
   "nutrition-coach.ts",
   "pantry-meal-plan.ts",
   "photo-analysis.ts",
+  "realtime-voice-test.ts",
   "receipt-analysis.ts",
   "recipe-chat.ts",
   "recipe-generation.ts",
