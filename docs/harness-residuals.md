@@ -349,6 +349,19 @@ and the hand-back was present 3 s later. The writer now polls for the hand-back 
 (`REVIEW_STAMP_HANDBACK_WAIT_SECS`, capped at 8 inside the 10 s hook timeout); cases 78-80 in
 `test-review-stamp-writer.sh` pin it.
 
+**REOPENED 2026-11-30, a different shape: reviewers dispatched by a `/todo` executor (a subagent) wrote no
+record (#2170, #2173, #2174).** In three of four executor runs that session, every reviewer the executor
+dispatched (code-reviewer, mobile-, server-, security-, plus confirmation passes; all ended `No findings.`
+with the right REVIEWED-SHA and file list) left `scripts/review-record-status.sh <pr>` at an empty `match=`,
+re-checked up to three times. Each executor reported that its Agent calls came back as async background
+launches although it passed `run_in_background: false`. The fourth executor's PR (#2169, #2171) was
+guard-eligible and needed no record, so it is not a counter-example. In the same session, the same
+`code-reviewer` dispatched by the top-level session against the same heads wrote a clean record every
+time (#2170 `1f828743…`, #2173 `08286f4f…`, #2174 `18da16b8…`). Not measured: whether the `SubagentStop` hook
+fires at all for a subagent's own subagents, or fires with a transcript path the writer cannot read.
+Workaround used: the orchestrator re-dispatches one `code-reviewer` on the final head. First check if
+picked up: a logging-only `SubagentStop` hook, then one executor that dispatches one reviewer.
+
 ### Constructed 2026-11-01 — the real-platform scope check misreads a git-quoted path (#1678, review)
 
 `scripts/harness/platform-scope.sh` (read by `merge-review-guard.sh`'s platform check and by
