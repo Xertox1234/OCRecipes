@@ -36,3 +36,14 @@ Seen 2026-11-30 while checking the one Coach chat work on the simulator (`docs/s
 ### 2026-11-30
 
 - Initial creation (XcodeBuildMCP snapshot on the simulator).
+- Code check (React Native 0.88.1 source, no device): role "tab" maps to no iOS trait on purpose
+  (`React/Views/RCTViewManager.m`: `@"tab" : @(UIAccessibilityTraitNone)`; `tablist` is
+  `UIAccessibilityTraitNone` too). Fabric still counts `tab` as interactive for Full Keyboard Access
+  (`RCTViewComponentView.mm`, `RCTViewIsInteractiveAccessibilityElement`). So the snapshot's "other"
+  is expected and is not evidence that the segments are unreachable. Likely VoiceOver behaviour,
+  still unverified: each segment is focusable and reads its label plus "selected", double-tap
+  switches, but no "tab" or "button" is spoken (UIKit says "tab, n of m" only inside a container with
+  `UIAccessibilityTraitTabBar`, i.e. RN role `tabbar`). The same pattern is in
+  `client/components/cookbook/WizardRecipesStep.tsx`, `client/components/weekly-report/GoalChart.tsx`
+  and `client/components/weekly-report/TrendsCard.tsx`, so a fix applies to all four. No code changed:
+  criterion 1 still needs a real VoiceOver check, criterion 3 a TalkBack check.
