@@ -210,8 +210,8 @@ export default function RealtimeVoiceTestScreen() {
       });
       if (cancelled()) return;
       if (!answer.ok) {
-        step = `OpenAI did not accept the connection (status ${answer.status}).`;
-        throw new Error("call refused");
+        fail(`OpenAI did not accept the connection (status ${answer.status}).`);
+        return;
       }
       const sdp = await answer.text();
       if (cancelled()) return;
