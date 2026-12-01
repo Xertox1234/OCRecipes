@@ -183,7 +183,7 @@ const TAP_TO_SAVE =
 const TAP_TO_SAVE_EXCEPT =
   "Nothing is saved until the user taps it, so never say something was logged or added, except a small food log as the next rule says.";
 const QUICK_LOG_RULE =
-  "- A small food log can be logged at once: when the log_food_item result says it is already logged, say it was logged and that the user can tap Undo on its card. To change a food that is already logged, ask the user to tap Undo on its card first or to edit it in their log; never call log_food_item again for it, which would log it twice.";
+  "- A small food log can be logged at once: when the log_food_item result says this call just logged this food, say you logged it and that the user can tap Undo on its card. To change a food that is already logged, ask the user to tap Undo on its card first or to edit it in their log; never call log_food_item again for it, which would log it twice.";
 const INLINE_CHART_LINE =
   '- inline_chart: { type: "inline_chart", chartType: "bar"|"progress"|"stat_row", title, data: [{ label, value, target?, hit? }], summary? }';
 /** Coach roadmap T4: the chart kinds, for an app that draws all six. */

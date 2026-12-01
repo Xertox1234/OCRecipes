@@ -125,11 +125,14 @@ export function foodCardResult(outcome: void | WriteCardOutcome) {
 }
 
 /**
- * A small food log applied at once (Coach roadmap T2), already saved when
- * this result is sent. The prompt's quick-log rule says what to do with it.
+ * A small food log applied at once (Coach roadmap T2), saved by this very
+ * call when the result is sent. Worded as news, never as "already logged":
+ * that read as an earlier log the model skipped, and the reply said nothing
+ * was added (simulator sighting 2026-11-30). The prompt's quick-log rule
+ * quotes its opening words.
  */
 const LOGGED_AT_ONCE_MESSAGE =
-  "This food is already logged; its card shows Undo. Do not call log_food_item again for it, even to change it: that would log it twice.";
+  "This call just logged this food to the user's food log, and its card with Undo is on screen. Tell the user you logged it and that they can tap Undo on its card. Do not call log_food_item again for this food, even to change it: that would log it twice.";
 
 /**
  * True when a write tool's result put this turn's card on screen. A food
