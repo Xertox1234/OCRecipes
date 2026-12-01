@@ -101,19 +101,21 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     label: "Withdraw health-data consent",
     subtitle: "Removes your allergies, conditions and body details",
   },
-  {
-    id: "realtimeVoiceTest",
-    icon: "mic",
-    label: "Realtime voice test",
-    subtitle: "Development builds only",
-    devOnly: true,
-  },
   { id: "signout", icon: "log-out", label: "Sign Out" },
   {
     id: "deleteAccount",
     icon: "trash-2",
     label: "Delete Account",
     danger: true,
+  },
+  // Last, so it moves no other row: the E2E flows run a development build
+  // and tap "Sign Out" where it has always been.
+  {
+    id: "realtimeVoiceTest",
+    icon: "mic",
+    label: "Realtime voice test",
+    subtitle: "Development builds only",
+    devOnly: true,
   },
 ];
 
