@@ -6,6 +6,7 @@
  * (the order /api/food/transcribe uses) and before any provider call.
  */
 import type { Express, NextFunction, Request, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
@@ -14,7 +15,16 @@ import {
   isRealtimeVoiceTestEnabled,
   mintRealtimeTestSecret,
 } from "../services/realtime-voice-test";
-import { photoRateLimit } from "./_rate-limiters";
+import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
+
+/**
+ * Built with rateLimit() inline, not the _rate-limiters factory, so CodeQL's
+ * js/missing-rate-limiting can trace it (same as family.ts). User-keyed with
+ * the IP fallback (after requireAuth, so req.userId is set). Ten a minute:
+ * each secret can start a paid session.
+ */
+const SESSION_LIMIT_WINDOW_MS = 60_000;
+const SESSION_LIMIT_MAX = 10;
 
 function requireRealtimeVoiceTestEnabled(
   _req: Request,
@@ -32,8 +42,17 @@ export function register(app: Express): void {
   app.post(
     "/api/realtime-voice-test/session",
     requireAuth,
-    // Ten a minute per user: each secret can start a paid session.
-    photoRateLimit,
+    rateLimit({
+      windowMs: SESSION_LIMIT_WINDOW_MS,
+      max: resolveRateLimitMax(SESSION_LIMIT_MAX, process.env),
+      message: {
+        error: "Too many realtime voice sessions. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
     requireRealtimeVoiceTestEnabled,
     async (_req: AuthenticatedRequest, res: Response) => {
       try {
