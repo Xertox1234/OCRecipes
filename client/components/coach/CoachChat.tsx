@@ -104,6 +104,7 @@ import {
   isPhotoTurnText,
   turnStartBlocked,
   draftToRestore,
+  refusedNewConversation,
   removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
 import type { FinderContext } from "@/components/coach/blocks";
@@ -162,6 +163,12 @@ interface CoachChatProps {
   onTurnBusyChange?: (busy: boolean) => void;
   /** The brief's "Not today": the host clears just that reminder type. */
   onDismissReminder?: (type: "meal-log") => void;
+  /**
+   * The send that created `conversationId` was refused at the daily limit
+   * and nothing was saved: the host deletes the empty conversation and goes
+   * back to the draft. Never called for a conversation the user opened.
+   */
+  onRefusedNewConversation?: (conversationId: number) => void;
 }
 
 type ChatListItem =
@@ -206,6 +213,7 @@ export default function CoachChat({
   onReplyDone,
   onTurnBusyChange,
   onDismissReminder,
+  onRefusedNewConversation,
 }: CoachChatProps) {
   const { theme } = useTheme();
   const navigation = useNavigation<CoachChatNavigationProp>();
@@ -332,6 +340,9 @@ export default function CoachChat({
   } | null>(null);
   // Bumped on every send, so a late refetch cannot clear a newer question.
   const turnEpochRef = useRef(0);
+  // The conversation a send created, and that send's epoch: a refusal at the
+  // daily limit hands only that one back to be deleted (refusedNewConversation).
+  const createdConvRef = useRef<{ convId: number; epoch: number } | null>(null);
 
   const listRef = useRef<FlatList<ChatListItem>>(null);
   // The native ScrollView, not the FlatList: the FlatList works the end out
@@ -586,6 +597,18 @@ export default function CoachChat({
           void queryClient.invalidateQueries({ queryKey });
         }
         if (turnEpochRef.current !== epoch) return;
+        if (code === ErrorCode.DAILY_LIMIT_REACHED) {
+          const discard = refusedNewConversation({
+            convId,
+            created: createdConvRef.current,
+            epoch,
+            messages: rows,
+          });
+          if (discard !== null) {
+            createdConvRef.current = null;
+            onRefusedNewConversation?.(discard);
+          }
+        }
         const draft = draftToRestore({
           sentText: sent?.text ?? null,
           lastSavedIdAtSend: sent?.lastSavedId ?? null,
@@ -905,6 +928,7 @@ export default function CoachChat({
       stopPhotoFollowUp();
       sentTurnRef.current = null;
       turnEpochRef.current += 1;
+      createdConvRef.current = null;
       followLatest();
       setPendingSave(null);
       setOptimisticAfter(lastSavedIdRef.current);
@@ -929,7 +953,12 @@ export default function CoachChat({
     ensureConversation: async () => {
       if (conversationId) return conversationId;
       try {
-        return await onCreateConversation();
+        const created = await onCreateConversation();
+        createdConvRef.current = {
+          convId: created,
+          epoch: turnEpochRef.current,
+        };
+        return created;
       } catch {
         cancelPhotoAnnouncement();
         setOptimisticMessage(null);
@@ -951,6 +980,20 @@ export default function CoachChat({
         .invalidateQueries({ queryKey: chatMessagesKey(convId) })
         .catch(() => undefined);
       if (turnEpochRef.current === epoch) setOptimisticMessage(null);
+      if (failure?.atDailyLimit && turnEpochRef.current === epoch) {
+        const discard = refusedNewConversation({
+          convId,
+          created: createdConvRef.current,
+          epoch,
+          messages:
+            queryClient.getQueryData<ChatMessage[]>(chatMessagesKey(convId)) ??
+            [],
+        });
+        if (discard !== null) {
+          createdConvRef.current = null;
+          onRefusedNewConversation?.(discard);
+        }
+      }
       // A failure is announced by the error line or the limit banner.
       if (failure) {
         // The server never answered, so it may still be analysing the photo
@@ -1049,6 +1092,7 @@ export default function CoachChat({
       };
       setInputText("");
       turnEpochRef.current += 1;
+      createdConvRef.current = null;
       // Sending brings the user back to the conversation's end, even if
       // they had scrolled up to reread.
       followLatest();
@@ -1067,6 +1111,10 @@ export default function CoachChat({
         setStartingTurn(true);
         try {
           convId = await onCreateConversation();
+          createdConvRef.current = {
+            convId,
+            epoch: turnEpochRef.current,
+          };
         } catch {
           setStartingTurn(false);
           // The input was already cleared and the optimistic bubble was

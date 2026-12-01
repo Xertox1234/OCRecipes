@@ -140,8 +140,10 @@ vi.mock("@/hooks/usePremiumFeatures", () => ({
   usePremiumFeature: mockUsePremiumFeature,
 }));
 
+const mockDeleteConversation = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/useChat", () => ({
   useCreateConversation: () => ({ mutateAsync: mockCreateConversation }),
+  useDeleteConversation: () => ({ mutate: mockDeleteConversation }),
   useChatConversations: () => ({
     data: conversationsState.data,
     isError: false,
@@ -192,7 +194,9 @@ vi.mock("@/components/coach/CoachChat", () => ({
     onTurnBusyChange,
     initialMessage,
     onInitialMessageSent,
+    onRefusedNewConversation,
   }: {
+    onRefusedNewConversation?: (id: number) => void;
     initialMessage?: string | null;
     onInitialMessageSent?: () => void;
     onTurnBusyChange?: (busy: boolean) => void;
@@ -209,6 +213,9 @@ vi.mock("@/components/coach/CoachChat", () => ({
     <>
       <button onClick={() => onMessageSent?.()}>mock-send</button>
       <button onClick={() => void onCreateConversation?.()}>mock-create</button>
+      <button onClick={() => onRefusedNewConversation?.(42)}>
+        mock-refused-new
+      </button>
       <div>{`coach-pro:${String(isCoachPro)}`}</div>
       <div>{`conversation:${String(conversationId)}`}</div>
       <div>{`input-pad:${String(inputBarStyle?.paddingBottom)}`}</div>
@@ -330,6 +337,38 @@ describe("CoachProScreen — New thread", () => {
     fireEvent.click(screen.getByText("mock-create"));
 
     expect(await screen.findByText("conversation:42")).toBeDefined();
+  });
+
+  // A first send refused at the daily limit (todo 2026-11-30): the empty
+  // conversation it created is deleted and the screen is the draft again —
+  // not the newest thread, which the auto-select would otherwise open.
+  it("a refused first send deletes its new conversation and goes back to the draft", async () => {
+    conversationsState.data = [existingThread];
+    mockCreateConversation.mockResolvedValue({ id: 42 });
+    renderComponent(<CoachProScreen />);
+    fireEvent.click(screen.getByLabelText("Start a new coach conversation"));
+    const draftBrief = screen.getByText(/^brief:/).textContent;
+    expect(draftBrief).not.toBe("brief:none");
+    fireEvent.click(screen.getByText("mock-create"));
+    expect(await screen.findByText("conversation:42")).toBeDefined();
+
+    fireEvent.click(screen.getByText("mock-refused-new"));
+
+    expect(mockDeleteConversation).toHaveBeenCalledWith(42, expect.anything());
+    expect(screen.getByText("conversation:null")).toBeDefined();
+    // The same draft, its brief back above it.
+    expect(screen.getByText(/^brief:/).textContent).toBe(draftBrief);
+  });
+
+  it("a refused send for a conversation no longer open deletes it but stays put", async () => {
+    conversationsState.data = [existingThread];
+    renderComponent(<CoachProScreen />);
+    expect(screen.getByText("conversation:7")).toBeDefined();
+
+    fireEvent.click(screen.getByText("mock-refused-new"));
+
+    expect(mockDeleteConversation).toHaveBeenCalledWith(42, expect.anything());
+    expect(screen.getByText("conversation:7")).toBeDefined();
   });
 
   it("a thread picked from See all after New stays open, and New still empties it", () => {

@@ -394,6 +394,30 @@ export function draftToRestore(turn: {
 }
 
 /**
+ * The conversation to hand back to the host after a send refused at the
+ * daily limit, or null. Only the conversation THIS turn created (same
+ * conversation, same turn) and that is still empty: a refused first send
+ * otherwise left an empty "New Chat" behind. A conversation the user opened
+ * is never handed back. `messages` is the thread as re-read after the
+ * refusal; no data counts as empty, since the 429 itself means the server
+ * stored nothing (the limit check saves the brief and the question only
+ * when it passes).
+ */
+export function refusedNewConversation(turn: {
+  convId: number | null;
+  /** The conversation the current turn created, and that turn's epoch. */
+  created: { convId: number; epoch: number } | null;
+  /** The epoch of the turn that was refused. */
+  epoch: number;
+  messages: readonly unknown[];
+}): number | null {
+  const { convId, created } = turn;
+  if (convId === null || created === null) return null;
+  if (created.convId !== convId || created.epoch !== turn.epoch) return null;
+  return turn.messages.length === 0 ? convId : null;
+}
+
+/**
  * Regenerate's optimistic step: drops the last exchange's rows from the
  * cached message list and returns the list as it was, for the rollback.
  * An in-flight refetch is cancelled first — it would otherwise land after
