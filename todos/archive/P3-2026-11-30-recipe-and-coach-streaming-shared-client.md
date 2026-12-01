@@ -1,6 +1,6 @@
 ---
 title: "Recipe chat and Coach chat: one shared stream request, error mapping and abort/reconcile"
-status: backlog
+status: done
 priority: low
 created: 2026-11-30
 updated: 2026-11-30
@@ -21,8 +21,8 @@ The rest of audit row L118 (`docs/audits/2026-11-24-coach-chat.md`), split out o
 
 ## Acceptance Criteria
 
-- [ ] One shared helper for the chat stream request, its error mapping and abort/reconcile, used by both `useSendMessage` and `useCoachStream`.
-- [ ] The stale-mark invalidation (`invalidateQueries({ refetchType: "none" })` after an abort) is written once, or each copy says why it differs.
+- [x] One shared helper for the chat stream request, its error mapping and abort/reconcile, used by both `useSendMessage` and `useCoachStream`.
+- [x] The stale-mark invalidation (`invalidateQueries({ refetchType: "none" })` after an abort) is written once, or each copy says why it differs.
 - [ ] Existing tests pass (`client/hooks/__tests__/useChat.test.ts`, `client/hooks/__tests__/useCoachStream.test.ts`, RecipeChatScreen and CoachChat tests). A recipe chat and a Coach chat checked on the simulator.
 
 ## Implementation Notes
@@ -36,3 +36,11 @@ The rest of audit row L118 (`docs/audits/2026-11-24-coach-chat.md`), split out o
 ### 2026-11-30
 
 - Initial creation (split from the shared-plumbing todo, L118).
+
+### 2026-11-30 (implementation)
+
+- New `client/lib/chat-stream.ts`: `openChatStream` (URL, headers, health guard, `streamSse`), `handleChatStreamRefusal` (session-expiry check, error code, AI-sharing question), `pollChatTurnSettled` and `markChatTurnStale`. Both `useSendMessage` (`client/hooks/useChat.ts`) and `useCoachStream` use them. The recipe-chat poll and the Coach "Coach replied" mark stay in the callers.
+- Criterion 1 evidence: `client/lib/chat-stream.ts`; its callers in `client/hooks/useChat.ts` (`useSendMessage`) and `client/hooks/useCoachStream.ts`; tests in `client/lib/__tests__/chat-stream.test.ts`.
+- Criterion 2 evidence: `markChatTurnStale` in `client/lib/chat-stream.ts` is now the only copy. Three places call it: `useSendMessage`'s intentional-abort branch, the `CoachOverlayContent.tsx` unmount cleanup and the `CoachChat.tsx` unmount cleanup. The one place that differs, `useSendMessage`'s dead-socket branch, marks only the conversation list, and its comment explains why: the poll re-reads the messages itself.
+- Criterion 3 needs a person: the existing tests pass (useChat, useCoachStream, RecipeChatScreen, CoachChat, CoachOverlayContent, recipe-finder). The simulator check of a recipe chat and a Coach chat needs paid AI sends, so it was not run. The orchestrator will quote the cost to the owner.
+- `useSendMessage` was not moved out of `useChat.ts`. No criterion needs it, and moving a hook with a `try`/`finally` can change React Compiler coverage for the hooks left behind.
