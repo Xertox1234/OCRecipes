@@ -77,7 +77,12 @@ describe("foodCardResult", () => {
       loggedAtOnce: true,
     });
     expect(result.card_shown).toBe(true);
-    expect(result.message).toMatch(/already logged/);
+    // Saved by this very call: the reply must confirm it, never read it
+    // as an earlier log it skipped (simulator sighting 2026-11-30).
+    expect(result.message).toMatch(/^This call just logged this food/);
+    expect(result.message).toMatch(/Tell the user you logged it/);
+    expect(result.message).not.toMatch(/already logged/);
+    expect(result.message).not.toMatch(/did not add|didn't add/);
     expect(result.message).toMatch(/Undo/);
     expect(result.message).toMatch(/Do not call log_food_item again/);
     // Never the "nothing has been saved" wording of a card waiting on Save.
