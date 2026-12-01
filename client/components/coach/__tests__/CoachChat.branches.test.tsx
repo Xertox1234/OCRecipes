@@ -34,6 +34,8 @@ const state = vi.hoisted(() => ({
   streamingContent: "",
   statusText: "",
   isStreaming: false,
+  // The option CoachChat passes to useCoachStream (one coach chat, PR 2).
+  notifyWhenAway: undefined as boolean | undefined,
   // useChat
   messages: [] as ChatMessage[],
   isMessagesError: false,
@@ -114,9 +116,11 @@ vi.mock("@/hooks/useCoachStream", () => ({
   useCoachStream: (opts: {
     onDone: (fullText: string, blocks?: unknown[]) => void;
     onError: (message: string, code?: string) => void;
+    notifyWhenAway?: boolean;
   }) => {
     state.onDone = opts.onDone;
     state.onError = opts.onError;
+    state.notifyWhenAway = opts.notifyWhenAway;
     return {
       startStream: state.startStream,
       abortStream: state.abortStream,
@@ -1191,7 +1195,10 @@ describe("CoachChat — mic adornment", () => {
 
 // ── speech-driven effects ────────────────────────────────────────────────────
 describe("CoachChat — speech effects", () => {
+  // Coach Pro's mic: without it the composer mic only dictates
+  // (CoachChat.free.test.tsx).
   it("auto-sends when speech finalizes", () => {
+    state.hasVoice = true;
     state.speech = {
       ...state.speech,
       isFinal: true,
@@ -1206,6 +1213,7 @@ describe("CoachChat — speech effects", () => {
   });
 
   it("sends interim transcript as a warm-up while listening when isCoachPro", () => {
+    state.hasVoice = true;
     state.speech = {
       ...state.speech,
       isListening: true,
@@ -1454,6 +1462,101 @@ describe("CoachChat — initialMessage", () => {
       expect.anything(),
     );
     expect(onInitialMessageSent).toHaveBeenCalled();
+  });
+
+  // One coach chat, PR 2: a message handed in while a turn is still busy is
+  // refused by handleSend. It must not be reported sent (the host would drop
+  // it); it goes out once the turn is over, exactly once.
+  it("keeps a message a busy turn refused, and sends it once the turn ends", () => {
+    const onInitialMessageSent = vi.fn();
+    state.isStreaming = true;
+    const props = {
+      conversationId: 7,
+      initialMessage: "auto hello",
+      onInitialMessageSent,
+    };
+    const { rerender } = renderCoachChat(props);
+    expect(state.startStream).not.toHaveBeenCalled();
+    expect(onInitialMessageSent).not.toHaveBeenCalled();
+
+    state.isStreaming = false;
+    rerender(
+      <CoachChat
+        onCreateConversation={vi.fn().mockResolvedValue(99)}
+        isCoachPro={false}
+        warmUpHook={warmUpHook}
+        {...props}
+      />,
+    );
+    expect(state.startStream).toHaveBeenCalledTimes(1);
+    expect(state.startStream).toHaveBeenCalledWith(
+      7,
+      "auto hello",
+      expect.anything(),
+    );
+    expect(onInitialMessageSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a message only once, even if the host never clears it", () => {
+    const props = { conversationId: 7, initialMessage: "auto hello" };
+    const { rerender } = renderCoachChat(props);
+    expect(state.startStream).toHaveBeenCalledTimes(1);
+    // The reply streams, then ends: the effect re-runs, and must not resend.
+    state.isStreaming = true;
+    const ui = () => (
+      <CoachChat
+        onCreateConversation={vi.fn().mockResolvedValue(99)}
+        isCoachPro={false}
+        warmUpHook={warmUpHook}
+        {...props}
+      />
+    );
+    rerender(ui());
+    state.isStreaming = false;
+    rerender(ui());
+    expect(state.startStream).toHaveBeenCalledTimes(1);
+  });
+});
+
+// CoachProScreen's path: in one update the open thread gives way to a new
+// draft (conversationId null) and the message arrives with it.
+describe("CoachChat — initialMessage into a new draft", () => {
+  it("creates the conversation once and sends the message into it", async () => {
+    const onCreateConversation = vi.fn().mockResolvedValue(99);
+    const onInitialMessageSent = vi.fn();
+    const ui = (props: Partial<React.ComponentProps<typeof CoachChat>>) => (
+      <CoachChat
+        conversationId={7}
+        onCreateConversation={onCreateConversation}
+        isCoachPro={false}
+        warmUpHook={warmUpHook}
+        onInitialMessageSent={onInitialMessageSent}
+        {...props}
+      />
+    );
+    const { rerender } = renderComponent(ui({}));
+    await act(async () => {
+      rerender(
+        ui({ conversationId: null, initialMessage: "How was my week?" }),
+      );
+    });
+    expect(onCreateConversation).toHaveBeenCalledTimes(1);
+    expect(state.startStream).toHaveBeenCalledTimes(1);
+    expect(state.startStream).toHaveBeenCalledWith(
+      99,
+      "How was my week?",
+      expect.anything(),
+    );
+    expect(onInitialMessageSent).toHaveBeenCalledTimes(1);
+    // The user's turn stays on screen while the reply is on its way.
+    expect(screen.getByText("How was my week?")).toBeTruthy();
+  });
+});
+
+describe("CoachChat — Coach replied (notifyWhenAway)", () => {
+  it("asks the stream to mark a reply that finishes while the user is away", () => {
+    renderCoachChat();
+    expect(state.notifyWhenAway).toBe(true);
   });
 });
 
@@ -2080,6 +2183,7 @@ describe("CoachChat — brief Not today / Drop it", () => {
   });
 });
 
+// Coach Pro's: without it the cards are read-only (CoachChat.free.test.tsx).
 describe("CoachChat — write cards (spec 2026-11-09)", () => {
   const A = "11111111-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
   const B = "22222222-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -2114,7 +2218,7 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
         metadata: { blocks: [card(A)] },
       }),
     ];
-    renderCoachChat({ conversationId: 7 });
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
     act(() => state.onWriteCardEdit?.(A, { counts: [3] }));
     fireEvent.change(screen.getByTestId("text-input"), {
       target: { value: "make it toast too" },
@@ -2136,7 +2240,7 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
         metadata: { blocks: [card(A)] },
       }),
     ];
-    renderCoachChat({ conversationId: 7 });
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
     fireEvent.change(screen.getByTestId("text-input"), {
       target: { value: "hi" },
     });
@@ -2162,7 +2266,7 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
         metadata: { blocks: [card(B, A)] },
       }),
     ];
-    renderCoachChat({ conversationId: 7 });
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
     const cards = screen.getAllByTestId("block-write_card");
     expect(cards.map((c) => c.getAttribute("data-status"))).toEqual([
       "replaced",

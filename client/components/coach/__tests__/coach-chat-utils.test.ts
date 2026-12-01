@@ -10,10 +10,12 @@ import {
   filterValidBlocks,
   latestLiveWriteCard,
   lockOlderWriteCards,
+  readOnlyWriteCards,
   deriveMessageView,
   draftToRestore,
   turnStartBlocked,
   removeExchangeForRetry,
+  refusedNewConversation,
 } from "../coach-chat-utils";
 import { QueryClient } from "@tanstack/react-query";
 import type { ChatMessage } from "@/hooks/useChat";
@@ -480,6 +482,20 @@ describe("write cards in the chat (spec 2026-11-09)", () => {
     expect(out[0][0]).toMatchObject({ status: "saved" });
     expect(out[1][0]).toMatchObject({ status: "live" });
   });
+
+  // Without Coach Pro (owner ruling 2026-11-30): no Save, no Undo.
+  it("readOnlyWriteCards expires live cards and drops the at-once Undo", () => {
+    const logged = { ...food(B, "saved"), loggedAtOnce: true } as CoachBlock;
+    const lists = [[reply, food(A)], [logged], [food(C, "replaced")], [reply]];
+    const out = readOnlyWriteCards(lists);
+    expect(out[0][0]).toBe(reply);
+    expect(out[0][1]).toMatchObject({ cardId: A, status: "expired" });
+    expect(out[1][0]).toMatchObject({ cardId: B, status: "saved" });
+    expect(out[1][0]).not.toHaveProperty("loggedAtOnce");
+    // Nothing to change: the same block and list come back.
+    expect(out[2]).toBe(lists[2]);
+    expect(out[3]).toBe(lists[3]);
+  });
 });
 
 describe("deriveMessageView", () => {
@@ -744,5 +760,58 @@ describe("removeExchangeForRetry", () => {
     const qc = new QueryClient();
     expect(await removeExchangeForRetry(qc, key, [4, 3])).toBeUndefined();
     expect(qc.getQueryData(key)).toEqual([]);
+  });
+});
+
+// A first send refused at the daily limit left its new conversation behind as
+// an empty "New Chat" (todo 2026-11-30). Only the conversation THIS send made,
+// still empty, is handed back to be deleted.
+describe("refusedNewConversation", () => {
+  const created = { convId: 9, epoch: 3 };
+
+  it("hands back the conversation this send created when it is still empty", () => {
+    expect(
+      refusedNewConversation({ convId: 9, created, epoch: 3, messages: [] }),
+    ).toBe(9);
+  });
+
+  it("keeps a conversation the user opened (this send created none)", () => {
+    expect(
+      refusedNewConversation({
+        convId: 9,
+        created: null,
+        epoch: 3,
+        messages: [],
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps a conversation created by an earlier turn", () => {
+    expect(
+      refusedNewConversation({ convId: 9, created, epoch: 4, messages: [] }),
+    ).toBeNull();
+  });
+
+  it("keeps a different conversation", () => {
+    expect(
+      refusedNewConversation({ convId: 8, created, epoch: 3, messages: [] }),
+    ).toBeNull();
+  });
+
+  it("keeps a conversation that has messages", () => {
+    expect(
+      refusedNewConversation({
+        convId: 9,
+        created,
+        epoch: 3,
+        messages: [{ id: 1, role: "assistant" }],
+      }),
+    ).toBeNull();
+  });
+
+  it("does nothing without a conversation", () => {
+    expect(
+      refusedNewConversation({ convId: null, created, epoch: 3, messages: [] }),
+    ).toBeNull();
   });
 });

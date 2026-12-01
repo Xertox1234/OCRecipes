@@ -33,6 +33,10 @@ import {
   COACH_PHOTO_USER_TEXT,
 } from "@shared/lib/coach-photo";
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
+import { SuggestedPrompts } from "@/components/coach/SuggestedPrompts";
+import { InlineMicButton } from "@/components/InlineMicButton";
+import { CHAT_MESSAGE_MAX_LENGTH } from "@/components/FieldCounter";
+import { useAppendVoiceInput } from "@/hooks/useAppendVoiceInput";
 import OpeningBrief from "@/components/coach/OpeningBrief";
 import { QUERY_KEY as PENDING_REMINDERS_KEY } from "@/hooks/usePendingReminders";
 import { COACH_BRIEF_KEY } from "@/hooks/useCoachBrief";
@@ -95,10 +99,12 @@ import {
   getStreamFinishAnnouncement,
   latestLiveWriteCard,
   lockOlderWriteCards,
+  readOnlyWriteCards,
   deriveMessageView,
   isPhotoTurnText,
   turnStartBlocked,
   draftToRestore,
+  refusedNewConversation,
   removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
 import type { FinderContext } from "@/components/coach/blocks";
@@ -113,6 +119,7 @@ import { chatMessagesKey } from "@/lib/query-keys";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { chatRequestErrorCopy } from "@/lib/chat-error-copy";
 import { pollUntilTurnSettled } from "@/lib/sse-xhr";
+import { markChatTurnStale } from "@/lib/chat-stream";
 import type { useCoachWarmUp } from "@/hooks/useCoachWarmUp";
 import type {
   ChatStackParamList,
@@ -157,6 +164,12 @@ interface CoachChatProps {
   onTurnBusyChange?: (busy: boolean) => void;
   /** The brief's "Not today": the host clears just that reminder type. */
   onDismissReminder?: (type: "meal-log") => void;
+  /**
+   * The send that created `conversationId` was refused at the daily limit
+   * and nothing was saved: the host deletes the empty conversation and goes
+   * back to the draft. Never called for a conversation the user opened.
+   */
+  onRefusedNewConversation?: (conversationId: number) => void;
 }
 
 type ChatListItem =
@@ -201,6 +214,7 @@ export default function CoachChat({
   onReplyDone,
   onTurnBusyChange,
   onDismissReminder,
+  onRefusedNewConversation,
 }: CoachChatProps) {
   const { theme } = useTheme();
   const navigation = useNavigation<CoachChatNavigationProp>();
@@ -305,6 +319,12 @@ export default function CoachChat({
   } | null>(null);
   const [streamingError, setStreamingError] = useState<string | null>(null);
   const [isAtDailyLimit, setIsAtDailyLimit] = useState(false);
+  // Regenerate spends one of the day's messages (deleting the exchange does
+  // not give its slot back), so a free user at the limit gets none: the old
+  // reply would be deleted and its resend refused. Known only once a send
+  // was refused (the client has no count before that); the next send clears
+  // it. Coach Pro is unchanged.
+  const retryHeld = !isCoachPro && isAtDailyLimit;
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [optimisticMessage, setOptimisticMessage] = useState<string | null>(
     null,
@@ -321,6 +341,9 @@ export default function CoachChat({
   } | null>(null);
   // Bumped on every send, so a late refetch cannot clear a newer question.
   const turnEpochRef = useRef(0);
+  // The conversation a send created, and that send's epoch: a refusal at the
+  // daily limit hands only that one back to be deleted (refusedNewConversation).
+  const createdConvRef = useRef<{ convId: number; epoch: number } | null>(null);
 
   const listRef = useRef<FlatList<ChatListItem>>(null);
   // The native ScrollView, not the FlatList: the FlatList works the end out
@@ -390,6 +413,9 @@ export default function CoachChat({
       quietSpeechErrorRef.current = false;
       return;
     }
+    // Without Coach Pro the only mic is the dictation mic, which toasts its
+    // own errors; the recognizer is shared, so this copy would double it.
+    if (!hasVoice) return;
     if (
       speechErrorKind === "no-speech" &&
       handsFreeRef.current?.phaseRef.current === "listening"
@@ -398,7 +424,7 @@ export default function CoachChat({
     }
     if (quietSpeechErrorRef.current) return;
     toast.error(speechError);
-  }, [speechError, speechErrorKind, toast]);
+  }, [speechError, speechErrorKind, toast, hasVoice]);
 
   const {
     isSpeaking,
@@ -477,6 +503,9 @@ export default function CoachChat({
     // The live text is shown by the footer, which subscribes to textStore:
     // a tick must not re-render this screen (audit L36).
     trackText: false,
+    // A reply that finishes while the user is elsewhere lights the Coach
+    // tab's dot and the "Coach replied" toast (the overlay leaves this off).
+    notifyWhenAway: true,
     onDone: (fullText, blocks) => {
       refreshAfterBriefSend();
       onReplyDone?.();
@@ -569,6 +598,18 @@ export default function CoachChat({
           void queryClient.invalidateQueries({ queryKey });
         }
         if (turnEpochRef.current !== epoch) return;
+        if (code === ErrorCode.DAILY_LIMIT_REACHED) {
+          const discard = refusedNewConversation({
+            convId,
+            created: createdConvRef.current,
+            epoch,
+            messages: rows,
+          });
+          if (discard !== null) {
+            createdConvRef.current = null;
+            onRefusedNewConversation?.(discard);
+          }
+        }
         const draft = draftToRestore({
           sentText: sent?.text ?? null,
           lastSavedIdAtSend: sent?.lastSavedId ?? null,
@@ -725,16 +766,19 @@ export default function CoachChat({
       const ids = (messages ?? [])
         .map((m) => m.id)
         .filter((id) => messageBlocks.has(id));
-      const lists = lockOlderWriteCards([
+      const locked = lockOlderWriteCards([
         ...ids.map((id) => messageBlocks.get(id) ?? []),
         streamBlocks,
       ]);
+      // Without Coach Pro (a lapsed subscriber's old chats) every card is
+      // read-only: no Save, no Undo (owner ruling 2026-11-30).
+      const lists = isCoachPro ? locked : readOnlyWriteCards(locked);
       return {
         lockedMessageBlocks: new Map(ids.map((id, i) => [id, lists[i]])),
         lockedStreamBlocks: lists[lists.length - 1],
         writeCardLists: lists,
       };
-    }, [messages, messageBlocks, streamBlocks]);
+    }, [messages, messageBlocks, streamBlocks, isCoachPro]);
 
   // A Coach message generated by the recipe finder carries RecipeChef's
   // top-level recipe metadata (R5), image included (#1158) — render
@@ -796,9 +840,11 @@ export default function CoachChat({
     setStreamBlocks([]);
   }
 
-  // Show interim transcript in input field while listening
+  // Show interim transcript in input field while listening. Coach Pro's mic
+  // only: the recognizer is shared, so without Coach Pro this would copy the
+  // dictation mic's words (or another screen's field) into the box.
   useEffect(() => {
-    if (isListening && transcript) {
+    if (hasVoice && isListening && transcript) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs the speech recognizer's interim transcript into the field and its ref mirror, alongside the warm-up network call; this file is already compiler-exempt (try/finally)
       setInputText(transcript);
       // Send warm-up for interim transcript
@@ -806,7 +852,7 @@ export default function CoachChat({
         warmUpHook.sendWarmUp(transcript);
       }
     }
-  }, [isListening, transcript, isCoachPro, warmUpHook, setInputText]);
+  }, [hasVoice, isListening, transcript, isCoachPro, warmUpHook, setInputText]);
 
   // A meal photo sent from the message box (Coach roadmap S1). The server
   // stores the turn and its reply (a food card) in one request, so there is
@@ -883,6 +929,7 @@ export default function CoachChat({
       stopPhotoFollowUp();
       sentTurnRef.current = null;
       turnEpochRef.current += 1;
+      createdConvRef.current = null;
       followLatest();
       setPendingSave(null);
       setOptimisticAfter(lastSavedIdRef.current);
@@ -907,7 +954,12 @@ export default function CoachChat({
     ensureConversation: async () => {
       if (conversationId) return conversationId;
       try {
-        return await onCreateConversation();
+        const created = await onCreateConversation();
+        createdConvRef.current = {
+          convId: created,
+          epoch: turnEpochRef.current,
+        };
+        return created;
       } catch {
         cancelPhotoAnnouncement();
         setOptimisticMessage(null);
@@ -929,6 +981,20 @@ export default function CoachChat({
         .invalidateQueries({ queryKey: chatMessagesKey(convId) })
         .catch(() => undefined);
       if (turnEpochRef.current === epoch) setOptimisticMessage(null);
+      if (failure?.atDailyLimit && turnEpochRef.current === epoch) {
+        const discard = refusedNewConversation({
+          convId,
+          created: createdConvRef.current,
+          epoch,
+          messages:
+            queryClient.getQueryData<ChatMessage[]>(chatMessagesKey(convId)) ??
+            [],
+        });
+        if (discard !== null) {
+          createdConvRef.current = null;
+          onRefusedNewConversation?.(discard);
+        }
+      }
       // A failure is announced by the error line or the limit banner.
       if (failure) {
         // The server never answered, so it may still be analysing the photo
@@ -1027,6 +1093,7 @@ export default function CoachChat({
       };
       setInputText("");
       turnEpochRef.current += 1;
+      createdConvRef.current = null;
       // Sending brings the user back to the conversation's end, even if
       // they had scrolled up to reread.
       followLatest();
@@ -1045,6 +1112,10 @@ export default function CoachChat({
         setStartingTurn(true);
         try {
           convId = await onCreateConversation();
+          createdConvRef.current = {
+            convId,
+            epoch: turnEpochRef.current,
+          };
         } catch {
           setStartingTurn(false);
           // The input was already cleared and the optimistic bubble was
@@ -1109,9 +1180,10 @@ export default function CoachChat({
     ],
   );
 
-  // Auto-send when speech finalizes
+  // Auto-send when speech finalizes — Coach Pro's mic only (see the interim
+  // effect above); the free dictation mic never sends.
   useEffect(() => {
-    if (isFinal && transcript) {
+    if (hasVoice && isFinal && transcript) {
       // The loop's effect runs before this one and has already moved to
       // "thinking" for a turn it heard.
       heardSendRef.current = handsFreePhaseRef.current === "thinking";
@@ -1122,7 +1194,15 @@ export default function CoachChat({
   const handleRetry = useCallback(async () => {
     // turnBlocked: Regenerate during a photo upload used to delete the last
     // exchange and then have its resend refused.
-    if (!messages || messages.length < 2 || showLiveReply || turnBlocked()) {
+    // retryHeld: the button is hidden then; never delete for a resend that
+    // a known limit would refuse.
+    if (
+      !messages ||
+      messages.length < 2 ||
+      showLiveReply ||
+      retryHeld ||
+      turnBlocked()
+    ) {
       return;
     }
     const lastMsg = messages[messages.length - 1];
@@ -1166,15 +1246,25 @@ export default function CoachChat({
     handleSend,
     turnBlocked,
     setStartingTurn,
+    retryHeld,
   ]);
 
-  // Auto-send suggestion chip messages
+  // Auto-send a message the host hands in (Weekly Report's "Ask coach").
+  // One a busy turn would refuse is not reported sent — the host keeps it —
+  // and goes out when the turn ends (turnBlocked changes then). The ref
+  // sends each message once, even if the host never clears it; it resets
+  // when the prop clears, so the same text can come again later.
+  const initialSentRef = useRef<string | null>(null);
   useEffect(() => {
-    if (initialMessage) {
-      void handleSend(initialMessage);
-      onInitialMessageSent?.();
+    if (!initialMessage) {
+      initialSentRef.current = null;
+      return;
     }
-  }, [initialMessage]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (initialSentRef.current === initialMessage || turnBlocked()) return;
+    initialSentRef.current = initialMessage;
+    void handleSend(initialMessage);
+    onInitialMessageSent?.();
+  }, [initialMessage, turnBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleBlockAction = useCallback(
     (action: Record<string, unknown>) => {
@@ -1455,6 +1545,7 @@ export default function CoachChat({
           lastAssistantMessageId,
           savedRecipeIds,
           lastUserText,
+          retryHeld,
         });
         return (
           <CoachMessageRow
@@ -1463,7 +1554,7 @@ export default function CoachChat({
             isSpeaking={
               view.isAssistant && speakingMessageId === msg.id && isSpeaking
             }
-            onSpeak={ttsSpeak}
+            onSpeak={hasVoice ? ttsSpeak : undefined}
             showLiveReply={showLiveReply}
             isActive={!showLiveReply && msg.id === lastAssistantMessageId}
             usedQuickReplies={usedQuickReplies}
@@ -1519,6 +1610,8 @@ export default function CoachChat({
       favouriteIds,
       usedQuickReplies,
       savedRecipeIds,
+      hasVoice,
+      retryHeld,
     ],
   );
 
@@ -1540,7 +1633,7 @@ export default function CoachChat({
           onWriteCardEdit={handleWriteCardEdit}
           onBlockAction={handleBlockAction}
           onQuickReply={handleQuickReply}
-          ttsSpeak={ttsSpeak}
+          ttsSpeak={hasVoice ? ttsSpeak : undefined}
           isSpeaking={isSpeaking}
           speakingMessageId={speakingMessageId}
         />
@@ -1559,6 +1652,7 @@ export default function CoachChat({
       ttsSpeak,
       isSpeaking,
       speakingMessageId,
+      hasVoice,
     ],
   );
 
@@ -1587,24 +1681,37 @@ export default function CoachChat({
     [showHistoryError, refetchMessages, theme.link],
   );
 
+  // The free coach's starter prompts on an empty chat (full, or only the
+  // teaching and Pro prompts under the opening brief). Coach Pro has its
+  // own opening. Not while an open thread's messages are still loading.
+  const showSuggestedPrompts =
+    !isCoachPro &&
+    !showHistoryError &&
+    (conversationId === null || messages !== undefined) &&
+    chatItems.length === 0 &&
+    !showLiveReply &&
+    !isSendingPhoto &&
+    !isStartingTurn;
+  const handlePromptSelect = useCallback(
+    (prompt: string) => {
+      // handleSend buzzes only for a tap on Send; this chip is a tap too.
+      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
+      void handleSend(prompt);
+    },
+    [haptics, handleSend],
+  );
+  const handlePromptOpenCamera = useCallback(() => {
+    navigation.navigate("Scan", { intent: "log" });
+  }, [navigation]);
+
   useEffect(() => {
     return () => {
       abortStream();
       // Unmounting mid-answer makes the server settle the turn after we're
       // gone (refund or partial reply, H6) — mark the conversation stale so
       // the next view refetches it instead of serving the pre-settle cache.
-      // `refetchType: "none"` avoids racing the server's write.
       const convId = activeConvIdRef.current;
-      if (convId !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: chatMessagesKey(convId),
-          refetchType: "none",
-        });
-        void queryClient.invalidateQueries({
-          queryKey: ["/api/chat/conversations"],
-          refetchType: "none",
-        });
-      }
+      if (convId !== null) markChatTurnStale(queryClient, convId);
     };
   }, [abortStream, queryClient]);
 
@@ -1747,6 +1854,15 @@ export default function CoachChat({
     />
   ) : null;
 
+  const suggestedPrompts = showSuggestedPrompts ? (
+    <SuggestedPrompts
+      variant={showBrief ? "actions-only" : "full"}
+      onSelect={handlePromptSelect}
+      onOpenCamera={handlePromptOpenCamera}
+      onUpgrade={openUpgrade}
+    />
+  ) : null;
+
   return (
     <CoachChatBase
       inputText={inputText}
@@ -1754,6 +1870,15 @@ export default function CoachChat({
       onSend={handleSend}
       isStreaming={isStreaming || isSendingPhoto}
       inputAdornment={micAdornment}
+      persistentAdornment={
+        hasVoice ? null : (
+          <FreeComposerMic
+            text={inputText}
+            setText={setInputText}
+            stopWhen={isStreaming || isSendingPhoto || isStartingTurn}
+          />
+        )
+      }
       // Multiline like RecipeChef and the Coach overlay: iOS offered no Paste
       // in the single-line input's long-press menu (user report 2026-09-30).
       // Return still sends.
@@ -1773,7 +1898,7 @@ export default function CoachChat({
         extraData={usedQuickReplies}
         ListHeaderComponent={briefHeader ?? undefined}
         ListFooterComponent={streamingFooter ?? undefined}
-        ListEmptyComponent={historyErrorEmpty ?? undefined}
+        ListEmptyComponent={historyErrorEmpty ?? suggestedPrompts ?? undefined}
         style={styles.messageList}
         contentContainerStyle={styles.messageContent}
         keyboardShouldPersistTaps="handled"
@@ -1799,6 +1924,38 @@ export default function CoachChat({
         onUpgrade={() => setIsAtDailyLimit(false)}
       />
     </CoachChatBase>
+  );
+}
+
+/**
+ * The composer mic without Coach Pro (owner ruling 2026-11-30): dictation
+ * that fills the box, appending to what was typed, and never sends. Its own
+ * component so the speech hook mounts only for this plan; it stays beside the
+ * send button (persistentAdornment), so the user can stop it once words land.
+ */
+function FreeComposerMic({
+  text,
+  setText,
+  stopWhen,
+}: {
+  text: string;
+  setText: (next: string) => void;
+  /** A turn starting (reply, photo, new conversation) ends the capture. */
+  stopWhen: boolean;
+}) {
+  const { isListening, volume, onPress } = useAppendVoiceInput({
+    text,
+    setText,
+    maxLength: CHAT_MESSAGE_MAX_LENGTH,
+    stopWhen,
+  });
+  return (
+    <InlineMicButton
+      isListening={isListening}
+      volume={volume}
+      onPress={onPress}
+      disabled={stopWhen}
+    />
   );
 }
 

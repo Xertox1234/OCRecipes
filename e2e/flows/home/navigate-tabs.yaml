@@ -45,15 +45,16 @@ env:
     visible: "Browse Recipes"
     timeout: 15000
 
-# Navigate to Coach tab. The CI account is always free tier, which lands on
-# the chat list — its header is "NutriCoach" (a text-free spinner shows
-# until the premium status resolves, hence the margin).
+# Navigate to Coach tab. Every plan lands on the one Coach chat screen
+# (CoachPro, owner decision 2026-11-30); its new-chat button is always shown
+# (a text-free spinner shows until the premium status resolves, hence the
+# margin).
 - runFlow:
     file: ../../helpers/tap-tab.yaml
     env:
       TAB: "tab-coach"
 - extendedWaitUntil:
-    visible: "NutriCoach"
+    visible: "Start a new coach conversation"
     timeout: 15000
 
 # Navigate to Profile tab

@@ -1542,7 +1542,7 @@ _OUT_FLAG_LEAD='(^|[^-A-Za-z0-9]|\$\{(!([A-Za-z_][A-Za-z0-9_]*|[0-9]+)(\[[^]]*\]
 _OUT_REPO_FLAG_RE="${_OUT_FLAG_LEAD}"'(--repo([^-A-Za-z0-9]|$)|-R)'
 
 # gh_pr_clause_has_repo <subcommand-alternation> → exit 0 if the first
-# `gh pr <sub>` clause in ANY of the five renderings (deep, vanished, blind, and the two comment-blind ones) carries
+# `gh pr <sub>` clause in ANY of the seven renderings (deep, vanished, blind, the two comment-blind and the two heredoc ones) carries
 # --repo/-R. (Said "$WORDS_DEEP" only until 2026-09-06; the fix for finding C3
 # rewrote every comment INSIDE the function and left this summary one paragraph
 # above it untouched — the exact comment-drift class this file's whole defect
@@ -1697,7 +1697,7 @@ gh_pr_clause_has_repo() {
   # SIGPIPE (docs/rules/harness.md). Written as a pipeline this check would fail
   # OPEN on exactly the inputs it is supposed to catch.
   local clauses
-  for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED"; do
+  for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
     clauses=$(printf '%s' "$rendering" | grep -oiE "$re")
     [ -n "$clauses" ] || continue
     # grep is line-oriented and `grep -o` puts each clause on its own line, so a
@@ -3743,9 +3743,9 @@ _out_heredoc_close() {
           }
           if (c == "\n" && !body && nq >= qh) body = 1
           if (c == "$" && (substr(buf, i + 1, 1) == SQ || substr(buf, i + 1, 1) == DQ)) {
-            st = (substr(buf, i + 1, 1) == SQ) ? 3 : 2; out = out c substr(buf, i + 1, 1); i++; continue
+            st = (substr(buf, i + 1, 1) == SQ) ? 3 : 2; ocm = cm; out = out c substr(buf, i + 1, 1); i++; continue
           }
-          if (c == SQ) st = 1; else if (c == DQ) st = 2
+          if (c == SQ) { st = 1; ocm = cm } else if (c == DQ) { st = 2; ocm = cm }
         } else if (st == 1) { if (c == SQ) st = 0 }
         else {
           if (c == BS) { out = out c substr(buf, i + 1, 1); i++; continue }
@@ -3753,17 +3753,38 @@ _out_heredoc_close() {
         }
         out = out c
       }
-      # Keep the result only if it ends with every quote closed. A command whose quotes do not
-      # close is a syntax error the shell stops at, so nothing after it runs; declining there keeps
-      # the old reading (which denied), and the bypass needs closed quotes to run at all.
-      if (!ins || st != 0) exit 1
+      # Substitute the result only if it ends with every quote closed: declining keeps the old
+      # reading of a command whose quotes do not close (which denied).
+      if (!ins) exit 1
+      # Exit 2 (rows HQ): a quote is left open at the end. The output is printed but is NOT a
+      # replacement for the command; the guard adds renderings of it to the union, so it can
+      # only add denies. Two shapes need it. The open quote was opened inside a COMMENT, which
+      # bash never reads as a quote (a heredoc body holding an apostrophe, then the gated
+      # command with a comment holding one). Or it is a real unclosed quote: bash stops there
+      # with a syntax error, but bash -c and eval have already run every complete line before
+      # it, so "nothing after it runs" (the earlier claim here) does not cover those lines.
+      # (No apostrophe may appear in this comment: the awk program is single-quoted.)
+      if (st != 0) { printf "%s", out; exit 2 }
       printf "%s", out
     }'
 }
 # No `<<`, no heredoc: skip the extra awk process on the common path.
+# _OUT_HDC_NC (rows HQ): the pass's output when it ends with a quote still open (exit 2). A
+# heredoc body's quote, closed at its terminator, followed by a quote in a later comment
+# (`cat <<X`, `it's`, `X`, then the gated command with `# '`) left that quote open to the end,
+# the pass discarded its result, and the body's quote hid the gated line from every
+# rendering. NOT substituted for $CMD: the two $WORDS_HDC_* renderings below are ADDED to the
+# union beside the comment-blind ones, so it can only add denies (and remove an --auto grant).
+# The first version read it INSTEAD of $CMD in the comment-blind renderings, which swapped a
+# rendering rather than adding one: a heredoc body line `# '` was then stripped as a comment
+# and the gated line vanished, DENY on main -> ALLOW (HQ security review).
+_OUT_HDC_NC=""
 case "$CMD" in *'<<'*)
-  if _OUT_HDC=$(printf '%s' "$CMD" | _out_heredoc_close 2>/dev/null); then
+  _OUT_HDC=$(printf '%s' "$CMD" | _out_heredoc_close 2>/dev/null); _out_hdc_rc=$?
+  if [ "$_out_hdc_rc" -eq 0 ]; then
     CMD=$_OUT_HDC
+  elif [ "$_out_hdc_rc" -eq 2 ]; then
+    _OUT_HDC_NC=$_OUT_HDC
   fi ;;
 esac
 
@@ -4450,6 +4471,25 @@ if case "$CMD" in *'#'*) true ;; *) false ;; esac; then
   fi
 fi
 
+# The heredoc renderings (rows HQ): the same two renderings of the heredoc pass's output when
+# it ended with a quote open (_OUT_HDC_NC above), comments deleted. Their own variables, added
+# to every reader the comment-blind ones feed, so they can only add denies. Computed whether
+# or not the command holds a `#`: a real unclosed quote needs them too. Emptied when equal to
+# a rendering already read.
+WORDS_HDC=""
+WORDS_HDC_VANISHED=""
+_out_hdc_uncommented=""
+if [ -n "$_OUT_HDC_NC" ]; then
+  _out_hdc_uncommented=$(cmd_strip_comments "$_OUT_HDC_NC")
+  WORDS_HDC=$(cmd_words_deep "$_out_hdc_uncommented")
+  WORDS_HDC_VANISHED=$(cmd_words_vanished "$_out_hdc_uncommented")
+  [ "$WORDS_HDC_VANISHED" = "$WORDS_HDC" ] && WORDS_HDC_VANISHED=""
+  [ "$WORDS_HDC_VANISHED" = "$WORDS_VANISHED" ] && WORDS_HDC_VANISHED=""
+  [ "$WORDS_HDC_VANISHED" = "$WORDS_UNCOMMENTED_VANISHED" ] && WORDS_HDC_VANISHED=""
+  [ "$WORDS_HDC" = "$WORDS_DEEP" ] && WORDS_HDC=""
+  [ "$WORDS_HDC" = "$WORDS_UNCOMMENTED" ] && WORDS_HDC=""
+fi
+
 # Union, for BOOLEAN detection ONLY. Every consumer switched to this is of the
 # form `if grep -Eqi ... ; then deny`, so over-matching can only ever ADD a
 # deny -- the safe direction, and the same monotonicity argument WORDS_DEEP
@@ -4468,16 +4508,18 @@ WORDS_SCAN="$WORDS_DEEP
 $WORDS_VANISHED
 $WORDS_VANISHED_BLIND
 $WORDS_UNCOMMENTED
-$WORDS_UNCOMMENTED_VANISHED"
+$WORDS_UNCOMMENTED_VANISHED
+$WORDS_HDC
+$WORDS_HDC_VANISHED"
 
-# Occurrence count across all FIVE renderings (two comment-blind ones joined with rows CB), taking the LARGEST rather than
+# Occurrence count across all SEVEN renderings (two comment-blind ones joined with rows CB, two heredoc ones with rows HQ), taking the LARGEST rather than
 # counting the union. Preserves the ambiguity semantics exactly (two real
 # invocations still count 2, one still counts 1) while letting a verb that only
 # the vanished rendering can see raise its block's count from 0 to 1 -- without
 # which the merge and gh api blocks, both GATED BEHIND their counters, are
 # never entered at all and a mid-token split falls straight through to ALLOW.
 _out_max_count() {  # $1=regex -> largest per-rendering match count
-  # FIVE renderings, each counted SEPARATELY and the largest returned — never
+  # SEVEN renderings, each counted SEPARATELY and the largest returned — never
   # counted over a concatenation. That distinction is the whole point of this
   # helper and it was re-learned the hard way: folding the paren-blind rendering
   # into $WORDS_VANISHED as a second LINE made one `gh api` count as two and
@@ -4485,7 +4527,7 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
   # the ambiguity semantics exact (two real invocations still count 2, one still
   # counts 1) no matter how many renderings are added here.
   local r n best=0
-  for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED"; do
+  for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
     [ -n "$r" ] || continue
     n=$(printf '%s' "$r" | grep -oiE "$1" | wc -l | tr -d '[:space:]')
     [ "${n:-0}" -gt "$best" ] && best=${n:-0}
@@ -4504,7 +4546,7 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
 # gets waved through.
 #
 # RENAMED from `scan_both` 2026-09-06 (security review of PR #926, finding C4).
-# It reads SIX renderings now (a fourth joined 2026-09-07, the two comment-blind ones with rows CB), and a name asserting a count while the body
+# It reads EIGHT renderings now (a fourth joined 2026-09-07, the two comment-blind ones with rows CB, the two heredoc ones with rows HQ), and a name asserting a count while the body
 # reads three is the kind of drift this file has been bitten by before.
 #
 # $WORDS_VANISHED ADDED in the same change, and this was an effective GRANT, not
@@ -4554,7 +4596,9 @@ $WORDS
 $WORDS_VANISHED
 $WORDS_VANISHED_BLIND
 $WORDS_UNCOMMENTED
-$WORDS_UNCOMMENTED_VANISHED"; }
+$WORDS_UNCOMMENTED_VANISHED
+$WORDS_HDC
+$WORDS_HDC_VANISHED"; }
 
 # Necessary-substring fast path (project_per_bash_hook_overhead): a command
 # without ANY of these literal substrings cannot match any predicate below.
@@ -5497,12 +5541,15 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # check while $CLAUSE granted from comment text (CB confirmation review). It never grants from that text alone, so a
   # merge that only the stripped text shows still denies above (the known
   # over-deny in docs/harness-residuals.md, rows CB).
-  if [ -n "$_out_uncommented" ]; then
-    _out_clause_nc=$(printf '%s' "$_out_uncommented" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
+  # Rows HQ: the heredoc pass's stripped text (when it ended with a quote open) is a second
+  # text, and the --auto must hold in EVERY stripped text that is there.
+  for _out_nc_src in "$_out_uncommented" "$_out_hdc_uncommented"; do
+    [ -n "$_out_nc_src" ] || continue
+    _out_clause_nc=$(printf '%s' "$_out_nc_src" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
     if [ -z "$_out_clause_nc" ] || ! grep -Eq -- "(^|[[:space:]])--auto${_OUT_POS_SUFFIX}" <<< "$_out_clause_nc"; then
       deny "guard-outward-cli: command-position 'gh pr merge' whose --auto sits only in a shell comment merges a PR immediately (bash never passes comment text to gh). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
     fi
-  fi
+  done
   # --admin ("use administrator privileges to merge a PR that does not meet
   # requirements") contradicts the --auto carve-out's own premise (that branch
   # protection still gates the merge) — deny regardless of --auto. A
@@ -5847,7 +5894,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   # unequal when both are extended by their own suffixes. A rendering that was
   # previously checked therefore cannot newly collapse into DEEP and vanish.
   _GH_API_CUT="${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS}${_OUT_SEP}api${_OUT_POS_SUFFIX}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*"
-  for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED"; do
+  for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
     [ -n "$_gh_api_r" ] || continue
     _gh_api_cut_n=$(printf '%s' "$_gh_api_r" | grep -oiE "$_GH_API_CUT" | wc -l | tr -d '[:space:]')
     for _gh_api_re in "$GH_API_RE" "$GH_API_RE_SEPSAFE"; do
@@ -5877,7 +5924,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   }
   GH_API_CLAUSE_DEEP=$(printf '%s' "$WORDS_DEEP" | grep -oiE "$_GH_API_CUT")
   # ADDED 2026-09-05 (vanishing sigil, Task 7): the occurrence count above is
-  # now a MAXIMUM across the renderings (five since rows CB), so it can be 1 because the VANISHED
+  # now a MAXIMUM across the renderings (seven since rows HQ), so it can be 1 because the VANISHED
   # rendering saw a split verb (`gh a${UNSET}pi ...`) that WORDS_DEEP cannot
   # see. In exactly that case the cut just above yields an EMPTY clause — and
   # this block ALLOWS by default on an empty clause (unlike the `gh pr merge`
@@ -5938,6 +5985,19 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   GH_API_CLAUSE_UNCOMMENTED_VANISHED=$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus \
     "$GH_API_CLAUSE_UNCOMMENTED_VANISHED" "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")" \
     "$GH_API_CLAUSE_BLIND")" "$GH_API_CLAUSE_UNCOMMENTED")
+  # The heredoc renderings (rows HQ): the deep one is literal, the vanished one span-derived,
+  # like the pair above. Each is de-duplicated against every earlier cut at once (one line of
+  # the joined list cancels one equal line, the same as cancelling each list in turn).
+  _GH_API_CUTS_SO_FAR="$GH_API_CLAUSE_DEEP
+$GH_API_CLAUSE_VANISHED
+$GH_API_CLAUSE_BLIND
+$GH_API_CLAUSE_UNCOMMENTED
+$GH_API_CLAUSE_UNCOMMENTED_VANISHED"
+  GH_API_CLAUSE_HDC=$(printf '%s' "$WORDS_HDC" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_HDC=$(_gh_api_minus "$GH_API_CLAUSE_HDC" "$_GH_API_CUTS_SO_FAR")
+  GH_API_CLAUSE_HDC_VANISHED=$(printf '%s' "$WORDS_HDC_VANISHED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_HDC_VANISHED=$(_gh_api_minus "$GH_API_CLAUSE_HDC_VANISHED" "$_GH_API_CUTS_SO_FAR
+$GH_API_CLAUSE_HDC")
   # The checks below run once per CLAUSE, every rendering's clauses in turn (a
   # vanished/blind clause the deep cut already holds was cancelled just above, so
   # the common case still costs one pass per occurrence). $GH_API_CLAUSE is the
@@ -5969,6 +6029,8 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
     printf '%s\n' "$GH_API_CLAUSE_BLIND"    | sed -n 's/^\(..*\)$/yes \1/p'
     printf '%s\n' "$GH_API_CLAUSE_UNCOMMENTED" | sed -n 's/^\(..*\)$/no \1/p'
     printf '%s\n' "$GH_API_CLAUSE_UNCOMMENTED_VANISHED" | sed -n 's/^\(..*\)$/yes \1/p'
+    printf '%s\n' "$GH_API_CLAUSE_HDC" | sed -n 's/^\(..*\)$/no \1/p'
+    printf '%s\n' "$GH_API_CLAUSE_HDC_VANISHED" | sed -n 's/^\(..*\)$/yes \1/p'
   )
   while IFS= read -r _GH_API_ITEM; do
   _GH_API_SPAN_DERIVED=${_GH_API_ITEM%% *}

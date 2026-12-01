@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
+import BriefStatTiles from "@/components/coach/BriefStatTiles";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import ReportReplyButton from "@/components/coach/ReportReplyButton";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";
@@ -11,6 +12,7 @@ import type { MessageView } from "@/components/coach/coach-chat-utils";
 import type { ChatMessage, StreamingRecipe } from "@/hooks/useChat";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
+import { savedBriefStats } from "@shared/lib/opening-brief";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 type BlockRendererProps = React.ComponentProps<typeof BlockRenderer>;
@@ -20,7 +22,8 @@ interface CoachMessageRowProps {
   view: MessageView;
   /** This message is the one being read aloud right now. */
   isSpeaking: boolean;
-  onSpeak: (messageId: number, content: string) => void;
+  /** Read aloud (Coach Pro); left out, the bubble has no speak control. */
+  onSpeak?: (messageId: number, content: string) => void;
   /** A live reply is streaming below this row. */
   showLiveReply: boolean;
   isActive: boolean;
@@ -74,15 +77,33 @@ function CoachMessageRowImpl({
     memoryRefIds,
     savedRecipeId,
   } = view;
+  const briefStats = savedBriefStats(msg);
   return (
     <View>
       {!hasFinderBlock && (
         <ChatBubble
           role={msg.role as "user" | "assistant"}
           content={msg.content}
-          onSpeak={isAssistant ? () => onSpeak(msg.id, msg.content) : undefined}
+          onSpeak={
+            isAssistant && onSpeak
+              ? () => onSpeak(msg.id, msg.content)
+              : undefined
+          }
           isSpeaking={isSpeaking}
         />
+      )}
+      {briefStats.length > 0 && (
+        // The saved opening brief keeps the tiles it was shown with; one
+        // screen-reader stop for the row, as an inline_chart stat_row has.
+        <View
+          style={styles.briefStats}
+          accessible
+          accessibilityLabel={briefStats
+            .map((s) => `${s.label}: ${s.value}`)
+            .join(", ")}
+        >
+          <BriefStatTiles stats={briefStats} />
+        </View>
       )}
       {blocksForMsg?.map((block: CoachBlock, i) => {
         const bKey = `${msg.id}-${i}`;
@@ -193,6 +214,12 @@ export const CoachMessageRow = React.memo(
 );
 
 const styles = StyleSheet.create({
+  // Lines up with the bubble's text column (avatar dot + gap).
+  briefStats: {
+    paddingLeft: Spacing.lg + 31,
+    paddingRight: Spacing.lg,
+    marginBottom: Spacing.sm,
+  },
   retryButton: {
     alignSelf: "flex-start",
     paddingVertical: 12,

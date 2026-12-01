@@ -4,23 +4,18 @@ import { screen, fireEvent } from "@testing-library/react";
 import { reactProps } from "../../../test/utils/react-props";
 import { renderComponent } from "../../../test/utils/render-component";
 import ChatStackNavigator from "../ChatStackNavigator";
-import { getChatRouteId } from "../chatRouteId";
 
 /**
- * Pins the call site that `coachInitialRoute.test.ts` cannot cover: the pure
- * function is unit-tested in isolation there, but nothing previously proved
- * `ChatStackNavigator` actually threads `isCoachPro` into it, or that the
- * `isPremiumResolved` mount guard (documented in the component's own
- * comment — a Pro-users-locked-to-ChatList bug) keeps the navigator from
- * mounting before premium status resolves.
+ * One Coach chat for every plan (owner decision 2026-11-30): CoachPro is the
+ * stack's only first screen, so there is no `initialRouteName` to pick and no
+ * Chat / ChatList route left. The `isPremiumResolved` mount guard stays:
+ * CoachProScreen reads the plan through `usePremiumFeature`, which reads the
+ * free defaults until the subscription resolves, so mounting early would show
+ * a Coach Pro user the free layout (and keep it, with no retry, on a hard
+ * subscription error).
  *
  * `@react-navigation/native-stack` is mocked to a thin `Navigator`/`Screen`
- * double so this asserts the actual `initialRouteName` PROP the component
- * passes — not merely that `coachInitialRoute` was *called* with the right
- * argument. That's the stronger check: it also catches a hardcoded route
- * name, a swapped return value, or `coachInitialRoute` silently not running
- * at all — none of which a `vi.mock("../coachInitialRoute")` spy would
- * distinguish from a wiring bug in the argument itself. See
+ * double so this asserts the actual props the component passes. See
  * docs/solutions/conventions/rn-component-render-test-jsdom-pattern-2026-05-16.md
  * for the render-test pattern this follows (first navigator instance).
  */
@@ -60,10 +55,8 @@ vi.mock("@react-navigation/native-stack", () => ({
         {children}
       </div>
     ),
-    // Records each registered screen's `name` so a test can confirm
-    // `initialRouteName` actually points at a screen that still exists —
-    // without this, deleting/renaming the CoachPro Stack.Screen entry while
-    // initialRouteName still says "CoachPro" would go undetected.
+    // Records each registered screen's `name`, in order: with no
+    // initialRouteName the first one is where the Coach tab lands.
     Screen: ({ name, getId }: { name: string; getId?: unknown }) => {
       registeredScreenNames.push(name);
       if (getId !== undefined) registeredGetIds.set(name, getId);
@@ -75,8 +68,6 @@ vi.mock("@react-navigation/native-stack", () => ({
 // Thin doubles — this navigator's wiring is under test, not the screens it
 // hosts (each already has its own coverage). Mocking them avoids pulling in
 // their full hook/context trees just to satisfy a module import.
-vi.mock("@/screens/ChatListScreen", () => ({ default: () => null }));
-vi.mock("@/screens/ChatScreen", () => ({ default: () => null }));
 vi.mock("@/screens/CoachProScreen", () => ({ default: () => null }));
 // Library screens the Coach's links open inside this stack.
 vi.mock("@/screens/FavouriteRecipesScreen", () => ({ default: () => null }));
@@ -150,25 +141,28 @@ beforeEach(() => {
   premiumContextState.refreshSubscription = vi.fn();
 });
 
-describe("ChatStackNavigator — initialRouteName follows isCoachPro", () => {
-  it("mounts Coach Pro users on the CoachPro screen", () => {
-    mockUsePremiumFeature.mockReturnValue(true);
+describe("ChatStackNavigator — CoachPro is the Coach tab for every plan", () => {
+  it.each([
+    ["Coach Pro", true],
+    ["free", false],
+  ])("mounts a %s user on CoachPro, the first screen", (_plan, isCoachPro) => {
+    mockUsePremiumFeature.mockReturnValue(isCoachPro);
 
     renderComponent(<ChatStackNavigator />);
 
-    expect(mockUsePremiumFeature).toHaveBeenCalledWith("coachPro");
-    expect(screen.getByText("initial:CoachPro")).toBeTruthy();
-    expect(registeredScreenNames).toContain("CoachPro");
+    // No initialRouteName: the first registered screen is the landing one.
+    expect(screen.getByText("initial:undefined")).toBeTruthy();
+    expect(registeredScreenNames[0]).toBe("CoachPro");
   });
 
-  it("mounts free users on the ChatList screen — the premium screen is not the landing", () => {
+  it("registers no Chat or ChatList route (one Coach chat for every plan)", () => {
     mockUsePremiumFeature.mockReturnValue(false);
 
     renderComponent(<ChatStackNavigator />);
 
-    expect(mockUsePremiumFeature).toHaveBeenCalledWith("coachPro");
-    expect(screen.getByText("initial:ChatList")).toBeTruthy();
-    expect(registeredScreenNames).toContain("ChatList");
+    expect(registeredScreenNames).not.toContain("Chat");
+    expect(registeredScreenNames).not.toContain("ChatList");
+    expect(registeredGetIds.size).toBe(0);
   });
 });
 
@@ -231,21 +225,10 @@ describe("ChatStackNavigator — isPremiumResolved mount guard", () => {
 
     renderComponent(<ChatStackNavigator />);
 
-    expect(screen.getByText("initial:ChatList")).toBeTruthy();
+    expect(registeredScreenNames[0]).toBe("CoachPro");
     expect(
       screen.queryByRole("button", { name: /retry loading coach/i }),
     ).toBeNull();
-  });
-});
-
-describe("ChatStackNavigator — Chat gets one route instance per conversation", () => {
-  it("registers getChatRouteId as Chat's getId, and on no other screen", () => {
-    mockUsePremiumFeature.mockReturnValue(false);
-
-    renderComponent(<ChatStackNavigator />);
-
-    expect(registeredGetIds.get("Chat")).toBe(getChatRouteId);
-    expect([...registeredGetIds.keys()]).toEqual(["Chat"]);
   });
 });
 

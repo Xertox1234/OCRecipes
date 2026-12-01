@@ -7,8 +7,6 @@ import {
 import type { BriefForm } from "@shared/lib/opening-brief";
 import {
   apiRequest,
-  getApiUrl,
-  notifyIfStreamSessionExpired,
   type QueryErrorMeta,
   type MutationErrorMeta,
 } from "@/lib/query-client";
@@ -19,24 +17,19 @@ import {
   settlePinConversation,
 } from "@/lib/mutation-defaults";
 import { tokenStorage } from "@/lib/token-storage";
-import { getDeviceTimezone } from "@/lib/timezone";
 import {
   CHAT_GENERIC_ERROR,
   chatRequestErrorCopy,
-  parseErrorCode,
 } from "@/lib/chat-error-copy";
-import { raiseIfAiSharingRequired } from "@/lib/ai-sharing-events";
 import {
-  streamSse,
-  watchStreamHealth,
-  pollUntilTurnSettled,
-  type SseOutcome,
-  type StreamHealthTrip,
-} from "@/lib/sse-xhr";
-import {
-  clearCoachReplyUnread,
-  noteCoachReplyFinished,
-} from "@/hooks/useCoachUnreadReplies";
+  handleChatStreamRefusal,
+  markChatTurnStale,
+  openChatStream,
+  pollChatTurnSettled,
+} from "@/lib/chat-stream";
+import type { SseOutcome, StreamHealthTrip } from "@/lib/sse-xhr";
+import { clearCoachReplyUnread } from "@/hooks/useCoachUnreadReplies";
+import type { ChatConversation } from "@/types/api";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
 import type { SavedRecipeLinkStatus } from "@shared/schemas/saved-items";
@@ -79,17 +72,6 @@ interface ChatSseEvent {
   error?: unknown;
 }
 
-export interface ChatConversation {
-  id: number;
-  userId: string;
-  title: string;
-  type: string; // 'coach' | 'recipe'
-  isPinned: boolean;
-  pinnedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface ChatMessage {
   id: number;
   conversationId: number;
@@ -119,7 +101,7 @@ export interface StreamingRecipe {
 // intentional abort (RecipeChatScreen unmounting mid-stream) marks the
 // conversation's queries stale with `refetchType: "none"` below, but that
 // only refetches once a query OBSERVER mounts; a screen that stays mounted
-// (ChatListScreen) or is reopened before generation finishes never gets a
+// (AllConversationsScreen) or is reopened before generation finishes never gets a
 // second look. #1096's fixed 2s settle margin (useRefreshOnFocus) covers the
 // coach path (a couple of DB writes) but not this one, where generation can
 // run for tens of seconds. This polls instead, bounded by a cap.
@@ -308,11 +290,11 @@ export function useChatMessages(
 }
 
 /**
- * `meta` is threaded (not hardcoded) because this hook is shared by 5
+ * `meta` is threaded (not hardcoded) because this hook is shared by
  * screens with different error-handling conventions: pass
  * `{ silentError: true }` from a caller that already shows its own visible
- * error on a conversation-create failure (ChatScreen, ChatListScreen,
- * CoachProScreen via CoachChat's own catch, CoachOverlayContent). Leave it
+ * error on a conversation-create failure (CoachProScreen via CoachChat's own
+ * catch, CoachOverlayContent). Leave it
  * unset for a caller with no local handling — the global net now covers it.
  */
 export function useCreateConversation(meta?: MutationErrorMeta) {
@@ -358,30 +340,14 @@ export function useDeleteConversation() {
         queryKey: ["/api/chat/conversations"],
       });
     },
-    // Both call sites (ChatListScreen, AllConversationsScreen) already show
-    // a visible toast via a per-call onError — the global net would double it.
+    // The call site (AllConversationsScreen) already shows a visible toast
+    // via a per-call onError — the global net would double it.
     meta: { silentError: true },
   });
 }
 
-export function useSendMessage(
-  conversationId: number | null,
-  options?: {
-    /**
-     * Coach chat (ChatScreen) only. When a reply finishes while the user is
-     * NOT on that conversation's chat screen — they popped back, or switched
-     * tab — record an unread mark (Coach tab dot) and raise the "Coach
-     * replied" toast; see `useCoachUnreadReplies`. Off by default: the other
-     * consumer, RecipeChatScreen, never registers a viewed conversation, so
-     * with this on every recipe reply would flag itself unread while the user
-     * is looking at it. (Recipe/remix replies also have their own post-abort
-     * poll.)
-     */
-    notifyWhenAway?: boolean;
-  },
-) {
+export function useSendMessage(conversationId: number | null) {
   const queryClient = useQueryClient();
-  const notifyWhenAway = options?.notifyWhenAway ?? false;
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingRecipe, setStreamingRecipe] =
     useState<StreamingRecipe | null>(null);
@@ -503,11 +469,6 @@ export function useSendMessage(
       let ownController: AbortController | null = null;
 
       try {
-        const baseUrl = getApiUrl();
-        const url = new URL(
-          `/api/chat/conversations/${effectiveId}/messages`,
-          baseUrl,
-        );
         const token = await tokenStorage.get();
         if (epoch !== sendEpochRef.current) {
           // Aborted (or superseded by a newer send) while awaiting the
@@ -517,14 +478,6 @@ export function useSendMessage(
           // state; this call must not touch it or send a request.
           return;
         }
-        // X-Timezone is required, not decorative: a coach conversation's
-        // notebook follow-up dates and "today" are anchored in this zone on
-        // the server, which falls back to UTC without it.
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          "X-Timezone": getDeviceTimezone(),
-        };
-        if (token) headers["Authorization"] = `Bearer ${token}`;
 
         const requestBody = JSON.stringify({
           content,
@@ -614,33 +567,6 @@ export function useSendMessage(
             void queryClient.invalidateQueries({
               queryKey: ["/api/chat/conversations"],
             });
-            // Here, not in `finally`: an aborted, errored or cut-off stream
-            // is not a reply the user is waiting on. Placed after the
-            // refresh so the conversation is already marked stale by the
-            // time anyone acts on the toast.
-            //
-            // Only the session that sent the message may record or announce
-            // its reply. The stream is deliberately not aborted on leave
-            // (#1183) or on sign-out, so it can finish after logout has
-            // cleared the query cache, or after another account signed in.
-            // The token this send went out with identifies its session: it
-            // is written only at login/register and every teardown nulls it
-            // before the cache is cleared, so a late `done` sees a different
-            // token (or none) and stays quiet instead of re-creating a mark
-            // for a conversation the current user may not own.
-            if (notifyWhenAway) {
-              void tokenStorage.get().then(
-                (current) => {
-                  if (current === token) {
-                    noteCoachReplyFinished(queryClient, effectiveId);
-                  }
-                },
-                () => {
-                  // Unreadable token: the session can't be told apart, so
-                  // stay quiet rather than risk a mark for someone else.
-                },
-              );
-            }
           }
           // Server-sent application error — surface via requestError instead
           // of throwing, so callers that don't await sendMessage still see it.
@@ -660,27 +586,29 @@ export function useSendMessage(
         // (data or server ping) for 20 s is a dead socket: abort quietly and
         // poll for whatever the server saved.
         const tripped: { reason: StreamHealthTrip | null } = { reason: null };
-        const health = watchStreamHealth((reason) => {
-          tripped.reason = reason;
-          controller.abort();
+        let resolveOutcome!: (outcome: SseOutcome) => void;
+        const outcomePromise = new Promise<SseOutcome>((resolve) => {
+          resolveOutcome = resolve;
+        });
+        const disposeHealth = openChatStream({
+          conversationId: effectiveId,
+          token,
+          body: requestBody,
+          timeoutMs: CHAT_XHR_TIMEOUT_MS,
+          inactivityMs: CHAT_INACTIVITY_MS,
+          signal: controller.signal,
+          onEvent: (data) => handleEvent(data as ChatSseEvent),
+          onClose: resolveOutcome,
+          onHealthTrip: (reason) => {
+            tripped.reason = reason;
+            controller.abort();
+          },
         });
         let outcome: SseOutcome;
         try {
-          outcome = await new Promise<SseOutcome>((resolve) => {
-            streamSse({
-              url: url.href,
-              body: requestBody,
-              headers,
-              timeoutMs: CHAT_XHR_TIMEOUT_MS,
-              inactivityMs: CHAT_INACTIVITY_MS,
-              signal: controller.signal,
-              onEvent: (data) => handleEvent(data as ChatSseEvent),
-              onBytes: health.noteBytes,
-              onClose: resolve,
-            });
-          });
+          outcome = await outcomePromise;
         } finally {
-          health.dispose();
+          disposeHealth();
         }
 
         if (outcome.kind === "network" || tripped.reason === "offline") {
@@ -696,18 +624,12 @@ export function useSendMessage(
           (outcome.kind === "load" || outcome.kind === "http-error") &&
           (outcome.status < 200 || outcome.status >= 300)
         ) {
-          // This raw XHR bypasses the apiRequest 401 interceptor; a dead
-          // token must still end the session (with the toast).
-          void notifyIfStreamSessionExpired(
+          // Static copy chosen by code — never the response body.
+          const code = handleChatStreamRefusal(
             outcome.status,
             outcome.responseText,
             token,
           );
-          // Static copy chosen by code — never the response body.
-          const code = parseErrorCode(outcome.responseText);
-          // Sending a message is something the user started (privacy audit
-          // H3): a refusal for AI being off opens the question.
-          raiseIfAiSharingRequired(code);
           setRequestError(chatRequestErrorCopy(code));
           setRequestErrorCode(code ?? null);
         }
@@ -716,15 +638,18 @@ export function useSendMessage(
         if (aborted && tripped.reason === "dead-socket") {
           // Quiet abort: no error copy. The server may still be generating
           // (recipe) or not yet have noticed the close, so poll the messages
-          // instead of a single refetch.
+          // instead of a single refetch. Only the list is marked stale here,
+          // unlike markChatTurnStale: the poll below re-reads the messages
+          // itself, so marking them too would add nothing.
           void queryClient.invalidateQueries({
             queryKey: ["/api/chat/conversations"],
             refetchType: "none",
           });
           if (epoch === sendEpochRef.current) {
-            cancelPollRef.current = pollUntilTurnSettled(queryClient, [
-              `/api/chat/conversations/${effectiveId}/messages`,
-            ]);
+            cancelPollRef.current = pollChatTurnSettled(
+              queryClient,
+              effectiveId,
+            );
           }
         } else if (aborted) {
           // The XHR was intentionally aborted (e.g. RecipeChatScreen
@@ -732,19 +657,11 @@ export function useSendMessage(
           // reply server-side after a disconnect (finish-and-save policy —
           // see server/routes/chat.ts); this used to be skipped entirely
           // back when the server also stopped on disconnect and there was
-          // nothing new to fetch. Mark both queries stale so the next view
-          // refetches the finished reply instead of serving this pre-settle
-          // cache. `refetchType: "none"` defers the refetch instead of
-          // racing the server's still-in-flight write (same pattern as
-          // CoachOverlayContent / CoachChat, #1060).
-          void queryClient.invalidateQueries({
-            queryKey: chatMessagesKey(effectiveId),
-            refetchType: "none",
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["/api/chat/conversations"],
-            refetchType: "none",
-          });
+          // nothing new to fetch. Mark the conversation stale so the next
+          // view refetches the finished reply instead of serving this
+          // pre-settle cache (the same mark CoachOverlayContent and CoachChat
+          // set on unmount).
+          markChatTurnStale(queryClient, effectiveId);
         } else if (
           !receivedDone &&
           (streamingContentRef.current.length > 0 ||
@@ -771,9 +688,10 @@ export function useSendMessage(
             streamingContentRef.current.length === 0 &&
             epoch === sendEpochRef.current
           ) {
-            cancelPollRef.current = pollUntilTurnSettled(queryClient, [
-              `/api/chat/conversations/${effectiveId}/messages`,
-            ]);
+            cancelPollRef.current = pollChatTurnSettled(
+              queryClient,
+              effectiveId,
+            );
           }
         }
       } catch (e) {
@@ -830,14 +748,12 @@ export function useSendMessage(
         // synchronous finally frame as the error-copy setRequestError call batches to null
         // before the component re-renders (React 19 automatic batching). It is
         // cleared at the start of the next sendMessage call instead — that
-        // holds for every consumer of this hook regardless of screen
-        // lifetime: ChatScreen is a persistent tab screen that never unmounts
-        // between sends, and RecipeChatScreen is a fullScreenModal that
-        // unmounts on dismiss, but neither relies on unmount to clear stale
-        // requestError state.
+        // holds regardless of screen lifetime: RecipeChatScreen is a
+        // fullScreenModal that unmounts on dismiss, but does not rely on
+        // unmount to clear stale requestError state.
       }
     },
-    [conversationId, queryClient, notifyWhenAway],
+    [conversationId, queryClient],
   );
 
   return {

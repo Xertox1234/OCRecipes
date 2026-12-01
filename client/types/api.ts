@@ -64,3 +64,19 @@ export type GoalsResponse = {
   dailyFatGoal: number | null;
   goalsCalculatedAt: string | null;
 };
+
+/**
+ * A chat conversation from GET/POST/PATCH /api/chat/conversations. Lives here,
+ * not in useChat.ts, so mutation-defaults.ts can type its pin mutation without
+ * importing the hook module that imports it (an import cycle).
+ */
+export type ChatConversation = {
+  id: number;
+  userId: string;
+  title: string;
+  type: string; // 'coach' | 'recipe'
+  isPinned: boolean;
+  pinnedAt: string | null; // ISO string
+  createdAt: string; // ISO string
+  updatedAt: string; // ISO string
+};

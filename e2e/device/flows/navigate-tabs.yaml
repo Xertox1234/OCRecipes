@@ -18,15 +18,15 @@ tags:
     visible: "Browse Recipes"
     timeout: 15000
 
-# Coach lands on the chat list ("NutriCoach") for a free account and on
-# Coach Pro for a paying one; either proves the tab rendered. A text-free
-# spinner shows until the plan resolves, hence the margin.
+# Coach lands on the one Coach chat screen (CoachPro) for every plan (owner
+# decision 2026-11-30); its new-chat button proves the tab rendered. A
+# text-free spinner shows until the plan resolves, hence the margin.
 - runFlow:
     file: ../../helpers/tap-tab.yaml
     env:
       TAB: "tab-coach"
 - extendedWaitUntil:
-    visible: "(NutriCoach|Coach Pro.*|Coach.*)"
+    visible: "Start a new coach conversation"
     timeout: 20000
 
 - runFlow:

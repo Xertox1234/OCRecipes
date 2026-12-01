@@ -21,19 +21,19 @@ import { useNavigation } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/context/ToastContext";
-import { useShowsCoachPro } from "@/hooks/useShowsCoachPro";
 import { coachConversationParams } from "@/navigation/coachConversationRoute";
 import {
   useChatConversations,
   useDeleteConversation,
   usePinConversation,
-  type ChatConversation,
 } from "@/hooks/useChat";
+import type { ChatConversation } from "@/types/api";
 import {
   REFRESH_ON_FOCUS_SETTLE_MS,
   useRefreshOnFocus,
 } from "@/hooks/useRefreshOnFocus";
 import { ThemedText } from "@/components/ThemedText";
+import { Button } from "@/components/Button";
 import { EmptyState, OfflineEmptyState } from "@/components/EmptyState";
 import { isPausedWithoutData } from "@/components/empty-state-utils";
 import {
@@ -69,8 +69,6 @@ export default function AllConversationsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<AllConversationsNavigationProp>();
 
-  const showCoachPro = useShowsCoachPro();
-
   const [activeSegment, setActiveSegment] = useState<ChatSegment>("coach");
   const [search, setSearch] = useState("");
   const searchFocus = useFieldFocus();
@@ -89,14 +87,21 @@ export default function AllConversationsScreen() {
     refetch,
   } = useChatConversations(activeSegment, {
     search: debouncedSearch || undefined,
+    // While a recipe/remix turn is pending a post-abort save (marked by
+    // RecipeChatScreen's unmount cleanup), keep polling until it resolves or
+    // expires. The server filters the list by type, so only the recipe
+    // segment's fetch can resolve one — polling the coach segment for it
+    // would waste requests. Moved here with ChatListScreen's list (one
+    // Coach chat, owner decision 2026-11-30); see useChatConversations.
+    pollPendingRecipeTurns: activeSegment === "recipe",
   });
-  // This screen can stay mounted under a pushed chat screen (Chat, RecipeChat).
+  // This screen can stay mounted under a pushed chat screen (RecipeChat).
   // A reply that finishes after the user left marks the conversation list
   // stale with `refetchType: "none"` (#1060/#1065) — that only refetches once
   // a query observer mounts, so pick it up on refocus instead of waiting for
   // a manual pull-to-refresh. `refetch` is stable across `activeSegment`
   // switches (react-query keeps the same observer instance for this
-  // component's lifetime — see ChatListScreen.tsx), so whichever tab is
+  // component's lifetime and only swaps its query key), so whichever tab is
   // active when the screen refocuses is the one that gets refreshed.
   const refetchOnFocus = useCallback(() => {
     void refetch();
@@ -188,12 +193,13 @@ export default function AllConversationsScreen() {
                 navigation.navigate("RecipeChat", { conversationId: conv.id });
               } else {
                 // A root-stack screen: name the path into the Coach tab, the
-                // same route as openCoachConversation (coachConversationRoute.ts).
+                // same route as openCoachConversation (coachConversationRoute.ts):
+                // CoachPro for every plan.
                 navigation.navigate(
                   "Main",
                   {
                     screen: "CoachTab",
-                    params: coachConversationParams(conv.id, showCoachPro),
+                    params: coachConversationParams(conv.id),
                   },
                   { pop: true },
                 );
@@ -243,14 +249,7 @@ export default function AllConversationsScreen() {
         </View>
       );
     },
-    [
-      activeSegment,
-      handleDelete,
-      handleTogglePin,
-      navigation,
-      showCoachPro,
-      theme,
-    ],
+    [activeSegment, handleDelete, handleTogglePin, navigation, theme],
   );
 
   return (
@@ -358,6 +357,20 @@ export default function AllConversationsScreen() {
           accessibilityLabel={SEARCH_LABEL}
         />
       </FocusField>
+
+      {/* ChatListScreen's recipe "+" moved here when that list was dropped
+          (one Coach chat, owner decision 2026-11-30): RecipeChat with no id
+          starts a new recipe chat. */}
+      {activeSegment === "recipe" ? (
+        <Button
+          variant="outline"
+          onPress={() => navigation.navigate("RecipeChat", {})}
+          accessibilityLabel="New recipe chat"
+          style={styles.newRecipeChat}
+        >
+          New recipe chat
+        </Button>
+      ) : null}
 
       {isLoading ? (
         <ActivityIndicator style={styles.loading} color={theme.link} />
@@ -495,6 +508,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowActions: { flexDirection: "row", alignItems: "center" },
+  newRecipeChat: { marginHorizontal: Spacing.md, marginBottom: Spacing.sm },
   listContent: {},
   loading: { marginTop: Spacing.xl },
   empty: { textAlign: "center", marginTop: Spacing.xl },

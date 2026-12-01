@@ -9,6 +9,7 @@ import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { chatReplyTextFadeMs } from "@/constants/animations";
 import { hasUsedFeature } from "@/lib/feature-tips-storage";
 import { withFeatureChip } from "./coach-feature-chip";
+import BriefStatTiles from "./BriefStatTiles";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
 
 const MAX_CHIPS = 3;
@@ -118,29 +119,7 @@ export default function OpeningBrief({
             ) : (
               <>
                 <ThemedText style={styles.text}>{brief.recap}</ThemedText>
-                {brief.stats.length > 0 && (
-                  <View style={styles.stats}>
-                    {brief.stats.map((stat) => (
-                      <View
-                        key={stat.label}
-                        style={[
-                          styles.stat,
-                          { backgroundColor: theme.backgroundSecondary },
-                        ]}
-                      >
-                        <ThemedText type="body" style={styles.statValue}>
-                          {stat.value}
-                        </ThemedText>
-                        <ThemedText
-                          type="caption"
-                          style={{ color: theme.textSecondary }}
-                        >
-                          {stat.label}
-                        </ThemedText>
-                      </View>
-                    ))}
-                  </View>
-                )}
+                <BriefStatTiles stats={brief.stats} />
                 {brief.pointer && (
                   <ThemedText style={styles.text}>{brief.pointer}</ThemedText>
                 )}
@@ -233,14 +212,6 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, lineHeight: 25, fontFamily: FontFamily.regular },
   greeting: { fontFamily: FontFamily.semiBold },
   reminder: { borderLeftWidth: 3, paddingLeft: Spacing.sm, marginTop: 2 },
-  stats: { flexDirection: "row", gap: Spacing.sm, marginVertical: 2 },
-  stat: {
-    flex: 1,
-    borderRadius: BorderRadius.xs,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-  },
-  statValue: { fontFamily: FontFamily.semiBold },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   action: {
     minHeight: 44,

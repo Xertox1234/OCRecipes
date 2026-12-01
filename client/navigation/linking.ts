@@ -106,14 +106,14 @@ export function flushPendingNotificationUrl(): void {
 }
 
 // Route params a link must never supply, by screen. RecipeChatScreen and
-// ChatScreen auto-send initialMessage as the user's own message; the remix
+// CoachProScreen auto-send initialMessage as the user's own message; the remix
 // params are in-app only (a recipe's Remix button). The `() => undefined`
 // parse entries below drop a single occurrence, but a repeated query key
 // (`?initialMessage=a&initialMessage=b`) arrives as an array, and the default
 // parser only runs `parse` on string values. So strip by key here, on the
 // parsed state, whatever the value's type.
 const LINK_STRIPPED_PARAMS: Record<string, readonly string[]> = {
-  Chat: ["initialMessage"],
+  CoachPro: ["initialMessage"],
   RecipeChat: [
     "initialMessage",
     "remixSourceRecipeId",
@@ -220,13 +220,18 @@ export const linking: LinkingOptions<RootStackParamList> = {
           },
           CoachTab: {
             screens: {
-              // initialMessage is auto-sent by ChatScreen: a link must not
+              // One Coach chat for every plan (owner decision 2026-11-30):
+              // the URL stays chat/<id> — delivered pushes carry
+              // ocrecipes://chat/<id> (proactive-coach/pantry-expiry.ts) — and
+              // opens CoachPro on that conversation. A malformed id parses to
+              // 0, which CoachPro shows as "This chat couldn't be found."
+              // initialMessage is auto-sent by CoachProScreen: a link must not
               // post text to the AI as the user's own message. This drops a
               // single occurrence; stripLinkOnlyParams drops a repeated one.
-              Chat: {
-                path: "chat/:conversationId",
+              CoachPro: {
+                path: "chat/:selectedConversationId",
                 parse: {
-                  conversationId: parseIntOrZero,
+                  selectedConversationId: parseIntOrZero,
                   initialMessage: () => undefined,
                 },
               },

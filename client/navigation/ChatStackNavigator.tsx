@@ -9,9 +9,6 @@ import {
 } from "react-native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import ChatListScreen from "@/screens/ChatListScreen";
-import ChatScreen from "@/screens/ChatScreen";
-import { getChatRouteId } from "@/navigation/chatRouteId";
 import CoachProScreen from "@/screens/CoachProScreen";
 import FavouriteRecipesScreen from "@/screens/FavouriteRecipesScreen";
 import GroceryListsScreen from "@/screens/meal-plan/GroceryListsScreen";
@@ -27,10 +24,8 @@ import {
   cookbookCreateOptions,
 } from "@/navigation/library-screen-options";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
-import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useTheme } from "@/hooks/useTheme";
-import { coachInitialRoute } from "./coachInitialRoute";
 import type { MealPlanStackParamList } from "./MealPlanStackNavigator";
 
 // The Coach's links (CoachChat, hosted by CoachPro) open these Plan-stack
@@ -53,9 +48,9 @@ type LibraryRoutes = Pick<
 >;
 
 export type ChatStackParamList = LibraryRoutes & {
-  ChatList: undefined;
-  Chat: { conversationId: number } | { initialMessage: string } | undefined;
-  CoachPro: { selectedConversationId?: number } | undefined;
+  CoachPro:
+    | { selectedConversationId?: number; initialMessage?: string }
+    | undefined;
 };
 
 const Stack = createNativeStackNavigator<ChatStackParamList>();
@@ -64,7 +59,6 @@ export default function ChatStackNavigator() {
   const screenOptions = useScreenOptions();
   const { isPremiumResolved, isPremiumStatusError, refreshSubscription } =
     usePremiumContext();
-  const isCoachPro = usePremiumFeature("coachPro");
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -84,16 +78,19 @@ export default function ChatStackNavigator() {
     paddingBottom: insets.bottom,
   };
 
-  // Don't mount the navigator until premium status is genuinely resolved —
-  // initialRouteName is evaluated only once at mount time, so rendering with
-  // the default free-tier value (coachPro: false) would permanently route Pro
-  // users to ChatList for the session.
+  // Don't mount the Coach screen until premium status is genuinely resolved.
+  // CoachPro is the first screen for every plan (one Coach chat, owner
+  // decision 2026-11-30), but it reads the plan through usePremiumFeature,
+  // which reads the free defaults until the subscription resolves: mounting
+  // early would show a Coach Pro user the free layout (no camera, hands-free
+  // or write cards) until it does.
   //
   // We gate on isPremiumResolved (subscriptionData !== undefined) rather than
   // !isLoading, because a hard query error leaves isLoading=false while
-  // features still default to free — causing the same lock-in bug. The error
-  // branch below lets users manually retry; automatic recovery happens when
-  // the app goes offline→online (NetInfo wires refetchOnReconnect).
+  // features still default to free — a Coach Pro user would be stuck in the
+  // free layout. The error branch below lets users manually retry; automatic
+  // recovery happens when the app goes offline→online (NetInfo wires
+  // refetchOnReconnect).
   // isPremiumStatusError, not isError: isError also covers the scan-count
   // query, which would show this screen while the subscription still loads.
   if (isPremiumStatusError) {
@@ -129,21 +126,8 @@ export default function ChatStackNavigator() {
   }
 
   return (
-    <Stack.Navigator
-      screenOptions={screenOptions}
-      initialRouteName={coachInitialRoute(isCoachPro)}
-    >
-      <Stack.Screen
-        name="ChatList"
-        component={ChatListScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Chat"
-        component={ChatScreen}
-        getId={getChatRouteId}
-        options={{ headerTitle: "NutriCoach" }}
-      />
+    // CoachPro is registered first, so it is the stack's root for every plan.
+    <Stack.Navigator screenOptions={screenOptions}>
       <Stack.Screen
         name="CoachPro"
         component={CoachProScreen}

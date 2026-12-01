@@ -1,5 +1,5 @@
 appId: com.ocrecipes.app
-name: "Home - NutriCoach chat interaction"
+name: "Home - Coach chat interaction"
 tags:
   - regression
   - home
@@ -16,58 +16,31 @@ env:
       USERNAME: ${USERNAME}
       PASSWORD: ${PASSWORD}
 
-# The Home screen has no NutriCoach entry point — the chat lives behind the
-# Coach tab. The CI account is always free tier, which lands on the chat
-# list: header "NutriCoach" (a text-free spinner shows until the premium
-# status resolves, hence the margin).
+# The Home screen has no Coach entry point — the chat lives behind the Coach
+# tab. Every plan lands on the one Coach chat screen (CoachPro, owner decision
+# 2026-11-30); the CI account is free tier, so it shows with the Pro tools
+# hidden. Its new-chat button (a11y label "Start a new coach conversation")
+# is always in the thread bar. A text-free spinner shows until the premium
+# status resolves, hence the margin.
 - runFlow:
     file: ../../helpers/tap-tab.yaml
     env:
       TAB: "tab-coach"
 - extendedWaitUntil:
-    visible: "NutriCoach"
+    visible: "Start a new coach conversation"
     timeout: 15000
 
-# The opening brief (#1807): on the first Coach visit of the day, or while a
-# reminder is pending, the free Coach tab skips the list and opens a new chat
-# with the coach's brief. Which screen appears depends on device state the
-# flow does not control (a pending check-in reminder, an earlier flow having
-# shown the brief), so accept either. Nightly run 42585848072 landed on the
-# brief chat twice in a row with a reminder pending.
-#
-# Wait for either screen: the list by its + button (a11y label "Start new
-# chat"), the brief chat by its teaching chip.
-- extendedWaitUntil:
-    visible: "Start new chat|Suggested prompt: What.s the fastest way to log a meal.*"
-    timeout: 15000
+# The screen opens on the last thread, or on a new draft with the opening
+# brief (#1807) on the day's first visit or while a reminder is pending — device
+# state the flow does not control. Start a new chat so the free coach's starter
+# prompts show either way.
+- tapOn: "Start a new coach conversation"
 
-# Landed in the brief chat: re-tap the focused Coach tab, which pops its stack
-# back to the list (React Navigation's default; MainTabNavigator does not
-# override tabPress). The list stays mounted, so it does not open the brief
-# chat again. Re-tap at most twice: iOS runners sometimes drop a tab tap (see
-# tap-tab.yaml).
-- repeat:
-    times: 2
-    while:
-      notVisible: "Start new chat"
-    commands:
-      - tapOn:
-          id: "tab-coach"
-      - extendedWaitUntil:
-          visible: "Start new chat"
-          timeout: 5000
-          optional: true
-
-# The list's + button is always present, unlike the empty-state "New Chat"
-# button, which disappears once the account has chat history.
-- assertVisible: "Start new chat"
-- tapOn: "Start new chat"
-
-# A new chat shows suggested prompts (a11y label "Suggested prompt: <text>",
-# ChatScreen.tsx). With a brief on screen it keeps only the teaching and Pro
-# chips ("actions-only"), so assert the teaching chip, which both variants
-# show. "?" and the apostrophe are matched loosely: Maestro matches the whole
-# label as a regex.
+# A new free chat shows suggested prompts (a11y label "Suggested prompt:
+# <text>", SuggestedPrompts.tsx). With a brief on screen it keeps only the
+# teaching and Pro chips ("actions-only"), so assert the teaching chip, which
+# both variants show. "?" and the apostrophe are matched loosely: Maestro
+# matches the whole label as a regex.
 - extendedWaitUntil:
     visible: "Suggested prompt: What.s the fastest way to log a meal.*"
     timeout: 10000

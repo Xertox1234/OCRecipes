@@ -26,13 +26,13 @@ import {
   type ChatMessage,
 } from "@/hooks/useChat";
 import { useCoachStream } from "@/hooks/useCoachStream";
-import { useShowsCoachPro } from "@/hooks/useShowsCoachPro";
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import { CoachStatusRow } from "@/components/coach/CoachStatusRow";
 import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
 import { openCoachConversation } from "@/navigation/openCoachConversation";
 import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { chatMessagesKey } from "@/lib/query-keys";
+import { markChatTurnStale } from "@/lib/chat-stream";
 import {
   isCoachDisclaimerDismissed,
   setCoachDisclaimerDismissed,
@@ -74,7 +74,6 @@ export function CoachOverlayContent({
   const { reducedMotion } = useAccessibility();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const showCoachPro = useShowsCoachPro();
 
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [inputText, setInputText] = useState("");
@@ -286,16 +285,8 @@ export function CoachOverlayContent({
       // gone — refund the message or save the partial reply (H6). Only
       // `onDone` invalidates otherwise, so mark this conversation stale or
       // history would serve the cached pre-settle view for the 5-min
-      // staleTime. `refetchType: "none"` defers the refetch to the next
-      // mount instead of racing the server's post-disconnect write.
-      void queryClient.invalidateQueries({
-        queryKey: chatMessagesKey(conversationId),
-        refetchType: "none",
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ["/api/chat/conversations"],
-        refetchType: "none",
-      });
+      // staleTime.
+      markChatTurnStale(queryClient, conversationId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
@@ -581,7 +572,7 @@ export function CoachOverlayContent({
                 <Pressable
                   onPress={() => {
                     onDismiss();
-                    openCoachConversation(conversationId, showCoachPro);
+                    openCoachConversation(conversationId);
                   }}
                   style={({ pressed }) => [
                     styles.fullReplyLink,

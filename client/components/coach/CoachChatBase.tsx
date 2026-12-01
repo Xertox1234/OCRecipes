@@ -42,6 +42,10 @@ interface CoachChatBaseProps {
   /** Node rendered inside the input bar to the right of the TextInput when
    *  the send button is hidden (e.g. a mic button). */
   inputAdornment?: ReactNode;
+  /** Node rendered beside the TextInput whether or not the send button
+   *  shows (e.g. a dictation mic that fills the box and must stay reachable
+   *  to stop once the words land). */
+  persistentAdornment?: ReactNode;
   /** Whether the TextInput should support multiple lines. Defaults to false. */
   multilineInput?: boolean;
   /** Return sends even when the input is multiline. Defaults to sending only
@@ -89,6 +93,7 @@ export function CoachChatBase({
   placeholder = "Ask your coach...",
   inputAccessibilityLabel = "Message your nutrition coach",
   inputAdornment,
+  persistentAdornment,
   multilineInput = false,
   submitOnReturn = !multilineInput,
   keyboardVerticalOffset = 0,
@@ -123,6 +128,14 @@ export function CoachChatBase({
       {/* Message list — fills remaining space */}
       <View style={styles.listContainer}>{children}</View>
 
+      {/* Above the input bar, not below it: on the Coach tab the bar is padded
+          by the tab bar's height, so anything after it is drawn under the tab
+          bar (the daily-limit notice was invisible there, 2026-11-30). */}
+      {streamingError ? (
+        <InlineError message={streamingError} style={styles.inlineError} />
+      ) : null}
+      {inlineBanner ?? null}
+
       {/* Input bar */}
       {showInputBar && (
         <View
@@ -156,6 +169,7 @@ export function CoachChatBase({
             onFocus={() => setInputFocused(true)}
             onBlur={() => setInputFocused(false)}
           />
+          {persistentAdornment ?? null}
           {showSendButton ? (
             // Pops in as it replaces the input adornment (mic) on first keystroke.
             <Animated.View
@@ -185,11 +199,6 @@ export function CoachChatBase({
           />
         </View>
       )}
-
-      {streamingError ? (
-        <InlineError message={streamingError} style={styles.inlineError} />
-      ) : null}
-      {inlineBanner ?? null}
     </KeyboardAvoidingView>
   );
 }

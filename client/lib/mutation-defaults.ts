@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { GroceryListItem } from "@shared/schema";
 import { apiRequest } from "./query-client";
 import { QUERY_KEYS, recipeStatsKey } from "./query-keys";
-import type { ChatConversation } from "@/hooks/useChat";
+import type { ChatConversation } from "@/types/api";
 
 /**
  * Durable-resume registry for the offline mutations that are safe to replay.
