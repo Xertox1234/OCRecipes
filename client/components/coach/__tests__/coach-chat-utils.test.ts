@@ -648,6 +648,30 @@ describe("draftToRestore", () => {
       typeof draftToRestore
     >[0]["messages"][number];
 
+  it("a refused Regenerate leaves the question where it was: no draft", () => {
+    expect(
+      draftToRestore({
+        sentText: "How much protein?",
+        lastSavedIdAtSend: 8,
+        messages: [user(7, "How much protein?"), reply(8)],
+        currentInput: "",
+        replacedId: 7,
+      }),
+    ).toBeNull();
+  });
+
+  it("a Regenerate whose question the server removed gives the text back", () => {
+    expect(
+      draftToRestore({
+        sentText: "How much protein?",
+        lastSavedIdAtSend: 8,
+        messages: [user(5, "hi"), reply(6)],
+        currentInput: "",
+        replacedId: 7,
+      }),
+    ).toBe("How much protein?");
+  });
+
   it("gives the text back when the server did not save the turn", () => {
     expect(
       draftToRestore({

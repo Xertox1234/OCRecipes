@@ -285,11 +285,6 @@ export interface MessageViewContext {
   savedRecipeIds: ReadonlyMap<number, number>;
   /** The text of the user's last message: a photo turn has no Regenerate. */
   lastUserText?: string | null;
-  /**
-   * A free user at the day's limit: Regenerate would delete the reply and
-   * its resend would be refused, so there is none.
-   */
-  retryHeld?: boolean;
 }
 
 /**
@@ -350,7 +345,6 @@ export function deriveMessageView(
   // turn's text is a placeholder: resending it would delete the food card
   // and ask Coach about a photo that is no longer there.
   const isRetryTarget =
-    !ctx.retryHeld &&
     !ctx.showLiveReply &&
     isAssistant &&
     !hasFinderBlock &&
@@ -386,8 +380,19 @@ export function draftToRestore(turn: {
   lastSavedIdAtSend: number | null;
   messages: readonly Pick<ChatMessage, "id" | "role">[];
   currentInput: string;
+  /**
+   * Regenerate: the saved question the turn was to replace. Still there means
+   * the server refused the redo and left the exchange as it was.
+   */
+  replacedId?: number | null;
 }): string | null {
   if (!turn.sentText || turn.currentInput.trim() !== "") return null;
+  if (
+    turn.replacedId != null &&
+    turn.messages.some((m) => m.id === turn.replacedId)
+  ) {
+    return null;
+  }
   const floor = turn.lastSavedIdAtSend ?? Number.NEGATIVE_INFINITY;
   const saved = turn.messages.some((m) => m.role === "user" && m.id > floor);
   return saved ? null : turn.sentText;

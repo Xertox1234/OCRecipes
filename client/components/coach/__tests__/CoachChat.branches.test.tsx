@@ -874,7 +874,10 @@ describe("CoachChat — handleRetry", () => {
     ];
   }
 
-  it("deletes both messages and re-sends the last user message on retry", async () => {
+  // Owner decision 2026-11-30 (Regenerate is free): the server replaces the
+  // exchange in the step that admits the resend, so the app deletes nothing
+  // itself — a refused resend can no longer leave the reply deleted.
+  it("re-sends the last question as a Regenerate of it, with no delete of its own", async () => {
     assistantThenUser();
     renderCoachChat({ conversationId: 7 });
     await act(async () => {
@@ -882,11 +885,25 @@ describe("CoachChat — handleRetry", () => {
         screen.getByRole("button", { name: /regenerate response/i }),
       );
     });
-    expect(state.deleteMutate).toHaveBeenCalledTimes(2);
+    expect(state.deleteMutate).not.toHaveBeenCalled();
     expect(state.startStream).toHaveBeenCalledWith(
       7,
       "the question",
-      expect.anything(),
+      expect.objectContaining({ regenerateOf: 1 }),
+    );
+  });
+
+  it("a plain send carries no regenerateOf (control)", async () => {
+    assistantThenUser();
+    renderCoachChat({ conversationId: 7 });
+    fireEvent.change(screen.getByTestId("text-input"), {
+      target: { value: "next question" },
+    });
+    fireEvent.click(screen.getByTestId("send"));
+    expect(state.startStream).toHaveBeenCalledWith(
+      7,
+      "next question",
+      expect.not.objectContaining({ regenerateOf: expect.anything() }),
     );
   });
 
@@ -906,27 +923,11 @@ describe("CoachChat — handleRetry", () => {
     },
   );
 
-  it("surfaces an error and restores snapshot if delete fails", async () => {
+  // A refused resend left the exchange saved on the server: the error path
+  // re-reads the chat to bring it back, and the question is not also put
+  // back in the input (it is still on screen).
+  it("a refused Regenerate re-reads the chat and releases the turn guard", async () => {
     assistantThenUser();
-    state.deleteMutate = vi.fn().mockRejectedValue(new Error("net"));
-    renderCoachChat({ conversationId: 7 });
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: /regenerate response/i }),
-      );
-    });
-    expect(screen.getByTestId("streaming-error")).toBeTruthy();
-    expect(state.startStream).not.toHaveBeenCalled();
-  });
-
-  // Coach chat audit 2026-11-24 (L56): the first delete went through, the
-  // second failed. The snapshot then shows a reply the server no longer has.
-  it("re-reads the chat after a partial delete failure and releases the turn guard", async () => {
-    assistantThenUser();
-    state.deleteMutate = vi
-      .fn()
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("net"));
     const { QueryClient } = await import("@tanstack/react-query");
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     renderCoachChat({ conversationId: 7 });
@@ -935,15 +936,18 @@ describe("CoachChat — handleRetry", () => {
         screen.getByRole("button", { name: /regenerate response/i }),
       );
     });
-    expect(state.deleteMutate).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId("streaming-error")).toBeTruthy();
-    expect(state.startStream).not.toHaveBeenCalled();
+    await act(async () => {
+      state.onError?.("429: limit", "DAILY_LIMIT_REACHED");
+    });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["/api/chat/conversations/7/messages"],
     });
     invalidate.mockRestore();
+    expect((screen.getByTestId("text-input") as HTMLInputElement).value).toBe(
+      "",
+    );
 
-    // The guard held during the deletes is released: a later send goes out.
+    // The guard held while the rows left the screen is released.
     fireEvent.change(screen.getByTestId("text-input"), {
       target: { value: "next question" },
     });
@@ -965,7 +969,7 @@ describe("CoachChat — handleRetry", () => {
         screen.getByRole("button", { name: /regenerate response/i }),
       );
     });
-    expect(state.deleteMutate).not.toHaveBeenCalled();
+    expect(state.startStream).not.toHaveBeenCalled();
   });
 });
 

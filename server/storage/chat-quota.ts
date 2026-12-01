@@ -9,8 +9,9 @@ import {
   recipeFinderClaims,
 } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, gte, lt, sql, inArray } from "drizzle-orm";
+import { eq, and, gte, lt, sql, inArray, desc } from "drizzle-orm";
 import { quotaDayBounds } from "./quota-day";
+import { RegenerateTargetError } from "./chat-errors";
 
 export type ChatTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -192,6 +193,12 @@ export type MessageClaimKind =
   | "coach_message"
   /** A Coach finder button tap, counted only when taps count (see below). */
   | "coach_tap"
+  /**
+   * A free Regenerate's resent question (`checkRegenerateTarget`). Never
+   * counted: the replaced question's `coach_message` claim stays and keeps
+   * the slot. It only records that the row was a free redo.
+   */
+  | "coach_regenerate"
   | "recipe_message"
   | "remix_generation"
   | "remix_refinement";
@@ -199,10 +206,111 @@ export type MessageClaimKind =
 const MESSAGE_CLAIM_KINDS: MessageClaimKind[] = [
   "coach_message",
   "coach_tap",
+  "coach_regenerate",
   "recipe_message",
   "remix_generation",
   "remix_refinement",
 ];
+
+/**
+ * A Coach Regenerate's target, inside the caller's locked transaction
+ * (owner decision 2026-11-30: Regenerate is free). The target must be the
+ * user's own latest question in this conversation, typed (not a finder
+ * row), with the same text as the resend — otherwise it throws
+ * `RegenerateTargetError` and nothing is changed: a different text would
+ * make the free redo a free new question.
+ *
+ * Returns true when the redo is free: `allowFree` (the caller's tier rule)
+ * and the target holds a `coach_message` claim from today. That claim stays
+ * (its row goes, `message_id` goes null) and keeps counting, and the resent
+ * row gets only the uncounted `coach_regenerate` marker — so a redo of a
+ * redo is not free, and refunding or deleting the redo hands nothing back.
+ */
+export async function checkRegenerateTarget(
+  tx: ChatTx,
+  userId: string,
+  conversationId: number,
+  messageId: number,
+  content: string,
+  allowFree: boolean,
+): Promise<boolean> {
+  const [latest] = await tx
+    .select({
+      id: chatMessages.id,
+      content: chatMessages.content,
+      metadata: chatMessages.metadata,
+    })
+    .from(chatMessages)
+    .innerJoin(
+      chatConversations,
+      eq(chatMessages.conversationId, chatConversations.id),
+    )
+    .where(
+      and(
+        eq(chatMessages.conversationId, conversationId),
+        eq(chatConversations.userId, userId),
+        eq(chatConversations.type, "coach"),
+        eq(chatMessages.role, "user"),
+      ),
+    )
+    .orderBy(desc(chatMessages.id))
+    .limit(1);
+  const finderRow =
+    (latest?.metadata as { finderInput?: unknown } | null)?.finderInput ===
+    true;
+  if (
+    !latest ||
+    latest.id !== messageId ||
+    latest.content !== content ||
+    finderRow
+  ) {
+    throw new RegenerateTargetError();
+  }
+  if (!allowFree) return false;
+  const { startOfDay, endOfDay } = await quotaDayBounds(tx, userId);
+  const [claim] = await tx
+    .select({ id: recipeFinderClaims.id })
+    .from(recipeFinderClaims)
+    .where(
+      and(
+        eq(recipeFinderClaims.userId, userId),
+        eq(recipeFinderClaims.messageId, messageId),
+        eq(recipeFinderClaims.kind, "coach_message"),
+        gte(recipeFinderClaims.createdAt, startOfDay),
+        lt(recipeFinderClaims.createdAt, endOfDay),
+      ),
+    )
+    .limit(1);
+  return claim !== undefined;
+}
+
+/**
+ * Removes the regenerated question and everything after it (its reply), in
+ * the caller's transaction, after `checkRegenerateTarget` has passed. Earlier
+ * rows, the opening brief included, stay. Claims on the removed rows stay too
+ * (`message_id` goes null), so no slot is handed back.
+ */
+export async function removeRegeneratedTurn(
+  tx: ChatTx,
+  userId: string,
+  conversationId: number,
+  messageId: number,
+): Promise<void> {
+  await tx.delete(chatMessages).where(
+    and(
+      eq(chatMessages.conversationId, conversationId),
+      gte(chatMessages.id, messageId),
+      // Ownership again, in this statement too (defense in depth).
+      inArray(
+        chatMessages.conversationId,
+        tx
+          .select({ id: chatConversations.id })
+          .from(chatConversations)
+          .where(eq(chatConversations.userId, userId)),
+      ),
+    ),
+  );
+}
 
 /**
  * Today's Coach claims: typed messages, plus button taps unless the caller

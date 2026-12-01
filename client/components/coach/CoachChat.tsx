@@ -44,7 +44,6 @@ import { UpgradeModal } from "@/components/UpgradeModal";
 import { useTheme } from "@/hooks/useTheme";
 import {
   useChatMessages,
-  useDeleteChatMessageForRetry,
   useSaveRecipeFromChat,
   type ChatMessage,
   type StreamingRecipe,
@@ -226,10 +225,6 @@ export default function CoachChat({
   const toast = useToast();
   const haptics = useHaptics();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
-  // Destructure rather than depend on the mutation objects themselves —
-  // useMutation returns a new object identity every render, which would
-  // make every useCallback below that depends on it re-create every render.
-  const { mutateAsync: deleteChatMessage } = useDeleteChatMessageForRetry();
   const { make: makeFinderItem, makingId: makingFinderItemId } =
     useMakeSuggestionFlow();
   // Flows whose idea cards came back expired (410).
@@ -311,19 +306,15 @@ export default function CoachChat({
   // Newest saved row id, read at send time (see `optimisticAfter`).
   const lastSavedIdRef = useRef<number | null>(null);
   // The turn on its way, for onError: the typed text (null for a photo or a
-  // finder button) and the newest saved id when it started.
+  // finder button), the newest saved id when it started, and for a
+  // Regenerate the saved question it replaces.
   const sentTurnRef = useRef<{
     text: string | null;
     lastSavedId: number | null;
+    regenerateOf?: number;
   } | null>(null);
   const [streamingError, setStreamingError] = useState<string | null>(null);
   const [isAtDailyLimit, setIsAtDailyLimit] = useState(false);
-  // Regenerate spends one of the day's messages (deleting the exchange does
-  // not give its slot back), so a free user at the limit gets none: the old
-  // reply would be deleted and its resend refused. Known only once a send
-  // was refused (the client has no count before that); the next send clears
-  // it. Coach Pro is unchanged.
-  const retryHeld = !isCoachPro && isAtDailyLimit;
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [optimisticMessage, setOptimisticMessage] = useState<string | null>(
     null,
@@ -614,6 +605,7 @@ export default function CoachChat({
           lastSavedIdAtSend: sent?.lastSavedId ?? null,
           messages: rows,
           currentInput: inputTextRef.current,
+          replacedId: sent?.regenerateOf,
         });
         if (draft !== null) setInputText(draft);
       });
@@ -1058,7 +1050,8 @@ export default function CoachChat({
   );
 
   const handleSend = useCallback(
-    async (text?: string) => {
+    // regenerateOf: Regenerate's resend, which replaces that saved question.
+    async (text?: string, regenerateOf?: number) => {
       // onPress/onSubmitEditing invoke this with an event object, not a string — only trust an explicit string arg (quick replies, voice).
       const content = (
         typeof text === "string" ? text : inputTextRef.current
@@ -1089,6 +1082,7 @@ export default function CoachChat({
       sentTurnRef.current = {
         text: content,
         lastSavedId: lastSavedIdRef.current,
+        ...(regenerateOf !== undefined && { regenerateOf }),
       };
       setInputText("");
       turnEpochRef.current += 1;
@@ -1145,6 +1139,7 @@ export default function CoachChat({
         writeCards: true,
         ...(live &&
           liveEdits && { liveCard: { cardId: live.cardId, edits: liveEdits } }),
+        ...(regenerateOf !== undefined && { regenerateOf }),
       });
       warmUpHook.reset();
       if (briefForm) {
@@ -1193,15 +1188,7 @@ export default function CoachChat({
   const handleRetry = useCallback(async () => {
     // turnBlocked: Regenerate during a photo upload used to delete the last
     // exchange and then have its resend refused.
-    // retryHeld: the button is hidden then; never delete for a resend that
-    // a known limit would refuse.
-    if (
-      !messages ||
-      messages.length < 2 ||
-      showLiveReply ||
-      retryHeld ||
-      turnBlocked()
-    ) {
+    if (!messages || messages.length < 2 || showLiveReply || turnBlocked()) {
       return;
     }
     const lastMsg = messages[messages.length - 1];
@@ -1211,41 +1198,29 @@ export default function CoachChat({
     if (!lastUserMsg || isPhotoTurnText(lastUserMsg.content)) return;
 
     // Nothing else may start a turn (a photo, a second tap) while the two
-    // rows are being removed and deleted: the resend below would then be
-    // refused with the exchange already gone. Set before the first await.
+    // rows are taken off the screen. Set before the first await.
     setStartingTurn(true);
-    const msgQueryKey = chatMessagesKey(conversationId);
-    // Both rows go: the question is resent as a new turn, and a cached copy
-    // left here would show it twice while the reply regenerates.
-    const snapshot = await removeExchangeForRetry(queryClient, msgQueryKey, [
+    // Both rows leave the screen: a cached copy left here would show the
+    // question twice while the reply regenerates. The server removes them
+    // itself, in the same step that admits the resend (regenerateOf), so a
+    // refused resend (the daily limit, a lost connection) leaves the
+    // exchange saved and the error path's re-read brings it back. For a free
+    // user the redo is free: their last message of the day keeps its reply
+    // (owner decision 2026-11-30).
+    await removeExchangeForRetry(queryClient, chatMessagesKey(conversationId), [
       lastMsg.id,
       lastUserMsg.id,
     ]);
-    try {
-      // Delete assistant then user message (in order — each was "most recent" at time of delete)
-      await deleteChatMessage(lastMsg.id);
-      await deleteChatMessage(lastUserMsg.id);
-    } catch {
-      setStartingTurn(false);
-      queryClient.setQueryData(msgQueryKey, snapshot);
-      // The first delete may have gone through before the second failed, so
-      // the snapshot can show a reply the server no longer has. Re-read.
-      void queryClient.invalidateQueries({ queryKey: msgQueryKey });
-      setStreamingError("Retry failed. Check your connection and try again.");
-      return;
-    }
     setStartingTurn(false);
-    void handleSend(lastUserMsg.content);
+    void handleSend(lastUserMsg.content, lastUserMsg.id);
   }, [
     messages,
     showLiveReply,
     conversationId,
-    deleteChatMessage,
     queryClient,
     handleSend,
     turnBlocked,
     setStartingTurn,
-    retryHeld,
   ]);
 
   // Auto-send a message the host hands in (Weekly Report's "Ask coach").
@@ -1544,7 +1519,6 @@ export default function CoachChat({
           lastAssistantMessageId,
           savedRecipeIds,
           lastUserText,
-          retryHeld,
         });
         return (
           <CoachMessageRow
@@ -1610,7 +1584,6 @@ export default function CoachChat({
       usedQuickReplies,
       savedRecipeIds,
       hasVoice,
-      retryHeld,
     ],
   );
 

@@ -14,10 +14,13 @@ import { escapeLike } from "./helpers";
 import {
   ConversationLimitError,
   MAX_CONVERSATIONS_PER_USER,
+  RegenerateTargetError,
 } from "./chat-errors";
 import { fireAndForget } from "../lib/fire-and-forget";
 import {
+  checkRegenerateTarget,
   countCoachMessagesToday,
+  removeRegeneratedTurn,
   countMessageClaimsToday,
   countRecipeGenerationsToday,
   lockUser,
@@ -466,8 +469,18 @@ export async function createChatMessageWithLimitCheck(
      * both add one (audit 2026-11-24, L98).
      */
     openingBrief?: { content: string; metadata: Record<string, unknown> };
+    /**
+     * Coach: this send is a Regenerate of `messageId`, which it replaces in
+     * this transaction (`checkRegenerateTarget`). `free`: the caller's tier
+     * rule — the redo then skips the limit when the target holds today's
+     * claim. Throws `RegenerateTargetError` for a target it may not replace.
+     */
+    regenerate?: { messageId: number; free: boolean };
   },
 ): Promise<ChatMessage | null> {
+  if (opts?.regenerate && conversationType !== "coach") {
+    throw new RegenerateTargetError();
+  }
   return db.transaction(async (tx) => {
     // Advisory lock per user to serialize concurrent generation attempts.
     await lockUser(tx, userId);
@@ -538,14 +551,36 @@ export async function createChatMessageWithLimitCheck(
       }
       claimKind = "recipe_message";
     } else {
-      // Coach: the same count as a finder tap (chat-quota.ts).
-      const currentCount = await countCoachMessagesToday(tx, userId, {
-        excludeFinderTaps: opts?.excludeFinderTaps === true,
-      });
-      if (currentCount >= dailyLimit) {
-        return null;
+      // A Regenerate's target is checked first, before any write.
+      const freeRedo = opts?.regenerate
+        ? await checkRegenerateTarget(
+            tx,
+            userId,
+            conversationId,
+            opts.regenerate.messageId,
+            content,
+            opts.regenerate.free,
+          )
+        : false;
+      if (!freeRedo) {
+        // Coach: the same count as a finder tap (chat-quota.ts).
+        const currentCount = await countCoachMessagesToday(tx, userId, {
+          excludeFinderTaps: opts?.excludeFinderTaps === true,
+        });
+        if (currentCount >= dailyLimit) {
+          return null;
+        }
       }
-      claimKind = "coach_message";
+      claimKind = freeRedo ? "coach_regenerate" : "coach_message";
+    }
+
+    if (opts?.regenerate) {
+      await removeRegeneratedTurn(
+        tx,
+        userId,
+        conversationId,
+        opts.regenerate.messageId,
+      );
     }
 
     if (opts?.openingBrief) {

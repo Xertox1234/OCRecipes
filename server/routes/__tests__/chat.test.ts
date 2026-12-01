@@ -742,6 +742,88 @@ describe("Chat Routes", () => {
       expect(res.body.error).toBe("Daily chat message limit reached");
     });
 
+    // Regenerate is free for a free user (owner decision 2026-11-30). The
+    // real at-limit counting is proven against the database in
+    // storage/__tests__/chat-quota.test.ts ("a free Regenerate").
+    describe("Regenerate (regenerateOf)", () => {
+      beforeEach(() => {
+        vi.mocked(storage.getChatConversation).mockResolvedValue(
+          createMockChatConversation(),
+        );
+        vi.mocked(storage.getUser).mockResolvedValue(createMockUser());
+        vi.mocked(storage.getSubscriptionStatus).mockResolvedValue({
+          tier: "free",
+          expiresAt: null,
+        });
+        vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      });
+
+      it("a free user's Regenerate at the limit reaches the limit check as a free redo", async () => {
+        vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
+          createMockChatMessage({ id: 9, role: "user", content: "Hello" }),
+        );
+        await request(app)
+          .post("/api/chat/conversations/1/messages")
+          .set("Authorization", "Bearer token")
+          .send({ content: "Hello", regenerateOf: 41 });
+        expect(storage.createChatMessageWithLimitCheck).toHaveBeenCalledWith(
+          1,
+          "1",
+          "Hello",
+          3,
+          "coach",
+          { regenerate: { messageId: 41, free: true } },
+        );
+      });
+
+      it("a fresh message at the limit is still refused (429)", async () => {
+        vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
+          null,
+        );
+        const res = await request(app)
+          .post("/api/chat/conversations/1/messages")
+          .set("Authorization", "Bearer token")
+          .send({ content: "Hello" });
+        expect(res.status).toBe(429);
+        expect(storage.createChatMessageWithLimitCheck).toHaveBeenCalledWith(
+          1,
+          "1",
+          "Hello",
+          3,
+          "coach",
+        );
+      });
+
+      it("409s (not 429) a Regenerate of a turn it may not replace", async () => {
+        const { RegenerateTargetError } = await import(
+          "../../storage/chat-errors"
+        );
+        vi.mocked(storage.createChatMessageWithLimitCheck).mockRejectedValue(
+          new RegenerateTargetError(),
+        );
+        const res = await request(app)
+          .post("/api/chat/conversations/1/messages")
+          .set("Authorization", "Bearer token")
+          .send({ content: "Hello", regenerateOf: 41 });
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe("CONFLICT");
+      });
+
+      it.each([[0], [-1], ["41"], [1.5]])(
+        "400s a malformed regenerateOf (%s)",
+        async (regenerateOf) => {
+          const res = await request(app)
+            .post("/api/chat/conversations/1/messages")
+            .set("Authorization", "Bearer token")
+            .send({ content: "Hello", regenerateOf });
+          expect(res.status).toBe(400);
+          expect(
+            storage.createChatMessageWithLimitCheck,
+          ).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     it("returns 429 with Coach Pro message when premium daily limit reached", async () => {
       vi.mocked(storage.getChatConversation).mockResolvedValue(
         createMockChatConversation(),
