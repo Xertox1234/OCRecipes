@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   OPENING_BRIEF_METADATA,
   isOpeningBriefMessage,
+  openingBriefMetadata,
+  savedBriefStats,
   greetingFor,
   renderOpeningBrief,
   type BriefInput,
@@ -233,5 +235,95 @@ describe("isOpeningBriefMessage", () => {
     expect(isOpeningBriefMessage({ metadata: { kind: "other" } })).toBe(false);
     expect(isOpeningBriefMessage({ metadata: null })).toBe(false);
     expect(isOpeningBriefMessage({ metadata: "opening_brief" })).toBe(false);
+  });
+
+  it("still recognises a saved brief that carries its stat tiles", () => {
+    const meta = openingBriefMetadata(full().stats);
+    expect(isOpeningBriefMessage({ metadata: meta })).toBe(true);
+  });
+});
+
+describe("openingBriefMetadata", () => {
+  it("keeps the stat tiles the brief was shown with", () => {
+    const brief = full({ tonightPlan: "Lentil stew" });
+    expect(openingBriefMetadata(brief.stats)).toEqual({
+      kind: "opening_brief",
+      stats: [
+        { value: "1,129", label: "Remaining" },
+        { value: "78 g", label: "Protein to go" },
+        { value: "Lentil stew", label: "Tonight" },
+      ],
+    });
+  });
+
+  it("is just the kind when the brief has no tiles", () => {
+    expect(openingBriefMetadata([])).toEqual(OPENING_BRIEF_METADATA);
+  });
+});
+
+describe("savedBriefStats", () => {
+  it("reads back the tiles a saved brief row carries", () => {
+    const stats = full().stats;
+    expect(
+      savedBriefStats({
+        role: "assistant",
+        metadata: openingBriefMetadata(stats),
+      }),
+    ).toEqual(stats);
+  });
+
+  it("is empty for a brief saved before the tiles were kept", () => {
+    expect(
+      savedBriefStats({ role: "assistant", metadata: OPENING_BRIEF_METADATA }),
+    ).toEqual([]);
+  });
+
+  it("is empty for any other row", () => {
+    const stats = [{ value: "1", label: "Remaining" }];
+    expect(
+      savedBriefStats({ role: "assistant", metadata: { kind: "x", stats } }),
+    ).toEqual([]);
+    expect(
+      savedBriefStats({
+        role: "user",
+        metadata: { kind: "opening_brief", stats },
+      }),
+    ).toEqual([]);
+    expect(savedBriefStats({ role: "assistant", metadata: null })).toEqual([]);
+  });
+
+  it("drops tiles of the wrong shape rather than trusting the jsonb", () => {
+    expect(
+      savedBriefStats({
+        role: "assistant",
+        metadata: {
+          kind: "opening_brief",
+          stats: [
+            { value: 5, label: "Remaining" },
+            { value: "x" },
+            { value: "78 g", label: "Protein to go" },
+          ],
+        },
+      }),
+    ).toEqual([{ value: "78 g", label: "Protein to go" }]);
+    expect(
+      savedBriefStats({
+        role: "assistant",
+        metadata: { kind: "opening_brief", stats: "1,129" },
+      }),
+    ).toEqual([]);
+  });
+
+  it("shows at most three tiles", () => {
+    const stats = Array.from({ length: 5 }, (_, i) => ({
+      value: String(i),
+      label: `L${i}`,
+    }));
+    expect(
+      savedBriefStats({
+        role: "assistant",
+        metadata: { kind: "opening_brief", stats },
+      }),
+    ).toHaveLength(3);
   });
 });

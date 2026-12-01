@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
+import BriefStatTiles from "@/components/coach/BriefStatTiles";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import ReportReplyButton from "@/components/coach/ReportReplyButton";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";
@@ -11,6 +12,7 @@ import type { MessageView } from "@/components/coach/coach-chat-utils";
 import type { ChatMessage, StreamingRecipe } from "@/hooks/useChat";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
+import { savedBriefStats } from "@shared/lib/opening-brief";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 type BlockRendererProps = React.ComponentProps<typeof BlockRenderer>;
@@ -75,6 +77,7 @@ function CoachMessageRowImpl({
     memoryRefIds,
     savedRecipeId,
   } = view;
+  const briefStats = savedBriefStats(msg);
   return (
     <View>
       {!hasFinderBlock && (
@@ -88,6 +91,19 @@ function CoachMessageRowImpl({
           }
           isSpeaking={isSpeaking}
         />
+      )}
+      {briefStats.length > 0 && (
+        // The saved opening brief keeps the tiles it was shown with; one
+        // screen-reader stop for the row, as an inline_chart stat_row has.
+        <View
+          style={styles.briefStats}
+          accessible
+          accessibilityLabel={briefStats
+            .map((s) => `${s.label}: ${s.value}`)
+            .join(", ")}
+        >
+          <BriefStatTiles stats={briefStats} />
+        </View>
       )}
       {blocksForMsg?.map((block: CoachBlock, i) => {
         const bKey = `${msg.id}-${i}`;
@@ -198,6 +214,12 @@ export const CoachMessageRow = React.memo(
 );
 
 const styles = StyleSheet.create({
+  // Lines up with the bubble's text column (avatar dot + gap).
+  briefStats: {
+    paddingLeft: Spacing.lg + 31,
+    paddingRight: Spacing.lg,
+    marginBottom: Spacing.sm,
+  },
   retryButton: {
     alignSelf: "flex-start",
     paddingVertical: 12,

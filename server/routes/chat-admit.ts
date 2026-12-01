@@ -31,7 +31,7 @@ import { parseTimezone } from "../lib/civil-date";
 import { logger } from "../lib/logger";
 import { buildCoachBrief } from "../services/coach-brief";
 import {
-  OPENING_BRIEF_METADATA,
+  openingBriefMetadata,
   type BriefForm,
 } from "@shared/lib/opening-brief";
 
@@ -238,7 +238,8 @@ export async function prepareOpeningBrief(
       parseTimezone(req.headers?.["x-timezone"]),
       form,
     );
-    return { content: brief.text, metadata: { ...OPENING_BRIEF_METADATA } };
+    // The stat tiles ride along so the saved row still draws them.
+    return { content: brief.text, metadata: openingBriefMetadata(brief.stats) };
   } catch (err) {
     logger.warn({ err, conversationId }, "opening brief not saved");
     return undefined;
