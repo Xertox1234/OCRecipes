@@ -132,6 +132,10 @@ user data.
   full week) with a right-hand pane that stays open and shows the clicked day, meal or add menu.
   The pane holds the app's existing interfaces; the meal pane is for changing the meal, not the
   whole recipe. Spec: `docs/superpowers/specs/2026-12-02-web-meal-planner-design.md`.
+- **The landing page is in the build plan; the Cookbook Studio is a placeholder only for now**
+  (2026-12-02). Owner: "placeholder only for the studio. thats a big project and is out of scope."
+  Don't plan or start editor, PDF, print or pricing work until the owner reopens it. Spec:
+  `docs/superpowers/specs/2026-12-02-web-landing-page-design.md`.
 - **Books contain only the user's own recipes and OCRecipes-authored ones** (2026-10-12),
   server-enforced.
 - **pen.dev is deferred until the web work starts** (2026-09-27). Don't pitch it for the native app.

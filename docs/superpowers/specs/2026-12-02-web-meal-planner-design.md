@@ -26,15 +26,15 @@ screen can keep the grid and the detail of what was clicked side by side.
 
 ## Proposals the owner accepted (2026-12-02, "All fine")
 
-| #   | Proposal                                                                                                                                       |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1  | This is a tab of the **OCRecipes web app**, not the separate "Family Meal Planner" property the cookbook spec mentions.                        |
-| P2  | **Four days** on desktop, starting today. The arrows step four days. The count reads "N of 16 planned" (4 days × 4 meals).                     |
-| P3  | Top nav: **Meal Plan · Cookbooks · Recipes**. "Recipes" is not built by this spec.                                                             |
-| P4  | "Change this meal" is **one new server call** that swaps the meal in place (below), not remove-then-add.                                       |
-| P5  | A meal already **confirmed as eaten** shows "Eaten" and hides "Change this meal"; Remove stays.                                                |
-| P6  | Narrow screens (under ~900 px): the grid scrolls sideways as on the phone and the pane drops **below** the grid.                               |
-| P7  | The phone's top chips (Recipes, Pantry, Grocery Lists, Cookbooks) and "Plan from pantry" are **left out of v1**; the mockups do not draw them. |
+| #   | Proposal                                                                                                                                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | This is a tab of the **OCRecipes web app**, not the separate "Family Meal Planner" property the cookbook spec mentions.                                                                                                       |
+| P2  | **Four days** on desktop, starting today. The arrows step four days. The count reads "N of 16 planned" (4 days × 4 meals).                                                                                                    |
+| P3  | Top nav: **Meal Plan · Cookbooks · Recipes**. "Recipes" is not built by this spec; "Cookbooks" opens a placeholder page (owner, 2026-12-02: the studio is out of scope for now; see `2026-12-02-web-landing-page-design.md`). |
+| P4  | "Change this meal" is **one new server call** that swaps the meal in place (below), not remove-then-add.                                                                                                                      |
+| P5  | A meal already **confirmed as eaten** shows "Eaten" and hides "Change this meal"; Remove stays.                                                                                                                               |
+| P6  | Narrow screens (under ~900 px): the grid scrolls sideways as on the phone and the pane drops **below** the grid.                                                                                                              |
+| P7  | The phone's top chips (Recipes, Pantry, Grocery Lists, Cookbooks) and "Plan from pantry" are **left out of v1**; the mockups do not draw them.                                                                                |
 
 ## Prerequisites (not designed here)
 
