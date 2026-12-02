@@ -54,8 +54,8 @@ fi
 
 # PREMIUM=1: also make the account premium. The nightly receipt-upload flow signs in as a
 # second account seeded this way (e2epremium; harness diagnosis N6): the receipt scanner is a
-# premium feature, and the shared test account must stay free, because premium changes the
-# Coach tab's first screen (client/navigation/coachInitialRoute.ts) that other flows assert.
+# premium feature, and the shared test account must stay free, because premium changes what
+# the Coach chat shows (its Coach Pro tools) and other flows assert the free chat.
 # No expiry = active (shared/types/premium.ts resolveEffectiveTier). Straight to the run's own
 # throwaway Postgres: there is no API that grants premium without a store receipt. The row is
 # read back so a silent no-op fails here.

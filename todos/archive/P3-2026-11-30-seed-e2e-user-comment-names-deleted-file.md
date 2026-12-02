@@ -1,13 +1,12 @@
 ---
 title: "seed-e2e-user.sh comment still names the deleted coachInitialRoute.ts"
-status: blocked
+status: done
 priority: low
 created: 2026-11-30
 updated: 2026-12-01
 assignee:
 labels: [deferred, harness]
 github_issue:
-blocked_reason: "Bundle with the next PR that edits a scripts/*.sh file (owner 2026-12-01)"
 ---
 
 # seed-e2e-user.sh comment still names the deleted coachInitialRoute.ts
@@ -27,7 +26,7 @@ Bundle it with the next PR that changes a `scripts/*.sh` file anyway.
 
 ## Acceptance Criteria
 
-- [ ] The comment says premium changes what CoachChat shows (its Pro tools), not the first screen,
+- [x] The comment says premium changes what CoachChat shows (its Pro tools), not the first screen,
       and names no deleted file.
 
 ## Implementation Notes
@@ -39,3 +38,4 @@ Bundle it with the next PR that changes a `scripts/*.sh` file anyway.
 ### 2026-12-01
 
 - Owner triage: keep waiting; fold into the next PR that changes a `scripts/*.sh` file. Status set to `blocked` so `/todo` skips it.
+- Fixed in its own PR (later the same day the owner asked to clear the small todos and approved the --no-verify push): the comment now says premium changes what the Coach chat shows (its Coach Pro tools) and names no deleted file.
