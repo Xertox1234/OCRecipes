@@ -90,8 +90,25 @@ jobs:
       # Single source shared with scripts/preflight.sh (full mode): the glob loop, git-env
       # strip, per-test fail-fast, and zero-count guard all live in scripts/run-hook-tests.sh,
       # so this step and preflight can't drift. Add or rename hooks there, not here.
+      # TEMPORARY ND5e timing probe (draft PR, never merged).
+      - name: ND5e probe (in checks, after npm ci / lint / types)
+        continue-on-error: true
+        run: bash scripts/ci/probe-nd5e.sh 5
+
       - name: Hook self-tests (.claude/hooks/test-*.sh)
         run: bash scripts/run-hook-tests.sh
+
+  # TEMPORARY ND5e timing probe (draft PR, never merged): fresh runners, no prior steps.
+  nd5e-probe-fresh:
+    name: ND5e probe fresh ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/ci/probe-nd5e.sh 5
 
   # ---------------------------------------------------------------------------------------
   # Outward-CLI guard corpus: detect / shard / aggregate / status job graph.
