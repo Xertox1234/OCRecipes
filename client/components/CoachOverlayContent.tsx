@@ -23,6 +23,7 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import {
   useCreateConversation,
   useChatMessages,
+  useDeleteConversation,
   type ChatMessage,
 } from "@/hooks/useChat";
 import { useCoachStream } from "@/hooks/useCoachStream";
@@ -33,6 +34,8 @@ import { openCoachConversation } from "@/navigation/openCoachConversation";
 import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { chatMessagesKey } from "@/lib/query-keys";
 import { markChatTurnStale } from "@/lib/chat-stream";
+import { ErrorCode } from "@shared/constants/error-codes";
+import { logger } from "@/lib/logger";
 import {
   isCoachDisclaimerDismissed,
   setCoachDisclaimerDismissed,
@@ -137,6 +140,14 @@ export function CoachOverlayContent({
   // state (with retry) on failure — opt out so the global net doesn't
   // double it.
   const createConversation = useCreateConversation({ silentError: true });
+  const { mutate: deleteConversation } = useDeleteConversation({
+    retryServerErrors: true,
+  });
+  // The conversation this sheet created, set when its first question was
+  // refused at the daily limit and the re-read shows nothing saved. The
+  // limit stores nothing, so it would stay behind as an empty "New Chat":
+  // deleted when the sheet closes (todo 2026-11-30). A later send clears it.
+  const refusedEmptyRef = useRef<number | null>(null);
   const { data: messages } = useChatMessages(conversationId);
   // The saved messages as of the last render, for the stream callbacks.
   const messagesRef = useRef(messages);
@@ -197,7 +208,7 @@ export function CoachOverlayContent({
         });
       }
     },
-    onError: () => {
+    onError: (_message, code) => {
       setStreamError(true);
       // Re-read the thread, then give the question back if the server never
       // saved it (offline, refused, handed back). "Try sending again" used
@@ -224,6 +235,13 @@ export function CoachOverlayContent({
         const saved = (fresh ?? []).some(
           (m) => m.role === "user" && m.id > floor,
         );
+        if (
+          code === ErrorCode.DAILY_LIMIT_REACHED &&
+          sent.lastSavedId === null &&
+          (fresh ?? []).length === 0
+        ) {
+          refusedEmptyRef.current = conversationId;
+        }
         if (!saved) {
           setInputText((current) =>
             current.trim() === "" ? sent.text : current,
@@ -356,6 +374,26 @@ export function CoachOverlayContent({
     }
   }, [streamingContent]);
 
+  // Closing the sheet after a refused first question deletes the empty
+  // conversation it left (see refusedEmptyRef). Unmount only: the delete
+  // function is read from a ref, so a new identity never re-runs this.
+  const deleteRef = useRef(deleteConversation);
+  useEffect(() => {
+    deleteRef.current = deleteConversation;
+  }, [deleteConversation]);
+  useEffect(
+    () => () => {
+      const id = refusedEmptyRef.current;
+      if (id === null) return;
+      refusedEmptyRef.current = null;
+      deleteRef.current(id, {
+        onError: (err) =>
+          logger.warn("[CoachOverlayContent] empty chat not deleted", err),
+      });
+    },
+    [],
+  );
+
   // Accessibility: move focus to title on mount
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -389,6 +427,7 @@ export function CoachOverlayContent({
     setInputText("");
     setStreamError(false);
     setFinishedReply(null);
+    refusedEmptyRef.current = null;
     noteSent(text);
     // No reminder clear here: this sheet never shows why the Coach tab dot is
     // lit, so a send must not erase that reason (opening-brief spec).

@@ -291,7 +291,12 @@ describe("useCoachPhotoSend", () => {
     await choose(result, "Take Photo");
     expect(args.onSettled).toHaveBeenCalledWith(
       7,
-      { atDailyLimit: true, message: null, maybeSaved: false },
+      {
+        atDailyLimit: true,
+        message: null,
+        maybeSaved: false,
+        storedNothing: true,
+      },
       false,
       null,
     );

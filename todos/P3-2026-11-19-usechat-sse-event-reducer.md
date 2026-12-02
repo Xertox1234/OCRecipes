@@ -17,7 +17,7 @@ Maintainability audit 2026-11-19 finding, deferred at triage by the owner: a str
 
 ## Background
 
-`client/hooks/useChat.ts` (844 lines on 2026-12-01): `handleEvent` (from `:493`) is a 120-line chain of independent `if (data.x)` branches inside `sendMessage`, each dual-writing a ref and a state (`streamingRecipeRef.current = …` ×5).
+`client/hooks/useChat.ts` (863 lines on 2026-12-01, after #2177): `handleEvent` (from `:512`) is a 120-line chain of independent `if (data.x)` branches inside `sendMessage`, each dual-writing a ref and a state (`streamingRecipeRef.current = …` ×5).
 
 Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 

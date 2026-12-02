@@ -17,7 +17,7 @@ Accessibility audit 2026-11-21 finding, deferred at triage by the owner (or a pa
 
 ## Background
 
-`client/screens/NotebookEntryScreen.tsx:470, 716-720` type chips (~32pt, no room for hitSlop); `client/screens/NotebookScreen.tsx:~271-293` + Add pill and close X; `client/screens/CoachProScreen.tsx` conversation chips (`minHeight: 36` at ~:672 and ~:687 on 2026-12-01) and "See all" (~:560). (QuickReplies was fixed since: `client/components/coach/blocks/QuickReplies.tsx` now has `minHeight: 44`; out of scope.) hitSlop never extends past the parent (RN docs, both platforms).
+`client/screens/NotebookEntryScreen.tsx:470, 716-720` type chips (~32pt, no room for hitSlop); `client/screens/NotebookScreen.tsx:~271-293` + Add pill and close X; `client/screens/CoachProScreen.tsx` conversation chips (`minHeight: 36` at ~:675 and ~:690 on 2026-12-01, after #2177) and "See all" (~:566). (QuickReplies was fixed since: `client/components/coach/blocks/QuickReplies.tsx` now has `minHeight: 44`; out of scope.) hitSlop never extends past the parent (RN docs, both platforms).
 
 ## Acceptance Criteria
 
