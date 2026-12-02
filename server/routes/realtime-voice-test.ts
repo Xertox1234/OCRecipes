@@ -10,11 +10,11 @@ import { rateLimit } from "express-rate-limit";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
-import { logger } from "../lib/logger";
 import {
   isRealtimeVoiceTestEnabled,
   mintRealtimeTestSecret,
 } from "../services/realtime-voice-test";
+import { handleRouteError } from "./_helpers";
 import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 
 /**
@@ -58,16 +58,13 @@ export function register(app: Express): void {
       try {
         res.json(await mintRealtimeTestSecret());
       } catch (error) {
-        // The provider's message can name the key; log the kind only.
-        logger.warn(
-          { errorName: error instanceof Error ? error.name : "unknown" },
-          "realtime voice test: client secret mint failed",
-        );
-        sendError(
+        // The provider's message can name the key, and handleRouteError's log
+        // redaction covers database values, not keys: pass on the kind only.
+        const kind = error instanceof Error ? error.name : "unknown";
+        handleRouteError(
           res,
-          502,
-          "Realtime voice is unavailable",
-          ErrorCode.INTERNAL_ERROR,
+          new Error(`realtime client secret mint failed: ${kind}`),
+          "start a realtime voice session",
         );
       }
     },

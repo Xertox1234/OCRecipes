@@ -111,3 +111,32 @@ export function buildStoryRequestEvents(): Record<string, unknown>[] {
     { type: "response.create" },
   ];
 }
+
+export type RealtimeTestStatus = "idle" | "connecting" | "live" | "error";
+
+/** The status line the test screen shows (and speaks) for each status. */
+export function getConnectionStatusLine(status: RealtimeTestStatus): string {
+  switch (status) {
+    case "idle":
+      return "Not started.";
+    case "connecting":
+      return "Connecting…";
+    case "live":
+      return "Live.";
+    case "error":
+      return "Not connected.";
+  }
+}
+
+/**
+ * What a screen reader hears when the connection changes: the status, then
+ * the problem if there is one, as one announcement (a second one made at the
+ * same moment would cut the first off on VoiceOver).
+ */
+export function getConnectionAnnouncement(
+  status: RealtimeTestStatus,
+  problem: string | null,
+): string {
+  const line = getConnectionStatusLine(status);
+  return problem ? `${line} ${problem}` : line;
+}

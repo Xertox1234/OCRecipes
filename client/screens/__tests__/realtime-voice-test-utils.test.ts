@@ -4,6 +4,8 @@ import {
   INITIAL_REALTIME_TEST_STATE,
   MAX_LOG_LINES,
   buildStoryRequestEvents,
+  getConnectionAnnouncement,
+  getConnectionStatusLine,
   reduceRealtimeEvent,
   type RealtimeTestState,
 } from "../realtime-voice-test-utils";
@@ -123,5 +125,26 @@ describe("buildStoryRequestEvents", () => {
       item: { type: "message", role: "user" },
     });
     expect(response).toEqual({ type: "response.create" });
+  });
+});
+
+describe("getConnectionStatusLine", () => {
+  it("names each connection status", () => {
+    expect(getConnectionStatusLine("idle")).toBe("Not started.");
+    expect(getConnectionStatusLine("connecting")).toBe("Connecting…");
+    expect(getConnectionStatusLine("live")).toBe("Live.");
+    expect(getConnectionStatusLine("error")).toBe("Not connected.");
+  });
+});
+
+describe("getConnectionAnnouncement", () => {
+  it("is the status line alone when there is no problem", () => {
+    expect(getConnectionAnnouncement("live", null)).toBe("Live.");
+  });
+
+  it("follows the status with the problem, so one announcement says both", () => {
+    expect(
+      getConnectionAnnouncement("error", "Could not open the microphone."),
+    ).toBe("Not connected. Could not open the microphone.");
   });
 });

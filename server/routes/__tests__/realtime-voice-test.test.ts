@@ -15,6 +15,11 @@ vi.mock("../../middleware/auth");
 
 vi.mock("express-rate-limit");
 
+const reportError = vi.fn();
+vi.mock("../../lib/error-reporter", () => ({
+  reportError: (...args: unknown[]) => reportError(...args),
+}));
+
 function createApp() {
   const app = express();
   app.use(express.json());
@@ -81,13 +86,18 @@ describe("POST /api/realtime-voice-test/session", () => {
     expect(create).toHaveBeenCalledWith(buildRealtimeTestSecretParams());
   });
 
-  it("answers 502 without the provider's message when minting fails", async () => {
+  it("reports a failed mint through handleRouteError without the provider's message", async () => {
     create.mockRejectedValue(new Error("401 Incorrect API key sk-test"));
     const res = await request(createApp())
       .post(ROUTE)
       .set("Authorization", "Bearer valid-token");
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain("sk-test");
+    // Sentry gets the failure, named by kind only: the message can hold the key.
+    expect(reportError).toHaveBeenCalledTimes(1);
+    const [reported] = reportError.mock.calls[0] as [Error];
+    expect(reported.message).toBe("realtime client secret mint failed: Error");
+    expect(JSON.stringify(reportError.mock.calls)).not.toContain("sk-test");
   });
 });
 

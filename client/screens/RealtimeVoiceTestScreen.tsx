@@ -30,12 +30,16 @@ import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { apiRequest } from "@/lib/query-client";
+import { announceTogether } from "@/lib/announce-together";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import {
   INITIAL_REALTIME_TEST_STATE,
   buildStoryRequestEvents,
+  getConnectionAnnouncement,
+  getConnectionStatusLine,
   reduceRealtimeEvent,
   type RealtimeTestState,
+  type RealtimeTestStatus,
 } from "./realtime-voice-test-utils";
 
 type WebRTC = typeof import("react-native-webrtc");
@@ -46,7 +50,7 @@ type DataChannel = ReturnType<PeerConnection["createDataChannel"]>;
 
 const CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
-type Status = "idle" | "connecting" | "live" | "error";
+type Status = RealtimeTestStatus;
 
 type Action = { kind: "event"; event: unknown } | { kind: "reset" };
 
@@ -83,6 +87,9 @@ export default function RealtimeVoiceTestScreen() {
   const [status, setStatus] = useState<Status>("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [speaker, setSpeaker] = useState(true);
+  // Read when a session starts: a flip made while connecting must win, and the
+  // state value start() closed over would be stale by then.
+  const speakerRef = useRef(true);
   const [state, dispatch] = useReducer(reducer, INITIAL_REALTIME_TEST_STATE);
 
   const pcRef = useRef<PeerConnection | null>(null);
@@ -163,7 +170,7 @@ export default function RealtimeVoiceTestScreen() {
       // The ref is set first so a throw below still stops it.
       inCallRef.current = inCall;
       inCall.start({ media: "audio" });
-      inCall.setForceSpeakerphoneOn(speaker);
+      inCall.setForceSpeakerphoneOn(speakerRef.current);
 
       step = "Could not open the microphone.";
       const pc = new webrtc.RTCPeerConnection();
@@ -223,9 +230,10 @@ export default function RealtimeVoiceTestScreen() {
       if (cancelled()) return;
       fail(step);
     }
-  }, [speaker, stop, teardown]);
+  }, [stop, teardown]);
 
   const toggleSpeaker = useCallback((value: boolean) => {
+    speakerRef.current = value;
     setSpeaker(value);
     inCallRef.current?.setForceSpeakerphoneOn(value);
   }, []);
@@ -239,6 +247,17 @@ export default function RealtimeVoiceTestScreen() {
   }, []);
 
   const live = status === "live";
+
+  // Each connection change is announced in code on both platforms (VoiceOver
+  // has no live regions), the status and any problem together. Silent on
+  // mount: "Not started." is already on screen.
+  const announcement = getConnectionAnnouncement(status, problem);
+  const lastAnnouncementRef = useRef(announcement);
+  useEffect(() => {
+    if (announcement === lastAnnouncementRef.current) return;
+    lastAnnouncementRef.current = announcement;
+    announceTogether(announcement);
+  }, [announcement]);
 
   return (
     <ScrollView
@@ -279,17 +298,9 @@ export default function RealtimeVoiceTestScreen() {
         Tell a long story
       </Button>
 
-      {/* Only the connection status is announced; the speaking state
-          changes too often during a barge-in test. */}
-      <ThemedText type="body" accessibilityLiveRegion="polite">
-        {status === "connecting"
-          ? "Connecting…"
-          : live
-            ? "Live."
-            : status === "error"
-              ? "Not connected."
-              : "Not started."}
-      </ThemedText>
+      {/* Only the connection status is announced (the effect above); the
+          speaking state changes too often during a barge-in test. */}
+      <ThemedText type="body">{getConnectionStatusLine(status)}</ThemedText>
       {live ? (
         <ThemedText type="body">
           {`${state.voiceSpeaking ? "Voice speaking." : "Listening."} Interruptions: ${state.interruptions}`}
