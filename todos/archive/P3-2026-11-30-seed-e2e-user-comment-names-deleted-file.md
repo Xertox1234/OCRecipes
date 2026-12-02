@@ -1,6 +1,6 @@
 ---
 title: "seed-e2e-user.sh comment still names the deleted coachInitialRoute.ts"
-status: backlog
+status: done
 priority: low
 created: 2026-11-30
 updated: 2026-11-30
@@ -26,9 +26,15 @@ Bundle it with the next PR that changes a `scripts/*.sh` file anyway.
 
 ## Acceptance Criteria
 
-- [ ] The comment says premium changes what CoachChat shows (its Pro tools), not the first screen,
+- [x] The comment says premium changes what CoachChat shows (its Pro tools), not the first screen,
       and names no deleted file.
 
 ## Implementation Notes
 
 - One comment line in `scripts/ci/seed-e2e-user.sh` (around line 58).
+
+## Updates
+
+### 2026-12-01
+
+- Fixed in its own PR (owner asked to clear the small todos): the comment now says premium changes what the Coach chat shows (its Coach Pro tools) and names no deleted file.
