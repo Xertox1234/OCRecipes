@@ -1,6 +1,6 @@
 # Web landing page and Cookbook Studio placeholder: design
 
-**Date:** 2026-12-02 · **Status:** draft, proposals L1–L6 await the owner
+**Date:** 2026-12-02 · **Status:** proposals L1–L6 accepted by the owner 2026-12-02 ("All fine")
 **Mockups:** Design canvas "OCRecipes web", page "Landing": boards `Main` (1440 wide),
 `Landing-Phone` (390 wide) and their `-Dark` wrappers. Hero option A ("counter", with the
 phone-to-cookbook clip) is the one the owner picked.
@@ -27,7 +27,7 @@ four steps and its "Free PDF / printed copy" cards all describe a product that w
 the page goes live. A button that promises a cookbook and opens "coming soon" is a dead end, and
 "The home PDF is free" is not yet a true statement.
 
-## Proposals (await the owner)
+## Proposals the owner accepted (2026-12-02, "All fine")
 
 | #   | Proposal                                                                                                                                                                                                                                                            |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -93,12 +93,11 @@ dark, plus one with reduced motion, compared with the boards.
 
 ## Open questions
 
-1. **L1–L6** above.
+1. ~~L1–L6~~ — accepted by the owner 2026-12-02.
 2. **Address:** does the landing page live at `ocrecipes.com` with the app at `app.ocrecipes.com`
    (the parent spec's assumption), and is that one hosting project or two? How `site/` is deployed
    today was not traced.
-3. **Headline:** keep the cookbook headline under a "coming soon" label (L1), or lead with the app
-   and the meal planner and move the cookbook to a lower section?
+3. ~~Headline~~ — settled by L1: the cookbook headline stays, under a "coming soon" label.
 
 ## Out of scope
 

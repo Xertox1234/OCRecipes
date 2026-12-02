@@ -125,13 +125,14 @@ is `ON DELETE SET NULL`).
 
 ## Code shared with the phone
 
-The web app may import only from `shared/` (parent spec §3). The grid's arithmetic lives in
-`client/components/meal-plan/`: `week-grid-utils.ts` (grid build, planned count, forward limit),
-`family-utils.ts` (who a meal counts for, clash lines) and `meal-plan-utils.ts` (macros). All
-three import only from `shared/` and each other.
+The web app may import only from `shared/` (parent spec §3). The grid's arithmetic lived in
+`client/components/meal-plan/` and, since slice S0, lives in `shared/lib/meal-plan/`: `grid.ts`
+(grid build, planned count, forward limit), `family.ts` (who a meal counts for, clash lines) and
+`items.ts` (macros). All three import only from `shared/` and each other.
 
-- Move the pure functions the web needs to `shared/lib/meal-plan/` with their tests; the phone
-  files re-export them, so no phone screen changes. The phone-only layout numbers (column width,
+- The pure functions the web needs moved there with their tests; the phone files
+  (`week-grid-utils.ts`, `family-utils.ts`, `meal-plan-utils.ts`) re-export them, so no phone
+  screen changes. The phone-only layout numbers (column width,
   peek, scroll offset) stay in `client/`.
 - `buildWeekGrid` already takes the list of days, so the web passes four and the phone keeps
   passing its Sunday-first week (`getWeekDates`). The web needs its own four-day date helper and
