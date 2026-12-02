@@ -38,7 +38,7 @@ ruling does not apply to it.
 ## Acceptance Criteria
 
 - [ ] Gap 1 (owner 2026-12-01: count them at 1.5 kcal a gram, no API change): when fibre was not read, carbs add 1.5 kcal a gram to the floor instead of 0. The 200-kcal / 50 g carbs, 1 g protein, 0 fat label read as "20" is refused on the `/label` path.
-- [ ] The fibre-cereal, EU-label and keto-bar rows in `shared/lib/__tests__/label-energy.test.ts` still pass unchanged.
+- [ ] Every existing accept row in `shared/lib/__tests__/label-energy.test.ts` (fibre cereal, bran cereal with fibre unread, protein bar, keto bar, both beers, seltzer, spirits, peanut butter and the rest) still passes unchanged.
 - [ ] Gap 2 (owner 2026-12-01: fix it): the 250 kcal alcohol room applies only to drink-like macros: fat ≤ 0.5 g and protein ≤ 2 g. A 60 kcal snack (1 g protein, 10 g carbs, 2 g fat) read as 251 is refused; the existing "a beer" (1.6 g protein) and "a light beer" (1 g protein) rows still pass.
 - [ ] New test rows for both misreads, plus a row that documents a per-100 g erythritol-type sweetener (about 0 kcal, 100 g carbs, fibre unread) as refused: a known, accepted cost of the 1.5 kcal/g floor.
 
