@@ -1464,7 +1464,8 @@ export LC_ALL=C
 # preferred on its own; one that is not installed stays the system tool, exactly as before.
 # A tool is only REPLACED, never added: if `awk` is not on PATH at all (the no-awk degraded
 # rows run the hook that way), gawk is not brought in, so a missing tool stays missing.
-# The gnubin dirs live under Homebrew's own prefix, already on PATH, so no new trust is added.
+# The gnubin dirs are not themselves on PATH, but they sit under the Homebrew prefix whose bin
+# normally is, and have the same owner, so this adds no new trust owner.
 for _out_gnubin in grep:/opt/homebrew/opt/grep/libexec/gnubin grep:/usr/local/opt/grep/libexec/gnubin \
   awk:/opt/homebrew/opt/gawk/libexec/gnubin awk:/usr/local/opt/gawk/libexec/gnubin \
   sed:/opt/homebrew/opt/gnu-sed/libexec/gnubin sed:/usr/local/opt/gnu-sed/libexec/gnubin; do
