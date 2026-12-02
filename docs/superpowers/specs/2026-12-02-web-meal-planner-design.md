@@ -169,7 +169,8 @@ Query with the phone's query keys, so both clients invalidate the same way.
 | **S4** | Simple Entry and Suggest a meal                                                      | ai           |
 | **S5** | Change this meal: new route, then the pane section                                   | server       |
 
-S0 can start now; it touches no web code. S1 needs W0 to build and W1 to show real data.
+S0 is done: the functions are in `shared/lib/meal-plan/` (`grid.ts`, `family.ts`, `items.ts`), with
+`getDayWindow` and `countTotalSlots` added for the four-day grid; the phone files re-export them. S1 needs W0 to build and W1 to show real data.
 
 ## Testing (TDD)
 

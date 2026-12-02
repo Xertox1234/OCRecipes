@@ -140,9 +140,9 @@ export function defineTool<S extends z.ZodType>(
 
 // One source for the meal types (shared/constants/meal-types.ts). The plan
 // tool's Zod schema and its JSON tool definitions (legacy and write-card) all
-// read it, as do the coach and finder schemas. (Further copies live in the
-// meal-plan and recipe schemas, server/routes/meal-plan.ts and
-// client/components/meal-plan/meal-plan-utils.ts.)
+// read it, as do the coach and finder schemas and the planner's `MealType`
+// (shared/lib/meal-plan/items.ts). (Further copies live in the meal-plan and
+// recipe schemas and server/routes/meal-plan.ts.)
 export { MEAL_TYPES };
 
 export const MEAL_TYPE_PARAM = {
