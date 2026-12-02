@@ -1093,6 +1093,15 @@ CAUSE FOUND 2026-12-02, laptop and CI separately (draft probe PR #2182, closed u
   all ran on AWS. Why that CPU is 4–5× slower on this input is not known. A probe matrix with
   `time` (user/sys) and a line profile there would settle it. Still open: ND5e can still flake on an
   AWS runner. A CI pass only shows the 9 s bound holds there if the job's `Cloud:` line says AWS.
+- **Also found: on BSD tools the hook FAILS OPEN at random under parallel load.** With 8
+  workers each running `nohup gh pr merge 12 --squash` 25 times, `main`'s hook (69eb6a811, BSD
+  tools) returned a plain ALLOW 36 times out of 200, with nothing on stderr. The fixed hook
+  (GNU tools) returned DENY 200 of 200. Run one at a time, both deny every time (the SW row 200 of
+  200). This is the cause of the non-timing rows that flipped in the laptop's push gate on
+  2026-12-02, different rows each run, and of verdict-diff reporting ALLOW→DENY on 6 `gh pr merge`
+  rows here (it runs rows 8 at a time). Mechanism not found. Claude Code can run hooks and tool
+  calls side by side, so a live fail-open was possible. Still open: a Mac without the Homebrew GNU
+  tools keeps this behaviour.
 - **Open: only this hook prefers GNU tools.** The gnubin PATH block sits in
   `guard-outward-cli.sh` alone. The other 12 hooks that source `lib/cmd-detect.sh` still run its
   awk/grep/sed on the BSD tools on macOS: `checkpoint`, `commit-verify`, `core-bare-guard`,
