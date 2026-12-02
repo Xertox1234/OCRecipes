@@ -3,7 +3,7 @@ title: "The SESSION_COMPLETE effect can cancel its own navigation when one of it
 status: backlog
 priority: low
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-12-01
 assignee:
 labels: [deferred, camera, client]
 github_issue:
@@ -17,7 +17,7 @@ Camera audit 2026-11-21 finding, deferred at triage by the owner. Source: `docs/
 
 ## Background
 
-In `client/screens/ScanScreen.tsx` (SESSION_COMPLETE effect, ~:279-350) a rerun's cleanup clears the 700 ms navigate timer and aborts the controller, then the rerun hits `if (sessionNavigatedRef.current) return;` and never restarts either. Today only a runtime reduced-motion toggle inside that 700 ms window triggers it (`refreshScanCount`, `navigation`, `haptics` are stable), leaving the user on SESSION_COMPLETE; in returnAfterLog mode the confirm card stays loading.
+In `client/screens/ScanScreen.tsx` (SESSION_COMPLETE effect, ~:418 on 2026-12-01; it moved after Snap anything #2097) a rerun's cleanup clears the 700 ms navigate timer and aborts the controller, then the rerun hits `if (sessionNavigatedRef.current) return;` and never restarts either. Today only a runtime reduced-motion toggle inside that 700 ms window triggers it (`refreshScanCount`, `navigation`, `haptics` are stable), leaving the user on SESSION_COMPLETE; in returnAfterLog mode the confirm card stays loading.
 
 ## Acceptance Criteria
 
@@ -34,3 +34,7 @@ Keep the timer and AbortController in refs owned outside this effect's deps, or 
 ### 2026-11-21
 
 - Filed from the camera audit (deferred at triage)
+
+### 2026-12-01
+
+- Triage: still current after the guided-scan / Snap anything merges (the `sessionNavigatedRef` early return is at ~:424). Line ref refreshed.

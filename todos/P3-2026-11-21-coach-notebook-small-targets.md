@@ -3,7 +3,7 @@ title: "Coach and notebook controls under 44pt"
 status: backlog
 priority: low
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-12-01
 assignee:
 labels: [deferred, accessibility, client]
 github_issue:
@@ -17,7 +17,7 @@ Accessibility audit 2026-11-21 finding, deferred at triage by the owner (or a pa
 
 ## Background
 
-`client/screens/NotebookEntryScreen.tsx:470, 716-720` type chips (~32pt, no room for hitSlop); `client/screens/NotebookScreen.tsx:~271-293` + Add pill and close X; `client/screens/CoachProScreen.tsx:346-347, ~479-490` conversation chips (minHeight 36) and "See all"; `client/components/coach/blocks/QuickReplies.tsx:67-80` reply chips (~38pt, slop clipped). hitSlop never extends past the parent (RN docs, both platforms).
+`client/screens/NotebookEntryScreen.tsx:470, 716-720` type chips (~32pt, no room for hitSlop); `client/screens/NotebookScreen.tsx:~271-293` + Add pill and close X; `client/screens/CoachProScreen.tsx` conversation chips (`minHeight: 36` at ~:675 and ~:690 on 2026-12-01, after #2177) and "See all" (~:566). (QuickReplies was fixed since: `client/components/coach/blocks/QuickReplies.tsx` now has `minHeight: 44`; out of scope.) hitSlop never extends past the parent (RN docs, both platforms).
 
 ## Acceptance Criteria
 
@@ -26,10 +26,15 @@ Accessibility audit 2026-11-21 finding, deferred at triage by the owner (or a pa
 
 ## Implementation Notes
 
-Wrap in a 44pt target around the unchanged visual, as Chip now does. Files as listed.
+Wrap in a 44pt target around the unchanged visual, as `client/components/Chip.tsx` now does. Pin each target with the `client/components/__tests__/touch-targets.test.tsx` pattern.
+Files: `client/screens/NotebookEntryScreen.tsx`, `client/screens/NotebookScreen.tsx`, `client/screens/CoachProScreen.tsx`, their tests. Review: mobile-reviewer.
 
 ## Updates
 
 ### 2026-11-21
 
 - Filed from the accessibility audit
+
+### 2026-12-01
+
+- Triage: QuickReplies already meets 44pt and is dropped from scope; CoachPro line refs refreshed; full paths added.

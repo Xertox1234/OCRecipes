@@ -26,7 +26,7 @@ import { CoachOverlayContent } from "../CoachOverlayContent";
 
 type StreamOpts = {
   onDone?: (fullText: string, blocks: unknown[]) => void;
-  onError?: (msg: string) => void;
+  onError?: (msg: string, code?: string) => void;
 };
 
 const { stream } = vi.hoisted(() => ({
@@ -62,9 +62,11 @@ const {
   messagesHolder,
   mockOpenCoachConversation,
   mockCreate,
+  mockDelete,
   mockDisclaimerDismissed,
   captured,
 } = vi.hoisted(() => ({
+  mockDelete: vi.fn(),
   messagesHolder: { messages: [] as unknown[] },
   mockOpenCoachConversation: vi.fn(),
   mockCreate: vi.fn(),
@@ -100,6 +102,10 @@ beforeEach(() => {
 vi.mock("@/hooks/useChat", () => ({
   useCreateConversation: () => ({ mutateAsync: mockCreate }),
   useChatMessages: () => ({ data: messagesHolder.messages }),
+  useDeleteConversation: (options?: unknown) => ({
+    mutate: (id: number, callbacks?: unknown) =>
+      mockDelete(id, options, callbacks),
+  }),
 }));
 
 vi.mock("@/navigation/openCoachConversation", () => ({
@@ -630,5 +636,96 @@ describe("CoachOverlayContent — failure and dismiss controls", () => {
     const box = boxOf("Dismiss disclaimer");
     expect(box.minWidth as number).toBeGreaterThanOrEqual(44);
     expect(box.minHeight as number).toBeGreaterThanOrEqual(44);
+  });
+});
+
+// A first question refused at the daily limit left the sheet's new
+// conversation as an empty "New Chat" once the sheet closed (todo
+// 2026-11-30, other refused sends): #2171 covered only the Coach screen.
+describe("CoachOverlayContent — a refused first question", () => {
+  const proto = HTMLElement.prototype as unknown as {
+    scrollToEnd?: () => void;
+  };
+  beforeAll(() => {
+    proto.scrollToEnd = vi.fn();
+  });
+  afterAll(() => {
+    delete proto.scrollToEnd;
+  });
+  beforeEach(() => {
+    mockDelete.mockReset();
+  });
+  afterEach(() => {
+    messagesHolder.messages = [];
+    stream.startStream.mockClear();
+  });
+
+  const renderOverlay = async () => {
+    const view = renderComponent(
+      <CoachOverlayContent
+        question={{ text: "How much protein?", question: "protein_today" }}
+        screenContext="home"
+        onDismiss={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(stream.startStream).toHaveBeenCalled());
+    return view;
+  };
+  const refuse = async (msg: string, code?: string) => {
+    await act(async () => {
+      stream.setStreaming(false);
+      stream.opts.onError?.(msg, code);
+    });
+  };
+
+  it("deletes its empty conversation when the sheet closes", async () => {
+    const view = await renderOverlay();
+    await refuse("429: …", "DAILY_LIMIT_REACHED");
+    expect(mockDelete).not.toHaveBeenCalled();
+    view.unmount();
+    expect(mockDelete).toHaveBeenCalledWith(
+      9,
+      { retryServerErrors: true },
+      expect.anything(),
+    );
+  });
+
+  it("keeps it after a failure that may have saved the turn (control)", async () => {
+    const view = await renderOverlay();
+    await refuse("Response interrupted");
+    view.unmount();
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("keeps it when the re-read shows the question was saved", async () => {
+    const getData = vi
+      .spyOn(QueryClient.prototype, "getQueryData")
+      .mockReturnValue([
+        {
+          id: 1,
+          conversationId: 9,
+          role: "user",
+          content: "protein_today",
+          metadata: null,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    const view = await renderOverlay();
+    await refuse("429: …", "DAILY_LIMIT_REACHED");
+    view.unmount();
+    expect(mockDelete).not.toHaveBeenCalled();
+    getData.mockRestore();
+  });
+
+  it("keeps it once the user sends again", async () => {
+    const view = await renderOverlay();
+    await refuse("429: …", "DAILY_LIMIT_REACHED");
+    const input = await screen.findByLabelText("Type a follow-up question");
+    fireEvent.change(input, { target: { value: "and carbs?" } });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Send message"));
+    });
+    view.unmount();
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 });

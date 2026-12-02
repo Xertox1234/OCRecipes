@@ -973,7 +973,9 @@ export default function CoachChat({
         .invalidateQueries({ queryKey: chatMessagesKey(convId) })
         .catch(() => undefined);
       if (turnEpochRef.current === epoch) setOptimisticMessage(null);
-      if (failure?.atDailyLimit && turnEpochRef.current === epoch) {
+      // Either limit refuses before the route writes anything, so a
+      // conversation this send created is still empty: hand it back.
+      if (failure?.storedNothing && turnEpochRef.current === epoch) {
         const discard = refusedNewConversation({
           convId,
           created: createdConvRef.current,

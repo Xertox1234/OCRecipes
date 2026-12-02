@@ -380,13 +380,16 @@ export default function CoachProScreen() {
     return result.id;
   }, [createConversation, brief, draftWithoutBrief]);
 
-  // A first send refused at the daily limit left its new conversation empty
+  // A first send refused at a limit left its new conversation empty
   // (todo 2026-11-30): delete it, and if it is still open go back to the
   // draft it came from. Back to the draft in this same update — waiting for
   // the delete would let the "open thread left the list" check above open
-  // the newest thread instead. A failed delete leaves the empty chat in the
-  // list (logged; nothing for the user to act on).
-  const { mutate: deleteConversation } = useDeleteConversation();
+  // the newest thread instead. The delete retries a server error and, made
+  // offline, waits for the connection; one that still fails leaves the
+  // empty chat in the list (logged; nothing for the user to act on).
+  const { mutate: deleteConversation } = useDeleteConversation({
+    retryServerErrors: true,
+  });
   // Read when the refusal lands, after a re-read: the user may have opened
   // another thread by then.
   const openIdRef = useRef(conversationId);

@@ -3,10 +3,12 @@ title: "Settle radio accessibilityState: the rule says selected, Chip sends both
 status: backlog
 priority: low
 created: 2026-11-21
-updated: 2026-11-22
+updated: 2026-12-01
 assignee:
 labels: [deferred, accessibility, client, product-decision]
 github_issue:
+human_led: true
+blocked_reason: "TalkBack device check first (owner ruling 2026-11-22); the code change depends on what it announces"
 ---
 
 # Settle radio accessibilityState: the rule says selected, Chip sends both
@@ -38,3 +40,7 @@ Files: `client/components/Chip.tsx`, `docs/rules/accessibility.md` (then `npm ru
 ### 2026-11-22
 
 - Owner decision: check on TalkBack first, then standardise on whichever reading is correct (Chip stays as is until then). The rule and the component must match afterwards.
+
+### 2026-12-01
+
+- Triage: human-led. The 2026-11-22 ruling makes the TalkBack check come first, and the code change depends on its result, so an executor cannot start it.
