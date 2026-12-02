@@ -13,6 +13,12 @@ export interface CoachPhotoFailure {
    * keeps checking for the result instead of asking for a resend.
    */
   maybeSaved: boolean;
+  /**
+   * The server refused before writing anything (the daily message limit or
+   * the day's photo/scan cap), so a conversation this send created is still
+   * empty and can be removed. Unset for every other failure.
+   */
+  storedNothing?: true;
 }
 
 /** What was sent: a photo, or a barcode read by the live scanner. */
@@ -53,7 +59,12 @@ export function coachPhotoFailure(
   if (err instanceof ApiError) {
     switch (err.code) {
       case ErrorCode.DAILY_LIMIT_REACHED:
-        return { atDailyLimit: true, message: null, maybeSaved: false };
+        return {
+          atDailyLimit: true,
+          message: null,
+          maybeSaved: false,
+          storedNothing: true,
+        };
       case ErrorCode.LIMIT_REACHED:
         // The day's scan or photo count is spent; nothing was stored and
         // typed messages still work, so no coaching-limit banner.
@@ -61,6 +72,7 @@ export function coachPhotoFailure(
           atDailyLimit: false,
           message: copy.capReached,
           maybeSaved: false,
+          storedNothing: true,
         };
       case ErrorCode.AI_SHARING_REQUIRED:
         // photo-upload raises the AI-sharing prompt itself.

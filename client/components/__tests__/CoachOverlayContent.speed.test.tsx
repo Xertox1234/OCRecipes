@@ -61,6 +61,7 @@ vi.mock("@/hooks/useChat", () => ({
     mutateAsync: vi.fn().mockResolvedValue({ id: 9 }),
   }),
   useChatMessages: () => ({ data: messagesHolder.messages }),
+  useDeleteConversation: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/navigation/openCoachConversation", () => ({
   openCoachConversation: vi.fn(),
