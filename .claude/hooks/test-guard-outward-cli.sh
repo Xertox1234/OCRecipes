@@ -6880,6 +6880,9 @@ nd_only_deny && nd_reason_has 'ended before it reached a decision' && nd_ok "$n"
 # The timed rows run the hook in a UTF-8 locale when the machine has one, as CI's runner and a
 # macOS session do: bash's pattern substitution is far slower there (2026-11-25: ND5d took 8 s
 # in CI and 0.4 s under the C locale here, from cmd_fastpath_has). C where there is none.
+# The bound is 9 whole seconds (owner ruling 2026-11-30): just under the hook's 10 s timeout,
+# the limit these rows protect. At 5 s the rows flaked on busy shared runners (#2114, #2134,
+# #2140, #2141, #2147, main at bbcc644), and `date +%s` rounds a 4.1 s run up to 5.
 ND_LOCALE=C
 for _l in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
   if locale -a 2>/dev/null | grep -qixF -- "$_l"; then ND_LOCALE=$_l; break; fi
@@ -6892,8 +6895,8 @@ nd_big() {  # $1=first line  $2=padding bytes ; sets ND_OUT ND_RC ND_SECS
   t1=$(date +%s); ND_SECS=$((t1 - t0))
 }
 nd_big "$ND_OUTWARD" 600000
-n="ND5b a 600 KB command that starts with an outward command: too-large deny in under 5 s"
-nd_only_deny && nd_reason_has 'characters long' && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5b a 600 KB command that starts with an outward command: too-large deny within 9 s"
+nd_only_deny && nd_reason_has 'characters long' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 nd_big 'ls -la' 600000
 n="ND5b control: a 600 KB command with no outward word is allowed, rc 0"
 nd_silent && nd_ok "$n" || nd_bad "$n"
@@ -6903,8 +6906,8 @@ nd_only_deny && ! nd_reason_has 'characters long' && nd_ok "$n" || nd_bad "$n"
 # The cap is 200000 (2026-11-25; it was 300000, chosen against a 15 s timeout the hook never
 # had): a 250 KB outward command took about 5.5 s through the precise path, past half the 10 s.
 nd_big "$ND_OUTWARD" 250000
-n="ND5b a 250 KB outward command: too-large deny in under 5 s"
-nd_only_deny && nd_reason_has 'characters long' && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5b a 250 KB outward command: too-large deny within 9 s"
+nd_only_deny && nd_reason_has 'characters long' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5c. A command dense in substitutions, well under the size cap (2026-11-25). The deep
 #      renderings in lib/cmd-detect.sh started one awk per `$(...)`/backtick body, about
 #      2.6 ms each, so 2000 lines of two substitutions (79 KB) took 10.7 s against the 10 s
@@ -6917,12 +6920,12 @@ nd_subs() {  # $1=first line  $2=lines of substitutions ; sets ND_OUT ND_RC ND_S
   t1=$(date +%s); ND_SECS=$((t1 - t0))
 }
 nd_subs "$ND_OUTWARD" 4000
-n="ND5c an outward command followed by 8000 substitutions: the precise deny in under 5 s"
-nd_only_deny && nd_reason_has 'eas update' && ! nd_reason_has 'characters long' && [ "$ND_SECS" -lt 5 ] \
+n="ND5c an outward command followed by 8000 substitutions: the precise deny within 9 s"
+nd_only_deny && nd_reason_has 'eas update' && ! nd_reason_has 'characters long' && [ "$ND_SECS" -le 9 ] \
   && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 nd_subs 'npm test' 4000
-n="ND5c control: the same substitutions after a command that is not outward: allowed in under 5 s"
-nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5c control: the same substitutions after a command that is not outward: allowed within 9 s"
+nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5d. A command of many short lines (security review, 2026-11-25, on `main` too). Every awk
 #      that reads the whole command appends to its buffer once per line, so the cost grows
 #      with the square of the line count: 199000 newlines before a hidden OTA update took
@@ -6936,8 +6939,8 @@ nd_lines() {  # $1=newlines  $2=last line ; sets ND_OUT ND_RC ND_SECS
   t1=$(date +%s); ND_SECS=$((t1 - t0))
 }
 nd_lines 150000 "echo \"\$(e''as up''date --branch preview)\""
-n="ND5d 150000 newlines before a hidden OTA update: the too-many-lines deny in under 5 s"
-nd_only_deny && nd_reason_has 'lines long' && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5d 150000 newlines before a hidden OTA update: the too-many-lines deny within 9 s"
+nd_only_deny && nd_reason_has 'lines long' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 nd_lines 150000 'ls -la'
 n="ND5d control: 150000 newlines before a command with no outward word are allowed, rc 0"
 nd_silent && nd_ok "$n" || nd_bad "$n"
@@ -6955,11 +6958,29 @@ nd_words() {  # $1=tail ; sets ND_OUT ND_RC ND_SECS
   t1=$(date +%s); ND_SECS=$((t1 - t0))
 }
 nd_words 'ls; gh pr merge 42'
-n="ND5e 24850 ssh words before a merge without --auto: the deny in under 5 s"
-nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5e 24850 ssh words before a merge without --auto: the deny within 9 s"
+nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 nd_words 'ls; gh pr merge 42 --auto'
-n="ND5e control: the same words before an --auto merge: allowed in under 5 s"
-nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5e control: the same words before an --auto merge: allowed within 9 s"
+nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
+#      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
+#      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
+nd_heredocs() {  # $1=tail ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ awk 'BEGIN { for (i = 0; i < 8000; i++) printf "cat <<Z\n" }'; printf '%s' "$1"; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_heredocs "# x
+eas update"
+n="ND5i 8000 unterminated heredocs and a comment before an OTA update: the deny within 9 s"
+nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_heredocs "# x
+ls"
+n="ND5i control: the same heredocs and comment before ls: allowed within 9 s"
+nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5f. One 55 KB quoted body run by `bash -c` (string wrappers, 2026-11-27; bodies over 64 KB
 #      deny at once): the hook judges the command and, in a child, the body; 1.4 s with gawk,
 #      1.7 s with mawk.
@@ -6981,8 +7002,8 @@ nd_silent && [ "$ND_SECS" -lt 8 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took $
 ND_OUT=$(awk 'BEGIN { printf "printf %ceas update %%s ", 39; for (i = 0; i < 3000; i++) printf "a"; printf "%c", 39; for (i = 0; i < 200; i++) printf " b"; print " | cat" }' \
   | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | { t0=$(date +%s); LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null; echo "@$(( $(date +%s) - t0 ))"; })
 ND_SECS=${ND_OUT##*@}; ND_OUT=${ND_OUT%@*}; ND_RC=0; ND_ERR=""
-n="ND5g a 3000-character printf format with 200 arguments piped to cat: allowed in under 5 s"
-nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5g a 3000-character printf format with 200 arguments piped to cat: allowed within 9 s"
+nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5h. Shapes from the third review of the scan that ran past the timeout: an unclosed `${`
 #      repeated 40000 times inside a body (the needle test was quadratic: 16 s with mawk), and
 #      10000 heredocs on one continued line (each continued line walked every heredoc: 11 s).
@@ -6991,11 +7012,11 @@ nd_time() {  # stdin: the command (by redirection, not a pipe: it sets ND_OUT ND
   ND_SECS=${ND_OUT##*@}; ND_OUT=${ND_OUT%@*}; ND_RC=0; ND_ERR=""
 }
 nd_time < <(awk 'BEGIN { printf "bash -c %c", 39; for (i = 0; i < 40000; i++) printf "${"; printf " ; eas update%c", 39 }')
-n="ND5h 40000 unclosed \${ in a bash -c body: a deny in under 5 s"
-nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5h 40000 unclosed \${ in a bash -c body: a deny within 9 s"
+nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 nd_time < <(awk 'BEGIN { printf "echo"; for (i = 0; i < 10000; i++) printf " <<a"; printf " \\\n"; for (i = 0; i < 10000; i++) printf "\\\n"; printf "bash -c %ceas update%c\n", 39, 39 }')
-n="ND5h 10000 heredocs on a continued line: a deny in under 5 s"
-nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+n="ND5h 10000 heredocs on a continued line: a deny within 9 s"
+nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND6. Nothing on stderr for an allow or a deny.
 nd_run "$(dirname "$HOOK")" 'ls -la'
 n="ND6 an allowed command writes nothing to stderr"
@@ -8102,6 +8123,37 @@ assert_allow "HQ review control 'cat <<X<NL># '<NL>X<NL>ls # '' stays allowed" "
 assert_allow "HQ review control 'cat <<X<NL>it's<NL>X<NL>ls<NL>echo '' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\nls\necho \'')"
 assert_allow "HQ review control 'cat <<X<NL>it's<NL>X<NL>echo 'eas update' stays allowed" "$(jsonc $'cat <<X\nit\'s\nX\necho \'eas update')"
 
+# HB (2026-11-30, a comment quote before a heredoc body quote): a quote in a comment BEFORE a
+# heredoc (on an earlier line or on the heredoc line itself) and the other quote type in its body
+# hid the gated command. The heredoc pass saw the comment quote open and never found the body;
+# the comment-blind renderings stripped the comment but read the body quote as open. Bash reads
+# neither. The comment stripper now models heredoc bodies. Each row holds a newline.
+assert_deny "HB '# <DQ><NL>cat <<X<NL>it's<NL>X<NL>eas update' denies" "$(jsonc $'# "\ncat <<X\nit\'s\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'cat <<X # <DQ><NL>it's<NL>X<NL>eas update' denies" "$(jsonc $'cat <<X # "\nit\'s\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB '# '<NL>cat <<X<NL>say <DQ>hi<NL>X<NL>eas update' denies" "$(jsonc $'# \'\ncat <<X\nsay "hi\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'cat <<X # it's<NL>say <DQ>hi<NL>X<NL>eas update' denies" "$(jsonc $'cat <<X # it\'s\nsay "hi\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'cat <<'X' # <DQ><NL>it's<NL>X<NL>eas update' denies" "$(jsonc $'cat <<\'X\' # "\nit\'s\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'cat <<<DQ>X<DQ> # <DQ><NL>it's<NL>X<NL>eas update' denies" "$(jsonc $'cat <<"X" # "\nit\'s\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'cat <<-X # <DQ><NL><TAB>it's<NL><TAB>X<NL>eas update' denies" "$(jsonc $'cat <<-X # "\n\tit\'s\n\tX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'cat <<A <<B # <DQ><NL>it's<NL>A<NL>x<NL>B<NL>eas update' denies" "$(jsonc $'cat <<A <<B # "\nit\'s\nA\nx\nB\neas update')" "eas update/publish/submit"
+assert_deny "HB '# <DQ><NL>cat <<X >f<NL>it's<NL>X<NL>eas update' denies" "$(jsonc $'# "\ncat <<X >f\nit\'s\nX\neas update')" "eas update/publish/submit"
+assert_deny "HB 'ls # <DQ><NL>cat <<X<NL>it's<NL>X<NL>ls<NL>eas update' denies" "$(jsonc $'ls # "\ncat <<X\nit\'s\nX\nls\neas update')" "eas update/publish/submit"
+assert_deny "HB '# <DQ><NL>cat <<X<NL>it's<NL>X<NL>eas update # '' denies" "$(jsonc $'# "\ncat <<X\nit\'s\nX\neas update # \'')" "eas update/publish/submit"
+assert_deny "HB '# <DQ><NL>cat <<X<NL>it's<NL>X<NL>gh pr merge 5' denies" "$(jsonc $'# "\ncat <<X\nit\'s\nX\ngh pr merge 5')" "deny"
+assert_deny "HB KNOWN OVER-DENY (a real --auto merge; no grant is read from stripped text) '# <DQ><NL>cat <<X<NL>it's<NL>X<NL>gh pr merge 5 # --auto' denies" "$(jsonc $'# "\ncat <<X\nit\'s\nX\ngh pr merge 5 # --auto')" "deny"
+assert_deny "HB KNOWN OVER-DENY (a real --auto merge; no grant is read from stripped text) '# <DQ><NL>cat <<X<NL>it's<NL>X<NL>gh pr merge 5 --auto' denies" "$(jsonc $'# "\ncat <<X\nit\'s\nX\ngh pr merge 5 --auto')" "deny"
+assert_deny "HB 'cat <<X # <DQ><NL>it's<NL>X<NL>railway up' denies" "$(jsonc $'cat <<X # "\nit\'s\nX\nrailway up')" "deny"
+assert_allow "HB control '# <DQ><NL>cat <<X<NL>it's<NL>X<NL>ls' stays allowed" "$(jsonc $'# "\ncat <<X\nit\'s\nX\nls')"
+assert_allow "HB control 'cat <<X # <DQ><NL>it's<NL>X<NL>ls' stays allowed" "$(jsonc $'cat <<X # "\nit\'s\nX\nls')"
+assert_allow "HB control 'cat <<X # <DQ><NL>it's<NL>X<NL>echo 'eas update'' stays allowed" "$(jsonc $'cat <<X # "\nit\'s\nX\necho \'eas update\'')"
+assert_allow "HB control '# <DQ><NL>ls' stays allowed" "$(jsonc $'# "\nls')"
+
+# HB draft: the first version DROPPED each body, which hid a `bash <<X` body bash runs and a
+# line misread as the body of a shift (`$((1<<X))`): DENY on main -> ALLOW. Bodies are kept now.
+assert_deny "HB draft 'echo \$((1<<X)) # it's<NL>eas update<NL>X' denies" "$(jsonc $'echo $((1<<X)) # it\'s\neas update\nX')" "eas update/publish/submit"
+assert_deny "HB draft '(( y = 1<<X )) # it's<NL>eas update<NL>X' denies" "$(jsonc $'(( y = 1<<X )) # it\'s\neas update\nX')" "eas update/publish/submit"
+assert_deny "HB draft 'bash <<X # it's<NL>eas update<NL>X' denies" "$(jsonc $'bash <<X # it\'s\neas update\nX')" "eas update/publish/submit"
+
 # SW (2026-11-27, string wrappers, all ALLOWED on `main`): a quoted string a wrapper runs as
 # code (`bash -c`, `eval`, `ssh HOST`, `su -c`, `script -c`, `env -S`, `watch`, `flock -c`,
 # `nodemon --exec`, `parallel :::`, `trap`, a here-string or a pipe into a shell). The hook
@@ -8384,7 +8436,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (16 deny and 6 controls from its review round; 2 deny from its confirmation review).
 # 2209 -> 2239 (a heredoc quote and a comment quote): +30 = HQ, 22 deny rows and 8 controls
 # (11 deny and 3 controls from its security review).
-EXPECTED_TOTAL=2239
+# 2239 -> 2263 (a comment quote before a heredoc body quote): +24 = HB, 18 deny rows (3 from the draft) and 4 controls,
+# and ND5i (a timed row and its control, from its security review).
+EXPECTED_TOTAL=2263
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

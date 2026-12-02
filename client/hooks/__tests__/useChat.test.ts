@@ -23,6 +23,7 @@ import {
   viewCoachConversation,
 } from "../useCoachUnreadReplies";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
+import { ApiError } from "@/lib/api-error";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
 import { AppState } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
@@ -1379,6 +1380,54 @@ describe("useDeleteConversation", () => {
       "/api/chat/conversations/5",
     );
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([8]);
+  });
+
+  // The empty chat a refused first send leaves behind is deleted with no one
+  // watching, so a server hiccup used to leave it in the list (todo
+  // 2026-11-30, other refused sends). Offline needs nothing here: a mutation
+  // made offline pauses and resumes on reconnect.
+  describe("retryServerErrors (the empty-chat cleanup)", () => {
+    it("tries again after a server error", async () => {
+      const { wrapper } = createQueryWrapper();
+      mockApiRequest
+        .mockRejectedValueOnce(new ApiError("500: boom", undefined, 500))
+        .mockResolvedValue({ json: async () => ({}) });
+      const { result } = renderHook(
+        () => useDeleteConversation({ retryServerErrors: true }),
+        { wrapper },
+      );
+      await act(async () => {
+        await result.current.mutateAsync(5);
+      });
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not retry a 4xx such as an already-deleted chat", async () => {
+      const { wrapper } = createQueryWrapper();
+      mockApiRequest.mockRejectedValue(
+        new ApiError("404: gone", undefined, 404),
+      );
+      const { result } = renderHook(
+        () => useDeleteConversation({ retryServerErrors: true }),
+        { wrapper },
+      );
+      await act(async () => {
+        await result.current.mutateAsync(5).catch(() => undefined);
+      });
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the user's own delete unretried (control)", async () => {
+      const { wrapper } = createQueryWrapper();
+      mockApiRequest.mockRejectedValue(
+        new ApiError("500: boom", undefined, 500),
+      );
+      const { result } = renderHook(() => useDeleteConversation(), { wrapper });
+      await act(async () => {
+        await result.current.mutateAsync(5).catch(() => undefined);
+      });
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

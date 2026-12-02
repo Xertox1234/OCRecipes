@@ -12,6 +12,11 @@ export interface CoachStreamExtras {
   writeCards?: boolean;
   /** The live card on screen and the user's edits to it. */
   liveCard?: { cardId: string; edits: WriteCardEdits };
+  /**
+   * Regenerate: the saved question this send replaces. The server removes
+   * that exchange itself, in the same step that admits the resend.
+   */
+  regenerateOf?: number;
 }
 
 /**
@@ -59,5 +64,6 @@ export function buildCoachStreamBody(
     body.cardKinds = [...EXTRA_CARD_KINDS];
   }
   if (extras?.liveCard) body.liveCard = extras.liveCard;
+  if (extras?.regenerateOf) body.regenerateOf = extras.regenerateOf;
   return body;
 }

@@ -8,7 +8,33 @@ describe("coachPhotoFailure", () => {
   it("treats the daily limit as the limit banner, not an error line", () => {
     expect(
       coachPhotoFailure(new ApiError("x", ErrorCode.DAILY_LIMIT_REACHED)),
-    ).toEqual({ atDailyLimit: true, message: null, maybeSaved: false });
+    ).toEqual({
+      atDailyLimit: true,
+      message: null,
+      maybeSaved: false,
+      storedNothing: true,
+    });
+  });
+
+  // Both limits refuse before the route writes anything (chat-photo.ts,
+  // chat-barcode.ts), so a new conversation the send created stays empty.
+  it.each([ErrorCode.DAILY_LIMIT_REACHED, ErrorCode.LIMIT_REACHED])(
+    "says %s stored nothing",
+    (code) => {
+      expect(coachPhotoFailure(new ApiError("x", code)).storedNothing).toBe(
+        true,
+      );
+    },
+  );
+
+  it("does not claim nothing was stored for other failures", () => {
+    for (const err of [
+      new ApiError("x", ErrorCode.RATE_LIMITED),
+      new ApiError("x", ErrorCode.REQUEST_IN_FLIGHT),
+      new Error("boom"),
+    ]) {
+      expect(coachPhotoFailure(err).storedNothing).toBeUndefined();
+    }
   });
 
   it.each([
@@ -104,7 +130,12 @@ describe("coachPhotoFailure", () => {
           new ApiError("x", ErrorCode.DAILY_LIMIT_REACHED),
           "barcode",
         ),
-      ).toEqual({ atDailyLimit: true, message: null, maybeSaved: false });
+      ).toEqual({
+        atDailyLimit: true,
+        message: null,
+        maybeSaved: false,
+        storedNothing: true,
+      });
     });
   });
 });

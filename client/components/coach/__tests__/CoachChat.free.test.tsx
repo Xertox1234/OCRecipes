@@ -492,24 +492,113 @@ describe("CoachChat (free) — daily limit", () => {
   });
 });
 
-// Regenerate deletes the last exchange, then resends the question as a new
-// turn — which spends one of the day's messages (the server counts claims,
-// and deleting a message does not give its claim back). At the limit that
-// resend is refused, so the old reply would be gone for nothing.
+// A first send refused at the daily limit used to leave its new conversation
+// behind as an empty "New Chat" (todo 2026-11-30): the host is told, so it
+// can delete it. A conversation the user opened is never handed over.
+describe("CoachChat (free) — a refused first send", () => {
+  function renderDraft() {
+    const onCreateConversation = vi.fn().mockResolvedValue(42);
+    const onRefusedNewConversation = vi.fn();
+    const ui = (conversationId: number | null) => (
+      <CoachChat
+        conversationId={conversationId}
+        onCreateConversation={onCreateConversation}
+        onRefusedNewConversation={onRefusedNewConversation}
+        isCoachPro={false}
+        warmUpHook={warmUpHook}
+      />
+    );
+    const result = renderComponent(ui(null));
+    return {
+      onCreateConversation,
+      onRefusedNewConversation,
+      // The host opens the conversation the send created, as CoachProScreen does.
+      openCreated: () => result.rerender(ui(42)),
+    };
+  }
+
+  async function send(text: string) {
+    fireEvent.change(input(), { target: { value: text } });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Send message"));
+    });
+  }
+
+  it("hands the new, still-empty conversation back to the host", async () => {
+    messagesState.data = [];
+    const { onCreateConversation, onRefusedNewConversation, openCreated } =
+      renderDraft();
+    await send("what should I eat?");
+    expect(onCreateConversation).toHaveBeenCalledOnce();
+    openCreated();
+    await act(async () => {
+      coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
+    });
+    expect(onRefusedNewConversation).toHaveBeenCalledWith(42);
+    // The at-limit notice stays (owner decision).
+    expect(screen.getByText(/reached today.s coaching limit/i)).toBeTruthy();
+  });
+
+  it("keeps a conversation the user opened, and its messages", async () => {
+    messagesState.data = [
+      message({ id: 1, role: "user", content: "hi" }),
+      message({ id: 2, role: "assistant", content: "Hello there." }),
+    ];
+    const onRefusedNewConversation = vi.fn();
+    renderComponent(
+      <CoachChat
+        conversationId={7}
+        onCreateConversation={vi.fn()}
+        onRefusedNewConversation={onRefusedNewConversation}
+        isCoachPro={false}
+        warmUpHook={warmUpHook}
+      />,
+    );
+    await send("one more?");
+    await act(async () => {
+      coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
+    });
+    expect(onRefusedNewConversation).not.toHaveBeenCalled();
+    expect(screen.getByText("Hello there.")).toBeTruthy();
+  });
+
+  it("keeps the new conversation when the send failed for another reason", async () => {
+    messagesState.data = [];
+    const { onRefusedNewConversation, openCreated } = renderDraft();
+    await send("what should I eat?");
+    openCreated();
+    await act(async () => {
+      coachStreamRef.onError?.("503: …", "AI_NOT_CONFIGURED");
+    });
+    expect(onRefusedNewConversation).not.toHaveBeenCalled();
+  });
+});
+
+// Regenerate is free (owner decision 2026-11-30): the server replaces the
+// exchange without spending a new message, so a free user at the limit keeps
+// Regenerate — their last message of the day gets a new reply instead of
+// losing the old one. The at-limit notice and Upgrade stay as they are.
 describe("CoachChat (free) — Regenerate at the daily limit", () => {
   const thread = () => [
     message({ id: 1, role: "user", content: "hi" }),
     message({ id: 2, role: "assistant", content: "Hello there." }),
   ];
 
-  it("offers no Regenerate once the day's limit is reached", () => {
+  it("keeps Regenerate at the limit, and it resends as a Regenerate", async () => {
     messagesState.data = thread();
     renderChat();
-    expect(screen.getByLabelText("Regenerate response")).toBeTruthy();
     act(() => {
       coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
     });
-    expect(screen.queryByLabelText("Regenerate response")).toBeNull();
+    expect(screen.getByText(/reached today.s coaching limit/i)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Regenerate response"));
+    });
+    expect(mockStartStream).toHaveBeenCalledWith(
+      1,
+      "hi",
+      expect.objectContaining({ regenerateOf: 1 }),
+    );
   });
 
   it("a Pro user keeps Regenerate (control)", () => {

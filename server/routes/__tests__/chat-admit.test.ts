@@ -305,6 +305,82 @@ describe("admitTurn — counted path", () => {
   });
 });
 
+// Regenerate is free for a free user (owner decision 2026-11-30); the limit
+// check decides, bound to the regenerated turn. Coach Pro's redo is counted.
+describe("admitTurn — Regenerate", () => {
+  const freeUser = {
+    coachPro: false,
+    coachProDailyMessages: 0,
+  } as unknown as TurnFeatures;
+
+  it("hands a free user's Regenerate to the limit check as a free redo", async () => {
+    vi.mocked(isRecipeFinderEnabled).mockReturnValue(false);
+    const out = await admitTurn(args({ features: freeUser, regenerateOf: 41 }));
+    expect(out?.userMessage).toBe(userMessage);
+    expect(storage.createChatMessageWithLimitCheck).toHaveBeenCalledWith(
+      7,
+      "u1",
+      "hi",
+      10,
+      "coach",
+      { regenerate: { messageId: 41, free: true } },
+    );
+  });
+
+  it("a Coach Pro Regenerate is not free (Pro unchanged)", async () => {
+    vi.mocked(isRecipeFinderEnabled).mockReturnValue(false);
+    await admitTurn(args({ regenerateOf: 41 }));
+    expect(storage.createChatMessageWithLimitCheck).toHaveBeenCalledWith(
+      7,
+      "u1",
+      "hi",
+      10,
+      "coach",
+      { regenerate: { messageId: 41, free: false } },
+    );
+  });
+
+  it("409s a target the limit check will not replace, and never says 'limit'", async () => {
+    const { RegenerateTargetError } = await import("../../storage/chat-errors");
+    vi.mocked(storage.createChatMessageWithLimitCheck).mockRejectedValue(
+      new RegenerateTargetError(),
+    );
+    const a = args({ features: freeUser, regenerateOf: 41 });
+    expect(await admitTurn(a)).toBeNull();
+    expect(resOf(a).status).toHaveBeenCalledWith(409);
+    expect(resOf(a).json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "CONFLICT" }),
+    );
+  });
+
+  it("a redo refused at the limit is a 429 as before", async () => {
+    vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(null);
+    const a = args({ features: freeUser, regenerateOf: 41 });
+    expect(await admitTurn(a)).toBeNull();
+    expect(resOf(a).status).toHaveBeenCalledWith(429);
+  });
+
+  it.each([
+    ["a recipe chat", { conversationType: "recipe" as const }],
+    ["a remix chat", { conversationType: "remix" as const }],
+    ["a finder tap", { finderAction: action }],
+  ])("409s a Regenerate of %s before any write", async (_label, extra) => {
+    const a = args({ regenerateOf: 41, ...extra });
+    expect(await admitTurn(a)).toBeNull();
+    expect(resOf(a).status).toHaveBeenCalledWith(409);
+    expect(storage.createChatMessageWithLimitCheck).not.toHaveBeenCalled();
+    expect(storage.createFinderUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("adds no opening brief to a Regenerate", async () => {
+    vi.mocked(isRecipeFinderEnabled).mockReturnValue(false);
+    await admitTurn(
+      args({ features: freeUser, regenerateOf: 41, openingBrief: "full" }),
+    );
+    expect(buildCoachBrief).not.toHaveBeenCalled();
+  });
+});
+
 describe("admitTurn — opening brief", () => {
   const brief: RenderedBrief = {
     greeting: "Good afternoon.",
@@ -350,6 +426,21 @@ describe("admitTurn — opening brief", () => {
     });
     expect(storage.createChatMessage).not.toHaveBeenCalled();
     expect(storage.acknowledgeReminders).not.toHaveBeenCalled();
+  });
+
+  // The saved row draws its stat tiles from this, so they stay once the
+  // first message is sent. Rendered here from the user's data, not sent.
+  it("saves the brief's stat tiles with it", async () => {
+    const stats = [
+      { value: "1,949", label: "Remaining" },
+      { value: "146 g", label: "Protein to go" },
+    ];
+    vi.mocked(buildCoachBrief).mockResolvedValue({ ...brief, stats });
+    await admitTurn(args({ openingBrief: "full" }));
+    expect(briefOpt()).toEqual({
+      content: brief.text,
+      metadata: { kind: "opening_brief", stats },
+    });
   });
 
   it("saves nothing itself when the limit is reached", async () => {

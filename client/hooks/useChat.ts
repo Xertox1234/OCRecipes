@@ -5,10 +5,9 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { BriefForm } from "@shared/lib/opening-brief";
+import { ApiError } from "@/lib/api-error";
 import {
   apiRequest,
-  getApiUrl,
-  notifyIfStreamSessionExpired,
   type QueryErrorMeta,
   type MutationErrorMeta,
 } from "@/lib/query-client";
@@ -19,20 +18,17 @@ import {
   settlePinConversation,
 } from "@/lib/mutation-defaults";
 import { tokenStorage } from "@/lib/token-storage";
-import { getDeviceTimezone } from "@/lib/timezone";
 import {
   CHAT_GENERIC_ERROR,
   chatRequestErrorCopy,
-  parseErrorCode,
 } from "@/lib/chat-error-copy";
-import { raiseIfAiSharingRequired } from "@/lib/ai-sharing-events";
 import {
-  streamSse,
-  watchStreamHealth,
-  pollUntilTurnSettled,
-  type SseOutcome,
-  type StreamHealthTrip,
-} from "@/lib/sse-xhr";
+  handleChatStreamRefusal,
+  markChatTurnStale,
+  openChatStream,
+  pollChatTurnSettled,
+} from "@/lib/chat-stream";
+import type { SseOutcome, StreamHealthTrip } from "@/lib/sse-xhr";
 import { clearCoachReplyUnread } from "@/hooks/useCoachUnreadReplies";
 import type { ChatConversation } from "@/types/api";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -331,12 +327,30 @@ export function useCreateConversation(meta?: MutationErrorMeta) {
   });
 }
 
-export function useDeleteConversation() {
+/**
+ * `retryServerErrors`: for a delete no one is watching (the empty chat a
+ * refused first send leaves). It tries twice more after a 5xx or a failure
+ * with no status; a 4xx (e.g. already deleted) is final. Offline needs no
+ * retry: the mutation pauses and resumes on reconnect. A user's own delete
+ * leaves it off, so its error toast is not held back by the retries.
+ */
+export function useDeleteConversation(
+  options: { retryServerErrors?: boolean } = {},
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
       await apiRequest("DELETE", `/api/chat/conversations/${id}`);
     },
+    ...(options.retryServerErrors && {
+      retry: (failureCount: number, error: Error) =>
+        failureCount < 2 &&
+        !(
+          error instanceof ApiError &&
+          error.status !== undefined &&
+          error.status < 500
+        ),
+    }),
     onSuccess: (_data, id) => {
       // A deleted conversation can never be opened, so nothing else would clear
       // its "unread Coach reply" mark and the Coach tab dot would stick.
@@ -474,11 +488,6 @@ export function useSendMessage(conversationId: number | null) {
       let ownController: AbortController | null = null;
 
       try {
-        const baseUrl = getApiUrl();
-        const url = new URL(
-          `/api/chat/conversations/${effectiveId}/messages`,
-          baseUrl,
-        );
         const token = await tokenStorage.get();
         if (epoch !== sendEpochRef.current) {
           // Aborted (or superseded by a newer send) while awaiting the
@@ -488,14 +497,6 @@ export function useSendMessage(conversationId: number | null) {
           // state; this call must not touch it or send a request.
           return;
         }
-        // X-Timezone is required, not decorative: a coach conversation's
-        // notebook follow-up dates and "today" are anchored in this zone on
-        // the server, which falls back to UTC without it.
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          "X-Timezone": getDeviceTimezone(),
-        };
-        if (token) headers["Authorization"] = `Bearer ${token}`;
 
         const requestBody = JSON.stringify({
           content,
@@ -604,27 +605,29 @@ export function useSendMessage(conversationId: number | null) {
         // (data or server ping) for 20 s is a dead socket: abort quietly and
         // poll for whatever the server saved.
         const tripped: { reason: StreamHealthTrip | null } = { reason: null };
-        const health = watchStreamHealth((reason) => {
-          tripped.reason = reason;
-          controller.abort();
+        let resolveOutcome!: (outcome: SseOutcome) => void;
+        const outcomePromise = new Promise<SseOutcome>((resolve) => {
+          resolveOutcome = resolve;
+        });
+        const disposeHealth = openChatStream({
+          conversationId: effectiveId,
+          token,
+          body: requestBody,
+          timeoutMs: CHAT_XHR_TIMEOUT_MS,
+          inactivityMs: CHAT_INACTIVITY_MS,
+          signal: controller.signal,
+          onEvent: (data) => handleEvent(data as ChatSseEvent),
+          onClose: resolveOutcome,
+          onHealthTrip: (reason) => {
+            tripped.reason = reason;
+            controller.abort();
+          },
         });
         let outcome: SseOutcome;
         try {
-          outcome = await new Promise<SseOutcome>((resolve) => {
-            streamSse({
-              url: url.href,
-              body: requestBody,
-              headers,
-              timeoutMs: CHAT_XHR_TIMEOUT_MS,
-              inactivityMs: CHAT_INACTIVITY_MS,
-              signal: controller.signal,
-              onEvent: (data) => handleEvent(data as ChatSseEvent),
-              onBytes: health.noteBytes,
-              onClose: resolve,
-            });
-          });
+          outcome = await outcomePromise;
         } finally {
-          health.dispose();
+          disposeHealth();
         }
 
         if (outcome.kind === "network" || tripped.reason === "offline") {
@@ -640,18 +643,12 @@ export function useSendMessage(conversationId: number | null) {
           (outcome.kind === "load" || outcome.kind === "http-error") &&
           (outcome.status < 200 || outcome.status >= 300)
         ) {
-          // This raw XHR bypasses the apiRequest 401 interceptor; a dead
-          // token must still end the session (with the toast).
-          void notifyIfStreamSessionExpired(
+          // Static copy chosen by code — never the response body.
+          const code = handleChatStreamRefusal(
             outcome.status,
             outcome.responseText,
             token,
           );
-          // Static copy chosen by code — never the response body.
-          const code = parseErrorCode(outcome.responseText);
-          // Sending a message is something the user started (privacy audit
-          // H3): a refusal for AI being off opens the question.
-          raiseIfAiSharingRequired(code);
           setRequestError(chatRequestErrorCopy(code));
           setRequestErrorCode(code ?? null);
         }
@@ -660,15 +657,18 @@ export function useSendMessage(conversationId: number | null) {
         if (aborted && tripped.reason === "dead-socket") {
           // Quiet abort: no error copy. The server may still be generating
           // (recipe) or not yet have noticed the close, so poll the messages
-          // instead of a single refetch.
+          // instead of a single refetch. Only the list is marked stale here,
+          // unlike markChatTurnStale: the poll below re-reads the messages
+          // itself, so marking them too would add nothing.
           void queryClient.invalidateQueries({
             queryKey: ["/api/chat/conversations"],
             refetchType: "none",
           });
           if (epoch === sendEpochRef.current) {
-            cancelPollRef.current = pollUntilTurnSettled(queryClient, [
-              `/api/chat/conversations/${effectiveId}/messages`,
-            ]);
+            cancelPollRef.current = pollChatTurnSettled(
+              queryClient,
+              effectiveId,
+            );
           }
         } else if (aborted) {
           // The XHR was intentionally aborted (e.g. RecipeChatScreen
@@ -676,19 +676,11 @@ export function useSendMessage(conversationId: number | null) {
           // reply server-side after a disconnect (finish-and-save policy —
           // see server/routes/chat.ts); this used to be skipped entirely
           // back when the server also stopped on disconnect and there was
-          // nothing new to fetch. Mark both queries stale so the next view
-          // refetches the finished reply instead of serving this pre-settle
-          // cache. `refetchType: "none"` defers the refetch instead of
-          // racing the server's still-in-flight write (same pattern as
-          // CoachOverlayContent / CoachChat, #1060).
-          void queryClient.invalidateQueries({
-            queryKey: chatMessagesKey(effectiveId),
-            refetchType: "none",
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["/api/chat/conversations"],
-            refetchType: "none",
-          });
+          // nothing new to fetch. Mark the conversation stale so the next
+          // view refetches the finished reply instead of serving this
+          // pre-settle cache (the same mark CoachOverlayContent and CoachChat
+          // set on unmount).
+          markChatTurnStale(queryClient, effectiveId);
         } else if (
           !receivedDone &&
           (streamingContentRef.current.length > 0 ||
@@ -715,9 +707,10 @@ export function useSendMessage(conversationId: number | null) {
             streamingContentRef.current.length === 0 &&
             epoch === sendEpochRef.current
           ) {
-            cancelPollRef.current = pollUntilTurnSettled(queryClient, [
-              `/api/chat/conversations/${effectiveId}/messages`,
-            ]);
+            cancelPollRef.current = pollChatTurnSettled(
+              queryClient,
+              effectiveId,
+            );
           }
         }
       } catch (e) {

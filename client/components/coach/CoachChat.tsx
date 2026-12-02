@@ -44,7 +44,6 @@ import { UpgradeModal } from "@/components/UpgradeModal";
 import { useTheme } from "@/hooks/useTheme";
 import {
   useChatMessages,
-  useDeleteChatMessageForRetry,
   useSaveRecipeFromChat,
   type ChatMessage,
   type StreamingRecipe,
@@ -104,6 +103,7 @@ import {
   isPhotoTurnText,
   turnStartBlocked,
   draftToRestore,
+  refusedNewConversation,
   removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
 import type { FinderContext } from "@/components/coach/blocks";
@@ -118,6 +118,7 @@ import { chatMessagesKey } from "@/lib/query-keys";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { chatRequestErrorCopy } from "@/lib/chat-error-copy";
 import { pollUntilTurnSettled } from "@/lib/sse-xhr";
+import { markChatTurnStale } from "@/lib/chat-stream";
 import type { useCoachWarmUp } from "@/hooks/useCoachWarmUp";
 import type {
   ChatStackParamList,
@@ -162,6 +163,12 @@ interface CoachChatProps {
   onTurnBusyChange?: (busy: boolean) => void;
   /** The brief's "Not today": the host clears just that reminder type. */
   onDismissReminder?: (type: "meal-log") => void;
+  /**
+   * The send that created `conversationId` was refused at the daily limit
+   * and nothing was saved: the host deletes the empty conversation and goes
+   * back to the draft. Never called for a conversation the user opened.
+   */
+  onRefusedNewConversation?: (conversationId: number) => void;
 }
 
 type ChatListItem =
@@ -206,6 +213,7 @@ export default function CoachChat({
   onReplyDone,
   onTurnBusyChange,
   onDismissReminder,
+  onRefusedNewConversation,
 }: CoachChatProps) {
   const { theme } = useTheme();
   const navigation = useNavigation<CoachChatNavigationProp>();
@@ -218,10 +226,6 @@ export default function CoachChat({
   const toast = useToast();
   const haptics = useHaptics();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
-  // Destructure rather than depend on the mutation objects themselves —
-  // useMutation returns a new object identity every render, which would
-  // make every useCallback below that depends on it re-create every render.
-  const { mutateAsync: deleteChatMessage } = useDeleteChatMessageForRetry();
   const { make: makeFinderItem, makingId: makingFinderItemId } =
     useMakeSuggestionFlow();
   // Flows whose idea cards came back expired (410).
@@ -303,19 +307,15 @@ export default function CoachChat({
   // Newest saved row id, read at send time (see `optimisticAfter`).
   const lastSavedIdRef = useRef<number | null>(null);
   // The turn on its way, for onError: the typed text (null for a photo or a
-  // finder button) and the newest saved id when it started.
+  // finder button), the newest saved id when it started, and for a
+  // Regenerate the saved question it replaces.
   const sentTurnRef = useRef<{
     text: string | null;
     lastSavedId: number | null;
+    regenerateOf?: number;
   } | null>(null);
   const [streamingError, setStreamingError] = useState<string | null>(null);
   const [isAtDailyLimit, setIsAtDailyLimit] = useState(false);
-  // Regenerate spends one of the day's messages (deleting the exchange does
-  // not give its slot back), so a free user at the limit gets none: the old
-  // reply would be deleted and its resend refused. Known only once a send
-  // was refused (the client has no count before that); the next send clears
-  // it. Coach Pro is unchanged.
-  const retryHeld = !isCoachPro && isAtDailyLimit;
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [optimisticMessage, setOptimisticMessage] = useState<string | null>(
     null,
@@ -332,6 +332,9 @@ export default function CoachChat({
   } | null>(null);
   // Bumped on every send, so a late refetch cannot clear a newer question.
   const turnEpochRef = useRef(0);
+  // The conversation a send created, and that send's epoch: a refusal at the
+  // daily limit hands only that one back to be deleted (refusedNewConversation).
+  const createdConvRef = useRef<{ convId: number; epoch: number } | null>(null);
 
   const listRef = useRef<FlatList<ChatListItem>>(null);
   // The native ScrollView, not the FlatList: the FlatList works the end out
@@ -586,11 +589,24 @@ export default function CoachChat({
           void queryClient.invalidateQueries({ queryKey });
         }
         if (turnEpochRef.current !== epoch) return;
+        if (code === ErrorCode.DAILY_LIMIT_REACHED) {
+          const discard = refusedNewConversation({
+            convId,
+            created: createdConvRef.current,
+            epoch,
+            messages: rows,
+          });
+          if (discard !== null) {
+            createdConvRef.current = null;
+            onRefusedNewConversation?.(discard);
+          }
+        }
         const draft = draftToRestore({
           sentText: sent?.text ?? null,
           lastSavedIdAtSend: sent?.lastSavedId ?? null,
           messages: rows,
           currentInput: inputTextRef.current,
+          replacedId: sent?.regenerateOf,
         });
         if (draft !== null) setInputText(draft);
       });
@@ -905,6 +921,7 @@ export default function CoachChat({
       stopPhotoFollowUp();
       sentTurnRef.current = null;
       turnEpochRef.current += 1;
+      createdConvRef.current = null;
       followLatest();
       setPendingSave(null);
       setOptimisticAfter(lastSavedIdRef.current);
@@ -929,7 +946,12 @@ export default function CoachChat({
     ensureConversation: async () => {
       if (conversationId) return conversationId;
       try {
-        return await onCreateConversation();
+        const created = await onCreateConversation();
+        createdConvRef.current = {
+          convId: created,
+          epoch: turnEpochRef.current,
+        };
+        return created;
       } catch {
         cancelPhotoAnnouncement();
         setOptimisticMessage(null);
@@ -951,6 +973,22 @@ export default function CoachChat({
         .invalidateQueries({ queryKey: chatMessagesKey(convId) })
         .catch(() => undefined);
       if (turnEpochRef.current === epoch) setOptimisticMessage(null);
+      // Either limit refuses before the route writes anything, so a
+      // conversation this send created is still empty: hand it back.
+      if (failure?.storedNothing && turnEpochRef.current === epoch) {
+        const discard = refusedNewConversation({
+          convId,
+          created: createdConvRef.current,
+          epoch,
+          messages:
+            queryClient.getQueryData<ChatMessage[]>(chatMessagesKey(convId)) ??
+            [],
+        });
+        if (discard !== null) {
+          createdConvRef.current = null;
+          onRefusedNewConversation?.(discard);
+        }
+      }
       // A failure is announced by the error line or the limit banner.
       if (failure) {
         // The server never answered, so it may still be analysing the photo
@@ -1015,7 +1053,8 @@ export default function CoachChat({
   );
 
   const handleSend = useCallback(
-    async (text?: string) => {
+    // regenerateOf: Regenerate's resend, which replaces that saved question.
+    async (text?: string, regenerateOf?: number) => {
       // onPress/onSubmitEditing invoke this with an event object, not a string — only trust an explicit string arg (quick replies, voice).
       const content = (
         typeof text === "string" ? text : inputTextRef.current
@@ -1046,9 +1085,11 @@ export default function CoachChat({
       sentTurnRef.current = {
         text: content,
         lastSavedId: lastSavedIdRef.current,
+        ...(regenerateOf !== undefined && { regenerateOf }),
       };
       setInputText("");
       turnEpochRef.current += 1;
+      createdConvRef.current = null;
       // Sending brings the user back to the conversation's end, even if
       // they had scrolled up to reread.
       followLatest();
@@ -1067,6 +1108,10 @@ export default function CoachChat({
         setStartingTurn(true);
         try {
           convId = await onCreateConversation();
+          createdConvRef.current = {
+            convId,
+            epoch: turnEpochRef.current,
+          };
         } catch {
           setStartingTurn(false);
           // The input was already cleared and the optimistic bubble was
@@ -1097,6 +1142,7 @@ export default function CoachChat({
         writeCards: true,
         ...(live &&
           liveEdits && { liveCard: { cardId: live.cardId, edits: liveEdits } }),
+        ...(regenerateOf !== undefined && { regenerateOf }),
       });
       warmUpHook.reset();
       if (briefForm) {
@@ -1145,15 +1191,7 @@ export default function CoachChat({
   const handleRetry = useCallback(async () => {
     // turnBlocked: Regenerate during a photo upload used to delete the last
     // exchange and then have its resend refused.
-    // retryHeld: the button is hidden then; never delete for a resend that
-    // a known limit would refuse.
-    if (
-      !messages ||
-      messages.length < 2 ||
-      showLiveReply ||
-      retryHeld ||
-      turnBlocked()
-    ) {
+    if (!messages || messages.length < 2 || showLiveReply || turnBlocked()) {
       return;
     }
     const lastMsg = messages[messages.length - 1];
@@ -1163,41 +1201,29 @@ export default function CoachChat({
     if (!lastUserMsg || isPhotoTurnText(lastUserMsg.content)) return;
 
     // Nothing else may start a turn (a photo, a second tap) while the two
-    // rows are being removed and deleted: the resend below would then be
-    // refused with the exchange already gone. Set before the first await.
+    // rows are taken off the screen. Set before the first await.
     setStartingTurn(true);
-    const msgQueryKey = chatMessagesKey(conversationId);
-    // Both rows go: the question is resent as a new turn, and a cached copy
-    // left here would show it twice while the reply regenerates.
-    const snapshot = await removeExchangeForRetry(queryClient, msgQueryKey, [
+    // Both rows leave the screen: a cached copy left here would show the
+    // question twice while the reply regenerates. The server removes them
+    // itself, in the same step that admits the resend (regenerateOf), so a
+    // refused resend (the daily limit, a lost connection) leaves the
+    // exchange saved and the error path's re-read brings it back. For a free
+    // user the redo is free: their last message of the day keeps its reply
+    // (owner decision 2026-11-30).
+    await removeExchangeForRetry(queryClient, chatMessagesKey(conversationId), [
       lastMsg.id,
       lastUserMsg.id,
     ]);
-    try {
-      // Delete assistant then user message (in order — each was "most recent" at time of delete)
-      await deleteChatMessage(lastMsg.id);
-      await deleteChatMessage(lastUserMsg.id);
-    } catch {
-      setStartingTurn(false);
-      queryClient.setQueryData(msgQueryKey, snapshot);
-      // The first delete may have gone through before the second failed, so
-      // the snapshot can show a reply the server no longer has. Re-read.
-      void queryClient.invalidateQueries({ queryKey: msgQueryKey });
-      setStreamingError("Retry failed. Check your connection and try again.");
-      return;
-    }
     setStartingTurn(false);
-    void handleSend(lastUserMsg.content);
+    void handleSend(lastUserMsg.content, lastUserMsg.id);
   }, [
     messages,
     showLiveReply,
     conversationId,
-    deleteChatMessage,
     queryClient,
     handleSend,
     turnBlocked,
     setStartingTurn,
-    retryHeld,
   ]);
 
   // Auto-send a message the host hands in (Weekly Report's "Ask coach").
@@ -1496,7 +1522,6 @@ export default function CoachChat({
           lastAssistantMessageId,
           savedRecipeIds,
           lastUserText,
-          retryHeld,
         });
         return (
           <CoachMessageRow
@@ -1562,7 +1587,6 @@ export default function CoachChat({
       usedQuickReplies,
       savedRecipeIds,
       hasVoice,
-      retryHeld,
     ],
   );
 
@@ -1661,18 +1685,8 @@ export default function CoachChat({
       // Unmounting mid-answer makes the server settle the turn after we're
       // gone (refund or partial reply, H6) — mark the conversation stale so
       // the next view refetches it instead of serving the pre-settle cache.
-      // `refetchType: "none"` avoids racing the server's write.
       const convId = activeConvIdRef.current;
-      if (convId !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: chatMessagesKey(convId),
-          refetchType: "none",
-        });
-        void queryClient.invalidateQueries({
-          queryKey: ["/api/chat/conversations"],
-          refetchType: "none",
-        });
-      }
+      if (convId !== null) markChatTurnStale(queryClient, convId);
     };
   }, [abortStream, queryClient]);
 

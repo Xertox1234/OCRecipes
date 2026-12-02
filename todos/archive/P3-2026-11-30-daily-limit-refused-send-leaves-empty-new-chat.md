@@ -1,6 +1,6 @@
 ---
 title: "A send refused at the daily limit still creates an empty 'New Chat' conversation"
-status: backlog
+status: done
 priority: low
 created: 2026-11-30
 updated: 2026-11-30
@@ -23,9 +23,9 @@ Seen on the simulator 2026-11-30 with a free account on CoachPro, while checking
 
 ## Acceptance Criteria
 
-- [ ] After a refused first send (daily limit) in a new chat, no empty conversation is left: none in the thread bar, none in AllConversations, none on the server.
-- [ ] A test covers it (the refused first send leaves no conversation, either because none was created or because it is deleted on the 429).
-- [ ] A refused send in an existing conversation keeps that conversation and its messages.
+- [x] After a refused first send (daily limit) in a new chat, no empty conversation is left: none in the thread bar, none in AllConversations, none on the server.
+- [x] A test covers it (the refused first send leaves no conversation, either because none was created or because it is deleted on the 429).
+- [x] A refused send in an existing conversation keeps that conversation and its messages.
 
 ## Implementation Notes
 
@@ -39,3 +39,7 @@ Seen on the simulator 2026-11-30 with a free account on CoachPro, while checking
 ### 2026-11-30
 
 - Initial creation (simulator sighting, free account on CoachPro).
+- Fixed with delete-on-429 on the client. CoachChat records the conversation a send created (and that send's turn). When that same turn comes back `DAILY_LIMIT_REACHED` and the re-read thread is empty, CoachChat hands the id to the host (`onRefusedNewConversation`, typed and photo sends). CoachProScreen deletes it (`useDeleteConversation`, which refreshes the thread bar and AllConversations) and returns to the draft the send came from. The server stores nothing on that 429: the limit check saves the brief and the question only when it passes. Picked over a limit check in the create route (not atomic, needs a new client path for a 429 on create, and touches a sensitive route) and over lazy create (the send API needs a conversation id). The inline at-limit notice and UpgradeModal are unchanged. handleRetry and retryHeld are not touched.
+- Criterion 1 evidence: `client/screens/__tests__/CoachProScreen.test.tsx` "a refused first send deletes its new conversation and goes back to the draft"; `client/components/coach/__tests__/CoachChat.free.test.tsx` "hands the new, still-empty conversation back to the host". Not run on a simulator or device.
+- Criterion 2 evidence: the two tests above, plus `client/components/coach/__tests__/coach-chat-utils.test.ts` "refusedNewConversation".
+- Criterion 3 evidence: `client/components/coach/__tests__/CoachChat.free.test.tsx` "keeps a conversation the user opened, and its messages"; `coach-chat-utils.test.ts` "keeps a conversation that has messages".

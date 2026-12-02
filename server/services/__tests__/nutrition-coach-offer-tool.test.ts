@@ -240,7 +240,7 @@ describe("Coach Pro offer_recipe terminal tool", () => {
       getBlocksSystemPrompt(true, { ...opts, offer: true }),
     );
     expect(system).toContain("offer_recipe tool");
-    expect(system).toMatch(/already logged/);
+    expect(system).toMatch(/this call just logged this food/);
     expect(system).toContain("day_progress");
   });
 

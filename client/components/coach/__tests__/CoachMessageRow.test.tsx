@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { screen } from "@testing-library/react";
+import { renderComponent } from "../../../../test/utils/render-component";
+import { CoachMessageRow } from "../CoachMessageRow";
+import OpeningBrief from "../OpeningBrief";
+import type { MessageView } from "../coach-chat-utils";
+import type { ChatMessage } from "@/hooks/useChat";
+import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
+import type { FinderContext } from "@/components/coach/blocks";
+import {
+  OPENING_BRIEF_METADATA,
+  openingBriefMetadata,
+  renderOpeningBrief,
+  type BriefInput,
+} from "@shared/lib/opening-brief";
+
+// The row's children are covered by their own tests.
+vi.mock("@/components/ChatBubble", () => ({
+  ChatBubble: ({ content }: { content: string }) => <div>{content}</div>,
+}));
+vi.mock("@/components/coach/blocks", () => ({ default: () => null }));
+vi.mock("@/components/coach/ReportReplyButton", () => ({
+  default: () => null,
+}));
+vi.mock("@/components/coach/MemoryRefsTag", () => ({ default: () => null }));
+vi.mock("@/components/recipe-chat/RecipeCard", () => ({
+  RecipeCard: () => null,
+}));
+vi.mock("@/lib/feature-tips-storage", () => ({ hasUsedFeature: () => true }));
+
+const input: BriefInput = {
+  localHour: 14,
+  name: "Will",
+  consumedCalories: 0,
+  calorieGoal: 1949,
+  consumedProtein: 0,
+  proteinGoal: 146,
+  tonightPlan: null,
+  expiringPantry: [],
+  suggestions: [],
+  reminder: null,
+};
+const brief = renderOpeningBrief(input, "full");
+
+const view: MessageView = {
+  isAssistant: true,
+  hasFinderBlock: false,
+  isHeld: false,
+  blocksForMsg: undefined,
+  isRetryTarget: false,
+  memoryRefIds: null,
+  savedRecipeId: null,
+};
+
+function renderRow(message: Partial<ChatMessage>) {
+  const msg = {
+    id: 1,
+    conversationId: 1,
+    role: "assistant",
+    content: brief.text,
+    metadata: null,
+    createdAt: "2026-11-30T12:00:00.000Z",
+    ...message,
+  } as ChatMessage;
+  return renderComponent(
+    <CoachMessageRow
+      message={msg}
+      view={view}
+      isSpeaking={false}
+      showLiveReply={false}
+      isActive={false}
+      usedQuickReplies={new Set()}
+      onBlockAction={vi.fn()}
+      onQuickReply={vi.fn()}
+      finder={{} as FinderContext}
+      adjustChoices={{} as AdjustChoicesStore}
+      writeCardEdits={{}}
+      onWriteCardEdit={vi.fn()}
+      generated={undefined}
+      isSavingRecipe={false}
+      isRecipeFavourited={false}
+      onSaveRecipe={vi.fn()}
+      onFavouriteRecipe={vi.fn()}
+      onRetry={vi.fn()}
+    />,
+  );
+}
+
+it("draws the same stat tiles before and after the brief is saved", () => {
+  const before = renderComponent(
+    <OpeningBrief brief={brief} onSend={vi.fn()} onQuickLog={vi.fn()} />,
+  );
+  expect(screen.getByText("1,949")).toBeTruthy();
+  expect(screen.getByText("Remaining")).toBeTruthy();
+  expect(screen.getByText("146 g")).toBeTruthy();
+  expect(screen.getByText("Protein to go")).toBeTruthy();
+  before.unmount();
+
+  // The first send saves the brief with its tiles (acknowledge-once save).
+  renderRow({ metadata: openingBriefMetadata(brief.stats) });
+  expect(screen.getByText("1,949")).toBeTruthy();
+  expect(screen.getByText("Remaining")).toBeTruthy();
+  expect(screen.getByText("146 g")).toBeTruthy();
+  expect(screen.getByText("Protein to go")).toBeTruthy();
+});
+
+it("reads the saved tiles to a screen reader as one group", () => {
+  renderRow({ metadata: openingBriefMetadata(brief.stats) });
+  expect(
+    screen.getByLabelText("Remaining: 1,949, Protein to go: 146 g"),
+  ).toBeTruthy();
+});
+
+it("draws no tiles for a brief saved without them", () => {
+  renderRow({ metadata: { ...OPENING_BRIEF_METADATA } });
+  expect(screen.getByText(/Good afternoon, Will\./)).toBeTruthy();
+  expect(screen.queryByText("Remaining")).toBeNull();
+});
+
+it("draws no tiles for an ordinary reply", () => {
+  renderRow({
+    content: "Try a lentil stew.",
+    metadata: { stats: [{ value: "1", label: "Remaining" }] },
+  });
+  expect(screen.queryByText("Remaining")).toBeNull();
+});

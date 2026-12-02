@@ -404,7 +404,10 @@ describe("write-card prompt rules", () => {
       writeCards: true,
       quickLog: true,
     });
-    expect(quick).toMatch(/log_food_item result says it is already logged/);
+    // Quotes the tool result's own words, so the two cannot drift apart.
+    expect(quick).toMatch(
+      /log_food_item result says this call just logged this food, say you logged it/,
+    );
     expect(quick).toMatch(/would log it twice/);
     // The tap-to-save sentence names its exception instead of contradicting it.
     expect(quick).toMatch(

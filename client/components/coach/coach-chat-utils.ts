@@ -285,11 +285,6 @@ export interface MessageViewContext {
   savedRecipeIds: ReadonlyMap<number, number>;
   /** The text of the user's last message: a photo turn has no Regenerate. */
   lastUserText?: string | null;
-  /**
-   * A free user at the day's limit: Regenerate would delete the reply and
-   * its resend would be refused, so there is none.
-   */
-  retryHeld?: boolean;
 }
 
 /**
@@ -350,7 +345,6 @@ export function deriveMessageView(
   // turn's text is a placeholder: resending it would delete the food card
   // and ask Coach about a photo that is no longer there.
   const isRetryTarget =
-    !ctx.retryHeld &&
     !ctx.showLiveReply &&
     isAssistant &&
     !hasFinderBlock &&
@@ -386,11 +380,46 @@ export function draftToRestore(turn: {
   lastSavedIdAtSend: number | null;
   messages: readonly Pick<ChatMessage, "id" | "role">[];
   currentInput: string;
+  /**
+   * Regenerate: the saved question the turn was to replace. Still there means
+   * the server refused the redo and left the exchange as it was.
+   */
+  replacedId?: number | null;
 }): string | null {
   if (!turn.sentText || turn.currentInput.trim() !== "") return null;
+  if (
+    turn.replacedId != null &&
+    turn.messages.some((m) => m.id === turn.replacedId)
+  ) {
+    return null;
+  }
   const floor = turn.lastSavedIdAtSend ?? Number.NEGATIVE_INFINITY;
   const saved = turn.messages.some((m) => m.role === "user" && m.id > floor);
   return saved ? null : turn.sentText;
+}
+
+/**
+ * The conversation to hand back to the host after a send refused at the
+ * daily limit, or null. Only the conversation THIS turn created (same
+ * conversation, same turn) and that is still empty: a refused first send
+ * otherwise left an empty "New Chat" behind. A conversation the user opened
+ * is never handed back. `messages` is the thread as re-read after the
+ * refusal; no data counts as empty, since the 429 itself means the server
+ * stored nothing (the limit check saves the brief and the question only
+ * when it passes).
+ */
+export function refusedNewConversation(turn: {
+  convId: number | null;
+  /** The conversation the current turn created, and that turn's epoch. */
+  created: { convId: number; epoch: number } | null;
+  /** The epoch of the turn that was refused. */
+  epoch: number;
+  messages: readonly unknown[];
+}): number | null {
+  const { convId, created } = turn;
+  if (convId === null || created === null) return null;
+  if (created.convId !== convId || created.epoch !== turn.epoch) return null;
+  return turn.messages.length === 0 ? convId : null;
 }
 
 /**

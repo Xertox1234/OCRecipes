@@ -39,7 +39,11 @@ import {
   REFRESH_ON_FOCUS_SETTLE_MS,
   useRefreshOnFocus,
 } from "@/hooks/useRefreshOnFocus";
-import { useChatConversations, useCreateConversation } from "@/hooks/useChat";
+import {
+  useChatConversations,
+  useCreateConversation,
+  useDeleteConversation,
+} from "@/hooks/useChat";
 import { useNotebookEntries } from "@/hooks/useNotebook";
 import { useNotebookNotifications } from "@/hooks/useNotebookNotifications";
 import { useCoachWarmUp } from "@/hooks/useCoachWarmUp";
@@ -357,14 +361,58 @@ export default function CoachProScreen() {
     return () => sub.remove();
   }, [notebookEntries, isEntriesLoading, cancelStaleReminders]);
 
+  // The draft a first send turned into a conversation, so a refusal can put
+  // that draft back as it was (with or without its brief).
+  const createdFromDraftRef = useRef<{
+    id: number;
+    withoutBrief: boolean;
+  } | null>(null);
   const handleCreateConversation = useCallback(async () => {
     const result = await createConversation({ type: "coach" });
+    createdFromDraftRef.current = {
+      id: result.id,
+      withoutBrief: draftWithoutBrief,
+    };
     setBriefThread(brief ? { id: result.id, brief } : null);
     setConversationId(result.id);
     setIsNewDraft(false);
     setDraftWithoutBrief(false);
     return result.id;
-  }, [createConversation, brief]);
+  }, [createConversation, brief, draftWithoutBrief]);
+
+  // A first send refused at a limit left its new conversation empty
+  // (todo 2026-11-30): delete it, and if it is still open go back to the
+  // draft it came from. Back to the draft in this same update — waiting for
+  // the delete would let the "open thread left the list" check above open
+  // the newest thread instead. The delete retries a server error and, made
+  // offline, waits for the connection; one that still fails leaves the
+  // empty chat in the list (logged; nothing for the user to act on).
+  const { mutate: deleteConversation } = useDeleteConversation({
+    retryServerErrors: true,
+  });
+  // Read when the refusal lands, after a re-read: the user may have opened
+  // another thread by then.
+  const openIdRef = useRef(conversationId);
+  useEffect(() => {
+    openIdRef.current = conversationId;
+  }, [conversationId]);
+  const handleRefusedNewConversation = useCallback(
+    (id: number) => {
+      deleteConversation(id, {
+        onError: (err) =>
+          logger.warn("[CoachProScreen] empty chat not deleted", err),
+      });
+      const draft = createdFromDraftRef.current;
+      createdFromDraftRef.current = null;
+      if (openIdRef.current !== id) return;
+      setBriefThread(null);
+      setListedId(null);
+      setDraftWithoutBrief(draft?.id === id ? draft.withoutBrief : false);
+      setIsNewDraft(true);
+      setConversationId(null);
+    },
+    [deleteConversation],
+  );
 
   // One pulse of the Notebook icon per new batch of saves (reduced motion:
   // a colour change on the button instead).
@@ -569,6 +617,7 @@ export default function CoachProScreen() {
           initialMessage={pendingInitialMessage}
           onInitialMessageSent={handleInitialMessageSent}
           onCreateConversation={handleCreateConversation}
+          onRefusedNewConversation={handleRefusedNewConversation}
           isCoachPro={isCoachPro}
           warmUpHook={warmUpHook}
           onMessageSent={handleSend}
