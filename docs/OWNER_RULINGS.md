@@ -128,6 +128,10 @@ user data.
   the mobile app. Stack locked: Astro + React islands, our own cookbook editor, the existing
   Express/Postgres as the single source of truth and the only auth. No CMS (EmDash, Payload and Puck
   were rejected).
+- **The web app also gets a Meal Plan tab** (2026-12-02): the phone's planner, a few days (not the
+  full week) with a right-hand pane that stays open and shows the clicked day, meal or add menu.
+  The pane holds the app's existing interfaces; the meal pane is for changing the meal, not the
+  whole recipe. Spec: `docs/superpowers/specs/2026-12-02-web-meal-planner-design.md`.
 - **Books contain only the user's own recipes and OCRecipes-authored ones** (2026-10-12),
   server-enforced.
 - **pen.dev is deferred until the web work starts** (2026-09-27). Don't pitch it for the native app.
