@@ -56,6 +56,14 @@ describe("buildCoachStreamBody", () => {
     });
   });
 
+  it("carries the question a Regenerate replaces", () => {
+    expect(buildCoachStreamBody("hi", "tk", { regenerateOf: 41 })).toEqual({
+      content: "hi",
+      turnKey: "tk",
+      regenerateOf: 41,
+    });
+  });
+
   it("declares the pantry card only together with write cards", () => {
     expect(buildCoachStreamBody("hi", "tk", { writeCards: true })).toEqual({
       content: "hi",

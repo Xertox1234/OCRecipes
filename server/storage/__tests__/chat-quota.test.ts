@@ -647,6 +647,196 @@ describe("chat quota — a deleted Coach tap does not hand its slot back", () =>
   });
 });
 
+// Regenerate is free (owner decision 2026-11-30): a free user's redo of their
+// last message replaces it without spending a new one. Bound to the turn on
+// the server — the user's own, latest, same-text row that holds today's
+// Coach claim — so it is never a way to get a fresh message.
+describe("chat quota — a free Regenerate", () => {
+  const { refundUndeliveredMessage } = quotaModule;
+
+  beforeEach(async () => {
+    tx = await setupTestTransaction();
+    testUser = await createTestUser(tx);
+  });
+
+  afterEach(async () => {
+    await rollbackTestTransaction();
+  });
+
+  const send = (conversationId: number, content: string, limit: number) =>
+    createChatMessageWithLimitCheck(
+      conversationId,
+      testUser.id,
+      content,
+      limit,
+      "coach",
+    );
+  const regenerate = (
+    conversationId: number,
+    messageId: number,
+    content: string,
+    limit: number,
+    free = true,
+    userId = testUser.id,
+  ) =>
+    createChatMessageWithLimitCheck(
+      conversationId,
+      userId,
+      content,
+      limit,
+      "coach",
+      { regenerate: { messageId, free } },
+    );
+
+  /** A free user's 3-message day used up: the last turn has a reply. */
+  async function dayUsedUp() {
+    const conv = await createChatConversation(testUser.id, "Coach", "coach");
+    for (const text of ["one", "two"]) {
+      expect(await send(conv.id, text, 3)).not.toBeNull();
+      await createChatMessage(conv.id, testUser.id, "assistant", `re ${text}`);
+    }
+    const last = await send(conv.id, "three", 3);
+    if (!last) throw new Error("expected the third message");
+    const reply = await createChatMessage(
+      conv.id,
+      testUser.id,
+      "assistant",
+      "re three",
+    );
+    return { conv, last, reply };
+  }
+
+  it("at the limit, regenerating the last message gets a reply slot", async () => {
+    const { conv, last } = await dayUsedUp();
+    // CONTROL: a fresh message is refused.
+    expect(await send(conv.id, "four", 3)).toBeNull();
+    const redo = await regenerate(conv.id, last.id, "three", 3);
+    expect(redo).not.toBeNull();
+    expect(redo!.content).toBe("three");
+  });
+
+  it("replaces the old exchange: the question and its reply are gone", async () => {
+    const { conv, last, reply } = await dayUsedUp();
+    const { chatMessages } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    const redo = await regenerate(conv.id, last.id, "three", 3);
+    const rows = await getTestTx()
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.conversationId, conv.id));
+    const ids = rows.map((r) => r.id);
+    expect(ids).not.toContain(last.id);
+    expect(ids).not.toContain(reply.id);
+    expect(ids).toContain(redo!.id);
+    // The earlier turns stay.
+    expect(rows.map((r) => r.content)).toEqual(
+      expect.arrayContaining(["one", "re one", "two", "re two"]),
+    );
+  });
+
+  it("a fourth fresh message is still refused after a free redo", async () => {
+    const { conv, last } = await dayUsedUp();
+    expect(await regenerate(conv.id, last.id, "three", 3)).not.toBeNull();
+    expect(await send(conv.id, "four", 3)).toBeNull();
+    const other = await createChatConversation(testUser.id, "B", "coach");
+    expect(await send(other.id, "four", 3)).toBeNull();
+  });
+
+  it("one free redo per message: redoing the redo at the limit is refused", async () => {
+    const { conv, last } = await dayUsedUp();
+    const redo = await regenerate(conv.id, last.id, "three", 3);
+    await createChatMessage(conv.id, testUser.id, "assistant", "re three b");
+    expect(await regenerate(conv.id, redo!.id, "three", 3)).toBeNull();
+    // A refused redo deletes nothing.
+    const { chatMessages } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    const kept = await getTestTx()
+      .select({ id: chatMessages.id })
+      .from(chatMessages)
+      .where(eq(chatMessages.id, redo!.id));
+    expect(kept).toHaveLength(1);
+  });
+
+  it("a refunded free redo does not hand a slot back", async () => {
+    const { conv, last } = await dayUsedUp();
+    const redo = await regenerate(conv.id, last.id, "three", 3);
+    expect(await refundUndeliveredMessage(redo!.id, testUser.id)).toBe(true);
+    expect(await send(conv.id, "four", 3)).toBeNull();
+  });
+
+  it("deleting a free redo does not hand a slot back", async () => {
+    const { conv, last } = await dayUsedUp();
+    const redo = await regenerate(conv.id, last.id, "three", 3);
+    expect(await deleteChatMessage(redo!.id, testUser.id)).toBe(true);
+    expect(await send(conv.id, "four", 3)).toBeNull();
+  });
+
+  it("a redo that is not free (Pro) takes the normal limit check", async () => {
+    const { conv, last } = await dayUsedUp();
+    expect(await regenerate(conv.id, last.id, "three", 3, false)).toBeNull();
+    // Under the limit it goes through and spends a message, as before.
+    const redo = await regenerate(conv.id, last.id, "three", 4, false);
+    expect(redo).not.toBeNull();
+    expect(await send(conv.id, "four", 4)).toBeNull();
+  });
+
+  it("refuses a different question in place of the regenerated one", async () => {
+    const { conv, last } = await dayUsedUp();
+    const { RegenerateTargetError } = await import("../chat-errors");
+    await expect(
+      regenerate(conv.id, last.id, "something new", 3),
+    ).rejects.toBeInstanceOf(RegenerateTargetError);
+  });
+
+  it("refuses a message that is not the conversation's latest question", async () => {
+    const { conv } = await dayUsedUp();
+    const { chatMessages } = await import("@shared/schema");
+    const { eq, and } = await import("drizzle-orm");
+    const [first] = await getTestTx()
+      .select()
+      .from(chatMessages)
+      .where(
+        and(
+          eq(chatMessages.conversationId, conv.id),
+          eq(chatMessages.content, "one"),
+        ),
+      );
+    const { RegenerateTargetError } = await import("../chat-errors");
+    await expect(
+      regenerate(conv.id, first.id, "one", 3),
+    ).rejects.toBeInstanceOf(RegenerateTargetError);
+  });
+
+  it("refuses another user's message (IDOR)", async () => {
+    const { conv, last } = await dayUsedUp();
+    const other = await createTestUser(tx);
+    const otherConv = await createChatConversation(other.id, "Mine", "coach");
+    const { RegenerateTargetError } = await import("../chat-errors");
+    // Their own conversation, the victim's message id.
+    await expect(
+      regenerate(otherConv.id, last.id, "three", 3, true, other.id),
+    ).rejects.toBeInstanceOf(RegenerateTargetError);
+    // The victim's conversation: not theirs at all.
+    expect(
+      await regenerate(conv.id, last.id, "three", 3, true, other.id),
+    ).toBeNull();
+    // CONTROL: the owner's redo still works, so nothing was touched.
+    expect(await regenerate(conv.id, last.id, "three", 3)).not.toBeNull();
+  });
+
+  it("a message from an earlier day is not a free redo", async () => {
+    const { recipeFinderClaims } = await import("@shared/schema");
+    const { eq } = await import("drizzle-orm");
+    const { conv, last } = await dayUsedUp();
+    await getTestTx()
+      .update(recipeFinderClaims)
+      .set({ createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) })
+      .where(eq(recipeFinderClaims.messageId, last.id));
+    // Two of today's three claims remain, plus three rows today: at the limit.
+    expect(await regenerate(conv.id, last.id, "three", 3)).toBeNull();
+  });
+});
+
 // L137: one count for the Coach daily limit, used by both the typed path
 // (createChatMessageWithLimitCheck) and the tap path (createFinderUserMessage).
 describe("countCoachMessagesToday", () => {

@@ -8,6 +8,7 @@ applies_to: ["server/storage/chat-quota.ts", "server/storage/chat.ts", "server/s
 symptoms: ["a free user sends the daily limit of messages, deletes the conversation, and can send again", "a quota check is a COUNT over a table that also has a DELETE route", "a refund path deletes the row that the quota counts"]
 created: 2026-11-24
 severity: high
+last_updated: 2026-11-30
 ---
 
 # A daily quota counted from rows the user can delete hands the slot back
@@ -37,6 +38,7 @@ The usage record and the user's content were the same rows. Content is the user'
 - When adding a quota, ask what the user can delete. If the answer includes the counted rows, count claims.
 - When adding a new way to spend an existing quota, add its claim kind and a test that the count survives deleting the content.
 - Nothing purges old claims yet; only today's rows are read.
+- A free redo (Regenerate, owner decision 2026-11-30) must NOT move the counted claim onto the resent row. The refund deletes every message claim pointing at the row it refunds, and the client can trigger it by disconnecting before any output. A moved claim lets this cycle repeat for free without limit: send, read the reply, regenerate, abort, and the slot comes back. Leave the original claim on the old row; its `message_id` goes null on delete and it keeps counting. Give the resent row only an uncounted marker kind (`coach_regenerate`). A refunded free redo then hands nothing back, and a redo of a redo has no counted claim, so it is not free (`checkRegenerateTarget`). Test it: at the limit, regenerate, refund the redo, and a fresh send must still be refused.
 
 ## Related Files
 

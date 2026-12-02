@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { storage } from "../storage";
 import type { AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
+import { RegenerateTargetError } from "../storage/chat-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
 import type { ChatMessage } from "@shared/schema";
 import type { finderActionSchema } from "@shared/schemas/recipe-finder";
@@ -45,6 +46,11 @@ export interface AdmitTurnArgs {
   finderAction: z.infer<typeof finderActionSchema> | undefined;
   /** First send from a new coach chat that showed the opening brief. */
   openingBrief?: BriefForm;
+  /**
+   * Coach Regenerate: the user's question this send replaces (owner decision
+   * 2026-11-30: free for a free user). The limit check binds it to that turn.
+   */
+  regenerateOf?: number;
 }
 
 /**
@@ -61,6 +67,7 @@ export async function admitTurn({
   sanitizedContent,
   finderAction,
   openingBrief,
+  regenerateOf,
 }: AdmitTurnArgs): Promise<Pick<
   TurnInput,
   | "userMessage"
@@ -74,6 +81,14 @@ export async function admitTurn({
   const config = CONVERSATION_CONFIG[conversationType];
   const finderEnabled = isRecipeFinderEnabled();
   const offerEnabled = isRecipeOfferEnabled();
+  // Regenerate replaces a typed Coach question only, before any row.
+  if (
+    regenerateOf !== undefined &&
+    (finderAction || conversationType !== "coach")
+  ) {
+    sendRegenerateConflict(res);
+    return null;
+  }
   if (
     finderAction &&
     (!finderEnabled || isRemixChat || (!isRecipeChat && !features.coachPro))
@@ -168,7 +183,10 @@ export async function admitTurn({
   if (!message) {
     // Rendered now, saved by the limit check below in its own transaction.
     const brief =
-      openingBrief && conversationType === "coach" && !finderAction
+      openingBrief &&
+      conversationType === "coach" &&
+      !finderAction &&
+      regenerateOf === undefined
         ? await prepareOpeningBrief(req, id, features, openingBrief)
         : undefined;
     // Atomically check daily limit and create message in a single
@@ -176,14 +194,29 @@ export async function admitTurn({
     const dailyLimit = config.dailyLimit(features);
     // Offer flag on: only typed Coach messages count toward the daily
     // limit — finder tap rows (finderInput) are left out of the count.
-    message = await storage.createChatMessageWithLimitCheck(
-      id,
-      req.userId,
-      sanitizedContent,
-      dailyLimit,
-      conversationType,
-      ...limitCheckOptions(offerEnabled && conversationType === "coach", brief),
-    );
+    // Coach Pro's redo is counted as before; a free user's is not.
+    const regenerate =
+      regenerateOf !== undefined
+        ? { messageId: regenerateOf, free: !features.coachPro }
+        : undefined;
+    try {
+      message = await storage.createChatMessageWithLimitCheck(
+        id,
+        req.userId,
+        sanitizedContent,
+        dailyLimit,
+        conversationType,
+        ...limitCheckOptions(
+          offerEnabled && conversationType === "coach",
+          brief,
+          regenerate,
+        ),
+      );
+    } catch (err) {
+      if (!(err instanceof RegenerateTargetError)) throw err;
+      sendRegenerateConflict(res);
+      return null;
+    }
     if (!message) {
       sendError(
         res,
@@ -246,16 +279,35 @@ export async function prepareOpeningBrief(
   }
 }
 
+/**
+ * A Regenerate the server will not do: not the user's latest typed Coach
+ * question, or a different text. A 409, never DAILY_LIMIT_REACHED — the app
+ * would show the at-limit notice for it. The old exchange is untouched.
+ */
+function sendRegenerateConflict(res: Response): void {
+  sendError(res, 409, "That reply can't be regenerated.", ErrorCode.CONFLICT);
+}
+
 /** The limit check's optional last argument, left out when it is empty. */
 export function limitCheckOptions(
   excludeFinderTaps: boolean,
   openingBrief: OpeningBriefRow | undefined,
-): [] | [{ excludeFinderTaps?: true; openingBrief?: OpeningBriefRow }] {
-  if (!excludeFinderTaps && !openingBrief) return [];
+  regenerate?: { messageId: number; free: boolean },
+):
+  | []
+  | [
+      {
+        excludeFinderTaps?: true;
+        openingBrief?: OpeningBriefRow;
+        regenerate?: { messageId: number; free: boolean };
+      },
+    ] {
+  if (!excludeFinderTaps && !openingBrief && !regenerate) return [];
   return [
     {
       ...(excludeFinderTaps && { excludeFinderTaps: true as const }),
       ...(openingBrief && { openingBrief }),
+      ...(regenerate && { regenerate }),
     },
   ];
 }

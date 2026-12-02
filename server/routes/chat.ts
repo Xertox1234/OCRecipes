@@ -358,6 +358,10 @@ export function register(app: Express): void {
           // only WHICH form was shown. The server re-renders and saves the
           // brief itself; the client never supplies assistant text.
           openingBrief: z.enum(["full", "short"]).optional(),
+          // Regenerate: the user's question this send replaces. Free for a
+          // free user (owner decision 2026-11-30); the limit check verifies
+          // it is their own latest question with this same text.
+          regenerateOf: z.number().int().positive().optional(),
           // Coach write cards (spec 2026-11-09): the app can show them, and
           // the card on screen with the user's edits. Only edits — the
           // server never takes numbers or ids from here.
@@ -430,6 +434,7 @@ export function register(app: Express): void {
           sanitizedContent,
           finderAction: parsed.data.finderAction,
           openingBrief: parsed.data.openingBrief,
+          regenerateOf: parsed.data.regenerateOf,
         });
         if (!admitted) return;
 

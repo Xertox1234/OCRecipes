@@ -574,24 +574,31 @@ describe("CoachChat (free) — a refused first send", () => {
   });
 });
 
-// Regenerate deletes the last exchange, then resends the question as a new
-// turn — which spends one of the day's messages (the server counts claims,
-// and deleting a message does not give its claim back). At the limit that
-// resend is refused, so the old reply would be gone for nothing.
+// Regenerate is free (owner decision 2026-11-30): the server replaces the
+// exchange without spending a new message, so a free user at the limit keeps
+// Regenerate — their last message of the day gets a new reply instead of
+// losing the old one. The at-limit notice and Upgrade stay as they are.
 describe("CoachChat (free) — Regenerate at the daily limit", () => {
   const thread = () => [
     message({ id: 1, role: "user", content: "hi" }),
     message({ id: 2, role: "assistant", content: "Hello there." }),
   ];
 
-  it("offers no Regenerate once the day's limit is reached", () => {
+  it("keeps Regenerate at the limit, and it resends as a Regenerate", async () => {
     messagesState.data = thread();
     renderChat();
-    expect(screen.getByLabelText("Regenerate response")).toBeTruthy();
     act(() => {
       coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
     });
-    expect(screen.queryByLabelText("Regenerate response")).toBeNull();
+    expect(screen.getByText(/reached today.s coaching limit/i)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Regenerate response"));
+    });
+    expect(mockStartStream).toHaveBeenCalledWith(
+      1,
+      "hi",
+      expect.objectContaining({ regenerateOf: 1 }),
+    );
   });
 
   it("a Pro user keeps Regenerate (control)", () => {

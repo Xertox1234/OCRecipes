@@ -14,3 +14,14 @@ export class ConversationLimitError extends Error {
     this.name = "ConversationLimitError";
   }
 }
+
+/**
+ * A Regenerate that names no turn it may replace: not the user's own latest
+ * question in this Coach chat, or a different text. Nothing was changed.
+ */
+export class RegenerateTargetError extends Error {
+  constructor() {
+    super("regenerate target not found");
+    this.name = "RegenerateTargetError";
+  }
+}
