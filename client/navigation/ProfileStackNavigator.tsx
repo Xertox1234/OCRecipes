@@ -25,6 +25,7 @@ import FamilyProfilesScreen from "@/screens/FamilyProfilesScreen";
 import FamilyProfileEditScreen from "@/screens/FamilyProfileEditScreen";
 import WeeklyReportScreen from "@/screens/WeeklyReportScreen";
 import WeeklyReportsScreen from "@/screens/WeeklyReportsScreen";
+import RealtimeVoiceTestScreen from "@/screens/RealtimeVoiceTestScreen";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import {
   LIBRARY_SCREEN_OPTIONS,
@@ -75,6 +76,8 @@ export type ProfileStackParamList = LibraryRoutes & {
   WeeklyReport: { id: number };
   /** Past weekly reports, trends and report settings. */
   WeeklyReports: undefined;
+  /** Dev-only realtime voice test (Coach roadmap V3, step 1). */
+  RealtimeVoiceTest: undefined;
 };
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
@@ -259,6 +262,18 @@ export default function ProfileStackNavigator() {
         component={FamilyProfileEditScreen}
         options={familyProfileEditOptions}
       />
+      {__DEV__ ? (
+        <Stack.Screen
+          name="RealtimeVoiceTest"
+          component={RealtimeVoiceTestScreen}
+          options={{
+            title: "Realtime voice test",
+            headerTitle: () => (
+              <HeaderTitle title="Realtime voice test" showIcon={false} />
+            ),
+          }}
+        />
+      ) : null}
     </Stack.Navigator>
   );
 }

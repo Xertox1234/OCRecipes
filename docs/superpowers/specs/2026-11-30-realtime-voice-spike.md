@@ -183,3 +183,44 @@ default. V3 would be an extra mode on top of it, not a replacement.
   https://docs.livekit.io/home/quickstarts/expo/
 - Echo cancelling reports: https://community.openai.com/t/real-time-model-is-hearing-and-talking-to-itself-in-a-loop/1066520/5,
   https://groups.google.com/g/discuss-webrtc/c/Ci_PCR6BJ7o/m/57b-5jfOAwAJ
+
+## Step 1: the phone test (added 2026-12-01)
+
+Owner ruling 2026-11-30: OpenAI Realtime, direct. The proof build adds:
+
+- `react-native-webrtc` 155.0.1, `@config-plugins/react-native-webrtc` 15.0.2
+  and `react-native-incall-manager` 4.3.0, pinned exactly. The plugin's
+  version table stops at Expo SDK 56, so the SDK 58 pairing is untested
+  until a native build runs. Version 155 carries its own copy of
+  `event-target-shim`, so the Metro workaround above is not needed.
+- `react-native-incall-manager` puts the phone in a call-style audio session
+  (iOS runs its echo cancelling only in that mode) and switches the
+  loudspeaker on and off. WebRTC alone plays through the earpiece.
+- `POST /api/realtime-voice-test/session`: mints a one-minute key on
+  `gpt-realtime-2.1-mini`, with "far field" noise reduction and barge-in on.
+  It answers 404 unless `REALTIME_VOICE_TEST_ENABLED=true`, and always in
+  production.
+- A test screen at Settings → "Realtime voice test", in development builds
+  only. The native modules load when Start is tapped, so an older installed
+  binary cannot crash on them.
+
+How to run it (the owner, on real phones):
+
+1. In `.env`: `AI_INTEGRATIONS_OPENAI_API_KEY=<key>` and
+   `REALTIME_VOICE_TEST_ENABLED=true`. Then `npm install` and
+   `npm run server:dev`.
+2. Rebuild the dev client on a device: `npx expo run:ios --device` (and
+   `npx expo run:android` for an Android phone).
+3. Settings → Realtime voice test → Start. Allow the microphone.
+4. Tap "Tell a long story" with the phone on the table, loudspeaker on.
+   While it talks, say "Stop, what's two plus two?".
+5. Check:
+   - the voice stops within about a second, and the count goes up;
+   - the log has no "You:" line you never said (that would be the model
+     hearing itself);
+   - it answers your question, not its own story.
+6. Repeat with the loudspeaker off (earpiece) and with headphones.
+
+Report per phone: did barge-in work on the speaker, and did any phantom
+"You:" lines appear. A session costs well under a cent a minute on the mini
+model.

@@ -161,7 +161,8 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
     },
     "platforms": ["ios", "android"],
     "plugins": [
@@ -187,6 +188,7 @@
           "speechRecognitionPermission": "OCRecipes uses speech recognition to turn what you dictate into text for food logging, recipes and coach messages."
         }
       ],
+      "@config-plugins/react-native-webrtc",
       "./plugins/ios-podfile-fixes",
       [
         "./modules/google-sign-in/app.plugin.js",
