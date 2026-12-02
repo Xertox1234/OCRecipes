@@ -1070,6 +1070,16 @@ near the timeout; CI's runner is the reference. Not the bash version: the ND5e d
 `/bin/bash` 3.2.57 and 62.1 s under Homebrew 5.3.15 on the same laptop, and the full file there took
 556 s on the ND5c control. Cause on that machine not found.
 
+Hit again at the 9 s bound on 2026-12-02 (UTC): the `Lint · Types · Patterns` job of #2178 (todos
+only, head ed7d74b06, run 46788484282 attempt 1) failed one row, "ND5e control: the same words
+before an --auto merge: allowed within 9 s". The answer was right (rc 0, no output); the log stamps
+put the row about 10 s after the ND5e deny row before it, so the control ran at the hook's live 10 s
+timeout, where Claude Code would stop the hook. The re-run of the failed job passed. Owner ruling
+2026-12-01: treat it as a runner flake and record it, no harness change. If it recurs, the options
+the owner was shown: shrink ND5e's 24850-word input so the row keeps a margin, or raise the hook's
+timeout in settings and move the bound with it. Loosening the bound past 9 s alone would test past
+the timeout the rows protect.
+
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
 `npx tsx <file>` starts the tsx CLI, which opens an IPC pipe at
