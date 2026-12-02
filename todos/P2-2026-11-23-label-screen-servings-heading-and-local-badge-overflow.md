@@ -1,9 +1,9 @@
 ---
 title: "Label screen: servings count is exposed as a heading; the 'Scanned locally' badge overflows the title row"
 status: backlog
-priority: low
+priority: medium
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-12-01
 assignee:
 labels: [deferred, accessibility, client]
 github_issue:
@@ -69,3 +69,7 @@ are outside those PRs, so they are deferred here.
 ### 2026-11-23
 
 - Initial creation
+
+### 2026-12-01
+
+- Owner triage: the code can be automated, but the PR must wait for the owner's phone check before it merges. Priority raised to medium so the auto-merge guard holds the PR (it holds every non-low PR). The executor marks the phone criterion `needs a person`.

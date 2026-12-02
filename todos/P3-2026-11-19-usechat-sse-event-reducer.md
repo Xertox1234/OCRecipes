@@ -3,7 +3,7 @@ title: "Replace useChat's handleEvent if-chain with a pure applyChatSseEvent"
 status: backlog
 priority: low
 created: 2026-11-19
-updated: 2026-11-19
+updated: 2026-12-01
 assignee:
 labels: [deferred, maintainability, client, chat]
 github_issue:
@@ -17,7 +17,7 @@ Maintainability audit 2026-11-19 finding, deferred at triage by the owner: a str
 
 ## Background
 
-`client/hooks/useChat.ts` (883 lines): `handleEvent` (`:533-650`) is a 120-line chain of independent `if (data.x)` branches inside `sendMessage`, each dual-writing a ref and a state (`streamingRecipeRef.current = …` ×5).
+`client/hooks/useChat.ts` (844 lines on 2026-12-01): `handleEvent` (from `:493`) is a 120-line chain of independent `if (data.x)` branches inside `sendMessage`, each dual-writing a ref and a state (`streamingRecipeRef.current = …` ×5).
 
 Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 
@@ -29,7 +29,7 @@ Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 
 ## Implementation Notes
 
-- Overlaps the shared SSE transport from the 2026-10-26 audit — reuse it, don't fork.
+- The shared stream request now lives in `client/lib/chat-stream.ts` (#2174, 2026-12-01); `useChat` already calls it. Keep using it, don't fork; this todo changes only how `useChat` applies each event.
 - Review: mobile-reviewer.
 - Behaviour-preserving refactor: existing tests stay green; new pure helpers get tests first.
 
@@ -48,3 +48,7 @@ Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 ### 2026-11-19
 
 - Filed from the 2026-11-19 maintainability audit (deferred at triage).
+
+### 2026-12-01
+
+- Triage: still current after #2174. Line numbers refreshed and the shared transport named (`client/lib/chat-stream.ts`).

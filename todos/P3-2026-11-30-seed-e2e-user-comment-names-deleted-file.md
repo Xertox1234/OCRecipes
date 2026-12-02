@@ -1,12 +1,13 @@
 ---
 title: "seed-e2e-user.sh comment still names the deleted coachInitialRoute.ts"
-status: backlog
+status: blocked
 priority: low
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-01
 assignee:
 labels: [deferred, harness]
 github_issue:
+blocked_reason: "Bundle with the next PR that edits a scripts/*.sh file (owner 2026-12-01)"
 ---
 
 # seed-e2e-user.sh comment still names the deleted coachInitialRoute.ts
@@ -32,3 +33,9 @@ Bundle it with the next PR that changes a `scripts/*.sh` file anyway.
 ## Implementation Notes
 
 - One comment line in `scripts/ci/seed-e2e-user.sh` (around line 58).
+
+## Updates
+
+### 2026-12-01
+
+- Owner triage: keep waiting; fold into the next PR that changes a `scripts/*.sh` file. Status set to `blocked` so `/todo` skips it.

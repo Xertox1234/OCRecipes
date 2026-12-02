@@ -3,7 +3,7 @@ title: "Give executeToolCall an options object and drop the dead _preloadedProfi
 status: backlog
 priority: low
 created: 2026-11-19
-updated: 2026-11-19
+updated: 2026-12-01
 assignee:
 labels: [deferred, maintainability, server, coach]
 github_issue:
@@ -24,7 +24,7 @@ This was left over from `todos/archive/P1-2026-11-19-coach-tools-registry.md` (P
 - [ ] `executeToolCall(toolName, args, userId, { tz, ...existing trailing options })`. The arguments after `userId` become one object, and `_preloadedProfile` is gone.
 - [ ] The one production caller (`server/services/nutrition-coach.ts`, the `executeToolCall(` call in the tool loop) passes the object.
 - [ ] Tests that read `executeToolCall` arguments by index read them by name instead.
-- [ ] `generateCoachResponse` / `generateCoachProResponse` signatures are unchanged. The coach-chat-turn-stages todo relies on them staying positional.
+- [ ] `generateCoachResponse` / `generateCoachProResponse` signatures are unchanged (out of scope; the coach-chat-turn-stages todo that relied on this is done).
 - [ ] Behaviour unchanged: the existing coach test files stay green apart from the argument-shape updates above.
 
 ## Implementation Notes
@@ -48,3 +48,7 @@ This was left over from `todos/archive/P1-2026-11-19-coach-tools-registry.md` (P
 ### 2026-11-19
 
 - Filed as the follow-up of PR #1950 (coach-tools registry).
+
+### 2026-12-01
+
+- Triage: still current (`_preloadedProfile` at `server/services/coach-tools.ts:155`). Criterion 4's reason updated: the turn-stages todo it named is archived as done; the signatures still stay unchanged.

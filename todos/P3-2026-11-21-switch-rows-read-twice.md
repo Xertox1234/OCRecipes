@@ -3,7 +3,7 @@ title: "Stop switch rows from reading their label twice"
 status: backlog
 priority: low
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-12-01
 assignee:
 labels: [deferred, accessibility, client]
 github_issue:
@@ -26,10 +26,14 @@ Accessibility audit 2026-11-21 finding, deferred at triage by the owner (or a pa
 
 ## Implementation Notes
 
-Files as listed, tests.
+Make the whole row the one accessible element (`accessible` + `accessibilityRole="switch"` + `accessibilityState={{ checked, disabled }}` on the row, label text inside, Switch itself hidden from accessibility) or hide the separate text; move the weekly push switch's disabled reason into the label or value, not only the hint. Files: `client/components/profile/InlineSettings.tsx`, `client/screens/WeeklyReportsScreen.tsx`, their tests under `client/components/__tests__/` and `client/screens/__tests__/`. Review: mobile-reviewer.
 
 ## Updates
 
 ### 2026-11-21
 
 - Filed from the accessibility audit
+
+### 2026-12-01
+
+- Triage: Implementation Notes expanded (was 'Files as listed, tests').

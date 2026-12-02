@@ -3,7 +3,7 @@ title: "Give photo uploads real cancellation with expo-file-system's File.upload
 status: backlog
 priority: low
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-12-01
 assignee:
 labels: [deferred, camera, client, dependencies]
 github_issue:
@@ -34,3 +34,7 @@ Files: `client/lib/photo-upload.ts`, `client/lib/__tests__/photo-upload.test.ts`
 ### 2026-11-21
 
 - Filed from the camera audit (deferred at triage)
+
+### 2026-12-01
+
+- Owner triage: the PR waits for the owner's phone check of the native cancel before it merges. The auto-merge guard already holds it by path (`photo-upload.ts` is in SENSITIVE_OVERRIDE), so priority stays low. The executor marks the device criterion `needs a person`.
