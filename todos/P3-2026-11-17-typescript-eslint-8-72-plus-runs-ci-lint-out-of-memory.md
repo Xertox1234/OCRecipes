@@ -3,10 +3,12 @@ title: "typescript-eslint 8.72+ runs the CI lint job out of memory"
 status: backlog
 priority: low
 created: 2026-11-17
-updated: 2026-11-17
+updated: 2026-12-01
 assignee:
 labels: [deferred, dependencies, ci]
 github_issue:
+human_led: true
+blocked_reason: "Bisect needs several draft PRs on CI; the executor makes one PR. Run in an interactive session (owner 2026-12-01)"
 ---
 
 # typescript-eslint 8.72+ runs the CI lint job out of memory
@@ -83,3 +85,7 @@ pulls `typescript-eslint` forward and breaks CI lint.
 ### 2026-11-17
 
 - Initial creation
+
+### 2026-12-01
+
+- Owner triage: human-led. The bisect (several draft PRs, each running CI lint) does not fit the executor's one-branch, one-PR contract; a session runs it when the owner asks.

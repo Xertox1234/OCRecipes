@@ -1,13 +1,14 @@
 ---
 title: "Client placement: move usePurchase out of lib/iap and deleteProofMode out of screens/"
-status: in-progress
+status: blocked
 priority: low
 created: 2026-11-08
-updated: 2026-11-19
+updated: 2026-12-01
 assignee:
 labels: [architecture, client, iap, auth]
 github_issue:
 human_led: true
+blocked_reason: "Code merged (#1947). Left: delete-account check on a phone; purchase/restore check waits for store setup (launch-gated)"
 ---
 
 # Client placement: move usePurchase out of lib/iap and deleteProofMode out of screens/
@@ -60,3 +61,7 @@ Pure `git mv` moves plus import rewiring, the same way the audit did M1. Check `
 - Open: the fourth criterion's device check of purchase and delete-account (owner).
 - PR #1947 merged as `91cb25f73`.
 - Owner: purchases cannot be made yet. The device check is split: delete-account can be checked once the change reaches a phone; purchase and restore wait for the store setup. Until then the moved hook is covered only by its unit tests (`client/hooks/__tests__/usePurchase.test.ts`).
+
+### 2026-12-01
+
+- Triage: status `in-progress` → `blocked` (no executor is working on it; the code merged in #1947). Only the two device checks remain; `human_led` unchanged.

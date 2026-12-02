@@ -3,10 +3,12 @@ title: "AllConversations' Coach/Recipes tabs are not exposed as tappable in the 
 status: backlog
 priority: low
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-01
 assignee:
 labels: [deferred, accessibility]
 github_issue:
+human_led: true
+blocked_reason: "VoiceOver check first; code changes only if VoiceOver confirms the problem"
 ---
 
 # AllConversations' Coach/Recipes tabs are not exposed as tappable in the accessibility tree
@@ -47,3 +49,7 @@ Seen 2026-11-30 while checking the one Coach chat work on the simulator (`docs/s
   `client/components/cookbook/WizardRecipesStep.tsx`, `client/components/weekly-report/GoalChart.tsx`
   and `client/components/weekly-report/TrendsCard.tsx`, so a fix applies to all four. No code changed:
   criterion 1 still needs a real VoiceOver check, criterion 3 a TalkBack check.
+
+### 2026-12-01
+
+- Triage: human-led. Criterion 1 is a VoiceOver check and decides whether any code changes, so an executor cannot start it.

@@ -1,9 +1,9 @@
 ---
 title: "Announce Simple Entry's estimate → review step change"
 status: backlog
-priority: low
+priority: medium
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-12-01
 assignee:
 labels: [deferred, accessibility, client]
 github_issue:
@@ -34,3 +34,7 @@ A delayed announce after the snap (announceTogether) is safest. Files: `client/c
 ### 2026-11-21
 
 - Filed from the accessibility audit
+
+### 2026-12-01
+
+- Owner triage: the code can be automated, but the PR must wait for the owner's phone check before it merges. Priority raised to medium so the auto-merge guard holds the PR (it holds every non-low PR). The executor marks the phone criterion `needs a person`.
