@@ -24,7 +24,7 @@ screen can keep the grid and the detail of what was clicked side by side.
 5. **The meal pane is a way to change the selected meal**, not the whole recipe. It shows a short
    summary, the existing actions, and "Change this meal".
 
-## My proposals (not rulings — say if any is wrong)
+## Proposals the owner accepted (2026-12-02, "All fine")
 
 | #   | Proposal                                                                                                                                       |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -183,8 +183,8 @@ S0 can start now; it touches no web code. S1 needs W0 to build and W1 to show re
 
 ## Open questions
 
-1. **P1–P7 above** — any of them wrong?
-2. **Confirmed meals (P5):** hide "Change this meal", or allow it and leave the old log entry?
+1. ~~P1–P7~~ — accepted by the owner 2026-12-02.
+2. ~~Confirmed meals (P5)~~ — accepted: hide "Change this meal" once confirmed.
 3. **Web sign-in first step:** is email + password alone acceptable for the first planner release,
    with Google and Apple later?
 4. **Brand and address:** the parent spec leaves the brand open and assumes `app.ocrecipes.com`.
