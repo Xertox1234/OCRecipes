@@ -51,6 +51,7 @@ const mockNavigate = vi.hoisted(() => vi.fn());
 const photoHook = vi.hoisted(() => ({
   args: null as null | {
     onStart: (kind?: "photo" | "barcode") => void;
+    ensureConversation: () => Promise<number | null>;
     openScanner?: () => void;
     onSettled: (
       conversationId: number,
@@ -58,6 +59,7 @@ const photoHook = vi.hoisted(() => ({
         atDailyLimit: boolean;
         message: string | null;
         maybeSaved: boolean;
+        storedNothing?: true;
       } | null,
       sentBrief: boolean,
     ) => void | Promise<void>;
@@ -1177,5 +1179,63 @@ describe("CoachChat — live barcode scanner", () => {
     act(() => photoHook.args!.onStart("barcode"));
     expect(screen.getByText("Scanned a barcode")).toBeDefined();
     expect(screen.queryByText("Sent a photo")).toBeNull();
+  });
+});
+
+// A first photo send refused by the photo cap (LIMIT_REACHED) used to leave
+// its new conversation as an empty "New Chat": #2171 handed back only the
+// daily-limit refusal (todo 2026-11-30, other refused sends).
+describe("CoachChat — a refused first photo send", () => {
+  const CAP = "You've reached today's photo limit.";
+  function renderDraft() {
+    const onRefusedNewConversation = vi.fn();
+    renderComponent(
+      <CoachChat
+        conversationId={null}
+        onCreateConversation={vi.fn().mockResolvedValue(42)}
+        onRefusedNewConversation={onRefusedNewConversation}
+        isCoachPro={true}
+        warmUpHook={warmUpHook}
+      />,
+    );
+    return onRefusedNewConversation;
+  }
+  async function sendRefused(failure: {
+    atDailyLimit: boolean;
+    message: string | null;
+    maybeSaved: boolean;
+    storedNothing?: true;
+  }) {
+    act(() => photoHook.args!.onStart("photo"));
+    await act(async () => {
+      await photoHook.args!.ensureConversation();
+    });
+    await act(async () => {
+      await photoHook.args!.onSettled(42, failure, false);
+    });
+  }
+
+  it("hands the new, still-empty conversation back at the photo cap", async () => {
+    messagesState.data = [];
+    const onRefused = renderDraft();
+    await sendRefused({
+      atDailyLimit: false,
+      message: CAP,
+      maybeSaved: false,
+      storedNothing: true,
+    });
+    expect(onRefused).toHaveBeenCalledWith(42);
+    expect(screen.getByText(CAP)).toBeTruthy();
+  });
+
+  it("keeps it when the failure may have stored the turn (control)", async () => {
+    messagesState.data = [];
+    const onRefused = renderDraft();
+    await sendRefused({
+      atDailyLimit: false,
+      message: "Too many photos at once.",
+      maybeSaved: false,
+    });
+    expect(onRefused).not.toHaveBeenCalled();
   });
 });

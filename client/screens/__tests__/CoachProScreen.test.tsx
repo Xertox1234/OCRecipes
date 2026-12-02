@@ -141,9 +141,13 @@ vi.mock("@/hooks/usePremiumFeatures", () => ({
 }));
 
 const mockDeleteConversation = vi.hoisted(() => vi.fn());
+const mockDeleteOptions = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/useChat", () => ({
   useCreateConversation: () => ({ mutateAsync: mockCreateConversation }),
-  useDeleteConversation: () => ({ mutate: mockDeleteConversation }),
+  useDeleteConversation: (options?: unknown) => {
+    mockDeleteOptions(options);
+    return { mutate: mockDeleteConversation };
+  },
   useChatConversations: () => ({
     data: conversationsState.data,
     isError: false,
@@ -355,6 +359,8 @@ describe("CoachProScreen — New thread", () => {
     fireEvent.click(screen.getByText("mock-refused-new"));
 
     expect(mockDeleteConversation).toHaveBeenCalledWith(42, expect.anything());
+    // No one watches this delete, so a server hiccup is retried.
+    expect(mockDeleteOptions).toHaveBeenCalledWith({ retryServerErrors: true });
     expect(screen.getByText("conversation:null")).toBeDefined();
     // The same draft, its brief back above it.
     expect(screen.getByText(/^brief:/).textContent).toBe(draftBrief);

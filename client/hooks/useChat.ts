@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { BriefForm } from "@shared/lib/opening-brief";
+import { ApiError } from "@/lib/api-error";
 import {
   apiRequest,
   type QueryErrorMeta,
@@ -326,12 +327,30 @@ export function useCreateConversation(meta?: MutationErrorMeta) {
   });
 }
 
-export function useDeleteConversation() {
+/**
+ * `retryServerErrors`: for a delete no one is watching (the empty chat a
+ * refused first send leaves). It tries twice more after a 5xx or a failure
+ * with no status; a 4xx (e.g. already deleted) is final. Offline needs no
+ * retry: the mutation pauses and resumes on reconnect. A user's own delete
+ * leaves it off, so its error toast is not held back by the retries.
+ */
+export function useDeleteConversation(
+  options: { retryServerErrors?: boolean } = {},
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
       await apiRequest("DELETE", `/api/chat/conversations/${id}`);
     },
+    ...(options.retryServerErrors && {
+      retry: (failureCount: number, error: Error) =>
+        failureCount < 2 &&
+        !(
+          error instanceof ApiError &&
+          error.status !== undefined &&
+          error.status < 500
+        ),
+    }),
     onSuccess: (_data, id) => {
       // A deleted conversation can never be opened, so nothing else would clear
       // its "unread Coach reply" mark and the Coach tab dot would stick.
