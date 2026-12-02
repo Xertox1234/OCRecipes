@@ -48,7 +48,9 @@ Nothing of the web app exists yet; `site/` holds only static legal pages.
   parent spec rules that **M1 gets its own spec and a security review**. The planner needs only
   email + password sign-in to start; Google and Apple on the web can follow.
 
-The planner cannot ship before W1. No dev shortcut around sign-in is proposed.
+The planner cannot ship before W1. No dev shortcut around sign-in is proposed. The cookie is a
+change to today's Bearer-only rule (`server/index.ts:131-135` asks for a fresh CORS + CSRF pass if
+cookies are adopted); that pass belongs to the W1 spec, not this one.
 
 ## What the page shows
 
@@ -82,12 +84,12 @@ On load the pane shows today. The selection lives in the URL (`?day=2026-12-02`,
 
 | Control                      | Server call (exists today unless marked NEW)                                                                                                                                               | Slice |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
-| Grid, day pane, meal summary | `GET /api/meal-plan?start&end`; confirmed ids from the daily nutrition summary (`server/routes/nutrition.ts:786`); `GET /api/family-profiles`                                              | S1    |
+| Grid, day pane, meal summary | `GET /api/meal-plan?start&end`; `GET /api/family-profiles`; confirmed ids from `GET /api/daily-summary?date=` (one call per day — only the day in the pane is fetched)                     | S1    |
 | Remove                       | `DELETE /api/meal-plan/items/:id`                                                                                                                                                          | S2    |
 | Who's it for?                | `PATCH /api/meal-plan/items/:id`                                                                                                                                                           | S2    |
 | Confirm as eaten             | `POST /api/meal-plan/items/:id/confirm` (premium)                                                                                                                                          | S2    |
 | Add → Choose Recipe          | `GET /api/meal-plan/recipes`, then `POST /api/meal-plan/items` with `recipeId`. Web gets a **search-and-pick list of the user's saved recipes inside the pane**. "Create new" is deferred. | S3    |
-| Add → Simple Entry           | `POST /api/meal-plan/items` with an inline `recipe`, after the phone's nutrition estimate step.                                                                                            | S4    |
+| Add → Simple Entry           | The phone's Simple Entry flow ends in `POST /api/meal-plan/items` with an inline `recipe`; the estimate call before it was not traced for this spec — trace it in the S4 plan.             | S4    |
 | Add → Suggest a meal         | `POST /api/meal-plan/suggest` (premium, daily cap), then add                                                                                                                               | S4    |
 | Change this meal             | **NEW** `PUT /api/meal-plan/items/:id/recipe`                                                                                                                                              | S5    |
 | View recipe                  | Deferred: needs a web recipe page. Until then the button is not drawn.                                                                                                                     | —     |
