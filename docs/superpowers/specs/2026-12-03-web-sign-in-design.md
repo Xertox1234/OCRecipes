@@ -2,7 +2,7 @@
 
 Date: 2026-12-03. Parent spec: `2026-10-12-web-cookbook-studio-design.md` §9 (the cookie decision).
 Needed by: `2026-12-02-web-meal-planner-design.md` (W1) and the landing page's step L3
-(`2026-12-02-web-landing-page-design.md`). Status: **draft, waiting for the owner's approval**.
+(`2026-12-02-web-landing-page-design.md`). Status: **approved by the owner 2026-12-03**.
 
 ## Why
 
@@ -21,7 +21,7 @@ have in the phone app. The Express server stays the only place that checks ident
 | D2  | First release is email (or username) and password only. Google and Apple on the web come later        | 2026-12-03 |
 | D3  | Passwords, the emailed two-step code and the auth rulings of 2026-10-12 are unchanged                 | 2026-10-12 |
 
-**My calls — the owner has not answered these; correct any of them:**
+**Proposals the owner accepted (2026-12-03, "Approve as written"):**
 
 | #   | Call                                                                                                                                                                                                                    | Why                                                                                                       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -243,15 +243,12 @@ Route tests in this repo mock `requireAuth`; these must run the **real** one.
   cookie on Chrome, Safari and Firefox against the real addresses; confirm in the browser's tools
   that no script can read the cookie and no reply body holds a token.
 
-## Open questions for the owner
+## Open questions
 
-1. **C5:** should web "Sign out" end only this browser's sign-in (my pick), or every device's as
-   the phone's does?
-2. **C1:** is `ocrecipes.com` the web app's address (my pick), or `app.ocrecipes.com`?
-3. **C4 and C6:** no web sign-up and no "trust this browser" in the first release — acceptable?
-4. **Privacy page:** it should gain a sentence saying the website sets one cookie, only to keep you
-   signed in. The wording is the owner's; no consent banner is proposed, since the cookie is needed
-   for sign-in and nothing else.
+1. ~~C1, C4, C5, C6~~ — accepted by the owner 2026-12-03.
+2. **Privacy page wording.** The owner accepted adding one sentence saying the website sets one
+   cookie, only to keep you signed in, and no consent banner. The exact wording is still the
+   owner's and is needed before W1c.
 
 ## Out of scope
 

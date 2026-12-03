@@ -136,6 +136,12 @@ user data.
   (2026-12-02). Owner: "placeholder only for the studio. thats a big project and is out of scope."
   Don't plan or start editor, PDF, print or pricing work until the owner reopens it. Spec:
   `docs/superpowers/specs/2026-12-02-web-landing-page-design.md`.
+- **Web sign-in** (2026-12-03): a cookie page scripts cannot read, set by the API host; email or
+  username and password first, Google and Apple on the web later. The web app lives at
+  `ocrecipes.com` (not `app.`). Web "Sign out" ends that browser's sign-in only. No account creation
+  and no "trust this browser" on the web in the first release. The privacy page gains one sentence
+  about the cookie; no consent banner. Spec:
+  `docs/superpowers/specs/2026-12-03-web-sign-in-design.md`.
 - **Books contain only the user's own recipes and OCRecipes-authored ones** (2026-10-12),
   server-enforced.
 - **pen.dev is deferred until the web work starts** (2026-09-27). Don't pitch it for the native app.
