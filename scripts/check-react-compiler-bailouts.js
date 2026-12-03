@@ -235,7 +235,7 @@ export function parseArgs(args) {
     } else {
       // This script's default invocation is chained onto `npm run lint`
       // (package.json), so `npm run lint -- <anything>` forwards args here,
-      // not to `expo lint` — a typo must not silently run in report-only
+      // not to ESLint — a typo must not silently run in report-only
       // mode (same convention as scripts/coverage-ratchet.ts).
       return { kind: "error", message: `Unknown argument: ${args[i]}` };
     }

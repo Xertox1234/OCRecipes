@@ -20,7 +20,7 @@ PR #1515 deleted `getSpoonacularSubstitutes` from `server/services/recipe-catalo
 Three gates then let it through:
 
 - **`preflight:fast` on push** ran eslint on the changed files and reported success. The rule `@typescript-eslint/no-unused-vars` is configured at `warn` in `eslint.config.js`, and the gate reads the exit code, which is 0 for warnings.
-- **CI "Lint · Types · Patterns"** runs `npm run lint` (`npx expo lint`) with no `--max-warnings`, so it passed too. On 2026-10-19 main already carried four such warnings, all in test files, with zero errors (`eslint server client shared -f json`, 1589 files).
+- **CI "Lint · Types · Patterns"** runs `npm run lint` (`npx expo lint` then, `eslint .` since 2026-12-03) with no `--max-warnings`, so it passed too. On 2026-10-19 main already carried four such warnings, all in test files, with zero errors (`eslint server client shared -f json`, 1589 files).
 - **One of two reviewers** read the diff and listed `toError` among the imports still in use. The other grepped the file and counted one line.
 
 The import was dropped in the follow-up PR #1516, per the one-review-pass rule.

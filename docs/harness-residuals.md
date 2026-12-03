@@ -1124,6 +1124,14 @@ Every re-run that passed did so with no change to the PR. The runner provider wa
 these runs. Still open, and now measured as costing a `--auto` PR two re-runs (about 20 minutes of
 CI each) before it could merge.
 
+Hit four more times on 2026-12-02 and 2026-12-03 (UTC), all in the `Lint · Types · Patterns` job,
+none on a change to a hook, each read from the failed attempt's log: #2207 (head feabff2c6, run 47037773098) failed both ND5e rows on attempt 1 and again on attempt 2, and passed on attempt 3;
+`main` at 1084ca4c5 (run 47098543206 attempt 1) failed both rows and passed on the re-run; `main`
+at fc59cc685 (run 47119991841 attempt 1) failed the `--auto` control row alone, and its re-run was
+cancelled; a draft probe branch (head 29e63334e, run 47138832071 attempt 1) failed the control row
+alone and passed on the re-run. The runner provider was not read for these runs. Still open: the
+flake now also turns `main` red, not only PRs.
+
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
 `npx tsx <file>` starts the tsx CLI, which opens an IPC pipe at
