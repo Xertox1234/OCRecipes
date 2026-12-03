@@ -28,14 +28,18 @@ export function macroCalories(m: LabelMacros): number {
 
 /**
  * The fewest calories the macros could make: carbs at 2 kcal a gram (sugar
- * alcohols), fibre at none, and every carb as fibre when fibre was not read.
- * An unread macro counts as 0, so this stays a floor.
+ * alcohols) and fibre at none. When fibre was not read, carbs count 1.5 kcal
+ * a gram: low enough that EU labels (fibre listed outside the carbs) and
+ * sugar-alcohol bars are not refused, high enough to catch a carb-heavy label
+ * that lost a digit (200 kcal, 50 g carbs, read as 20). The cost: a per-100 g
+ * erythritol-type sweetener with fibre unread is refused. An unread macro
+ * counts as 0, so this stays a floor.
  */
 function fewestCalories(m: LabelMacros): number {
   const carbs = m.carbs ?? 0;
   const lowCarbs =
     m.fibre === null || m.fibre === undefined
-      ? 0
+      ? 1.5 * carbs
       : 2 * Math.max(0, carbs - m.fibre);
   return 4 * (m.protein ?? 0) + 9 * (m.fat ?? 0) + lowCarbs;
 }
@@ -62,7 +66,11 @@ export function labelEnergyAgrees(
   if (kcal < 0.75 * fewestCalories(m) - 30) return false;
   if (m.protein === null || m.carbs === null || m.fat === null) return true;
   const ceiling = 1.25 * macroCalories(m) + 30;
-  return kcal <= ceiling + (alcohol ? ALCOHOL_ALLOWANCE : 0);
+  // Alcohol makes calories no macro line covers, but only a drink has it: with
+  // fat or protein beyond a drink's (beer lists 1-1.6 g protein a can), a high
+  // figure is kilojoules read as calories, not alcohol.
+  const drinkLike = m.fat <= 0.5 && m.protein <= 2;
+  return kcal <= ceiling + (alcohol && drinkLike ? ALCOHOL_ALLOWANCE : 0);
 }
 
 const KJ_PER_KCAL = 4.184;
