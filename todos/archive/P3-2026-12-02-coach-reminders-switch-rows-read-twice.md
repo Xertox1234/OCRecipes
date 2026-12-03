@@ -1,9 +1,9 @@
 ---
 title: "Stop the Coach reminders switch rows from reading their label twice"
-status: backlog
+status: done
 priority: low
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 assignee:
 labels: [deferred, accessibility, client]
 github_issue:
@@ -23,8 +23,8 @@ The same double read that PR #2202 fixes on two other screens remains on the Coa
 
 ## Acceptance Criteria
 
-- [ ] One focus stop per reminder row, carrying label, state and description
-- [ ] A test asserts the visible text is hidden from screen readers (or the row is the single accessible element)
+- [x] One focus stop per reminder row, carrying label, state and description
+- [x] A test asserts the visible text is hidden from screen readers (or the row is the single accessible element)
 
 ## Implementation Notes
 
@@ -35,3 +35,11 @@ Follow what PR #2202 does in `client/components/profile/InlineSettings.tsx` and 
 ### 2026-12-02
 
 - Filed from the `/todo` run (deferred finding of PR #2202)
+
+### 2026-12-03
+
+- Run in the owner's session with the date gate overridden by the owner (asked and answered 2026-12-03): PR #2202 merged the same day, which was the only reason for the date.
+- Criterion 1 evidence: the label/description View in each row is hidden from accessibility (`accessibilityElementsHidden` + `importantForAccessibility="no-hide-descendants"`), so the `Switch` is the row's only stop; it already carried the label, its state, and the description as the hint.
+- Criterion 2 evidence: `CoachRemindersScreen.test.tsx` "gives each reminder row one screen-reader stop".
+- Decision asked for in the notes: the description stays in the hint, as in #2202, so the three screens read alike. It is not read when hints are off.
+- Nothing was heard on VoiceOver or TalkBack.

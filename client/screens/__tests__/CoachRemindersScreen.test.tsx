@@ -75,6 +75,26 @@ describe("CoachRemindersScreen", () => {
     expect(meal.textContent).not.toContain("Reminder at noon");
   });
 
+  // The label and description are also visible text beside the Switch; left
+  // exposed, a screen reader stops on the text and then reads the same label
+  // again on the switch.
+  it("gives each reminder row one screen-reader stop", async () => {
+    mockProfile(null);
+    renderComponent(<CoachRemindersScreen />);
+
+    await waitFor(() => screen.getAllByRole("switch"));
+    for (const label of LABELS) {
+      expect(
+        screen.getByText(label).closest('[aria-hidden="true"]'),
+      ).not.toBeNull();
+      expect(
+        screen
+          .getByRole("switch", { name: label })
+          .closest('[aria-hidden="true"]'),
+      ).toBeNull();
+    }
+  });
+
   it("shows the expiring-food nudge as off when the user muted it", async () => {
     mockProfile({ reminderMutes: { "pantry-expiring": true } });
     renderComponent(<CoachRemindersScreen />);

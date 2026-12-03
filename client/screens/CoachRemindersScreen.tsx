@@ -197,7 +197,13 @@ export default function CoachRemindersScreen() {
                     A role="switch" View here announced a switch whose
                     double-tap hit the label, not the toggle. */}
                 <View style={styles.row}>
-                  <View style={styles.labelContainer}>
+                  {/* Hidden from screen readers: the Switch is the one stop
+                      and carries the label, state and description. */}
+                  <View
+                    style={styles.labelContainer}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
                     <ThemedText style={styles.label}>{item.label}</ThemedText>
                     <ThemedText
                       style={[
