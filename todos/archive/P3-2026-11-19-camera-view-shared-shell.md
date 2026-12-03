@@ -1,6 +1,6 @@
 ---
 title: "Share the takePicture handle and Camera render shell between the two CameraViews"
-status: backlog
+status: done
 priority: low
 created: 2026-11-19
 updated: 2026-11-19
@@ -23,9 +23,9 @@ Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 
 ## Acceptance Criteria
 
-- [ ] A shared piece (e.g. `useTakePictureHandle(ref, photoOutput)` and/or a `CameraShell` component) removes both jscpd pairs
-- [ ] Platform-specific scanner outputs stay in their own files
-- [ ] `npx jscpd@5.0.12 client/camera/components --min-tokens 100` reports no CameraView ↔ CameraView pair; camera tests green
+- [x] A shared piece (e.g. `useTakePictureHandle(ref, photoOutput)` and/or a `CameraShell` component) removes both jscpd pairs
+- [x] Platform-specific scanner outputs stay in their own files
+- [x] `npx jscpd@5.0.12 client/camera/components --min-tokens 100` reports no CameraView ↔ CameraView pair; camera tests green
 
 ## Implementation Notes
 
@@ -48,3 +48,8 @@ Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 ### 2026-11-19
 
 - Filed from the 2026-11-19 maintainability audit (deferred at triage).
+
+### 2026-12-02
+
+- Criterion 3 evidence: jscpd 5.0.12 --min-tokens 100 on client/camera/components reports no CameraView.tsx / CameraView.ios.tsx pair (only test-file clones remain); npx vitest run client/camera green (377 tests).
+- Implemented as useTakePictureHandle (client/camera/hooks) and CameraShell (client/camera/components).
