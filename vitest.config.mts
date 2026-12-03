@@ -42,6 +42,8 @@ export default defineConfig({
       "docs/superpowers",
       "docs/research",
       ".superpowers",
+      // The web app is its own project; its build check runs in the Web job.
+      "web",
     ],
     coverage: {
       provider: "v8",

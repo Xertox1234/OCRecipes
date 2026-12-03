@@ -61,6 +61,9 @@ module.exports = defineConfig([
       // Claude Code mods: TypeScript the Claude Code engine loads, typed by its own
       // "claude-code" module (no npm package). Checked by `claude plugin validate`/`test`.
       ".claude/mods/**",
+      // The web app (Astro) is its own project with its own tsconfig; `astro check`
+      // covers it. Linting it here would hit the "not found by the project service" error.
+      "web/**",
     ],
   },
   {

@@ -361,6 +361,44 @@ jobs:
       - name: Guard corpus + pin (rows, gap totals, per-ID manifests)
         run: bash .claude/hooks/repro-outward-cli-corpus.sh
 
+  # The web app (web/, Astro). It imports from shared/, and shared/ resolves its own
+  # imports (drizzle, zod) from the repo-root node_modules, so both installs are needed.
+  # Not a required check until it is added to main's branch protection.
+  web:
+    name: Web app
+    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+
+      - name: Install dependencies (root, for shared/)
+        run: npm ci
+
+      - name: Install dependencies (web)
+        run: npm ci
+        working-directory: web
+
+      - name: Type check
+        run: npm run check
+        working-directory: web
+
+      - name: Build
+        run: npm run build
+        working-directory: web
+
+      - name: Built page renders shared code and ships its island
+        run: npm run test:build
+        working-directory: web
+
   test:
     name: Tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest

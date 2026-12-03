@@ -27,6 +27,8 @@
     "docs/audits",
     "docs/superpowers",
     "docs/research",
-    ".superpowers"
+    ".superpowers",
+    // The web app (Astro) is its own project: own tsconfig, checked by `astro check`.
+    "web"
   ]
 }
