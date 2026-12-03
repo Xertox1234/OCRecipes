@@ -26,8 +26,22 @@ import { type GridDay, getCellAccessibilityLabel } from "./week-grid-utils";
 // screen shows every meal at full Dynamic Type size).
 export const CELL_HEIGHT = 100;
 export const DAY_HEADER_HEIGHT = 52;
-/** Cap on Dynamic Type inside the grid. See `getCellContentHeight`. */
+/**
+ * Cap on Dynamic Type inside the grid. See `getCellContentHeight`.
+ *
+ * A DELIBERATE EXCEPTION to "never cap text" (owner decision 2026-11-22): a
+ * day column is ~100pt wide and cells are fixed-height, so the grid keeps
+ * 7-column cells and caps at 1.2x. Screen readers get full labels, and the day
+ * screen (tap a day) shows every meal at full size. A sighted user whose
+ * system size passes the cap sees a hint saying so (`isGridTextCapped`).
+ * Record: docs/solutions/conventions/dynamic-type-overflow-prevention-2026-05-13.md
+ */
 export const GRID_MAX_FONT_SCALE = 1.2;
+
+/** True when the system text size is larger than the grid will draw it. */
+export function isGridTextCapped(fontScale: number | undefined): boolean {
+  return (fontScale ?? 1) > GRID_MAX_FONT_SCALE;
+}
 const TITLE_FONT_SIZE = 11;
 const TITLE_LINE_HEIGHT = 14;
 const EXTRA_LINE_FONT_SIZE = 10;

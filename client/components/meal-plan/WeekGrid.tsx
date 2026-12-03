@@ -23,6 +23,7 @@ import {
   DAY_HEADER_HEIGHT,
   GRID_MAX_FONT_SCALE,
   WeekGridCell,
+  isGridTextCapped,
 } from "./WeekGridCell";
 import {
   GRID_COLUMN_GAP,
@@ -102,7 +103,7 @@ export function WeekGrid({
   onDayPress: (dateStr: string) => void;
 }) {
   const { theme } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const columnWidth = getGridColumnWidth(windowWidth);
   const columnStride = columnWidth + GRID_COLUMN_GAP;
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -118,86 +119,107 @@ export function WeekGrid({
   }, [firstDateStr, initialOffset]);
 
   return (
-    <View style={styles.grid}>
-      {/* Row labels. Every cell's own label names its meal, so this column
+    <View>
+      {/* The grid caps text at GRID_MAX_FONT_SCALE; past it, say where the
+          full-size text is. Above the grid so it is not off-screen. Screen
+          readers already get full labels, so it is hidden from them. */}
+      {isGridTextCapped(fontScale) ? (
+        <View
+          testID="week-grid-large-text-hint"
+          style={styles.largeTextHint}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
+            Text is kept small here. Tap a day to see it at full size.
+          </ThemedText>
+        </View>
+      ) : null}
+      <View style={styles.grid}>
+        {/* Row labels. Every cell's own label names its meal, so this column
           is visual only. */}
-      <View
-        style={styles.labelColumn}
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <View style={styles.labelHeaderSpacer} />
-        {GRID_MEAL_TYPES.map((mealType) => (
-          <View key={mealType} style={styles.rowLabel}>
+        <View
+          style={styles.labelColumn}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <View style={styles.labelHeaderSpacer} />
+          {GRID_MEAL_TYPES.map((mealType) => (
+            <View key={mealType} style={styles.rowLabel}>
+              <ThemedText
+                maxScale={GRID_MAX_FONT_SCALE}
+                style={[styles.rowLabelText, { color: theme.textSecondary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {MEAL_LABELS[mealType]}
+              </ThemedText>
+            </View>
+          ))}
+          <View style={styles.kcalLabel}>
             <ThemedText
               maxScale={GRID_MAX_FONT_SCALE}
               style={[styles.rowLabelText, { color: theme.textSecondary }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
             >
-              {MEAL_LABELS[mealType]}
+              kcal
             </ThemedText>
           </View>
-        ))}
-        <View style={styles.kcalLabel}>
-          <ThemedText
-            maxScale={GRID_MAX_FONT_SCALE}
-            style={[styles.rowLabelText, { color: theme.textSecondary }]}
-          >
-            kcal
-          </ThemedText>
         </View>
-      </View>
 
-      <ScrollView
-        ref={scrollRef}
-        testID="week-grid-scroll"
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentOffset={{ x: initialOffset, y: 0 }}
-        snapToInterval={columnStride}
-        decelerationRate="fast"
-        // Off-screen day columns must stay reachable by screen readers.
-        removeClippedSubviews={false}
-        contentContainerStyle={styles.columns}
-      >
-        {days.map((day) => (
-          <View key={day.dateStr} style={{ width: columnWidth }}>
-            <DayHeader day={day} onDayPress={onDayPress} />
-            {GRID_MEAL_TYPES.map((mealType) => (
-              <View key={mealType} style={styles.cellSlot}>
-                <WeekGridCell
-                  day={day}
-                  mealType={mealType}
-                  onAddPress={onAddPress}
-                  onDayPress={onDayPress}
-                />
-              </View>
-            ))}
-            {/* The header's label already speaks the day's total. */}
-            <View
-              style={styles.kcalCell}
-              accessible={false}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <ThemedText
-                maxScale={GRID_MAX_FONT_SCALE}
-                style={[
-                  styles.kcalText,
-                  {
-                    color: day.calories > 0 ? theme.text : theme.textSecondary,
-                  },
-                ]}
+        <ScrollView
+          ref={scrollRef}
+          testID="week-grid-scroll"
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: initialOffset, y: 0 }}
+          snapToInterval={columnStride}
+          decelerationRate="fast"
+          // Off-screen day columns must stay reachable by screen readers.
+          removeClippedSubviews={false}
+          contentContainerStyle={styles.columns}
+        >
+          {days.map((day) => (
+            <View key={day.dateStr} style={{ width: columnWidth }}>
+              <DayHeader day={day} onDayPress={onDayPress} />
+              {GRID_MEAL_TYPES.map((mealType) => (
+                <View key={mealType} style={styles.cellSlot}>
+                  <WeekGridCell
+                    day={day}
+                    mealType={mealType}
+                    onAddPress={onAddPress}
+                    onDayPress={onDayPress}
+                  />
+                </View>
+              ))}
+              {/* The header's label already speaks the day's total. */}
+              <View
+                style={styles.kcalCell}
+                accessible={false}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
               >
-                {day.calories > 0 ? day.calories.toLocaleString("en-US") : "–"}
-              </ThemedText>
+                <ThemedText
+                  maxScale={GRID_MAX_FONT_SCALE}
+                  style={[
+                    styles.kcalText,
+                    {
+                      color:
+                        day.calories > 0 ? theme.text : theme.textSecondary,
+                    },
+                  ]}
+                >
+                  {day.calories > 0
+                    ? day.calories.toLocaleString("en-US")
+                    : "–"}
+                </ThemedText>
+              </View>
             </View>
-          </View>
-        ))}
-      </ScrollView>
+          ))}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -205,6 +227,10 @@ export function WeekGrid({
 const styles = StyleSheet.create({
   grid: {
     flexDirection: "row",
+  },
+  largeTextHint: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.sm,
   },
   labelColumn: {
     width: GRID_LABEL_COLUMN_WIDTH,
