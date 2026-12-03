@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { toLocalDateString } from "@shared/lib/date";
 
-import { getWeekDates } from "../week-grid-utils";
+import { getWeekDates } from "../grid";
 
-// Kept apart from week-grid-utils.test.ts on purpose. This block pins the
+// Kept apart from grid.test.ts on purpose. This block pins the
 // process timezone, and that pin only takes effect in a forked test process.
 // The mutation runner (Stryker) runs a module's dedicated `<module>.test.ts`
 // in worker threads, where assigning `process.env.TZ` does not change the

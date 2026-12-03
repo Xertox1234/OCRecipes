@@ -1,0 +1,199 @@
+# Web app: Meal Plan tab — design
+
+Date: 2026-12-02. Mockups: Design canvas `11216ce2-6ce6-41b9-8dcc-28ddb40dda08`
+(<https://claude.ai/artifact/37h4FQCFBHccnK6Knu9rGX>, page "Meal Planner", version
+`1796253873-5c2c`), boards `Planner-Week`, `Planner-Meal`, `Planner-Add`, `Planner-Week-Phone` and
+the three `-Dark` wrappers. Parent spec: `2026-10-12-web-cookbook-studio-design.md` (the web app's
+stack, hosting and sign-in). Phone feature this follows: `2026-11-16-plan-week-grid-family-profiles-design.md`.
+
+## Why
+
+The phone app plans meals on a week grid: days across, Breakfast / Lunch / Snack / Dinner down, a
+photo in each planned slot. The owner wants the same planner as a tab in the web app, where a wide
+screen can keep the grid and the detail of what was clicked side by side.
+
+## Owner decisions (final, 2026-12-02)
+
+1. **The web app gets a Meal Plan tab.** It is the phone's planner, not a new design.
+2. **Not the full week.** The grid shows a few days, not seven; round 1 (seven days) was rejected
+   as too wide.
+3. **A right-hand pane stays open** and shows what was clicked: a day → that day; a planned meal →
+   that meal; an empty slot → the add-meal menu.
+4. **The pane holds the app's existing interfaces.** No invented controls (a servings stepper and a
+   move-to-day picker were drawn and removed).
+5. **The meal pane is a way to change the selected meal**, not the whole recipe. It shows a short
+   summary, the existing actions, and "Change this meal".
+
+## Proposals the owner accepted (2026-12-02, "All fine")
+
+| #   | Proposal                                                                                                                                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | This is a tab of the **OCRecipes web app**, not the separate "Family Meal Planner" property the cookbook spec mentions.                                                                                                       |
+| P2  | **Four days** on desktop, starting today. The arrows step four days. The count reads "N of 16 planned" (4 days × 4 meals).                                                                                                    |
+| P3  | Top nav: **Meal Plan · Cookbooks · Recipes**. "Recipes" is not built by this spec; "Cookbooks" opens a placeholder page (owner, 2026-12-02: the studio is out of scope for now; see `2026-12-02-web-landing-page-design.md`). |
+| P4  | "Change this meal" is **one new server call** that swaps the meal in place (below), not remove-then-add.                                                                                                                      |
+| P5  | A meal already **confirmed as eaten** shows "Eaten" and hides "Change this meal"; Remove stays.                                                                                                                               |
+| P6  | Narrow screens (under ~900 px): the grid scrolls sideways as on the phone and the pane drops **below** the grid.                                                                                                              |
+| P7  | The phone's top chips (Recipes, Pantry, Grocery Lists, Cookbooks) and "Plan from pantry" are **left out of v1**; the mockups do not draw them.                                                                                |
+
+## Prerequisites (not designed here)
+
+Nothing of the web app exists yet; `site/` holds only static legal pages.
+
+- **W0 — the `web/` app.** Astro + React islands, static build on Cloudflare, CI (typecheck,
+  build), `WEB_ORIGIN` set. This is the web part of the parent spec's M0 (§3, §12); the cookbook
+  schema and sample prints in M0 are not needed for the planner.
+- **W1 — web sign-in.** Parent spec §9: an `HttpOnly; Secure; SameSite=Lax` cookie on the API host,
+  `requireAuth` accepting cookie or header, an `Origin` check on state-changing requests. The
+  parent spec rules that **M1 gets its own spec and a security review**. The planner needs only
+  email + password sign-in to start; Google and Apple on the web can follow.
+
+The planner cannot ship before W1. No dev shortcut around sign-in is proposed. The cookie is a
+change to today's Bearer-only rule (`server/index.ts:131-135` asks for a fresh CORS + CSRF pass if
+cookies are adopted); that pass belongs to the W1 spec, not this one.
+
+## What the page shows
+
+Layout as drawn: content max-width 1080 px; left, the week switcher and grid; right, the pane
+(340–420 px).
+
+**Left column**
+
+- Switcher: previous / next arrows, the date range ("Dec 2 – 5, 2026"), "N of 16 planned".
+- Audience chips All / Me / one per family profile — only when family planning is active for the
+  user (same rule as the phone: the server returns profile meals only then).
+- Grid: one column per day, rows Breakfast, Lunch, Snack, Dinner. A planned cell is the first
+  meal's photo with its title on a dark strip, "+N" when the slot holds more, and the audience
+  badge. An empty cell is a dashed "+". Today's header is accented. Under each day, the kcal total,
+  which leaves out meals planned only for a family profile.
+- Forward limit as on the phone: 7 days for free users, 90 for premium
+  (`MealPlanHomeScreen.tsx:94-95`). Past it, the next arrow is disabled with a one-line reason.
+
+**Right pane — three states**
+
+| Clicked        | Pane shows                                                                                                                                                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A day header   | The phone's day screen: day label (Today / Tomorrow / date), calorie ring against the goal, the four sections in the phone's order (breakfast, lunch, dinner, snack), each row with confirm circle, title, audience label, allergen clash line, macro line; "Add <meal> item" per section. |
+| A planned meal | Back link to the day; "Dinner · Wed, Dec 2 · for everyone"; thumbnail, title, macro line, clash line; actions **Confirm as eaten · Who's it for? · View recipe · Remove**; **Change this meal** with the add menu's four options; "Also for <meal>" listing the slot's other items.        |
+| An empty slot  | The phone's add menu: "Add to Dinner · Wed, Dec 2", "Who's it for?" (Everyone / Just me / a profile), then Choose Recipe, Simple Entry, Import Recipe, Suggest a meal.                                                                                                                     |
+
+On load the pane shows today. The selection lives in the URL (`?day=2026-12-02`,
+`?day=…&meal=dinner`, `?item=123`) so reload, back and a shared link keep it.
+
+## What each control does, by slice
+
+| Control                      | Server call (exists today unless marked NEW)                                                                                                                                               | Slice |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| Grid, day pane, meal summary | `GET /api/meal-plan?start&end`; `GET /api/family-profiles`; confirmed ids from `GET /api/daily-summary?date=` (one call per day — only the day in the pane is fetched)                     | S1    |
+| Remove                       | `DELETE /api/meal-plan/items/:id`                                                                                                                                                          | S2    |
+| Who's it for?                | `PATCH /api/meal-plan/items/:id`                                                                                                                                                           | S2    |
+| Confirm as eaten             | `POST /api/meal-plan/items/:id/confirm` (premium)                                                                                                                                          | S2    |
+| Add → Choose Recipe          | `GET /api/meal-plan/recipes`, then `POST /api/meal-plan/items` with `recipeId`. Web gets a **search-and-pick list of the user's saved recipes inside the pane**. "Create new" is deferred. | S3    |
+| Add → Simple Entry           | The phone's Simple Entry flow ends in `POST /api/meal-plan/items` with an inline `recipe`; the estimate call before it was not traced for this spec — trace it in the S4 plan.             | S4    |
+| Add → Suggest a meal         | `POST /api/meal-plan/suggest` (premium, daily cap), then add                                                                                                                               | S4    |
+| Change this meal             | **NEW** `PUT /api/meal-plan/items/:id/recipe`                                                                                                                                              | S5    |
+| View recipe                  | Deferred: needs a web recipe page. Until then the button is not drawn.                                                                                                                     | —     |
+| Add → Import Recipe          | Deferred. The phone imports on the device (`2026-11-08-on-device-recipe-import-design.md`); the web needs its own design. The row is not drawn until then.                                 | —     |
+
+Deferred rows are left out, not shown disabled: every visible control goes somewhere.
+
+**Free users.** As on the phone: a premium-only control (Confirm, Suggest, family audiences) is
+shown and opens an upgrade message; nothing premium is shown while the plan is still loading
+(owner ruling 2026-11-02, `MealPlanHomeScreen.tsx:195`). The web has no purchase flow, so the
+message says to upgrade in the phone app.
+
+## Change this meal (new server call)
+
+Today the app can add, remove, re-assign, confirm and reorder a planned meal. It cannot swap one.
+Remove-then-add would lose the meal's audience and its place in the slot, and a failure between
+the two calls would leave the slot empty.
+
+`PUT /api/meal-plan/items/:id/recipe`
+
+- Body: exactly one of `recipeId`, `scannedItemId` or an inline `recipe` — the same three sources
+  and the same checks as the add route (`server/routes/meal-plan.ts:320`), including ownership of
+  the recipe or scanned item.
+- Keeps the item's date, meal, servings, audience, family profile and sort order. Replaces only
+  what the item points at. An inline recipe is created in the same transaction.
+- Refuses with 409 when the item is already confirmed (P5): the food log would no longer match the
+  plan. Uses the row lock the audience change and confirm already share
+  (`server/storage/meal-plan-items.ts:336-364`).
+- 404 when the item is not the caller's. Rate limit: `mealPlanRateLimit`.
+
+Removing a confirmed meal stays allowed and keeps the log entry, as today (`daily_logs.meal_plan_item_id`
+is `ON DELETE SET NULL`).
+
+## Code shared with the phone
+
+The web app may import only from `shared/` (parent spec §3). The grid's arithmetic lived in
+`client/components/meal-plan/` and, since slice S0, lives in `shared/lib/meal-plan/`: `grid.ts`
+(grid build, planned count, forward limit), `family.ts` (who a meal counts for, clash lines) and
+`items.ts` (macros). All three import only from `shared/` and each other.
+
+- The pure functions the web needs moved there with their tests; the phone files
+  (`week-grid-utils.ts`, `family-utils.ts`, `meal-plan-utils.ts`) re-export them, so no phone
+  screen changes. The phone-only layout numbers (column width,
+  peek, scroll offset) stay in `client/`.
+- `buildWeekGrid` already takes the list of days, so the web passes four and the phone keeps
+  passing its Sunday-first week (`getWeekDates`). The web needs its own four-day date helper and
+  derives the count's total from the day list instead of the phone's `SLOTS_PER_WEEK = 28`.
+
+The page is one React island (grid + pane share selection state). Data fetching uses TanStack
+Query with the phone's query keys, so both clients invalidate the same way.
+
+## States
+
+- **Loading:** grid cells and pane rows as grey blocks of the final size; no premium control yet.
+- **Empty range:** all cells dashed "+"; the day pane shows each section with only its "Add" row.
+- **Error loading:** one message in the grid area with Retry; the pane stays empty.
+- **Action failed** (add, remove, change, confirm, audience): the pane shows the server's message
+  inline beside the control; optimistic changes roll back. 409 on confirm reads "Already marked as
+  eaten".
+- **Signed out / session ended:** go to web sign-in and return to the same URL.
+- **Selected cell or day:** a visible ring on the grid matching the pane. Keyboard: cells and day
+  headers are buttons in reading order; Enter selects; focus moves to the pane's heading; Escape
+  in the meal or add pane returns to the day and puts focus back on the cell.
+- **Dark theme** from the design system tokens, as in the `-Dark` boards.
+- **Motion:** the pane swaps content in place with a short fade (no slide); none under reduced
+  motion.
+
+## Build order
+
+| Slice  | Scope                                                                                | Review       |
+| ------ | ------------------------------------------------------------------------------------ | ------------ |
+| **W0** | `web/` app, hosting, CI (parent M0, web part)                                        | server       |
+| **W1** | Web sign-in — own spec first                                                         | **security** |
+| **S0** | Move the pure planner functions to `shared/`; four-day date helper                   | code         |
+| **S1** | Read-only planner: grid, switcher, audience chips, day pane, meal summary, URL state | code         |
+| **S2** | Remove, Who's it for?, Confirm as eaten                                              | code         |
+| **S3** | Add menu + Choose Recipe                                                             | code         |
+| **S4** | Simple Entry and Suggest a meal                                                      | ai           |
+| **S5** | Change this meal: new route, then the pane section                                   | server       |
+
+S0 is done: the functions are in `shared/lib/meal-plan/` (`grid.ts`, `family.ts`, `items.ts`), with
+`getDayWindow` and `countTotalSlots` added for the four-day grid; the phone files re-export them. S1 needs W0 to build and W1 to show real data.
+
+## Testing (TDD)
+
+- Moved functions: their existing tests move with them; new cases for a four-day list (count out
+  of 16, today not in range, kcal row leaving out profile-only meals).
+- New route: swaps each of the three sources; keeps date, meal, servings, audience, sort order;
+  404 for another user's item, recipe or scanned item; 409 when confirmed; exactly-one-source
+  rule; inline recipe and swap roll back together on failure.
+- Web: selection ↔ URL round trip; pane state per click target; optimistic remove and rollback;
+  premium controls hidden while the plan is unknown.
+
+## Open questions
+
+1. ~~P1–P7~~ — accepted by the owner 2026-12-02.
+2. ~~Confirmed meals (P5)~~ — accepted: hide "Change this meal" once confirmed.
+3. **Web sign-in first step:** is email + password alone acceptable for the first planner release,
+   with Google and Apple later?
+4. **Brand and address:** the parent spec leaves the brand open and assumes `app.ocrecipes.com`.
+5. **Recipes on the web:** "View recipe", "Create new" and Import all wait on a web recipe page.
+   Is that the next spec after this one?
+
+## Out of scope
+
+Drag to move or reorder meals; changing servings; the phone's top chips and Plan from pantry;
+grocery lists and pantry on the web; a web purchase flow; a web recipe page and recipe import.

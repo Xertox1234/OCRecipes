@@ -5,7 +5,7 @@ import {
   computeMealSectionSummary,
   formatMacroLine,
   suggestionToPlanItem,
-} from "../meal-plan-utils";
+} from "../items";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 import type { MealPlanRecipe, ScannedItem } from "@shared/schema";
 

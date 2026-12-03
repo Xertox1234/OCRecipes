@@ -16,7 +16,7 @@ import {
   getItemFamilyInfo,
   getMealClashes,
   resolveAudienceFilter,
-} from "../family-utils";
+} from "../family";
 
 function makeItem(
   over: Partial<MealPlanItemWithRelations> & { id: number },
