@@ -1,0 +1,35 @@
+---
+title: "Stop the Coach reminders switch rows from reading their label twice"
+status: backlog
+priority: low
+created: 2026-12-02
+updated: 2026-12-02
+assignee:
+labels: [deferred, accessibility, client]
+github_issue:
+---
+
+# Stop the Coach reminders switch rows from reading their label twice
+
+## Summary
+
+The same double read that PR #2202 fixed on two other screens remains on the Coach reminders screen. Found by the executor of `todos/archive/P3-2026-11-21-switch-rows-read-twice.md` and left out because the file was outside that todo's scope.
+
+## Background
+
+`client/screens/CoachRemindersScreen.tsx` (~:199-213): each row shows the label and description as visible text, next to a `Switch` whose `accessibilityLabel` is the same label and whose `accessibilityHint` is the same description. A screen reader stops on the text and then on the switch, and reads the label both times. Deferred from the `/todo` run of 2026-12-02 because it is a third screen, not one of the two files that todo named.
+
+## Acceptance Criteria
+
+- [ ] One focus stop per reminder row, carrying label, state and description
+- [ ] A test asserts the visible text is hidden from screen readers (or the row is the single accessible element)
+
+## Implementation Notes
+
+Follow what PR #2202 did in `client/components/profile/InlineSettings.tsx` and `client/screens/WeeklyReportsScreen.tsx`, and the solution `docs/solutions/design-patterns/accessible-row-with-nested-control-uses-an-accessibility-action-2026-11-21.md`: hide the visible text from accessibility (`accessibilityElementsHidden` + `importantForAccessibility="no-hide-descendants"`) and keep the `Switch` as the control. `docs/rules/accessibility.md` bars `role="switch"` on a non-Pressable row View; the comment at ~:196 records why. Note the cost #2202 accepted: a description that lives only in the hint is not read when hints are off; decide here whether the description belongs in the label. Files: `client/screens/CoachRemindersScreen.tsx`, `client/screens/__tests__/CoachRemindersScreen.test.tsx`. Review: mobile-reviewer.
+
+## Updates
+
+### 2026-12-02
+
+- Filed from the `/todo` run (deferred finding of PR #2202)
