@@ -6963,6 +6963,36 @@ nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  too
 nd_words 'ls; gh pr merge 42 --auto'
 n="ND5e control: the same words before an --auto merge: allowed within 9 s"
 nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5j. No case-insensitive `grep -o` over a long line (2026-12-03). With `-i` the matcher keeps
+#      its own folded copy of the line and moves what is left of it for every place a match
+#      could start, so the cost grows with the square of the line length: three such calls on
+#      the ND5e command took 2.85 s each on an AWS-hosted runner (Xeon 6975P-C) and 0.2 s on an
+#      Azure one, the whole hook 9.5 s against 1.6 s (probe PR #2239). The hook now lower-cases
+#      the text and the pattern and searches without `-i`. This row counts the calls rather than
+#      timing them, so it reads the same on every machine. The shim sits first on PATH; on a Mac
+#      with Homebrew's GNU grep the hook puts that grep ahead of it and the row sees no calls.
+ND_GS=$(mktemp -d); ND_TREES="$ND_TREES $ND_GS"
+printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in' '  -*o*i*|-*i*o*)' \
+  "    t=\$(mktemp '$ND_GS/in.XXXXXX'); cat > \"\$t\"" \
+  "    [ \"\$(wc -c < \"\$t\")\" -gt 100000 ] && echo \"\$1\" >> '$ND_GS/calls'" \
+  "    $(printf '%q' "$(command -v grep)") \"\$@\" < \"\$t\"; rc=\$?; rm -f \"\$t\"; exit \$rc ;;" \
+  'esac' "exec $(printf '%q' "$(command -v grep)") \"\$@\"" > "$ND_GS/grep"; chmod +x "$ND_GS/grep"
+PATH="$ND_GS:$PATH" nd_words 'ls; gh pr merge 42'
+n="ND5j 24850 ssh words before a merge: no grep -o -i call reads a line over 100 KB, and the deny stands"
+nd_only_deny && [ ! -s "$ND_GS/calls" ] && nd_ok "$n" || { nd_bad "$n"; echo "  calls: $(sort "$ND_GS/calls" 2>/dev/null | uniq -c | tr '\n' ' ')"; }
+# The lower-cased search must answer as `-i` did: the verb in any case, the flags in their own.
+nd_words 'ls; GH Pr MERGE 42'
+n="ND5j the same words before an upper-case merge: still the deny"
+nd_only_deny && nd_reason_has 'without a REAL --auto' && nd_ok "$n" || nd_bad "$n"
+nd_words 'ls; gh pr merge 42 --AUTO'
+n="ND5j the same words before a merge with --AUTO: still the deny (the clause keeps its own case)"
+nd_only_deny && nd_reason_has 'without a REAL --auto' && nd_ok "$n" || nd_bad "$n"
+nd_words 'ls; gh pr merge 42 -R a/B --auto'
+n="ND5j the same words before an --auto merge with -R: still the other-repository deny"
+nd_only_deny && nd_reason_has 'DIFFERENT GitHub repository' && nd_ok "$n" || nd_bad "$n"
+nd_words 'ls; Gh PR merge 42 --auto'
+n="ND5j control: the same words before a mixed-case --auto merge: allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8438,7 +8468,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (11 deny and 3 controls from its security review).
 # 2239 -> 2263 (a comment quote before a heredoc body quote): +24 = HB, 18 deny rows (3 from the draft) and 4 controls,
 # and ND5i (a timed row and its control, from its security review).
-EXPECTED_TOTAL=2263
+# 2263 -> 2268 (no case-insensitive grep -o over a long line): +5 = ND5j, 4 deny rows and 1 control.
+EXPECTED_TOTAL=2268
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

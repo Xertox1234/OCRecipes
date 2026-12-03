@@ -1474,6 +1474,105 @@ for _out_gnubin in grep:/opt/homebrew/opt/grep/libexec/gnubin grep:/usr/local/op
 done
 unset _out_gnubin
 export PATH
+# `grep -oiE` for a LONG text, without `-i` (2026-12-03, probe PR #2239). With `-i` the regex
+# matcher works on its own case-folded copy of the line and, for every position where a match
+# could start, moves what is left of that copy to the front. On one long line that is quadratic:
+# each of three such calls on 24850 `ssh 'h'` words took 0.2 s on most machines and 2.85 s on
+# an AWS-hosted CI runner (Xeon 6975P-C), 8.6 s of a 9.5 s hook against the 10 s timeout, where
+# a timeout FAILS OPEN. The same search on lower-cased text with a lower-cased pattern and no
+# `-i` took 0.015 s and printed the same matches. The hook runs under LC_ALL=C, where `-i` IS
+# "fold both sides to one case", so the two searches agree whenever lower-casing the pattern's
+# TEXT is the same as folding its meaning. _out_re_foldable says when that holds; any pattern
+# it does not vouch for, and any text of 4096 bytes or less, takes the `grep -oiE` path exactly
+# as before. Measured rows: ND5e and ND5j in test-guard-outward-cli.sh.
+_out_re_foldable() {  # $1=ERE -> 0 when lower-casing its text keeps its `-i` meaning
+  # Not vouched for: a backslash before a letter (`\W` is not `\w`); the classes [:upper:] and
+  # [:lower:], an equivalence class or a collating symbol; and any range that is not exactly
+  # A-Z, a-z or digit-digit (under `-i` `[!-_]` matches `a` through `A`, and lower-cased text
+  # has no `A`). A pattern of more than one line, or no awk, is not vouched for either.
+  printf '%s' "$1" | awk '
+    NR > 1 { bad = 1; exit }
+    {
+      s = $0; n = length(s); i = 1
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (c == "\\") { if (substr(s, i + 1, 1) ~ /[A-Za-z]/) { bad = 1; exit }; i += 2; continue }
+        if (c != "[") { i++; continue }
+        j = i + 1
+        if (substr(s, j, 1) == "^") j++
+        if (substr(s, j, 1) == "]") j++
+        closed = 0
+        while (j <= n) {
+          d = substr(s, j, 1)
+          if (d == "]") { closed = 1; break }
+          if (d == "[" && index(":.=", substr(s, j + 1, 1)) > 0) {
+            t = substr(s, j + 1, 1)
+            k = index(substr(s, j + 2), t "]")
+            if (k == 0 || t != ":") { bad = 1; exit }
+            name = substr(s, j + 2, k - 1)
+            if (name == "upper" || name == "lower") { bad = 1; exit }
+            j = j + 2 + k + 1
+            continue
+          }
+          if (substr(s, j + 1, 1) == "-" && substr(s, j + 2, 1) != "]" && j + 2 <= n) {
+            r = substr(s, j, 3)
+            if (r != "A-Z" && r != "a-z" && r !~ /^[0-9]-[0-9]$/) { bad = 1; exit }
+            j += 3
+            continue
+          }
+          j++
+        }
+        if (!closed) { bad = 1; exit }
+        i = j + 1
+      }
+    }
+    END { exit (bad || NR != 1) ? 1 : 0 }' 2>/dev/null
+}
+_out_grep_oi() {  # $1=text $2=ERE -> what `printf %s "$1" | grep -oiE "$2"` prints, IN LOWER CASE for a long text
+  # For callers that count the matches or read only their lower-case form.
+  if [ "${#1}" -gt 4096 ] && _out_re_foldable "$2"; then
+    printf '%s' "$1" | tr 'A-Z' 'a-z' | grep -oE "$(printf '%s' "$2" | tr 'A-Z' 'a-z')"
+  else
+    printf '%s' "$1" | grep -oiE "$2"
+  fi
+}
+_out_grep_oi_first() {  # $1=text $2=ERE -> the first line `printf %s "$1" | grep -oiE "$2"` prints, in the text's OWN case
+  # For callers that read the match's flags, where `--AUTO` must not become `--auto`. The
+  # lower-cased search only LOCATES the match (`-b`: its byte offset); the text returned is cut
+  # from $1 itself. If that cut does not lower-case to what grep printed (a grep whose `-b`
+  # counts differently), the `-i` search answers instead.
+  local hit off cut
+  if [ "${#1}" -gt 4096 ] && _out_re_foldable "$2"; then
+    hit=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | grep -obE "$(printf '%s' "$2" | tr 'A-Z' 'a-z')" | head -1)
+    [ -n "$hit" ] || return 0
+    off=${hit%%:*}; hit=${hit#*:}
+    case "$off" in ''|*[!0-9]*) off=x ;; esac
+    if [ "$off" != x ]; then
+      cut=${1:off:${#hit}}
+      if [ "$(printf '%s' "$cut" | tr 'A-Z' 'a-z')" = "$hit" ]; then printf '%s\n' "$cut"; return 0; fi
+    fi
+  fi
+  printf '%s' "$1" | grep -oiE "$2" | head -1
+}
+_out_grep_oi_own() {  # $1=text $2=ERE -> every line `printf %s "$1" | grep -oiE "$2"` prints, in the text's OWN case
+  # The all-matches form of _out_grep_oi_first, with the same check: every cut, lower-cased,
+  # must be what grep printed, or the `-i` search answers instead.
+  local hits line off m out='' want='' ok=1
+  if [ "${#1}" -gt 4096 ] && _out_re_foldable "$2"; then
+    hits=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | grep -obE "$(printf '%s' "$2" | tr 'A-Z' 'a-z')")
+    [ -n "$hits" ] || return 0
+    while IFS= read -r line; do
+      off=${line%%:*}; m=${line#*:}
+      case "$off" in ''|*[!0-9]*) ok=0; break ;; esac
+      out="$out${1:off:${#m}}
+"
+      want="$want$m
+"
+    done <<< "$hits"
+    if [ "$ok" = 1 ] && [ "$(printf '%s' "$out" | tr 'A-Z' 'a-z')" = "${want%?}" ]; then printf '%s' "$out"; return 0; fi
+  fi
+  printf '%s' "$1" | grep -oiE "$2"
+}
 
 [ -n "${ALLOW_OUTWARD_CLI:-}" ] && exit 0
 
@@ -1716,7 +1815,7 @@ gh_pr_clause_has_repo() {
   # OPEN on exactly the inputs it is supposed to catch.
   local clauses
   for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
-    clauses=$(printf '%s' "$rendering" | grep -oiE "$re")
+    clauses=$(_out_grep_oi_own "$rendering" "$re")
     [ -n "$clauses" ] || continue
     # grep is line-oriented and `grep -o` puts each clause on its own line, so a
     # `--repo` cannot be forged across the seam between two clauses.
@@ -4547,7 +4646,7 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
   local r n best=0
   for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
     [ -n "$r" ] || continue
-    n=$(printf '%s' "$r" | grep -oiE "$1" | wc -l | tr -d '[:space:]')
+    n=$(_out_grep_oi "$r" "$1" | wc -l | tr -d '[:space:]')
     [ "${n:-0}" -gt "$best" ] && best=${n:-0}
   done
   printf '%s' "$best"
@@ -5299,7 +5398,7 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # _OUT_GH_GLOBALS_GRANT, not _OUT_GH_GLOBALS: this is the grant-shaped cut, and the wide
   # form lets a dash-token glued to a separator start the clause inside a PREVIOUS command,
   # donating that command's standalone --auto to this merge. See the constant's own header.
-  CLAUSE=$(printf '%s' "$WORDS" | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
+  CLAUSE=$(_out_grep_oi_first "$WORDS" "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}")
   # A naive "--auto present" substring check is bypassable: several of `gh pr
   # merge`'s own flags (and the cross-subcommand --repo/-R every gh command
   # accepts) are VALUE-TAKING, so the token immediately after one of them is
@@ -5563,7 +5662,7 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # text, and the --auto must hold in EVERY stripped text that is there.
   for _out_nc_src in "$_out_uncommented" "$_out_hdc_uncommented"; do
     [ -n "$_out_nc_src" ] || continue
-    _out_clause_nc=$(printf '%s' "$_out_nc_src" | cmd_words | grep -oiE "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}" | head -1)
+    _out_clause_nc=$(_out_grep_oi_first "$(printf '%s' "$_out_nc_src" | cmd_words)" "${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS_GRANT}${_OUT_SEP}pr${_OUT_SEP}merge${_OUT_POS_SUFFIX_MERGE_CLAUSE}")
     if [ -z "$_out_clause_nc" ] || ! grep -Eq -- "(^|[[:space:]])--auto${_OUT_POS_SUFFIX}" <<< "$_out_clause_nc"; then
       deny "guard-outward-cli: command-position 'gh pr merge' whose --auto sits only in a shell comment merges a PR immediately (bash never passes comment text to gh). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
     fi
@@ -5914,9 +6013,9 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   _GH_API_CUT="${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS}${_OUT_SEP}api${_OUT_POS_SUFFIX}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*"
   for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
     [ -n "$_gh_api_r" ] || continue
-    _gh_api_cut_n=$(printf '%s' "$_gh_api_r" | grep -oiE "$_GH_API_CUT" | wc -l | tr -d '[:space:]')
+    _gh_api_cut_n=$(_out_grep_oi "$_gh_api_r" "$_GH_API_CUT" | wc -l | tr -d '[:space:]')
     for _gh_api_re in "$GH_API_RE" "$GH_API_RE_SEPSAFE"; do
-      _gh_api_seen=$(printf '%s' "$_gh_api_r" | grep -oiE "$_gh_api_re" | wc -l | tr -d '[:space:]')
+      _gh_api_seen=$(_out_grep_oi "$_gh_api_r" "$_gh_api_re" | wc -l | tr -d '[:space:]')
       [ "${_gh_api_cut_n:-0}" -ge "${_gh_api_seen:-0}" ] || \
         deny "guard-outward-cli: more than one command-position 'gh api' occurrence — ambiguous, cannot verify each is read-only. Denying is the safe direction for a deny gate. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
     done
@@ -5940,7 +6039,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
     done <<< "$1"
     printf '%s' "$out"
   }
-  GH_API_CLAUSE_DEEP=$(printf '%s' "$WORDS_DEEP" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_DEEP=$(_out_grep_oi_own "$WORDS_DEEP" "$_GH_API_CUT")
   # ADDED 2026-09-05 (vanishing sigil, Task 7): the occurrence count above is
   # now a MAXIMUM across the renderings (seven since rows HQ), so it can be 1 because the VANISHED
   # rendering saw a split verb (`gh a${UNSET}pi ...`) that WORDS_DEEP cannot
@@ -5982,24 +6081,24 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   # the flag come from one rendering and the `$` from the other, denying on a
   # combination present in neither — the seam-forging hazard scan_renderings
   # documents. deny() exits, so no input can be denied twice.
-  GH_API_CLAUSE_VANISHED=$(printf '%s' "$WORDS_VANISHED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_VANISHED=$(_out_grep_oi_own "$WORDS_VANISHED" "$_GH_API_CUT")
   GH_API_CLAUSE_VANISHED=$(_gh_api_minus "$GH_API_CLAUSE_VANISHED" "$GH_API_CLAUSE_DEEP")
   # The paren-BLIND vanishing rendering is a third cut for the same reason the
   # vanished one is a second: it is the only rendering that survives a `(` inside
   # a shell comment, where the paren-counting pass returns nothing at all. It is
   # span-derived exactly like the vanished cut, so it carries the same marker.
   # De-duplicated against BOTH earlier cuts so the common case still costs one pass.
-  GH_API_CLAUSE_BLIND=$(printf '%s' "$WORDS_VANISHED_BLIND" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_BLIND=$(_out_grep_oi_own "$WORDS_VANISHED_BLIND" "$_GH_API_CUT")
   GH_API_CLAUSE_BLIND=$(_gh_api_minus "$(_gh_api_minus "$GH_API_CLAUSE_BLIND" "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")
   # The comment-blind rendering is a fourth cut (rows CB). It deletes comments, not
   # spans that may expand to something, so it is NOT span-derived: a clause in it
   # is read as literally as a deep one. De-duplicated against the three above.
-  GH_API_CLAUSE_UNCOMMENTED=$(printf '%s' "$WORDS_UNCOMMENTED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_UNCOMMENTED=$(_out_grep_oi_own "$WORDS_UNCOMMENTED" "$_GH_API_CUT")
   GH_API_CLAUSE_UNCOMMENTED=$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus "$GH_API_CLAUSE_UNCOMMENTED" \
     "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")" "$GH_API_CLAUSE_BLIND")
   # Its vanishing twin is span-derived, so its clauses carry the same marker as the
   # vanished cut. De-duplicated against all four cuts above.
-  GH_API_CLAUSE_UNCOMMENTED_VANISHED=$(printf '%s' "$WORDS_UNCOMMENTED_VANISHED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_UNCOMMENTED_VANISHED=$(_out_grep_oi_own "$WORDS_UNCOMMENTED_VANISHED" "$_GH_API_CUT")
   GH_API_CLAUSE_UNCOMMENTED_VANISHED=$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus "$(_gh_api_minus \
     "$GH_API_CLAUSE_UNCOMMENTED_VANISHED" "$GH_API_CLAUSE_DEEP")" "$GH_API_CLAUSE_VANISHED")" \
     "$GH_API_CLAUSE_BLIND")" "$GH_API_CLAUSE_UNCOMMENTED")
@@ -6011,9 +6110,9 @@ $GH_API_CLAUSE_VANISHED
 $GH_API_CLAUSE_BLIND
 $GH_API_CLAUSE_UNCOMMENTED
 $GH_API_CLAUSE_UNCOMMENTED_VANISHED"
-  GH_API_CLAUSE_HDC=$(printf '%s' "$WORDS_HDC" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_HDC=$(_out_grep_oi_own "$WORDS_HDC" "$_GH_API_CUT")
   GH_API_CLAUSE_HDC=$(_gh_api_minus "$GH_API_CLAUSE_HDC" "$_GH_API_CUTS_SO_FAR")
-  GH_API_CLAUSE_HDC_VANISHED=$(printf '%s' "$WORDS_HDC_VANISHED" | grep -oiE "$_GH_API_CUT")
+  GH_API_CLAUSE_HDC_VANISHED=$(_out_grep_oi_own "$WORDS_HDC_VANISHED" "$_GH_API_CUT")
   GH_API_CLAUSE_HDC_VANISHED=$(_gh_api_minus "$GH_API_CLAUSE_HDC_VANISHED" "$_GH_API_CUTS_SO_FAR
 $GH_API_CLAUSE_HDC")
   # The checks below run once per CLAUSE, every rendering's clauses in turn (a
