@@ -44,6 +44,12 @@ interface ChipProps {
   accessibilityRole?: "button" | "tab" | "radio";
   /** Decorative content before the label (e.g. a colour swatch). */
   leading?: React.ReactNode;
+  /**
+   * Keeps the chip a labelled button but inert and reported disabled — use it
+   * for a busy moment instead of dropping `onPress`, which turns the chip
+   * into a static view that loses its role.
+   */
+  disabled?: boolean;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -58,6 +64,7 @@ export function Chip({
   accessibilityLabel,
   accessibilityRole,
   leading,
+  disabled,
 }: ChipProps) {
   const selected = selectedProp ?? false;
   const selectable = selectedProp !== undefined;
@@ -68,7 +75,7 @@ export function Chip({
     animatedStyle,
     onPressIn: handlePressIn,
     onPressOut: handlePressOut,
-  } = usePressScale(0.95, { enabled: !!onPress });
+  } = usePressScale(0.95, { enabled: !!onPress && !disabled });
 
   // Variant-specific styles for either end of the selected fade
   const getVariantStyles = (selected: boolean) => {
@@ -190,6 +197,7 @@ export function Chip({
     return (
       <AnimatedPressable
         onPress={handlePress}
+        disabled={disabled}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         accessibilityRole={
@@ -198,11 +206,12 @@ export function Chip({
         accessibilityLabel={accessibilityLabel || label}
         // A radio reports checked (a screen reader reads "selected" for
         // tabs/buttons and "checked" for radios).
-        accessibilityState={
-          accessibilityRole === "radio"
+        accessibilityState={{
+          ...(accessibilityRole === "radio"
             ? { selected, checked: selected }
-            : { selected }
-        }
+            : { selected }),
+          ...(disabled ? { disabled: true } : null),
+        }}
         // A 44pt touch target around the unchanged visual pill: the filter and
         // outline pills are ~28pt, and hitSlop cannot reach past a tight parent.
         style={styles.target}
