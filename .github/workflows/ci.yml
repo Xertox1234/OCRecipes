@@ -50,6 +50,8 @@ jobs:
         run: npm run check:format
 
       - name: ESLint suppressions are pruned
+        env:
+          TSESTREE_SINGLE_RUN: "false"
         run: npm run lint:suppress:check
 
       - name: Type check
