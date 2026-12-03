@@ -44,6 +44,7 @@ import {
   registerLimiter,
   loginLimiter,
   loginAccountLimiter,
+  webSignOutLimiter,
   avatarRateLimit,
   accountDeletionLimiter,
   crudRateLimit,
@@ -73,7 +74,11 @@ import { hashPassword, isLegacyHash } from "../lib/password-hash";
 import { checkNewPassword } from "./_password-rules";
 import { secondFactorForPasswordProof } from "../services/mfa/password-proof-gate";
 import { startMfaChallenge } from "../services/mfa/challenge";
-import { isWebRequest, sendSession } from "../lib/web-session";
+import {
+  clearSessionCookie,
+  isWebRequest,
+  sendSession,
+} from "../lib/web-session";
 import { hashTrustKey } from "../lib/mfa/mfa-secrets";
 import { secondFactor } from "../lib/social-identity/sign-in-gates";
 import { serializeUser } from "../lib/serialize-user";
@@ -884,6 +889,23 @@ export function register(app: Express): void {
       } catch (error) {
         handleRouteError(res, error, "logout");
       }
+    },
+  );
+
+  // The website's sign-out: ends THIS browser's sign-in only. It does not bump
+  // tokenVersion, so the phone stays signed in (spec 2026-12-03-web-sign-in
+  // §5, owner ruling 2026-12-03). No requireAuth: clearing a cookie needs no
+  // valid session, and must work after the token expired. The origin check
+  // stops another site from signing a visitor out.
+  app.post(
+    "/api/auth/web/sign-out",
+    webSignOutLimiter,
+    (req: Request, res: Response) => {
+      if (!isWebRequest(req)) {
+        return sendError(res, 403, "Origin not allowed", "ORIGIN_NOT_ALLOWED");
+      }
+      clearSessionCookie(res);
+      res.json({ success: true });
     },
   );
 

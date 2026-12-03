@@ -304,6 +304,10 @@ describe("every protected route is registered behind requireAuth (static guard)"
     ["POST /api/auth/register", "account creation — caller has no token yet"],
     ["POST /api/auth/login", "issues the token — caller has no token yet"],
     [
+      "POST /api/auth/web/sign-out",
+      "the website's sign-out — only clears the session cookie, must work after the token expired; exact web Origin required, IP rate-limited",
+    ],
+    [
       "POST /api/auth/verify-email",
       "email verification — token carried in body",
     ],

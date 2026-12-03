@@ -124,6 +124,36 @@ Authorization: Bearer <token>
 
 ---
 
+### Website sign-in (session cookie)
+
+The website does not hold a token. When a request's `Origin` is exactly the web origin
+(`WEB_ORIGIN`), every endpoint that answers with a session (login, `mfa/verify`, and the rest) sets
+an `HttpOnly` cookie instead and leaves `token` (and `trustKey`) out of the body. Protected
+endpoints then accept that cookie in place of the `Authorization` header, but only on requests whose
+`Origin` is the web origin; any other origin, or none, gets `403 ORIGIN_NOT_ALLOWED`. With
+`WEB_ORIGIN` unset in production none of this is active. Design:
+`docs/superpowers/specs/2026-12-03-web-sign-in-design.md`.
+
+```http
+POST /api/auth/web/sign-out
+Origin: <the web origin>
+```
+
+Clears the session cookie for this browser only. It needs no valid session and does not sign out
+other devices (`POST /api/auth/logout` does).
+
+**Response** `200 OK`
+
+```json
+{
+  "success": true
+}
+```
+
+**Errors:** `403 ORIGIN_NOT_ALLOWED` for any other origin.
+
+---
+
 #### Get Current User
 
 Returns the authenticated user's information.

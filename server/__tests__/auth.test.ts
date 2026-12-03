@@ -1,10 +1,13 @@
 import jwt from "jsonwebtoken";
+import express from "express";
 import type { Request, Response, NextFunction } from "express";
+import request from "supertest";
 import {
   requireAuth,
   generateToken,
   invalidateTokenVersionCache,
 } from "../middleware/auth";
+import { sendSession } from "../lib/web-session";
 import { storage } from "../storage";
 
 // Exercise the REAL requireAuth — mock only its storage dependency.
@@ -724,5 +727,82 @@ describe("requireAuth — web session cookie", () => {
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+});
+
+// The whole path over real HTTP: the cookie Express writes is the cookie
+// requireAuth reads. Nothing here is mocked except storage.
+describe("web session cookie — round trip", () => {
+  const WEB = "https://ocrecipes.com";
+
+  beforeEach(() => {
+    mockGetUser.mockReset();
+    mockTouchLastActive.mockReset();
+    mockTouchLastActive.mockResolvedValue(undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("WEB_ORIGIN", WEB);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function makeApp(userId: string) {
+    const app = express();
+    app.post("/sign-in", (req, res) => {
+      sendSession(req, res, { token: generateToken(userId, 0, true) });
+    });
+    app.get("/me", requireAuth, (req, res) => {
+      res.json({ id: req.userId });
+    });
+    return app;
+  }
+
+  it("signs in from the web origin, then the cookie alone authenticates", async () => {
+    const id = nextUserId();
+    mockGetUser.mockResolvedValue(userRow(id, 0));
+    const app = makeApp(id);
+
+    const signIn = await request(app).post("/sign-in").set("Origin", WEB);
+    expect(signIn.body).toEqual({});
+    const setCookie = ([] as string[]).concat(
+      signIn.headers["set-cookie"] ?? [],
+    );
+    expect(setCookie).toHaveLength(1);
+    // What a browser sends back: the name=value pair only.
+    const cookie = setCookie[0].split(";")[0];
+    expect(cookie.startsWith("__Host-ocr_session=")).toBe(true);
+
+    const ok = await request(app)
+      .get("/me")
+      .set("Origin", WEB)
+      .set("Cookie", cookie);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ id });
+
+    // The same cookie on a request another site caused, or a navigation.
+    const crossSite = await request(app)
+      .get("/me")
+      .set("Origin", "https://evil.example")
+      .set("Cookie", cookie);
+    expect(crossSite.status).toBe(403);
+    const navigation = await request(app).get("/me").set("Cookie", cookie);
+    expect(navigation.status).toBe(403);
+  });
+
+  it("the phone's sign-in is untouched: token in the body, header authenticates", async () => {
+    const id = nextUserId();
+    mockGetUser.mockResolvedValue(userRow(id, 0));
+    const app = makeApp(id);
+
+    const signIn = await request(app).post("/sign-in");
+    expect(signIn.headers["set-cookie"]).toBeUndefined();
+    expect(typeof signIn.body.token).toBe("string");
+
+    const ok = await request(app)
+      .get("/me")
+      .set("Authorization", `Bearer ${signIn.body.token}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ id });
   });
 });

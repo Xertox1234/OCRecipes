@@ -244,6 +244,15 @@ export const mfaEmailSendLimiter = createRateLimiter({
   message: "Too many code requests. Please wait.",
 });
 
+// The website's sign-out has no requireAuth (it only clears a cookie), so it
+// is IP-keyed. It does no database work; the cap is there to bound noise.
+export const webSignOutLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: "Too many sign-out requests. Please wait.",
+  keyByUser: false,
+});
+
 // Password-gated like reauthLimiter, so user-keyed (the default; requireAuth
 // runs first): an IP key let a stolen session guess the password across IPs,
 // and on a two-step account a 403 confirms it without deleting (audit L1).

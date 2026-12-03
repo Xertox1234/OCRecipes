@@ -1591,6 +1591,69 @@ describe("Auth Routes", () => {
     });
   });
 
+  // Spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §5.
+  describe("POST /api/auth/web/sign-out", () => {
+    const WEB = "https://ocrecipes.com";
+    const signOut = (origin?: string) => {
+      const req = request(app).post("/api/auth/web/sign-out");
+      if (origin !== undefined) req.set("Origin", origin);
+      return req.send();
+    };
+
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("WEB_ORIGIN", WEB);
+      vi.mocked(storage.incrementTokenVersion).mockClear();
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("clears the session cookie for the web origin, with no session needed", async () => {
+      const res = await signOut(WEB);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: true });
+      const cookie = ([] as string[]).concat(
+        res.headers["set-cookie"] ?? [],
+      )[0];
+      expect(cookie.startsWith("__Host-ocr_session=;")).toBe(true);
+      expect(cookie).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(cookie).toMatch(/Path=\//);
+      expect(cookie).toMatch(/Secure/);
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).not.toMatch(/domain=/i);
+      expect(res.headers["cache-control"]).toBe("no-store");
+    });
+
+    // Only this browser signs out: the phone's token must keep working.
+    it("does not bump tokenVersion", async () => {
+      await signOut(WEB);
+      expect(storage.incrementTokenVersion).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no Origin", undefined],
+      ["another site", "https://evil.example"],
+      ["a sibling subdomain", "https://img.ocrecipes.com"],
+    ])(
+      "refuses %s with 403 and leaves the cookie alone",
+      async (_n, origin) => {
+        const res = await signOut(origin);
+
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe("ORIGIN_NOT_ALLOWED");
+        expect(res.headers["set-cookie"]).toBeUndefined();
+      },
+    );
+
+    it("refuses every origin when WEB_ORIGIN is unset in production", async () => {
+      vi.stubEnv("WEB_ORIGIN", "");
+      expect((await signOut()).status).toBe(403);
+      expect((await signOut(WEB)).status).toBe(403);
+    });
+  });
+
   describe("GET /api/auth/me", () => {
     it("returns current user data", async () => {
       vi.mocked(storage.getUser).mockResolvedValue(mockUser);

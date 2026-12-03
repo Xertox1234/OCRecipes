@@ -56,8 +56,8 @@ describe("webOrigin", () => {
 
   it("prefers WEB_ORIGIN outside production when it is set", () => {
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("WEB_ORIGIN", "http://localhost:5000");
-    expect(webOrigin()).toBe("http://localhost:5000");
+    vi.stubEnv("WEB_ORIGIN", "https://staging.example");
+    expect(webOrigin()).toBe("https://staging.example");
   });
 });
 

@@ -10,7 +10,7 @@ import { PATH_TO_DOMAINS } from "./lib/path-domains";
 // (it's a Set lookup, not a regex rule) so we render it as a manual row appended
 // to the table.
 
-const STACK_ORIENTATION = `OCRecipes is an Expo + React Native mobile app (Expo SDK 54, React 19, React Native 0.81) with an Express 5 + TypeScript backend. Database is PostgreSQL via Drizzle ORM. Authentication uses JWT bearer tokens (\`Authorization: Bearer ...\`, never cookies). Server state is managed with TanStack Query v5 on the client. AI features (coach chat, recipe generation, photo analysis, etc.) use OpenAI via a shared service layer.`;
+const STACK_ORIENTATION = `OCRecipes is an Expo + React Native mobile app (Expo SDK 54, React 19, React Native 0.81) with an Express 5 + TypeScript backend. Database is PostgreSQL via Drizzle ORM. Authentication uses JWT bearer tokens (\`Authorization: Bearer ...\`); the mobile client never uses cookies. The website alone carries the same token in an HttpOnly cookie that the server honours only for the exact web origin (\`server/lib/web-session.ts\`). Server state is managed with TanStack Query v5 on the client. AI features (coach chat, recipe generation, photo analysis, etc.) use OpenAI via a shared service layer.`;
 
 const MANDATORY_WORKFLOW = `When the Issue body contains a \`## Project Rules\` section, every rule in it is binding. If a rule conflicts with an acceptance criterion, raise the conflict in a PR comment rather than silently violating the rule. If a rule isn't clear, open the corresponding \`docs/legacy-patterns/<domain>.md\` for full context.`;
 
