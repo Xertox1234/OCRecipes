@@ -40,9 +40,9 @@ have in the phone app. The Express server stays the only place that checks ident
   challenge from `startMfaChallenge`. It reads an optional `trustKey` from the body.
 - `POST /api/auth/mfa/verify` (`server/routes/auth-mfa.ts:145`) answers `issueSession(...)` — `{
 status, user, token }` — plus `trustKey` when the phone asked to be trusted.
-- Tokens are issued in nine places: `auth.ts:345` (register), `auth.ts:437` (login),
+- Tokens are issued in ten places: `auth.ts:345` (register), `auth.ts:437` (login),
   `auth-mfa.ts:240,332,405`, `auth-social.ts:301,331,427,581`, `auth-password.ts:188`; all but the
-  first two go through `issueSession` (`server/services/auth-session.ts:129`).
+  first two go through `issueSession` (`server/services/auth-session.ts:128`).
 - `POST /api/auth/reset-password` does **not** sign the user in.
 - CORS (`server/index.ts:115-170`): an allowed origin is reflected with
   `Access-Control-Allow-Credentials: true`. `isAllowedOrigin` passes a **missing** origin, `exp://…`,
@@ -76,7 +76,10 @@ against another site signing a visitor in or out.
   origin and everything below is off; the server behaves as today.
 - outside production: `WEB_ORIGIN` if set, else `http://localhost:4321` (the Astro dev server).
 
-`isWebRequest(req)` is `req.header("origin") === webOrigin()`. It does **not** reuse
+`isWebRequest(req)` is `webOrigin() !== undefined && req.header("origin") === webOrigin()`. The
+first half matters: a phone request has no `Origin`, so without it an unset `WEB_ORIGIN` would make
+every phone request a "web request" (`undefined === undefined`) and phone sign-ins would get a
+cookie and no token. It does **not** reuse
 `isAllowedOrigin`, which passes a missing origin, `exp://` and `EXPO_PUBLIC_DOMAIN`.
 
 ### 2. The cookie
@@ -104,13 +107,12 @@ session:
 - **web request:** set the cookie; answer the session **without** `token` and without `trustKey`.
 - **anything else:** answer exactly as today. No cookie is ever set.
 
-All nine issuing places move to it (register and login build the same shape first). On the web, the
+All ten issuing places move to it (register and login build the same shape first). On the web, the
 login handler ignores a `trustKey` in the body and `mfa/verify` ignores `trustDevice` (C6).
 
 Only login and the `purpose: "login"` branch of `mfa/verify` are used by the first web release. The
-other seven go through the helper so that no route can ever hand a token to page script; the web
-does not call them, and the social ones cannot succeed from a browser yet (they check phone client
-ids).
+other eight go through the helper so that no route can ever hand a token to page script; the web
+does not call them, and the parent spec (§9) records that the social ones accept only the phone's client ids today.
 
 Because the cookie is set only for the exact web origin, another site cannot sign a visitor in to
 an account of its choosing (login CSRF): its request gets the phone-style reply, which the browser
@@ -140,9 +142,11 @@ On a `401` for a token that came from the cookie (`TOKEN_EXPIRED`, `TOKEN_REVOKE
 
 ### 5. Web sign-out
 
-`POST /api/auth/web/sign-out`: requires a web request (else `403 ORIGIN_NOT_ALLOWED`), clears the
+`POST /api/auth/web/sign-out`: behind an IP-keyed limiter from `server/routes/_rate-limiters.ts`
+(builder picks or adds one), requires a web request (else `403 ORIGIN_NOT_ALLOWED`), clears the
 cookie, answers `{ success: true }`. It needs no valid session, so it also works after the token
-expired, and it does not bump `tokenVersion` (C5).
+expired, and it does not bump `tokenVersion` (C5). Having no `requireAuth`, it needs an entry, with
+this reason, in `PUBLIC_ROUTES` of `server/routes/__tests__/auth-route-wiring.test.ts`.
 
 The token it drops stays valid on the server until it expires, but it existed only in that cookie.
 Signing out in the phone app, a password reset or a password change still ends every sign-in,
@@ -218,10 +222,12 @@ Route tests in this repo mock `requireAuth`; these must run the **real** one.
   passes; cookie + missing origin, + `EXPO_PUBLIC_DOMAIN`, + `exp://…`, + another `https` origin all
   `403`, on `GET` and on `POST`; header and cookie both present → header decides; bad header + good
   cookie → `401`; expired and revoked cookie tokens → `401` and the cookie is cleared; `WEB_ORIGIN`
-  unset in production → a cookie is never honoured.
+  unset in production → a cookie is never honoured, with and without an `Origin`.
 - Login and `mfa/verify`: web origin → `Set-Cookie` with every attribute in §2, no `token` and no
   `trustKey` in the body, `Cache-Control: no-store`; no origin → body as today and **no**
   `Set-Cookie`; a non-web allowed origin → body as today, no cookie.
+- Login and `mfa/verify` with `NODE_ENV=production`, `WEB_ORIGIN` unset and **no** `Origin` (the
+  phone, on the day W1a deploys): the body carries `token` and there is no `Set-Cookie`.
 - Web sign-out: clears the cookie; refuses a non-web origin; leaves `tokenVersion` alone (a header
   token for the same user still works).
 - A source check: no file under `server/routes/` answers with `issueSession(...)` or
