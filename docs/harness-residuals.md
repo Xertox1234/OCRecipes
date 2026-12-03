@@ -1132,3 +1132,23 @@ says `git diff <resolved-range> --name-only | xargs npx tsx scripts/lib/path-dom
 --typescript-crosscut`. Replacement: `git diff <resolved-range> --name-only | xargs node
 --no-warnings scripts/lib/path-domains.ts --routing --typescript-crosscut`. (`--no-warnings` only
 hides the MODULE_TYPELESS_PACKAGE_JSON notice on stderr; stdout is the same without it.)
+
+### Constructed 2026-12-02 — a backslash before or inside a gated tool word gets past `guard-outward-cli` (surfaced by #2184's verdict-diff)
+
+`\gh pr merge 12 --squash` is ALLOWED. To bash that is a plain `gh pr merge` without `--auto`: a
+leading backslash only stops alias expansion, the "alias-bypass idiom". The same holds for a
+backslash inside the word (`g\h pr merge 12`) and for other gated tools (`\eas update`). All three
+were measured ALLOWED on `main` at 9eaa80cc5 (GNU tools), while the unescaped `gh pr merge 12
+--squash` denies. `\gh pr merge 12 --squash` was also ALLOWED on the hook before #2184 (BSD tools),
+so the tool set is not the cause. #2184's verdict-diff listed the leading-backslash row under
+STILL OPEN for seed #4, at both base and head.
+
+Already known in the hook itself. The header's QUOTED COMMAND WORDS note
+(`.claude/hooks/guard-outward-cli.sh`, "Residual, BACKSLASH forms only") says a verb split by a
+backslash (`e\as update`) or prefixed by one (`\gh pr merge`) is still missed, because the
+renderings hide an escaped character rather than unescaping it. The wrapper-name form
+(`n\ice eas update`) is listed with the string-wrapper entry above. Not fixed. The fix would be one
+more rendering that removes each unquoted backslash the way bash does (`\x` becomes `x`), unioned
+in beside the others so it can only add denies. Like the other renderings it needs the verdict-diff
+and the corpus, and the same unescaping in `lib/cmd-detect.sh` would reach the other guards that
+source it.
