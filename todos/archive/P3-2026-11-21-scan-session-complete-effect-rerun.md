@@ -1,6 +1,6 @@
 ---
 title: "The SESSION_COMPLETE effect can cancel its own navigation when one of its deps changes"
-status: backlog
+status: done
 priority: low
 created: 2026-11-21
 updated: 2026-12-01
@@ -21,9 +21,9 @@ In `client/screens/ScanScreen.tsx` (SESSION_COMPLETE effect, ~:418 on 2026-12-01
 
 ## Acceptance Criteria
 
-- [ ] A dependency change during the 700 ms window still navigates exactly once
-- [ ] A ScanScreen test toggles reduced motion mid-window and asserts the navigate
-- [ ] Existing SESSION_COMPLETE tests stay green
+- [x] A dependency change during the 700 ms window still navigates exactly once
+- [x] A ScanScreen test toggles reduced motion mid-window and asserts the navigate
+- [x] Existing SESSION_COMPLETE tests stay green
 
 ## Implementation Notes
 
@@ -38,3 +38,8 @@ Keep the timer and AbortController in refs owned outside this effect's deps, or 
 ### 2026-12-01
 
 - Triage: still current after the guided-scan / Snap anything merges (the `sessionNavigatedRef` early return is at ~:424). Line ref refreshed.
+
+### 2026-12-02
+
+- Fixed in `client/screens/ScanScreen.tsx`: timer and AbortController live in refs, torn down by a separate effect keyed on `scanPhase.type`.
+- Criterion 1 evidence: ScanScreen.test.tsx "still navigates exactly once when reduced motion toggles inside the 700 ms window" and "keeps the returnAfterLog fetch alive across a reduced-motion toggle, and aborts it on unmount" (both red on the old code).

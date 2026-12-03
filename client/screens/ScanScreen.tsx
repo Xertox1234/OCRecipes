@@ -415,6 +415,23 @@ export default function ScanScreen() {
     };
   }, []);
 
+  // The navigate timer and the returnAfterLog fetch controller are owned by
+  // refs and torn down only when the phase leaves SESSION_COMPLETE (or on
+  // unmount) — NOT by the effect below, whose deps (reducedMotion, haptics…)
+  // can change mid-window. Its cleanup would cancel the one-shot work and the
+  // sessionNavigatedRef early return would never restart it.
+  const sessionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sessionAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (scanPhase.type !== "SESSION_COMPLETE") return;
+    return () => {
+      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+      sessionTimerRef.current = null;
+      sessionAbortRef.current?.abort();
+      sessionAbortRef.current = null;
+    };
+  }, [scanPhase.type]);
+
   // Navigate to NutritionDetail when session is complete — fire exactly once per session
   useEffect(() => {
     if (scanPhase.type !== "SESSION_COMPLETE") {
@@ -463,10 +480,11 @@ export default function ScanScreen() {
           if (err instanceof Error && err.name === "AbortError") return;
           setConfirmCard(buildFetchErrorConfirmCard(barcode));
         });
-      return () => controller.abort();
+      sessionAbortRef.current = controller;
+      return;
     }
 
-    const timer = setTimeout(() => {
+    sessionTimerRef.current = setTimeout(() => {
       void refreshScanCount();
       // Ownership of the wizard's captured photos transfers to NutritionDetail
       // here — release before navigating so the abandon-cleanup above never
@@ -480,7 +498,6 @@ export default function ScanScreen() {
         buildNutritionDetailParams(scanPhase),
       );
     }, 700);
-    return () => clearTimeout(timer);
   }, [
     scanPhase,
     navigation,
@@ -492,8 +509,9 @@ export default function ScanScreen() {
     // [impact, notification, selection, reducedMotion], each useCallback'd on
     // [reducedMotion]), so it changes identity only when `reducedMotion`
     // (already a dep above) does. Listing the whole object therefore cannot
-    // re-run this effect — and abort the in-flight returnAfterLog fetch via
-    // the cleanup's controller.abort() — on an unrelated ScanScreen re-render.
+    // re-run this effect on an unrelated ScanScreen re-render. (A rerun no
+    // longer aborts the in-flight returnAfterLog fetch anyway: the controller
+    // is torn down by the phase-keyed effect above.)
     haptics,
   ]);
 

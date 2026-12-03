@@ -6,6 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { renderComponent } from "../../../test/utils/render-component";
 
 import ScanScreen from "../ScanScreen";
+import { useReducedMotion } from "../../../test/mocks/react-native-reanimated";
 import { useBarcodeScannerOutput } from "react-native-vision-camera-barcode-scanner";
 import * as Haptics from "expo-haptics";
 import { AccessibilityInfo, Alert } from "react-native";
@@ -809,6 +810,51 @@ describe("ScanScreen — session-complete navigate forwards ocrText (Task 4)", (
     )?.[1] as Record<string, unknown>;
     expect(params).toBeDefined();
     expect("ocrText" in params).toBe(false);
+  });
+
+  // The effect's cleanup used to clear the 700 ms navigate timer on ANY dep
+  // change, then the sessionNavigatedRef early return never restarted it, so a
+  // reduced-motion toggle inside the window stranded the user on SESSION_COMPLETE.
+  it("still navigates exactly once when reduced motion toggles inside the 700 ms window", async () => {
+    const { rerender } = renderComponent(<ScanScreen />);
+    useReducedMotion.mockReturnValue(true);
+    rerender(<ScanScreen />);
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("NutritionDetail", {
+        barcode: "0000000000000",
+      });
+    });
+    await new Promise((r) => setTimeout(r, 900));
+    expect(
+      mockNavigate.mock.calls.filter((c) => c[0] === "NutritionDetail"),
+    ).toHaveLength(1);
+  });
+
+  // returnAfterLog half of the same bug: the rerun's cleanup aborted the
+  // in-flight barcode fetch, then the ref guard never restarted it. The mock
+  // ignores `signal` on its own, so assert the signal itself.
+  it("keeps the returnAfterLog fetch alive across a reduced-motion toggle, and aborts it on unmount", async () => {
+    mockRouteParams.value = { returnAfterLog: true };
+    const { rerender, unmount } = renderComponent(<ScanScreen />);
+    const barcodeCall = () =>
+      mockApiRequest.mock.calls.find((c) =>
+        String(c[1]).startsWith("/api/nutrition/barcode/"),
+      );
+    await waitFor(() => expect(barcodeCall()).toBeDefined());
+    const signal = (barcodeCall()?.[3] as { signal: AbortSignal }).signal;
+
+    useReducedMotion.mockReturnValue(true);
+    rerender(<ScanScreen />);
+    expect(signal.aborted).toBe(false);
+    expect(
+      mockApiRequest.mock.calls.filter((c) =>
+        String(c[1]).startsWith("/api/nutrition/barcode/"),
+      ),
+    ).toHaveLength(1);
+
+    unmount();
+    expect(signal.aborted).toBe(true);
   });
 });
 
