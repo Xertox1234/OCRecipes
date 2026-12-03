@@ -99,7 +99,10 @@ function run(
       encoding: "utf8",
       // Run from elsewhere: the script must anchor to its own checkout, not to cwd.
       cwd: tmpdir(),
+      // A minimal environment, not the runner's: a GH_REPO or SKIP_MERGE_REVIEW inherited
+      // from it would change what these rows measure. NODE_ENV is required by ProcessEnv.
       env: {
+        NODE_ENV: "test",
         PATH: `${join(root, "bin")}:${process.env.PATH}`,
         GH_LOG: ghLog,
         GUARD_STDIN_LOG: join(root, "guard-stdin.log"),
