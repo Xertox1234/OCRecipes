@@ -1246,5 +1246,7 @@ Still open:
   which `guard-outward-cli.sh` denies without `ALLOW_OUTWARD_CLI=1`. With the prefix it works
   (the hook allows it); whether the session's permission classifier also allows it depends on
   the owner having asked for the PR. Not changed here.
-- **Not exercised against GitHub.** The merge call itself was verified against a stub only;
-  the first real cloud merge through the script is the live check.
+- **Exercised against GitHub once, on the allow path only.** #2232 (this change) was merged
+  from a cloud session with the script on 2026-12-03: exit 0, squash commit d0768f0f, head
+  pinned to bca023cf, the guard answering with its silent allow (not the exempt note). A real
+  guard deny, a moved head and a non-clean PR have only been run against the stubs.
