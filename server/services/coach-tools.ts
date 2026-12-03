@@ -28,7 +28,6 @@
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { createHash } from "crypto";
 import { logger } from "../lib/logger";
-import type { UserProfile } from "@shared/schema";
 import { GOALS_TOOLS } from "./coach-tools/goals";
 import { GROCERY_TOOLS } from "./coach-tools/grocery";
 import { INTAKE_HISTORY_TOOLS } from "./coach-tools/intake-history";
