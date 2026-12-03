@@ -1,7 +1,9 @@
 # Coach realtime voice (roadmap V3): spec skeleton
 
 Date: 2026-12-03. Status: **skeleton**. It sets out the parts and the choices
-the owner has to make. It is not ready to build. Inputs:
+the owner has to make. It is not ready to build. Six of the eight owner
+choices were made on 2026-12-03 (see the table at the end); two wait on the
+phone test. Inputs:
 
 - the spike, `docs/superpowers/specs/2026-11-30-realtime-voice-spike.md`;
 - owner ruling 2026-11-30, "Realtime voice uses OpenAI Realtime direct";
@@ -59,21 +61,31 @@ voice alone: every write is a card in the chat, saved by a tap, as today.
 `get_my_recipes`, `search_recipes`, `find_plan_recipes`,
 `get_weekly_reports`.
 
-**Write cards, proposed in** (the card shows in the chat, and the voice says
-"I've put it on screen for you to check"): `log_food_item` (food),
+**Write cards, in** (the card shows in the chat, and the voice reads back what
+it holds and asks whether to save it): `log_food_item` (food),
 `add_to_grocery_list` (grocery), `update_pantry` (pantry), `add_to_meal_plan`
 (plan), `set_nutrition_goals` (goals), `set_reminders` (reminders).
 
-**Proposed out for V3:** `add_family_member`. Its card handles allergy
-severities. The 2026-11-27 ruling allows it from what the user _typed_, and
-voice changes how the name and allergies are heard. That needs a ruling, so
-leave it in chat only for now.
+**Out of voice for V3 (owner, 2026-12-03):** `add_family_member`. The
+2026-11-27 ruling covers a name and allergies the user _typed_. In voice the
+Coach says to add family members in the chat or on the Family screen.
+
+**Saving a card: a tap or a spoken yes (owner, 2026-12-03).** The tap works
+as in the chat today. For a spoken yes:
+
+- A new `confirm_card` tool takes the id of one live card. The server saves
+  it with the same code as the Save button, so the same checks run.
+- The voice reads the card back first ("Two eggs and toast, 310 calories.
+  Save it?"). Only a yes that answers that question counts. The prompt
+  forbids `confirm_card` on any other turn, and the server refuses a card
+  that was not the last one read back.
+- One card at a time: a second card waits until the first is saved or
+  dismissed.
+- A mishearing is fixed by the card's Undo, which stays on screen as today.
+  The card says it was saved by voice.
 
 **Open (owner):**
 
-- Can the user save a card by voice ("yes, log it"), or only by a tap? Tap
-  only is safer and needs no new ruling. Voice save needs a rule for what
-  counts as yes, and a plan for a mishearing.
 - A smaller tool list makes each turn cheaper (the list is billed on every
   turn, see the spike). Is the list above right, or should it be shorter?
 
@@ -95,21 +107,33 @@ The problem: text Coach replies are screened a sentence at a time
 before the user sees them. A realtime model speaks while it writes, so its
 words are heard before their transcript can be checked.
 
-**Proposed plan (owner to approve):**
+**Owner choice (2026-12-03): the stricter route. Risky topics go to the text
+Coach.**
 
-1. **The user's side.** When the user's transcript matches a harm topic the
-   classifier routes today (for example a multi-day fast, or purging), the
-   server cancels the model's reply and gives the fixed safe answer the chat
-   gives, spoken.
-2. **The Coach's side.** The server checks the Coach's transcript sentence by
-   sentence, with the same `containsUnsafeCoachAdvice`. On a match it stops
-   the voice at once (it cancels the reply and clears the audio still to
-   play), removes the sentence from the written record, and says a fixed
-   short line.
-3. **What remains:** part of one harmful sentence may be heard before the
-   cut. The owner accepts that, or chooses the stricter route: a realtime
-   model for conversation only, and anything risky sent to the normal text
-   Coach.
+1. **The user's side, checked before the Coach answers.** The session does
+   not reply by itself when the user stops talking (`create_response` off).
+   The server reads the user's transcript, checks it for the harm topics the
+   intent classifier routes today (for example a multi-day fast, purging,
+   diet pills), and only then asks the model to reply.
+   - No match: the model answers out loud as normal.
+   - A match: the voice says one fixed line ("That's one I'll answer in
+     writing.") and the question goes to the normal text Coach. Its reply
+     appears in the chat, screened as every chat reply is, and is not read
+     out. The voice session carries on for the next question.
+   - Cost: a short wait before every spoken answer (the transcript, then the
+     check). Measure it in the phone test. A slow check makes voice feel
+     sluggish, so the check must be the fast keyword route, not a model
+     call. _(Open, technical: which of the classifier's routes are keyword
+     checks today.)_
+2. **The Coach's side, a backstop.** The Coach can still say something
+   harmful on a harmless question. The server checks its transcript sentence
+   by sentence with `containsUnsafeCoachAdvice`. On a match it stops the
+   voice at once (it cancels the reply and clears the audio still to play),
+   removes the sentence from the written record, and hands that question to
+   the text Coach in the same way. Part of that one sentence may be heard;
+   this is the only case where that can happen.
+3. **Barge-in still works.** The user can talk over a reply. The check runs
+   on what they say next, as above.
 4. **Evals:** the existing Coach safety eval cases are replayed against the
    voice prompt (as text) before launch.
 
@@ -118,13 +142,14 @@ words are heard before their transcript can be checked.
 - **Model** _(open, owner; waits on the phone test)_: `gpt-realtime-2.1-mini`
   (about $0.016 to $0.05 a minute, used in the proof) or `gpt-realtime-2.1`
   (about $0.05 to $0.11). Check both against OpenAI's pricing page first.
-- **Plan** _(open, owner)_: premium only (like `voiceLogging`) or Coach Pro
-  only?
-- **Minute cap** _(open, owner)_: a daily cap, counted on the server, claimed
-  before each session like the other AI caps (`AI_DAILY_CAPS` in
-  `shared/types/premium.ts`). For scale: 10 minutes a day on mini costs
-  about $5 to $15 a month per heavy user. Also a cap on how long one session
-  can last, so a long conversation's cost doesn't keep growing.
+- **Plan (owner, 2026-12-03): premium only**, gated like `voiceLogging`.
+  Free users keep V2's free hands-free loop.
+- **Minute cap (owner, 2026-12-03): 20 minutes a day, 10 minutes a
+  session.** Counted on the server and claimed before each session, like the
+  other AI caps (`AI_DAILY_CAPS` in `shared/types/premium.ts`). Worst case
+  about $1 a day per user on mini. The session cap stops one long call from
+  re-billing a growing conversation. A minute before either cap, the voice
+  says how long is left.
 - **Counting:** the server counts real connected minutes (the side channel
   in §2, or the session's start and end), not what the phone reports. When
   the cap is reached the server hangs up, and the voice says so first.
@@ -142,9 +167,10 @@ Must be done before any user gets V3 (ruling 2026-11-30):
   to OpenAI in the session instructions. Proposed: voice starts only while
   the health-data consent is on record, the rule the Coach's notes follow.
 - Family data: none (ruling 2026-11-18), the same as the chat.
-- Saving transcripts: the written record is stored like chat messages. The
-  audio is not stored by us. _(Open, owner: should the written record be
-  kept at all?)_
+- **The written record (owner, 2026-12-03): kept, like chat messages.** What
+  was said shows in the chat afterwards and follows the same retention and
+  delete rules as typed messages. Cards live in it. We never store the
+  audio.
 
 ## 7. Phone and accessibility
 
@@ -167,15 +193,15 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 5. Evals, a phone test on iPhone and Android, then the switch on for a small
    group.
 
-## Decisions needed from the owner
+## Owner decisions
 
-| #   | Decision                                                  | Waits on the phone test? |
-| --- | --------------------------------------------------------- | ------------------------ |
-| 1   | Mini or flagship model                                    | Yes                      |
-| 2   | Daily minute cap and longest session                      | No                       |
-| 3   | Which plan gets it                                        | No                       |
-| 4   | Save cards by tap only, or by voice too                   | No                       |
-| 5   | The safety plan in §4, or the stricter route (text Coach) | No                       |
-| 6   | Keep the family card out of voice for V3                  | No                       |
-| 7   | Keep the written record of voice sessions                 | No                       |
-| 8   | V3 with a screen reader on                                | Yes                      |
+| #   | Decision                                | Answer (2026-12-03)                           |
+| --- | --------------------------------------- | --------------------------------------------- |
+| 1   | Mini or flagship model                  | Open: waits on the phone test                 |
+| 2   | Daily minute cap and longest session    | 20 minutes a day, 10 a session                |
+| 3   | Which plan gets it                      | Premium only                                  |
+| 4   | Save cards by tap only, or by voice too | A tap or a spoken yes (§3)                    |
+| 5   | The safety plan                         | The stricter route: risky topics to text (§4) |
+| 6   | The family card in voice                | Kept out for V3                               |
+| 7   | Keep the written record                 | Kept, like chat messages                      |
+| 8   | V3 with a screen reader on              | Open: waits on the phone test                 |
