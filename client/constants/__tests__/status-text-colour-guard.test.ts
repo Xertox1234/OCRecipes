@@ -20,10 +20,25 @@ const CLIENT = join(__dirname, "..", "..");
 // (`color: ok ? theme.success : theme.warning`) is caught too.
 const TEXT_COLOUR = /\bcolor:[^,}]*\b(?:theme|colors)\.(?:warning|info)\b/;
 
-// Drawn over the live camera preview (a dark, changing background), where the
-// darker badge text tokens would lower contrast instead. Tracked in the
-// audit's follow-up todo.
-const ALLOWED = new Set(["screens/CookSessionCaptureScreen.tsx"]);
+// The CookSessionCapture "allergen check failed" banner used to be allowlisted
+// here as if it sat over the live camera. It is drawn on an opaque
+// `backgroundRoot` panel, so it uses `badgeWarningText` like everything else.
+const ALLOWED = new Set<string>();
+
+// Fills under white content: `theme.success`/`theme.error` are TEXT colours
+// (dark mode 2.71:1 / 3.14:1 under white); fills use successSolid/errorSolid.
+// Tints (`withOpacity(theme.error, 0.1)`) are not matched. These files fill a
+// bare dot or bar that carries no text or icon, so the lighter text tone is
+// the intended fill there:
+const FILL_ALLOWED = new Set([
+  "navigation/MainTabNavigator.tsx", // 8px unread dots
+  "components/CalorieBudgetBar.tsx", // progress bar fill
+  "components/coach/blocks/DayProgress.tsx", // progress bar fill
+  "components/coach/blocks/WeekProgress.tsx", // progress bar fill
+  "components/coach/blocks/InlineChart.tsx", // progress bar fill
+]);
+const FILL_COLOUR =
+  /\bbackgroundColor:(?![^,}]*withOpacity\()[^,}]*\btheme\.(?:success|error)\b/;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -43,6 +58,19 @@ describe("status text colours", () => {
         .split("\n")
         .flatMap((line, i) =>
           TEXT_COLOUR.test(line) ? [`${rel}:${i + 1}`] : [],
+        );
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it("never fills a surface with theme.success or theme.error", () => {
+    const offenders = sourceFiles(CLIENT).flatMap((file) => {
+      const rel = relative(CLIENT, file);
+      if (FILL_ALLOWED.has(rel)) return [];
+      return readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line, i) =>
+          FILL_COLOUR.test(line) ? [`${rel}:${i + 1}`] : [],
         );
     });
     expect(offenders).toEqual([]);

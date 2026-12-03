@@ -484,7 +484,7 @@ export default function GroceryListScreen() {
                 ? {
                     icon: "home",
                     label: "Pantry",
-                    backgroundColor: theme.success,
+                    backgroundColor: theme.successSolid,
                     onAction: () => {
                       addToPantry(item.id);
                     },

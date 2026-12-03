@@ -48,7 +48,7 @@ export const Colors = {
     // above, tuned for the low-opacity "pill" fill pattern used by
     // AllergenBadge/ScanFlagBadge/VerificationBadge (color drives BOTH the
     // withOpacity() fill and the full-strength text/icon). The plain error/
-    // warning/info/success/textSecondary values above fail WCAG AA at that
+    // warning/info/success values above fail WCAG AA at that
     // fill opacity (as low as 2.3:1) because the effective background stays
     // close to the page color; these pass >=4.5:1 against backgroundRoot AND
     // surface at both 0.10 and 0.12 fill opacity. The per-token ratios below
@@ -60,7 +60,7 @@ export const Colors = {
     badgeWarningText: "#9D5000", // WCAG AA: 4.60:1 on backgroundRoot, 4.93:1 on surface @ 0.12 fill
     badgeInfoText: "#0A66B0", // WCAG AA: 4.65:1 on backgroundRoot, 4.99:1 on surface @ 0.12 fill
     badgeSuccessText: "#00742E", // WCAG AA: 4.63:1 on backgroundRoot, 4.96:1 on surface @ 0.12 fill
-    badgeNeutralText: "#656565", // WCAG AA: 4.64:1 on backgroundRoot, 4.98:1 on surface @ 0.12 fill
+    badgeNeutralText: "#626262", // same as `textSecondary` (was #656565, lighter than the text it stands in for) — 4.82:1 on backgroundRoot, 5.16:1 on surface @ 0.12 fill
     // Nutrition accents
     calorieAccent: "#C94E1A",
     proteinAccent: "#007A30",

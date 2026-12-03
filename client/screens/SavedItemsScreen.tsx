@@ -205,7 +205,7 @@ export default function SavedItemsScreen() {
             rightAction={{
               icon: "trash-2",
               label: "Delete",
-              backgroundColor: theme.error,
+              backgroundColor: theme.errorSolid,
               onAction: () => handleSwipeDelete(item),
             }}
           >

@@ -19,6 +19,7 @@ import { evaluateSwipeThresholdCrossing } from "./swipeable-row-utils";
 
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { useTheme } from "@/hooks/useTheme";
 import {
   Spacing,
   BorderRadius,
@@ -144,6 +145,7 @@ function ReducedMotionActions({
   rightAction,
 }: Pick<SwipeableRowProps, "leftAction" | "rightAction">) {
   const haptics = useHaptics();
+  const { theme } = useTheme();
 
   const actions = [leftAction, rightAction].filter(Boolean) as NonNullable<
     SwipeableRowProps["rightAction"]
@@ -171,13 +173,15 @@ function ReducedMotionActions({
           <Feather
             name={action.icon as keyof typeof Feather.glyphMap}
             size={14}
-            color={action.backgroundColor}
+            color={theme.text}
             accessible={false}
           />
           <ThemedText
             style={[
               styles.reducedMotionLabel,
-              { color: action.backgroundColor },
+              // The fill is a solid (errorSolid is 3.87:1 as text on its own
+              // tint); the tint alone carries the tone here.
+              { color: theme.text },
             ]}
           >
             {action.label}

@@ -35,7 +35,7 @@ export const VoiceLogButton = React.memo(function VoiceLogButton({
           styles.button,
           isListening
             ? {
-                backgroundColor: theme.error,
+                backgroundColor: theme.errorSolid,
                 opacity: pressed || disabled ? 0.7 : 1,
               }
             : {

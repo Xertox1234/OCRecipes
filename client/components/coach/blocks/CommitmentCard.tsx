@@ -110,7 +110,7 @@ const CommitmentCard = React.memo(function CommitmentCard({ block }: Props) {
             style={[
               styles.checkbox,
               accepted
-                ? { backgroundColor: theme.success }
+                ? { backgroundColor: theme.successSolid }
                 : { borderColor: theme.link, borderWidth: 2 },
             ]}
             accessible={false}

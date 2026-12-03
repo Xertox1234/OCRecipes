@@ -3,7 +3,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  FontFamily,
+  Spacing,
+  withOpacity,
+} from "@/constants/theme";
 import type { FeatureTip } from "@shared/constants/feature-tips";
 
 const ICON: Record<FeatureTip["target"], keyof typeof Feather.glyphMap> = {
@@ -36,7 +41,13 @@ export function DidYouKnowCard({
       style={[
         styles.card,
         tinted
-          ? { backgroundColor: theme.backgroundSecondary }
+          ? {
+              // surface, not backgroundSecondary: the link-coloured eyebrow
+              // and action measure 4.43:1 on backgroundSecondary (light)
+              backgroundColor: theme.surface,
+              borderColor: withOpacity(theme.link, 0.3),
+              borderWidth: 1,
+            }
           : {
               backgroundColor: theme.surface,
               borderColor: theme.border,
