@@ -10,6 +10,7 @@
     "docs/superpowers",
     "docs/research",
     ".superpowers",
+    "web",
     "**/__tests__/**",
     "**/*.test.ts",
     "**/*.test.tsx",

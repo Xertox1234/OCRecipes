@@ -9,6 +9,8 @@
 //
 // There was no metro.config.js before this — Expo used its built-in default —
 // so there is no prior custom config to preserve here.
+const path = require("node:path");
+
 const { getSentryExpoConfig } = require("@sentry/react-native/metro");
 
 const config = getSentryExpoConfig(__dirname);
@@ -25,5 +27,16 @@ const maxWorkers = process.env.METRO_MAX_WORKERS ?? "";
 if (/^[1-9]\d*$/.test(maxWorkers)) {
   config.maxWorkers = Number(maxWorkers);
 }
+
+// Keep the web app out of the phone bundle's file crawl: web/ is a separate
+// Astro project with its own node_modules (a second copy of React included).
+const webDir = path
+  .join(__dirname, "web")
+  .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const blockList = config.resolver.blockList;
+config.resolver.blockList = [
+  ...(Array.isArray(blockList) ? blockList : blockList ? [blockList] : []),
+  new RegExp(`^${webDir}/.*`),
+];
 
 module.exports = config;

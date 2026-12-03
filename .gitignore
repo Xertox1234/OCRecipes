@@ -14,6 +14,9 @@ server_dist/
 .expo/
 dist/
 web-build/
+
+# Web app (Astro): generated types
+web/.astro/
 expo-env.d.ts
 
 # Native
