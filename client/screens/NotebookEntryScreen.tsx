@@ -9,6 +9,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  AccessibilityInfo,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { FocusTextInput } from "@/components/FocusTextInput";
@@ -158,6 +159,17 @@ export default function NotebookEntryScreen() {
   const [followUpDate, setFollowUpDate] = useState<string | null>(
     followUpToLocalDate(entry?.followUpDate),
   );
+  // From the press handlers, not an effect on the date: an effect would also
+  // speak when the entry loads. The date text has no live region, so this
+  // announces on both platforms.
+  const changeFollowUp = (next: string | null) => {
+    setFollowUpDate(next);
+    AccessibilityInfo.announceForAccessibility(
+      next
+        ? `Follow-up date: ${formatFollowUpDate(next)}`
+        : "Follow-up date cleared.",
+    );
+  };
 
   // Re-seed the form when entry?.id changes (adjusted during render, not in an
   // effect). Keyed on entry?.id (not entryId) so a cold deep-link populates
@@ -585,7 +597,7 @@ export default function NotebookEntryScreen() {
             </ThemedText>
             <View style={styles.dateRow}>
               <Pressable
-                onPress={() => setFollowUpDate(addDaysToISO(followUpDate, -1))}
+                onPress={() => changeFollowUp(addDaysToISO(followUpDate, -1))}
                 disabled={!followUpDate}
                 style={[
                   styles.dateStep,
@@ -613,7 +625,7 @@ export default function NotebookEntryScreen() {
                 {formatFollowUpDate(followUpDate)}
               </ThemedText>
               <Pressable
-                onPress={() => setFollowUpDate(addDaysToISO(followUpDate, 1))}
+                onPress={() => changeFollowUp(addDaysToISO(followUpDate, 1))}
                 style={[
                   styles.dateStep,
                   { backgroundColor: theme.backgroundSecondary },
@@ -633,7 +645,7 @@ export default function NotebookEntryScreen() {
               {QUICK_DATES.map((q) => (
                 <Pressable
                   key={q.label}
-                  onPress={() => setFollowUpDate(addDaysToISO(null, q.days))}
+                  onPress={() => changeFollowUp(addDaysToISO(null, q.days))}
                   style={[
                     styles.quickChip,
                     { backgroundColor: theme.backgroundSecondary },
@@ -648,7 +660,7 @@ export default function NotebookEntryScreen() {
               ))}
               {followUpDate ? (
                 <Pressable
-                  onPress={() => setFollowUpDate(null)}
+                  onPress={() => changeFollowUp(null)}
                   style={styles.quickChip}
                   accessibilityRole="button"
                   accessibilityLabel="Clear follow-up date"

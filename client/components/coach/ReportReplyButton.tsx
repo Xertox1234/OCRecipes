@@ -19,6 +19,7 @@ import {
 } from "@shared/constants/chat-message-report";
 
 const DONE_TEXT = "Reported. Thank you.";
+const OPEN_TEXT = "What is wrong with this reply? Choose a reason.";
 
 /**
  * The report control under a saved AI reply (privacy audit 2026-11-10, G7 —
@@ -94,7 +95,11 @@ export default function ReportReplyButton({
     return (
       <View style={styles.wrap}>
         <Pressable
-          onPress={() => setOpen(true)}
+          onPress={() => {
+            setOpen(true);
+            // The flag unmounts as the menu opens, so say where focus went.
+            AccessibilityInfo.announceForAccessibility(OPEN_TEXT);
+          }}
           style={({ pressed }) => [styles.flag, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Report this reply"
@@ -137,6 +142,7 @@ export default function ReportReplyButton({
           onPress={() => {
             setOpen(false);
             setError(null);
+            AccessibilityInfo.announceForAccessibility("Report cancelled.");
           }}
           disabled={sending}
           style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}

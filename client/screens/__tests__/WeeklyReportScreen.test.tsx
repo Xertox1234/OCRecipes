@@ -16,6 +16,7 @@ import WeeklyReportScreen from "../WeeklyReportScreen";
 const h = vi.hoisted(() => ({
   addToPlan: vi.fn(),
   report: undefined as unknown,
+  isError: false,
   toastSuccess: vi.fn(),
   confirmPick: vi.fn(async () => ({
     proceed: true,
@@ -30,7 +31,7 @@ vi.mock("@/hooks/useConfirmPlanPick", () => ({
 vi.mock("@/hooks/useWeeklyReports", () => ({
   useWeeklyReport: () => ({
     data: h.report,
-    isError: false,
+    isError: h.isError,
     refetch: vi.fn(),
   }),
   useMarkWeeklyReportSeen: () => ({ mutate: vi.fn() }),
@@ -75,6 +76,7 @@ vi.mock("@/components/weekly-report/WeekNumbers", () => ({
 }));
 
 beforeEach(() => {
+  h.isError = false;
   h.addToPlan.mockReset();
   h.toastSuccess.mockReset();
   h.confirmPick.mockClear();
@@ -173,5 +175,21 @@ describe("WeeklyReportScreen — Add to my plan", () => {
       fireEvent.click(screen.getByText("Add to my plan"));
     });
     expect(h.addToPlan).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Accessibility audit 2026-11-21: the load error was plain text, so nothing
+// was spoken when it replaced the spinner. InlineError announces itself.
+describe("WeeklyReportScreen — load failure", () => {
+  it("says the load failed as an alert and still offers a retry", () => {
+    h.report = undefined;
+    h.isError = true;
+    renderComponent(<WeeklyReportScreen />);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Couldn't load this report.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Retry loading the report" }),
+    ).toBeTruthy();
   });
 });

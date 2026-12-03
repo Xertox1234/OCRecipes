@@ -195,9 +195,7 @@ export default function WeeklyReportsScreen() {
 
       {isError && (
         <View style={styles.center}>
-          <ThemedText style={{ color: theme.textSecondary }}>
-            {"Couldn't load your reports."}
-          </ThemedText>
+          <InlineError message="Couldn't load your reports." />
           <Pressable
             onPress={() => void refetch()}
             accessibilityRole="button"

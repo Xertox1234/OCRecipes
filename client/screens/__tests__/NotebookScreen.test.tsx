@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { screen, fireEvent } from "@testing-library/react";
-import { Alert } from "react-native";
+import { Alert, AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import NotebookScreen from "../NotebookScreen";
 import { expectRealBox } from "./helpers/touch-target-capture";
@@ -189,4 +189,48 @@ describe("What Coach knows — header touch targets", () => {
       expectRealBox(label, label === "Close");
     },
   );
+});
+
+// Accessibility audit 2026-11-21: Yes and Remove changed the page in silence.
+describe("announcing Yes and Remove", () => {
+  const succeed = (fn: ReturnType<typeof vi.fn>) =>
+    fn.mockImplementation((_ids: number[], opts?: { onSuccess?: () => void }) =>
+      opts?.onSuccess?.(),
+    );
+
+  it("says the memory was saved when Yes goes through", () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    announce.mockClear();
+    succeed(m.confirm);
+    renderWith([entry(7, "preference", "User likes quick breakfasts", null)]);
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Yes, that's right:/ }),
+    );
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce.mock.calls[0][0]).toMatch(/^Saved: /);
+    announce.mockRestore();
+  });
+
+  it("says the memory was removed when Remove goes through", () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    announce.mockClear();
+    succeed(m.reject);
+    renderWith([entry(7, "preference", "User likes quick breakfasts", null)]);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove:/ }));
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce.mock.calls[0][0]).toMatch(/^Removed: /);
+    announce.mockRestore();
+  });
+
+  it("announces nothing before the change has gone through", () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    announce.mockClear();
+    m.confirm.mockImplementation(() => undefined);
+    renderWith([entry(7, "preference", "User likes quick breakfasts", null)]);
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Yes, that's right:/ }),
+    );
+    expect(announce).not.toHaveBeenCalled();
+    announce.mockRestore();
+  });
 });
