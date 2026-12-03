@@ -1093,6 +1093,7 @@ CAUSE FOUND 2026-12-02, laptop and CI separately (draft probe PR #2182, closed u
   all ran on AWS. Why that CPU is 4–5× slower on this input is not known. A probe matrix with
   `time` (user/sys) and a line profile there would settle it. Still open: ND5e can still flake on an
   AWS runner. A CI pass only shows the 9 s bound holds there if the job's `Cloud:` line says AWS.
+  Settled 2026-12-03: see "CAUSE FOUND AND FIXED 2026-12-03" below.
 - **Also found: on BSD tools the hook FAILS OPEN at random under parallel load.** With 8
   workers each running `nohup gh pr merge 12 --squash` 25 times, `main`'s hook (69eb6a811, BSD
   tools) returned a plain ALLOW 36 times out of 200, with nothing on stderr. The fixed hook
@@ -1131,6 +1132,47 @@ at fc59cc685 (run 47119991841 attempt 1) failed the `--auto` control row alone, 
 cancelled; a draft probe branch (head 29e63334e, run 47138832071 attempt 1) failed the control row
 alone and passed on the re-run. The runner provider was not read for these runs. Still open: the
 flake now also turns `main` red, not only PRs.
+
+CAUSE FOUND AND FIXED 2026-12-03 for the AWS runners (draft probe PR #2239, which became the fix).
+A probe matrix with user/sys times and a per-line trace landed one job in 24 on AWS before the
+fix and 8 in 40 after it.
+
+- **Where the time went.** On AWS (Xeon 6975P-C, EC2 m8id.xlarge) the hook took 9.49 s on the
+  ND5e deny and 9.92 s on its control, all of it user CPU at a load of 0.16. 8.57 s of the 9.5 s
+  was three `grep -oiE` calls with the merge pattern (16 KB) over the one-line word renderings
+  (150 KB): two in `_out_max_count` and the clause cut, 2.85 s each. The same three calls took
+  0.2 s each on Azure and in a cloud session. `awk` was not the cause (with `mawk` the hook was
+  slower on both), and the same tool versions ran on both providers (grep 3.12, gawk 5.3.2,
+  glibc 2.43).
+- **Why.** `-i` on a line that matches. grep finds the matching line with its DFA, then asks
+  the regex matcher for the match's bounds. With `-i` the matcher works on its own case-folded
+  copy of the line and moves what is left of that copy for every position a match could start
+  at, so one long line costs time that grows with the square of its length: 14 ms at 25 KB,
+  87 ms at 100 KB, 210 ms at 150 KB here, against 16 ms at 150 KB without `-i`. Why the AWS CPU
+  pays 14 times more for those moves than the others was not measured (glibc's `memmove`
+  tunables did not reproduce it elsewhere). The quadratic step is read from the timings and
+  from glibc's regex source, not from a profile of grep itself.
+- **Fix.** For a text over 4096 bytes the hook lower-cases the text and the pattern and
+  searches without `-i` (`_out_grep_oi`, `_out_grep_oi_first`, `_out_grep_oi_own`, next to the
+  GNU-tools block). Under the hook's `LC_ALL=C`, `-i` means "fold both sides", so the result
+  is the same when lower-casing the pattern's text keeps its meaning; `_out_re_foldable`
+  vouches for that (no backslash-letter, no `[:upper:]`/`[:lower:]`, no range other than
+  `A-Z`, `a-z` or digits) and anything else takes the old `-i` search. Callers that read flags
+  get each match cut from the original text by byte offset, so `--AUTO` does not become
+  `--auto`; if a cut does not lower-case to what grep printed, the old search answers.
+  Every `grep -o` with `-i` in the hook now goes through these helpers. After the fix the hook
+  took 0.98 s (deny) and 1.45 s (control) on AWS in 8 of 8 jobs, and 0.86 to 1.58 s on the deny
+  across all 40 (run 47209284990).
+- **Rows.** ND5j in `test-guard-outward-cli.sh`: a `grep` shim on PATH counts `-o -i` calls on
+  an input over 100 KB (none allowed), which reads the same on every runner, plus four rows on
+  the case of the verb and of the flags behind 24850 words.
+- **Still open.** Texts of 4096 bytes or less keep the `-i` search, so nearly every row of the
+  hook's suite and of verdict-diff exercises the old path; the new path is covered by the ND5
+  rows only. The 12 other hooks that source `lib/cmd-detect.sh` were not checked for the same
+  shape. `grep -qiE` and `grep -ciE` were not changed: they stop at the DFA and were measured
+  at 8 ms on the same line. On a Mac with Homebrew's GNU grep the hook puts that grep ahead
+  of the ND5j shim, so the count row sees no calls there and proves nothing. BSD grep's `-b`
+  was not checked; a wrong offset falls back to the old search.
 
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
