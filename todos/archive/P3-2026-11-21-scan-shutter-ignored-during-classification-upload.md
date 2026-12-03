@@ -42,4 +42,4 @@ Pass an AbortSignal to `uploadPhotoForAnalysis` (it already accepts one) from a 
 ### 2026-12-02
 
 - Implemented in client/screens/ScanScreen.tsx: blur and unmount call abandonCapture (abort the classification controller, bump a capture epoch, release isCapturingRef); an abandoned capture neither releases a newer capture guard nor dispatches a stale result.
-- Criterion 3 evidence: client/screens/**tests**/ScanScreen.test.tsx "leaving Scan mid-classification releases the shutter".
+- Criterion 3 evidence: `client/screens/__tests__/ScanScreen.test.tsx` "leaving Scan mid-classification releases the shutter".
