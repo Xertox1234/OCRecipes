@@ -7,6 +7,13 @@ const tanstackQueryPlugin = require("@tanstack/eslint-plugin-query");
 const tseslint = require("typescript-eslint");
 const path = require("path");
 
+// typescript-eslint 8.72.1+ builds one Program per tsconfig in single-run mode
+// (upstream PR 12988). With projectService on, that runs a full type-aware
+// lint out of heap (about 4 GB) in CI and on a laptop. Single-run is inferred
+// from CI=true or an `eslint` binary run, so turn it off here, where every run
+// reads it, unless the caller set it. Remove once upstream fixes the growth.
+process.env.TSESTREE_SINGLE_RUN ??= "false";
+
 // eslint-plugin-react-hooks 7 (from eslint-config-expo 56) puts the React
 // Compiler rules in its recommended set, which expoConfig spreads in. They
 // flagged ~100 existing call sites at the SDK 56 upgrade; the ones adopted
