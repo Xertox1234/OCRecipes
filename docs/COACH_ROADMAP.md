@@ -201,8 +201,9 @@ Then re-rank.
       test screen (Settings, development builds) that talks to OpenAI
       Realtime over WebRTC, with a server route that mints a one-minute key;
       no Coach features. Waiting on the owner's phone test (steps in the
-      spike doc). Then the V3 spec: tools and cards, the safety cut-off,
-      the model and the minute cap.
+      spike doc). Spec skeleton (tools and cards, the safety cut-off, the
+      model and the minute cap, and the owner's open decisions):
+      `docs/superpowers/specs/2026-12-03-coach-realtime-voice-design.md`.
 - [ ] **V4. Live camera while talking.** Point at a shelf and ask about it.
       Value: high. Size: L. Needs V3 and S1.
 - [x] **V5. On-device OCR pre-read.** Read label text on the phone before

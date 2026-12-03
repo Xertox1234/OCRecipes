@@ -107,7 +107,16 @@ user data.
   exception for realtime voice (Coach roadmap V3) only: text rows stay on OpenRouter with the
   Vertex backup, and "no OpenAI-direct fallback" still holds for them. Before it reaches users,
   OpenAI must be named in `AI_RECIPIENTS` and on the privacy page (see server/CLAUDE.md,
-  `VOICE_TRANSCRIPTION_ENABLED`). Still open: the mini or the flagship model, and the minute cap.
+  `VOICE_TRANSCRIPTION_ENABLED`). Still open: the mini or the flagship model (after the phone
+  test).
+- **Realtime voice product rules** (2026-12-03, answers to the V3 spec skeleton,
+  `docs/superpowers/specs/2026-12-03-coach-realtime-voice-design.md`): premium only; 20 minutes a
+  day and 10 a session, counted on the server; a card saves by a tap or by a spoken yes to the
+  card the voice just read back (Undo stays); the family card stays out of voice; the written
+  record is kept like chat messages (the audio is never stored). Safety takes the stricter route:
+  the user's words are checked before the voice answers, and a harm topic goes to the text Coach
+  in writing; the Coach's own speech is screened as a backstop. The 2026-11-29 rule (block real
+  harm only) is unchanged.
 - **Image generation is Runware only** (2026-10-18).
 - **Spoonacular is discovery only** (2026-10-12/19): its results are never shown; only recipe
   titles feed inspired-recipe prompts. Any cache of Spoonacular data needs their written permission
