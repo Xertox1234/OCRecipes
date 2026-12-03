@@ -83,6 +83,11 @@ as in the chat today. For a spoken yes:
   dismissed.
 - A mishearing is fixed by the card's Undo, which stays on screen as today.
   The card says it was saved by voice.
+- **The allergy card saves by tap only (owner, 2026-12-03).** It is not made
+  by a tool: the reply's `add_allergy` action becomes an `allergy` write card
+  when the turn ends (`server/services/coach-pro-chat/finalize-turn.ts`).
+  `confirm_card` refuses it, and the voice says the card is on screen to
+  check and save. A misheard allergen must never be saved without a look.
 
 **Open (owner):**
 
