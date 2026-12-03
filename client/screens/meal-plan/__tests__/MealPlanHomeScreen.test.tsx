@@ -356,6 +356,22 @@ describe("MealPlanHomeScreen — the week grid", () => {
     expect(screen.getByText("3 of 28 planned")).toBeDefined();
   });
 
+  it("announces the new week when an arrow pages it", () => {
+    renderComponent(<MealPlanHomeScreen />);
+    fireEvent.click(screen.getByLabelText("Next week"));
+    expect(announce).toHaveBeenLastCalledWith("Week of November 22, 2026");
+    fireEvent.click(screen.getByLabelText("Previous week"));
+    expect(announce).toHaveBeenLastCalledWith("Week of November 15, 2026");
+  });
+
+  it("does not announce a week change when the upgrade prompt blocks it", () => {
+    renderComponent(<MealPlanHomeScreen />);
+    fireEvent.click(screen.getByLabelText("Next week"));
+    announce.mockClear();
+    fireEvent.click(screen.getByLabelText("Next week"));
+    expect(announce).not.toHaveBeenCalled();
+  });
+
   it("pages the week with the arrows", () => {
     renderComponent(<MealPlanHomeScreen />);
     fireEvent.click(screen.getByLabelText("Next week"));

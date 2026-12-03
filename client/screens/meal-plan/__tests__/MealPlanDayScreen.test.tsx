@@ -1088,6 +1088,32 @@ describe("MealPlanDayScreen — family planning", () => {
     act(() => callbacks.onError(new Error("500: boom")));
     expect(toastMock.error).toHaveBeenCalledTimes(1);
   });
+
+  it("announces the audience change only after the sheet has dismissed", () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(RN.AccessibilityInfo, "announceForAccessibility");
+    try {
+      renderComponent(<MealPlanDayScreen />);
+      fireEvent.click(
+        screen.getAllByRole("button", { name: /^Who's it for\?/ })[1],
+      );
+      fireEvent.click(screen.getByRole("radio", { name: "Sam" }));
+      const callbacks = updateAudienceMock.mock.calls[0][1] as {
+        onSuccess: () => void;
+      };
+      act(() => callbacks.onSuccess());
+      expect(spy).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(spy).toHaveBeenCalledExactlyOnceWith(
+        "Changed who the meal is for",
+      );
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
 
 // P1-2026-09-23 (L6): handleRefresh used to hand-roll an

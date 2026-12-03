@@ -100,6 +100,17 @@ function startOfToday(): Date {
   return d;
 }
 
+// The arrows' label never changes, so a screen reader hears nothing when
+// the week does; say which week it is now.
+function announceWeek(anchor: Date): void {
+  const start = getWeekDates(anchor)[0].toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+  AccessibilityInfo.announceForAccessibility(`Week of ${start}`);
+}
+
 /**
  * The Plan tab's home: the week as a grid, days across and meals down. An
  * empty cell adds a meal to that slot; a filled cell or a day header opens
@@ -257,8 +268,10 @@ export default function MealPlanHomeScreen() {
 
   const handlePrevWeek = useCallback(() => {
     haptics.selection();
-    setWeekAnchor((prev) => addDays(prev, -7));
-  }, [haptics]);
+    const prevAnchor = addDays(weekAnchor, -7);
+    setWeekAnchor(prevAnchor);
+    announceWeek(prevAnchor);
+  }, [haptics, weekAnchor]);
 
   const handleNextWeek = useCallback(() => {
     const nextAnchor = addDays(weekAnchor, 7);
@@ -276,6 +289,7 @@ export default function MealPlanHomeScreen() {
     }
     haptics.selection();
     setWeekAnchor(nextAnchor);
+    announceWeek(nextAnchor);
   }, [
     haptics,
     weekAnchor,
@@ -435,12 +449,22 @@ export default function MealPlanHomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={action.accessibilityLabel}
             >
-              <Feather name={action.icon} size={16} color={theme.link} />
+              <Feather
+                name={action.icon}
+                size={16}
+                color={theme.link}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
               <ThemedText style={[styles.chipText, { color: theme.link }]}>
                 {action.label}
               </ThemedText>
               {!!action.badgeCount && (
+                // The chip's label already says "N expiring"; Android would
+                // read the number a second time.
                 <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
                   style={[
                     styles.expiringBadge,
                     { backgroundColor: theme.calorieAccent },
