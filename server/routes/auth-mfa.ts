@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from "express";
+import { isWebRequest, sendSession } from "../lib/web-session";
 import { storage, TokenVersionChangedError } from "../storage";
 import type { User } from "@shared/schema";
 import type { z } from "zod";
@@ -243,11 +244,17 @@ export function register(app: Express): void {
             return fail(err.status, err.code, err.message);
           throw err;
         }
+        // No trusted browsers yet: the website never gets a trust key.
         const trustKey =
-          row.purpose === "login" && trustDevice ? newTrustKey() : undefined;
+          row.purpose === "login" && trustDevice && !isWebRequest(req)
+            ? newTrustKey()
+            : undefined;
         if (trustKey)
           await storage.trustDevice(user.id, hashTrustKey(trustKey));
-        res.json({ ...session, ...(trustKey ? { trustKey } : {}) });
+        sendSession(req, res, {
+          ...session,
+          ...(trustKey ? { trustKey } : {}),
+        });
       } catch (error) {
         handleRouteError(res, error, "verify second factor");
       }
@@ -329,7 +336,7 @@ export function register(app: Express): void {
         if (version === undefined) throw wrong;
         invalidateTokenVersionCache(user.id);
         notice(user, "enabled");
-        res.json(await issueSession(user.id, version));
+        sendSession(req, res, await issueSession(user.id, version));
       } catch (error) {
         answer(res, error, "confirm email two-step setup");
       }
@@ -402,7 +409,7 @@ export function register(app: Express): void {
         invalidateTokenVersionCache(user.id);
         notice(user, "disabled");
         // Only under the version this write set (auth audit L3, as L12).
-        res.json(await issueSession(user.id, version));
+        sendSession(req, res, await issueSession(user.id, version));
       } catch (error) {
         answer(res, error, "turn off two-step verification");
       }

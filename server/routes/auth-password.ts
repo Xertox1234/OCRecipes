@@ -6,6 +6,7 @@ import {
   type AuthenticatedRequest,
 } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
+import { sendSession } from "../lib/web-session";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { fireAndForget } from "../lib/fire-and-forget";
 import { createServiceLogger, toError } from "../lib/logger";
@@ -185,8 +186,11 @@ export function register(app: Express): void {
             );
           })(),
         );
-        const session = await issueSession(user.id, changed.tokenVersion);
-        res.json(session);
+        sendSession(
+          req,
+          res,
+          await issueSession(user.id, changed.tokenVersion),
+        );
       } catch (error) {
         if (error instanceof HttpFailure && error.status === 401) {
           return sendError(res, 401, "Please sign in again.", "TOKEN_REVOKED");

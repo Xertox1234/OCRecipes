@@ -491,3 +491,238 @@ describe("Auth Middleware", () => {
     });
   });
 });
+
+// The website's sign-in: the same JWT in an HttpOnly cookie, honoured only
+// when the request's Origin is exactly the web origin.
+// Spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §4.
+describe("requireAuth — web session cookie", () => {
+  const WEB = "https://ocrecipes.com";
+  const COOKIE = "__Host-ocr_session";
+
+  beforeEach(() => {
+    mockGetUser.mockReset();
+    mockTouchLastActive.mockReset();
+    mockTouchLastActive.mockResolvedValue(undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("WEB_ORIGIN", WEB);
+    vi.stubEnv("EXPO_PUBLIC_DOMAIN", "https://api.ocrecipes.com");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function webReq(opts: {
+    token?: string;
+    origin?: string;
+    authorization?: string;
+    method?: string;
+  }): Request {
+    const headers: Record<string, string> = {};
+    if (opts.token !== undefined)
+      headers.cookie = `theme=dark; ${COOKIE}=${opts.token}`;
+    if (opts.origin !== undefined) headers.origin = opts.origin;
+    if (opts.authorization !== undefined)
+      headers.authorization = opts.authorization;
+    return { headers, method: opts.method ?? "GET" } as unknown as Request;
+  }
+
+  function webRes() {
+    return {
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn().mockReturnThis(),
+      clearCookie: vi.fn().mockReturnThis(),
+      setHeader: vi.fn().mockReturnThis(),
+    };
+  }
+
+  const run = async (req: Request) => {
+    const res = webRes();
+    const next = vi.fn();
+    await requireAuth(req, res as unknown as Response, next as NextFunction);
+    return { res, next };
+  };
+
+  /** A user the DB knows at `tokenVersion`, and a valid token for them. */
+  function knownUser(tokenVersion = 0) {
+    const id = nextUserId();
+    mockGetUser.mockResolvedValue(userRow(id, tokenVersion));
+    return { id, token: signToken({ sub: id, tokenVersion }) };
+  }
+
+  it("accepts a valid cookie from the web origin", async () => {
+    const { id, token } = knownUser();
+    const req = webReq({ token, origin: WEB });
+    const { res, next } = await run(req);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.userId).toBe(id);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+
+  const WRONG_ORIGINS: [string, string | undefined][] = [
+    ["no Origin (a link or navigation)", undefined],
+    ["another site", "https://evil.example"],
+    ["a sibling subdomain", "https://img.ocrecipes.com"],
+    ["the API's own public domain", "https://api.ocrecipes.com"],
+    ["an Expo origin", "exp://192.168.1.2:8081"],
+    ["localhost", "http://localhost:4321"],
+    ["the literal null origin", "null"],
+  ];
+
+  describe.each(["GET", "POST"])("on %s", (method) => {
+    it.each(WRONG_ORIGINS)(
+      "refuses a valid cookie from %s with 403",
+      async (_name, origin) => {
+        const { token } = knownUser();
+        const { res, next } = await run(webReq({ token, origin, method }));
+
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({
+          error: "Origin not allowed",
+          code: "ORIGIN_NOT_ALLOWED",
+        });
+        // Another site must not be able to sign the visitor out either.
+        expect(res.clearCookie).not.toHaveBeenCalled();
+        expect(mockGetUser).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  it("never honours a cookie when WEB_ORIGIN is unset in production", async () => {
+    vi.stubEnv("WEB_ORIGIN", "");
+    for (const origin of [undefined, WEB, "http://localhost:4321"]) {
+      const { token } = knownUser();
+      const { res, next } = await run(webReq({ token, origin }));
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(403);
+    }
+  });
+
+  it("lets the Authorization header decide when both are present", async () => {
+    const cookieUser = knownUser();
+    const headerId = nextUserId();
+    mockGetUser.mockResolvedValue(userRow(headerId, 0));
+    const req = webReq({
+      token: cookieUser.token,
+      origin: WEB,
+      authorization: `Bearer ${signToken({ sub: headerId, tokenVersion: 0 })}`,
+    });
+    const { next } = await run(req);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.userId).toBe(headerId);
+  });
+
+  it("applies no origin rule to a header token", async () => {
+    const { id, token } = knownUser();
+    const req = webReq({
+      authorization: `Bearer ${token}`,
+      origin: "https://evil.example",
+    });
+    const { next } = await run(req);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.userId).toBe(id);
+  });
+
+  it("does not fall back to a good cookie after a bad header token", async () => {
+    const { token } = knownUser();
+    const { res, next } = await run(
+      webReq({ token, origin: WEB, authorization: "Bearer not-a-jwt" }),
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Invalid token",
+      code: "TOKEN_INVALID",
+    });
+    // The header's token failed, not the cookie's: the cookie stays.
+    expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to a good cookie after a non-Bearer header", async () => {
+    const { token } = knownUser();
+    const { res, next } = await run(
+      webReq({ token, origin: WEB, authorization: "Basic abc" }),
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "No token provided",
+      code: "NO_TOKEN",
+    });
+  });
+
+  it("answers 401 NO_TOKEN when only other cookies are present", async () => {
+    const req = {
+      headers: { cookie: "theme=dark", origin: WEB },
+      method: "GET",
+    } as unknown as Request;
+    const { res, next } = await run(req);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "No token provided",
+      code: "NO_TOKEN",
+    });
+  });
+
+  it("clears the cookie when its token has expired", async () => {
+    const id = nextUserId();
+    const token = signToken({ sub: id, tokenVersion: 0 }, { expiresIn: -10 });
+    const { res, next } = await run(webReq({ token, origin: WEB }));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Token expired",
+      code: "TOKEN_EXPIRED",
+    });
+    expect(res.clearCookie).toHaveBeenCalledTimes(1);
+    expect(res.clearCookie.mock.calls[0][0]).toBe(COOKIE);
+  });
+
+  it("clears the cookie when its token was revoked", async () => {
+    const id = nextUserId();
+    mockGetUser.mockResolvedValue(userRow(id, 3));
+    const token = signToken({ sub: id, tokenVersion: 2 });
+    const { res, next } = await run(webReq({ token, origin: WEB }));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Token has been revoked",
+      code: "TOKEN_REVOKED",
+    });
+    expect(res.clearCookie).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the cookie when its token is not a valid token", async () => {
+    const { res, next } = await run(
+      webReq({ token: "not-a-jwt", origin: WEB }),
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Invalid token",
+      code: "TOKEN_INVALID",
+    });
+    expect(res.clearCookie).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the cookie when the user lookup fails (a 500 is not a sign-out)", async () => {
+    const id = nextUserId();
+    mockGetUser.mockRejectedValue(new Error("db down"));
+    const token = signToken({ sub: id, tokenVersion: 0 });
+    const { res, next } = await run(webReq({ token, origin: WEB }));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+});

@@ -73,6 +73,7 @@ import { hashPassword, isLegacyHash } from "../lib/password-hash";
 import { checkNewPassword } from "./_password-rules";
 import { secondFactorForPasswordProof } from "../services/mfa/password-proof-gate";
 import { startMfaChallenge } from "../services/mfa/challenge";
+import { isWebRequest, sendSession } from "../lib/web-session";
 import { hashTrustKey } from "../lib/mfa/mfa-secrets";
 import { secondFactor } from "../lib/social-identity/sign-in-gates";
 import { serializeUser } from "../lib/serialize-user";
@@ -347,7 +348,7 @@ export function register(app: Express): void {
           user.tokenVersion,
           user.emailVerified,
         );
-        return res.status(201).json({ user: serializeUser(user), token });
+        return sendSession(req, res, { user: serializeUser(user), token }, 201);
       } catch (error) {
         handleRouteError(res, error, "create account");
       }
@@ -425,6 +426,8 @@ export function register(app: Express): void {
           secondFactor.requiresSecondFactor(user) &&
           !(
             validated.trustKey &&
+            // No trusted browsers yet: the website always answers a code.
+            !isWebRequest(req) &&
             (await storage.isTrustedDevice(
               user.id,
               hashTrustKey(validated.trustKey),
@@ -440,7 +443,7 @@ export function register(app: Express): void {
           user.emailVerified,
         );
 
-        res.json({ user: serializeUser(user), token });
+        sendSession(req, res, { user: serializeUser(user), token });
       } catch (error) {
         handleRouteError(res, error, "log in");
       }
