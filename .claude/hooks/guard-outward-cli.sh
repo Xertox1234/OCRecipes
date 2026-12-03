@@ -1456,6 +1456,24 @@ set -uo pipefail
 # words on ASCII bytes only, so byte semantics read the command the way bash will run it.
 # `${#CMD}` now counts bytes, so the size caps below are stricter for non-ASCII text.
 export LC_ALL=C
+# GNU grep, awk and sed when Homebrew has them (2026-12-02). CI and the corpus run this hook on
+# Linux, i.e. on GNU tools; macOS's BSD grep, BWK awk and BSD sed are an engine nothing tests,
+# and they are slow on this hook's large regexes and per-character awk scanners: 24850
+# `ssh 'h'` words took 70.7 s on the laptop (BSD) against the 10 s hook timeout, where a timeout
+# FAILS OPEN; 1.6 s with all three GNU tools (probe PR #2182, 2026-12-02). Each tool is
+# preferred on its own; one that is not installed stays the system tool, exactly as before.
+# A tool is only REPLACED, never added: if `awk` is not on PATH at all (the no-awk degraded
+# rows run the hook that way), gawk is not brought in, so a missing tool stays missing.
+# The gnubin dirs are not themselves on PATH, but they sit under the Homebrew prefix whose bin
+# normally is, and have the same owner, so this adds no new trust owner.
+for _out_gnubin in grep:/opt/homebrew/opt/grep/libexec/gnubin grep:/usr/local/opt/grep/libexec/gnubin \
+  awk:/opt/homebrew/opt/gawk/libexec/gnubin awk:/usr/local/opt/gawk/libexec/gnubin \
+  sed:/opt/homebrew/opt/gnu-sed/libexec/gnubin sed:/usr/local/opt/gnu-sed/libexec/gnubin; do
+  command -v "${_out_gnubin%%:*}" >/dev/null 2>&1 && [ -x "${_out_gnubin#*:}/${_out_gnubin%%:*}" ] \
+    && PATH="${_out_gnubin#*:}:$PATH"
+done
+unset _out_gnubin
+export PATH
 
 [ -n "${ALLOW_OUTWARD_CLI:-}" ] && exit 0
 

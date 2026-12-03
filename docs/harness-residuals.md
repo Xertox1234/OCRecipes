@@ -1070,6 +1070,53 @@ near the timeout; CI's runner is the reference. Not the bash version: the ND5e d
 `/bin/bash` 3.2.57 and 62.1 s under Homebrew 5.3.15 on the same laptop, and the full file there took
 556 s on the ND5c control. Cause on that machine not found.
 
+CAUSE FOUND 2026-12-02, laptop and CI separately (draft probe PR #2182, closed unmerged).
+
+- **Laptop: macOS's text tools.** The hook ran on BSD `grep`, BWK `awk` 20200816 and BSD `sed`. CI
+  runs GNU grep, gawk and GNU sed. On this laptop the hook alone (payload built in advance,
+  `LC_ALL` irrelevant) took 7.0 s at 3000 words and 70.7 s at 24850. Under BSD grep the cost was
+  dozens of `grep -oE` passes with large alternations over the whole command. With GNU grep it took
+  11.6 s, the rest being the awk scanners (`cmd_bare`, `cmd_words`, the inert pre-pass), which grow
+  quadratically under BWK awk. With all three GNU tools it took 1.6 s. A real command that size
+  would have hit the live 10 s timeout, where the hook FAILS OPEN. FIXED: the hook now puts
+  Homebrew's GNU `grep`/`gawk`/`gnu-sed` gnubin directories first on its PATH when they are
+  installed, and they are installed on this laptop (`brew install grep gawk gnu-sed`). Without them
+  it still runs on the system tools, at the old speed. The hook as of 6a6a95791 (2026-11-26) was
+  already 3.5 s at 3000 words under BSD tools, so ND5e never had a margin on this laptop. Its "1.3 s
+  under C" was a Linux figure.
+- **CI: AWS-hosted runners.** `ubuntu-latest` now lands some jobs on AWS (`Cloud: AWS`,
+  `us-east-1`, Intel Xeon 6975P-C) as well as Azure. On AWS the hook alone took 9.5 s on the
+  ND5e deny and 9.9 s on its control in 20 of 20 runs, at a load of about 1.3. On Azure (AMD EPYC
+  9V74 or 7763, Intel 8370C) it took 1.9–2.7 s in 100 of 100. Not `awk`/`jq` (the full test
+  pipeline cost the same as the hook alone), not the `checks` job's earlier steps, not the image
+  version. The `checks` jobs of the slow runs 46788484282 (attempt 1), 46795213449 and 46799129638
+  all ran on AWS. Why that CPU is 4–5× slower on this input is not known. A probe matrix with
+  `time` (user/sys) and a line profile there would settle it. Still open: ND5e can still flake on an
+  AWS runner. A CI pass only shows the 9 s bound holds there if the job's `Cloud:` line says AWS.
+- **Also found: on BSD tools the hook FAILS OPEN at random under parallel load.** With 8
+  workers each running `nohup gh pr merge 12 --squash` 25 times, `main`'s hook (69eb6a811, BSD
+  tools) returned a plain ALLOW 36 times out of 200, with nothing on stderr. The fixed hook
+  (GNU tools) returned DENY 200 of 200. Run one at a time, both deny every time (the SW row 200 of
+  200). This is the cause of the non-timing rows that flipped in the laptop's push gate on
+  2026-12-02, different rows each run, and of verdict-diff reporting ALLOW→DENY on 6 `gh pr merge`
+  rows here (it runs rows 8 at a time). Mechanism not found. Claude Code can run hooks and tool
+  calls side by side, so a live fail-open was possible. Still open: a Mac without the Homebrew GNU
+  tools keeps this behaviour.
+- **Open: only this hook prefers GNU tools.** The gnubin PATH block sits in
+  `guard-outward-cli.sh` alone. The other 12 hooks that source `lib/cmd-detect.sh` still run its
+  awk/grep/sed on the BSD tools on macOS: `checkpoint`, `commit-verify`, `core-bare-guard`,
+  `branch-preflight`, `drift-detect`, `drift-detect-update`, `nudge-dependency-add`,
+  `merge-review-guard`, `git-safety`, `pr-verify`, `repro-outward-cli-corpus` and
+  `pr-preflight-guard`. That is an engine CI never tests. Their inputs are small, so speed is not
+  the issue; parity is. Fix: move the block into a shared lib (or the top of `lib/cmd-detect.sh`,
+  before anything runs) so every hook picks it up. Each guard's verdict-diff must then run on the
+  laptop with and without the GNU tools.
+
+Hit again at the 9 s bound on 2026-12-02 (UTC): the `Lint · Types · Patterns` job of #2178 (todos
+only, head ed7d74b06, run 46788484282 attempt 1) failed "ND5e control: the same words before an
+--auto merge: allowed within 9 s". The answer was right (rc 0, no output), and the re-run passed.
+That job ran on AWS (see above), as did #2180's failed run 46795213449.
+
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
 `npx tsx <file>` starts the tsx CLI, which opens an IPC pipe at
