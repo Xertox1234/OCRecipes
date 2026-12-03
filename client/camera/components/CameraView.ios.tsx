@@ -1,40 +1,18 @@
-import React, {
-  forwardRef,
-  useImperativeHandle,
-  useRef,
-  useCallback,
-  useMemo,
-} from "react";
-import { StyleSheet, View } from "react-native";
+import React, { forwardRef, useCallback, useMemo } from "react";
 import {
-  GestureDetector,
-  useSimultaneousGestures,
-} from "react-native-gesture-handler";
-import { useAccessibility } from "@/hooks/useAccessibility";
-import {
-  Camera,
   useCameraDevice,
   usePhotoOutput,
   useObjectOutput,
   isScannedCode,
-  type CameraRef as VisionCameraRef,
   type ScannedObject,
   type ScannedObjectType,
 } from "react-native-vision-camera";
 import type { ExpoBarcodeType } from "@shared/types/camera";
-import { logger } from "@/lib/logger";
-import { useCameraFocusAndZoom } from "../hooks/useCameraFocusAndZoom";
 import { useCameraSessionReporting } from "../hooks/useCameraSessionReporting";
+import { useTakePictureHandle } from "../hooks/useTakePictureHandle";
 import { CameraUnavailable } from "./CameraUnavailable";
-import { FocusRing } from "./FocusRing";
-import { ZoomLabel } from "./ZoomLabel";
-import type {
-  CameraViewProps,
-  CameraRef,
-  PhotoOptions,
-  PhotoResult,
-  BarcodeResult,
-} from "../types";
+import { CameraShell } from "./CameraShell";
+import type { CameraViewProps, CameraRef, BarcodeResult } from "../types";
 
 /**
  * Maps a 0-1 quality value to V5's qualityPrioritization option.
@@ -125,22 +103,10 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
     },
     ref,
   ) => {
-    const cameraRef = useRef<VisionCameraRef>(null);
     const device = useCameraDevice(facing);
 
-    // Hard latch (no re-arm), one per failure class, once per mount — unlike
-    // useCameraFocusAndZoom's re-arming latch, these are rare session-level
-    // failures reported for release/OTA-build visibility
-    // (js-rendered-feedback-not-evidence-native-call-succeeded-2026-07-25.md),
-    // not a high-frequency gesture callback where re-arming matters.
-    const captureFailureReportedRef = useRef(false);
     // Camera error + interruption reporting, shared with CameraView.tsx.
     const sessionReporting = useCameraSessionReporting();
-
-    const { reducedMotion } = useAccessibility();
-    const { focusPoint, zoomLabel, tapGesture, pinchGesture } =
-      useCameraFocusAndZoom({ cameraRef, device });
-    const composedGesture = useSimultaneousGestures(tapGesture, pinchGesture);
 
     const photoOutput = usePhotoOutput({
       qualityPrioritization: mapQualityPrioritization(photoQuality),
@@ -179,25 +145,7 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
         barcodeTypes.length > 0 ? handleObjectsScanned : undefined,
     });
 
-    useImperativeHandle(ref, () => ({
-      takePicture: async (
-        _options?: PhotoOptions,
-      ): Promise<PhotoResult | null> => {
-        try {
-          const photoFile = await photoOutput.capturePhotoToFile(
-            { flashMode: "off" },
-            {},
-          );
-          return { uri: `file://${photoFile.filePath}` };
-        } catch (error) {
-          if (!captureFailureReportedRef.current) {
-            captureFailureReportedRef.current = true;
-            logger.error("[CameraView] takePicture failed", error);
-          }
-          return null;
-        }
-      },
-    }));
+    useTakePictureHandle(ref, photoOutput);
 
     const outputs =
       barcodeTypes.length > 0 ? [photoOutput, objectOutput] : [photoOutput];
@@ -207,28 +155,14 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
     if (!device) return <CameraUnavailable />;
 
     return (
-      <GestureDetector gesture={composedGesture}>
-        <View style={[StyleSheet.absoluteFill, style]}>
-          <Camera
-            ref={cameraRef}
-            style={StyleSheet.absoluteFill}
-            device={device}
-            isActive={isActive}
-            outputs={outputs}
-            // Declarative torch (v5) — the framework re-applies it when the
-            // session restarts (isActive false→true), unlike an imperative
-            // setTorchMode effect which left the hardware torch off on resume.
-            // undefined skips the lib's torch updater entirely — setTorchMode
-            // throws on torch-less devices and the lib doesn't catch it.
-            torchMode={
-              device.hasTorch ? (enableTorch ? "on" : "off") : undefined
-            }
-            {...sessionReporting}
-          />
-          <FocusRing point={focusPoint} reducedMotion={reducedMotion} />
-          <ZoomLabel label={zoomLabel} />
-        </View>
-      </GestureDetector>
+      <CameraShell
+        device={device}
+        isActive={isActive}
+        outputs={outputs}
+        enableTorch={enableTorch}
+        style={style}
+        sessionReporting={sessionReporting}
+      />
     );
   },
 );
