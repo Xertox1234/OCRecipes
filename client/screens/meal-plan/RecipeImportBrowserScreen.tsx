@@ -116,6 +116,17 @@ export default function RecipeImportBrowserScreen() {
     }
   }, [message]);
 
+  // Announce the press on the idle -> importing edge (silent on mount and on
+  // clear). "Importing recipe" is not rendered inside the live region, so this
+  // announce runs on both platforms without doubling on Android.
+  const prevImportingRef = useRef(false);
+  useEffect(() => {
+    if (importing && !prevImportingRef.current) {
+      AccessibilityInfo.announceForAccessibility("Importing recipe");
+    }
+    prevImportingRef.current = importing;
+  }, [importing]);
+
   // Android back steps back inside the site (e.g. mid sign-in); only when the
   // page has no history does the default close happen. The header X closes outright.
   useEffect(() => {
@@ -347,16 +358,20 @@ export default function RecipeImportBrowserScreen() {
         />
       </View>
 
-      {/* Stable live-region node; the bar and message mount inside it. */}
       <View
-        accessibilityLiveRegion="polite"
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.sm }]}
       >
-        {message ? (
-          <ThemedText style={[styles.message, { color: theme.textSecondary }]}>
-            {message}
-          </ThemedText>
-        ) : null}
+        {/* Stable live-region node covering only the status text; the Import
+            button stays outside so Android doesn't re-read it. */}
+        <View accessibilityLiveRegion="polite">
+          {message ? (
+            <ThemedText
+              style={[styles.message, { color: theme.textSecondary }]}
+            >
+              {message}
+            </ThemedText>
+          ) : null}
+        </View>
         {recipeFound ? (
           <Pressable
             onPress={handleFoundImport}

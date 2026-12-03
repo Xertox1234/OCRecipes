@@ -352,6 +352,83 @@ describe("RecipeImportBrowserScreen", () => {
     );
   });
 
+  describe("announcing the import press", () => {
+    it("announces 'Importing recipe' once when the found-bar import starts, not on mount", async () => {
+      mockParsePage.mockReturnValue(new Promise(() => {}));
+      const announce = vi.spyOn(
+        RN.AccessibilityInfo,
+        "announceForAccessibility",
+      );
+      announce.mockClear();
+      renderComponent(<RecipeImportBrowserScreen />);
+      expect(announce).not.toHaveBeenCalledWith("Importing recipe");
+      sendBlocks([RECIPE_BLOCK], "https://example.com/soup");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Import this recipe" }),
+      );
+      await waitFor(() =>
+        expect(announce).toHaveBeenCalledWith("Importing recipe"),
+      );
+      expect(
+        announce.mock.calls.filter((c) => c[0] === "Importing recipe"),
+      ).toHaveLength(1);
+    });
+
+    it("announces on the manual Import path too, and not for a zero-block page", async () => {
+      mockParsePage.mockReturnValue(new Promise(() => {}));
+      const announce = vi.spyOn(
+        RN.AccessibilityInfo,
+        "announceForAccessibility",
+      );
+      announce.mockClear();
+      renderComponent(<RecipeImportBrowserScreen />);
+      fireEvent.click(screen.getByRole("button", { name: "Import" }));
+      sendBlocks([], "https://example.com/login");
+      await waitFor(() =>
+        expect(screen.getByText(NO_RECIPE_MESSAGE)).toBeTruthy(),
+      );
+      expect(announce).not.toHaveBeenCalledWith("Importing recipe");
+    });
+
+    it("announces on Android as well (the live region does not carry it)", async () => {
+      (RN.Platform as { OS: string }).OS = "android";
+      try {
+        mockParsePage.mockReturnValue(new Promise(() => {}));
+        const announce = vi.spyOn(
+          RN.AccessibilityInfo,
+          "announceForAccessibility",
+        );
+        announce.mockClear();
+        renderComponent(<RecipeImportBrowserScreen />);
+        fireEvent.click(screen.getByRole("button", { name: "Import" }));
+        sendBlocks([RECIPE_BLOCK], "https://example.com/soup");
+        await waitFor(() =>
+          expect(announce).toHaveBeenCalledWith("Importing recipe"),
+        );
+      } finally {
+        (RN.Platform as { OS: string }).OS = "ios";
+      }
+    });
+
+    it("the polite live region wraps only the status text, not the Import button", async () => {
+      mockParsePage.mockRejectedValue(
+        new ApiError("nope", ErrorCode.NO_RECIPE_DATA, 422),
+      );
+      renderComponent(<RecipeImportBrowserScreen />);
+      sendBlocks([RECIPE_BLOCK], "https://example.com/soup");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Import this recipe" }),
+      );
+      const text = await screen.findByText(NO_RECIPE_MESSAGE);
+      const region = text.closest("[aria-live]");
+      expect(region).not.toBeNull();
+      expect(region!.contains(text)).toBe(true);
+      expect(
+        region!.querySelector('[aria-label="Import this recipe"]'),
+      ).toBeNull();
+    });
+  });
+
   describe("Android hardware back", () => {
     function backHandler() {
       const calls = vi.mocked(RN.BackHandler.addEventListener).mock.calls;
