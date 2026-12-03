@@ -193,12 +193,22 @@ export default function CookSessionCaptureScreen() {
     const remaining = MAX_PHOTOS - photos.length;
     if (remaining <= 0) return;
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: remaining,
-      quality: 0.85,
-    });
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        quality: 0.85,
+      });
+    } catch (error) {
+      logger.error("[CookSessionCapture] gallery picker failed", error);
+      Alert.alert(
+        "Couldn't open your photos",
+        "Check that OCRecipes can access your photo library, then try again.",
+      );
+      return;
+    }
 
     if (!result.canceled && result.assets.length > 0) {
       for (const asset of result.assets) {
