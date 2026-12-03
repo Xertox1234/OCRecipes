@@ -16,7 +16,7 @@ import { storage, ReservedUsernameError } from "../../storage";
 import { detectImageMimeType } from "../../lib/image-mime";
 import { register } from "../auth";
 import { ZodError } from "zod";
-import { ipKeyGenerator } from "../_rate-limiters";
+import { ipKeyGenerator, webSignOutLimiter } from "../_rate-limiters";
 import {
   parsePositiveIntParam,
   parseQueryInt,
@@ -104,6 +104,14 @@ vi.mock("../../lib/pwned-password", () => ({
 }));
 
 vi.mock("express-rate-limit");
+// The website's sign-out limiter is a spy so a test can see whether a request
+// reached it (the origin check must come first). Everything else stays real.
+vi.mock("../_rate-limiters", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../_rate-limiters")>()),
+  webSignOutLimiter: vi.fn((_req: unknown, _res: unknown, next: () => void) =>
+    next(),
+  ),
+}));
 
 vi.mock("../../lib/email-config", () => ({
   emailVerificationEnabled: vi.fn(),
@@ -1648,6 +1656,19 @@ describe("Auth Routes", () => {
         expect(res.headers["set-cookie"]).toBeUndefined();
       },
     );
+
+    // The limiter is IP-keyed. If a refused request spent it, another site
+    // could fire requests from a visitor's browser until their own sign-out
+    // answered 429.
+    it("does not count a refused request against the rate limit", async () => {
+      vi.mocked(webSignOutLimiter).mockClear();
+      await signOut("https://evil.example");
+      await signOut();
+      expect(webSignOutLimiter).not.toHaveBeenCalled();
+
+      await signOut(WEB);
+      expect(webSignOutLimiter).toHaveBeenCalledTimes(1);
+    });
 
     it("refuses every origin when WEB_ORIGIN is unset in production", async () => {
       vi.stubEnv("WEB_ORIGIN", "");

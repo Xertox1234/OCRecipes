@@ -246,6 +246,7 @@ export const mfaEmailSendLimiter = createRateLimiter({
 
 // The website's sign-out has no requireAuth (it only clears a cookie), so it
 // is IP-keyed. It does no database work; the cap is there to bound noise.
+// The route checks the Origin first, so only the website's own requests count.
 export const webSignOutLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 30,
