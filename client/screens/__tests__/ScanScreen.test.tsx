@@ -2447,3 +2447,72 @@ describe("ScanScreen — snap anything hand-offs and hold (Task 4)", () => {
     expect(props.outputs).toHaveLength(1);
   });
 });
+
+describe("ScanScreen — leaving Scan mid-classification releases the shutter", () => {
+  const okResult = {
+    sessionId: null,
+    intent: "auto" as const,
+    foods: [],
+    overallConfidence: 0.9,
+    needsFollowUp: false,
+    followUpQuestions: [],
+    contentType: "prepared_meal" as const,
+  };
+
+  const setFocus = async (
+    focused: boolean,
+    rerender: (ui: React.ReactElement) => void,
+  ) => {
+    mockIsFocused.value = focused;
+    mockNavigationObject.isFocused = () => focused;
+    await act(async () => {
+      rerender(<ScanScreen />);
+    });
+  };
+
+  it("aborts the in-flight upload on blur and the first tap after returning captures", async () => {
+    let settleFirst: (v: typeof okResult) => void = () => {};
+    vi.mocked(uploadPhotoForAnalysis)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            settleFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(() => new Promise(() => {}));
+    mockRouteParams.value = { intent: UNKNOWN_INTENT };
+
+    const { rerender } = renderComponent(<ScanScreen />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Take photo"));
+    });
+    const firstSignal = vi.mocked(uploadPhotoForAnalysis).mock
+      .calls[0][2] as AbortSignal;
+    expect(firstSignal.aborted).toBe(false);
+
+    await setFocus(false, rerender);
+    expect(firstSignal.aborted).toBe(true);
+    await setFocus(true, rerender);
+
+    expect(
+      screen.getByLabelText("Take photo").getAttribute("aria-disabled"),
+    ).not.toBe("true");
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Take photo"));
+    });
+    expect(mockCapturePhotoToFile).toHaveBeenCalledTimes(2);
+
+    // The abandoned upload finally settles: it must neither fail nor release
+    // the guard of the capture that now owns it.
+    await act(async () => {
+      settleFirst(okResult);
+    });
+    expect(
+      screen.getByLabelText("Take photo").getAttribute("aria-disabled"),
+    ).toBe("true");
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Take photo"));
+    });
+    expect(mockCapturePhotoToFile).toHaveBeenCalledTimes(2);
+  });
+});

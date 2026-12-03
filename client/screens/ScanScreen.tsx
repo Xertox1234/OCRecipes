@@ -311,6 +311,14 @@ export default function ScanScreen() {
   );
   const reducedMotionRef = useRef(reducedMotion);
   const isCapturingRef = useRef(false);
+  // Leaving Scan abandons any in-flight capture. The classification upload is
+  // only cooperatively abortable (uploadAsync takes no signal), so its promise
+  // can settle long after the user came back: the blur effect aborts the
+  // controller AND releases isCapturingRef at once, and bumps the epoch so the
+  // abandoned capture's tail neither clears a newer capture's guard nor
+  // dispatches a stale result.
+  const classifyAbortRef = useRef<AbortController | null>(null);
+  const captureEpochRef = useRef(0);
   // Re-entrancy guard for onSmartPhotoConfirm: it is async (on-device OCR for
   // menus), which opens a double-tap window where two confirms could fire two
   // OCR runs + two navigations. Synchronous ref check, mirroring isCapturingRef.
@@ -335,6 +343,12 @@ export default function ScanScreen() {
       dispatch({ type: "CAMERA_READY" });
     }
   }, [resetScan, navigation, dispatch]);
+  const abandonCapture = useCallback(() => {
+    classifyAbortRef.current?.abort();
+    classifyAbortRef.current = null;
+    captureEpochRef.current += 1;
+    isCapturingRef.current = false;
+  }, []);
   // Backstop for the case ScanScreen unmounts (the scan modal dismissed)
   // without the blur effect below running first. Idempotent: cleanupPendingUris
   // clears the set after running, and deleteAsync is idempotent itself.
@@ -358,8 +372,13 @@ export default function ScanScreen() {
   // Reset when screen loses focus — also cleans up any temp capture file the
   // abandoned phase was holding (resetScan; see pendingTempUrisRef above).
   useEffect(() => {
-    if (!isFocused) resetScan();
-  }, [isFocused, resetScan]);
+    if (!isFocused) {
+      abandonCapture();
+      resetScan();
+    }
+  }, [isFocused, resetScan, abandonCapture]);
+  // Unmount without a prior blur (modal dismissed) abandons it the same way.
+  useEffect(() => abandonCapture, [abandonCapture]);
 
   // What the camera shell shows for this phase: the guided flow's step view,
   // or the generic flow's single frame + shutter.
@@ -750,6 +769,11 @@ export default function ScanScreen() {
     // and avoids the re-render cycle that makes `disabled` lag behind fast input.
     if (isCapturingRef.current) return;
     isCapturingRef.current = true;
+    const epoch = captureEpochRef.current;
+    const releaseGuard = () => {
+      // Only the capture that still owns the guard may release it.
+      if (captureEpochRef.current === epoch) isCapturingRef.current = false;
+    };
 
     // The body lives in an inner function so the guard reset below is a
     // catch-and-rethrow rather than a try/finally (React Compiler cannot lower
@@ -861,8 +885,16 @@ export default function ScanScreen() {
 
       trackTempUri(photoUri);
       dispatch({ type: "SMART_PHOTO_INITIATED", imageUri: photoUri });
+      const controller = new AbortController();
+      classifyAbortRef.current = controller;
       try {
-        const result = await uploadPhotoForAnalysis(photoUri, "auto");
+        const result = await uploadPhotoForAnalysis(
+          photoUri,
+          "auto",
+          controller.signal,
+        );
+        // Abandoned (left Scan) while the upload was out: drop the result.
+        if (controller.signal.aborted) return;
         dispatch({
           type: "CLASSIFICATION_SUCCEEDED",
           classification: result,
@@ -871,7 +903,8 @@ export default function ScanScreen() {
           getConfidenceHapticType(getConfidenceTier(result.overallConfidence)),
         );
       } catch (err) {
-        // Stale dispatch is safe — reducer no-ops CLASSIFICATION_FAILED when state !== CLASSIFYING
+        // An abandoned capture must not fail a newer one now in CLASSIFYING.
+        if (controller.signal.aborted) return;
         dispatch({
           type: "CLASSIFICATION_FAILED",
           error: err instanceof Error ? err.message : "Unknown error",
@@ -933,10 +966,10 @@ export default function ScanScreen() {
     try {
       await runCapture();
     } catch (err) {
-      isCapturingRef.current = false;
+      releaseGuard();
       throw err;
     }
-    isCapturingRef.current = false;
+    releaseGuard();
   }, [
     dispatch,
     captureMode,
