@@ -1,6 +1,6 @@
 ---
 title: "Catch a failed gallery pick on CookSessionCapture"
-status: backlog
+status: done
 priority: low
 created: 2026-11-21
 updated: 2026-11-21
@@ -21,8 +21,8 @@ Camera audit 2026-11-21 finding, deferred at triage by the owner. Source: `docs/
 
 ## Acceptance Criteria
 
-- [ ] A rejected picker shows the same user-facing message ReceiptCapture uses and is logged
-- [ ] A test drives a rejecting picker
+- [x] A rejected picker shows the same user-facing message ReceiptCapture uses and is logged
+- [x] A test drives a rejecting picker
 
 ## Implementation Notes
 
@@ -33,3 +33,6 @@ Copy the try/catch shape from `client/screens/ReceiptCaptureScreen.tsx` handlePi
 ### 2026-11-21
 
 - Filed from the camera audit (deferred at triage)
+
+- Criterion 1 evidence: client/screens/CookSessionCaptureScreen.tsx handlePickFromGallery try/catch (logger.error + Alert.alert, same copy as ReceiptCapture)
+- Criterion 2 evidence: client/screens/**tests**/CookSessionCaptureScreen.test.tsx
