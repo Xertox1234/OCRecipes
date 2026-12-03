@@ -375,7 +375,10 @@ export default function MenuScanResultScreen() {
           entering={FadeInUp}
           style={[
             styles.toast,
-            { backgroundColor: theme.success, top: insets.top + Spacing.sm },
+            {
+              backgroundColor: theme.successSolid,
+              top: insets.top + Spacing.sm,
+            },
           ]}
           accessibilityLiveRegion="polite"
         >

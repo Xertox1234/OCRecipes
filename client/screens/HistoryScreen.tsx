@@ -155,7 +155,7 @@ const HistoryItem = React.memo(function HistoryItem({
           rightAction={{
             icon: "trash-2",
             label: "Discard",
-            backgroundColor: theme.error,
+            backgroundColor: theme.errorSolid,
             onAction: () => onDiscard(item),
           }}
           leftAction={{

@@ -272,7 +272,7 @@ export default function ReceiptReviewScreen() {
           rightAction={{
             icon: "trash-2",
             label: "Remove",
-            backgroundColor: theme.error,
+            backgroundColor: theme.errorSolid,
             onAction: () => handleRemoveItem(item.id),
           }}
         >
@@ -355,7 +355,7 @@ export default function ReceiptReviewScreen() {
       );
     },
     [
-      theme.error,
+      theme.errorSolid,
       theme.backgroundSecondary,
       theme.text,
       theme.textSecondary,

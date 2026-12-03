@@ -448,13 +448,13 @@ export default function PantryScreen() {
             rightAction={{
               icon: "trash-2",
               label: "Delete",
-              backgroundColor: theme.error,
+              backgroundColor: theme.errorSolid,
               onAction: () => handleDelete(item.id),
             }}
             leftAction={{
               icon: "check",
               label: "Used",
-              backgroundColor: theme.success,
+              backgroundColor: theme.successSolid,
               onAction: () => {
                 haptics.impact(Haptics.ImpactFeedbackStyle.Light);
                 handleDeleteItem(item.id);

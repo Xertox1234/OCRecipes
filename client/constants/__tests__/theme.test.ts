@@ -6,7 +6,10 @@ import {
   withOpacity,
   Colors,
 } from "../theme";
-import { contrastRatio as contrast } from "../../../test/utils/wcag-contrast";
+import {
+  contrastRatio as contrast,
+  compositeOver,
+} from "../../../test/utils/wcag-contrast";
 
 describe("withOpacity", () => {
   it("appends correct alpha for full opacity", () => {
@@ -89,6 +92,33 @@ describe("secondary text on secondary surfaces", () => {
       expect(
         contrast(t.textSecondary, t.backgroundSecondary),
       ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+// Status-colour follow-ups: the CookSessionCapture "allergen check failed"
+// banner draws badgeWarningText on withOpacity(warning, 0.08) over backgroundRoot.
+describe("allergen-check-failed banner", () => {
+  it.each(["light", "dark"] as const)(
+    "%s badgeWarningText reaches 4.5:1 on its 0.08 warning tint over backgroundRoot",
+    (mode) => {
+      const t = Colors[mode];
+      const bg = compositeOver(t.warning, 0.08, t.backgroundRoot);
+      expect(contrast(t.badgeWarningText, bg)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+describe("badgeNeutralText", () => {
+  it.each(["light", "dark"] as const)(
+    "%s equals textSecondary and clears 4.5:1 on its own 0.12 tint",
+    (mode) => {
+      const t = Colors[mode];
+      expect(t.badgeNeutralText).toBe(t.textSecondary);
+      for (const base of [t.backgroundRoot, t.surface]) {
+        const bg = compositeOver(t.badgeNeutralText, 0.12, base);
+        expect(contrast(t.badgeNeutralText, bg)).toBeGreaterThanOrEqual(4.5);
+      }
     },
   );
 });

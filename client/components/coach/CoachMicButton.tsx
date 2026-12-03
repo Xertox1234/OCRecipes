@@ -90,7 +90,11 @@ export default function CoachMicButton({
           scaleTo={0.85}
           style={[
             styles.button,
-            { backgroundColor: isListening ? theme.error : theme.accentSolid },
+            {
+              backgroundColor: isListening
+                ? theme.errorSolid
+                : theme.accentSolid,
+            },
           ]}
           onPress={onPress}
           accessibilityRole="togglebutton"

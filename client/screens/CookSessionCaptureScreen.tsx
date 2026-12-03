@@ -288,7 +288,7 @@ export default function CookSessionCaptureScreen() {
           <Pressable
             style={[
               styles.permissionButton,
-              { backgroundColor: theme.success },
+              { backgroundColor: theme.successSolid },
             ]}
             onPress={() => {
               if (permission?.canAskAgain) {
@@ -354,7 +354,7 @@ export default function CookSessionCaptureScreen() {
             <View
               style={[
                 styles.ingredientBadge,
-                { backgroundColor: theme.success },
+                { backgroundColor: theme.successSolid },
               ]}
             >
               <Feather name="check" size={14} color={CameraColors.text} />
@@ -407,13 +407,13 @@ export default function CookSessionCaptureScreen() {
               <Feather
                 name="alert-triangle"
                 size={18}
-                color={theme.warning}
+                color={theme.badgeWarningText}
                 accessible={false}
               />
               <ThemedText
                 type="small"
                 style={{
-                  color: theme.warning,
+                  color: theme.badgeWarningText,
                   marginLeft: Spacing.sm,
                   flex: 1,
                   fontWeight: "600",
@@ -490,7 +490,7 @@ export default function CookSessionCaptureScreen() {
             disabled={ingredientCount === 0 || isAnalyzing}
             style={[
               styles.doneButton,
-              { backgroundColor: theme.success },
+              { backgroundColor: theme.successSolid },
               (ingredientCount === 0 || isAnalyzing) && { opacity: 0.5 },
             ]}
             accessibilityLabel="Done, review ingredients"

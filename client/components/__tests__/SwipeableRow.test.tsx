@@ -114,6 +114,28 @@ describe("SwipeableRow", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeDefined();
   });
 
+  // The action's backgroundColor is a solid FILL (errorSolid is 3.87:1 as text
+  // on its own 0.12 tint in light mode, 3.21:1 in dark) — the inline row must
+  // not reuse it as the label colour.
+  it("does not reuse the action fill as the inline label colour", () => {
+    mockReducedMotion.reducedMotion = true;
+    renderComponent(
+      <SwipeableRow
+        rightAction={{
+          icon: "trash-2",
+          label: "Delete",
+          backgroundColor: "#D32F2F",
+          onAction: vi.fn(),
+        }}
+      >
+        <Text>Content</Text>
+      </SwipeableRow>,
+    );
+    const label = screen.getByText("Delete");
+    expect(label.style.color).not.toBe("rgb(211, 47, 47)");
+    expect(label.style.color).not.toBe("");
+  });
+
   it("renders both action buttons when reducedMotion is true with left and right actions", () => {
     mockReducedMotion.reducedMotion = true;
     const leftHandler = vi.fn();

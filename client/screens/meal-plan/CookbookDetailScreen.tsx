@@ -167,7 +167,7 @@ export default function CookbookDetailScreen() {
             rightAction={{
               icon: "x",
               label: "Remove",
-              backgroundColor: theme.error,
+              backgroundColor: theme.errorSolid,
               onAction: () => handleConfirmRemove(item),
             }}
           >

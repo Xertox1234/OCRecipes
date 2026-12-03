@@ -198,7 +198,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
                   rightAction={{
                     icon: "trash-2",
                     label: "Remove",
-                    backgroundColor: theme.error,
+                    backgroundColor: theme.errorSolid,
                     onAction: () => onRemoveItem(item.id),
                   }}
                 >
@@ -223,7 +223,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
                 rightAction={{
                   icon: "trash-2",
                   label: "Remove",
-                  backgroundColor: theme.error,
+                  backgroundColor: theme.errorSolid,
                   onAction: () => onRemoveItem(item.id),
                 }}
               >

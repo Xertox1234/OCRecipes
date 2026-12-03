@@ -481,7 +481,7 @@ const BatchItemRow = React.memo(function BatchItemRow({
       rightAction={{
         icon: "trash-2",
         label: "Delete",
-        backgroundColor: theme.error,
+        backgroundColor: theme.errorSolid,
         onAction: () => onRemove(item.id),
       }}
     >
