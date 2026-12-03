@@ -1,0 +1,26 @@
+---
+import SharedCheck from "../components/SharedCheck.tsx";
+import { emptyPlanSummary } from "../planned-summary";
+
+// Not a page for visitors: it proves the build, a browser island and the
+// shared planner code work together (scripts/check-build.mjs reads it).
+// The planner page replaces it as the first real island.
+const summary = emptyPlanSummary(new Date());
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>OCRecipes build check</title>
+  </head>
+  <body>
+    <main>
+      <h1>Build check</h1>
+      <p data-shared-static={summary}>At build time: {summary}</p>
+      <SharedCheck client:load />
+    </main>
+  </body>
+</html>

@@ -1,0 +1,23 @@
+---
+import Wordmark from "./Wordmark.astro";
+
+interface Props {
+  isHome: boolean;
+}
+
+// On the landing page the links scroll; elsewhere they go back to it.
+const base = Astro.props.isHome ? "" : "/";
+---
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="/"><Wordmark /></a>
+    <nav class="site-nav" aria-label="Main">
+      <a href={`${base}#how`}>How it works</a>
+      <a href={`${base}#print`}>Printing</a>
+      <a href={`${base}#app`}>The app</a>
+    </nav>
+    {/* "Sign In" and "Open Meal Plan" replace this once web sign-in ships. */}
+    <a class="btn btn-primary btn-small" href={`${base}#app`}>Get the App</a>
+  </div>
+</header>
