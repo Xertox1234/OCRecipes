@@ -79,9 +79,15 @@ describe("labelEnergyAgrees", () => {
     ).toBe(true);
   });
   it("without the alcohol room, refuses calories well above the macros", () => {
+    // A beer: 153 kcal against 58 from the macros is the alcohol.
+    const beer = { protein: 1.6, carbs: 13, fat: 0, fibre: 0 };
+    expect(labelEnergyAgrees(153, beer)).toBe(true);
+    expect(labelEnergyAgrees(153, beer, { alcohol: false })).toBe(false);
     // A fat of 12 g misread as 2 g: 250 kcal against 162 from the macros.
+    // Not drink-like (protein 5 g), so the alcohol room no longer applies
+    // (gap 2, owner 2026-12-01); this row used to be accepted.
     const misread = { protein: 5, carbs: 31, fat: 2, fibre: null };
-    expect(labelEnergyAgrees(250, misread)).toBe(true);
+    expect(labelEnergyAgrees(250, misread)).toBe(false);
     expect(labelEnergyAgrees(250, misread, { alcohol: false })).toBe(false);
     // The low side is the same either way.
     expect(
@@ -91,6 +97,36 @@ describe("labelEnergyAgrees", () => {
         { alcohol: false },
       ),
     ).toBe(true);
+  });
+});
+
+describe("labelEnergyAgrees weak spots", () => {
+  // Carbs with fibre unread floor at 1.5 kcal a gram, not 0 (the /label body
+  // has no fibre field, so it always checks this way).
+  it("refuses a carb-heavy label that lost a digit, fibre unread", () => {
+    // 200 kcal (50 g carbs, 1 g protein) read as 20.
+    const label = { protein: 1, carbs: 50, fat: 0, fibre: null };
+    expect(labelEnergyAgrees(200, label)).toBe(true);
+    expect(labelEnergyAgrees(20, label)).toBe(false);
+    // Fibre field absent altogether, as the /label body has it.
+    const { fibre: _fibre, ...noFibre } = label;
+    expect(labelEnergyAgrees(20, noFibre)).toBe(false);
+  });
+
+  // Known, accepted cost of the 1.5 kcal/g floor: a per-100 g erythritol-type
+  // sweetener (about 0 kcal, 100 g carbs, fibre unread) is refused.
+  it("refuses a per-100 g erythritol sweetener with fibre unread", () => {
+    expect(
+      labelEnergyAgrees(0, { protein: 0, carbs: 100, fat: 0, fibre: null }),
+    ).toBe(false);
+  });
+
+  // The alcohol room is for drink-like macros only (fat <= 0.5 g, protein <= 2 g).
+  it("refuses kilojoules read as calories on a small food", () => {
+    // A 60 kcal snack (1 g protein, 10 g carbs, 2 g fat) read as 251.
+    const snack = { protein: 1, carbs: 10, fat: 2, fibre: 0 };
+    expect(labelEnergyAgrees(60, snack)).toBe(true);
+    expect(labelEnergyAgrees(251, snack)).toBe(false);
   });
 });
 
