@@ -38,6 +38,12 @@ export interface CameraViewProps {
   barcodeTypes: ExpoBarcodeType[];
   /** Callback when a barcode is scanned */
   onBarcodeScanned?: (result: BarcodeResult) => void;
+  /**
+   * Callback with every code the decoder found in one frame, in decoder
+   * order, for a caller that chooses among them. `onBarcodeScanned` still
+   * receives only the first.
+   */
+  onBarcodesScanned?: (results: BarcodeResult[]) => void;
   /** Enable/disable torch */
   enableTorch?: boolean;
   /** Camera facing direction */

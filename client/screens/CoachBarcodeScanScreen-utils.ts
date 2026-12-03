@@ -38,3 +38,36 @@ export function readCountsInViewfinder(
   const swapped = dx <= halfH / view.height && dy <= halfW / view.width;
   return upright || swapped;
 }
+
+/**
+ * Of the codes one frame decoded, the one to count: among those inside the
+ * viewfinder, the one whose box centre is nearest the frame centre, so the
+ * order the decoder lists them in does not matter. A code whose box cannot
+ * be placed (Android pixels, no box) ranks after every placed one and keeps
+ * its listed order, which is how those reads counted before.
+ */
+export function pickViewfinderRead(
+  reads: BarcodeResult[],
+  view: ViewSize,
+): BarcodeResult | undefined {
+  let best: BarcodeResult | undefined;
+  let bestDistance = Infinity;
+  for (const read of reads) {
+    if (!readCountsInViewfinder(read.bounds, view)) continue;
+    const distance = centreDistance(read.bounds);
+    if (!best || distance < bestDistance) {
+      best = read;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function centreDistance(bounds: BarcodeResult["bounds"]): number {
+  if (!bounds) return Infinity;
+  const { x, y, width, height } = bounds;
+  if (!(width > 0) || !(height > 0) || width > 1 || height > 1) {
+    return Infinity;
+  }
+  return Math.hypot(x + width / 2 - 0.5, y + height / 2 - 0.5);
+}

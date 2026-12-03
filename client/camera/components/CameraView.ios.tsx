@@ -12,6 +12,7 @@ import { useCameraSessionReporting } from "../hooks/useCameraSessionReporting";
 import { useTakePictureHandle } from "../hooks/useTakePictureHandle";
 import { CameraUnavailable } from "./CameraUnavailable";
 import { CameraShell } from "./CameraShell";
+import { reportBarcodes } from "../utils/report-barcodes";
 import type { CameraViewProps, CameraRef, BarcodeResult } from "../types";
 
 /**
@@ -95,6 +96,7 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
     {
       barcodeTypes,
       onBarcodeScanned,
+      onBarcodesScanned,
       enableTorch = false,
       facing = "back",
       isActive = true,
@@ -115,16 +117,15 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
 
     const handleObjectsScanned = useCallback(
       (objects: ScannedObject[]) => {
-        if (!onBarcodeScanned || objects.length === 0) return;
+        if (!onBarcodeScanned && !onBarcodesScanned) return;
+        const results: BarcodeResult[] = [];
         for (const obj of objects) {
           const result = mapObjectToResult(obj);
-          if (result) {
-            onBarcodeScanned(result);
-            return;
-          }
+          if (result) results.push(result);
         }
+        reportBarcodes(results, { onBarcodeScanned, onBarcodesScanned });
       },
-      [onBarcodeScanned],
+      [onBarcodeScanned, onBarcodesScanned],
     );
 
     // `barcodeTypes` is a fresh array from the caller every render even when its
