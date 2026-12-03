@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { USER_NOTE_TYPES } from "@shared/schemas/coach-notebook";
 import { renderComponent } from "../../../test/utils/render-component";
 import NotebookEntryScreen from "../NotebookEntryScreen";
+import { expectRealBox } from "./helpers/touch-target-capture";
 
 // ── Hoisted mock factories ────────────────────────────────────────────────────
 const {
@@ -42,10 +43,18 @@ const { mockDispatch, mockConfirm, mockKeyboardDismiss } = vi.hoisted(() => ({
 }));
 
 // The shared react-native mock has no Keyboard; the discard prompt closes it.
-vi.mock("react-native", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  Keyboard: { dismiss: mockKeyboardDismiss },
-}));
+// Pressable is wrapped to keep its raw props for the touch-target check.
+vi.mock("react-native", async (importOriginal) => {
+  const { withCapturedPressable } = await import(
+    "./helpers/touch-target-capture"
+  );
+  return {
+    ...withCapturedPressable(
+      await importOriginal<typeof import("react-native")>(),
+    ),
+    Keyboard: { dismiss: mockKeyboardDismiss },
+  };
+});
 
 vi.mock("@/hooks/useNotebook", () => ({
   useNotebookEntries: () => mockUseNotebookEntries(),
@@ -712,5 +721,20 @@ describe("NotebookEntryScreen — while the note is still loading", () => {
     renderComponent(<NotebookEntryScreen />);
 
     expect(screen.getByText("Save")).toBeDefined();
+  });
+});
+
+// Accessibility audit 2026-11-21: the type chips were ~32pt with a hitSlop the
+// horizontal ScrollView's bounds clip.
+describe("NotebookEntryScreen — type chip touch targets", () => {
+  it("each type chip is a real 44pt box", () => {
+    mockRouteParams.params = undefined;
+    setupEntries([]);
+    renderComponent(<NotebookEntryScreen />);
+    const radios = screen.getAllByRole("radio");
+    expect(radios.length).toBeGreaterThan(1);
+    for (const radio of radios) {
+      expectRealBox(radio.getAttribute("aria-label") ?? "");
+    }
   });
 });

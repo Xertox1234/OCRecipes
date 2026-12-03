@@ -276,23 +276,25 @@ export default function NotebookScreen() {
         <View style={styles.headerActions}>
           <PressableScale
             onPress={() => navigation.navigate("NotebookEntry", {})}
-            style={[styles.newBtn, { backgroundColor: theme.accentSolid }]}
-            hitSlop={{ top: 7, bottom: 7 }}
+            style={styles.newTarget}
             accessibilityRole="button"
             accessibilityLabel="Add something for Coach to know"
           >
-            <ThemedText
-              type="small"
-              style={[styles.newBtnText, { color: theme.buttonText }]}
+            <View
+              style={[styles.newBtn, { backgroundColor: theme.accentSolid }]}
             >
-              + Add
-            </ThemedText>
+              <ThemedText
+                type="small"
+                style={[styles.newBtnText, { color: theme.buttonText }]}
+              >
+                + Add
+              </ThemedText>
+            </View>
           </PressableScale>
           <Pressable
             onPress={() => navigation.goBack()}
-            hitSlop={12}
             style={({ pressed }) => [
-              { marginLeft: Spacing.sm },
+              styles.closeBtn,
               pressed && { opacity: 0.7 },
             ]}
             accessibilityRole="button"
@@ -330,10 +332,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
+    // Header stays 56pt: the 44pt targets below plus 6pt either side (it was
+    // 12pt either side around the 32pt + Add pill).
+    paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerActions: { flexDirection: "row", alignItems: "center" },
+  newTarget: { minHeight: 44, justifyContent: "center" },
+  closeBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    marginLeft: Spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   newBtn: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,

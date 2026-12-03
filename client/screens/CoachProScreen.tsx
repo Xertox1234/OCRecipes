@@ -446,52 +446,61 @@ export default function CoachProScreen() {
           setThreadBarBottom(y + height);
         }}
       >
+        {/* Each thread-bar control is a real 44pt Pressable around the unchanged
+            36pt pill: hitSlop cannot reach past the bar's own bounds. */}
         <Pressable
           onPress={startDraft}
-          style={({ pressed }) => [
-            styles.newThreadButton,
-            turnBusy && { opacity: 0.5 },
-            {
-              borderColor: theme.border,
-              backgroundColor: pressed
-                ? theme.backgroundSecondary
-                : theme.backgroundDefault,
-            },
-          ]}
-          hitSlop={{ top: 4, bottom: 4 }}
+          style={styles.threadTarget}
           accessibilityRole="button"
           accessibilityLabel="Start a new coach conversation"
           accessibilityState={{ disabled: turnBusy }}
           accessibilityHint={turnBusy ? HELD_HINT : undefined}
         >
-          <ThemedText
-            type="caption"
-            style={[styles.bold, { color: theme.link }]}
-          >
-            New
-          </ThemedText>
+          {({ pressed }) => (
+            <View
+              style={[
+                styles.newThreadButton,
+                turnBusy && { opacity: 0.5 },
+                {
+                  borderColor: theme.border,
+                  backgroundColor: pressed
+                    ? theme.backgroundSecondary
+                    : theme.backgroundDefault,
+                },
+              ]}
+            >
+              <ThemedText
+                type="caption"
+                style={[styles.bold, { color: theme.link }]}
+              >
+                New
+              </ThemedText>
+            </View>
+          )}
         </Pressable>
         {conversationsError && threadBarConversations.length === 0 ? (
           <Pressable
             onPress={() => refetchConversations()}
-            style={[styles.threadChip, { borderColor: theme.border }]}
+            style={[styles.threadTarget, styles.threadWide]}
             accessibilityRole="button"
             accessibilityLabel="Couldn't load conversations. Retry."
           >
-            <Feather
-              name="alert-circle"
-              size={12}
-              color={theme.textSecondary}
-              style={styles.pinIcon}
-              accessible={false}
-            />
-            <ThemedText
-              type="caption"
-              style={{ color: theme.textSecondary }}
-              numberOfLines={1}
-            >
-              Couldn&apos;t load · Retry
-            </ThemedText>
+            <View style={[styles.threadChip, { borderColor: theme.border }]}>
+              <Feather
+                name="alert-circle"
+                size={12}
+                color={theme.textSecondary}
+                style={styles.pinIcon}
+                accessible={false}
+              />
+              <ThemedText
+                type="caption"
+                style={{ color: theme.textSecondary }}
+                numberOfLines={1}
+              >
+                Couldn&apos;t load · Retry
+              </ThemedText>
+            </View>
           </Pressable>
         ) : null}
         <ScrollView
@@ -510,17 +519,7 @@ export default function CoachProScreen() {
                   setIsNewDraft(false);
                   setConversationId(conversation.id);
                 }}
-                style={[
-                  styles.threadChip,
-                  turnBusy && !isSelected && { opacity: 0.5 },
-                  {
-                    borderColor: isSelected ? theme.link : theme.border,
-                    backgroundColor: isSelected
-                      ? theme.backgroundSecondary
-                      : theme.backgroundDefault,
-                  },
-                ]}
-                hitSlop={{ top: 4, bottom: 4 }}
+                style={[styles.threadTarget, styles.threadWide]}
                 accessibilityRole="button"
                 accessibilityState={{
                   selected: isSelected,
@@ -531,40 +530,51 @@ export default function CoachProScreen() {
                 }
                 accessibilityLabel={`${conversation.isPinned ? "Pinned. " : ""}Open coach conversation ${conversation.title}`}
               >
-                {conversation.isPinned && (
-                  <Feather
-                    name="bookmark"
-                    size={10}
-                    color={theme.link}
-                    style={styles.pinIcon}
-                    accessible={false}
-                  />
-                )}
-                <ThemedText
-                  type="caption"
-                  numberOfLines={1}
-                  style={{
-                    color: isSelected ? theme.text : theme.textSecondary,
-                  }}
+                <View
+                  style={[
+                    styles.threadChip,
+                    turnBusy && !isSelected && { opacity: 0.5 },
+                    {
+                      borderColor: isSelected ? theme.link : theme.border,
+                      backgroundColor: isSelected
+                        ? theme.backgroundSecondary
+                        : theme.backgroundDefault,
+                    },
+                  ]}
                 >
-                  {conversation.title || "Coach conversation"}
-                </ThemedText>
+                  {conversation.isPinned && (
+                    <Feather
+                      name="bookmark"
+                      size={10}
+                      color={theme.link}
+                      style={styles.pinIcon}
+                      accessible={false}
+                    />
+                  )}
+                  <ThemedText
+                    type="caption"
+                    numberOfLines={1}
+                    style={{
+                      color: isSelected ? theme.text : theme.textSecondary,
+                    }}
+                  >
+                    {conversation.title || "Coach conversation"}
+                  </ThemedText>
+                </View>
               </Pressable>
             );
           })}
           <Pressable
             onPress={() => navigation.navigate("AllConversations")}
-            style={[
-              styles.threadChip,
-              styles.seeAllChip,
-              { borderColor: theme.border },
-            ]}
+            style={[styles.threadTarget, styles.seeAllTarget]}
             accessibilityRole="button"
             accessibilityLabel="See all conversations"
           >
-            <ThemedText type="caption" style={{ color: theme.textSecondary }}>
-              See all ›
-            </ThemedText>
+            <View style={[styles.threadChip, { borderColor: theme.border }]}>
+              <ThemedText type="caption" style={{ color: theme.textSecondary }}>
+                See all ›
+              </ThemedText>
+            </View>
           </Pressable>
         </ScrollView>
         {isCoachPro ? (
@@ -671,6 +681,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  threadTarget: { minHeight: 44, justifyContent: "center" },
+  threadWide: { width: 148 },
   newThreadButton: {
     minHeight: 36,
     paddingHorizontal: Spacing.md,
@@ -686,7 +698,6 @@ const styles = StyleSheet.create({
   },
   threadChip: {
     flexDirection: "row",
-    width: 148,
     minHeight: 36,
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
@@ -707,5 +718,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: Spacing.md,
   },
-  seeAllChip: { width: 72 },
+  seeAllTarget: { width: 72 },
 });

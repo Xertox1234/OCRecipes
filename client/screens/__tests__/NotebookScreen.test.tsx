@@ -3,6 +3,16 @@ import { screen, fireEvent } from "@testing-library/react";
 import { Alert } from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import NotebookScreen from "../NotebookScreen";
+import { expectRealBox } from "./helpers/touch-target-capture";
+
+vi.mock("react-native", async (importOriginal) => {
+  const { withCapturedPressable } = await import(
+    "./helpers/touch-target-capture"
+  );
+  return withCapturedPressable(
+    await importOriginal<typeof import("react-native")>(),
+  );
+});
 
 const { mockUseNotebookEntries, mockRefetch, mockToast, m, mockNavigate } =
   vi.hoisted(() => ({
@@ -167,4 +177,16 @@ describe("What Coach knows", () => {
     renderWith(undefined, { fetchStatus: "paused" });
     expect(screen.getByText("You're offline")).toBeDefined();
   });
+});
+
+// Accessibility audit 2026-11-21: + Add was a ~28pt pill and Close a 24pt
+// icon, both leaning on a hitSlop the header's bounds clip.
+describe("What Coach knows — header touch targets", () => {
+  it.each(["Add something for Coach to know", "Close"])(
+    "%s is a real 44pt box",
+    (label) => {
+      renderWith([]);
+      expectRealBox(label, label === "Close");
+    },
+  );
 });

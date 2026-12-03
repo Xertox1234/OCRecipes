@@ -500,32 +500,35 @@ export default function NotebookEntryScreen() {
                   key={t}
                   shape="chip"
                   onPress={() => setType(t)}
-                  style={[
-                    styles.typeChip,
-                    {
-                      backgroundColor:
-                        type === t
-                          ? theme.accentSolid
-                          : theme.backgroundSecondary,
-                    },
-                  ]}
-                  hitSlop={{ top: 7, bottom: 7 }}
+                  style={styles.typeTarget}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: type === t }}
                   accessibilityLabel={TYPE_LABELS[t] ?? t}
                 >
-                  <ThemedText
-                    type="caption"
+                  <View
                     style={[
-                      styles.typeChipText,
+                      styles.typeChip,
                       {
-                        color:
-                          type === t ? theme.buttonText : theme.textSecondary,
+                        backgroundColor:
+                          type === t
+                            ? theme.accentSolid
+                            : theme.backgroundSecondary,
                       },
                     ]}
                   >
-                    {TYPE_LABELS[t] ?? t}
-                  </ThemedText>
+                    <ThemedText
+                      type="caption"
+                      style={[
+                        styles.typeChipText,
+                        {
+                          color:
+                            type === t ? theme.buttonText : theme.textSecondary,
+                        },
+                      ]}
+                    >
+                      {TYPE_LABELS[t] ?? t}
+                    </ThemedText>
+                  </View>
                 </SelectableTile>
               ))}
             </View>
@@ -755,6 +758,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   typeRow: { flexDirection: "row", gap: Spacing.xs },
+  // A real 44pt target around the unchanged pill: hitSlop cannot reach past
+  // the horizontal ScrollView's own bounds.
+  typeTarget: { minHeight: 44, justifyContent: "center" },
   typeChip: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: 6,

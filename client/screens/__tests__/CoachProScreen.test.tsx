@@ -4,6 +4,16 @@ import { screen, fireEvent, act } from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
 import { REFRESH_ON_FOCUS_SETTLE_MS } from "@/hooks/useRefreshOnFocus";
 import CoachProScreen from "../CoachProScreen";
+import { expectRealBox } from "./helpers/touch-target-capture";
+
+vi.mock("react-native", async (importOriginal) => {
+  const { withCapturedPressable } = await import(
+    "./helpers/touch-target-capture"
+  );
+  return withCapturedPressable(
+    await importOriginal<typeof import("react-native")>(),
+  );
+});
 
 // Shared with mockSetParams inside the hoisted block below.
 const routeStateRef = vi.hoisted(() => ({
@@ -874,5 +884,22 @@ describe("CoachProScreen — a malformed conversation id", () => {
       expect.anything(),
       null,
     );
+  });
+});
+
+// Accessibility audit 2026-11-21: the thread-bar pills were 36pt with a 4pt
+// hitSlop that the bar's own bounds clip. Each is a real 44pt Pressable around
+// the unchanged pill.
+describe("CoachProScreen — thread bar touch targets", () => {
+  it.each([
+    "Start a new coach conversation",
+    "Open coach conversation What should I eat",
+    "See all conversations",
+  ])("%s is a real 44pt box", (label) => {
+    conversationsState.data = [
+      { id: 7, title: "What should I eat", isPinned: false },
+    ];
+    renderComponent(<CoachProScreen />);
+    expectRealBox(label);
   });
 });
