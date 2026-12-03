@@ -380,8 +380,18 @@ export async function runAuthCheck(
       // (auth audit 2026-10-10 L7). The new session set its own state.
       if ((await tokenStorage.get()) !== token) return;
 
-      if (response.ok) {
-        const freshUser = await response.json();
+      // A 200 is not proof the API answered: a captive portal or a proxy can
+      // return 200 with JSON that is not a user. Read the body once and check
+      // its shape before it is cached or becomes the signed-in user.
+      const freshUser: unknown = response.ok ? await response.json() : null;
+
+      if (response.ok && !isUser(freshUser)) {
+        // Not the API's answer, so it says nothing about the session: treat it
+        // like a network error — keep the token and resume from the cached
+        // profile. (No `throw` into the catch below, for the reason given in
+        // the non-401 branch.)
+        setState(await resumeFromCachedProfile());
+      } else if (response.ok && isUser(freshUser)) {
         await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
         // Reconcile durable-store ownership BEFORE the Home tree can mount: a
         // cold start that resolves a DIFFERENT user than the durable stores were
