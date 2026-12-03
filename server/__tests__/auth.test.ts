@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import request from "supertest";
+import { rateLimit } from "express-rate-limit";
 import {
   requireAuth,
   generateToken,
@@ -752,9 +753,17 @@ describe("web session cookie — round trip", () => {
     app.post("/sign-in", (req, res) => {
       sendSession(req, res, { token: generateToken(userId, 0, true) });
     });
-    app.get("/me", requireAuth, (req, res) => {
-      res.json({ id: req.userId });
-    });
+    // The limiter is inline so CodeQL's js/missing-rate-limiting query can
+    // trace it (as in auth-route-wiring.test.ts); its cap is far above what
+    // these tests send.
+    app.get(
+      "/me",
+      rateLimit({ windowMs: 60_000, max: 600 }),
+      requireAuth,
+      (req, res) => {
+        res.json({ id: req.userId });
+      },
+    );
     return app;
   }
 
