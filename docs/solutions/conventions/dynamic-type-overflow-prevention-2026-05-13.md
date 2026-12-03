@@ -6,7 +6,7 @@ module: client
 tags: [react-native, accessibility, dynamic-type, fonts, themedtext]
 applies_to: [client/components/**/*.tsx, client/screens/**/*.tsx]
 created: '2026-05-13'
-last_updated: '2026-07-03'
+last_updated: '2026-12-02'
 ---
 
 # Dynamic Type overflow prevention with maxScale on fixed-height containers
@@ -38,6 +38,8 @@ import { MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
 ## Exceptions
 
 Where it's applied: Tab bar labels, CalorieBudgetBar, Chip, VerificationBadge, AllergenBadge, FastingStreakBadge (compact), Toast, OfflineBanner, ScanScreen reticle text, HistoryScreen stat values.
+
+**Deliberate exception: the Plan tab's week grid (owner decision 2026-11-22).** Day cells are ~100pt wide and fixed-height, so every grid text caps at `GRID_MAX_FONT_SCALE` (1.2x) in `client/components/meal-plan/WeekGridCell.tsx`. Screen readers get full cell labels and the day screen shows every meal at full size. Because a sighted large-text user would otherwise see truncated titles with no hint, `WeekGrid` shows a short line above the grid ("Tap a day to see it at full size") only when the system text size passes the cap (`isGridTextCapped`). The hint itself scales in full and is hidden from screen readers. Cell size and the 7-column layout do not change.
 
 ## Related Files
 

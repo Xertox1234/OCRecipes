@@ -12,6 +12,7 @@ import {
   DAY_HEADER_HEIGHT,
   GRID_MAX_FONT_SCALE,
   getCellContentHeight,
+  isGridTextCapped,
 } from "../WeekGridCell";
 import {
   GRID_COLUMN_GAP,
@@ -33,6 +34,21 @@ vi.mock("../week-grid-utils", async (importActual) => {
       labelSpy.calls += 1;
       return actual.getCellAccessibilityLabel(...args);
     },
+  };
+});
+
+// The system text size the grid sees; `useWindowDimensions` reports it.
+const systemText = vi.hoisted(() => ({ fontScale: 1 }));
+vi.mock("react-native", async (importActual) => {
+  const actual = await importActual<typeof import("react-native")>();
+  return {
+    ...actual,
+    useWindowDimensions: () => ({
+      width: 375,
+      height: 812,
+      scale: 2,
+      fontScale: systemText.fontScale,
+    }),
   };
 });
 
@@ -221,6 +237,7 @@ describe("WeekGrid", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     labelSpy.calls = 0;
+    systemText.fontScale = 1;
   });
 
   afterEach(() => cleanup());
@@ -321,6 +338,7 @@ describe("WeekGrid", () => {
 
   describe("with a larger system text size", () => {
     it("caps text scaling on every piece of grid text, since the cells cannot grow", () => {
+      systemText.fontScale = 1.6;
       const { container } = renderGrid();
       // The icon double also renders a span (its glyph name); icons are a
       // fixed size and are not text.
@@ -330,12 +348,42 @@ describe("WeekGrid", () => {
       // Row labels, day headers, cell text and day totals (29 in this
       // fixture; the floor only proves the filter did not empty the list).
       expect(texts.length).toBeGreaterThanOrEqual(25);
+      // The large-text hint sits outside the grid and scales in full.
       const uncapped = texts.filter(
         (el) =>
+          !el.closest('[data-testid="week-grid-large-text-hint"]') &&
           el.getAttribute("maxfontsizemultiplier") !==
-          String(GRID_MAX_FONT_SCALE),
+            String(GRID_MAX_FONT_SCALE),
       );
       expect(uncapped.map((el) => el.textContent)).toEqual([]);
+    });
+
+    it("says the grid text is capped only once the system size passes the cap", () => {
+      expect(isGridTextCapped(undefined)).toBe(false);
+      expect(isGridTextCapped(1)).toBe(false);
+      expect(isGridTextCapped(GRID_MAX_FONT_SCALE)).toBe(false);
+      expect(isGridTextCapped(GRID_MAX_FONT_SCALE + 0.1)).toBe(true);
+    });
+
+    it("tells a sighted large-text user that tapping a day shows the full text", () => {
+      systemText.fontScale = 1.6;
+      renderGrid();
+      const hint = screen.getByTestId("week-grid-large-text-hint");
+      expect(hint.textContent).toMatch(/tap a day/i);
+      expect(hint.textContent).toMatch(/full/i);
+    });
+
+    it("shows no hint at a normal or exactly-capped text size", () => {
+      systemText.fontScale = GRID_MAX_FONT_SCALE;
+      renderGrid();
+      expect(screen.queryByTestId("week-grid-large-text-hint")).toBeNull();
+    });
+
+    it("keeps the hint out of the screen-reader tree, where full labels already exist", () => {
+      systemText.fontScale = 1.6;
+      renderGrid();
+      const hint = screen.getByTestId("week-grid-large-text-hint");
+      expect(hint.getAttribute("aria-hidden")).toBe("true");
     });
 
     it("still fits a cell's text inside the cell at the cap, with and without an image", () => {
