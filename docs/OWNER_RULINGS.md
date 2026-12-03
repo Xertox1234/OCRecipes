@@ -112,7 +112,7 @@ user data.
 - **Realtime voice product rules** (2026-12-03, answers to the V3 spec skeleton,
   `docs/superpowers/specs/2026-12-03-coach-realtime-voice-design.md`): premium only; 20 minutes a
   day and 10 a session, counted on the server; a card saves by a tap or by a spoken yes to the
-  card the voice just read back (Undo stays); the family card stays out of voice; the written
+  card the voice just read back (Undo stays), except the allergy card, which saves by tap only; the family card stays out of voice; the written
   record is kept like chat messages (the audio is never stored). Safety takes the stricter route:
   the user's words are checked before the voice answers, and a harm topic goes to the text Coach
   in writing; the Coach's own speech is screened as a backstop. The 2026-11-29 rule (block real
