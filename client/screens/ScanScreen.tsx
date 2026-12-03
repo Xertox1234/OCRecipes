@@ -311,12 +311,13 @@ export default function ScanScreen() {
   );
   const reducedMotionRef = useRef(reducedMotion);
   const isCapturingRef = useRef(false);
-  // Leaving Scan abandons any in-flight capture. The classification upload is
-  // only cooperatively abortable (uploadAsync takes no signal), so its promise
-  // can settle long after the user came back: the blur effect aborts the
-  // controller AND releases isCapturingRef at once, and bumps the epoch so the
-  // abandoned capture's tail neither clears a newer capture's guard nor
-  // dispatches a stale result.
+  // Leaving Scan abandons any in-flight capture. The blur effect aborts the
+  // classification upload's controller if there is one, releases
+  // isCapturingRef at once, and bumps the epoch. The epoch covers what the
+  // controller cannot: an abandoned capture's tail does not clear a newer
+  // capture's guard, and a smart capture still taking its photo or running
+  // the picked-intent OCR (no controller yet) sees the stale epoch, discards
+  // its photo and stops before it uploads, dispatches or navigates.
   const classifyAbortRef = useRef<AbortController | null>(null);
   const captureEpochRef = useRef(0);
   // Re-entrancy guard for onSmartPhotoConfirm: it is async (on-device OCR for
@@ -834,6 +835,12 @@ export default function ScanScreen() {
     };
 
     const captureSmart = async (photoUri: string) => {
+      // Left Scan while the photo was being taken: nothing has been started
+      // for this capture yet, so drop the file and stop.
+      if (captureEpochRef.current !== epoch) {
+        discardTempUri(photoUri);
+        return;
+      }
       // Picked on PhotoIntent: skip classification and go to that flow. The
       // premium lock is re-checked here because the param can arrive without
       // passing PhotoIntentScreen's own lock.
@@ -858,6 +865,12 @@ export default function ScanScreen() {
                 recognizeTextFromPhoto,
               )
             : undefined;
+        // Left Scan during the OCR: do not navigate from a screen the user
+        // is no longer on.
+        if (captureEpochRef.current !== epoch) {
+          discardTempUri(photoUri);
+          return;
+        }
         const picked = getRouteForPickedIntent(
           pickedIntent,
           photoUri,
@@ -981,6 +994,7 @@ export default function ScanScreen() {
     navigation,
     haptics,
     trackTempUri,
+    discardTempUri,
   ]);
 
   // ExampleCard is silent on appear and has no live region; name it for a

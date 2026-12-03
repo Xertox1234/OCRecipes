@@ -2515,4 +2515,84 @@ describe("ScanScreen — leaving Scan mid-classification releases the shutter", 
     });
     expect(mockCapturePhotoToFile).toHaveBeenCalledTimes(2);
   });
+
+  // Before the upload starts there is no controller to abort, so a capture
+  // still taking its photo (or running the picked-intent OCR) used to carry
+  // on after the user left: it started an upload, or navigated, from a screen
+  // they were no longer on.
+  it("drops a capture whose photo lands after the user left Scan", async () => {
+    let settlePhoto: (v: { filePath: string }) => void = () => {};
+    mockCapturePhotoToFile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settlePhoto = resolve;
+        }),
+    );
+    mockRouteParams.value = { intent: UNKNOWN_INTENT };
+
+    const { rerender } = renderComponent(<ScanScreen />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Take photo"));
+    });
+    await setFocus(false, rerender);
+    mockDeleteAsync.mockClear();
+    await act(async () => {
+      settlePhoto({ filePath: "/late.jpg" });
+    });
+
+    expect(vi.mocked(uploadPhotoForAnalysis)).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Retake")).toBeNull();
+    expect(mockDeleteAsync).toHaveBeenCalledWith("file:///late.jpg", {
+      idempotent: true,
+    });
+  });
+
+  it("drops a picked-intent capture whose OCR lands after the user left Scan", async () => {
+    let settleOcr: (v: { text: string; blocks: [] }) => void = () => {};
+    mockRecognizeText.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settleOcr = resolve;
+        }),
+    );
+    mockFeatures.value = { menuScanner: true };
+    mockRouteParams.value = { intent: "menu" };
+
+    const { rerender } = renderComponent(<ScanScreen />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Take photo"));
+    });
+    expect(mockRecognizeText).toHaveBeenCalledTimes(1);
+    await setFocus(false, rerender);
+    mockDeleteAsync.mockClear();
+    mockNavigate.mockClear();
+    await act(async () => {
+      settleOcr({ text: "Soup 5.00", blocks: [] });
+    });
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockDeleteAsync).toHaveBeenCalledWith("file:///label.jpg", {
+      idempotent: true,
+    });
+  });
+
+  // Control for the test above: with the user still on Scan the same capture
+  // does navigate, so the "no navigate" assertion is not vacuous.
+  it("still routes a picked-intent capture when the user stayed on Scan", async () => {
+    mockRecognizeText.mockResolvedValueOnce({ text: "Soup 5.00", blocks: [] });
+    mockFeatures.value = { menuScanner: true };
+    mockRouteParams.value = { intent: "menu" };
+
+    renderComponent(<ScanScreen />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Take photo"));
+    });
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "MenuScanResult",
+        expect.anything(),
+      ),
+    );
+  });
 });

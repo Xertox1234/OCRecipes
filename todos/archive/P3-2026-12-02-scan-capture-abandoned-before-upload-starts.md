@@ -1,9 +1,9 @@
 ---
 title: "Drop a scan capture that was abandoned before its upload started"
-status: backlog
+status: done
 priority: low
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 assignee:
 labels: [deferred, camera, client]
 github_issue:
@@ -23,9 +23,9 @@ PR #2205 (`todos/archive/P3-2026-11-21-scan-shutter-ignored-during-classificatio
 
 ## Acceptance Criteria
 
-- [ ] A capture whose epoch no longer matches `captureEpochRef` returns before dispatching `SMART_PHOTO_INITIATED`, and its temp photo is discarded
-- [ ] A test blurs the screen while the photo capture (or picked-intent OCR) is pending and asserts no `SMART_PHOTO_INITIATED` and no upload
-- [ ] The comment above `classifyAbortRef` matches what the code does
+- [x] A capture whose epoch no longer matches `captureEpochRef` returns before dispatching `SMART_PHOTO_INITIATED`, and its temp photo is discarded
+- [x] A test blurs the screen while the photo capture (or picked-intent OCR) is pending and asserts no `SMART_PHOTO_INITIATED` and no upload
+- [x] The comment above `classifyAbortRef` matches what the code does
 
 ## Implementation Notes
 
@@ -36,3 +36,12 @@ In `captureSmart`, compare `captureEpochRef.current` with the capture's `epoch` 
 ### 2026-12-02
 
 - Filed from the `/todo` run (deferred finding of PR #2205)
+
+### 2026-12-03
+
+- Run in the owner's session with the date gate overridden by the owner (asked and answered 2026-12-03): PR #2205 merged the same day, which was the only reason for the date.
+- Criterion 1 evidence: `captureSmart` compares `captureEpochRef.current` with the capture's `epoch` on entry (after the photo was taken) and again after `resolveMenuLocalOCRText`; on a mismatch it calls `discardTempUri(photoUri)` and returns before the upload, the `SMART_PHOTO_INITIATED` dispatch and the picked-intent navigations.
+- Criterion 2 evidence: `ScanScreen.test.tsx`, "drops a capture whose photo lands after the user left Scan" (no upload, photo deleted) and "drops a picked-intent capture whose OCR lands after the user left Scan" (no navigation, photo deleted), with a control that the same picked-intent capture does navigate when the user stayed.
+- Criterion 3 evidence: the comment above `classifyAbortRef` now says what the controller covers and what the epoch covers; the stale note about `uploadAsync` taking no signal is gone (#2198 gave uploads real cancellation).
+- Scope note: only the smart route was changed, as the todo asked. The label, front-label and step routes have the same shape (OCR, then navigate or dispatch) and were not examined here.
+- Not checked: the leave-and-return path on a device.
