@@ -164,6 +164,11 @@ here. `Access-Control-Allow-Credentials` stays.
 - `server/middleware/api-key-auth.ts` (API keys) and `server/routes/store-webhooks.ts:70`.
 - Rate limiters, the breach check, `tokenVersion` and its cache.
 - Web use counts as app activity for the retention cleanup (`recordAppActivity`), like phone use.
+- The parent spec's `/oauth/authorize` (M7) reads the cookie on a page navigation, which carries no
+  `Origin`. It cannot go through `requireAuth` as designed here and needs its own design; the guard
+  in §4 must not be loosened to make it work.
+- Only replies that set or clear the cookie are `no-store`. Whether anything in front of the API
+  could cache a cookie-authenticated `GET` is checked at the hosting step (W1c).
 
 ## Web design
 
