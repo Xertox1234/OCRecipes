@@ -18,7 +18,6 @@ import {
 } from "../photo-upload";
 import * as photoUpload from "../photo-upload";
 import { ApiError } from "../api-error";
-import { uploadAsync } from "expo-file-system/legacy";
 import { tokenStorage } from "../token-storage";
 import { compressImage, cleanupImage } from "../image-compression";
 import {
@@ -33,9 +32,17 @@ import {
  *
  * Mock all native-dependent imports to allow importing calculateTotals.
  */
-vi.mock("expo-file-system/legacy", () => ({
-  uploadAsync: vi.fn(),
-  FileSystemUploadType: { MULTIPART: 0 },
+// `File.upload(url, options)` delegates to this spy as (url, fileUri, options)
+// so assertions can read the file the helper uploaded.
+const { uploadAsync } = vi.hoisted(() => ({ uploadAsync: vi.fn() }));
+vi.mock("expo-file-system", () => ({
+  File: class {
+    constructor(public uri: string) {}
+    upload(url: string, options: unknown) {
+      return uploadAsync(url, this.uri, options);
+    }
+  },
+  UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
 }));
 
 vi.mock("../token-storage", () => ({
@@ -299,6 +306,130 @@ describe("uploadPhotoForAnalysis", () => {
     await expect(uploadPhotoForAnalysis("file:///photo.jpg")).rejects.toThrow(
       "Upload failed: 502",
     );
+  });
+});
+
+describe("native cancellation (File.upload signal)", () => {
+  const response = {
+    status: 200,
+    body: "{}",
+    headers: {},
+    mimeType: null,
+  };
+  const SIGNAL_HELPERS: {
+    name: string;
+    run: (signal: AbortSignal) => Promise<unknown>;
+  }[] = [
+    {
+      name: "uploadPhotoForAnalysis",
+      run: (signal) =>
+        uploadPhotoForAnalysis("file:///photo.jpg", "log", signal),
+    },
+    {
+      name: "uploadLabelForAnalysis",
+      run: (signal) =>
+        uploadLabelForAnalysis("file:///photo.jpg", "0123456789012", signal),
+    },
+    {
+      name: "uploadRecipePhotoForAnalysis",
+      run: (signal) =>
+        uploadRecipePhotoForAnalysis("file:///photo.jpg", signal),
+    },
+    {
+      name: "uploadFrontLabelPhoto",
+      run: (signal) =>
+        uploadFrontLabelPhoto("file:///photo.jpg", "0123456789012", signal),
+    },
+    {
+      name: "uploadPhotoToCoach",
+      run: (signal) =>
+        photoUpload.uploadPhotoToCoach(
+          "file:///photo.jpg",
+          7,
+          undefined,
+          signal,
+        ),
+    },
+    {
+      name: "uploadBarcodeFrontToCoach",
+      run: (signal) =>
+        photoUpload.uploadBarcodeFrontToCoach(
+          "file:///photo.jpg",
+          7,
+          {
+            barcode: "0123456789012",
+            label: {
+              calories: 120,
+              protein: 3,
+              carbs: 16,
+              fat: 5,
+              servingSize: "1 cup",
+            },
+          },
+          signal,
+        ),
+    },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(tokenStorage.get).mockResolvedValue("test-token");
+    vi.mocked(compressImage).mockResolvedValue({
+      uri: "file:///compressed.jpg",
+      width: 800,
+      height: 600,
+      sizeKB: 450,
+    });
+    uploadAsync.mockResolvedValue(response);
+  });
+
+  it.each(SIGNAL_HELPERS)(
+    "$name hands the caller's signal to File.upload",
+    async ({ run }) => {
+      const controller = new AbortController();
+      await run(controller.signal);
+
+      expect(uploadAsync).toHaveBeenCalledTimes(1);
+      expect(uploadAsync.mock.calls[0][2].signal).toBe(controller.signal);
+    },
+  );
+
+  it("uploadPhotoForAnalysis rejects with an AbortError and cleans up when the native upload is cancelled", async () => {
+    const controller = new AbortController();
+    uploadAsync.mockImplementation((_url, _uri, options) => {
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          const error = new Error("The operation was aborted.");
+          error.name = "AbortError";
+          reject(error);
+        });
+      });
+    });
+
+    const pending = uploadPhotoForAnalysis(
+      "file:///photo.jpg",
+      "log",
+      controller.signal,
+    );
+    await vi.waitFor(() => expect(uploadAsync).toHaveBeenCalled());
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(cleanupImage).toHaveBeenCalledWith("file:///compressed.jpg");
+  });
+
+  it("uploadToCoach keeps an abort distinct from a lost connection", async () => {
+    const abortError = new Error("The operation was aborted.");
+    abortError.name = "AbortError";
+    uploadAsync.mockRejectedValue(abortError);
+
+    await expect(
+      photoUpload.uploadPhotoToCoach(
+        "file:///photo.jpg",
+        7,
+        undefined,
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 });
 
