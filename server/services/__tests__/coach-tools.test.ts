@@ -205,10 +205,9 @@ describe("Coach Tools Service", () => {
       "get_daily_log_details",
       { date: "2026-11-24" },
       "user-1",
-      null,
       // A zone with no clock changes (UTC-7 all year), so the expected
       // times do not depend on the runner's timezone database.
-      "America/Phoenix",
+      { tz: "America/Phoenix" },
     )) as { items: Record<string, unknown>[] };
 
     expect(result.items).toEqual([
@@ -480,8 +479,7 @@ describe("Coach Tools Service", () => {
         "add_to_meal_plan",
         { mealType: "dinner" }, // plannedDate deliberately omitted
         "user-1",
-        undefined,
-        tz,
+        { tz },
       )) as {
         plannedDate: string;
         action: { params: { plannedDate: string } };
@@ -497,8 +495,7 @@ describe("Coach Tools Service", () => {
         "add_to_meal_plan",
         { plannedDate: "2026-12-25", mealType: "dinner" },
         "user-1",
-        undefined,
-        "America/Los_Angeles",
+        { tz: "America/Los_Angeles" },
       )) as { plannedDate: string };
       expect(result.plannedDate).toBe("2026-12-25");
     });
@@ -706,14 +703,9 @@ describe("Coach Tools Service", () => {
       ],
       total: 1,
     });
-    const out = (await executeToolCall(
-      "get_recent_scans",
-      {},
-      "user-1",
-      null,
-      "UTC",
-      { writeCards: true },
-    )) as { scans: Record<string, unknown>[] };
+    const out = (await executeToolCall("get_recent_scans", {}, "user-1", {
+      writeCards: true,
+    })) as { scans: Record<string, unknown>[] };
     expect(storage.getScannedItems).toHaveBeenCalledWith("user-1", 10, 0);
     expect(JSON.stringify(out)).not.toMatch(INJECTED);
     expect(JSON.stringify(out)).not.toContain("acct-secret-id");
@@ -743,23 +735,14 @@ describe("Coach Tools Service", () => {
   });
 
   it("get_recent_scans takes a smaller count, and refuses more than ten", async () => {
-    await executeToolCall(
-      "get_recent_scans",
-      { limit: 3 },
-      "user-1",
-      null,
-      "UTC",
-      {
-        writeCards: true,
-      },
-    );
+    await executeToolCall("get_recent_scans", { limit: 3 }, "user-1", {
+      writeCards: true,
+    });
     expect(storage.getScannedItems).toHaveBeenLastCalledWith("user-1", 3, 0);
     const out = await executeToolCall(
       "get_recent_scans",
       { limit: 50 },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true },
     );
     expect(out).toMatchObject({ error: true, code: "INVALID_ARGS" });
@@ -801,14 +784,9 @@ describe("Coach Tools Service", () => {
         }),
       }),
     );
-    const out = (await executeToolCall(
-      "get_weekly_reports",
-      {},
-      "user-1",
-      null,
-      "UTC",
-      { writeCards: true },
-    )) as {
+    const out = (await executeToolCall("get_weekly_reports", {}, "user-1", {
+      writeCards: true,
+    })) as {
       reports: Record<string, unknown>[];
       detail: Record<string, unknown> | null;
     };
@@ -852,14 +830,9 @@ describe("Coach Tools Service", () => {
         }),
       }),
     );
-    const out = (await executeToolCall(
-      "get_weekly_reports",
-      {},
-      "user-1",
-      null,
-      "UTC",
-      { writeCards: true },
-    )) as { detail: Record<string, unknown> };
+    const out = (await executeToolCall("get_weekly_reports", {}, "user-1", {
+      writeCards: true,
+    })) as { detail: Record<string, unknown> };
     expect(out.detail).toMatchObject({
       sensitiveWeek: true,
       proteinDaysMet: null,
@@ -875,26 +848,16 @@ describe("Coach Tools Service", () => {
       listRow(8, "2026-11-15", "A good week"),
       listRow(5, "2026-11-08", "A quiet week"),
     ]);
-    await executeToolCall(
-      "get_weekly_reports",
-      { reportId: 5 },
-      "user-1",
-      null,
-      "UTC",
-      { writeCards: true },
-    );
+    await executeToolCall("get_weekly_reports", { reportId: 5 }, "user-1", {
+      writeCards: true,
+    });
     expect(storage.getWeeklyReport).toHaveBeenLastCalledWith("user-1", 5);
 
     vi.mocked(storage.getWeeklyReport).mockClear();
     vi.mocked(storage.listWeeklyReports).mockResolvedValueOnce([]);
-    const none = await executeToolCall(
-      "get_weekly_reports",
-      {},
-      "user-1",
-      null,
-      "UTC",
-      { writeCards: true },
-    );
+    const none = await executeToolCall("get_weekly_reports", {}, "user-1", {
+      writeCards: true,
+    });
     expect(none).toEqual({ reports: [], detail: null });
     expect(storage.getWeeklyReport).not.toHaveBeenCalled();
 
@@ -902,8 +865,6 @@ describe("Coach Tools Service", () => {
       "get_weekly_reports",
       { reportId: 0 },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true },
     );
     expect(bad).toMatchObject({ error: true, code: "INVALID_ARGS" });
@@ -1230,7 +1191,7 @@ describe("write-card mode (spec 2026-11-09)", () => {
       ["add_to_grocery_list", { ...groceryArgs, listName: "Dry fast" }],
     ] as const) {
       expect(
-        await executeToolCall(tool, args, "user-1", null, "UTC", {
+        await executeToolCall(tool, args, "user-1", {
           writeCards: true,
           onWriteCardProposal,
         }),
@@ -1270,8 +1231,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
         "add_to_grocery_list",
         { items: [{ name: "Spinach" }] },
         "user-1",
-        null,
-        "UTC",
         { writeCards: false },
       ),
     ).toMatchObject({
@@ -1300,14 +1259,7 @@ describe("write-card mode (spec 2026-11-09)", () => {
       ["add_to_grocery_list", groceryArgs, "grocery"],
       ["add_to_meal_plan", planArgs, "plan"],
     ] as const) {
-      const result = await executeToolCall(
-        tool,
-        args,
-        "user-1",
-        null,
-        "UTC",
-        opts,
-      );
+      const result = await executeToolCall(tool, args, "user-1", opts);
       expect(result).toMatchObject({ card_shown: true });
       expect(JSON.stringify(result)).not.toMatch(
         /has not been|logged it|added it/i,
@@ -1327,8 +1279,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "add_to_grocery_list",
       groceryArgs,
       "user-1",
-      null,
-      "UTC",
       {
         writeCards: true,
         onWriteCardProposal: async () => ({
@@ -1350,8 +1300,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "add_to_grocery_list",
       groceryArgs,
       "user-1",
-      null,
-      "UTC",
       {
         writeCards: true,
         onWriteCardProposal: async () => ({
@@ -1377,8 +1325,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
         "add_to_meal_plan",
         { ...planArgs, withGroceryList: true },
         "user-1",
-        null,
-        "UTC",
         {
           writeCards: true,
           onWriteCardProposal: async () => ({
@@ -1401,8 +1347,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "add_to_grocery_list",
       groceryArgs,
       "user-1",
-      null,
-      "UTC",
       {
         writeCards: true,
         onWriteCardProposal: async () => ({
@@ -1420,8 +1364,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "log_food_item",
       { name: "Greek yogurt", calories: 180 }, // the old shape
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, onWriteCardProposal },
     );
     expect(result).toMatchObject({ error: true, code: "INVALID_ARGS" });
@@ -1487,14 +1429,7 @@ describe("write-card mode (spec 2026-11-09)", () => {
       {},
     ]) {
       await expect(
-        executeToolCall(
-          "update_pantry",
-          pantryArgs,
-          "user-1",
-          null,
-          "UTC",
-          opts,
-        ),
+        executeToolCall("update_pantry", pantryArgs, "user-1", opts),
       ).rejects.toThrow(/Unknown tool/);
     }
     expect(onWriteCardProposal).not.toHaveBeenCalled();
@@ -1514,8 +1449,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "update_pantry",
       pantryArgs,
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, pantryCard: true, onWriteCardProposal },
     );
     expect(onWriteCardProposal).toHaveBeenCalledWith({
@@ -1535,8 +1468,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "update_pantry",
       pantryArgs,
       "user-1",
-      null,
-      "UTC",
       {
         writeCards: true,
         pantryCard: true,
@@ -1571,8 +1502,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
           "set_nutrition_goals",
           { calories: 2000 },
           "user-1",
-          null,
-          "UTC",
           opts,
         ),
       ).rejects.toThrow(/Unknown tool/);
@@ -1590,8 +1519,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "set_nutrition_goals",
       { calories: 2000 },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, goalsCard: true, onWriteCardProposal },
     );
     expect(onWriteCardProposal).toHaveBeenCalledWith({
@@ -1608,8 +1535,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "set_nutrition_goals",
       { calories: 1800 },
       "user-1",
-      null,
-      "UTC",
       {
         writeCards: true,
         goalsCard: true,
@@ -1630,8 +1555,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "set_nutrition_goals",
       { calories: 900 },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, goalsCard: true, onWriteCardProposal },
     );
     expect(result).toMatchObject({ error: true, code: "INVALID_ARGS" });
@@ -1646,14 +1569,10 @@ describe("write-card mode (spec 2026-11-09)", () => {
     );
     const onWriteCardProposal = vi.fn();
     await expect(
-      executeToolCall(
-        "set_reminders",
-        { mealLog: false },
-        "user-1",
-        null,
-        "UTC",
-        { writeCards: true, onWriteCardProposal },
-      ),
+      executeToolCall("set_reminders", { mealLog: false }, "user-1", {
+        writeCards: true,
+        onWriteCardProposal,
+      }),
     ).rejects.toThrow(/Unknown tool/);
     expect(onWriteCardProposal).not.toHaveBeenCalled();
   });
@@ -1668,8 +1587,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "set_reminders",
       { mealLog: false },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, remindersCard: true, onWriteCardProposal },
     );
     expect(onWriteCardProposal).toHaveBeenCalledWith({
@@ -1686,8 +1603,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "set_reminders",
       { mealLog: true },
       "user-1",
-      null,
-      "UTC",
       {
         writeCards: true,
         remindersCard: true,
@@ -1702,7 +1617,7 @@ describe("write-card mode (spec 2026-11-09)", () => {
     expect(JSON.stringify(result)).toMatch(/already/);
     const onWriteCardProposal = vi.fn();
     expect(
-      await executeToolCall("set_reminders", {}, "user-1", null, "UTC", {
+      await executeToolCall("set_reminders", {}, "user-1", {
         writeCards: true,
         remindersCard: true,
         onWriteCardProposal,
@@ -1718,14 +1633,10 @@ describe("write-card mode (spec 2026-11-09)", () => {
     );
     const onWriteCardProposal = vi.fn();
     await expect(
-      executeToolCall(
-        "add_family_member",
-        { name: "Sam" },
-        "user-1",
-        null,
-        "UTC",
-        { writeCards: true, onWriteCardProposal },
-      ),
+      executeToolCall("add_family_member", { name: "Sam" }, "user-1", {
+        writeCards: true,
+        onWriteCardProposal,
+      }),
     ).rejects.toThrow(/Unknown tool/);
     expect(onWriteCardProposal).not.toHaveBeenCalled();
   });
@@ -1740,8 +1651,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "add_family_member",
       { name: "Sam", allergens: ["peanuts"] },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, familyCard: true, onWriteCardProposal },
     );
     expect(onWriteCardProposal).toHaveBeenCalledWith({
@@ -1763,8 +1672,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
         "add_family_member",
         { name: "Sam" },
         "user-1",
-        null,
-        "UTC",
         {
           writeCards: true,
           familyCard: true,
@@ -1787,8 +1694,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "update_pantry",
       { changes: [{ action: "use", itemId: 7 }] },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true, pantryCard: true, onWriteCardProposal },
     );
     expect(result).toMatchObject({ error: true, code: "INVALID_ARGS" });
@@ -1811,8 +1716,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "get_my_recipes",
       { query: "lentil" },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true },
     );
     expect(result).toEqual({
@@ -1831,8 +1734,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "get_my_recipes",
       { query: "Lasagna", limit: 5 },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true },
     );
     expect(storage.getUserMealPlanRecipes).toHaveBeenCalledWith(
@@ -1891,7 +1792,7 @@ describe("write-card mode (spec 2026-11-09)", () => {
         new CommunitySearchUnavailableError(),
       );
       await expect(
-        executeToolCall(name, { query: "dinner" }, "user-1", null, "UTC", {
+        executeToolCall(name, { query: "dinner" }, "user-1", {
           writeCards: true,
         }),
       ).rejects.toBeInstanceOf(CommunitySearchUnavailableError);
@@ -1913,8 +1814,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "find_plan_recipes",
       { query: "high protein dinner" },
       "user-1",
-      null,
-      "UTC",
       { writeCards: true },
     );
     expect(result).toEqual({
@@ -1939,8 +1838,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
       "find_plan_recipes",
       { query: "high protein dinner" },
       "user-1",
-      null,
-      "UTC",
       opts,
     );
     await executeToolCall(
@@ -1955,8 +1852,6 @@ describe("write-card mode (spec 2026-11-09)", () => {
         ],
       },
       "user-1",
-      null,
-      "UTC",
       opts,
     );
     expect(onWriteCardProposal).toHaveBeenCalledWith(

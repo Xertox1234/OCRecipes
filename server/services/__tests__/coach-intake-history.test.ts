@@ -38,7 +38,8 @@ const summary = (calories: number, protein: number, itemCount = 3) => ({
 });
 
 function run(args: Record<string, unknown>, tz = "UTC") {
-  return executeToolCall("get_intake_history", args, "user-1", null, tz, {
+  return executeToolCall("get_intake_history", args, "user-1", {
+    tz,
     writeCards: true,
   }) as Promise<History>;
 }

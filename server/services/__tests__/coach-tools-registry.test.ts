@@ -71,8 +71,6 @@ describe("coach tool registry: offered and executable are one rule", () => {
           name,
           { __invalid__: true },
           "user-1",
-          null,
-          "UTC",
           opts,
         ).then(
           () => "ran",
