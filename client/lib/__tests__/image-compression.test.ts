@@ -22,8 +22,27 @@ vi.mock("react-native", () => ({
   Image: { getSize: (...args: unknown[]) => mockGetSize(...args) },
 }));
 
+// The contextual API: manipulate(uri).resize(...).renderAsync() then
+// saveAsync(options). The fake records the resize steps and forwards the final
+// save to mockManipulateAsync(uri, actions, saveOptions), so the assertions
+// below read as "what was rendered, and how it was saved".
 vi.mock("expo-image-manipulator", () => ({
-  manipulateAsync: (...args: unknown[]) => mockManipulateAsync(...args),
+  ImageManipulator: {
+    manipulate: (uri: string) => {
+      const actions: unknown[] = [];
+      const context = {
+        resize: (size: unknown) => {
+          actions.push({ resize: size });
+          return context;
+        },
+        renderAsync: async () => ({
+          saveAsync: (options: unknown) =>
+            mockManipulateAsync(uri, actions, options),
+        }),
+      };
+      return context;
+    },
+  },
   SaveFormat: { JPEG: "jpeg" },
 }));
 

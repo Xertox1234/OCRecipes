@@ -1,8 +1,9 @@
 import { Image } from "react-native";
 import {
-  manipulateAsync,
+  ImageManipulator,
   SaveFormat,
   type Action,
+  type ImageResult,
 } from "expo-image-manipulator";
 import { getInfoAsync, deleteAsync } from "expo-file-system/legacy";
 import { logger } from "./logger";
@@ -62,6 +63,23 @@ function settleWithin<T>(
 }
 
 /**
+ * Run the resize steps through the contextual ImageManipulator API (the
+ * successor to the deprecated manipulateAsync) and save the result as JPEG.
+ */
+async function renderAndSave(
+  uri: string,
+  actions: Action[],
+  compress: number,
+): Promise<ImageResult> {
+  let context = ImageManipulator.manipulate(uri);
+  for (const action of actions) {
+    if ("resize" in action) context = context.resize(action.resize);
+  }
+  const image = await context.renderAsync();
+  return image.saveAsync({ compress, format: SaveFormat.JPEG });
+}
+
+/**
  * A resize that missed its deadline still writes a file: delete it. Log when
  * it arrived, so a slow resize can be told apart from one that never settles.
  */
@@ -69,10 +87,10 @@ function resizeWithin(
   uri: string,
   actions: Action[],
   compress: number,
-): ReturnType<typeof manipulateAsync> {
+): Promise<ImageResult> {
   const startedAt = Date.now();
   return settleWithin(
-    manipulateAsync(uri, actions, { compress, format: SaveFormat.JPEG }),
+    renderAndSave(uri, actions, compress),
     RESIZE_TIMEOUT_MS,
     "Image resize",
     (late) => {
