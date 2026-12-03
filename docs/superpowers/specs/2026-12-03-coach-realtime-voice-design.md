@@ -27,27 +27,73 @@ with the app in the background.
 
 ## 2. How the connection works
 
-Built on the proof in PR #2168:
+**Checked against OpenAI's docs on 2026-12-03** (sources at the end of this
+section). Our server can join a live WebRTC call over a second connection,
+which OpenAI calls a "sideband". V3 uses it, so the server sees the whole
+conversation and runs the tools. The phone carries the audio and shows the
+chat.
 
-1. The phone asks our server for a session. The server checks the plan, the
-   consent and the minutes left, then mints a short-lived OpenAI key. The
-   server sets the session's instructions and tool list, so the phone never
-   sends the Coach prompt.
-2. The phone connects to OpenAI over WebRTC with that key (as in the proof).
-3. **Open (technical): where the tools run.** There are two routes:
-   - **Server side channel (preferred, to verify).** OpenAI documents a
-     server connection to a live WebRTC call by its call id. Over it our
-     server receives the tool calls, runs them, screens the transcript, and
-     can hang up. The phone only carries audio. Check this against OpenAI's
-     current Realtime docs before choosing.
-   - **Through the phone.** Tool calls arrive on the phone's data channel,
-     and the phone posts each one to a new server route that runs it with
-     the user's sign-in. This is simpler, but the server never sees the
-     conversation, so the safety screen and the minute count would rely on
-     the phone.
+1. **The phone asks our server to start.** It sends its WebRTC offer (the SDP)
+   to a new route on our server, not to OpenAI. The server checks the plan,
+   the consent and the minutes left first.
+2. **The server places the call.** It posts the phone's offer and the session
+   settings (the Coach's instructions, the tool list, `create_response` off)
+   to OpenAI's `/v1/realtime/calls` with our own API key. OpenAI documents
+   this as the "unified interface". The reply holds the answer SDP for the
+   phone, and a `Location` header with the call id (`rtc_…`). The server keeps
+   the call id and returns only the answer SDP.
+   - This differs from the proof (PR #2168), where the phone got a one-minute
+     key and called OpenAI itself. Here the phone never holds any OpenAI key.
+   - It also avoids a reported fault: a sideband could not find a call
+     created with a short-lived key (`call_id_not_found`), while a call
+     created and joined with the same API key worked. The report says OpenAI
+     fixed this in September 2026, but that is second-hand. Using one key
+     for both is the safe choice either way.
+3. **The server joins the call.** It opens
+   `wss://api.openai.com/v1/realtime?call_id=<id>` with the same API key, and
+   on it:
+   - receives what the user and the Coach say, as text, for the safety check
+     (§4) and the written record;
+   - checks the user's words, then asks for the reply (`response.create`),
+     since the session does not reply by itself;
+   - receives each tool call, runs it with the user's own account, and sends
+     back the result;
+   - cancels a reply the backstop screen trips (`response.cancel`);
+   - counts the minutes and ends the call at a cap (§5).
+4. **The phone stops the sound.** The docs say a sideband "does not control
+   playback" and cannot take back audio already heard. So when the phone
+   sees a reply cancelled on its own data channel, it clears its audio queue
+   (`output_audio_buffer.clear`, a WebRTC event) and stops playing. The
+   server's cancel stops the model; the phone's clear stops the speaker.
+5. **The phone can't change the Coach.** The phone's data channel can send
+   `session.update`, and OpenAI documents no way to lock that. So the server
+   watches for any settings change it did not make and ends the call. Tools
+   run only on the server and only with the user's own account, so a
+   changed tool list on the phone can do nothing the chat can't.
 
-   The safety plan (§4) and the minute cap (§5) both need the server to see
-   the conversation, which points to the side channel.
+**Still to prove before building** (the docs pages did not settle these):
+
+- How the server ends a WebRTC call. A hang-up route was not found in the
+  part of the reference that was read, and one forum report says closing the
+  sideband ends the call. The minute cap needs a sure way.
+- That `response.cancel` and the user's transcript events arrive and work on
+  the sideband, as they do on the phone's channel. The guide names only
+  "monitor the session, update instructions, and respond to tool calls".
+- The longest call OpenAI allows. Not documented in what was read; our own
+  session cap (10 minutes) is shorter than any limit seen elsewhere.
+
+These need a short server-side test with a real key: start a call, join it,
+cancel a reply, end it. It costs a few cents.
+
+**GPT-Live.** OpenAI's newer guides lead with a second API, GPT-Live
+(`/v1/live/sessions`, joined at `/v1/live/sessions/{id}/attach`), with its own
+events and a documented `session.close`. V3 stays on the Realtime API the
+proof used and the ruling names. Moving to GPT-Live would need its own look.
+
+Sources: [Server-side controls](https://developers.openai.com/api/docs/guides/realtime-server-controls),
+[Realtime API with WebRTC](https://developers.openai.com/api/docs/guides/realtime-webrtc.md),
+[Realtime reference](https://developers.openai.com/api/reference/resources/realtime/index.md),
+[forum: ephemeral keys and sideband 404](https://community.openai.com/t/ephemeral-keys-trigger-realtime-sideband-404-errors/1396002).
 
 ## 3. Tools and cards
 
@@ -88,6 +134,9 @@ as in the chat today. For a spoken yes:
   when the turn ends (`server/services/coach-pro-chat/finalize-turn.ts`).
   `confirm_card` refuses it, and the voice says the card is on screen to
   check and save. A misheard allergen must never be saved without a look.
+  In chat the card is built when a Coach reply ends; the voice path runs the
+  same step on the server when each spoken reply ends, from the reply's
+  transcript and blocks.
 
 **Open (owner):**
 
@@ -155,9 +204,10 @@ Coach.**
   about $1 a day per user on mini. The session cap stops one long call from
   re-billing a growing conversation. A minute before either cap, the voice
   says how long is left.
-- **Counting:** the server counts real connected minutes (the side channel
-  in §2, or the session's start and end), not what the phone reports. When
-  the cap is reached the server hangs up, and the voice says so first.
+- **Counting:** the server counts real connected minutes (from the time it
+  places the call to the time the call ends, §2), not what the phone reports.
+  When the cap is reached the server ends the call, and the voice says so
+  first.
 
 ## 6. Privacy and consent
 
@@ -188,11 +238,12 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 
 ## 8. Build order (once the open choices are made)
 
+0. The short server-side test in §2: place a call, join it, cancel a reply,
+   end it. Needs a real OpenAI key; a few cents.
 1. Privacy: recipients, page, version bump (needed before anything ships).
-2. The server session route, with the plan, consent and minute cap, behind
-   a server switch that is off by default.
-3. The side channel (or the phone relay): tool calls, then the transcript
-   screen and the cut-off.
+2. The server route that places the call, with the plan, consent and minute
+   cap, behind a server switch that is off by default.
+3. The sideband: tool calls, then the transcript check and the cut-off.
 4. The chat mode on the phone: the record, the cards, Stop, and the
    minutes left.
 5. Evals, a phone test on iPhone and Android, then the switch on for a small
@@ -200,13 +251,13 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 
 ## Owner decisions
 
-| #   | Decision                                | Answer (2026-12-03)                           |
-| --- | --------------------------------------- | --------------------------------------------- |
-| 1   | Mini or flagship model                  | Open: waits on the phone test                 |
-| 2   | Daily minute cap and longest session    | 20 minutes a day, 10 a session                |
-| 3   | Which plan gets it                      | Premium only                                  |
-| 4   | Save cards by tap only, or by voice too | A tap or a spoken yes (§3)                    |
-| 5   | The safety plan                         | The stricter route: risky topics to text (§4) |
-| 6   | The family card in voice                | Kept out for V3                               |
-| 7   | Keep the written record                 | Kept, like chat messages                      |
-| 8   | V3 with a screen reader on              | Open: waits on the phone test                 |
+| #   | Decision                                | Answer (2026-12-03)                             |
+| --- | --------------------------------------- | ----------------------------------------------- |
+| 1   | Mini or flagship model                  | Open: waits on the phone test                   |
+| 2   | Daily minute cap and longest session    | 20 minutes a day, 10 a session                  |
+| 3   | Which plan gets it                      | Premium only                                    |
+| 4   | Save cards by tap only, or by voice too | A tap or a spoken yes; allergy card by tap (§3) |
+| 5   | The safety plan                         | The stricter route: risky topics to text (§4)   |
+| 6   | The family card in voice                | Kept out for V3                                 |
+| 7   | Keep the written record                 | Kept, like chat messages                        |
+| 8   | V3 with a screen reader on              | Open: waits on the phone test                   |
