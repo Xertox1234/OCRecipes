@@ -28,7 +28,6 @@
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { createHash } from "crypto";
 import { logger } from "../lib/logger";
-import type { UserProfile } from "@shared/schema";
 import { GOALS_TOOLS } from "./coach-tools/goals";
 import { GROCERY_TOOLS } from "./coach-tools/grocery";
 import { INTAKE_HISTORY_TOOLS } from "./coach-tools/intake-history";
@@ -132,6 +131,12 @@ export function getToolDefinitions(
 /** Loose type for tool arguments — callers pass raw JSON-decoded objects. */
 type ToolArgs = Record<string, unknown>;
 
+/** Per-call options: the user's IANA timezone plus write-card mode (spec 2026-11-09). */
+export interface ExecuteToolCallOptions extends ExecuteToolOptions {
+  /** IANA timezone of the requesting user — day-buckets "today" tool data. Default "UTC". */
+  tz?: string;
+}
+
 /**
  * Dispatches a tool call: find the entry, check it is available, validate its
  * args, run it.
@@ -139,6 +144,7 @@ type ToolArgs = Record<string, unknown>;
  * @param toolName - The function name from the OpenAI tool call
  * @param args     - Parsed JSON arguments from the tool call
  * @param userId   - The authenticated user's ID
+ * @param options  - Timezone and write-card mode
  * @returns A plain serialisable object representing the tool result
  * @throws Error if the tool is not registered or not available this turn (a
  *         model can call a tool name it was never offered)
@@ -147,22 +153,14 @@ export async function executeToolCall(
   toolName: string,
   args: ToolArgs,
   userId: string,
-  /**
-   * Unused (search_recipes no longer needs the profile). Deliberately kept:
-   * removing it shifts every later positional arg of this function and of
-   * generateCoachProResponse, which tests pin by index (mock.calls[0][5]/[7]).
-   */
-  _preloadedProfile?: UserProfile | null,
-  /** IANA timezone of the requesting user — day-buckets "today" tool data. */
-  tz: string = "UTC",
-  /** Write-card mode (spec 2026-11-09). New trailing param — see above. */
-  opts: ExecuteToolOptions = {},
+  options: ExecuteToolCallOptions = {},
 ): Promise<ToolErrorResult | object> {
   logger.debug(
     { toolName, userIdHash: hashUserId(userId) },
     "Executing coach tool call",
   );
 
+  const { tz = "UTC", ...opts } = options;
   const entry = TOOL_REGISTRY.find((t) => t.name === toolName);
   if (!entry || !entry.available(opts)) {
     throw new Error(`Unknown tool: ${toolName}`);

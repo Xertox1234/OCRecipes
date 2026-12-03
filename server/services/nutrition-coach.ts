@@ -610,12 +610,11 @@ export async function* generateCoachProResponse(
           tc.function.name,
           args as Record<string, unknown>,
           userId,
-          preloadedProfile,
-          tz,
-          // Only in write-card mode, so the call is unchanged without it.
-          ...(options?.writeCards
-            ? [
-                {
+          {
+            tz,
+            // Write-card fields only in write-card mode.
+            ...(options?.writeCards
+              ? {
                   writeCards: true,
                   pantryCard: !!options.pantryCard,
                   goalsCard: !!options.goalsCard,
@@ -623,9 +622,9 @@ export async function* generateCoachProResponse(
                   familyCard: !!options.familyCard,
                   onWriteCardProposal: options.onWriteCardProposal,
                   planRecipePool: options.planRecipePool,
-                },
-              ]
-            : []),
+                }
+              : {}),
+          },
         );
         return { tc, result };
       } catch (error) {
