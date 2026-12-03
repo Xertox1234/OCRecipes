@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -34,12 +35,19 @@ for a in "$@"; do
   fi
 done
 if [ -n "\${FAKE_READ_FAIL:-}" ]; then echo "gh: HTTP 404" >&2; exit 1; fi
-printf '{"number":7,"head":{"sha":"%s"}}\\n' "$FAKE_HEAD"
+# FAKE_READ_ONCE: only the script's own first read succeeds; every later read (the real
+# guard's) fails, so the real guard must answer "could not read PR".
+if [ -n "\${FAKE_READ_ONCE:-}" ]; then
+  if [ -e "$GH_LOG.read" ] || [ "$1" != "api" ]; then echo "gh: HTTP 403" >&2; exit 1; fi
+  : > "$GH_LOG.read"
+fi
+printf '{"number":7,"state":"%s","draft":%s,"mergeable_state":"%s","head":{"sha":"%s"}}\\n' \\
+  "\${FAKE_STATE:-open}" "\${FAKE_DRAFT:-false}" "\${FAKE_MERGEABLE:-clean}" "$FAKE_HEAD"
 `;
 
 const FAKE_GUARD = `#!/usr/bin/env bash
 cat > "$GUARD_STDIN_LOG"
-printf '%s' "\${SKIP_MERGE_REVIEW:-unset}" > "$GUARD_ENV_LOG"
+printf '%s/%s' "\${SKIP_MERGE_REVIEW:-unset}" "\${REVIEW_STAMP_ROOT:-unset}" > "$GUARD_ENV_LOG"
 case "\${FAKE_GUARD:-allow}" in
   # Pretty-printed over several lines, as the real guard's deny() prints it (jq -n).
   deny) printf '%s\\n' '{' '  "hookSpecificOutput": {' '    "hookEventName": "PreToolUse",' '    "permissionDecision": "deny",' '    "permissionDecisionReason": "Blocked: no review record for PR #7"' '  }' '}' ;;
@@ -47,6 +55,8 @@ case "\${FAKE_GUARD:-allow}" in
   crash) exit 1 ;;
   garbage) echo "this is not json" ;;
   ask) printf '%s\\n' '{"hookSpecificOutput":{"permissionDecision":"ask"}}' ;;
+  null) echo null ;;
+  legacy) printf '%s\\n' '{"decision":"block","reason":"r"}' ;;
   twice) printf '%s\\n' '{"hookSpecificOutput":{"additionalContext":"a"}}' '{"hookSpecificOutput":{"permissionDecision":"deny"}}' ;;
 esac
 exit 0
@@ -148,7 +158,7 @@ describe("gh-pr-merge-rest.sh", () => {
     expect(merged(r.gh)).toBe(false);
   });
 
-  it.each(["crash", "garbage", "ask", "twice"])(
+  it.each(["crash", "garbage", "ask", "twice", "null", "legacy"])(
     "fails closed when the guard's answer is not a clean allow (%s)",
     (mode) => {
       const root = setup();
@@ -166,10 +176,64 @@ describe("gh-pr-merge-rest.sh", () => {
     expect(merged(r.gh)).toBe(false);
   });
 
-  it("never passes SKIP_MERGE_REVIEW through to the guard", () => {
+  it("never passes SKIP_MERGE_REVIEW or REVIEW_STAMP_ROOT through to the guard", () => {
     const root = setup();
-    run(root, ["7", "--sha", SHA], { SKIP_MERGE_REVIEW: "1" });
-    expect(readFileSync(join(root, "guard-env.log"), "utf8")).toBe("unset");
+    run(root, ["7", "--sha", SHA], {
+      SKIP_MERGE_REVIEW: "1",
+      REVIEW_STAMP_ROOT: "/tmp/forged-records",
+    });
+    expect(readFileSync(join(root, "guard-env.log"), "utf8")).toBe(
+      "unset/unset",
+    );
+  });
+
+  it("refuses when GH_REPO would retarget gh, before any gh call", () => {
+    const root = setup();
+    const r = run(root, ["7", "--sha", SHA], { GH_REPO: "other/repo" });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("GH_REPO");
+    expect(r.gh).toEqual([]);
+  });
+
+  it.each([
+    [{ FAKE_STATE: "closed" }, "not open"],
+    [{ FAKE_DRAFT: "true" }, "draft"],
+    [{ FAKE_MERGEABLE: "blocked" }, "blocked"],
+    [{ FAKE_MERGEABLE: "dirty" }, "dirty"],
+    [{ FAKE_MERGEABLE: "unstable" }, "unstable"],
+    [{ FAKE_MERGEABLE: "unknown" }, "unknown"],
+  ])(
+    "refuses a PR GitHub would not merge cleanly (%j), before asking the guard",
+    (env, word) => {
+      const root = setup();
+      const r = run(root, ["7", "--sha", SHA], env);
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain(word);
+      expect(existsSync(join(root, "guard-stdin.log"))).toBe(false);
+      expect(merged(r.gh)).toBe(false);
+    },
+  );
+
+  // The stub-guard rows above cannot show that the REAL guard reads the script's payload as a
+  // merge at all. If a detector change ever stopped matching it, the guard's silent "not a
+  // merge I gate" exit would read here as an allow and the script would merge ungated. So:
+  // the real hooks tree, a gh whose every read after the script's own fails, and the guard
+  // must get as far as trying to read PR #7 and deny.
+  it("the real merge-review-guard treats the script's payload as a merge of that PR", () => {
+    const root = setup({ withGuard: false });
+    cpSync(
+      join(__dirname, "..", "..", ".claude", "hooks"),
+      join(root, ".claude", "hooks"),
+      { recursive: true },
+    );
+    copyFileSync(
+      join(__dirname, "..", "todo-automerge-guard.sh"),
+      join(root, "scripts", "todo-automerge-guard.sh"),
+    );
+    const r = run(root, ["7", "--sha", SHA], { FAKE_READ_ONCE: "1" });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("could not read PR #7");
+    expect(merged(r.gh)).toBe(false);
   });
 
   it("refuses without ALLOW_OUTWARD_CLI=1, before any gh call", () => {
@@ -203,6 +267,7 @@ describe("gh-pr-merge-rest.sh", () => {
     [["7", "--sha", SHA.toUpperCase()]],
     [["7", "--sha", SHA, "--admin"]],
     [["7x", "--sha", SHA]],
+    [["007", "--sha", SHA]],
     [["", "--sha", SHA]],
     [["7/merge", "--sha", SHA]],
     [["--sha", SHA, "7"]],
