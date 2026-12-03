@@ -11,7 +11,9 @@ const path = require("path");
 // (upstream PR 12988). With projectService on, that runs a full type-aware
 // lint out of heap (about 4 GB) in CI and on a laptop. Single-run is inferred
 // from CI=true or an `eslint` binary run, so turn it off here, where every run
-// reads it, unless the caller set it. Remove once upstream fixes the growth.
+// reads it, unless the caller set it. Upstream report:
+// https://github.com/typescript-eslint/typescript-eslint/issues/13109 (open on
+// 2026-12-03). Remove this line once a release that fixes it is installed.
 process.env.TSESTREE_SINGLE_RUN ??= "false";
 
 // eslint-plugin-react-hooks 7 (from eslint-config-expo 56) puts the React
