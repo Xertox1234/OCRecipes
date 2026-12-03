@@ -128,12 +128,12 @@ function setupCors(app: express.Application) {
   ];
 
   const publicDomain = process.env.EXPO_PUBLIC_DOMAIN;
-  // Web frontend origin (e.g. https://ocrecipes.com). Set at web launch.
-  // Use Bearer auth on the web client — Access-Control-Allow-Credentials can
-  // be dropped once the web client is confirmed Bearer-only (no cookies). If
-  // cookie/session auth is ever adopted, a fresh CORS + CSRF security pass is
-  // required (see Risks in todos/P3-2026-06-10-web-frontend-cors-origin.md).
-  // Set the bare origin with no trailing slash, e.g. https://ocrecipes.com
+  // Web frontend origin (https://ocrecipes.com). Set at web launch; the bare
+  // origin with no trailing slash. The website signs in with an HttpOnly
+  // session cookie, so Access-Control-Allow-Credentials must stay. CORS is
+  // NOT what protects that cookie: requireAuth honours it only when the
+  // request's Origin is exactly this origin (server/lib/web-session.ts;
+  // spec docs/superpowers/specs/2026-12-03-web-sign-in-design.md).
   const webOrigin = process.env.WEB_ORIGIN;
 
   function isAllowedOrigin(origin: string | undefined): boolean {

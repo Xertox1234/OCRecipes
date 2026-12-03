@@ -204,16 +204,21 @@ Every call uses `credentials: "include"`. Page script never sees a token.
 - No third-party script on any page a signed-in person can open. A cookie cannot be stolen by an
   injected script, but such a script could act as the user while the page is open. Response headers
   (a content security policy) belong to the hosting step.
+- **Two limits of the cookie the pages must respect** (found in the W1a review, 2026-12-03):
+  a signed-in file is loaded with `fetch` and `credentials: "include"`, never a bare `src` or
+  `href` (those send the cookie with no `Origin`, so the server answers `403`); and a page lets its
+  open requests finish before it sends a call that replaces the sign-in (a later password change),
+  because a `401` for the old token clears the cookie and can arrive after the new one is set.
 - The look follows `web/DESIGN.md` and the phone app's sign-in screen; the states (empty, busy,
   each error, dark, phone width, reduced motion) are recorded there when built.
 
 ## Build order
 
-| Step    | What                                                                                             | Needs                        |
-| ------- | ------------------------------------------------------------------------------------------------ | ---------------------------- |
-| **W1a** | Server: web origin, cookie, `sendSession`, `requireAuth` cookie path, web sign-out, CORS comment | this spec approved           |
-| **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes               | W1a                          |
-| **W1c** | Set `WEB_ORIGIN=https://ocrecipes.com` on Railway; check on the real addresses, Safari included  | hosting (own step, owner OK) |
+| Step    | What                                                                                                                | Needs                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **W1a** | Server: web origin, cookie, `sendSession`, `requireAuth` cookie path, web sign-out, CORS comment — built 2026-12-03 | this spec approved           |
+| **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes                                  | W1a                          |
+| **W1c** | Set `WEB_ORIGIN=https://ocrecipes.com` on Railway; check on the real addresses, Safari included                     | hosting (own step, owner OK) |
 
 W1a changes nothing for anyone until `WEB_ORIGIN` is set: with no web origin there is no web
 request, so no cookie is set or read in production. W1a is auth work: done in the main session,

@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from "express";
+import type { Express, NextFunction, Request, Response } from "express";
 import bcrypt from "bcrypt";
 import { storage, ReservedUsernameError, isReservedUsername } from "../storage";
 import type { UpdatableUserFields } from "../storage";
@@ -44,6 +44,7 @@ import {
   registerLimiter,
   loginLimiter,
   loginAccountLimiter,
+  webSignOutLimiter,
   avatarRateLimit,
   accountDeletionLimiter,
   crudRateLimit,
@@ -73,6 +74,11 @@ import { hashPassword, isLegacyHash } from "../lib/password-hash";
 import { checkNewPassword } from "./_password-rules";
 import { secondFactorForPasswordProof } from "../services/mfa/password-proof-gate";
 import { startMfaChallenge } from "../services/mfa/challenge";
+import {
+  clearSessionCookie,
+  isWebRequest,
+  sendSession,
+} from "../lib/web-session";
 import { hashTrustKey } from "../lib/mfa/mfa-secrets";
 import { secondFactor } from "../lib/social-identity/sign-in-gates";
 import { serializeUser } from "../lib/serialize-user";
@@ -347,7 +353,7 @@ export function register(app: Express): void {
           user.tokenVersion,
           user.emailVerified,
         );
-        return res.status(201).json({ user: serializeUser(user), token });
+        return sendSession(req, res, { user: serializeUser(user), token }, 201);
       } catch (error) {
         handleRouteError(res, error, "create account");
       }
@@ -425,6 +431,8 @@ export function register(app: Express): void {
           secondFactor.requiresSecondFactor(user) &&
           !(
             validated.trustKey &&
+            // No trusted browsers yet: the website always answers a code.
+            !isWebRequest(req) &&
             (await storage.isTrustedDevice(
               user.id,
               hashTrustKey(validated.trustKey),
@@ -440,7 +448,7 @@ export function register(app: Express): void {
           user.emailVerified,
         );
 
-        res.json({ user: serializeUser(user), token });
+        sendSession(req, res, { user: serializeUser(user), token });
       } catch (error) {
         handleRouteError(res, error, "log in");
       }
@@ -881,6 +889,29 @@ export function register(app: Express): void {
       } catch (error) {
         handleRouteError(res, error, "logout");
       }
+    },
+  );
+
+  // The website's sign-out: ends THIS browser's sign-in only. It does not bump
+  // tokenVersion, so the phone stays signed in (spec 2026-12-03-web-sign-in
+  // §5, owner ruling 2026-12-03). No requireAuth: clearing a cookie needs no
+  // valid session, and must work after the token expired. The origin check
+  // stops another site from signing a visitor out.
+  // The origin check runs BEFORE the limiter: the limiter is IP-keyed, so a
+  // refused request must not spend it, or another site could fire requests
+  // from a visitor's browser until their own sign-out answered 429.
+  app.post(
+    "/api/auth/web/sign-out",
+    (req: Request, res: Response, next: NextFunction) => {
+      if (!isWebRequest(req)) {
+        return sendError(res, 403, "Origin not allowed", "ORIGIN_NOT_ALLOWED");
+      }
+      next();
+    },
+    webSignOutLimiter,
+    (_req: Request, res: Response) => {
+      clearSessionCookie(res);
+      res.json({ success: true });
     },
   );
 

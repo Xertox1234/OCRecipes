@@ -1,6 +1,6 @@
 # Copilot Instructions for OCRecipes
 
-OCRecipes is an Expo + React Native mobile app (Expo SDK 54, React 19, React Native 0.81) with an Express 5 + TypeScript backend. Database is PostgreSQL via Drizzle ORM. Authentication uses JWT bearer tokens (`Authorization: Bearer ...`, never cookies). Server state is managed with TanStack Query v5 on the client. AI features (coach chat, recipe generation, photo analysis, etc.) use OpenAI via a shared service layer.
+OCRecipes is an Expo + React Native mobile app (Expo SDK 54, React 19, React Native 0.81) with an Express 5 + TypeScript backend. Database is PostgreSQL via Drizzle ORM. Authentication uses JWT bearer tokens (`Authorization: Bearer ...`); the mobile client never uses cookies. The website alone carries the same token in an HttpOnly cookie that the server honours only for the exact web origin (`server/lib/web-session.ts`). Server state is managed with TanStack Query v5 on the client. AI features (coach chat, recipe generation, photo analysis, etc.) use OpenAI via a shared service layer.
 
 ## Mandatory workflow
 

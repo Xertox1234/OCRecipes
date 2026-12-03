@@ -16,7 +16,7 @@ import { storage, ReservedUsernameError } from "../../storage";
 import { detectImageMimeType } from "../../lib/image-mime";
 import { register } from "../auth";
 import { ZodError } from "zod";
-import { ipKeyGenerator } from "../_rate-limiters";
+import { ipKeyGenerator, webSignOutLimiter } from "../_rate-limiters";
 import {
   parsePositiveIntParam,
   parseQueryInt,
@@ -104,6 +104,14 @@ vi.mock("../../lib/pwned-password", () => ({
 }));
 
 vi.mock("express-rate-limit");
+// The website's sign-out limiter is a spy so a test can see whether a request
+// reached it (the origin check must come first). Everything else stays real.
+vi.mock("../_rate-limiters", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../_rate-limiters")>()),
+  webSignOutLimiter: vi.fn((_req: unknown, _res: unknown, next: () => void) =>
+    next(),
+  ),
+}));
 
 vi.mock("../../lib/email-config", () => ({
   emailVerificationEnabled: vi.fn(),
@@ -783,6 +791,92 @@ describe("Auth Routes", () => {
       expect(res.body.token).toBe("mock-jwt-token");
       expect(res.body.user.username).toBe("testuser");
       expect(res.body.user).not.toHaveProperty("password");
+    });
+
+    // Spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §3.
+    describe("web sign-in (session cookie)", () => {
+      const WEB = "https://ocrecipes.com";
+      const login = (origin?: string) => {
+        const req = request(app).post("/api/auth/login");
+        if (origin !== undefined) req.set("Origin", origin);
+        return req.send({ username: "testuser", password: FIFTEEN });
+      };
+      const cookies = (res: request.Response): string[] =>
+        ([] as string[]).concat(res.headers["set-cookie"] ?? []);
+
+      beforeEach(() => {
+        vi.mocked(storage.getUserByUsernameForAuth).mockResolvedValue(
+          createMockUser({ password: pv2Fifteen }),
+        );
+      });
+      afterEach(() => {
+        vi.unstubAllEnvs();
+      });
+
+      it("the web origin gets the token in an HttpOnly cookie and not in the body", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("WEB_ORIGIN", WEB);
+        const res = await login(WEB);
+
+        expect(res.status).toBe(200);
+        expect(res.body.token).toBeUndefined();
+        expect(res.body.user.username).toBe("testuser");
+        expect(cookies(res)).toHaveLength(1);
+        const cookie = cookies(res)[0];
+        expect(cookie.startsWith("__Host-ocr_session=mock-jwt-token;")).toBe(
+          true,
+        );
+        const attributes = cookie.split("; ").slice(1);
+        expect(attributes).toEqual(
+          expect.arrayContaining([
+            "Max-Age=604800",
+            "Path=/",
+            "HttpOnly",
+            "Secure",
+            "SameSite=Lax",
+          ]),
+        );
+        expect(cookie).not.toMatch(/domain=/i);
+        expect(res.headers["cache-control"]).toBe("no-store");
+      });
+
+      it("the dev web origin gets the plain-named cookie without Secure", async () => {
+        vi.stubEnv("NODE_ENV", "development");
+        vi.stubEnv("WEB_ORIGIN", "");
+        const res = await login("http://localhost:4321");
+
+        expect(res.body.token).toBeUndefined();
+        const cookie = cookies(res)[0];
+        expect(cookie.startsWith("ocr_session=mock-jwt-token;")).toBe(true);
+        expect(cookie).not.toMatch(/secure/i);
+        expect(cookie).toMatch(/HttpOnly/);
+      });
+
+      // The phone, on the day this deploys: production, no web origin yet.
+      it("no Origin with WEB_ORIGIN unset in production → the token in the body, no cookie", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("WEB_ORIGIN", "");
+        const res = await login();
+
+        expect(res.status).toBe(200);
+        expect(res.body.token).toBe("mock-jwt-token");
+        expect(cookies(res)).toHaveLength(0);
+      });
+
+      it.each([
+        ["no Origin (the phone)", undefined],
+        ["an Expo origin", "exp://192.168.1.2:8081"],
+        ["another site", "https://evil.example"],
+        ["a sibling subdomain", "https://img.ocrecipes.com"],
+      ])("%s → the token in the body, no cookie", async (_name, origin) => {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("WEB_ORIGIN", WEB);
+        const res = await login(origin);
+
+        expect(res.status).toBe(200);
+        expect(res.body.token).toBe("mock-jwt-token");
+        expect(cookies(res)).toHaveLength(0);
+      });
     });
 
     it("returns 401 for non-existent user", async () => {
@@ -1507,6 +1601,82 @@ describe("Auth Routes", () => {
     });
   });
 
+  // Spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §5.
+  describe("POST /api/auth/web/sign-out", () => {
+    const WEB = "https://ocrecipes.com";
+    const signOut = (origin?: string) => {
+      const req = request(app).post("/api/auth/web/sign-out");
+      if (origin !== undefined) req.set("Origin", origin);
+      return req.send();
+    };
+
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("WEB_ORIGIN", WEB);
+      vi.mocked(storage.incrementTokenVersion).mockClear();
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("clears the session cookie for the web origin, with no session needed", async () => {
+      const res = await signOut(WEB);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: true });
+      const cookie = ([] as string[]).concat(
+        res.headers["set-cookie"] ?? [],
+      )[0];
+      expect(cookie.startsWith("__Host-ocr_session=;")).toBe(true);
+      expect(cookie).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(cookie).toMatch(/Path=\//);
+      expect(cookie).toMatch(/Secure/);
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).not.toMatch(/domain=/i);
+      expect(res.headers["cache-control"]).toBe("no-store");
+    });
+
+    // Only this browser signs out: the phone's token must keep working.
+    it("does not bump tokenVersion", async () => {
+      await signOut(WEB);
+      expect(storage.incrementTokenVersion).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no Origin", undefined],
+      ["another site", "https://evil.example"],
+      ["a sibling subdomain", "https://img.ocrecipes.com"],
+    ])(
+      "refuses %s with 403 and leaves the cookie alone",
+      async (_n, origin) => {
+        const res = await signOut(origin);
+
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe("ORIGIN_NOT_ALLOWED");
+        expect(res.headers["set-cookie"]).toBeUndefined();
+      },
+    );
+
+    // The limiter is IP-keyed. If a refused request spent it, another site
+    // could fire requests from a visitor's browser until their own sign-out
+    // answered 429.
+    it("does not count a refused request against the rate limit", async () => {
+      vi.mocked(webSignOutLimiter).mockClear();
+      await signOut("https://evil.example");
+      await signOut();
+      expect(webSignOutLimiter).not.toHaveBeenCalled();
+
+      await signOut(WEB);
+      expect(webSignOutLimiter).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses every origin when WEB_ORIGIN is unset in production", async () => {
+      vi.stubEnv("WEB_ORIGIN", "");
+      expect((await signOut()).status).toBe(403);
+      expect((await signOut(WEB)).status).toBe(403);
+    });
+  });
+
   describe("GET /api/auth/me", () => {
     it("returns current user data", async () => {
       vi.mocked(storage.getUser).mockResolvedValue(mockUser);
@@ -2030,6 +2200,24 @@ describe("Auth Routes", () => {
           "1",
           hashTrustKey(trustKey),
         );
+      });
+
+      it("MFA + a trusted key from the web origin → still a challenge (no trusted browsers yet)", async () => {
+        vi.stubEnv("NODE_ENV", "development");
+        vi.stubEnv("WEB_ORIGIN", "");
+        vi.mocked(storage.isTrustedDevice).mockResolvedValue(true);
+        const res = await request(app)
+          .post("/api/auth/login")
+          .set("Origin", "http://localhost:4321")
+          .send({
+            username: "testuser",
+            password: "correctpassword",
+            trustKey: "k".repeat(43),
+          });
+        expect(res.body.status).toBe("mfa_required");
+        expect(res.headers["set-cookie"]).toBeUndefined();
+        expect(storage.isTrustedDevice).not.toHaveBeenCalled();
+        vi.unstubAllEnvs();
       });
 
       it("MFA + a key that is not trusted for THIS user (expired, forgotten, someone else's) → challenge", async () => {

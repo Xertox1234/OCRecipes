@@ -7,6 +7,12 @@ import { setRequestUserId } from "../lib/request-context";
 import { fireAndForget } from "../lib/fire-and-forget";
 import { logger, toError } from "../lib/logger";
 import { reportError } from "../lib/error-reporter";
+import {
+  SESSION_TTL_SECONDS,
+  clearSessionCookie,
+  isWebRequest,
+  readSessionCookie,
+} from "../lib/web-session";
 
 // Extend Express Request type.
 // userId is declared as non-optional because all routes that access it
@@ -131,13 +137,42 @@ export async function requireAuth(
   next: NextFunction,
 ): Promise<void> {
   const authHeader = req.headers.authorization;
+  let token: string;
+  // The website's token arrives in an HttpOnly cookie instead of the header
+  // (spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §4).
+  let fromCookie = false;
 
-  if (!authHeader?.startsWith("Bearer ")) {
-    sendError(res, 401, "No token provided", "NO_TOKEN");
-    return;
+  if (authHeader !== undefined) {
+    // A header decides on its own: a bad one never falls back to the cookie.
+    if (!authHeader.startsWith("Bearer ")) {
+      sendError(res, 401, "No token provided", "NO_TOKEN");
+      return;
+    }
+    token = authHeader.slice(7);
+  } else {
+    const cookieToken = readSessionCookie(req);
+    if (cookieToken === undefined) {
+      sendError(res, 401, "No token provided", "NO_TOKEN");
+      return;
+    }
+    // A browser sends the cookie whoever caused the request, so it counts
+    // only when the request's Origin is exactly the web app's — on EVERY
+    // method, so a link or navigation from another site never acts as the
+    // user. This is the CSRF guard; SameSite is not (every *.ocrecipes.com
+    // host is the same site). Never loosen it for one route.
+    if (!isWebRequest(req)) {
+      sendError(res, 403, "Origin not allowed", "ORIGIN_NOT_ALLOWED");
+      return;
+    }
+    token = cookieToken;
+    fromCookie = true;
   }
 
-  const token = authHeader.slice(7);
+  // A dead token from the cookie would be re-sent on every request: clear it.
+  const rejectToken = (message: string, code: string) => {
+    if (fromCookie) clearSessionCookie(res);
+    sendError(res, 401, message, code);
+  };
 
   try {
     const payload = jwt.verify(token, jwtSecret, {
@@ -146,7 +181,7 @@ export async function requireAuth(
     });
 
     if (!isAccessTokenPayload(payload)) {
-      sendError(res, 401, "Invalid token payload", "TOKEN_INVALID");
+      rejectToken("Invalid token payload", "TOKEN_INVALID");
       return;
     }
 
@@ -162,7 +197,7 @@ export async function requireAuth(
     const cachedVersion = getCachedTokenVersion(payload.sub);
     if (cachedVersion !== undefined) {
       if (payload.tokenVersion !== cachedVersion) {
-        sendError(res, 401, "Token has been revoked", "TOKEN_REVOKED");
+        rejectToken("Token has been revoked", "TOKEN_REVOKED");
         return;
       }
     } else {
@@ -170,7 +205,7 @@ export async function requireAuth(
       const invalidationsBeforeRead = invalidationCount;
       const user = await storage.getUser(payload.sub);
       if (!user) {
-        sendError(res, 401, "User not found", "TOKEN_INVALID");
+        rejectToken("User not found", "TOKEN_INVALID");
         return;
       }
 
@@ -179,7 +214,7 @@ export async function requireAuth(
       }
 
       if (payload.tokenVersion !== user.tokenVersion) {
-        sendError(res, 401, "Token has been revoked", "TOKEN_REVOKED");
+        rejectToken("Token has been revoked", "TOKEN_REVOKED");
         return;
       }
     }
@@ -191,12 +226,12 @@ export async function requireAuth(
     next();
   } catch (err) {
     if (err instanceof jwt.TokenExpiredError) {
-      sendError(res, 401, "Token expired", "TOKEN_EXPIRED");
+      rejectToken("Token expired", "TOKEN_EXPIRED");
       return;
     }
     // Signature, issuer, audience, not-before: the token itself is bad.
     if (err instanceof jwt.JsonWebTokenError) {
-      sendError(res, 401, "Invalid token", "TOKEN_INVALID");
+      rejectToken("Invalid token", "TOKEN_INVALID");
       return;
     }
     // Anything else (the tokenVersion read failing on a slow or down
@@ -214,7 +249,7 @@ export function generateToken(
   emailVerified: boolean,
 ): string {
   return jwt.sign({ sub: userId, tokenVersion, emailVerified }, jwtSecret, {
-    expiresIn: "7d",
+    expiresIn: SESSION_TTL_SECONDS,
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE,
   });

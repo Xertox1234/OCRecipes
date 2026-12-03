@@ -204,6 +204,63 @@ describe("POST /api/auth/mfa/verify", () => {
     );
   });
 
+  // Spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §3.
+  describe("from the web origin", () => {
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("WEB_ORIGIN", "");
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const webVerify = (body: object = {}) =>
+      request(app())
+        .post("/api/auth/mfa/verify")
+        .set("Origin", "http://localhost:4321")
+        .send({
+          challenge: CHALLENGE,
+          secondFactor: { code: "123456" },
+          ...body,
+        });
+
+    it("right code → the session cookie, and no token in the body", async () => {
+      const res = await webVerify();
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe("signed_in");
+      expect(res.body.token).toBeUndefined();
+      const cookie = ([] as string[]).concat(
+        res.headers["set-cookie"] ?? [],
+      )[0];
+      expect(cookie.startsWith("ocr_session=mock-jwt-token;")).toBe(true);
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(res.headers["cache-control"]).toBe("no-store");
+    });
+
+    it("trustDevice is ignored: no trust key is made, stored or returned", async () => {
+      const res = await webVerify({ trustDevice: true });
+      expect(res.status).toBe(200);
+      expect(res.body.trustKey).toBeUndefined();
+      expect(res.body.token).toBeUndefined();
+      expect(storage.trustDevice).not.toHaveBeenCalled();
+    });
+  });
+
+  // The phone, on the day this deploys: production, no web origin yet.
+  it("no Origin with WEB_ORIGIN unset in production → the token in the body and no cookie", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("WEB_ORIGIN", "");
+    try {
+      const res = await verify({ trustDevice: true });
+      expect(res.status).toBe(200);
+      expect(res.body.token).toBe("mock-jwt-token");
+      expect(res.body.trustKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   describe("link challenge (Connect prompt)", () => {
     beforeEach(() => {
       vi.mocked(storage.reserveMfaChallengeAttempt).mockResolvedValue(
