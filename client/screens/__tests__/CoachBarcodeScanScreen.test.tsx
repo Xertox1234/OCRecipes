@@ -41,7 +41,11 @@ const {
     current: null as {
       barcodeTypes: string[];
       isActive?: boolean;
-      onBarcodeScanned?: (result: { data: string; type: string }) => void;
+      onBarcodeScanned?: (result: {
+        data: string;
+        type: string;
+        bounds?: { x: number; y: number; width: number; height: number };
+      }) => void;
     } | null,
   },
   permissionState: {
@@ -107,6 +111,12 @@ vi.mock("@/hooks/useAiSharing", () => ({
 
 const read = (data: string) =>
   act(() => cameraProps.current?.onBarcodeScanned?.({ data, type: "ean13" }));
+
+type Bounds = { x: number; y: number; width: number; height: number };
+const readAt = (data: string, bounds: Bounds) =>
+  act(() =>
+    cameraProps.current?.onBarcodeScanned?.({ data, type: "ean13", bounds }),
+  );
 
 const advance = (ms: number) =>
   act(() => {
@@ -503,6 +513,31 @@ describe("CoachBarcodeScanScreen", () => {
     expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
     read("4006381333931");
     expect(settleCoachBarcode).not.toHaveBeenCalled();
+  });
+
+  it("locks on the centred code while a second one alternates at the edge", () => {
+    openArmed();
+    const centred = { x: 0.45, y: 0.475, width: 0.1, height: 0.05 };
+    const corner = { x: 0.9, y: 0.9, width: 0.1, height: 0.05 };
+    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) {
+      readAt("4006381333931", centred);
+      readAt("5000112637922", corner);
+    }
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    advance(SWEEP_MS);
+    advance(REVEAL_MS);
+    fireEvent.click(screen.getByLabelText("Skip the label"));
+    expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
+      code: "4006381333931",
+    });
+  });
+
+  it("does not lock on a code that only sits at the edge of the frame", () => {
+    openArmed();
+    const corner = { x: 0.9, y: 0.9, width: 0.1, height: 0.05 };
+    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++)
+      readAt("5000112637922", corner);
+    expect(screen.queryByText("Reading the barcode…")).toBeNull();
   });
 
   it("keeps looking past a code that is not a product barcode", () => {

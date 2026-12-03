@@ -1,6 +1,6 @@
 ---
 title: "Coach barcode scanner: count only the code inside the viewfinder"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
 updated: 2026-12-01
@@ -30,9 +30,9 @@ pacing change raised this as non-blocking.
 
 ## Acceptance Criteria
 
-- [ ] Only a code whose bounds centre falls inside the viewfinder counts, or
+- [x] Only a code whose bounds centre falls inside the viewfinder counts, or
       the code nearest the centre wins when several are decoded.
-- [ ] A test in `client/screens/__tests__/CoachBarcodeScanScreen.test.tsx`
+- [x] A test in `client/screens/__tests__/CoachBarcodeScanScreen.test.tsx`
       covers two alternating codes still locking on the centred one.
 
 ## Implementation Notes
@@ -64,3 +64,9 @@ pacing change raised this as non-blocking.
 ### 2026-12-01
 
 - Triage: rewritten to the template (Implementation Notes, Scope Contract, fixed `__tests__` paths).
+
+### 2026-12-03
+
+- Criterion 1 evidence: first branch only (centre filter), iOS only. `readCountsInViewfinder` in `client/screens/CoachBarcodeScanScreen-utils.ts` reads normalised 0..1 boxes (iOS `ScannedObject.boundingBox`, camera space); Android boxes are frame pixels with no frame size (a missing box arrives as all zeros) and fail open, so Android counts every read as before. The "nearest the centre wins" branch is not possible in the screen: both `CameraView` wrappers report only the first decodable code per frame (`CameraView.ios.tsx:119-124`, `CameraView.tsx:105-113`).
+- Criterion 2 evidence: `client/screens/__tests__/CoachBarcodeScanScreen.test.tsx` "locks on the centred code while a second one alternates at the edge"; helper cases in `client/screens/__tests__/CoachBarcodeScanScreen-utils.test.ts`.
+- Axis order of the iOS box is unproven, so a centre that fits in either orientation counts (looser than the viewfinder on one axis). No phone check was run on either platform.

@@ -13,6 +13,7 @@ import {
   Text,
   StyleSheet,
   Linking,
+  useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -50,6 +51,7 @@ import {
   pacingHint,
   pacingReducer,
 } from "./coach-barcode-pacing-utils";
+import { readCountsInViewfinder } from "./CoachBarcodeScanScreen-utils";
 
 type NavProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -125,6 +127,7 @@ export default function CoachBarcodeScanScreen() {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { permission, requestPermission } = useCameraPermissions();
   const [pacing, dispatch] = useReducer(pacingReducer, INITIAL_PACING);
   const cameraRef = useRef<CameraRef>(null);
@@ -158,7 +161,10 @@ export default function CoachBarcodeScanScreen() {
   // (Reduce Motion toggled mid-scan) cannot replay a haptic or a timer.
   const hapticsRef = useRef(haptics);
   const navigationRef = useRef(navigation);
+  // The camera fills this full-screen modal, so the window is the preview.
+  const viewSizeRef = useRef({ width: windowWidth, height: windowHeight });
   useLayoutEffect(() => {
+    viewSizeRef.current = { width: windowWidth, height: windowHeight };
     phaseRef.current = pacing.phase;
     pacingRef.current = pacing;
     aiAllowedRef.current = aiSharing?.allowed === true;
@@ -171,6 +177,9 @@ export default function CoachBarcodeScanScreen() {
     if (p !== "arming" && p !== "hunting" && p !== "tracking") return;
     const code = scannedProductCode(result.data);
     if (!code) return;
+    // A code outside the viewfinder is not the one being scanned: it neither
+    // counts nor resets the hold on the one that is.
+    if (!readCountsInViewfinder(result.bounds, viewSizeRef.current)) return;
     dispatch({ type: "read", code });
     if (lostTimer.current) clearTimeout(lostTimer.current);
     lostTimer.current = setTimeout(() => dispatch({ type: "lost" }), LOST_MS);
