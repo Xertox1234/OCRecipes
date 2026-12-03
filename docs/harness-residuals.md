@@ -1117,6 +1117,13 @@ only, head ed7d74b06, run 46788484282 attempt 1) failed "ND5e control: the same 
 --auto merge: allowed within 9 s". The answer was right (rc 0, no output), and the re-run passed.
 That job ran on AWS (see above), as did #2180's failed run 46795213449.
 
+Hit three more times later on 2026-12-02 (UTC), during one `/todo` run, all in the
+`Lint · Types · Patterns` job and all on PRs that touch no hook: #2193 (head 991b77f96, run
+47019499182 attempt 1) failed the `--auto` control row alone; #2197 (head cd31db148, run 47022542626) failed both ND5e rows on attempt 1 and again on attempt 2, and passed on attempt 3.
+Every re-run that passed did so with no change to the PR. The runner provider was not read for
+these runs. Still open, and now measured as costing a `--auto` PR two re-runs (about 20 minutes of
+CI each) before it could merge.
+
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 
 `npx tsx <file>` starts the tsx CLI, which opens an IPC pipe at
@@ -1152,3 +1159,25 @@ more rendering that removes each unquoted backslash the way bash does (`\x` beco
 in beside the others so it can only add denies. Like the other renderings it needs the verdict-diff
 and the corpus, and the same unescaping in `lib/cmd-detect.sh` would reach the other guards that
 source it.
+
+### HIT IN REAL USE 2026-12-02 — `test-inject-patterns.sh` `check()` fails a passing row with SIGPIPE on a slow runner (#2190)
+
+The `Lint · Types · Patterns` job of #2190 (head 6021a2280, run 47017718999 attempt 1; the PR
+changes `scripts/` only, no hook) failed one row of `.claude/hooks/test-inject-patterns.sh`:
+"`.github/workflows → architecture rules`", with `echo: write error: Broken pipe` on stderr. The
+hook's output was right. The re-run (attempt 2) passed with no change to the PR.
+
+Cause, read from the file and not reproduced locally: `check()` tests its pattern with
+`echo "$combined" | grep -q -- "$pattern"` and the file runs under `set -uo pipefail`. `grep -q`
+exits at its first match; when `$combined` is larger than the pipe buffer and `echo` is still
+writing, `echo` dies of SIGPIPE, the pipeline's status is 141, and the `if` counts a match as
+FAIL. This is the shape in
+`docs/solutions/logic-errors/pipefail-echo-grep-condition-fails-open-via-sigpipe-2026-06-27.md`,
+here in a test helper, where it fails a passing row instead of opening a guard. Which rows can
+hit it depends on the size of the injected rules text, so it grows as `docs/rules/` grows.
+
+Not fixed. The fix is a here-string in `check()` (`grep -q -- "$pattern" <<<"$combined"`), which
+has no writer to kill. The same shape is wider than this helper: 18 lines across
+`.claude/hooks/test-*.sh` match `echo "$var" | grep -q` (counted with
+`grep -rn 'echo "\$[a-z_]*" | grep -q' .claude/hooks/test-*.sh | wc -l` on main at c5b2583fe);
+which of them see output large enough to hit it was not measured.
