@@ -273,6 +273,38 @@ describe("POST /api/chat/conversations/:id/barcode-front", () => {
     expect(scannedBarcodeFrontReply).not.toHaveBeenCalled();
   });
 
+  it("404s another user's conversation before the image is read", async () => {
+    vi.mocked(storage.getChatConversation).mockResolvedValue(undefined);
+    mockFileBuffer.current = Buffer.from("not an image at all");
+    const res = await post(app);
+    expect(res.status).toBe(404);
+    expect(storage.getChatConversation).toHaveBeenCalledWith(1, "1");
+    expect(storage.createChatMessageWithLimitCheck).not.toHaveBeenCalled();
+  });
+
+  it("refuses a recipe conversation before the image is read", async () => {
+    vi.mocked(storage.getChatConversation).mockResolvedValue(
+      createMockChatConversation({ id: 1, userId: "1", type: "recipe" }),
+    );
+    mockFileBuffer.current = Buffer.from("not an image at all");
+    const res = await post(app);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("only be sent to the Coach");
+  });
+
+  it("400s a bad conversation id before the image is read", async () => {
+    mockFileBuffer.current = Buffer.from("not an image at all");
+    const res = await post(app, undefined, "abc");
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Invalid conversation ID");
+    expect(storage.getChatConversation).not.toHaveBeenCalled();
+  });
+
+  it("looks the conversation up once per request", async () => {
+    expect((await post(app)).status).toBe(201);
+    expect(storage.getChatConversation).toHaveBeenCalledTimes(1);
+  });
+
   it("replies in text when the read fails after the turn was stored", async () => {
     vi.mocked(scannedBarcodeFrontReply).mockRejectedValue(new Error("boom"));
     const res = await post(app);

@@ -108,6 +108,11 @@ const labelBodySchema = z
   .strict();
 
 export interface PhoneReadTurn {
+  /**
+   * The id of a chat the route already passed through
+   * `checkCoachConversation`; absent, `answerPhoneRead` checks it itself.
+   */
+  checkedConversationId?: number;
   /** What the stored user turn says. */
   userText: string;
   /** The turn's own daily count. */
@@ -135,6 +140,40 @@ export interface PhoneReadTurn {
   }) => Promise<PhotoReply>;
 }
 
+/**
+ * The chat's id once it is the user's own Coach chat. Otherwise answers 400
+ * (bad id, or a recipe/remix chat) or 404 (not the user's: never 403, so an
+ * id's existence is not revealed) and returns null. A route that reads an
+ * upload calls this first and passes the id on as `checkedConversationId`.
+ */
+export async function checkCoachConversation(
+  req: AuthenticatedRequest,
+  res: Response,
+  noun: string,
+): Promise<number | null> {
+  const id = parsePositiveIntParam(req.params.id);
+  if (!id) {
+    sendError(res, 400, "Invalid conversation ID", ErrorCode.VALIDATION_ERROR);
+    return null;
+  }
+
+  const conversation = await storage.getChatConversation(id, req.userId);
+  if (!conversation) {
+    sendError(res, 404, "Conversation not found", ErrorCode.NOT_FOUND);
+    return null;
+  }
+  if (conversation.type === "recipe" || conversation.type === "remix") {
+    sendError(
+      res,
+      400,
+      `${noun} can only be sent to the Coach`,
+      ErrorCode.VALIDATION_ERROR,
+    );
+    return null;
+  }
+  return id;
+}
+
 /** Everything after the body is read: the chat, the plan, the limits, the card. */
 export async function answerPhoneRead(
   req: AuthenticatedRequest,
@@ -142,25 +181,10 @@ export async function answerPhoneRead(
   brief: "full" | "short" | undefined,
   turn: PhoneReadTurn,
 ): Promise<void> {
-  const id = parsePositiveIntParam(req.params.id);
-  if (!id)
-    return sendError(
-      res,
-      400,
-      "Invalid conversation ID",
-      ErrorCode.VALIDATION_ERROR,
-    );
-
-  const conversation = await storage.getChatConversation(id, req.userId);
-  if (!conversation)
-    return sendError(res, 404, "Conversation not found", ErrorCode.NOT_FOUND);
-  if (conversation.type === "recipe" || conversation.type === "remix")
-    return sendError(
-      res,
-      400,
-      `${turn.noun} can only be sent to the Coach`,
-      ErrorCode.VALIDATION_ERROR,
-    );
+  const id =
+    turn.checkedConversationId ??
+    (await checkCoachConversation(req, res, turn.noun));
+  if (!id) return;
 
   // The reply is a write card, and write cards are Coach Pro's.
   const features = await checkPremiumFeature(

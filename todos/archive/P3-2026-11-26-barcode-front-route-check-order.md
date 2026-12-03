@@ -1,6 +1,6 @@
 ---
 title: "/barcode-front: check the conversation before reading the image"
-status: backlog
+status: done
 priority: low
 created: 2026-11-26
 updated: 2026-12-01
@@ -30,10 +30,10 @@ and then calls `answerPhoneRead` (`:98`), which does the conversation lookup.
 
 ## Acceptance Criteria
 
-- [ ] The conversation lookup and type check run before `requireValidImage`
+- [x] The conversation lookup and type check run before `requireValidImage`
       (for example, an `answerPhoneRead` option to take a pre-checked
       conversation), matching chat-photo's order.
-- [ ] `server/routes/__tests__/chat-barcode-front.test.ts` asserts a 404 for
+- [x] `server/routes/__tests__/chat-barcode-front.test.ts` asserts a 404 for
       another user's conversation before the image is read.
 
 ## Implementation Notes
@@ -66,3 +66,8 @@ and then calls `answerPhoneRead` (`:98`), which does the conversation lookup.
 ### 2026-12-01
 
 - Triage: rewritten to the template (Implementation Notes, Scope Contract, fixed `__tests__` paths). Still current: the image is read at `:94` before the lookup.
+
+### 2026-12-02
+
+- Criterion 1 evidence: `checkCoachConversation` in server/routes/chat-barcode.ts, called first in chat-barcode-front.ts; `answerPhoneRead` takes `checkedConversationId`.
+- Criterion 2 evidence: chat-barcode-front.test.ts "404s another user's conversation before the image is read".
