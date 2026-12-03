@@ -1,0 +1,46 @@
+---
+// Placeholder for the Cookbook Studio (owner ruling 2026-12-02: placeholder
+// only). One static page: no editor, no prices and no sign-up form.
+import Site from "../layouts/Site.astro";
+---
+
+<Site
+  title="Cookbooks: coming soon to OCRecipes"
+  description="The OCRecipes Cookbook Studio is coming soon: it will turn the recipes you have saved into a book."
+>
+  <section class="wrap placeholder">
+    <p class="eyebrow">Coming soon</p>
+    <h1>Cookbooks</h1>
+    <p class="lead">
+      The Cookbook Studio will turn the recipes you’ve saved in OCRecipes into a
+      book: choose the recipes, sort them into chapters and pick a style.
+    </p>
+    <p class="lead">
+      When it opens you’ll be able to download your book as a PDF or order a
+      printed copy.
+    </p>
+    <p><a class="text-link" href="/">Back to OCRecipes</a></p>
+  </section>
+</Site>
+
+<style>
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: 96px;
+    padding-bottom: 120px;
+    min-height: 60vh;
+  }
+
+  .placeholder > * {
+    max-width: 36em;
+  }
+
+  h1 {
+    font-size: clamp(34px, 3.1vw, 44px);
+    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+</style>

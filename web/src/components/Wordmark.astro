@@ -1,0 +1,10 @@
+---
+// The text-only wordmark, as a file rather than inline SVG: it is used twice
+// on a page and its gradient and mask ids would collide. The dark file has
+// light lettering; the device's theme picks one.
+---
+
+<picture>
+  <source srcset="/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
+  <img src="/wordmark-light.svg" alt="OCRecipes" width="852" height="186" />
+</picture>

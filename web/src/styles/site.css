@@ -1,0 +1,306 @@
+/* Tokens: the web copy of client/constants/theme.ts (light and dark), as the
+   design system's colors_and_type.css lists them. Dark follows the device. */
+:root {
+  color-scheme: light dark;
+
+  --text: #1c1410;
+  --text-secondary: #6b6b6b;
+  --link: #b5451c;
+  --link-pressed: #8a3415;
+  /* Fill behind white text. The same in both themes: the dark --link fails
+     contrast as a fill under white. */
+  --accent-solid: #b5451c;
+  --accent-solid-pressed: #8a3415;
+  --focus-ring: #b5451c;
+  --background-root: #faf6f0;
+  --background-default: #faf6f0;
+  --background-secondary: #eee6da;
+  --border: #d9cfc3;
+  --success: #007a30;
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+  --font-sans:
+    "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --r-button: 8px;
+  --r-card: 15px;
+  --r-thumbnail: 10px;
+  --page-width: 1200px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f5efe6;
+    --text-secondary: #b8a898;
+    --link: #e07050;
+    --link-pressed: #c4521a;
+    --focus-ring: #e07050;
+    --background-root: #1e1814;
+    --background-default: #1e1814;
+    --background-secondary: #2c2420;
+    --border: #4d3c34;
+    --success: #4caf7d;
+    --shadow-card: none;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
+  background: var(--background-root);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+img,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--link);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--link-pressed);
+}
+
+/* Keyboard focus: the same ring on every link and button, clear of the
+   element so it shows on any background. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+[id] {
+  scroll-margin-top: 16px;
+}
+
+.wrap {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 10;
+  padding: 10px 14px;
+  border-radius: var(--r-button);
+  background: var(--background-root);
+  border: 1px solid var(--border);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* ---- Buttons ---- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: var(--r-button);
+  font: 600 16px/24px var(--font-sans);
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+  .btn:active {
+    transform: none;
+  }
+}
+
+.btn-primary,
+.btn-primary:hover {
+  background: var(--accent-solid);
+  color: #ffffff;
+}
+
+.btn-primary:hover,
+.btn-primary:active {
+  background: var(--accent-solid-pressed);
+}
+
+.btn-small {
+  height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* ---- Shared type ---- */
+
+.eyebrow {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.section-title {
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.lead {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.text-link {
+  display: inline-block;
+  padding: 8px 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- Header and footer ---- */
+
+.site-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.wordmark {
+  display: block;
+  border-radius: 4px;
+}
+
+.wordmark img {
+  height: 30px;
+  width: auto;
+}
+
+.site-footer .wordmark img {
+  height: 20px;
+}
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  flex: 1 1 auto;
+  font-size: 15px;
+}
+
+.site-nav a {
+  /* Padding makes the tap area taller than the text. */
+  padding: 8px 0;
+  color: var(--text);
+}
+
+.site-nav a:hover {
+  color: var(--link);
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+}
+
+.site-footer .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 32px;
+  padding-bottom: 32px;
+}
+
+.site-footer .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  font-size: 14px;
+}
+
+.site-footer nav a {
+  padding: 8px 0;
+  color: var(--text-secondary);
+}
+
+.site-footer nav a:hover {
+  color: var(--link);
+}
