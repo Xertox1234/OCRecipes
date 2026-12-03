@@ -197,6 +197,15 @@ export function entryTotals(rows: EntryRow[]): EntryTotals {
   };
 }
 
+/** What a screen reader hears when the estimate lands and the review opens. */
+export function estimateAnnouncement(rows: EntryRow[]): string {
+  const { calories } = entryTotals(rows);
+  const count = rows.length;
+  return `Estimated, ${calories} kcal, ${count} ${count === 1 ? "food" : "foods"}`;
+}
+
+export const EDIT_TITLE_ANNOUNCEMENT = "Back to the dish name";
+
 export function formatTotalsLine(totals: EntryTotals): string {
   return `${totals.protein} g protein · ${totals.carbs} g carbs · ${totals.fat} g fat`;
 }
