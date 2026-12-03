@@ -110,7 +110,13 @@ function SettingsCard() {
         return (
           <View key={s.key}>
             <View style={styles.settingRow}>
-              <View style={styles.settingText}>
+              {/* Hidden from screen readers: the Switch is the one stop and
+                  carries the label, state and any disabled reason. */}
+              <View
+                style={styles.settingText}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
                 <ThemedText style={styles.settingLabel}>{s.label}</ThemedText>
                 <ThemedText
                   style={[styles.small, { color: theme.textSecondary }]}
@@ -119,8 +125,10 @@ function SettingsCard() {
                 </ThemedText>
               </View>
               <Switch
-                accessibilityLabel={s.label}
-                accessibilityHint={description}
+                accessibilityLabel={
+                  blocked ? `${s.label}, ${description}` : s.label
+                }
+                accessibilityHint={blocked ? undefined : description}
                 value={shown[s.key]}
                 disabled={isPending || blocked}
                 onValueChange={(v) => {
