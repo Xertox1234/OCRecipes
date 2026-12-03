@@ -14,6 +14,8 @@ import {
   runNpmAudit,
   runJscpd,
   runKnip,
+  runMadge,
+  MADGE_ENV,
   FILE_LENGTH_THRESHOLD,
   MAX_FINDINGS_PER_TOOL,
   NPX_PINS,
@@ -452,6 +454,51 @@ describe("tool runners (fail-open behavior, mocked spawnSync)", () => {
     const run = runJscpd("/repo");
     expect(run.status).toBe("ok");
     expect(run.findings).toEqual([]);
+  });
+
+  it("runMadge asks madge to skip type-only imports (env, no file) and a value cycle is still reported", () => {
+    // Fixture outputs: a type-only cycle (a<->b via `import type`) is erased by
+    // skipTypeImports, so madge prints []; a value cycle (c<->d) still prints.
+    spawn.mockReturnValueOnce(spawnResult({ stdout: "[]", status: 0 }));
+    const typeOnly = runMadge("/repo");
+    expect(typeOnly.status).toBe("ok");
+    expect(typeOnly.findings).toEqual([]);
+    const call = spawn.mock.calls[spawn.mock.calls.length - 1];
+    const opts = call[2] as { env?: Record<string, string> };
+    expect(opts.env).toMatchObject(MADGE_ENV);
+    expect(MADGE_ENV).toEqual({
+      madge_detectiveOptions__ts__skipTypeImports: "true",
+      madge_detectiveOptions__tsx__skipTypeImports: "true",
+    });
+
+    spawn.mockReturnValueOnce(
+      spawnResult({ stdout: JSON.stringify([["c.ts", "d.ts"]]), status: 1 }),
+    );
+    const valueCycle = runMadge("/repo");
+    expect(valueCycle.status).toBe("ok");
+    expect(valueCycle.findings).toHaveLength(1);
+    expect(valueCycle.findings[0].files).toBe("c.ts, d.ts");
+    // The re-run command in the row carries the same env the scanner ran with.
+    expect(valueCycle.findings[0].verification).toContain(
+      "madge_detectiveOptions__ts__skipTypeImports=true",
+    );
+    expect(valueCycle.findings[0].verification).toContain(
+      "madge_detectiveOptions__tsx__skipTypeImports=true",
+    );
+  });
+
+  it("runMadge stays fail-open: a spawn failure or junk output is skipped, never a clean zero", () => {
+    spawn.mockReturnValueOnce(
+      spawnResult({ error: new Error("spawn npx ENOENT"), status: null }),
+    );
+    expect(runMadge("/repo").status).toBe("skipped");
+    spawn.mockReturnValueOnce(
+      spawnResult({ stdout: "oops", stderr: "madge exploded", status: 2 }),
+    );
+    const run = runMadge("/repo");
+    expect(run.status).toBe("skipped");
+    expect(run.findings).toEqual([]);
+    expect(run.note).toContain("madge exploded");
   });
 
   it("includes the tool's stderr in the skip note when output is unparseable", () => {

@@ -1,6 +1,6 @@
 ---
 title: "Make the audit scanner's madge run skip type-only imports"
-status: backlog
+status: done
 priority: low
 created: 2026-11-19
 updated: 2026-11-19
@@ -21,10 +21,10 @@ github_issue:
 
 ## Acceptance Criteria
 
-- [ ] The scanner's madge call skips type-only imports (madge 8 reads `.madgerc` from cwd — pass the config without leaving a file in the repo, e.g. a temp cwd or madge's JS API)
-- [ ] A test pins that a type-only cycle is not reported and a value cycle still is (both as fixtures)
-- [ ] The row's Verification re-run command matches what the scanner actually runs
-- [ ] Fail-open behaviour unchanged (a madge failure is still `skipped — <reason>`, never a clean zero)
+- [x] The scanner's madge call skips type-only imports (madge 8 reads `.madgerc` from cwd — pass the config without leaving a file in the repo, e.g. a temp cwd or madge's JS API)
+- [x] A test pins that a type-only cycle is not reported and a value cycle still is (both as fixtures)
+- [x] The row's Verification re-run command matches what the scanner actually runs
+- [x] Fail-open behaviour unchanged (a madge failure is still `skipped — <reason>`, never a clean zero)
 
 ## Implementation Notes
 
@@ -46,3 +46,10 @@ github_issue:
 ### 2026-11-19
 
 - Filed from the 2026-11-19 maintainability audit codification.
+
+### 2026-12-02
+
+- Criterion 1 evidence: `scripts/audit-scanners.ts` MADGE*ENV (madge*\* env read by rc; no file in repo). Verified by reading madge 8.0.0 / rc / detective-typescript source; live madge run was blocked in the sandbox.
+- Criterion 2 evidence: `scripts/__tests__/audit-scanners.test.ts` runMadge tests use mocked madge output (type-only fixture -> [], value cycle -> reported) and assert the env passed to spawn; not a real madge run.
+- Criterion 3 evidence: parseMadge verification string now carries the same env prefix (test asserts it).
+- Criterion 4 evidence: fail-open test for spawn error and unparseable output.

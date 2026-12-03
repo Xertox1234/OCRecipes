@@ -1,6 +1,6 @@
 ---
 title: "Replace useChat's handleEvent if-chain with a pure applyChatSseEvent"
-status: backlog
+status: done
 priority: low
 created: 2026-11-19
 updated: 2026-12-01
@@ -23,9 +23,9 @@ Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 
 ## Acceptance Criteria
 
-- [ ] One stream ref object + a single `publish()` to state
-- [ ] Pure `applyChatSseEvent(stream, data) -> { stream, effects }` with Vitest cases per event type
-- [ ] Effects (query invalidation, notify) run in the hook; 16 ms flush timer and epoch check unchanged
+- [x] One stream ref object + a single `publish()` to state
+- [x] Pure `applyChatSseEvent(stream, data) -> { stream, effects }` with Vitest cases per event type
+- [x] Effects (query invalidation, notify) run in the hook; 16 ms flush timer and epoch check unchanged
 
 ## Implementation Notes
 
@@ -52,3 +52,9 @@ Source: `docs/audits/2026-11-19-maintainability.md` (local manifest).
 ### 2026-12-01
 
 - Triage: still current after #2174. Line numbers refreshed and the shared transport named (`client/lib/chat-stream.ts`).
+
+### 2026-12-02
+
+- Criterion 1 evidence: client/hooks/useChat.ts `streamRef` (one ChatStream ref) and `publishStream` (the single publish of non-content fields; content stays on the 16 ms timer / done / override paths).
+- Criterion 2 evidence: client/hooks/chat-sse-event.ts `applyChatSseEvent`; client/hooks/**tests**/chat-sse-event.test.ts.
+- Criterion 3 evidence: effects (invalidate, error copy, flush timer, epoch check) remain in useChat.ts; existing useChat.test.ts passes unchanged.

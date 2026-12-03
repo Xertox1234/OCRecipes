@@ -34,11 +34,16 @@ import type { ChatConversation } from "@/types/api";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
 import type { SavedRecipeLinkStatus } from "@shared/schemas/saved-items";
+import type { FinderAction, FinderBlock } from "@shared/schemas/recipe-finder";
 import {
-  finderBlockSchema,
-  type FinderAction,
-  type FinderBlock,
-} from "@shared/schemas/recipe-finder";
+  EMPTY_CHAT_STREAM,
+  applyChatSseEvent,
+  type ChatSseEvent,
+  type ChatStream,
+  type StreamingRecipe,
+} from "@/hooks/chat-sse-event";
+
+export type { StreamingRecipe } from "@/hooks/chat-sse-event";
 
 // Must exceed the server's SSE_TIMEOUT_MS (same route, server/routes/chat.ts):
 // the server arms its timer only after auth and the daily-limit write, so an
@@ -58,21 +63,6 @@ export const CHAT_INACTIVITY_MS = SSE_TIMEOUT_MS + 5_000;
  */
 const REREAD_BEFORE_ERROR_MS = 3_000;
 
-/** The SSE event fields `sendMessage` reads (everything is optional). */
-interface ChatSseEvent {
-  status?: unknown;
-  finder?: unknown;
-  recipe?: StreamingRecipe;
-  allergenWarning?: string;
-  imageUrl?: string;
-  imageUnavailable?: boolean;
-  content?: string;
-  /** Server screened the reply as unsafe: replace everything streamed so far. */
-  safety_override?: string;
-  done?: boolean;
-  error?: unknown;
-}
-
 export interface ChatMessage {
   id: number;
   conversationId: number;
@@ -80,19 +70,6 @@ export interface ChatMessage {
   content: string;
   metadata: unknown;
   createdAt: string;
-}
-
-/** Recipe data from SSE recipe card event */
-export interface StreamingRecipe {
-  title: string;
-  description: string;
-  difficulty: string;
-  timeEstimate: string;
-  servings: number;
-  ingredients: { name: string; quantity: string; unit: string }[];
-  instructions: string[];
-  dietTags: string[];
-  imageUrl?: string | null;
 }
 
 // ---- Recipe/remix post-abort poll ----
@@ -385,12 +362,18 @@ export function useSendMessage(conversationId: number | null) {
 
   // Refs for stale-closure-safe access inside streaming callbacks
   const isStreamingRef = useRef(false);
-  const streamingContentRef = useRef("");
-  // The current (or last) stream's recipe and finder block, written alongside
-  // their state. With streamingContentRef they form getStreamSnapshot below.
-  // Reset only when the next send starts, never at the stream's end.
-  const streamingRecipeRef = useRef<StreamingRecipe | null>(null);
-  const streamingFinderRef = useRef<FinderBlock | null>(null);
+  // The current (or last) stream's content, recipe and finder block, written
+  // alongside their state; getStreamSnapshot reads it. Replaced only when the
+  // next send starts, never at the stream's end.
+  const streamRef = useRef<ChatStream>(EMPTY_CHAT_STREAM);
+
+  /** Publishes a stream's non-content fields to state (content is throttled). */
+  const publishStream = useCallback((s: ChatStream) => {
+    setStreamingRecipe(s.recipe);
+    setAllergenWarning(s.allergenWarning);
+    setStreamingFinder(s.finder);
+    setStreamingStatus(s.status);
+  }, []);
 
   /**
    * What the current (or last) stream delivered, read synchronously. The
@@ -400,9 +383,9 @@ export function useSendMessage(conversationId: number | null) {
    */
   const getStreamSnapshot = useCallback(
     () => ({
-      content: streamingContentRef.current,
-      recipe: streamingRecipeRef.current,
-      finder: streamingFinderRef.current,
+      content: streamRef.current.content,
+      recipe: streamRef.current.recipe,
+      finder: streamRef.current.finder,
     }),
     [],
   );
@@ -428,11 +411,8 @@ export function useSendMessage(conversationId: number | null) {
     isStreamingRef.current = false;
     setIsStreaming(false);
     setStreamingContent("");
-    setStreamingRecipe(null);
-    setAllergenWarning(null);
-    setStreamingFinder(null);
-    setStreamingStatus(null);
-  }, []);
+    publishStream(EMPTY_CHAT_STREAM);
+  }, [publishStream]);
 
   // On unmount, stop a send that has NOT gone out yet: bumping the epoch
   // makes sendMessage's token-read continuation return instead of sending
@@ -467,15 +447,10 @@ export function useSendMessage(conversationId: number | null) {
       const epoch = ++sendEpochRef.current;
       cancelPollRef.current?.();
       cancelPollRef.current = null;
-      streamingContentRef.current = "";
-      streamingRecipeRef.current = null;
-      streamingFinderRef.current = null;
+      streamRef.current = EMPTY_CHAT_STREAM;
       setIsStreaming(true);
       setStreamingContent("");
-      setStreamingRecipe(null);
-      setAllergenWarning(null);
-      setStreamingFinder(null);
-      setStreamingStatus(null);
+      publishStream(EMPTY_CHAT_STREAM);
       setStreamError(false);
       setRequestError(null);
       setRequestErrorCode(null);
@@ -513,63 +488,30 @@ export function useSendMessage(conversationId: number | null) {
           // A server error ends the reply: later events are ignored.
           if (sseErrorReceived) return;
 
-          if (typeof data.status === "string") {
-            setStreamingStatus(data.status);
+          const { stream, effects } = applyChatSseEvent(
+            streamRef.current,
+            data,
+          );
+          streamRef.current = stream;
+          publishStream(stream);
+          if (effects.scheduleContentFlush && !pendingFlush) {
+            pendingFlush = true;
+            setTimeout(() => {
+              // Per stream: after an abort and a new send, this timer
+              // belongs to the old stream and must not publish into the
+              // new one.
+              if (epoch === sendEpochRef.current && isStreamingRef.current) {
+                setStreamingContent(streamRef.current.content);
+              }
+              pendingFlush = false;
+            }, 16);
           }
-          if (data.finder) {
-            // An old or malformed block is dropped, never rendered.
-            const parsed = finderBlockSchema.safeParse(data.finder);
-            if (parsed.success) {
-              streamingFinderRef.current = parsed.data;
-              setStreamingFinder(parsed.data);
-            }
-          }
-          if (data.recipe) {
-            streamingRecipeRef.current = data.recipe;
-            setStreamingRecipe(data.recipe);
-            if (data.allergenWarning) {
-              setAllergenWarning(data.allergenWarning);
-            }
-          }
-          if (data.imageUrl) {
-            const prev = streamingRecipeRef.current;
-            streamingRecipeRef.current = prev
-              ? { ...prev, imageUrl: data.imageUrl }
-              : null;
-            setStreamingRecipe(streamingRecipeRef.current);
-          }
-          if (data.imageUnavailable) {
-            const prev = streamingRecipeRef.current;
-            streamingRecipeRef.current = prev
-              ? { ...prev, imageUrl: null }
-              : null;
-            setStreamingRecipe(streamingRecipeRef.current);
-          }
-          if (data.content) {
-            streamingContentRef.current += data.content;
-            if (!pendingFlush) {
-              pendingFlush = true;
-              setTimeout(() => {
-                // Per stream: after an abort and a new send, this timer
-                // belongs to the old stream and must not publish into the
-                // new one.
-                if (epoch === sendEpochRef.current && isStreamingRef.current) {
-                  setStreamingContent(streamingContentRef.current);
-                }
-                pendingFlush = false;
-              }, 16);
-            }
-          }
-          if (typeof data.safety_override === "string") {
-            // The ref is assigned first, so a pending 16 ms flush can only
+          if (effects.publishContentNow) {
+            // The ref was replaced above, so a pending 16 ms flush can only
             // publish the override, never the unsafe text it replaces.
-            streamingContentRef.current = data.safety_override;
-            streamingRecipeRef.current = null;
-            setStreamingContent(data.safety_override);
-            setStreamingRecipe(null);
-            setAllergenWarning(null);
+            setStreamingContent(stream.content);
           }
-          if (data.done) {
+          if (effects.done) {
             receivedDone = true;
             // End-of-stream flush: `done` can arrive before the 16 ms timer
             // above fires (e.g. a {finder, content} offer event) — publish
@@ -578,7 +520,7 @@ export function useSendMessage(conversationId: number | null) {
             // the whole body lands in onload, this flush and the `finally`
             // clear share one batch, so the bridge reads getStreamSnapshot.
             if (isStreamingRef.current) {
-              setStreamingContent(streamingContentRef.current);
+              setStreamingContent(stream.content);
             }
             void queryClient.invalidateQueries({
               queryKey: chatMessagesKey(effectiveId),
@@ -589,7 +531,7 @@ export function useSendMessage(conversationId: number | null) {
           }
           // Server-sent application error — surface via requestError instead
           // of throwing, so callers that don't await sendMessage still see it.
-          if (data.error) {
+          if (effects.error) {
             // The event's text is server wording — show static copy.
             setRequestError(CHAT_GENERIC_ERROR);
             sseErrorReceived = true;
@@ -683,7 +625,7 @@ export function useSendMessage(conversationId: number | null) {
           markChatTurnStale(queryClient, effectiveId);
         } else if (
           !receivedDone &&
-          (streamingContentRef.current.length > 0 ||
+          (streamRef.current.content.length > 0 ||
             // A clean 2xx close before the first token (a proxy or the
             // server dropped it): no reply is coming, so it must not end
             // silently. A server-sent error already said so.
@@ -704,7 +646,7 @@ export function useSendMessage(conversationId: number | null) {
           // disconnect), so one re-read can come too early. Keep looking, as
           // the dead-socket path does, so the reply shows up when it lands.
           if (
-            streamingContentRef.current.length === 0 &&
+            streamRef.current.content.length === 0 &&
             epoch === sendEpochRef.current
           ) {
             cancelPollRef.current = pollChatTurnSettled(
@@ -758,10 +700,7 @@ export function useSendMessage(conversationId: number | null) {
           isStreamingRef.current = false;
           setIsStreaming(false);
           setStreamingContent("");
-          setStreamingRecipe(null);
-          setAllergenWarning(null);
-          setStreamingFinder(null);
-          setStreamingStatus(null);
+          publishStream(EMPTY_CHAT_STREAM);
         }
         // requestError is intentionally NOT cleared here: clearing in the same
         // synchronous finally frame as the error-copy setRequestError call batches to null
@@ -772,7 +711,7 @@ export function useSendMessage(conversationId: number | null) {
         // unmount to clear stale requestError state.
       }
     },
-    [conversationId, queryClient],
+    [conversationId, queryClient, publishStream],
   );
 
   return {
