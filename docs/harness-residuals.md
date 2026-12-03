@@ -1181,3 +1181,51 @@ has no writer to kill. The same shape is wider than this helper: 18 lines across
 `.claude/hooks/test-*.sh` match `echo "$var" | grep -q` (counted with
 `grep -rn 'echo "\$[a-z_]*" | grep -q' .claude/hooks/test-*.sh | wc -l` on main at c5b2583fe);
 which of them see output large enough to hit it was not measured.
+
+### HIT IN REAL USE 2026-12-03 — a Claude Code cloud session cannot merge any PR: both merge routes are refused (#2211)
+
+#2211 (one line of `CLAUDE.md`) was reviewed on its final head, green on all checks, and the
+owner had said "Merge". Neither route worked, and the owner merged in the browser:
+
+- The `gh pr` merge subcommand is GraphQL, which a cloud session is refused (HTTP 403). Both
+  guards passed the command; GitHub did not.
+- The REST route (`PUT repos/{owner}/{repo}/pulls/<n>/merge` through `gh api`) is denied by
+  `merge-review-guard.sh` with "could not resolve a PR number": that guard resolves a PR only
+  from the `gh pr` argument shape and deliberately never out of a URL path (its comment at the
+  endpoint check records five fail-open shapes from attempts at a path parser).
+
+The 2026-11-23 fix (#1985) made the guard able to READ a PR from a cloud session; it did not
+give that session a merge command the guard could resolve.
+
+**FIXED 2026-12-03 (branch `claude/elegant-bohr-alz3bv`).** `scripts/gh-pr-merge-rest.sh
+<n> --sha <head sha>` is the cloud merge route. It takes the PR number as an all-digits
+argument (nothing is parsed from a path), requires `ALLOW_OUTWARD_CLI=1` like an immediate
+merge does under `guard-outward-cli.sh`, requires the PR's head to be the given sha, runs
+`merge-review-guard.sh` on the canonical squash-merge payload for that number, and merges over
+REST with `sha=` only when the guard's answer is a clean allow (rc 0, and no output or one JSON
+object with no decision other than `allow`). The guard's detectors are unchanged; only its
+ref-less deny message gained a pointer to the script. Tests:
+`scripts/__tests__/gh-pr-merge-rest.test.ts` (stub `gh` and stub guard; deny, ask, unreadable
+output, non-zero exit and a missing guard all refuse before any PUT).
+
+Still open:
+
+- **The script is not itself seen by either guard.** A hook reads the Bash command text, and
+  `bash scripts/gh-pr-merge-rest.sh 7 --sha …` carries no merge shape, so the gate runs because
+  the script calls it, not because a hook fired. Any other script that calls the REST merge
+  route is equally unseen: the hooks read command text, not what a script file does (measured
+  2026-12-03: both guards allow the script's command line, with and without the prefix).
+- **`SKIP_MERGE_REVIEW` does not apply to this route.** The script removes it from the guard's
+  environment so a caller cannot self-authorize by prefixing it. An emergency skip from a cloud
+  session means merging on the GitHub page.
+- **No `--auto`, no `--delete-branch`.** The script merges now or refuses. Arming auto-merge
+  from a cloud session (`PUT …/pulls/<n>/ccr/auto_merge`) is a mutating `gh api` call that
+  `guard-outward-cli.sh` denies without `ALLOW_OUTWARD_CLI=1` and that `merge-review-guard.sh`
+  does not classify (its endpoint test is `pulls.*merge`, which `auto_merge` matches, so it
+  takes the same ref-less deny). `/todo`'s auto-merge step therefore still cannot run there.
+- **Opening a PR from a cloud session** is `gh api … /pulls` with an implicit or explicit POST,
+  which `guard-outward-cli.sh` denies without `ALLOW_OUTWARD_CLI=1`. With the prefix it works
+  (the hook allows it); whether the session's permission classifier also allows it depends on
+  the owner having asked for the PR. Not changed here.
+- **Not exercised against GitHub.** The merge call itself was verified against a stub only;
+  the first real cloud merge through the script is the live check.

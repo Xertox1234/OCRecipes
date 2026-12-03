@@ -43,7 +43,7 @@ OCRecipes: a mobile nutrition tracker — Expo/React Native client (`client/`), 
 
 - Symbol work: the `LSP` tool before grep; the first query can come back cold — re-run once. When delegating symbol work to read-only agents, include that directive. Rules: `docs/rules/lsp.md`.
 - GitHub: prefer `mcp__github__*` tools (deferred — load with `ToolSearch` `select:`) over `gh`; keep `gh` for CI logs.
-- Cloud sessions (claude.ai/code) have neither. No `LSP` tool (LSP plugins don't run there): use grep, search both the `@/` / `@shared/` alias and the relative import form, and say that an "unused" claim rests on grep; a rename or signature change stays unconfirmed until CI's type check passes. No `mcp__github__*` server: use `gh api` (REST); GraphQL-backed commands such as `gh pr view` are refused.
+- Cloud sessions (claude.ai/code) have neither. No `LSP` tool (LSP plugins don't run there): use grep, search both the `@/` / `@shared/` alias and the relative import form, and say that an "unused" claim rests on grep; a rename or signature change stays unconfirmed until CI's type check passes. No `mcp__github__*` server: use `gh api` (REST); GraphQL-backed commands such as `gh pr view` and `gh pr merge` are refused — merge with `scripts/gh-pr-merge-rest.sh` (`/land` step 4).
 - Code review: the `code-reviewer` subagent or `/code-review`, never a kimi script. Kimi scripts only on explicit request or the sanctioned embeds in `docs/AI_WORKFLOW.md` → Cheap-Worker Delegation; never on JWT auth, IAP receipt validation or user health data.
 
 ## Knowledge base
