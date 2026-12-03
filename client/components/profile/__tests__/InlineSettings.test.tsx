@@ -81,6 +81,17 @@ describe("InlineSettings — family planning rows", () => {
     expect(onToggle).toHaveBeenCalledWith(true);
   });
 
+  it("hides the visible label from screen readers so the row has one stop", () => {
+    renderComponent(<InlineSettings {...baseProps} family={family} />);
+    const label = screen.getByText("Plan for my family");
+    expect(label.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(
+      screen
+        .getByRole("switch", { name: "Plan for my family" })
+        .closest('[aria-hidden="true"]'),
+    ).toBeNull();
+  });
+
   it("disables the switch while the change is saving", () => {
     renderComponent(
       <InlineSettings

@@ -1,6 +1,6 @@
 ---
 title: "Stop switch rows from reading their label twice"
-status: backlog
+status: done
 priority: low
 created: 2026-11-21
 updated: 2026-12-01
@@ -21,8 +21,8 @@ Accessibility audit 2026-11-21 finding, deferred at triage by the owner (or a pa
 
 ## Acceptance Criteria
 
-- [ ] One focus stop per switch row, carrying label, state and any disabled reason
-- [ ] Tapping the row text toggles, or the text is hidden
+- [x] One focus stop per switch row, carrying label, state and any disabled reason
+- [x] Tapping the row text toggles, or the text is hidden
 
 ## Implementation Notes
 
@@ -37,3 +37,10 @@ Make the whole row the one accessible element (`accessible` + `accessibilityRole
 ### 2026-12-01
 
 - Triage: Implementation Notes expanded (was 'Files as listed, tests').
+
+### 2026-12-02
+
+- Criterion 1 evidence: `WeeklyReportsScreen.test.tsx` "gives each switch row one screen-reader stop" and "says why the push switch is off-limits" (reason in the label); `InlineSettings.test.tsx` "hides the visible label from screen readers so the row has one stop"
+- Criterion 2 evidence: took the "text is hidden" branch (row-level `switch` role on a non-Pressable is barred by docs/rules/accessibility.md); same tests
+- Not verified on a device: VoiceOver/TalkBack stop count (jsdom cannot prove it)
+- Same double-read remains on `client/screens/CoachRemindersScreen.tsx` (out of scope)

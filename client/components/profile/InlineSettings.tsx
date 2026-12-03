@@ -95,10 +95,14 @@ export const InlineSettings = React.memo(function InlineSettings({
 
         {family?.visible ? (
           <>
-            {/* Layout only: the Switch below is the accessible control, as on
-                the Coach reminders screen. */}
+            {/* Layout only: the Switch below is the one screen-reader stop, so
+                the visible label is hidden rather than read as a second stop. */}
             <View style={styles.row}>
-              <View style={styles.rowLeft}>
+              <View
+                style={styles.rowLeft}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
                 <Feather
                   name="users"
                   size={20}

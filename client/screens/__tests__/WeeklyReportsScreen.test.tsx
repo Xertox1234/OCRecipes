@@ -113,12 +113,25 @@ describe("WeeklyReportsScreen — settings", () => {
   it("says why the push switch is off-limits while the report is off", () => {
     settings.value = loaded({ reportEnabled: false, pushEnabled: true });
     renderComponent(<WeeklyReportsScreen />);
-    const push = switchOf("Push notification");
-    expect(push.disabled).toBe(true);
-    expect(push.getAttribute("aria-hint")).toBe(
-      "Turn on the weekly report first.",
+    const push = switchOf(
+      "Push notification, Turn on the weekly report first.",
     );
+    expect(push.disabled).toBe(true);
+    expect(push.getAttribute("aria-hint")).toBeNull();
     expect(screen.getByText("Turn on the weekly report first.")).toBeTruthy();
+  });
+
+  it("gives each switch row one screen-reader stop", () => {
+    settings.value = loaded({ reportEnabled: true, pushEnabled: false });
+    renderComponent(<WeeklyReportsScreen />);
+    const label = screen.getByText("Weekly report");
+    expect(label.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(
+      switchOf("Weekly report").closest('[aria-hidden="true"]'),
+    ).toBeNull();
+    expect(switchOf("Push notification").getAttribute("aria-hint")).toBe(
+      "Tell me when it's ready. Reports still save here when off",
+    );
   });
 
   it("shows a change being saved at its new value", () => {
