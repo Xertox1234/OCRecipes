@@ -1,9 +1,9 @@
 ---
 title: "Check the shape of a 200 /api/auth/me answer before caching it as the profile"
-status: backlog
+status: done
 priority: low
 created: 2026-11-19
-updated: 2026-11-19
+updated: 2026-12-03
 assignee:
 labels: [deferred, reliability, auth]
 github_issue:
@@ -23,8 +23,8 @@ Reliability audit 2026-11-19, finding L-crel-3 (`docs/audits/2026-11-18-reliabil
 
 ## Acceptance Criteria
 
-- [ ] A 200 whose body fails `isUser()` is treated like a network failure (resume from the cached profile, token kept, nothing wiped), not cached.
-- [ ] Test: a 200 with a non-user body leaves the cached profile and token untouched.
+- [x] A 200 whose body fails `isUser()` is treated like a network failure (resume from the cached profile, token kept, nothing wiped), not cached.
+- [x] Test: a 200 with a non-user body leaves the cached profile and token untouched.
 
 ## Implementation Notes
 
@@ -48,3 +48,10 @@ Reliability audit 2026-11-19, finding L-crel-3 (`docs/audits/2026-11-18-reliabil
 ### 2026-11-19
 
 - Filed from the reliability audit (L-crel-3).
+
+### 2026-12-03
+
+- Done in the owner's interactive session by the main agent, not delegated; the owner chose it when asked (2026-12-03). `human_led` left as filed.
+- Criterion 1 evidence: `runAuthCheck` reads the 200 body once and, when it fails `isUser()`, calls `resumeFromCachedProfile()` (token kept, nothing cached, nothing wiped). `users.id` is a varchar, so a real `/me` answer always passes the check; the cached-profile path already applied the same check to the same blob.
+- Criterion 2 evidence: `client/hooks/__tests__/useAuth.test.ts`, "treats a 200 from /me carrying … like a network failure" (four bodies), "keeps the token on a wrong-shaped 200 from /me even with no cached profile", and a non-JSON 200 case (already handled by the catch; now pinned).
+- Not checked: nothing was run against a real captive portal or on a device.

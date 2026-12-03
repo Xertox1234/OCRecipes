@@ -510,6 +510,79 @@ describe("useAuth", () => {
       expect(result.current.isAuthenticated).toBe(false);
     });
 
+    // A captive portal or a proxy can answer 200 with JSON that is not a
+    // user. It used to be cached as the profile and set as the signed-in user
+    // (reliability audit 2026-11-19, L-crel-3).
+    it.each([
+      ["an object with no user fields", { status: "ok" }],
+      ["a user with a non-string id", { id: 1, username: "testuser" }],
+      ["null", null],
+      ["an array", [fakeUser]],
+    ])(
+      "treats a 200 from /me carrying %s like a network failure",
+      async (_name, body) => {
+        mockTokenStorage.get.mockResolvedValue("valid-token");
+        mockFetch.mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(body),
+        });
+        mockAsyncStorage["@ocrecipes_auth"] = JSON.stringify(fakeUser);
+        mockAsyncStorage["@ocrecipes_durable_owner"] = String(fakeUser.id);
+
+        const { result } = renderHook(() => useAuth());
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+        // Resumed from the cached profile; nothing cached, nothing wiped.
+        expect(result.current.isAuthenticated).toBe(true);
+        expect(result.current.user).toEqual(fakeUser);
+        expect(mockAsyncStorage["@ocrecipes_auth"]).toBe(
+          JSON.stringify(fakeUser),
+        );
+        expect(mockTokenStorage.clear).not.toHaveBeenCalled();
+        expect(mockClearOfflineQueue).not.toHaveBeenCalled();
+        expect(mockQueryClient.clear).not.toHaveBeenCalled();
+        expect(mockNotifySessionExpired).not.toHaveBeenCalled();
+      },
+    );
+
+    it("treats a 200 from /me that is not JSON (a portal's HTML page) like a network failure", async () => {
+      mockTokenStorage.get.mockResolvedValue("valid-token");
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.reject(new SyntaxError("Unexpected token <")),
+      });
+      mockAsyncStorage["@ocrecipes_auth"] = JSON.stringify(fakeUser);
+      mockAsyncStorage["@ocrecipes_durable_owner"] = String(fakeUser.id);
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.isAuthenticated).toBe(true);
+      expect(result.current.user).toEqual(fakeUser);
+      expect(mockTokenStorage.clear).not.toHaveBeenCalled();
+      expect(mockClearOfflineQueue).not.toHaveBeenCalled();
+    });
+
+    it("keeps the token on a wrong-shaped 200 from /me even with no cached profile", async () => {
+      mockTokenStorage.get.mockResolvedValue("valid-token");
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ status: "ok" }),
+      });
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.isAuthenticated).toBe(false);
+      expect(result.current.user).toBeNull();
+      expect(mockAsyncStorage["@ocrecipes_auth"]).toBeUndefined();
+      expect(mockTokenStorage.clear).not.toHaveBeenCalled();
+      expect(mockClearOfflineQueue).not.toHaveBeenCalled();
+    });
+
     it("retries a failed token read once and proceeds when the retry succeeds", async () => {
       mockTokenStorage.getOrThrow.mockRejectedValueOnce(new Error("locked"));
       mockTokenStorage.get.mockResolvedValue("valid-token");
