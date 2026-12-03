@@ -1,7 +1,7 @@
 import { raiseIfAiSharingRequired } from "./ai-sharing-events";
 import type { PhoneLabelRead } from "@/lib/coach-label-pre-read";
 import { UploadNoAnswerError } from "@/lib/upload-no-answer";
-import { uploadAsync, FileSystemUploadType } from "expo-file-system/legacy";
+import { File, UploadType } from "expo-file-system";
 import { tokenStorage } from "./token-storage";
 import {
   getApiUrl,
@@ -89,7 +89,29 @@ function throwIfAborted(signal?: AbortSignal): void {
 }
 
 /**
- * Build an `ApiError` for a non-200 `uploadAsync` response, preserving the
+ * Multipart-upload one file with `File.upload`, which cancels natively when
+ * `signal` aborts (it rejects with an `AbortError`). Like the legacy
+ * `uploadAsync` it replaces, a non-2xx answer resolves with its status and body.
+ */
+function uploadMultipart(
+  url: string,
+  uri: string,
+  options: {
+    parameters?: Record<string, string>;
+    headers: Record<string, string>;
+    signal?: AbortSignal;
+  },
+) {
+  return new File(uri).upload(url, {
+    httpMethod: "POST",
+    uploadType: UploadType.MULTIPART,
+    fieldName: "photo",
+    ...options,
+  });
+}
+
+/**
+ * Build an `ApiError` for a non-200 upload response, preserving the
  * machine-readable `code` from the standard error body (`{ error, code? }`) so
  * screens can branch on `err.code` for code-specific copy. The message keeps
  * the `Upload failed: <status>` shape and never leaks the raw server body to the
@@ -100,7 +122,7 @@ async function uploadError(
   body: string,
   sentToken: string,
 ): Promise<ApiError> {
-  // uploadAsync never passes through apiRequest, so a dead token on the
+  // A file upload never passes through apiRequest, so a dead token on the
   // camera path must reach the shared session-expiry check from here.
   await notifyIfStreamSessionExpired(status, body, sentToken);
   let code: string | undefined;
@@ -146,20 +168,17 @@ export async function uploadPhotoForAnalysis(
     const compressed = await compressImage(uri);
     compressedUri = compressed.uri;
     throwIfAborted(signal);
-    // Expo uploadAsync does not accept AbortSignal; this helper uses
-    // cooperative checks before and after the native upload call.
-    const uploadResult = await uploadAsync(
+    // File.upload cancels the native request when the signal aborts.
+    const uploadResult = await uploadMultipart(
       `${getApiUrl()}/api/photos/analyze`,
       compressedUri,
       {
-        httpMethod: "POST",
-        uploadType: FileSystemUploadType.MULTIPART,
-        fieldName: "photo",
         // Form-field limit: MULTIPART_LIMITS.fields (server/routes/_upload.ts)
         parameters: { intent },
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        signal,
       },
     );
     throwIfAborted(signal);
@@ -198,11 +217,13 @@ export async function uploadPhotoToCoach(
   conversationId: number,
   /** Set on the send that opens a new chat which showed the opening brief. */
   openingBrief?: "full" | "short",
+  signal?: AbortSignal,
 ): Promise<string | null> {
   return uploadToCoach(
     uri,
     `/api/chat/conversations/${conversationId}/photo`,
     openingBrief ? { openingBrief } : undefined,
+    signal,
   );
 }
 
@@ -220,12 +241,14 @@ export async function uploadBarcodeFrontToCoach(
     label: PhoneLabelRead;
     openingBrief?: "full" | "short";
   },
+  signal?: AbortSignal,
 ): Promise<string | null> {
   return uploadToCoach(
     uri,
     `/api/chat/conversations/${conversationId}/barcode-front`,
     // One JSON field: the route allows a single non-file field.
     { scan: JSON.stringify(scan) },
+    signal,
   );
 }
 
@@ -235,6 +258,7 @@ async function uploadToCoach(
   path: string,
   // Form-field limit: MULTIPART_LIMITS.fields (server/routes/_upload.ts)
   parameters: Record<string, string> | undefined,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const token = await tokenStorage.get();
   if (!token) {
@@ -245,21 +269,21 @@ async function uploadToCoach(
   try {
     const compressed = await compressImage(uri);
     compressedUri = compressed.uri;
-    const uploadResult = await uploadAsync(
+    const uploadResult = await uploadMultipart(
       `${getApiUrl()}${path}`,
       compressedUri,
       {
-        httpMethod: "POST",
-        uploadType: FileSystemUploadType.MULTIPART,
-        fieldName: "photo",
         ...(parameters && { parameters }),
         headers: {
           Authorization: `Bearer ${token}`,
           // The card's meal (breakfast, lunch…) is set from the user's clock.
           "X-Timezone": getDeviceTimezone(),
         },
+        signal,
       },
-    ).catch(() => {
+    ).catch((error: unknown) => {
+      // A cancel is the caller's own doing, not a lost connection.
+      if (error instanceof Error && error.name === "AbortError") throw error;
       throw new UploadNoAnswerError();
     });
     if (GATEWAY_STATUSES.has(uploadResult.status)) {
@@ -421,6 +445,7 @@ export interface RecipePhotoResult {
 export async function uploadLabelForAnalysis(
   uri: string,
   barcode?: string,
+  signal?: AbortSignal,
 ): Promise<LabelAnalysisResponse> {
   const token = await tokenStorage.get();
   if (!token) {
@@ -439,17 +464,15 @@ export async function uploadLabelForAnalysis(
     const parameters: Record<string, string> = {};
     if (barcode) parameters.barcode = barcode;
 
-    const uploadResult = await uploadAsync(
+    const uploadResult = await uploadMultipart(
       `${getApiUrl()}/api/photos/analyze-label`,
       compressed.uri,
       {
-        httpMethod: "POST",
-        uploadType: FileSystemUploadType.MULTIPART,
-        fieldName: "photo",
         parameters,
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        signal,
       },
     );
 
@@ -504,6 +527,7 @@ export async function confirmLabelAnalysis(
  */
 export async function uploadRecipePhotoForAnalysis(
   uri: string,
+  signal?: AbortSignal,
 ): Promise<RecipePhotoResult> {
   const token = await tokenStorage.get();
   if (!token) {
@@ -518,16 +542,14 @@ export async function uploadRecipePhotoForAnalysis(
   });
 
   try {
-    const uploadResult = await uploadAsync(
+    const uploadResult = await uploadMultipart(
       `${getApiUrl()}/api/photos/analyze-recipe`,
       compressed.uri,
       {
-        httpMethod: "POST",
-        uploadType: FileSystemUploadType.MULTIPART,
-        fieldName: "photo",
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        signal,
       },
     );
 
@@ -665,6 +687,7 @@ export function calculateTotals(foods: FoodItem[]): {
 export async function uploadFrontLabelPhoto(
   uri: string,
   barcode: string,
+  signal?: AbortSignal,
 ): Promise<FrontLabelAnalysisResponse> {
   const token = await tokenStorage.get();
   if (!token) {
@@ -679,18 +702,16 @@ export async function uploadFrontLabelPhoto(
   });
 
   try {
-    const uploadResult = await uploadAsync(
+    const uploadResult = await uploadMultipart(
       `${getApiUrl()}/api/verification/front-label`,
       compressed.uri,
       {
-        httpMethod: "POST",
-        uploadType: FileSystemUploadType.MULTIPART,
-        fieldName: "photo",
         // Form-field limit: MULTIPART_LIMITS.fields (server/routes/_upload.ts)
         parameters: { barcode },
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        signal,
       },
     );
 
