@@ -18,7 +18,10 @@ import {
   usePhotoOutput,
   Camera,
 } from "react-native-vision-camera";
-import { useBarcodeScannerOutput } from "react-native-vision-camera-barcode-scanner";
+import {
+  useBarcodeScannerOutput,
+  type Barcode,
+} from "react-native-vision-camera-barcode-scanner";
 import { logger } from "@/lib/logger";
 import type { CameraRef } from "../../types";
 
@@ -316,5 +319,66 @@ describe("CameraView — failure reporting (latched once per mount)", () => {
     onInterruptionStarted?.("unknown");
 
     expect(logger.error).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("CameraView — barcode reporting", () => {
+  beforeEach(() => {
+    vi.mocked(useCameraDevice).mockReset();
+    mockDevice();
+    vi.mocked(useBarcodeScannerOutput).mockClear();
+  });
+
+  const barcode = (rawValue: string, format = "ean-13") =>
+    ({
+      rawValue,
+      format,
+      boundingBox: { left: 0, top: 0, right: 10, bottom: 10 },
+    }) as unknown as Barcode;
+
+  it("hands onBarcodesScanned every recognized code in order, while onBarcodeScanned still gets only the first", () => {
+    const onBarcodeScanned = vi.fn();
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["ean13", "qr"]}
+        onBarcodeScanned={onBarcodeScanned}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+
+    const { onBarcodeScanned: handler } = vi
+      .mocked(useBarcodeScannerOutput)
+      .mock.calls.at(-1)![0];
+    handler([
+      barcode("skipped", "not-a-format"),
+      barcode("first"),
+      barcode("second", "qr-code"),
+    ]);
+
+    expect(
+      onBarcodesScanned.mock.calls[0][0].map((r: { data: string }) => r.data),
+    ).toEqual(["first", "second"]);
+    expect(onBarcodeScanned).toHaveBeenCalledTimes(1);
+    expect(onBarcodeScanned.mock.calls[0][0].data).toBe("first");
+  });
+
+  it("reports with only onBarcodesScanned set, and not when no code maps", () => {
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["ean13"]}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+
+    const { onBarcodeScanned: handler } = vi
+      .mocked(useBarcodeScannerOutput)
+      .mock.calls.at(-1)![0];
+    handler([barcode("skipped", "not-a-format")]);
+    expect(onBarcodesScanned).not.toHaveBeenCalled();
+
+    handler([barcode("only")]);
+    expect(onBarcodesScanned).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,11 +41,13 @@ const {
     current: null as {
       barcodeTypes: string[];
       isActive?: boolean;
-      onBarcodeScanned?: (result: {
-        data: string;
-        type: string;
-        bounds?: { x: number; y: number; width: number; height: number };
-      }) => void;
+      onBarcodesScanned?: (
+        results: {
+          data: string;
+          type: string;
+          bounds?: { x: number; y: number; width: number; height: number };
+        }[],
+      ) => void;
     } | null,
   },
   permissionState: {
@@ -110,12 +112,22 @@ vi.mock("@/hooks/useAiSharing", () => ({
 }));
 
 const read = (data: string) =>
-  act(() => cameraProps.current?.onBarcodeScanned?.({ data, type: "ean13" }));
+  act(() =>
+    cameraProps.current?.onBarcodesScanned?.([{ data, type: "ean13" }]),
+  );
 
 type Bounds = { x: number; y: number; width: number; height: number };
 const readAt = (data: string, bounds: Bounds) =>
   act(() =>
-    cameraProps.current?.onBarcodeScanned?.({ data, type: "ean13", bounds }),
+    cameraProps.current?.onBarcodesScanned?.([{ data, type: "ean13", bounds }]),
+  );
+
+// One frame holding several codes, in the order the decoder lists them.
+const frame = (...codes: [string, Bounds?][]) =>
+  act(() =>
+    cameraProps.current?.onBarcodesScanned?.(
+      codes.map(([data, bounds]) => ({ data, type: "ean13", bounds })),
+    ),
   );
 
 const advance = (ms: number) =>
@@ -530,6 +542,32 @@ describe("CoachBarcodeScanScreen", () => {
     expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
       code: "4006381333931",
     });
+  });
+
+  it("locks on the centred code when an edge code is listed first in every frame", () => {
+    openArmed();
+    const centred = { x: 0.45, y: 0.475, width: 0.1, height: 0.05 };
+    const corner = { x: 0.9, y: 0.9, width: 0.1, height: 0.05 };
+    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) {
+      frame(["5000112637922", corner], ["4006381333931", centred]);
+    }
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    advance(SWEEP_MS);
+    advance(REVEAL_MS);
+    fireEvent.click(screen.getByLabelText("Skip the label"));
+    expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
+      code: "4006381333931",
+    });
+  });
+
+  it("counts the product code beside a centred code that is not a product barcode", () => {
+    openArmed();
+    const centred = { x: 0.45, y: 0.475, width: 0.1, height: 0.05 };
+    const nearEdge = { x: 0.6, y: 0.5, width: 0.1, height: 0.05 };
+    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) {
+      frame(["https://example.com/p/1", centred], ["4006381333931", nearEdge]);
+    }
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
   });
 
   it("does not lock on a code that only sits at the edge of the frame", () => {

@@ -230,6 +230,53 @@ describe("CameraView.ios — onObjectsScanned wiring", () => {
     });
   });
 
+  it("hands onBarcodesScanned every recognized code in order, while onBarcodeScanned still gets only the first", () => {
+    const onBarcodeScanned = vi.fn();
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["qr", "ean13"]}
+        onBarcodeScanned={onBarcodeScanned}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+
+    const onObjectsScanned = vi.mocked(useObjectOutput).mock.calls[0][0]
+      .onObjectsScanned as (objects: ScannedObject[]) => void;
+
+    onObjectsScanned([
+      makeScannedObject("aztec", "no-reverse-mapping"), // skipped
+      makeScannedObject("qr", "first"),
+      makeScannedObject("ean-13", "second"),
+    ]);
+
+    expect(onBarcodesScanned).toHaveBeenCalledTimes(1);
+    expect(
+      onBarcodesScanned.mock.calls[0][0].map((r: { data: string }) => r.data),
+    ).toEqual(["first", "second"]);
+    expect(onBarcodeScanned).toHaveBeenCalledTimes(1);
+    expect(onBarcodeScanned.mock.calls[0][0].data).toBe("first");
+  });
+
+  it("reports with only onBarcodesScanned set, and not when no object maps", () => {
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["qr"]}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+
+    const onObjectsScanned = vi.mocked(useObjectOutput).mock.calls[0][0]
+      .onObjectsScanned as (objects: ScannedObject[]) => void;
+
+    onObjectsScanned([makeScannedObject("aztec", "no-reverse-mapping")]);
+    expect(onBarcodesScanned).not.toHaveBeenCalled();
+
+    onObjectsScanned([makeScannedObject("qr", "only")]);
+    expect(onBarcodesScanned).toHaveBeenCalledTimes(1);
+  });
+
   it("does not throw when onBarcodeScanned is not provided", () => {
     render(<CameraView barcodeTypes={["qr"]} />);
 

@@ -1,6 +1,6 @@
 ---
 title: "Camera wrappers report only the first barcode in each frame"
-status: backlog
+status: done
 priority: low
 created: 2026-12-03
 updated: 2026-12-03
@@ -42,11 +42,11 @@ unknown, so how often this happens is unknown.
 
 ## Acceptance Criteria
 
-- [ ] With several codes in one frame, the Coach barcode scanner can lock on
+- [x] With several codes in one frame, the Coach barcode scanner can lock on
       the one inside the viewfinder whatever order the decoder lists them in.
-- [ ] Other `onBarcodeScanned` callers (the main scan screen) behave as
+- [x] Other `onBarcodeScanned` callers (the main scan screen) behave as
       before, or the change in what they receive is stated and tested.
-- [ ] Tests cover a frame with an off-centre code listed first.
+- [x] Tests cover a frame with an off-centre code listed first.
 - [ ] A phone check on iOS with two barcodes in view is recorded in the PR
       (CI cannot exercise the camera).
 
@@ -69,3 +69,8 @@ unknown, so how often this happens is unknown.
 ### 2026-12-03
 
 - Filed from the executor's deferred warning on #2213.
+- Added optional `onBarcodesScanned(results)` to `CameraViewProps`, called by both wrappers (via `reportBarcodes`) with every mapped code in decoder order. `onBarcodeScanned` still gets only the first, so ScanScreen and BatchScanScreen receive what they did before (their tests pass unchanged). The Coach screen now uses the batch callback with `pickViewfinderRead` (product codes only, inside the viewfinder, nearest the frame centre).
+- Android: the vision-camera barcode-scanner callback is `(barcodes: Barcode[]) => void` and the box is "relative to the input Frame" with no frame size passed, so Android still counts every read (unplaceable boxes keep listed order).
+- Criterion 1 evidence: `client/screens/__tests__/CoachBarcodeScanScreen.test.tsx` "locks on the centred code when an edge code is listed first in every frame".
+- Criterion 2 evidence: `client/camera/components/__tests__/CameraView.ios.test.tsx` and `CameraView.test.tsx` (first-only for `onBarcodeScanned`).
+- Criterion 4 not met: needs a person: an iOS phone check with two barcodes in view; CI and the executor cannot run a phone camera.

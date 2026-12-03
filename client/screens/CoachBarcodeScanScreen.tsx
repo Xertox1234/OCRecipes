@@ -51,7 +51,7 @@ import {
   pacingHint,
   pacingReducer,
 } from "./coach-barcode-pacing-utils";
-import { readCountsInViewfinder } from "./CoachBarcodeScanScreen-utils";
+import { pickViewfinderRead } from "./CoachBarcodeScanScreen-utils";
 
 type NavProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -172,14 +172,19 @@ export default function CoachBarcodeScanScreen() {
     navigationRef.current = navigation;
   });
 
-  const onBarcodeScanned = useCallback((result: BarcodeResult) => {
+  const onBarcodesScanned = useCallback((results: BarcodeResult[]) => {
     const p = phaseRef.current;
     if (p !== "arming" && p !== "hunting" && p !== "tracking") return;
-    const code = scannedProductCode(result.data);
+    // Product codes first, so a centred code that is not one cannot hide the
+    // one beside it. Of those, a code outside the viewfinder is not the one
+    // being scanned: it neither counts nor resets the hold on the one that
+    // is. The order the decoder lists them in does not decide which counts.
+    const picked = pickViewfinderRead(
+      results.filter((r) => scannedProductCode(r.data) !== null),
+      viewSizeRef.current,
+    );
+    const code = picked ? scannedProductCode(picked.data) : null;
     if (!code) return;
-    // A code outside the viewfinder is not the one being scanned: it neither
-    // counts nor resets the hold on the one that is.
-    if (!readCountsInViewfinder(result.bounds, viewSizeRef.current)) return;
     dispatch({ type: "read", code });
     if (lostTimer.current) clearTimeout(lostTimer.current);
     lostTimer.current = setTimeout(() => dispatch({ type: "lost" }), LOST_MS);
@@ -424,7 +429,7 @@ export default function CoachBarcodeScanScreen() {
           barcodeTypes={PRODUCT_BARCODE_TYPES}
           ref={cameraRef}
           isActive={isFocused && phase !== "done"}
-          onBarcodeScanned={onBarcodeScanned}
+          onBarcodesScanned={onBarcodesScanned}
         />
       </View>
 
