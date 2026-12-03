@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View, Pressable } from "react-native";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  View,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import { FocusTextInput } from "@/components/FocusTextInput";
@@ -7,6 +14,14 @@ import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius } from "@/constants/theme";
+
+/**
+ * How tall the sheet may grow: most of the screen, not a fixed height, so the
+ * content scrolls at the largest text sizes instead of running off-screen.
+ */
+export function getFollowUpSheetMaxHeight(windowHeight: number): number {
+  return Math.round(windowHeight * 0.85);
+}
 
 export function FollowUpModal({
   questions,
@@ -20,6 +35,7 @@ export function FollowUpModal({
   onSkip: () => void;
 }) {
   const { theme } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const [answer, setAnswer] = useState("");
 
   const currentQuestion = questions[currentIndex];
@@ -44,61 +60,71 @@ export function FollowUpModal({
     <View
       style={[
         styles.followUpModal,
-        { backgroundColor: theme.backgroundDefault },
+        {
+          backgroundColor: theme.backgroundDefault,
+          maxHeight: getFollowUpSheetMaxHeight(windowHeight),
+        },
       ]}
       accessibilityViewIsModal={true}
     >
-      <View style={styles.followUpHeader}>
-        <Feather name="help-circle" size={24} color={theme.info} />
-        <ThemedText type="h4" style={styles.followUpTitle}>
-          Quick Question
+      <ScrollView
+        testID="follow-up-scroll"
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.followUpContent}
+      >
+        <View style={styles.followUpHeader}>
+          <Feather name="help-circle" size={24} color={theme.info} />
+          <ThemedText type="h4" style={styles.followUpTitle}>
+            Quick Question
+          </ThemedText>
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
+            {currentIndex + 1} of {questions.length}
+          </ThemedText>
+        </View>
+
+        <ThemedText type="body" style={styles.followUpQuestion}>
+          {currentQuestion}
         </ThemedText>
-        <ThemedText type="small" style={{ color: theme.textSecondary }}>
-          {currentIndex + 1} of {questions.length}
-        </ThemedText>
-      </View>
 
-      <ThemedText type="body" style={styles.followUpQuestion}>
-        {currentQuestion}
-      </ThemedText>
-
-      <FocusTextInput
-        style={[
-          styles.followUpInput,
-          { backgroundColor: theme.backgroundSecondary, color: theme.text },
-        ]}
-        value={answer}
-        onChangeText={setAnswer}
-        placeholder="Type your answer..."
-        placeholderTextColor={theme.textSecondary}
-        accessibilityLabel={`Your answer to: ${currentQuestion}`}
-        multiline
-        returnKeyType="done"
-        // Return submits (as QuickLogScreen does) instead of a line break.
-        submitBehavior="blurAndSubmit"
-        onSubmitEditing={handleSubmit}
-      />
-
-      <View style={styles.followUpButtons}>
-        <Pressable
-          onPress={onSkip}
-          accessibilityLabel="Skip question"
-          accessibilityRole="button"
+        <FocusTextInput
           style={[
-            styles.skipButton,
-            { backgroundColor: theme.backgroundSecondary },
+            styles.followUpInput,
+            { backgroundColor: theme.backgroundSecondary, color: theme.text },
           ]}
-        >
-          <ThemedText type="body">Skip</ThemedText>
-        </Pressable>
-        <Button
-          onPress={handleSubmit}
-          disabled={!answer.trim()}
-          style={{ flex: 1, backgroundColor: theme.successSolid }}
-        >
-          Continue
-        </Button>
-      </View>
+          value={answer}
+          onChangeText={setAnswer}
+          placeholder="Type your answer..."
+          placeholderTextColor={theme.textSecondary}
+          accessibilityLabel={`Your answer to: ${currentQuestion}`}
+          multiline
+          returnKeyType="done"
+          // Return submits (as QuickLogScreen does) instead of a line break.
+          submitBehavior="blurAndSubmit"
+          onSubmitEditing={handleSubmit}
+        />
+
+        <View style={styles.followUpButtons}>
+          <Pressable
+            onPress={onSkip}
+            accessibilityLabel="Skip question"
+            accessibilityRole="button"
+            style={[
+              styles.skipButton,
+              { backgroundColor: theme.backgroundSecondary },
+            ]}
+          >
+            <ThemedText type="body">Skip</ThemedText>
+          </Pressable>
+          <Button
+            onPress={handleSubmit}
+            disabled={!answer.trim()}
+            style={{ flex: 1, backgroundColor: theme.successSolid }}
+          >
+            Continue
+          </Button>
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -109,7 +135,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    padding: Spacing.xl,
     borderTopLeftRadius: BorderRadius.xl,
     borderTopRightRadius: BorderRadius.xl,
     shadowColor: "#000", // hardcoded — shadow color is always black
@@ -117,6 +142,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 12,
     elevation: 10,
+  },
+  followUpContent: {
+    padding: Spacing.xl,
   },
   followUpHeader: {
     flexDirection: "row",

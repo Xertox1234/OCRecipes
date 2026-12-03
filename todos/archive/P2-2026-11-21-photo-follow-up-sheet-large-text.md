@@ -1,6 +1,6 @@
 ---
 title: "Photo-analysis follow-up sheet overflows at the largest text sizes"
-status: backlog
+status: done
 priority: medium
 created: 2026-11-21
 updated: 2026-12-01
@@ -21,7 +21,7 @@ Accessibility audit 2026-11-21 finding, deferred at triage by the owner (or a pa
 
 ## Acceptance Criteria
 
-- [ ] The sheet scrolls or caps its height from the window at large text
+- [x] The sheet scrolls or caps its height from the window at large text
 - [ ] Checked at the largest Dynamic Type / font scale on both platforms
 
 ## Implementation Notes
@@ -37,3 +37,9 @@ See docs/solutions/logic-errors/bottom-sheet-fixed-height-cuts-off-its-buttons-w
 ### 2026-12-01
 
 - Owner triage: the code can be automated, but the PR must wait for the owner's phone check before it merges. Priority raised to medium so the auto-merge guard holds the PR (it holds every non-low PR). The executor marks the phone criterion `needs a person`.
+
+### 2026-12-02
+
+- Content wrapped in a ScrollView, sheet height capped at 85% of the window (`getFollowUpSheetMaxHeight`).
+- Criterion 1 evidence: `client/components/photo-analysis/__tests__/FollowUpModal.test.tsx`
+- Criterion 2 needs a person: check the sheet at the largest Dynamic Type / font scale on iOS and Android (jsdom has no layout); hold the merge until then.
