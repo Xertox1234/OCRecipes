@@ -187,9 +187,10 @@ S0 is done: the functions are in `shared/lib/meal-plan/` (`grid.ts`, `family.ts`
 
 1. ~~P1–P7~~ — accepted by the owner 2026-12-02.
 2. ~~Confirmed meals (P5)~~ — accepted: hide "Change this meal" once confirmed.
-3. **Web sign-in first step:** is email + password alone acceptable for the first planner release,
-   with Google and Apple later?
-4. **Brand and address:** the parent spec leaves the brand open and assumes `app.ocrecipes.com`.
+3. ~~Web sign-in first step~~ — answered 2026-12-03: email + password first, Google and Apple
+   later (`2026-12-03-web-sign-in-design.md`).
+4. **Brand:** still open. ~~Address~~ — answered 2026-12-03: `ocrecipes.com`, not
+   `app.ocrecipes.com`.
 5. **Recipes on the web:** "View recipe", "Create new" and Import all wait on a web recipe page.
    Is that the next spec after this one?
 
