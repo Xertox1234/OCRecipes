@@ -29,6 +29,7 @@ import { SheetHeader } from "@/components/sheet/SheetChrome";
 import { InlineError } from "@/components/InlineError";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { UpgradeModal } from "@/components/UpgradeModal";
+import { announceTogether } from "@/lib/announce-together";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
@@ -63,6 +64,8 @@ import { SimpleEntryExtras } from "@/components/meal-plan/SimpleEntryExtras";
 import { NUTRITION_CAPS } from "@shared/constants/nutrition";
 import {
   entryTotals,
+  estimateAnnouncement,
+  EDIT_TITLE_ANNOUNCEMENT,
   exceedsCaps,
   retryKey,
   rowAmountLabel,
@@ -72,6 +75,9 @@ import {
   MAX_ROW_QUANTITY,
   type EntryRow,
 } from "@/components/meal-plan/simple-entry-utils";
+
+/** Long enough for the sheet's snap animation to settle before we speak. */
+const STEP_ANNOUNCE_DELAY_MS = 400;
 
 /** Index 0 fits the dish-name step; index 1 opens up for the review list. */
 export const SIMPLE_ENTRY_SNAP_POINTS = ["45%", "88%"];
@@ -244,6 +250,23 @@ function SimpleEntrySheetContentInner(
     }
   }, [isListening, startListening, stopListening, haptics]);
 
+  // The step swap unmounts what had focus; say what happened once the sheet
+  // has finished snapping (VoiceOver drops announcements made mid-animation).
+  const announceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const announceAfterSnap = useCallback((message: string) => {
+    if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
+    announceTimerRef.current = setTimeout(() => {
+      announceTimerRef.current = null;
+      announceTogether(message);
+    }, STEP_ANNOUNCE_DELAY_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
+    },
+    [],
+  );
+
   // Step 1 → 2: estimate the dish and show what was counted. Nothing is
   // saved until Add.
   const handleEstimate = async () => {
@@ -263,9 +286,11 @@ function SimpleEntrySheetContentInner(
         showError(ESTIMATE_ERROR);
         return;
       }
-      setRows(toEntryRows(items, { isExtra: false, idPrefix: "dish" }));
+      const found = toEntryRows(items, { isExtra: false, idPrefix: "dish" });
+      setRows(found);
       setExtraError(null);
       snapToIndex(REVIEW_STEP_SNAP);
+      announceAfterSnap(estimateAnnouncement(found));
     } catch (err) {
       if (session !== sessionRef.current) return;
       if (err instanceof ApiError && err.code === "PREMIUM_REQUIRED") {
@@ -286,6 +311,7 @@ function SimpleEntrySheetContentInner(
     setRows(null);
     setError(null);
     snapToIndex(NAME_STEP_SNAP);
+    announceAfterSnap(EDIT_TITLE_ANNOUNCEMENT);
   };
 
   const handleStep = (id: string, direction: 1 | -1) => {

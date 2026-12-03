@@ -305,6 +305,22 @@ describe("SimpleEntrySheet", () => {
       expect(screen.getByTestId("total-calories").textContent).toBe("100");
     });
 
+    it("announces the estimate after the sheet settles, and the way back", async () => {
+      mockParseFoodText.mockResolvedValue(BACON_AND_EGGS);
+      renderComponent(<SimpleEntrySheetContent {...defaultProps} />);
+      const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+      await estimate("breakfast");
+      expect(announce).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(announce).toHaveBeenCalledWith("Estimated, 272 kcal, 2 foods");
+      });
+      fireEvent.click(screen.getByLabelText("Edit dish name"));
+      await waitFor(() => {
+        expect(announce).toHaveBeenCalledWith("Back to the dish name");
+      });
+      announce.mockRestore();
+    });
+
     it("servings on the plan steps between 1 and up, and is sent with the plan item", async () => {
       mockParseFoodText.mockResolvedValue({ items: [food()] });
       mockCreateRecipe.mockResolvedValue({ id: 42 });
