@@ -89,6 +89,31 @@ describe("Chip", () => {
   });
 });
 
+describe("Chip — disabled", () => {
+  it("stays a labelled button reporting disabled, and ignores presses", () => {
+    const onPress = vi.fn();
+    renderComponent(
+      <Chip
+        label="Coffee"
+        accessibilityLabel="Add Coffee"
+        onPress={onPress}
+        disabled
+      />,
+    );
+    const btn = screen.getByRole("button", { name: "Add Coffee" });
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(btn);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("is not disabled by default", () => {
+    renderComponent(<Chip label="Coffee" onPress={vi.fn()} />);
+    expect(screen.getByRole("button").getAttribute("aria-disabled")).not.toBe(
+      "true",
+    );
+  });
+});
+
 describe("Chip — selection feedback", () => {
   it("ticks once before calling onPress when the chip is selectable", () => {
     const calls: string[] = [];

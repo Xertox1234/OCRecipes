@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
@@ -9,6 +9,7 @@ import { InlineError } from "@/components/InlineError";
 import { ThemedText } from "@/components/ThemedText";
 import { useFieldFocus } from "@/components/useFieldFocus";
 import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
+import { announceTogether } from "@/lib/announce-together";
 import { useTheme } from "@/hooks/useTheme";
 import {
   BorderRadius,
@@ -50,6 +51,16 @@ export function SimpleEntryExtras({
   const trimmed = text.trim();
   const canSubmit = trimmed.length > 0 && !busy;
 
+  // Say what is happening on the idle -> busy edge (silent on mount and on
+  // clear). No live region covers it, so it announces on both platforms.
+  const prevBusyRef = useRef(busy);
+  useEffect(() => {
+    if (busy && !prevBusyRef.current) {
+      announceTogether(`Estimating ${pendingName}`);
+    }
+    prevBusyRef.current = busy;
+  }, [busy, pendingName]);
+
   const submit = async () => {
     if (!canSubmit) return;
     // The draft stays until the food is in; a failure keeps it for a retry.
@@ -71,7 +82,8 @@ export function SimpleEntryExtras({
             label={name}
             variant="outline"
             accessibilityLabel={`Add ${name}`}
-            onPress={busy ? undefined : () => void onAdd(name)}
+            disabled={busy}
+            onPress={() => void onAdd(name)}
             leading={
               pendingName === name ? (
                 <ActivityIndicator size="small" color={theme.link} />
@@ -120,6 +132,7 @@ export function SimpleEntryExtras({
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
             accessibilityLabel={FIELD_LABEL}
+            aria-invalid={error ? true : undefined}
           />
           <Pressable
             onPress={() => void submit()}
