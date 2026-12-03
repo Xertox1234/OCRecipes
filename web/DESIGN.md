@@ -44,16 +44,18 @@ Built preview, 2026-12-02 (`npm run build`, then `npm run preview`):
 - 1440, 1024 and 821 px, light and dark: the clip of the matching theme plays once and ends on
   the open book. Text over the photo, measured on the still and on five frames of each clip
   (2nd-percentile pixel under each text block): lowest 7.8:1 in light, 9.4:1 in dark.
-- 390 px, light: the photo is a 280 px band, no clip is requested, nothing overflows sideways.
-- Reduced motion at 1440 px: the still photo only (headless capture, with a normal capture as
-  the control showing the clip mid-play).
+- 390 px, light and dark: the photo is a 280 px band, no clip is requested (light: 0 video
+  requests counted in the page), nothing overflows sideways.
+- Reduced motion at 1440 px: no clip is requested (0 video requests, against 1 in the same
+  capture without reduced motion) and the still photo shows.
 - A clip that does not autoplay paints nothing (`preload="none"` leaves it empty), so the still
   shows through.
 - No request leaves the site: fonts, images and clips are all served from it.
-- Keyboard: the focus ring is drawn on the first link (computed 2 px solid).
+- Keyboard: the focus ring was seen on the hero button over the photo at 1440 px (light). The
+  band of page colour inside the ring was added after that capture and has not been looked at.
 
-Not checked: Safari and Firefox; a real phone; the dark theme at 390 px.
+Not checked: Safari and Firefox; a real phone.
 
-Known and left as the mockup has it: between 821 and about 1000 px wide the photo is cropped
-from the right, so the book is out of frame and the hero shows the wall, the counter and the
-spoon.
+Known and left as the mockup has it: between 821 and about 1100 px wide the photo is cropped
+from the right, so the book is mostly out of frame (at 1024 px only its right edge shows) while
+the clip still plays. Raising the breakpoint would fix it; that is the owner's call.

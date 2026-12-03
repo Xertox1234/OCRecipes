@@ -156,6 +156,12 @@ a:hover {
   transform: scale(0.98);
 }
 
+/* The hero button sits on a photo: a band of page colour between the button
+   and its focus ring keeps the ring visible on any part of the picture. */
+.btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--background-root);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;
