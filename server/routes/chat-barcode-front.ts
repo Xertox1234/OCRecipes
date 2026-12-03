@@ -33,6 +33,7 @@ import { scannedBarcodeFrontReply } from "../services/coach-scan-reply";
 import {
   answerPhoneRead,
   barcodeBodySchema,
+  checkCoachConversation,
   labelReadSchema,
 } from "./chat-barcode";
 
@@ -76,6 +77,15 @@ export function register(app: Express): void {
     upload.single("photo"),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
+        // The chat first, as chat-photo does: a request for a chat that is not
+        // the user's, or a recipe chat, does no body or image work.
+        const conversationId = await checkCoachConversation(
+          req,
+          res,
+          "Barcodes",
+        );
+        if (!conversationId) return;
+
         const fields = fieldsSchema.safeParse(req.body ?? {});
         const body = frontScanSchema.safeParse(
           fields.success ? parseScanField(fields.data.scan) : null,
@@ -96,6 +106,7 @@ export function register(app: Express): void {
 
         const { barcode, label, openingBrief } = body.data;
         await answerPhoneRead(req, res, openingBrief, {
+          checkedConversationId: conversationId,
           userText: COACH_BARCODE_USER_TEXT,
           capKind: "photoAnalysis",
           capText: PHOTO_CAP_TEXT,
