@@ -43,6 +43,7 @@ ignores: [
 ## Prevention
 
 - When introducing any tool that materializes a repo copy or large temp tree (Stryker sandbox, codegen output, `.claude/worktrees`), add its directory to **every** tree-walking tool's own ignore (ESLint `ignores`, `tsconfig` `exclude`, Vitest `exclude`) — gitignore alone is never enough.
+- Since 2026-12-03 `npm run lint` and `npm run lint:fix` call the `eslint` binary themselves, so this crash exits 134 and stops the script (`scripts/__tests__/lint-scripts-no-expo-wrapper.test.ts` keeps `expo lint` out of `package.json`). The cause of the false 0 was `expo lint` ending in `process.exit(error.status)`: a child killed by a signal has no status. The next point still applies to any other wrapper.
 - Never trust a wrapper CLI's exit code alone: grep the output for `FATAL ERROR`/OOM signatures before declaring lint green (this repo already mandates exit-code skepticism for trailing-echo artifacts; this is the inverse case — a false 0).
 
 ## Related Files
