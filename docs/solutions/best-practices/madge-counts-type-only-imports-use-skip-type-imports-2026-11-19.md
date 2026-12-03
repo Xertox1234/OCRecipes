@@ -41,6 +41,11 @@ npx madge@8.0.0 --circular --extensions ts,tsx --ts-config tsconfig.json --json 
 rm .madgerc
 ```
 
+`scripts/audit-scanners.ts` now does this without a file: madge reads its config
+through the `rc` package, so `madge_detectiveOptions__ts__skipTypeImports=true`
+and the `tsx` twin in the environment have the same effect as `.madgerc`
+(`__` nests; the string `"true"` is truthy to detective-typescript).
+
 Control the zero: confirm by hand that at least one reported cycle has an
 `import type` edge (e.g. `client/lib/mutation-defaults.ts:5` imports
 `ChatConversation` as a type from `useChat`), so the filter is shown to remove
