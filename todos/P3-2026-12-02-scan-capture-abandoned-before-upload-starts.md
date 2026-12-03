@@ -7,6 +7,8 @@ updated: 2026-12-02
 assignee:
 labels: [deferred, camera, client]
 github_issue:
+blocked_until: 2026-12-09
+blocked_reason: "Needs PR #2205 on main (captureEpochRef and abandonCapture do not exist before it). Re-check that #2205 merged before starting; if not, move the date."
 ---
 
 # Drop a scan capture that was abandoned before its upload started

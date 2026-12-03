@@ -7,13 +7,15 @@ updated: 2026-12-02
 assignee:
 labels: [deferred, accessibility, client]
 github_issue:
+blocked_until: 2026-12-09
+blocked_reason: "The pattern to follow is in PR #2202, open and waiting on a screen-reader check. Re-check that #2202 merged before starting; if not, move the date."
 ---
 
 # Stop the Coach reminders switch rows from reading their label twice
 
 ## Summary
 
-The same double read that PR #2202 fixed on two other screens remains on the Coach reminders screen. Found by the executor of `todos/archive/P3-2026-11-21-switch-rows-read-twice.md` and left out because the file was outside that todo's scope.
+The same double read that PR #2202 fixes on two other screens remains on the Coach reminders screen. Found by the executor of `todos/P3-2026-11-21-switch-rows-read-twice.md` (archived by #2202) and left out because the file was outside that todo's scope. #2202 is open as of 2026-12-02.
 
 ## Background
 
@@ -26,7 +28,7 @@ The same double read that PR #2202 fixed on two other screens remains on the Coa
 
 ## Implementation Notes
 
-Follow what PR #2202 did in `client/components/profile/InlineSettings.tsx` and `client/screens/WeeklyReportsScreen.tsx`, and the solution `docs/solutions/design-patterns/accessible-row-with-nested-control-uses-an-accessibility-action-2026-11-21.md`: hide the visible text from accessibility (`accessibilityElementsHidden` + `importantForAccessibility="no-hide-descendants"`) and keep the `Switch` as the control. `docs/rules/accessibility.md` bars `role="switch"` on a non-Pressable row View; the comment at ~:196 records why. Note the cost #2202 accepted: a description that lives only in the hint is not read when hints are off; decide here whether the description belongs in the label. Files: `client/screens/CoachRemindersScreen.tsx`, `client/screens/__tests__/CoachRemindersScreen.test.tsx`. Review: mobile-reviewer.
+Follow what PR #2202 does in `client/components/profile/InlineSettings.tsx` and `client/screens/WeeklyReportsScreen.tsx`, and the solution `docs/solutions/design-patterns/accessible-row-with-nested-control-uses-an-accessibility-action-2026-11-21.md`: hide the visible text from accessibility (`accessibilityElementsHidden` + `importantForAccessibility="no-hide-descendants"`) and keep the `Switch` as the control. `docs/rules/accessibility.md` bars `role="switch"` on a non-Pressable row View; the comment at ~:196 records why. Note the cost #2202 accepts: a description that lives only in the hint is not read when hints are off; decide here whether the description belongs in the label. Files: `client/screens/CoachRemindersScreen.tsx`, `client/screens/__tests__/CoachRemindersScreen.test.tsx`. Review: mobile-reviewer.
 
 ## Updates
 
