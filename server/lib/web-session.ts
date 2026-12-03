@@ -97,10 +97,10 @@ export function readSessionCookie(req: Request): string | undefined {
  * the cookie and never in the body (nor a trust key: there is no "trust this
  * browser" yet); every other caller gets exactly the body it got before.
  */
-export function sendSession(
+export function sendSession<T extends { token: string; trustKey?: string }>(
   req: Request,
   res: Response,
-  session: { token: string; trustKey?: string },
+  session: T,
   status = 200,
 ): void {
   if (!isWebRequest(req)) {

@@ -833,6 +833,8 @@ describe("Auth Routes", () => {
       });
 
       it("the dev web origin gets the plain-named cookie without Secure", async () => {
+        vi.stubEnv("NODE_ENV", "development");
+        vi.stubEnv("WEB_ORIGIN", "");
         const res = await login("http://localhost:4321");
 
         expect(res.body.token).toBeUndefined();
@@ -2180,6 +2182,8 @@ describe("Auth Routes", () => {
       });
 
       it("MFA + a trusted key from the web origin → still a challenge (no trusted browsers yet)", async () => {
+        vi.stubEnv("NODE_ENV", "development");
+        vi.stubEnv("WEB_ORIGIN", "");
         vi.mocked(storage.isTrustedDevice).mockResolvedValue(true);
         const res = await request(app)
           .post("/api/auth/login")
@@ -2192,6 +2196,7 @@ describe("Auth Routes", () => {
         expect(res.body.status).toBe("mfa_required");
         expect(res.headers["set-cookie"]).toBeUndefined();
         expect(storage.isTrustedDevice).not.toHaveBeenCalled();
+        vi.unstubAllEnvs();
       });
 
       it("MFA + a key that is not trusted for THIS user (expired, forgotten, someone else's) → challenge", async () => {

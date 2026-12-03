@@ -206,6 +206,14 @@ describe("POST /api/auth/mfa/verify", () => {
 
   // Spec: docs/superpowers/specs/2026-12-03-web-sign-in-design.md §3.
   describe("from the web origin", () => {
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("WEB_ORIGIN", "");
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     const webVerify = (body: object = {}) =>
       request(app())
         .post("/api/auth/mfa/verify")
@@ -238,10 +246,19 @@ describe("POST /api/auth/mfa/verify", () => {
     });
   });
 
-  it("no Origin (the phone) → the token in the body and no cookie", async () => {
-    const res = await verify();
-    expect(res.body.token).toBe("mock-jwt-token");
-    expect(res.headers["set-cookie"]).toBeUndefined();
+  // The phone, on the day this deploys: production, no web origin yet.
+  it("no Origin with WEB_ORIGIN unset in production → the token in the body and no cookie", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("WEB_ORIGIN", "");
+    try {
+      const res = await verify({ trustDevice: true });
+      expect(res.status).toBe(200);
+      expect(res.body.token).toBe("mock-jwt-token");
+      expect(res.body.trustKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   describe("link challenge (Connect prompt)", () => {
