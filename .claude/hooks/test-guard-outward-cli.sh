@@ -6993,6 +6993,19 @@ nd_only_deny && nd_reason_has 'DIFFERENT GitHub repository' && nd_ok "$n" || nd_
 nd_words 'ls; Gh PR merge 42 --auto'
 n="ND5j control: the same words before a mixed-case --auto merge: allowed"
 nd_silent && nd_ok "$n" || nd_bad "$n"
+# Many MATCHES, not one long gap (security review of ND5j). The --repo check cuts every clause
+# that mentions the verb, command position or not, so 14000 `:gh pr merge;` words are 14000
+# matches. Cutting them from the text one at a time in a bash loop took 22 s (1.0 s on main).
+nd_mentions() {  # $1=count ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ printf '%s' 'gh pr merge 42;'; awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf ":gh pr merge;" }'; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_mentions 14000
+n="ND5j a merge before 14000 mentions of the verb: the deny within 9 s"
+nd_only_deny && nd_reason_has 'without a REAL --auto' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8468,8 +8481,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (11 deny and 3 controls from its security review).
 # 2239 -> 2263 (a comment quote before a heredoc body quote): +24 = HB, 18 deny rows (3 from the draft) and 4 controls,
 # and ND5i (a timed row and its control, from its security review).
-# 2263 -> 2268 (no case-insensitive grep -o over a long line): +5 = ND5j, 4 deny rows and 1 control.
-EXPECTED_TOTAL=2268
+# 2263 -> 2269 (no case-insensitive grep -o over a long line): +6 = ND5j, 5 deny rows (1 from its
+# security review) and 1 control.
+EXPECTED_TOTAL=2269
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

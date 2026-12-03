@@ -1165,14 +1165,31 @@ fix and 8 in 40 after it.
   across all 40 (run 47209284990).
 - **Rows.** ND5j in `test-guard-outward-cli.sh`: a `grep` shim on PATH counts `-o -i` calls on
   an input over 100 KB (none allowed), which reads the same on every runner, plus four rows on
-  the case of the verb and of the flags behind 24850 words.
+  the case of the verb and of the flags behind 24850 words, and one timed row on many matches.
+- **Caught in review, fixed before merge.** The first draft cut each match from the text in a
+  bash loop, which copies the text once per match: a merge followed by 14000 `:gh pr merge;`
+  words (182 KB) took the hook 22 s against 1.0 s on `main`, past the timeout. The cut is now
+  one awk pass over the text (19000 matches in 0.06 s). The lesson is the usual one for this
+  hook: a fix for one quadratic step was itself timed only on the input that showed the first.
 - **Still open.** Texts of 4096 bytes or less keep the `-i` search, so nearly every row of the
   hook's suite and of verdict-diff exercises the old path; the new path is covered by the ND5
   rows only. The 12 other hooks that source `lib/cmd-detect.sh` were not checked for the same
   shape. `grep -qiE` and `grep -ciE` were not changed: they stop at the DFA and were measured
   at 8 ms on the same line. On a Mac with Homebrew's GNU grep the hook puts that grep ahead
   of the ND5j shim, so the count row sees no calls there and proves nothing. BSD grep's `-b`
-  was not checked; a wrong offset falls back to the old search.
+  was not checked; a wrong offset falls back to the old search unless it lands on the same
+  text in another case. That the helpers print what `grep -oiE` prints was checked by hand
+  and by the reviewer (4000 random patterns, 96 padded commands on `main` and on the fix) and
+  is not pinned by a row.
+- **Open, on `main` too, not touched here (security review, 2026-12-03): many `gh api`
+  clauses pass the timeout at a small size.** 700 `gh api x;` clauses before
+  `gh api -X DELETE repos/o/r` (6326 bytes) took 12.1 s on `main` and 12.3 s on the fix; 600
+  read-only clauses (5400 bytes) took 10.1 s and 10.9 s. The cost is the per-clause loop in the
+  `gh api` block, not grep. A timeout fails open, so the DELETE would run. Suggested fix: deny
+  above a small clause count before that loop. Reported to the owner, not fixed.
+- **Open: the offset cut assumes bash indexes `${1:off:len}` by byte.** True under the hook's
+  `LC_ALL=C` on bash 5.2 (checked with multibyte text before the match). macOS `/bin/bash` 3.2
+  was not checked.
 
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 

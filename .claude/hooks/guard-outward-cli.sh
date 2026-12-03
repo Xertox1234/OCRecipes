@@ -1489,7 +1489,9 @@ _out_re_foldable() {  # $1=ERE -> 0 when lower-casing its text keeps its `-i` me
   # Not vouched for: a backslash before a letter (`\W` is not `\w`); the classes [:upper:] and
   # [:lower:], an equivalence class or a collating symbol; and any range that is not exactly
   # A-Z, a-z or digit-digit (under `-i` `[!-_]` matches `a` through `A`, and lower-cased text
-  # has no `A`). A pattern of more than one line, or no awk, is not vouched for either.
+  # has no `A`). A bracket that opens with a literal `]` (`[]-a]` is a range under `-i`), a
+  # class name that is not all lower case, a pattern of more than one line, or no awk, is not
+  # vouched for either.
   printf '%s' "$1" | awk '
     NR > 1 { bad = 1; exit }
     {
@@ -1500,7 +1502,7 @@ _out_re_foldable() {  # $1=ERE -> 0 when lower-casing its text keeps its `-i` me
         if (c != "[") { i++; continue }
         j = i + 1
         if (substr(s, j, 1) == "^") j++
-        if (substr(s, j, 1) == "]") j++
+        if (substr(s, j, 1) == "]") { bad = 1; exit }
         closed = 0
         while (j <= n) {
           d = substr(s, j, 1)
@@ -1510,7 +1512,7 @@ _out_re_foldable() {  # $1=ERE -> 0 when lower-casing its text keeps its `-i` me
             k = index(substr(s, j + 2), t "]")
             if (k == 0 || t != ":") { bad = 1; exit }
             name = substr(s, j + 2, k - 1)
-            if (name == "upper" || name == "lower") { bad = 1; exit }
+            if (name !~ /^[a-z]+$/ || name == "upper" || name == "lower") { bad = 1; exit }
             j = j + 2 + k + 1
             continue
           }
@@ -1555,21 +1557,32 @@ _out_grep_oi_first() {  # $1=text $2=ERE -> the first line `printf %s "$1" | gre
   printf '%s' "$1" | grep -oiE "$2" | head -1
 }
 _out_grep_oi_own() {  # $1=text $2=ERE -> every line `printf %s "$1" | grep -oiE "$2"` prints, in the text's OWN case
-  # The all-matches form of _out_grep_oi_first, with the same check: every cut, lower-cased,
-  # must be what grep printed, or the `-i` search answers instead.
-  local hits line off m out='' want='' ok=1
+  # The all-matches form of _out_grep_oi_first, with the same check: the cuts, lower-cased,
+  # must be what grep printed, or the `-i` search answers instead. ONE awk pass does the
+  # cutting: it reads the `offset:match` lines, then walks the text line by line (a match
+  # never spans lines). A bash loop over the matches copied the whole text per match, and
+  # 14000 mentions of a verb took the hook to 22 s (security review, row ND5j).
+  local hits out
   if [ "${#1}" -gt 4096 ] && _out_re_foldable "$2"; then
     hits=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | grep -obE "$(printf '%s' "$2" | tr 'A-Z' 'a-z')")
     [ -n "$hits" ] || return 0
-    while IFS= read -r line; do
-      off=${line%%:*}; m=${line#*:}
-      case "$off" in ''|*[!0-9]*) ok=0; break ;; esac
-      out="$out${1:off:${#m}}
-"
-      want="$want$m
-"
-    done <<< "$hits"
-    if [ "$ok" = 1 ] && [ "$(printf '%s' "$out" | tr 'A-Z' 'a-z')" = "${want%?}" ]; then printf '%s' "$out"; return 0; fi
+    if out=$({ printf '%s\n\n' "$hits"; printf '%s' "$1"; } | awk '
+        h == 0 {
+          if ($0 == "") { h = 1; pos = 0; k = 1; next }
+          i = index($0, ":")
+          if (i < 2 || substr($0, 1, i - 1) !~ /^[0-9]+$/) { bad = 1; exit }
+          n++; off[n] = substr($0, 1, i - 1) + 0; len[n] = length($0) - i
+          next
+        }
+        {
+          L = length($0)
+          while (k <= n && off[k] < pos + L + 1) { print substr($0, off[k] - pos + 1, len[k]); k++ }
+          pos += L + 1
+        }
+        END { exit (bad || h == 0 || k != n + 1) ? 1 : 0 }' 2>/dev/null) \
+      && [ "$(printf '%s' "$out" | tr 'A-Z' 'a-z')" = "$(printf '%s\n' "$hits" | sed 's/^[0-9]*://')" ]; then
+      printf '%s\n' "$out"; return 0
+    fi
   fi
   printf '%s' "$1" | grep -oiE "$2"
 }
