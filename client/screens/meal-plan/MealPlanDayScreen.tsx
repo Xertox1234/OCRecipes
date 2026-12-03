@@ -93,7 +93,10 @@ import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 // (`setHours(0,0,0,0)`, `getDate()`). `toDateString` (UTC) would key a
 // UTC-positive device one calendar day earlier than its own chip label.
 import { toLocalDateString } from "@shared/lib/date";
-import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
+import {
+  LOADING_ANNOUNCEMENT_DELAY_MS,
+  useDelayedLoadingAnnouncement,
+} from "@/hooks/useDelayedLoadingAnnouncement";
 
 const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
 
@@ -427,6 +430,15 @@ export default function MealPlanDayScreen() {
     [haptics, openSheet],
   );
 
+  const audienceAnnounceTimer =
+    useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(audienceAnnounceTimer.current);
+    },
+    [],
+  );
+
   const handleChooseAudience = useCallback(
     (choice: AudienceChoiceValue) => {
       if (!audienceItem || isUpdatingAudience) return;
@@ -442,9 +454,13 @@ export default function MealPlanDayScreen() {
         {
           onSuccess: () => {
             closeSheet("audience");
-            AccessibilityInfo.announceForAccessibility(
-              "Changed who the meal is for",
-            );
+            // Wait out the sheet dismiss: an immediate announce is swallowed
+            // by the focus shift on iOS.
+            audienceAnnounceTimer.current = setTimeout(() => {
+              AccessibilityInfo.announceForAccessibility(
+                "Changed who the meal is for",
+              );
+            }, LOADING_ANNOUNCEMENT_DELAY_MS);
           },
           onError: (error) =>
             toast.error(
