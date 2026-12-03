@@ -86,7 +86,9 @@ export function readSessionCookie(req: Request): string | undefined {
   if (!header) return undefined;
   const prefix = `${sessionCookieName()}=`;
   for (const part of header.split(";")) {
-    const pair = part.trim();
+    // Space and tab only. trim() would also strip U+00A0 and let a
+    // look-alike name (one the browser's __Host- rules do not cover) match.
+    const pair = part.replace(/^[ \t]+/, "");
     if (pair.startsWith(prefix)) return pair.slice(prefix.length) || undefined;
   }
   return undefined;

@@ -162,6 +162,22 @@ describe("session cookie", () => {
     expect(readSessionCookie(makeReq())).toBeUndefined();
   });
 
+  // Only space and tab may precede a cookie name. String.trim() also strips
+  // U+00A0 (a raw 0xA0 byte, as Node decodes headers as latin1), and a browser
+  // does not apply the __Host- rules to a name that starts with that byte, so
+  // a sibling subdomain could plant one.
+  it("does not read a look-alike name that starts with other whitespace", () => {
+    production(WEB);
+    const read = (cookie: string) => readSessionCookie(makeReq({ cookie }));
+    expect(read("\u00a0__Host-ocr_session=evil")).toBeUndefined();
+    expect(read("a=1; \u00a0__Host-ocr_session=evil")).toBeUndefined();
+    expect(read("a=1;\u2000__Host-ocr_session=evil")).toBeUndefined();
+    expect(
+      read("a=1; \u00a0__Host-ocr_session=evil; __Host-ocr_session=real"),
+    ).toBe("real");
+    expect(read("a=1; \t__Host-ocr_session=a.b.c")).toBe("a.b.c");
+  });
+
   it("takes the first cookie when the name appears twice", () => {
     production(WEB);
     expect(
