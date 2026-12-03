@@ -52,6 +52,8 @@ export function LabelServingsCard({
           </Pressable>
           <ThemedText
             type="h3"
+            // A value, not a section title: opt out of ThemedText's h3 header role.
+            accessibilityRole="text"
             style={styles.servingValue}
             accessibilityLabel={servingsCountLabel(servings)}
           >
