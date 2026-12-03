@@ -1,6 +1,6 @@
 ---
 title: "Announce notebook date changes and in-place state swaps"
-status: backlog
+status: done
 priority: low
 created: 2026-11-21
 updated: 2026-12-01
@@ -21,8 +21,8 @@ Silent changes: `client/screens/NotebookEntryScreen.tsx` follow-up date steps (~
 
 ## Acceptance Criteria
 
-- [ ] Each change is announced (or exposed as state, e.g. expanded / accessibilityValue)
-- [ ] Tests for each
+- [x] Each change is announced (or exposed as state, e.g. expanded / accessibilityValue)
+- [x] Tests for each
 
 ## Implementation Notes
 
@@ -37,3 +37,11 @@ Use the existing announce helpers (`AccessibilityInfo.announceForAccessibility` 
 ### 2026-12-01
 
 - Triage: full paths and Implementation Notes added (was 'Files as listed'). Shares `NotebookScreen`, `NotebookEntryScreen` and `WeeklyReportsScreen` with other todos; full paths let `/todo` run them one after another instead of side by side.
+
+### 2026-12-03
+
+- Re-found all seven sites on current main. PlanWriteCard Swap already exposes `expanded` (PlanWriteCard.test.tsx:77-83) and the WeeklyReportsScreen settings error already uses InlineError: both left alone.
+- Announced (ungated, no live region): follow-up date steps/quick picks/Clear (NotebookEntryScreen), reasons menu open/cancel (ReportReplyButton), "Not today" (OpeningBrief), Yes/Remove on success (NotebookScreen).
+- Load errors in WeeklyReportScreen and the WeeklyReportsScreen list now use InlineError (alert + announce; now error-coloured).
+- Criterion 1 evidence: tests added in the six co-named test files.
+- Criterion 2 evidence: not heard on VoiceOver or TalkBack; Remove still has no undo (out of scope).

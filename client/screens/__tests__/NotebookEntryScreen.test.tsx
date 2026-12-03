@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import * as RN from "react-native";
 import { screen, fireEvent } from "@testing-library/react";
 import { usePreventRemove } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
@@ -736,5 +737,47 @@ describe("NotebookEntryScreen — type chip touch targets", () => {
     for (const radio of radios) {
       expectRealBox(radio.getAttribute("aria-label") ?? "");
     }
+  });
+});
+
+// Accessibility audit 2026-11-21: the follow-up date changed in silence.
+describe("NotebookEntryScreen — follow-up date announcements", () => {
+  function openCommitment() {
+    const entry = makeEntry({
+      type: "commitment",
+      content: "Walk after dinner",
+      followUpDate: "2099-06-10T12:00:00.000Z",
+    });
+    mockRouteParams.params = { entryId: 42 };
+    setupEntries([entry]);
+    renderComponent(<NotebookEntryScreen />);
+  }
+
+  it("says the new date for each step and quick pick, and when it is cleared", () => {
+    const announce = vi.spyOn(RN.AccessibilityInfo, "announceForAccessibility");
+    announce.mockClear();
+    openCommitment();
+    expect(announce).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Later by one day" }));
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(String(announce.mock.calls[0][0])).toMatch(/^Follow-up date: .*11/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Earlier by one day" }));
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(String(announce.mock.calls[1][0])).toMatch(/^Follow-up date: .*10/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear follow-up date" }),
+    );
+    expect(announce).toHaveBeenCalledTimes(3);
+    expect(announce.mock.calls[2][0]).toBe("Follow-up date cleared.");
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Set follow-up to / })[0],
+    );
+    expect(announce).toHaveBeenCalledTimes(4);
+    expect(String(announce.mock.calls[3][0])).toMatch(/^Follow-up date: /);
+    announce.mockRestore();
   });
 });

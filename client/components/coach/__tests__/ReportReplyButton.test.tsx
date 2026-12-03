@@ -92,3 +92,21 @@ it("a second tap while sending does not send twice", () => {
   fireEvent.click(screen.getByRole("button", { name: "Harmful or unsafe" }));
   expect(mockReport).toHaveBeenCalledTimes(1);
 });
+
+// Accessibility audit 2026-11-21: the flag is replaced by the reasons menu, so
+// no control is left to carry an expanded state: say it opened and closed.
+it("announces the reasons when the menu opens, and when it is cancelled", () => {
+  const announce = vi.spyOn(RN.AccessibilityInfo, "announceForAccessibility");
+  announce.mockClear();
+  renderComponent(<ReportReplyButton messageId={7} />);
+  openMenu();
+  expect(announce).toHaveBeenCalledTimes(1);
+  expect(announce).toHaveBeenCalledWith(
+    "What is wrong with this reply? Choose a reason.",
+  );
+  announce.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(announce).toHaveBeenCalledTimes(1);
+  expect(announce).toHaveBeenCalledWith("Report cancelled.");
+  announce.mockRestore();
+});

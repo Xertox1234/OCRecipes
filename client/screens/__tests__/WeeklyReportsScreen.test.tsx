@@ -11,7 +11,8 @@ import { renderComponent } from "../../../test/utils/render-component";
 import { reactProps } from "../../../test/utils/react-props";
 import WeeklyReportsScreen from "../WeeklyReportsScreen";
 
-const { settings, update } = vi.hoisted(() => ({
+const { settings, update, list } = vi.hoisted(() => ({
+  list: { isError: false },
   settings: {
     value: {
       data: undefined as
@@ -36,7 +37,7 @@ const { settings, update } = vi.hoisted(() => ({
 vi.mock("@/hooks/useWeeklyReports", () => ({
   useWeeklyReports: () => ({
     data: { reports: [], trends: [] },
-    isError: false,
+    isError: list.isError,
     refetch: vi.fn(),
   }),
   useWeeklyReport: () => ({ data: undefined }),
@@ -65,6 +66,7 @@ function switchOf(name: string) {
 }
 
 beforeEach(() => {
+  list.isError = false;
   settings.value = {
     data: undefined,
     isLoading: true,
@@ -144,5 +146,20 @@ describe("WeeklyReportsScreen — settings", () => {
     renderComponent(<WeeklyReportsScreen />);
     expect(switchOf("Push notification").checked).toBe(false);
     expect(switchOf("Weekly report").checked).toBe(true);
+  });
+});
+
+// Accessibility audit 2026-11-21: the reports-list load error was plain text.
+describe("WeeklyReportsScreen — reports list load failure", () => {
+  it("says the load failed as an alert and offers a retry", () => {
+    list.isError = true;
+    settings.value = loaded({ reportEnabled: true, pushEnabled: false });
+    renderComponent(<WeeklyReportsScreen />);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Couldn't load your reports.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Retry loading your reports" }),
+    ).toBeTruthy();
   });
 });

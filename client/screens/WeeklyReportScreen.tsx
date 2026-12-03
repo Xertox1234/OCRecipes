@@ -19,6 +19,7 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useToast } from "@/context/ToastContext";
+import { InlineError } from "@/components/InlineError";
 import { useAddMealPlanItem, useRemoveMealPlanItem } from "@/hooks/useMealPlan";
 import { useConfirmPlanPick } from "@/hooks/useConfirmPlanPick";
 import { withAllergenNote } from "@/components/meal-plan/pick-allergen-utils";
@@ -211,9 +212,7 @@ export default function WeeklyReportScreen() {
         )}
         {failed ? (
           <>
-            <ThemedText style={{ color: theme.textSecondary }}>
-              {"Couldn't load this report."}
-            </ThemedText>
+            <InlineError message="Couldn't load this report." />
             <Pressable
               onPress={() => void refetch()}
               accessibilityRole="button"

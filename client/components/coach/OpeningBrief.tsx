@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -74,6 +74,8 @@ export default function OpeningBrief({
         return;
       case "dismiss":
         setDismissed(true);
+        // The reminder and its buttons vanish; the recap takes their place.
+        AccessibilityInfo.announceForAccessibility("Okay, not today.");
         onDismiss?.(action.reminderType);
         return;
       case "drop":

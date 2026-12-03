@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from "@testing-library/react";
+import * as RN from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import OpeningBrief from "../OpeningBrief";
 import { renderOpeningBrief, type BriefInput } from "@shared/lib/opening-brief";
@@ -120,6 +121,22 @@ it("Not today clears just that reminder, sends nothing and hides it", () => {
   expect(props.onDismiss).toHaveBeenCalledWith("meal-log");
   expect(props.onSend).not.toHaveBeenCalled();
   expect(screen.queryByText("Want to log lunch?")).toBeNull();
+});
+
+// Accessibility audit 2026-11-21: the reminder vanished with no word.
+it("Not today announces that it is done, once", () => {
+  const announce = vi.spyOn(RN.AccessibilityInfo, "announceForAccessibility");
+  announce.mockClear();
+  setup({
+    consumedCalories: 0,
+    consumedProtein: 0,
+    reminder: { type: "meal-log" },
+  });
+  expect(announce).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Not today, Want to log lunch?"));
+  expect(announce).toHaveBeenCalledTimes(1);
+  expect(announce).toHaveBeenCalledWith("Okay, not today.");
+  announce.mockRestore();
 });
 
 it("Drop it hands over the commitment and its message", () => {

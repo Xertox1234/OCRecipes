@@ -1,5 +1,6 @@
 import React, { useCallback } from "react";
 import {
+  AccessibilityInfo,
   View,
   Pressable,
   Alert,
@@ -61,12 +62,16 @@ export default function NotebookScreen() {
     (id: number) => navigation.navigate("NotebookEntry", { entryId: id }),
     [navigation],
   );
-  const handleConfirm = (id: number) =>
+  const handleConfirm = (id: number, text: string) =>
     confirm([id], {
+      onSuccess: () =>
+        AccessibilityInfo.announceForAccessibility(`Saved: ${text}`),
       onError: () => toast.error("Couldn't save that. Please try again."),
     });
-  const handleRemove = (id: number) =>
+  const handleRemove = (id: number, text: string) =>
     reject([id], {
+      onSuccess: () =>
+        AccessibilityInfo.announceForAccessibility(`Removed: ${text}`),
       onError: () => toast.error("Couldn't remove that. Please try again."),
     });
   const handleClear = () =>
@@ -130,7 +135,7 @@ export default function NotebookScreen() {
             Is this right?
           </ThemedText>
           <Pressable
-            onPress={() => handleConfirm(item.id)}
+            onPress={() => handleConfirm(item.id, item.text)}
             style={[styles.pill, { backgroundColor: theme.accentSolid }]}
             accessibilityRole="button"
             accessibilityLabel={`Yes, that's right: ${item.text}`}
@@ -159,7 +164,7 @@ export default function NotebookScreen() {
             </ThemedText>
           </Pressable>
           <Pressable
-            onPress={() => handleRemove(item.id)}
+            onPress={() => handleRemove(item.id, item.text)}
             style={[
               styles.pill,
               { borderColor: theme.textSecondary, borderWidth: 1 },
