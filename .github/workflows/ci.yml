@@ -42,12 +42,20 @@ jobs:
         run: npm ci
 
       - name: Lint
+        # typescript-eslint 8.72.1+ builds one Program per tsconfig in single-run
+        # mode (upstream PR 12988), which runs this job out of heap (about
+        # 4078 MB). Off, 8.74.0 lints green. Remove once upstream fixes it.
+        env:
+          TSESTREE_SINGLE_RUN: "false"
         run: npm run lint
 
       - name: Format check
         run: npm run check:format
 
       - name: ESLint suppressions are pruned
+        # Same switch as the Lint step: this runs ESLint a second time.
+        env:
+          TSESTREE_SINGLE_RUN: "false"
         run: npm run lint:suppress:check
 
       - name: Type check
