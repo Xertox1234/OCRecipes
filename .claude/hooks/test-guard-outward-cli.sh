@@ -2425,12 +2425,12 @@ _CUT_DEFS=$(grep -c '_GH_API_CUT="' "$HOOK")
 _CUT_DEF_LINE=$(grep -m1 '_GH_API_CUT="' "$HOOK")
 # Seven cuts since rows HQ (the two comment-blind renderings of rows CB, the two heredoc ones). `[A-Z_]`, not `[A-Z]`: the
 # name GH_API_CLAUSE_UNCOMMENTED_VANISHED holds an underscore and the narrower class missed it.
-_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
+_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(_out_grep_oi_own' "$HOOK")
 _CUTS_OK=1
 _BAD_CUT=""
 while IFS= read -r _line; do
   grep -qF -- '"$_GH_API_CUT"' <<<"$_line" || { _CUTS_OK=0; _BAD_CUT="$_line"; }
-done < <(grep 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
+done < <(grep 'GH_API_CLAUSE_[A-Z_]*=\$(_out_grep_oi_own' "$HOOK")
 if [ -n "$_ANCHOR_RE" ] \
    && grep -qF 'gh${_OUT_GH_GLOBALS}${_OUT_SEP}api' <<<"$_ANCHOR_RE" \
    && [ "$_CUT_DEFS" -eq 1 ] \
