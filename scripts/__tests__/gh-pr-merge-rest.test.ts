@@ -41,7 +41,8 @@ const FAKE_GUARD = `#!/usr/bin/env bash
 cat > "$GUARD_STDIN_LOG"
 printf '%s' "\${SKIP_MERGE_REVIEW:-unset}" > "$GUARD_ENV_LOG"
 case "\${FAKE_GUARD:-allow}" in
-  deny) printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Blocked: no review record for PR #7"}}' ;;
+  # Pretty-printed over several lines, as the real guard's deny() prints it (jq -n).
+  deny) printf '%s\\n' '{' '  "hookSpecificOutput": {' '    "hookEventName": "PreToolUse",' '    "permissionDecision": "deny",' '    "permissionDecisionReason": "Blocked: no review record for PR #7"' '  }' '}' ;;
   exempt) printf '%s\\n' '{"systemMessage":"x","hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"PR #7 needs no review record"}}' ;;
   crash) exit 1 ;;
   garbage) echo "this is not json" ;;
@@ -161,6 +162,7 @@ describe("gh-pr-merge-rest.sh", () => {
     const root = setup({ withGuard: false });
     const r = run(root, ["7", "--sha", SHA]);
     expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("merge-review-guard.sh is missing");
     expect(merged(r.gh)).toBe(false);
   });
 

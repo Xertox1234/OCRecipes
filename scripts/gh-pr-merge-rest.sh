@@ -75,7 +75,7 @@ if [ -n "$GUARD_OUT" ]; then
       ;;
   esac
   NOTE=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$GUARD_OUT" 2>/dev/null) || NOTE=""
-  [ -n "$NOTE" ] && printf '%s\n' "$NOTE"
+  if [ -n "$NOTE" ]; then printf '%s\n' "$NOTE"; fi
 fi
 
 RESULT=$(gh api -X PUT "repos/{owner}/{repo}/pulls/$PR/merge" -f merge_method=squash -f "sha=$SHA")
