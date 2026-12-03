@@ -61,6 +61,19 @@ export const NPX_PINS = {
   madge: "8.0.0",
 } as const;
 
+// madge 8 has no config flag: it reads `.madgerc` from cwd, or `madge_*` env vars
+// (rc package, `__` nests). The env form leaves no file in the repo. Without
+// skipTypeImports madge counts `import type` edges as cycles (100+ false rows);
+// detectiveOptions must name both ts and tsx. See docs/solutions/best-practices/
+// madge-counts-type-only-imports-use-skip-type-imports-2026-11-19.md
+export const MADGE_ENV = {
+  madge_detectiveOptions__ts__skipTypeImports: "true",
+  madge_detectiveOptions__tsx__skipTypeImports: "true",
+} as const;
+const MADGE_ENV_PREFIX = Object.entries(MADGE_ENV)
+  .map(([k, v]) => `${k}=${v}`)
+  .join(" ");
+
 const SECURITY_SET: readonly ScannerName[] = ["npm-audit", "gitleaks"];
 const MAINTAINABILITY_SET: readonly ScannerName[] = [
   "knip",
@@ -244,7 +257,7 @@ export function parseMadge(stdout: string): ScannerFinding[] {
     severity: "Medium" as const,
     description: `Circular dependency: ${[...cycle, cycle[0]].join(" → ")}`,
     files: cycle.join(", "),
-    verification: `re-run: npx madge@${NPX_PINS.madge} --circular --extensions ts,tsx --ts-config tsconfig.json --json client server shared`,
+    verification: `re-run: ${MADGE_ENV_PREFIX} npx madge@${NPX_PINS.madge} --circular --extensions ts,tsx --ts-config tsconfig.json --json client server shared`,
   }));
 }
 
@@ -385,8 +398,14 @@ interface ExecResult {
   errorMessage?: string;
 }
 
-function exec(cmd: string, args: string[], cwd?: string): ExecResult {
+function exec(
+  cmd: string,
+  args: string[],
+  cwd?: string,
+  env?: Record<string, string>,
+): ExecResult {
   const result = spawnSync(cmd, args, {
+    ...(env ? { env: { ...process.env, ...env } } : {}),
     encoding: "utf8",
     timeout: timeoutMs(),
     maxBuffer: MAX_BUFFER,
@@ -560,7 +579,7 @@ export function runJscpd(root: string): ToolRun {
   }
 }
 
-function runMadge(root: string): ToolRun {
+export function runMadge(root: string): ToolRun {
   // madge exits 1 when cycles exist — parse stdout regardless.
   const res = exec(
     "npx",
@@ -578,6 +597,7 @@ function runMadge(root: string): ToolRun {
       "shared",
     ],
     root,
+    MADGE_ENV,
   );
   if (res.errorMessage) return skipped("madge", res.errorMessage);
   try {
