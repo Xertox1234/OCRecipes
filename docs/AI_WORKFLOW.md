@@ -66,12 +66,12 @@ e2e-regression.yml --ref <branch>`) and the confirmation pass on that head toget
 
 `code-reviewer` **always** runs as the cross-cutting baseline; the domain reviewers are selected on top of it for depth (and `code-reviewer` is the _sole_ reviewer only for a docs/config-only or trivial diff). `todo-executor` and `todo-researcher` are workflow drivers, **not** reviewers.
 
-#### Trial: bundled `/code-review` beside the roster (owner, 2026-11-17; ends after 5 PRs or on 2027-01-15, whichever comes first)
+#### Bundled `/code-review` beside the roster on large PRs (owner, 2026-12-04)
 
-The question: does the bundled `/code-review` find real bugs that the roster misses? If it
-does, `code-reviewer` can shrink to a rules-compliance pass and `/code-review` becomes the bug
-pass. plant_id_community made that split after a trial (its todo 244) in which its checklist
-reviewers found 0 of 9 real bugs. This trial tests the claim here before anything is cut.
+A standing rule since the trial of 2026-11-17 to 2026-12-04. Over five PRs `/code-review` alone
+found 26 real problems and the roster alone found 7; neither side ever found the same one, and
+there was 1 false positive in all (`docs/code-review-trial.md`). They catch different things, so
+both run and the roster is not cut down.
 
 - **Scope:** main-session PRs only, where the code diff is at least 300 changed lines
   (`git diff --shortstat <base>...HEAD -- . ':!docs' ':!todos'`). Never inside a `/todo`
@@ -83,11 +83,6 @@ reviewers found 0 of 9 real bugs. This trial tests the claim here before anythin
   the roster record still decides the merge.
 - **Tier rule:** its findings go through the same CRITICAL/WARNING/SUGGESTION handling as the
   roster's.
-- **Log:** one row per PR in `docs/code-review-trial.md`. For each finding from either side,
-  record whether it is real (checked, not assumed) and whether the other side also found it.
-- **Decision at the end:** with 5 rows, put the counts to the owner (real bugs found only by
-  `/code-review`, and only by the roster) and recommend one of three outcomes: keep, split, or
-  drop. Then delete this section.
 
 #### Working-tree safety (critical — do not skip)
 
