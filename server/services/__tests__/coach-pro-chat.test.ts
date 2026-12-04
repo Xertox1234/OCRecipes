@@ -699,6 +699,38 @@ describe("handleCoachChat", () => {
       expect(passed[1].content).toContain("- Card (food): no longer available");
     });
 
+    it("a row no code can describe does not fail the turn: plain history", async () => {
+      vi.mocked(storage.getChatMessages).mockResolvedValue(
+        withCards(writeCardBlocks),
+      );
+      vi.mocked(storage.getWriteCardsByIds).mockResolvedValue([
+        {
+          id: CARD_ID,
+          userId: "user-42",
+          conversationId: 1,
+          // A kind no handler knows, as a row written by newer code would be.
+          kind: "not_a_kind" as string as "food",
+          payload: {},
+          edits: {},
+          status: "saved",
+          savedRefs: null,
+          savedAt: null,
+          createdAt: new Date("2026-12-04T09:59:00Z"),
+        },
+      ]);
+
+      const events = await collectEvents(
+        handleCoachChat(makeParams({ content })),
+      );
+
+      expect(events.some((e) => e.type === "content")).toBe(true);
+      const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+      expect(passed[1]).toEqual({
+        role: "assistant",
+        content: "Here are ideas.",
+      });
+    });
+
     it("keeps a record on its own reply when an earlier row is dropped for its role", async () => {
       vi.mocked(storage.getChatMessages).mockResolvedValue([
         createMockChatMessage({ role: "tool", content: "stray row" }),

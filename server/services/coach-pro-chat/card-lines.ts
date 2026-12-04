@@ -28,18 +28,35 @@ export const CARD_LINE_MAX = 1200;
 /** One piece of card text (a title, a name) in a line. */
 const FIELD_MAX = 200;
 
+// The opener with any run of spaces between its words, in any case.
 const OPENER = new RegExp(
-  CARD_RECORD_OPENER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  CARD_RECORD_OPENER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(
+    / /g,
+    "\\s+",
+  ),
   "gi",
 );
 
 /**
- * Card text for a line: on one line, sanitised, and without the record's
- * opener, so a title cannot start what reads as a second record. Card text
- * was written by a model or read from a scan: it is data.
+ * `text` on one line, sanitised, and without the record's opener. The
+ * opener goes last and until none is left: joining lines or removing one
+ * copy can put another together.
+ */
+function oneLineWithoutOpener(text: string, max: number): string {
+  let out = sanitizeSingleLineField(text, max);
+  for (let before = ""; before !== out; ) {
+    before = out;
+    out = out.replace(OPENER, "");
+  }
+  return out;
+}
+
+/**
+ * Card text for a line, so a title cannot start what reads as a second
+ * record. Card text was written by a model or read from a scan: it is data.
  */
 function clean(text: string, max = FIELD_MAX): string {
-  return sanitizeSingleLineField(text.replace(OPENER, ""), max);
+  return oneLineWithoutOpener(text, max);
 }
 
 /** A number as a person would read it: at most one decimal. */
@@ -145,7 +162,7 @@ export function describeWriteCard(
   const body = describeWriteCardBody(row);
   if (body === null) return null;
   // The body names foods and people in the model's or the user's words.
-  const text = sanitizeSingleLineField(body.replace(OPENER, ""), CARD_LINE_MAX);
+  const text = oneLineWithoutOpener(body, CARD_LINE_MAX);
   return cutLine(
     `Card (${writeCardKindLabel(row.kind)}, ${STATUS_WORDS[row.status]}): ${text}`,
   );

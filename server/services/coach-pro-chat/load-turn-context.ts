@@ -266,7 +266,8 @@ export async function loadTurnContext(
  * `messageHistory` itself when no reply in the window showed a card with a
  * line. The write cards' rows are read with one query, and only when a card
  * in the window names one. If that read fails the turn goes on: the cards
- * then read "no longer available".
+ * then read "no longer available". If building the records throws, the turn
+ * goes on with the plain history.
  */
 async function withStoredCardRecords(
   messageHistory: PromptMessage[],
@@ -290,10 +291,17 @@ async function withStoredCardRecords(
       );
     }
   }
-  const byId = new Map(cards.map((c) => [c.id, c]));
-  const lines = rows.map((m) =>
-    cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
-  );
-  if (lines.every((l) => l.length === 0)) return messageHistory;
-  return withCardRecords(messageHistory, lines);
+  // The records are an extra: a stored row no code expects (an unknown card
+  // kind, say) must not cost the user their reply.
+  try {
+    const byId = new Map(cards.map((c) => [c.id, c]));
+    const lines = rows.map((m) =>
+      cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
+    );
+    if (lines.every((l) => l.length === 0)) return messageHistory;
+    return withCardRecords(messageHistory, lines);
+  } catch (err) {
+    log.warn({ err: toError(err) }, "coach card record: build failed");
+    return messageHistory;
+  }
 }
