@@ -109,9 +109,11 @@ const INJECTION_PATTERNS_GLOBAL: RegExp[] = INJECTION_PATTERNS.map(
  * Strips known prompt injection patterns while preserving normal food-related text.
  * Returns a cleaned string safe for inclusion in AI prompts.
  */
-export function sanitizeUserInput(text: string): string {
-  // Enforce reasonable length limit (food descriptions shouldn't be novels)
-  let sanitized = text.slice(0, 2000);
+export function sanitizeUserInput(text: string, maxLen = 2000): string {
+  // Enforce reasonable length limit (food descriptions shouldn't be novels).
+  // `maxLen` is for sanitizeContextField, whose callers set their own limit:
+  // without it every context field was cut here at 2,000 whatever they asked.
+  let sanitized = text.slice(0, maxLen);
 
   // Remove null bytes and other control characters (keep newlines/tabs)
   sanitized = sanitized.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
@@ -533,7 +535,7 @@ export function sanitizeContextField(text: string, maxLen = 1500): string {
   // Strip control chars (except newline and tab)
   s = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
   // Run standard injection pattern filter
-  s = sanitizeUserInput(s);
+  s = sanitizeUserInput(s, maxLen);
   return s.trim();
 }
 
