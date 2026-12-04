@@ -174,6 +174,19 @@ for (const name of SIGN_IN_PAGES) {
   const h1Count = (html.match(/<h1[\s>]/g) ?? []).length;
   if (h1Count !== 1) fail(`${name} has ${h1Count} h1 headings, wanted 1`);
   if (!/<astro-island[\s>]/.test(html)) fail(`${name} has no island`);
+  // The page lists the fingerprints of its own inline scripts, so an injected
+  // inline script does not run (astro.config.mjs: security.csp).
+  const policy =
+    /<meta http-equiv="content-security-policy" content="([^"]*)"/.exec(
+      html,
+    )?.[1] ?? "";
+  const scriptSrc = /script-src ([^;]*)/.exec(policy)?.[1] ?? "";
+  if (!scriptSrc.includes("'sha256-")) {
+    fail(`${name} has no script fingerprints in its content security policy`);
+  }
+  if (/unsafe-inline|unsafe-eval|https?:|\*/.test(scriptSrc)) {
+    fail(`${name} allows scripts it should not: ${scriptSrc}`);
+  }
   // A signed-in person opens these: nothing on them comes from another host
   // (a script from elsewhere could act as them while the page is open).
   for (const reference of references(html)) {

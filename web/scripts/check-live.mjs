@@ -108,6 +108,17 @@ expect(
   `script-src names another host: ${scriptSrc}`,
 );
 
+// The sign-in page carries its own, stricter script rule (built by Astro).
+const signInPolicy =
+  /<meta http-equiv="content-security-policy" content="([^"]*)"/.exec(
+    (await get("/sign-in/")).body,
+  )?.[1] ?? "";
+expect(
+  /script-src [^;]*'sha256-/.test(signInPolicy) &&
+    !/script-src [^;]*unsafe-inline/.test(signInPolicy),
+  "/sign-in/: no script fingerprints in the page's content security policy",
+);
+
 // Hashed files never change, so they are cached for good.
 const asset = /\/_astro\/[^"' )]+\.(?:js|css)/.exec(
   (await get("/sign-in/")).body,

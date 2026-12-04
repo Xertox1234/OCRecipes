@@ -153,8 +153,8 @@ user data.
   `docs/superpowers/specs/2026-12-03-web-sign-in-design.md`.
 - **Books contain only the user's own recipes and OCRecipes-authored ones** (2026-10-12),
   server-enforced.
-- **The website is hosted on Railway** (2026-12-04), in the owner's spare project, not on
-  Cloudflare as the earlier web specs say. Setup: `web/README.md` → Hosting.
+- **The website is hosted on Railway** (2026-12-04), as a second service in the same project as
+  the API, not on Cloudflare as the earlier web specs say. Setup: `web/README.md` → Hosting.
 - **pen.dev is deferred until the web work starts** (2026-09-27). Don't pitch it for the native app.
 
 ## Don't raise unprompted

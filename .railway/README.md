@@ -12,6 +12,8 @@ repo-root `railway.json` on 2026-10-09.
 - **This file is a named partial (`OCRecipes`).** It owns only the `OCRecipes` service. The
   `Postgres` service is deliberately absent. Never add `postgres(...)` here: once a partial owns
   a database, removing that line deletes it.
+- The website service (`ocrecipes-web`, `web/README.md` → Hosting) is in the same project and is
+  also absent from this file, for the same reason. A plan that names it is wrong: stop.
 - Variable values stay on Railway. Every `preserve()` line means "keep what is set". A new
   variable needs a new `preserve()` line, or a plan will show it as removed.
 - `restartPolicyType` is deliberately left out. `ON_FAILURE` is Railway's default, which
