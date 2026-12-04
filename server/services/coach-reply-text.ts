@@ -173,6 +173,13 @@ export function extractBlockFences(content: string): ExtractedFences {
   return scanFences(content, false);
 }
 
+/**
+ * How the app's record of a reply's cards starts in the history the model
+ * reads (coach-pro-chat/card-lines.ts builds the full heading from it). It
+ * lives here so the reply text can cut a record the model copies.
+ */
+export const CARD_RECORD_OPENER = "[Cards shown with this reply";
+
 /** The longest body a citation span is expected to have. */
 const CITATION_MAX = 200;
 /** A whole citation span: opener, a short body, closer. */
