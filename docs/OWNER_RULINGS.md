@@ -49,16 +49,29 @@ user data.
   all nine allergens. A possible match is hidden from "Safe for me" for moderate/severe allergies
   and shown with the warning for mild. A possible match never removes a diet icon; only a definite
   match does.
-- **Family members' allergens are not sent to the AI** (2026-11-18). Family meal plans send only the
+- **Family members' allergens are not sent to the AI** (2026-11-18; for the Coach, replaced on
+  2026-12-04 by "The Coach may read family profiles" below; still current for AI meal plans). Family meal plans send only the
   headcount; the client's per-person clash warning is the safety net. Grocery items derived from
   family-only meals reaching the coach's grocery tool is accepted. Any new AI reader of family
   data needs a fresh ruling.
-- **Coach family card** (2026-11-27): the Coach may propose adding ONE new family member from what
+- **Coach family card** (2026-11-27; its "never sent to the AI" and "never learns which names
+  exist" parts are replaced on 2026-12-04 by the entry below): the Coach may propose adding ONE new family member from what
   the user typed in the chat (a name and the nine common allergens; the user picks each severity and
   taps Save). Stored family profiles are still never sent to the AI; the Coach hears only why no
   card was made (the family is full, or allergies need health-data consent). A name already taken
   is refused at Save, on the card, so the Coach never learns which names exist. Editing or reading
   existing profiles from the chat needs another ruling.
+- **The Coach may read family profiles** (2026-12-04; owner: "Allergens should be sent to the
+  coach. If they are volunteered in the chat by the user the coach can make a note. Store profile
+  list should be readable." and "If the name is entered in the profile and on the card the coach
+  use it and refer to it by name"). For the Coach, this replaces the 2026-11-18 and 2026-11-27
+  lines above: the Coach may read the stored family profiles (names and allergens), refer to
+  people by name, and save a note when the user volunteers a family member's allergy in the chat.
+  Not changed by this ruling: AI meal plan generation still gets only the headcount. Before the
+  stored-profile read reaches users, the privacy page and the AI sharing notice
+  (`shared/lib/ai-sharing.ts`) must say that family members' names and allergens go to the AI
+  provider. Work: Coach roadmap A4 (own spec); the family card's history line is in
+  `docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md`.
 - **Coach food card** (2026-11-15): counted units ("egg", "slice") keep the coach's own estimate;
   don't add a per-unit weight to the `log_food_item` tool.
 - **Keep the current design** (2026-10-29). No identity pass or redesign; don't borrow ideas from

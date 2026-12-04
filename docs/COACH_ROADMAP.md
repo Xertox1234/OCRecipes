@@ -164,6 +164,16 @@ Then re-rank.
       made (the family is full, the allergies need consent, or the name is
       taken). Editing someone stays on the Family screen.
 
+- [ ] **A4. The Coach reads the family.** The Coach can read the stored
+      family profiles (names and allergens), refer to people by name, and
+      note an allergy the user volunteers in the chat (owner ruling
+      2026-12-04, which replaces "never sent to the AI" for the Coach).
+      Value: high. Size: M. Needs its own spec: a read tool or a context
+      line, whether severities are included, how the notebook stores a
+      family member's allergy, and the privacy page and AI sharing notice
+      change that must ship first. AI meal plan generation is not part of
+      this; it still gets only the headcount.
+
 ## Speak: the road to rung 10
 
 - [x] **V0. Realtime voice spike.** Research only, no feature. Answer: which
@@ -219,6 +229,27 @@ Then re-rank.
       certain uploads the photo as before. Left for later: the label's
       micronutrients, and the other photo kinds (a receipt or a menu read on
       the phone).
+
+## Converse: the chat and its cards become one conversation
+
+Agreed with the owner on 2026-12-04. Today a later turn sends the model only
+a reply's text, so the Coach cannot see the cards it showed.
+
+- [ ] **C1. The Coach sees its cards.** Each card in the recent history is
+      described to the model in one short line: what it showed and its state
+      now (saved, undone, changed). Server only. Value: high. Size: M.
+      Spec: `docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md`.
+- [ ] **C2. The Coach knows what was tapped.** The app reports taps on a
+      card with the next message; the server checks each against the stored
+      card. The Coach never replies to a tap by itself. Value: high. Size: M.
+      Needs C1. Same spec.
+- [ ] **C3. Saved animation.** A write card folds into its receipt on Save.
+      App only, no model call. Value: medium. Size: S. Same spec.
+- [ ] **C4. Streaming cards.** A card fills in as the reply arrives instead
+      of appearing after the text. Value: high. Size: M.
+- [ ] **C5. Composed layout block.** The model arranges components from a
+      fixed set and names the data; the server fills the numbers. Value:
+      high. Size: L. Needs its own spec.
 
 ## Deliberately out of chat
 
