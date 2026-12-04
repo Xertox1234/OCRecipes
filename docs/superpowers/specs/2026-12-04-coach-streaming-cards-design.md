@@ -1,6 +1,7 @@
 # Coach roadmap C4: a card's outline arrives with the reply
 
-Date: 2026-12-04. Status: **Draft, waiting for the owner's approval.**
+Date: 2026-12-04. Status: **Approved by the owner, 2026-12-04**
+(including reading card kinds before the safety check, within the limits below).
 
 ## Intent
 
