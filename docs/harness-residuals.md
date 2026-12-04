@@ -1187,13 +1187,26 @@ fix and 8 in 40 after it.
   3000 took over two minutes. A timeout fails open, so the DELETE would have run. The cost is
   the per-clause checks in every rendering and `_gh_api_minus`, which compares each clause
   with each other one; grep is not involved. Other verbs repeated 700 times stayed under 1 s
-  (`gh pr view`, `npm run`, `eas whoami`, `railway status`). The hook now denies above 50
-  `gh api` occurrences, before those checks start (0.5 s for 700 in eight spellings: `&&`,
-  newlines, `$(...)`, quoted substitutions, split quotes in either word, an `env` wrapper, a
-  global flag). Rows ND5k. Still open: 50 calls take 1.6 s here, and what they take on the
-  slow AWS CPU was not measured; a text loop (`for e in ...; do gh api "$e"; done`) is one
-  occurrence and is not capped, which is right for the hook's cost but means the cap says
-  nothing about how many calls run.
+  (`gh pr view`, `npm run`, `eas whoami`, `railway status`).
+  - **First cap, count only (above 50), was not enough; both reviewers broke it.** The cost
+    follows calls times size. 50 calls of 3.8 KB in four renderings (189 KB) before a
+    launcher-reached `eas update` took 10.9 s on the capped hook and on `main`: checks that
+    come after the `gh api` block never ran. 50 reads with 3.9 KB arithmetic-expansion paths
+    (195 KB) took 9.6 to 10.2 s and were allowed.
+  - **Cap as merged: more than 20 calls, or calls times characters above 500000**, denied
+    before the per-clause checks start. Both of those inputs now deny in under 2 s. The
+    slowest inputs the cap still lets through took 3.4 s here (one call in 195 KB, which is
+    the hook's cost for any command that size) and 2.7 s (20 calls in 24 KB). 700 calls deny
+    in 0.5 s in eight spellings (`&&`, newlines, `$(...)`, quoted substitutions, split quotes
+    in either word, an `env` wrapper, a global flag).
+  - Rows ND5k (nine), corpus row `lp-site-apicount` (21 reads).
+  - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
+    rendering holds and a call inside a substitution can count twice, so the 20 can fire
+    from 11 real calls. A text loop (`for e in ...; do gh api "$e"; done`) is one occurrence
+    and is not capped, which is right for the hook's cost. The limits are tuned to the two
+    shapes the reviewers found; a third shape with a higher cost per call was looked for
+    (long `-f` and `--jq` values, heredocs, comments, wrappers: all 2 to 4 s at 50 calls
+    before the cap) and not found.
 - **Open: the offset cut assumes bash indexes `${1:off:len}` by byte.** True under the hook's
   `LC_ALL=C` on bash 5.2 (checked with multibyte text before the match). macOS `/bin/bash` 3.2
   was not checked.

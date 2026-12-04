@@ -2241,6 +2241,9 @@ add lp-site-swctl        DENY "$(printf "echo 'npm x' \001")"
 add lp-site-swparse      DENY "bash -c \"echo npm '\" ; bash -c 'eas update'"
 add lp-site-entrypoint   DENY 'docker run --entrypoint eas img update'
 add lp-site-autocomment  DENY 'gh pr merge 5 # --auto'
+# 21 read-only calls: over the 20-call cap (2026-12-04). The calls-times-characters arm shares the
+# site; test-guard-outward-cli.sh rows ND5k own that arm, which needs 50 KB or more.
+add lp-site-apicount     DENY 'gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;gh api x;ls'
 
 # axis: AMBIGUOUS-TARGET LAUNCHER FLAGS (2026-09-16, round-2 security review of
 # this PR). --package/-p (npx/npm exec's own --package/-p invocation form) and
@@ -3221,7 +3224,9 @@ fi
 # row for the `--entrypoint` check.
 # 2165 -> 2166 (2026-11-29, rows CB review): +1, `lp-site-autocomment`, the DENY-SITE COVERAGE
 # row for the check that an --auto in a shell comment does not count.
-EXPECTED_ROWS=2166
+# 2166 -> 2167 (2026-12-04, too many gh api calls): +1, `lp-site-apicount`, the DENY-SITE COVERAGE
+# row for the cap on gh api calls in one command.
+EXPECTED_ROWS=2167
 
 # One line per precise-path DENY, `id : <first 72 chars of the deny reason>`.
 # 787 of the 940 rows deny on the precise path; the other 153 are ALLOW there: 91
@@ -3471,7 +3476,8 @@ EXPECTED_ROWS=2166
 # 1929 -> 1930 (container entry point): +1, `lp-site-entrypoint`.
 # 1930 -> 1946 (2026-11-29, rows CB): +16, the `*vcasecomment-*` rows (see the BUMP note).
 # 1946 -> 1947 (rows CB review): +1, `lp-site-autocomment`.
-EXPECTED_DENY_ATTRIB_ROWS=1947
+# 1947 -> 1948 (2026-12-04, too many gh api calls): +1, `lp-site-apicount`.
+EXPECTED_DENY_ATTRIB_ROWS=1948
 
 # 7 + 17 + 21 + 17 = 62. This is the SAME decomposition as the "FULL ATTRIBUTION of
 # the remaining precise-path gaps" note further down, and the two must stay
@@ -5937,6 +5943,7 @@ lp-site-swctl      : this command holds a \\001 or \\002 control character, whic
 lp-site-swparse    : a quoted string that a wrapper here runs as code does not parse on its o
 lp-site-entrypoint : a container run names an outward-facing CLI (eas/railway/npm/pnpm/yarn/g
 lp-site-autocomment : command-position 'gh pr merge' whose --auto sits only in a shell comment
+lp-site-apicount   : this command holds more gh api calls than the hook can check in turn ins
 lp-af-npx-pkgeq    : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
 lp-af-npx-pkgsp    : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
 lp-af-npx-peq      : 'eas update/publish/submit' reached through a launcher (npx/npm exec/bun
@@ -6191,7 +6198,9 @@ PIN_EXEMPT_EOF
 # the DENY-SITE COVERAGE row `lp-site-entrypoint`.
 # 56 -> 57 (2026-11-29, rows CB review): +1 site, the --auto-only-in-a-comment check, reached by
 # `lp-site-autocomment`.
-EXPECTED_EMIT_SITES=57
+# 57 -> 58 (2026-12-04): +1 site, the cap on gh api calls in one command, reached by
+# `lp-site-apicount`.
+EXPECTED_EMIT_SITES=58
 
 PIN_FAIL=0
 

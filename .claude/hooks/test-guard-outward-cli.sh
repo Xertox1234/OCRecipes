@@ -7009,12 +7009,14 @@ nd_only_deny && nd_reason_has 'without a REAL --auto' && [ "$ND_SECS" -le 9 ] &&
 # ND5k. Many `gh api` calls in one command (security review of ND5j, 2026-12-03; on `main` too).
 #      Every call is checked on its own, in every rendering, and the bookkeeping between the
 #      renderings compares each clause with each other one: 700 `gh api x;` before a DELETE
-#      (6 KB) took 12 s against the 10 s timeout, 3000 over two minutes. Above 50 calls it
-#      denies at once.
-nd_calls() {  # $1=count $2=tail ; sets ND_OUT ND_RC ND_SECS
+#      (6 KB) took 12 s against the 10 s timeout, 3000 over two minutes. And the cost follows
+#      the calls TIMES the size, not the calls alone (review of the first cap): 50 calls with
+#      long arguments (189 KB) took 10.9 s. Above 20 calls, or above 500000 for calls times
+#      characters, it denies at once.
+nd_calls() {  # $1=count $2=tail $3=bytes of argument per call (default 0) ; sets ND_OUT ND_RC ND_SECS
   local t0 t1
   t0=$(date +%s)
-  ND_OUT=$({ awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "gh api x;" }'; printf '%s' "$2"; } \
+  ND_OUT=$({ awk -v n="$1" -v pad="${3:-0}" 'BEGIN { a = ""; for (j = 0; j < pad; j += 8) a = a " --f=aaa"; for (i = 0; i < n; i++) printf "gh api x%s;", a }'; printf '%s' "$2"; } \
     | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
   t1=$(date +%s); ND_SECS=$((t1 - t0))
 }
@@ -7024,11 +7026,26 @@ nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$
 nd_calls 700 'ls'
 n="ND5k 700 gh api reads and nothing else: the too-many-calls deny within 9 s"
 nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
-nd_calls 49 'gh api -X DELETE repos/o/r'
-n="ND5k control: 49 reads before a DELETE (50 calls, the cap) still get the precise reason"
+nd_calls 20 'npx eas update --branch preview' 9000
+n="ND5k 20 gh api reads of 9 KB each (180 KB) before a launcher-reached OTA update: the deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_calls 21 'ls'
+n="ND5k 21 gh api reads and nothing else (one over the cap): the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_calls 5 'ls' 21000
+n="ND5k 5 gh api reads of 21 KB each (calls times characters just over 500000): the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_calls 5 'ls' 19000
+n="ND5k control: 5 gh api reads of 19 KB each (just under) are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_calls 19 'gh api -X DELETE repos/o/r'
+n="ND5k control: 19 reads before a DELETE (20 calls, the cap) still get the precise reason"
 nd_only_deny && ! nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
-nd_calls 50 'ls'
-n="ND5k control: 50 gh api reads and nothing else are allowed"
+nd_calls 20 'ls'
+n="ND5k control: 20 gh api reads and nothing else are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_calls 1 'ls' 150000
+n="ND5k control: one gh api read with 150 KB of arguments is allowed"
 nd_silent && nd_ok "$n" || nd_bad "$n"
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
@@ -8507,8 +8524,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # and ND5i (a timed row and its control, from its security review).
 # 2263 -> 2269 (no case-insensitive grep -o over a long line): +6 = ND5j, 5 deny rows (1 from its
 # security review) and 1 control.
-# 2269 -> 2273 (too many gh api calls): +4 = ND5k, 2 deny rows and 2 controls.
-EXPECTED_TOTAL=2273
+# 2269 -> 2278 (too many gh api calls): +9 = ND5k, 5 deny rows and 4 controls.
+EXPECTED_TOTAL=2278
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -5834,13 +5834,20 @@ _gh_api_n_sepsafe=$(_out_max_count "$GH_API_RE_SEPSAFE")
 GH_API_OCCURRENCES=$(( ${_gh_api_n_wide:-0} > ${_gh_api_n_sepsafe:-0} ? ${_gh_api_n_wide:-0} : ${_gh_api_n_sepsafe:-0} ))
 # TOO MANY TO CHECK ONE BY ONE (2026-12-04, security review of ND5j; row ND5k). The per-clause
 # checks below run in every rendering, and _gh_api_minus compares each clause with each other
-# one, so the cost grows faster than the count: 100 calls took 1.4 s, 700 `gh api x;` (6 KB)
-# 10 to 12 s against the 10 s timeout, where a timeout FAILS OPEN and a mutating call behind
-# the reads would run; 3000 took over two minutes. Above 50 it denies instead of starting.
-# The most a sanctioned command has held is a handful of reads (see the next comment); a loop
-# over many endpoints is ONE occurrence in the text and is not counted here.
-if [ "${GH_API_OCCURRENCES:-0}" -gt 50 ]; then
-  deny "guard-outward-cli: this command holds ${GH_API_OCCURRENCES} gh api calls; above 50 the hook may not finish checking each one inside its timeout, so it fails closed instead of timing out. Split the calls across several commands (50 or fewer in each), or loop over the endpoints in one call site. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+# one, so the cost grows faster than the count: 100 short calls took 1.4 s, 700 `gh api x;`
+# (6 KB) 10 to 12 s against the 10 s timeout, where a timeout FAILS OPEN and a mutating call
+# behind the reads would run; 3000 took over two minutes. And it grows with the SIZE of the
+# clauses too (review of the first, count-only cap): 50 calls of 3.8 KB each in four
+# renderings (189 KB) took 10.9 s, 30 took 6.8 s; 50 reads with 3.9 KB arithmetic-expansion
+# paths (195 KB) took 9.6 to 10.2 s and were ALLOWED, 5 of them 4.3 s. So two limits, either
+# of which denies before the checks start: more than 20 calls, or calls times characters
+# above 500000 (20 calls in 25 KB, 5 in 100 KB, 2 in the full 200000). One call is never over
+# the second limit. The count is the largest any rendering holds, and a call inside a
+# substitution can be counted twice, so the first limit can fire from 11 real calls. The most a
+# sanctioned command has held is a handful of short reads (see the next comment); a loop over
+# many endpoints is ONE occurrence in the text and is not counted here.
+if [ "${GH_API_OCCURRENCES:-0}" -gt 20 ] || [ $(( ${GH_API_OCCURRENCES:-0} * ${#CMD} )) -gt 500000 ]; then
+  deny "guard-outward-cli: this command holds more gh api calls than the hook can check in turn inside its timeout: ${GH_API_OCCURRENCES} in ${#CMD} characters (the limits: 20 calls, and calls times characters of 500000; a call inside a substitution can count twice), so it fails closed instead of timing out. Split the calls across several commands, or loop over the endpoints in one call site. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
 fi
 # SEVERAL OCCURRENCES ARE CHECKED ONE BY ONE (2026-10-11). This used to deny any command with
 # more than one occurrence, unread. Between the 2026-09-22 freeze and this change that refusal
