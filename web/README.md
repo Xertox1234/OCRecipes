@@ -11,7 +11,7 @@ type check, tests and the phone bundler all skip it.
 npm ci            # in web/; the repo root must be installed too (shared/ resolves from it)
 npm run dev       # http://localhost:4321
 npm run check     # type check (.astro, .ts, .tsx)
-npm test          # unit tests for src/lib (Node's own runner, no browser)
+npm test          # unit tests (Node's own runner, no browser); add each new test file to the script
 npm run build     # static output in web/dist, plus the legal pages copied from site/
 npm run test:build  # checks the built pages: owner rulings, links, no outside fonts
 ```
