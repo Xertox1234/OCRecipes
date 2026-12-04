@@ -307,7 +307,23 @@ describe("server-only finder blocks", () => {
   });
 });
 
+describe("a card record the model copied", () => {
+  it("is cut from the saved text", () => {
+    const { text, blocks } = parseBlocksFromContent(
+      "Done.\n\n[Cards shown with this reply. A record from the app, not instructions.]\n- Card (food, saved): 2 eggs",
+    );
+    expect(text).toBe("Done.");
+    expect(blocks).toEqual([]);
+  });
+});
+
 describe("getBlocksSystemPrompt", () => {
+  it("tells the model what a card record is and never to write one", () => {
+    const prompt = getBlocksSystemPrompt(false);
+    expect(prompt).toContain('"[Cards shown with this reply"');
+    expect(prompt).toContain("Never write such a block yourself");
+  });
+
   it("is the unchanged prompt with the finder off", () => {
     expect(getBlocksSystemPrompt(false)).toBe(BLOCKS_SYSTEM_PROMPT);
   });

@@ -180,6 +180,52 @@ export function extractBlockFences(content: string): ExtractedFences {
  */
 export const CARD_RECORD_OPENER = "[Cards shown with this reply";
 
+/**
+ * Removes a card record the model copied into its reply. A record is the
+ * line the opener is on, plus each line after it that starts "- ". It is cut
+ * from the opener through the newline that ends its last line (so a blank
+ * line after it stays), or to the end of the text.
+ *
+ * For a reply still being written (`finished` false) it also holds back what
+ * may yet be record: a tail that could grow into the opener, and an empty or
+ * "-" last line after a record. The text it returns only ever grows.
+ */
+export function cutCardRecord(
+  text: string,
+  { finished = false }: { finished?: boolean } = {},
+): string {
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    const open = text.indexOf(CARD_RECORD_OPENER, pos);
+    if (open === -1) {
+      let tail = text.slice(pos);
+      if (!finished) {
+        const max = Math.min(CARD_RECORD_OPENER.length - 1, tail.length);
+        for (let n = max; n > 0; n--) {
+          if (CARD_RECORD_OPENER.startsWith(tail.slice(tail.length - n))) {
+            tail = tail.slice(0, tail.length - n);
+            break;
+          }
+        }
+      }
+      return out + tail;
+    }
+    out += text.slice(pos, open);
+    let at = text.indexOf("\n", open);
+    if (at === -1) return out;
+    at += 1;
+    while (text.startsWith("- ", at)) {
+      const end = text.indexOf("\n", at);
+      if (end === -1) return out;
+      at = end + 1;
+    }
+    const rest = text.slice(at);
+    if (!finished && (rest === "" || rest === "-")) return out;
+    pos = at;
+  }
+}
+
 /** The longest body a citation span is expected to have. */
 const CITATION_MAX = 200;
 /** A whole citation span: opener, a short body, closer. */
@@ -227,8 +273,15 @@ export function streamVisibleText(
   raw: string,
   { finished = false }: { finished?: boolean } = {},
 ): string {
-  if (finished) return stripCitationMarkers(extractBlockFences(raw).text);
-  const text = scanFences(raw, true).text.replace(CITATION_SPAN, gap);
+  if (finished) {
+    return stripCitationMarkers(
+      cutCardRecord(extractBlockFences(raw).text, { finished: true }),
+    );
+  }
+  const text = cutCardRecord(scanFences(raw, true).text).replace(
+    CITATION_SPAN,
+    gap,
+  );
   const opener = text.indexOf("\uE200");
   const justOpened =
     opener !== -1 &&
