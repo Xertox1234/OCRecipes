@@ -164,6 +164,16 @@ Then re-rank.
       made (the family is full, the allergies need consent, or the name is
       taken). Editing someone stays on the Family screen.
 
+- [ ] **A4. The Coach reads the family.** The Coach can read the stored
+      family profiles (names and allergens), refer to people by name, and
+      note an allergy the user volunteers in the chat (owner ruling
+      2026-12-04, which replaces "never sent to the AI" for the Coach).
+      Value: high. Size: M. Needs its own spec: a read tool or a context
+      line, whether severities are included, how the notebook stores a
+      family member's allergy, and the privacy page and AI sharing notice
+      change that must ship first. AI meal plan generation is not part of
+      this; it still gets only the headcount.
+
 ## Speak: the road to rung 10
 
 - [x] **V0. Realtime voice spike.** Research only, no feature. Answer: which

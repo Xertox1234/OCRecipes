@@ -59,9 +59,10 @@ it, and follow-up questions about the menu list).
   word from its own records.
 - A card line read as an instruction. Card text was written by a model or
   comes from a scan, so it is data.
-- A family member's allergens, or the list of stored family profiles,
-  reaching the model (owner rulings 2026-11-18 and 2026-11-27). A name on a
-  family card in this conversation may (ruling 2026-12-04).
+- Family data beyond what a card in this conversation showed reaching the
+  model through this change. The owner has ruled the Coach may read the
+  stored profiles (2026-12-04), but that ships as roadmap item A4, with the
+  privacy page updated first, not as a side effect here.
 - A tap described as more than it was. A tap on "Log this" opens Quick Log;
   it does not log. The line says "opened", never "logged", "cooked" or
   "added".
@@ -122,7 +123,7 @@ tested per block type.
 | `label_compare`                                     | both products and their stored numbers                                         |                                                                                                                                   |
 | `weekly_report`                                     | the week and its headline                                                      |                                                                                                                                   |
 | `write_card` (not family)                           | the kind, its contents with the stored edits applied, and the row's status now | Reuses each kind's existing `describe`. Status comes from `coach_write_cards`, so a save or an undo made after the reply is seen. |
-| `write_card`, family                                | the person's name and the row's status now                                     | Never allergens. See "The family card" below.                                                                                     |
+| `write_card`, family                                | the name, the card's allergens and the row's status now                        | No severities. See "The family card" below.                                                                                       |
 | `recipe_results` (finder)                           | each result, numbered, by title                                                |                                                                                                                                   |
 | `quick_replies`, `form`                             | no line                                                                        | The user's answer already arrives as their message.                                                                               |
 | `memory_refs`, `checked_trail`, other finder blocks | no line                                                                        | Not cards the user reads as content.                                                                                              |
@@ -138,19 +139,17 @@ Rules for every line:
 
 ### The family card
 
-Owner ruling 2026-12-04: when a family member's name is on a family card
-and saved in the profile, the Coach may know it and refer to the person by
-name. So a family card's history line gives the person's name and the
-card's status (saved, not saved, no longer available), and nothing else.
+Owner rulings 2026-12-04: the Coach may know a family member's name and
+allergens, and may refer to the person by name. So a family card's history
+line is like any other write card's: the name, the allergens the card
+carries, and the card's status. It may reuse the family `describe`
+(`server/services/write-cards/family.ts`).
 
-- Allergens and severities are never in the line (rulings 2026-11-18 and
-  2026-11-27, unchanged). The family `describe` prints allergens
-  (`server/services/write-cards/family.ts`), so the history line needs its
-  own writer and must not reuse it.
-- Only a name that was on a card in this conversation is given. The Coach
-  still gets no list of the stored profiles; reading those from the chat
-  still needs its own ruling.
-- The unsaved family card keeps today's live-card line.
+- Severities stay out of the line, as they are out of the live-card line
+  today: the user chooses them on the card.
+- This design gives the Coach only what was on a card in this
+  conversation. Reading the stored profile list is its own roadmap item
+  (A4), with its own spec and a privacy page change.
 
 ### Where the lines go
 
@@ -265,8 +264,8 @@ simulator and on Android.
 ## Testing
 
 - Unit tests for the card line, one per block type, plus the length cut, the
-  unparsable block, and a family card's line carrying the name and status
-  but no allergen (with and without stored edits).
+  unparsable block, and a family card's line carrying the name, allergens
+  and status but no severity (with and without stored edits).
 - Unit tests for the history builder: lines land on the right message, the
   live card is not said twice, the oldest lines go first when over their
   share, a copied heading is dropped from a reply, and the notebook
