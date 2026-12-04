@@ -1207,11 +1207,40 @@ fix and 8 in 40 after it.
     10.4 s and were allowed (14.1 s with the machine busy). Now a run that reads wrapper
     bodies has a quarter of each limit (5 calls, 125000) and multiplies by the length of the
     whole command, handed down as `_OUT_SW_TOP_LEN`. That shape denies in about 1 s. The
-    slowest three-level input still let through took 5.3 s (2 calls in 120 KB over 1 and 1);
-    most of that is what the hook costs for 120 KB of substitutions with no `gh api` call in
-    it. This last change was made after the second review pass and has had no review of its
-    own.
-  - Rows ND5k (sixteen), corpus row `lp-site-apicount` (21 reads).
+    slowest three-level input still let through took 7.0 to 7.7 s (4 calls in 124 KB at the
+    top, 1 in a 31 KB body, 1 in a 31 KB body's body: every level filled, not the top alone);
+    that text takes 5.1 s with no counted call in it. Reviewed at the final head before the
+    merge (#2239).
+  - **Open: 2.3 s of margin on that shape, on this machine.** More would come from a lower
+    body limit (64 KB now) for bodies that hold a counted call, or from charging the child
+    calls times (top length + body length).
+  - **Fixed in the follow-up: the first run handed down a `_OUT_SW_TOP_LEN` already in its
+    environment** in place of its own length. With the value 1 there, 2 calls in 172 KB over
+    5 and 5 were allowed after 7.8 to 8.0 s. A command's own text cannot set the variable and
+    nothing in the harness does. The first run now always hands down its own length.
+  - **Fixed with it, on `main` too: a depth already in the environment.** `_OUT_SW_DEPTH` is
+    the hook's own count of wrapper levels, and each reader took an outside value its own
+    way. With 0999999999999999999999 there, `bash -c 'gh api -X DELETE repos/o/r'` was
+    ALLOWED: the value passed a digits-only check, the arithmetic for the next level failed,
+    the run that reads the body never started, and its empty output was read as nothing to
+    deny. With 00 and a small `_OUT_SW_TOP_LEN`, the run counted as "not the first" and
+    handed the small length down (1 call in 100 KB over 5 and 5: allowed, 7.8 s). Now any
+    value but 0, 1 or 2 reads as 2, where a wrapper is refused, settled once before the
+    first reader; and a body run that exits non-zero (it did not start, it crashed, it was
+    killed, jq failed in front of it) is a deny. As with the length, only the hook's
+    environment can set it, not a command's text. Rows ND5l (twelve).
+  - **Open, on `main` too (security check of that fix): a body run that ends early but exits
+    0 is still read as "nothing to deny".** The first run looks for `"permissionDecision":
+"deny"` with a space, which is what `deny()` prints through jq. The body run's two
+    fallback denies (the "hook ended before it reached a decision" trap, and the no-jq
+    branch) print compact JSON without the space and exit 0. Measured: TERM, HUP, PIPE, USR1
+    or ALRM sent to the body run alone, 10 to 300 ms in, and a wrapped DELETE was allowed;
+    the same with a jq that fails only inside the body run's `deny()`. It takes a signal
+    aimed at that one process, or a jq that differs between the two runs; no command text
+    does either. Fix: match either spacing, or better, have the body run print a token when
+    it has judged and treat any output without it as a deny (that also covers a body run
+    that exits 0 with no output at all).
+  - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire
     from 11 real calls. A text loop (`for e in ...; do gh api "$e"; done`) is one occurrence
