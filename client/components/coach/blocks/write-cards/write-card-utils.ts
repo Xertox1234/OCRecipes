@@ -90,6 +90,44 @@ export function stackCardRow(fontScale: number): boolean {
   return fontScale >= STACK_FONT_SCALE;
 }
 
+/**
+ * A receipt split for drawing: the strings start with a "✓" built in shared
+ * and server code (older builds show it as text). The card draws its own
+ * tick, so a leading one comes off the text; anything else is left alone.
+ */
+export function receiptParts(receipt: string): {
+  hasTick: boolean;
+  text: string;
+} {
+  const match = /^✓\s*(\S.*)$/s.exec(receipt);
+  return match
+    ? { hasTick: true, text: match[1] }
+    : { hasTick: false, text: receipt };
+}
+
+/** How the card's frame moves between two looks. */
+export type SavedMotion = "fold" | "unfold" | "none";
+
+/**
+ * Whether the frame folds to its receipt, unfolds back to its controls, or
+ * just changes. `prev` is null on the first render: a card that mounts saved
+ * never moves. Locked cards (replaced, expired) never move either.
+ */
+export function savedMotion(
+  prev: CardUiState | null,
+  next: CardUiState,
+  opts: { reducedMotion: boolean; fadeInSaved: boolean },
+): SavedMotion {
+  if (opts.reducedMotion || prev === null || prev === next) return "none";
+  const editable = (s: CardUiState) =>
+    s === "live" || s === "saving" || s === "failed";
+  if (next === "saved" && editable(prev)) {
+    return opts.fadeInSaved ? "fold" : "none";
+  }
+  if (prev === "saved" && editable(next)) return "unfold";
+  return "none";
+}
+
 /** "Mon, Nov 9" for a plan row's yyyy-mm-dd (noon avoids a tz day-shift). */
 export function planDayLabel(plannedDate: string): string {
   return new Date(`${plannedDate}T12:00:00`).toLocaleDateString(undefined, {

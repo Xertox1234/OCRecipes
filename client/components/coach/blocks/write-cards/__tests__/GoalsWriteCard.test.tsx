@@ -71,7 +71,7 @@ describe("GoalsWriteCard", () => {
     });
     await waitFor(() =>
       expect(
-        screen.getByText("✓ Goals updated · 2,050 cal · 145 g protein"),
+        screen.getByText("Goals updated · 2,050 cal · 145 g protein"),
       ).toBeDefined(),
     );
   });

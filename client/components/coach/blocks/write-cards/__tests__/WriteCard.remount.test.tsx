@@ -100,7 +100,9 @@ describe("WriteCard keeps what the user did across a remount (L34)", () => {
     await act(async () => {
       save.resolve(ok({ status: "saved", receipt: RECEIPT }));
     });
-    await waitFor(() => expect(screen.getByText(RECEIPT)).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByText(RECEIPT.replace("✓ ", ""))).toBeDefined(),
+    );
     expect(screen.getByRole("button", { name: "Undo" })).toBeDefined();
   });
 

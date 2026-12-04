@@ -444,7 +444,7 @@ describe("CoachChat (free) — saved write cards are read-only", () => {
       receipt: "✓ Logged to Breakfast · 144 cal",
     });
     renderChat();
-    expect(screen.getByText("✓ Logged to Breakfast · 144 cal")).toBeTruthy();
+    expect(screen.getByText("Logged to Breakfast · 144 cal")).toBeTruthy();
     expect(screen.queryByLabelText("Undo")).toBeNull();
   });
 

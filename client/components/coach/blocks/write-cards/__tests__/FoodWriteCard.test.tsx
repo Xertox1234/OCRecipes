@@ -96,7 +96,7 @@ describe("FoodWriteCard", () => {
     fireEvent.click(screen.getByLabelText("More Large eggs"));
     fireEvent.click(screen.getByRole("button", { name: "Log 298 cal" }));
     await waitFor(() =>
-      expect(screen.getByText("✓ Logged to Breakfast · 298 cal")).toBeDefined(),
+      expect(screen.getByText("Logged to Breakfast · 298 cal")).toBeDefined(),
     );
     expect(mockApiRequest).toHaveBeenCalledWith(
       "POST",
@@ -136,7 +136,7 @@ describe("FoodWriteCard", () => {
 
     rerender(<Harness initial={block()} replyInFlight />);
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
-    expect(screen.getByText("✓ Logged to Breakfast · 226 cal")).toBeDefined();
+    expect(screen.getByText("Logged to Breakfast · 226 cal")).toBeDefined();
 
     // The reply finishing does not bring it back.
     rerender(<Harness initial={block()} replyInFlight={false} />);
@@ -221,7 +221,7 @@ describe("FoodWriteCard", () => {
         })}
       />,
     );
-    expect(screen.getByText("✓ Logged to Lunch · 298 cal")).toBeDefined();
+    expect(screen.getByText("Logged to Lunch · 298 cal")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
@@ -265,7 +265,7 @@ describe("FoodWriteCard after a newer card", () => {
     }
     renderComponent(<Swap />);
     fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    await screen.findByText("✓ Logged to Breakfast · 226 cal");
+    await screen.findByText("Logged to Breakfast · 226 cal");
     fireEvent.click(screen.getByText("refetch"));
     expect(screen.getByText("Replaced")).toBeDefined();
   });
@@ -291,7 +291,7 @@ describe("FoodWriteCard undo failures and announcements", () => {
       await screen.findByText("It's too late to undo this."),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
-    expect(screen.getByText("✓ Logged to Breakfast · 226 cal")).toBeDefined();
+    expect(screen.getByText("Logged to Breakfast · 226 cal")).toBeDefined();
   });
 
   it("an undo that fails on the network says so and keeps Undo to retry", async () => {
@@ -314,7 +314,7 @@ describe("FoodWriteCard undo failures and announcements", () => {
     saved();
     renderComponent(<Harness initial={block()} />);
     fireEvent.click(screen.getByRole("button", { name: "Log 226 cal" }));
-    const receipt = await screen.findByText("✓ Logged to Breakfast · 226 cal");
+    const receipt = await screen.findByText("Logged to Breakfast · 226 cal");
     expect(receipt.closest("[aria-live]")).toBe(receipt);
   });
 });

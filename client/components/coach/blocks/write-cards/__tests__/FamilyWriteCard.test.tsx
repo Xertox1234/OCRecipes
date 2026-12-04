@@ -83,7 +83,7 @@ describe("FamilyWriteCard", () => {
       edits: { severities: ["severe", "mild"] },
     });
     await waitFor(() =>
-      expect(screen.getByText("✓ Sam added to your family")).toBeDefined(),
+      expect(screen.getByText("Sam added to your family")).toBeDefined(),
     );
   });
 

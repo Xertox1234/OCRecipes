@@ -254,6 +254,25 @@ export const tipsPageSpringConfig: WithSpringConfig = {
   stiffness: 157.9,
 };
 
+/** A Coach write card's tick drawing itself once the card has folded to its
+ *  receipt. It starts late so the eye follows the fold first, then the tick. */
+export const savedTickDrawDelayMs = 140;
+export const savedTickDrawTimingConfig: WithTimingConfig = {
+  duration: 260,
+  easing: Easing.out(Easing.cubic),
+};
+
+/** The one success-colour flash on a write card's edge at Save: up fast,
+ *  away slowly. Colour only, so it never overshoots. */
+export const savedFlashInTimingConfig: WithTimingConfig = {
+  duration: 120,
+  easing: Easing.out(Easing.cubic),
+};
+export const savedFlashOutTimingConfig: WithTimingConfig = {
+  duration: 480,
+  easing: Easing.in(Easing.cubic),
+};
+
 /** Tips carousel pages crossfading under reduced motion */
 export const tipsPageFadeTimingConfig: WithTimingConfig = {
   duration: 200,

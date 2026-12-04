@@ -68,7 +68,7 @@ describe("AllergyWriteCard", () => {
     });
     await waitFor(() =>
       expect(
-        screen.getByText("✓ Tree nuts added to your allergies · severe"),
+        screen.getByText("Tree nuts added to your allergies · severe"),
       ).toBeDefined(),
     );
   });
