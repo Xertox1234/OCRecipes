@@ -185,6 +185,40 @@ taken back; an **outline** can be.
 - Seen on the iOS simulator with a recording across a reply, in light, dark
   and reduced motion.
 
+## Measured, 2026-12-04
+
+Five Coach Pro replies on a local server with the demo account (plan Task 0).
+Times in milliseconds. "Typing ends after cards" is how long the app's
+typing would still run after the `blocks` event arrived, from replaying the
+text arrivals through `nextReveal`; step pacing, which delays typing further,
+is not counted.
+
+| Message                 | Cards in the reply          | (a) fence written | (b) model done to `blocks` | Typing ends after cards | Seen wait |
+| ----------------------- | --------------------------- | ----------------- | -------------------------- | ----------------------- | --------- |
+| Three dinner ideas      | trail, quick replies        | 600               | 41                         | 2591                    | 0         |
+| How is my day going     | day progress, quick replies | 511               | 12                         | 2105                    | 0         |
+| Plan dinners for 3 days | trail, write card (plan)    | no fence          | 21                         | 2351                    | 0         |
+| Log a caesar salad      | trail, write card (food)    | no fence          | 20                         | 1309                    | 0         |
+| Protein chart, 7 days   | trail (no chart came)       | no fence          | 8                          | 2842                    | 0         |
+
+What this shows:
+
+- **There was no empty moment in any of the five.** The cards were ready 1.3
+  to 2.8 seconds before the typing finished. The cards wait for the typing,
+  not the other way round.
+- Part (b), the server's own work, is 8 to 41 ms here. It will be longer
+  against the production database, but not by seconds.
+- Part (a) was about half a second for a fence holding only small cards.
+
+What it does not show: no reply carried a large model-written card (a
+`meal_plan_card`, a `suggestion_list`, an `inline_chart`). Such a fence could
+take a few seconds to write and outlast the typing. Not measured. Five
+replies is a small sample, on a local server.
+
+By the rule below, the design above is **not built as written**: the server
+half (the scanner, the generator chunk, the `cards_pending` event) answers a
+wait that was not there. The decision on what to do instead is the owner's.
+
 ## Not known yet
 
 - **How long the empty moment is.** The plan's first step, before any other
