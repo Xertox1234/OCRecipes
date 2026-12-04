@@ -235,10 +235,11 @@ Then re-rank.
 Agreed with the owner on 2026-12-04. Today a later turn sends the model only
 a reply's text, so the Coach cannot see the cards it showed.
 
-- [ ] **C1. The Coach sees its cards.** Each card in the recent history is
+- [x] **C1. The Coach sees its cards.** Each card in the recent history is
       described to the model in one short line: what it showed and its state
       now (saved, undone, changed). Server only. Value: high. Size: M.
       Spec: `docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md`.
+      Built in #2245.
 - [ ] **C2. The Coach knows what was tapped.** The app reports taps on a
       card with the next message; the server checks each against the stored
       card. The Coach never replies to a tap by itself. Value: high. Size: M.
