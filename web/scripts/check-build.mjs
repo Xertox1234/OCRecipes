@@ -2,7 +2,8 @@
 // `npm run test:build`.
 //
 // 1. The landing page and the Cookbooks placeholder say what the owner ruled
-//    (docs/superpowers/specs/2026-12-02-web-landing-page-design.md, L1–L6).
+//    (docs/superpowers/specs/2026-12-02-web-landing-page-design.md, L1–L6),
+//    and the sign-in pages are built the way their spec says.
 // 2. Every link and file reference in every built page resolves.
 // 3. Nothing in the build points at Google Fonts.
 // 4. Shared code runs at build time and inside a browser island.
@@ -158,14 +159,79 @@ if (cookbooks) {
   }
 }
 
-// --- 2 and 3. Every page: no form, links resolve, no Google Fonts ----------
+// --- 1c. Sign-in pages ------------------------------------------------------
+// docs/superpowers/specs/2026-12-03-web-sign-in-design.md, Web design.
+
+const FORM_PAGES = ["sign-in/index.html", "forgot-password/index.html"];
+const SIGN_IN_PAGES = [...FORM_PAGES, "account/index.html"];
+for (const name of SIGN_IN_PAGES) {
+  const html = read(name);
+  if (!html) continue;
+  // Not for search engines until the landing page links to them (step L3).
+  if (!/<meta[^>]*name="robots"[^>]*noindex/.test(html)) {
+    fail(`${name} is not marked noindex`);
+  }
+  const h1Count = (html.match(/<h1[\s>]/g) ?? []).length;
+  if (h1Count !== 1) fail(`${name} has ${h1Count} h1 headings, wanted 1`);
+  if (!/<astro-island[\s>]/.test(html)) fail(`${name} has no island`);
+  // A signed-in person opens these: nothing on them comes from another host
+  // (a script from elsewhere could act as them while the page is open).
+  for (const reference of references(html)) {
+    if (/^https?:/.test(reference)) {
+      fail(`${name} loads from another host: ${reference}`);
+    }
+  }
+}
+for (const name of FORM_PAGES) {
+  const html = read(name);
+  if (!html) continue;
+  const forms = html.match(/<form[^>]*>/g) ?? [];
+  if (forms.length === 0) fail(`${name} has no form in its built HTML`);
+  // The form is in the HTML before its script runs. With no method a browser
+  // would send it by GET and put the password in the address bar.
+  for (const form of forms) {
+    if (!/\smethod="post"/.test(form)) {
+      fail(`${name} has a form without method="post": ${form}`);
+    }
+  }
+  // …and its button stays locked until the script has taken over.
+  for (const button of html.match(/<button[^>]*type="submit"[^>]*>/g) ?? []) {
+    if (!/\sdisabled(=""|[\s>])/.test(button)) {
+      fail(`${name} has a submit button that is live before its script`);
+    }
+  }
+}
+const signIn = read("sign-in/index.html");
+if (signIn) {
+  for (const hint of [
+    'autocomplete="username"',
+    'autocomplete="current-password"',
+  ]) {
+    // React writes the attribute as `autoComplete`; HTML does not mind case.
+    if (!signIn.toLowerCase().includes(hint)) {
+      fail(`sign-in/index.html lacks ${hint}`);
+    }
+  }
+  if (!visibleText(signIn).includes("Accounts are created in the app")) {
+    fail("sign-in/index.html does not say where accounts are created (C4)");
+  }
+  if (!signIn.includes('href="/forgot-password"')) {
+    fail("sign-in/index.html has no link to /forgot-password");
+  }
+}
+
+// --- 2 and 3. Every page: forms only where allowed, links resolve, no
+// Google Fonts ---------------------------------------------------------------
 
 const files = existsSync(dist) ? walk(dist) : [];
 for (const file of files.filter((f) => f.endsWith(".html"))) {
   const name = file.slice(dist.length);
   const html = readFileSync(file, "utf8");
-  // L5: no sign-up form anywhere (it would collect personal data).
-  if (/<form[\s>]|<input[\s>]/.test(html)) fail(`${name} has a form field`);
+  // L5: no form outside sign-in and forgot-password (it would collect
+  // personal data), and no sign-up form anywhere.
+  if (!FORM_PAGES.includes(name) && /<form[\s>]|<input[\s>]/.test(html)) {
+    fail(`${name} has a form field`);
+  }
   for (const reference of references(html)) {
     if (/^(mailto:|https?:|data:)/.test(reference)) continue;
     if (reference.startsWith("#")) {
@@ -186,6 +252,13 @@ for (const file of files.filter((f) => f.endsWith(".html"))) {
 for (const file of files.filter((f) => /\.(html|css|js)$/.test(f))) {
   if (/fonts\.(googleapis|gstatic)\.com/.test(readFileSync(file, "utf8"))) {
     fail(`${file.slice(dist.length)} points at Google Fonts`);
+  }
+}
+// A built page talks to the real API: a localhost address in a browser
+// script means the build picked up a development setting.
+for (const file of files.filter((f) => f.endsWith(".js"))) {
+  if (/https?:\/\/(localhost|127\.0\.0\.1)/.test(readFileSync(file, "utf8"))) {
+    fail(`${file.slice(dist.length)} holds a localhost address`);
   }
 }
 if (!files.some((f) => /poppins.*\.woff2$/i.test(f))) {
@@ -230,5 +303,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `PASS: landing page, placeholder and ${files.length} built files check out`,
+  `PASS: landing page, placeholder, sign-in pages and ${files.length} built files check out`,
 );

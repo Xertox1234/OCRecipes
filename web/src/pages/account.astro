@@ -1,0 +1,15 @@
+---
+// Part of the website's sign-in
+// (docs/superpowers/specs/2026-12-03-web-sign-in-design.md, Web design).
+// Not linked from the landing page and not for search engines until the
+// planner ships (step L3).
+import AccountPanel from "../components/AccountPanel.tsx";
+import Site from "../layouts/Site.astro";
+---
+
+<Site title="Your account" description="Your OCRecipes account on the web.">
+  <meta slot="head" name="robots" content="noindex" />
+  <section class="wrap form-page">
+    <AccountPanel client:load />
+  </section>
+</Site>

@@ -59,3 +59,63 @@ Not checked: Safari and Firefox; a real phone.
 Known and left as the mockup has it: between 821 and about 1100 px wide the photo is cropped
 from the right, so the book is mostly out of frame (at 1024 px only its right edge shows) while
 the clip still plays. Raising the breakpoint would fix it; that is the owner's call.
+
+## Sign-in pages (2026-12-03)
+
+`/sign-in`, `/forgot-password`, `/account`. Spec:
+`docs/superpowers/specs/2026-12-03-web-sign-in-design.md`. Same direction as above; the only
+new token is `--error` (the app's error red, light and dark).
+
+### What people touch
+
+| Thing          | How it shows the direction                                                        |
+| -------------- | --------------------------------------------------------------------------------- |
+| Text field     | Real `<label>` above it; raised surface, 1 px border; the page's focus ring       |
+| Main button    | The landing page's terracotta button, full width; dimmed while locked             |
+| Quiet button   | Outline on the page colour ("Sign Out", "Send the link again")                    |
+| Problem notice | `--error` text and border on a tint, `role="alert"`, directly above the button    |
+| Other notice   | Plain text, `role="status"`                                                       |
+| Small actions  | Underlined terracotta, as text links ("Send a new code", "Forgot your password?") |
+
+Words are the app's own: "Sign In", "Sign Out", "Email or username". One message covers an
+unknown account and a wrong password.
+
+### Moments
+
+| Moment          | How often             | What it means                 | Budget                                  |
+| --------------- | --------------------- | ----------------------------- | --------------------------------------- |
+| Typing          | Many times a minute   | —                             | Nothing moves                           |
+| Sending a form  | Once or twice a visit | "We are checking"             | Button label changes and locks; no spin |
+| A problem       | Now and then          | "That didn't work, and why"   | Appears in place above the button       |
+| Code step       | Two-step accounts     | A new screen on the same page | Swaps in place; focus goes to its title |
+| Signed in / out | Once a visit          | Done                          | The browser moves to the next page      |
+
+### Motion
+
+| Element | Trigger | What changes  | Timing      | Reduced motion  |
+| ------- | ------- | ------------- | ----------- | --------------- |
+| Field   | Focus   | Border colour | 150 ms ease | Changes at once |
+
+Nothing else is added: steps and notices swap in place with no travel, and the button press is
+the landing page's.
+
+### States checked
+
+Dev server against this branch's API, built-in browser (Chromium), 2026-12-03:
+
+- Real, with the local demo account: wrong password (one shared message, stays on the page);
+  sign in → `/account`; `next=//evil.example` and `next=/.//evil.example` ignored (the second also with no click, for someone already signed in), `next=/privacy` followed; script on the
+  page sees no cookie and nothing in storage; `/sign-in` while signed in moves on; sign out →
+  `/sign-in`, and the API then answers 401; `/account` while signed out → `/sign-in`.
+- Real: forgot password with an address that has no account (same "if an account uses…" line),
+  a too-short new password (stopped on the page, no request), a wrong code (the API's 400 shown).
+- Simulated replies (the page's `fetch` was swapped): "confirm your email" with its
+  send-the-link-again form, and the two-step code screen (focus lands on its heading, the
+  password field is gone).
+  "Send the link again" was pressed twice: after a failed send the form and the typed email are
+  still there with the problem shown; after a good one the neutral "if that account needs
+  confirming" line shows.
+- 1024 px dark and 375 px light: nothing overflows sideways; the focus ring shows on a field.
+
+Not checked: Safari and Firefox; a real phone; a real two-step sign-in and a completed password
+reset in the browser; the production cookie over HTTPS (step W1c).

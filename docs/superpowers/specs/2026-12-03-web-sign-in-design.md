@@ -189,6 +189,9 @@ Every call uses `credentials: "include"`. Page script never sees a token.
   `/sign-in?next=<current path>`. There is no refresh; after 7 days the person signs in again.
 - **`next` is a path on this site only.** It is used only if it parses, against the site's own
   origin, to that same origin, and starts with a single `/`. Anything else becomes `/account`.
+  The single-`/` test is made on the path that is handed to the browser, not only on the text in
+  the address bar: `/.//evil.example` parses as this site with the path `//evil.example` (found
+  in the W1b review, 2026-12-03).
 - **Errors shown in plain words:** wrong details (one message for unknown account and wrong
   password, as the server sends); email not confirmed (`403 EMAIL_NOT_VERIFIED` → "Confirm your
   email first" with a "Send the link again" action on the existing public route); too many tries
@@ -217,7 +220,7 @@ Every call uses `credentials: "include"`. Page script never sees a token.
 | Step    | What                                                                                                                | Needs                        |
 | ------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | **W1a** | Server: web origin, cookie, `sendSession`, `requireAuth` cookie path, web sign-out, CORS comment — built 2026-12-03 | this spec approved           |
-| **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes                                  | W1a                          |
+| **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes — built 2026-12-03               | W1a                          |
 | **W1c** | Set `WEB_ORIGIN=https://ocrecipes.com` on Railway; check on the real addresses, Safari included                     | hosting (own step, owner OK) |
 
 W1a changes nothing for anyone until `WEB_ORIGIN` is set: with no web origin there is no web
