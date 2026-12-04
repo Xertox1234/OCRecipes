@@ -238,6 +238,24 @@ before its text, written by the server from the stored block:
 - An older app sends no taps; a newer app against an older server loses
   nothing, since the server ships first.
 
+**As built (C2, 2026-12-04).** Three builder decisions differ from the text
+above:
+
+- The line goes after the user's text, not before it. The history cuts a
+  user message at 2,000 characters; this way the cut can only take the line.
+- Nothing is looked up when taps arrive. The route keeps the entries that
+  have the right shape and stores them. A tap is resolved when the history
+  is built, against the replies read for that turn, which are already this
+  conversation's and this user's. A pointer to anything else gets no line.
+- The app records no tap for a message in which a stored card does not
+  parse in that build, because the card's position on screen is then not
+  its stored position. Cards of the streaming reply report nothing.
+
+Controls: `button` (action card), `item` (suggestion list), `view` and
+`cook` (recipe card), `add_plan` (meal plan card), `open` (weekly report),
+`dismiss` (commitment). Accepting a commitment goes through the server and
+is not a tap.
+
 ### What the server already knows
 
 A save, an undo or an edit on a write card is covered by Part 1 (the row's

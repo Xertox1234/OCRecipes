@@ -17,12 +17,15 @@ interface Props {
   block: ActionCardType;
   onAction?: (action: Record<string, unknown>) => void;
   onPressAsync?: () => Promise<void>;
+  /** Tells the chat the button was tapped (Coach roadmap C2). */
+  onTap?: (control: "button") => void;
 }
 
 const ActionCard = React.memo(function ActionCard({
   block,
   onAction,
   onPressAsync,
+  onTap,
 }: Props) {
   const { theme } = useTheme();
   const [state, setState] = useState<FeedbackState>("idle");
@@ -46,6 +49,7 @@ const ActionCard = React.memo(function ActionCard({
 
   const handlePress = useCallback(async () => {
     if (stateRef.current !== "idle") return;
+    onTap?.("button");
     if (onPressAsync) {
       setFeedbackState("loading");
       try {
@@ -59,7 +63,7 @@ const ActionCard = React.memo(function ActionCard({
     } else {
       onAction?.(block.action as Record<string, unknown>);
     }
-  }, [onPressAsync, onAction, block.action, setFeedbackState]);
+  }, [onPressAsync, onAction, onTap, block.action, setFeedbackState]);
 
   useEffect(() => {
     return () => {

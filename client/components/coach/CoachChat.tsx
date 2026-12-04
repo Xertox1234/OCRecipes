@@ -90,6 +90,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Spacing } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
+import {
+  addCardTap,
+  type CardTap,
+  type CardTapControl,
+} from "@shared/schemas/coach-card-taps";
 import type { BriefForm, RenderedBrief } from "@shared/lib/opening-brief";
 import {
   parsePlanDays,
@@ -293,6 +298,26 @@ export default function CoachChat({
         [cardId]: edits,
       };
       setWriteCardEdits(writeCardEditsRef.current);
+    },
+    [],
+  );
+  // Coach roadmap C2: what the user tapped on cards since their last
+  // message. Pointers only (message, card position, control); the next typed
+  // message carries them once. Lost if the app closes first, which is fine.
+  const cardTapsRef = useRef<CardTap[]>([]);
+  const handleCardTap = useCallback(
+    (
+      messageId: number,
+      blockIndex: number,
+      control: CardTapControl,
+      itemIndex?: number,
+    ) => {
+      cardTapsRef.current = addCardTap(cardTapsRef.current, {
+        messageId,
+        blockIndex,
+        control,
+        ...(itemIndex !== undefined && { itemIndex }),
+      });
     },
     [],
   );
@@ -737,18 +762,21 @@ export default function CoachChat({
   }, [messages, optimisticMessage, optimisticAfter, turnSaved]);
 
   // Validate blocks once per messages change, not on every render tick
-  const messageBlocks = useMemo(() => {
-    if (!messages) return new Map<number, CoachBlock[]>();
+  const { messageBlocks, alignedBlockIds } = useMemo(() => {
     const map = new Map<number, CoachBlock[]>();
-    for (const msg of messages) {
+    // Messages whose every stored block this build can read. Only there is
+    // a card's position on screen its stored position (card taps, C2).
+    const aligned = new Set<number>();
+    for (const msg of messages ?? []) {
       const meta = msg.metadata as Record<string, unknown> | null | undefined;
       const rawBlocks = meta?.blocks;
       if (Array.isArray(rawBlocks)) {
         const valid = filterValidBlocks(rawBlocks);
         if (valid.length > 0) map.set(msg.id, valid);
+        if (valid.length === rawBlocks.length) aligned.add(msg.id);
       }
     }
-    return map;
+    return { messageBlocks: map, alignedBlockIds: aligned };
   }, [messages]);
 
   // A newer write card locks the older ones (the server already has; this
@@ -1136,6 +1164,12 @@ export default function CoachChat({
       const liveEdits = live
         ? writeCardEditsRef.current[live.cardId]
         : undefined;
+      // Taps on this conversation's saved cards only, and never a
+      // position that may not be the stored one.
+      const cardTaps = cardTapsRef.current.filter((t) =>
+        alignedBlockIds.has(t.messageId),
+      );
+      cardTapsRef.current = [];
       startStream(convId, content, {
         warmUpId: currentWarmUpId,
         ...(briefForm && { openingBrief: briefForm }),
@@ -1143,6 +1177,7 @@ export default function CoachChat({
         ...(live &&
           liveEdits && { liveCard: { cardId: live.cardId, edits: liveEdits } }),
         ...(regenerateOf !== undefined && { regenerateOf }),
+        ...(cardTaps.length > 0 && { cardTaps }),
       });
       warmUpHook.reset();
       if (briefForm) {
@@ -1174,6 +1209,7 @@ export default function CoachChat({
       haptics,
       followLatest,
       writeCardLists,
+      alignedBlockIds,
     ],
   );
 
@@ -1536,6 +1572,7 @@ export default function CoachChat({
             usedQuickReplies={usedQuickReplies}
             onBlockAction={handleBlockAction}
             onQuickReply={handleQuickReply}
+            onCardTap={handleCardTap}
             finder={finderContext}
             adjustChoices={adjustChoices}
             writeCardEdits={editsForBlocks(view.blocksForMsg, writeCardEdits)}
@@ -1569,6 +1606,7 @@ export default function CoachChat({
       handleRetry,
       lastUserText,
       handleWriteCardEdit,
+      handleCardTap,
       lockedMessageBlocks,
       writeCardEdits,
       showLiveReply,

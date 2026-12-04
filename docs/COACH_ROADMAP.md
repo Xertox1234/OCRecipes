@@ -240,7 +240,7 @@ a reply's text, so the Coach cannot see the cards it showed.
       now (saved, undone, changed). Server only. Value: high. Size: M.
       Spec: `docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md`.
       Built in #2245.
-- [ ] **C2. The Coach knows what was tapped.** The app reports taps on a
+- [x] **C2. The Coach knows what was tapped.** The app reports taps on a
       card with the next message; the server checks each against the stored
       card. The Coach never replies to a tap by itself. Value: high. Size: M.
       Needs C1. Same spec.

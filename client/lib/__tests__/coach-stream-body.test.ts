@@ -89,3 +89,19 @@ describe("buildCoachStreamBody", () => {
     );
   });
 });
+
+describe("card taps (Coach roadmap C2)", () => {
+  const taps = [{ messageId: 2, blockIndex: 0, control: "view" as const }];
+
+  it("sends the taps", () => {
+    expect(
+      buildCoachStreamBody("hi", "k", { cardTaps: taps }).cardTaps,
+    ).toEqual(taps);
+  });
+
+  it("leaves out an empty list", () => {
+    expect(
+      buildCoachStreamBody("hi", "k", { cardTaps: [] }),
+    ).not.toHaveProperty("cardTaps");
+  });
+});

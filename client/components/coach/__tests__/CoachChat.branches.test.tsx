@@ -72,6 +72,9 @@ const state = vi.hoisted(() => ({
   // Captured from the mocked BlockRenderer's onAction prop so tests can fire
   // an arbitrary action without a canned block.action.
   onAction: null as ((action: Record<string, unknown>) => void) | null,
+  // Card taps (C2): the mocked BlockRenderer's reporter for the last block
+  // drawn, bound to that block's message and position as the real one is.
+  cardTap: null as ((control: string, itemIndex?: number) => void) | null,
   // Coach write cards: captured from the mocked BlockRenderer.
   onWriteCardEdit: null as
     | ((cardId: string, edits: Record<string, unknown>) => void)
@@ -278,7 +281,18 @@ vi.mock("@/components/coach/blocks", () => ({
     finder,
     isActive,
     onWriteCardEdit,
+    onCardTap,
+    messageId,
+    blockIndex,
   }: {
+    onCardTap?: (
+      messageId: number,
+      blockIndex: number,
+      control: string,
+      itemIndex?: number,
+    ) => void;
+    messageId?: number;
+    blockIndex?: number;
     onWriteCardEdit?: (cardId: string, edits: Record<string, unknown>) => void;
     finder?: {
       lockedButtons?: string[];
@@ -297,6 +311,11 @@ vi.mock("@/components/coach/blocks", () => ({
     // block.action a given render was mounted with) via `state.onAction?.(...)`.
     state.onAction = onAction ?? null;
     if (onWriteCardEdit) state.onWriteCardEdit = onWriteCardEdit;
+    state.cardTap =
+      onCardTap && messageId !== undefined && blockIndex !== undefined
+        ? (control, itemIndex) =>
+            onCardTap(messageId, blockIndex, control, itemIndex)
+        : null;
     state.onFinderAction = finder?.onAction ?? null;
     state.lockedFinderButtons = finder?.lockedButtons;
     state.onOpenFinderItem = finder?.onOpenItem ?? null;
@@ -2232,6 +2251,76 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
       warmUpId: null,
       writeCards: true,
       liveCard: { cardId: A, edits: { counts: [3] } },
+    });
+  });
+
+  describe("card taps (Coach roadmap C2)", () => {
+    const recipeCard = {
+      type: "recipe_card",
+      recipe: {
+        title: "Lemon chicken",
+        calories: 450,
+        protein: 38,
+        prepTime: "25 min",
+        imageUrl: null,
+        recipeId: 77,
+        source: "community",
+      },
+    };
+    const send = (text: string) => {
+      fireEvent.change(screen.getByTestId("text-input"), {
+        target: { value: text },
+      });
+      fireEvent.click(screen.getByTestId("send"));
+    };
+
+    it("a tap rides along with the next message, once", () => {
+      state.messages = [
+        makeMessage({
+          id: 2,
+          role: "assistant",
+          content: "Try this.",
+          metadata: { blocks: [recipeCard] },
+        }),
+      ];
+      renderCoachChat({ conversationId: 7, isCoachPro: true });
+      act(() => state.cardTap?.("view"));
+      act(() => state.cardTap?.("view"));
+      send("what do you think of it?");
+      expect(state.startStream).toHaveBeenLastCalledWith(
+        7,
+        "what do you think of it?",
+        {
+          warmUpId: null,
+          writeCards: true,
+          cardTaps: [{ messageId: 2, blockIndex: 0, control: "view" }],
+        },
+      );
+      send("and one more thing");
+      expect(state.startStream).toHaveBeenLastCalledWith(
+        7,
+        "and one more thing",
+        { warmUpId: null, writeCards: true },
+      );
+    });
+
+    it("records nothing for a message with a card this build cannot read", () => {
+      // The card's position on screen is then not its stored position.
+      state.messages = [
+        makeMessage({
+          id: 2,
+          role: "assistant",
+          content: "Try this.",
+          metadata: { blocks: [{ type: "card_from_the_future" }, recipeCard] },
+        }),
+      ];
+      renderCoachChat({ conversationId: 7, isCoachPro: true });
+      act(() => state.cardTap?.("view"));
+      send("and this?");
+      expect(state.startStream).toHaveBeenLastCalledWith(7, "and this?", {
+        warmUpId: null,
+        writeCards: true,
+      });
     });
   });
 

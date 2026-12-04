@@ -47,3 +47,12 @@ describe("ActionCard", () => {
     await waitFor(() => expect(screen.getByText("Failed")).toBeDefined());
   });
 });
+
+describe("ActionCard taps (Coach roadmap C2)", () => {
+  it("reports its button as a tap", () => {
+    const onTap = vi.fn();
+    renderComponent(<ActionCard block={mockBlock} onTap={onTap} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(onTap).toHaveBeenCalledExactlyOnceWith("button");
+  });
+});

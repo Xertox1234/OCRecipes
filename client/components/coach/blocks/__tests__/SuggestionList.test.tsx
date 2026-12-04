@@ -53,3 +53,14 @@ describe("SuggestionList", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 });
+
+describe("SuggestionList taps (Coach roadmap C2)", () => {
+  it("reports the item's position, and nothing for an item without an action", () => {
+    const onTap = vi.fn();
+    renderComponent(<SuggestionList block={block} onTap={onTap} />);
+    fireEvent.click(screen.getByLabelText(/just a tip/i));
+    expect(onTap).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /open scanner/i }));
+    expect(onTap).toHaveBeenCalledExactlyOnceWith("item", 0);
+  });
+});

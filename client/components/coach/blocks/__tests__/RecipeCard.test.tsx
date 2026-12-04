@@ -91,3 +91,15 @@ describe("RecipeCard", () => {
     expect(screen.queryByRole("button", { name: /add to plan/i })).toBeNull();
   });
 });
+
+describe("RecipeCard taps (Coach roadmap C2)", () => {
+  it("reports View and Cook as taps", () => {
+    const onTap = vi.fn();
+    renderComponent(<RecipeCard block={block} onTap={onTap} />);
+    fireEvent.click(screen.getByRole("button", { name: /view recipe/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^cook lemon chicken/i }),
+    );
+    expect(onTap.mock.calls).toEqual([["view"], ["cook"]]);
+  });
+});
