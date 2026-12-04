@@ -11,7 +11,8 @@ const shared = fileURLToPath(new URL("../shared", import.meta.url));
 export default defineConfig({
   output: "static",
   integrations: [react()],
-  // Each built page lists the fingerprints of its own inline scripts and
+  // Each page Astro builds (not the legal pages copied from site/, which have
+  // no script) lists the fingerprints of its own inline scripts and
   // styles in a content-security-policy <meta> tag, so an injected inline
   // script does not run. The response headers (Caddyfile) add the rest.
   security: { csp: true },

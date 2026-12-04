@@ -184,8 +184,15 @@ for (const name of SIGN_IN_PAGES) {
   if (!scriptSrc.includes("'sha256-")) {
     fail(`${name} has no script fingerprints in its content security policy`);
   }
-  if (/unsafe-inline|unsafe-eval|https?:|\*/.test(scriptSrc)) {
-    fail(`${name} allows scripts it should not: ${scriptSrc}`);
+  // An allow-list, not a list of bad words: a bare host name, `data:` or
+  // 'strict-dynamic' would each widen the rule without matching one.
+  const extra = scriptSrc
+    .split(/\s+/)
+    .filter(
+      (t) => t !== "" && !/^(?:'self'|'sha256-[A-Za-z0-9+/]+=*')$/.test(t),
+    );
+  if (extra.length > 0) {
+    fail(`${name} allows scripts it should not: ${extra.join(" ")}`);
   }
   // A signed-in person opens these: nothing on them comes from another host
   // (a script from elsewhere could act as them while the page is open).

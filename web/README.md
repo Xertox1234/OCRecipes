@@ -48,7 +48,7 @@ touches `web/`, `shared/`, `site/` or the root package files.
 
 - `web/Dockerfile`: installs, builds, runs `npm run test:build`, then copies `dist/` into a Caddy
   image. A build that fails the built-page checks is not deployed.
-- `web/Caddyfile`: the response headers (content security policy included; each built page adds
+- `web/Caddyfile`: the response headers (content security policy included; each page Astro builds adds
   the fingerprints of its own inline scripts in a `<meta>` tag, `security.csp` in `astro.config.mjs`), caching (files under
   `/_astro/` for good, everything else checked each time), the 404 page, `www` → bare domain, and
   `X-Robots-Tag: noindex` on every address except `ocrecipes.com`.
