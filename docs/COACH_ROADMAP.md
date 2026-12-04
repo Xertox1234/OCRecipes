@@ -244,9 +244,10 @@ a reply's text, so the Coach cannot see the cards it showed.
       card with the next message; the server checks each against the stored
       card. The Coach never replies to a tap by itself. Value: high. Size: M.
       Needs C1. Same spec. Built in #2246; the app half needs an OTA.
-- [ ] **C3. Saved animation.** A write card folds into its receipt on Save.
+- [x] **C3. Saved animation.** A write card folds into its receipt on Save.
       App only, no model call. Value: medium. Size: S. Same spec. Built in
-      #2247, not yet seen on a simulator or device; needs an OTA.
+      #2247 and seen on the iOS simulator (light, dark, reduced motion); not
+      yet seen on Android or a phone; needs an OTA.
 - [ ] **C4. Streaming cards.** A card fills in as the reply arrives instead
       of appearing after the text. Value: high. Size: M.
 - [ ] **C5. Composed layout block.** The model arranges components from a
