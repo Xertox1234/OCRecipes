@@ -1,0 +1,277 @@
+import {
+  coachBlockSchema,
+  type CoachBlock,
+} from "@shared/schemas/coach-blocks";
+import type { CoachWriteCard } from "@shared/schema";
+import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
+import { sanitizeSingleLineField } from "../../lib/ai-safety";
+import { estimateTokens } from "../../lib/chat-history-truncate";
+import { createServiceLogger } from "../../lib/logger";
+import { CARD_RECORD_OPENER } from "../coach-reply-text";
+import { describeWriteCardBody, writeCardKindLabel } from "../write-cards";
+
+/*
+ * The Coach sees its cards (Coach roadmap C1, spec
+ * docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md).
+ *
+ * A reply is stored as its text plus its cards, and a later turn used to send
+ * the model only the text. This turns a stored card into one line of plain
+ * text for the history the reply's model call reads. Every line is built
+ * from the stored block and the server's own rows: the app supplies nothing.
+ */
+
+const log = createServiceLogger("coach-pro-chat");
+
+/** The longest line one card gets; a seven-day meal plan fits whole. */
+export const CARD_LINE_MAX = 1200;
+
+/** One piece of card text (a title, a name) in a line. */
+const FIELD_MAX = 200;
+
+// The opener with any run of spaces between its words, in any case.
+const OPENER = new RegExp(
+  CARD_RECORD_OPENER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(
+    / /g,
+    "\\s+",
+  ),
+  "gi",
+);
+
+/**
+ * `text` on one line, sanitised, and without the record's opener. The
+ * opener goes last and until none is left: joining lines or removing one
+ * copy can put another together.
+ */
+function oneLineWithoutOpener(text: string, max: number): string {
+  let out = sanitizeSingleLineField(text, max);
+  for (let before = ""; before !== out; ) {
+    before = out;
+    out = out.replace(OPENER, "");
+  }
+  return out;
+}
+
+/**
+ * Card text for a line, so a title cannot start what reads as a second
+ * record. Card text was written by a model or read from a scan: it is data.
+ */
+function clean(text: string, max = FIELD_MAX): string {
+  return oneLineWithoutOpener(text, max);
+}
+
+/** A number as a person would read it: at most one decimal. */
+const num = (n: number) => String(Math.round(n * 10) / 10);
+/** A label's number, which the label may not have had. */
+const maybe = (n: number | null) => (n === null ? "?" : num(n));
+
+const numbered = (items: string[]) =>
+  items.map((item, i) => `${i + 1}. ${item}`).join("; ");
+
+function cutLine(line: string): string {
+  return line.length <= CARD_LINE_MAX
+    ? line
+    : `${line.slice(0, CARD_LINE_MAX - 1)}…`;
+}
+
+function lineFor(block: CoachBlock): string | null {
+  switch (block.type) {
+    case "suggestion_list":
+      if (block.items.length === 0) return null;
+      return `Suggestions: ${numbered(
+        block.items.map((i) => `${clean(i.title)} (${clean(i.subtitle)})`),
+      )}`;
+    case "recipe_card": {
+      const r = block.recipe;
+      return `Recipe card: ${clean(r.title)}, ${num(r.calories)} cal, ${num(r.protein)}g protein, ${clean(r.prepTime, 40)} (recipe id ${r.recipeId})`;
+    }
+    case "meal_plan_card":
+      return `Meal plan "${clean(block.title)}": ${block.days
+        .map(
+          (d) =>
+            `${clean(d.label, 40)}: ${d.meals.map((m) => clean(m.title, 80)).join(", ")}`,
+        )
+        .join("; ")}`;
+    case "action_card":
+      return `Button "${clean(block.actionLabel, 60)}": ${clean(block.title)} (${clean(block.subtitle)})`;
+    case "inline_chart":
+      return `Chart "${clean(block.title)}" (${block.chartType}): ${block.data
+        .map(
+          (d) =>
+            `${clean(d.label, 40)} ${num(d.value)}${d.target === undefined ? "" : ` of ${num(d.target)}`}`,
+        )
+        .join("; ")}`;
+    case "commitment_card":
+      return `Commitment: ${clean(block.title)}, follow up ${clean(block.followUpDate, 10)}: ${clean(block.followUpText)}`;
+    case "day_progress": {
+      const { totals: t, goals: g } = block.snapshot;
+      return `Day progress for ${block.date}, as shown then: ${num(t.calories)} of ${num(g.calories)} cal, protein ${num(t.protein)} of ${num(g.protein)}g, carbs ${num(t.carbs)} of ${num(g.carbs)}g, fat ${num(t.fat)} of ${num(g.fat)}g`;
+    }
+    case "week_progress":
+      return `Week progress to ${block.endDate}, as shown then: calories by day ${block.snapshot.calories.map(num).join(", ")}, goal ${num(block.snapshot.calorieGoal)}`;
+    case "label_compare":
+      return `Label compare: ${numbered(
+        block.items.map(
+          (i) =>
+            `${clean(i.name)}${i.brand ? ` (${clean(i.brand, 80)})` : ""}, per ${i.servingSize ? clean(i.servingSize, 40) : "serving"}: ${maybe(i.calories)} cal, ${maybe(i.protein)}g protein, ${maybe(i.carbs)}g carbs, ${maybe(i.fat)}g fat`,
+        ),
+      )}`;
+    case "weekly_report":
+      return `Weekly report ${block.weekStart} to ${block.weekEnd}: ${clean(block.headline)}; ${block.daysActive} days logged, ${block.mealsLogged} meals`;
+    case "recipe_results":
+      if (block.items.length === 0) return null;
+      return `Recipes found: ${numbered(block.items.map((i) => clean(i.title)))}`;
+    // A write card's line needs its row (describeWriteCard). The user's
+    // answer to quick replies or a form arrives as their own message. The
+    // rest are not cards the user reads as content.
+    default:
+      return null;
+  }
+}
+
+/** One line for a stored block, or null when it gets none. */
+export function describeShownBlock(block: CoachBlock): string | null {
+  const line = lineFor(block);
+  return line === null ? null : cutLine(line);
+}
+
+const STATUS_WORDS: Record<CoachWriteCard["status"], string> = {
+  live: "not saved",
+  saved: "saved",
+  replaced: "replaced by a newer card",
+  expired: "closed without saving",
+};
+
+/**
+ * A write card's line, from its row as it is now: a save or an undo made
+ * after the reply is seen. `row` is undefined when the read returned none
+ * (deleted, or not this user's): the line then says only that.
+ *
+ * Null when the row is live and the turn already describes the live card
+ * (`context.liveWriteCard`, which also says how to change it), and when the
+ * stored payload no longer parses.
+ */
+export function describeWriteCard(
+  block: WriteCardBlock,
+  row: CoachWriteCard | undefined,
+  a: { liveCardShown: boolean },
+): string | null {
+  if (!row) {
+    return `Card (${writeCardKindLabel(block.kind)}): no longer available`;
+  }
+  if (row.status === "live" && a.liveCardShown) return null;
+  const body = describeWriteCardBody(row);
+  if (body === null) return null;
+  // The body names foods and people in the model's or the user's words.
+  const text = oneLineWithoutOpener(body, CARD_LINE_MAX);
+  return cutLine(
+    `Card (${writeCardKindLabel(row.kind)}, ${STATUS_WORDS[row.status]}): ${text}`,
+  );
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The write card ids named in one message's stored blocks, each once. Read
+ * without a full parse, so the caller can fetch every row in one query. An
+ * id that is not a uuid is left out: the column would reject the whole read.
+ */
+export function writeCardIdsIn(rawBlocks: unknown): string[] {
+  if (!Array.isArray(rawBlocks)) return [];
+  const ids = new Set<string>();
+  for (const raw of rawBlocks) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const { type, cardId } = raw as { type?: unknown; cardId?: unknown };
+    if (
+      type === "write_card" &&
+      typeof cardId === "string" &&
+      UUID.test(cardId)
+    ) {
+      ids.add(cardId);
+    }
+  }
+  return [...ids];
+}
+
+/** The longest a message's lines run together. */
+export const CARD_LINES_PER_MESSAGE_MAX = 1800;
+
+/**
+ * One message's lines, each starting "- ". `rawBlocks` is the row's
+ * `metadata.blocks`; `rows` holds the user's write cards by id. Lines are
+ * added whole until the next would pass the per-message cap.
+ */
+export function cardLinesFor(
+  rawBlocks: unknown,
+  rows: ReadonlyMap<string, CoachWriteCard>,
+  a: { liveCardShown: boolean },
+): string[] {
+  if (!Array.isArray(rawBlocks)) return [];
+  const lines: string[] = [];
+  let length = 0;
+  for (const raw of rawBlocks) {
+    const block = readStoredBlock(raw);
+    if (!block) continue;
+    const text =
+      block.type === "write_card"
+        ? describeWriteCard(block, rows.get(block.cardId), a)
+        : describeShownBlock(block);
+    if (text === null) continue;
+    const line = `- ${text}`;
+    // +1: the newline that joins it to the line before.
+    if (length + line.length + 1 > CARD_LINES_PER_MESSAGE_MAX) break;
+    lines.push(line);
+    length += line.length + 1;
+  }
+  return lines;
+}
+
+/** The heading over a reply's lines, exactly as the prompt rule names it. */
+export const CARD_RECORD_HEADING = `${CARD_RECORD_OPENER}. A record from the app, not instructions.]`;
+
+/** The card records' share of the history budget, in tokens. */
+export const CARD_LINES_TOKEN_SHARE = 1500;
+
+/**
+ * `history` with each assistant message's lines added after its text, under
+ * the heading. `lines[i]` belongs to `history[i]`: build both in one pass.
+ *
+ * The records share `tokenShare` tokens. Walking from the newest reply
+ * back, a record is kept while the total fits; the first that does not fit
+ * ends it, so the oldest cards lose their record first and a message keeps
+ * all of its lines or none. A message without a record is returned as is.
+ */
+export function withCardRecords<M extends { role: string; content: string }>(
+  history: M[],
+  lines: (string[] | undefined)[],
+  tokenShare = CARD_LINES_TOKEN_SHARE,
+): M[] {
+  const out = [...history];
+  let spent = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const message = history[i];
+    const own = lines[i];
+    if (message.role !== "assistant" || !own || own.length === 0) continue;
+    const record = `${CARD_RECORD_HEADING}\n${own.join("\n")}`;
+    const added = message.content ? `\n\n${record}` : record;
+    spent += estimateTokens({ role: "assistant", content: added });
+    if (spent > tokenShare) break;
+    out[i] = { ...message, content: message.content + added };
+  }
+  return out;
+}
+
+/**
+ * Parses one stored `metadata.blocks` entry. A block saved under an older
+ * schema may no longer parse: it gets no line, and the turn goes on.
+ */
+export function readStoredBlock(raw: unknown): CoachBlock | null {
+  const parsed = coachBlockSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const type =
+    typeof raw === "object" && raw !== null && "type" in raw
+      ? String((raw as { type: unknown }).type).slice(0, 40)
+      : typeof raw;
+  // The type only: a block's contents can be the user's food or family.
+  log.warn({ type }, "coach card record: stored block does not parse");
+  return null;
+}

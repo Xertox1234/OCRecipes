@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  CARD_RECORD_OPENER,
+  cutCardRecord,
   extractBlockFences,
   streamVisibleText,
   stripCitationMarkers,
@@ -300,5 +302,66 @@ describe("streamVisibleText", () => {
         }
       }
     });
+  });
+});
+
+describe("cutCardRecord (a card record the model copied)", () => {
+  const HEAD = `${CARD_RECORD_OPENER}. x]`;
+
+  it("cuts a record at the end of the reply", () => {
+    expect(
+      cutCardRecord(`Done.\n\n${HEAD}\n- Card (food, saved): 2 eggs`, {
+        finished: true,
+      }),
+    ).toBe("Done.\n\n");
+  });
+
+  it("cuts a record in the middle and keeps the blank line after it", () => {
+    expect(cutCardRecord(`A.\n${HEAD}\n- one\n\nB.`, { finished: true })).toBe(
+      "A.\n\nB.",
+    );
+  });
+
+  it("cuts every record", () => {
+    expect(
+      cutCardRecord(`A.\n${HEAD}\n- one\nB.\n${HEAD}\n- two\nC.`, {
+        finished: true,
+      }),
+    ).toBe("A.\nB.\nC.");
+  });
+
+  it("leaves ordinary brackets and lists alone", () => {
+    const text = "Try [this] one:\n- eggs\n- toast [2 slices]";
+    expect(cutCardRecord(text, { finished: true })).toBe(text);
+    expect(cutCardRecord(text)).toBe(text);
+  });
+
+  it("a finished reply that ends in '[' keeps it", () => {
+    expect(cutCardRecord("Options [", { finished: true })).toBe("Options [");
+    expect(streamVisibleText("Options [", { finished: true })).toBe(
+      "Options [",
+    );
+  });
+
+  it("while streaming, the shown text only grows and never shows the record", () => {
+    const raw = `Sure.\n${HEAD}\n- Card (food, saved): 2 eggs\n- Suggestions: 1. A\n\nNext.`;
+    let shown = "";
+    for (let i = 1; i <= raw.length; i++) {
+      const now = streamVisibleText(raw.slice(0, i));
+      expect(now.startsWith(shown)).toBe(true);
+      expect(now).not.toContain("[C");
+      expect(now).not.toContain("Card (");
+      shown = now;
+    }
+    const final = streamVisibleText(raw, { finished: true });
+    expect(final.startsWith(shown)).toBe(true);
+    expect(final).toBe("Sure.\n\nNext.");
+  });
+
+  it("while streaming, a list after the record's last line is shown once it is clearly not a record line", () => {
+    const raw = `A.\n${HEAD}\n- one\n-not a record line`;
+    expect(streamVisibleText(raw)).toBe("A.\n-not a record line");
+    // "-" alone could still become "- ": held back.
+    expect(streamVisibleText(`A.\n${HEAD}\n- one\n-`)).toBe("A.\n");
   });
 });

@@ -94,7 +94,7 @@ async function* streamProReply(
   let sent = 0;
 
   for await (const chunk of generateCoachProResponse(
-    turn.messageHistory,
+    turn.replyHistory,
     turn.context,
     userId,
     abortSignal,

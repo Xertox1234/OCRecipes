@@ -148,5 +148,19 @@ export function describeLiveCard(card: CoachWriteCard): string | null {
 }
 
 function describeLiveCardBody(card: CoachWriteCard): string | null {
+  return describeWriteCardBody(card);
+}
+
+/**
+ * A card's contents in words, with its stored edits applied, whatever its
+ * status: the history's card record (coach-pro-chat/card-lines.ts) describes
+ * saved and closed cards too. Null when the stored payload no longer parses.
+ */
+export function describeWriteCardBody(card: CoachWriteCard): string | null {
   return handlersFor(card.kind).describe(card, storedEdits(card) as never);
+}
+
+/** The kind as the prompt names it ("meal plan" for `plan`). */
+export function writeCardKindLabel(kind: WriteCardKind): string {
+  return KIND_LABEL[kind];
 }
