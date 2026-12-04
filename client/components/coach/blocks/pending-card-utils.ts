@@ -14,8 +14,8 @@ export type PendingSlot = OutlineSize | "trail" | null;
 /** The one empty list, so a store write of "nothing pending" is a no-op. */
 export const NO_PENDING_SLOTS: readonly PendingSlot[] = Object.freeze([]);
 
-function slotFor(type: CoachBlock["type"]): PendingSlot {
-  switch (type) {
+function slotFor(block: CoachBlock): PendingSlot {
+  switch (block.type) {
     case "checked_trail":
       return "trail";
     case "quick_replies":
@@ -25,6 +25,11 @@ function slotFor(type: CoachBlock["type"]): PendingSlot {
     case "commitment_card":
     case "recipe_card":
       return "short";
+    // Waiting for Save it is a full form; saved at once (a small food log)
+    // it arrives folded to its one-line receipt.
+    case "write_card":
+      return block.status === "live" ? "tall" : "short";
+    case "day_progress":
     case "suggestion_list":
     case "meal_plan_card":
     case "week_progress":
@@ -44,9 +49,7 @@ function slotFor(type: CoachBlock["type"]): PendingSlot {
 export function pendingSlots(
   blocks: readonly CoachBlock[],
 ): readonly PendingSlot[] {
-  const slots = blocks
-    .filter((b) => !isFinderBlockType(b.type))
-    .map((b) => slotFor(b.type));
+  const slots = blocks.filter((b) => !isFinderBlockType(b.type)).map(slotFor);
   return slots.some((s) => s !== null && s !== "trail")
     ? slots
     : NO_PENDING_SLOTS;

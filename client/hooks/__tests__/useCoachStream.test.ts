@@ -1221,7 +1221,7 @@ describe("useCoachStream pending card slots (roadmap C4)", () => {
       mockXhr.emit({ content: "Here is your day so far." });
       mockXhr.emit({ blocks: cards });
     });
-    expect(slots(result)).toEqual(["trail", "medium", null]);
+    expect(slots(result)).toEqual(["trail", "tall", null]);
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -1240,7 +1240,7 @@ describe("useCoachStream pending card slots (roadmap C4)", () => {
       vi.advanceTimersByTime(HOLD_GATE_MS + DRAIN_INTERVAL_MS * 5);
     });
     expect(onDone).toHaveBeenCalledWith("Hi", cards);
-    expect(slots(result)).toEqual(["trail", "medium", null]);
+    expect(slots(result)).toEqual(["trail", "tall", null]);
 
     await startAndFlush(result);
     expect(slots(result)).toEqual([]);

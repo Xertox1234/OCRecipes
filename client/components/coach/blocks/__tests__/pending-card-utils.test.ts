@@ -11,7 +11,7 @@ const block = (type: string) => ({ type }) as unknown as CoachBlock;
 
 describe("pendingSlots", () => {
   it("gives one slot per block the footer will show, in order", () => {
-    expect(pendingSlots([trail, block("day_progress"), quickReplies])).toEqual([
+    expect(pendingSlots([trail, block("inline_chart"), quickReplies])).toEqual([
       "trail",
       "medium",
       null,
@@ -25,8 +25,8 @@ describe("pendingSlots", () => {
         block("commitment_card"),
         block("recipe_card"),
         block("inline_chart"),
-        block("write_card"),
         block("label_compare"),
+        block("day_progress"),
         block("suggestion_list"),
         block("meal_plan_card"),
         block("week_progress"),
@@ -38,11 +38,22 @@ describe("pendingSlots", () => {
       "short",
       "medium",
       "medium",
-      "medium",
       "tall",
       "tall",
       "tall",
       "tall",
+      "tall",
+    ]);
+  });
+
+  // A card waiting for Save is a full form; one the Coach saved at once
+  // (a small food log) arrives already folded to its one-line receipt.
+  it("sizes a write card by whether it is still waiting for Save", () => {
+    const card = (status: string) =>
+      ({ type: "write_card", status }) as unknown as CoachBlock;
+    expect(pendingSlots([card("live"), card("saved")])).toEqual([
+      "tall",
+      "short",
     ]);
   });
 

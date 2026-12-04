@@ -193,12 +193,13 @@ export function chatBlockRiseEntrance(delayMs: number) {
  *  `client/components/coach/blocks/PendingCardOutline.tsx`). The delay keeps
  *  an outline from blinking when the typing ends at once; when the card
  *  enters, its outline fades out behind it over the card's own entrance
- *  (`chatBlockEntrance.duration`). Heights are the usual height of each
- *  size's cards, not exact. */
+ *  (`chatBlockEntrance.duration`). Heights are near each size's cards as
+ *  seen on the iOS simulator (a saved food receipt 62, the day card 197, a
+ *  food card waiting for Save about 250); they are not exact. */
 export const pendingCardOutline = {
   showDelayMs: 150,
   fadeInMs: 200,
-  heights: { short: 76, medium: 148, tall: 228 },
+  heights: { short: 64, medium: 150, tall: 210 },
 } as const;
 
 /** How a streamed Coach reply is revealed (see

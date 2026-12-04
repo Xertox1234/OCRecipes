@@ -248,8 +248,16 @@ a reply's text, so the Coach cannot see the cards it showed.
       App only, no model call. Value: medium. Size: S. Same spec. Built in
       #2247 and seen on the iOS simulator (light, dark, reduced motion); not
       yet seen on Android or a phone; needs an OTA.
-- [ ] **C4. Streaming cards.** A card fills in as the reply arrives instead
-      of appearing after the text. Value: high. Size: M.
+- [x] **C4. Card outlines while the reply types.** Narrower than first
+      written ("a card fills in as the reply arrives"): a measurement showed
+      the finished cards reach the app 1.3 to 2.8 s before the text has
+      typed out, so the app holds each card's place with an outline during
+      that time and the card takes its place when the typing ends. App only,
+      no server change, no model call. Value: medium. Size: S. Spec:
+      `docs/superpowers/specs/2026-12-04-coach-streaming-cards-design.md`.
+      Seen on the iOS simulator (light, dark, reduced motion) with the day
+      card and a food receipt; not seen with a list, a chart or a card
+      waiting for Save, nor on Android or a phone; needs an OTA.
 - [ ] **C5. Composed layout block.** The model arranges components from a
       fixed set and names the data; the server fills the numbers. Value:
       high. Size: L. Needs its own spec.

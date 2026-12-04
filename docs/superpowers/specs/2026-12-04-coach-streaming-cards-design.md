@@ -244,8 +244,11 @@ holds, and the real card takes the outline's place when the typing ends.
   slot keeps its place: the card enters as it does today and its outline
   fades out behind it over the same time, so there is no empty beat. The
   trail's spacer keeps a card from landing one line below its outline.
-  Outline heights are three fixed sizes, so a card may be a little taller
-  or shorter than its outline; what is under it moves by that much.
+  Outline heights are three fixed sizes (a write card is sized by
+  whether it still waits for Save), so a card may be a little taller or
+  shorter than its outline; what is under it moves by that much. This
+  corrects what the owner was told when choosing ("the sizes are exact"):
+  which cards and how many is exact, their heights are near.
 - **Nothing is withdrawn in normal use.** Every outline stands for a card
   the app already holds. An error, a stop or a dead connection clears the
   outlines together with the rest of the live reply.
@@ -256,6 +259,15 @@ holds, and the real card takes the outline's place when the typing ends.
 - Unchanged from the design above: outlines are hidden from screen readers,
   cannot be pressed, and are never in the card or tap record; reduced motion
   gets a still outline and no fade.
+- **Seen, 2026-12-04, iOS simulator** (three live replies, recorded and
+  cut into frames): the day card in light mode and with Reduce Motion, a
+  trail plus a food receipt in dark mode. The outline showed for about 1.5
+  to 2 s under the typing text; the card took its place with no empty
+  frame; with a trail, the card landed exactly where its outline sat. Two
+  of the three runs used the earlier heights (the day card and the receipt
+  both drew the medium outline); the final heights were seen in the Reduce
+  Motion run only. Not seen: a list, a chart, a card waiting for Save,
+  Android, a phone.
 - **Still not covered:** a reply whose cards arrive after the typing has
   ended gets no outline (the empty moment the first design aimed at, not
   seen in the five measured replies).
