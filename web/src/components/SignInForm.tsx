@@ -42,6 +42,9 @@ export default function SignInForm() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
+  // Its own flag, not "the last problem": sending the link can fail too, and
+  // the form must still be there to try again.
+  const [needsConfirm, setNeedsConfirm] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const leave = () => {
@@ -85,6 +88,7 @@ export default function SignInForm() {
     event.preventDefault();
     if (busy) return;
     start();
+    setNeedsConfirm(false);
     const outcome = readLogin(
       await call("POST", "/api/auth/login", {
         username: identifier.trim(),
@@ -110,6 +114,7 @@ export default function SignInForm() {
     }
     if (outcome.problem === "email_not_verified") {
       setConfirmEmail(looksLikeEmail(identifier) ? identifier.trim() : "");
+      setNeedsConfirm(true);
     }
     setProblem(outcome.problem);
   };
@@ -247,7 +252,7 @@ export default function SignInForm() {
           busyLabel="Signing in…"
         />
       </form>
-      {problem === "email_not_verified" ? (
+      {needsConfirm ? (
         <form
           className="form-aside"
           method="post"

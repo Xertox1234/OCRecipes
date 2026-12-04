@@ -104,7 +104,7 @@ the landing page's.
 Dev server against this branch's API, built-in browser (Chromium), 2026-12-03:
 
 - Real, with the local demo account: wrong password (one shared message, stays on the page);
-  sign in → `/account`; `next=//evil.example` ignored, `next=/privacy` followed; script on the
+  sign in → `/account`; `next=//evil.example` and `next=/.//evil.example` ignored (the second also with no click, for someone already signed in), `next=/privacy` followed; script on the
   page sees no cookie and nothing in storage; `/sign-in` while signed in moves on; sign out →
   `/sign-in`, and the API then answers 401; `/account` while signed out → `/sign-in`.
 - Real: forgot password with an address that has no account (same "if an account uses…" line),
@@ -112,6 +112,9 @@ Dev server against this branch's API, built-in browser (Chromium), 2026-12-03:
 - Simulated replies (the page's `fetch` was swapped): "confirm your email" with its
   send-the-link-again form, and the two-step code screen (focus lands on its heading, the
   password field is gone).
+  "Send the link again" was pressed twice: after a failed send the form and the typed email are
+  still there with the problem shown; after a good one the neutral "if that account needs
+  confirming" line shows.
 - 1024 px dark and 375 px light: nothing overflows sideways; the focus ring shows on a field.
 
 Not checked: Safari and Firefox; a real phone; a real two-step sign-in and a completed password

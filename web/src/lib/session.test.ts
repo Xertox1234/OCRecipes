@@ -34,6 +34,14 @@ describe("safeNext", () => {
     ["a backslash pair", "\\\\evil.example"],
     ["a tab hidden in the slashes", "/\t/evil.example"],
     ["a newline hidden in the slashes", "/\n/evil.example"],
+    // These parse as THIS site, but the parsed path starts with `//`, which a
+    // browser reads as another site.
+    ["a dot before a double slash", "/.//evil.example"],
+    ["an encoded dot before a double slash", "/%2e//evil.example"],
+    ["a folder climbed back out of", "/x/..//evil.example"],
+    ["a dot before a backslash", "/./\\evil.example"],
+    ["a dot before a double slash and an @", "/.//@evil.example"],
+    ["a double slash that does not parse", "/.//%2fevil.example"],
     ["a script address", "javascript:alert(1)"],
     ["a path with no leading slash", "meal-plan"],
     ["this site written in full", `${SITE}/meal-plan`],
@@ -44,6 +52,43 @@ describe("safeNext", () => {
       assert.equal(safeNext(raw, SITE), "/account");
     });
   }
+
+  // Whatever comes back is handed to the browser, so it is judged the way the
+  // browser will read it: every spelling, not a list of known ones.
+  it("never returns an address the browser would take off this site", () => {
+    const prefixes = ["", ".", "..", "%2e", "%2E%2e", "a/..", ".;", "./."];
+    const seps = [
+      "/",
+      "\\",
+      "//",
+      "/\\",
+      "\\/",
+      "/\t/",
+      "/./",
+      "/%2f",
+      "%2f",
+      "/%5c",
+    ];
+    const tails = [
+      "evil.example",
+      "evil.example/x",
+      "evil.example?x#y",
+      "@evil.example",
+    ];
+    let checked = 0;
+    for (const prefix of prefixes) {
+      for (const one of seps) {
+        for (const two of seps) {
+          for (const tail of tails) {
+            const out = safeNext(`/${prefix}${one}${two}${tail}`, SITE);
+            assert.equal(new URL(out, `${SITE}/sign-in`).origin, SITE, out);
+            checked += 1;
+          }
+        }
+      }
+    }
+    assert.equal(checked, 3200);
+  });
 
   it("returns the parsed path, never the text it was given", () => {
     assert.equal(safeNext("/a/../meal-plan", SITE), "/meal-plan");

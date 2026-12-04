@@ -189,6 +189,9 @@ Every call uses `credentials: "include"`. Page script never sees a token.
   `/sign-in?next=<current path>`. There is no refresh; after 7 days the person signs in again.
 - **`next` is a path on this site only.** It is used only if it parses, against the site's own
   origin, to that same origin, and starts with a single `/`. Anything else becomes `/account`.
+  The single-`/` test is made on the path that is handed to the browser, not only on the text in
+  the address bar: `/.//evil.example` parses as this site with the path `//evil.example` (found
+  in the W1b review, 2026-12-03).
 - **Errors shown in plain words:** wrong details (one message for unknown account and wrong
   password, as the server sends); email not confirmed (`403 EMAIL_NOT_VERIFIED` → "Confirm your
   email first" with a "Send the link again" action on the existing public route); too many tries

@@ -45,11 +45,25 @@ export function isSignedOut(reply: Reply): boolean {
   );
 }
 
+/** True when a browser on this site would stay on it when sent to `target`. */
+function staysOnSite(target: string, siteOrigin: string): boolean {
+  try {
+    return new URL(target, siteOrigin).origin === siteOrigin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Where to go after signing in. `next` comes from the address bar, so anyone
- * can write it: it is used only when it is a path on this site. The value is
- * parsed first and the PARSED path is returned, because the tricks
- * (`/\evil.example`, a tab between the slashes) only show after parsing.
+ * can write it: it is used only when it is a path on this site.
+ *
+ * Two checks, because one is not enough. The value is parsed and must land on
+ * this site (`/\evil.example` and a tab between the slashes only show after
+ * parsing). Then the path that will be handed to the browser is checked the
+ * same way, because parsing can itself produce an off-site address:
+ * `/.//evil.example` parses as this site with the path `//evil.example`,
+ * which a browser reads as another site.
  */
 export function safeNext(
   raw: string | null | undefined,
@@ -65,7 +79,9 @@ export function safeNext(
   if (url.origin !== siteOrigin) return HOME;
   // Landing back on the sign-in page would loop.
   if (url.pathname === SIGN_IN || url.pathname === `${SIGN_IN}/`) return HOME;
-  return `${url.pathname}${url.search}${url.hash}`;
+  const target = `${url.pathname}${url.search}${url.hash}`;
+  if (target.startsWith("//") || !staysOnSite(target, siteOrigin)) return HOME;
+  return target;
 }
 
 /** The sign-in address that comes back to `currentPath` afterwards. */
