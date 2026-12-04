@@ -1161,7 +1161,11 @@ describe("useCoachStream — text store (audit L36)", () => {
     const { useCoachStream, createStreamTextStore } = await import(
       "../useCoachStream"
     );
-    expect(createStreamTextStore().get()).toEqual({ content: "", status: "" });
+    expect(createStreamTextStore().get()).toEqual({
+      content: "",
+      status: "",
+      pendingSlots: [],
+    });
     let still = 0;
     let followed = 0;
     const a = renderHook(() => {
@@ -1188,6 +1192,110 @@ describe("useCoachStream — text store (audit L36)", () => {
 // One coach chat, PR 2: the merged chat marks a reply that finished while the
 // user was elsewhere (Coach tab dot + toast), as useSendMessage did for the
 // free chat. Only a real finish of the CURRENT session's stream marks it.
+describe("useCoachStream pending card slots (roadmap C4)", () => {
+  const cards = [
+    { type: "checked_trail", items: ["today's log"] },
+    { type: "day_progress" },
+    { type: "quick_replies", options: [] },
+  ];
+  const slots = (result: { current: UseCoachStreamReturn }) =>
+    result.current.textStore.get().pendingSlots;
+
+  it("a store write that changes only the slots reaches subscribers", async () => {
+    const { createStreamTextStore } = await import("../useCoachStream");
+    const store = createStreamTextStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const next = ["medium"] as const;
+    store.setPendingSlots(next);
+    expect(store.get().pendingSlots).toBe(next);
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.setPendingSlots(next);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("the blocks event leaves one slot per card while the text still types", async () => {
+    const { result, onDone } = await setupHook();
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Here is your day so far." });
+      mockXhr.emit({ blocks: cards });
+    });
+    expect(slots(result)).toEqual(["trail", "medium", null]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  // Cleared at the finish, the store write could land a render before the
+  // cards and leave a frame with neither; the bubble stops drawing instead.
+  it("keeps the slots through the finish and clears them when the next reply starts", async () => {
+    const { result, onDone } = await setupHook();
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Hi" });
+      mockXhr.emit({ blocks: cards });
+      mockXhr.emit({ done: true });
+      mockXhr.complete();
+    });
+    act(() => {
+      vi.advanceTimersByTime(HOLD_GATE_MS + DRAIN_INTERVAL_MS * 5);
+    });
+    expect(onDone).toHaveBeenCalledWith("Hi", cards);
+    expect(slots(result)).toEqual(["trail", "medium", null]);
+
+    await startAndFlush(result);
+    expect(slots(result)).toEqual([]);
+  });
+
+  it("clears the slots on a safety replacement", async () => {
+    const { result } = await setupHook();
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Hi" });
+      mockXhr.emit({ blocks: cards });
+    });
+    expect(slots(result)).toHaveLength(3);
+    act(() => {
+      mockXhr.emit({ safety_override: "Safe message." });
+    });
+    expect(slots(result)).toEqual([]);
+  });
+
+  it("clears the slots on an error", async () => {
+    const { result, onError } = await setupHook();
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Hi" });
+      mockXhr.emit({ blocks: cards });
+      mockXhr.emit({ error: "boom" });
+    });
+    expect(onError).toHaveBeenCalled();
+    expect(slots(result)).toEqual([]);
+  });
+
+  it("clears the slots when the reply is stopped", async () => {
+    const { result } = await setupHook();
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Hi" });
+      mockXhr.emit({ blocks: cards });
+    });
+    act(() => {
+      result.current.abortStream();
+    });
+    expect(slots(result)).toEqual([]);
+  });
+
+  it("a reply with only quick replies leaves no slots", async () => {
+    const { result } = await setupHook();
+    await startAndFlush(result);
+    act(() => {
+      mockXhr.emit({ content: "Hi" });
+      mockXhr.emit({ blocks: [{ type: "quick_replies", options: [] }] });
+    });
+    expect(slots(result)).toEqual([]);
+  });
+});
+
 describe("useCoachStream notifyWhenAway", () => {
   const appStateChange = () => {
     const calls = vi.mocked(AppState.addEventListener).mock.calls;

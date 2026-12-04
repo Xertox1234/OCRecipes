@@ -4,7 +4,9 @@ import { describe, it, expect, vi } from "vitest";
 import { AccessibilityInfo } from "react-native";
 import { screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
-import StreamingBubble from "../StreamingBubble";
+import StreamingBubble, { LiveStreamingBubble } from "../StreamingBubble";
+import { createStreamTextStore } from "@/hooks/useCoachStream";
+import type { PendingSlot } from "../blocks/pending-card-utils";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 const quickReplies: CoachBlock = {
@@ -84,5 +86,154 @@ describe("StreamingBubble — late step announcement", () => {
       announce.mock.calls.filter((c) => c[0] === "Checking your pantry…"),
     ).toHaveLength(1);
     announce.mockRestore();
+  });
+});
+
+describe("StreamingBubble — card outlines while the reply types (roadmap C4)", () => {
+  const dayCard = {
+    type: "inline_chart",
+    chartType: "stat_row",
+    title: "Protein this week",
+    data: [{ label: "Mon", value: 80 }],
+  } as unknown as CoachBlock;
+  const base = {
+    statusText: "",
+    onBlockAction: vi.fn(),
+    onQuickReply: vi.fn(),
+    isSpeaking: false,
+    speakingMessageId: null,
+  };
+  const slots: PendingSlot[] = ["trail", "medium", null];
+
+  it("draws one outline per card slot under the text, hidden and inert", () => {
+    renderComponent(
+      <StreamingBubble
+        {...base}
+        streamingContent="Here is your week so"
+        isStreaming
+        streamBlocks={[]}
+        pendingSlots={slots}
+      />,
+    );
+    const outlines = screen.getAllByTestId("pending-card-outline");
+    expect(outlines).toHaveLength(1);
+    expect(outlines[0].getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getAllByTestId("pending-trail-space")).toHaveLength(1);
+  });
+
+  it("draws none with no slots, before the text starts, or once the reply is over", () => {
+    const { rerender } = renderComponent(
+      <StreamingBubble
+        {...base}
+        streamingContent="Here is your week so"
+        isStreaming
+        streamBlocks={[]}
+        pendingSlots={[]}
+      />,
+    );
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+    rerender(
+      <StreamingBubble
+        {...base}
+        streamingContent=""
+        isStreaming
+        streamBlocks={[]}
+        pendingSlots={slots}
+      />,
+    );
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+    rerender(
+      <StreamingBubble
+        {...base}
+        streamingContent="Here is your week so far."
+        isStreaming={false}
+        streamBlocks={[]}
+        pendingSlots={slots}
+      />,
+    );
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+    expect(screen.queryByTestId("pending-trail-space")).toBeNull();
+  });
+
+  // The card fades in from nothing: its outline stays behind it and fades
+  // out over the same time, so the swap has no empty beat.
+  it("keeps a card's outline behind it when the cards arrive, and drops the trail's space", () => {
+    const trail = { type: "checked_trail", items: ["this week"] } as CoachBlock;
+    renderComponent(
+      <StreamingBubble
+        {...base}
+        streamingContent="Here is your week so far."
+        isStreaming={false}
+        streamBlocks={[trail, dayCard, quickReplies]}
+        pendingSlots={slots}
+      />,
+    );
+    expect(screen.getByText("Protein this week")).toBeDefined();
+    expect(screen.getByText("Yes please")).toBeDefined();
+    const outlines = screen.getAllByTestId("pending-card-outline");
+    expect(outlines).toHaveLength(1);
+    expect(outlines[0].getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByTestId("pending-trail-space")).toBeNull();
+  });
+
+  it("cards with no slots (a reply whose cards came after the typing) draw no outline", () => {
+    renderComponent(
+      <StreamingBubble
+        {...base}
+        streamingContent=""
+        isStreaming={false}
+        streamBlocks={[dayCard]}
+        pendingSlots={[]}
+      />,
+    );
+    expect(screen.getByText("Protein this week")).toBeDefined();
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+  });
+});
+
+describe("LiveStreamingBubble — a photo on its way", () => {
+  // The store keeps the last reply's text and slots until the next reply
+  // starts; a photo or barcode turn has no stream of its own to clear them.
+  it("shows neither the last reply's text nor its outlines", () => {
+    const store = createStreamTextStore({
+      content: "Old reply text",
+      pendingSlots: ["medium"],
+    });
+    renderComponent(
+      <LiveStreamingBubble
+        textStore={store}
+        statusOverride="Looking at your photo..."
+        isStreaming
+        streamBlocks={[]}
+        onBlockAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        isSpeaking={false}
+        speakingMessageId={null}
+      />,
+    );
+    expect(screen.getByText("Looking at your photo...")).toBeDefined();
+    expect(screen.queryByText("Old reply text")).toBeNull();
+    expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+  });
+
+  it("shows the live reply's text and outlines when no photo is on its way", () => {
+    const store = createStreamTextStore({
+      content: "Here is your week so",
+      pendingSlots: ["medium"],
+    });
+    renderComponent(
+      <LiveStreamingBubble
+        textStore={store}
+        statusOverride={null}
+        isStreaming
+        streamBlocks={[]}
+        onBlockAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        isSpeaking={false}
+        speakingMessageId={null}
+      />,
+    );
+    expect(screen.getByText("Here is your week so")).toBeDefined();
+    expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(1);
   });
 });

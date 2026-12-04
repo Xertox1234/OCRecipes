@@ -188,6 +188,19 @@ export function chatBlockRiseEntrance(delayMs: number) {
     });
 }
 
+/** A Coach card's outline, shown under the reply while its text is still
+ *  typing and the card itself is already here (roadmap C4; see
+ *  `client/components/coach/blocks/PendingCardOutline.tsx`). The delay keeps
+ *  an outline from blinking when the typing ends at once; when the card
+ *  enters, its outline fades out behind it over the card's own entrance
+ *  (`chatBlockEntrance.duration`). Heights are the usual height of each
+ *  size's cards, not exact. */
+export const pendingCardOutline = {
+  showDelayMs: 150,
+  fadeInMs: 200,
+  heights: { short: 76, medium: 148, tall: 228 },
+} as const;
+
 /** How a streamed Coach reply is revealed (see
  *  `client/components/coach/stream-reveal-utils.ts`): whole words at a calm
  *  base speed — about 10–12 words a second, a conversational pace rather

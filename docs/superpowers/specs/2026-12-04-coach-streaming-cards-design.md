@@ -1,7 +1,10 @@
 # Coach roadmap C4: a card's outline arrives with the reply
 
-Date: 2026-12-04. Status: **Approved by the owner, 2026-12-04**
-(including reading card kinds before the safety check, within the limits below).
+Date: 2026-12-04. Status: **Changed after the measurement, 2026-12-04.** The
+owner approved the design below, the measurement showed its server half
+answers a wait that is not there, and the owner then chose the app-only
+outline ("What is built instead", near the end). The server half and the
+safety-check exception are **not built**.
 
 ## Intent
 
@@ -217,7 +220,45 @@ replies is a small sample, on a local server.
 
 By the rule below, the design above is **not built as written**: the server
 half (the scanner, the generator chunk, the `cards_pending` event) answers a
-wait that was not there. The decision on what to do instead is the owner's.
+wait that was not there.
+
+## What is built instead: the app-only outline (owner's choice, 2026-12-04)
+
+The finished, checked cards already reach the app while the text is still
+typing. The app uses that time: it shows an outline for each card it already
+holds, and the real card takes the outline's place when the typing ends.
+
+- **No server change.** Nothing is read from unchecked text. The "Server"
+  part of the design, the `cards_pending` event and the safety-check
+  exception above are not built.
+- **Where the outlines come from.** When the `blocks` event arrives,
+  `useCoachStream` works out one slot per card the footer will show (the
+  valid blocks, without the finder kinds, which the saved message draws).
+  A slot is a card outline in one of three sizes, a one-line spacer for the
+  trail, or nothing (quick replies, memory tags). The list sits in the text
+  store beside the text.
+- **When they show.** Only while the reply is still typing, it has text, no
+  real cards are up yet, and at least one slot is a card. After a short
+  delay, so a reply whose typing ends at once shows none.
+- **The swap.** The cards still appear at the same moment as today. Each
+  slot keeps its place: the card enters as it does today and its outline
+  fades out behind it over the same time, so there is no empty beat. The
+  trail's spacer keeps a card from landing one line below its outline.
+  Outline heights are three fixed sizes, so a card may be a little taller
+  or shorter than its outline; what is under it moves by that much.
+- **Nothing is withdrawn in normal use.** Every outline stands for a card
+  the app already holds. An error, a stop or a dead connection clears the
+  outlines together with the rest of the live reply.
+- **Not cleared at the finish.** The list is cleared when the next reply
+  starts, on a stop, an error and a safety replacement. Clearing it at the
+  finish could land one render before the cards and leave an empty frame;
+  the bubble stops drawing outlines once it has cards instead.
+- Unchanged from the design above: outlines are hidden from screen readers,
+  cannot be pressed, and are never in the card or tap record; reduced motion
+  gets a still outline and no fade.
+- **Still not covered:** a reply whose cards arrive after the typing has
+  ended gets no outline (the empty moment the first design aimed at, not
+  seen in the five measured replies).
 
 ## Not known yet
 

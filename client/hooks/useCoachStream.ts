@@ -33,6 +33,11 @@ import {
   stepsSettled,
   tickSteps,
 } from "@/components/coach/step-pacing-utils";
+import {
+  NO_PENDING_SLOTS,
+  pendingSlots,
+  type PendingSlot,
+} from "@/components/coach/blocks/pending-card-utils";
 import { coachRevealPacing, coachStepPacing } from "@/constants/animations";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
@@ -65,6 +70,15 @@ export const XHR_TIMEOUT_MS = STREAM_INACTIVITY_MS + 25_000;
 export interface StreamTextSnapshot {
   content: string;
   status: string;
+  /**
+   * Coach roadmap C4: one slot per card the reply's `blocks` event brought,
+   * for the outlines shown while the text is still typing. Set when the
+   * event arrives; cleared when the next reply starts, on a stop, an error
+   * and a safety replacement. NOT cleared at the finish: that write could
+   * land a render before the cards do and leave a frame with neither, so
+   * the bubble stops drawing outlines once it has cards.
+   */
+  pendingSlots: readonly PendingSlot[];
 }
 
 /**
@@ -78,16 +92,26 @@ export interface StreamTextStore {
   subscribe: (listener: () => void) => () => void;
   setContent: (next: string | ((prev: string) => string)) => void;
   setStatus: (next: string) => void;
+  setPendingSlots: (next: readonly PendingSlot[]) => void;
 }
 
 export function createStreamTextStore(
   initial?: Partial<StreamTextSnapshot>,
 ): StreamTextStore {
-  let snapshot: StreamTextSnapshot = { content: "", status: "", ...initial };
+  let snapshot: StreamTextSnapshot = {
+    content: "",
+    status: "",
+    pendingSlots: NO_PENDING_SLOTS,
+    ...initial,
+  };
   const listeners = new Set<() => void>();
   const commit = (next: StreamTextSnapshot) => {
     // A no-op write keeps the snapshot (and so every subscriber) untouched.
-    if (next.content === snapshot.content && next.status === snapshot.status) {
+    if (
+      next.content === snapshot.content &&
+      next.status === snapshot.status &&
+      next.pendingSlots === snapshot.pendingSlots
+    ) {
       return;
     }
     snapshot = next;
@@ -107,6 +131,7 @@ export function createStreamTextStore(
         content: typeof next === "function" ? next(snapshot.content) : next,
       }),
     setStatus: (status) => commit({ ...snapshot, status }),
+    setPendingSlots: (pendingSlots) => commit({ ...snapshot, pendingSlots }),
   };
 }
 
@@ -164,8 +189,11 @@ export function useCoachStream({
   notifyWhenAway = false,
 }: UseCoachStreamOptions): UseCoachStreamReturn {
   const [textStore] = useState(createStreamTextStore);
-  const { setContent: setStreamingContent, setStatus: setStatusText } =
-    textStore;
+  const {
+    setContent: setStreamingContent,
+    setStatus: setStatusText,
+    setPendingSlots,
+  } = textStore;
   const { content: streamingContent, status: statusText } = useStreamText(
     trackText ? textStore : IDLE_TEXT_STORE,
   );
@@ -352,7 +380,14 @@ export function useCoachStream({
     setIsStreaming(false);
     setStatusText("");
     setStreamingContent("");
-  }, [stopDrain, disposeHealth, setStatusText, setStreamingContent]);
+    setPendingSlots(NO_PENDING_SLOTS);
+  }, [
+    stopDrain,
+    disposeHealth,
+    setStatusText,
+    setStreamingContent,
+    setPendingSlots,
+  ]);
 
   // Abort XHR and drain interval on unmount
   useEffect(() => {
@@ -398,6 +433,7 @@ export function useCoachStream({
       startedAtRef.current = Date.now();
 
       setStreamingContent("");
+      setPendingSlots(NO_PENDING_SLOTS);
       setStatusText("Thinking…");
       setIsStreaming(true);
 
@@ -420,6 +456,7 @@ export function useCoachStream({
             isStreamingRef.current = false;
             setIsStreaming(false);
             setStatusText("");
+            setPendingSlots(NO_PENDING_SLOTS);
             onErrorRef.current?.(msg, code);
           };
 
@@ -500,10 +537,14 @@ export function useCoachStream({
                 shownStepRef.current = null;
                 fullTextRef.current = data.safety_override;
                 setStreamingContent("");
+                setPendingSlots(NO_PENDING_SLOTS);
                 bufferRef.current = data.safety_override;
               }
               if (data.blocks && Array.isArray(data.blocks)) {
                 blocksRef.current = filterValidBlocks(data.blocks);
+                // The cards are here before the typing has finished: hold
+                // their places until onDone shows them (roadmap C4).
+                setPendingSlots(pendingSlots(blocksRef.current));
               }
               if (data.done) {
                 disposeHealth();
@@ -560,6 +601,7 @@ export function useCoachStream({
           isStreamingRef.current = false;
           setIsStreaming(false);
           setStatusText("");
+          setPendingSlots(NO_PENDING_SLOTS);
           onErrorRef.current?.(
             err instanceof Error ? err.message : "Token error",
           );
@@ -572,6 +614,7 @@ export function useCoachStream({
       abortStream,
       setStatusText,
       setStreamingContent,
+      setPendingSlots,
     ],
   );
 
