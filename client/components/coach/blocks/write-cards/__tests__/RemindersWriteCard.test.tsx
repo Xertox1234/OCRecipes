@@ -100,7 +100,7 @@ describe("RemindersWriteCard", () => {
     });
     await waitFor(() =>
       expect(
-        screen.getByText("✓ Reminders updated · Daily check-in on"),
+        screen.getByText("Reminders updated · Daily check-in on"),
       ).toBeDefined(),
     );
   });

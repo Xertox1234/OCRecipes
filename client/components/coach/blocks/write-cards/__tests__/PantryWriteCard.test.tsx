@@ -106,7 +106,7 @@ describe("PantryWriteCard", () => {
     });
     await waitFor(() =>
       expect(
-        screen.getByText("✓ Pantry updated · 1 added, 1 removed"),
+        screen.getByText("Pantry updated · 1 added, 1 removed"),
       ).toBeDefined(),
     );
   });

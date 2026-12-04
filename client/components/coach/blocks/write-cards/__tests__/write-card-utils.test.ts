@@ -10,6 +10,8 @@ import {
   stackCardRow,
   stepCount,
   reminderRowText,
+  receiptParts,
+  savedMotion,
 } from "../write-card-utils";
 
 describe("stackCardRow", () => {
@@ -143,5 +145,60 @@ describe("reminderRowText (Coach roadmap A3)", () => {
       caption: "Off now · no change",
       hint: "Off now. Saving the card leaves it off.",
     });
+  });
+});
+
+describe("receiptParts", () => {
+  it("takes a leading tick off the receipt so the card can draw its own", () => {
+    expect(receiptParts("✓ Logged to Breakfast · 226 cal")).toEqual({
+      hasTick: true,
+      text: "Logged to Breakfast · 226 cal",
+    });
+  });
+
+  it("leaves a receipt without a leading tick as it is", () => {
+    expect(receiptParts("Saved ✓ twice")).toEqual({
+      hasTick: false,
+      text: "Saved ✓ twice",
+    });
+  });
+
+  it("keeps the tick when nothing follows it", () => {
+    expect(receiptParts("✓")).toEqual({ hasTick: false, text: "✓" });
+  });
+});
+
+describe("savedMotion", () => {
+  const on = { reducedMotion: false, fadeInSaved: true };
+
+  it("folds when a card on screen becomes saved", () => {
+    expect(savedMotion("saving", "saved", on)).toBe("fold");
+    expect(savedMotion("live", "saved", on)).toBe("fold");
+    expect(savedMotion("failed", "saved", on)).toBe("fold");
+  });
+
+  it("does not move a card that mounts already saved", () => {
+    expect(savedMotion(null, "saved", on)).toBe("none");
+    expect(savedMotion("saving", "saved", { ...on, fadeInSaved: false })).toBe(
+      "none",
+    );
+  });
+
+  it("unfolds when a saved card goes back to its controls", () => {
+    expect(savedMotion("saved", "live", on)).toBe("unfold");
+    expect(savedMotion("saved", "failed", on)).toBe("unfold");
+  });
+
+  it("does not move for a locked card or an unchanged state", () => {
+    expect(savedMotion("saved", "replaced", on)).toBe("none");
+    expect(savedMotion("saved", "expired", on)).toBe("none");
+    expect(savedMotion("saved", "saved", on)).toBe("none");
+    expect(savedMotion("live", "saving", on)).toBe("none");
+  });
+
+  it("never moves with reduced motion on", () => {
+    const reduced = { reducedMotion: true, fadeInSaved: true };
+    expect(savedMotion("saving", "saved", reduced)).toBe("none");
+    expect(savedMotion("saved", "live", reduced)).toBe("none");
   });
 });
