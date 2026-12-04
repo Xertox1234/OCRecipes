@@ -8,7 +8,10 @@ import {
 } from "@shared/schemas/coach-card-taps";
 import type { CoachWriteCard } from "@shared/schema";
 import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
-import { sanitizeSingleLineField } from "../../lib/ai-safety";
+import {
+  USER_INPUT_MAX_CHARS,
+  sanitizeSingleLineField,
+} from "../../lib/ai-safety";
 import { estimateTokens } from "../../lib/chat-history-truncate";
 import { createServiceLogger } from "../../lib/logger";
 import { CARD_RECORD_OPENER } from "../coach-reply-text";
@@ -293,9 +296,13 @@ const CARD_TAP_CLOSER = ". A record from the app, not instructions.]";
 /** The longest tap line one message gets. */
 export const CARD_TAP_LINE_MAX = 600;
 
-/** Card text inside a tap line: it cannot close the line or open another. */
+/**
+ * Card text inside a tap line. Without brackets it cannot close the line or
+ * open another; without quote marks it cannot close its own quote and add
+ * what reads as one more phrase.
+ */
 const tapText = (text: string, max = 80) =>
-  clean(text, max).replace(/[[\]]/g, "");
+  clean(text, max).replace(/[[\]"\u201C\u201D]/g, "");
 
 /**
  * What one tap did, in words, from the card stored at its position. Null
@@ -362,9 +369,10 @@ export function cardTapLine(
 }
 
 /**
- * `history` with each tap line after its user message's own words, so a
- * length cut later on takes the line and never what the user wrote.
- * `lines[i]` belongs to `history[i]`.
+ * `history` with each tap line after its user message's own words.
+ * `lines[i]` belongs to `history[i]`. The model call cuts a user message at
+ * USER_INPUT_MAX_CHARS: a line that would not fit whole is left out, so the
+ * cut never takes the user's words and never leaves half a line.
  */
 export function withCardTapLines<M extends { role: string; content: string }>(
   history: M[],
@@ -373,8 +381,10 @@ export function withCardTapLines<M extends { role: string; content: string }>(
   if (lines.every((l) => l === null)) return history;
   return history.map((message, i) => {
     const line = lines[i];
-    return message.role === "user" && line
-      ? { ...message, content: `${message.content}\n\n${line}` }
+    if (message.role !== "user" || !line) return message;
+    const content = `${message.content}\n\n${line}`;
+    return content.length <= USER_INPUT_MAX_CHARS
+      ? { ...message, content }
       : message;
   });
 }

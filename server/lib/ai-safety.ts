@@ -109,10 +109,13 @@ const INJECTION_PATTERNS_GLOBAL: RegExp[] = INJECTION_PATTERNS.map(
  * Strips known prompt injection patterns while preserving normal food-related text.
  * Returns a cleaned string safe for inclusion in AI prompts.
  */
+/** The longest user text `sanitizeUserInput` lets through. */
+export const USER_INPUT_MAX_CHARS = 2000;
+
 export function sanitizeUserInput(text: string): string {
   // One parameter on purpose: callers pass this straight to `.map()`, which
   // hands a second argument (the index) to whatever it calls.
-  return sanitizeToLength(text, 2000);
+  return sanitizeToLength(text, USER_INPUT_MAX_CHARS);
 }
 
 /**

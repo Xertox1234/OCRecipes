@@ -90,11 +90,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Spacing } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
-import {
-  addCardTap,
-  type CardTap,
-  type CardTapControl,
-} from "@shared/schemas/coach-card-taps";
+import type { CardTapControl } from "@shared/schemas/coach-card-taps";
+import { recordCardTap, takeCardTaps } from "@/lib/coach-card-tap-store";
 import type { BriefForm, RenderedBrief } from "@shared/lib/opening-brief";
 import {
   parsePlanDays,
@@ -303,8 +300,8 @@ export default function CoachChat({
   );
   // Coach roadmap C2: what the user tapped on cards since their last
   // message. Pointers only (message, card position, control); the next typed
-  // message carries them once. Lost if the app closes first, which is fine.
-  const cardTapsRef = useRef<CardTap[]>([]);
+  // message carries them once. Kept outside this screen, which some taps
+  // close (coach-card-tap-store).
   const handleCardTap = useCallback(
     (
       messageId: number,
@@ -312,7 +309,7 @@ export default function CoachChat({
       control: CardTapControl,
       itemIndex?: number,
     ) => {
-      cardTapsRef.current = addCardTap(cardTapsRef.current, {
+      recordCardTap({
         messageId,
         blockIndex,
         control,
@@ -1166,10 +1163,7 @@ export default function CoachChat({
         : undefined;
       // Taps on this conversation's saved cards only, and never a
       // position that may not be the stored one.
-      const cardTaps = cardTapsRef.current.filter((t) =>
-        alignedBlockIds.has(t.messageId),
-      );
-      cardTapsRef.current = [];
+      const cardTaps = takeCardTaps((id) => alignedBlockIds.has(id));
       startStream(convId, content, {
         warmUpId: currentWarmUpId,
         ...(briefForm && { openingBrief: briefForm }),

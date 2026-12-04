@@ -2304,6 +2304,28 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
       );
     });
 
+    it("a tap made before the chat screen closed is sent after it reopens", () => {
+      // The weekly report card leaves the Coach screen when it opens.
+      state.messages = [
+        makeMessage({
+          id: 2,
+          role: "assistant",
+          content: "Try this.",
+          metadata: { blocks: [recipeCard] },
+        }),
+      ];
+      const first = renderCoachChat({ conversationId: 7, isCoachPro: true });
+      act(() => state.cardTap?.("cook"));
+      first.unmount();
+      renderCoachChat({ conversationId: 7, isCoachPro: true });
+      send("that was good");
+      expect(state.startStream).toHaveBeenLastCalledWith(7, "that was good", {
+        warmUpId: null,
+        writeCards: true,
+        cardTaps: [{ messageId: 2, blockIndex: 0, control: "cook" }],
+      });
+    });
+
     it("records nothing for a message with a card this build cannot read", () => {
       // The card's position on screen is then not its stored position.
       state.messages = [
