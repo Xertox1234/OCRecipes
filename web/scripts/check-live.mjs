@@ -101,11 +101,17 @@ for (const part of [
 ]) {
   expect(csp.includes(part), `Content-Security-Policy lacks: ${part}`);
 }
-// Scripts come from this site only: no other host may be named.
-const scriptSrc = /script-src ([^;]*)/.exec(csp)?.[1] ?? "";
+// Scripts come from this site only. Each rule is read as an allow-list: any
+// word outside it (a host, `data:`, 'strict-dynamic') fails.
+function extraWords(policy, allowed) {
+  const words = /script-src ([^;]*)/.exec(policy)?.[1];
+  if (words === undefined) return ["(no script-src)"];
+  return words.split(/\s+/).filter((w) => w !== "" && !allowed.test(w));
+}
+const headerExtra = extraWords(csp, /^(?:'self'|'unsafe-inline')$/);
 expect(
-  scriptSrc !== "" && !/https?:|\*/.test(scriptSrc),
-  `script-src names another host: ${scriptSrc}`,
+  headerExtra.length === 0,
+  `the header's script-src allows more than this site: ${headerExtra.join(" ")}`,
 );
 
 // The sign-in page carries its own, stricter script rule (built by Astro).
@@ -113,10 +119,13 @@ const signInPolicy =
   /<meta http-equiv="content-security-policy" content="([^"]*)"/.exec(
     (await get("/sign-in/")).body,
   )?.[1] ?? "";
+const pageExtra = extraWords(
+  signInPolicy,
+  /^(?:'self'|'sha256-[A-Za-z0-9+/]+=*')$/,
+);
 expect(
-  /script-src [^;]*'sha256-/.test(signInPolicy) &&
-    !/script-src [^;]*unsafe-inline/.test(signInPolicy),
-  "/sign-in/: no script fingerprints in the page's content security policy",
+  /script-src [^;]*'sha256-/.test(signInPolicy) && pageExtra.length === 0,
+  `/sign-in/: the page's script-src should hold only fingerprints: ${pageExtra.join(" ")}`,
 );
 
 // Hashed files never change, so they are cached for good.

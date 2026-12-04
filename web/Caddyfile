@@ -18,7 +18,7 @@
 		Strict-Transport-Security "max-age=31536000"
 		# Scripts, styles, fonts, images and video come from this site only, and
 		# the pages may call only this site and the API. 'unsafe-inline' here is
-		# the outer limit only: each built page also carries a <meta> policy that
+		# the outer limit only: each page Astro builds also carries a <meta> policy that
 		# lists the fingerprints of its own inline scripts and styles
 		# (astro.config.mjs), and a browser applies both, so the stricter one wins.
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self' https://api.ocrecipes.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
