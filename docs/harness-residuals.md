@@ -1093,6 +1093,7 @@ CAUSE FOUND 2026-12-02, laptop and CI separately (draft probe PR #2182, closed u
   all ran on AWS. Why that CPU is 4–5× slower on this input is not known. A probe matrix with
   `time` (user/sys) and a line profile there would settle it. Still open: ND5e can still flake on an
   AWS runner. A CI pass only shows the 9 s bound holds there if the job's `Cloud:` line says AWS.
+  Settled 2026-12-03: see "CAUSE FOUND AND FIXED 2026-12-03" below.
 - **Also found: on BSD tools the hook FAILS OPEN at random under parallel load.** With 8
   workers each running `nohup gh pr merge 12 --squash` 25 times, `main`'s hook (69eb6a811, BSD
   tools) returned a plain ALLOW 36 times out of 200, with nothing on stderr. The fixed hook
@@ -1131,6 +1132,96 @@ at fc59cc685 (run 47119991841 attempt 1) failed the `--auto` control row alone, 
 cancelled; a draft probe branch (head 29e63334e, run 47138832071 attempt 1) failed the control row
 alone and passed on the re-run. The runner provider was not read for these runs. Still open: the
 flake now also turns `main` red, not only PRs.
+
+CAUSE FOUND AND FIXED 2026-12-03 for the AWS runners (draft probe PR #2239, which became the fix).
+A probe matrix with user/sys times and a per-line trace landed one job in 24 on AWS before the
+fix and 8 in 40 after it.
+
+- **Where the time went.** On AWS (Xeon 6975P-C, EC2 m8id.xlarge) the hook took 9.49 s on the
+  ND5e deny and 9.92 s on its control, all of it user CPU at a load of 0.16. 8.57 s of the 9.5 s
+  was three `grep -oiE` calls with the merge pattern (16 KB) over the one-line word renderings
+  (150 KB): two in `_out_max_count` and the clause cut, 2.85 s each. The same three calls took
+  0.2 s each on Azure and in a cloud session. `awk` was not the cause (with `mawk` the hook was
+  slower on both), and the same tool versions ran on both providers (grep 3.12, gawk 5.3.2,
+  glibc 2.43).
+- **Why.** `-i` on a line that matches. grep finds the matching line with its DFA, then asks
+  the regex matcher for the match's bounds. With `-i` the matcher works on its own case-folded
+  copy of the line and moves what is left of that copy for every position a match could start
+  at, so one long line costs time that grows with the square of its length: 14 ms at 25 KB,
+  87 ms at 100 KB, 210 ms at 150 KB here, against 16 ms at 150 KB without `-i`. Why the AWS CPU
+  pays 14 times more for those moves than the others was not measured (glibc's `memmove`
+  tunables did not reproduce it elsewhere). The quadratic step is read from the timings and
+  from glibc's regex source, not from a profile of grep itself.
+- **Fix.** For a text over 4096 bytes the hook lower-cases the text and the pattern and
+  searches without `-i` (`_out_grep_oi`, `_out_grep_oi_first`, `_out_grep_oi_own`, next to the
+  GNU-tools block). Under the hook's `LC_ALL=C`, `-i` means "fold both sides", so the result
+  is the same when lower-casing the pattern's text keeps its meaning; `_out_re_foldable`
+  vouches for that (no backslash-letter, no `[:upper:]`/`[:lower:]`, no range other than
+  `A-Z`, `a-z` or digits) and anything else takes the old `-i` search. Callers that read flags
+  get each match cut from the original text by byte offset, so `--AUTO` does not become
+  `--auto`; if a cut does not lower-case to what grep printed, the old search answers.
+  Every `grep -o` with `-i` in the hook now goes through these helpers. After the fix the hook
+  took 0.98 s (deny) and 1.45 s (control) on AWS in 8 of 8 jobs, and 0.86 to 1.58 s on the deny
+  across all 40 (run 47209284990).
+- **Rows.** ND5j in `test-guard-outward-cli.sh`: a `grep` shim on PATH counts `-o -i` calls on
+  an input over 100 KB (none allowed), which reads the same on every runner, plus four rows on
+  the case of the verb and of the flags behind 24850 words, and one timed row on many matches.
+- **Caught in review, fixed before merge.** The first draft cut each match from the text in a
+  bash loop, which copies the text once per match: a merge followed by 14000 `:gh pr merge;`
+  words (182 KB) took the hook 22 s against 1.0 s on `main`, past the timeout. The cut is now
+  one awk pass over the text (19000 matches in 0.06 s). The lesson is the usual one for this
+  hook: a fix for one quadratic step was itself timed only on the input that showed the first.
+- **Still open.** Texts of 4096 bytes or less keep the `-i` search, so nearly every row of the
+  hook's suite and of verdict-diff exercises the old path; the new path is covered by the ND5
+  rows only. The 12 other hooks that source `lib/cmd-detect.sh` were not checked for the same
+  shape. `grep -qiE` and `grep -ciE` were not changed: they stop at the DFA and were measured
+  at 8 ms on the same line. On a Mac with Homebrew's GNU grep the hook puts that grep ahead
+  of the ND5j shim, so the count row sees no calls there and proves nothing. BSD grep's `-b`
+  was not checked; a wrong offset falls back to the old search unless it lands on the same
+  text in another case. That the helpers print what `grep -oiE` prints was checked by hand
+  and by the reviewer (4000 random patterns, 96 padded commands on `main` and on the fix) and
+  is not pinned by a row.
+- **Found in the same review, on `main` too, FIXED 2026-12-04: many `gh api` calls passed the
+  timeout at a small size.** 700 `gh api x;` clauses before `gh api -X DELETE repos/o/r`
+  (6326 bytes) took 12.1 s on `main`; 700 reads and nothing else were ALLOWED after 10.4 s;
+  3000 took over two minutes. A timeout fails open, so the DELETE would have run. The cost is
+  the per-clause checks in every rendering and `_gh_api_minus`, which compares each clause
+  with each other one; grep is not involved. Other verbs repeated 700 times stayed under 1 s
+  (`gh pr view`, `npm run`, `eas whoami`, `railway status`).
+  - **First cap, count only (above 50), was not enough; both reviewers broke it.** The cost
+    follows calls times size. 50 calls of 3.8 KB in four renderings (189 KB) before a
+    launcher-reached `eas update` took 10.9 s on the capped hook and on `main`: checks that
+    come after the `gh api` block never ran. 50 reads with 3.9 KB arithmetic-expansion paths
+    (195 KB) took 9.6 to 10.2 s and were allowed.
+  - **Cap as merged: more than 20 calls, or calls times characters above 500000**, denied
+    before the per-clause checks start. Both of those inputs now deny in under 2 s. The
+    slowest inputs without a wrapper that the cap still lets through took 4.8 s here (2
+    calls in 197 KB of substitutions; 4.1 s for that text with no call in it) and 2.7 to
+    3.3 s (20 calls in 24 KB). 700 calls deny
+    in 0.5 s in eight spellings (`&&`, newlines, `$(...)`, quoted substitutions, split quotes
+    in either word, an `env` wrapper, a global flag).
+  - **Those limits held per run of the hook, not per command; the confirmation review broke
+    that.** A `bash -c '...'` body is judged by a second run and a `bash -c "..."` inside it
+    by a third, each with fresh limits, and each finishes before the run above reaches its
+    own. 2 calls in 196 KB at the top, 20 in the body and 20 in the body's body took 10.1 to
+    10.4 s and were allowed (14.1 s with the machine busy). Now a run that reads wrapper
+    bodies has a quarter of each limit (5 calls, 125000) and multiplies by the length of the
+    whole command, handed down as `_OUT_SW_TOP_LEN`. That shape denies in about 1 s. The
+    slowest three-level input still let through took 5.3 s (2 calls in 120 KB over 1 and 1);
+    most of that is what the hook costs for 120 KB of substitutions with no `gh api` call in
+    it. This last change was made after the second review pass and has had no review of its
+    own.
+  - Rows ND5k (sixteen), corpus row `lp-site-apicount` (21 reads).
+  - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
+    rendering holds and a call inside a substitution can count twice, so the 20 can fire
+    from 11 real calls. A text loop (`for e in ...; do gh api "$e"; done`) is one occurrence
+    and is not capped, which is right for the hook's cost. The limits are tuned to the two
+    shapes the reviewers found; a third shape with a higher cost per call was looked for
+    (long `-f` and `--jq` values, heredocs, comments, wrappers: all 2 to 4 s at 50 calls
+    before the cap) and not found.
+- **Open: the offset cut assumes bash indexes `${1:off:len}` by byte.** True under the hook's
+  `LC_ALL=C` on bash 5.2 (checked with multibyte text before the match). macOS `/bin/bash` 3.2
+  was not checked.
 
 ### HIT IN REAL USE 2026-11-26 — the codify skill's routing command runs the tsx CLI, which fails with listen EPERM in a sandbox (todo archive `P3-2026-11-26-reviewer-agents-cannot-load-rules-tsx-eperm.md`)
 

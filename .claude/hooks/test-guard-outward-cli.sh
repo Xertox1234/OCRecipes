@@ -2425,12 +2425,12 @@ _CUT_DEFS=$(grep -c '_GH_API_CUT="' "$HOOK")
 _CUT_DEF_LINE=$(grep -m1 '_GH_API_CUT="' "$HOOK")
 # Seven cuts since rows HQ (the two comment-blind renderings of rows CB, the two heredoc ones). `[A-Z_]`, not `[A-Z]`: the
 # name GH_API_CLAUSE_UNCOMMENTED_VANISHED holds an underscore and the narrower class missed it.
-_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
+_CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(_out_grep_oi_own' "$HOOK")
 _CUTS_OK=1
 _BAD_CUT=""
 while IFS= read -r _line; do
   grep -qF -- '"$_GH_API_CUT"' <<<"$_line" || { _CUTS_OK=0; _BAD_CUT="$_line"; }
-done < <(grep 'GH_API_CLAUSE_[A-Z_]*=\$(printf' "$HOOK")
+done < <(grep 'GH_API_CLAUSE_[A-Z_]*=\$(_out_grep_oi_own' "$HOOK")
 if [ -n "$_ANCHOR_RE" ] \
    && grep -qF 'gh${_OUT_GH_GLOBALS}${_OUT_SEP}api' <<<"$_ANCHOR_RE" \
    && [ "$_CUT_DEFS" -eq 1 ] \
@@ -6963,6 +6963,128 @@ nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  too
 nd_words 'ls; gh pr merge 42 --auto'
 n="ND5e control: the same words before an --auto merge: allowed within 9 s"
 nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5j. No case-insensitive `grep -o` over a long line (2026-12-03). With `-i` the matcher keeps
+#      its own folded copy of the line and moves what is left of it for every place a match
+#      could start, so the cost grows with the square of the line length: three such calls on
+#      the ND5e command took 2.85 s each on an AWS-hosted runner (Xeon 6975P-C) and 0.2 s on an
+#      Azure one, the whole hook 9.5 s against 1.6 s (probe PR #2239). The hook now lower-cases
+#      the text and the pattern and searches without `-i`. This row counts the calls rather than
+#      timing them, so it reads the same on every machine. The shim sits first on PATH; on a Mac
+#      with Homebrew's GNU grep the hook puts that grep ahead of it and the row sees no calls.
+ND_GS=$(mktemp -d); ND_TREES="$ND_TREES $ND_GS"
+printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in' '  -*o*i*|-*i*o*)' \
+  "    t=\$(mktemp '$ND_GS/in.XXXXXX'); cat > \"\$t\"" \
+  "    [ \"\$(wc -c < \"\$t\")\" -gt 100000 ] && echo \"\$1\" >> '$ND_GS/calls'" \
+  "    $(printf '%q' "$(command -v grep)") \"\$@\" < \"\$t\"; rc=\$?; rm -f \"\$t\"; exit \$rc ;;" \
+  'esac' "exec $(printf '%q' "$(command -v grep)") \"\$@\"" > "$ND_GS/grep"; chmod +x "$ND_GS/grep"
+PATH="$ND_GS:$PATH" nd_words 'ls; gh pr merge 42'
+n="ND5j 24850 ssh words before a merge: no grep -o -i call reads a line over 100 KB, and the deny stands"
+nd_only_deny && [ ! -s "$ND_GS/calls" ] && nd_ok "$n" || { nd_bad "$n"; echo "  calls: $(sort "$ND_GS/calls" 2>/dev/null | uniq -c | tr '\n' ' ')"; }
+# The lower-cased search must answer as `-i` did: the verb in any case, the flags in their own.
+nd_words 'ls; GH Pr MERGE 42'
+n="ND5j the same words before an upper-case merge: still the deny"
+nd_only_deny && nd_reason_has 'without a REAL --auto' && nd_ok "$n" || nd_bad "$n"
+nd_words 'ls; gh pr merge 42 --AUTO'
+n="ND5j the same words before a merge with --AUTO: still the deny (the clause keeps its own case)"
+nd_only_deny && nd_reason_has 'without a REAL --auto' && nd_ok "$n" || nd_bad "$n"
+nd_words 'ls; gh pr merge 42 -R a/B --auto'
+n="ND5j the same words before an --auto merge with -R: still the other-repository deny"
+nd_only_deny && nd_reason_has 'DIFFERENT GitHub repository' && nd_ok "$n" || nd_bad "$n"
+nd_words 'ls; Gh PR merge 42 --auto'
+n="ND5j control: the same words before a mixed-case --auto merge: allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+# Many MATCHES, not one long gap (security review of ND5j). The --repo check cuts every clause
+# that mentions the verb, command position or not, so 14000 `:gh pr merge;` words are 14000
+# matches. Cutting them from the text one at a time in a bash loop took 22 s (1.0 s on main).
+nd_mentions() {  # $1=count ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ printf '%s' 'gh pr merge 42;'; awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf ":gh pr merge;" }'; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_mentions 14000
+n="ND5j a merge before 14000 mentions of the verb: the deny within 9 s"
+nd_only_deny && nd_reason_has 'without a REAL --auto' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5k. Many `gh api` calls in one command (security review of ND5j, 2026-12-03; on `main` too).
+#      Every call is checked on its own, in every rendering, and the bookkeeping between the
+#      renderings compares each clause with each other one: 700 `gh api x;` before a DELETE
+#      (6 KB) took 12 s against the 10 s timeout, 3000 over two minutes. And the cost follows
+#      the calls TIMES the size, not the calls alone (review of the first cap): 50 calls with
+#      long arguments (189 KB) took 10.9 s. Above 20 calls, or above 500000 for calls times
+#      characters, it denies at once.
+nd_calls() {  # $1=count $2=tail $3=bytes of argument per call (default 0) ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ awk -v n="$1" -v pad="${3:-0}" 'BEGIN { a = ""; for (j = 0; j < pad; j += 8) a = a " --f=aaa"; for (i = 0; i < n; i++) printf "gh api x%s;", a }'; printf '%s' "$2"; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_calls 3000 'gh api -X DELETE repos/o/r'
+n="ND5k 3000 gh api reads before a DELETE: the too-many-calls deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_calls 700 'ls'
+n="ND5k 700 gh api reads and nothing else: the too-many-calls deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_calls 20 'npx eas update --branch preview' 9000
+n="ND5k 20 gh api reads of 9 KB each (180 KB) before a launcher-reached OTA update: the deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_calls 21 'ls'
+n="ND5k 21 gh api reads and nothing else (one over the cap): the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_calls 5 'ls' 21000
+n="ND5k 5 gh api reads of 21 KB each (calls times characters just over 500000): the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_calls 5 'ls' 19000
+n="ND5k control: 5 gh api reads of 19 KB each (just under) are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_calls 19 'gh api -X DELETE repos/o/r'
+n="ND5k control: 19 reads before a DELETE (20 calls, the cap) still get the precise reason"
+nd_only_deny && ! nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_calls 20 'ls'
+n="ND5k control: 20 gh api reads and nothing else are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_calls 1 'ls' 150000
+n="ND5k control: one gh api read with 150 KB of arguments is allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+#      And the limits hold per RUN of the hook, while a `bash -c '...'` body is judged by a second
+#      run and a `bash -c "..."` inside it by a third (confirmation review, 2026-12-04): 2 calls
+#      in 196 KB at the top, 20 in the body and 20 in the body's body passed every limit and
+#      took 10.1 to 10.4 s, allowed. Inside a wrapper body the limits are 5 calls and 125000,
+#      the second against the length of the whole command.
+nd_wrap() {  # $1 $2 $3 = reads at the top, in the body, in the body's body ; $4 $5 $6 = bytes of argument per read there
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$(awk -v n0="$1" -v n1="$2" -v n2="$3" -v p0="${4:-0}" -v p1="${5:-0}" -v p2="${6:-0}" -v u=' ${U}$( (a) >b)' '
+    function calls(n, pad, tag,   a, s, i, j) { a = ""; for (j = 0; j < pad; j += length(u)) a = a u; s = ""; for (i = 0; i < n; i++) s = s "gh api " tag i a " # c\n"; return s }
+    BEGIN { SQ = sprintf("%c", 39); DQ = sprintf("%c", 34)
+      g = calls(n2, p2, "z"); c = calls(n1, p1, "y"); if (n2 > 0) c = c "bash -c " DQ g ":" DQ "\n"
+      p = calls(n0, p0, "x"); if (n1 > 0) p = p "bash -c " SQ c ":" SQ "\n"
+      printf "%sls", p }' \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_wrap 1 6 0
+n="ND5k 6 gh api reads inside a bash -c body: the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_wrap 1 5 6
+n="ND5k 6 gh api reads inside a body's body: the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_wrap 1 3 0 0 15000
+n="ND5k 3 gh api reads of 15 KB each inside a bash -c body (calls times characters over 125000): the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_wrap 2 20 20 86000 600 500
+n="ND5k 2 reads in 172 KB, 20 in a body, 20 in its body: the too-many-calls deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_wrap 1 5 5
+n="ND5k control: 5 gh api reads in a body and 5 in its body are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_wrap 2 5 5 86000 2200 2200
+n="ND5k 2 reads in 172 KB over 5 in a body and 5 in its body (7.7 s when the bodies were measured alone): the deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_wrap 2 1 1 60000
+n="ND5k control: 2 reads in 120 KB over 1 in a body and 1 in its body are allowed within 9 s"
+nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8438,7 +8560,11 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # (11 deny and 3 controls from its security review).
 # 2239 -> 2263 (a comment quote before a heredoc body quote): +24 = HB, 18 deny rows (3 from the draft) and 4 controls,
 # and ND5i (a timed row and its control, from its security review).
-EXPECTED_TOTAL=2263
+# 2263 -> 2269 (no case-insensitive grep -o over a long line): +6 = ND5j, 5 deny rows (1 from its
+# security review) and 1 control.
+# 2269 -> 2278 (too many gh api calls): +9 = ND5k, 5 deny rows and 4 controls.
+# 2278 -> 2285 (the limits inside a wrapper body): +7 = ND5k, 5 deny rows and 2 controls.
+EXPECTED_TOTAL=2285
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
