@@ -16,8 +16,9 @@ export const NO_PENDING_SLOTS: readonly PendingSlot[] = Object.freeze([]);
 
 function slotFor(block: CoachBlock): PendingSlot {
   switch (block.type) {
+    // CheckedTrail draws nothing for an empty list.
     case "checked_trail":
-      return "trail";
+      return block.items.length > 0 ? "trail" : null;
     case "quick_replies":
     case "memory_refs":
       return null;

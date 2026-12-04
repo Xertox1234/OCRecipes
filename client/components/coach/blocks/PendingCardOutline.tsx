@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -11,8 +11,9 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { chatBlockEntrance, pendingCardOutline } from "@/constants/animations";
 import type { OutlineSize } from "./pending-card-utils";
 
-// The cards' own frame (DayProgress, InlineChart): same corner and top gap,
-// so the card lands where its outline was.
+// Most cards' frame (DayProgress, InlineChart): same top gap, so the card
+// lands where its outline was, and the same corner. A few cards differ a
+// little (ActionCard's corner is 8); the outline is near, not exact.
 const CARD_RADIUS = 12;
 const CARD_TOP_GAP = 8;
 
@@ -58,10 +59,22 @@ export function PendingCardOutline({
     );
   }, [leaving, leaveDelayMs, reducedMotion, opacity]);
 
+  // Once faded out it is unmounted: left behind the card it would keep the
+  // skeleton's shimmer running unseen for as long as the card stays.
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(
+      () => setGone(true),
+      leaveDelayMs + chatBlockEntrance.duration,
+    );
+    return () => clearTimeout(timer);
+  }, [leaving, leaveDelayMs]);
+
   const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
   // Reduced motion: the card simply appears, so its outline simply goes.
-  if (leaving && reducedMotion) return null;
+  if (leaving && (reducedMotion || gone)) return null;
 
   return (
     <Animated.View

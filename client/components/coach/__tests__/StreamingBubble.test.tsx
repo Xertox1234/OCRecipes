@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { AccessibilityInfo } from "react-native";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import StreamingBubble, { LiveStreamingBubble } from "../StreamingBubble";
 import { createStreamTextStore } from "@/hooks/useCoachStream";
@@ -174,6 +174,30 @@ describe("StreamingBubble — card outlines while the reply types (roadmap C4)",
     expect(outlines).toHaveLength(1);
     expect(outlines[0].getAttribute("aria-hidden")).toBe("true");
     expect(screen.queryByTestId("pending-trail-space")).toBeNull();
+  });
+
+  // Left mounted it would keep its shimmer running, unseen, behind the card.
+  it("unmounts a card's outline once its fade-out is over", () => {
+    vi.useFakeTimers();
+    try {
+      renderComponent(
+        <StreamingBubble
+          {...base}
+          streamingContent="Here is your week so far."
+          isStreaming={false}
+          streamBlocks={[dayCard]}
+          pendingSlots={["medium"]}
+        />,
+      );
+      expect(screen.getAllByTestId("pending-card-outline")).toHaveLength(1);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByTestId("pending-card-outline")).toBeNull();
+      expect(screen.getByText("Protein this week")).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cards with no slots (a reply whose cards came after the typing) draw no outline", () => {

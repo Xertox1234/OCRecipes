@@ -165,7 +165,8 @@ export const LiveStreamingBubble = memo(function LiveStreamingBubble({
 
 const styles = StyleSheet.create({
   // The trail's one caption line and its gap (CheckedTrail), so the card
-  // under it does not land a line below its outline.
+  // under it does not land a line below its outline. A trail that wraps, or
+  // a larger system font, makes the real line taller: near, not exact.
   trailSpace: { height: Typography.caption.lineHeight + Spacing.xs },
 });
 

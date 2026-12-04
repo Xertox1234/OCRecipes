@@ -65,6 +65,15 @@ describe("pendingSlots", () => {
     ).toEqual(["medium"]);
   });
 
+  // CheckedTrail draws nothing for an empty list: no line to hold a place for.
+  it("gives an empty trail no spacer", () => {
+    const empty = { type: "checked_trail", items: [] } as unknown as CoachBlock;
+    expect(pendingSlots([empty, block("inline_chart")])).toEqual([
+      null,
+      "medium",
+    ]);
+  });
+
   it("is the one empty list when no card is coming", () => {
     expect(pendingSlots([])).toBe(NO_PENDING_SLOTS);
     expect(pendingSlots([trail, quickReplies])).toBe(NO_PENDING_SLOTS);

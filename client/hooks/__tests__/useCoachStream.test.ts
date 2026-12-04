@@ -1189,9 +1189,6 @@ describe("useCoachStream — text store (audit L36)", () => {
   });
 });
 
-// One coach chat, PR 2: the merged chat marks a reply that finished while the
-// user was elsewhere (Coach tab dot + toast), as useSendMessage did for the
-// free chat. Only a real finish of the CURRENT session's stream marks it.
 describe("useCoachStream pending card slots (roadmap C4)", () => {
   const cards = [
     { type: "checked_trail", items: ["today's log"] },
@@ -1296,6 +1293,9 @@ describe("useCoachStream pending card slots (roadmap C4)", () => {
   });
 });
 
+// One coach chat, PR 2: the merged chat marks a reply that finished while the
+// user was elsewhere (Coach tab dot + toast), as useSendMessage did for the
+// free chat. Only a real finish of the CURRENT session's stream marks it.
 describe("useCoachStream notifyWhenAway", () => {
   const appStateChange = () => {
     const calls = vi.mocked(AppState.addEventListener).mock.calls;
