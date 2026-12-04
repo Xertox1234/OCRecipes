@@ -7091,6 +7091,36 @@ nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took $
 _OUT_SW_TOP_LEN=1 nd_wrap 2 5 5 86000 2200 2200
 n="ND5k the same 172 KB shape with _OUT_SW_TOP_LEN=1 in the hook's environment: still the deny within 9 s"
 nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5l. A depth already in the hook's environment (security check of the row above; on `main`
+#      too). `_OUT_SW_DEPTH` is the hook's own count of wrapper levels, 0 to 2. A value such as
+#      0999999999999999999999 passed the digits-only check, the arithmetic for the next level
+#      then failed, the run that reads the body never started, and its empty output was read
+#      as "nothing to deny": a wrapped DELETE was allowed. And 00 was "not the first run" to
+#      one test and a number to the next, so with a small _OUT_SW_TOP_LEN beside it the call
+#      limit went back to the bodies alone (1 call in 100 KB over 5 and 5: allowed, 7.8 s).
+#      Anything but 0, 1 or 2 now reads as 2, the level at which a wrapper is refused.
+nd_depth() {  # $1=_OUT_SW_DEPTH value $2=command ; sets ND_OUT ND_RC
+  ND_OUT=$(printf '%s' "$2" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_DEPTH="$1" LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+}
+for nd_d in 0999999999999999999999 99999999999999999999 08 00 01 3 -1 x ' 0'; do
+  nd_depth "$nd_d" "bash -c 'gh api -X DELETE repos/o/r'"
+  n="ND5l _OUT_SW_DEPTH='$nd_d' in the environment: a wrapped DELETE is still denied"
+  nd_only_deny && nd_ok "$n" || nd_bad "$n"
+done
+_OUT_SW_DEPTH=00 _OUT_SW_TOP_LEN=1 nd_wrap 1 5 5 100000 2200 2200
+n="ND5l depth 00 and length 1 in the environment, 1 read in 100 KB over 5 and 5: the deny within 9 s"
+nd_only_deny && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_depth 0 "bash -c 'gh api repos/o/r'"
+n="ND5l control: depth 0 in the environment and a wrapped read: allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+#      And whatever the cause, a run that should have read the bodies and did not finish is a
+#      deny, not silence. A `bash` first on PATH that fails for the second run stands in for it.
+ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
+printf '%s\n' '#!/bin/sh' 'case "${_OUT_SW_DEPTH:-0}" in 0) ;; *) exit 3 ;; esac' \
+  "exec $(printf '%q' "$(command -v bash)") \"\$@\"" > "$ND_BS/bash"; chmod +x "$ND_BS/bash"
+ND_OUT=$(printf '%s' "bash -c 'gh api repos/o/r'" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | PATH="$ND_BS:$PATH" LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+n="ND5l the run that reads a wrapper body fails to start: the deny, not silence"
+nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8571,7 +8601,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2269 -> 2278 (too many gh api calls): +9 = ND5k, 5 deny rows and 4 controls.
 # 2278 -> 2285 (the limits inside a wrapper body): +7 = ND5k, 5 deny rows and 2 controls.
 # 2285 -> 2286 (a length already in the environment): +1 = ND5k.
-EXPECTED_TOTAL=2286
+# 2286 -> 2298 (a depth already in the environment): +12 = ND5l, 9 values, 1 timed row, 1 control,
+# 1 row for a body run that does not finish.
+EXPECTED_TOTAL=2298
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

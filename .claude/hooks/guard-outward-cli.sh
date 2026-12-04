@@ -2167,6 +2167,13 @@ $_OUT_CRUDE_VANISHED"
 # UNQUOTED literal folder: the folder class excludes `"` and `\`, so the raw JSON
 # text and the decoded command are the same characters and no unescaping is needed.
 _OUT_RAW_CD_BYPASS_RE='"command":"cd[[:blank:]]+[^[:space:];&|<>()$`'"'"'"\]+[[:blank:]]*(&&|;)[[:blank:]]*ALLOW_OUTWARD_CLI=1 '
+# _OUT_SW_DEPTH is this hook's own count of wrapper levels: unset or 0 in the first run, 1 and
+# 2 in the runs it starts on quoted bodies (further down). Any other value came from outside,
+# and each reader took it differently: 0999999999999999999999 passed a digits-only check,
+# broke the arithmetic for the next level, and the body went unread (a wrapped DELETE was
+# allowed); 00 was "not the first run" here and a number there (rows ND5l). So it is settled
+# once, before the first reader: anything but 0, 1 or 2 is 2, where a wrapper is refused.
+case "${_OUT_SW_DEPTH:-0}" in 0|1|2) ;; *) _OUT_SW_DEPTH=2 ;; esac
 raw_inline_bypass() {
   [ "${_OUT_SW_DEPTH:-0}" = 0 ] || return 1
   case "$1" in *'"command":"ALLOW_OUTWARD_CLI=1 '*) return 0 ;; esac
@@ -4401,7 +4408,7 @@ _OUT_SW_CEOPT_CTX_RE='(^|[[:space:]/])(docker-compose|podman-compose|docker[[:sp
 _OUT_SW_CEOPT_RE='^--entrypoint=(.*)$'
 _OUT_SW_SSHOPT_RE='^(-o[[:space:]]*)?(ProxyCommand|LocalCommand|KnownHostsCommand|RemoteCommand)[=[:space:]]+(.*)$'
 _out_sw_depth=${_OUT_SW_DEPTH:-0}
-[[ "$_out_sw_depth" =~ ^[0-9]+$ ]] || _out_sw_depth=0
+case "$_out_sw_depth" in 0|1|2) ;; *) _out_sw_depth=2 ;; esac
 if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
   if [[ "$_OUT_SW_CMD" == *[$'\001\002']* ]]; then
     deny "guard-outward-cli: this command holds a \\001 or \\002 control character, which the string-wrapper scan uses as its own separator, so it cannot read what a quoted string here would run. Failing closed. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
@@ -4499,7 +4506,11 @@ if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
     # _OUT_SW_TOP_LEN left there would undo the whole-command limit on gh api calls (row ND5k).
     _out_sw_top=${#CMD}
     [ "$_out_sw_depth" = 0 ] || _out_sw_top=${_OUT_SW_TOP_LEN:-${#CMD}}
-    _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_TOP_LEN=$_out_sw_top _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null)
+    _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_TOP_LEN=$_out_sw_top _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null) || _out_sw_out=failed
+    # A run that did not finish has judged nothing; its silence is not an allow (row ND5l).
+    if [ "$_out_sw_out" = failed ]; then
+      deny "guard-outward-cli: the run of this hook that reads the quoted strings a wrapper here runs as code did not finish, so nothing has judged them. Failing closed. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+    fi
     case "$_out_sw_out" in
       *'"permissionDecision": "deny"'*)
         _out_sw_r=$(printf '%s' "$_out_sw_out" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)

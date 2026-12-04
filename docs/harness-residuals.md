@@ -1218,6 +1218,17 @@ fix and 8 in 40 after it.
     environment** in place of its own length. With the value 1 there, 2 calls in 172 KB over
     5 and 5 were allowed after 7.8 to 8.0 s. A command's own text cannot set the variable and
     nothing in the harness does. The first run now always hands down its own length.
+  - **Fixed with it, on `main` too: a depth already in the environment.** `_OUT_SW_DEPTH` is
+    the hook's own count of wrapper levels, and each reader took an outside value its own
+    way. With 0999999999999999999999 there, `bash -c 'gh api -X DELETE repos/o/r'` was
+    ALLOWED: the value passed a digits-only check, the arithmetic for the next level failed,
+    the run that reads the body never started, and its empty output was read as nothing to
+    deny. With 00 and a small `_OUT_SW_TOP_LEN`, the run counted as "not the first" and
+    handed the small length down (1 call in 100 KB over 5 and 5: allowed, 7.8 s). Now any
+    value but 0, 1 or 2 reads as 2, where a wrapper is refused, settled once before the
+    first reader; and a body run that does not finish is a deny whatever the cause. As with
+    the length, only the hook's environment can set it, not a command's text. Rows ND5l
+    (twelve).
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire

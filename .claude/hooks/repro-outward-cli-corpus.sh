@@ -6120,6 +6120,7 @@ this command holds more quoted strings near a command wrapper than the h
 ${_out_sw_r#guard-outward-cli: }${_out_sw_note}"
 this command holds more than 100 quoted strings that a wrapper runs as c
 the quoted strings that a wrapper here runs as code add up to more than
+the run of this hook that reads the quoted strings a wrapper here runs a
 PIN_EXEMPT_EOF
 }
 # 28 as of 2026-09-15, and BOTH SIDES OF THE MERGE THAT PRODUCED IT SAID 27 -- which is
@@ -6200,7 +6201,10 @@ PIN_EXEMPT_EOF
 # `lp-site-autocomment`.
 # 57 -> 58 (2026-12-04): +1 site, the cap on gh api calls in one command, reached by
 # `lp-site-apicount`.
-EXPECTED_EMIT_SITES=58
+# 58 -> 59 (2026-12-04, follow-up): +1 site, the deny for a body run that does not finish. No
+# command text reaches it (it takes a failing `bash` for the second run), so it is in
+# _pin_exempt_sites; test-guard-outward-cli.sh row ND5l owns it.
+EXPECTED_EMIT_SITES=59
 
 PIN_FAIL=0
 
