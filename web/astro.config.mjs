@@ -11,6 +11,10 @@ const shared = fileURLToPath(new URL("../shared", import.meta.url));
 export default defineConfig({
   output: "static",
   integrations: [react()],
+  // Each built page lists the fingerprints of its own inline scripts and
+  // styles in a content-security-policy <meta> tag, so an injected inline
+  // script does not run. The response headers (Caddyfile) add the rest.
+  security: { csp: true },
   vite: {
     resolve: {
       // Files under shared/ import each other as "@shared/...". They sit

@@ -1,0 +1,64 @@
+# The web server in front of the built site (web/dist). Used by web/Dockerfile.
+# After a change here: deploy, then `node scripts/check-live.mjs https://<host>`.
+{
+	admin off
+	# TLS ends at Railway's edge; this server speaks plain HTTP on $PORT.
+	auto_https off
+}
+
+# Sent with every reply, error pages included. The argument only keeps the
+# matcher's name unique: the snippet is imported twice into one site.
+(security_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# No includeSubDomains: other hosts under the domain decide for themselves.
+		Strict-Transport-Security "max-age=31536000"
+		# Scripts, styles, fonts, images and video come from this site only, and
+		# the pages may call only this site and the API. 'unsafe-inline' here is
+		# the outer limit only: each built page also carries a <meta> policy that
+		# lists the fingerprints of its own inline scripts and styles
+		# (astro.config.mjs), and a browser applies both, so the stricter one wins.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self' https://api.ocrecipes.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		-Server
+	}
+	# Only the real address may be listed by search engines.
+	@not_real_site_{args[0]} not host ocrecipes.com
+	header @not_real_site_{args[0]} X-Robots-Tag "noindex, nofollow"
+}
+
+:{$PORT:8080} {
+	import security_headers pages
+
+	@www host www.ocrecipes.com
+	redir @www https://ocrecipes.com{uri} 308
+
+	root * /srv
+	encode zstd gzip
+
+	# Files under /_astro/ carry a hash of their content in the name.
+	@hashed path /_astro/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	# Everything else is checked with the server each time, so a deploy shows
+	# at once (an unchanged file still answers 304, with no body).
+	@unhashed not path /_astro/*
+	header @unhashed Cache-Control "no-cache"
+
+	file_server
+
+	handle_errors {
+		import security_headers errors
+		header Cache-Control "no-cache"
+		@not_found `{err.status_code} == 404`
+		handle @not_found {
+			root * /srv
+			rewrite * /404.html
+			file_server
+		}
+		handle {
+			respond "{err.status_code} {err.status_text}"
+		}
+	}
+}
