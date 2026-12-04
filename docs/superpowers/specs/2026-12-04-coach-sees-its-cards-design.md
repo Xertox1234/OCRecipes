@@ -1,6 +1,6 @@
 # The Coach sees its cards: design
 
-Date: 2026-12-04. Status: design, waiting on the owner's approval.
+Date: 2026-12-04. Status: approved by the owner on 2026-12-04.
 Roadmap: `docs/COACH_ROADMAP.md` → "Converse" (C1, C2, C3).
 
 ## Why
@@ -132,8 +132,8 @@ Rules for every line:
 
 - Built only from the stored block and the server's own rows.
 - The allergy card's line says no more than the live-card line says today.
-- Sanitised like any context field, and cut to a fixed length (suggested:
-  400 characters a card, 1,000 a message). A cut line ends with "…".
+- Sanitised like any context field, and cut to a fixed length (1,200 characters a card and 1,800 a
+  message, so a seven-day meal plan fits whole). A cut line ends with "…".
 - A block that no longer parses gets no line and a warning in the log, as
   `pushCardLine` does today.
 
