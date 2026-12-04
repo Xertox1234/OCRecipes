@@ -1226,9 +1226,20 @@ fix and 8 in 40 after it.
     deny. With 00 and a small `_OUT_SW_TOP_LEN`, the run counted as "not the first" and
     handed the small length down (1 call in 100 KB over 5 and 5: allowed, 7.8 s). Now any
     value but 0, 1 or 2 reads as 2, where a wrapper is refused, settled once before the
-    first reader; and a body run that does not finish is a deny whatever the cause. As with
-    the length, only the hook's environment can set it, not a command's text. Rows ND5l
-    (twelve).
+    first reader; and a body run that exits non-zero (it did not start, it crashed, it was
+    killed, jq failed in front of it) is a deny. As with the length, only the hook's
+    environment can set it, not a command's text. Rows ND5l (twelve).
+  - **Open, on `main` too (security check of that fix): a body run that ends early but exits
+    0 is still read as "nothing to deny".** The first run looks for `"permissionDecision":
+"deny"` with a space, which is what `deny()` prints through jq. The body run's two
+    fallback denies (the "hook ended before it reached a decision" trap, and the no-jq
+    branch) print compact JSON without the space and exit 0. Measured: TERM, HUP, PIPE, USR1
+    or ALRM sent to the body run alone, 10 to 300 ms in, and a wrapped DELETE was allowed;
+    the same with a jq that fails only inside the body run's `deny()`. It takes a signal
+    aimed at that one process, or a jq that differs between the two runs; no command text
+    does either. Fix: match either spacing, or better, have the body run print a token when
+    it has judged and treat any output without it as a deny (that also covers a body run
+    that exits 0 with no output at all).
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire
