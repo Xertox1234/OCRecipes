@@ -59,6 +59,12 @@ user data.
   card was made (the family is full, or allergies need health-data consent). A name already taken
   is refused at Save, on the card, so the Coach never learns which names exist. Editing or reading
   existing profiles from the chat needs another ruling.
+- **Coach knows a family card's name** (2026-12-04; owner: "If the name is entered in the profile
+  and on the card the coach use it and refer to it by name"). Once a family card is saved, the
+  Coach is told the person's name and that the card was saved, and may refer to them by name. This
+  replaces "the Coach never learns which names exist" for a name on a card in that conversation.
+  Unchanged: allergens and severities are never sent, and the Coach gets no list of stored
+  profiles. Spec: `docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md`.
 - **Coach food card** (2026-11-15): counted units ("egg", "slice") keep the coach's own estimate;
   don't add a per-unit weight to the `log_food_item` tool.
 - **Keep the current design** (2026-10-29). No identity pass or redesign; don't borrow ideas from
