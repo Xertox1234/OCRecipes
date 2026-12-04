@@ -4495,7 +4495,11 @@ if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
       fi
       _out_sw_new+="$_out_sw_v"$'\n:\n'
     done
-    _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_TOP_LEN=${_OUT_SW_TOP_LEN:-${#CMD}} _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null)
+    # The first run hands down its own length whatever its environment holds: a small
+    # _OUT_SW_TOP_LEN left there would undo the whole-command limit on gh api calls (row ND5k).
+    _out_sw_top=${#CMD}
+    [ "$_out_sw_depth" = 0 ] || _out_sw_top=${_OUT_SW_TOP_LEN:-${#CMD}}
+    _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_TOP_LEN=$_out_sw_top _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null)
     case "$_out_sw_out" in
       *'"permissionDecision": "deny"'*)
         _out_sw_r=$(printf '%s' "$_out_sw_out" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)

@@ -7085,6 +7085,12 @@ nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$
 nd_wrap 2 1 1 60000
 n="ND5k control: 2 reads in 120 KB over 1 in a body and 1 in its body are allowed within 9 s"
 nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+#      The first run must hand down ITS OWN length (final review of that change): it passed on
+#      a `_OUT_SW_TOP_LEN` already in its environment, and with the value 1 there the 172 KB
+#      shape above was allowed after 7.8 to 8.0 s.
+_OUT_SW_TOP_LEN=1 nd_wrap 2 5 5 86000 2200 2200
+n="ND5k the same 172 KB shape with _OUT_SW_TOP_LEN=1 in the hook's environment: still the deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8564,7 +8570,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # security review) and 1 control.
 # 2269 -> 2278 (too many gh api calls): +9 = ND5k, 5 deny rows and 4 controls.
 # 2278 -> 2285 (the limits inside a wrapper body): +7 = ND5k, 5 deny rows and 2 controls.
-EXPECTED_TOTAL=2285
+# 2285 -> 2286 (a length already in the environment): +1 = ND5k.
+EXPECTED_TOTAL=2286
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

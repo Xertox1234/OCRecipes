@@ -1207,11 +1207,18 @@ fix and 8 in 40 after it.
     10.4 s and were allowed (14.1 s with the machine busy). Now a run that reads wrapper
     bodies has a quarter of each limit (5 calls, 125000) and multiplies by the length of the
     whole command, handed down as `_OUT_SW_TOP_LEN`. That shape denies in about 1 s. The
-    slowest three-level input still let through took 5.3 s (2 calls in 120 KB over 1 and 1);
-    most of that is what the hook costs for 120 KB of substitutions with no `gh api` call in
-    it. This last change was made after the second review pass and has had no review of its
-    own.
-  - Rows ND5k (sixteen), corpus row `lp-site-apicount` (21 reads).
+    slowest three-level input still let through took 7.0 to 7.7 s (4 calls in 124 KB at the
+    top, 1 in a 31 KB body, 1 in a 31 KB body's body: every level filled, not the top alone);
+    that text takes 5.1 s with no counted call in it. Reviewed at the final head before the
+    merge (#2239).
+  - **Open: 2.3 s of margin on that shape, on this machine.** More would come from a lower
+    body limit (64 KB now) for bodies that hold a counted call, or from charging the child
+    calls times (top length + body length).
+  - **Fixed in the follow-up: the first run handed down a `_OUT_SW_TOP_LEN` already in its
+    environment** in place of its own length. With the value 1 there, 2 calls in 172 KB over
+    5 and 5 were allowed after 7.8 to 8.0 s. A command's own text cannot set the variable and
+    nothing in the harness does. The first run now always hands down its own length.
+  - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire
     from 11 real calls. A text loop (`for e in ...; do gh api "$e"; done`) is one occurrence
