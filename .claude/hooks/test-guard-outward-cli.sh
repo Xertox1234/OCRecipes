@@ -7006,6 +7006,30 @@ nd_mentions() {  # $1=count ; sets ND_OUT ND_RC ND_SECS
 nd_mentions 14000
 n="ND5j a merge before 14000 mentions of the verb: the deny within 9 s"
 nd_only_deny && nd_reason_has 'without a REAL --auto' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5k. Many `gh api` calls in one command (security review of ND5j, 2026-12-03; on `main` too).
+#      Every call is checked on its own, in every rendering, and the bookkeeping between the
+#      renderings compares each clause with each other one: 700 `gh api x;` before a DELETE
+#      (6 KB) took 12 s against the 10 s timeout, 3000 over two minutes. Above 50 calls it
+#      denies at once.
+nd_calls() {  # $1=count $2=tail ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "gh api x;" }'; printf '%s' "$2"; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_calls 3000 'gh api -X DELETE repos/o/r'
+n="ND5k 3000 gh api reads before a DELETE: the too-many-calls deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_calls 700 'ls'
+n="ND5k 700 gh api reads and nothing else: the too-many-calls deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_calls 49 'gh api -X DELETE repos/o/r'
+n="ND5k control: 49 reads before a DELETE (50 calls, the cap) still get the precise reason"
+nd_only_deny && ! nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_calls 50 'ls'
+n="ND5k control: 50 gh api reads and nothing else are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8483,7 +8507,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # and ND5i (a timed row and its control, from its security review).
 # 2263 -> 2269 (no case-insensitive grep -o over a long line): +6 = ND5j, 5 deny rows (1 from its
 # security review) and 1 control.
-EXPECTED_TOTAL=2269
+# 2269 -> 2273 (too many gh api calls): +4 = ND5k, 2 deny rows and 2 controls.
+EXPECTED_TOTAL=2273
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

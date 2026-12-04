@@ -5832,6 +5832,16 @@ esac
 _gh_api_n_wide=$(_out_max_count "$GH_API_RE")
 _gh_api_n_sepsafe=$(_out_max_count "$GH_API_RE_SEPSAFE")
 GH_API_OCCURRENCES=$(( ${_gh_api_n_wide:-0} > ${_gh_api_n_sepsafe:-0} ? ${_gh_api_n_wide:-0} : ${_gh_api_n_sepsafe:-0} ))
+# TOO MANY TO CHECK ONE BY ONE (2026-12-04, security review of ND5j; row ND5k). The per-clause
+# checks below run in every rendering, and _gh_api_minus compares each clause with each other
+# one, so the cost grows faster than the count: 100 calls took 1.4 s, 700 `gh api x;` (6 KB)
+# 10 to 12 s against the 10 s timeout, where a timeout FAILS OPEN and a mutating call behind
+# the reads would run; 3000 took over two minutes. Above 50 it denies instead of starting.
+# The most a sanctioned command has held is a handful of reads (see the next comment); a loop
+# over many endpoints is ONE occurrence in the text and is not counted here.
+if [ "${GH_API_OCCURRENCES:-0}" -gt 50 ]; then
+  deny "guard-outward-cli: this command holds ${GH_API_OCCURRENCES} gh api calls; above 50 the hook may not finish checking each one inside its timeout, so it fails closed instead of timing out. Split the calls across several commands (50 or fewer in each), or loop over the endpoints in one call site. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+fi
 # SEVERAL OCCURRENCES ARE CHECKED ONE BY ONE (2026-10-11). This used to deny any command with
 # more than one occurrence, unread. Between the 2026-09-22 freeze and this change that refusal
 # fired 72 times in 38 sessions, and 65 of those commands held nothing but reads (two CI-status

@@ -1181,12 +1181,19 @@ fix and 8 in 40 after it.
   text in another case. That the helpers print what `grep -oiE` prints was checked by hand
   and by the reviewer (4000 random patterns, 96 padded commands on `main` and on the fix) and
   is not pinned by a row.
-- **Open, on `main` too, not touched here (security review, 2026-12-03): many `gh api`
-  clauses pass the timeout at a small size.** 700 `gh api x;` clauses before
-  `gh api -X DELETE repos/o/r` (6326 bytes) took 12.1 s on `main` and 12.3 s on the fix; 600
-  read-only clauses (5400 bytes) took 10.1 s and 10.9 s. The cost is the per-clause loop in the
-  `gh api` block, not grep. A timeout fails open, so the DELETE would run. Suggested fix: deny
-  above a small clause count before that loop. Reported to the owner, not fixed.
+- **Found in the same review, on `main` too, FIXED 2026-12-04: many `gh api` calls passed the
+  timeout at a small size.** 700 `gh api x;` clauses before `gh api -X DELETE repos/o/r`
+  (6326 bytes) took 12.1 s on `main`; 700 reads and nothing else were ALLOWED after 10.4 s;
+  3000 took over two minutes. A timeout fails open, so the DELETE would have run. The cost is
+  the per-clause checks in every rendering and `_gh_api_minus`, which compares each clause
+  with each other one; grep is not involved. Other verbs repeated 700 times stayed under 1 s
+  (`gh pr view`, `npm run`, `eas whoami`, `railway status`). The hook now denies above 50
+  `gh api` occurrences, before those checks start (0.5 s for 700 in eight spellings: `&&`,
+  newlines, `$(...)`, quoted substitutions, split quotes in either word, an `env` wrapper, a
+  global flag). Rows ND5k. Still open: 50 calls take 1.6 s here, and what they take on the
+  slow AWS CPU was not measured; a text loop (`for e in ...; do gh api "$e"; done`) is one
+  occurrence and is not capped, which is right for the hook's cost but means the cap says
+  nothing about how many calls run.
 - **Open: the offset cut assumes bash indexes `${1:off:len}` by byte.** True under the hook's
   `LC_ALL=C` on bash 5.2 (checked with multibyte text before the match). macOS `/bin/bash` 3.2
   was not checked.
