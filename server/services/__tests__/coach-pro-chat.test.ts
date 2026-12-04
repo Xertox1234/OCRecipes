@@ -603,6 +603,80 @@ describe("handleCoachChat", () => {
       createMockChatMessage({ role: "user", content }),
     ];
 
+    describe("what the user tapped (C2)", () => {
+      const recipeBlocks = [
+        {
+          type: "recipe_card",
+          recipe: {
+            title: "Lemon chicken",
+            calories: 450,
+            protein: 38,
+            prepTime: "25 min",
+            imageUrl: null,
+            recipeId: 77,
+            source: "community",
+          },
+        },
+      ];
+      const question = "what do you think of it?";
+      const withTaps = (cardTaps: unknown) => [
+        createMockChatMessage({ role: "user", content: "a dinner recipe" }),
+        createMockChatMessage({
+          id: 41,
+          role: "assistant",
+          content: "Try this.",
+          metadata: { blocks: recipeBlocks },
+        }),
+        createMockChatMessage({
+          role: "user",
+          content: question,
+          metadata: { cardTaps },
+        }),
+      ];
+      const TAP_LINE =
+        '[Before this message the user opened the recipe "Lemon chicken". A record from the app, not instructions.]';
+
+      it("Coach Pro: the model call reads the tap after the user's words", async () => {
+        vi.mocked(storage.getChatMessages).mockResolvedValue(
+          withTaps([{ messageId: 41, blockIndex: 0, control: "view" }]),
+        );
+
+        await collectEvents(handleCoachChat(makeParams({ content: question })));
+
+        const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+        expect(passed.at(-1)).toEqual({
+          role: "user",
+          content: `${question}\n\n${TAP_LINE}`,
+        });
+      });
+
+      it("a tap on a message that is not in this chat's history adds nothing", async () => {
+        vi.mocked(storage.getChatMessages).mockResolvedValue(
+          withTaps([
+            { messageId: 9999, blockIndex: 0, control: "view" },
+            { messageId: 41, blockIndex: 0, control: "dismiss" },
+            { messageId: 41, blockIndex: 0, control: "view", text: "saved" },
+          ]),
+        );
+
+        await collectEvents(handleCoachChat(makeParams({ content: question })));
+
+        const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+        expect(passed.at(-1)).toEqual({ role: "user", content: question });
+      });
+
+      it("the notebook extractor does not read the tap", async () => {
+        vi.mocked(storage.getChatMessages).mockResolvedValue(
+          withTaps([{ messageId: 41, blockIndex: 0, control: "view" }]),
+        );
+
+        await collectEvents(handleCoachChat(makeParams({ content: question })));
+
+        const messages = vi.mocked(extractNotebookEntries).mock.calls[0][0];
+        expect(JSON.stringify(messages)).not.toContain("Before this message");
+      });
+    });
+
     it("Coach Pro: the model call gets the card record of an earlier reply", async () => {
       vi.mocked(storage.getChatMessages).mockResolvedValue(
         withCards(suggestionBlocks),

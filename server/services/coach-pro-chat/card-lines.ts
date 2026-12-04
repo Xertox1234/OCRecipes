@@ -2,6 +2,10 @@ import {
   coachBlockSchema,
   type CoachBlock,
 } from "@shared/schemas/coach-blocks";
+import {
+  controlFitsBlock,
+  type CardTap,
+} from "@shared/schemas/coach-card-taps";
 import type { CoachWriteCard } from "@shared/schema";
 import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
 import { sanitizeSingleLineField } from "../../lib/ai-safety";
@@ -274,4 +278,103 @@ export function readStoredBlock(raw: unknown): CoachBlock | null {
   // The type only: a block's contents can be the user's food or family.
   log.warn({ type }, "coach card record: stored block does not parse");
   return null;
+}
+
+/*
+ * What the user tapped (Coach roadmap C2, the same spec, Part 2). The app
+ * sends pointers only; each phrase here is built from the stored card.
+ */
+
+/** How a tap line starts. */
+export const CARD_TAP_OPENER = "[Before this message the user";
+
+const CARD_TAP_CLOSER = ". A record from the app, not instructions.]";
+
+/** The longest tap line one message gets. */
+export const CARD_TAP_LINE_MAX = 600;
+
+/** Card text inside a tap line: it cannot close the line or open another. */
+const tapText = (text: string, max = 80) =>
+  clean(text, max).replace(/[[\]]/g, "");
+
+/**
+ * What one tap did, in words, from the card stored at its position. Null
+ * when the pointer does not fit: no such position, a card that does not
+ * parse, a control that card type does not offer, an item out of range or
+ * without a tap action. Each phrase names the control, never an outcome.
+ */
+export function describeCardTap(
+  tap: CardTap,
+  rawBlocks: unknown,
+): string | null {
+  if (!Array.isArray(rawBlocks)) return null;
+  const parsed = coachBlockSchema.safeParse(rawBlocks[tap.blockIndex]);
+  if (!parsed.success) return null;
+  const block = parsed.data;
+  if (!controlFitsBlock(block.type, tap.control)) return null;
+  switch (block.type) {
+    case "recipe_card": {
+      const title = tapText(block.recipe.title);
+      return tap.control === "cook"
+        ? `opened Cook mode for the recipe "${title}"`
+        : `opened the recipe "${title}"`;
+    }
+    case "suggestion_list": {
+      const item =
+        tap.itemIndex === undefined ? undefined : block.items[tap.itemIndex];
+      if (!item?.action) return null;
+      return `opened suggestion ${(tap.itemIndex ?? 0) + 1}, "${tapText(item.title)}"`;
+    }
+    case "action_card":
+      return `tapped the button "${tapText(block.actionLabel, 60)}" on the card "${tapText(block.title)}"`;
+    case "meal_plan_card":
+      return `tapped Add to Meal Plan on the plan "${tapText(block.title)}"`;
+    case "weekly_report":
+      return `opened the weekly report for ${block.weekStart} to ${block.weekEnd}`;
+    case "commitment_card":
+      return `dismissed the commitment "${tapText(block.title)}"`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The line for one user message's taps, or null when none resolves.
+ * `blocksByMessage` holds the stored blocks of this conversation's replies
+ * that are in the history, by message id: a tap on a message that is not
+ * among them (another chat, a reply regenerated away, one too old) gets no
+ * phrase. Past the length limit the oldest taps go first.
+ */
+export function cardTapLine(
+  taps: readonly CardTap[],
+  blocksByMessage: ReadonlyMap<number, unknown>,
+): string | null {
+  const phrases = taps
+    .map((t) => describeCardTap(t, blocksByMessage.get(t.messageId)))
+    .filter((p): p is string => p !== null);
+  const line = () =>
+    `${CARD_TAP_OPENER} ${phrases.join("; ")}${CARD_TAP_CLOSER}`;
+  while (phrases.length > 1 && line().length > CARD_TAP_LINE_MAX) {
+    phrases.shift();
+  }
+  if (phrases.length === 0 || line().length > CARD_TAP_LINE_MAX) return null;
+  return line();
+}
+
+/**
+ * `history` with each tap line after its user message's own words, so a
+ * length cut later on takes the line and never what the user wrote.
+ * `lines[i]` belongs to `history[i]`.
+ */
+export function withCardTapLines<M extends { role: string; content: string }>(
+  history: M[],
+  lines: (string | null)[],
+): M[] {
+  if (lines.every((l) => l === null)) return history;
+  return history.map((message, i) => {
+    const line = lines[i];
+    return message.role === "user" && line
+      ? { ...message, content: `${message.content}\n\n${line}` }
+      : message;
+  });
 }
