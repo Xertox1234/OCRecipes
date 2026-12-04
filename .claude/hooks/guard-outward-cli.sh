@@ -4495,7 +4495,7 @@ if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
       fi
       _out_sw_new+="$_out_sw_v"$'\n:\n'
     done
-    _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null)
+    _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_TOP_LEN=${_OUT_SW_TOP_LEN:-${#CMD}} _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null)
     case "$_out_sw_out" in
       *'"permissionDecision": "deny"'*)
         _out_sw_r=$(printf '%s' "$_out_sw_out" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)
@@ -5846,8 +5846,24 @@ GH_API_OCCURRENCES=$(( ${_gh_api_n_wide:-0} > ${_gh_api_n_sepsafe:-0} ? ${_gh_ap
 # substitution can be counted twice, so the first limit can fire from 11 real calls. The most a
 # sanctioned command has held is a handful of short reads (see the next comment); a loop over
 # many endpoints is ONE occurrence in the text and is not counted here.
-if [ "${GH_API_OCCURRENCES:-0}" -gt 20 ] || [ $(( ${GH_API_OCCURRENCES:-0} * ${#CMD} )) -gt 500000 ]; then
-  deny "guard-outward-cli: this command holds more gh api calls than the hook can check in turn inside its timeout: ${GH_API_OCCURRENCES} in ${#CMD} characters (the limits: 20 calls, and calls times characters of 500000; a call inside a substitution can count twice), so it fails closed instead of timing out. Split the calls across several commands, or loop over the endpoints in one call site. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+# PER RUN IS NOT PER COMMAND (confirmation review, 2026-12-04). A quoted body that a wrapper
+# runs is judged by a second run of this hook, and a body inside that one by a third, each
+# with these limits afresh and each finished before the run above reaches its own: 2 calls
+# in 196 KB here, 20 in a `bash -c` body and 20 in that body's body took 10.1 to 10.4 s and
+# were allowed. So a run that reads wrapper bodies gets a quarter of each limit, and it
+# multiplies by the length of the WHOLE command (_OUT_SW_TOP_LEN, handed down with the
+# bodies), since the run above still has that to read: a quarter of the limits against the
+# bodies alone left 2 calls in 172 KB over 5 and 5 at 7.7 s. An unset or non-numeric length
+# reads as the largest a command can have.
+_gh_api_cap_n=20 _gh_api_cap_p=500000 _gh_api_cap_len=${#CMD}
+if [ "${_OUT_SW_DEPTH:-0}" != 0 ]; then
+  _gh_api_cap_n=5 _gh_api_cap_p=125000
+  _gh_api_top=${_OUT_SW_TOP_LEN:-}
+  case "$_gh_api_top" in ''|*[!0-9]*|???????*) _gh_api_top=200000 ;; esac
+  [ "$((10#$_gh_api_top))" -le "$_gh_api_cap_len" ] || _gh_api_cap_len=$((10#$_gh_api_top))
+fi
+if [ "${GH_API_OCCURRENCES:-0}" -gt "$_gh_api_cap_n" ] || [ $(( ${GH_API_OCCURRENCES:-0} * _gh_api_cap_len )) -gt "$_gh_api_cap_p" ]; then
+  deny "guard-outward-cli: this command holds more gh api calls than the hook can check in turn inside its timeout: ${GH_API_OCCURRENCES} in ${_gh_api_cap_len} characters (the limits: ${_gh_api_cap_n} calls, and calls times characters of ${_gh_api_cap_p}; inside a quoted string that a wrapper runs they are a quarter, against the length of the whole command; a call inside a substitution can count twice), so it fails closed instead of timing out. Split the calls across several commands, or loop over the endpoints in one call site. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
 fi
 # SEVERAL OCCURRENCES ARE CHECKED ONE BY ONE (2026-10-11). This used to deny any command with
 # more than one occurrence, unread. Between the 2026-09-22 freeze and this change that refusal

@@ -1195,11 +1195,23 @@ fix and 8 in 40 after it.
     (195 KB) took 9.6 to 10.2 s and were allowed.
   - **Cap as merged: more than 20 calls, or calls times characters above 500000**, denied
     before the per-clause checks start. Both of those inputs now deny in under 2 s. The
-    slowest inputs the cap still lets through took 3.4 s here (one call in 195 KB, which is
-    the hook's cost for any command that size) and 2.7 s (20 calls in 24 KB). 700 calls deny
+    slowest inputs without a wrapper that the cap still lets through took 4.8 s here (2
+    calls in 197 KB of substitutions; 4.1 s for that text with no call in it) and 2.7 to
+    3.3 s (20 calls in 24 KB). 700 calls deny
     in 0.5 s in eight spellings (`&&`, newlines, `$(...)`, quoted substitutions, split quotes
     in either word, an `env` wrapper, a global flag).
-  - Rows ND5k (nine), corpus row `lp-site-apicount` (21 reads).
+  - **Those limits held per run of the hook, not per command; the confirmation review broke
+    that.** A `bash -c '...'` body is judged by a second run and a `bash -c "..."` inside it
+    by a third, each with fresh limits, and each finishes before the run above reaches its
+    own. 2 calls in 196 KB at the top, 20 in the body and 20 in the body's body took 10.1 to
+    10.4 s and were allowed (14.1 s with the machine busy). Now a run that reads wrapper
+    bodies has a quarter of each limit (5 calls, 125000) and multiplies by the length of the
+    whole command, handed down as `_OUT_SW_TOP_LEN`. That shape denies in about 1 s. The
+    slowest three-level input still let through took 5.3 s (2 calls in 120 KB over 1 and 1);
+    most of that is what the hook costs for 120 KB of substitutions with no `gh api` call in
+    it. This last change was made after the second review pass and has had no review of its
+    own.
+  - Rows ND5k (sixteen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire
     from 11 real calls. A text loop (`for e in ...; do gh api "$e"; done`) is one occurrence

@@ -7047,6 +7047,44 @@ nd_silent && nd_ok "$n" || nd_bad "$n"
 nd_calls 1 'ls' 150000
 n="ND5k control: one gh api read with 150 KB of arguments is allowed"
 nd_silent && nd_ok "$n" || nd_bad "$n"
+#      And the limits hold per RUN of the hook, while a `bash -c '...'` body is judged by a second
+#      run and a `bash -c "..."` inside it by a third (confirmation review, 2026-12-04): 2 calls
+#      in 196 KB at the top, 20 in the body and 20 in the body's body passed every limit and
+#      took 10.1 to 10.4 s, allowed. Inside a wrapper body the limits are 5 calls and 125000,
+#      the second against the length of the whole command.
+nd_wrap() {  # $1 $2 $3 = reads at the top, in the body, in the body's body ; $4 $5 $6 = bytes of argument per read there
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$(awk -v n0="$1" -v n1="$2" -v n2="$3" -v p0="${4:-0}" -v p1="${5:-0}" -v p2="${6:-0}" -v u=' ${U}$( (a) >b)' '
+    function calls(n, pad, tag,   a, s, i, j) { a = ""; for (j = 0; j < pad; j += length(u)) a = a u; s = ""; for (i = 0; i < n; i++) s = s "gh api " tag i a " # c\n"; return s }
+    BEGIN { SQ = sprintf("%c", 39); DQ = sprintf("%c", 34)
+      g = calls(n2, p2, "z"); c = calls(n1, p1, "y"); if (n2 > 0) c = c "bash -c " DQ g ":" DQ "\n"
+      p = calls(n0, p0, "x"); if (n1 > 0) p = p "bash -c " SQ c ":" SQ "\n"
+      printf "%sls", p }' \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_wrap 1 6 0
+n="ND5k 6 gh api reads inside a bash -c body: the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_wrap 1 5 6
+n="ND5k 6 gh api reads inside a body's body: the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_wrap 1 3 0 0 15000
+n="ND5k 3 gh api reads of 15 KB each inside a bash -c body (calls times characters over 125000): the too-many-calls deny"
+nd_only_deny && nd_reason_has 'gh api calls' && nd_ok "$n" || nd_bad "$n"
+nd_wrap 2 20 20 86000 600 500
+n="ND5k 2 reads in 172 KB, 20 in a body, 20 in its body: the too-many-calls deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_wrap 1 5 5
+n="ND5k control: 5 gh api reads in a body and 5 in its body are allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_wrap 2 5 5 86000 2200 2200
+n="ND5k 2 reads in 172 KB over 5 in a body and 5 in its body (7.7 s when the bodies were measured alone): the deny within 9 s"
+nd_only_deny && nd_reason_has 'gh api calls' && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_wrap 2 1 1 60000
+n="ND5k control: 2 reads in 120 KB over 1 in a body and 1 in its body are allowed within 9 s"
+nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8525,7 +8563,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2263 -> 2269 (no case-insensitive grep -o over a long line): +6 = ND5j, 5 deny rows (1 from its
 # security review) and 1 control.
 # 2269 -> 2278 (too many gh api calls): +9 = ND5k, 5 deny rows and 4 controls.
-EXPECTED_TOTAL=2278
+# 2278 -> 2285 (the limits inside a wrapper body): +7 = ND5k, 5 deny rows and 2 controls.
+EXPECTED_TOTAL=2285
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
