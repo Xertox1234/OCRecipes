@@ -15,6 +15,9 @@ user data.
   merged commit and don't offer to. Say plainly the defect is live until the fix lands.
 - **One review pass per PR, plus at most one confirmation pass** after in-place fixes
   (2026-09-22, refined 2026-10-30). Details: `docs/AI_WORKFLOW.md` → Review Policy.
+- **`/code-review medium` runs beside the reviewer roster on large main-session PRs**
+  (2026-12-04, after a five-PR trial). It is part of the one pass, not a second one, and the
+  roster is not cut down. Details: `docs/AI_WORKFLOW.md` → Review Policy.
 - **Harness freeze covers only guard changes that add real CI time** (2026-10-16, restated
   2026-10-30). Other hook/guard edits are not frozen. Guard bypasses go to
   `docs/harness-residuals.md`, never a todo.
