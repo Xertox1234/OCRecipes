@@ -80,6 +80,10 @@ it, and follow-up questions about the menu list).
   (`sanitizeContextField`), as the live card line is today.
 - Part 1 must work for every installed build: it changes nothing the app
   receives.
+- Found in review (2026-12-04): an earlier reply is cut at 2,000 characters
+  before it reaches the model (`sanitizeContextField` → `sanitizeUserInput`
+  in `server/lib/ai-safety.ts`), whatever limit the caller asks for. Part 1
+  fixes that first, or a record at the end of a long reply is lost.
 - Design stays inside `theme.ts` (owner ruling 2026-10-29).
 
 ## Approaches

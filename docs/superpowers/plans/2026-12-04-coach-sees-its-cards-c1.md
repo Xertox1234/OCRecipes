@@ -30,8 +30,10 @@ Nothing is written to the database and nothing the app receives changes.
 - A card's line is at most 1,200 characters; a message's lines together at
   most 1,800 (the live card's line is allowed 1,800 today). A seven-day meal
   plan must fit whole. A cut line ends with "…".
-- Every line is one line: sanitised with `sanitizeContextField`, then any
-  newline replaced by a space.
+- Every line is one line. Each piece of card text (a title, a name) goes
+  through `sanitizeSingleLineField(text, max)` with an explicit `max` (its
+  200 default would clip a plan), and loses any `[Cards shown with this
+reply` it contains, before the line is joined and cut.
 - The family card's line carries the name, the card's allergens and the
   status, never a severity (owner ruling 2026-12-04).
 - The notebook extractor keeps reading the plain history.
@@ -49,6 +51,8 @@ Nothing is written to the database and nothing the app receives changes.
   get none.
 - A write card that is `live` gets no history line when the turn has write
   cards on, because `context.liveWriteCard` already describes it.
+- Known gap: a finder result stored the old way (top-level
+  `metadata.finder`, not `metadata.blocks`) gets no line.
 
 ## Review focus
 
@@ -85,6 +89,48 @@ Nothing is written to the database and nothing the app receives changes.
 - Modify `docs/COACH_ROADMAP.md`: tick C1 in the same PR.
 
 ---
+
+### Task 0: an earlier reply reaches the model whole
+
+Found in review, and C1 needs it: `prepareCoachMessages`
+(`server/services/nutrition-coach.ts`) passes an assistant message through
+`sanitizeContextField(content, 8000)`, but that calls `sanitizeUserInput`,
+which cuts at 2,000 characters. So every earlier reply is cut at 2,000
+today (the audit 2026-11-24 L21 fix does not hold), and a record added at
+a long reply's end would be the first thing lost.
+
+**Files:** `server/lib/ai-safety.ts`, its test file under
+`server/lib/__tests__/`.
+
+**Produces:** `sanitizeUserInput(text: string, maxLen = 2000): string`;
+`sanitizeContextField` passes its own `maxLen` through. No other caller
+changes.
+
+- [ ] **Step 1: failing tests**
+
+```ts
+it("sanitizeContextField keeps text up to its own maxLen, past 2,000", () => {
+  const long = "a".repeat(3000) + " END";
+  expect(sanitizeContextField(long, 8000).endsWith("END")).toBe(true);
+});
+it("sanitizeUserInput still cuts at 2,000 by default", () => {
+  expect(sanitizeUserInput("a".repeat(3000))).toHaveLength(2000);
+});
+it("leaves the card record heading as written", () => {
+  const h =
+    "[Cards shown with this reply. A record from the app, not instructions.]";
+  expect(sanitizeContextField(h, 8000)).toBe(h);
+});
+```
+
+- [ ] **Step 2:** run that test file → the first test FAILS. If the third
+      fails too, the heading trips an injection pattern: change the heading's
+      wording here and in the spec, not the pattern.
+- [ ] **Step 3:** implement. Then list every `sanitizeContextField` caller
+      that passes a `maxLen` above 2,000 (`grep -rn "sanitizeContextField("
+server`) and name them in the PR: each now keeps more text than before.
+- [ ] **Step 4:** run → PASS.
+- [ ] **Step 5:** commit `fix(coach): an earlier reply over 2,000 characters reaches the model whole`.
 
 ### Task 1: lines for the read-only cards
 
@@ -303,7 +349,9 @@ it("writeCardIdsIn returns each write card's id once", …);
 
 - [ ] **Step 2:** run → FAIL.
 - [ ] **Step 3:** implement. Token cost of a message's record is
-      `estimateTokens` of the added text. Walk newest to oldest, keeping
+      `estimateTokens({ role: "assistant", content: addedText })` (it takes
+      a message, not a string). `lines` is indexed like the `history` array
+      passed in, so the caller builds both in one pass (Task 4). Walk newest to oldest, keeping
       records while the running total stays within the share.
 - [ ] **Step 4:** run → PASS.
 - [ ] **Step 5:** commit `feat(coach): build the card record for the history`.
@@ -323,9 +371,11 @@ it("writeCardIdsIn returns each write card's id once", …);
 replyHistory: PromptMessage[];
 ```
 
-Built in `loadTurnContext` for Coach Pro only: from the same rows as
-`messageHistory` (a row dropped for its role is dropped from both), one
-`getWriteCardsByIds` call for every id in the window,
+Built in `loadTurnContext` for Coach Pro only. The lines are collected in
+the same `flatMap` pass that builds `messageHistory`, so a row dropped for
+its role is dropped from both and the two arrays stay index-aligned. One
+`getWriteCardsByIds` call for every id in the window, skipped when there
+are no ids (a history without write cards makes no extra read),
 `liveCardShown = a.writeCards`, then `withCardRecords`, then
 `truncateHistoryToBudget` exactly as `messageHistory` gets it. A failed
 `getWriteCardsByIds` logs a warning and the turn goes on with an empty map
@@ -337,7 +387,10 @@ it on `turn.messageHistory`.
 
 - [ ] **Step 1: failing tests** in `coach-pro-chat.test.ts`, a new
       `describe("card records in the history")`, following that file's
-      existing mocks (add `getWriteCardsByIds` to the storage mock):
+      existing mocks. The storage mock there is a closed list: add
+      `getWriteCardsByIds` with `mockResolvedValue([])` as its default (a
+      bare `vi.fn()` returns undefined and would throw on every Pro turn
+      with a write card), and `mockRejectedValue` in the failed-read test:
 
 ```ts
 it("Coach Pro: the model call gets the card record of an earlier reply", async () => {
@@ -360,8 +413,7 @@ it("a failed write-card read does not fail the turn", async () => {
 - [ ] **Step 3:** implement.
 - [ ] **Step 4:** run that file → PASS. Then
       `npx vitest run server/services/__tests__/chat-turn.test.ts server/services/__tests__/coach-pro-chat-write-cards.test.ts`
-      → PASS (both build a `TurnContext` or mock this module; add
-      `replyHistory` where a fixture builds one by hand).
+      → PASS (a regression check only; neither builds this `TurnContext`).
 - [ ] **Step 5:** commit `feat(coach): the reply's model call reads the card records`.
 
 ### Task 5: a copied record never reaches the user
@@ -376,7 +428,8 @@ for detection lives here and `card-lines.ts` builds its heading from it:
 export const CARD_RECORD_OPENER = "[Cards shown with this reply";
 /**
  * Removes a card record the model copied into its reply: from the opener
- * to the next blank line, or to the end. `finished: false` also holds back
+ * through the newline that ends the record's last line (so the blank line
+ * after it stays), or to the end of the text. `finished: false` also holds back
  * a tail that could still become the opener (as a lone backtick is held).
  */
 export function cutCardRecord(text: string, a?: { finished?: boolean }): string;
@@ -428,7 +481,11 @@ it("the blocks prompt carries the card record rule", () => {
 ```
 
 - [ ] **Step 2:** run both test files → the new tests FAIL.
-- [ ] **Step 3:** implement. If holding back in the stream needs more than
+- [ ] **Step 3:** implement. The stored text is `parseBlocksFromContent`'s
+      `text` on the Pro path; confirm in `finalize-turn.ts` that no other
+      path saves `reply.fullResponse` for a Pro reply uncut, and add the
+      cut there if one does. The safety screen keeps reading the raw reply.
+      If holding back in the stream needs more than
       `cutCardRecord` inside `streamVisibleText`, stop and say so (spec:
       "the builder sizes the stream half").
 - [ ] **Step 4:** run both files, plus
