@@ -40,6 +40,13 @@ const expireSession = useCallback(async () => {
 // deleteAccount(): await DELETE /api/auth/account → try{tokenStorage.clear}catch → try{removeItem}catch → try{queryClient.clear()}catch → setState
 ```
 
+## Module variables are not in the cache (added 2026-12-04)
+
+`queryClient.clear()` does not reach a module-level variable. A client module that keeps per-account data in a plain `let`, `Map` or array (not in the query cache, not in storage) survives sign-out, and the next account on the device inherits it. This gap has been found in review three times: the add menu's pending audience, a Coach form's answers in progress, and Coach card taps waiting for the next message (#2246).
+
+- A new module-level store of per-account data ships with a synchronous `clear…()` export and a call to it in `clearDurableLocalState` (`client/hooks/auth-session.ts`), with a test in `client/hooks/__tests__/useAuth.test.ts` that fills the store, signs in and expects it empty.
+- Smell: a new file under `client/lib/` with a top-level `let` / `const x = new Map()` / `[]` that a component writes to, and no caller of its clear function in `auth-session.ts`.
+
 ## Exceptions
 
 - Auth teardowns always use the blunt `queryClient.clear()` (end the whole session). For **non-auth** flows that just need fresh data, prefer the targeted `queryClient.invalidateQueries` / `removeQueries` instead — `clear()` is only right when the session itself is ending.
