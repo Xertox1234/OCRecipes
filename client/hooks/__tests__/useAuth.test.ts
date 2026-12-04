@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { AUTH_STORAGE_KEY } from "@/lib/durable-owner";
 import { setPendingAudience, takePendingAudience } from "@/lib/plan-audience";
+import { recordCardTap, takeCardTaps } from "@/lib/coach-card-tap-store";
 import {
   getFormAnswers,
   setFormAnswers,
@@ -1355,6 +1356,25 @@ describe("useAuth", () => {
       });
 
       expect(getFormAnswers("form")).toBeUndefined();
+    });
+
+    // Card taps waiting for the next Coach message live in a module list; they
+    // point at the previous account's messages.
+    it("clearDurableLocalState forgets Coach card taps not yet sent", async () => {
+      mockTokenStorage.get.mockResolvedValue(null);
+      mockApiRequest.mockResolvedValue({
+        json: () => Promise.resolve({ user: fakeUser, token: "new-token" }),
+      });
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      recordCardTap({ messageId: 7, blockIndex: 0, control: "view" });
+
+      await act(async () => {
+        await result.current.login("testuser", "password123");
+      });
+
+      expect(takeCardTaps(() => true)).toEqual([]);
     });
 
     // After an Android process kill the camera mark would offer the next

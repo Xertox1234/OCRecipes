@@ -7,6 +7,8 @@ import type { RecipeCard as RecipeCardType } from "@shared/schemas/coach-blocks"
 interface Props {
   block: RecipeCardType;
   onAction?: (action: Record<string, unknown>) => void;
+  /** Tells the chat which button was tapped (Coach roadmap C2). */
+  onTap?: (control: "view" | "cook") => void;
 }
 
 // Intentionally does NOT render the universal "Contains: <allergen>" label
@@ -18,7 +20,11 @@ interface Props {
 // its derived allergens — a new enrichment step this todo's Scope Contract
 // excludes. See
 // todos/archive/P3-2026-07-24-universal-allergen-label-remaining-surfaces.md.
-const RecipeCard = React.memo(function RecipeCard({ block, onAction }: Props) {
+const RecipeCard = React.memo(function RecipeCard({
+  block,
+  onAction,
+  onTap,
+}: Props) {
   const { theme } = useTheme();
   const { recipe } = block;
   return (
@@ -41,15 +47,16 @@ const RecipeCard = React.memo(function RecipeCard({ block, onAction }: Props) {
       <View style={styles.actions}>
         <PressableScale
           style={[styles.primaryBtn, { backgroundColor: theme.accentSolid }]}
-          onPress={() =>
+          onPress={() => {
+            onTap?.("view");
             onAction?.({
               type: "navigate",
               screen: "FeaturedRecipeDetail",
               // Every card source ("community" and "generated") is a
               // community recipe id.
               params: { recipeId: recipe.recipeId, recipeType: "community" },
-            })
-          }
+            });
+          }}
           accessibilityRole="button"
           accessibilityLabel={`View recipe: ${recipe.title}`}
           hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
@@ -58,13 +65,14 @@ const RecipeCard = React.memo(function RecipeCard({ block, onAction }: Props) {
         </PressableScale>
         <PressableScale
           style={[styles.secondaryBtn, { borderColor: theme.border }]}
-          onPress={() =>
+          onPress={() => {
+            onTap?.("cook");
             onAction?.({
               type: "navigate",
               screen: "CookMode",
               params: { recipeId: recipe.recipeId, recipeType: "community" },
-            })
-          }
+            });
+          }}
           accessibilityRole="button"
           accessibilityLabel={`Cook ${recipe.title} step by step`}
           hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}

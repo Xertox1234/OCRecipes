@@ -1,6 +1,7 @@
 import React from "react";
 import Animated from "react-native-reanimated";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { CardTapControl } from "@shared/schemas/coach-card-taps";
 import ActionCard from "./ActionCard";
 import SuggestionList from "./SuggestionList";
 import InlineChart from "./InlineChart";
@@ -66,18 +67,47 @@ interface BlockRendererProps {
   onWriteCardEdit?: (cardId: string, edits: WriteCardEdits) => void;
   /** A chat reply is on its way (the user sent the next message). */
   replyInFlight?: boolean;
+  /**
+   * Card taps (Coach roadmap C2). A saved message's row passes all three;
+   * `blockIndex` is the card's position in the stored message. A card with
+   * no saved message yet (the streaming reply) passes none and reports
+   * nothing: its id is not known, and is never guessed.
+   */
+  onCardTap?: (
+    messageId: number,
+    blockIndex: number,
+    control: CardTapControl,
+    itemIndex?: number,
+  ) => void;
+  messageId?: number;
+  blockIndex?: number;
 }
+
+type CardTapReporter = (control: CardTapControl, itemIndex?: number) => void;
 
 const noop = () => {};
 
 export default function BlockRenderer({
   animateEntry = false,
   entryDelayMs = 0,
+  onCardTap,
+  messageId,
+  blockIndex,
   ...props
 }: BlockRendererProps) {
   const { reducedMotion } = useAccessibility();
   const animate = animateEntry && !reducedMotion;
-  const content = renderBlock(props, animate, entryDelayMs);
+  // Memoized: the cards are React.memo and a new function each render would
+  // redraw them.
+  const onTap = React.useMemo<CardTapReporter | undefined>(
+    () =>
+      onCardTap && messageId !== undefined && blockIndex !== undefined
+        ? (control, itemIndex) =>
+            onCardTap(messageId, blockIndex, control, itemIndex)
+        : undefined,
+    [onCardTap, messageId, blockIndex],
+  );
+  const content = renderBlock(props, animate, entryDelayMs, onTap);
 
   // A quick-reply row staggers its own chips; everything else enters whole.
   if (!content || !animate || props.block.type === "quick_replies") {
@@ -105,15 +135,19 @@ function renderBlock(
     writeCardEdits,
     onWriteCardEdit,
     replyInFlight,
-  }: Omit<BlockRendererProps, "animateEntry" | "entryDelayMs">,
+  }: Omit<
+    BlockRendererProps,
+    "animateEntry" | "entryDelayMs" | "onCardTap" | "messageId" | "blockIndex"
+  >,
   animateEntry: boolean,
   entryDelayMs: number,
+  onTap: CardTapReporter | undefined,
 ) {
   switch (block.type) {
     case "action_card":
-      return <ActionCard block={block} onAction={onAction} />;
+      return <ActionCard block={block} onAction={onAction} onTap={onTap} />;
     case "suggestion_list":
-      return <SuggestionList block={block} onAction={onAction} />;
+      return <SuggestionList block={block} onAction={onAction} onTap={onTap} />;
     case "inline_chart":
       return <InlineChart block={block} />;
     case "day_progress":
@@ -123,9 +157,9 @@ function renderBlock(
     case "label_compare":
       return <LabelCompare block={block} />;
     case "weekly_report":
-      return <WeeklyReportCard block={block} />;
+      return <WeeklyReportCard block={block} onTap={onTap} />;
     case "commitment_card":
-      return <CommitmentCard block={block} />;
+      return <CommitmentCard block={block} onTap={onTap} />;
     case "quick_replies":
       return (
         <QuickReplies
@@ -150,9 +184,9 @@ function renderBlock(
         />
       );
     case "recipe_card":
-      return <RecipeCard block={block} onAction={onAction} />;
+      return <RecipeCard block={block} onAction={onAction} onTap={onTap} />;
     case "meal_plan_card":
-      return <MealPlanCard block={block} onAction={onAction} />;
+      return <MealPlanCard block={block} onAction={onAction} onTap={onTap} />;
     case "write_card":
       return (
         <WriteCard

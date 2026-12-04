@@ -7,11 +7,14 @@ import type { MealPlanCard as MealPlanCardType } from "@shared/schemas/coach-blo
 interface Props {
   block: MealPlanCardType;
   onAction?: (action: Record<string, unknown>) => void;
+  /** Tells the chat "Add to Meal Plan" was tapped (Coach roadmap C2). */
+  onTap?: (control: "add_plan") => void;
 }
 
 const MealPlanCard = React.memo(function MealPlanCard({
   block,
   onAction,
+  onTap,
 }: Props) {
   const { theme } = useTheme();
   const [expanded, setExpanded] = useState(false);
@@ -68,9 +71,10 @@ const MealPlanCard = React.memo(function MealPlanCard({
       {expanded && (
         <PressableScale
           style={[styles.addBtn, { backgroundColor: theme.accentSolid }]}
-          onPress={() =>
-            onAction?.({ type: "add_meal_plan", plan: block.days })
-          }
+          onPress={() => {
+            onTap?.("add_plan");
+            onAction?.({ type: "add_meal_plan", plan: block.days });
+          }}
           accessibilityRole="button"
           accessibilityLabel="Add to meal plan"
         >

@@ -1,6 +1,7 @@
 import type { FinderAction } from "@shared/schemas/recipe-finder";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import type { BriefForm } from "@shared/lib/opening-brief";
+import type { CardTap } from "@shared/schemas/coach-card-taps";
 
 export interface CoachStreamExtras {
   warmUpId?: string | null;
@@ -17,6 +18,11 @@ export interface CoachStreamExtras {
    * that exchange itself, in the same step that admits the resend.
    */
   regenerateOf?: number;
+  /**
+   * What the user tapped on cards since their last message (Coach roadmap
+   * C2): pointers to a saved message's card and one of its controls.
+   */
+  cardTaps?: CardTap[];
 }
 
 /**
@@ -65,5 +71,6 @@ export function buildCoachStreamBody(
   }
   if (extras?.liveCard) body.liveCard = extras.liveCard;
   if (extras?.regenerateOf) body.regenerateOf = extras.regenerateOf;
+  if (extras?.cardTaps?.length) body.cardTaps = extras.cardTaps;
   return body;
 }

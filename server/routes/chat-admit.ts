@@ -12,6 +12,7 @@ import { RegenerateTargetError } from "../storage/chat-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
 import type { ChatMessage } from "@shared/schema";
 import type { finderActionSchema } from "@shared/schemas/recipe-finder";
+import type { CardTap } from "@shared/schemas/coach-card-taps";
 import {
   isRecipeFinderEnabled,
   isRecipeOfferEnabled,
@@ -51,6 +52,11 @@ export interface AdmitTurnArgs {
    * 2026-11-30: free for a free user). The limit check binds it to that turn.
    */
   regenerateOf?: number;
+  /**
+   * Coach: what the user tapped on cards before this message (Coach roadmap
+   * C2). Pointers only, already shape-checked; saved on the user's message.
+   */
+  cardTaps?: CardTap[];
 }
 
 /**
@@ -68,6 +74,7 @@ export async function admitTurn({
   finderAction,
   openingBrief,
   regenerateOf,
+  cardTaps,
 }: AdmitTurnArgs): Promise<Pick<
   TurnInput,
   | "userMessage"
@@ -210,6 +217,9 @@ export async function admitTurn({
           offerEnabled && conversationType === "coach",
           brief,
           regenerate,
+          conversationType === "coach" && cardTaps && cardTaps.length > 0
+            ? { cardTaps }
+            : undefined,
         ),
       );
     } catch (err) {
@@ -293,6 +303,7 @@ export function limitCheckOptions(
   excludeFinderTaps: boolean,
   openingBrief: OpeningBriefRow | undefined,
   regenerate?: { messageId: number; free: boolean },
+  userMetadata?: Record<string, unknown>,
 ):
   | []
   | [
@@ -300,14 +311,18 @@ export function limitCheckOptions(
         excludeFinderTaps?: true;
         openingBrief?: OpeningBriefRow;
         regenerate?: { messageId: number; free: boolean };
+        userMetadata?: Record<string, unknown>;
       },
     ] {
-  if (!excludeFinderTaps && !openingBrief && !regenerate) return [];
+  if (!excludeFinderTaps && !openingBrief && !regenerate && !userMetadata) {
+    return [];
+  }
   return [
     {
       ...(excludeFinderTaps && { excludeFinderTaps: true as const }),
       ...(openingBrief && { openingBrief }),
       ...(regenerate && { regenerate }),
+      ...(userMetadata && { userMetadata }),
     },
   ];
 }

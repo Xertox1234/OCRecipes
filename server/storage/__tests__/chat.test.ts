@@ -418,6 +418,28 @@ describe("chat storage", () => {
       expect(await openReminders()).toBe(0);
     });
 
+    it("saves the caller's metadata on the user's message", async () => {
+      const conv = await createChatConversation(testUser.id, "Coach", "coach");
+      const cardTaps = [{ messageId: 41, blockIndex: 0, control: "view" }];
+      const msg = await createChatMessageWithLimitCheck(
+        conv.id,
+        testUser.id,
+        "What do you think?",
+        50,
+        "coach",
+        { userMetadata: { cardTaps } },
+      );
+      expect(msg?.metadata).toEqual({ cardTaps });
+      const plain = await createChatMessageWithLimitCheck(
+        conv.id,
+        testUser.id,
+        "And this?",
+        50,
+        "coach",
+      );
+      expect(plain?.metadata).toBeNull();
+    });
+
     it("saves no brief and keeps reminders when the limit is reached", async () => {
       const conv = await createChatConversation(testUser.id, "Coach", "coach");
       await addReminder();

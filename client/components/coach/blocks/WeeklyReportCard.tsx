@@ -15,6 +15,8 @@ import {
 
 interface Props {
   block: WeeklyReportBlock;
+  /** Tells the chat the report was opened (Coach roadmap C2). */
+  onTap?: (control: "open") => void;
 }
 
 /**
@@ -29,6 +31,7 @@ interface Props {
 // call to action grow further, since this card is something to act on.
 const WeeklyReportCard = React.memo(function WeeklyReportCard({
   block,
+  onTap,
 }: Props) {
   const { theme } = useTheme();
   const navigation =
@@ -38,11 +41,12 @@ const WeeklyReportCard = React.memo(function WeeklyReportCard({
       // The root stack's nested form: a bare "WeeklyReport" is not
       // delivered from another tab. `pop` returns to the existing Main
       // instead of pushing a second one above the full-screen Coach.
-      onPress={() =>
+      onPress={() => {
+        onTap?.("open");
         navigation.navigate("Main", weeklyReportScreen(block.reportId), {
           pop: true,
-        })
-      }
+        });
+      }}
       scaleTo={0.97}
       accessibilityRole="button"
       accessibilityLabel={reportSpoken(block)}

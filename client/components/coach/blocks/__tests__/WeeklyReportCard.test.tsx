@@ -45,3 +45,26 @@ describe("WeeklyReportCard", () => {
     );
   });
 });
+
+describe("WeeklyReportCard taps (Coach roadmap C2)", () => {
+  it("reports opening the report, with the message and position it belongs to", () => {
+    const onCardTap = vi.fn();
+    renderComponent(
+      <BlockRenderer
+        block={block}
+        onCardTap={onCardTap}
+        messageId={31}
+        blockIndex={2}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("weekly-report-card"));
+    expect(onCardTap).toHaveBeenCalledExactlyOnceWith(31, 2, "open", undefined);
+  });
+
+  it("reports nothing for a card that has no saved message yet", () => {
+    const onCardTap = vi.fn();
+    renderComponent(<BlockRenderer block={block} onCardTap={onCardTap} />);
+    fireEvent.click(screen.getByTestId("weekly-report-card"));
+    expect(onCardTap).not.toHaveBeenCalled();
+  });
+});

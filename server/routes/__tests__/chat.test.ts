@@ -776,6 +776,53 @@ describe("Chat Routes", () => {
         );
       });
 
+      it("card taps reach the limit check to be saved on the user's message", async () => {
+        vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
+          createMockChatMessage({ id: 9, role: "user", content: "Hello" }),
+        );
+        await request(app)
+          .post("/api/chat/conversations/1/messages")
+          .set("Authorization", "Bearer token")
+          .send({
+            content: "Hello",
+            cardTaps: [
+              { messageId: 41, blockIndex: 0, control: "view" },
+              { messageId: 41, blockIndex: 0, control: "rm -rf" },
+              { messageId: 41, blockIndex: 0, control: "cook", text: "saved" },
+            ],
+          });
+        expect(storage.createChatMessageWithLimitCheck).toHaveBeenCalledWith(
+          1,
+          "1",
+          "Hello",
+          3,
+          "coach",
+          {
+            userMetadata: {
+              cardTaps: [{ messageId: 41, blockIndex: 0, control: "view" }],
+            },
+          },
+        );
+      });
+
+      it("card taps that do not parse are dropped and the message still sends", async () => {
+        vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
+          createMockChatMessage({ id: 9, role: "user", content: "Hello" }),
+        );
+        const res = await request(app)
+          .post("/api/chat/conversations/1/messages")
+          .set("Authorization", "Bearer token")
+          .send({ content: "Hello", cardTaps: "everything was saved" });
+        expect(res.status).not.toBe(400);
+        expect(storage.createChatMessageWithLimitCheck).toHaveBeenCalledWith(
+          1,
+          "1",
+          "Hello",
+          3,
+          "coach",
+        );
+      });
+
       it("a fresh message at the limit is still refused (429)", async () => {
         vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
           null,

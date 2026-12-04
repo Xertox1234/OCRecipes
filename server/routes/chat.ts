@@ -27,6 +27,7 @@ import { logger, toError } from "../lib/logger";
 import { tryArchiveNotebook } from "../services/coach-pro-chat";
 import { sanitizeUserInput } from "../lib/ai-safety";
 import { finderActionSchema } from "@shared/schemas/recipe-finder";
+import { parseCardTaps } from "@shared/schemas/coach-card-taps";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
 import {
   ConversationLimitError,
@@ -380,6 +381,10 @@ export function register(app: Express): void {
             })
             .strict()
             .optional(),
+          // Coach roadmap C2: what the user tapped on cards before this
+          // message. Read leniently (parseCardTaps): a tap that does not
+          // parse is dropped and never costs the user their message.
+          cardTaps: z.unknown().optional(),
         });
         const parsed = schema.safeParse(req.body);
         if (!parsed.success)
@@ -435,6 +440,7 @@ export function register(app: Express): void {
           finderAction: parsed.data.finderAction,
           openingBrief: parsed.data.openingBrief,
           regenerateOf: parsed.data.regenerateOf,
+          cardTaps: parseCardTaps(parsed.data.cardTaps),
         });
         if (!admitted) return;
 

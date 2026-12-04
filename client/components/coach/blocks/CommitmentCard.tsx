@@ -18,12 +18,20 @@ import type { CommitmentCard as CommitmentCardType } from "@shared/schemas/coach
 
 interface Props {
   block: CommitmentCardType;
+  /**
+   * Tells the chat the card was dismissed (Coach roadmap C2). Accept is not
+   * reported: it goes through the server.
+   */
+  onTap?: (control: "dismiss") => void;
 }
 
 const NOTES_OFF_TEXT =
   "Coach's notes are off, so this check-in can't be saved.";
 
-const CommitmentCard = React.memo(function CommitmentCard({ block }: Props) {
+const CommitmentCard = React.memo(function CommitmentCard({
+  block,
+  onTap,
+}: Props) {
   const { theme } = useTheme();
   const { trigger: triggerCheckPop, animatedStyle: checkPopStyle } =
     useSuccessPop(1.4);
@@ -162,7 +170,10 @@ const CommitmentCard = React.memo(function CommitmentCard({ block }: Props) {
               styles.dismissBtn,
               pressed && { opacity: 0.7 },
             ]}
-            onPress={() => setDismissed(true)}
+            onPress={() => {
+              onTap?.("dismiss");
+              setDismissed(true);
+            }}
             hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
             accessibilityRole="button"
             accessibilityLabel="Dismiss commitment"

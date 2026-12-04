@@ -16,7 +16,14 @@ import { isOpeningBriefMessage } from "@shared/lib/opening-brief";
 import type { ChatMessage, CoachWriteCard } from "@shared/schema";
 import type { CoachIntent } from "../coach-intent-classifier";
 import { applyWriteCardContext } from "./write-card-context";
-import { cardLinesFor, withCardRecords, writeCardIdsIn } from "./card-lines";
+import { parseCardTaps } from "@shared/schemas/coach-card-taps";
+import {
+  cardLinesFor,
+  cardTapLine,
+  withCardRecords,
+  withCardTapLines,
+  writeCardIdsIn,
+} from "./card-lines";
 import { proOnly } from "./pro-only";
 import type { CoachChatParams } from "./types";
 import { createServiceLogger, toError } from "../../lib/logger";
@@ -262,9 +269,10 @@ export async function loadTurnContext(
 }
 
 /**
- * `messageHistory` with each reply's card record added (card-lines.ts), or
+ * `messageHistory` with each reply's card record added (card-lines.ts) and,
+ * after a user message, what they tapped before sending it. It is
  * `messageHistory` itself when no reply in the window showed a card with a
- * line. The write cards' rows are read with one query, and only when a card
+ * line and no tap resolves. The write cards' rows are read with one query, and only when a card
  * in the window names one. If that read fails the turn goes on: the cards
  * then read "no longer available". If building the records throws, the turn
  * goes on with the plain history.
@@ -298,8 +306,28 @@ async function withStoredCardRecords(
     const lines = rows.map((m) =>
       cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
     );
-    if (lines.every((l) => l.length === 0)) return messageHistory;
-    return withCardRecords(messageHistory, lines);
+    // Coach roadmap C2: a tap is a pointer the app sent. It resolves only
+    // against the replies read for this turn, which are this conversation's
+    // and this user's, so a pointer to anything else adds nothing.
+    const blocksByMessage = new Map(
+      rows
+        .filter((m) => m.role === "assistant")
+        .map((m) => [m.id, blocksOf(m)]),
+    );
+    const tapLines = rows.map((m) =>
+      m.role === "user" && typeof m.metadata === "object" && m.metadata
+        ? cardTapLine(
+            parseCardTaps((m.metadata as { cardTaps?: unknown }).cardTaps),
+            blocksByMessage,
+          )
+        : null,
+    );
+    return withCardTapLines(
+      lines.every((l) => l.length === 0)
+        ? messageHistory
+        : withCardRecords(messageHistory, lines),
+      tapLines,
+    );
   } catch (err) {
     log.warn({ err: toError(err) }, "coach card record: build failed");
     return messageHistory;

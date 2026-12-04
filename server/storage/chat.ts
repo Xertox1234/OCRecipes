@@ -476,6 +476,11 @@ export async function createChatMessageWithLimitCheck(
      * claim. Throws `RegenerateTargetError` for a target it may not replace.
      */
     regenerate?: { messageId: number; free: boolean };
+    /**
+     * Saved as the user's message's metadata. Coach: `cardTaps`, what the
+     * user tapped before this message (Coach roadmap C2).
+     */
+    userMetadata?: Record<string, unknown>;
   },
 ): Promise<ChatMessage | null> {
   if (opts?.regenerate && conversationType !== "coach") {
@@ -618,7 +623,7 @@ export async function createChatMessageWithLimitCheck(
         conversationId,
         role: "user",
         content,
-        metadata: null,
+        metadata: opts?.userMetadata ?? null,
       })
       .returning();
 

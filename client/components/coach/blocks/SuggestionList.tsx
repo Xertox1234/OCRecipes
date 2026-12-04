@@ -6,11 +6,14 @@ import type { SuggestionList as SuggestionListType } from "@shared/schemas/coach
 interface Props {
   block: SuggestionListType;
   onAction?: (action: Record<string, unknown>) => void;
+  /** Tells the chat which item was tapped (Coach roadmap C2). */
+  onTap?: (control: "item", itemIndex: number) => void;
 }
 
 const SuggestionList = React.memo(function SuggestionList({
   block,
   onAction,
+  onTap,
 }: Props) {
   const { theme } = useTheme();
   return (
@@ -56,7 +59,10 @@ const SuggestionList = React.memo(function SuggestionList({
               divider,
               pressed && { opacity: 0.7 },
             ]}
-            onPress={() => onAction?.(action as Record<string, unknown>)}
+            onPress={() => {
+              onTap?.("item", i);
+              onAction?.(action as Record<string, unknown>);
+            }}
             accessibilityRole="button"
             accessibilityLabel={label}
           >

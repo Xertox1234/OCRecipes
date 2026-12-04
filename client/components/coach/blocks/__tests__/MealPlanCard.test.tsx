@@ -78,3 +78,14 @@ describe("MealPlanCard", () => {
     expect(screen.queryByText("Eggs & Oats")).toBeNull();
   });
 });
+
+describe("MealPlanCard taps (Coach roadmap C2)", () => {
+  it("reports Add to Meal Plan as a tap, and not the expand toggle", () => {
+    const onTap = vi.fn();
+    renderComponent(<MealPlanCard block={block} onTap={onTap} />);
+    fireEvent.click(screen.getByRole("button", { name: /expand meal plan/i }));
+    expect(onTap).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /add to meal plan/i }));
+    expect(onTap).toHaveBeenCalledExactlyOnceWith("add_plan");
+  });
+});

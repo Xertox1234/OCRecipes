@@ -30,6 +30,8 @@ interface CoachMessageRowProps {
   usedQuickReplies: ReadonlySet<string>;
   onBlockAction: NonNullable<BlockRendererProps["onAction"]>;
   onQuickReply: NonNullable<BlockRendererProps["onQuickReply"]>;
+  /** Card taps (Coach roadmap C2); the chat keeps it stable. */
+  onCardTap?: BlockRendererProps["onCardTap"];
   finder: FinderContext;
   adjustChoices: AdjustChoicesStore;
   /** Only the edits of this row's own write cards. */
@@ -56,6 +58,7 @@ function CoachMessageRowImpl({
   usedQuickReplies,
   onBlockAction,
   onQuickReply,
+  onCardTap,
   finder,
   adjustChoices,
   writeCardEdits,
@@ -126,6 +129,11 @@ function CoachMessageRowImpl({
             }
             onWriteCardEdit={onWriteCardEdit}
             replyInFlight={showLiveReply}
+            // A held reply shows only some of its cards, so `i` is not the
+            // stored position there.
+            onCardTap={isHeld ? undefined : onCardTap}
+            messageId={msg.id}
+            blockIndex={i}
           />
         );
       })}

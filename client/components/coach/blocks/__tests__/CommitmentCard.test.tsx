@@ -255,3 +255,12 @@ describe("CommitmentCard", () => {
     });
   });
 });
+
+describe("CommitmentCard taps (Coach roadmap C2)", () => {
+  it("reports Dismiss as a tap", () => {
+    const onTap = vi.fn();
+    renderComponent(<CommitmentCard block={baseBlock} onTap={onTap} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss commitment" }));
+    expect(onTap).toHaveBeenCalledExactlyOnceWith("dismiss");
+  });
+});
