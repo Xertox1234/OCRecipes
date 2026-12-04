@@ -217,7 +217,7 @@ Every call uses `credentials: "include"`. Page script never sees a token.
 | Step    | What                                                                                                                | Needs                        |
 | ------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | **W1a** | Server: web origin, cookie, `sendSession`, `requireAuth` cookie path, web sign-out, CORS comment — built 2026-12-03 | this spec approved           |
-| **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes                                  | W1a                          |
+| **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes — built 2026-12-03               | W1a                          |
 | **W1c** | Set `WEB_ORIGIN=https://ocrecipes.com` on Railway; check on the real addresses, Safari included                     | hosting (own step, owner OK) |
 
 W1a changes nothing for anyone until `WEB_ORIGIN` is set: with no web origin there is no web

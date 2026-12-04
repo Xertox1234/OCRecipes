@@ -10,6 +10,7 @@
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/copy-legal.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "test": "node --test \"src/**/*.test.ts\"",
     "test:build": "node scripts/check-build.mjs"
   },
   "dependencies": {

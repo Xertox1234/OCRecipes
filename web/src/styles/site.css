@@ -17,6 +17,8 @@
   --background-secondary: #eee6da;
   --border: #d9cfc3;
   --success: #007a30;
+  /* Problem text and its field border (theme.ts badgeErrorText / error). */
+  --error: #bd2828;
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08);
 
   --font-sans:
@@ -39,6 +41,7 @@
     --background-secondary: #2c2420;
     --border: #4d3c34;
     --success: #4caf7d;
+    --error: #f16360;
     --shadow-card: none;
   }
 }
@@ -309,4 +312,170 @@ a:hover {
 
 .site-footer nav a:hover {
   color: var(--link);
+}
+
+/* ---- Forms (sign-in, forgot password, account) ---- */
+
+.form-page {
+  display: flex;
+  justify-content: center;
+  padding-top: 72px;
+  padding-bottom: 120px;
+  min-height: 60vh;
+}
+
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.form-card h1 {
+  font-size: clamp(28px, 3.1vw, 36px);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* A heading that takes focus when a step changes is read out, not ringed. */
+.form-card h1:focus {
+  outline: none;
+}
+
+.form-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.field input {
+  height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-button);
+  background: var(--background-root);
+  color: var(--text);
+  /* 16px or more, or iOS zooms the page when the field takes focus. */
+  font: 400 16px/24px var(--font-sans);
+  transition: border-color 0.15s ease;
+}
+
+.field input:hover {
+  border-color: var(--text-secondary);
+}
+
+/* The ring sits on the field itself, so it does not need the 3px gap. */
+.field input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+  border-radius: var(--r-button);
+}
+
+.field-hint {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--r-button);
+  border: 1px solid var(--border);
+  background: var(--background-secondary);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.notice-problem {
+  border-color: var(--error);
+  color: var(--error);
+  font-weight: 500;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn {
+  border: 0;
+  justify-content: center;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-quiet {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.btn-quiet:hover,
+.btn-quiet:active {
+  background: var(--background-secondary);
+  color: var(--text);
+}
+
+/* Locked while a request is out or before the page's script has loaded. */
+.btn:disabled,
+.link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn:disabled:active {
+  transform: none;
+}
+
+.form-aside {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.form-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.link-button {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-button:hover {
+  color: var(--link-pressed);
+}
+
+.form-foot {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field input {
+    transition: none;
+  }
 }
