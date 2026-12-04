@@ -759,8 +759,17 @@ describe("sanitizeContextField honours its own length limit", () => {
     expect(sanitizeContextField("a".repeat(9000), 8000)).toHaveLength(8000);
   });
 
-  it("sanitizeUserInput still cuts at 2,000 by default", () => {
+  it("sanitizeUserInput still cuts at 2,000", () => {
     expect(sanitizeUserInput("a".repeat(3000))).toHaveLength(2000);
+  });
+
+  // Callers pass it straight to .map(), which hands the index as a second
+  // argument: a length parameter there cut the first title to nothing.
+  it("sanitizeUserInput keeps every item whole when passed to .map()", () => {
+    expect(["Chicken Tikka", "Beef Stew"].map(sanitizeUserInput)).toEqual([
+      "Chicken Tikka",
+      "Beef Stew",
+    ]);
   });
 
   it("leaves the card record heading as written", () => {
