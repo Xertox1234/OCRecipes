@@ -14,6 +14,7 @@ npm run check     # type check (.astro, .ts, .tsx)
 npm test          # unit tests (Node's own runner, no browser); add each new test file to the script
 npm run build     # static output in web/dist, plus the legal pages copied from site/
 npm run test:build  # checks the built pages: owner rulings, links, no outside fonts
+npm run test:live -- https://<host>  # checks a deployed copy: pages, 404, headers
 ```
 
 Pages: `/` (landing page), `/cookbooks` (Cookbook Studio placeholder), `/build-check` (not for
@@ -35,4 +36,23 @@ Rules:
 - Import only from `shared/` (as `@shared/...`), never from `client/` or `server/`.
 - Astro's usage telemetry is switched off in every script.
 - No request to another site: fonts (`@fontsource/poppins`), images and video are served from here.
-- Nothing here deploys. Hosting (Cloudflare) is a later, owner-approved step.
+- Hosting is described below. The real address still needs the owner's DNS step.
+
+## Hosting (Railway)
+
+The site runs as one service, `ocrecipes-web`, in the Railway project `lively-eagerness` (not the
+`OCRecipes` project, and not in `.railway/railway.ts`, which owns only the API). Railway builds
+`web/Dockerfile` with the repo root as the build context and deploys on every push to `main` that
+touches `web/`, `shared/`, `site/` or the root package files.
+
+- `web/Dockerfile`: installs, builds, runs `npm run test:build`, then copies `dist/` into a Caddy
+  image. A build that fails the built-page checks is not deployed.
+- `web/Caddyfile`: the response headers (content security policy included), caching (files under
+  `/_astro/` for good, everything else checked each time), the 404 page, `www` → bare domain, and
+  `X-Robots-Tag: noindex` on every address except `ocrecipes.com`.
+- Service settings that live on Railway, not in the repo: Dockerfile path `web/Dockerfile`, no
+  root directory, healthcheck `/`, the watch paths above.
+- After a deploy or a `Caddyfile` change: `npm run test:live -- https://<host>`.
+
+Sign-in works only on `ocrecipes.com`: the cookie is `SameSite=Lax` and the API accepts one web
+origin (`WEB_ORIGIN`). On the `*.up.railway.app` address the pages load but cannot sign in.

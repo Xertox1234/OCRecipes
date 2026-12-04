@@ -25,4 +25,6 @@ RUN npm run build --prefix web && npm run test:build --prefix web
 
 FROM caddy:2-alpine
 COPY web/Caddyfile /etc/caddy/Caddyfile
+# A config Caddy cannot read fails the build, not the running site.
+RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 COPY --from=build /repo/web/dist /srv

@@ -6,7 +6,8 @@
 	auto_https off
 }
 
-# Sent with every reply, error pages included.
+# Sent with every reply, error pages included. The argument only keeps the
+# matcher's name unique: the snippet is imported twice into one site.
 (security_headers) {
 	header {
 		X-Content-Type-Options "nosniff"
@@ -22,12 +23,12 @@
 		-Server
 	}
 	# Only the real address may be listed by search engines.
-	@not_real_site not host ocrecipes.com
-	header @not_real_site X-Robots-Tag "noindex, nofollow"
+	@not_real_site_{args[0]} not host ocrecipes.com
+	header @not_real_site_{args[0]} X-Robots-Tag "noindex, nofollow"
 }
 
 :{$PORT:8080} {
-	import security_headers
+	import security_headers pages
 
 	@www host www.ocrecipes.com
 	redir @www https://ocrecipes.com{uri} 308
@@ -46,7 +47,7 @@
 	file_server
 
 	handle_errors {
-		import security_headers
+		import security_headers errors
 		header Cache-Control "no-cache"
 		@not_found `{err.status_code} == 404`
 		handle @not_found {
