@@ -13,12 +13,13 @@ import {
   DEFAULT_HISTORY_TOKEN_BUDGET,
 } from "../../lib/chat-history-truncate";
 import { isOpeningBriefMessage } from "@shared/lib/opening-brief";
-import type { ChatMessage } from "@shared/schema";
+import type { ChatMessage, CoachWriteCard } from "@shared/schema";
 import type { CoachIntent } from "../coach-intent-classifier";
 import { applyWriteCardContext } from "./write-card-context";
+import { cardLinesFor, withCardRecords, writeCardIdsIn } from "./card-lines";
 import { proOnly } from "./pro-only";
 import type { CoachChatParams } from "./types";
-import { createServiceLogger } from "../../lib/logger";
+import { createServiceLogger, toError } from "../../lib/logger";
 
 const log = createServiceLogger("coach-pro-chat");
 
@@ -42,6 +43,12 @@ export interface TurnContext {
   notebookEntries: Awaited<ReturnType<typeof storage.getActiveNotebookEntries>>;
   context: CoachContext;
   messageHistory: PromptMessage[];
+  /**
+   * `messageHistory` plus the card records (Coach roadmap C1): what the
+   * reply's model call reads. The notebook extractor keeps `messageHistory`,
+   * so card text is never saved as a note. The same array on the free tier.
+   */
+  replyHistory: PromptMessage[];
   /** Non-opening-brief rows in `history`; ≤ 1 means the first user turn. */
   turnCount: number;
   questionHash: string | null;
@@ -155,6 +162,9 @@ export async function loadTurnContext(
 
   // role is a free text column: drop a row with any other value rather than
   // cast it into the model call (audit 2026-11-24, L48; same as warm-up).
+  // `keptRows[i]` is the row behind `messageHistory[i]`, so the card records
+  // below land on the reply that showed the cards.
+  const keptRows: ChatMessage[] = [];
   let messageHistory: PromptMessage[] = history.flatMap((m) => {
     if (!isPromptRole(m.role)) {
       log.warn(
@@ -163,8 +173,18 @@ export async function loadTurnContext(
       );
       return [];
     }
+    keptRows.push(m);
     return [{ role: m.role, content: m.content }];
   });
+
+  // Coach roadmap C1: what the reply's model call reads. The plain history
+  // stays as it is for the notebook extractor.
+  let replyHistory = isCoachPro
+    ? await withStoredCardRecords(messageHistory, keptRows, {
+        userId,
+        liveCardShown: a.writeCards,
+      })
+    : messageHistory;
 
   // ── Coach Pro: consume the warm-up, which frees the user's one slot ──
   // Its snapshot is never the prompt: it is the same 20 rows read above, but
@@ -179,10 +199,17 @@ export async function loadTurnContext(
   // Drop oldest tool-result messages first, then oldest assistant messages,
   // to keep total history under the budget. The last user message is always
   // preserved.
+  const plainHistory = messageHistory;
   messageHistory = truncateHistoryToBudget(
     messageHistory,
     DEFAULT_HISTORY_TOKEN_BUDGET,
   );
+  // The same array when no record was added (the free tier, a chat without
+  // cards), so it is truncated once.
+  replyHistory =
+    replyHistory === plainHistory
+      ? messageHistory
+      : truncateHistoryToBudget(replyHistory, DEFAULT_HISTORY_TOKEN_BUDGET);
 
   // Check cache for predefined questions (no screenContext = universal answer).
   // Pro responses are excluded because they inject a per-user notebook and
@@ -227,8 +254,46 @@ export async function loadTurnContext(
     notebookEntries,
     context,
     messageHistory,
+    replyHistory,
     turnCount,
     questionHash,
     cachedResponse,
   };
+}
+
+/**
+ * `messageHistory` with each reply's card record added (card-lines.ts), or
+ * `messageHistory` itself when no reply in the window showed a card with a
+ * line. The write cards' rows are read with one query, and only when a card
+ * in the window names one. If that read fails the turn goes on: the cards
+ * then read "no longer available".
+ */
+async function withStoredCardRecords(
+  messageHistory: PromptMessage[],
+  rows: ChatMessage[],
+  a: { userId: string; liveCardShown: boolean },
+): Promise<PromptMessage[]> {
+  const blocksOf = (m: ChatMessage): unknown =>
+    m.role === "assistant" && typeof m.metadata === "object" && m.metadata
+      ? (m.metadata as { blocks?: unknown }).blocks
+      : undefined;
+
+  const ids = [...new Set(rows.flatMap((m) => writeCardIdsIn(blocksOf(m))))];
+  let cards: CoachWriteCard[] = [];
+  if (ids.length > 0) {
+    try {
+      cards = await storage.getWriteCardsByIds(a.userId, ids);
+    } catch (err) {
+      log.warn(
+        { err: toError(err) },
+        "coach card record: write card read failed",
+      );
+    }
+  }
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const lines = rows.map((m) =>
+    cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
+  );
+  if (lines.every((l) => l.length === 0)) return messageHistory;
+  return withCardRecords(messageHistory, lines);
 }
