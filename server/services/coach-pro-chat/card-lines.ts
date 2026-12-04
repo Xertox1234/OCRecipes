@@ -298,11 +298,15 @@ export const CARD_TAP_LINE_MAX = 600;
 
 /**
  * Card text inside a tap line. Without brackets it cannot close the line or
- * open another; without quote marks it cannot close its own quote and add
- * what reads as one more phrase.
+ * open another; without double quote marks it cannot close its own quote and
+ * add what reads as one more phrase. The set covers the plain, curly, low,
+ * angle and full-width forms; apostrophes stay, since food names use them.
  */
 const tapText = (text: string, max = 80) =>
-  clean(text, max).replace(/[[\]"\u201C\u201D]/g, "");
+  clean(text, max).replace(
+    /[[\]"\u00AB\u00BB\u201C-\u201F\uFF02\uFF3B\uFF3D]/g,
+    "",
+  );
 
 /**
  * What one tap did, in words, from the card stored at its position. Null

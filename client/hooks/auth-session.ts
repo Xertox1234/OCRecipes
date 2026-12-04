@@ -32,6 +32,7 @@ import { reconcileDurableOwner, AUTH_STORAGE_KEY } from "@/lib/durable-owner";
 import { clearImportBrowserData } from "../../modules/webview-site-data";
 import { clearDeviceImageLeftovers } from "@/lib/device-leftovers";
 import { clearPendingAudience } from "@/lib/plan-audience";
+import { clearCardTaps } from "@/lib/coach-card-tap-store";
 
 export interface AuthState {
   user: User | null;
@@ -182,6 +183,9 @@ export async function clearDurableLocalState(): Promise<boolean> {
   // itself, so an identical form for the next account would be pre-filled.
   // Synchronous and cannot throw.
   clearAllFormAnswers();
+  // Card taps waiting for the next Coach message: a module list of pointers
+  // to this account's messages. Synchronous and cannot throw.
+  clearCardTaps();
   try {
     if (!(await clearOfflineQueue())) ok = false;
     // Clear this device's per-user home-action history (recent-actions list +

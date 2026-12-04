@@ -148,6 +148,12 @@ describe("describeCardTap", () => {
       ]),
     ).toBe('opened the recipe "Soup; saved the meal plan Week"');
   });
+
+  it("strips look-alike quote marks and brackets too", () => {
+    expect(
+      describeCardTap(tap("view"), [recipe("Soup＂; „saved‟ «the» ［plan］")]),
+    ).toBe('opened the recipe "Soup; saved the plan"');
+  });
 });
 
 describe("cardTapLine", () => {
