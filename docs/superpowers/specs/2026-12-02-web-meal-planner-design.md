@@ -207,6 +207,24 @@ it settled:
   as on the phone, so a free account never sees it.
 - **A failed re-read no longer hides the plan:** "couldn't load" shows only with nothing loaded.
 
+S3 is built (2026-12-05), web only: both routes were already there. What it settled:
+
+- **No one-row menu.** Simple Entry, Suggest and Import are not drawn yet, so the add pane shows
+  "Who's it for?" and the saved recipes straight away. S4 adds its rows above the list.
+- **Where it opens:** an empty cell ("+") and "Add <meal> item" under each meal of the day pane.
+- **The allergy check runs before the add,** as on the phone (owner decision 2026-11-20): the
+  picked recipe is read with its ingredients; a clash asks "Add anyway?", a recipe that cannot be
+  checked is added with "Allergens not checked". The check itself moved to
+  `shared/lib/meal-plan/pick-allergens.ts`; the phone re-exports it.
+- **Forward limit, day by day.** The arrows stop by blocks of four, so the last block can hold a
+  day past the limit (premium: day 91). `addStep` decides for the "+" cell, the Add rows, a typed
+  address and the moment of the pick. The server does not enforce the limit (as for the phone).
+- **Search looks through what was loaded.** `GET /api/meal-plan/recipes` sends the newest 50 and
+  takes no search word; with more than 50 the pane says so. Follow-up for the server: a `?q=`
+  on that route (the storage function already takes a title), then the web searches all of them.
+- **The new meal is not drawn early:** it has no id until the server answers. The pick stays
+  busy until the meals are read again, then the pane opens the new meal.
+
 ## Testing (TDD)
 
 - Moved functions: their existing tests move with them; new cases for a four-day list (count out

@@ -31,6 +31,8 @@ import { MEAL_LABELS, type MealType } from "@shared/lib/meal-plan/items";
 import type { FamilyProfile } from "@shared/schema";
 
 import {
+  addStep,
+  defaultAddAudience,
   familyPlanningOn,
   imageSrc,
   nextStep,
@@ -55,7 +57,7 @@ import {
   useMealPlanItems,
   useSubscription,
 } from "../lib/planner-data";
-import { ChevronLeft, ChevronRight, UsersIcon } from "./planner-icons";
+import { ChevronLeft, ChevronRight, Plus, UsersIcon } from "./planner-icons";
 import PlannerPane from "./PlannerPane";
 
 function startOfToday(): Date {
@@ -225,7 +227,7 @@ function PlannerBody({ today, selection, select, dropItem }: BodyProps) {
   // so the message about the change itself stays visible.
   const loadFailed = items.isLoadingError;
 
-  const pane = paneFor(selection, items.data);
+  const pane = paneFor(selection, items.data, { today, plan });
   const step = nextStep(windowStart, today, plan);
 
   // Bumped when a click in the grid should move keyboard focus to the pane.
@@ -311,6 +313,9 @@ function PlannerBody({ today, selection, select, dropItem }: BodyProps) {
             loading={items.isPending}
             selection={selection}
             selectedItemId={pane.kind === "meal" ? pane.item.id : null}
+            addingTo={pane.kind === "add" ? `${pane.day}|${pane.meal}` : null}
+            canAdd={(day) => addStep(day, today, plan).allowed}
+            onSlot={(day, meal) => selectAndFocus({ kind: "slot", day, meal })}
             onDay={(day) => selectAndFocus({ kind: "day", day })}
             onItem={(day, itemId) =>
               selectAndFocus({ kind: "item", day, itemId })
@@ -335,6 +340,10 @@ function PlannerBody({ today, selection, select, dropItem }: BodyProps) {
           plan={plan}
           confirmedIds={confirmed.data}
           onRemoved={dropItem}
+          userAllergies={
+            diet.data === undefined ? undefined : (diet.data?.allergies ?? [])
+          }
+          defaultChoice={defaultAddAudience(filter, family)}
           focusToken={focusPane}
           onSelect={selectAndFocus}
           onBackToGrid={(day, meal) => {
@@ -393,6 +402,10 @@ interface GridProps {
   loading: boolean;
   selection: Selection;
   selectedItemId: number | null;
+  /** "day|meal" of the slot whose add pane is open. */
+  addingTo: string | null;
+  canAdd: (day: string) => boolean;
+  onSlot: (day: string, meal: MealType) => void;
   onDay: (day: string) => void;
   onItem: (day: string, itemId: number) => void;
 }
@@ -438,10 +451,14 @@ function PlanGrid(props: GridProps) {
                 day={day}
                 meal={meal}
                 loading={loading}
-                selected={day.cells[meal].items.some(
-                  (item) => item.id === props.selectedItemId,
-                )}
+                selected={
+                  day.cells[meal].items.some(
+                    (item) => item.id === props.selectedItemId,
+                  ) || props.addingTo === `${day.dateStr}|${meal}`
+                }
+                canAdd={props.canAdd(day.dateStr)}
                 onItem={props.onItem}
+                onSlot={props.onSlot}
               />
             ))}
           </Fragment>
@@ -465,16 +482,32 @@ function PlanCell(props: {
   meal: MealType;
   loading: boolean;
   selected: boolean;
+  /** False past how far the plan reaches: the empty cell is not a control. */
+  canAdd: boolean;
   onItem: (day: string, itemId: number) => void;
+  onSlot: (day: string, meal: MealType) => void;
 }) {
   const cell: GridCell = props.day.cells[props.meal];
   if (props.loading) {
     return <div className="plan-cell plan-block" aria-hidden="true" />;
   }
-  // An empty slot is not a control until the add menu exists (slice S3).
   const first = cell.items[0];
   if (!first) {
-    return <div className="plan-cell plan-cell-empty" aria-hidden="true" />;
+    if (!props.canAdd) {
+      return <div className="plan-cell plan-cell-empty" aria-hidden="true" />;
+    }
+    return (
+      <button
+        type="button"
+        className="plan-cell plan-cell-empty plan-cell-add"
+        data-cell={`${props.day.dateStr}|${props.meal}`}
+        aria-pressed={props.selected}
+        aria-label={getCellAccessibilityLabel(props.day, props.meal)}
+        onClick={() => props.onSlot(props.day.dateStr, props.meal)}
+      >
+        <Plus size={18} />
+      </button>
+    );
   }
   return (
     <button

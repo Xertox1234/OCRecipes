@@ -6,7 +6,11 @@
 // No browser and no React in this file, so it is tested as plain functions
 // (planner.test.ts).
 import { toLocalDateString } from "@shared/lib/date";
-import { countsTowardUser } from "@shared/lib/meal-plan/family";
+import {
+  countsTowardUser,
+  defaultAudienceFor,
+  type AudienceFilter,
+} from "@shared/lib/meal-plan/family";
 import {
   addDays,
   GRID_MEAL_TYPES,
@@ -17,10 +21,15 @@ import {
 import {
   computeItemMacros,
   computeMealSectionSummary,
+  MEAL_LABELS,
   type ItemMacros,
   type MealType,
 } from "@shared/lib/meal-plan/items";
-import type { Allergy, FamilyProfile } from "@shared/schema";
+import type {
+  PickAudience,
+  PickFamily,
+} from "@shared/lib/meal-plan/pick-allergens";
+import type { Allergy, FamilyProfile, MealPlanRecipe } from "@shared/schema";
 import {
   isFamilyPlanningActive,
   type MealAudience,
@@ -149,30 +158,45 @@ export type NextStep =
  * names a plan or an upgrade (owner ruling 2026-11-02).
  */
 export function nextStep(windowStart: Date, today: Date, plan: Plan): NextStep {
-  const max =
-    plan === "premium" ? PREMIUM_MAX_DAYS_FORWARD : FREE_MAX_DAYS_FORWARD;
   const next = addDays(windowStart, WINDOW_DAYS);
-  if (!isBeyondForwardLimit(next, today, max)) return { allowed: true };
+  if (!isBeyondForwardLimit(next, today, maxDaysForward(plan))) {
+    return { allowed: true };
+  }
+  return { allowed: false, reason: limitReason(plan) };
+}
+
+function maxDaysForward(plan: Plan): number {
+  return plan === "premium" ? PREMIUM_MAX_DAYS_FORWARD : FREE_MAX_DAYS_FORWARD;
+}
+
+/** Why the plan stops here, or null while the plan is still loading. */
+function limitReason(plan: Plan): string | null {
   switch (plan) {
     case "loading":
-      return { allowed: false, reason: null };
+      return null;
     case "failed":
-      return {
-        allowed: false,
-        reason:
-          "We couldn’t check how far ahead you can plan. Reload the page to try again.",
-      };
+      return "We couldn’t check how far ahead you can plan. Reload the page to try again.";
     case "premium":
-      return {
-        allowed: false,
-        reason: `You can plan up to ${PREMIUM_MAX_DAYS_FORWARD} days ahead.`,
-      };
+      return `You can plan up to ${PREMIUM_MAX_DAYS_FORWARD} days ahead.`;
     case "free":
-      return {
-        allowed: false,
-        reason: `The free plan covers the next ${FREE_MAX_DAYS_FORWARD} days. Upgrade in the phone app to plan up to ${PREMIUM_MAX_DAYS_FORWARD} days ahead.`,
-      };
+      return `The free plan covers the next ${FREE_MAX_DAYS_FORWARD} days. Upgrade in the phone app to plan up to ${PREMIUM_MAX_DAYS_FORWARD} days ahead.`;
   }
+}
+
+/**
+ * Whether a meal may be added on `day`. The arrows stop by blocks of four, so
+ * the last block can hold days past the limit, and an address can name any
+ * day: every way to add asks this, day by day. Unknown plan: the free range.
+ */
+export function addStep(day: string, today: Date, plan: Plan): NextStep {
+  const date = parseLocalDateString(day);
+  if (!date) return { allowed: false, reason: null };
+  const start = new Date(today);
+  start.setHours(0, 0, 0, 0);
+  if (!isBeyondForwardLimit(date, start, maxDaysForward(plan))) {
+    return { allowed: true };
+  }
+  return { allowed: false, reason: limitReason(plan) };
 }
 
 // --- Words for dates --------------------------------------------------------
@@ -221,6 +245,8 @@ export function dayHeading(
 
 export type Pane =
   | { kind: "day"; day: string }
+  /** The add menu for an empty or part-filled slot (slice S3). */
+  | { kind: "add"; day: string; meal: MealType }
   | {
       kind: "meal";
       day: string;
@@ -243,14 +269,21 @@ function inSlotOrder(
 /**
  * What the pane shows for a selection. A planned meal that is not among the
  * loaded meals of its day (removed since, another person's link) shows the
- * day instead, and so does one of a meal type the planner does not draw. An
- * empty slot shows the day until the add menu exists (S3).
+ * day instead, and so does one of a meal type the planner does not draw. A
+ * slot opens the add menu, unless its day is past how far the plan reaches
+ * (an address can name any day): then it shows the day.
  */
 export function paneFor(
   selection: Selection,
   items: MealPlanItemWithRelations[] | undefined,
+  limits?: { today: Date; plan: Plan },
 ): Pane {
   const dayPane: Pane = { kind: "day", day: selection.day };
+  if (selection.kind === "slot") {
+    return limits && addStep(selection.day, limits.today, limits.plan).allowed
+      ? { kind: "add", day: selection.day, meal: selection.meal }
+      : dayPane;
+  }
   if (selection.kind !== "item") return dayPane;
   const item = items?.find(
     (i) => i.id === selection.itemId && i.plannedDate === selection.day,
@@ -464,7 +497,7 @@ export function audienceOptions(
   ];
 }
 
-export type MealAction = "remove" | "audience" | "confirm";
+export type MealAction = "remove" | "audience" | "confirm" | "add";
 
 /** The upgrade notes: the website has no way to buy, the phone app does. */
 export const UPGRADE_NOTE: Record<"confirm" | "audience", string> = {
@@ -478,6 +511,7 @@ const ACTION_FAILED: Record<MealAction, string> = {
   remove: "We couldn’t remove this meal. Please try again.",
   audience: "We couldn’t change who this meal is for. Please try again.",
   confirm: "We couldn’t mark this meal as eaten. Please try again.",
+  add: "We couldn’t add this recipe to your plan. Please try again.",
 };
 
 /** Why a change to a meal did not happen, in words for beside the control. */
@@ -501,7 +535,11 @@ export function actionProblemText(action: MealAction, reply: Reply): string {
   if (code === "FAMILY_PLANNING_OFF") {
     return "Family meal planning is turned off. Turn it on in the phone app.";
   }
-  if (reply.status === 404) return "This meal is no longer in your plan.";
+  if (reply.status === 404) {
+    return action === "add"
+      ? "This recipe is no longer in your recipes."
+      : "This meal is no longer in your plan.";
+  }
   // Another refusal (4xx): the server's reason is the most exact one there is.
   if (
     reply.status >= 400 &&
@@ -512,6 +550,88 @@ export function actionProblemText(action: MealAction, reply: Reply): string {
     return body.error;
   }
   return ACTION_FAILED[action];
+}
+
+// --- Adding a meal from the saved recipes (slice S3) ------------------------
+
+/**
+ * Who a new meal is for before anyone chooses: the phone's rule (everyone, or
+ * the profile whose meals are being looked at). Without family planning a
+ * meal is the person's own.
+ */
+export function defaultAddAudience(
+  filter: AudienceFilter,
+  family: GridFamily | null,
+): AudienceChoice {
+  return family
+    ? defaultAudienceFor(filter)
+    : { audience: "self", familyProfileId: null };
+}
+
+/**
+ * Whose allergies the pick is checked against, or null when that is not
+ * known yet (the person's own allergies have not loaded): unknown is never
+ * "no allergies". Without family planning the meal is the person's own,
+ * whatever the choice says (the phone's useConfirmPlanPick).
+ */
+export function pickPeople(
+  choice: AudienceChoice,
+  family: GridFamily | null,
+  userAllergies: Allergy[] | undefined,
+): { choice: PickAudience; family: PickFamily } | null {
+  if (family) return { choice, family };
+  if (userAllergies === undefined) return null;
+  return {
+    choice: { audience: "self", familyProfileId: null },
+    family: { profiles: [], userAllergies },
+  };
+}
+
+/** The recipes whose title holds what was typed; the list itself for nothing. */
+export function matchingRecipes<T extends { title: string }>(
+  recipes: T[],
+  query: string,
+): T[] {
+  const wanted = query.trim().toLowerCase();
+  if (wanted === "") return recipes;
+  return recipes.filter((r) => r.title.toLowerCase().includes(wanted));
+}
+
+/** "420 kcal · 35 min" under a recipe's title; what is not known is left out. */
+export function recipeLine(
+  recipe: Pick<
+    MealPlanRecipe,
+    "caloriesPerServing" | "prepTimeMinutes" | "cookTimeMinutes"
+  >,
+): string {
+  const parts: string[] = [];
+  const calories = Number(recipe.caloriesPerServing);
+  if (recipe.caloriesPerServing != null && Number.isFinite(calories)) {
+    parts.push(`${Math.round(calories).toLocaleString("en-US")} kcal`);
+  }
+  const minutes = (recipe.prepTimeMinutes ?? 0) + (recipe.cookTimeMinutes ?? 0);
+  if (minutes > 0) parts.push(`${minutes} min`);
+  return parts.join(" · ");
+}
+
+/**
+ * The API sends the newest recipes only (50). When there are more, say so:
+ * the search box looks through what was sent, not the whole collection.
+ */
+export function recipeCountNote(shown: number, total: number): string | null {
+  return total > shown
+    ? `Showing your ${shown} newest recipes of ${total}. Search looks only in these.`
+    : null;
+}
+
+/** Read out when a meal has been added; the note is "Allergens not checked". */
+export function addedText(
+  title: string,
+  meal: MealType,
+  note: string | null,
+): string {
+  const added = `Added ${title} to ${MEAL_LABELS[meal]}`;
+  return note ? `${added}. ${note}.` : added;
 }
 
 // --- What the API sent ------------------------------------------------------
@@ -535,5 +655,37 @@ export function isItemList(body: unknown): body is MealPlanItemWithRelations[] {
         typeof entry.plannedDate === "string" &&
         typeof entry.mealType === "string",
     )
+  );
+}
+
+/** The saved recipes, as far as the picker relies on them. */
+export function isRecipeList(
+  body: unknown,
+): body is { items: MealPlanRecipe[]; total: number } {
+  return (
+    isRecord(body) &&
+    typeof body.total === "number" &&
+    Array.isArray(body.items) &&
+    body.items.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.id === "number" &&
+        typeof entry.title === "string",
+    )
+  );
+}
+
+/**
+ * One recipe as the allergy check needs it: its allergens (or null) and its
+ * ingredients. Anything else counts as unread, which is "not checked".
+ */
+export function isRecipeDetail(body: unknown): body is {
+  allergens: MealPlanRecipe["allergens"];
+  ingredients: unknown[];
+} {
+  return (
+    isRecord(body) &&
+    (body.allergens === null || Array.isArray(body.allergens)) &&
+    Array.isArray(body.ingredients)
   );
 }

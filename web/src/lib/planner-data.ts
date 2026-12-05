@@ -15,6 +15,17 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
+import {
+  getPickWarning,
+  pickedFromRecipe,
+  pickNeedsCheck,
+  UNCHECKED_MEAL,
+  type PickAudience,
+  type PickFamily,
+  type PickedMeal,
+  type PickWarning,
+} from "@shared/lib/meal-plan/pick-allergens";
+import type { MealType } from "@shared/lib/meal-plan/items";
 import type { Allergy, FamilyProfile } from "@shared/schema";
 import type { SubscriptionStatus } from "@shared/types/premium";
 
@@ -22,6 +33,8 @@ import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import {
   isItemList,
+  isRecipeDetail,
+  isRecipeList,
   isRecord,
   withAudience,
   withConfirmed,
@@ -325,5 +338,99 @@ export function useConfirmItem(outcome: Outcome<ConfirmInput>) {
         client.invalidateQueries({ queryKey: SUMMARY_KEY }),
         client.invalidateQueries({ queryKey: PLAN_KEY }),
       ]),
+  });
+}
+
+// --- Adding a meal from the saved recipes (slice S3) ------------------------
+
+/** The phone's key for the saved recipes (useMealPlanRecipes). */
+const RECIPES_KEY = ["/api/meal-plan/recipes"] as const;
+
+/** The person's saved recipes, newest first; the API sends 50 at most. */
+export function useSavedRecipes() {
+  return useQuery({
+    queryKey: RECIPES_KEY,
+    queryFn: () => get("/api/meal-plan/recipes", isRecipeList),
+  });
+}
+
+/**
+ * The allergy check before a recipe goes into the plan, against whoever the
+ * meal is for (the phone's useConfirmPlanPick). The list of recipes carries
+ * no ingredients, and a recipe without ingredients stores an empty allergen
+ * list that would read as "safe", so the one recipe is read first. A recipe
+ * that cannot be read is "not checked", never safe. `people` is null while
+ * the person's own allergies are not known: not checked either.
+ */
+export async function checkPick(
+  client: QueryClient,
+  recipeId: number,
+  people: { choice: PickAudience; family: PickFamily } | null,
+): Promise<PickWarning> {
+  if (!people) return { kind: "unchecked" };
+  if (!pickNeedsCheck(people.choice, people.family)) return null;
+  let meal: PickedMeal;
+  try {
+    meal = pickedFromRecipe(
+      await client.query({
+        queryKey: [...RECIPES_KEY, recipeId],
+        queryFn: () =>
+          get(`/api/meal-plan/recipes/${recipeId}`, isRecipeDetail),
+        staleTime: 60_000,
+        retry: false,
+      }),
+    );
+  } catch {
+    meal = UNCHECKED_MEAL;
+  }
+  return getPickWarning(meal, people.choice, people.family);
+}
+
+export interface AddInput {
+  recipeId: number;
+  title: string;
+  day: string;
+  meal: MealType;
+  choice: AudienceChoice;
+  /** "Allergens not checked", carried through to what is said afterwards. */
+  note: string | null;
+}
+
+/**
+ * POST /api/meal-plan/items with a saved recipe. Not shown before the server
+ * answers: the new meal has no id until then. The call stays busy until the
+ * meals have been read again, so the page can open the new meal the moment
+ * it reports done. A 404 means the recipe is gone: the list is read again.
+ */
+export function useAddItem(outcome: {
+  onDone: (input: AddInput, itemId: number | null) => void;
+  onFailed: (input: AddInput, error: unknown) => void;
+}) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: AddInput): Promise<number | null> => {
+      const reply = await call("POST", "/api/meal-plan/items", {
+        recipeId: input.recipeId,
+        plannedDate: input.day,
+        mealType: input.meal,
+        ...input.choice,
+      });
+      if (reply.status < 200 || reply.status >= 300) {
+        throw new ApiProblem(reply);
+      }
+      await client.invalidateQueries({ queryKey: PLAN_KEY });
+      return isRecord(reply.body) && typeof reply.body.id === "number"
+        ? reply.body.id
+        : null;
+    },
+    onSuccess: (itemId, input) => outcome.onDone(input, itemId),
+    onError: (error, input) => {
+      // The request may still have arrived; only the server knows.
+      void client.invalidateQueries({ queryKey: PLAN_KEY });
+      if (error instanceof ApiProblem && error.reply.status === 404) {
+        void client.invalidateQueries({ queryKey: RECIPES_KEY, exact: true });
+      }
+      outcome.onFailed(input, error);
+    },
   });
 }
