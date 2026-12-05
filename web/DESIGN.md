@@ -357,6 +357,8 @@ nutrition lookups and the saves were the real ones.
 - An estimate the stand-in refused: "We couldn't estimate that. Try a simpler description." under
   the field; the text stays.
 - Escape in a flow: back to the menu, focus on the pane's heading, the address unchanged.
+  (Changed after this check, not seen in a browser: with an estimate on screen Escape stays in
+  the flow, and a failed add's reason shows beside the Add button, not above the flow.)
 - 375 px: no sideways scroll in the review step.
 
 Not checked in a browser: a real model's answers, a suggestion that clashes with an allergy (the

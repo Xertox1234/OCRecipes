@@ -230,8 +230,9 @@ export default function PlannerAddPane(props: AddPaneProps) {
           </div>
         ) : null}
 
-        {/* Above the list: under fifty recipes it would be out of sight. */}
-        {problem ? (
+        {/* Above the list: under fifty recipes it would be out of sight.
+            Simple Entry shows it beside its own Add button instead. */}
+        {problem && mode !== "entry" ? (
           <p className="plan-action-problem" role="alert">
             {problem}
           </p>
@@ -290,6 +291,7 @@ export default function PlannerAddPane(props: AddPaneProps) {
             meal={meal}
             adding={props.addingKey === ENTRY_KEY}
             locked={busy}
+            addProblem={problem}
             onBack={toMenu}
             onAdd={(title, totals, servings) =>
               // An entry keeps no ingredients: it cannot be checked.

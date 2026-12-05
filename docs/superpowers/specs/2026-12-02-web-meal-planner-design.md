@@ -228,7 +228,8 @@ S3 is built (2026-12-05), web only: both routes were already there. What it sett
 S4 is built (2026-12-05), web only: all three routes were already there. What it settled:
 
 - **The add pane is now a menu.** Under "Who's it for?": Simple Entry and Suggest a meal, then the
-  saved recipes. A row opens its flow in the pane; "Other ways to add" and Escape go back.
+  saved recipes. A row opens its flow in the pane; "Other ways to add" and Escape go back. With
+  an estimate on screen Escape does not leave (it would throw the entry away).
 - **Simple Entry, traced.** The phone asks `POST /api/food/parse-text` for the foods, lets the
   person change amounts, then saves a slim recipe (`POST /api/meal-plan/recipes`) and adds it by
   id, keeping the recipe id for a retry. The web sends the same recipe **inline** with the add:

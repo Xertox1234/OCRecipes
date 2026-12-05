@@ -181,6 +181,11 @@ export function SimpleEntryFlow(props: {
   adding: boolean;
   /** An add is on its way, here or elsewhere: nothing more may be sent. */
   locked: boolean;
+  /**
+   * Why the last add did not happen. Shown beside the Add button: above the
+   * flow it would be out of sight under a long entry.
+   */
+  addProblem: string | null;
   onAdd: (title: string, totals: EntryTotals, servings: number) => void;
   onBack: () => void;
 }) {
@@ -293,12 +298,24 @@ export function SimpleEntryFlow(props: {
     props.onAdd(dish, totals, servings);
   };
 
+  // Escape goes one step back from the name step. With an estimate on
+  // screen it would throw the entry away, so there it only empties the
+  // "Something else" box; leaving takes the back link.
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (rows === null) props.onBack();
+    else if (!waiting) setExtraText("");
+  };
+
+  const shownProblem = problem ?? props.addProblem;
   const mealLabel = MEAL_LABELS[props.meal];
   return (
     <section
       className="plan-flow"
       aria-labelledby="plan-entry-heading"
-      onKeyDown={backOnEscape(props.onBack)}
+      onKeyDown={onEscape}
     >
       <FlowHead
         id="plan-entry-heading"
@@ -338,9 +355,9 @@ export function SimpleEntryFlow(props: {
             We estimate the calories and macros. You check the amounts before
             anything is saved.
           </p>
-          {problem ? (
+          {shownProblem ? (
             <p className="plan-action-problem" role="alert">
-              {problem}
+              {shownProblem}
             </p>
           ) : null}
           <button
@@ -511,9 +528,9 @@ export function SimpleEntryFlow(props: {
             </span>
           </div>
 
-          {problem ? (
+          {shownProblem ? (
             <p className="plan-action-problem" role="alert">
-              {problem}
+              {shownProblem}
             </p>
           ) : null}
           <button
