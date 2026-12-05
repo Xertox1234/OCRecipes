@@ -39,6 +39,7 @@ import {
   planTier,
   rangeLabel,
   readSelection,
+  selectionAfterMidnight,
   WINDOW_DAYS,
   windowStartFor,
   writeSelection,
@@ -83,9 +84,9 @@ function PlannerScreen() {
   const [selection, setSelection] = useState<Selection | null>(null);
 
   useEffect(() => {
-    const now = startOfToday();
-    setToday(now);
-    setSelection(readSelection(window.location.search, now));
+    let current = startOfToday();
+    setToday(current);
+    setSelection(readSelection(window.location.search, current));
 
     const onHistory = () =>
       setSelection(readSelection(window.location.search, startOfToday()));
@@ -93,7 +94,13 @@ function PlannerScreen() {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       const fresh = startOfToday();
-      setToday((old) => (old?.getTime() === fresh.getTime() ? old : fresh));
+      if (fresh.getTime() === current.getTime()) return;
+      const old = current;
+      current = fresh;
+      setToday(fresh);
+      setSelection((was) =>
+        was ? selectionAfterMidnight(was, old, fresh) : was,
+      );
     };
     window.addEventListener("popstate", onHistory);
     document.addEventListener("visibilitychange", onVisible);

@@ -87,6 +87,21 @@ export function writeSelection(selection: Selection, today: Date): string {
   return `?${params.toString()}`;
 }
 
+/**
+ * The selection once "today" has moved (a tab left open past midnight). A
+ * pane that was showing today follows it, so the bare address still means
+ * what it shows; a day or meal the person chose stays.
+ */
+export function selectionAfterMidnight(
+  selection: Selection,
+  oldToday: Date,
+  newToday: Date,
+): Selection {
+  if (selection.kind !== "day") return selection;
+  if (selection.day !== toLocalDateString(oldToday)) return selection;
+  return { kind: "day", day: toLocalDateString(newToday) };
+}
+
 // --- Which four days --------------------------------------------------------
 
 /** Whole calendar days from `from` to `to`, whatever the clocks did between. */
@@ -205,6 +220,8 @@ export type Pane =
       kind: "meal";
       day: string;
       item: MealPlanItemWithRelations;
+      /** The item's meal, checked to be one the planner draws. */
+      meal: MealType;
       /** The slot's other meals ("Also for dinner"). */
       others: MealPlanItemWithRelations[];
     };
@@ -221,7 +238,8 @@ function inSlotOrder(
 /**
  * What the pane shows for a selection. A planned meal that is not among the
  * loaded meals of its day (removed since, another person's link) shows the
- * day instead. An empty slot shows the day until the add menu exists (S3).
+ * day instead, and so does one of a meal type the planner does not draw. An
+ * empty slot shows the day until the add menu exists (S3).
  */
 export function paneFor(
   selection: Selection,
@@ -232,7 +250,7 @@ export function paneFor(
   const item = items?.find(
     (i) => i.id === selection.itemId && i.plannedDate === selection.day,
   );
-  if (!item) return dayPane;
+  if (!item || !isGridMeal(item.mealType)) return dayPane;
   const others = inSlotOrder(
     (items ?? []).filter(
       (i) =>
@@ -241,7 +259,13 @@ export function paneFor(
         i.mealType === item.mealType,
     ),
   );
-  return { kind: "meal", day: selection.day, item, others };
+  return {
+    kind: "meal",
+    day: selection.day,
+    item,
+    meal: item.mealType,
+    others,
+  };
 }
 
 /** The day pane's order, as on the phone's day screen (not the grid's). */
@@ -338,4 +362,28 @@ export function planFamily(
  */
 export function imageSrc(url: string | null | undefined): string | null {
   return url && url.startsWith("https://") ? url : null;
+}
+
+// --- What the API sent ------------------------------------------------------
+
+/** A plain object: the least a reply must be before its fields are read. */
+export function isRecord(body: unknown): body is Record<string, unknown> {
+  return typeof body === "object" && body !== null && !Array.isArray(body);
+}
+
+/**
+ * A list of planned meals, as far as the page relies on it: each has an id, a
+ * day and a meal type. Anything else is treated as a failed load, not drawn.
+ */
+export function isItemList(body: unknown): body is MealPlanItemWithRelations[] {
+  return (
+    Array.isArray(body) &&
+    body.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.id === "number" &&
+        typeof entry.plannedDate === "string" &&
+        typeof entry.mealType === "string",
+    )
+  );
 }

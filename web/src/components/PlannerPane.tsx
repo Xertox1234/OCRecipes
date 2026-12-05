@@ -65,7 +65,7 @@ export default function PlannerPane(props: PaneProps) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || pane.kind !== "meal") return;
     event.preventDefault();
-    props.onBackToGrid(pane.day, pane.item.mealType as MealType);
+    props.onBackToGrid(pane.day, pane.meal);
   };
 
   return (
@@ -319,8 +319,7 @@ function MealPane(
     heading: HeadingRef;
   },
 ) {
-  const { item, others, day } = props.pane;
-  const meal = item.mealType as MealType;
+  const { item, others, day, meal } = props.pane;
   const info = familyLines(item, props.family);
   const { title: dayTitle, detail } = dayHeading(day, props.today);
   const eaten = props.confirmedIds?.has(item.id) === true;

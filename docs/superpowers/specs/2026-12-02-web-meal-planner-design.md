@@ -189,6 +189,8 @@ S1 is built (2026-12-05): `web/src/pages/meal-plan.astro`, `web/src/components/P
 - **Server:** the CORS rules moved to `server/lib/cors.ts` and now allow the `X-Timezone`
   header, which the daily-summary call sends. Nothing else on the server changed.
 - **Photos** come only from `https://` addresses; the site's `img-src` allows `img.ocrecipes.com`.
+- **For S3:** the forward limit only switches the arrow off; a typed `?day=` past it still opens
+  those days (harmless while nothing can be added). The add menu must refuse a day past the limit.
 - A sign-in now lands on `/meal-plan/`, and the landing page's buttons switched (landing L3).
 
 ## Testing (TDD)

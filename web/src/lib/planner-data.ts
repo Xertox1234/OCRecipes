@@ -8,9 +8,9 @@
 import { QueryCache, QueryClient, useQuery } from "@tanstack/react-query";
 
 import type { Allergy, FamilyProfile } from "@shared/schema";
-import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 import type { SubscriptionStatus } from "@shared/types/premium";
 
+import { isItemList, isRecord } from "./planner";
 import { call, isSignedOut, signInUrl, type Reply } from "./session";
 
 /** A call the API answered with anything but success, or never answered. */
@@ -22,15 +22,51 @@ export class ApiProblem extends Error {
   }
 }
 
-/** `call` never throws; a query has to, or TanStack counts it as loaded. */
+/**
+ * `call` never throws; a query has to, or TanStack counts it as loaded. A
+ * reply of the wrong shape counts as a failed load too: the page shows its
+ * error instead of breaking on a field that is not there.
+ */
 async function get<T>(
   path: string,
+  hasShape: (body: unknown) => body is T,
   headers?: Record<string, string>,
 ): Promise<T> {
   const reply = await call("GET", path, undefined, headers);
   if (reply.status < 200 || reply.status >= 300) throw new ApiProblem(reply);
-  return reply.body as T;
+  if (!hasShape(reply.body)) throw new ApiProblem(reply);
+  return reply.body;
 }
+
+const isSubscription = (body: unknown): body is SubscriptionStatus =>
+  isRecord(body) && typeof body.tier === "string" && isRecord(body.features);
+
+const isDietaryProfile = (body: unknown): body is DietaryProfile | null =>
+  body === null || isRecord(body);
+
+interface FamilyProfiles {
+  enabled: boolean;
+  profiles: FamilyProfile[];
+}
+const isFamilyProfiles = (body: unknown): body is FamilyProfiles =>
+  isRecord(body) &&
+  Array.isArray(body.profiles) &&
+  body.profiles.every(isRecord);
+
+interface Goals {
+  dailyCalorieGoal?: number | null;
+}
+const isGoals = (body: unknown): body is Goals =>
+  isRecord(body) &&
+  (body.dailyCalorieGoal == null || typeof body.dailyCalorieGoal === "number");
+
+interface DailySummary {
+  confirmedMealPlanItemIds?: number[];
+}
+const isDailySummary = (body: unknown): body is DailySummary =>
+  isRecord(body) &&
+  (body.confirmedMealPlanItemIds === undefined ||
+    Array.isArray(body.confirmedMealPlanItemIds));
 
 /** Only a lost connection or a fault on our side is worth a second try. */
 function worthRetrying(error: unknown): boolean {
@@ -65,10 +101,7 @@ export function createPlannerQueryClient(): QueryClient {
 export function useMealPlanItems(start: string, end: string, enabled: boolean) {
   return useQuery({
     queryKey: ["/api/meal-plan", start, end],
-    queryFn: () =>
-      get<MealPlanItemWithRelations[]>(
-        `/api/meal-plan?start=${start}&end=${end}`,
-      ),
+    queryFn: () => get(`/api/meal-plan?start=${start}&end=${end}`, isItemList),
     enabled,
   });
 }
@@ -76,7 +109,7 @@ export function useMealPlanItems(start: string, end: string, enabled: boolean) {
 export function useSubscription() {
   return useQuery({
     queryKey: ["/api/subscription/status"],
-    queryFn: () => get<SubscriptionStatus>("/api/subscription/status"),
+    queryFn: () => get("/api/subscription/status", isSubscription),
   });
 }
 
@@ -89,7 +122,7 @@ export interface DietaryProfile {
 export function useDietaryProfile() {
   return useQuery({
     queryKey: ["/api/user/dietary-profile"],
-    queryFn: () => get<DietaryProfile | null>("/api/user/dietary-profile"),
+    queryFn: () => get("/api/user/dietary-profile", isDietaryProfile),
   });
 }
 
@@ -101,10 +134,7 @@ export function useDietaryProfile() {
 export function useFamilyProfiles(enabled: boolean) {
   return useQuery({
     queryKey: ["/api/family-profiles"],
-    queryFn: () =>
-      get<{ enabled: boolean; profiles: FamilyProfile[] }>(
-        "/api/family-profiles",
-      ),
+    queryFn: () => get("/api/family-profiles", isFamilyProfiles),
     enabled,
   });
 }
@@ -115,7 +145,7 @@ const DEFAULT_CALORIE_GOAL = 2000;
 export function useCalorieGoal() {
   return useQuery({
     queryKey: ["/api/goals"],
-    queryFn: () => get<{ dailyCalorieGoal: number | null }>("/api/goals"),
+    queryFn: () => get("/api/goals", isGoals),
     select: (goals) => goals.dailyCalorieGoal ?? DEFAULT_CALORIE_GOAL,
   });
 }
@@ -129,10 +159,9 @@ export function useConfirmedIds(day: string, enabled: boolean) {
   return useQuery({
     queryKey: ["/api/daily-summary", day],
     queryFn: () =>
-      get<{ confirmedMealPlanItemIds?: number[] }>(
-        `/api/daily-summary?date=${day}`,
-        { "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
-      ),
+      get(`/api/daily-summary?date=${day}`, isDailySummary, {
+        "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
     select: (summary) => new Set(summary.confirmedMealPlanItemIds ?? []),
     enabled,
   });

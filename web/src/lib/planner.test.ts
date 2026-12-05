@@ -9,6 +9,8 @@ import {
   dayTotals,
   familyPlanningOn,
   imageSrc,
+  isItemList,
+  isRecord,
   nextStep,
   paneFor,
   planFamily,
@@ -16,6 +18,7 @@ import {
   rangeLabel,
   readSelection,
   ringFraction,
+  selectionAfterMidnight,
   windowStartFor,
   writeSelection,
   type Selection,
@@ -263,8 +266,16 @@ describe("paneFor", () => {
       kind: "meal",
       day: "2026-12-02",
       item: salmon,
+      meal: "dinner",
       others: [bokChoy],
     });
+  });
+
+  it("falls back to the day for a meal type the planner does not draw", () => {
+    const odd = item({ id: 7, mealType: "dessert" });
+    expect(
+      paneFor({ kind: "item", day: "2026-12-02", itemId: 7 }, [odd]),
+    ).toEqual({ kind: "day", day: "2026-12-02" });
   });
 
   it("falls back to the day when the meal is not there", () => {
@@ -394,5 +405,40 @@ describe("imageSrc", () => {
     ]) {
       expect(imageSrc(bad)).toBe(null);
     }
+  });
+});
+
+describe("reply shapes", () => {
+  it("takes a list of meals and nothing else as the plan", () => {
+    expect(isItemList([])).toBe(true);
+    expect(isItemList([item()])).toBe(true);
+    for (const body of [null, undefined, "x", { items: [] }, [null], [{}]]) {
+      expect(isItemList(body)).toBe(false);
+    }
+  });
+
+  it("takes only a plain object as a record", () => {
+    expect(isRecord({})).toBe(true);
+    for (const body of [null, undefined, "x", 3, []]) {
+      expect(isRecord(body)).toBe(false);
+    }
+  });
+});
+
+describe("selectionAfterMidnight", () => {
+  const was = day(2);
+  const now = day(3);
+
+  it("moves a pane that was showing today to the new today", () => {
+    expect(
+      selectionAfterMidnight({ kind: "day", day: "2026-12-02" }, was, now),
+    ).toEqual({ kind: "day", day: "2026-12-03" });
+  });
+
+  it("leaves a chosen day or meal alone", () => {
+    const other: Selection = { kind: "day", day: "2026-12-05" };
+    expect(selectionAfterMidnight(other, was, now)).toBe(other);
+    const meal: Selection = { kind: "item", day: "2026-12-02", itemId: 1 };
+    expect(selectionAfterMidnight(meal, was, now)).toBe(meal);
   });
 });
