@@ -223,11 +223,11 @@ Every call uses `credentials: "include"`. Page script never sees a token.
 | **W1b** | Web: `/sign-in`, `/forgot-password`, `/account`, `session.ts`, build-check changes — built 2026-12-03               | W1a                          |
 | **W1c** | Set `WEB_ORIGIN=https://ocrecipes.com` on Railway; check on the real addresses, Safari included                     | hosting (own step, owner OK) |
 
-Hosting (2026-12-04): the site is a Railway service, described in `web/README.md` → Hosting. It
-answers on its Railway address; `ocrecipes.com` still points at the old pages. W1c, in order:
-the privacy sentence (Open questions 2); the owner's DNS change to the Railway service; add
-`WEB_ORIGIN: preserve()` to `.railway/railway.ts` and set the variable; `npm run test:live` on
-the real address; the by-hand checks under Testing.
+Hosting (2026-12-04): the site is a Railway service, described in `web/README.md` → Hosting.
+W1c progress (2026-12-05): `ocrecipes.com` points at the Railway service (Cloudflare DNS; the name
+was removed from the old Pages project), `npm run test:live` passes on the real address, the
+privacy sentence is live, and `WEB_ORIGIN=https://ocrecipes.com` is set on the API and kept by
+`.railway/railway.ts`. Still to do: the by-hand checks under Testing.
 
 W1a changes nothing for anyone until `WEB_ORIGIN` is set: with no web origin there is no web
 request, so no cookie is set or read in production. W1a is auth work: done in the main session,
