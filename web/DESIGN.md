@@ -168,7 +168,8 @@ No signature moment in S1: nothing is completed on this page yet.
 Dev server against this branch's API, built-in browser (Chromium), local demo account and its
 existing plan, 2026-12-05:
 
-- Signed out: `/meal-plan/` goes to `/sign-in?next=%2Fmeal-plan%2F` and comes back after sign-in.
+- Signed out: `/meal-plan/` goes to `/sign-in` (the bare page is where a sign-in lands anyway; an
+  address with a day keeps it as `?next=`) and comes back after sign-in.
 - Grid with planned and empty cells, the kcal row, the planned count; chips All / Me / a profile;
   day pane with ring and sections; meal pane with "Also for dinner".
 - Keyboard and focus: choosing a day or meal moves focus to the pane heading; Escape in a meal
@@ -185,3 +186,56 @@ existing plan, 2026-12-05:
 Not checked: real recipe photos from `img.ocrecipes.com` and a real account's plan (production,
 the owner's sign-in); the free plan's 7-day limit in the browser (unit-tested); Safari and
 Firefox; a real phone; a screen reader; reduced motion in the browser.
+
+## Meal plan, slice S2: confirm, who it's for, remove (2026-12-05)
+
+Same direction and tokens; nothing new but `--error` on Remove. A meal can now be confirmed as
+eaten, given to someone else, or removed. Add and Change are still not drawn (S3–S5).
+
+### What people touch
+
+| Thing            | How it shows the direction                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Confirm as eaten | The pane's one filled terracotta button. Once eaten it gives way to the green "Eaten" line                         |
+| Row circle       | In the day pane, a 44 px circle button beside each meal that can be confirmed; the row turns green with a tick     |
+| Who's it for?    | A quiet button that opens Everyone · Just me · each profile in place (the grid's chip style); only with a family   |
+| Remove           | A quiet button with red words, pushed to the far side, away from the two used far more often                       |
+| A failed change  | One red line under the buttons (or under the row), in plain words; the change is undone on screen                  |
+| Free plan        | Confirm is drawn in a meal's pane and opens a line saying to upgrade in the phone app; the row circle is not drawn |
+
+### Moments
+
+| Moment           | How often         | What it means       | Budget                                                                 |
+| ---------------- | ----------------- | ------------------- | ---------------------------------------------------------------------- |
+| Confirm as eaten | A few times a day | "I ate this"        | Shows at once (before the server answers): green row, tick. No travel  |
+| Who's it for?    | Now and then      | "This one is Ivy's" | The label and the grid badge change at once; the chooser closes        |
+| Remove           | Now and then      | "Not this"          | The meal leaves the grid at once; the pane shows its day (150 ms fade) |
+| A change refused | Rare              | "That didn't stick" | The meal comes back as it was, with the reason beside the control      |
+
+No confirmation step before Remove, as on the phone: it is one meal, and the plan is easy to
+refill. No signature moment: marking a meal eaten happens several times a day, so it stays quiet.
+
+### Motion
+
+Nothing new moves. The pane's existing 150 ms fade plays when Remove swaps the meal for its day;
+under reduced motion it changes at once.
+
+### States checked
+
+Dev server against this branch's API, built-in browser (Chromium), local demo account (premium,
+one family profile) with four meals added for the test, 2026-12-05:
+
+- Who's it for?: opens, marks the current choice, the label changes at once and stays after the
+  server's answer; focus returns to the button; a screen reader is told.
+- Confirm from the pane and from a row's circle: "Eaten" at once; focus moves to something that
+  stays (the heading, the row). A family profile's meal gets no Confirm and no circle.
+- An eaten meal moved to a profile: refused, undone, "already marked as eaten" under the buttons.
+- Remove: the pane shows the day, focus on its heading, the address drops the meal without a new
+  history entry.
+- API stopped, then Remove: the meal stays, "We couldn't reach OCRecipes" shows. This found that
+  a failed re-read used to replace the whole plan with "couldn't load"; that card now shows only
+  when there is nothing loaded.
+- 375 px: no sideways scroll; every new button is 44 px tall.
+
+Not checked in a browser: the free plan's upgrade line (the local account is premium; the rule is
+unit-tested), light theme for the new controls, a screen reader, Safari and Firefox.

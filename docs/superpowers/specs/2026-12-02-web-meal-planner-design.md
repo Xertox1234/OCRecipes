@@ -193,6 +193,20 @@ S1 is built (2026-12-05): `web/src/pages/meal-plan.astro`, `web/src/components/P
   those days (harmless while nothing can be added). The add menu must refuse a day past the limit.
 - A sign-in now lands on `/meal-plan/`, and the landing page's buttons switched (landing L3).
 
+S2 is built (2026-12-05), web only: the three routes and the CORS rules were already there. What
+it settled:
+
+- **Every change shows at once** and is undone if the server refuses it; the meals are read again
+  after each one, whatever the answer.
+- **Remove** has no confirmation step (as on the phone) and lives in the meal's pane only.
+- **Confirm** is in the meal's pane and, as a circle, on each row of the day pane. A family
+  profile's own meal is never offered (the server refuses it).
+- **Free plan:** the phone's day screen hides Confirm and "Who's it for?" outright. The web follows
+  "Free users" above for Confirm in a meal's pane (drawn, opens "upgrade in the phone app"); the
+  row circle is drawn only where it works. "Who's it for?" needs family planning on and a profile,
+  as on the phone, so a free account never sees it.
+- **A failed re-read no longer hides the plan:** "couldn't load" shows only with nothing loaded.
+
 ## Testing (TDD)
 
 - Moved functions: their existing tests move with them; new cases for a four-day list (count out

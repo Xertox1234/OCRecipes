@@ -121,8 +121,34 @@ function PlannerScreen() {
     [today],
   );
 
+  // A removed meal: the address stops naming it, without a new history
+  // entry (Back should not lead to a meal that is gone). Only when the
+  // address still names that meal: the person may have moved on meanwhile.
+  const dropItem = useCallback(
+    (itemId: number) => {
+      if (!today) return;
+      const now = readSelection(window.location.search, today);
+      if (now.kind !== "item" || now.itemId !== itemId) return;
+      const next: Selection = { kind: "day", day: now.day };
+      setSelection(next);
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${writeSelection(next, today)}`,
+      );
+    },
+    [today],
+  );
+
   if (!today || !selection) return <PlannerPlaceholder />;
-  return <PlannerBody today={today} selection={selection} select={select} />;
+  return (
+    <PlannerBody
+      today={today}
+      selection={selection}
+      select={select}
+      dropItem={dropItem}
+    />
+  );
 }
 
 /** The page before the browser has run: the layout's shape, no dates. */
@@ -144,9 +170,10 @@ interface BodyProps {
   today: Date;
   selection: Selection;
   select: (next: Selection) => void;
+  dropItem: (itemId: number) => void;
 }
 
-function PlannerBody({ today, selection, select }: BodyProps) {
+function PlannerBody({ today, selection, select, dropItem }: BodyProps) {
   const selectedDate = parseLocalDateString(selection.day) ?? today;
   const windowStart = windowStartFor(selectedDate, today);
   const windowKey = windowStart.getTime();
@@ -192,6 +219,11 @@ function PlannerBody({ today, selection, select }: BodyProps) {
       ),
     [items.data, dates, today, family, filter],
   );
+
+  // "Couldn't load" is for having nothing to show. A re-read that fails
+  // after the meals are on screen (it follows every change) keeps them there,
+  // so the message about the change itself stays visible.
+  const loadFailed = items.isLoadingError;
 
   const pane = paneFor(selection, items.data);
   const step = nextStep(windowStart, today, plan);
@@ -262,7 +294,7 @@ function PlannerBody({ today, selection, select }: BodyProps) {
           </p>
         ) : null}
 
-        {items.isError ? (
+        {loadFailed ? (
           <div className="plan-error" role="alert">
             <p>We couldn’t load your meal plan.</p>
             <button
@@ -288,7 +320,7 @@ function PlannerBody({ today, selection, select }: BodyProps) {
       </div>
 
       {/* Spec, States: when the plan fails to load, the pane stays empty. */}
-      {items.isError ? null : (
+      {loadFailed ? null : (
         <PlannerPane
           pane={pane}
           today={today}
@@ -300,7 +332,9 @@ function PlannerBody({ today, selection, select }: BodyProps) {
               ? { state: "known", calories: goal.data }
               : { state: goal.isError ? "failed" : "loading" }
           }
+          plan={plan}
           confirmedIds={confirmed.data}
+          onRemoved={dropItem}
           focusToken={focusPane}
           onSelect={selectAndFocus}
           onBackToGrid={(day, meal) => {

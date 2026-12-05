@@ -5,12 +5,29 @@
 // useMealPlan.ts, useCalorieGoal.ts). The web may not import from client/, so
 // they are repeated here; keep the two the same, so both apps invalidate the
 // same way once the web starts changing meals.
-import { QueryCache, QueryClient, useQuery } from "@tanstack/react-query";
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 
 import type { Allergy, FamilyProfile } from "@shared/schema";
 import type { SubscriptionStatus } from "@shared/types/premium";
 
-import { isItemList, isRecord } from "./planner";
+import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
+
+import {
+  isItemList,
+  isRecord,
+  withAudience,
+  withConfirmed,
+  withoutItem,
+  type AudienceChoice,
+} from "./planner";
 import { call, isSignedOut, signInUrl, type Reply } from "./session";
 
 /** A call the API answered with anything but success, or never answered. */
@@ -74,18 +91,21 @@ function worthRetrying(error: unknown): boolean {
   return error.reply.status === 0 || error.reply.status >= 500;
 }
 
+/**
+ * One place decides "the sign-in has ended": any read or change that says so
+ * sends the person to sign in and back to this exact address.
+ */
+function leaveIfSignedOut(error: unknown): void {
+  if (error instanceof ApiProblem && isSignedOut(error.reply)) {
+    const here = `${window.location.pathname}${window.location.search}`;
+    window.location.replace(signInUrl(here));
+  }
+}
+
 export function createPlannerQueryClient(): QueryClient {
   return new QueryClient({
-    queryCache: new QueryCache({
-      // One place decides "the sign-in has ended": any read that says so
-      // sends the person to sign in and back to this exact address.
-      onError: (error) => {
-        if (error instanceof ApiProblem && isSignedOut(error.reply)) {
-          const here = `${window.location.pathname}${window.location.search}`;
-          window.location.replace(signInUrl(here));
-        }
-      },
-    }),
+    queryCache: new QueryCache({ onError: leaveIfSignedOut }),
+    mutationCache: new MutationCache({ onError: leaveIfSignedOut }),
     defaultOptions: {
       queries: {
         // These routes are rate limited: no refetch on every tab switch.
@@ -164,5 +184,146 @@ export function useConfirmedIds(day: string, enabled: boolean) {
       }),
     select: (summary) => new Set(summary.confirmedMealPlanItemIds ?? []),
     enabled,
+  });
+}
+
+// --- Changing a planned meal (slice S2) -------------------------------------
+//
+// Each change shows at once and is undone if the server refuses it. Whatever
+// the answer, the meals are then read again: a request that seemed to fail
+// may still have arrived, and only the server knows which.
+
+/** Every cached run of days starts with this (the phone's key). */
+const PLAN_KEY = ["/api/meal-plan"] as const;
+const SUMMARY_KEY = ["/api/daily-summary"] as const;
+
+async function send(
+  method: "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<void> {
+  const reply = await call(method, path, body, headers);
+  if (reply.status < 200 || reply.status >= 300) throw new ApiProblem(reply);
+}
+
+type Items = MealPlanItemWithRelations[];
+type Snapshot = [QueryKey, unknown][];
+
+/**
+ * What the page does once a change is settled. Given to the hook, not to
+ * each `mutate` call: TanStack runs per-call handlers only for the latest
+ * call, so a second change started before the first answer would leave the
+ * first one's failure unsaid.
+ */
+export interface Outcome<Input> {
+  onDone: (input: Input) => void;
+  onFailed: (input: Input, error: unknown) => void;
+}
+
+/** Applies `change` to every cached run of days; returns what was there. */
+export async function changePlans(
+  client: QueryClient,
+  change: (items: Items) => Items,
+): Promise<Snapshot> {
+  // A read already on its way would put the old meals back over the change.
+  await client.cancelQueries({ queryKey: PLAN_KEY });
+  const before = client.getQueriesData({ queryKey: PLAN_KEY });
+  client.setQueriesData({ queryKey: PLAN_KEY }, (old: unknown) =>
+    isItemList(old) ? change(old) : old,
+  );
+  return before;
+}
+
+export function putBack(
+  client: QueryClient,
+  snapshot: Snapshot | undefined,
+): void {
+  for (const [key, data] of snapshot ?? []) client.setQueryData(key, data);
+}
+
+export interface RemoveInput {
+  id: number;
+  title: string;
+}
+
+/** DELETE /api/meal-plan/items/:id. */
+export function useRemoveItem(outcome: Outcome<RemoveInput>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: RemoveInput) =>
+      send("DELETE", `/api/meal-plan/items/${id}`),
+    onMutate: ({ id }) =>
+      changePlans(client, (items) => withoutItem(items, id)),
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input, snapshot) => {
+      putBack(client, snapshot);
+      outcome.onFailed(input, error);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: PLAN_KEY }),
+  });
+}
+
+export interface AudienceInput {
+  id: number;
+  choice: AudienceChoice;
+}
+
+/** PATCH /api/meal-plan/items/:id: who the meal is for. */
+export function useSetAudience(outcome: Outcome<AudienceInput>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, choice }: AudienceInput) =>
+      send("PATCH", `/api/meal-plan/items/${id}`, { ...choice }),
+    onMutate: ({ id, choice }) =>
+      changePlans(client, (items) => withAudience(items, id, choice)),
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input, snapshot) => {
+      putBack(client, snapshot);
+      outcome.onFailed(input, error);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: PLAN_KEY }),
+  });
+}
+
+export interface ConfirmInput {
+  id: number;
+  /** The meal's day: which day's eaten meals to mark at once. */
+  day: string;
+  title: string;
+}
+
+/**
+ * POST /api/meal-plan/items/:id/confirm: the meal goes into the day's food
+ * log. The time zone goes with it, as on the phone: the server reads the
+ * meal's day in that zone.
+ */
+export function useConfirmItem(outcome: Outcome<ConfirmInput>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: ConfirmInput) =>
+      send("POST", `/api/meal-plan/items/${id}/confirm`, undefined, {
+        "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    onMutate: async ({ id, day }) => {
+      const key = [...SUMMARY_KEY, day];
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData(key);
+      // The cache holds the raw reply; the set of ids is made from it on read.
+      client.setQueryData(key, (old: unknown) =>
+        isDailySummary(old) ? withConfirmed(old, id) : old,
+      );
+      return { key, before };
+    },
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input, was) => {
+      if (was) client.setQueryData(was.key, was.before);
+      outcome.onFailed(input, error);
+    },
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: SUMMARY_KEY }),
+        client.invalidateQueries({ queryKey: PLAN_KEY }),
+      ]),
   });
 }
