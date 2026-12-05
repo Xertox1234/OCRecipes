@@ -50,3 +50,10 @@ export const CheckCircle = () => (
     <polyline points="22 4 12 14.01 9 11.01" />
   </Icon>
 );
+
+/** A meal not yet confirmed: the button that confirms it. */
+export const Circle = () => (
+  <Icon size={18}>
+    <circle cx="12" cy="12" r="10" />
+  </Icon>
+);

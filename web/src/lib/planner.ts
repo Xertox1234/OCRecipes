@@ -21,12 +21,17 @@ import {
   type MealType,
 } from "@shared/lib/meal-plan/items";
 import type { Allergy, FamilyProfile } from "@shared/schema";
-import { isFamilyPlanningActive } from "@shared/types/family";
+import {
+  isFamilyPlanningActive,
+  type MealAudience,
+} from "@shared/types/family";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 import type {
   PremiumFeatures,
   SubscriptionStatus,
 } from "@shared/types/premium";
+
+import type { Reply } from "./session";
 
 /** Days across the grid, and the size of one step of the arrows (P2). */
 export const WINDOW_DAYS = 4;
@@ -362,6 +367,151 @@ export function planFamily(
  */
 export function imageSrc(url: string | null | undefined): string | null {
   return url && url.startsWith("https://") ? url : null;
+}
+
+// --- Changing a planned meal (slice S2) -------------------------------------
+
+/** Who a meal is for, as the API takes it. */
+export interface AudienceChoice {
+  audience: MealAudience;
+  familyProfileId: number | null;
+}
+
+// The three below are what the page shows the moment a button is pressed,
+// before the server answers. Each returns the list it was given when there is
+// nothing to change, so nothing redraws for no reason.
+
+export function withoutItem(
+  items: MealPlanItemWithRelations[],
+  id: number,
+): MealPlanItemWithRelations[] {
+  return items.some((i) => i.id === id)
+    ? items.filter((i) => i.id !== id)
+    : items;
+}
+
+export function withAudience(
+  items: MealPlanItemWithRelations[],
+  id: number,
+  choice: AudienceChoice,
+): MealPlanItemWithRelations[] {
+  return items.some((i) => i.id === id)
+    ? items.map((i) => (i.id === id ? { ...i, ...choice } : i))
+    : items;
+}
+
+/** The day's summary with one more meal eaten (the raw reply, not the set). */
+export function withConfirmed<
+  T extends { confirmedMealPlanItemIds?: number[] },
+>(summary: T, id: number): T {
+  const ids = summary.confirmedMealPlanItemIds ?? [];
+  return ids.includes(id)
+    ? summary
+    : { ...summary, confirmedMealPlanItemIds: [...ids, id] };
+}
+
+/**
+ * What stands where "Confirm as eaten" goes. Confirming is a premium feature:
+ * on the free plan the control is drawn and opens the upgrade note; while the
+ * plan or the day's eaten meals are unknown nothing is drawn. A family
+ * profile's own meal is never the person's intake, so it is never offered.
+ */
+export type ConfirmControl = "none" | "confirm" | "upgrade" | "eaten";
+
+export function confirmControl(
+  item: Pick<MealPlanItemWithRelations, "id" | "audience">,
+  plan: Plan,
+  confirmedIds: Set<number> | undefined,
+): ConfirmControl {
+  if (confirmedIds?.has(item.id)) return "eaten";
+  if (!confirmedIds || !countsTowardUser(item)) return "none";
+  if (plan === "premium") return "confirm";
+  return plan === "free" ? "upgrade" : "none";
+}
+
+export interface AudienceOption {
+  label: string;
+  choice: AudienceChoice;
+  selected: boolean;
+}
+
+/**
+ * "Everyone · Just me · each profile" for one meal (the phone's
+ * AudienceChoice). Empty without family planning: no control is drawn.
+ */
+export function audienceOptions(
+  item: Pick<MealPlanItemWithRelations, "audience" | "familyProfileId">,
+  family: GridFamily | null,
+): AudienceOption[] {
+  if (!family) return [];
+  const option = (label: string, choice: AudienceChoice): AudienceOption => ({
+    label,
+    choice,
+    selected:
+      item.audience === choice.audience &&
+      (choice.audience !== "profile" ||
+        item.familyProfileId === choice.familyProfileId),
+  });
+  return [
+    option("Everyone", { audience: "shared", familyProfileId: null }),
+    option("Just me", { audience: "self", familyProfileId: null }),
+    ...family.profiles.map((profile) =>
+      option(profile.name, {
+        audience: "profile",
+        familyProfileId: profile.id,
+      }),
+    ),
+  ];
+}
+
+export type MealAction = "remove" | "audience" | "confirm";
+
+/** The upgrade notes: the website has no way to buy, the phone app does. */
+export const UPGRADE_NOTE: Record<"confirm" | "audience", string> = {
+  confirm:
+    "Marking meals as eaten is part of Premium. Upgrade in the OCRecipes phone app.",
+  audience:
+    "Family meal planning is part of Premium. Upgrade in the OCRecipes phone app.",
+};
+
+const ACTION_FAILED: Record<MealAction, string> = {
+  remove: "We couldn’t remove this meal. Please try again.",
+  audience: "We couldn’t change who this meal is for. Please try again.",
+  confirm: "We couldn’t mark this meal as eaten. Please try again.",
+};
+
+/** Why a change to a meal did not happen, in words for beside the control. */
+export function actionProblemText(action: MealAction, reply: Reply): string {
+  if (reply.status === 0) {
+    return "We couldn’t reach OCRecipes. Check your connection and try again.";
+  }
+  const body = isRecord(reply.body) ? reply.body : {};
+  const code = body.code;
+  if (reply.status === 429 || code === "RATE_LIMITED") {
+    return "Too many changes at once. Wait a minute, then try again.";
+  }
+  if (code === "ALREADY_CONFIRMED") {
+    return action === "confirm"
+      ? "Already marked as eaten"
+      : "This meal is already marked as eaten, so it can’t move to someone else.";
+  }
+  if (code === "PREMIUM_REQUIRED") {
+    return UPGRADE_NOTE[action === "confirm" ? "confirm" : "audience"];
+  }
+  if (code === "FAMILY_PLANNING_OFF") {
+    return "Family meal planning is turned off. Turn it on in the phone app.";
+  }
+  if (reply.status === 404) return "This meal is no longer in your plan.";
+  // Another refusal (4xx): the server's reason is the most exact one there is.
+  if (
+    reply.status >= 400 &&
+    reply.status < 500 &&
+    typeof body.error === "string" &&
+    body.error !== ""
+  ) {
+    return body.error;
+  }
+  return ACTION_FAILED[action];
 }
 
 // --- What the API sent ------------------------------------------------------

@@ -1,6 +1,6 @@
 // The planner's right-hand pane: the day that was clicked, or one planned
-// meal. Read-only in slice S1: the actions (confirm, who it's for, remove,
-// change, add) arrive with the slices that make them work.
+// meal. Since slice S2 a meal can be confirmed as eaten, given to someone
+// else, or removed; adding and changing a meal arrive with later slices.
 // Spec: docs/superpowers/specs/2026-12-02-web-meal-planner-design.md.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -22,15 +22,28 @@ import {
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import {
+  actionProblemText,
+  audienceOptions,
+  confirmControl,
   dayHeading,
   daySections,
   dayTotals,
   imageSrc,
   ringFraction,
+  UPGRADE_NOTE,
+  type AudienceChoice,
+  type MealAction,
   type Pane,
+  type Plan,
   type Selection,
 } from "../lib/planner";
-import { CheckCircle, ChevronLeft } from "./planner-icons";
+import {
+  ApiProblem,
+  useConfirmItem,
+  useRemoveItem,
+  useSetAudience,
+} from "../lib/planner-data";
+import { CheckCircle, ChevronLeft, Circle } from "./planner-icons";
 
 export type Goal =
   | { state: "known"; calories: number }
@@ -43,6 +56,8 @@ interface PaneProps {
   loading: boolean;
   family: GridFamily | null;
   goal: Goal;
+  /** Decides whether the premium control (Confirm) is drawn, and how. */
+  plan: Plan;
   /** The pane day's meals already eaten; undefined while not known. */
   confirmedIds: Set<number> | undefined;
   /** Changes when a click elsewhere should move focus to the heading. */
@@ -50,6 +65,35 @@ interface PaneProps {
   onSelect: (next: Selection) => void;
   /** Escape in the meal pane: back to the day, focus back on the cell. */
   onBackToGrid: (day: string, meal: MealType) => void;
+  /** A meal was removed for good: the address should stop naming it. */
+  onRemoved: (itemId: number) => void;
+}
+
+/** What a failed change left to say, and beside which meal. */
+interface Problem {
+  itemId: number;
+  text: string;
+}
+
+/** The three changes a meal can take, as the pane's parts call them. */
+interface Actions {
+  remove: (item: MealPlanItemWithRelations) => void;
+  setAudience: (
+    item: MealPlanItemWithRelations,
+    choice: AudienceChoice,
+  ) => void;
+  confirm: (item: MealPlanItemWithRelations) => void;
+  showUpgrade: (item: MealPlanItemWithRelations) => void;
+  problem: Problem | null;
+  /** The meal whose Confirm was pressed on the free plan. */
+  upgradeFor: number | null;
+}
+
+function problemText(action: MealAction, error: unknown): string {
+  return actionProblemText(
+    action,
+    error instanceof ApiProblem ? error.reply : { status: 500, body: null },
+  );
 }
 
 const number = (value: number) => value.toLocaleString("en-US");
@@ -57,10 +101,94 @@ const number = (value: number) => value.toLocaleString("en-US");
 export default function PlannerPane(props: PaneProps) {
   const { pane } = props;
   const heading = useRef<HTMLHeadingElement>(null);
+  const paneKey =
+    pane.kind === "meal" ? `meal-${pane.item.id}` : `day-${pane.day}`;
 
   useEffect(() => {
     if (props.focusToken > 0) heading.current?.focus();
   }, [props.focusToken]);
+
+  // Removing a meal swaps the pane under the button that was pressed (and
+  // swaps it back if the server refuses). Focus follows to the new heading.
+  const focusAfterSwap = useRef(false);
+  useEffect(() => {
+    if (!focusAfterSwap.current) return;
+    focusAfterSwap.current = false;
+    heading.current?.focus();
+  }, [paneKey]);
+
+  const removeItem = useRemoveItem();
+  const setAudience = useSetAudience();
+  const confirmItem = useConfirmItem();
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [upgradeFor, setUpgradeFor] = useState<number | null>(null);
+  // Read out by a screen reader; sighted people see the change itself.
+  const [said, setSaid] = useState("");
+
+  const begin = () => {
+    setProblem(null);
+    setUpgradeFor(null);
+    setSaid("");
+  };
+
+  const actions: Actions = {
+    problem,
+    upgradeFor,
+    showUpgrade: (item) => {
+      begin();
+      setUpgradeFor(item.id);
+    },
+    remove: (item) => {
+      begin();
+      focusAfterSwap.current = true;
+      removeItem.mutate(item.id, {
+        onSuccess: () => {
+          setSaid(`Removed ${itemTitle(item)}`);
+          props.onRemoved(item.id);
+        },
+        onError: (error) => {
+          focusAfterSwap.current = true;
+          setProblem({ itemId: item.id, text: problemText("remove", error) });
+        },
+      });
+    },
+    setAudience: (item, choice) => {
+      if (setAudience.isPending) return;
+      begin();
+      setAudience.mutate(
+        { id: item.id, choice },
+        {
+          onSuccess: () => setSaid("Changed who the meal is for"),
+          onError: (error) =>
+            setProblem({
+              itemId: item.id,
+              text: problemText("audience", error),
+            }),
+        },
+      );
+    },
+    confirm: (item) => {
+      begin();
+      confirmItem.mutate(
+        { id: item.id, day: item.plannedDate },
+        {
+          onSuccess: () => setSaid(`Marked ${itemTitle(item)} as eaten`),
+          onError: (error) =>
+            setProblem({
+              itemId: item.id,
+              text: problemText("confirm", error),
+            }),
+        },
+      );
+    },
+  };
+
+  // Going somewhere else in the pane leaves the last message behind.
+  const onSelect = (next: Selection) => {
+    begin();
+    focusAfterSwap.current = false;
+    props.onSelect(next);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || pane.kind !== "meal") return;
@@ -75,25 +203,47 @@ export default function PlannerPane(props: PaneProps) {
       onKeyDown={onKeyDown}
     >
       {/* The key restarts the short fade whenever the pane shows something else. */}
-      <div
-        className="plan-pane-body"
-        key={pane.kind === "meal" ? `meal-${pane.item.id}` : `day-${pane.day}`}
-      >
+      <div className="plan-pane-body" key={paneKey}>
         {pane.kind === "meal" ? (
-          <MealPane {...props} pane={pane} heading={heading} />
+          <MealPane
+            {...props}
+            onSelect={onSelect}
+            pane={pane}
+            heading={heading}
+            actions={actions}
+          />
         ) : (
-          <DayPane {...props} day={pane.day} heading={heading} />
+          <DayPane
+            {...props}
+            onSelect={onSelect}
+            day={pane.day}
+            heading={heading}
+            actions={actions}
+          />
         )}
       </div>
+      <p className="sr-only" role="status">
+        {said}
+      </p>
     </aside>
   );
 }
 
 type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
 
+function ActionProblem({ text }: { text: string }) {
+  return (
+    <p className="plan-action-problem" role="alert">
+      {text}
+    </p>
+  );
+}
+
 // --- A day ------------------------------------------------------------------
 
-function DayPane(props: PaneProps & { day: string; heading: HeadingRef }) {
+function DayPane(
+  props: PaneProps & { day: string; heading: HeadingRef; actions: Actions },
+) {
   const { title, detail } = dayHeading(props.day, props.today);
   const sections = daySections(props.items, props.day);
   return (
@@ -143,7 +293,17 @@ function DayPane(props: PaneProps & { day: string; heading: HeadingRef }) {
                       key={item.id}
                       item={item}
                       family={props.family}
-                      eaten={props.confirmedIds?.has(item.id) === true}
+                      control={confirmControl(
+                        item,
+                        props.plan,
+                        props.confirmedIds,
+                      )}
+                      problem={
+                        props.actions.problem?.itemId === item.id
+                          ? props.actions.problem.text
+                          : null
+                      }
+                      onConfirm={() => props.actions.confirm(item)}
                       onOpen={() =>
                         props.onSelect({
                           kind: "item",
@@ -278,19 +438,40 @@ function macroLine(item: MealPlanItemWithRelations): string {
 function DayRow(props: {
   item: MealPlanItemWithRelations;
   family: GridFamily | null;
-  eaten: boolean;
+  control: ReturnType<typeof confirmControl>;
+  problem: string | null;
+  onConfirm: () => void;
   onOpen: () => void;
 }) {
   const { item } = props;
   const info = familyLines(item, props.family);
+  const eaten = props.control === "eaten";
+  const row = useRef<HTMLButtonElement>(null);
   return (
-    <li>
+    <li className="plan-day-row">
+      {/* The circle is drawn only where it works: on the free plan the
+          upgrade note lives in the meal's own pane, not on every row. */}
+      {props.control === "confirm" ? (
+        <button
+          type="button"
+          className="plan-row-confirm"
+          aria-label={`Confirm ${itemTitle(item)} as eaten`}
+          onClick={() => {
+            props.onConfirm();
+            // This button goes away once the meal is eaten.
+            row.current?.focus();
+          }}
+        >
+          <Circle />
+        </button>
+      ) : null}
       <button
+        ref={row}
         type="button"
-        className={`plan-row${props.eaten ? " is-eaten" : ""}`}
+        className={`plan-row${eaten ? " is-eaten" : ""}`}
         onClick={props.onOpen}
       >
-        {props.eaten ? (
+        {eaten ? (
           <span className="plan-row-eaten">
             <CheckCircle />
             <span className="sr-only">Eaten. </span>
@@ -307,6 +488,7 @@ function DayRow(props: {
           <span className="plan-row-macros">{macroLine(item)}</span>
         </span>
       </button>
+      {props.problem ? <ActionProblem text={props.problem} /> : null}
     </li>
   );
 }
@@ -317,12 +499,18 @@ function MealPane(
   props: PaneProps & {
     pane: Extract<Pane, { kind: "meal" }>;
     heading: HeadingRef;
+    actions: Actions;
   },
 ) {
+  const { actions } = props;
   const { item, others, day, meal } = props.pane;
   const info = familyLines(item, props.family);
   const { title: dayTitle, detail } = dayHeading(day, props.today);
-  const eaten = props.confirmedIds?.has(item.id) === true;
+  const control = confirmControl(item, props.plan, props.confirmedIds);
+  const eaten = control === "eaten";
+  const options = audienceOptions(item, props.family);
+  const [choosing, setChoosing] = useState(false);
+  const whoButton = useRef<HTMLButtonElement>(null);
 
   const src = imageSrc(item.recipe?.imageUrl);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -367,6 +555,79 @@ function MealPane(
             <CheckCircle />
             Eaten
           </p>
+        ) : null}
+
+        <div className="plan-actions">
+          {control === "confirm" || control === "upgrade" ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              onClick={() => {
+                if (control === "upgrade") {
+                  actions.showUpgrade(item);
+                  return;
+                }
+                actions.confirm(item);
+                // This button gives way to "Eaten".
+                props.heading.current?.focus();
+              }}
+            >
+              Confirm as eaten
+            </button>
+          ) : null}
+          {options.length > 0 ? (
+            <button
+              ref={whoButton}
+              type="button"
+              className="btn btn-quiet btn-small"
+              aria-expanded={choosing}
+              aria-controls="plan-audience"
+              onClick={() => setChoosing((open) => !open)}
+            >
+              Who’s it for?
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-quiet btn-small plan-remove"
+            onClick={() => actions.remove(item)}
+          >
+            Remove
+          </button>
+        </div>
+        {choosing ? (
+          <div
+            id="plan-audience"
+            className="plan-chips"
+            role="group"
+            aria-label="Who’s it for?"
+          >
+            {options.map((option) => (
+              <button
+                key={option.label + String(option.choice.familyProfileId)}
+                type="button"
+                className="plan-chip"
+                aria-pressed={option.selected}
+                onClick={() => {
+                  setChoosing(false);
+                  whoButton.current?.focus();
+                  if (!option.selected) {
+                    actions.setAudience(item, option.choice);
+                  }
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {actions.upgradeFor === item.id ? (
+          <p className="plan-action-note" role="status">
+            {UPGRADE_NOTE.confirm}
+          </p>
+        ) : null}
+        {actions.problem?.itemId === item.id ? (
+          <ActionProblem text={actions.problem.text} />
         ) : null}
       </div>
 

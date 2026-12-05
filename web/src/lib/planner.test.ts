@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import {
+  actionProblemText,
+  audienceOptions,
+  confirmControl,
   dayHeading,
   daySections,
   dayTotals,
@@ -20,6 +23,9 @@ import {
   ringFraction,
   selectionAfterMidnight,
   windowStartFor,
+  withAudience,
+  withConfirmed,
+  withoutItem,
   writeSelection,
   type Selection,
 } from "./planner";
@@ -440,5 +446,222 @@ describe("selectionAfterMidnight", () => {
     expect(selectionAfterMidnight(other, was, now)).toBe(other);
     const meal: Selection = { kind: "item", day: "2026-12-02", itemId: 1 };
     expect(selectionAfterMidnight(meal, was, now)).toBe(meal);
+  });
+});
+
+// --- Slice S2: remove, who it's for, confirm as eaten -----------------------
+
+describe("withoutItem", () => {
+  it("takes one meal out and leaves the list it was given alone", () => {
+    const list = [item({ id: 1 }), item({ id: 2 }), item({ id: 3 })];
+    expect(withoutItem(list, 2).map((i) => i.id)).toEqual([1, 3]);
+    expect(list).toHaveLength(3);
+  });
+
+  it("returns the same list when the meal is not in it", () => {
+    const list = [item({ id: 1 })];
+    expect(withoutItem(list, 9)).toBe(list);
+  });
+});
+
+describe("withAudience", () => {
+  it("changes who one meal is for", () => {
+    const list = [item({ id: 1 }), item({ id: 2 })];
+    const next = withAudience(list, 2, {
+      audience: "profile",
+      familyProfileId: 7,
+    });
+    expect(next[1]).toMatchObject({ audience: "profile", familyProfileId: 7 });
+    expect(next[0]).toBe(list[0]);
+    expect(list[1].audience).toBe("self");
+  });
+
+  it("returns the same list when the meal is not in it", () => {
+    const list = [item({ id: 1 })];
+    expect(
+      withAudience(list, 9, { audience: "shared", familyProfileId: null }),
+    ).toBe(list);
+  });
+});
+
+describe("withConfirmed", () => {
+  it("adds the meal to the day's eaten meals", () => {
+    expect(withConfirmed({ confirmedMealPlanItemIds: [1] }, 2)).toEqual({
+      confirmedMealPlanItemIds: [1, 2],
+    });
+  });
+
+  it("starts the list when the day had none, and keeps other fields", () => {
+    const summary: {
+      totalCalories: number;
+      confirmedMealPlanItemIds?: number[];
+    } = { totalCalories: 5 };
+    expect(withConfirmed(summary, 2)).toEqual({
+      totalCalories: 5,
+      confirmedMealPlanItemIds: [2],
+    });
+  });
+
+  it("does not list a meal twice", () => {
+    const summary = { confirmedMealPlanItemIds: [2] };
+    expect(withConfirmed(summary, 2)).toBe(summary);
+  });
+});
+
+describe("confirmControl", () => {
+  const mine = item({ id: 1, audience: "self" });
+  const none = new Set<number>();
+
+  it("offers Confirm on the premium plan", () => {
+    expect(confirmControl(mine, "premium", none)).toBe("confirm");
+    expect(confirmControl(item({ audience: "shared" }), "premium", none)).toBe(
+      "confirm",
+    );
+  });
+
+  it("shows the control on the free plan, to open the upgrade note", () => {
+    expect(confirmControl(mine, "free", none)).toBe("upgrade");
+  });
+
+  it("shows nothing premium while the plan is not known", () => {
+    expect(confirmControl(mine, "loading", none)).toBe("none");
+    expect(confirmControl(mine, "failed", none)).toBe("none");
+  });
+
+  it("shows nothing until the day's eaten meals are known", () => {
+    expect(confirmControl(mine, "premium", undefined)).toBe("none");
+  });
+
+  it("never offers a family profile's own meal", () => {
+    const theirs = item({ audience: "profile", familyProfileId: 7 });
+    expect(confirmControl(theirs, "premium", none)).toBe("none");
+    expect(confirmControl(theirs, "free", none)).toBe("none");
+  });
+
+  it("says Eaten once confirmed, on any plan", () => {
+    const eaten = new Set([1]);
+    expect(confirmControl(mine, "premium", eaten)).toBe("eaten");
+    expect(confirmControl(mine, "free", eaten)).toBe("eaten");
+    expect(confirmControl(mine, "loading", eaten)).toBe("eaten");
+  });
+});
+
+describe("audienceOptions", () => {
+  const family = {
+    profiles: [
+      { id: 7, name: "Ivy" },
+      { id: 8, name: "Sam" },
+    ],
+    userAllergies: [],
+  } as unknown as Parameters<typeof audienceOptions>[1];
+
+  it("is empty without family planning: the control is not drawn", () => {
+    expect(audienceOptions(item(), null)).toEqual([]);
+  });
+
+  it("lists Everyone, Just me and each profile, marking the current one", () => {
+    const options = audienceOptions(
+      item({ audience: "profile", familyProfileId: 8 }),
+      family,
+    );
+    expect(options.map((o) => o.label)).toEqual([
+      "Everyone",
+      "Just me",
+      "Ivy",
+      "Sam",
+    ]);
+    expect(options.map((o) => o.selected)).toEqual([false, false, false, true]);
+    expect(options[0].choice).toEqual({
+      audience: "shared",
+      familyProfileId: null,
+    });
+    expect(options[1].choice).toEqual({
+      audience: "self",
+      familyProfileId: null,
+    });
+    expect(options[2].choice).toEqual({
+      audience: "profile",
+      familyProfileId: 7,
+    });
+  });
+
+  it("marks Just me for a meal of the person's own", () => {
+    const options = audienceOptions(item({ audience: "self" }), family);
+    expect(options.find((o) => o.selected)?.label).toBe("Just me");
+  });
+});
+
+describe("actionProblemText", () => {
+  const reply = (status: number, code?: string, error?: string) => ({
+    status,
+    body: status === 0 ? null : { code, error },
+  });
+
+  it("says Already marked as eaten for a second confirm", () => {
+    expect(
+      actionProblemText("confirm", reply(409, "ALREADY_CONFIRMED", "x")),
+    ).toBe("Already marked as eaten");
+  });
+
+  it("explains why an eaten meal cannot move to someone else", () => {
+    expect(
+      actionProblemText("audience", reply(409, "ALREADY_CONFIRMED", "x")),
+    ).toMatch(/already marked as eaten/);
+  });
+
+  it("points a premium refusal at the phone app", () => {
+    for (const action of ["confirm", "audience"] as const) {
+      expect(
+        actionProblemText(action, reply(403, "PREMIUM_REQUIRED", "x")),
+      ).toMatch(/Premium.*phone app/);
+    }
+  });
+
+  it("says family planning is off", () => {
+    expect(
+      actionProblemText("audience", reply(409, "FAMILY_PLANNING_OFF", "x")),
+    ).toMatch(/turned off/);
+  });
+
+  it("says a meal that is gone is gone", () => {
+    expect(actionProblemText("remove", reply(404, "NOT_FOUND", "x"))).toMatch(
+      /no longer in your plan/,
+    );
+  });
+
+  it("asks to wait when there were too many tries", () => {
+    expect(actionProblemText("remove", reply(429))).toMatch(/Wait/);
+    expect(actionProblemText("confirm", reply(400, "RATE_LIMITED"))).toMatch(
+      /Wait/,
+    );
+  });
+
+  it("blames the connection when the request never arrived", () => {
+    expect(actionProblemText("remove", reply(0))).toMatch(/connection/);
+  });
+
+  it("uses the server's own message for another refusal", () => {
+    expect(
+      actionProblemText(
+        "confirm",
+        reply(
+          400,
+          "VALIDATION_ERROR",
+          "A meal planned for a family profile cannot be confirmed",
+        ),
+      ),
+    ).toBe("A meal planned for a family profile cannot be confirmed");
+  });
+
+  it("uses its own words for a server fault, per action", () => {
+    expect(actionProblemText("remove", reply(500, "INTERNAL", "boom"))).toBe(
+      "We couldn’t remove this meal. Please try again.",
+    );
+    expect(actionProblemText("confirm", reply(500))).toBe(
+      "We couldn’t mark this meal as eaten. Please try again.",
+    );
+    expect(actionProblemText("audience", reply(502))).toBe(
+      "We couldn’t change who this meal is for. Please try again.",
+    );
   });
 });

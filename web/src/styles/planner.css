@@ -824,3 +824,71 @@
 .plan-also .plan-row-title {
   white-space: normal;
 }
+
+/* ---- Changing a meal (slice S2) ---- */
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Remove sits apart from the two things done far more often. */
+.btn.plan-remove {
+  margin-left: auto;
+  color: var(--error);
+}
+
+.btn.plan-remove:hover,
+.btn.plan-remove:active {
+  color: var(--error);
+}
+
+.plan-action-problem,
+.plan-action-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.plan-action-problem {
+  color: var(--error);
+}
+
+.plan-action-note {
+  color: var(--text-secondary);
+}
+
+.plan-day-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plan-day-row .plan-row {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.plan-row-confirm {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.plan-row-confirm:hover {
+  color: var(--success);
+  background: var(--background-secondary);
+}
+
+.plan-row-confirm:active {
+  background: var(--background-tertiary);
+}
