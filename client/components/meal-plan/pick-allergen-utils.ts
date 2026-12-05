@@ -1,6 +1,4 @@
-import { deriveRecipeAllergens } from "@shared/constants/allergens";
 import {
-  UNCHECKED_MEAL,
   getPickWarning,
   pickNeedsCheck,
   type PickedMeal,
@@ -14,25 +12,11 @@ export {
   UNCHECKED_MEAL,
   getPickWarning,
   pickNeedsCheck,
+  pickedFromIngredientNames,
   pickedFromRecipe,
   type PickedMeal,
   type PickWarning,
 } from "@shared/lib/meal-plan/pick-allergens";
-
-/**
- * A recipe not saved yet: the same derivation the server runs on save. The
- * server first collapses runs of whitespace (`normalizeTitle`), and the
- * allergen keywords match multi-word text, so a pasted "monkey\u00a0nut" must
- * be read as "monkey nut" here too or it would miss a clash the server finds.
- */
-export function pickedFromIngredientNames(names: string[]): PickedMeal {
-  const tidy = names
-    .map((n) => n.trim().split(/\s+/).join(" "))
-    .filter(Boolean);
-  return tidy.length > 0
-    ? { allergens: deriveRecipeAllergens(tidy) }
-    : UNCHECKED_MEAL;
-}
 
 /** The confirm step for a clash: the add goes ahead only on "Add anyway". */
 export function pickClashPrompt(lines: string[]): {

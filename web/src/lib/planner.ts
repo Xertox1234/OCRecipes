@@ -29,12 +29,17 @@ import type {
   PickAudience,
   PickFamily,
 } from "@shared/lib/meal-plan/pick-allergens";
+import type {
+  EntryTotals,
+  ParsedFoodItem,
+} from "@shared/lib/meal-plan/simple-entry";
 import type { Allergy, FamilyProfile, MealPlanRecipe } from "@shared/schema";
 import {
   isFamilyPlanningActive,
   type MealAudience,
 } from "@shared/types/family";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
+import type { MealSuggestion } from "@shared/types/meal-suggestions";
 import type {
   PremiumFeatures,
   SubscriptionStatus,
@@ -511,7 +516,7 @@ const ACTION_FAILED: Record<MealAction, string> = {
   remove: "We couldn’t remove this meal. Please try again.",
   audience: "We couldn’t change who this meal is for. Please try again.",
   confirm: "We couldn’t mark this meal as eaten. Please try again.",
-  add: "We couldn’t add this recipe to your plan. Please try again.",
+  add: "We couldn’t add this to your plan. Please try again.",
 };
 
 /** Why a change to a meal did not happen, in words for beside the control. */
@@ -634,6 +639,105 @@ export function addedText(
   return note ? `${added}. ${note}.` : added;
 }
 
+// --- Simple Entry and Suggest a meal (slice S4) -----------------------------
+
+/**
+ * What the two AI rows of the add pane do. Both are Premium: nothing premium
+ * is drawn while the plan is unknown, and a free account sees the rows, which
+ * explain the upgrade instead of opening (the spec's "Free users").
+ */
+export function addMenu(plan: Plan): "hidden" | "upgrade" | "open" {
+  if (plan === "premium") return "open";
+  return plan === "free" ? "upgrade" : "hidden";
+}
+
+export const AI_UPGRADE_NOTE =
+  "Simple Entry and meal suggestions are part of Premium. Upgrade in the OCRecipes phone app.";
+
+/** A saved recipe's title is 3 to 200 characters; the dish name becomes one. */
+export const DISH_NAME_MAX = 200;
+const DISH_NAME_MIN = 3;
+
+export function canEstimate(text: string): boolean {
+  const length = text.trim().length;
+  return length >= DISH_NAME_MIN && length <= DISH_NAME_MAX;
+}
+
+/**
+ * The recipe a Simple Entry saves: the dish name and one serving's adjusted
+ * totals (the phone's SimpleEntrySheet). It is sent inline with the meal, so
+ * both are saved together or not at all.
+ */
+export function entryRecipe(title: string, totals: EntryTotals) {
+  return {
+    title: title.trim(),
+    sourceType: "quick_entry" as const,
+    caloriesPerServing: String(totals.calories),
+    proteinPerServing: String(totals.protein),
+    carbsPerServing: String(totals.carbs),
+    fatPerServing: String(totals.fat),
+    servings: 1,
+  };
+}
+
+/** "420 kcal · 25 min · Easy" under a suggestion's title. */
+export function suggestionLine(
+  suggestion: Pick<
+    MealSuggestion,
+    "calories" | "prepTimeMinutes" | "difficulty"
+  >,
+): string {
+  const parts = [
+    `${Math.round(suggestion.calories).toLocaleString("en-US")} kcal`,
+  ];
+  if (suggestion.prepTimeMinutes > 0) {
+    parts.push(`${suggestion.prepTimeMinutes} min`);
+  }
+  parts.push(suggestion.difficulty);
+  return parts.join(" · ");
+}
+
+/** How many more times today the server will make new suggestions. */
+export function remainingNote(remaining: number): string {
+  if (remaining <= 0) return "No new suggestions left today";
+  return `${remaining} new ${remaining === 1 ? "suggestion" : "suggestions"} left today`;
+}
+
+export type AiAction = "estimate" | "extra" | "suggest";
+
+const AI_FAILED: Record<AiAction, string> = {
+  estimate: "We couldn’t estimate that. Try a simpler description.",
+  extra: "We couldn’t estimate that one. Try another.",
+  suggest: "We couldn’t get suggestions. Please try again.",
+};
+
+/** Why an estimate or a suggestion did not arrive, for beside its button. */
+export function aiProblemText(action: AiAction, reply: Reply): string {
+  if (reply.status === 0) {
+    return "We couldn’t reach OCRecipes. Check your connection and try again.";
+  }
+  const body = isRecord(reply.body) ? reply.body : {};
+  const code = body.code;
+  if (code === "PREMIUM_REQUIRED") return AI_UPGRADE_NOTE;
+  if (code === "AI_SHARING_REQUIRED") {
+    return "This uses AI. Allow AI features in the OCRecipes phone app, then try again.";
+  }
+  if (code === "AI_NOT_CONFIGURED" || reply.status === 503) {
+    return "This isn’t available right now. Please try again later.";
+  }
+  // One code, two meanings: the day's ten are used, or one is being made
+  // right now (in another tab or on the phone). Only the words tell them apart.
+  if (code === "DAILY_LIMIT_REACHED") {
+    return typeof body.error === "string" && body.error.includes("already")
+      ? "A suggestion is already on its way. Wait a moment, then try again."
+      : "You’ve used today’s new suggestions. More arrive tomorrow.";
+  }
+  if (reply.status === 429 || code === "RATE_LIMITED") {
+    return "Too many requests at once. Wait a minute, then try again.";
+  }
+  return AI_FAILED[action];
+}
+
 // --- What the API sent ------------------------------------------------------
 
 /** A plain object: the least a reply must be before its fields are read. */
@@ -687,5 +791,64 @@ export function isRecipeDetail(body: unknown): body is {
     isRecord(body) &&
     (body.allergens === null || Array.isArray(body.allergens)) &&
     Array.isArray(body.ingredients)
+  );
+}
+
+const isNumberOrNull = (value: unknown): value is number | null =>
+  value === null || typeof value === "number";
+
+/** The foods an estimate found (`POST /api/food/parse-text`). */
+export function isFoodList(body: unknown): body is { items: ParsedFoodItem[] } {
+  return (
+    isRecord(body) &&
+    Array.isArray(body.items) &&
+    body.items.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.name === "string" &&
+        typeof entry.quantity === "number" &&
+        (entry.unit == null || typeof entry.unit === "string") &&
+        (entry.servingSize == null || typeof entry.servingSize === "string") &&
+        isNumberOrNull(entry.calories) &&
+        isNumberOrNull(entry.protein) &&
+        isNumberOrNull(entry.carbs) &&
+        isNumberOrNull(entry.fat),
+    )
+  );
+}
+
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((entry) => typeof entry === "string");
+
+/**
+ * Meal suggestions, as far as showing, checking and saving one relies on
+ * them (`POST /api/meal-plan/suggest`). The ingredients must be readable:
+ * the allergy check runs on their names.
+ */
+export function isSuggestionReply(
+  body: unknown,
+): body is { suggestions: MealSuggestion[]; remainingToday: number } {
+  return (
+    isRecord(body) &&
+    typeof body.remainingToday === "number" &&
+    Array.isArray(body.suggestions) &&
+    body.suggestions.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.title === "string" &&
+        typeof entry.description === "string" &&
+        typeof entry.calories === "number" &&
+        typeof entry.protein === "number" &&
+        typeof entry.carbs === "number" &&
+        typeof entry.fat === "number" &&
+        typeof entry.prepTimeMinutes === "number" &&
+        typeof entry.difficulty === "string" &&
+        isStringList(entry.instructions) &&
+        isStringList(entry.dietTags) &&
+        Array.isArray(entry.ingredients) &&
+        entry.ingredients.every(
+          (ing) => isRecord(ing) && typeof ing.name === "string",
+        ),
+    )
   );
 }

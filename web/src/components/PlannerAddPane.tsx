@@ -1,7 +1,7 @@
-// The planner's add pane (slice S3): "Add to Dinner · Wed, Dec 2", who the
-// meal is for, and the person's saved recipes to pick from. The phone's add
-// menu also has Simple Entry, Import and Suggest; those rows arrive with
-// their own slices, so for now the recipes are shown straight away.
+// The planner's add pane: "Add to Dinner · Wed, Dec 2", who the meal is for,
+// then the ways to add one. Slice S3 drew the person's saved recipes; slice
+// S4 puts Simple Entry and Suggest a meal above them (PlannerAddFlows.tsx).
+// The phone's menu also has Import Recipe, which the web does not draw yet.
 // Spec: docs/superpowers/specs/2026-12-02-web-meal-planner-design.md.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,13 +11,21 @@ import {
   formatSheetDayLabel,
   type GridFamily,
 } from "@shared/lib/meal-plan/grid";
-import { MEAL_LABELS, type MealType } from "@shared/lib/meal-plan/items";
+import {
+  MEAL_LABELS,
+  suggestionToPlanItem,
+  type MealType,
+} from "@shared/lib/meal-plan/items";
+import type { PickWarning } from "@shared/lib/meal-plan/pick-allergens";
 import type { Allergy, MealPlanRecipe } from "@shared/schema";
 
 import {
+  AI_UPGRADE_NOTE,
+  addMenu,
   addStep,
   audienceOptions,
   dayHeading,
+  entryRecipe,
   imageSrc,
   matchingRecipes,
   pickPeople,
@@ -26,8 +34,16 @@ import {
   type AudienceChoice,
   type Plan,
 } from "../lib/planner";
-import { checkPick, useSavedRecipes, type AddInput } from "../lib/planner-data";
-import { ChevronLeft } from "./planner-icons";
+import {
+  checkPick,
+  checkUnsaved,
+  useSavedRecipes,
+  useSuggestions,
+  type AddInput,
+  type AddSource,
+} from "../lib/planner-data";
+import { SimpleEntryFlow, SuggestFlow } from "./PlannerAddFlows";
+import { ChevronLeft, ChevronRight } from "./planner-icons";
 
 export interface AddPaneProps {
   day: string;
@@ -40,8 +56,8 @@ export interface AddPaneProps {
   /** Who a new meal is for until someone chooses (the phone's default). */
   defaultChoice: AudienceChoice;
   heading: RefObject<HTMLHeadingElement | null>;
-  /** The recipe on its way into this slot. */
-  addingId: number | null;
+  /** What is on its way into this slot (an `AddInput` key). */
+  addingKey: string | null;
   /** An add is on its way, here or in another slot: nothing may be picked. */
   locked: boolean;
   /** Why the last add to this slot did not happen. */
@@ -50,11 +66,23 @@ export interface AddPaneProps {
   onBack: () => void;
 }
 
-/** A recipe that clashes with an allergy, waiting for "Add anyway". */
+/** A meal about to be added: a saved recipe, an entry or a suggestion. */
+interface Candidate {
+  key: string;
+  title: string;
+  source: AddSource;
+  servings?: number;
+}
+
+/** A meal that clashes with an allergy, waiting for "Add anyway". */
 interface Clash {
-  recipe: MealPlanRecipe;
+  candidate: Candidate;
   lines: string[];
 }
+
+const recipeKey = (id: number) => `recipe-${id}`;
+const suggestionKey = (index: number) => `suggestion-${index}`;
+const ENTRY_KEY = "entry";
 
 export default function PlannerAddPane(props: AddPaneProps) {
   const { day, meal } = props;
@@ -70,16 +98,41 @@ export default function PlannerAddPane(props: AddPaneProps) {
   const [checking, setChecking] = useState<number | null>(null);
   const [clash, setClash] = useState<Clash | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const adding = props.addingId !== null;
+  const adding = props.addingKey !== null;
   const busy = checking !== null || props.locked;
+
+  // Which way of adding is open. Simple Entry and Suggest ask an AI model:
+  // both are Premium, and Suggest is sent by the click on its row, never by
+  // the view appearing (each new one is one of the day's ten).
+  const [mode, setMode] = useState<"menu" | "entry" | "suggest">("menu");
+  const [upgrade, setUpgrade] = useState(false);
+  const menu = addMenu(props.plan);
+  const suggest = useSuggestions();
+  const askSuggestions = () => suggest.mutate({ day, meal });
+  const toMenu = () => {
+    setMode("menu");
+    props.heading.current?.focus();
+  };
+  const open = (next: "entry" | "suggest") => {
+    if (busy) return;
+    setRefused(null);
+    if (menu !== "open") {
+      setUpgrade(true);
+      return;
+    }
+    setMode(next);
+    if (next === "suggest" && !suggest.isPending && !suggest.data) {
+      askSuggestions();
+    }
+  };
 
   // The check is a request: its answer must not land in a pane that has
   // since been closed or swapped for another slot.
-  const open = useRef(true);
+  const mounted = useRef(true);
   useEffect(() => {
-    open.current = true;
+    mounted.current = true;
     return () => {
-      open.current = false;
+      mounted.current = false;
     };
   }, []);
 
@@ -88,38 +141,49 @@ export default function PlannerAddPane(props: AddPaneProps) {
     if (clash) clashHeading.current?.focus();
   }, [clash]);
 
-  const add = (recipe: MealPlanRecipe, note: string | null) =>
-    props.onAdd({
-      recipeId: recipe.id,
-      title: recipe.title,
-      day,
-      meal,
-      choice,
-      note,
-    });
+  const add = (candidate: Candidate, note: string | null) =>
+    props.onAdd({ ...candidate, day, meal, choice, note });
+
+  /** Asked at each add: the page may have been open since before midnight. */
+  const dayAllowed = (): boolean => {
+    setRefused(null);
+    const step = addStep(day, new Date(), props.plan);
+    if (step.allowed) return true;
+    setRefused(step.reason ?? "This day is too far ahead to plan yet.");
+    return false;
+  };
+
+  /** A clash asks first; a meal that could not be checked says so afterwards. */
+  const offer = (candidate: Candidate, warning: PickWarning) => {
+    if (warning?.kind === "clash") {
+      setClash({ candidate, lines: warning.lines });
+      return;
+    }
+    add(candidate, warning ? ALLERGENS_NOT_CHECKED : null);
+  };
+
+  const people = () => pickPeople(choice, props.family, props.userAllergies);
+
+  /** A suggestion or an entry: nothing saved to read, so the check is at hand. */
+  const pickUnsaved = (candidate: Candidate, ingredients: string[] | null) => {
+    if (busy || !dayAllowed()) return;
+    offer(candidate, checkUnsaved(ingredients, people()));
+  };
 
   const pick = async (recipe: MealPlanRecipe) => {
-    if (busy) return;
-    setRefused(null);
-    // Asked again here: the page may have been open since before midnight.
-    const step = addStep(day, new Date(), props.plan);
-    if (!step.allowed) {
-      setRefused(step.reason ?? "This day is too far ahead to plan yet.");
-      return;
-    }
+    if (busy || !dayAllowed()) return;
     setChecking(recipe.id);
-    const warning = await checkPick(
-      client,
-      recipe.id,
-      pickPeople(choice, props.family, props.userAllergies),
-    );
-    if (!open.current) return;
+    const warning = await checkPick(client, recipe.id, people());
+    if (!mounted.current) return;
     setChecking(null);
-    if (warning?.kind === "clash") {
-      setClash({ recipe, lines: warning.lines });
-      return;
-    }
-    add(recipe, warning ? ALLERGENS_NOT_CHECKED : null);
+    offer(
+      {
+        key: recipeKey(recipe.id),
+        title: recipe.title,
+        source: { recipeId: recipe.id },
+      },
+      warning,
+    );
   };
 
   const problem = refused ?? props.problem;
@@ -189,7 +253,7 @@ export default function PlannerAddPane(props: AddPaneProps) {
             <h3 id="plan-allergy-heading" ref={clashHeading} tabIndex={-1}>
               Allergy check
             </h3>
-            <p className="plan-allergy-recipe">{clash.recipe.title}</p>
+            <p className="plan-allergy-recipe">{clash.candidate.title}</p>
             <ul className="plan-allergy-lines">
               {clash.lines.map((line) => (
                 <li key={line} className="plan-clash">
@@ -204,7 +268,7 @@ export default function PlannerAddPane(props: AddPaneProps) {
                 className="btn btn-primary btn-small"
                 aria-disabled={adding}
                 onClick={() => {
-                  if (!adding) add(clash.recipe, null);
+                  if (!adding) add(clash.candidate, null);
                 }}
               >
                 {adding ? "Adding…" : "Add anyway"}
@@ -221,20 +285,120 @@ export default function PlannerAddPane(props: AddPaneProps) {
               </button>
             </div>
           </div>
-        ) : (
-          <RecipePicker
-            recipes={recipes.data}
-            failed={recipes.isLoadingError}
-            onRetry={() => void recipes.refetch()}
-            query={query}
-            onQuery={setQuery}
-            busyId={checking ?? props.addingId}
+        ) : mode === "entry" ? (
+          <SimpleEntryFlow
+            meal={meal}
+            adding={props.addingKey === ENTRY_KEY}
             locked={busy}
-            onPick={(recipe) => void pick(recipe)}
+            onBack={toMenu}
+            onAdd={(title, totals, servings) =>
+              // An entry keeps no ingredients: it cannot be checked.
+              pickUnsaved(
+                {
+                  key: ENTRY_KEY,
+                  title: title.trim(),
+                  source: { recipe: entryRecipe(title, totals) },
+                  servings,
+                },
+                null,
+              )
+            }
           />
+        ) : mode === "suggest" ? (
+          <SuggestFlow
+            meal={meal}
+            pending={suggest.isPending}
+            error={suggest.error}
+            data={suggest.data}
+            addingIndex={
+              suggest.data?.suggestions.findIndex(
+                (_, index) => props.addingKey === suggestionKey(index),
+              ) ?? null
+            }
+            locked={busy}
+            onRetry={() => {
+              if (!suggest.isPending) askSuggestions();
+            }}
+            onBack={toMenu}
+            onPick={(suggestion, index) =>
+              pickUnsaved(
+                {
+                  key: suggestionKey(index),
+                  title: suggestion.title,
+                  source: {
+                    recipe: suggestionToPlanItem(suggestion, day, meal).recipe,
+                  },
+                },
+                suggestion.ingredients.map((ing) => ing.name),
+              )
+            }
+          />
+        ) : (
+          <>
+            {menu !== "hidden" ? (
+              <div className="plan-add-ways">
+                <ul className="plan-rows">
+                  <WayRow
+                    title="Simple Entry"
+                    about="Type a dish and get an estimate"
+                    locked={busy}
+                    onOpen={() => open("entry")}
+                  />
+                  <WayRow
+                    title="Suggest a meal"
+                    about="Three ideas that fit this day"
+                    locked={busy}
+                    onOpen={() => open("suggest")}
+                  />
+                </ul>
+                {upgrade ? (
+                  <p className="plan-action-note" role="status">
+                    {AI_UPGRADE_NOTE}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <RecipePicker
+              recipes={recipes.data}
+              failed={recipes.isLoadingError}
+              onRetry={() => void recipes.refetch()}
+              query={query}
+              onQuery={setQuery}
+              busyKey={
+                checking !== null ? recipeKey(checking) : props.addingKey
+              }
+              locked={busy}
+              onPick={(recipe) => void pick(recipe)}
+            />
+          </>
         )}
       </div>
     </>
+  );
+}
+
+/** One way of adding a meal: a row of the add menu. */
+function WayRow(props: {
+  title: string;
+  about: string;
+  locked: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="plan-row plan-way"
+        aria-disabled={props.locked}
+        onClick={props.onOpen}
+      >
+        <span className="plan-row-text">
+          <span className="plan-row-title">{props.title}</span>
+          <span className="plan-row-macros">{props.about}</span>
+        </span>
+        <ChevronRight />
+      </button>
+    </li>
   );
 }
 
@@ -244,8 +408,8 @@ function RecipePicker(props: {
   onRetry: () => void;
   query: string;
   onQuery: (next: string) => void;
-  /** The recipe being checked or added. */
-  busyId: number | null;
+  /** What is being checked or added (an `AddInput` key). */
+  busyKey: string | null;
   locked: boolean;
   onPick: (recipe: MealPlanRecipe) => void;
 }) {
@@ -321,7 +485,7 @@ function RecipePicker(props: {
             <RecipeRow
               key={recipe.id}
               recipe={recipe}
-              busy={props.busyId === recipe.id}
+              busy={props.busyKey === recipeKey(recipe.id)}
               locked={props.locked}
               onPick={() => props.onPick(recipe)}
             />

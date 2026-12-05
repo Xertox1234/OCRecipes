@@ -502,8 +502,10 @@
   font-weight: 600;
 }
 
-/* The heading takes focus from a script, not from Tab: no ring. */
-.plan-pane h2:focus {
+/* A heading takes focus from a script, not from Tab: no ring. */
+.plan-pane h2:focus,
+.plan-pane h3:focus,
+.plan-pane h4:focus {
   outline: none;
 }
 
@@ -1016,6 +1018,192 @@
 .btn[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
+}
+
+/* The add menu and its two flows (slice S4). */
+.plan-add-ways,
+.plan-flow,
+.plan-entry-name,
+.plan-entry-review,
+.plan-entry-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-entry-name .btn,
+.plan-entry-review > .btn {
+  align-self: flex-start;
+}
+
+.plan-way {
+  align-items: center;
+  min-height: 56px;
+  color: var(--text);
+}
+
+.plan-way svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.plan-way[aria-disabled="true"],
+.plan-suggestion[aria-disabled="true"],
+.plan-stepper button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.plan-flow-head,
+.plan-entry-title,
+.plan-entry-servings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-flow-head h3 {
+  font: 600 16px/22px var(--font-sans);
+  color: var(--text);
+}
+
+.plan-flow-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--link);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-flow-back:hover {
+  background: var(--background-secondary);
+}
+
+.plan-search .plan-add-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.plan-suggestion-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.plan-suggestion-about {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.plan-entry-title h4 {
+  flex: 1;
+  min-width: 0;
+  font: 600 16px/22px var(--font-sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.plan-entry-rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.plan-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.plan-entry-row + .plan-entry-row {
+  border-top: 1px solid var(--border);
+}
+
+.plan-entry-food {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.plan-stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-stepper button {
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--border);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text);
+  font: 500 18px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-stepper button:hover {
+  background: var(--background-secondary);
+}
+
+.plan-stepper button:active {
+  background: var(--background-tertiary);
+}
+
+.plan-stepper-value {
+  min-width: 28px;
+  text-align: center;
+  font: 600 16px/22px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.plan-chip-small {
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.plan-entry-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-entry-extra .plan-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-entry-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.plan-entry-kcal {
+  font: 700 22px/28px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.plan-entry-kcal span {
+  font: 400 13px/18px var(--font-sans);
+  color: var(--text-secondary);
 }
 
 .plan-allergy {

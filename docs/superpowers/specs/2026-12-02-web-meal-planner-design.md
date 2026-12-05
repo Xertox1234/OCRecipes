@@ -91,7 +91,7 @@ without asking the server where item 123 is.)
 | Who's it for?                | `PATCH /api/meal-plan/items/:id`                                                                                                                                                           | S2    |
 | Confirm as eaten             | `POST /api/meal-plan/items/:id/confirm` (premium)                                                                                                                                          | S2    |
 | Add → Choose Recipe          | `GET /api/meal-plan/recipes`, then `POST /api/meal-plan/items` with `recipeId`. Web gets a **search-and-pick list of the user's saved recipes inside the pane**. "Create new" is deferred. | S3    |
-| Add → Simple Entry           | The phone's Simple Entry flow ends in `POST /api/meal-plan/items` with an inline `recipe`; the estimate call before it was not traced for this spec — trace it in the S4 plan.             | S4    |
+| Add → Simple Entry           | `POST /api/food/parse-text` (premium) for the estimate, then `POST /api/meal-plan/items` with an inline `recipe` (`sourceType: "quick_entry"`). Traced 2026-12-05: see "S4 is built".      | S4    |
 | Add → Suggest a meal         | `POST /api/meal-plan/suggest` (premium, daily cap), then add                                                                                                                               | S4    |
 | Change this meal             | **NEW** `PUT /api/meal-plan/items/:id/recipe`                                                                                                                                              | S5    |
 | View recipe                  | Deferred: needs a web recipe page. Until then the button is not drawn.                                                                                                                     | —     |
@@ -224,6 +224,35 @@ S3 is built (2026-12-05), web only: both routes were already there. What it sett
   on that route (the storage function already takes a title), then the web searches all of them.
 - **The new meal is not drawn early:** it has no id until the server answers. The pick stays
   busy until the meals are read again, then the pane opens the new meal.
+
+S4 is built (2026-12-05), web only: all three routes were already there. What it settled:
+
+- **The add pane is now a menu.** Under "Who's it for?": Simple Entry and Suggest a meal, then the
+  saved recipes. A row opens its flow in the pane; "Other ways to add" and Escape go back.
+- **Simple Entry, traced.** The phone asks `POST /api/food/parse-text` for the foods, lets the
+  person change amounts, then saves a slim recipe (`POST /api/meal-plan/recipes`) and adds it by
+  id, keeping the recipe id for a retry. The web sends the same recipe **inline** with the add:
+  one request, recipe and meal saved together, nothing to retry around. The maths and copy moved
+  to `shared/lib/meal-plan/simple-entry.ts`; the phone re-exports them.
+- **No voice entry** on the web. The drink and side chips and "Something else" are kept; each is
+  one more estimate, started only by its own click.
+- **Suggest is sent by the click on its row, never by the view appearing.** Each new set is one
+  of the day's ten. The server keeps a set for six hours, so there is no "Suggest more" button: it
+  would return the same three. The pane says how many new sets are left today.
+- **Popular picks are not drawn.** The reply carries them, but a pick has no ingredients and no
+  steps, and the add route refuses such a recipe unless it is a quick entry. Filed for the phone:
+  `todos/P2-2026-12-05-popular-pick-add-refused-no-ingredients.md`.
+- **Allergy check.** A suggestion is checked by its ingredient names before the add (the phone's
+  rule); a clash asks first. A Simple Entry keeps no ingredients: "Allergens not checked", never
+  safe.
+- **Premium.** Both rows are hidden while the plan is unknown; a free account sees them and gets
+  "upgrade in the phone app" without a request being sent. This makes Simple Entry premium on the
+  web as it is in practice on the phone (the estimate route refuses a free account).
+- **Refusals the web has no screen for** get their own words: AI sharing not allowed ("Allow AI
+  features in the OCRecipes phone app"), AI not configured, the day's limit, and a suggestion
+  already being made (the last two share one error code; the message text tells them apart).
+- **The new meal's picture** is made after the save, as on the phone. The cell shows the title
+  until a later read of the plan brings the picture; the web does not poll for it.
 
 ## Testing (TDD)
 

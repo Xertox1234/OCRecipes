@@ -301,3 +301,65 @@ Not checked in a browser: more than 50 saved recipes (the "newest 50" line; cove
 test), no saved recipes, a recipe deleted on the phone between the list and the pick (404 text;
 unit test), the free plan, a screen reader, Safari and Firefox, real photos (local photos are
 relative paths and show the blank tile).
+
+## Meal plan, slice S4: Simple Entry and Suggest a meal (2026-12-05)
+
+Same direction and tokens; nothing new. The add pane gains the phone's menu: two rows above the
+saved recipes, each opening its flow inside the pane.
+
+### What people touch
+
+| Thing            | How it shows the direction                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Menu row         | The day pane's row, 56 px, a title, one quiet line saying what it does, a chevron                                |
+| Flow header      | The flow's name and a quiet terracotta "Other ways to add" back link                                             |
+| Dish name        | One 44 px field with its label above; it takes focus when the flow opens, Enter estimates                        |
+| Food row         | Name, "2 large · 100 g · 193 kcal", and two round 44 px buttons; the minus becomes "×" when the next tap removes |
+| Drink and side   | Small outline chips ("+ Coffee") and a "Something else" field; a chip says "Adding…" while its estimate is out   |
+| Total            | The one large number of the flow: kcal per serving, with the macro line under it                                 |
+| Servings         | The same round buttons around a number                                                                           |
+| Suggestion       | A row with a bold title, one line about the dish, "480 kcal · 30 min · Medium". The whole row is the pick        |
+| Upgrade          | One quiet line under the menu rows; no request is sent                                                           |
+| A failed request | Estimate: one red line under the field. Suggest: the pane's error card with Try Again                            |
+
+### Moments
+
+| Moment           | How often           | What it means     | Budget                                                                 |
+| ---------------- | ------------------- | ----------------- | ---------------------------------------------------------------------- |
+| Open a flow      | A few per session   | "This way"        | The body swaps at once; focus moves to the field or the flow's heading |
+| Estimate         | A few per session   | "Count it for me" | The button says "Estimating…"; the foods replace the field in one step |
+| Change an amount | Many times a minute | "More, less"      | The row's line and the total change in place; nothing moves or fades   |
+| Add a side       | A few per session   | "And a coffee"    | The chip says "Adding…"; the new row appears at the end of the list    |
+| Suggest          | Rare (ten a day)    | "Give me ideas"   | Three grey blocks and a line saying what is happening, then the rows   |
+| Pick or add      | A few per session   | "This one"        | "Adding…" on what was pressed; then the pane shows the new meal        |
+
+No signature moment: adding is routine. Amount changes are the most-seen moment and have no
+motion at all; a screen reader hears the new amount.
+
+### Motion
+
+Nothing new moves. Under reduced motion the pane changes at once, as before.
+
+### States checked
+
+Dev server against this branch's API, built-in browser (Chromium), local demo account (premium,
+one family profile allergic to tree nuts), 2026-12-05, dark theme. **The AI answers came from a
+local stand-in, not a model, and pictures were switched off: nothing was spent.** The routes, the
+nutrition lookups and the saves were the real ones.
+
+- The menu shows both rows above the saved recipes.
+- Suggest a meal: three rows and "9 new suggestions left today"; picking one adds it and opens
+  the new meal.
+- Simple Entry: the field has focus on opening (found and fixed: it was on the heading, so typing
+  went nowhere); Enter estimates; plus, minus and "×" change the rows and the total; "water" in
+  "Something else" adds a row; two servings; Add opens the new meal with 2 × the total and
+  "Allergens not checked", said and shown.
+- An estimate the stand-in refused: "We couldn't estimate that. Try a simpler description." under
+  the field; the text stays.
+- Escape in a flow: back to the menu, focus on the pane's heading, the address unchanged.
+- 375 px: no sideways scroll in the review step.
+
+Not checked in a browser: a real model's answers, a suggestion that clashes with an allergy (the
+check is unit-tested and the question block is S3's), the free plan's upgrade line, AI sharing
+switched off, the day's limit, light theme for the new controls, a screen reader, Safari and
+Firefox.
