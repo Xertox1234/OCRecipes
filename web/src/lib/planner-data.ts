@@ -210,8 +210,19 @@ async function send(
 type Items = MealPlanItemWithRelations[];
 type Snapshot = [QueryKey, unknown][];
 
+/**
+ * What the page does once a change is settled. Given to the hook, not to
+ * each `mutate` call: TanStack runs per-call handlers only for the latest
+ * call, so a second change started before the first answer would leave the
+ * first one's failure unsaid.
+ */
+export interface Outcome<Input> {
+  onDone: (input: Input) => void;
+  onFailed: (input: Input, error: unknown) => void;
+}
+
 /** Applies `change` to every cached run of days; returns what was there. */
-async function changePlans(
+export async function changePlans(
   client: QueryClient,
   change: (items: Items) => Items,
 ): Promise<Snapshot> {
@@ -224,32 +235,62 @@ async function changePlans(
   return before;
 }
 
-function putBack(client: QueryClient, snapshot: Snapshot | undefined): void {
+export function putBack(
+  client: QueryClient,
+  snapshot: Snapshot | undefined,
+): void {
   for (const [key, data] of snapshot ?? []) client.setQueryData(key, data);
 }
 
+export interface RemoveInput {
+  id: number;
+  title: string;
+}
+
 /** DELETE /api/meal-plan/items/:id. */
-export function useRemoveItem() {
+export function useRemoveItem(outcome: Outcome<RemoveInput>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => send("DELETE", `/api/meal-plan/items/${id}`),
-    onMutate: (id) => changePlans(client, (items) => withoutItem(items, id)),
-    onError: (_error, _id, snapshot) => putBack(client, snapshot),
+    mutationFn: ({ id }: RemoveInput) =>
+      send("DELETE", `/api/meal-plan/items/${id}`),
+    onMutate: ({ id }) =>
+      changePlans(client, (items) => withoutItem(items, id)),
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input, snapshot) => {
+      putBack(client, snapshot);
+      outcome.onFailed(input, error);
+    },
     onSettled: () => client.invalidateQueries({ queryKey: PLAN_KEY }),
   });
 }
 
+export interface AudienceInput {
+  id: number;
+  choice: AudienceChoice;
+}
+
 /** PATCH /api/meal-plan/items/:id: who the meal is for. */
-export function useSetAudience() {
+export function useSetAudience(outcome: Outcome<AudienceInput>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, choice }: { id: number; choice: AudienceChoice }) =>
+    mutationFn: ({ id, choice }: AudienceInput) =>
       send("PATCH", `/api/meal-plan/items/${id}`, { ...choice }),
     onMutate: ({ id, choice }) =>
       changePlans(client, (items) => withAudience(items, id, choice)),
-    onError: (_error, _input, snapshot) => putBack(client, snapshot),
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input, snapshot) => {
+      putBack(client, snapshot);
+      outcome.onFailed(input, error);
+    },
     onSettled: () => client.invalidateQueries({ queryKey: PLAN_KEY }),
   });
+}
+
+export interface ConfirmInput {
+  id: number;
+  /** The meal's day: which day's eaten meals to mark at once. */
+  day: string;
+  title: string;
 }
 
 /**
@@ -257,10 +298,10 @@ export function useSetAudience() {
  * log. The time zone goes with it, as on the phone: the server reads the
  * meal's day in that zone.
  */
-export function useConfirmItem() {
+export function useConfirmItem(outcome: Outcome<ConfirmInput>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: number; day: string }) =>
+    mutationFn: ({ id }: ConfirmInput) =>
       send("POST", `/api/meal-plan/items/${id}/confirm`, undefined, {
         "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
@@ -274,8 +315,10 @@ export function useConfirmItem() {
       );
       return { key, before };
     },
-    onError: (_error, _input, was) => {
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input, was) => {
       if (was) client.setQueryData(was.key, was.before);
+      outcome.onFailed(input, error);
     },
     onSettled: () =>
       Promise.all([

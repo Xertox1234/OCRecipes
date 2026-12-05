@@ -117,13 +117,34 @@ export default function PlannerPane(props: PaneProps) {
     heading.current?.focus();
   }, [paneKey]);
 
-  const removeItem = useRemoveItem();
-  const setAudience = useSetAudience();
-  const confirmItem = useConfirmItem();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [upgradeFor, setUpgradeFor] = useState<number | null>(null);
   // Read out by a screen reader; sighted people see the change itself.
   const [said, setSaid] = useState("");
+
+  const failed =
+    (action: MealAction) => (input: { id: number }, error: unknown) =>
+      setProblem({ itemId: input.id, text: problemText(action, error) });
+
+  const removeItem = useRemoveItem({
+    onDone: ({ id, title }) => {
+      setSaid(`Removed ${title}`);
+      props.onRemoved(id);
+    },
+    onFailed: (input, error) => {
+      // The meal is back in the pane: so is the focus.
+      focusAfterSwap.current = true;
+      failed("remove")(input, error);
+    },
+  });
+  const setAudience = useSetAudience({
+    onDone: () => setSaid("Changed who the meal is for"),
+    onFailed: failed("audience"),
+  });
+  const confirmItem = useConfirmItem({
+    onDone: ({ title }) => setSaid(`Marked ${title} as eaten`),
+    onFailed: failed("confirm"),
+  });
 
   const begin = () => {
     setProblem(null);
@@ -141,45 +162,20 @@ export default function PlannerPane(props: PaneProps) {
     remove: (item) => {
       begin();
       focusAfterSwap.current = true;
-      removeItem.mutate(item.id, {
-        onSuccess: () => {
-          setSaid(`Removed ${itemTitle(item)}`);
-          props.onRemoved(item.id);
-        },
-        onError: (error) => {
-          focusAfterSwap.current = true;
-          setProblem({ itemId: item.id, text: problemText("remove", error) });
-        },
-      });
+      removeItem.mutate({ id: item.id, title: itemTitle(item) });
     },
     setAudience: (item, choice) => {
       if (setAudience.isPending) return;
       begin();
-      setAudience.mutate(
-        { id: item.id, choice },
-        {
-          onSuccess: () => setSaid("Changed who the meal is for"),
-          onError: (error) =>
-            setProblem({
-              itemId: item.id,
-              text: problemText("audience", error),
-            }),
-        },
-      );
+      setAudience.mutate({ id: item.id, choice });
     },
     confirm: (item) => {
       begin();
-      confirmItem.mutate(
-        { id: item.id, day: item.plannedDate },
-        {
-          onSuccess: () => setSaid(`Marked ${itemTitle(item)} as eaten`),
-          onError: (error) =>
-            setProblem({
-              itemId: item.id,
-              text: problemText("confirm", error),
-            }),
-        },
-      );
+      confirmItem.mutate({
+        id: item.id,
+        day: item.plannedDate,
+        title: itemTitle(item),
+      });
     },
   };
 
@@ -601,6 +597,14 @@ function MealPane(
             className="plan-chips"
             role="group"
             aria-label="Who’s it for?"
+            onKeyDown={(event) => {
+              // Escape closes the chooser, not the whole meal.
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              setChoosing(false);
+              whoButton.current?.focus();
+            }}
           >
             {options.map((option) => (
               <button
