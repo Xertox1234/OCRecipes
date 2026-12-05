@@ -266,8 +266,13 @@ export default function PlannerPane(props: PaneProps) {
             defaultChoice={props.defaultChoice}
             heading={heading}
             addingId={
-              addItem.isPending ? (addItem.variables?.recipeId ?? null) : null
+              addItem.isPending &&
+              addItem.variables?.day === pane.day &&
+              addItem.variables.meal === pane.meal
+                ? addItem.variables.recipeId
+                : null
             }
+            locked={addItem.isPending}
             problem={
               addProblem?.slot === `${pane.day}|${pane.meal}`
                 ? addProblem.text

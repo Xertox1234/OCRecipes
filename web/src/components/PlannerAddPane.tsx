@@ -40,8 +40,10 @@ export interface AddPaneProps {
   /** Who a new meal is for until someone chooses (the phone's default). */
   defaultChoice: AudienceChoice;
   heading: RefObject<HTMLHeadingElement | null>;
-  /** The recipe whose add is on its way: nothing else may be picked. */
+  /** The recipe on its way into this slot. */
   addingId: number | null;
+  /** An add is on its way, here or in another slot: nothing may be picked. */
+  locked: boolean;
   /** Why the last add to this slot did not happen. */
   problem: string | null;
   onAdd: (input: AddInput) => void;
@@ -69,7 +71,7 @@ export default function PlannerAddPane(props: AddPaneProps) {
   const [clash, setClash] = useState<Clash | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const adding = props.addingId !== null;
-  const busy = checking !== null || adding;
+  const busy = checking !== null || props.locked;
 
   // The check is a request: its answer must not land in a pane that has
   // since been closed or swapped for another slot.
@@ -294,6 +296,14 @@ function RecipePicker(props: {
           placeholder="Search your recipes"
           autoComplete="off"
           onChange={(event) => props.onQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // Escape empties the box first; only from an empty box does it
+            // leave the pane.
+            if (event.key !== "Escape" || props.query === "") return;
+            event.preventDefault();
+            event.stopPropagation();
+            props.onQuery("");
+          }}
         />
       </label>
       <p className="sr-only" role="status">

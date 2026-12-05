@@ -289,7 +289,8 @@ one family profile allergic to tree nuts, nine saved recipes), 2026-12-05, dark 
 - Pick a recipe with pine nuts, for everyone: the allergy check names Ivy and takes focus; Escape
   and Cancel go back to the list; "Add anyway" adds it and the meal shows its clash line.
 - Add for Ivy while the grid shows "Me": the pane still opens the new meal.
-- Escape in the add pane: back to the grid, focus on the cell.
+- Escape in the add pane: back to the grid, focus on the cell. In a search box that holds text
+  it empties the box first.
 - A typed address 91 days ahead: the day shows with "You can plan up to 90 days ahead", no "+" in
   that column, no Add rows. Day 90 opens the add pane.
 - API stopped, then a pick: "We couldn't reach OCRecipes" (this found the line sat under the
