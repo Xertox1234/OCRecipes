@@ -1,7 +1,10 @@
 # Coach roadmap C4: a card's outline arrives with the reply
 
-Date: 2026-12-04. Status: **Approved by the owner, 2026-12-04**
-(including reading card kinds before the safety check, within the limits below).
+Date: 2026-12-04. Status: **Changed after the measurement, 2026-12-04.** The
+owner approved the design below, the measurement showed its server half
+answers a wait that is not there, and the owner then chose the app-only
+outline ("What is built instead", near the end). The server half and the
+safety-check exception are **not built**.
 
 ## Intent
 
@@ -184,6 +187,90 @@ taken back; an **outline** can be.
   outlines.
 - Seen on the iOS simulator with a recording across a reply, in light, dark
   and reduced motion.
+
+## Measured, 2026-12-04
+
+Five Coach Pro replies on a local server with the demo account (plan Task 0).
+Times in milliseconds. "Typing ends after cards" is how long the app's
+typing would still run after the `blocks` event arrived, from replaying the
+text arrivals through `nextReveal`; step pacing, which delays typing further,
+is not counted.
+
+| Message                 | Cards in the reply          | (a) fence written | (b) model done to `blocks` | Typing ends after cards | Seen wait |
+| ----------------------- | --------------------------- | ----------------- | -------------------------- | ----------------------- | --------- |
+| Three dinner ideas      | trail, quick replies        | 600               | 41                         | 2591                    | 0         |
+| How is my day going     | day progress, quick replies | 511               | 12                         | 2105                    | 0         |
+| Plan dinners for 3 days | trail, write card (plan)    | no fence          | 21                         | 2351                    | 0         |
+| Log a caesar salad      | trail, write card (food)    | no fence          | 20                         | 1309                    | 0         |
+| Protein chart, 7 days   | trail (no chart came)       | no fence          | 8                          | 2842                    | 0         |
+
+What this shows:
+
+- **There was no empty moment in any of the five.** The cards were ready 1.3
+  to 2.8 seconds before the typing finished. The cards wait for the typing,
+  not the other way round.
+- Part (b), the server's own work, is 8 to 41 ms here. It will be longer
+  against the production database, but not by seconds.
+- Part (a) was about half a second for a fence holding only small cards.
+
+What it does not show: no reply carried a large model-written card (a
+`meal_plan_card`, a `suggestion_list`, an `inline_chart`). Such a fence could
+take a few seconds to write and outlast the typing. Not measured. Five
+replies is a small sample, on a local server.
+
+By the rule below, the design above is **not built as written**: the server
+half (the scanner, the generator chunk, the `cards_pending` event) answers a
+wait that was not there.
+
+## What is built instead: the app-only outline (owner's choice, 2026-12-04)
+
+The finished, checked cards already reach the app while the text is still
+typing. The app uses that time: it shows an outline for each card it already
+holds, and the real card takes the outline's place when the typing ends.
+
+- **No server change.** Nothing is read from unchecked text. The "Server"
+  part of the design, the `cards_pending` event and the safety-check
+  exception above are not built.
+- **Where the outlines come from.** When the `blocks` event arrives,
+  `useCoachStream` works out one slot per card the footer will show (the
+  valid blocks, without the finder kinds, which the saved message draws).
+  A slot is a card outline in one of three sizes, a one-line spacer for the
+  trail, or nothing (quick replies, memory tags). The list sits in the text
+  store beside the text.
+- **When they show.** Only while the reply is still typing, it has text, no
+  real cards are up yet, and at least one slot is a card. After a short
+  delay, so a reply whose typing ends at once shows none.
+- **The swap.** The cards still appear at the same moment as today. Each
+  slot keeps its place: the card enters as it does today and its outline
+  fades out behind it over the same time, so there is no empty beat. The
+  trail's spacer keeps a card from landing one line below its outline.
+  Outline heights are three fixed sizes (a write card is sized by
+  whether it still waits for Save), so a card may be a little taller or
+  shorter than its outline; what is under it moves by that much. This
+  corrects what the owner was told when choosing ("the sizes are exact"):
+  which cards and how many is exact, their heights are near.
+- **Nothing is withdrawn in normal use.** Every outline stands for a card
+  the app already holds. An error, a stop or a dead connection clears the
+  outlines together with the rest of the live reply.
+- **Not cleared at the finish.** The list is cleared when the next reply
+  starts, on a stop, an error and a safety replacement. Clearing it at the
+  finish could land one render before the cards and leave an empty frame;
+  the bubble stops drawing outlines once it has cards instead.
+- Unchanged from the design above: outlines are hidden from screen readers,
+  cannot be pressed, and are never in the card or tap record; reduced motion
+  gets a still outline and no fade.
+- **Seen, 2026-12-04, iOS simulator** (three live replies, recorded and
+  cut into frames): the day card in light mode and with Reduce Motion, a
+  trail plus a food receipt in dark mode. The outline showed for about 1.5
+  to 2 s under the typing text; the card took its place with no empty
+  frame; with a trail, the card landed exactly where its outline sat. Two
+  of the three runs used the earlier heights (the day card and the receipt
+  both drew the medium outline); the final heights were seen in the Reduce
+  Motion run only. Not seen: a list, a chart, a card waiting for Save,
+  Android, a phone.
+- **Still not covered:** a reply whose cards arrive after the typing has
+  ended gets no outline (the empty moment the first design aimed at, not
+  seen in the five measured replies).
 
 ## Not known yet
 

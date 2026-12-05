@@ -42,6 +42,12 @@
 - Modify `client/hooks/useCoachStream.ts`: keep and clear the list.
 - Create `client/components/coach/blocks/PendingCardOutline.tsx`; modify `client/components/coach/StreamingBubble.tsx` and `client/constants/animations.ts`.
 
+> **Status, 2026-12-04:** Task 0 is done and its result changed the build
+> (spec: "Measured" and "What is built instead"). Tasks 1 to 3 (the server
+> half) are **not built**. Tasks 4 and 5 are replaced by the app-only build
+> described in the spec; their file list still roughly holds, their
+> interfaces do not. Task 6 applies with no server reviewers.
+
 ---
 
 ### Task 0: Measure the empty moment (gate)
