@@ -63,6 +63,7 @@ export default defineRailway(() => {
       RUNWARE_API_KEY: preserve(),
       SENTRY_DSN: preserve(),
       SPOONACULAR_API_KEY: preserve(),
+      WEB_ORIGIN: preserve(),
     },
   });
 
