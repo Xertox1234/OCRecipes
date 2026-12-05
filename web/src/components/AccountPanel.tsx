@@ -79,9 +79,10 @@ export default function AccountPanel() {
         Signed in as <strong>{view.username}</strong>
         {view.email ? <span className="muted"> ({view.email})</span> : null}
       </p>
-      <p className="muted">
-        Your meal plan is coming to this site. Until then, everything is in the
-        app.
+      <p>
+        <a className="btn btn-primary" href="/meal-plan/">
+          Open Meal Plan
+        </a>
       </p>
       <Notice tone="problem">
         {signOutProblem ? problemText(signOutProblem) : null}

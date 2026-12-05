@@ -78,12 +78,12 @@ carried over, so the Libre Caslon typeface is not loaded.
 
 ## Build order
 
-| Slice  | Scope                                                              | Needs                    |
-| ------ | ------------------------------------------------------------------ | ------------------------ |
-| **W0** | `web/` app, hosting, CI (shared with the planner spec)             | owner: hosting project   |
-| **L1** | Landing page, with the pre-sign-in buttons (L2) — built 2026-12-02 | W0                       |
-| **L2** | Cookbooks placeholder page — built 2026-12-02                      | W0                       |
-| **L3** | Switch the buttons to "Open Meal Plan" and "Sign In"               | web sign-in + planner S1 |
+| Slice  | Scope                                                                   | Needs                    |
+| ------ | ----------------------------------------------------------------------- | ------------------------ |
+| **W0** | `web/` app, hosting, CI (shared with the planner spec)                  | owner: hosting project   |
+| **L1** | Landing page, with the pre-sign-in buttons (L2) — built 2026-12-02      | W0                       |
+| **L2** | Cookbooks placeholder page — built 2026-12-02                           | W0                       |
+| **L3** | Switch the buttons to "Open Meal Plan" and "Sign In" — built 2026-12-05 | web sign-in + planner S1 |
 
 L1 and L2 need no sign-in, so they can ship before the planner.
 

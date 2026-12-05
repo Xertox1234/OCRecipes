@@ -78,7 +78,9 @@ Layout as drawn: content max-width 1080 px; left, the week switcher and grid; ri
 | An empty slot  | The phone's add menu: "Add to Dinner · Wed, Dec 2", "Who's it for?" (Everyone / Just me / a profile), then Choose Recipe, Simple Entry, Import Recipe, Suggest a meal.                                                                                                                     |
 
 On load the pane shows today. The selection lives in the URL (`?day=2026-12-02`,
-`?day=…&meal=dinner`, `?item=123`) so reload, back and a shared link keep it.
+`?day=…&meal=dinner`, `?day=…&item=123`) so reload, back and a shared link keep it.
+(Built 2026-12-05: a meal's address keeps its day, so a reload knows which four days to load
+without asking the server where item 123 is.)
 
 ## What each control does, by slice
 
@@ -172,6 +174,22 @@ Query with the phone's query keys, so both clients invalidate the same way.
 
 S0 is done: the functions are in `shared/lib/meal-plan/` (`grid.ts`, `family.ts`, `items.ts`), with
 `getDayWindow` and `countTotalSlots` added for the four-day grid; the phone files re-export them. S1 needs W0 to build and W1 to show real data.
+
+S1 is built (2026-12-05): `web/src/pages/meal-plan.astro`, `web/src/components/Planner.tsx` and
+`PlannerPane.tsx`, logic in `web/src/lib/planner.ts`. What it settled:
+
+- **Read-only means not drawn.** No control for S2–S5 appears yet (no "+", no Add rows, no
+  Confirm / Who's it for? / View recipe / Remove / Change). "Eaten" shows as a state.
+- **Header:** Meal Plan · Cookbooks, and Account. "Recipes" (P3) waits until there is a page.
+- **Four-day blocks count from today**; the arrows step one block. Forward limit as the phone:
+  7 days free, 90 premium.
+- **Extra calls beyond the table above:** `GET /api/subscription/status` (the forward limit and
+  the family flag), `GET /api/user/dietary-profile` (the family switch and the user's allergies),
+  `GET /api/goals` (the ring). Family profiles load only when the plan and the switch allow.
+- **Server:** the CORS rules moved to `server/lib/cors.ts` and now allow the `X-Timezone`
+  header, which the daily-summary call sends. Nothing else on the server changed.
+- **Photos** come only from `https://` addresses; the site's `img-src` allows `img.ocrecipes.com`.
+- A sign-in now lands on `/meal-plan/`, and the landing page's buttons switched (landing L3).
 
 ## Testing (TDD)
 

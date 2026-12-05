@@ -30,6 +30,7 @@ const PAGES = [
   "/sign-in/",
   "/forgot-password/",
   "/account/",
+  "/meal-plan/",
   "/privacy/",
   "/health-privacy/",
   "/terms/",
@@ -93,6 +94,8 @@ for (const [name, reply] of [
 }
 for (const part of [
   "default-src 'self'",
+  // Recipe photos in the meal plan come from our own image host.
+  "img-src 'self' data: https://img.ocrecipes.com;",
   "connect-src 'self' https://api.ocrecipes.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",

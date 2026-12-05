@@ -1,0 +1,27 @@
+---
+// The header of the signed-in app's pages. The tabs are the app's sections
+// that exist on the web: "Recipes" joins them when it is built (planner spec,
+// P3). Only links that go somewhere are drawn.
+import Wordmark from "./Wordmark.astro";
+
+interface Props {
+  current: "meal-plan";
+}
+
+const { current } = Astro.props;
+---
+
+<header class="app-header">
+  <div class="app-header-inner">
+    <a class="wordmark" href="/"><Wordmark /></a>
+    <nav class="app-tabs" aria-label="Main">
+      <a
+        class="app-tab"
+        href="/meal-plan"
+        aria-current={current === "meal-plan" ? "page" : undefined}>Meal Plan</a
+      >
+      <a class="app-tab" href="/cookbooks">Cookbooks</a>
+    </nav>
+    <a class="app-account" href="/account">Account</a>
+  </div>
+</header>

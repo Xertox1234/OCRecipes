@@ -7,6 +7,7 @@ import "@fontsource/poppins/latin-600.css";
 import "@fontsource/poppins/latin-700.css";
 import "../styles/site.css";
 
+import AppHeader from "../components/AppHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 
@@ -15,9 +16,11 @@ interface Props {
   description: string;
   /** True on the landing page, where the header links are on the page. */
   isHome?: boolean;
+  /** A page of the signed-in app: it gets the app's header and this tab lit. */
+  appTab?: "meal-plan";
 }
 
-const { title, description, isHome = false } = Astro.props;
+const { title, description, isHome = false, appTab } = Astro.props;
 ---
 
 <!doctype html>
@@ -35,7 +38,7 @@ const { title, description, isHome = false } = Astro.props;
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <SiteHeader isHome={isHome} />
+    {appTab ? <AppHeader current={appTab} /> : <SiteHeader isHome={isHome} />}
     <main id="main">
       <slot />
     </main>

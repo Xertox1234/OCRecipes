@@ -1,0 +1,22 @@
+---
+// The Meal Plan tab of the web app
+// (docs/superpowers/specs/2026-12-02-web-meal-planner-design.md). A signed-in
+// page: not for search engines. The planner itself is one React island; the
+// built HTML holds only its loading shape.
+import "../styles/planner.css";
+
+import Planner from "../components/Planner.tsx";
+import Site from "../layouts/Site.astro";
+---
+
+<Site
+  title="Meal plan · OCRecipes"
+  description="Your OCRecipes meal plan."
+  appTab="meal-plan"
+>
+  <meta slot="head" name="robots" content="noindex" />
+  <div class="plan-page">
+    <h1>Meal plan</h1>
+    <Planner client:load />
+  </div>
+</Site>

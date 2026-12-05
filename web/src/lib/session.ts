@@ -25,7 +25,8 @@ const SIGNED_OUT_CODES = new Set([
   "TOKEN_INVALID",
 ]);
 
-const HOME = "/account";
+// Where a sign-in lands when nothing else was asked for.
+const HOME = "/meal-plan/";
 const SIGN_IN = "/sign-in";
 
 function field(body: unknown, key: string): unknown {
@@ -86,8 +87,9 @@ export function safeNext(
 
 /** The sign-in address that comes back to `currentPath` afterwards. */
 export function signInUrl(currentPath: string): string {
-  const path = currentPath.split(/[?#]/)[0].replace(/\/$/, "");
-  if (path === HOME || path === SIGN_IN) return SIGN_IN;
+  // Only the bare page counts: a day in the address is worth coming back to.
+  const page = currentPath.replace(/\/$/, "");
+  if (page === HOME.replace(/\/$/, "") || page === SIGN_IN) return SIGN_IN;
   return `${SIGN_IN}?next=${encodeURIComponent(currentPath)}`;
 }
 
@@ -243,13 +245,17 @@ export async function call(
   method: "GET" | "POST",
   path: string,
   body?: Record<string, unknown>,
+  headers?: Record<string, string>,
 ): Promise<Reply> {
   try {
     const response = await fetch(`${apiOrigin()}${path}`, {
       method,
       credentials: "include",
       cache: "no-store",
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...headers,
+      },
       body: body ? JSON.stringify(body) : undefined,
     });
     const parsed: unknown = await response.json().catch(() => null);
