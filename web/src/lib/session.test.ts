@@ -48,8 +48,8 @@ describe("safeNext", () => {
     ["the sign-in page itself", "/sign-in"],
     ["the sign-in page with a next", "/sign-in?next=/account"],
   ] as const) {
-    it(`falls back to /account for ${name}`, () => {
-      assert.equal(safeNext(raw, SITE), "/account");
+    it(`falls back to the meal plan for ${name}`, () => {
+      assert.equal(safeNext(raw, SITE), "/meal-plan/");
     });
   }
 
@@ -104,8 +104,20 @@ describe("signInUrl", () => {
   });
 
   it("carries nothing for the page a sign-in lands on anyway", () => {
-    assert.equal(signInUrl("/account"), "/sign-in");
+    assert.equal(signInUrl("/meal-plan/"), "/sign-in");
+    assert.equal(signInUrl("/meal-plan"), "/sign-in");
     assert.equal(signInUrl("/sign-in"), "/sign-in");
+  });
+
+  it("keeps the day when the meal plan was open on one", () => {
+    assert.equal(
+      signInUrl("/meal-plan/?day=2026-12-07"),
+      "/sign-in?next=%2Fmeal-plan%2F%3Fday%3D2026-12-07",
+    );
+  });
+
+  it("comes back to the account page", () => {
+    assert.equal(signInUrl("/account/"), "/sign-in?next=%2Faccount%2F");
   });
 });
 

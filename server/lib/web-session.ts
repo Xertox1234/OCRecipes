@@ -34,7 +34,7 @@ export function webOrigin(): string | undefined {
 
 /**
  * True only when the request's Origin is exactly the web origin. Deliberately
- * NOT the CORS allowlist (server/index.ts), which also passes a missing
+ * NOT the CORS allowlist (server/lib/cors.ts), which also passes a missing
  * origin, `exp://` and EXPO_PUBLIC_DOMAIN.
  */
 export function isWebRequest(req: Request): boolean {

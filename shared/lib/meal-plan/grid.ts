@@ -112,7 +112,7 @@ function isGridMealType(value: string): value is MealType {
 }
 
 /** Same rule as the day screen's rows (MealSlotSection). */
-function itemTitle(item: MealPlanItemWithRelations): string {
+export function itemTitle(item: MealPlanItemWithRelations): string {
   return item.recipe?.title || item.scannedItem?.productName || "Unknown item";
 }
 

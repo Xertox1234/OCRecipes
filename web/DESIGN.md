@@ -119,3 +119,69 @@ Dev server against this branch's API, built-in browser (Chromium), 2026-12-03:
 
 Not checked: Safari and Firefox; a real phone; a real two-step sign-in and a completed password
 reset in the browser; the production cookie over HTTPS (step W1c).
+
+## Meal plan, slice S1: read-only (2026-12-05)
+
+`/meal-plan`. Spec: `docs/superpowers/specs/2026-12-02-web-meal-planner-design.md`. Same
+direction as above. New tokens, all copied from the app's theme: `--background-tertiary`,
+`--focus-fill`, and the four nutrition accents (`--calorie-accent`, `--protein-accent`,
+`--carbs-accent`, `--fat-accent`), light and dark.
+
+S1 only reads. A control that a later slice makes work is **not drawn** yet, so nothing on the
+page looks pressable and does nothing: empty cells have no "+", sections have no "Add" row, a
+meal has no Confirm, Who's it for?, View recipe, Remove or Change. "Eaten" shows as a state.
+
+### What people touch
+
+| Thing          | How it shows the direction                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| App header     | Wordmark; tabs Meal Plan · Cookbooks (the current one a filled terracotta pill); Account on the right |
+| Day switcher   | Two arrow buttons around the date range; under it "6 of 16 planned"                                   |
+| Next arrow off | `aria-disabled`, dimmed, still focusable; the reason is a line of text beside it                      |
+| Audience chips | All · Me · each profile, as toggle buttons; only with family planning on and a profile                |
+| Day header     | A button; the chosen day gets a terracotta outline                                                    |
+| Planned cell   | A button: photo with the title on a dark band, or the title on a tinted cell; "+1" for more items     |
+| Empty cell     | A dashed outline, not a button                                                                        |
+| Pane row       | A button with title, who it is for, allergen lines and the macro line; an eaten row is green          |
+| Calorie ring   | Planned calories against the goal, with the three macro figures in the app's accent colours           |
+
+### Moments
+
+| Moment             | How often           | What it means         | Budget                                                   |
+| ------------------ | ------------------- | --------------------- | -------------------------------------------------------- |
+| Picking a day/meal | Many times a visit  | "Show me that one"    | Outline moves at once; the pane fades in 150 ms          |
+| Stepping four days | A few times a visit | New days              | Grid swaps in place; grey blocks while loading           |
+| Changing the chips | Now and then        | "Just this person"    | The grid shows only that person's meals; nothing travels |
+| Load failed        | Rare                | "We couldn't load it" | A card in place of the grid, with Try Again              |
+
+No signature moment in S1: nothing is completed on this page yet.
+
+### Motion
+
+| Element    | Trigger         | What changes | Timing      | Reduced motion  |
+| ---------- | --------------- | ------------ | ----------- | --------------- |
+| Pane body  | Day/meal change | Opacity      | 150 ms ease | Changes at once |
+| Photo cell | Hover, press    | Opacity      | 150 ms ease | Changes at once |
+
+### States checked
+
+Dev server against this branch's API, built-in browser (Chromium), local demo account and its
+existing plan, 2026-12-05:
+
+- Signed out: `/meal-plan/` goes to `/sign-in?next=%2Fmeal-plan%2F` and comes back after sign-in.
+- Grid with planned and empty cells, the kcal row, the planned count; chips All / Me / a profile;
+  day pane with ring and sections; meal pane with "Also for dinner".
+- Keyboard and focus: choosing a day or meal moves focus to the pane heading; Escape in a meal
+  goes back to the day and puts focus back on the cell; the browser's Back restores the meal.
+- The forward limit on the premium plan (90 days): arrow off, reason shown.
+- Simulated (the page's `fetch` was swapped): the meal-plan call failing (card with Try Again,
+  then recovery), and a meal marked eaten (green row with the tick).
+- A photo cell, with a stand-in picture: local recipe photos are relative paths, which the page
+  never shows (see the README).
+- Dark and light; 375 px: the page does not scroll sideways, the grid scrolls inside its own box,
+  the pane sits under it.
+- Home page: "Sign In" and "Open Meal Plan" in the header and hero; two header rows at 375 px.
+
+Not checked: real recipe photos from `img.ocrecipes.com` and a real account's plan (production,
+the owner's sign-in); the free plan's 7-day limit in the browser (unit-tested); Safari and
+Firefox; a real phone; a screen reader; reduced motion in the browser.
