@@ -1,6 +1,7 @@
-// The planner's right-hand pane: the day that was clicked, or one planned
-// meal. Since slice S2 a meal can be confirmed as eaten, given to someone
-// else, or removed; adding and changing a meal arrive with later slices.
+// The planner's right-hand pane: the day that was clicked, one planned meal,
+// or the add pane for a slot (PlannerAddPane.tsx, slice S3). Since slice S2 a
+// meal can be confirmed as eaten, given to someone else, or removed; changing
+// a meal's recipe arrives with a later slice.
 // Spec: docs/superpowers/specs/2026-12-02-web-meal-planner-design.md.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -19,10 +20,13 @@ import {
   MEAL_LABELS,
   type MealType,
 } from "@shared/lib/meal-plan/items";
+import type { Allergy } from "@shared/schema";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import {
   actionProblemText,
+  addedText,
+  addStep,
   audienceOptions,
   confirmControl,
   dayHeading,
@@ -39,11 +43,13 @@ import {
 } from "../lib/planner";
 import {
   ApiProblem,
+  useAddItem,
   useConfirmItem,
   useRemoveItem,
   useSetAudience,
 } from "../lib/planner-data";
-import { CheckCircle, ChevronLeft, Circle } from "./planner-icons";
+import PlannerAddPane from "./PlannerAddPane";
+import { CheckCircle, ChevronLeft, Circle, Plus } from "./planner-icons";
 
 export type Goal =
   | { state: "known"; calories: number }
@@ -67,6 +73,10 @@ interface PaneProps {
   onBackToGrid: (day: string, meal: MealType) => void;
   /** A meal was removed for good: the address should stop naming it. */
   onRemoved: (itemId: number) => void;
+  /** The person's own allergies; undefined while they are not known. */
+  userAllergies: Allergy[] | undefined;
+  /** Who a new meal is for until someone chooses. */
+  defaultChoice: AudienceChoice;
 }
 
 /** What a failed change left to say, and beside which meal. */
@@ -85,6 +95,8 @@ interface Actions {
   confirm: (item: MealPlanItemWithRelations) => void;
   showUpgrade: (item: MealPlanItemWithRelations) => void;
   problem: Problem | null;
+  /** Something to say about a meal that is not a failure. */
+  notice: Problem | null;
   /** The meal whose Confirm was pressed on the free plan. */
   upgradeFor: number | null;
 }
@@ -102,7 +114,11 @@ export default function PlannerPane(props: PaneProps) {
   const { pane } = props;
   const heading = useRef<HTMLHeadingElement>(null);
   const paneKey =
-    pane.kind === "meal" ? `meal-${pane.item.id}` : `day-${pane.day}`;
+    pane.kind === "meal"
+      ? `meal-${pane.item.id}`
+      : pane.kind === "add"
+        ? `add-${pane.day}-${pane.meal}`
+        : `day-${pane.day}`;
 
   useEffect(() => {
     if (props.focusToken > 0) heading.current?.focus();
@@ -146,14 +162,53 @@ export default function PlannerPane(props: PaneProps) {
     onFailed: failed("confirm"),
   });
 
+  // Adding answers after the pane may have moved on, so it lives here, not
+  // in the add pane: the new meal opens only if its slot is still showing.
+  const showing = useRef(pane);
+  useEffect(() => {
+    showing.current = pane;
+  }, [pane]);
+  const [addProblem, setAddProblem] = useState<{
+    slot: string;
+    text: string;
+  } | null>(null);
+  /** "Allergens not checked" for a meal just added, where no line says so. */
+  const [notice, setNotice] = useState<Problem | null>(null);
+  const addItem = useAddItem({
+    onDone: (input, itemId) => {
+      setSaid(addedText(input.title, input.meal, input.note));
+      if (itemId === null) return;
+      // With family planning on, the meal's own line already says it.
+      setNotice(
+        input.note && !props.family ? { itemId, text: `${input.note}.` } : null,
+      );
+      const now = showing.current;
+      if (
+        now.kind === "add" &&
+        now.day === input.day &&
+        now.meal === input.meal
+      ) {
+        props.onSelect({ kind: "item", day: input.day, itemId });
+      }
+    },
+    onFailed: (input, error) =>
+      setAddProblem({
+        slot: `${input.day}|${input.meal}`,
+        text: problemText("add", error),
+      }),
+  });
+
   const begin = () => {
     setProblem(null);
     setUpgradeFor(null);
+    setAddProblem(null);
+    setNotice(null);
     setSaid("");
   };
 
   const actions: Actions = {
     problem,
+    notice,
     upgradeFor,
     showUpgrade: (item) => {
       begin();
@@ -187,7 +242,7 @@ export default function PlannerPane(props: PaneProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || pane.kind !== "meal") return;
+    if (event.key !== "Escape" || pane.kind === "day") return;
     event.preventDefault();
     props.onBackToGrid(pane.day, pane.meal);
   };
@@ -200,7 +255,32 @@ export default function PlannerPane(props: PaneProps) {
     >
       {/* The key restarts the short fade whenever the pane shows something else. */}
       <div className="plan-pane-body" key={paneKey}>
-        {pane.kind === "meal" ? (
+        {pane.kind === "add" ? (
+          <PlannerAddPane
+            day={pane.day}
+            meal={pane.meal}
+            today={props.today}
+            plan={props.plan}
+            family={props.family}
+            userAllergies={props.userAllergies}
+            defaultChoice={props.defaultChoice}
+            heading={heading}
+            addingId={
+              addItem.isPending ? (addItem.variables?.recipeId ?? null) : null
+            }
+            problem={
+              addProblem?.slot === `${pane.day}|${pane.meal}`
+                ? addProblem.text
+                : null
+            }
+            onAdd={(input) => {
+              if (addItem.isPending) return;
+              begin();
+              addItem.mutate(input);
+            }}
+            onBack={() => onSelect({ kind: "day", day: pane.day })}
+          />
+        ) : pane.kind === "meal" ? (
           <MealPane
             {...props}
             onSelect={onSelect}
@@ -242,6 +322,7 @@ function DayPane(
 ) {
   const { title, detail } = dayHeading(props.day, props.today);
   const sections = daySections(props.items, props.day);
+  const step = addStep(props.day, props.today, props.plan);
   return (
     <>
       <div className="plan-pane-head">
@@ -311,8 +392,27 @@ function DayPane(
                   ))}
                 </ul>
               )}
+              {step.allowed ? (
+                <button
+                  type="button"
+                  className="plan-add-row"
+                  onClick={() =>
+                    props.onSelect({
+                      kind: "slot",
+                      day: props.day,
+                      meal: section.meal,
+                    })
+                  }
+                >
+                  <Plus size={16} />
+                  Add {MEAL_LABELS[section.meal].toLowerCase()} item
+                </button>
+              ) : null}
             </section>
           ))}
+          {!step.allowed && step.reason ? (
+            <p className="plan-action-note">{step.reason}</p>
+          ) : null}
         </>
       )}
     </>
@@ -624,6 +724,9 @@ function MealPane(
               </button>
             ))}
           </div>
+        ) : null}
+        {actions.notice?.itemId === item.id ? (
+          <p className="plan-action-note">{actions.notice.text}</p>
         ) : null}
         {actions.upgradeFor === item.id ? (
           <p className="plan-action-note" role="status">

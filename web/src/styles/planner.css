@@ -892,3 +892,145 @@
 .plan-row-confirm:active {
   background: var(--background-tertiary);
 }
+
+/* --- Adding a meal (slice S3) --------------------------------------------- */
+
+.plan-cell-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.plan-cell-add:hover {
+  background: var(--background-secondary);
+  color: var(--text);
+}
+
+.plan-cell-add[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--link);
+  background: var(--focus-fill);
+  color: var(--link);
+}
+
+.plan-add-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--link);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-add-row:hover {
+  background: var(--background-secondary);
+}
+
+.plan-add {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plan-add h2 {
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.plan-add-who,
+.plan-add-recipes,
+.plan-allergy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-add-label,
+.plan-add-recipes h3,
+.plan-allergy h3 {
+  font: 600 14px/20px var(--font-sans);
+  color: var(--text);
+}
+
+.plan-add-empty,
+.plan-add-note,
+.plan-allergy p {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.plan-add-note {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.plan-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--text);
+  font: 400 16px/22px var(--font-sans);
+}
+
+.plan-search input::placeholder {
+  color: var(--text-secondary);
+}
+
+.plan-search input:focus-visible {
+  outline: 0;
+  border-color: var(--link);
+  background: var(--focus-fill);
+}
+
+.plan-recipe {
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+}
+
+.plan-recipe img,
+.plan-recipe-blank {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--background-secondary);
+}
+
+.plan-recipe[aria-disabled="true"],
+.plan-chip[aria-disabled="true"],
+.btn[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.plan-allergy {
+  padding: 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+}
+
+.plan-allergy .plan-allergy-recipe {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.plan-allergy-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

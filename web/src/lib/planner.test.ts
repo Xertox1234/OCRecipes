@@ -5,21 +5,30 @@ import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import {
   actionProblemText,
+  addedText,
+  addStep,
   audienceOptions,
   confirmControl,
   dayHeading,
   daySections,
   dayTotals,
+  defaultAddAudience,
   familyPlanningOn,
   imageSrc,
   isItemList,
+  isRecipeDetail,
+  isRecipeList,
   isRecord,
+  matchingRecipes,
   nextStep,
   paneFor,
+  pickPeople,
   planFamily,
   planTier,
   rangeLabel,
   readSelection,
+  recipeCountNote,
+  recipeLine,
   ringFraction,
   selectionAfterMidnight,
   windowStartFor,
@@ -297,10 +306,22 @@ describe("paneFor", () => {
     ).toEqual({ kind: "day", day: "2026-12-02" });
   });
 
-  it("shows the day for an empty slot until the add menu is built", () => {
+  it("opens the add pane for a slot on a day that can be planned", () => {
     expect(
-      paneFor({ kind: "slot", day: "2026-12-02", meal: "snack" }, items),
-    ).toEqual({ kind: "day", day: "2026-12-02" });
+      paneFor({ kind: "slot", day: "2026-12-02", meal: "snack" }, items, {
+        today: TODAY,
+        plan: "free",
+      }),
+    ).toEqual({ kind: "add", day: "2026-12-02", meal: "snack" });
+  });
+
+  it("shows the day instead for a slot past the forward limit", () => {
+    expect(
+      paneFor({ kind: "slot", day: "2026-12-10", meal: "snack" }, items, {
+        today: TODAY,
+        plan: "free",
+      }),
+    ).toEqual({ kind: "day", day: "2026-12-10" });
   });
 });
 
@@ -662,6 +683,212 @@ describe("actionProblemText", () => {
     );
     expect(actionProblemText("audience", reply(502))).toBe(
       "We couldn’t change who this meal is for. Please try again.",
+    );
+  });
+});
+
+// --- Adding a meal (slice S3) -----------------------------------------------
+
+describe("addStep", () => {
+  it("lets a free plan add up to day 7 and refuses day 8", () => {
+    expect(addStep("2026-12-09", TODAY, "free")).toEqual({ allowed: true });
+    const refused = addStep("2026-12-10", TODAY, "free");
+    expect(refused.allowed).toBe(false);
+    expect(refused).toMatchObject({
+      reason: expect.stringContaining("phone app"),
+    });
+  });
+
+  it("lets premium add up to day 90 and refuses day 91", () => {
+    // The last block the arrows reach starts on day 88 and holds day 91.
+    expect(addStep("2027-03-02", TODAY, "premium")).toEqual({ allowed: true });
+    const refused = addStep("2027-03-03", TODAY, "premium");
+    expect(refused).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining("90"),
+    });
+  });
+
+  it("keeps to the free range while the plan is unknown, naming no plan", () => {
+    expect(addStep("2026-12-09", TODAY, "loading")).toEqual({ allowed: true });
+    expect(addStep("2026-12-10", TODAY, "loading")).toEqual({
+      allowed: false,
+      reason: null,
+    });
+    expect(addStep("2026-12-09", TODAY, "failed")).toEqual({ allowed: true });
+    const failed = addStep("2026-12-10", TODAY, "failed");
+    expect(failed.allowed).toBe(false);
+    expect(JSON.stringify(failed)).not.toMatch(/upgrade|premium|free/i);
+  });
+
+  it("allows a day in the past and refuses a day that is not a date", () => {
+    expect(addStep("2026-11-20", TODAY, "free")).toEqual({ allowed: true });
+    expect(addStep("nonsense", TODAY, "premium")).toEqual({
+      allowed: false,
+      reason: null,
+    });
+  });
+});
+
+describe("matchingRecipes", () => {
+  const recipes = [
+    { id: 1, title: "Chicken Soup" },
+    { id: 2, title: "Lentil soup" },
+    { id: 3, title: "Pancakes" },
+  ];
+
+  it("returns the list itself for an empty search", () => {
+    expect(matchingRecipes(recipes, "  ")).toBe(recipes);
+  });
+
+  it("matches part of a title, whatever the case", () => {
+    expect(matchingRecipes(recipes, " SOUP ").map((r) => r.id)).toEqual([1, 2]);
+    expect(matchingRecipes(recipes, "zzz")).toEqual([]);
+  });
+});
+
+describe("recipeLine", () => {
+  it("gives the calories and the total time when both are known", () => {
+    expect(
+      recipeLine({
+        caloriesPerServing: "420.4",
+        prepTimeMinutes: 10,
+        cookTimeMinutes: 25,
+      }),
+    ).toBe("420 kcal · 35 min");
+  });
+
+  it("leaves out what is not known", () => {
+    expect(
+      recipeLine({
+        caloriesPerServing: null,
+        prepTimeMinutes: null,
+        cookTimeMinutes: 20,
+      }),
+    ).toBe("20 min");
+    expect(
+      recipeLine({
+        caloriesPerServing: null,
+        prepTimeMinutes: null,
+        cookTimeMinutes: null,
+      }),
+    ).toBe("");
+  });
+});
+
+describe("recipeCountNote", () => {
+  it("says nothing when every recipe is shown", () => {
+    expect(recipeCountNote(12, 12)).toBeNull();
+  });
+
+  it("says the search covers only the newest when there are more", () => {
+    expect(recipeCountNote(50, 73)).toBe(
+      "Showing your 50 newest recipes of 73. Search looks only in these.",
+    );
+  });
+});
+
+describe("recipe reply shapes", () => {
+  it("accepts a list of recipes with a total", () => {
+    expect(isRecipeList({ items: [{ id: 1, title: "Soup" }], total: 1 })).toBe(
+      true,
+    );
+    expect(isRecipeList({ items: [{ id: 1 }], total: 1 })).toBe(false);
+    expect(isRecipeList([{ id: 1, title: "Soup" }])).toBe(false);
+    expect(isRecipeList({ items: [], total: "1" })).toBe(false);
+  });
+
+  it("accepts one recipe only with its ingredients and allergens", () => {
+    expect(isRecipeDetail({ id: 1, allergens: [], ingredients: [] })).toBe(
+      true,
+    );
+    expect(isRecipeDetail({ id: 1, allergens: null, ingredients: [{}] })).toBe(
+      true,
+    );
+    expect(isRecipeDetail({ id: 1, allergens: [] })).toBe(false);
+    expect(isRecipeDetail({ id: 1, ingredients: [] })).toBe(false);
+    expect(isRecipeDetail({ id: 1, allergens: "x", ingredients: [] })).toBe(
+      false,
+    );
+  });
+});
+
+describe("defaultAddAudience", () => {
+  const family = {
+    profiles: [{ id: 7, name: "Ivy" }],
+    userAllergies: [],
+  } as unknown as Parameters<typeof defaultAddAudience>[1];
+
+  it("is the person alone without family planning", () => {
+    expect(defaultAddAudience({ kind: "all" }, null)).toEqual({
+      audience: "self",
+      familyProfileId: null,
+    });
+  });
+
+  it("follows the phone: everyone, or the profile being looked at", () => {
+    expect(defaultAddAudience({ kind: "all" }, family)).toEqual({
+      audience: "shared",
+      familyProfileId: null,
+    });
+    expect(
+      defaultAddAudience({ kind: "profile", profileId: 7 }, family),
+    ).toEqual({ audience: "profile", familyProfileId: 7 });
+  });
+});
+
+describe("pickPeople", () => {
+  const ivy = { id: 7, name: "Ivy", allergies: [] };
+  const family = {
+    profiles: [ivy],
+    userAllergies: [{ name: "peanuts", severity: "severe" }],
+  } as unknown as Parameters<typeof pickPeople>[1];
+  const shared = { audience: "shared" as const, familyProfileId: null };
+
+  it("uses the family and the choice when family planning is on", () => {
+    expect(pickPeople(shared, family, undefined)).toEqual({
+      choice: shared,
+      family,
+    });
+  });
+
+  it("checks the person's own allergies without family planning", () => {
+    const allergies = [{ name: "milk", severity: "mild" }] as Parameters<
+      typeof pickPeople
+    >[2];
+    expect(pickPeople(shared, null, allergies)).toEqual({
+      choice: { audience: "self", familyProfileId: null },
+      family: { profiles: [], userAllergies: allergies },
+    });
+  });
+
+  it("is unknown while the person's allergies have not loaded", () => {
+    expect(pickPeople(shared, null, undefined)).toBeNull();
+  });
+});
+
+describe("adding: words", () => {
+  const reply = (status: number, code?: string, error?: string) => ({
+    status,
+    body: status === 0 ? null : { code, error },
+  });
+
+  it("says the recipe is gone for a 404, not the meal", () => {
+    expect(actionProblemText("add", reply(404, "NOT_FOUND", "x"))).toBe(
+      "This recipe is no longer in your recipes.",
+    );
+  });
+
+  it("uses its own words for a server fault", () => {
+    expect(actionProblemText("add", reply(500))).toBe(
+      "We couldn’t add this recipe to your plan. Please try again.",
+    );
+  });
+
+  it("announces what was added, with the note when there is one", () => {
+    expect(addedText("Soup", "dinner", null)).toBe("Added Soup to Dinner");
+    expect(addedText("Soup", "dinner", "Allergens not checked")).toBe(
+      "Added Soup to Dinner. Allergens not checked.",
     );
   });
 });
