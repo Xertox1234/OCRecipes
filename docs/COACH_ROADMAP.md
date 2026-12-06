@@ -218,8 +218,9 @@ Then re-rank.
       2026-11-30). Step 1, the echo-cancelling proof (PR #2168): a dev-only
       test screen (Settings, development builds) that talks to OpenAI
       Realtime over WebRTC, with a server route that mints a one-minute key;
-      no Coach features. Waiting on the owner's phone test (steps in the
-      spike doc). Spec skeleton (tools and cards, the safety cut-off, the
+      no Coach features. Owner's phone test passed 2026-12-06 on the
+      Samsung (loudspeaker and headphones: barge-in clean, no phantom
+      speech); not run on the iPhone or the earpiece. Model: mini. Spec skeleton (tools and cards, the safety cut-off, the
       model and the minute cap, and the owner's open decisions):
       `docs/superpowers/specs/2026-12-03-coach-realtime-voice-design.md`.
 - [ ] **V4. Live camera while talking.** Point at a shelf and ask about it.
