@@ -78,21 +78,24 @@ export interface LayoutRequest {
   pieces: LayoutRequestPiece[];
 }
 
+// Model text that isn't a string (null, a number) is treated as missing, so
+// the default stands and the request is kept.
+const optionalText = z.string().optional().catch(undefined);
 const layoutRequestItemSchema = z.object({
   piece: z.string().optional(),
   figure: z.string().optional(),
-  label: z.string().optional(),
+  label: optionalText,
 });
 const layoutRequestPieceSchema = z.object({
   piece: z.string(),
   figure: z.string().optional(),
   figures: z.array(z.string()).optional(),
-  label: z.string().optional(),
+  label: optionalText,
   items: z.array(z.unknown()).optional(),
 });
 const layoutRequestSchema = z.object({
   type: z.literal("layout"),
-  title: z.string().optional(),
+  title: optionalText,
   window: z.enum(["today", "7d", "14d", "28d"]),
   pieces: z.array(z.unknown()),
 });

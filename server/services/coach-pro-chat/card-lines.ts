@@ -96,6 +96,9 @@ const WEEKDAYS = [
 const weekdayOf = (iso: string) =>
   WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
 
+/** A series up to a week is listed day by day; a longer one is summarised. */
+const SERIES_LIST_MAX = 7;
+
 type LayoutSingle = Extract<LayoutPiece, { figure: string }>;
 type LayoutValue = LayoutSingle["value"];
 
@@ -113,8 +116,15 @@ function layoutFigure(
       return `${name} ${num(value.value)} ${value.unit}`;
     case "ratio":
       return `${name} ${Math.round((value.value / value.goal) * 100)}% of goal`;
-    case "series":
-      return `${name} ${value.points.map((p) => (p === null ? "-" : num(p))).join(", ")}`;
+    case "series": {
+      if (value.points.length <= SERIES_LIST_MAX) {
+        return `${name} ${value.points.map((p) => (p === null ? "-" : num(p))).join(", ")}`;
+      }
+      // A longer series as a summary, so a 28-day panel fits the line cap.
+      const logged = value.points.filter((p): p is number => p !== null);
+      if (logged.length === 0) return `${name}: nothing logged`;
+      return `${name}: ${logged.length} days logged, low ${num(Math.min(...logged))}, high ${num(Math.max(...logged))}`;
+    }
     case "days": {
       const named = value.dates.map((d) => `${weekdayOf(d)} ${d}`).join(", ");
       if (figure === "best_day") {

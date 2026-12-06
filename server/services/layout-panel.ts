@@ -193,10 +193,12 @@ const CATALOGUE = {
   days_logged: {
     kind: "count",
     label: "Days logged",
+    // Today in progress joins the "of" only once something is logged today.
     fill: (ctx) => ({
       kind: "count",
       value: ctx.days.filter((d) => d.meals > 0).length,
-      of: ctx.days.length,
+      of: ctx.days.filter((d) => d.meals > 0 || ctx.complete.includes(d))
+        .length,
     }),
   },
   calories_avg: avgFigure("calories", "Average calories"),
@@ -232,8 +234,12 @@ function isFigure(name: string | undefined): name is LayoutFigure {
 
 /** Model text only when it is short enough and has no digit. */
 function modelText(text: string | undefined, max: number): string | null {
-  const t = text?.trim() ?? "";
-  return t.length > 0 && t.length <= max && !/\d/.test(t) ? t : null;
+  // Whitespace runs (newlines included) become one space; any other control
+  // character rejects the text.
+  const t = text?.replace(/\s+/g, " ").trim() ?? "";
+  return t.length > 0 && t.length <= max && !/\d/.test(t) && !/\p{Cc}/u.test(t)
+    ? t
+    : null;
 }
 
 interface Filled {
@@ -297,8 +303,11 @@ function statRow(f: Filler, req: LayoutRequestPiece): LayoutPiece | null {
 }
 
 function pair(f: Filler, req: LayoutRequestPiece): LayoutPiece | null {
-  if (req.items?.length !== 2) return null;
-  const halves = req.items
+  // More than two halves is not a pair (dropped whole); fewer, after the
+  // reader dropped an unreadable one, still fill what is there.
+  const asked = req.items ?? [];
+  if (asked.length > 2) return null;
+  const halves = asked
     .map((item) => single(f, item))
     .filter((p): p is SinglePiece => p !== null);
   if (halves.length === 2) return { piece: "pair", items: halves };

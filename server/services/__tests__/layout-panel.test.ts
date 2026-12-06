@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { layoutPanelBlockSchema } from "@shared/schemas/coach-blocks";
 import type { LayoutPanelBlock } from "@shared/schemas/coach-blocks";
+import { readLayoutRequest } from "../day-progress-request";
 import type { LayoutRequest } from "../day-progress-request";
 import type { IntakeDay, IntakeWindow } from "../intake-window";
 import { readIntakeWindow } from "../intake-window";
@@ -96,7 +97,8 @@ describe("fillLayout", () => {
           piece: "headline",
           figure: "days_logged",
           label: "Days logged",
-          value: { kind: "count", value: 5, of: 7 },
+          // Today has nothing logged yet, so it is not counted in the "of".
+          value: { kind: "count", value: 5, of: 6 },
         },
         {
           piece: "pair",
@@ -229,7 +231,7 @@ describe("fillLayout", () => {
         piece: "headline",
         figure: "days_logged",
         label: "Days logged",
-        value: { kind: "count", value: 5, of: 7 },
+        value: { kind: "count", value: 5, of: 6 },
       },
     ]);
   });
@@ -350,6 +352,66 @@ describe("fillLayout", () => {
     expect(out?.title).toBe("Your week");
     expect(pieceFor(out, "days_logged")?.label).toBe("Days logged");
     expect(pieceFor(out, "protein_avg")?.label).toBe("Your protein");
+  });
+
+  it("collapses whitespace runs and drops text with control characters", () => {
+    const out = fill(
+      {
+        title: "Your\n\n\nweek",
+        window: "7d",
+        pieces: [
+          { piece: "headline", figure: "days_logged", label: "Days\u0007in" },
+          { piece: "headline", figure: "protein_avg", label: "My \t protein" },
+        ],
+      },
+      windowOf(weekDays()),
+    );
+    expect(out?.title).toBe("Your week");
+    expect(pieceFor(out, "days_logged")?.label).toBe("Days logged");
+    expect(pieceFor(out, "protein_avg")?.label).toBe("My protein");
+  });
+
+  it("days_logged counts today only once something is logged today", () => {
+    const req: LayoutRequest = {
+      window: "7d",
+      pieces: [{ piece: "headline", figure: "days_logged" }],
+    };
+    expect(
+      pieceFor(fill(req, windowOf(weekDays())), "days_logged")?.value,
+    ).toEqual({ kind: "count", value: 5, of: 6 });
+    const logged = weekDays();
+    logged[6] = day(TODAY, 1, 400, 20);
+    expect(pieceFor(fill(req, windowOf(logged)), "days_logged")?.value).toEqual(
+      { kind: "count", value: 6, of: 7 },
+    );
+    const todayOnly: LayoutRequest = { ...req, window: "today" };
+    expect(
+      pieceFor(fill(todayOnly, windowOf([day(TODAY, 0)])), "days_logged")
+        ?.value,
+    ).toEqual({ kind: "count", value: 0, of: 1 });
+  });
+
+  it("a pair with one readable half draws that half alone", () => {
+    const req = readLayoutRequest({
+      type: "layout",
+      window: "7d",
+      pieces: [
+        {
+          piece: "pair",
+          items: [{ piece: "ring", figure: "protein_vs_goal" }, "oops"],
+        },
+      ],
+    });
+    expect(req).toBeDefined();
+    const out = req ? fill(req, windowOf(weekDays())) : null;
+    expect(out?.pieces).toEqual([
+      {
+        piece: "ring",
+        figure: "protein_vs_goal",
+        label: "Protein",
+        value: { kind: "ratio", value: 91, goal: 100, unit: "g" },
+      },
+    ]);
   });
 
   it("series under today is dropped; nothing left is null", () => {

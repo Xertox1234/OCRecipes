@@ -2187,6 +2187,32 @@ describe("the layout panel (Coach roadmap C5)", () => {
     );
   });
 
+  it("wins over a week_progress request in the same reply", async () => {
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      layout: request,
+      weekProgress: true as const,
+    }));
+    vi.mocked(storage.getDailySummary).mockResolvedValue({
+      totalCalories: 1900,
+      totalProtein: 0,
+      totalCarbs: 0,
+      totalFat: 0,
+      itemCount: 3,
+    });
+    const events = await collect(
+      handleCoachChat(
+        makeParams({
+          writeCards: true,
+          layoutPanelCard: true,
+          weekProgressCard: true,
+        }),
+      ),
+    );
+    expect(types(events)).toEqual(["layout_panel", "quick_replies"]);
+  });
+
   it("is not built, or offered, for an app that did not declare it", async () => {
     const events = await collect(
       handleCoachChat(makeParams({ writeCards: true, layoutPanelCard: false })),

@@ -78,6 +78,29 @@ describe("readLayoutRequest", () => {
     ]);
   });
 
+  it("treats a null title or label as missing", () => {
+    expect(
+      readLayoutRequest({
+        type: "layout",
+        title: null,
+        window: "7d",
+        pieces: [
+          { piece: "headline", figure: "days_logged", label: null },
+          {
+            piece: "stat_row",
+            items: [{ figure: "calories_avg", label: null }],
+          },
+        ],
+      }),
+    ).toEqual({
+      window: "7d",
+      pieces: [
+        { piece: "headline", figure: "days_logged" },
+        { piece: "stat_row", items: [{ figure: "calories_avg" }] },
+      ],
+    });
+  });
+
   it("returns nothing when every piece is malformed", () => {
     expect(
       readLayoutRequest({

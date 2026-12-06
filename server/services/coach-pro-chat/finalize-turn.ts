@@ -117,8 +117,16 @@ async function proReplyBlocks(
         "Day progress",
       );
     }
+    // Coach roadmap C5: one card per reply, and a panel the app can draw is
+    // the richer answer, so it replaces a week card asked for beside it.
+    const panelShown = Boolean(parsedBlocks.layout && params.layoutPanelCard);
     // After the day card, so a reply with both reads today, then the week.
-    if (cardsShown && parsedBlocks.weekProgress && params.weekProgressCard) {
+    if (
+      cardsShown &&
+      parsedBlocks.weekProgress &&
+      params.weekProgressCard &&
+      !panelShown
+    ) {
       blocks = await withProgressCard(
         blocks,
         () =>
