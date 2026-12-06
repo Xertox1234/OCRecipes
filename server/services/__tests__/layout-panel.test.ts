@@ -295,6 +295,22 @@ describe("fillLayout", () => {
       { kind: "days", dates: ["2026-12-02"], basis: "calories" },
     );
 
+    const noProteinGoal = windowOf(
+      [
+        day("2026-11-30", 0),
+        day("2026-12-01", 3, 1800, 40),
+        day("2026-12-02", 3, 2050, 40),
+        day("2026-12-03", 0),
+        day("2026-12-04", 0),
+        day("2026-12-05", 0),
+        day("2026-12-06", 0),
+      ],
+      { goals: { calories: 2000, protein: null, carbs: null, fat: null } },
+    );
+    const noBasis = pieceFor(fill(req, noProteinGoal), "best_day")?.value;
+    expect(noBasis).toEqual({ kind: "days", dates: ["2026-12-02"] });
+    expect(noBasis).not.toHaveProperty("basis");
+
     const noGoal = windowOf(days, {
       goals: { calories: null, protein: 100, carbs: null, fat: null },
     });

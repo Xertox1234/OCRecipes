@@ -177,7 +177,15 @@ function bestDay(ctx: FillContext): FigureValue | null {
     : {
         kind: "days",
         dates: [best.date],
-        basis: met.length > 0 ? "protein_met" : "calories",
+        // No protein goal: there is nothing to have met, so no basis.
+        ...(ctx.goals.protein === null
+          ? {}
+          : {
+              basis:
+                met.length > 0
+                  ? ("protein_met" as const)
+                  : ("calories" as const),
+            }),
       };
 }
 

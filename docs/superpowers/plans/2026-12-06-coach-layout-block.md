@@ -255,7 +255,7 @@
 
 - [ ] **Step 1: Write the failing test.** For the week example block,
       `lineFor(block)` equals
-      `Panel "Your week" (7d to 2026-12-06): 5 of 7 days logged; protein 82% of goal; calories 96% of goal; protein by day 120, 95, -, 140, 110, -, 60; calories by day ...; best day Thursday 2026-12-03 (closest to the calorie goal with protein met); not logged Saturday, Sunday`.
+      `Panel "Your week" (7d to 2026-12-06): 5 of 7 days logged; protein 82% of goal; calories 96% of goal; protein by day 120, 95, -, 140, 110, -, 60; calories by day ...; best day Thursday 2026-12-03 (closest to the calorie goal with protein met); not logged Wednesday 2026-12-02, Saturday 2026-12-05`.
       Use a `-` for a null point. The exact separators are the builder's choice, but the test pins the values and the best-day reason.
 - [ ] **Step 2:** Run it. Expected: FAIL (the case falls to `default`).
 - [ ] **Step 3:** Implement it with the file's own `clean`/`num` helpers. Titles and labels go through `clean`.

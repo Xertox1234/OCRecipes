@@ -52,10 +52,10 @@ describe("readIntakeWindow", () => {
     const lowDay = summary(300, 10);
     vi.mocked(storage.getDailySummary).mockImplementation(
       async (_u, instant) => {
-        // The last read is `to`; every earlier day is low.
-        const isTo = vi.mocked(storage.getDailySummary).mock.calls.length === 7;
-        void instant;
-        return isTo ? summary(2000, 120) : lowDay;
+        // `to` is normal; every earlier day is low.
+        return instant.toISOString().startsWith(TO)
+          ? summary(2000, 120)
+          : lowDay;
       },
     );
     const w = await readIntakeWindow("user-1", "UTC", TO, 1);
