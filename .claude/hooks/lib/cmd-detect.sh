@@ -1754,6 +1754,26 @@ cmd_unescape() {
     }'
 }
 
+# cmd_norm_words <command> → the command with two word shapes rewritten to what the shell runs
+# (rows EB and ZE, 2026-12-06):
+#   - A word that builds an assignment from a brace list (`A{,B}=1`, `{A,B}=1`, `G{H,X}_REPO=a`)
+#     loses its name: it becomes `XB=`. bash expands it into plain assignments, so after `env`
+#     it is one, but every assignment matcher reads a name as [A-Za-z_][A-Za-z0-9_]*, so the
+#     brace word ended the wrapper run and hid the command after it.
+#   - A word that starts with `=` before a name character (`=gh`) loses the `=`. zsh replaces
+#     `=gh` with gh's full path (EQUALS, on by default); bash runs a command named `=gh`, which
+#     does not exist, so reading it as gh over-reads under bash and never hides a command.
+# A word starts at the start of a line or after a space or one of ;&|(`! (for `=`, also { and a
+# quote, so `zsh -c "=gh …"` reads as gh). Neither
+# rewrite touches a quote, a separator or a newline, so no command boundary moves. QUOTE-BLIND,
+# like cmd_unescape: a quoted span is one token in every rendering, so a rewrite inside one adds
+# no command word. Takes the command as $1; prints the result without a trailing newline.
+cmd_norm_words() {
+  printf '%s' "$1" | LC_ALL=C sed -E \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~])/\1\2/g' \
+    -e 's/(^|[[:space:];&|(`!])[A-Za-z0-9_,.{}]*\{[A-Za-z0-9_,.]*\}[A-Za-z0-9_,.{}]*=/\1XB=/g'
+}
+
 # cmd_bare_deep <command>  → cmd_bare(command), joined by NEWLINE with
 # cmd_bare(body) for every command-substitution body cmd_extract_substitutions
 # finds (recursively). Same shape as cmd_words_deep immediately above, but

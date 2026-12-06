@@ -2239,6 +2239,23 @@ _unesc_row "a\\
 eas b" 'each line, and a backslash-newline stays'
 _unesc_row '' '' 'empty in, empty out'
 
+# ---------- cmd_norm_words (rows EB and ZE, 2026-12-06) --------------------------
+# A brace-built assignment name becomes `XB=` (bash expands it into plain assignments) and a word
+# that starts with `=` loses it (zsh's EQUALS runs `=gh` as gh). Exact output, as above.
+_norm_row() {  # $1=input $2=expected output $3=label
+  local got; got=$(cmd_norm_words "$1")
+  if [ "$got" = "$2" ]; then echo "PASS: EB/ZE cmd_norm_words $3"; PASS=$((PASS+1))
+  else echo "FAIL: EB/ZE cmd_norm_words $3 (got [$got], want [$2])"; FAIL=$((FAIL+1)); fi
+}
+_norm_row 'env A{,B}=1 eas update' 'env XB=1 eas update' 'a brace list inside the name'
+_norm_row 'env {A,B}=1 gh pr merge 7' 'env XB=1 gh pr merge 7' 'a name that is a brace list'
+_norm_row 'env A{1..3}=x G{H,X}_REPO=a/b y' 'env XB=x XB=a/b y' 'a sequence and a name around a list'
+_norm_row '=gh pr merge 1; =eas update' 'gh pr merge 1; eas update' 'a leading = goes at command start and after a separator'
+_norm_row 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'a path list, a list value, a test and flags stay'
+_norm_row '{ A=1 ls; }' '{ A=1 ls; }' 'a brace group stays'
+_norm_row "echo 'a =gh' \"=eas\" \"{A,B}=1\"" "echo 'a gh' \"eas\" \"{A,B}=1\"" 'quote-blind; a quote starts a word for = only'
+_norm_row '' '' 'empty in, empty out'
+
 # ---------- assertion-total pin (2026-09-07) ---------------------------------
 # ADDED BECAUSE THIS FILE SHIPPED A SILENTLY-SKIPPED ASSERTION AND REPORTED GREEN.
 # A `vanb` row was written three lines ABOVE the `vanb` definition; under
@@ -2286,7 +2303,8 @@ _unesc_row '' '' 'empty in, empty out'
 # 681 -> 687 (same day): +6 = cmd_fastpath_has under a UTF-8 locale now that it matches bytes
 # (five answers and the caller's LC_ALL restored).
 # 687 -> 695 (2026-12-06): +8 = rows BS, cmd_unescape's exact output.
-EXPECTED_TOTAL=695
+# 695 -> 703 (2026-12-06): +8 = rows EB/ZE, cmd_norm_words's exact output.
+EXPECTED_TOTAL=703
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

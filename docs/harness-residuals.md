@@ -1361,11 +1361,13 @@ body handed to `bash -c` is unescaped by the inner shell the same way.
   `merge-review-guard.sh` allows it on `main` and here, so under `ALLOW_OUTWARD_CLI=1` it merges
   with no review record (security review of rows `BS`). Decoding `$'…'` in `cmd_unescape`, or
   refusing a merge whose command holds `$'`, would close it.
-- Not covered, found by the same review: in zsh, a leading `=` expands a word to the command's
-  path, so `=gh pr merge 12`, `=eas update` and `=npm publish` run the gated tool. Both hooks
-  allow them on `main` and here. Not run in zsh (not installed in the cloud container); line 121
-  above says the Bash tool's shell is zsh on the owner's machine. Reading a leading `=` on a
-  command word as the bare word would close it.
+- FIXED 2026-12-06 (rows `ZE`), found by the same review: in zsh, a leading `=` expands a word to
+  the command's path, so `=gh pr merge 12`, `=eas update` and `=npm publish` run the gated tool.
+  Both hooks allowed them. `lib/cmd-detect.sh`'s `cmd_norm_words` now drops a leading `=` before a
+  name character at a word start (after a space, a separator or a quote): `guard-outward-cli.sh`
+  adds it to its unescaped rendering (deny-only), and `merge-review-guard.sh` reads the command
+  through it. Under bash `=gh` is a command that does not exist, so this only over-reads there.
+  Still not run in zsh (not installed in the cloud container); the rows test the hooks' reading.
 
 ### HIT IN REAL USE 2026-12-02 — `test-inject-patterns.sh` `check()` fails a passing row with SIGPIPE on a slow runner (#2190)
 
@@ -1455,18 +1457,23 @@ Still open:
   - Its security review found a brace list building the name (`export GH_REP{O=a/b,X=1}`,
     `export GH_REP{O,X}=a/b`, `env G{H,X}_REPO=a/b gh …`; allowed on `main` too). A brace list
     in an argument of a setter, `env` or `printf` now counts as a setter (`echo {a,b}` and
-    `mkdir -p d/{a,b}` do not). The `env` form still allows in `guard-outward-cli.sh`, for the
-    reason in the next bullet; `merge-review-guard.sh` refuses it.
-  - **Not covered, and wider than GH_REPO (found while fixing the above, allowed on `main`
-    too): `env` followed by a brace word hides the next command from every command-position
-    match in `guard-outward-cli.sh`.** `env A{,B}=1 eas update`, `env {A,B}=1 gh pr merge 7`
-    and `env A{,B}=1 npm publish` all ALLOW, while `env A=1 eas update` denies. bash expands
-    the braces into ordinary `NAME=value` words, which `env` sets before running the command.
-    `_OUT_WRAPPER_WORD` reads an assignment only as `[A-Za-z_][A-Za-z0-9_]*=`. Admitting brace
-    characters in the name would close it, but that constant feeds `_OUT_POS_PREFIX`, which
-    the suite pins by hash, and the count and clause-extraction readers, where the file warns
-    widening is not monotone-safe (one of them grants the `--auto` carve-out). Its own change and
-    review. `lib/cmd-detect.sh`'s `_CMD_POS_PREFIX` has the same shape, for the other guards.
+    `mkdir -p d/{a,b}` do not). The `env` form allowed in `guard-outward-cli.sh` for the
+    reason in the next bullet, fixed since; `merge-review-guard.sh` refused it.
+  - **FIXED 2026-12-06 (rows `EB`) in `guard-outward-cli.sh`: `env` followed by a brace word hid
+    the next command from every command-position match.** `env A{,B}=1 eas update`,
+    `env {A,B}=1 gh pr merge 7` and `env A{,B}=1 npm publish` all allowed, while
+    `env A=1 eas update` denied. bash expands the braces into ordinary `NAME=value` words, which
+    `env` sets before running the command, and `_OUT_WRAPPER_WORD` reads an assignment only as
+    `[A-Za-z_][A-Za-z0-9_]*=`. Rather than widen that constant (hash-pinned, and read by the
+    count and `--auto` clause extractors, where widening is not monotone-safe), `cmd_norm_words`
+    rewrites a brace-built assignment to `XB=` in the unescaped rendering, which only adds
+    denies; `$WORDS` is untouched, so `env A{,B}=1 gh pr merge 42 --auto` is not granted the
+    carve-out. `merge-review-guard.sh` already refused the brace form after `env` through the
+    GH_REPO brace check, and now reads the command through `cmd_norm_words` too (its GH_REPO
+    check reads the text before the rewrite, which drops the built name).
+  - Still not covered: the other guards use `lib/cmd-detect.sh`'s `_CMD_POS_PREFIX`, which has the
+    same assignment shape, so `env A{,B}=1 <command>` hides the command from them. Not measured
+    guard by guard.
   - Not covered: a name built at run time, so the word never appears in the command
     (`v=GH_; export "${v}REPO=a/b"`, or `eval` of a built string). Not measured.
   - Not covered, found by the same review (allowed on `main` too): git's own retargets.

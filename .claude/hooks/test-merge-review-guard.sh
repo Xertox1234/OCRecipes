@@ -2224,6 +2224,32 @@ out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run
   && ok "GR control: another variable and a quoted mention are not a retarget" \
   || bad "GR control: another variable and a quoted mention are not a retarget" "$(reason "$out")"
 
+# ── EB and ZE (2026-12-06): `env` then a brace word, and zsh's `=gh` ─────────────
+# zsh runs `=gh pr merge 42` as gh (EQUALS), and `=gh` is not the word gh, so the merge was
+# ALLOWED with no review record (measured on main at 8b08a599). The guard now reads the command
+# through lib/cmd-detect.sh's cmd_norm_words, which also reads a brace-built assignment after
+# `env` (`env {A,B}=1 gh pr merge 42`, bash expands it into assignments) as a plain one.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 =gh pr merge 42 --squash' \
+  'x; =gh pr merge 42 --squash' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q '#42' \
+    && ok "ZE classifies PR #42: [$spelling]" || bad "ZE classifies PR #42: [$spelling]" "$(reason "$out")"
+done
+# Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
+# the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 env {A,B}=1 gh pr merge 42 --squash' \
+  'ALLOW_OUTWARD_CLI=1 env A{,B}=1 gh pr merge 42 --squash' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -qE '#42|GH_REPO' \
+    && ok "EB the merge is seen: [$spelling]" || bad "EB the merge is seen: [$spelling]" "$(reason "$out")"
+done
+out=$(bash_payload 'env G{H,X}_REPO=a/b gh pr merge 7 --auto --squash' | run)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "EB a brace-built GH_REPO after env is refused as a retarget" \
+  || bad "EB a brace-built GH_REPO after env is refused as a retarget" "$(reason "$out")"
+
 # Pin the assertion TOTAL, mirroring test-cmd-detect.sh's own EXPECTED_TOTAL pin. Without it a row that is
 # skipped -- a `command not found` on a tool a fixture needs, an early `exit` in a helper,
 # a truncated file -- subtracts silently and the suite still prints a clean pass/0 fail.
@@ -2275,7 +2301,9 @@ out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run
 # (four refusals and one control).
 # 279 -> 281 (code review of GR: only a setter counts): +2 = a `read` refusal and a heredoc control.
 # 281 -> 282 (security review of GR): +1 = a brace-built GH_REPO.
-EXPECTED_TOTAL=282
+# 282 -> 287 (2026-12-06, zsh's =gh, and env then a brace word): +5 = ZE (two, both ALLOWED
+# before) and three EB regression pins (denied before through the GH_REPO brace check).
+EXPECTED_TOTAL=287
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -232,6 +232,7 @@ case "$TOOL" in
        && declare -F cmd_words_deep >/dev/null \
        && declare -F cmd_gh_pr_ref >/dev/null \
        && declare -F cmd_unescape >/dev/null \
+       && declare -F cmd_norm_words >/dev/null \
        && [ -n "${_CMD_POS_PREFIX:-}" ] && [ -n "${_CMD_GH_GLOBALS:-}" ] \
        && [ -n "${_CMD_POS_SUFFIX:-}" ] && [ -n "${_CMD_REDIR:-}" ]; then
       # READ THE COMMAND AS BASH DOES ITS BACKSLASHES (rows BS, 2026-12-06). bash removes the
@@ -248,6 +249,17 @@ case "$TOOL" in
       # from a non-empty command (a broken awk) keeps the original text: no worse than before.
       case "$CMD" in
         *\\*) _mrg_unesc=$(cmd_unescape "$CMD"); [ -n "$_mrg_unesc" ] && CMD=$_mrg_unesc ;;
+      esac
+      # Rows EB and ZE (2026-12-06): `env {A,B}=1 gh pr merge 42` (bash expands the brace word into
+      # assignments) and zsh's `=gh pr merge 42` merged PR 42 unseen: the brace word ended the
+      # wrapper run and `=gh` is not the word gh. cmd_norm_words rewrites only those two word
+      # shapes and touches no quote or separator, so the same argument as above holds.
+      # The rewrite drops a brace-built NAME (`GH_REP{O,X}=` becomes `XB=`), so the GH_REPO check
+      # below also reads the text before it ($_mrg_prenorm, empty when nothing changed).
+      _mrg_prenorm=""
+      case "$CMD" in
+        *=*) _mrg_norm=$(cmd_norm_words "$CMD")
+             if [ -n "$_mrg_norm" ] && [ "$_mrg_norm" != "$CMD" ]; then _mrg_prenorm=$CMD; CMD=$_mrg_norm; fi ;;
       esac
       # PIPEFAIL MUST BE OFF FOR THIS CALL. cmd_gh_pr_write_subcommand signals REFUSE with
       # an explicit `return 1`, but signals NO MATCH through the rc of its trailing
@@ -641,7 +653,8 @@ case "$TOOL" in
           # review record". TWIN: guard-outward-cli.sh's _out_names_gh_repo holds the same
           # pattern; change both.
           if [ -n "${GH_REPO:-}" ] \
-             || grep -Eq '(^|[^A-Za-z0-9_])GH_REPO=|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read)[[:space:]]([^;&|]*[[:space:]])?GH_REPO([^A-Za-z0-9_]|$)|-v[[:space:]]+GH_REPO([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read|env|printf)[[:space:]]([^;&|]*[[:space:]])?[^[:space:];&|]*\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}' <<< "$(cmd_words_deep "$CMD")"; then
+             || grep -Eq '(^|[^A-Za-z0-9_])GH_REPO=|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read)[[:space:]]([^;&|]*[[:space:]])?GH_REPO([^A-Za-z0-9_]|$)|-v[[:space:]]+GH_REPO([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read|env|printf)[[:space:]]([^;&|]*[[:space:]])?[^[:space:];&|]*\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}' <<< "$(cmd_words_deep "$CMD")
+$([ -n "$_mrg_prenorm" ] && cmd_words_deep "$_mrg_prenorm")"; then
             deny "Blocked: this merge runs with GH_REPO set, so gh merges a PR in the repository GH_REPO names, while merge-review-guard classifies PRs in this checkout's repository -- any review record it found would describe a DIFFERENT repository's PR. The Bash route refuses a \`--repo\`/\`-R\` retarget for the same reason. Unset GH_REPO and run the merge from a checkout of the repository it names. $BYPASS"
           fi
         fi
