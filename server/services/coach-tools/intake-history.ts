@@ -1,28 +1,17 @@
 import { z } from "zod";
-import {
-  addCivilDays,
-  civilDateString,
-  civilDateToInstant,
-} from "../../lib/civil-date";
-import { storage } from "../../storage";
-import { inRange, isLowIntake, proteinMet } from "../weekly-report/facts";
+import { civilDateString } from "../../lib/civil-date";
+import { readIntakeWindow } from "../intake-window";
+import { inRange, proteinMet } from "../weekly-report/facts";
 import { defineTool, isoDateSchema, type CoachToolEntry } from "./types";
 
 /** As many days as the heatmap chart can show. */
 export const MAX_HISTORY_DAYS = 35;
 const DEFAULT_HISTORY_DAYS = 7;
-/** The low-intake guard always judges at least the last week, like the weekly report. */
-const GUARD_DAYS = 7;
 
 const getIntakeHistorySchema = z.object({
   days: z.number().int().min(1).max(MAX_HISTORY_DAYS).optional(),
   endDate: isoDateSchema.optional(),
 });
-
-/** A goal the user set: an unset or zero goal is no goal. */
-function goal(value: number | null | undefined): number | null {
-  return value && value > 0 ? value : null;
-}
 
 /**
  * Several days of the user's intake in one call (deferred from Coach roadmap
@@ -66,49 +55,13 @@ const getIntakeHistoryTool = defineTool({
     // ISO dates compare as strings: a day after today reads up to today.
     const to = args.endDate && args.endDate < today ? args.endDate : today;
     const count = args.days ?? DEFAULT_HISTORY_DAYS;
-    const from = addCivilDays(to, -(count - 1));
+    const { from, goals, sensitive, days } = await readIntakeWindow(
+      userId,
+      tz,
+      to,
+      count,
+    );
 
-    const user = await storage.getUser(userId);
-    const goals = {
-      calories: goal(user?.dailyCalorieGoal),
-      protein: goal(user?.dailyProteinGoal),
-      carbs: goal(user?.dailyCarbsGoal),
-      fat: goal(user?.dailyFatGoal),
-    };
-
-    const read: {
-      date: string;
-      meals: number;
-      calories: number;
-      protein: number;
-      carbs: number;
-      fat: number;
-    }[] = [];
-    // The guard always sees at least the last week up to `to`, so a short
-    // window cannot pick a normal day out of a low stretch.
-    const readCount = Math.max(count, GUARD_DAYS);
-    const readFrom = addCivilDays(to, -(readCount - 1));
-    for (let i = 0; i < readCount; i++) {
-      const date = addCivilDays(readFrom, i);
-      const s = await storage.getDailySummary(
-        userId,
-        civilDateToInstant(date, tz),
-        tz,
-      );
-      read.push({
-        date,
-        meals: Number(s.itemCount) || 0,
-        calories: Math.round(Number(s.totalCalories) || 0),
-        protein: Math.round(Number(s.totalProtein) || 0),
-        carbs: Math.round(Number(s.totalCarbs) || 0),
-        fat: Math.round(Number(s.totalFat) || 0),
-      });
-    }
-
-    const sensitive =
-      isLowIntake(read, goals.calories) ||
-      isLowIntake(read.slice(-GUARD_DAYS), goals.calories);
-    const shownDays = read.slice(-count);
     return {
       from,
       to,
@@ -116,7 +69,7 @@ const getIntakeHistoryTool = defineTool({
         ? { calories: null, protein: null, carbs: null, fat: null }
         : goals,
       sensitive,
-      days: shownDays.map((d) => {
+      days: days.map((d) => {
         const logged = d.meals > 0;
         const show = !sensitive;
         // A day with nothing logged has no numbers: zero would chart as a

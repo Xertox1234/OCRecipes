@@ -67,6 +67,7 @@ const CARD_KINDS = [
   "more_charts",
   "label_compare",
   "weekly_report",
+  "layout_panel",
   "reminders",
   "family",
 ] as const;

@@ -82,6 +82,7 @@ export interface TurnInput {
       | "more_charts"
       | "label_compare"
       | "weekly_report"
+      | "layout_panel"
       | "reminders"
       | "family"
     )[];
@@ -500,6 +501,8 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     labelCompareCard: !!ctx.body.cardKinds?.includes("label_compare"),
     // Coach roadmap A3: the app draws the weekly report card.
     weeklyReportCard: !!ctx.body.cardKinds?.includes("weekly_report"),
+    // Coach roadmap C5: the app draws the layout panel.
+    layoutPanelCard: !!ctx.body.cardKinds?.includes("layout_panel"),
     liveCard: ctx.body.liveCard,
     turnKey: coachTurnKey,
     isCoachPro: !!features.coachPro,

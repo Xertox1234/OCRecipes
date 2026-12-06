@@ -20,6 +20,8 @@ import {
   planPantryCard,
 } from "../write-cards";
 import { extractNotebookEntries } from "../notebook-extraction";
+import { buildLayoutPanelBlock } from "../layout-panel";
+import type { LayoutPanelBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardProposal } from "../write-cards";
 import { WriteCardEditError } from "../write-cards/errors";
 import {
@@ -96,6 +98,10 @@ vi.mock("../write-cards", async (orig) => ({
   buildRemindersPayload: vi.fn(),
   buildFamilyPayload: vi.fn(),
   performWriteCardSave: vi.fn(),
+}));
+
+vi.mock("../layout-panel", () => ({
+  buildLayoutPanelBlock: vi.fn(),
 }));
 
 vi.mock("../notebook-extraction", () => ({
@@ -2096,6 +2102,126 @@ describe("the weekly report card (Coach roadmap A3)", () => {
     expect(getBlocksSystemPrompt).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ weeklyReport: true }),
+    );
+  });
+});
+
+describe("the layout panel (Coach roadmap C5)", () => {
+  const quick = {
+    type: "quick_replies" as const,
+    options: [{ label: "Ok", message: "Ok" }],
+  };
+  const request = {
+    title: "Your week",
+    window: "7d" as const,
+    pieces: [{ piece: "headline", figure: "days_logged" }],
+  };
+  const panel: LayoutPanelBlock = {
+    type: "layout_panel",
+    title: "Your week",
+    window: "7d",
+    endDate: "2026-12-06",
+    pieces: [
+      {
+        piece: "headline",
+        figure: "days_logged",
+        label: "Days logged",
+        value: { kind: "count", value: 5, of: 7 },
+      },
+    ],
+  };
+  const types = (events: CoachChatEvent[]) =>
+    blocksEvent(events)?.blocks.map((b) => b.type);
+
+  beforeEach(() => {
+    vi.mocked(buildLayoutPanelBlock).mockReset();
+    vi.mocked(buildLayoutPanelBlock).mockResolvedValue(panel);
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      layout: request,
+    }));
+    vi.mocked(generateCoachProResponse).mockImplementation(
+      async function* (): AsyncGenerator<CoachProChunk> {
+        yield { type: "content", content: "Here is your week." };
+      },
+    );
+  });
+
+  it("is built from the request, before the quick replies", async () => {
+    const events = await collect(
+      handleCoachChat(
+        makeParams({ writeCards: true, layoutPanelCard: true, tz: "UTC" }),
+      ),
+    );
+    expect(types(events)).toEqual(["layout_panel", "quick_replies"]);
+    expect(blocksEvent(events)?.blocks[0]).toEqual(panel);
+    expect(buildLayoutPanelBlock).toHaveBeenCalledWith(request, {
+      userId: "user-42",
+      tz: "UTC",
+    });
+    expect(getBlocksSystemPrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ layoutPanel: true }),
+    );
+  });
+
+  it("is left out, without a warning, when nothing is left to show", async () => {
+    vi.mocked(buildLayoutPanelBlock).mockResolvedValue(null);
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, layoutPanelCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(svcLog.warn).not.toHaveBeenCalled();
+  });
+
+  it("is left out with a warning when the build fails", async () => {
+    vi.mocked(buildLayoutPanelBlock).mockRejectedValue(new Error("db down"));
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, layoutPanelCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(svcLog.warn).toHaveBeenCalledWith(
+      expect.anything(),
+      "Layout panel card could not be built",
+    );
+  });
+
+  it("wins over a week_progress request in the same reply", async () => {
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      layout: request,
+      weekProgress: true as const,
+    }));
+    vi.mocked(storage.getDailySummary).mockResolvedValue({
+      totalCalories: 1900,
+      totalProtein: 0,
+      totalCarbs: 0,
+      totalFat: 0,
+      itemCount: 3,
+    });
+    const events = await collect(
+      handleCoachChat(
+        makeParams({
+          writeCards: true,
+          layoutPanelCard: true,
+          weekProgressCard: true,
+        }),
+      ),
+    );
+    expect(types(events)).toEqual(["layout_panel", "quick_replies"]);
+  });
+
+  it("is not built, or offered, for an app that did not declare it", async () => {
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, layoutPanelCard: false })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(buildLayoutPanelBlock).not.toHaveBeenCalled();
+    expect(getBlocksSystemPrompt).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ layoutPanel: true }),
     );
   });
 });

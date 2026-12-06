@@ -14,8 +14,10 @@ import {
   isWeekProgressRequest,
   readDayProgressRequest,
   readLabelCompareRequest,
+  readLayoutRequest,
   readWeeklyReportRequest,
   type DayProgressDay,
+  type LayoutRequest,
 } from "./day-progress-request";
 
 export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
@@ -41,7 +43,10 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
         (block as { type?: unknown }).type === "label_compare" ||
         // And the weekly report card (A3): it names a report, and the
         // server reads it (weekly-report-card.ts).
-        (block as { type?: unknown }).type === "weekly_report")
+        (block as { type?: unknown }).type === "weekly_report" ||
+        // And the layout panel (C5): the model asks with a `layout` request,
+        // the server fills the figures in.
+        (block as { type?: unknown }).type === "layout_panel")
     ) {
       logger.debug(
         { type: (block as { type?: unknown }).type },
@@ -80,6 +85,8 @@ export function parseBlocksFromContent(content: string): {
   labelCompare?: [number, number];
   /** The report the first weekly_report card asked for (A3). */
   weeklyReport?: number;
+  /** The first layout request the reply made (C5). */
+  layout?: LayoutRequest;
 } {
   const fences = extractBlockFences(content);
   // A card record the model copied from its history is not prose (C1).
@@ -91,6 +98,7 @@ export function parseBlocksFromContent(content: string): {
   let weekProgress = false;
   let labelCompare: [number, number] | undefined;
   let weeklyReport: number | undefined;
+  let layout: LayoutRequest | undefined;
 
   // warn, not debug: persistent model drift here silently strips every
   // interactive block, and debug is off in production.
@@ -110,6 +118,7 @@ export function parseBlocksFromContent(content: string): {
           weekProgress ||= isWeekProgressRequest(raw);
           labelCompare ??= readLabelCompareRequest(raw);
           weeklyReport ??= readWeeklyReportRequest(raw);
+          layout ??= readLayoutRequest(raw);
         }
       }
     } catch (err) {
@@ -124,6 +133,7 @@ export function parseBlocksFromContent(content: string): {
     ...(weekProgress && { weekProgress: true as const }),
     ...(labelCompare && { labelCompare }),
     ...(weeklyReport && { weeklyReport }),
+    ...(layout && { layout }),
   };
 }
 
@@ -209,6 +219,13 @@ const WEEKLY_REPORT_LINE =
   '- weekly_report: { type: "weekly_report", reportId: id } (the app shows that week\'s report as a card: its headline, the days logged, the meals and the days the protein goal was met, with a link to the full report)';
 const WEEKLY_REPORT_RULE =
   "- When the user asks about their weekly report, or how a past week went, call get_weekly_reports, then use one weekly_report block with an id from that result, newest first unless the user names an earlier week; never guess an id or write the report's numbers into the block. If the result has no reports, write no weekly_report block: say there is no weekly report yet; reports are written on Sunday evenings for the week just ended. A report covers one finished week, Sunday to Saturday, and does not change: name it by its dates, not as this week, and say the days since it ended are not in it; for the last seven days up to today use week_progress when it is offered. The card shows the counts, so say in words what the week was like rather than repeating its numbers: use only the detail's counts and its wins and watch sentences, and work out nothing new from them. A blank count means there was no goal, not zero, or that the report left it out. If celebrate is false, do not cheer or call the week a win. If sensitiveWeek is true, be warm and brief, do not praise intake, targets met or streaks, and never mention calories or how much was eaten";
+/** Coach roadmap C5: a panel of figures the server reads, named, never written. */
+const LAYOUT_LINE =
+  '- layout: { type: "layout", title, window: "today"|"7d"|"14d"|"28d", pieces } (the app fills in up to 6 pieces: { piece: "headline"|"ring"|"trend"|"note", figure, label? }, { piece: "stat_row", figures: [2-3 figures] } or { piece: "pair", items: [two single pieces] })';
+const LAYOUT_RULE = [
+  '- A panel is for a review or a "how did I do" over a stretch; keep day_progress and week_progress for a quick total. Never put a panel and a week_progress in one reply. For a past week, use weekly_report when it is offered. Pick figures by piece. headline: days_logged, protein_days_met, calorie_days_met or an average (calories_avg, protein_avg, carbs_avg, fat_avg). ring: calories_vs_goal, protein_vs_goal, carbs_vs_goal, fat_vs_goal. trend: calories_by_day, protein_by_day, carbs_by_day, fat_by_day. note: missed_days, best_day. stat_row: 2-3 averages. today takes no trend or note. You write only the title and labels, never a digit or a number: the app fills in every number, so do not repeat them. For example:',
+  '{"type":"layout","title":"Your week","window":"7d","pieces":[{"piece":"headline","figure":"days_logged"},{"piece":"pair","items":[{"piece":"ring","figure":"protein_vs_goal"},{"piece":"ring","figure":"calories_vs_goal"}]},{"piece":"trend","figure":"protein_by_day"},{"piece":"note","figure":"missed_days"}]}',
+].join("\n");
 
 // The Coach has no tool that returns many days at once (get_daily_log_details
 // reads one day) and no weight history, so the examples stay with data it
@@ -263,6 +280,8 @@ export function getBlocksSystemPrompt(
     labelCompare?: boolean;
     /** The app can draw a weekly_report card (A3). */
     weeklyReport?: boolean;
+    /** The app can draw a layout_panel card (C5). */
+    layoutPanel?: boolean;
   } = {},
 ): string {
   // The progress cards go in first: they are placed after the inline_chart
@@ -273,7 +292,8 @@ export function getBlocksSystemPrompt(
   });
   const charted = opts.moreCharts ? withMoreCharts(progress) : progress;
   const compared = opts.labelCompare ? withLabelCompare(charted) : charted;
-  const withCards = opts.weeklyReport ? withWeeklyReport(compared) : compared;
+  const reported = opts.weeklyReport ? withWeeklyReport(compared) : compared;
+  const withCards = opts.layoutPanel ? withLayoutPanel(reported) : reported;
   if (!opts.notesPaused) return withCards;
   // Coach's notes are paused (no health consent on record): a commitment card
   // offers a check-in that nothing would save. Not offered, and said so.
@@ -313,6 +333,13 @@ function withWeeklyReport(prompt: string): string {
       "\n\nExample response",
       `\n${WEEKLY_REPORT_RULE}\n\nExample response`,
     );
+}
+
+/** Offers the layout panel after the block list's last line, with its rule. */
+function withLayoutPanel(prompt: string): string {
+  return prompt
+    .replace("\n\nRules:\n", `\n${LAYOUT_LINE}\n\nRules:\n`)
+    .replace("\n\nExample response", `\n${LAYOUT_RULE}\n\nExample response`);
 }
 
 /** Lists the T4 chart kinds in the inline_chart line, with their rule. */
