@@ -94,10 +94,10 @@ join and the call's audio both failed there.
 - The longest call OpenAI allows. Not documented in what was read; our own
   session cap (10 minutes) is shorter than any limit seen elsewhere.
 
-These need the same test run where WebSockets and WebRTC can connect: a
-laptop, or a dev build of the server on Railway. The script is ready (a
-headless browser stands in for the phone, with a spoken question as its
-microphone). It costs a few cents.
+These need the same test run where WebSockets and WebRTC can connect, such
+as a laptop: `scripts/realtime-sideband-test.mjs` (a headless browser stands
+in for the phone and speaks a question once the server has joined; the
+script's header lists what it needs). It costs a few cents.
 
 **GPT-Live.** OpenAI's newer guides lead with a second API, GPT-Live
 (`/v1/live/sessions`, joined at `/v1/live/sessions/{id}/attach`), with its own
