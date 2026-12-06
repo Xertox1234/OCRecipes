@@ -8,6 +8,7 @@ assignee:
 labels: [deferred, web, planning]
 github_issue:
 human_led: true
+blocked_reason: "Owner-led planning session (brand decision, then web recipe page spec); deferred by the owner 2026-12-05"
 ---
 
 # Planning session: settle the web brand, then spec the web recipe page
