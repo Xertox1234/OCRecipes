@@ -1,9 +1,9 @@
 # Coach realtime voice (roadmap V3): spec skeleton
 
 Date: 2026-12-03. Status: **skeleton**. It sets out the parts and the choices
-the owner has to make. It is not ready to build. Six of the eight owner
-choices were made on 2026-12-03 and the model on 2026-12-06 (see the table
-at the end); the screen-reader choice is still open. Inputs:
+the owner has to make. Every owner choice is made (the table at the end):
+six on 2026-12-03, the rest on 2026-12-06. Build step 0 (§2, "Still to
+prove") comes before the build plan. Inputs:
 
 - the spike, `docs/superpowers/specs/2026-11-30-realtime-voice-spike.md`;
 - owner ruling 2026-11-30, "Realtime voice uses OpenAI Realtime direct";
@@ -121,7 +121,9 @@ voice alone: every write is a card in the chat, saved by a tap, as today.
 `get_intake_history`, `get_meal_plan`, `get_pantry_items`,
 `get_grocery_lists`, `get_recent_scans`, `get_substitutions`,
 `get_my_recipes`, `search_recipes`, `find_plan_recipes`,
-`get_weekly_reports`.
+`get_weekly_reports`, and `get_family` (names and allergies with severities,
+called before suggesting, as in the chat since roadmap A4; owner,
+2026-12-06). The full list stays (owner, 2026-12-06).
 
 **Write cards, in** (the card shows in the chat, and the voice reads back what
 it holds and asks whether to save it): `log_food_item` (food),
@@ -153,11 +155,6 @@ as in the chat today. For a spoken yes:
   In chat the card is built when a Coach reply ends; the voice path runs the
   same step on the server when each spoken reply ends, from the reply's
   transcript and blocks.
-
-**Open (owner):**
-
-- A smaller tool list makes each turn cheaper (the list is billed on every
-  turn, see the spike). Is the list above right, or should it be shorter?
 
 **Open (technical):**
 
@@ -239,7 +236,10 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 - The Coach's context (goal, weight, health conditions, ruling 2026-11-25) goes
   to OpenAI in the session instructions. Proposed: voice starts only while
   the health-data consent is on record, the rule the Coach's notes follow.
-- Family data: none (ruling 2026-11-18), the same as the chat.
+- Family data: the same as the chat (owner, 2026-12-06). The Coach reads
+  names and allergies with severities through `get_family` (roadmap A4); the
+  profile note is never sent. The privacy page already names this for the
+  Coach; the voice wording must cover it going to OpenAI too.
 - **The written record (owner, 2026-12-03): kept, like chat messages.** What
   was said shows in the chat afterwards and follows the same retention and
   delete rules as typed messages. Cards live in it. We never store the
@@ -250,8 +250,8 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 - Echo cancelling and the loudspeaker: passed on the Samsung, loudspeaker
   and headphones (2026-12-06). The iPhone and the earpiece are still to see,
   in build step 5's phone test.
-- Screen readers: V2 is off while one is on. _(Open: same for V3, or a
-  tested mode with headphones?)_
+- Screen readers: V3 is off while one is on, the same as V2 (owner,
+  2026-12-06). Screen-reader users keep the typed chat.
 - A call or another app taking the audio, the app going to the background, or
   the network dropping: the session ends cleanly and the chat says so. The
   minutes stop counting.
@@ -281,4 +281,6 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 | 5   | The safety plan                         | The stricter route: risky topics to text (§4)   |
 | 6   | The family card in voice                | Kept out for V3                                 |
 | 7   | Keep the written record                 | Kept, like chat messages                        |
-| 8   | V3 with a screen reader on              | Open                                            |
+| 8   | V3 with a screen reader on              | Off, like V2 (2026-12-06)                       |
+| 9   | Tool list                               | The full list (2026-12-06)                      |
+| 10  | Family data in voice                    | Same as chat: `get_family` (2026-12-06)         |
