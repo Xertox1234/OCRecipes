@@ -1220,8 +1220,13 @@ fix and 8 in 40 after it.
     each of three levels (47 bytes) 3.2 s, spread over some hundreds of `grep` calls with
     long patterns. So this hook's timeout in `.claude/settings.json` is 30 s in place of
     10 s; the slowest allowed input found (7.7 s) is a quarter of it. No verdict changes,
-    and the timed rows keep their 9 s bounds. Still open: the 0.9 s per run itself, which
-    every `gh` command pays once.
+    and the timed rows keep their 9 s bounds. The 0.9 s per run itself, CUT 2026-12-06 to
+    0.65 s: 19 of the launcher greps (`eas`, `railway`, `npm publish`, `update:` reached
+    through npx and friends or a path) each compiled a regex of several KB, 0.4 s in all, on
+    every command that reached them. Each group needs its binary name as one run of letters in
+    the text, so a bash substring test now skips the groups whose name is absent (verdict-diff:
+    no row changed). Still open: the remaining 0.65 s, spread over about a hundred smaller
+    `grep`/`awk` calls, none above 50 ms.
   - **Fixed in the follow-up: the first run handed down a `_OUT_SW_TOP_LEN` already in its
     environment** in place of its own length. With the value 1 there, 2 calls in 172 KB over
     5 and 5 were allowed after 7.8 to 8.0 s. A command's own text cannot set the variable and
@@ -1253,12 +1258,20 @@ fix and 8 in 40 after it.
     run itself prints that line on an allow (plain text on stdout with exit 0, which the
     harness does not read as a decision); and a `bash` or `jq` first on PATH that prints
     that line for the body run is still believed, as any replaced tool is.
-  - **Open, on `main` too (security review of that fix, 2026-12-06): a replaced `awk` or
-    `sed` allows a mutating call with no wrapper at all.** With an `awk` first on PATH that
+  - **FIXED 2026-12-06, on `main` too (security review of that fix): a replaced `awk` or
+    `sed` allowed a mutating call with no wrapper at all.** With an `awk` first on PATH that
     exits 0 and prints nothing, or a `sed` that exits 1, `gh api -X DELETE repos/o/r` was
-    allowed in silence. No command text replaces a tool on the hook's PATH; this is the
-    replaced-tool class, recorded because these two fail open where a failing `jq`, `grep`,
-    `tr`, `wc` or `cat` was measured to deny.
+    allowed in silence: the awk blanked the command in the inert-line pass, so the
+    empty-rendering check saw an empty command; the sed emptied the list of `gh api` clauses.
+    Now, once a command is past the fast path, one fork checks `awk`, `sed` (`-E` and `-n`),
+    `grep -oE` and `tr` on a known input; a tool that answers wrong (or a missing sed, grep or
+    tr) sends the command to the crude smell test the other degraded paths use, and to a deny
+    when grep itself is wrong. A missing awk keeps its own path (the no-awk rows). The
+    inert-line pass's empty result for a command with text is also refused on its own. Rows
+    ND5n (eight). Still open, the replaced-tool class: a tool that answers the known input
+    right and other inputs wrong (for example a sed that fails only on the clause-list
+    program) is believed, as a replaced `bash` or `jq` is. No command text replaces a tool on
+    the hook's PATH.
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire
