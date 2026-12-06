@@ -7214,6 +7214,21 @@ nd_tool awk 'case "$*" in *helpfix*) cat >/dev/null; exit 0 ;; esac'
 nd_shimmed "$ND_PDEL"
 n="ND5n an awk that blanks only the inert-line pass: a plain DELETE is denied"
 nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
+#      From its security review: a grep that answers the small check right and fails (exit 2,
+#      which a matcher reads as "no match") on a long pattern or on `-i`; and an awk that
+#      prints junk (not nothing) for the inert-line pass alone. All three allowed on `main`.
+nd_tool grep 'for a; do [ "${#a}" -gt 1000 ] && { cat >/dev/null 2>&1; exit 2; }; done'
+nd_shimmed "$ND_PDEL"
+n="ND5n a grep that fails on a pattern over 1000 bytes: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_tool grep 'case "$1" in -*i*) cat >/dev/null 2>&1; exit 2 ;; esac'
+nd_shimmed "$ND_PDEL"
+n="ND5n a grep that fails on -i: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_tool awk 'case "$*" in *helpfix*) cat >/dev/null; echo x; exit 0 ;; esac'
+nd_shimmed "$ND_PDEL"
+n="ND5n an awk that prints junk for the inert-line pass alone: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
 ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
 nd_shimmed "$ND_PDEL"
 n="ND5n control: with the real tools the plain DELETE is denied by the precise matcher"
@@ -8702,8 +8717,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 1 row for a body run that does not finish.
 # 2298 -> 2307 (a body run that ends early with exit 0): +9 = ND5m, 7 deny rows, 1 control
 # and 1 row on the timeout in settings.json.
-# 2307 -> 2315 (a replaced awk, sed, grep or tr on PATH): +8 = ND5n, 6 deny rows and 2 controls.
-EXPECTED_TOTAL=2315
+# 2307 -> 2318 (a replaced awk, sed, grep or tr on PATH): +11 = ND5n, 9 deny rows (3 from its
+# security review) and 2 controls.
+EXPECTED_TOTAL=2318
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

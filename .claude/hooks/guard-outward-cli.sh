@@ -2525,11 +2525,12 @@ fi
 # tr) or fails (sed, grep) therefore read a plain `gh api -X DELETE` as harmless: the awk one
 # blanked the command in the inert-line pass, the sed one emptied the list of `gh api` clauses.
 # One that answers this check wrong takes the crude smell test the other degraded paths use
-# (with grep itself wrong, that test cannot run either, so it denies: everything here holds a
+# (when that test cannot smell a known `eas update` either, it denies: everything here holds a
 # fast-path needle). awk ABSENT keeps its own path (the no-awk rows: the renderings come back
 # empty and the empty-rendering check below takes the same smell test); a missing sed, grep or
-# tr answers wrong. NOT covered: a tool that answers this input right and others wrong (the
-# inert-line pass's empty result is refused on its own below; the rest is in
+# tr answers wrong. grep is checked again on the hook's largest pattern with -i once that is
+# built (below `_OUT_NPMX_PREFIX`). NOT covered: a tool that answers these inputs right and
+# others wrong (the inert-line pass is guarded on its own below; the rest is in
 # docs/harness-residuals.md). One fork, about 3 ms.
 _out_tools_ok() {
   local _o
@@ -2539,12 +2540,17 @@ _out_tools_ok() {
   } 2>/dev/null | { _l=""; while IFS= read -r _x; do _l="$_l$_x,"; done; printf '%s' "$_l"; })
   [ "$_o" = "ab,ab,ac,ad,be," ]
 }
-if ! _out_tools_ok; then
-  if [ "$(printf 'gh x\n' | grep -E '^gh' 2>/dev/null)" != 'gh x' ] || crude_smells_outward "$CMD"; then
+# _out_tools_wrong: the verdict once a tool has answered wrong (here, and in the second check on
+# a long pattern below). Ends the hook.
+# The smell test is grep too, so it is first run on a command it must smell: when the same
+# broken grep blinds it (a grep that fails on long patterns did), this denies outright.
+_out_tools_wrong() {
+  if ! crude_smells_outward 'eas update --branch preview' || crude_smells_outward "$CMD"; then
     deny "guard-outward-cli: one of the text tools this hook reads with (awk, sed, grep, tr on PATH) answered a known input wrong, so its matchers cannot be trusted. Failing closed via the crude smell test for a command that looks like an outward-facing CLI mutation. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
   fi
   allow
-fi
+}
+_out_tools_ok || _out_tools_wrong
 # A command too large to read in time (2026-11-24). The quote-aware renderings below are
 # quadratic in the command's length: measured on a quiet machine, 200 KB takes 3.3-3.7 s,
 # 294 KB 6.9 s, 400 KB 13.7 s and 480 KB 19.9 s, against a 10 s hook timeout
@@ -3375,6 +3381,14 @@ _OUT_NPM_BARE_FLAGS='('"$_OUT_SEP"'(-{1,2}(C|L|_auth|access|allow-directory|allo
 # `publis` all run publish (security review, measured with npm's deref and a dry-run publish).
 _OUT_NPM_PUBLISH='pu(b(l(i(sh?)?)?)?)?'
 _OUT_NPMX_PREFIX="${_OUT_POS_PREFIX_W}(${_OUT_LAUNCH_STEP})*(${_OUT_PATH_PREFIX})?npm${_OUT_FLAG_RUN}(exec?|x)${_OUT_FLAG_RUN}${_OUT_LAUNCH_INTER}(${_OUT_PATH_PREFIX})?"
+# grep on a pattern of this hook's size, with -i (security review of the tool check, 2026-12-06,
+# on `main` too). The check above runs grep on a 2-byte pattern. A grep that answers that and
+# fails (exit 2) on a long pattern or on `-i` made every matcher below read "no match": a plain
+# DELETE was allowed. This is the largest pattern the hook builds (about 56 KB, the launcher
+# `eas update`), on one line that must match and one that must not: one grep, about 25 ms.
+if [ "$(printf 'NPM X EAS UPDATE\nnpm x eas status\n' | grep -Eic "${_OUT_NPMX_PREFIX}(npm:)?(eas|eas-cli)${_OUT_PKG_VERSION_PIN}${_OUT_NPM_FLAGS}${_OUT_DD}${_OUT_SEP}(update|publish|submit)${_OUT_POS_SUFFIX}" 2>/dev/null)" != 1 ]; then
+  _out_tools_wrong
+fi
 
 # _OUT_GH_GLOBALS — the ROOT-POSITION flag slot, between `gh` and its namespace.
 #
@@ -3840,9 +3854,22 @@ _OUT_SW_CMD=$CMD
 # Never an empty result for a command that holds text: the pass blanks heredoc BODY lines only,
 # never the line that opens one, so empty output is a failed awk, kept out like a failed exit
 # (it made the empty-rendering check below see an empty command and allow; ND5n).
-if _OUT_INERT=$(printf '%s' "$CMD" | _out_inert_prepass 2>/dev/null) && { [ -n "$_OUT_INERT" ] || [ -z "$CMD" ]; }; then
-  CMD=$_OUT_INERT
-fi
+# Nor one with a different number of lines: the pass blanks lines, it never adds or joins them
+# (an awk that printed junk for this program alone was believed; security review, 2026-12-06).
+# And not run at all on a command with no `<<` and no `-h` (which `--help` contains): it changes
+# only heredoc bodies and help-only clauses, so its output there is the command minus trailing
+# newlines (awk joins the lines; `$(...)` drops the rest), dropped here for both. Its output,
+# which a replaced awk can forge, is then trusted only where it can change something. Both the
+# drop and the count are a fork, not a bash expansion: on 19000 trailing newlines after 100 KB
+# a `${CMD%...}` loop or `${CMD##*[!...]}` took 16-19 s, `${CMD//[!...]/}` 0.12 s (measured).
+case "$CMD" in *$'\n') CMD=$(printf '%s' "$CMD") ;; esac
+case "$CMD" in
+  *'<<'*|*-h*)
+    if _OUT_INERT=$(printf '%s' "$CMD" | _out_inert_prepass 2>/dev/null) && { [ -n "$_OUT_INERT" ] || [ -z "$CMD" ]; } \
+       && [ "$(printf '%s' "$CMD" | tr -dc '\n' | wc -c)" = "$(printf '%s' "$_OUT_INERT" | tr -dc '\n' | wc -c)" ]; then
+      CMD=$_OUT_INERT
+    fi ;;
+esac
 
 # ---------- HEREDOC QUOTE CLOSE (owner ruling 2026-10-24) ----------
 # The renderings below (cmd_bare, cmd_words and the deep/vanish passes) carry quote state across

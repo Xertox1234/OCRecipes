@@ -1266,12 +1266,18 @@ fix and 8 in 40 after it.
     Now, once a command is past the fast path, one fork checks `awk`, `sed` (`-E` and `-n`),
     `grep -oE` and `tr` on a known input; a tool that answers wrong (or a missing sed, grep or
     tr) sends the command to the crude smell test the other degraded paths use, and to a deny
-    when grep itself is wrong. A missing awk keeps its own path (the no-awk rows). The
-    inert-line pass's empty result for a command with text is also refused on its own. Rows
-    ND5n (eight). Still open, the replaced-tool class: a tool that answers the known input
-    right and other inputs wrong (for example a sed that fails only on the clause-list
-    program) is believed, as a replaced `bash` or `jq` is. No command text replaces a tool on
-    the hook's PATH.
+    when that test cannot smell a known `eas update` either (it is grep too). A missing awk
+    keeps its own path (the no-awk rows). Its security review found, on `main` too, and the
+    change fixes: a grep that answers the small check and fails (exit 2, read as "no match")
+    on a long pattern or on `-i`, so grep is checked again with `-i` on the hook's largest
+    pattern (56 KB, one grep, about 25 ms); and an awk that prints junk for the inert-line
+    pass alone, so that pass is skipped on a command with no `<<` and no `-h` (where it
+    changes nothing) and its result must keep the command's line count. Rows ND5n (eleven).
+    Still open, the replaced-tool class: a tool that answers the known inputs right and
+    other inputs wrong (for example a sed that fails only on the clause-list program, or an
+    awk that forges the inert-line pass on a heredoc command with the same line count) is
+    believed, as a replaced `bash` or `jq` is. No command text replaces a tool on the hook's
+    PATH.
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire

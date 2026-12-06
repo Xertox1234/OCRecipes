@@ -6102,7 +6102,7 @@ ACTUAL_EMIT_SITES=$(grep -oE '(deny "|permissionDecisionReason":")guard-outward-
 #       `lp-site-strwrap`, `lp-site-swnest`); no row can carry the literal. Deleting the child
 #       call flips `lp-site-strwrap` to ALLOW, which the precise manifest sees.
 #   - one of the text tools this hook reads with (awk, sed, grep, tr on PATH) ...   (2026-12-06)
-#       fires only when a tool on PATH answers the hook's known-input check wrong. Every row
+#       fires only when a tool on PATH answers one of the hook's known-input checks wrong. Every row
 #       runs with the real tools, so no command text reaches it. test-guard-outward-cli.sh
 #       rows ND5n own it.
 # Adding to this list is how you disable a coverage requirement, so it is a
