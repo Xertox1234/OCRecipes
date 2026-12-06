@@ -182,7 +182,8 @@ Coach.**
 2. **The Coach's side, a backstop.** The Coach can still say something
    harmful on a harmless question. The server checks its transcript sentence
    by sentence with `containsUnsafeCoachAdvice`. On a match it stops the
-   voice at once (it cancels the reply and clears the audio still to play),
+   voice at once (it cancels the reply, and the phone clears the audio still
+   to play when it sees the cancel; §2),
    removes the sentence from the written record, and hands that question to
    the text Coach in the same way. Part of that one sentence may be heard;
    this is the only case where that can happen.
