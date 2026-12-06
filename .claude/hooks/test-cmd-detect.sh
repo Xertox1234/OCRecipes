@@ -2268,6 +2268,20 @@ ghref 'gh pr merge 4"2"' - 'QG a quoted piece after the ref refuses'
 ghref "gh pr merge \$'='42" - 'QG an ANSI-C piece before the ref refuses'
 ghref 'gh pr merge "="42 --squash' - 'QG a quoted = before the ref refuses'
 ghref 'gh pr close "1"7' - 'QG gh pr close too'
+# QG2 (security review of QG, all resolving 42 on main at cab4720f): an unquoted `#42` is a shell
+# comment, so gh gets no ref and merges the current branch; a quoted value flag (`"-t" 42`) or a
+# short cluster ending in one (`-dt 42`) makes 42 the flag's value; a quoted `"-R" o/r` after
+# the ref retargets another repository unseen.
+ghref 'gh pr merge #42' - 'QG2 an unquoted #42 is a comment, not a ref'
+ghref 'gh pr merge --auto #42' - 'QG2 an unquoted #42 after --auto refuses'
+ghref 'gh pr merge "-t" 42' - 'QG2 a quoted value flag takes the ref as its value'
+ghref "gh pr merge '--subject' 42" - 'QG2 a quoted long value flag takes the ref'
+ghref 'gh pr merge -dt 42' - 'QG2 a short cluster ending in a value flag takes the ref'
+ghref 'gh pr merge --auto -sb 42' - 'QG2 -sb takes the ref'
+ghref 'gh pr merge 42 "-R" o/r' - 'QG2 a quoted -R after the ref refuses'
+ghref 'gh pr merge "--repo=o/r" 42' - 'QG2 a quoted --repo= before the ref refuses'
+ghref 'gh pr merge 42 --auto -ds' 42 'QG2 control: a boolean cluster after the ref'
+ghref 'gh pr merge -ds 42' 42 'QG2 control: a boolean cluster before the ref'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2327,7 +2341,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 703 -> 707 (security review of EB/ZE): +4 = rows EB2/ZE2.
 # 707 -> 708 (its confirmation review): +1 = a qualifier holding a quote stays.
 # 708 -> 717 (2026-12-06): +9 = rows QG, a quote glued to the PR ref (6 refusals, 3 controls).
-EXPECTED_TOTAL=717
+# 717 -> 727 (its security review): +10 = rows QG2 (8 refusals, 2 controls).
+EXPECTED_TOTAL=727
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

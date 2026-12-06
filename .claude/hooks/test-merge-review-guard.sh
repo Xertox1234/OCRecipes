@@ -2272,6 +2272,18 @@ for spelling in \
     && ok "QG a quote glued to the PR number is not read as a number: [$spelling]" \
     || bad "QG a quote glued to the PR number is not read as a number: [$spelling]" "$(reason "$out")"
 done
+# QG2 (security review of QG): the ref gh receives is not 42 in any of these (a comment, a flag's
+# value, another repository), while main classified PR #42 for each (measured on cab4720f).
+for spelling in \
+  'gh pr merge --auto #42' \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge "-t" 42 --squash' \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge -dt 42' \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge 42 --auto "-R" o/r' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && ! reason "$out" | grep -qE '#42([^0-9]|$)' \
+    && ok "QG2 the merge is not classified as #42: [$spelling]" \
+    || bad "QG2 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2342,7 +2354,8 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # 287 -> 291 (security review of EB and ZE): +4 = two more =word refusals, EB2 and a control.
 # 291 -> 294 (its confirmation review): +3 = a quote in an env name does not hide the merge.
 # 294 -> 297 (2026-12-06): +3 = rows QG, a quote glued to the PR number.
-EXPECTED_TOTAL=297
+# 297 -> 301 (its security review): +4 = rows QG2.
+EXPECTED_TOTAL=301
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

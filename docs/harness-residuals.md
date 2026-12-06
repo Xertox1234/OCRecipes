@@ -1492,6 +1492,12 @@ Still open:
       is now also read from `cmd_words_deep`, which keeps the word whole as bash passes it, and
       the function refuses when the two disagree (merge-review-guard then denies it as
       unresolvable).
+      Its security review (rows `QG2`) found three more shapes in the same function where the
+      PR gh merges is not the one classified (all on `main` too), now refused from the same
+      word rendering: an unquoted `#42` (a shell comment, so gh merges the current branch); a
+      quoted value flag (`"-t" 42`) or a short cluster ending in one (`-dt 42`) before the ref,
+      which takes it as its value; and a quoted `"-R" o/r` / `"--repo=o/r"` in the clause,
+      which retargets another repository.
     - env option bundles and BSD options in the arg walk: `env -iu X A.=1 eas update`,
       `-vu X`, and macOS env's `-P DIR`, `-L USER`, `-U`, `-S`, and GNU 9.5's `-a NAME` all take
       a word the walk does not skip. Treating a short-option bundle ending in u, C, P, L, U, S
