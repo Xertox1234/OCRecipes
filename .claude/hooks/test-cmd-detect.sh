@@ -2218,6 +2218,27 @@ done
 if [ "$_deep_bodies" -ge 15 ]; then echo "PASS: the differential cases hold $_deep_bodies substitution bodies"; PASS=$((PASS+1))
 else echo "FAIL: the differential cases hold only $_deep_bodies substitution bodies (want >= 15)"; FAIL=$((FAIL+1)); fi
 
+# ---------- cmd_unescape (rows BS, 2026-12-06) ---------------------------------
+# bash removes a backslash before an ordinary character (`\gh` runs gh, `g\h` is gh), and a
+# backslash before a backslash makes a literal one. cmd_unescape does the first for word
+# characters only and keeps every pair, so a run of backslashes ends the way bash ends it. Exact
+# output, so a rendering that also changed something else goes red.
+_unesc_row() {  # $1=input $2=expected output $3=label
+  local got; got=$(cmd_unescape "$1")
+  if [ "$got" = "$2" ]; then echo "PASS: BS cmd_unescape $3"; PASS=$((PASS+1))
+  else echo "FAIL: BS cmd_unescape $3 (got [$got], want [$2])"; FAIL=$((FAIL+1)); fi
+}
+_unesc_row '\gh pr merge 1' 'gh pr merge 1' 'a leading backslash goes'
+_unesc_row 'g\h pr me\rge 1' 'gh pr merge 1' 'a backslash inside a word goes'
+_unesc_row 'gh pr merge 1 --ad\min -\-auto' 'gh pr merge 1 --admin --auto' 'a backslash inside a flag goes'
+_unesc_row '\\gh x' '\\gh x' 'an escaped backslash stays, and the letter after it keeps no backslash to lose'
+_unesc_row '\\\gh x' '\\gh x' 'three backslashes: the pair stays and the third goes'
+_unesc_row 'a\ b x\;y \$z \"q' 'a\ b x\;y \$z \"q' 'a backslash before a space, separator, dollar or quote stays'
+_unesc_row "a\\
+\\eas b" "a\\
+eas b" 'each line, and a backslash-newline stays'
+_unesc_row '' '' 'empty in, empty out'
+
 # ---------- assertion-total pin (2026-09-07) ---------------------------------
 # ADDED BECAUSE THIS FILE SHIPPED A SILENTLY-SKIPPED ASSERTION AND REPORTED GREEN.
 # A `vanb` row was written three lines ABOVE the `vanb` definition; under
@@ -2264,7 +2285,8 @@ else echo "FAIL: the differential cases hold only $_deep_bodies substitution bod
 # cmd_words/cmd_bare against the old per-body loop, and their non-vacuity row.
 # 681 -> 687 (same day): +6 = cmd_fastpath_has under a UTF-8 locale now that it matches bytes
 # (five answers and the caller's LC_ALL restored).
-EXPECTED_TOTAL=687
+# 687 -> 695 (2026-12-06): +8 = rows BS, cmd_unescape's exact output.
+EXPECTED_TOTAL=695
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

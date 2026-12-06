@@ -455,10 +455,12 @@
 #     still cannot grant the carve-out. An earlier revision counted on both
 #     renderings and denied when they disagreed; that was strictly worse, because
 #     equal counts never proved the two had found the SAME occurrence.
-#     Residual, BACKSLASH forms only: a verb split by a backslash (`e\as
-#     update`) or prefixed by one (`\gh pr merge` — the alias-bypass idiom) is
-#     still missed, because the renderings hide an escaped character rather than
-#     unescaping it. The QUOTED flag forms are covered: quoted flag VALUES
+#     BACKSLASH forms FIXED 2026-12-06 (rows BS): a verb split by a backslash
+#     (`e\as update`) or prefixed by one (`\gh pr merge` — the alias-bypass
+#     idiom) was missed, because the renderings hide an escaped character rather
+#     than unescaping it. $WORDS_UNESC is the deep rendering of the command with
+#     those backslashes removed (lib/cmd-detect.sh's cmd_unescape), unioned with
+#     the others; $WORDS is unchanged. The QUOTED flag forms are covered: quoted flag VALUES
 #     (`gh api -X "PUT"`) via the $WORDS clause, and quoted flag NAMES
 #     (`--ad"min"`, `--auto-"submit"`) because the two deny-only flag checks scan
 #     raw `$CMD` AND `$WORDS`, fed to grep separated by a NEWLINE (never
@@ -1827,7 +1829,7 @@ gh_pr_clause_has_repo() {
   # SIGPIPE (docs/rules/harness.md). Written as a pipeline this check would fail
   # OPEN on exactly the inputs it is supposed to catch.
   local clauses
-  for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
+  for rendering in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED" "$WORDS_UNESC"; do
     clauses=$(_out_grep_oi_own "$rendering" "$re")
     [ -n "$clauses" ] || continue
     # grep is line-oriented and `grep -o` puts each clause on its own line, so a
@@ -1835,6 +1837,28 @@ gh_pr_clause_has_repo() {
     grep -Eq "$_OUT_REPO_FLAG_RE" <<< "$clauses" && return 0
   done
   return 1
+}
+
+# _out_names_gh_repo → exit 0 when gh would take its repository from GH_REPO (rows GR,
+# 2026-12-06). gh reads the variable on every command, so `GH_REPO=o/r gh pr comment 7` writes to
+# o/r exactly as `--repo o/r` does — the retarget gh_pr_clause_has_repo refuses — and nothing in
+# this file read it. True when $WORDS or any rendering in $WORDS_SCAN SETS the variable
+# (`GH_REPO=…` alone or after `export`/`env`/`declare`; `export`, `declare`, `typeset`, `local`,
+# `readonly` or `read` followed by the name; `printf -v GH_REPO`; a brace list in an argument of
+# one of those, `env` or `printf`, which can build the name without spelling it:
+# `export GH_REP{O=a/b,X=1}`, security review of rows GR), or for a GH_REPO already in this
+# hook's environment, which a Bash command inherits too. A brace word before gh cannot be an
+# assignment (bash finds assignments before it expands braces), so it is not read. A MENTION does not count: a heredoc PR
+# body, a comment, a file name or `--body $GH_REPO` (code review of rows GR — the first version
+# matched any whole word and denied this repo's own heredoc PR-body form). A quoted mention is one
+# token in those renderings anyway. Over-reads, the safe direction: `echo GH_REPO=x` and a heredoc
+# body line holding `GH_REPO=` deny. Case-sensitive: variable names are. Deny-shaped, like the
+# function above: both call sites deny on true with no carve-out branch. TWIN: merge-review-guard.sh
+# holds the same pattern after its cmd_gh_pr_ref call; change both.
+_out_names_gh_repo() {
+  [ -n "${GH_REPO:-}" ] && return 0
+  grep -Eq '(^|[^A-Za-z0-9_])GH_REPO=|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read)[[:space:]]([^;&|]*[[:space:]])?GH_REPO([^A-Za-z0-9_]|$)|-v[[:space:]]+GH_REPO([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read|env|printf)[[:space:]]([^;&|]*[[:space:]])?[^[:space:];&|]*\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}' <<< "$WORDS
+$WORDS_SCAN"
 }
 
 # Crude, non-quote-aware smell test shared by ALL THREE fail-closed fallback
@@ -4035,7 +4059,18 @@ if { [[ ! "$BARE" =~ [^[:space:]] ]] || [[ ! "$WORDS" =~ [^[:space:]] ]]; } \
   if crude_smells_outward "$CMD"; then
     deny "guard-outward-cli: the quote-aware rendering came back empty for a non-empty command - either its awk backend is missing/broken, or the command's entire text is quoted - so the precise matchers below cannot see it. Failing closed via the crude smell test for a command that looks like an outward-facing CLI mutation. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
   fi
-  allow
+  # A command whose EVERY character is backslash-escaped (`\n\p\m \p\u\b\l\i\s\h`) also blanks
+  # here: each `\x` is a two-character span. bash runs it as `npm publish`, and the crude test
+  # missed it because it reads `\n` as a newline and eats the letter (security review of rows
+  # BS, allowed on main too). When the unescaped text (lib/cmd-detect.sh's cmd_unescape) does
+  # NOT blank, the awk backend works and the command is not all quoted, so the precise path runs
+  # on: $WORDS_UNESC below holds the command. $WORDS and $BARE stay blank, so no carve-out can be
+  # granted from them. A lib without cmd_unescape, or a broken awk, leaves the old allow.
+  _out_unesc_bare=""
+  case "$CMD" in
+    *\\*) declare -F cmd_unescape >/dev/null && _out_unesc_bare=$(cmd_unescape "$CMD" | cmd_bare) ;;
+  esac
+  [[ "$_out_unesc_bare" =~ [^[:space:]] ]] || allow
 fi
 
 # WORDS_DEEP additionally surfaces a verb hidden inside a LIVE (unquoted or
@@ -4709,6 +4744,24 @@ if [ -n "$_OUT_HDC_NC" ]; then
   [ "$WORDS_HDC" = "$WORDS_UNCOMMENTED" ] && WORDS_HDC=""
 fi
 
+# The unescaped rendering (rows BS, 2026-12-06): the deep rendering of the command with each
+# backslash bash removes before a word character removed (lib/cmd-detect.sh's cmd_unescape).
+# bash runs `\gh pr merge 1` (the alias-bypass idiom) and `g\h pr merge 1` as gh, while every
+# rendering above shows `\g` as two placeholder letters, so no check saw a gated word. Literal,
+# like the deep one: removing a backslash adds no text and deletes no span. Its own variable,
+# added to every reader of the comment-blind ones, so it can only add denies; never $WORDS. Only
+# computed when the command holds a backslash, and emptied when it changes nothing (a
+# backslash-newline, `\$`, `\"` all stay) or equals the deep rendering.
+WORDS_UNESC=""
+case "$CMD" in
+  *\\*)
+    _out_unesc=$(cmd_unescape "$CMD")
+    if [ -n "$_out_unesc" ] && [ "$_out_unesc" != "$CMD" ]; then
+      WORDS_UNESC=$(cmd_words_deep "$_out_unesc")
+      [ "$WORDS_UNESC" = "$WORDS_DEEP" ] && WORDS_UNESC=""
+    fi ;;
+esac
+
 # Union, for BOOLEAN detection ONLY. Every consumer switched to this is of the
 # form `if grep -Eqi ... ; then deny`, so over-matching can only ever ADD a
 # deny -- the safe direction, and the same monotonicity argument WORDS_DEEP
@@ -4729,9 +4782,11 @@ $WORDS_VANISHED_BLIND
 $WORDS_UNCOMMENTED
 $WORDS_UNCOMMENTED_VANISHED
 $WORDS_HDC
-$WORDS_HDC_VANISHED"
+$WORDS_HDC_VANISHED
+$WORDS_UNESC"
 
-# Occurrence count across all SEVEN renderings (two comment-blind ones joined with rows CB, two heredoc ones with rows HQ), taking the LARGEST rather than
+# Occurrence count across all EIGHT renderings (the two comment-blind ones joined with rows CB, the
+# two heredoc ones with rows HQ, the unescaped one with rows BS), taking the LARGEST rather than
 # counting the union. Preserves the ambiguity semantics exactly (two real
 # invocations still count 2, one still counts 1) while letting a verb that only
 # the vanished rendering can see raise its block's count from 0 to 1 -- without
@@ -4746,7 +4801,7 @@ _out_max_count() {  # $1=regex -> largest per-rendering match count
   # the ambiguity semantics exact (two real invocations still count 2, one still
   # counts 1) no matter how many renderings are added here.
   local r n best=0
-  for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
+  for r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED" "$WORDS_UNESC"; do
     [ -n "$r" ] || continue
     n=$(_out_grep_oi "$r" "$1" | wc -l | tr -d '[:space:]')
     [ "${n:-0}" -gt "$best" ] && best=${n:-0}
@@ -4817,7 +4872,8 @@ $WORDS_VANISHED_BLIND
 $WORDS_UNCOMMENTED
 $WORDS_UNCOMMENTED_VANISHED
 $WORDS_HDC
-$WORDS_HDC_VANISHED"; }
+$WORDS_HDC_VANISHED
+$WORDS_UNESC"; }
 
 # Necessary-substring fast path (project_per_bash_hook_overhead): a command
 # without ANY of these literal substrings cannot match any predicate below.
@@ -5324,8 +5380,8 @@ elif [ "${GH_PR_MERGE_OCCURRENCES:-0}" -eq 1 ]; then
   # `--repo`/`-R` retargets the merge at an ARBITRARY repository — the --auto
   # carve-out is scoped to THIS repo's own sanctioned automerge pipeline, which
   # never passes it. Checked FIRST so it wins regardless of --auto.
-  if gh_pr_clause_has_repo 'merge'; then
-    deny "guard-outward-cli: 'gh pr merge' with --repo/-R targets a DIFFERENT GitHub repository with the user's PAT — outside the --auto carve-out, which exists only for this repo's own /todo automerge pipeline (it never passes --repo). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+  if gh_pr_clause_has_repo 'merge' || _out_names_gh_repo; then
+    deny "guard-outward-cli: 'gh pr merge' with --repo/-R targets a DIFFERENT GitHub repository with the user's PAT — outside the --auto carve-out, which exists only for this repo's own /todo automerge pipeline (it never passes --repo). GH_REPO counts as the same flag: gh takes the repository from it, whether set before gh, exported earlier or already in the environment. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
   fi
   # DELIBERATELY reads plain $WORDS here, not $WORDS_DEEP, even though the
   # occurrence count just above is deep — this is the ONE grant-shaped read in
@@ -5845,8 +5901,8 @@ GH_PR_CREATE_RE="${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS}${_OUT_SEP}pr${_OUT_SEP
 GH_PR_CREATE_OCCURRENCES=$(_out_max_count "$GH_PR_CREATE_RE")
 if [ "${GH_PR_CREATE_OCCURRENCES:-0}" -gt 1 ]; then
   deny "guard-outward-cli: more than one command-position 'gh pr create/comment' occurrence — ambiguous, cannot verify each is free of --repo/-R. Denying is the safe direction for a deny gate. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
-elif [ "${GH_PR_CREATE_OCCURRENCES:-0}" -eq 1 ] && gh_pr_clause_has_repo 'create|comment'; then
-  deny "guard-outward-cli: 'gh pr create/comment' with --repo/-R writes to a DIFFERENT GitHub repository with the user's PAT — unbounded egress, outside the routine-workflow carve-out these two subcommands get. Without --repo/-R they stay allowed. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+elif [ "${GH_PR_CREATE_OCCURRENCES:-0}" -eq 1 ] && { gh_pr_clause_has_repo 'create|comment' || _out_names_gh_repo; }; then
+  deny "guard-outward-cli: 'gh pr create/comment' with --repo/-R writes to a DIFFERENT GitHub repository with the user's PAT — unbounded egress, outside the routine-workflow carve-out these two subcommands get. Without --repo/-R they stay allowed. GH_REPO counts as the same flag: gh takes the repository from it, whether set before gh, exported earlier or already in the environment. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
 fi
 
 # --- gh api: mutating HTTP method -------------------------------------------
@@ -6146,7 +6202,7 @@ if [ "${GH_API_OCCURRENCES:-0}" -ge 1 ]; then
   # unequal when both are extended by their own suffixes. A rendering that was
   # previously checked therefore cannot newly collapse into DEEP and vanish.
   _GH_API_CUT="${_OUT_POS_PREFIX_W}gh${_OUT_GH_GLOBALS}${_OUT_SEP}api${_OUT_POS_SUFFIX}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*"
-  for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED"; do
+  for _gh_api_r in "$WORDS_DEEP" "$WORDS_VANISHED" "$WORDS_VANISHED_BLIND" "$WORDS_UNCOMMENTED" "$WORDS_UNCOMMENTED_VANISHED" "$WORDS_HDC" "$WORDS_HDC_VANISHED" "$WORDS_UNESC"; do
     [ -n "$_gh_api_r" ] || continue
     _gh_api_cut_n=$(_out_grep_oi "$_gh_api_r" "$_GH_API_CUT" | wc -l | tr -d '[:space:]')
     for _gh_api_re in "$GH_API_RE" "$GH_API_RE_SEPSAFE"; do
@@ -6250,6 +6306,11 @@ $GH_API_CLAUSE_UNCOMMENTED_VANISHED"
   GH_API_CLAUSE_HDC_VANISHED=$(_out_grep_oi_own "$WORDS_HDC_VANISHED" "$_GH_API_CUT")
   GH_API_CLAUSE_HDC_VANISHED=$(_gh_api_minus "$GH_API_CLAUSE_HDC_VANISHED" "$_GH_API_CUTS_SO_FAR
 $GH_API_CLAUSE_HDC")
+  # The unescaped rendering (rows BS): literal, de-duplicated against every cut above.
+  GH_API_CLAUSE_UNESC=$(_out_grep_oi_own "$WORDS_UNESC" "$_GH_API_CUT")
+  GH_API_CLAUSE_UNESC=$(_gh_api_minus "$GH_API_CLAUSE_UNESC" "$_GH_API_CUTS_SO_FAR
+$GH_API_CLAUSE_HDC
+$GH_API_CLAUSE_HDC_VANISHED")
   # The checks below run once per CLAUSE, every rendering's clauses in turn (a
   # vanished/blind clause the deep cut already holds was cancelled just above, so
   # the common case still costs one pass per occurrence). $GH_API_CLAUSE is the
@@ -6283,6 +6344,7 @@ $GH_API_CLAUSE_HDC")
     printf '%s\n' "$GH_API_CLAUSE_UNCOMMENTED_VANISHED" | sed -n 's/^\(..*\)$/yes \1/p'
     printf '%s\n' "$GH_API_CLAUSE_HDC" | sed -n 's/^\(..*\)$/no \1/p'
     printf '%s\n' "$GH_API_CLAUSE_HDC_VANISHED" | sed -n 's/^\(..*\)$/yes \1/p'
+    printf '%s\n' "$GH_API_CLAUSE_UNESC" | sed -n 's/^\(..*\)$/no \1/p'
   )
   while IFS= read -r _GH_API_ITEM; do
   _GH_API_SPAN_DERIVED=${_GH_API_ITEM%% *}
