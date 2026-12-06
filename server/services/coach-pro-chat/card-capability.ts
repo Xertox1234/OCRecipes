@@ -2,7 +2,12 @@ import type { CoachIntent } from "../coach-intent-classifier";
 import type { CoachChatParams } from "./types";
 
 /** The card kinds the app can opt into beyond the always-on write cards. */
-export type OptionalCardKind = "pantry" | "goals" | "reminders" | "family";
+export type OptionalCardKind =
+  | "pantry"
+  | "goals"
+  | "reminders"
+  | "family"
+  | "family_allergy";
 
 /**
  * What cards this turn may show (audit 2026-11-24, L132). Derived once per
@@ -35,6 +40,7 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
   if (on(params.goalsCard)) kinds.add("goals");
   if (on(params.remindersCard)) kinds.add("reminders");
   if (on(params.familyCard)) kinds.add("family");
+  if (on(params.familyAllergyCard)) kinds.add("family_allergy");
   return {
     enabled,
     kinds,
@@ -51,8 +57,8 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
 
 /**
  * The tool options this turn's capability allows. The pantry card is on for
- * the whole turn; the goals, reminders and family cards are not on a safety
- * turn, where the Coach is refusing, not setting things.
+ * the whole turn; the goals, reminders and family cards (both forms) are not
+ * on a safety turn, where the Coach is refusing, not setting things.
  */
 export function cardToolOptions(
   cap: CardCapability,
@@ -63,6 +69,7 @@ export function cardToolOptions(
   goalsCard?: true;
   remindersCard?: true;
   familyCard?: true;
+  familyAllergyCard?: true;
 } {
   if (!cap.enabled) return {};
   const calm = intent !== "safety_refusal";
@@ -72,5 +79,7 @@ export function cardToolOptions(
     ...(cap.kinds.has("goals") && calm && { goalsCard: true as const }),
     ...(cap.kinds.has("reminders") && calm && { remindersCard: true as const }),
     ...(cap.kinds.has("family") && calm && { familyCard: true as const }),
+    ...(cap.kinds.has("family_allergy") &&
+      calm && { familyAllergyCard: true as const }),
   };
 }

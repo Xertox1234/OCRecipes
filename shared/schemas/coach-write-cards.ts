@@ -256,8 +256,12 @@ export type RemindersCardPayload = z.infer<typeof remindersCardPayloadSchema>;
  * family member from what the user typed, a name and the common allergens
  * the Family editor holds. The severities are the user's to pick on the
  * card, so they live in the edits. Never built from stored profiles.
+ *
+ * With `profileId` it is the add-an-allergy variant (A4): allergies for one
+ * person already in the family, `name` as stored when the card was made.
  */
 export const familyCardPayloadSchema = z.object({
+  profileId: z.number().int().positive().optional(),
   name: z.string().trim().min(1).max(FAMILY_NAME_MAX),
   allergens: z
     .array(allergenIdSchema)

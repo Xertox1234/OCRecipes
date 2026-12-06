@@ -17,7 +17,10 @@ import {
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "@shared/schema";
-import { MAX_FAMILY_PROFILES } from "@shared/types/family";
+import {
+  FAMILY_ALLERGIES_MAX,
+  MAX_FAMILY_PROFILES,
+} from "@shared/types/family";
 
 // Mock the db import so the storage functions use our test transaction
 vi.mock("../../db", () => ({
@@ -36,6 +39,8 @@ const {
   updateFamilyProfile,
   deleteFamilyProfile,
   clearFamilyHealthData,
+  addFamilyAllergiesIn,
+  removeFamilyAllergiesIfUnchanged,
 } = await import("../family-profiles");
 const { getUserDataExport } = await import("../export");
 
@@ -148,6 +153,130 @@ describe("family profiles storage", () => {
       );
       expect(await deleteFamilyProfile(created.id, testUser.id, tx)).toBe(true);
       expect(await countFamilyProfiles(testUser.id)).toBe(0);
+    });
+  });
+
+  describe("addFamilyAllergiesIn (the Coach's add-an-allergy card)", () => {
+    it("added: appends the new allergies and returns them", async () => {
+      const kid = await seedProfile(testUser.id);
+      expect(
+        await addFamilyAllergiesIn(tx, testUser.id, kid.id, [
+          { name: "sesame", severity: "severe" },
+        ]),
+      ).toEqual([{ name: "sesame", severity: "severe" }]);
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
+        { name: "sesame", severity: "severe" },
+      ]);
+    });
+
+    it("added: never changes one already there by name, and leaves it out", async () => {
+      const kid = await seedProfile(testUser.id);
+      expect(
+        await addFamilyAllergiesIn(tx, testUser.id, kid.id, [
+          { name: "peanut", severity: "mild" },
+          { name: "fish", severity: "moderate" },
+        ]),
+      ).toEqual([{ name: "fish", severity: "moderate" }]);
+      // A name stored in another case is the same allergy.
+      expect(
+        await addFamilyAllergiesIn(tx, testUser.id, kid.id, [
+          { name: "PEANUT", severity: "mild" },
+        ]),
+      ).toEqual([]);
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
+        { name: "fish", severity: "moderate" },
+      ]);
+    });
+
+    it("full: past the Family screen's per-profile limit, nothing written", async () => {
+      const kid = await seedProfile(testUser.id);
+      const many = Array.from({ length: FAMILY_ALLERGIES_MAX }, (_, i) => ({
+        name: `extra ${i}`,
+        severity: "mild" as const,
+      }));
+      expect(await addFamilyAllergiesIn(tx, testUser.id, kid.id, many)).toBe(
+        "full",
+      );
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
+      ]);
+    });
+
+    it("gone: no such profile for this user, nothing written", async () => {
+      const kid = await seedProfile(testUser.id);
+      expect(
+        await addFamilyAllergiesIn(tx, otherUser.id, kid.id, [
+          { name: "sesame", severity: "severe" },
+        ]),
+      ).toBe("gone");
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
+      ]);
+      expect(
+        await addFamilyAllergiesIn(tx, testUser.id, kid.id + 999, [
+          { name: "sesame", severity: "severe" },
+        ]),
+      ).toBe("gone");
+    });
+  });
+
+  describe("removeFamilyAllergiesIfUnchanged (undo of that card)", () => {
+    const withAllergies = async (allergies: schema.Allergy[]) => {
+      const kid = await seedProfile(testUser.id);
+      await tx
+        .update(schema.familyProfiles)
+        .set({ allergies })
+        .where(eq(schema.familyProfiles.id, kid.id));
+      return kid;
+    };
+
+    it("removed: takes out each added entry still as saved, keeps the rest", async () => {
+      const kid = await withAllergies([
+        { name: "peanut", severity: "severe" },
+        { name: "sesame", severity: "severe" },
+        { name: "fish", severity: "mild" },
+      ]);
+      expect(
+        await removeFamilyAllergiesIfUnchanged(tx, testUser.id, kid.id, [
+          { name: "sesame", severity: "severe" },
+          { name: "fish", severity: "moderate" },
+        ]),
+      ).toBe("removed");
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
+        { name: "fish", severity: "mild" },
+      ]);
+    });
+
+    it("kept: nothing still as saved, row unchanged", async () => {
+      const kid = await withAllergies([
+        { name: "peanut", severity: "severe" },
+        { name: "sesame", severity: "mild" },
+      ]);
+      expect(
+        await removeFamilyAllergiesIfUnchanged(tx, testUser.id, kid.id, [
+          { name: "sesame", severity: "severe" },
+          { name: "fish", severity: "severe" },
+        ]),
+      ).toBe("kept");
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
+        { name: "sesame", severity: "mild" },
+      ]);
+    });
+
+    it("gone: no such profile for this user, nothing written", async () => {
+      const kid = await withAllergies([{ name: "sesame", severity: "severe" }]);
+      expect(
+        await removeFamilyAllergiesIfUnchanged(tx, otherUser.id, kid.id, [
+          { name: "sesame", severity: "severe" },
+        ]),
+      ).toBe("gone");
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "sesame", severity: "severe" },
+      ]);
     });
   });
 

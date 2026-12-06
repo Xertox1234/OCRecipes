@@ -85,6 +85,7 @@ export interface TurnInput {
       | "layout_panel"
       | "reminders"
       | "family"
+      | "family_allergy"
     )[];
     liveCard?: { cardId: string; edits: Record<string, unknown> };
   };
@@ -469,6 +470,23 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     coachTurnKey,
   } = ctx;
 
+  // Only a plan with family profiles can have the switch on, so skip the read
+  // otherwise. A failed read turns family planning off for this turn
+  // (get_family and add_family_allergy are simply not offered); the message
+  // still goes through.
+  let familyPlanningEnabled = false;
+  if (features.familyProfiles) {
+    try {
+      familyPlanningEnabled = !!(await storage.getUserProfile(req.userId))
+        ?.familyPlanningEnabled;
+    } catch (err) {
+      logger.warn(
+        { err: toError(err) },
+        "family planning switch read failed; off for this turn",
+      );
+    }
+  }
+
   for await (const event of handleCoachChat({
     conversationId: id,
     userId: req.userId,
@@ -488,6 +506,16 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     // profiles, as the Family screen's create does.
     familyCard:
       !!ctx.body.cardKinds?.includes("family") && !!features.familyProfiles,
+    // A4: the add-an-allergy card needs an app that draws it, family
+    // profiles on the plan and the user's family-planning switch on (the
+    // read above), as get_family does.
+    familyAllergyCard:
+      !!ctx.body.cardKinds?.includes("family_allergy") &&
+      !!features.familyProfiles &&
+      familyPlanningEnabled,
+    // A4: the Coach reads the family when the plan has family profiles and the
+    // user's own family-planning switch is on, read per request.
+    familyRead: !!features.familyProfiles && familyPlanningEnabled,
     allergyCard: !!ctx.body.cardKinds?.includes("allergy"),
     planShopCard: !!ctx.body.cardKinds?.includes("plan_shop"),
     // Coach roadmap T2: the app shows a food log applied at once, with Undo.

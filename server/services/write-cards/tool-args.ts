@@ -191,10 +191,29 @@ export type AddFamilyMemberCardArgs = z.infer<
   typeof addFamilyMemberCardArgsSchema
 >;
 
+/**
+ * Add-an-allergy card (Coach roadmap A4): allergies for one person already in
+ * the family, named as get_family listed them. At least one of the nine; the
+ * user picks each severity on the card.
+ */
+export const addFamilyAllergyCardArgsSchema = z.object({
+  name: z.string().trim().min(1).max(FAMILY_NAME_MAX),
+  allergens: z.array(allergenIdSchema).min(1).max(9),
+});
+export type AddFamilyAllergyCardArgs = z.infer<
+  typeof addFamilyAllergyCardArgsSchema
+>;
+
 /** Why no family card was made: the family is full, or the allergies need
  *  the health-data agreement. (A taken name is checked at save, so the
- *  model never learns which names exist.) */
-export type FamilyCardRefusal = "limit" | "consent";
+ *  model never learns which names exist.) The add-an-allergy card (A4) adds:
+ *  no one by that name, more than one, or nothing the person lacks. */
+export type FamilyCardRefusal =
+  | "limit"
+  | "consent"
+  | "no_match"
+  | "ambiguous"
+  | "nothing_new";
 
 /** A write tool call in write-card mode, args already validated. */
 export type WriteCardProposal =
@@ -203,7 +222,9 @@ export type WriteCardProposal =
   | { kind: "pantry"; args: UpdatePantryCardArgs }
   | { kind: "goals"; args: SetGoalsCardArgs }
   | { kind: "reminders"; args: SetRemindersCardArgs }
-  | { kind: "family"; args: AddFamilyMemberCardArgs }
+  | { kind: "family"; args: AddFamilyMemberCardArgs; existing?: undefined }
+  /** add_family_allergy (A4): someone already in the family. */
+  | { kind: "family"; args: AddFamilyAllergyCardArgs; existing: true }
   /** No tool: the server turns the Coach's add_allergy action card into it. */
   | { kind: "allergy"; args: { allergen: AllergenId } }
   | {
@@ -234,12 +255,15 @@ export type WriteCardOutcome =
   /**
    * family: `rows` is the card's own line (the name and allergens the model
    * proposed); `refused` says why no card was made. Never stored profiles.
+   * `existing`: the add-an-allergy card (A4), whose line holds the stored
+   * name get_family already gave the model.
    */
   | {
       kind: "family";
       shown: boolean;
       rows: string;
       refused?: FamilyCardRefusal;
+      existing?: true;
     }
   /**
    * plan: `meals` are the card's rows ("2026-11-25 dinner: Lentil stew") and

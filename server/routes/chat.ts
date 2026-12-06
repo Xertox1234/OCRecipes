@@ -70,6 +70,7 @@ const CARD_KINDS = [
   "layout_panel",
   "reminders",
   "family",
+  "family_allergy",
 ] as const;
 
 export function register(app: Express): void {

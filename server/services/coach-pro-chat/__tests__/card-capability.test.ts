@@ -66,6 +66,30 @@ describe("cardToolOptions", () => {
     });
   });
 
+  it("family_allergy is offered only on calm turns, like family", () => {
+    const withFamily = deriveCardCapability(
+      params({ writeCards: true, familyCard: true, familyAllergyCard: true }),
+    );
+    expect([...withFamily.kinds].sort()).toEqual(["family", "family_allergy"]);
+    expect(cardToolOptions(withFamily, "general_fact")).toEqual({
+      writeCards: true,
+      familyCard: true,
+      familyAllergyCard: true,
+    });
+    expect(cardToolOptions(withFamily, "safety_refusal")).toEqual({
+      writeCards: true,
+    });
+    expect(
+      deriveCardCapability(
+        params({
+          isCoachPro: false,
+          writeCards: true,
+          familyAllergyCard: true,
+        }),
+      ).kinds.size,
+    ).toBe(0);
+  });
+
   it("gives nothing when cards are off", () => {
     expect(
       cardToolOptions(deriveCardCapability(params({})), "general_fact"),

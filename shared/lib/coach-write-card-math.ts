@@ -233,7 +233,10 @@ export function writeCardButtonLabel(
     case "reminders":
       return "Update reminders";
     case "family":
-      return "Add to your family";
+      // With a profileId: allergies for someone already there (A4).
+      return (p as FamilyCardPayload).profileId !== undefined
+        ? "Add allergies"
+        : "Add to your family";
   }
 }
 
@@ -271,7 +274,11 @@ export function writeCardReceipt(
       return `✓ Goals updated · ${goalsSummary(p as GoalsCardPayload, e as GoalsCardEdits)}`;
     case "reminders":
       return `✓ Reminders updated · ${remindersSummary(p as RemindersCardPayload, e as RemindersCardEdits)}`;
-    case "family":
-      return `✓ ${(p as FamilyCardPayload).name} added to your family`;
+    case "family": {
+      const fp = p as FamilyCardPayload;
+      return fp.profileId !== undefined
+        ? `✓ Allergies added for ${fp.name}`
+        : `✓ ${fp.name} added to your family`;
+    }
   }
 }

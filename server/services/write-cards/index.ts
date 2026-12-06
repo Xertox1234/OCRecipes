@@ -28,6 +28,7 @@ export { planPantryCard, pantryRowLine, type PantryCardPlan } from "./pantry";
 export { buildGoalsPayload, describeGoals } from "./goals";
 export { buildRemindersPayload, describeReminders } from "./reminders";
 export {
+  buildFamilyAllergyPayload,
   buildFamilyPayload,
   describeFamily,
   FamilyCardRefused,
@@ -142,6 +143,10 @@ export function describeLiveCard(card: CoachWriteCard): string | null {
     return `${shown} The user picks the severity and saves it on the card.`;
   }
   if (card.kind === "family") {
+    // The add-an-allergy variant (A4) is remade by its own tool.
+    if (readCardPayload(card, "family")?.profileId !== undefined) {
+      return `${shown} The user picks each severity on the card. To change the person or the allergies, call add_family_allergy again with the full updated contents.`;
+    }
     return `${shown} The user picks each severity on the card. To change the name or the allergies, call ${TOOL_FOR_KIND.family} again with the full updated contents.`;
   }
   return `${shown} To change it, call ${TOOL_FOR_KIND[card.kind]} again with the full updated contents.`;

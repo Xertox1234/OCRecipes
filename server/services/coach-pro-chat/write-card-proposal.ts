@@ -2,6 +2,7 @@ import {
   buildGoalsPayload,
   buildRemindersPayload,
   buildFamilyPayload,
+  buildFamilyAllergyPayload,
   buildWriteCardPayload,
   describeGoals,
   describeReminders,
@@ -109,15 +110,20 @@ export function createWriteCardProposalHandler(a: {
     if (p.kind === "family") {
       // Worked out now, so the model hears why no card was made (the
       // family is full, the allergies need consent, or the name is
-      // taken) without ever seeing a stored profile.
+      // taken) without ever seeing a stored profile. The add-an-allergy
+      // variant (A4) names someone get_family already listed.
+      const existing = p.existing ? ({ existing: true } as const) : {};
       try {
-        const payload = await buildFamilyPayload(p.args, userId);
+        const payload = p.existing
+          ? await buildFamilyAllergyPayload(p.args, userId)
+          : await buildFamilyPayload(p.args, userId);
         reply.writeCardProposal = p;
         reply.writeCardPrepared = payload;
         return {
           kind: "family",
           shown: true,
           rows: describeFamily(payload, {}),
+          ...existing,
         };
       } catch (err) {
         if (err instanceof FamilyCardRefused) {
@@ -126,6 +132,7 @@ export function createWriteCardProposalHandler(a: {
             shown: false,
             rows: "",
             refused: err.reason,
+            ...existing,
           };
         }
         throw err;
