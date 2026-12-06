@@ -42,6 +42,10 @@ expect_nudge "time wrapper"                  'time npm install lodash'
 expect_nudge "npx --yes expo install"        'npx --yes expo install expo-camera'
 expect_nudge "npx -y expo install"           'npx -y expo install expo-camera'
 expect_nudge "npm --prefix x install"        'npm --prefix client install lodash'
+# A nested substitution as a redirect target inside a quoted substitution (guard-outward-cli rows
+# ST2): the extractor leaves no placeholder after `>&`, so the install still reads as a command.
+expect_nudge "redirect dup target in \"\$(...)\""  'echo "$(>& $(echo x) npm install left-pad)"'
+expect_nudge "fd dup target in \"\$(...)\""        'echo "$(2>& `echo x` npm install left-pad)"'
 
 # Negative shapes — lockfile installs, global installs, unrelated commands, quoted mentions.
 expect_silent "bare npm install"             'npm install'
