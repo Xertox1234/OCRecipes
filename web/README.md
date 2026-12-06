@@ -11,7 +11,7 @@ type check, tests and the phone bundler all skip it.
 npm ci            # in web/; the repo root must be installed too (shared/ resolves from it)
 npm run dev       # http://localhost:4321
 npm run check     # type check (.astro, .ts, .tsx)
-npm test          # unit tests (Node's own runner, no browser); add each new test file to the script
+npm test          # unit tests: session.test.ts on Node's own runner, everything else on Vitest (picked up by name)
 npm run build     # static output in web/dist, plus the legal pages copied from site/
 npm run test:build  # checks the built pages: owner rulings, links, no outside fonts
 npm run test:live -- https://<host>  # checks a deployed copy: pages, 404, headers
@@ -21,6 +21,11 @@ Pages: `/` (landing page), `/cookbooks` (Cookbook Studio placeholder), `/build-c
 visitors: proves shared code runs in a build and in an island, until the planner replaces it).
 `/sign-in`, `/forgot-password` and `/account` are the sign-in pages
 (`docs/superpowers/specs/2026-12-03-web-sign-in-design.md`).
+`/meal-plan` is the planner (`docs/superpowers/specs/2026-12-02-web-meal-planner-design.md`;
+so far: read, confirm as eaten, who it's for, remove, add from saved recipes, Simple Entry and Suggest a meal). Its logic is in `src/lib/planner.ts`, its API calls in
+`src/lib/planner-data.ts`. Recipe photos show only from an `https://` address (production:
+`img.ocrecipes.com`, allowed in the Caddyfile's `img-src`); a development API stores photos as
+relative paths, so local cells show the title instead.
 The legal pages (`/privacy`, `/health-privacy`, `/terms`, `/delete-account`) are edited in
 `site/` and copied into the build by `scripts/copy-legal.mjs`. Design notes: `DESIGN.md`.
 

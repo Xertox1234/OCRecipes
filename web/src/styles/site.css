@@ -15,8 +15,16 @@
   --background-root: #faf6f0;
   --background-default: #faf6f0;
   --background-secondary: #eee6da;
+  --background-tertiary: #e2d7ca;
+  /* --link at 12 %: behind a chosen chip. */
+  --focus-fill: #b5451c1f;
   --border: #d9cfc3;
   --success: #007a30;
+  /* The planner's calorie ring and macro figures. */
+  --calorie-accent: #c94e1a;
+  --protein-accent: #007a30;
+  --carbs-accent: #c94e1a;
+  --fat-accent: #8c6800;
   /* Problem text and its field border (theme.ts badgeErrorText / error). */
   --error: #bd2828;
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -39,8 +47,14 @@
     --background-root: #1e1814;
     --background-default: #1e1814;
     --background-secondary: #2c2420;
+    --background-tertiary: #3c302a;
+    --focus-fill: #e070501f;
     --border: #4d3c34;
     --success: #4caf7d;
+    --calorie-accent: #ff8a65;
+    --protein-accent: #4caf7d;
+    --carbs-accent: #ff8a65;
+    --fat-accent: #ffd54f;
     --error: #f16360;
     --shadow-card: none;
   }
@@ -275,8 +289,48 @@ a:hover {
   color: var(--link);
 }
 
-.site-footer {
-  border-top: 1px solid var(--border);
+.site-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.site-sign-in {
+  padding: 8px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.site-sign-in:hover {
+  color: var(--link);
+}
+
+/* On a phone: wordmark and main button on the first row, links and
+   "Sign In" on the second. */
+@media (max-width: 640px) {
+  .site-header .wrap {
+    column-gap: 16px;
+  }
+
+  .site-actions {
+    display: contents;
+  }
+
+  .site-actions .btn {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .site-nav {
+    order: 3;
+    gap: 0 16px;
+  }
+
+  .site-sign-in {
+    order: 4;
+  }
 }
 
 .site-footer .wrap {

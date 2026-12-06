@@ -78,7 +78,9 @@ Layout as drawn: content max-width 1080 px; left, the week switcher and grid; ri
 | An empty slot  | The phone's add menu: "Add to Dinner · Wed, Dec 2", "Who's it for?" (Everyone / Just me / a profile), then Choose Recipe, Simple Entry, Import Recipe, Suggest a meal.                                                                                                                     |
 
 On load the pane shows today. The selection lives in the URL (`?day=2026-12-02`,
-`?day=…&meal=dinner`, `?item=123`) so reload, back and a shared link keep it.
+`?day=…&meal=dinner`, `?day=…&item=123`) so reload, back and a shared link keep it.
+(Built 2026-12-05: a meal's address keeps its day, so a reload knows which four days to load
+without asking the server where item 123 is.)
 
 ## What each control does, by slice
 
@@ -89,7 +91,7 @@ On load the pane shows today. The selection lives in the URL (`?day=2026-12-02`,
 | Who's it for?                | `PATCH /api/meal-plan/items/:id`                                                                                                                                                           | S2    |
 | Confirm as eaten             | `POST /api/meal-plan/items/:id/confirm` (premium)                                                                                                                                          | S2    |
 | Add → Choose Recipe          | `GET /api/meal-plan/recipes`, then `POST /api/meal-plan/items` with `recipeId`. Web gets a **search-and-pick list of the user's saved recipes inside the pane**. "Create new" is deferred. | S3    |
-| Add → Simple Entry           | The phone's Simple Entry flow ends in `POST /api/meal-plan/items` with an inline `recipe`; the estimate call before it was not traced for this spec — trace it in the S4 plan.             | S4    |
+| Add → Simple Entry           | `POST /api/food/parse-text` (premium) for the estimate, then `POST /api/meal-plan/items` with an inline `recipe` (`sourceType: "quick_entry"`). Traced 2026-12-05: see "S4 is built".      | S4    |
 | Add → Suggest a meal         | `POST /api/meal-plan/suggest` (premium, daily cap), then add                                                                                                                               | S4    |
 | Change this meal             | **NEW** `PUT /api/meal-plan/items/:id/recipe`                                                                                                                                              | S5    |
 | View recipe                  | Deferred: needs a web recipe page. Until then the button is not drawn.                                                                                                                     | —     |
@@ -172,6 +174,86 @@ Query with the phone's query keys, so both clients invalidate the same way.
 
 S0 is done: the functions are in `shared/lib/meal-plan/` (`grid.ts`, `family.ts`, `items.ts`), with
 `getDayWindow` and `countTotalSlots` added for the four-day grid; the phone files re-export them. S1 needs W0 to build and W1 to show real data.
+
+S1 is built (2026-12-05): `web/src/pages/meal-plan.astro`, `web/src/components/Planner.tsx` and
+`PlannerPane.tsx`, logic in `web/src/lib/planner.ts`. What it settled:
+
+- **Read-only means not drawn.** No control for S2–S5 appears yet (no "+", no Add rows, no
+  Confirm / Who's it for? / View recipe / Remove / Change). "Eaten" shows as a state.
+- **Header:** Meal Plan · Cookbooks, and Account. "Recipes" (P3) waits until there is a page.
+- **Four-day blocks count from today**; the arrows step one block. Forward limit as the phone:
+  7 days free, 90 premium.
+- **Extra calls beyond the table above:** `GET /api/subscription/status` (the forward limit and
+  the family flag), `GET /api/user/dietary-profile` (the family switch and the user's allergies),
+  `GET /api/goals` (the ring). Family profiles load only when the plan and the switch allow.
+- **Server:** the CORS rules moved to `server/lib/cors.ts` and now allow the `X-Timezone`
+  header, which the daily-summary call sends. Nothing else on the server changed.
+- **Photos** come only from `https://` addresses; the site's `img-src` allows `img.ocrecipes.com`.
+- **For S3:** the forward limit only switches the arrow off; a typed `?day=` past it still opens
+  those days (harmless while nothing can be added). The add menu must refuse a day past the limit.
+- A sign-in now lands on `/meal-plan/`, and the landing page's buttons switched (landing L3).
+
+S2 is built (2026-12-05), web only: the three routes and the CORS rules were already there. What
+it settled:
+
+- **Every change shows at once** and is undone if the server refuses it; the meals are read again
+  after each one, whatever the answer.
+- **Remove** has no confirmation step (as on the phone) and lives in the meal's pane only.
+- **Confirm** is in the meal's pane and, as a circle, on each row of the day pane. A family
+  profile's own meal is never offered (the server refuses it).
+- **Free plan:** the phone's day screen hides Confirm and "Who's it for?" outright. The web follows
+  "Free users" above for Confirm in a meal's pane (drawn, opens "upgrade in the phone app"); the
+  row circle is drawn only where it works. "Who's it for?" needs family planning on and a profile,
+  as on the phone, so a free account never sees it.
+- **A failed re-read no longer hides the plan:** "couldn't load" shows only with nothing loaded.
+
+S3 is built (2026-12-05), web only: both routes were already there. What it settled:
+
+- **No one-row menu.** Simple Entry, Suggest and Import are not drawn yet, so the add pane shows
+  "Who's it for?" and the saved recipes straight away. S4 adds its rows above the list.
+- **Where it opens:** an empty cell ("+") and "Add <meal> item" under each meal of the day pane.
+- **The allergy check runs before the add,** as on the phone (owner decision 2026-11-20): the
+  picked recipe is read with its ingredients; a clash asks "Add anyway?", a recipe that cannot be
+  checked is added with "Allergens not checked". The check itself moved to
+  `shared/lib/meal-plan/pick-allergens.ts`; the phone re-exports it.
+- **Forward limit, day by day.** The arrows stop by blocks of four, so the last block can hold a
+  day past the limit (premium: day 91). `addStep` decides for the "+" cell, the Add rows, a typed
+  address and the moment of the pick. The server does not enforce the limit (as for the phone).
+- **Search looks through what was loaded.** `GET /api/meal-plan/recipes` sends the newest 50 and
+  takes no search word; with more than 50 the pane says so. Follow-up for the server: a `?q=`
+  on that route (the storage function already takes a title), then the web searches all of them.
+- **The new meal is not drawn early:** it has no id until the server answers. The pick stays
+  busy until the meals are read again, then the pane opens the new meal.
+
+S4 is built (2026-12-05), web only: all three routes were already there. What it settled:
+
+- **The add pane is now a menu.** Under "Who's it for?": Simple Entry and Suggest a meal, then the
+  saved recipes. A row opens its flow in the pane; "Other ways to add" and Escape go back. With
+  an estimate on screen Escape does not leave (it would throw the entry away).
+- **Simple Entry, traced.** The phone asks `POST /api/food/parse-text` for the foods, lets the
+  person change amounts, then saves a slim recipe (`POST /api/meal-plan/recipes`) and adds it by
+  id, keeping the recipe id for a retry. The web sends the same recipe **inline** with the add:
+  one request, recipe and meal saved together, nothing to retry around. The maths and copy moved
+  to `shared/lib/meal-plan/simple-entry.ts`; the phone re-exports them.
+- **No voice entry** on the web. The drink and side chips and "Something else" are kept; each is
+  one more estimate, started only by its own click.
+- **Suggest is sent by the click on its row, never by the view appearing.** Each new set is one
+  of the day's ten. The server keeps a set for six hours, so there is no "Suggest more" button: it
+  would return the same three. The pane says how many new sets are left today.
+- **Popular picks are not drawn.** The reply carries them, but a pick has no ingredients and no
+  steps, and the add route refuses such a recipe unless it is a quick entry. Filed for the phone:
+  `todos/P2-2026-12-05-popular-pick-add-refused-no-ingredients.md`.
+- **Allergy check.** A suggestion is checked by its ingredient names before the add (the phone's
+  rule); a clash asks first. A Simple Entry keeps no ingredients: "Allergens not checked", never
+  safe.
+- **Premium.** Both rows are hidden while the plan is unknown; a free account sees them and gets
+  "upgrade in the phone app" without a request being sent. This makes Simple Entry premium on the
+  web as it is in practice on the phone (the estimate route refuses a free account).
+- **Refusals the web has no screen for** get their own words: AI sharing not allowed ("Allow AI
+  features in the OCRecipes phone app"), AI not configured, the day's limit, and a suggestion
+  already being made (the last two share one error code; the message text tells them apart).
+- **The new meal's picture** is made after the save, as on the phone. The cell shows the title
+  until a later read of the plan brings the picture; the web does not poll for it.
 
 ## Testing (TDD)
 

@@ -17,7 +17,9 @@ const base = Astro.props.isHome ? "" : "/";
       <a href={`${base}#print`}>Printing</a>
       <a href={`${base}#app`}>The app</a>
     </nav>
-    {/* "Sign In" and "Open Meal Plan" replace this once web sign-in ships. */}
-    <a class="btn btn-primary btn-small" href={`${base}#app`}>Get the App</a>
+    <div class="site-actions">
+      <a class="site-sign-in" href="/sign-in/">Sign In</a>
+      <a class="btn btn-primary btn-small" href="/meal-plan/">Open Meal Plan</a>
+    </div>
   </div>
 </header>

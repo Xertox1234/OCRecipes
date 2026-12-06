@@ -1,0 +1,1224 @@
+/* The Meal Plan page. Sizes and colours follow the approved boards
+   (Planner-Week, Planner-Meal and their dark wrappers); tokens are site.css's. */
+
+.plan-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.plan-page h1 {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The app's header: wordmark, the app's tabs, the account ---- */
+
+.app-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.app-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 12px 24px;
+}
+
+.app-header .wordmark img {
+  height: 26px;
+}
+
+.app-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app-account {
+  margin-left: auto;
+}
+
+.app-tab,
+.app-account {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.app-tab:hover,
+.app-account:hover {
+  color: var(--text);
+  background: var(--background-secondary);
+}
+
+.app-tab[aria-current="page"],
+.app-tab[aria-current="page"]:hover {
+  background: var(--accent-solid);
+  color: #ffffff;
+}
+
+/* ---- Layout: grid on the left, pane on the right; the pane drops below
+        when there is no room for both (P6) ---- */
+
+.plan-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.plan-main {
+  flex: 1 1 440px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plan-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-arrow {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.plan-arrow:hover {
+  background: var(--background-secondary);
+}
+
+.plan-arrow:active {
+  background: var(--background-tertiary);
+}
+
+.plan-arrow[aria-disabled="true"],
+.plan-arrow[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--text-secondary);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.plan-range {
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-range-dates {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.plan-range-count {
+  min-height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.plan-limit,
+.plan-status,
+.plan-ring-note {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.plan-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-chip {
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-chip:hover {
+  color: var(--text);
+}
+
+.plan-chip[aria-pressed="true"] {
+  background: var(--focus-fill);
+  border-color: var(--link);
+  color: var(--link);
+  font-weight: 600;
+}
+
+.plan-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+
+/* ---- The grid ---- */
+
+.plan-grid-scroll {
+  overflow-x: auto;
+  margin: 0 -24px;
+  /* Room for a selected cell's ring, which sits outside the cell. */
+  padding: 6px 24px;
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: 76px repeat(4, minmax(92px, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+.plan-corner,
+.plan-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--background-root);
+}
+
+.plan-row-label {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.plan-kcal-label,
+.plan-kcal {
+  height: 28px;
+}
+
+.plan-kcal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-day {
+  height: 52px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--background-secondary);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-day:hover {
+  background: var(--background-tertiary);
+}
+
+.plan-day.is-today,
+.plan-day.is-today:hover {
+  background: var(--accent-solid);
+  color: #ffffff;
+}
+
+.plan-day-name {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.plan-day-number {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The selected day or meal: a ring matching what the pane shows. */
+.plan-day[aria-pressed="true"],
+.plan-cell-filled[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--background-root),
+    0 0 0 4px var(--link);
+}
+
+/* Keyboard focus sits outside the selection ring, so both show. */
+.plan-day:focus-visible,
+.plan-cell-filled:focus-visible {
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
+.plan-cell {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 120px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.plan-cell-empty {
+  border: 1px dashed var(--border);
+}
+
+.plan-cell-filled {
+  background: var(--background-secondary);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Overflow has to show for the ring; the photo and strip clip themselves. */
+.plan-cell-filled {
+  overflow: visible;
+}
+
+.plan-cell-filled img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+  transition: opacity 0.15s ease;
+}
+
+.plan-cell-filled:hover img {
+  opacity: 0.9;
+}
+
+.plan-cell-filled:active img,
+.plan-cell-filled:active .plan-cell-text {
+  opacity: 0.75;
+}
+
+.plan-cell-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 6px 8px 7px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  border-radius: 0 0 12px 12px;
+}
+
+.plan-cell-text {
+  position: absolute;
+  inset: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.plan-cell-text.has-badge .plan-cell-title {
+  padding-right: 24px;
+}
+
+.plan-cell-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.plan-cell-text .plan-cell-title {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.plan-cell-more {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.plan-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-solid);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 11px/12px var(--font-sans);
+}
+
+/* ---- Grey blocks while loading: the final size, nothing moving ---- */
+
+.plan-block {
+  background: var(--background-secondary);
+  border-radius: 12px;
+}
+
+.plan-block-grid {
+  height: 592px;
+}
+
+.plan-block-pane {
+  min-height: 420px;
+  border: 0;
+}
+
+.plan-block-ring {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+}
+
+.plan-block-row {
+  height: 64px;
+}
+
+.plan-pane-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---- The pane ---- */
+
+.plan-pane {
+  flex: 1 1 340px;
+  max-width: 420px;
+  min-width: 0;
+  padding: 24px;
+  border-radius: var(--r-card);
+  background: var(--background-default);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+/* Under ~900 px the pane is below the grid and takes the full width (P6). */
+@media (max-width: 899px) {
+  .plan-pane {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+.plan-pane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: plan-pane-in 0.15s ease;
+}
+
+/* The pane swaps content in place with a short fade: no travel. */
+@keyframes plan-pane-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-pane-body {
+    animation: none;
+  }
+  .plan-cell-filled img {
+    transition: none;
+  }
+}
+
+.plan-pane h2 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+/* A heading takes focus from a script, not from Tab: no ring. */
+.plan-pane h2:focus,
+.plan-pane h3:focus,
+.plan-pane h4:focus {
+  outline: none;
+}
+
+.plan-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-pane-detail {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.plan-ring-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-ring-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.plan-ring {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  flex: none;
+}
+
+.plan-ring svg {
+  transform: rotate(-90deg);
+}
+
+.plan-ring circle {
+  fill: none;
+  stroke-width: 10;
+}
+
+.plan-ring-track {
+  stroke: var(--background-tertiary);
+}
+
+.plan-ring-value {
+  stroke: var(--calorie-accent);
+  stroke-linecap: round;
+}
+
+.plan-ring-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-ring-number {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+}
+
+.plan-ring-goal {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.plan-macros {
+  display: flex;
+  gap: 18px;
+}
+
+.plan-macro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-macro-grams {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-macro-grams.is-protein {
+  color: var(--protein-accent);
+}
+
+.plan-macro-grams.is-carbs {
+  color: var(--carbs-accent);
+}
+
+.plan-macro-grams.is-fat {
+  color: var(--fat-accent);
+}
+
+.plan-macro-name {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.plan-section,
+.plan-also {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-section h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.plan-section-summary {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-section-empty {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.plan-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-row:hover {
+  background: var(--background-secondary);
+}
+
+.plan-row:active {
+  background: var(--background-tertiary);
+}
+
+.plan-row.is-eaten {
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+
+.plan-row-eaten,
+.plan-meal-eaten {
+  color: var(--success);
+}
+
+.plan-row-eaten {
+  flex: none;
+  display: flex;
+  padding-top: 1px;
+}
+
+.plan-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.plan-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.plan-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-row-audience {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.plan-row-macros {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-clash {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--error);
+}
+
+.plan-clash.is-unknown {
+  color: var(--text-secondary);
+}
+
+/* ---- One planned meal ---- */
+
+.plan-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: -6px 0 -8px -4px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-back:hover {
+  color: var(--link-pressed);
+}
+
+.plan-meal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-meal-where {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--link);
+}
+
+.plan-meal-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.plan-meal-head img {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: var(--r-thumbnail);
+}
+
+.plan-meal-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.plan-meal-text h2 {
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.plan-meal-eaten {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.plan-also {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.plan-also h3 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.plan-also .plan-row-title {
+  white-space: normal;
+}
+
+/* ---- Changing a meal (slice S2) ---- */
+
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Remove sits apart from the two things done far more often. */
+.btn.plan-remove {
+  margin-left: auto;
+  color: var(--error);
+}
+
+.btn.plan-remove:hover,
+.btn.plan-remove:active {
+  color: var(--error);
+}
+
+.plan-action-problem,
+.plan-action-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.plan-action-problem {
+  color: var(--error);
+}
+
+.plan-action-note {
+  color: var(--text-secondary);
+}
+
+.plan-day-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plan-day-row .plan-row {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.plan-row-confirm {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.plan-row-confirm:hover {
+  color: var(--success);
+  background: var(--background-secondary);
+}
+
+.plan-row-confirm:active {
+  background: var(--background-tertiary);
+}
+
+/* --- Adding a meal (slice S3) --------------------------------------------- */
+
+.plan-cell-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.plan-cell-add:hover {
+  background: var(--background-secondary);
+  color: var(--text);
+}
+
+.plan-cell-add[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--link);
+  background: var(--focus-fill);
+  color: var(--link);
+}
+
+.plan-add-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--link);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-add-row:hover {
+  background: var(--background-secondary);
+}
+
+.plan-add {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plan-add h2 {
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.plan-add-who,
+.plan-add-recipes,
+.plan-allergy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-add-label,
+.plan-add-recipes h3,
+.plan-allergy h3 {
+  font: 600 14px/20px var(--font-sans);
+  color: var(--text);
+}
+
+.plan-add-empty,
+.plan-add-note,
+.plan-allergy p {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.plan-add-note {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.plan-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--text);
+  font: 400 16px/22px var(--font-sans);
+}
+
+.plan-search input::placeholder {
+  color: var(--text-secondary);
+}
+
+.plan-search input:focus-visible {
+  outline: 0;
+  border-color: var(--link);
+  background: var(--focus-fill);
+}
+
+.plan-recipe {
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+}
+
+.plan-recipe img,
+.plan-recipe-blank {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--background-secondary);
+}
+
+.plan-recipe[aria-disabled="true"],
+.plan-chip[aria-disabled="true"],
+.btn[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The add menu and its two flows (slice S4). */
+.plan-add-ways,
+.plan-flow,
+.plan-entry-name,
+.plan-entry-review,
+.plan-entry-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-entry-name .btn,
+.plan-entry-review > .btn {
+  align-self: flex-start;
+}
+
+.plan-way {
+  align-items: center;
+  min-height: 56px;
+  color: var(--text);
+}
+
+.plan-way svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.plan-way[aria-disabled="true"],
+.plan-suggestion[aria-disabled="true"],
+.plan-stepper button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.plan-flow-head,
+.plan-entry-title,
+.plan-entry-servings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-flow-head h3 {
+  font: 600 16px/22px var(--font-sans);
+  color: var(--text);
+}
+
+.plan-flow-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--link);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-flow-back:hover {
+  background: var(--background-secondary);
+}
+
+.plan-search .plan-add-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.plan-suggestion-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.plan-suggestion-about {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.plan-entry-title h4 {
+  flex: 1;
+  min-width: 0;
+  font: 600 16px/22px var(--font-sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.plan-entry-rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.plan-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.plan-entry-row + .plan-entry-row {
+  border-top: 1px solid var(--border);
+}
+
+.plan-entry-food {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.plan-stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-stepper button {
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--border);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text);
+  font: 500 18px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.plan-stepper button:hover {
+  background: var(--background-secondary);
+}
+
+.plan-stepper button:active {
+  background: var(--background-tertiary);
+}
+
+.plan-stepper-value {
+  min-width: 28px;
+  text-align: center;
+  font: 600 16px/22px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.plan-chip-small {
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.plan-entry-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-entry-extra .plan-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-entry-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.plan-entry-kcal {
+  font: 700 22px/28px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.plan-entry-kcal span {
+  font: 400 13px/18px var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.plan-allergy {
+  padding: 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+}
+
+.plan-allergy .plan-allergy-recipe {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.plan-allergy-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

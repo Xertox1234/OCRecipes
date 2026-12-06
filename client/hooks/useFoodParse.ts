@@ -1,17 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import type { ParsedFoodItem } from "@shared/lib/meal-plan/simple-entry";
 
-export interface ParsedFoodItem {
-  name: string;
-  quantity: number;
-  unit: string;
-  calories: number | null;
-  protein: number | null;
-  carbs: number | null;
-  fat: number | null;
-  servingSize: string | null;
-  sourceType?: "voice" | "text" | "chip";
-}
+export type { ParsedFoodItem };
 
 /**
  * Every current call site (SimpleEntrySheet directly, and both of

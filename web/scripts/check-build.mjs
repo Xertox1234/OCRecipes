@@ -70,7 +70,8 @@ if (landing) {
   const text = visibleText(landing);
   const must = [
     ["Cookbook Studio · Coming soon", "the studio's coming-soon label (L1)"],
-    ["Get the App", "the main button before web sign-in ships (L2)"],
+    ["Open Meal Plan", "the main button now the planner is here (L2)"],
+    ["Sign In", "the header's sign-in link (L2)"],
     ["Coming to iPhone and Android", "the store text (L4)"],
   ];
   for (const [phrase, what] of must) {
@@ -78,8 +79,7 @@ if (landing) {
   }
   const mustNot = [
     ["Start a Cookbook", "L2: no such button until the studio exists"],
-    ["Sign In", "L2: no sign-in link until web sign-in ships"],
-    ["Open Meal Plan", "L2: only once web sign-in ships"],
+    ["Get the App", "L2: replaced by Open Meal Plan"],
     ["The home PDF is free", "L3: not true yet"],
     ["Free", "L3: the print cards show no price"],
     ["business days", "L3: no shipping time"],
@@ -163,7 +163,12 @@ if (cookbooks) {
 // docs/superpowers/specs/2026-12-03-web-sign-in-design.md, Web design.
 
 const FORM_PAGES = ["sign-in/index.html", "forgot-password/index.html"];
-const SIGN_IN_PAGES = [...FORM_PAGES, "account/index.html"];
+// The meal plan is a signed-in page too, so the same rules hold for it.
+const SIGN_IN_PAGES = [
+  ...FORM_PAGES,
+  "account/index.html",
+  "meal-plan/index.html",
+];
 for (const name of SIGN_IN_PAGES) {
   const html = read(name);
   if (!html) continue;

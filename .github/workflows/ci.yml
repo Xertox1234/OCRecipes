@@ -391,7 +391,7 @@ jobs:
         run: npm run check
         working-directory: web
 
-      - name: Unit tests (sign-in logic)
+      - name: Unit tests (sign-in and planner logic)
         run: npm test
         working-directory: web
 
