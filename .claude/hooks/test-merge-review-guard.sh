@@ -2174,6 +2174,39 @@ rm -f "$LG/repo/.gitattributes"
 clear_stamps
 rm -rf "$LG"
 
+# ── BS and GR (2026-12-06): a backslash in the merge, and a GH_REPO retarget ──────
+# bash removes a backslash before an ordinary character, so `\gh pr merge 42` merges PR 42; the
+# guard read `\g` as two placeholder letters, saw no merge and ALLOWED with no review record
+# (measured on main at d0a3de30). The guard now reads the command with those backslashes removed
+# (lib/cmd-detect.sh's cmd_unescape), so the merge is seen and the number is the one gh gets.
+out=$(bash_payload '\gh pr merge 42 --squash' | run)
+denied "$out" && ok "BS \\gh pr merge is classified, not allowed unseen" \
+  || bad "BS \\gh pr merge is classified, not allowed unseen" "$out"
+out=$(bash_payload 'ALLOW_OUTWARD_CLI=1 g\h pr merge 4\2 --squash' | run)
+denied "$out" && reason "$out" | grep -q '#42' \
+  && ok "BS g\\h pr merge 4\\2 classifies PR #42, the number gh gets" \
+  || bad "BS g\\h pr merge 4\\2 classifies PR #42, the number gh gets" "$(reason "$out")"
+# gh reads the repository from GH_REPO, so the same merge goes to another repository while this
+# guard classifies THIS checkout's PR of that number — the retarget `--repo` is refused for. On
+# main the prefixed row was denied only because PR 7 here has no review record; with one it
+# would have been allowed. So assert the REASON.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 GH_REPO=a/b gh pr merge 7 --squash' \
+  'export GH_REPO=a/b && gh pr merge 7 --auto --squash' \
+  'env GH_REPO=a/b gh pr merge 7 --auto' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+    && ok "GR refused as a retarget: [$spelling]" || bad "GR refused as a retarget: [$spelling]" "$(reason "$out")"
+done
+out=$(bash_payload 'gh pr merge 7 --auto --squash' | run GH_REPO=a/b)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR a GH_REPO in the guard's environment is refused as a retarget" \
+  || bad "GR a GH_REPO in the guard's environment is refused as a retarget" "$(reason "$out")"
+out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run)
+! reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR control: another variable and a quoted mention are not a retarget" \
+  || bad "GR control: another variable and a quoted mention are not a retarget" "$(reason "$out")"
+
 # Pin the assertion TOTAL, mirroring test-cmd-detect.sh's own EXPECTED_TOTAL pin. Without it a row that is
 # skipped -- a `command not found` on a tool a fixture needs, an early `exit` in a helper,
 # a truncated file -- subtracts silently and the suite still prints a clean pass/0 fail.
@@ -2221,7 +2254,9 @@ rm -rf "$LG"
 # 261 -> 268 (2026-11-24, deny() cannot be the silent exit): +7 = rows I5 (two), I6, I7 (four).
 # 268 -> 269 (2026-11-24): +1 = row 1b, nothing on stderr for an ordinary command.
 # 269 -> 272 (2026-11-25, the Platform check greps read here-strings): +3 = rows P11-P13.
-EXPECTED_TOTAL=272
+# 272 -> 279 (2026-12-06, a backslash in the merge and a GH_REPO retarget): +7 = BS (two) and GR
+# (four refusals and one control).
+EXPECTED_TOTAL=279
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

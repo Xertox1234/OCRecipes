@@ -231,8 +231,23 @@ case "$TOOL" in
        && declare -F cmd_gh_pr_has_merge >/dev/null \
        && declare -F cmd_words_deep >/dev/null \
        && declare -F cmd_gh_pr_ref >/dev/null \
+       && declare -F cmd_unescape >/dev/null \
        && [ -n "${_CMD_POS_PREFIX:-}" ] && [ -n "${_CMD_GH_GLOBALS:-}" ] \
        && [ -n "${_CMD_POS_SUFFIX:-}" ] && [ -n "${_CMD_REDIR:-}" ]; then
+      # READ THE COMMAND AS BASH DOES ITS BACKSLASHES (rows BS, 2026-12-06). bash removes the
+      # backslash of `\x` for an ordinary character, so `\gh pr merge 42` (the alias-bypass
+      # idiom) and `g\h pr merge 4\2` merge PR 42. The renderings below show `\g` as two
+      # placeholder letters, so no merge was seen and the command was ALLOWED with no review
+      # record (measured on main at d0a3de30). cmd_unescape removes only a backslash before a
+      # word character and keeps every `\\` pair, so it cannot add or remove a separator, a
+      # quote or an expansion: a merge visible before stays visible, and the ref read below is
+      # the argument gh receives. Replacing $CMD (not unioning a rendering, as
+      # guard-outward-cli.sh does) is sound here for that reason, and this file's one
+      # ALLOW-shaped read asks whether a merge EXISTS, which only gains by it. An empty answer
+      # from a non-empty command (a broken awk) keeps the original text: no worse than before.
+      case "$CMD" in
+        *\\*) _mrg_unesc=$(cmd_unescape "$CMD"); [ -n "$_mrg_unesc" ] && CMD=$_mrg_unesc ;;
+      esac
       # PIPEFAIL MUST BE OFF FOR THIS CALL. cmd_gh_pr_write_subcommand signals REFUSE with
       # an explicit `return 1`, but signals NO MATCH through the rc of its trailing
       # `grep -oE … | head -1` pipeline. Under `set -o pipefail` a no-match grep makes that
@@ -612,6 +627,19 @@ case "$TOOL" in
             allow
           fi
           PR=$(cmd_gh_pr_ref "$CMD") || PR=""
+          # GH_REPO IS A RETARGET TOO (rows GR, 2026-12-06). gh takes the repository from it,
+          # so `GH_REPO=a/b` before the merge of 7 merges a/b's PR 7 while this guard, which
+          # resolves the PR from $ROOT, classifies THIS checkout's PR 7 -- the confusion
+          # cmd_gh_pr_ref refuses `--repo`/`-R` for. Refused for the word GH_REPO in the
+          # command's argv rendering (`GH_REPO=…`, `export GH_REPO=…`, `env GH_REPO=…`,
+          # `read GH_REPO`) and for a GH_REPO already in this hook's environment, which the
+          # Bash command inherits. A quoted mention is one token in that rendering
+          # (`"a GH_REPO note"` renders `axGH_REPOxnote`), so it has no word boundary. Checked
+          # before the number, so the answer names the retarget, not "no review record".
+          if [ -n "${GH_REPO:-}" ] \
+             || grep -Eq '(^|[^A-Za-z0-9_])GH_REPO([^A-Za-z0-9_]|$)' <<< "$(cmd_words_deep "$CMD")"; then
+            deny "Blocked: this merge runs with GH_REPO set, so gh merges a PR in the repository GH_REPO names, while merge-review-guard classifies PRs in this checkout's repository -- any review record it found would describe a DIFFERENT repository's PR. The Bash route refuses a \`--repo\`/\`-R\` retarget for the same reason. Unset GH_REPO and run the merge from a checkout of the repository it names. $BYPASS"
+          fi
         fi
     else
       deny "Blocked: merge-review-guard could not load .claude/hooks/lib/cmd-detect.sh, so it cannot tell which PR this merges. Fail-closed. $BYPASS"

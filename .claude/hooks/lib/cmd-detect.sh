@@ -1717,6 +1717,43 @@ cmd_strip_comments() {
     }'
 }
 
+# cmd_unescape <command> → the command with each backslash that bash would REMOVE before a
+# word character removed (rows BS, 2026-12-06). bash drops the backslash of `\x` for an ordinary
+# character, so `\gh pr merge 1` (the alias-bypass idiom) runs gh and `g\h` and `me\rge` are the
+# words `gh` and `merge`. cmd_words renders `\g` as two placeholder letters, which hid all of
+# these from every check that reads it.
+#
+# Only a backslash before [A-Za-z0-9_./:@%+,=-] is removed. One before a space, a separator, a
+# quote, `$`, a backtick or a newline stays: removing it would turn a literal character into
+# syntax that bash never saw. Runs are paired the way bash pairs them: `\\` stays (a literal
+# backslash), so `\\gh` stays the command `\gh`, and of `\\\gh` only the third goes.
+#
+# QUOTE-BLIND on purpose. Inside quotes bash keeps the backslash, so this over-removes there. A
+# quoted span is one token in every rendering, so that adds no command word on its own, and a
+# quoted body handed to `bash -c` is unescaped by the inner shell the same way, so reading it
+# unescaped here is what the inner shell does.
+#
+# Takes the command as $1 (cmd_words_deep's convention); prints the result without a trailing
+# newline. One awk pass, linear: each piece is printed, never appended to a growing string.
+# LC_ALL=C so a byte that is not valid UTF-8 cannot stop the split.
+cmd_unescape() {
+  printf '%s' "$1" | LC_ALL=C awk '
+    {
+      if (NR > 1) printf "\n"
+      n = split($0, p, "\\")
+      printf "%s", p[1]
+      i = 2
+      while (i <= n) {
+        run = 1
+        while (p[i] == "" && i < n) { run++; i++ }
+        if (run % 2 == 1 && substr(p[i], 1, 1) ~ /[A-Za-z0-9_.\/:@%+,=-]/) run--
+        for (j = 0; j < run; j++) printf "\\"
+        printf "%s", p[i]
+        i++
+      }
+    }'
+}
+
 # cmd_bare_deep <command>  → cmd_bare(command), joined by NEWLINE with
 # cmd_bare(body) for every command-substitution body cmd_extract_substitutions
 # finds (recursively). Same shape as cmd_words_deep immediately above, but

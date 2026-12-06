@@ -969,7 +969,8 @@ its over-read: a flag's optional value word can swallow a command that is not ga
 `script -q /dev/null eas update`, Homebrew's `gnice`/`gstdbuf`, and the environment and secret
 runners `op run`, `dotenvx run`, `volta run`, `fnm exec`, `asdf exec`, `mise exec`/`mise x`
 (with `tool@version` specs) and `direnv exec DIR`. Still open after that change: a backslash
-in the wrapper name (`n\ice eas update`, the documented backslash class); and the string
+in the wrapper name (`n\ice eas update`, the documented backslash class; FIXED 2026-12-06, rows
+`BS`, see the backslash entry below); and the string
 wrappers (`bash -c`, `sh -c`, `eval`, `su user -c`, `script -c`, `expect -c`, `env -S`,
 `watch "eas update"`, `flock FILE -c "..."`).
 
@@ -1324,11 +1325,35 @@ Already known in the hook itself. The header's QUOTED COMMAND WORDS note
 (`.claude/hooks/guard-outward-cli.sh`, "Residual, BACKSLASH forms only") says a verb split by a
 backslash (`e\as update`) or prefixed by one (`\gh pr merge`) is still missed, because the
 renderings hide an escaped character rather than unescaping it. The wrapper-name form
-(`n\ice eas update`) is listed with the string-wrapper entry above. Not fixed. The fix would be one
-more rendering that removes each unquoted backslash the way bash does (`\x` becomes `x`), unioned
-in beside the others so it can only add denies. Like the other renderings it needs the verdict-diff
-and the corpus, and the same unescaping in `lib/cmd-detect.sh` would reach the other guards that
-source it.
+(`n\ice eas update`) is listed with the string-wrapper entry above.
+
+**FIXED 2026-12-06 (rows `BS`).** `lib/cmd-detect.sh` gained `cmd_unescape`, which removes each
+backslash bash removes before a word character (`[A-Za-z0-9_./:@%+,=-]`) and keeps every `\\`
+pair, so `\\gh` stays the command `\gh` and only the third of `\\\gh` goes. A backslash before a
+space, separator, quote, `$`, backtick or newline stays. It is quote-blind, so it also removes one
+inside quotes, where bash keeps it: a quoted span is one token in every rendering, and a quoted
+body handed to `bash -c` is unescaped by the inner shell the same way.
+
+- `guard-outward-cli.sh` adds `$WORDS_UNESC`, the deep rendering of that text. Every reader of
+  the comment-blind renderings reads it too: `$WORDS_SCAN`, `_out_max_count`, `scan_renderings`,
+  `gh_pr_clause_has_repo` and the `gh api` cuts. It is never `$WORDS`, so it can only add denies.
+  All three forms above now deny, and so do `\npm publish`, `\railway up`, `\gh api -X POST`,
+  `gh api -X P\OST`, `--ad\min`, `-\R`, `bash -c` with a `\gh` body in either quote and
+  `n\ice eas update`. `\gh pr merge 42 --auto` denies too: the carve-out reads `$WORDS`, where
+  the merge is hidden, so it is not granted (the restrictive direction, for a spelling the
+  `/todo` pipeline never types). Controls stay allowed: a quoted mention, `\\gh`, `\gh pr view`,
+  `printf` escapes, `\ls`.
+- `merge-review-guard.sh` was open the same way, and that was worse: `\gh pr merge 42` merged
+  with no review record (allowed on `main` at d0a3de30). It now reads the unescaped command in
+  place of the raw one. That is sound because the change only removes a backslash before a word
+  character, so no separator, quote or expansion is added or removed. It also makes the ref the
+  number gh gets (`4\2` is 42).
+- Cost: 9000 `\gh pr view` clauses take 1.41 s against 1.16 s on `main`; a 140 KB run of `\g`
+  takes 0.15 s.
+- Not changed: the other guards that source the lib (`git-safety.sh`, `nudge-dependency-add.sh`,
+  `pr-verify.sh`) do not call `cmd_unescape`, and their backslash forms were not measured. They
+  are the next place to look.
+- Not covered: ANSI-C quoting (`$'\x67h'`).
 
 ### HIT IN REAL USE 2026-12-02 — `test-inject-patterns.sh` `check()` fails a passing row with SIGPIPE on a slow runner (#2190)
 
@@ -1393,14 +1418,26 @@ Still open:
   the script calls it, not because a hook fired. Any other script that calls the REST merge
   route is equally unseen: the hooks read command text, not what a script file does (measured
   2026-12-03: both guards allow the script's command line, with and without the prefix).
-- **Constructed 2026-12-03 (security review of this change), NOT fixed, in the hooks and
-  not in the script: a `GH_REPO=` prefix on a typed merge.** `ALLOW_OUTWARD_CLI=1 GH_REPO=a/b`
+- **Constructed 2026-12-03 (security review of this change); FIXED 2026-12-06 (rows `GR`), in
+  the hooks and not in the script: a `GH_REPO=` prefix on a typed merge.** `ALLOW_OUTWARD_CLI=1 GH_REPO=a/b`
   in front of the `gh pr` merge of number 7 is not denied by `guard-outward-cli.sh` (measured:
   rc 0, no output), and neither hook nor `lib/cmd-detect.sh` reads `GH_REPO` at all. gh fills
   the repository from that variable, so `merge-review-guard.sh` would classify THIS checkout's
   PR 7 while gh merges `a/b`'s. `--repo`/`-R` is refused; the environment spelling is the same
   retarget unrefused. The second half (what the merge guard then answers) was reported by the
-  reviewer with a stub gh and not re-measured here. The owner decides.
+  reviewer with a stub gh and not re-measured here. The owner decided to fix it.
+  - Fix: both hooks now treat GH_REPO as a retarget. They look for the word `GH_REPO` in a
+    rendering (`GH_REPO=…`, `export GH_REPO=…`, `env GH_REPO=…`, `read GH_REPO`), or for a
+    `GH_REPO` already in the hook's environment, which the Bash command inherits.
+  - `merge-review-guard.sh` refuses the merge with its own message, before any classification.
+    Measured on `main`: the prefixed merge of 7 was denied only because PR 7 here had no review
+    record; with one it would have been allowed.
+  - `guard-outward-cli.sh` adds the same test to the two `--repo`/`-R` denies: the merge carve-out
+    and `gh pr create/comment`. Those messages now name GH_REPO.
+  - A quoted mention is one token in those renderings, so it does not count. Neither does another
+    variable (`MY_GH_REPO`).
+  - Not covered: a name built at run time, so the word never appears in the command
+    (`v=GH_; export "${v}REPO=a/b"`, or `eval` of a built string). Not measured.
 - **In a linked worktree the script runs that worktree's copy of the guard**, not the project
   directory's copy a hook run uses, so a branch that edits the guard is judged by its own edit.
   One checkout in a cloud session, so no difference there.
