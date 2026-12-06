@@ -209,6 +209,9 @@
           "ios": {
             "deploymentTarget": "16.4",
             "buildReactNativeFromSource": true
+          },
+          "android": {
+            "extraProguardRules": "-dontwarn org.webrtc.Dav1dDecoder$Natives"
           }
         }
       ],
