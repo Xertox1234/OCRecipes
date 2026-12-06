@@ -97,6 +97,7 @@ const TOOL_ORDER = [
   "set_nutrition_goals",
   "set_reminders",
   "add_family_member",
+  "get_family",
 ] as const;
 
 const TOOL_REGISTRY: CoachToolEntry[] = TOOL_ORDER.map((name) => {
@@ -111,7 +112,7 @@ const TOOL_REGISTRY: CoachToolEntry[] = TOOL_ORDER.map((name) => {
  * spec 2026-11-09) swaps the three write tools for their card-building forms
  * and adds the two recipe-id tools a plan card needs; `pantryCard` adds
  * update_pantry; `goalsCard` adds set_nutrition_goals; `remindersCard` adds
- * set_reminders; `familyCard` adds add_family_member. Without them the list is exactly the original ten, so an
+ * set_reminders; `familyCard` adds add_family_member; `familyRead` adds get_family (a read tool: no write-card mode needed). Without them the list is exactly the original ten, so an
  * older app is unaffected.
  */
 export function getToolDefinitions(
@@ -121,6 +122,7 @@ export function getToolDefinitions(
     goalsCard?: boolean;
     remindersCard?: boolean;
     familyCard?: boolean;
+    familyRead?: boolean;
   } = {},
 ): ChatCompletionTool[] {
   return TOOL_REGISTRY.filter((t) => t.available(opts)).map((t) =>

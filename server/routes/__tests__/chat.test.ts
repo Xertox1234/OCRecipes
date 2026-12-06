@@ -33,6 +33,7 @@ import {
   createMockCoachWriteCard,
   createMockCommunityRecipe,
   createMockUser,
+  createMockUserProfile,
 } from "../../__tests__/factories";
 import { ConversationLimitError } from "../../storage/chat-errors";
 
@@ -1014,6 +1015,33 @@ describe("Chat Routes", () => {
       expect(
         vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyCard,
       ).toBe(true);
+      // A4: familyRead needs the family feature AND the user's own
+      // family-planning switch, read per request (profile unset above).
+      // (The generator's options leave the flag out when it is off.)
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyRead,
+      ).toBeFalsy();
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      vi.mocked(storage.getUserProfile).mockResolvedValue(
+        createMockUserProfile({ familyPlanningEnabled: true }),
+      );
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({})).status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyRead,
+      ).toBe(true);
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      vi.mocked(storage.getUserProfile).mockResolvedValue(
+        createMockUserProfile({ familyPlanningEnabled: false }),
+      );
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({})).status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyRead,
+      ).toBeFalsy();
+      vi.mocked(storage.getUserProfile).mockResolvedValue(undefined);
       // 'allergy' is a known kind too (it has no tool; the turn reads it).
       mockStreamingSetup();
       vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());

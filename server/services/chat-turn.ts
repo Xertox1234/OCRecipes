@@ -469,6 +469,12 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     coachTurnKey,
   } = ctx;
 
+  // Only a plan with family profiles can have the switch on, so skip the read
+  // otherwise.
+  const familyPlanningEnabled = features.familyProfiles
+    ? !!(await storage.getUserProfile(req.userId))?.familyPlanningEnabled
+    : false;
+
   for await (const event of handleCoachChat({
     conversationId: id,
     userId: req.userId,
@@ -488,6 +494,9 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     // profiles, as the Family screen's create does.
     familyCard:
       !!ctx.body.cardKinds?.includes("family") && !!features.familyProfiles,
+    // A4: the Coach reads the family when the plan has family profiles and the
+    // user's own family-planning switch is on, read per request.
+    familyRead: !!features.familyProfiles && familyPlanningEnabled,
     allergyCard: !!ctx.body.cardKinds?.includes("allergy"),
     planShopCard: !!ctx.body.cardKinds?.includes("plan_shop"),
     // Coach roadmap T2: the app shows a food log applied at once, with Undo.

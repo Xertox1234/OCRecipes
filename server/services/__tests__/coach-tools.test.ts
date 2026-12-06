@@ -1641,6 +1641,17 @@ describe("write-card mode (spec 2026-11-09)", () => {
     expect(onWriteCardProposal).not.toHaveBeenCalled();
   });
 
+  it("get_family is offered only with familyRead (A4)", async () => {
+    expect(toolNames({ familyRead: true })).toContain("get_family");
+    expect(toolNames({})).not.toContain("get_family");
+    expect(toolNames({ writeCards: true, familyCard: true })).not.toContain(
+      "get_family",
+    );
+    await expect(
+      executeToolCall("get_family", {}, "user-1", {}),
+    ).rejects.toThrow(/Unknown tool/);
+  });
+
   it("add_family_member proposes a card and tells the coach only what it shows", async () => {
     const onWriteCardProposal = vi.fn().mockResolvedValue({
       kind: "family",

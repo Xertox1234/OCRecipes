@@ -60,6 +60,9 @@ export interface CoachChatParams {
   /** Family card (Coach roadmap A3): the app can draw it and the plan has
    *  family profiles. */
   familyCard?: boolean;
+  /** The Coach may read the family (A4): the plan has family profiles and the
+   *  user's family-planning switch is on. A read tool, not a card. */
+  familyRead?: boolean;
   /** Plan card's shopping section (Coach roadmap A1): the app can draw it. */
   planShopCard?: boolean;
   /** Allergy card (Coach roadmap T1): the app declared it can draw the card. */

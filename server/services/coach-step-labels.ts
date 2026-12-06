@@ -31,6 +31,7 @@ const PLAIN_LABELS: Record<string, string> = {
   set_nutrition_goals: "Preparing your goals…",
   set_reminders: "Preparing your reminders…",
   add_family_member: "Preparing a family member…",
+  get_family: "Checking your family…",
   get_substitutions: "Finding substitutes…",
 };
 

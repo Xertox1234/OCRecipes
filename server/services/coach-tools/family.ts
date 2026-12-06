@@ -1,4 +1,8 @@
+import { z } from "zod";
 import { allergenIds } from "@shared/constants/allergens";
+import { sanitizeUserInput } from "../../lib/ai-safety";
+import { storage } from "../../storage";
+import { getProfileAllergies } from "../../storage/user-profiles";
 import { addFamilyMemberCardArgsSchema } from "../write-cards/tool-args";
 import { familyCardResult } from "../write-cards/results";
 import { defineTool, type CoachToolEntry } from "./types";
@@ -41,4 +45,47 @@ const addFamilyMemberTool = defineTool({
     ),
 });
 
-export const FAMILY_TOOLS: CoachToolEntry[] = [addFamilyMemberTool];
+// get_family (Coach roadmap A4; owner ruling 2026-12-04) reads the people the
+// user plans meals for. Never the profile note or any id; allergies only while
+// the health-data consent is on record, as the family card checks. Names and
+// allergen names are the user's own words, so each passes the prompt sanitizer.
+const getFamilyTool = defineTool({
+  name: "get_family",
+  available: (opts) => !!opts.familyRead,
+  definition: () => ({
+    type: "function",
+    function: {
+      name: "get_family",
+      description:
+        "List the people the user plans meals for, with each person's allergies and how severe each is. Call this before suggesting food, a recipe or a meal plan when the user cooks for their family, and before add_family_allergy. Use each name exactly as stored.",
+      parameters: { type: "object", properties: {} },
+    },
+  }),
+  argsSchema: z.object({}).strict(),
+  run: async (_args, { userId }) => {
+    const [profiles, allergies] = await Promise.all([
+      storage.getFamilyProfiles(userId),
+      getProfileAllergies(userId),
+    ]);
+    if (profiles.length === 0) {
+      return { family: [], message: "The user has no family profiles." };
+    }
+    const withAllergies = !!allergies?.hasHealthConsent;
+    return {
+      family: profiles.map((p) => ({
+        name: sanitizeUserInput(p.name),
+        ...(withAllergies && {
+          allergies: p.allergies.map((a) => ({
+            name: sanitizeUserInput(a.name),
+            severity: a.severity,
+          })),
+        }),
+      })),
+    };
+  },
+});
+
+export const FAMILY_TOOLS: CoachToolEntry[] = [
+  addFamilyMemberTool,
+  getFamilyTool,
+];
