@@ -266,9 +266,13 @@ a reply's text, so the Coach cannot see the cards it showed.
       Seen on the iOS simulator (light, dark, reduced motion) with the day
       card and a food receipt; not seen with a list, a chart or a card
       waiting for Save, nor on Android or a phone; needs an OTA.
-- [ ] **C5. Composed layout block.** The model arranges components from a
+- [x] **C5. Composed layout block.** The model arranges components from a
       fixed set and names the data; the server fills the numbers. Value:
-      high. Size: L. Needs its own spec.
+      high. Size: L. Spec:
+      `docs/superpowers/specs/2026-12-06-coach-layout-block-design.md`.
+      Built in #2269 (server) and #2272 (app). The `layout_panel` card is
+      offered only to an app that sends it in its card kinds. Seen on the
+      iOS simulator (light and dark); not yet on a phone.
 
 ## Deliberately out of chat
 
