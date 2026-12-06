@@ -1275,8 +1275,12 @@ fix and 8 in 40 after it.
     changes nothing) and its result must keep the command's line count. Rows ND5n (eleven).
     Still open, the replaced-tool class: a tool that answers the known inputs right and
     other inputs wrong (for example a sed that fails only on the clause-list program, or an
-    awk that forges the inert-line pass on a heredoc command with the same line count) is
-    believed, as a replaced `bash` or `jq` is. No command text replaces a tool on the hook's
+    awk that forges the inert-line pass on any command holding `<<` or `-h` with the same
+    line count: `-h` is a plain substring, so a one-line `gh api ... --hostname github.com`
+    with an awk that prints `x` for that pass alone is allowed, measured by the confirmation
+    review) is believed, as a replaced `bash` or `jq` is. A closer check was proposed and
+    not done: each changed line may only lose a heredoc body or a help-only clause turned
+    into `true`. No command text replaces a tool on the hook's
     PATH.
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
