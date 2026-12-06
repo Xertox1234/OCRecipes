@@ -16,9 +16,12 @@ describe("site: privacy policy covers family profiles", () => {
     expect(page).toContain("They do not have accounts");
   });
 
-  it("says family profiles are not sent to AI providers", () => {
-    expect(page).toContain(
+  it("says the AI coach receives family names and allergies when it looks them up", () => {
+    expect(page).not.toContain(
       "Family profiles are not sent to the companies that run our AI.",
+    );
+    expect(page).toContain(
+      "When it looks them up to suggest food, the AI coach receives the names of your family profiles and their allergies, with how severe each is. The note on a profile is never sent, and AI meal plans receive only the number of people.",
     );
   });
 
@@ -37,7 +40,10 @@ describe("site: health data policy covers family profiles", () => {
 
   it("lists family members' allergies as a category it collects", () => {
     expect(page).toContain("<td>Family members’ allergies</td>");
-    expect(page).toContain("We do not share this category with anyone.");
+    expect(page).toContain(
+      "We share this category only with the AI coach's providers, when the coach looks it up to suggest food.",
+    );
+    expect(page).not.toContain("We do not share this category with anyone.");
   });
 
   it("names you as the source", () => {
