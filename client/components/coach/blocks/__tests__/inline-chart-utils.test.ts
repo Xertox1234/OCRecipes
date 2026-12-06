@@ -7,6 +7,7 @@ import {
   sparklineData,
   sparklineGeometry,
   sparklineSpoken,
+  sparklineScale,
 } from "../inline-chart-utils";
 
 describe("chartNumber", () => {
@@ -51,6 +52,19 @@ describe("ringItems", () => {
     expect(ringSpoken("Week averages", items, "A good week")).toBe(
       "Week averages. Protein: 180 of 150, on target. Fat: 60 of 70, missed. Carbs: 125 of 250. A good week",
     );
+  });
+});
+
+describe("sparklineScale", () => {
+  it("puts the highest value at the top pad and the lowest at the bottom", () => {
+    const y = sparklineScale([10, 30], 50);
+    expect(y(30)).toBe(4);
+    expect(y(10)).toBe(46);
+    expect(y(20)).toBe(25);
+  });
+
+  it("draws equal values through the middle", () => {
+    expect(sparklineScale([5, 5], 50)(5)).toBe(25);
   });
 });
 

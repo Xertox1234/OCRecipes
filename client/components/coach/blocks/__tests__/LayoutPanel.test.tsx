@@ -90,7 +90,7 @@ describe("LayoutPanel", () => {
     pieces.forEach((el, i) => {
       expect(reactProps(el).accessible).toBe(true);
       expect(el.getAttribute("aria-label")).toBe(
-        pieceSummary(weekBlock.pieces[i]),
+        pieceSummary(weekBlock.pieces[i], weekBlock.window),
       );
     });
     // The panel itself is not one stop, or it would swallow the pieces.
@@ -169,5 +169,50 @@ describe("LayoutPanel", () => {
   it("never shows best day's basis", () => {
     const { container } = renderComponent(<LayoutPanel block={weekBlock} />);
     expect(container.textContent).not.toMatch(/protein_met|protein met/i);
+  });
+
+  it("leaves out a piece with nothing to say, so no stop is empty", () => {
+    renderComponent(
+      <LayoutPanel
+        block={{
+          ...weekBlock,
+          pieces: [
+            weekBlock.pieces[0],
+            {
+              piece: "ring",
+              figure: "days_logged",
+              label: "Days logged",
+              value: { kind: "count", value: 5, of: 7 },
+            },
+          ],
+        }}
+      />,
+    );
+    const pieces = screen.getAllByTestId("layout-panel-piece");
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].getAttribute("aria-label")).toBe("5 of 7 days logged");
+  });
+
+  it("counts the missed days on a two-week panel", () => {
+    renderComponent(
+      <LayoutPanel
+        block={{
+          ...weekBlock,
+          window: "14d",
+          pieces: [
+            {
+              piece: "note",
+              figure: "missed_days",
+              label: "Not logged",
+              value: {
+                kind: "days",
+                dates: ["2026-11-24", "2026-12-01", "2026-12-05"],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Not logged on 3 days")).toBeTruthy();
   });
 });

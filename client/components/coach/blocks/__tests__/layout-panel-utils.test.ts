@@ -62,27 +62,47 @@ describe("weekdayList", () => {
 describe("noteText", () => {
   it("names the days for a short list", () => {
     expect(
-      noteText("missed_days", "Not logged", ["2026-12-05", "2026-12-06"]),
+      noteText("missed_days", "Not logged", ["2026-12-05", "2026-12-06"], "7d"),
     ).toBe("Not logged: Saturday, Sunday");
-    expect(noteText("best_day", "Best day", ["2026-12-03"])).toBe(
+    expect(noteText("best_day", "Best day", ["2026-12-03"], "7d")).toBe(
       "Best day: Thursday",
     );
   });
 
-  it("counts the missed days past a week", () => {
+  it("counts the missed days on a four-week panel", () => {
     const dates = Array.from(
       { length: 9 },
       (_, i) => `2026-11-${String(i + 10).padStart(2, "0")}`,
     );
-    expect(noteText("missed_days", "Not logged", dates)).toBe(
+    expect(noteText("missed_days", "Not logged", dates, "28d")).toBe(
       "Not logged on 9 days",
     );
   });
 
-  it("names exactly seven days", () => {
+  it("names every missed day on a week panel", () => {
     const dates = Array.from({ length: 7 }, (_, i) => `2026-11-0${i + 2}`);
-    expect(noteText("missed_days", "Not logged", dates)).toBe(
+    expect(noteText("missed_days", "Not logged", dates, "7d")).toBe(
       "Not logged: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday",
+    );
+  });
+
+  it("counts even a few missed days on a two-week panel", () => {
+    expect(
+      noteText(
+        "missed_days",
+        "Not logged",
+        ["2026-11-24", "2026-12-01", "2026-12-05"],
+        "14d",
+      ),
+    ).toBe("Not logged on 3 days");
+  });
+
+  it("dates the best day past a week, where a weekday alone repeats", () => {
+    expect(noteText("best_day", "Best day", ["2026-12-03"], "14d")).toBe(
+      "Best day: Thursday, Dec 3",
+    );
+    expect(noteText("best_day", "Best day", ["2026-11-27"], "28d")).toBe(
+      "Best day: Friday, Nov 27",
     );
   });
 });
@@ -91,6 +111,16 @@ describe("headlineText", () => {
   it("reads a days-logged count as one line", () => {
     expect(
       headlineText("days_logged", "Days logged", {
+        kind: "count",
+        value: 5,
+        of: 7,
+      }),
+    ).toBe("5 of 7 days logged");
+  });
+
+  it("keeps the days-logged phrase whatever the model's label", () => {
+    expect(
+      headlineText("days_logged", "Your logging", {
         kind: "count",
         value: 5,
         of: 7,
@@ -152,91 +182,117 @@ describe("seriesSegments", () => {
 
 describe("pieceSummary", () => {
   it("speaks a ring as a percent of the goal", () => {
-    expect(pieceSummary(proteinRing)).toBe("Protein, 82 percent of goal");
+    expect(pieceSummary(proteinRing, "7d")).toBe("Protein, 82 percent of goal");
   });
 
   it("names a series' highest day", () => {
-    expect(pieceSummary(proteinTrend)).toBe("Protein by day, highest Thursday");
+    expect(pieceSummary(proteinTrend, "7d")).toBe(
+      "Protein by day, highest Thursday",
+    );
+  });
+
+  it("dates the highest day past a week", () => {
+    expect(pieceSummary(proteinTrend, "14d")).toBe(
+      "Protein by day, highest Thursday, Dec 3",
+    );
   });
 
   it("gives a tie for highest to the later day", () => {
     expect(
-      pieceSummary({
-        ...proteinTrend,
-        value: {
-          kind: "series",
-          startDate: "2026-12-01",
-          points: [160, null, 160],
+      pieceSummary(
+        {
+          ...proteinTrend,
+          value: {
+            kind: "series",
+            startDate: "2026-12-01",
+            points: [160, null, 160],
+          },
         },
-      }),
+        "7d",
+      ),
     ).toBe("Protein by day, highest Thursday");
   });
 
   it("speaks a headline and a note as they read", () => {
     expect(
-      pieceSummary({
-        piece: "headline",
-        figure: "days_logged",
-        label: "Days logged",
-        value: { kind: "count", value: 5, of: 7 },
-      }),
+      pieceSummary(
+        {
+          piece: "headline",
+          figure: "days_logged",
+          label: "Days logged",
+          value: { kind: "count", value: 5, of: 7 },
+        },
+        "7d",
+      ),
     ).toBe("5 of 7 days logged");
     expect(
-      pieceSummary({
-        piece: "note",
-        figure: "missed_days",
-        label: "Not logged",
-        value: { kind: "days", dates: ["2026-12-05", "2026-12-06"] },
-      }),
+      pieceSummary(
+        {
+          piece: "note",
+          figure: "missed_days",
+          label: "Not logged",
+          value: { kind: "days", dates: ["2026-12-05", "2026-12-06"] },
+        },
+        "7d",
+      ),
     ).toBe("Not logged: Saturday, Sunday");
   });
 
   it("speaks a scalar's unit as a word", () => {
     expect(
-      pieceSummary({
-        piece: "headline",
-        figure: "protein_avg",
-        label: "Average protein",
-        value: { kind: "scalar", value: 120, unit: "g" },
-      }),
+      pieceSummary(
+        {
+          piece: "headline",
+          figure: "protein_avg",
+          label: "Average protein",
+          value: { kind: "scalar", value: 120, unit: "g" },
+        },
+        "7d",
+      ),
     ).toBe("Average protein, 120 grams");
   });
 
   it("never speaks best day's basis", () => {
-    const text = pieceSummary({
-      piece: "note",
-      figure: "best_day",
-      label: "Best day",
-      value: { kind: "days", dates: ["2026-12-03"], basis: "protein_met" },
-    });
+    const text = pieceSummary(
+      {
+        piece: "note",
+        figure: "best_day",
+        label: "Best day",
+        value: { kind: "days", dates: ["2026-12-03"], basis: "protein_met" },
+      },
+      "7d",
+    );
     expect(text).toBe("Best day: Thursday");
   });
 
   it("speaks both halves of a pair, and every stat in a row", () => {
     expect(
-      pieceSummary({ piece: "pair", items: [proteinRing, caloriesRing] }),
+      pieceSummary({ piece: "pair", items: [proteinRing, caloriesRing] }, "7d"),
     ).toBe("Protein, 82 percent of goal. Calories, 96 percent of goal");
     expect(
-      pieceSummary({
-        piece: "stat_row",
-        items: [
-          {
-            figure: "calories_avg",
-            label: "Average calories",
-            value: { kind: "scalar", value: 1850, unit: "kcal" },
-          },
-          {
-            figure: "protein_days_met",
-            label: "Protein goal met",
-            value: { kind: "count", value: 4, of: 6 },
-          },
-          {
-            figure: "fat_vs_goal",
-            label: "Fat",
-            value: { kind: "ratio", value: 60, goal: 80, unit: "g" },
-          },
-        ],
-      }),
+      pieceSummary(
+        {
+          piece: "stat_row",
+          items: [
+            {
+              figure: "calories_avg",
+              label: "Average calories",
+              value: { kind: "scalar", value: 1850, unit: "kcal" },
+            },
+            {
+              figure: "protein_days_met",
+              label: "Protein goal met",
+              value: { kind: "count", value: 4, of: 6 },
+            },
+            {
+              figure: "fat_vs_goal",
+              label: "Fat",
+              value: { kind: "ratio", value: 60, goal: 80, unit: "g" },
+            },
+          ],
+        },
+        "7d",
+      ),
     ).toBe(
       "Average calories, 1,850 calories. Protein goal met, 4 of 6 days. Fat, 75 percent of goal",
     );
@@ -244,12 +300,15 @@ describe("pieceSummary", () => {
 
   it("is empty for a piece whose value is the wrong kind", () => {
     expect(
-      pieceSummary({
-        piece: "ring",
-        figure: "days_logged",
-        label: "Days logged",
-        value: { kind: "count", value: 5, of: 7 },
-      }),
+      pieceSummary(
+        {
+          piece: "ring",
+          figure: "days_logged",
+          label: "Days logged",
+          value: { kind: "count", value: 5, of: 7 },
+        },
+        "7d",
+      ),
     ).toBe("");
   });
 });

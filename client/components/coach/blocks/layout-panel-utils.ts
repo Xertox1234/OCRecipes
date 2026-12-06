@@ -1,5 +1,13 @@
-import type { LayoutFigure, LayoutPiece } from "@shared/schemas/coach-blocks";
-import { chartNumber } from "./inline-chart-utils";
+import type {
+  LayoutFigure,
+  LayoutPanelBlock,
+  LayoutPiece,
+} from "@shared/schemas/coach-blocks";
+import {
+  chartNumber,
+  SPARKLINE_PAD,
+  sparklineScale,
+} from "./inline-chart-utils";
 
 /**
  * Pure helpers for the Coach's layout panel (roadmap C5): the visible text
@@ -12,6 +20,7 @@ type LayoutSingle = Extract<LayoutPiece, { figure: string }>;
 type LayoutValue = LayoutSingle["value"];
 type StatItem = Extract<LayoutPiece, { piece: "stat_row" }>["items"][number];
 type SeriesValue = Extract<LayoutValue, { kind: "series" }>;
+export type LayoutWindow = LayoutPanelBlock["window"];
 
 const WEEKDAYS = [
   "Sunday",
@@ -22,20 +31,44 @@ const WEEKDAYS = [
   "Friday",
   "Saturday",
 ];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** A note names its days up to a week; past that it counts them. */
-const NOTE_NAMES_MAX = 7;
 
 const SPOKEN_UNIT = { kcal: "calories", g: "grams" } as const;
 
-/** The weekday of an ISO date (plus `addDays`), by UTC math so no zone shifts it. */
-function weekdayOf(iso: string, addDays = 0): string {
-  const ms = Date.parse(`${iso}T00:00:00Z`) + addDays * DAY_MS;
-  return WEEKDAYS[new Date(ms).getUTCDay()];
+/** An ISO date (plus `addDays`) as a UTC Date, so no zone shifts the day. */
+function utcDay(iso: string, addDays = 0): Date {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + addDays * DAY_MS);
 }
 
-const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/**
+ * A week or less names a day by its weekday alone. Past a week a weekday
+ * repeats, so the windows that are longer than a week add the date.
+ */
+const isLongWindow = (window: LayoutWindow) =>
+  window === "14d" || window === "28d";
+
+/** "Thursday", or "Thursday, Dec 3" on a window past a week. */
+function dayName(iso: string, window: LayoutWindow, addDays = 0): string {
+  const d = utcDay(iso, addDays);
+  const weekday = WEEKDAYS[d.getUTCDay()];
+  return isLongWindow(window)
+    ? `${weekday}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
+    : weekday;
+}
 
 export function ratioPercent(v: { value: number; goal: number }): number {
   return Math.round((v.value / v.goal) * 100);
@@ -43,22 +76,32 @@ export function ratioPercent(v: { value: number; goal: number }): number {
 
 /** "Saturday, Sunday". */
 export function weekdayList(dates: string[]): string {
-  return dates.map((d) => weekdayOf(d)).join(", ");
+  return dates.map((d) => dayName(d, "7d")).join(", ");
 }
 
-/** "Not logged: Saturday, Sunday", or "Not logged on 9 days" past a week. */
+/**
+ * "Not logged: Saturday, Sunday" on a window of a week or less; past a week
+ * missed days are counted ("Not logged on 3 days") and any other day is
+ * dated ("Best day: Thursday, Dec 3").
+ */
 export function noteText(
   figure: LayoutFigure,
   label: string,
   dates: string[],
+  window: LayoutWindow,
 ): string {
-  if (figure === "missed_days" && dates.length > NOTE_NAMES_MAX) {
-    return `${label} on ${dates.length} days`;
+  if (!isLongWindow(window)) return `${label}: ${weekdayList(dates)}`;
+  if (figure === "missed_days") {
+    return `${label} on ${dates.length} ${dates.length === 1 ? "day" : "days"}`;
   }
-  return `${label}: ${weekdayList(dates)}`;
+  // A dated name carries its own comma, so dates are split by semicolons.
+  return `${label}: ${dates.map((d) => dayName(d, window)).join("; ")}`;
 }
 
-/** A headline's one line: "5 of 7 days logged", "Average calories: 1,850 kcal". */
+/**
+ * A headline's one line: "5 of 7 days logged", "Average calories: 1,850
+ * kcal". The days-logged phrase is fixed; the label is model-written.
+ */
 export function headlineText(
   figure: LayoutFigure,
   label: string,
@@ -68,7 +111,7 @@ export function headlineText(
     return `${label}: ${chartNumber(value.value)} ${value.unit}`;
   }
   return figure === "days_logged"
-    ? `${value.value} of ${value.of} ${lowerFirst(label)}`
+    ? `${value.value} of ${value.of} days logged`
     : `${label}: ${value.value} of ${value.of} days`;
 }
 
@@ -85,12 +128,8 @@ export function seriesSegments(
 ): { x: number; y: number }[][] {
   const values = points.filter((p): p is number => p !== null);
   if (values.length === 0 || width <= 0 || height <= 0) return [];
-  const pad = 4;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min;
-  const y = (v: number) =>
-    span === 0 ? height / 2 : pad + ((max - v) / span) * (height - pad * 2);
+  const pad = SPARKLINE_PAD;
+  const y = sparklineScale(values, height);
   const step = points.length > 1 ? (width - pad * 2) / (points.length - 1) : 0;
   const x = (i: number) => (points.length > 1 ? pad + i * step : width / 2);
   const segments: { x: number; y: number }[][] = [];
@@ -107,8 +146,8 @@ export function seriesSegments(
   return segments;
 }
 
-/** The weekday of the highest logged point; a tie goes to the later day. */
-function highestWeekday(series: SeriesValue): string | null {
+/** The day of the highest logged point; a tie goes to the later day. */
+function highestDay(series: SeriesValue, window: LayoutWindow): string | null {
   let best = -1;
   let high = -Infinity;
   for (let i = 0; i < series.points.length; i++) {
@@ -118,7 +157,7 @@ function highestWeekday(series: SeriesValue): string | null {
       high = p;
     }
   }
-  return best < 0 ? null : weekdayOf(series.startDate, best);
+  return best < 0 ? null : dayName(series.startDate, window, best);
 }
 
 function scalarSpoken(label: string, value: number, unit: "kcal" | "g") {
@@ -129,7 +168,7 @@ function ratioSpoken(label: string, value: { value: number; goal: number }) {
   return `${label}, ${ratioPercent(value)} percent of goal`;
 }
 
-function singleSummary(p: LayoutSingle): string {
+function singleSummary(p: LayoutSingle, window: LayoutWindow): string {
   const v = p.value;
   switch (p.piece) {
     case "headline":
@@ -140,11 +179,13 @@ function singleSummary(p: LayoutSingle): string {
       return v.kind === "ratio" ? ratioSpoken(p.label, v) : "";
     case "trend": {
       if (v.kind !== "series") return "";
-      const day = highestWeekday(v);
+      const day = highestDay(v, window);
       return day === null ? p.label : `${p.label}, highest ${day}`;
     }
     case "note":
-      return v.kind === "days" ? noteText(p.figure, p.label, v.dates) : "";
+      return v.kind === "days"
+        ? noteText(p.figure, p.label, v.dates, window)
+        : "";
   }
 }
 
@@ -160,14 +201,20 @@ function statSpoken(item: StatItem): string {
   }
 }
 
-/** The one spoken string per piece; a pair or a stat row speaks every part. */
-export function pieceSummary(p: LayoutPiece): string {
+/**
+ * The one spoken string per piece; a pair or a stat row speaks every part.
+ * Empty for a piece with nothing to draw, which the panel then leaves out.
+ */
+export function pieceSummary(p: LayoutPiece, window: LayoutWindow): string {
   switch (p.piece) {
     case "pair":
-      return p.items.map(singleSummary).filter(Boolean).join(". ");
+      return p.items
+        .map((item) => singleSummary(item, window))
+        .filter(Boolean)
+        .join(". ");
     case "stat_row":
       return p.items.map(statSpoken).join(". ");
     default:
-      return singleSummary(p);
+      return singleSummary(p, window);
   }
 }

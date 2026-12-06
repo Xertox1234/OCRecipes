@@ -93,6 +93,27 @@ function sparklineTarget(data: Datum[]): number | undefined {
   return undefined;
 }
 
+/** A sparkline's inner margin, so a point at the edge is not clipped. */
+export const SPARKLINE_PAD = 4;
+
+/**
+ * The y of each value in a box `height` tall, scaled to span `values`: the
+ * highest at the top pad, the lowest at the bottom; all equal sit in the
+ * middle. Shared with the layout panel's trend (layout-panel-utils.ts).
+ */
+export function sparklineScale(
+  values: number[],
+  height: number,
+): (v: number) => number {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min;
+  return (v) =>
+    span === 0
+      ? height / 2
+      : SPARKLINE_PAD + ((max - v) / span) * (height - SPARKLINE_PAD * 2);
+}
+
 /**
  * Point positions for a line `width` by `height`, oldest value on the left.
  * The scale spans the values and the goal, so the goal line is always on
@@ -105,15 +126,13 @@ export function sparklineGeometry(
   height: number,
 ): SparklineGeometry | null {
   if (data.length < 2 || width <= 0 || height <= 0) return null;
-  const pad = 4;
+  const pad = SPARKLINE_PAD;
   const target = sparklineTarget(data);
   const values = data.map((d) => d.value);
-  const all = target === undefined ? values : [...values, target];
-  const min = Math.min(...all);
-  const max = Math.max(...all);
-  const span = max - min;
-  const y = (v: number) =>
-    span === 0 ? height / 2 : pad + ((max - v) / span) * (height - pad * 2);
+  const y = sparklineScale(
+    target === undefined ? values : [...values, target],
+    height,
+  );
   const step = (width - pad * 2) / (data.length - 1);
   return {
     points: values.map((v, i) => ({ x: pad + i * step, y: y(v) })),

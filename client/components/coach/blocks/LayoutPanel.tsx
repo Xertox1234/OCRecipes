@@ -15,6 +15,7 @@ import {
   pieceSummary,
   ratioPercent,
   seriesSegments,
+  type LayoutWindow,
 } from "./layout-panel-utils";
 
 /**
@@ -120,7 +121,13 @@ function TrendPiece({ piece }: { piece: LayoutSingle }) {
   );
 }
 
-function SinglePiece({ piece }: { piece: LayoutSingle }) {
+function SinglePiece({
+  piece,
+  window,
+}: {
+  piece: LayoutSingle;
+  window: LayoutWindow;
+}) {
   const { theme } = useTheme();
   const v = piece.value;
   switch (piece.piece) {
@@ -143,7 +150,7 @@ function SinglePiece({ piece }: { piece: LayoutSingle }) {
           style={[styles.note, { color: theme.text }]}
           maxFontSizeMultiplier={1.4}
         >
-          {noteText(piece.figure, piece.label, v.dates)}
+          {noteText(piece.figure, piece.label, v.dates, window)}
         </Text>
       ) : null;
   }
@@ -188,14 +195,20 @@ function StatRow({ items }: { items: StatItem[] }) {
   );
 }
 
-function PieceBody({ piece }: { piece: LayoutPiece }) {
+function PieceBody({
+  piece,
+  window,
+}: {
+  piece: LayoutPiece;
+  window: LayoutWindow;
+}) {
   switch (piece.piece) {
     case "pair":
       return (
         <View style={styles.row}>
           {piece.items.map((item, i) => (
             <View key={i} style={styles.half} testID="layout-panel-half">
-              <SinglePiece piece={item} />
+              <SinglePiece piece={item} window={window} />
             </View>
           ))}
         </View>
@@ -203,7 +216,7 @@ function PieceBody({ piece }: { piece: LayoutPiece }) {
     case "stat_row":
       return <StatRow items={piece.items} />;
     default:
-      return <SinglePiece piece={piece} />;
+      return <SinglePiece piece={piece} window={window} />;
   }
 }
 
@@ -213,6 +226,11 @@ const LayoutPanel = React.memo(function LayoutPanel({
   block: LayoutPanelBlock;
 }) {
   const { theme } = useTheme();
+  // A piece with nothing to say draws nothing either: leave it out, so no
+  // screen-reader stop is empty.
+  const pieces = block.pieces
+    .map((piece) => ({ piece, summary: pieceSummary(piece, block.window) }))
+    .filter((p) => p.summary !== "");
   return (
     <View
       style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
@@ -225,14 +243,14 @@ const LayoutPanel = React.memo(function LayoutPanel({
       >
         {block.title}
       </Text>
-      {block.pieces.map((piece, i) => (
+      {pieces.map(({ piece, summary }, i) => (
         <View
           key={i}
           accessible={true}
-          accessibilityLabel={pieceSummary(piece)}
+          accessibilityLabel={summary}
           testID="layout-panel-piece"
         >
-          <PieceBody piece={piece} />
+          <PieceBody piece={piece} window={block.window} />
         </View>
       ))}
       <Text
