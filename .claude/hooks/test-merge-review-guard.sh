@@ -2202,6 +2202,23 @@ out=$(bash_payload 'gh pr merge 7 --auto --squash' | run GH_REPO=a/b)
 denied "$out" && reason "$out" | grep -q 'GH_REPO' \
   && ok "GR a GH_REPO in the guard's environment is refused as a retarget" \
   || bad "GR a GH_REPO in the guard's environment is refused as a retarget" "$(reason "$out")"
+out=$(bash_payload 'read -r GH_REPO < f; gh pr merge 7 --auto --squash' | run)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR read GH_REPO is refused as a retarget" \
+  || bad "GR read GH_REPO is refused as a retarget" "$(reason "$out")"
+# From its security review (allowed on main too): a brace list builds the name without spelling it.
+out=$(bash_payload 'export GH_REP{O,X}=a/b; gh pr merge 12 --auto --squash' | run)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR a brace-built GH_REPO is refused as a retarget" \
+  || bad "GR a brace-built GH_REPO is refused as a retarget" "$(reason "$out")"
+# From its code review: a mention is not a setter (the first version denied any whole word).
+out=$(bash_payload "gh pr merge 7 --auto --squash --body \"\$(cat <<'X'
+Fixes GH_REPO handling
+X
+)\"" | run)
+! reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR control: GH_REPO in a heredoc merge body is not a retarget" \
+  || bad "GR control: GH_REPO in a heredoc merge body is not a retarget" "$(reason "$out")"
 out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run)
 ! reason "$out" | grep -q 'GH_REPO' \
   && ok "GR control: another variable and a quoted mention are not a retarget" \
@@ -2256,7 +2273,9 @@ out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run
 # 269 -> 272 (2026-11-25, the Platform check greps read here-strings): +3 = rows P11-P13.
 # 272 -> 279 (2026-12-06, a backslash in the merge and a GH_REPO retarget): +7 = BS (two) and GR
 # (four refusals and one control).
-EXPECTED_TOTAL=279
+# 279 -> 281 (code review of GR: only a setter counts): +2 = a `read` refusal and a heredoc control.
+# 281 -> 282 (security review of GR): +1 = a brace-built GH_REPO.
+EXPECTED_TOTAL=282
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

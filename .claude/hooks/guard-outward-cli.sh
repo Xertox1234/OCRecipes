@@ -1842,15 +1842,22 @@ gh_pr_clause_has_repo() {
 # _out_names_gh_repo → exit 0 when gh would take its repository from GH_REPO (rows GR,
 # 2026-12-06). gh reads the variable on every command, so `GH_REPO=o/r gh pr comment 7` writes to
 # o/r exactly as `--repo o/r` does — the retarget gh_pr_clause_has_repo refuses — and nothing in
-# this file read it. True for the word GH_REPO in $WORDS or any rendering in $WORDS_SCAN
-# (`GH_REPO=…`, `export GH_REPO=…`, `env GH_REPO=…`, `read GH_REPO`), or for a GH_REPO already in
-# this hook's environment, which a Bash command inherits too. A quoted mention is one token in
-# those renderings (`"set GH_REPO first"` renders `setxGH_REPOxfirst`), so it has no word boundary
-# and does not count. Case-sensitive: variable names are. Deny-shaped, like the function above:
-# both call sites deny on true with no carve-out branch.
+# this file read it. True when $WORDS or any rendering in $WORDS_SCAN SETS the variable
+# (`GH_REPO=…` alone or after `export`/`env`/`declare`; `export`, `declare`, `typeset`, `local`,
+# `readonly` or `read` followed by the name; `printf -v GH_REPO`; a brace list in an argument of
+# one of those, `env` or `printf`, which can build the name without spelling it:
+# `export GH_REP{O=a/b,X=1}`, security review of rows GR), or for a GH_REPO already in this
+# hook's environment, which a Bash command inherits too. A brace word before gh cannot be an
+# assignment (bash finds assignments before it expands braces), so it is not read. A MENTION does not count: a heredoc PR
+# body, a comment, a file name or `--body $GH_REPO` (code review of rows GR — the first version
+# matched any whole word and denied this repo's own heredoc PR-body form). A quoted mention is one
+# token in those renderings anyway. Over-reads, the safe direction: `echo GH_REPO=x` and a heredoc
+# body line holding `GH_REPO=` deny. Case-sensitive: variable names are. Deny-shaped, like the
+# function above: both call sites deny on true with no carve-out branch. TWIN: merge-review-guard.sh
+# holds the same pattern after its cmd_gh_pr_ref call; change both.
 _out_names_gh_repo() {
   [ -n "${GH_REPO:-}" ] && return 0
-  grep -Eq '(^|[^A-Za-z0-9_])GH_REPO([^A-Za-z0-9_]|$)' <<< "$WORDS
+  grep -Eq '(^|[^A-Za-z0-9_])GH_REPO=|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read)[[:space:]]([^;&|]*[[:space:]])?GH_REPO([^A-Za-z0-9_]|$)|-v[[:space:]]+GH_REPO([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read|env|printf)[[:space:]]([^;&|]*[[:space:]])?[^[:space:];&|]*\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}' <<< "$WORDS
 $WORDS_SCAN"
 }
 
@@ -4052,7 +4059,18 @@ if { [[ ! "$BARE" =~ [^[:space:]] ]] || [[ ! "$WORDS" =~ [^[:space:]] ]]; } \
   if crude_smells_outward "$CMD"; then
     deny "guard-outward-cli: the quote-aware rendering came back empty for a non-empty command - either its awk backend is missing/broken, or the command's entire text is quoted - so the precise matchers below cannot see it. Failing closed via the crude smell test for a command that looks like an outward-facing CLI mutation. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
   fi
-  allow
+  # A command whose EVERY character is backslash-escaped (`\n\p\m \p\u\b\l\i\s\h`) also blanks
+  # here: each `\x` is a two-character span. bash runs it as `npm publish`, and the crude test
+  # missed it because it reads `\n` as a newline and eats the letter (security review of rows
+  # BS, allowed on main too). When the unescaped text (lib/cmd-detect.sh's cmd_unescape) does
+  # NOT blank, the awk backend works and the command is not all quoted, so the precise path runs
+  # on: $WORDS_UNESC below holds the command. $WORDS and $BARE stay blank, so no carve-out can be
+  # granted from them. A lib without cmd_unescape, or a broken awk, leaves the old allow.
+  _out_unesc_bare=""
+  case "$CMD" in
+    *\\*) declare -F cmd_unescape >/dev/null && _out_unesc_bare=$(cmd_unescape "$CMD" | cmd_bare) ;;
+  esac
+  [[ "$_out_unesc_bare" =~ [^[:space:]] ]] || allow
 fi
 
 # WORDS_DEEP additionally surfaces a verb hidden inside a LIVE (unquoted or
@@ -4767,7 +4785,8 @@ $WORDS_HDC
 $WORDS_HDC_VANISHED
 $WORDS_UNESC"
 
-# Occurrence count across all EIGHT renderings (the unescaped one joined with rows BS) (two comment-blind ones joined with rows CB, two heredoc ones with rows HQ), taking the LARGEST rather than
+# Occurrence count across all EIGHT renderings (the two comment-blind ones joined with rows CB, the
+# two heredoc ones with rows HQ, the unescaped one with rows BS), taking the LARGEST rather than
 # counting the union. Preserves the ambiguity semantics exactly (two real
 # invocations still count 2, one still counts 1) while letting a verb that only
 # the vanished rendering can see raise its block's count from 0 to 1 -- without

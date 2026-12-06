@@ -239,9 +239,10 @@ case "$TOOL" in
       # idiom) and `g\h pr merge 4\2` merge PR 42. The renderings below show `\g` as two
       # placeholder letters, so no merge was seen and the command was ALLOWED with no review
       # record (measured on main at d0a3de30). cmd_unescape removes only a backslash before a
-      # word character and keeps every `\\` pair, so it cannot add or remove a separator, a
-      # quote or an expansion: a merge visible before stays visible, and the ref read below is
-      # the argument gh receives. Replacing $CMD (not unioning a rendering, as
+      # word character and keeps every `\\` pair, so it cannot add or remove a separator or a
+      # quote: a merge visible before stays visible, and the ref read below is the argument gh
+      # receives. It can expose a `$` expansion (`$\HOME` reads `$HOME`) and is quote-blind, so
+      # it removes a backslash bash keeps inside quotes; neither moves a command boundary. Replacing $CMD (not unioning a rendering, as
       # guard-outward-cli.sh does) is sound here for that reason, and this file's one
       # ALLOW-shaped read asks whether a merge EXISTS, which only gains by it. An empty answer
       # from a non-empty command (a broken awk) keeps the original text: no worse than before.
@@ -630,14 +631,17 @@ case "$TOOL" in
           # GH_REPO IS A RETARGET TOO (rows GR, 2026-12-06). gh takes the repository from it,
           # so `GH_REPO=a/b` before the merge of 7 merges a/b's PR 7 while this guard, which
           # resolves the PR from $ROOT, classifies THIS checkout's PR 7 -- the confusion
-          # cmd_gh_pr_ref refuses `--repo`/`-R` for. Refused for the word GH_REPO in the
-          # command's argv rendering (`GH_REPO=…`, `export GH_REPO=…`, `env GH_REPO=…`,
-          # `read GH_REPO`) and for a GH_REPO already in this hook's environment, which the
-          # Bash command inherits. A quoted mention is one token in that rendering
-          # (`"a GH_REPO note"` renders `axGH_REPOxnote`), so it has no word boundary. Checked
-          # before the number, so the answer names the retarget, not "no review record".
+          # cmd_gh_pr_ref refuses `--repo`/`-R` for. Refused when the command's argv rendering
+          # SETS the variable (`GH_REPO=…` alone or after `export`/`env`/`declare`; `export`,
+          # `declare`, `typeset`, `local`, `readonly` or `read` followed by the name;
+          # `printf -v GH_REPO`; a brace list in an argument of one of those, `env` or `printf`,
+          # as in `export GH_REP{O=a/b,X=1}`) and for a GH_REPO already in this hook's environment, which the
+          # Bash command inherits. A mention (a heredoc body, a comment, `--body $GH_REPO`) does
+          # not count. Checked before the number, so the answer names the retarget, not "no
+          # review record". TWIN: guard-outward-cli.sh's _out_names_gh_repo holds the same
+          # pattern; change both.
           if [ -n "${GH_REPO:-}" ] \
-             || grep -Eq '(^|[^A-Za-z0-9_])GH_REPO([^A-Za-z0-9_]|$)' <<< "$(cmd_words_deep "$CMD")"; then
+             || grep -Eq '(^|[^A-Za-z0-9_])GH_REPO=|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read)[[:space:]]([^;&|]*[[:space:]])?GH_REPO([^A-Za-z0-9_]|$)|-v[[:space:]]+GH_REPO([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read|env|printf)[[:space:]]([^;&|]*[[:space:]])?[^[:space:];&|]*\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}' <<< "$(cmd_words_deep "$CMD")"; then
             deny "Blocked: this merge runs with GH_REPO set, so gh merges a PR in the repository GH_REPO names, while merge-review-guard classifies PRs in this checkout's repository -- any review record it found would describe a DIFFERENT repository's PR. The Bash route refuses a \`--repo\`/\`-R\` retarget for the same reason. Unset GH_REPO and run the merge from a checkout of the repository it names. $BYPASS"
           fi
         fi

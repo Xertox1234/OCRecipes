@@ -8707,6 +8707,32 @@ else echo "FAIL: GR GH_REPO in the hook's environment denies gh pr comment"; ech
 assert_allow "GR control: GH_REPO= before a read-only gh pr view" "$(jsonc 'GH_REPO=a/b gh pr view 7')"
 assert_allow "GR control: GH_REPO only inside a quoted body" "$(jsonc 'gh pr comment 7 --body "set GH_REPO first"')"
 assert_allow "GR control: MY_GH_REPO= is another variable" "$(jsonc 'MY_GH_REPO=a/b gh pr comment 7 --body hi')"
+# From its code review: only a SETTER counts. The first version matched any whole word GH_REPO and
+# denied this repo's own heredoc PR-body form; these mentions are allowed, the two setters deny.
+assert_deny "GR read GH_REPO then gh pr comment denies" "$(jsonc 'read -r GH_REPO < f; gh pr comment 7 --body hi')" "GH_REPO"
+assert_deny "GR printf -v GH_REPO then gh pr comment denies" "$(jsonc 'printf -v GH_REPO %s a/b; gh pr comment 7 --body hi')" "GH_REPO"
+assert_allow "GR control: GH_REPO in a heredoc PR body" "$(jsonc "gh pr create --title t --body \"\$(cat <<'X'
+Fixes GH_REPO handling
+X
+)\"")"
+assert_allow "GR control: GH_REPO in a comment" "$(jsonc 'gh pr comment 7 --body hi # GH_REPO')"
+assert_allow "GR control: echo GH_REPO before gh pr comment" "$(jsonc 'echo GH_REPO; gh pr comment 7 --body hi')"
+assert_allow "GR control: GH_REPO in a body-file name" "$(jsonc 'gh pr comment 7 --body-file notes-GH_REPO.md')"
+assert_allow "GR control: --body \$GH_REPO reads the variable" "$(jsonc 'gh pr comment 7 --body $GH_REPO')"
+# From its security review (allowed on main too): a brace list builds the name without spelling it.
+assert_deny "GR export GH_REP{O=a/b,X=1} then gh pr merge --auto denies" "$(jsonc 'export GH_REP{O=a/b,X=1}; gh pr merge --auto 12')" "GH_REPO"
+assert_deny "GR read -r G{H,}_REPO then gh pr comment denies" "$(jsonc 'read -r G{H,}_REPO < f; gh pr comment 7 -b x')" "GH_REPO"
+# NOT a row: `env G{H,X}_REPO=a/b gh pr comment 7` still allows, because `env` followed by a brace
+# word hides the gh command from every command-position match (`env A{,B}=1 eas update` allows on
+# main too). docs/harness-residuals.md records it; the fix is the wrapper grammar, not GH_REPO.
+assert_allow "GR control: a brace list in mkdir before gh pr comment" "$(jsonc 'mkdir -p d/{a,b} && gh pr comment 7 --body x')"
+# From the same review (allowed on main too): every character escaped. The renderings blank, and the
+# empty-rendering exit allowed before the unescaped rendering was computed.
+assert_deny "BS every character escaped: npm publish denies" "$(jsonc '\n\p\m \p\u\b\l\i\s\h')" "npm publish"
+assert_deny "BS every character escaped: npm run update:production denies" "$(jsonc '\n\p\m \r\u\n \u\p\d\a\t\e\:\p\r\o\d\u\c\t\i\o\n')" "update:production"
+assert_deny "BS every character escaped: gh pr comment -R denies" "$(jsonc '\g\h \p\r \c\o\m\m\e\n\t \1 \-\R \a\/\b \-\b \x')" "--repo/-R"
+assert_allow "BS control: every character escaped, ls -la" "$(jsonc '\l\s \-\l\a')"
+assert_allow "BS control: every character escaped, echo hi" "$(jsonc '\e\c\h\o \h\i')"
 
 # 1367 -> 1392 (2026-11-25, a `--` between the gated binary and its verb): +25 = 19 deny rows
 # (all RED before the guard change) and 6 allow controls.
@@ -8769,7 +8795,10 @@ assert_allow "GR control: MY_GH_REPO= is another variable" "$(jsonc 'MY_GH_REPO=
 # security review) and 2 controls.
 # 2318 -> 2347 (a backslash or a GH_REPO): +29 = BS, 14 deny rows and 6 controls, and GR,
 # 6 deny rows (1 with GH_REPO in the hook's environment) and 3 controls.
-EXPECTED_TOTAL=2347
+# 2347 -> 2354 (code review of GR: only a setter counts): +7 = 2 deny rows and 5 controls.
+# 2354 -> 2362 (security review of BS and GR): +8 = a brace-built GH_REPO (2 deny rows, 1 control)
+# and a fully escaped command (3 deny rows, 2 controls).
+EXPECTED_TOTAL=2362
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
