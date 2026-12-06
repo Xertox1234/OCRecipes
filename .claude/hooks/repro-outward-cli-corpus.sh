@@ -6101,6 +6101,10 @@ ACTUAL_EMIT_SITES=$(grep -oE '(deny "|permissionDecisionReason":")guard-outward-
 #       fired in the child, so a row reaching it is attributed to that check (rows
 #       `lp-site-strwrap`, `lp-site-swnest`); no row can carry the literal. Deleting the child
 #       call flips `lp-site-strwrap` to ALLOW, which the precise manifest sees.
+#   - one of the text tools this hook reads with (awk, sed, grep, tr on PATH) ...   (2026-12-06)
+#       fires only when a tool on PATH answers one of the hook's known-input checks wrong. Every row
+#       runs with the real tools, so no command text reaches it. test-guard-outward-cli.sh
+#       rows ND5n own it.
 # Adding to this list is how you disable a coverage requirement, so it is a
 # deliberate, dated, reviewable edit like any other pin -- never the way to make
 # a red gate green.
@@ -6121,6 +6125,7 @@ ${_out_sw_r#guard-outward-cli: }${_out_sw_note}"
 this command holds more than 100 quoted strings that a wrapper runs as c
 the quoted strings that a wrapper here runs as code add up to more than
 the run of this hook that reads the quoted strings a wrapper here runs a
+one of the text tools this hook reads with (awk, sed, grep, tr on PATH)
 PIN_EXEMPT_EOF
 }
 # 28 as of 2026-09-15, and BOTH SIDES OF THE MERGE THAT PRODUCED IT SAID 27 -- which is
@@ -6204,7 +6209,10 @@ PIN_EXEMPT_EOF
 # 58 -> 59 (2026-12-04, follow-up): +1 site, the deny for a body run that does not finish. No
 # command text reaches it (it takes a failing `bash` for the second run), so it is in
 # _pin_exempt_sites; test-guard-outward-cli.sh row ND5l owns it.
-EXPECTED_EMIT_SITES=59
+# 59 -> 60 (2026-12-06): +1 site, the deny for a text tool (awk, sed, grep, tr) that answers a
+# known input wrong. No command text reaches it (it takes a replaced tool on PATH), so it is in
+# _pin_exempt_sites; test-guard-outward-cli.sh rows ND5n own it.
+EXPECTED_EMIT_SITES=60
 
 PIN_FAIL=0
 

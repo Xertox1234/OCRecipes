@@ -7175,6 +7175,64 @@ nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n
 ND_TMO=$(jq -r '[.. | objects | select((.command? // "") | tostring | test("guard-outward-cli\\.sh")) | .timeout] | min' "${HOOK%/*}/../settings.json" 2>/dev/null)
 n="ND5m this hook's timeout in .claude/settings.json is at least 30 s"
 [ "${ND_TMO:-0}" -ge 30 ] 2>/dev/null && { echo "PASS: $n"; PASS=$((PASS+1)); } || { echo "FAIL: $n"; echo "  got: timeout=$ND_TMO"; FAIL=$((FAIL+1)); }
+# ND5n. A replaced awk, sed, grep or tr on the hook's PATH (security review of #2265, on `main`
+#      too). An awk that exits 0 and prints nothing blanked the command in the inert-line pass,
+#      and the empty-rendering check then saw an empty command: allowed. A sed that exits 1
+#      emptied the list of `gh api` clauses: allowed. No wrapper needed. The hook now checks
+#      each tool on a known input before the precise matchers and, when one answers wrong,
+#      takes the crude smell test the other degraded paths use.
+nd_tool() {  # $1=tool to replace everywhere ; $2=sh text it runs ; sets ND_BS
+  ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
+  printf '%s\n' '#!/bin/sh' "$2" "exec $(printf '%q' "$(command -v "$1")") \"\$@\"" > "$ND_BS/$1"; chmod +x "$ND_BS/$1"
+}
+ND_PDEL='gh api -X DELETE repos/o/r'
+nd_tool awk 'cat >/dev/null; exit 0'
+nd_shimmed "$ND_PDEL"
+n="ND5n an awk that prints nothing: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_shimmed 'eas update --branch preview --platform all'
+n="ND5n an awk that prints nothing: eas update is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_shimmed 'echo high'
+n="ND5n control: an awk that prints nothing, a command with no outward word is allowed"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_tool sed 'cat >/dev/null; exit 1'
+nd_shimmed "$ND_PDEL"
+n="ND5n a sed that fails: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_tool grep 'cat >/dev/null 2>&1; exit 1'
+nd_shimmed "$ND_PDEL"
+n="ND5n a grep that never matches: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_tool tr 'cat >/dev/null; exit 0'
+nd_shimmed "$ND_PDEL"
+n="ND5n a tr that prints nothing: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+#      An awk that answers the check right and prints nothing for the inert-line pass alone (its
+#      program is the only one that holds `helpfix`): that pass's empty result is not used.
+nd_tool awk 'case "$*" in *helpfix*) cat >/dev/null; exit 0 ;; esac'
+nd_shimmed "$ND_PDEL"
+n="ND5n an awk that blanks only the inert-line pass: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
+#      From its security review: a grep that answers the small check right and fails (exit 2,
+#      which a matcher reads as "no match") on a long pattern or on `-i`; and an awk that
+#      prints junk (not nothing) for the inert-line pass alone. All three allowed on `main`.
+nd_tool grep 'for a; do [ "${#a}" -gt 1000 ] && { cat >/dev/null 2>&1; exit 2; }; done'
+nd_shimmed "$ND_PDEL"
+n="ND5n a grep that fails on a pattern over 1000 bytes: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_tool grep 'case "$1" in -*i*) cat >/dev/null 2>&1; exit 2 ;; esac'
+nd_shimmed "$ND_PDEL"
+n="ND5n a grep that fails on -i: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_tool awk 'case "$*" in *helpfix*) cat >/dev/null; echo x; exit 0 ;; esac'
+nd_shimmed "$ND_PDEL"
+n="ND5n an awk that prints junk for the inert-line pass alone: a plain DELETE is denied"
+nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
+ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
+nd_shimmed "$ND_PDEL"
+n="ND5n control: with the real tools the plain DELETE is denied by the precise matcher"
+nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8659,7 +8717,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 1 row for a body run that does not finish.
 # 2298 -> 2307 (a body run that ends early with exit 0): +9 = ND5m, 7 deny rows, 1 control
 # and 1 row on the timeout in settings.json.
-EXPECTED_TOTAL=2307
+# 2307 -> 2318 (a replaced awk, sed, grep or tr on PATH): +11 = ND5n, 9 deny rows (3 from its
+# security review) and 2 controls.
+EXPECTED_TOTAL=2318
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

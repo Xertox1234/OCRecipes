@@ -2519,6 +2519,38 @@ if :; then
     esac
   fi
 fi
+# The text tools, checked on a known input (security review of #2265, 2026-12-06, on `main`
+# too). Every matcher below reads awk, sed, grep or tr output and takes empty output, or a
+# failed grep, as "nothing found". A replaced tool on PATH that exits 0 and prints nothing (awk,
+# tr) or fails (sed, grep) therefore read a plain `gh api -X DELETE` as harmless: the awk one
+# blanked the command in the inert-line pass, the sed one emptied the list of `gh api` clauses.
+# One that answers this check wrong takes the crude smell test the other degraded paths use
+# (when that test cannot smell a known `eas update` either, it denies: everything here holds a
+# fast-path needle). awk ABSENT keeps its own path (the no-awk rows: the renderings come back
+# empty and the empty-rendering check below takes the same smell test); a missing sed, grep or
+# tr answers wrong. grep is checked again on the hook's largest pattern with -i once that is
+# built (below `_OUT_NPMX_PREFIX`). NOT covered: a tool that answers these inputs right and
+# others wrong (the inert-line pass is guarded on its own below; the rest is in
+# docs/harness-residuals.md). One fork, about 3 ms.
+_out_tools_ok() {
+  local _o
+  _o=$( { printf 'xab\n' | grep -oE 'a.' || printf 'G'; printf 'Ab\n' | tr 'A-Z' 'a-z'
+    printf 'ab\n' | sed -E 's/^(a)b$/\1c/'; printf 'ab\n' | sed -n 's/^\(a\)b$/\1d/p'
+    if command -v awk >/dev/null 2>&1; then printf 'a b\n' | awk '{ print $2 "e" }'; else printf 'be\n'; fi
+  } 2>/dev/null | { _l=""; while IFS= read -r _x; do _l="$_l$_x,"; done; printf '%s' "$_l"; })
+  [ "$_o" = "ab,ab,ac,ad,be," ]
+}
+# _out_tools_wrong: the verdict once a tool has answered wrong (here, and in the second check on
+# a long pattern below). Ends the hook.
+# The smell test is grep too, so it is first run on a command it must smell: when the same
+# broken grep blinds it (a grep that fails on long patterns did), this denies outright.
+_out_tools_wrong() {
+  if ! crude_smells_outward 'eas update --branch preview' || crude_smells_outward "$CMD"; then
+    deny "guard-outward-cli: one of the text tools this hook reads with (awk, sed, grep, tr on PATH) answered a known input wrong, so its matchers cannot be trusted. Failing closed via the crude smell test for a command that looks like an outward-facing CLI mutation. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+  fi
+  allow
+}
+_out_tools_ok || _out_tools_wrong
 # A command too large to read in time (2026-11-24). The quote-aware renderings below are
 # quadratic in the command's length: measured on a quiet machine, 200 KB takes 3.3-3.7 s,
 # 294 KB 6.9 s, 400 KB 13.7 s and 480 KB 19.9 s, against a 10 s hook timeout
@@ -3349,6 +3381,14 @@ _OUT_NPM_BARE_FLAGS='('"$_OUT_SEP"'(-{1,2}(C|L|_auth|access|allow-directory|allo
 # `publis` all run publish (security review, measured with npm's deref and a dry-run publish).
 _OUT_NPM_PUBLISH='pu(b(l(i(sh?)?)?)?)?'
 _OUT_NPMX_PREFIX="${_OUT_POS_PREFIX_W}(${_OUT_LAUNCH_STEP})*(${_OUT_PATH_PREFIX})?npm${_OUT_FLAG_RUN}(exec?|x)${_OUT_FLAG_RUN}${_OUT_LAUNCH_INTER}(${_OUT_PATH_PREFIX})?"
+# grep on a pattern of this hook's size, with -i (security review of the tool check, 2026-12-06,
+# on `main` too). The check above runs grep on a 2-byte pattern. A grep that answers that and
+# fails (exit 2) on a long pattern or on `-i` made every matcher below read "no match": a plain
+# DELETE was allowed. This is the largest pattern the hook builds (about 56 KB, the launcher
+# `eas update`), on one line that must match and one that must not: one grep, about 25 ms.
+if [ "$(printf 'NPM X EAS UPDATE\nnpm x eas status\n' | grep -Eic "${_OUT_NPMX_PREFIX}(npm:)?(eas|eas-cli)${_OUT_PKG_VERSION_PIN}${_OUT_NPM_FLAGS}${_OUT_DD}${_OUT_SEP}(update|publish|submit)${_OUT_POS_SUFFIX}" 2>/dev/null)" != 1 ]; then
+  _out_tools_wrong
+fi
 
 # _OUT_GH_GLOBALS — the ROOT-POSITION flag slot, between `gh` and its namespace.
 #
@@ -3811,9 +3851,25 @@ _out_inert_prepass() {
 # The command as written, for the string-wrapper scan below: the two passes here rewrite CMD
 # (inert lines blanked, a quote closed after a heredoc), and the scan reads heredocs itself.
 _OUT_SW_CMD=$CMD
-if _OUT_INERT=$(printf '%s' "$CMD" | _out_inert_prepass 2>/dev/null); then
-  CMD=$_OUT_INERT
-fi
+# Never an empty result for a command that holds text: the pass blanks heredoc BODY lines only,
+# never the line that opens one, so empty output is a failed awk, kept out like a failed exit
+# (it made the empty-rendering check below see an empty command and allow; ND5n).
+# Nor one with a different number of lines: the pass blanks lines, it never adds or joins them
+# (an awk that printed junk for this program alone was believed; security review, 2026-12-06).
+# And not run at all on a command with no `<<` and no `-h` (which `--help` contains): it changes
+# only heredoc bodies and help-only clauses, so its output there is the command minus trailing
+# newlines (awk joins the lines; `$(...)` drops the rest), dropped here for both. Its output,
+# which a replaced awk can forge, is then trusted only where it can change something. Both the
+# drop and the count are a fork, not a bash expansion: on 19000 trailing newlines after 100 KB
+# a `${CMD%...}` loop or `${CMD##*[!...]}` took 16-19 s, `${CMD//[!...]/}` 0.12 s (measured).
+case "$CMD" in *$'\n') CMD=$(printf '%s' "$CMD") ;; esac
+case "$CMD" in
+  *'<<'*|*-h*)
+    if _OUT_INERT=$(printf '%s' "$CMD" | _out_inert_prepass 2>/dev/null) && { [ -n "$_OUT_INERT" ] || [ -z "$CMD" ]; } \
+       && [ "$(printf '%s' "$CMD" | tr -dc '\n' | wc -c)" = "$(printf '%s' "$_OUT_INERT" | tr -dc '\n' | wc -c)" ]; then
+      CMD=$_OUT_INERT
+    fi ;;
+esac
 
 # ---------- HEREDOC QUOTE CLOSE (owner ruling 2026-10-24) ----------
 # The renderings below (cmd_bare, cmd_words and the deep/vanish passes) carry quote state across
@@ -6523,6 +6579,21 @@ fi
 # over-denial has no reachable cost. Pinned as a deliberate choice, not a
 # residual: `gh pr merge --auto` reached via `npx`/`npm exec`/a path DENIES,
 # where the bare-position form ALLOWS.
+# Each group below needs its binary name (or `update:`) as one run of letters in $WORDS_SCAN:
+# every regex spells it as a literal alternative (`(eas|eas-cli)`, `(railway|@railway/cli)`,
+# `npm`, and `update:(preview|production)` in all three of the last group), so a match is
+# impossible without that substring, in any case. The groups whose name is absent are skipped
+# without their greps (2026-12-06): each grep compiles a regex of several KB, about 25 ms, and
+# these 19 were 0.4 s of the 0.9 s every `gh api` call paid. No verdict moves (verdict-diff).
+_out_scan_has() {  # $1=literal -> 0 when $WORDS_SCAN holds it, any case; nocasematch restored
+  local _r=1 _n=0
+  shopt -q nocasematch && _n=1
+  shopt -s nocasematch
+  [[ $WORDS_SCAN == *"$1"* ]] && _r=0
+  [ "$_n" = 1 ] || shopt -u nocasematch
+  return "$_r"
+}
+if _out_scan_has eas; then
 if grep -Eqi "${_OUT_POS_PREFIX_LP}(npm:)?(eas|eas-cli)${_OUT_PKG_VERSION_PIN}${_OUT_DD}${_OUT_SEP}(update|publish|submit)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN" \
    || grep -Eqi "${_OUT_NPMX_PREFIX}(npm:)?(eas|eas-cli)${_OUT_PKG_VERSION_PIN}${_OUT_NPM_FLAGS}${_OUT_DD}${_OUT_SEP}(update|publish|submit)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN"; then
   deny "guard-outward-cli: 'eas update/publish/submit' reached through a launcher (npx/npm exec/bunx/bun x|run/pnpm dlx|exec/yarn dlx|exec) or a path-qualified invocation (incl. the 'eas-cli' package spelling) — npm's own resolution for 'npm exec'/'npx' never consults PATH, so a PATH-only wrapper cannot stop this. Same OTA-publish incident class as the bare-command check above. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
@@ -6540,6 +6611,8 @@ if { grep -Eqi "${_OUT_POS_PREFIX_LP}(npm:)?(eas|eas-cli)${_OUT_PKG_VERSION_PIN}
    && scan_renderings "${_OUT_FLAG_LEAD}"'--auto-submit'; then
   deny "guard-outward-cli: 'eas build --auto-submit' reached through a launcher or a path-qualified invocation (incl. 'eas-cli'). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
 fi
+fi
+if _out_scan_has railway; then
 if grep -Eqi "${_OUT_POS_PREFIX_LP}(npm:)?(railway|@railway/cli)${_OUT_PKG_VERSION_PIN}${_OUT_DD}${_OUT_SEP}(up|deploy|redeploy|restart|down|delete|remove|rm|run)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN" \
    || grep -Eqi "${_OUT_NPMX_PREFIX}(npm:)?(railway|@railway/cli)${_OUT_PKG_VERSION_PIN}${_OUT_NPM_FLAGS}${_OUT_DD}${_OUT_SEP}(up|deploy|redeploy|restart|down|delete|remove|rm|run)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN"; then
   deny "guard-outward-cli: 'railway up/deploy/redeploy/restart/down/delete/remove/rm/run' reached through a launcher or a path-qualified invocation (incl. the '@railway/cli' package spelling). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
@@ -6552,14 +6625,19 @@ if grep -Eqi "${_OUT_POS_PREFIX_LP}(npm:)?(railway|@railway/cli)${_OUT_PKG_VERSI
    || grep -Eqi "${_OUT_NPMX_PREFIX}(npm:)?(railway|@railway/cli)${_OUT_PKG_VERSION_PIN}${_OUT_NPM_FLAGS}${_OUT_DD}${_OUT_SEP}(service|environment)${_OUT_DD}${_OUT_SEP}delete${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN"; then
   deny "guard-outward-cli: 'railway service/environment delete' reached through a launcher or a path-qualified invocation (incl. '@railway/cli'). Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
 fi
+fi
+if _out_scan_has npm; then
 if grep -Eqi "${_OUT_POS_PREFIX_LP}npm${_OUT_PKG_VERSION_PIN}${_OUT_NPM_BARE_FLAGS}${_OUT_DD}${_OUT_SEP}${_OUT_NPM_PUBLISH}${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN" \
    || grep -Eqi "${_OUT_NPMX_PREFIX}npm${_OUT_PKG_VERSION_PIN}${_OUT_NPM_BARE_FLAGS}${_OUT_DD}${_OUT_SEP}${_OUT_NPM_PUBLISH}${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN"; then
   deny "guard-outward-cli: 'npm publish' reached through a launcher or a path-qualified invocation. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
 fi
+fi
+if _out_scan_has update:; then
 if grep -Eqi "${_OUT_POS_PREFIX_LP}(npm|pnpm|yarn)${_OUT_PKG_VERSION_PIN}${_OUT_FLAG_RUN}(${_OUT_WS_SCOPE})*(run(-s?c?r?i?p?t?)?|rum|ur|urn)${_OUT_FLAG_RUN}update:(preview|production)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN" \
    || grep -Eqi "${_OUT_POS_PREFIX_LP}(yarn|pnpm)${_OUT_PKG_VERSION_PIN}${_OUT_FLAG_RUN}(${_OUT_WS_SCOPE_NV})*update:(preview|production)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN" \
    || grep -Eqi "${_OUT_POS_PREFIX_LP}(node|bun|deno)${_OUT_PKG_VERSION_PIN}${_OUT_FLAG_RUN}((run|task)${_OUT_FLAG_RUN}|--run=)?update:(preview|production)${_OUT_POS_SUFFIX}" <<< "$WORDS_SCAN"; then
   deny "guard-outward-cli: 'npm run update:preview/update:production' (and the yarn/pnpm bare-script equivalents) reached through a launcher or a path-qualified invocation. Bypass: ALLOW_OUTWARD_CLI=1 npm run update:preview -- --message \"...\" (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+fi
 fi
 # VERSION-PIN on `gh` itself (2026-09-16, round-2 review correction): the
 # header comment at GAP 3's definition above originally reasoned "no
