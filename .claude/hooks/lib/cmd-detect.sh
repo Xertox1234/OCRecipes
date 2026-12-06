@@ -765,6 +765,16 @@ cmd_extract_substitutions() {
         atcmd = cmdpos[d]
         if (c == ";" || c == "&" || c == "|" || c == "(" || c == "{" || c == "!" || c == "\n") cmdpos[d] = 1
         else if (c != " " && c != "\t") cmdpos[d] = 0
+        # REDIRECT-TARGET FLAG, per level, read-then-set like cmdpos above (rows ST2). atredir is
+        # true when position i follows an UNQUOTED, UNESCAPED `<` or `>` (with an optional `&`
+        # glued after it) and only blanks since. A backslash clears it and the escaped byte is
+        # skipped by its branch, so `a=\> $(true) tool` is not a redirect. One step per byte: a
+        # regex over the enclosing body at every nested substitution took a 199 KB body past the
+        # hook timeout (ST2 security review; row ND5o).
+        atredir = redir[d]
+        if (s == 0 && (c == "<" || c == ">")) redir[d] = 1
+        else if (s == 0 && c == "&" && atredir && (substr(buf, i-1, 1) == "<" || substr(buf, i-1, 1) == ">")) redir[d] = 1
+        else if (!(s == 0 && (c == " " || c == "\t"))) redir[d] = 0
         if (s == 0) {
           if (c == BS) {
             if (d >= 1) accbuf[d] = accbuf[d] c
@@ -780,15 +790,15 @@ cmd_extract_substitutions() {
           # on two lines and a placeholder would start the second one, the tool line, as a
           # command word of its own; left as a hole, that line starts with the tool and denies.
           else if (c == "$" && i < n && substr(buf, i+1, 1) == "(") {
-            if (d >= 1 && accbuf[d] ~ /[<>]&?[ \t]*$/) accbuf[d] = accbuf[d] "x"
-            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; parens[depth] = 0
+            if (d >= 1 && atredir) accbuf[d] = accbuf[d] "x"
+            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
             i++
           }
           else if (c == BT) {
             if (d >= 1 && kind[d] == "B") { print accbuf[d]; depth--; cmdpos[depth] = 0 }
-            else if (d >= 1 && accbuf[d] ~ /[<>]&?[ \t]*$/) { accbuf[d] = accbuf[d] "x"; depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
-            else { depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
+            else if (d >= 1 && atredir) { accbuf[d] = accbuf[d] "x"; depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
+            else { depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
           }
           else if (c == "$" && i < n && substr(buf, i+1, 1) == SQ) {
             state[d] = 3
@@ -950,12 +960,12 @@ cmd_extract_substitutions() {
             if (i <= n) { if (d >= 1) accbuf[d] = accbuf[d] substr(buf, i, 1) }
           }
           else if (c == "$" && i < n && substr(buf, i+1, 1) == "(") {
-            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; parens[depth] = 0
+            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
             i++
           }
           else if (c == BT) {
-            depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0
+            depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
           }
           else if (c == DQ) { state[d] = 0; if (d >= 1) accbuf[d] = accbuf[d] c }

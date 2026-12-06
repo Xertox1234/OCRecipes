@@ -7251,6 +7251,22 @@ nd_heredocs "# x
 ls"
 n="ND5i control: the same heredocs and comment before ls: allowed within 9 s"
 nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5o. Many substitutions in one body after a long run of `>` (security review of ST2). The
+#      first version matched a regex over the whole enclosing body at every nested `$(`, so a
+#      199 KB body took the hook past its 10 s timeout (fail-open; about 1 s on main).
+nd_redirs() {  # $1=tail ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ printf 'echo $('; awk 'BEGIN { for (i = 0; i < 100000; i++) printf ">"; for (i = 0; i < 33000; i++) printf "$()" }'; printf '); %s' "$1"; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_redirs "eas update"
+n="ND5o a 199 KB body of redirects and substitutions before an OTA update: the deny in under 5 s"
+nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_redirs "ls"
+n="ND5o control: the same body before ls: allowed in under 5 s"
+nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5f. One 55 KB quoted body run by `bash -c` (string wrappers, 2026-11-27; bodies over 64 KB
 #      deny at once): the hook judges the command and, in a child, the body; 1.4 s with gawk,
 #      1.7 s with mawk.
@@ -8302,6 +8318,17 @@ assert_deny "ST2 'echo \$(2>\\<NL>\$(echo x) eas update)' denies" "$(jsonc $'ech
 assert_allow "ST2 control 'echo \$(2>\$(echo x) ls)' stays allowed" "$(jsonc $'echo $(2>$(echo x) ls)')"
 assert_allow "ST2 control 'echo \$(ls >\$(mktemp))' stays allowed" "$(jsonc $'echo $(ls >$(mktemp))')"
 assert_allow "ST2 control 'echo \$(echo \">\"\$(echo x) update)' stays allowed" "$(jsonc $'echo $(echo ">"$(echo x) update)')"
+# ST2 security review: an ESCAPED `\>` or `\<` is a plain character, not a redirect, so a
+# substitution after it that prints nothing is dropped and the tool runs (checked with a PATH
+# stub). The first version matched the escaped operator and its placeholder became the
+# command (DENY on main -> ALLOW). The last row: a second substitution after the target is
+# a word of its own, not a target.
+assert_deny "ST2 'echo \$(a=\\> \$(true) eas update)' denies" "$(jsonc $'echo $(a=\\> $(true) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(a=\\< \$(true) eas update)' denies" "$(jsonc $'echo $(a=\\< $(true) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(env -u \\> \$(true) eas update)' denies" "$(jsonc $'echo $(env -u \\> $(true) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'x=\`a=\\> \$(true) eas update\`' denies" "$(jsonc $'x=`a=\\> $(true) eas update`')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(a=b\\><TAB>\$(true) gh pr merge 1)' denies" "$(jsonc $'echo $(a=b\\>\t$(true) gh pr merge 1)')" "deny"
+assert_deny "ST2 'echo \$(2>\$(echo x) \$(true) eas update)' denies" "$(jsonc $'echo $(2>$(echo x) $(true) eas update)')" "eas update/publish/submit"
 # ST2 controls, from the main-versus-head comparison: a substitution GLUED to the tool word
 # makes one target word with it (`$(true)eas` is the file `eas`), so bash runs `update` or
 # `pr merge 1`, never the tool (checked with a PATH stub). main denied these from the hole;
@@ -8744,9 +8771,10 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # and 1 row on the timeout in settings.json.
 # 2307 -> 2318 (a replaced awk, sed, grep or tr on PATH): +11 = ND5n, 9 deny rows (3 from its
 # security review) and 2 controls.
-# 2318 -> 2332 (a nested substitution as a redirect target): +14 = ST2, 9 deny rows and 5 controls
-# (2 glued-target controls from the main-versus-head comparison).
-EXPECTED_TOTAL=2332
+# 2318 -> 2340 (a nested substitution as a redirect target): +22 = ST2, 15 deny rows and 5 controls
+# (2 glued-target controls from the main-versus-head comparison; 6 deny rows from its security
+# review), and ND5o (a timed row and its control, from the same review).
+EXPECTED_TOTAL=2340
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
