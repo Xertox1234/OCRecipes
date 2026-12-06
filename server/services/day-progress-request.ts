@@ -56,14 +56,21 @@ export function readLabelCompareRequest(
 
 // Coach roadmap C5, the layout panel: the request names a window and pieces
 // built from figure names, never numbers. Not strict, like the rest. Pieces are
-// shape-checked loosely: the names are judged where the panel is built, so one
-// bad piece never loses the request.
+// shape-checked loosely, one at a time: a malformed piece or nested item is
+// dropped, and the names are judged where the panel is built, so one bad piece
+// never loses the request.
+/** A pair half or stat_row item; stat_row items are written as bare `{figure, label}`. */
+export interface LayoutRequestItem {
+  piece?: string;
+  figure?: string;
+  label?: string;
+}
 export interface LayoutRequestPiece {
   piece: string;
   figure?: string;
   figures?: string[];
   label?: string;
-  items?: LayoutRequestPiece[];
+  items?: LayoutRequestItem[];
 }
 export interface LayoutRequest {
   title?: string;
@@ -71,27 +78,48 @@ export interface LayoutRequest {
   pieces: LayoutRequestPiece[];
 }
 
-const layoutRequestPieceSchema: z.ZodType<LayoutRequestPiece> = z.lazy(() =>
-  z.object({
-    piece: z.string(),
-    figure: z.string().optional(),
-    figures: z.array(z.string()).optional(),
-    label: z.string().optional(),
-    items: z.array(layoutRequestPieceSchema).optional(),
-  }),
-);
+const layoutRequestItemSchema = z.object({
+  piece: z.string().optional(),
+  figure: z.string().optional(),
+  label: z.string().optional(),
+});
+const layoutRequestPieceSchema = z.object({
+  piece: z.string(),
+  figure: z.string().optional(),
+  figures: z.array(z.string()).optional(),
+  label: z.string().optional(),
+  items: z.array(z.unknown()).optional(),
+});
 const layoutRequestSchema = z.object({
   type: z.literal("layout"),
   title: z.string().optional(),
   window: z.enum(["today", "7d", "14d", "28d"]),
-  pieces: z.array(layoutRequestPieceSchema).min(1),
+  pieces: z.array(z.unknown()),
 });
+
+/** The elements of `raw` that pass `schema`; the rest are dropped. */
+function keepValid<T>(raw: unknown[], schema: z.ZodType<T>): T[] {
+  return raw.flatMap((item) => {
+    const parsed = schema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 /** The layout a model-authored `layout` block asks for, if it is one. */
 export function readLayoutRequest(raw: unknown): LayoutRequest | undefined {
   const parsed = layoutRequestSchema.safeParse(raw);
   if (!parsed.success) return undefined;
-  const { title, window, pieces } = parsed.data;
+  const { title, window } = parsed.data;
+  const pieces: LayoutRequestPiece[] = keepValid(
+    parsed.data.pieces,
+    layoutRequestPieceSchema,
+  ).map(({ items, ...rest }) => ({
+    ...rest,
+    ...(items !== undefined && {
+      items: keepValid(items, layoutRequestItemSchema),
+    }),
+  }));
+  if (pieces.length === 0) return undefined;
   return { ...(title !== undefined && { title }), window, pieces };
 }
 

@@ -39,6 +39,55 @@ describe("readLayoutRequest", () => {
     expect(request?.pieces[1].figures).toEqual(["calories_avg", "protein_avg"]);
   });
 
+  it("drops one malformed piece and keeps the good one", () => {
+    expect(
+      readLayoutRequest({
+        type: "layout",
+        window: "7d",
+        pieces: [{ piece: 5 }, { piece: "headline", figure: "days_logged" }],
+      }),
+    ).toEqual({
+      window: "7d",
+      pieces: [{ piece: "headline", figure: "days_logged" }],
+    });
+  });
+
+  it("keeps stat_row items written as bare figure and label", () => {
+    const request = readLayoutRequest({
+      type: "layout",
+      window: "7d",
+      pieces: [
+        {
+          piece: "stat_row",
+          items: [
+            { figure: "calories_avg", label: "Calories" },
+            { figure: "protein_avg" },
+            { figure: 7 },
+          ],
+        },
+      ],
+    });
+    expect(request?.pieces).toEqual([
+      {
+        piece: "stat_row",
+        items: [
+          { figure: "calories_avg", label: "Calories" },
+          { figure: "protein_avg" },
+        ],
+      },
+    ]);
+  });
+
+  it("returns nothing when every piece is malformed", () => {
+    expect(
+      readLayoutRequest({
+        type: "layout",
+        window: "7d",
+        pieces: [{ piece: 5 }, "headline", null, { figure: "days_logged" }],
+      }),
+    ).toBeUndefined();
+  });
+
   it("rejects a window outside the four", () => {
     expect(
       readLayoutRequest({

@@ -392,6 +392,41 @@ describe("fillLayout", () => {
     });
   });
 
+  it("fills a stat_row given as bare figure and label items", () => {
+    const out = fill(
+      {
+        window: "7d",
+        pieces: [
+          {
+            piece: "stat_row",
+            items: [
+              { figure: "calories_avg", label: "Calories" },
+              { figure: "protein_avg" },
+            ],
+          },
+        ],
+      },
+      windowOf(weekDays()),
+    );
+    expect(out?.pieces).toEqual([
+      {
+        piece: "stat_row",
+        items: [
+          {
+            figure: "calories_avg",
+            label: "Calories",
+            value: { kind: "scalar", value: 1900, unit: "kcal" },
+          },
+          {
+            figure: "protein_avg",
+            label: "Average protein",
+            value: { kind: "scalar", value: 91, unit: "g" },
+          },
+        ],
+      },
+    ]);
+  });
+
   it("a stat_row left with one ratio is dropped; a pair inside a pair is dropped", () => {
     const out = fill(
       {
@@ -401,8 +436,8 @@ describe("fillLayout", () => {
           {
             piece: "pair",
             items: [
-              { piece: "pair", items: [] },
-              { piece: "stat_row", figures: ["fat_avg", "carbs_avg"] },
+              { piece: "pair", figure: "fat_avg" },
+              { piece: "stat_row", figure: "carbs_avg" },
             ],
           },
           {

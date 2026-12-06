@@ -4,7 +4,11 @@ import type {
   LayoutPiece,
 } from "@shared/schemas/coach-blocks";
 import { civilDateString } from "../lib/civil-date";
-import type { LayoutRequest, LayoutRequestPiece } from "./day-progress-request";
+import type {
+  LayoutRequest,
+  LayoutRequestItem,
+  LayoutRequestPiece,
+} from "./day-progress-request";
 import { readIntakeWindow } from "./intake-window";
 import type { IntakeDay, IntakeWindow } from "./intake-window";
 import { FULL_DAY_MEALS, inRange, proteinMet } from "./weekly-report/facts";
@@ -250,8 +254,10 @@ function fillFigure(
   };
 }
 
-function single(f: Filler, req: LayoutRequestPiece): SinglePiece | null {
-  const kinds = PIECE_KINDS.get(req.piece);
+/** A top-level piece or a pair half; a half with no piece name is dropped. */
+function single(f: Filler, req: LayoutRequestItem): SinglePiece | null {
+  const kinds =
+    req.piece === undefined ? undefined : PIECE_KINDS.get(req.piece);
   if (kinds === undefined) return null;
   const filled = fillFigure(f, req.figure, req.label, kinds);
   if (filled === null) return null;
@@ -261,7 +267,7 @@ function single(f: Filler, req: LayoutRequestPiece): SinglePiece | null {
 }
 
 function statRow(f: Filler, req: LayoutRequestPiece): LayoutPiece | null {
-  const asked: { figure?: string; label?: string }[] =
+  const asked: LayoutRequestItem[] =
     req.items ?? (req.figures ?? []).map((figure) => ({ figure }));
   const items: StatItem[] = [];
   for (const a of asked) {
