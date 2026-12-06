@@ -340,6 +340,18 @@ describe("family card (Coach roadmap A3)", () => {
       "✓ Sam added to your family",
     );
   });
+
+  it("the add-an-allergy variant says allergies are added, not the person (A4)", () => {
+    const allergy = {
+      profileId: 7,
+      name: "Sam",
+      allergens: ["sesame" as const],
+    };
+    expect(writeCardButtonLabel("family", allergy, {})).toBe("Add allergies");
+    expect(
+      writeCardReceipt("family", allergy, { severities: ["severe"] }),
+    ).toBe("✓ Allergies added for Sam");
+  });
 });
 
 describe("plan card with a shopping section (A1)", () => {

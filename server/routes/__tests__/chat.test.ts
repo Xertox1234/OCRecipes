@@ -1015,6 +1015,21 @@ describe("Chat Routes", () => {
       expect(
         vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyCard,
       ).toBe(true);
+      // A4: the add-an-allergy card rides the same rule as the family card.
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["family_allergy"] })).status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyAllergyCard,
+      ).toBe(true);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyCard,
+      ).toBeFalsy();
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["family"] })).status).toBe(200);
       // A4: familyRead needs the family feature AND the user's own
       // family-planning switch, read per request (profile unset above).
       // (The generator's options leave the flag out when it is off.)

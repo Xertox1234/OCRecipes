@@ -54,6 +54,7 @@ import {
   revertRemindersSave,
 } from "./reminders";
 import {
+  buildFamilyAllergyPayload,
   buildFamilyPayload,
   describeFamily,
   performFamilySave,
@@ -235,7 +236,10 @@ export const WRITE_CARD_HANDLERS: {
     },
   },
   family: {
-    build: (p, ctx) => buildFamilyPayload(p.args, ctx.userId),
+    build: (p, ctx) =>
+      p.existing
+        ? buildFamilyAllergyPayload(p.args, ctx.userId)
+        : buildFamilyPayload(p.args, ctx.userId),
     save: (tx, card, edits, ctx) =>
       performFamilySave(tx, card, edits, { userId: ctx.userId }),
     revert: (tx, card) => revertFamilySave(tx, card),

@@ -3,7 +3,10 @@ import { allergenIds } from "@shared/constants/allergens";
 import { sanitizeUserInput } from "../../lib/ai-safety";
 import { storage } from "../../storage";
 import { getProfileAllergies } from "../../storage/user-profiles";
-import { addFamilyMemberCardArgsSchema } from "../write-cards/tool-args";
+import {
+  addFamilyAllergyCardArgsSchema,
+  addFamilyMemberCardArgsSchema,
+} from "../write-cards/tool-args";
 import { familyCardResult } from "../write-cards/results";
 import { defineTool, type CoachToolEntry } from "./types";
 
@@ -85,7 +88,51 @@ const getFamilyTool = defineTool({
   },
 });
 
+// add_family_allergy (Coach roadmap A4; owner ruling 2026-12-04): the family
+// card's second form, for someone already in the family. Offered, and run,
+// only for an app that draws it and a plan with family profiles. The model
+// hears only the card's line or why there is none.
+const addFamilyAllergyTool = defineTool({
+  name: "add_family_allergy",
+  available: (opts) => !!opts.writeCards && !!opts.familyAllergyCard,
+  definition: () => ({
+    type: "function",
+    function: {
+      name: "add_family_allergy",
+      description:
+        "Show the user a card that adds allergies to one person already in their family profiles. Call get_family first and use the name exactly as stored. Only the nine listed allergens; the user picks each severity on the card, never ask for or guess one. Nothing is saved until the user taps Save.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description:
+              "The person's name exactly as get_family lists it (1 to 50 characters).",
+          },
+          allergens: {
+            type: "array",
+            items: { type: "string", enum: [...allergenIds] },
+            description:
+              'The allergies to add, from these nine only. "Nuts" alone is ambiguous: ask whether they mean peanuts, tree nuts (almonds, walnuts, cashews) or both before calling. Never swap in a nearby allergen for one that is not listed: leave it out, and say in your reply that it is not recorded and can be added in Profile, Family.',
+          },
+        },
+        required: ["name", "allergens"],
+      },
+    },
+  }),
+  argsSchema: addFamilyAllergyCardArgsSchema,
+  run: async (args, { opts }) =>
+    familyCardResult(
+      await opts.onWriteCardProposal?.({
+        kind: "family",
+        args,
+        existing: true,
+      }),
+    ),
+});
+
 export const FAMILY_TOOLS: CoachToolEntry[] = [
   addFamilyMemberTool,
   getFamilyTool,
+  addFamilyAllergyTool,
 ];

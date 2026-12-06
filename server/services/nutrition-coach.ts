@@ -64,15 +64,22 @@ function writeCardToolList(
   goalsCard: boolean,
   remindersCard: boolean,
   familyCard: boolean,
+  familyAllergyCard: boolean,
   familyRead: boolean,
 ): readonly ChatCompletionTool[] {
-  if (!goalsCard && !remindersCard && !familyCard && !familyRead) {
+  if (
+    !goalsCard &&
+    !remindersCard &&
+    !familyCard &&
+    !familyAllergyCard &&
+    !familyRead
+  ) {
     if (!writeCards) return TOOL_DEFINITIONS;
     return pantryCard
       ? PANTRY_CARD_TOOL_DEFINITIONS
       : WRITE_CARD_TOOL_DEFINITIONS;
   }
-  const key = `${writeCards}|${pantryCard}|${goalsCard}|${remindersCard}|${familyCard}|${familyRead}`;
+  const key = `${writeCards}|${pantryCard}|${goalsCard}|${remindersCard}|${familyCard}|${familyAllergyCard}|${familyRead}`;
   let list = writeCardToolLists.get(key);
   if (!list) {
     list = Object.freeze(
@@ -82,6 +89,7 @@ function writeCardToolList(
         goalsCard,
         remindersCard,
         familyCard,
+        familyAllergyCard,
         familyRead,
       }),
     );
@@ -286,6 +294,8 @@ export async function* generateCoachProResponse(
     remindersCard?: boolean;
     /** The app can show the family card and the plan has family profiles (A3). */
     familyCard?: boolean;
+    /** The app can show the add-an-allergy card and the plan has family profiles (A4). */
+    familyAllergyCard?: boolean;
     /** The Coach may read the family (A4); a read tool, no write-card mode needed. */
     familyRead?: boolean;
     onWriteCardProposal?: ExecuteToolOptions["onWriteCardProposal"];
@@ -342,6 +352,7 @@ export async function* generateCoachProResponse(
     !!options?.goalsCard,
     !!options?.remindersCard,
     !!options?.familyCard,
+    !!options?.familyAllergyCard,
     !!options?.familyRead,
   );
   const baseTools = isRecipeFinderEnabled()
@@ -631,6 +642,7 @@ export async function* generateCoachProResponse(
                   goalsCard: !!options.goalsCard,
                   remindersCard: !!options.remindersCard,
                   familyCard: !!options.familyCard,
+                  familyAllergyCard: !!options.familyAllergyCard,
                   onWriteCardProposal: options.onWriteCardProposal,
                   planRecipePool: options.planRecipePool,
                 }

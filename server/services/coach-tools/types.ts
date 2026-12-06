@@ -81,6 +81,12 @@ export interface ExecuteToolOptions {
    */
   familyCard?: boolean;
   /**
+   * The add-an-allergy card is on for this turn (Coach roadmap A4): the app
+   * listed `family_allergy` and the plan has family profiles.
+   * add_family_allergy is refused without it.
+   */
+  familyAllergyCard?: boolean;
+  /**
    * The Coach may read the family (Coach roadmap A4): the plan has family
    * profiles and the user's family-planning switch is on, decided per
    * request. get_family is refused without it; no write-card mode needed.

@@ -168,6 +168,79 @@ export async function deleteFamilyProfileIfUnchanged(
   return "removed";
 }
 
+/** The profile row for this user, locked to the end of the transaction. */
+async function lockOwnProfile(
+  executor: Pick<typeof db, "select">,
+  userId: string,
+  profileId: number,
+) {
+  const [row] = await executor
+    .select()
+    .from(familyProfiles)
+    .where(
+      and(eq(familyProfiles.id, profileId), eq(familyProfiles.userId, userId)),
+    )
+    .for("update");
+  return row;
+}
+
+/**
+ * The Coach's add-an-allergy card (A4): appends `add` to one of the user's
+ * profiles, on the caller's transaction with the row locked. An allergy the
+ * row already holds by name is left as it is, never re-severitied, and left
+ * out of the result. Returns the entries actually appended (Undo removes only
+ * those), or "gone" when the user has no such profile.
+ */
+export async function addFamilyAllergiesIn(
+  executor: Pick<typeof db, "select" | "update">,
+  userId: string,
+  profileId: number,
+  add: Allergy[],
+): Promise<Allergy[] | "gone"> {
+  const row = await lockOwnProfile(executor, userId, profileId);
+  if (!row) return "gone";
+  const held = new Set(row.allergies.map((a) => a.name));
+  const added = add.filter((a) => !held.has(a.name));
+  if (added.length > 0) {
+    await executor
+      .update(familyProfiles)
+      .set({ allergies: [...row.allergies, ...added] })
+      .where(
+        and(
+          eq(familyProfiles.id, profileId),
+          eq(familyProfiles.userId, userId),
+        ),
+      );
+  }
+  return added;
+}
+
+/**
+ * Undo for that card: removes each `added` entry only while the row still
+ * holds that name with that severity; anything the user changed since stays.
+ * "kept" when none could be removed, "gone" when the profile no longer exists.
+ */
+export async function removeFamilyAllergiesIfUnchanged(
+  executor: Pick<typeof db, "select" | "update">,
+  userId: string,
+  profileId: number,
+  added: Allergy[],
+): Promise<"removed" | "kept" | "gone"> {
+  const row = await lockOwnProfile(executor, userId, profileId);
+  if (!row) return "gone";
+  const asSaved = (a: Allergy) =>
+    added.some((x) => x.name === a.name && x.severity === a.severity);
+  const kept = row.allergies.filter((a) => !asSaved(a));
+  if (kept.length === row.allergies.length) return "kept";
+  await executor
+    .update(familyProfiles)
+    .set({ allergies: kept })
+    .where(
+      and(eq(familyProfiles.id, profileId), eq(familyProfiles.userId, userId)),
+    );
+  return "removed";
+}
+
 /**
  * Empty every profile's allergies and note, keeping names. Called from the
  * health-consent withdrawal transaction, so it runs on the caller's executor.
