@@ -1247,11 +1247,18 @@ fix and 8 in 40 after it.
     that prints nothing. Now a body run prints one fixed line (`guard-outward-cli: judged`)
     when it has read its command and found nothing to deny, and the run above takes only
     that exact line as an allow: a deny in either spacing is carried up with its reason, and
-    silence or any other text is the "did not finish" deny. Rows ND5m (seven). Still open
+    silence or any other text is the "did not finish" deny. Rows ND5m (nine, one of them on
+    the timeout). Still open
     and accepted: with `_OUT_SW_DEPTH` 1 or 2 already in the hook's environment, the first
     run itself prints that line on an allow (plain text on stdout with exit 0, which the
     harness does not read as a decision); and a `bash` or `jq` first on PATH that prints
     that line for the body run is still believed, as any replaced tool is.
+  - **Open, on `main` too (security review of that fix, 2026-12-06): a replaced `awk` or
+    `sed` allows a mutating call with no wrapper at all.** With an `awk` first on PATH that
+    exits 0 and prints nothing, or a `sed` that exits 1, `gh api -X DELETE repos/o/r` was
+    allowed in silence. No command text replaces a tool on the hook's PATH; this is the
+    replaced-tool class, recorded because these two fail open where a failing `jq`, `grep`,
+    `tr`, `wc` or `cat` was measured to deny.
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire

@@ -2301,7 +2301,8 @@ if ! CMD=$(printf '%s' "$INPUT" | jq -re '.tool_input.command' 2>/dev/null); the
   fi
   allow
 fi
-_OUT_CMD_READ=1
+# Only a command that holds text: a run on wrapper bodies is never handed an empty one.
+[ -z "$CMD" ] || _OUT_CMD_READ=1
 
 # Inline "ALLOW_OUTWARD_CLI=1 <command>" prefix — the documented single-command
 # escape hatch. This is a SEPARATE check from the ambient `[ -n "$ALLOW_OUTWARD_CLI" ]`
@@ -2525,7 +2526,8 @@ fi
 # reaches this line either holds one of the fast path's needles or a span that could build one,
 # so above 200000 characters this denies rather than start an evaluation it may not finish.
 # Ordinary commands of any size left by the fast path above. The cap was 300000 against a
-# timeout these lines said was 15 s; it has been 10 s since the hook was registered.
+# timeout these lines said was 15 s; it was 10 s from the day the hook was registered until
+# 2026-12-06 and is 30 s now (the cap was not raised with it).
 # A command dense in `$(...)` or backtick substitutions costs about the same as plain text of
 # its size since 2026-11-25: lib/cmd-detect.sh's deep renderings read every substitution body
 # in one awk run instead of one awk each (2000 lines of two substitutions: 10.7 s -> 0.6 s).

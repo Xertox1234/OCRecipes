@@ -7158,6 +7158,10 @@ nd_shim jq 'exit 0'
 nd_shimmed "$ND_DEL"
 n="ND5m a jq that prints nothing in the body run (the command is never read): the deny"
 nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
+nd_shim jq 'case "$*" in *tool_input*) exit 0 ;; esac'
+nd_shimmed "$ND_DEL"
+n="ND5m a jq that reads the tool name but an empty command in the body run: the deny"
+nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
 ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
 nd_shimmed "bash -c 'bash -c \"gh api repos/o/r\"'"
 n="ND5m control: a read two wrappers deep is allowed, and the first run prints nothing"
@@ -8653,9 +8657,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2285 -> 2286 (a length already in the environment): +1 = ND5k.
 # 2286 -> 2298 (a depth already in the environment): +12 = ND5l, 9 values, 1 timed row, 1 control,
 # 1 row for a body run that does not finish.
-# 2298 -> 2306 (a body run that ends early with exit 0): +8 = ND5m, 6 deny rows, 1 control
+# 2298 -> 2307 (a body run that ends early with exit 0): +9 = ND5m, 7 deny rows, 1 control
 # and 1 row on the timeout in settings.json.
-EXPECTED_TOTAL=2306
+EXPECTED_TOTAL=2307
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
