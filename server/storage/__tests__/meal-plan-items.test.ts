@@ -42,6 +42,7 @@ const {
   getConfirmedMealPlanItemIds,
   updateMealPlanItemAudience,
   isMealPlanItemConfirmed,
+  changeMealPlanItemSource,
 } = await import("../meal-plan-items");
 
 let tx: NodePgDatabase<typeof schema>;
@@ -727,6 +728,191 @@ describe("meal-plan-items storage", () => {
       expect(await isMealPlanItemConfirmed(item.id, testUser.id)).toBe(true);
       const other = await createTestUser(tx);
       expect(await isMealPlanItemConfirmed(item.id, other.id)).toBe(false);
+    });
+  });
+
+  describe("changeMealPlanItemSource", () => {
+    /** A dinner for a family profile, 2 servings, third in its slot. */
+    async function seedMeal() {
+      const [profile] = await tx
+        .insert(familyProfiles)
+        .values({ userId: testUser.id, name: "Sam" })
+        .returning();
+      const recipe = await createRecipe(testUser.id, { title: "Old dish" });
+      const item = await addItem({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        plannedDate: "2026-05-15",
+        mealType: "dinner",
+        servings: "2",
+        sortOrder: 3,
+        audience: "profile",
+        familyProfileId: profile.id,
+      });
+      return { recipe, item, profile };
+    }
+
+    async function readItem(id: number) {
+      const [row] = await tx
+        .select()
+        .from(mealPlanItems)
+        .where(eq(mealPlanItems.id, id));
+      return row;
+    }
+
+    it("points the meal at another saved recipe and keeps everything else", async () => {
+      const { item, profile } = await seedMeal();
+      const next = await createRecipe(testUser.id, { title: "New dish" });
+
+      const result = await changeMealPlanItemSource(item.id, testUser.id, {
+        recipeId: next.id,
+      });
+
+      expect(result.status).toBe("changed");
+      const row = await readItem(item.id);
+      expect(row).toMatchObject({
+        id: item.id,
+        recipeId: next.id,
+        scannedItemId: null,
+        plannedDate: "2026-05-15",
+        mealType: "dinner",
+        servings: "2.00",
+        sortOrder: 3,
+        audience: "profile",
+        familyProfileId: profile.id,
+      });
+      expect(row.createdAt).toEqual(item.createdAt);
+    });
+
+    it("points the meal at a scanned item, clearing the recipe", async () => {
+      const { item } = await seedMeal();
+      const scanned = await createScannedItem(testUser.id);
+
+      const result = await changeMealPlanItemSource(item.id, testUser.id, {
+        scannedItemId: scanned.id,
+      });
+
+      expect(result.status).toBe("changed");
+      expect(await readItem(item.id)).toMatchObject({
+        recipeId: null,
+        scannedItemId: scanned.id,
+        servings: "2.00",
+      });
+    });
+
+    it("saves a new recipe with its ingredients and points the meal at it", async () => {
+      const { item } = await seedMeal();
+
+      const result = await changeMealPlanItemSource(item.id, testUser.id, {
+        recipe: {
+          userId: testUser.id,
+          title: "Peanut noodles",
+          instructions: ["Boil", "Toss"],
+        },
+        ingredients: [{ name: "peanut butter", quantity: "1/2", unit: "cup" }],
+      });
+
+      if (result.status !== "changed") throw new Error(result.status);
+      expect(result.createdRecipe?.title).toBe("Peanut noodles");
+      expect(result.createdRecipe?.allergens?.map((a) => a.id)).toContain(
+        "peanuts",
+      );
+      const row = await readItem(item.id);
+      expect(row.recipeId).toBe(result.createdRecipe?.id);
+      const ings = await tx
+        .select()
+        .from(recipeIngredients)
+        .where(eq(recipeIngredients.recipeId, row.recipeId!));
+      expect(ings).toHaveLength(1);
+      expect(ings[0].quantity).toBe("0.50");
+    });
+
+    it("refuses another user's meal and leaves it alone", async () => {
+      const { item, recipe } = await seedMeal();
+      const other = await createTestUser(tx);
+      const theirs = await createRecipe(other.id);
+
+      const result = await changeMealPlanItemSource(item.id, other.id, {
+        recipeId: theirs.id,
+      });
+
+      expect(result.status).toBe("not_found");
+      expect((await readItem(item.id)).recipeId).toBe(recipe.id);
+    });
+
+    it("refuses another user's recipe, a soft-deleted one, and another user's scanned item", async () => {
+      const { item, recipe } = await seedMeal();
+      const other = await createTestUser(tx);
+      const theirs = await createRecipe(other.id);
+      const gone = await createRecipe(testUser.id, { deletedAt: new Date() });
+      const theirScan = await createScannedItem(other.id);
+      const discarded = await createScannedItem(testUser.id, {
+        discardedAt: new Date(),
+      });
+
+      for (const source of [
+        { recipeId: theirs.id },
+        { recipeId: gone.id },
+        { scannedItemId: theirScan.id },
+        { scannedItemId: discarded.id },
+      ]) {
+        const result = await changeMealPlanItemSource(
+          item.id,
+          testUser.id,
+          source,
+        );
+        expect(result.status).toBe("source_not_found");
+      }
+      expect((await readItem(item.id)).recipeId).toBe(recipe.id);
+    });
+
+    it("refuses a confirmed meal before saving the new recipe", async () => {
+      const recipe = await createRecipe(testUser.id, { title: "Old dish" });
+      const item = await addItem({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        plannedDate: "2026-05-15",
+        mealType: "dinner",
+      });
+      await tx.insert(dailyLogs).values({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        source: "meal_plan_confirm",
+        mealPlanItemId: item.id,
+        loggedAt: new Date(),
+      });
+
+      const result = await changeMealPlanItemSource(item.id, testUser.id, {
+        recipe: { userId: testUser.id, title: "Never saved" },
+        ingredients: [],
+      });
+
+      expect(result.status).toBe("confirmed");
+      expect((await readItem(item.id)).recipeId).toBe(recipe.id);
+      const saved = await tx
+        .select()
+        .from(mealPlanRecipes)
+        .where(eq(mealPlanRecipes.title, "Never saved"));
+      expect(saved).toHaveLength(0);
+    });
+
+    it("rolls the new recipe back when the change fails after it was saved", async () => {
+      const { item, recipe } = await seedMeal();
+
+      await expect(
+        changeMealPlanItemSource(item.id, testUser.id, {
+          recipe: { userId: testUser.id, title: "Half saved" },
+          // Out of range for an integer column: fails after the recipe insert.
+          ingredients: [{ name: "rice", displayOrder: 3_000_000_000 }],
+        }),
+      ).rejects.toThrow();
+
+      const saved = await tx
+        .select()
+        .from(mealPlanRecipes)
+        .where(eq(mealPlanRecipes.title, "Half saved"));
+      expect(saved).toHaveLength(0);
+      expect((await readItem(item.id)).recipeId).toBe(recipe.id);
     });
   });
 });

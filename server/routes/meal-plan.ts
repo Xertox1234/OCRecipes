@@ -43,6 +43,7 @@ import { normalizeRecipeFields } from "../lib/recipe-normalization";
 
 import {
   addMealPlanItemSchema,
+  changeMealPlanItemSourceSchema,
   createMealPlanRecipeSchema,
   validateMealPlanDateRange,
 } from "./_meal-plan-schemas";
@@ -91,6 +92,65 @@ async function audienceAllowed(
     }
   }
   return true;
+}
+
+type InlineRecipeInput = NonNullable<
+  z.infer<typeof addMealPlanItemSchema>["recipe"]
+>;
+
+/**
+ * An inline recipe made ready to store, for the add route and the change
+ * route alike: quality gate, shared dish picture, meal types, normalized
+ * text. `after` starts the picture for a recipe that has none; the caller
+ * runs it once the recipe is stored.
+ */
+async function readyInlineRecipe(
+  inlineRecipe: InlineRecipeInput,
+  userId: string,
+) {
+  const prepared = await prepareMealPlanRecipe(inlineRecipe, userId);
+  if (!prepared.ok) return prepared;
+  const { recipeData, ingredients, sourceType, mealTypes } = prepared;
+  const shared = { key: prepared.imageKey, url: prepared.sharedImageUrl };
+  const normalized = normalizeRecipeFields({
+    title: recipeData.title,
+    description: recipeData.description,
+    difficulty: recipeData.difficulty,
+    instructions: recipeData.instructions,
+  });
+  return {
+    ok: true as const,
+    recipe: {
+      ...recipeData,
+      ...(shared.url ? { imageUrl: shared.url } : {}),
+      title: normalized.title ?? recipeData.title,
+      description: normalized.description,
+      difficulty: normalized.difficulty,
+      instructions: normalized.instructions ?? recipeData.instructions,
+      userId,
+      sourceType,
+      mealTypes,
+    },
+    ingredients: (ingredients ?? []).map((ing, idx) => ({
+      name: ing.name,
+      quantity: ing.quantity ?? null,
+      unit: ing.unit ?? null,
+      category: ing.category,
+      displayOrder: idx,
+    })),
+    after: (recipeId: number) =>
+      afterRecipeCreated({
+        recipe: {
+          id: recipeId,
+          title: recipeData.title,
+          cuisine: recipeData.cuisine ?? null,
+          mealTypes,
+        },
+        userId,
+        imageKey: shared.key,
+        hasImage: !!recipeData.imageUrl || !!shared.url,
+      }),
+  };
 }
 
 export function register(app: Express): void {
@@ -360,48 +420,17 @@ export function register(app: Express): void {
         }
 
         if (inlineRecipe) {
-          const prepared = await prepareMealPlanRecipe(
-            inlineRecipe,
-            req.userId,
-          );
-          if (!prepared.ok) {
-            sendError(res, 400, prepared.reason, ErrorCode.VALIDATION_ERROR);
+          const ready = await readyInlineRecipe(inlineRecipe, req.userId);
+          if (!ready.ok) {
+            sendError(res, 400, ready.reason, ErrorCode.VALIDATION_ERROR);
             return;
           }
-          const { recipeData, ingredients, sourceType, mealTypes } = prepared;
-          const shared = {
-            key: prepared.imageKey,
-            url: prepared.sharedImageUrl,
-          };
-          const normalized = normalizeRecipeFields({
-            title: recipeData.title,
-            description: recipeData.description,
-            difficulty: recipeData.difficulty,
-            instructions: recipeData.instructions,
-          });
           // Recipe + plan item in ONE transaction (a failed item insert leaves
           // no orphan recipe). Both rows are owned by req.userId only.
           const [created] = await storage.createMealPlanFromSuggestions([
             {
-              recipe: {
-                ...recipeData,
-                ...(shared.url ? { imageUrl: shared.url } : {}),
-                title: normalized.title ?? recipeData.title,
-                description: normalized.description,
-                difficulty: normalized.difficulty,
-                instructions:
-                  normalized.instructions ?? recipeData.instructions,
-                userId: req.userId,
-                sourceType,
-                mealTypes,
-              },
-              ingredients: (ingredients ?? []).map((ing, idx) => ({
-                name: ing.name,
-                quantity: ing.quantity ?? null,
-                unit: ing.unit ?? null,
-                category: ing.category,
-                displayOrder: idx,
-              })),
+              recipe: ready.recipe,
+              ingredients: ready.ingredients,
               planItem: {
                 userId: req.userId,
                 plannedDate: itemData.plannedDate,
@@ -412,17 +441,7 @@ export function register(app: Express): void {
               },
             },
           ]);
-          afterRecipeCreated({
-            recipe: {
-              id: created.recipeId,
-              title: recipeData.title,
-              cuisine: recipeData.cuisine ?? null,
-              mealTypes,
-            },
-            userId: req.userId,
-            imageKey: shared.key,
-            hasImage: !!recipeData.imageUrl || !!shared.url,
-          });
+          ready.after(created.recipeId);
           res.status(201).json({
             id: created.mealPlanItemId,
             recipeId: created.recipeId,
@@ -523,6 +542,94 @@ export function register(app: Express): void {
         res.json(updated);
       } catch (error) {
         handleRouteError(res, error, "update item audience");
+      }
+    },
+  );
+
+  // PUT /api/meal-plan/items/:id/recipe - Change what a planned meal is.
+  // Swaps the recipe or scanned item in place; the date, meal, servings,
+  // audience and order stay. One more path segment than `/items/:id`, so
+  // neither route can shadow the other.
+  app.put(
+    "/api/meal-plan/items/:id/recipe",
+    requireAuth,
+    mealPlanRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id) {
+          sendError(res, 400, "Invalid item ID", ErrorCode.VALIDATION_ERROR);
+          return;
+        }
+        const parsed = changeMealPlanItemSourceSchema.safeParse(req.body);
+        if (!parsed.success) {
+          sendError(
+            res,
+            400,
+            formatZodError(parsed.error),
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+        const { recipeId, scannedItemId, recipe: inlineRecipe } = parsed.data;
+        if (
+          [recipeId, scannedItemId, inlineRecipe].filter(Boolean).length !== 1
+        ) {
+          sendError(
+            res,
+            400,
+            "Provide exactly one of recipeId, scannedItemId or recipe",
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+
+        const ready = inlineRecipe
+          ? await readyInlineRecipe(inlineRecipe, req.userId)
+          : null;
+        if (ready && !ready.ok) {
+          sendError(res, 400, ready.reason, ErrorCode.VALIDATION_ERROR);
+          return;
+        }
+
+        // Storage scopes the item and the new source to the user (IDOR) and
+        // refuses a confirmed meal, all under the item's row lock; a new
+        // recipe is saved in the same transaction.
+        const result = await storage.changeMealPlanItemSource(
+          id,
+          req.userId,
+          ready
+            ? { recipe: ready.recipe, ingredients: ready.ingredients }
+            : recipeId
+              ? { recipeId }
+              : { scannedItemId: scannedItemId! },
+        );
+        if (result.status === "not_found") {
+          sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
+          return;
+        }
+        if (result.status === "confirmed") {
+          sendError(
+            res,
+            409,
+            "Meal plan item already confirmed",
+            ErrorCode.ALREADY_CONFIRMED,
+          );
+          return;
+        }
+        if (result.status === "source_not_found") {
+          sendError(
+            res,
+            404,
+            scannedItemId ? "Scanned item not found" : "Recipe not found",
+            ErrorCode.NOT_FOUND,
+          );
+          return;
+        }
+        if (ready && result.createdRecipe) ready.after(result.createdRecipe.id);
+        res.json(result.item);
+      } catch (error) {
+        handleRouteError(res, error, "change item recipe");
       }
     },
   );

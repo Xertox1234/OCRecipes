@@ -43,6 +43,7 @@ vi.mock("../../storage", () => ({
     getUser: vi.fn(),
     reorderMealPlanItems: vi.fn(),
     updateMealPlanItemAudience: vi.fn(),
+    changeMealPlanItemSource: vi.fn(),
     getFamilyProfile: vi.fn(),
     countFamilyProfiles: vi.fn(),
     createMealPlanFromSuggestions: vi.fn(),
@@ -1212,6 +1213,146 @@ describe("Meal Plan Routes", () => {
         .send({ items: [{ id: 1, sortOrder: 0 }] });
       expect(res.status).toBe(200);
       expect(storage.updateMealPlanItemAudience).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("PUT /api/meal-plan/items/:id/recipe", () => {
+    const put = (id: string, body: object) =>
+      request(app)
+        .put(`/api/meal-plan/items/${id}/recipe`)
+        .set("Authorization", "Bearer token")
+        .send(body);
+    const changed = (overrides = {}) => ({
+      status: "changed" as const,
+      item: createMockMealPlanItem({ id: 3, recipeId: 9, ...overrides }),
+      createdRecipe: null,
+    });
+
+    it("changes the meal to a saved recipe (200)", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue(changed());
+      const res = await put("3", { recipeId: 9 });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: 3, recipeId: 9 });
+      expect(storage.changeMealPlanItemSource).toHaveBeenCalledWith(
+        3,
+        expect.any(String),
+        { recipeId: 9 },
+      );
+    });
+
+    it("changes the meal to a scanned item (200)", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue(
+        changed({ recipeId: null, scannedItemId: 5 }),
+      );
+      const res = await put("3", { scannedItemId: 5 });
+      expect(res.status).toBe(200);
+      expect(storage.changeMealPlanItemSource).toHaveBeenCalledWith(
+        3,
+        expect.any(String),
+        { scannedItemId: 5 },
+      );
+    });
+
+    it("saves an inline recipe with the change, owned by the caller", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue({
+        ...changed({ recipeId: 44 }),
+        createdRecipe: createMockMealPlanRecipe({
+          id: 44,
+          title: "Two eggs on toast",
+        }),
+      });
+      const res = await put("3", {
+        recipe: {
+          title: "Two eggs on toast",
+          sourceType: "quick_entry",
+          caloriesPerServing: "320",
+          servings: 1,
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.recipeId).toBe(44);
+      const [, , source] = vi.mocked(storage.changeMealPlanItemSource).mock
+        .calls[0];
+      expect(source).toMatchObject({
+        recipe: {
+          // Normalized as on an add.
+          title: "Two Eggs on Toast",
+          sourceType: "quick_entry",
+          userId: expect.any(String),
+          mealTypes: ["lunch"],
+        },
+        ingredients: [],
+      });
+      // A new recipe with no picture gets one made, as on an add.
+      expect(autoGenerateRecipeImage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 44 }),
+        expect.any(String),
+        expect.anything(),
+      );
+    });
+
+    it("makes no picture when the change is refused", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue({
+        status: "confirmed",
+      });
+      const res = await put("3", {
+        recipe: { title: "Two eggs on toast", sourceType: "quick_entry" },
+      });
+      expect(res.status).toBe(409);
+      expect(autoGenerateRecipeImage).not.toHaveBeenCalled();
+    });
+
+    it("400 for an inline recipe that fails the quality check", async () => {
+      const res = await put("3", {
+        recipe: { title: "Bare recipe", sourceType: "user_created" },
+      });
+      expect(res.status).toBe(400);
+      expect(storage.changeMealPlanItemSource).not.toHaveBeenCalled();
+    });
+
+    it("400 unless exactly one source is given, and for a bad id", async () => {
+      expect((await put("3", {})).status).toBe(400);
+      expect((await put("3", { recipeId: 9, scannedItemId: 5 })).status).toBe(
+        400,
+      );
+      expect((await put("abc", { recipeId: 9 })).status).toBe(400);
+      expect(storage.changeMealPlanItemSource).not.toHaveBeenCalled();
+    });
+
+    it("refuses fields that a change must keep (400)", async () => {
+      const res = await put("3", { recipeId: 9, servings: "4" });
+      expect(res.status).toBe(400);
+      expect(storage.changeMealPlanItemSource).not.toHaveBeenCalled();
+    });
+
+    it("404 for an item that is not the caller's", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue({
+        status: "not_found",
+      });
+      const res = await put("3", { recipeId: 9 });
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe("Item not found");
+    });
+
+    it("404 for a recipe or scanned item that is not the caller's", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue({
+        status: "source_not_found",
+      });
+      const recipe = await put("3", { recipeId: 9 });
+      expect(recipe.status).toBe(404);
+      expect(recipe.body.error).toBe("Recipe not found");
+      const scanned = await put("3", { scannedItemId: 5 });
+      expect(scanned.status).toBe(404);
+      expect(scanned.body.error).toBe("Scanned item not found");
+    });
+
+    it("409 for a meal already confirmed as eaten", async () => {
+      vi.mocked(storage.changeMealPlanItemSource).mockResolvedValue({
+        status: "confirmed",
+      });
+      const res = await put("3", { recipeId: 9 });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("ALREADY_CONFIRMED");
     });
   });
 

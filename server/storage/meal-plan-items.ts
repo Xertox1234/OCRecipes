@@ -15,6 +15,11 @@ import { eq, and, gte, lte, lt, ne, sql, inArray, isNull } from "drizzle-orm";
 import type { MealAudience } from "@shared/types/family";
 import { getDayBounds } from "./helpers";
 import { createDailyLog } from "./nutrition";
+import {
+  indexStoredRecipes,
+  insertRecipesWithIngredients,
+  type NewRecipeWithIngredients,
+} from "./meal-plan-recipes-crud";
 
 // ============================================================================
 // MEAL PLAN ITEMS
@@ -370,6 +375,129 @@ export async function updateMealPlanItemAudience(
       .returning();
     return updated;
   });
+}
+
+/** What a planned meal can be changed to: one of the add route's three sources. */
+export type MealPlanItemSource =
+  | { recipeId: number }
+  | { scannedItemId: number }
+  | NewRecipeWithIngredients;
+
+export type MealPlanItemSourceResult =
+  | { status: "not_found" }
+  | { status: "confirmed" }
+  | { status: "source_not_found" }
+  | {
+      status: "changed";
+      item: MealPlanItem;
+      /** The recipe saved with the change, when the source was a new one. */
+      createdRecipe: MealPlanRecipe | null;
+    };
+
+/**
+ * Swaps what a planned meal points at and nothing else: date, meal, servings,
+ * audience, family profile and sort order stay.
+ *
+ * Refuses an item that is not the user's ("not_found"), a meal already
+ * confirmed as eaten ("confirmed": the food log would no longer match the
+ * plan) and a recipe or scanned item that is not the user's live one
+ * ("source_not_found"). The item row is locked FOR UPDATE, the lock
+ * {@link updateMealPlanItemAudience} takes and {@link createMealPlanConfirmLog}
+ * shares, so a confirm either lands first and is seen here, or waits and logs
+ * the new source.
+ *
+ * Every refusal returns before a new recipe is inserted: a return commits the
+ * transaction, and a refused change must not leave a recipe behind. A new
+ * recipe and the change commit or roll back together.
+ */
+export async function changeMealPlanItemSource(
+  id: number,
+  userId: string,
+  source: MealPlanItemSource,
+): Promise<MealPlanItemSourceResult> {
+  const result = await db.transaction(
+    async (
+      tx,
+    ): Promise<
+      | Exclude<MealPlanItemSourceResult, { status: "changed" }>
+      | {
+          status: "changed";
+          item: MealPlanItem;
+          stored: Awaited<
+            ReturnType<typeof insertRecipesWithIngredients>
+          > | null;
+        }
+    > => {
+      const [item] = await tx
+        .select({ id: mealPlanItems.id })
+        .from(mealPlanItems)
+        .where(and(eq(mealPlanItems.id, id), eq(mealPlanItems.userId, userId)))
+        .for("update");
+      if (!item) return { status: "not_found" };
+      if (await isMealPlanItemConfirmed(id, userId, tx)) {
+        return { status: "confirmed" };
+      }
+
+      let target: { recipeId: number | null; scannedItemId: number | null };
+      let stored: Awaited<
+        ReturnType<typeof insertRecipesWithIngredients>
+      > | null = null;
+      if ("recipeId" in source) {
+        // FOR SHARE: a soft delete can't commit between this check and the
+        // update (the foreign key does not refuse a soft-deleted recipe).
+        const [live] = await tx
+          .select({ id: mealPlanRecipes.id })
+          .from(mealPlanRecipes)
+          .where(
+            and(
+              eq(mealPlanRecipes.id, source.recipeId),
+              eq(mealPlanRecipes.userId, userId),
+              isNull(mealPlanRecipes.deletedAt),
+            ),
+          )
+          .for("share");
+        if (!live) return { status: "source_not_found" };
+        target = { recipeId: live.id, scannedItemId: null };
+      } else if ("scannedItemId" in source) {
+        const [live] = await tx
+          .select({ id: scannedItems.id })
+          .from(scannedItems)
+          .where(
+            and(
+              eq(scannedItems.id, source.scannedItemId),
+              eq(scannedItems.userId, userId),
+              isNull(scannedItems.discardedAt),
+            ),
+          )
+          .for("share");
+        if (!live) return { status: "source_not_found" };
+        target = { recipeId: null, scannedItemId: live.id };
+      } else {
+        stored = await insertRecipesWithIngredients(tx, [
+          { ...source, recipe: { ...source.recipe, userId } },
+        ]);
+        target = { recipeId: stored.recipes[0].id, scannedItemId: null };
+      }
+
+      const [updated] = await tx
+        .update(mealPlanItems)
+        .set(target)
+        .where(and(eq(mealPlanItems.id, id), eq(mealPlanItems.userId, userId)))
+        .returning();
+      return { status: "changed", item: updated, stored };
+    },
+  );
+
+  if (result.status !== "changed") return result;
+  // The search index is outside the database: only after the commit.
+  if (result.stored) {
+    indexStoredRecipes(result.stored.recipes, result.stored.allIngredients);
+  }
+  return {
+    status: "changed",
+    item: result.item,
+    createdRecipe: result.stored?.recipes[0] ?? null,
+  };
 }
 
 export type MealPlanConfirmResult =

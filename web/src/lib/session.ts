@@ -242,7 +242,7 @@ export function apiOrigin(): string {
  * refuses that. Never throws: a request that never arrived is `status: 0`.
  */
 export async function call(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: Record<string, unknown>,
   headers?: Record<string, string>,
