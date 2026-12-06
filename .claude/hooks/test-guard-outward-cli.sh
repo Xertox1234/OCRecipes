@@ -7121,6 +7121,60 @@ printf '%s\n' '#!/bin/sh' 'case "${_OUT_SW_DEPTH:-0}" in 0) ;; *) exit 3 ;; esac
 ND_OUT=$(printf '%s' "bash -c 'gh api repos/o/r'" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | PATH="$ND_BS:$PATH" LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
 n="ND5l the run that reads a wrapper body fails to start: the deny, not silence"
 nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
+# ND5m. A run on a wrapper body that ends early but exits 0 (left open by ND5l). Its silence
+#      was read as "nothing to deny", and so were its fallback denies: those are printed as
+#      compact JSON, and the run above looked for the spaced form that jq prints. Measured: a
+#      jq that fails only inside the body run's deny(), TERM/HUP/PIPE/USR1/ALRM sent to the
+#      body run alone, a body run that prints nothing at all: a wrapped DELETE was allowed.
+#      A body run now prints one fixed line when it has read its command and found nothing to
+#      deny; any other output is a deny.
+nd_shim() {  # $1=tool to shadow ; $2=sh text run first when _OUT_SW_DEPTH is not 0 ; sets ND_BS
+  ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
+  printf '%s\n' '#!/bin/sh' 'case "${_OUT_SW_DEPTH:-0}" in 0) ;; *) '"$2"' ;; esac' \
+    "exec $(printf '%q' "$(command -v "$1")") \"\$@\"" > "$ND_BS/$1"; chmod +x "$ND_BS/$1"
+}
+nd_shimmed() {  # $1=command ; runs the hook with ND_BS first on PATH
+  ND_OUT=$(printf '%s' "$1" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | PATH="$ND_BS:$PATH" LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+}
+ND_DEL="bash -c 'gh api -X DELETE repos/o/r'"
+#      (The stand-in reads its input first: one that left it unread could end jq with a broken
+#      pipe, and that is the failed run ND5l already denies.)
+nd_shim bash 'cat >/dev/null; exit 0'
+nd_shimmed "$ND_DEL"
+n="ND5m the run on a wrapper body exits 0 and prints nothing: the deny, not silence"
+nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
+nd_shim bash 'cat >/dev/null; echo unexpected; exit 0'
+nd_shimmed "$ND_DEL"
+n="ND5m the run on a wrapper body prints some other text: the deny"
+nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
+nd_shim jq 'case "$1" in -n) exit 1 ;; esac'
+nd_shimmed "$ND_DEL"
+n="ND5m jq fails inside the body run's deny(): its compact fallback deny is carried up"
+nd_only_deny && nd_reason_has 'ended before it reached a decision' && nd_ok "$n" || nd_bad "$n"
+nd_shimmed "bash -c 'bash -c \"gh api -X DELETE repos/o/r\"'"
+n="ND5m the same in a body's body: the fallback deny is carried up two levels"
+nd_only_deny && nd_reason_has 'ended before it reached a decision' && nd_ok "$n" || nd_bad "$n"
+nd_shim jq 'exit 0'
+nd_shimmed "$ND_DEL"
+n="ND5m a jq that prints nothing in the body run (the command is never read): the deny"
+nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
+nd_shim jq 'case "$*" in *tool_input*) exit 0 ;; esac'
+nd_shimmed "$ND_DEL"
+n="ND5m a jq that reads the tool name but an empty command in the body run: the deny"
+nd_only_deny && nd_reason_has 'did not finish' && nd_ok "$n" || nd_bad "$n"
+ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
+nd_shimmed "bash -c 'bash -c \"gh api repos/o/r\"'"
+n="ND5m control: a read two wrappers deep is allowed, and the first run prints nothing"
+nd_silent && nd_ok "$n" || nd_bad "$n"
+nd_shimmed "bash -c 'echo \"guard-outward-cli: judged\"; gh api -X DELETE repos/o/r'"
+n="ND5m a body that prints the hook's own line and deletes: denied"
+nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
+#      And the time: every run of the hook costs about 0.9 s before it reads a byte (`gh api x`
+#      0.9 s, one call on each of three levels 3.2 s), so no size limit widens the 2.3 s left
+#      under a 10 s timeout by much (measured 2026-12-06). The timeout is 30 s instead.
+ND_TMO=$(jq -r '[.. | objects | select((.command? // "") | tostring | test("guard-outward-cli\\.sh")) | .timeout] | min' "${HOOK%/*}/../settings.json" 2>/dev/null)
+n="ND5m this hook's timeout in .claude/settings.json is at least 30 s"
+[ "${ND_TMO:-0}" -ge 30 ] 2>/dev/null && { echo "PASS: $n"; PASS=$((PASS+1)); } || { echo "FAIL: $n"; echo "  got: timeout=$ND_TMO"; FAIL=$((FAIL+1)); }
 # ND5i. Many unterminated heredocs before a comment (security review of HB). The comment
 #      stripper looked for each `<<`'s terminator by scanning the rest of the command, so 8000
 #      `cat <<Z` lines took the hook past its 10 s timeout (fail-open; 0.54 s on main).
@@ -8603,7 +8657,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # 2285 -> 2286 (a length already in the environment): +1 = ND5k.
 # 2286 -> 2298 (a depth already in the environment): +12 = ND5l, 9 values, 1 timed row, 1 control,
 # 1 row for a body run that does not finish.
-EXPECTED_TOTAL=2298
+# 2298 -> 2307 (a body run that ends early with exit 0): +9 = ND5m, 7 deny rows, 1 control
+# and 1 row on the timeout in settings.json.
+EXPECTED_TOTAL=2307
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

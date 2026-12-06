@@ -1211,9 +1211,17 @@ fix and 8 in 40 after it.
     top, 1 in a 31 KB body, 1 in a 31 KB body's body: every level filled, not the top alone);
     that text takes 5.1 s with no counted call in it. Reviewed at the final head before the
     merge (#2239).
-  - **Open: 2.3 s of margin on that shape, on this machine.** More would come from a lower
-    body limit (64 KB now) for bodies that hold a counted call, or from charging the child
-    calls times (top length + body length).
+  - **FIXED 2026-12-06 by a longer timeout: the 2.3 s of margin on that shape.** The two
+    limit changes recorded here first (a lower body limit, charging the child for top plus
+    body length) were measured and do not help: a body limit of 32 KB in place of 64 KB took
+    the slowest allowed shapes from 6.0 to 6.7 s down to 5.4 to 6.3 s, and shapes of 31 KB
+    and 63 KB in all still took 5.1 to 6.5 s. The cost is per run of the hook, not per byte:
+    `gh api x` (9 bytes) takes 0.9 s, the same call in a `bash -c` body 1.7 s, and one in
+    each of three levels (47 bytes) 3.2 s, spread over some hundreds of `grep` calls with
+    long patterns. So this hook's timeout in `.claude/settings.json` is 30 s in place of
+    10 s; the slowest allowed input found (7.7 s) is a quarter of it. No verdict changes,
+    and the timed rows keep their 9 s bounds. Still open: the 0.9 s per run itself, which
+    every `gh` command pays once.
   - **Fixed in the follow-up: the first run handed down a `_OUT_SW_TOP_LEN` already in its
     environment** in place of its own length. With the value 1 there, 2 calls in 172 KB over
     5 and 5 were allowed after 7.8 to 8.0 s. A command's own text cannot set the variable and
@@ -1229,17 +1237,28 @@ fix and 8 in 40 after it.
     first reader; and a body run that exits non-zero (it did not start, it crashed, it was
     killed, jq failed in front of it) is a deny. As with the length, only the hook's
     environment can set it, not a command's text. Rows ND5l (twelve).
-  - **Open, on `main` too (security check of that fix): a body run that ends early but exits
-    0 is still read as "nothing to deny".** The first run looks for `"permissionDecision":
-"deny"` with a space, which is what `deny()` prints through jq. The body run's two
-    fallback denies (the "hook ended before it reached a decision" trap, and the no-jq
-    branch) print compact JSON without the space and exit 0. Measured: TERM, HUP, PIPE, USR1
-    or ALRM sent to the body run alone, 10 to 300 ms in, and a wrapped DELETE was allowed;
-    the same with a jq that fails only inside the body run's `deny()`. It takes a signal
-    aimed at that one process, or a jq that differs between the two runs; no command text
-    does either. Fix: match either spacing, or better, have the body run print a token when
-    it has judged and treat any output without it as a deny (that also covers a body run
-    that exits 0 with no output at all).
+  - **FIXED 2026-12-06, on `main` too (security check of that fix): a body run that ended
+    early but exited 0 was read as "nothing to deny".** The first run looked for
+    `"permissionDecision": "deny"` with a space, which is what `deny()` prints through jq.
+    The body run's two fallback denies (the "hook ended before it reached a decision" trap,
+    and the no-jq branch) print compact JSON without the space and exit 0. Measured: TERM,
+    HUP, PIPE, USR1 or ALRM sent to the body run alone, and a wrapped DELETE was allowed;
+    the same with a jq that fails only inside the body run's `deny()`, and with a body run
+    that prints nothing. Now a body run prints one fixed line (`guard-outward-cli: judged`)
+    when it has read its command and found nothing to deny, and the run above takes only
+    that exact line as an allow: a deny in either spacing is carried up with its reason, and
+    silence or any other text is the "did not finish" deny. Rows ND5m (nine, one of them on
+    the timeout). Still open
+    and accepted: with `_OUT_SW_DEPTH` 1 or 2 already in the hook's environment, the first
+    run itself prints that line on an allow (plain text on stdout with exit 0, which the
+    harness does not read as a decision); and a `bash` or `jq` first on PATH that prints
+    that line for the body run is still believed, as any replaced tool is.
+  - **Open, on `main` too (security review of that fix, 2026-12-06): a replaced `awk` or
+    `sed` allows a mutating call with no wrapper at all.** With an `awk` first on PATH that
+    exits 0 and prints nothing, or a `sed` that exits 1, `gh api -X DELETE repos/o/r` was
+    allowed in silence. No command text replaces a tool on the hook's PATH; this is the
+    replaced-tool class, recorded because these two fail open where a failing `jq`, `grep`,
+    `tr`, `wc` or `cat` was measured to deny.
   - Rows ND5k (seventeen), corpus row `lp-site-apicount` (21 reads).
   - Still open: none of this was timed on the slow AWS CPU. The count is the largest any
     rendering holds and a call inside a substitution can count twice, so the 20 can fire
