@@ -1,6 +1,8 @@
 import {
   coachBlockSchema,
   type CoachBlock,
+  type LayoutPanelBlock,
+  type LayoutPiece,
 } from "@shared/schemas/coach-blocks";
 import {
   controlFitsBlock,
@@ -80,6 +82,67 @@ function cutLine(line: string): string {
     : `${line.slice(0, CARD_LINE_MAX - 1)}…`;
 }
 
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+/** The weekday of an ISO date, by UTC math so no zone shifts it. */
+const weekdayOf = (iso: string) =>
+  WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+
+type LayoutSingle = Extract<LayoutPiece, { figure: string }>;
+type LayoutValue = LayoutSingle["value"];
+
+/** One piece's figure as the card showed it. */
+function layoutFigure(
+  figure: string,
+  label: string,
+  value: LayoutValue,
+): string {
+  const name = clean(label, 40);
+  switch (value.kind) {
+    case "count":
+      return `${value.value} of ${value.of} ${name}`;
+    case "scalar":
+      return `${name} ${num(value.value)} ${value.unit}`;
+    case "ratio":
+      return `${name} ${Math.round((value.value / value.goal) * 100)}% of goal`;
+    case "series":
+      return `${name} ${value.points.map((p) => (p === null ? "-" : num(p))).join(", ")}`;
+    case "days": {
+      if (figure === "best_day") {
+        // The block cannot tell whether protein was met that day.
+        return `best day ${value.dates
+          .map((d) => `${weekdayOf(d)} ${d}`)
+          .join(", ")} (closest to the calorie goal with protein met)`;
+      }
+      const names = value.dates.map(weekdayOf).join(", ");
+      return figure === "missed_days"
+        ? `not logged ${names}`
+        : `${name} ${names}`;
+    }
+  }
+}
+
+function layoutPieceLines(piece: LayoutPiece): string[] {
+  if (piece.piece === "stat_row" || piece.piece === "pair") {
+    return piece.items.map((i) => layoutFigure(i.figure, i.label, i.value));
+  }
+  return [layoutFigure(piece.figure, piece.label, piece.value)];
+}
+
+function layoutPanelLine(block: LayoutPanelBlock): string {
+  return `Panel "${clean(block.title, 40)}" (${block.window} to ${block.endDate}): ${block.pieces
+    .flatMap(layoutPieceLines)
+    .join("; ")}`;
+}
+
 function lineFor(block: CoachBlock): string | null {
   switch (block.type) {
     case "suggestion_list":
@@ -127,6 +190,8 @@ function lineFor(block: CoachBlock): string | null {
     case "recipe_results":
       if (block.items.length === 0) return null;
       return `Recipes found: ${numbered(block.items.map((i) => clean(i.title)))}`;
+    case "layout_panel":
+      return layoutPanelLine(block);
     // A write card's line needs its row (describeWriteCard). The user's
     // answer to quick replies or a form arrives as their own message. The
     // rest are not cards the user reads as content.
