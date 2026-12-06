@@ -35,6 +35,7 @@ function slotFor(block: CoachBlock): PendingSlot {
     case "meal_plan_card":
     case "week_progress":
     case "weekly_report":
+    case "layout_panel":
       return "tall";
     default:
       return "medium";

@@ -7,6 +7,7 @@ import SuggestionList from "./SuggestionList";
 import InlineChart from "./InlineChart";
 import DayProgress from "./DayProgress";
 import WeekProgress from "./WeekProgress";
+import LayoutPanel from "./LayoutPanel";
 import LabelCompare from "./LabelCompare";
 import WeeklyReportCard from "./WeeklyReportCard";
 import CommitmentCard from "./CommitmentCard";
@@ -154,6 +155,8 @@ function renderBlock(
       return <DayProgress block={block} />;
     case "week_progress":
       return <WeekProgress block={block} />;
+    case "layout_panel":
+      return <LayoutPanel block={block} />;
     case "label_compare":
       return <LabelCompare block={block} />;
     case "weekly_report":

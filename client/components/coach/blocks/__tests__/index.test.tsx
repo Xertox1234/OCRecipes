@@ -353,3 +353,28 @@ describe("BlockRenderer — checked_trail", () => {
     expect(screen.getByText("Checked: today's log")).toBeTruthy();
   });
 });
+
+describe("BlockRenderer — layout_panel", () => {
+  it("draws a layout_panel block as the layout panel", () => {
+    renderComponent(
+      <BlockRenderer
+        block={{
+          type: "layout_panel",
+          title: "Your week",
+          window: "7d",
+          endDate: "2026-12-07",
+          pieces: [
+            {
+              piece: "headline",
+              figure: "days_logged",
+              label: "Days logged",
+              value: { kind: "count", value: 5, of: 7 },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("layout-panel")).toBeTruthy();
+    expect(screen.getByText("5 of 7 days logged")).toBeTruthy();
+  });
+});

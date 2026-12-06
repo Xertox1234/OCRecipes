@@ -31,6 +31,7 @@ describe("pendingSlots", () => {
         block("meal_plan_card"),
         block("week_progress"),
         block("weekly_report"),
+        block("layout_panel"),
       ]),
     ).toEqual([
       "short",
@@ -38,6 +39,7 @@ describe("pendingSlots", () => {
       "short",
       "medium",
       "medium",
+      "tall",
       "tall",
       "tall",
       "tall",
