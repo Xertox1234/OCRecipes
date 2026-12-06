@@ -1,7 +1,8 @@
 // The planner's right-hand pane: the day that was clicked, one planned meal,
 // or the add pane for a slot (PlannerAddPane.tsx, slice S3). Since slice S2 a
-// meal can be confirmed as eaten, given to someone else, or removed; changing
-// a meal's recipe arrives with a later slice.
+// meal can be confirmed as eaten, given to someone else, or removed; since
+// slice S5 it can become another dish ("Change this meal"), picked in the add
+// pane, keeping its day, servings and who it is for.
 // Spec: docs/superpowers/specs/2026-12-02-web-meal-planner-design.md.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -28,6 +29,8 @@ import {
   addedText,
   addStep,
   audienceOptions,
+  canChangeMeal,
+  changedText,
   confirmControl,
   dayHeading,
   daySections,
@@ -44,6 +47,7 @@ import {
 import {
   ApiProblem,
   useAddItem,
+  useChangeItem,
   useConfirmItem,
   useRemoveItem,
   useSetAudience,
@@ -93,6 +97,8 @@ interface Actions {
     choice: AudienceChoice,
   ) => void;
   confirm: (item: MealPlanItemWithRelations) => void;
+  /** Opens the ways to pick another dish for this meal. */
+  change: (item: MealPlanItemWithRelations) => void;
   showUpgrade: (item: MealPlanItemWithRelations) => void;
   problem: Problem | null;
   /** Something to say about a meal that is not a failure. */
@@ -113,9 +119,20 @@ const number = (value: number) => value.toLocaleString("en-US");
 export default function PlannerPane(props: PaneProps) {
   const { pane } = props;
   const heading = useRef<HTMLHeadingElement>(null);
+  // "Change this meal" is open for one meal, until the pane is sent somewhere
+  // else (a click in the grid changes the token).
+  const [changing, setChanging] = useState<{
+    itemId: number;
+    token: number;
+  } | null>(null);
+  const changingThis =
+    pane.kind === "meal" &&
+    changing?.itemId === pane.item.id &&
+    changing.token === props.focusToken &&
+    canChangeMeal(pane.item, props.confirmedIds);
   const paneKey =
     pane.kind === "meal"
-      ? `meal-${pane.item.id}`
+      ? `${changingThis ? "change" : "meal"}-${pane.item.id}`
       : pane.kind === "add"
         ? `add-${pane.day}-${pane.meal}`
         : `day-${pane.day}`;
@@ -198,7 +215,29 @@ export default function PlannerPane(props: PaneProps) {
       }),
   });
 
+  const [changeProblem, setChangeProblem] = useState<Problem | null>(null);
+  const changeItem = useChangeItem({
+    onDone: (input) => {
+      setSaid(changedText(input.title, input.note));
+      // With family planning on, the meal's own line already says it.
+      setNotice(
+        input.note && !props.family
+          ? { itemId: input.id, text: `${input.note}.` }
+          : null,
+      );
+      // Back to the meal, which now shows the new dish; focus follows.
+      focusAfterSwap.current = true;
+      setChanging((now) => (now?.itemId === input.id ? null : now));
+    },
+    onFailed: (input, error) =>
+      setChangeProblem({
+        itemId: input.id,
+        text: problemText("change", error),
+      }),
+  });
+
   const begin = () => {
+    setChangeProblem(null);
     setProblem(null);
     setUpgradeFor(null);
     setAddProblem(null);
@@ -224,6 +263,11 @@ export default function PlannerPane(props: PaneProps) {
       begin();
       setAudience.mutate({ id: item.id, choice });
     },
+    change: (item) => {
+      begin();
+      focusAfterSwap.current = true;
+      setChanging({ itemId: item.id, token: props.focusToken });
+    },
     confirm: (item) => {
       begin();
       confirmItem.mutate({
@@ -237,13 +281,25 @@ export default function PlannerPane(props: PaneProps) {
   // Going somewhere else in the pane leaves the last message behind.
   const onSelect = (next: Selection) => {
     begin();
+    setChanging(null);
     focusAfterSwap.current = false;
     props.onSelect(next);
+  };
+
+  const closeChange = () => {
+    begin();
+    focusAfterSwap.current = true;
+    setChanging(null);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || pane.kind === "day") return;
     event.preventDefault();
+    // From the ways to change a meal, Escape goes back to the meal.
+    if (changingThis) {
+      closeChange();
+      return;
+    }
     props.onBackToGrid(pane.day, pane.meal);
   };
 
@@ -284,6 +340,48 @@ export default function PlannerPane(props: PaneProps) {
               addItem.mutate(input);
             }}
             onBack={() => onSelect({ kind: "day", day: pane.day })}
+          />
+        ) : pane.kind === "meal" && changingThis ? (
+          <PlannerAddPane
+            day={pane.day}
+            meal={pane.meal}
+            today={props.today}
+            plan={props.plan}
+            family={props.family}
+            userAllergies={props.userAllergies}
+            defaultChoice={props.defaultChoice}
+            heading={heading}
+            change={{
+              title: itemTitle(pane.item),
+              choice: {
+                audience: pane.item.audience,
+                familyProfileId: pane.item.familyProfileId,
+              },
+              servings: pane.item.servings,
+              recipeId: pane.item.recipeId,
+            }}
+            addingKey={
+              changeItem.isPending && changeItem.variables?.id === pane.item.id
+                ? changeItem.variables.key
+                : null
+            }
+            locked={changeItem.isPending || addItem.isPending}
+            problem={
+              changeProblem?.itemId === pane.item.id ? changeProblem.text : null
+            }
+            onAdd={(input) => {
+              if (changeItem.isPending) return;
+              setChangeProblem(null);
+              setSaid("");
+              changeItem.mutate({
+                id: pane.item.id,
+                key: input.key,
+                source: input.source,
+                title: input.title,
+                note: input.note,
+              });
+            }}
+            onBack={closeChange}
           />
         ) : pane.kind === "meal" ? (
           <MealPane
@@ -686,6 +784,15 @@ function MealPane(
               onClick={() => setChoosing((open) => !open)}
             >
               Who’s it for?
+            </button>
+          ) : null}
+          {canChangeMeal(item, props.confirmedIds) ? (
+            <button
+              type="button"
+              className="btn btn-quiet btn-small"
+              onClick={() => actions.change(item)}
+            >
+              Change this meal
             </button>
           ) : null}
           <button

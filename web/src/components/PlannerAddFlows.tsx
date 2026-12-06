@@ -29,6 +29,7 @@ import {
   canEstimate,
   remainingNote,
   suggestionLine,
+  type PickWords,
   type AiAction,
 } from "../lib/planner";
 import { ApiProblem, useEstimateFood } from "../lib/planner-data";
@@ -55,6 +56,8 @@ function FlowHead(props: {
   title: string;
   /** False when the flow puts focus somewhere better (its text box). */
   takesFocus: boolean;
+  /** "Other ways to add", or to change when the pane changes a meal. */
+  backLabel: string;
   onBack: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -70,7 +73,7 @@ function FlowHead(props: {
       </h3>
       <button type="button" className="plan-flow-back" onClick={props.onBack}>
         <ChevronLeft size={14} />
-        Other ways to add
+        {props.backLabel}
       </button>
     </div>
   );
@@ -86,6 +89,9 @@ export function SuggestFlow(props: {
   /** The suggestion on its way into the plan (its place in the list). */
   addingIndex: number | null;
   locked: boolean;
+  /** Adding a meal or changing one: the pane's words differ. */
+  words: PickWords;
+  backLabel: string;
   onRetry: () => void;
   onPick: (suggestion: MealSuggestion, index: number) => void;
   onBack: () => void;
@@ -101,6 +107,7 @@ export function SuggestFlow(props: {
         id="plan-suggest-heading"
         title="Suggest a meal"
         takesFocus
+        backLabel={props.backLabel}
         onBack={props.onBack}
       />
       {props.pending ? (
@@ -151,7 +158,7 @@ export function SuggestFlow(props: {
                       ) : null}
                       <span className="plan-row-macros">
                         {props.addingIndex === index
-                          ? "Adding…"
+                          ? props.words.busy
                           : suggestionLine(suggestion)}
                       </span>
                     </span>
@@ -161,8 +168,7 @@ export function SuggestFlow(props: {
             </ul>
           )}
           <p className="plan-add-note">
-            Pick one to add it to the plan. {remainingNote(data.remainingToday)}
-            .
+            {props.words.pickNote} {remainingNote(data.remainingToday)}.
           </p>
         </>
       ) : null}
@@ -186,6 +192,13 @@ export function SimpleEntryFlow(props: {
    * flow it would be out of sight under a long entry.
    */
   addProblem: string | null;
+  words: PickWords;
+  backLabel: string;
+  /**
+   * Set when the entry replaces a planned meal: that meal keeps its servings,
+   * so there is nothing to choose. The note says so when it is not one.
+   */
+  keptServings?: { note: string | null };
   onAdd: (title: string, totals: EntryTotals, servings: number) => void;
   onBack: () => void;
 }) {
@@ -321,6 +334,7 @@ export function SimpleEntryFlow(props: {
         id="plan-entry-heading"
         title="Simple Entry"
         takesFocus={false}
+        backLabel={props.backLabel}
         onBack={props.onBack}
       />
       <p className="sr-only" role="status">
@@ -499,34 +513,40 @@ export function SimpleEntryFlow(props: {
             <p className="plan-row-macros">{formatTotalsLine(totals)}</p>
           </div>
 
-          <div className="plan-entry-servings">
-            <span id="plan-entry-servings" className="plan-add-label">
-              Servings on the plan
-            </span>
-            <span
-              className="plan-stepper"
-              role="group"
-              aria-labelledby="plan-entry-servings"
-            >
-              <button
-                type="button"
-                aria-label="Fewer servings"
-                aria-disabled={servings <= 1 || props.locked}
-                onClick={() => changeServings(-1)}
+          {props.keptServings ? (
+            props.keptServings.note ? (
+              <p className="plan-add-note">{props.keptServings.note}</p>
+            ) : null
+          ) : (
+            <div className="plan-entry-servings">
+              <span id="plan-entry-servings" className="plan-add-label">
+                Servings on the plan
+              </span>
+              <span
+                className="plan-stepper"
+                role="group"
+                aria-labelledby="plan-entry-servings"
               >
-                −
-              </button>
-              <span className="plan-stepper-value">{servings}</span>
-              <button
-                type="button"
-                aria-label="More servings"
-                aria-disabled={servings >= MAX_ROW_QUANTITY || props.locked}
-                onClick={() => changeServings(1)}
-              >
-                +
-              </button>
-            </span>
-          </div>
+                <button
+                  type="button"
+                  aria-label="Fewer servings"
+                  aria-disabled={servings <= 1 || props.locked}
+                  onClick={() => changeServings(-1)}
+                >
+                  −
+                </button>
+                <span className="plan-stepper-value">{servings}</span>
+                <button
+                  type="button"
+                  aria-label="More servings"
+                  aria-disabled={servings >= MAX_ROW_QUANTITY || props.locked}
+                  onClick={() => changeServings(1)}
+                >
+                  +
+                </button>
+              </span>
+            </div>
+          )}
 
           {shownProblem ? (
             <p className="plan-action-problem" role="alert">
@@ -539,7 +559,11 @@ export function SimpleEntryFlow(props: {
             aria-disabled={rows.length === 0 || waiting || props.locked}
             onClick={add}
           >
-            {props.adding ? "Adding…" : `Add to ${mealLabel}`}
+            {props.adding
+              ? props.words.busy
+              : props.keptServings
+                ? `Change ${mealLabel.toLowerCase()} to this`
+                : `Add to ${mealLabel}`}
           </button>
         </div>
       )}

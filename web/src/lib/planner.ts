@@ -502,7 +502,7 @@ export function audienceOptions(
   ];
 }
 
-export type MealAction = "remove" | "audience" | "confirm" | "add";
+export type MealAction = "remove" | "audience" | "confirm" | "add" | "change";
 
 /** The upgrade notes: the website has no way to buy, the phone app does. */
 export const UPGRADE_NOTE: Record<"confirm" | "audience", string> = {
@@ -517,6 +517,7 @@ const ACTION_FAILED: Record<MealAction, string> = {
   audience: "We couldn’t change who this meal is for. Please try again.",
   confirm: "We couldn’t mark this meal as eaten. Please try again.",
   add: "We couldn’t add this to your plan. Please try again.",
+  change: "We couldn’t change this meal. Please try again.",
 };
 
 /** Why a change to a meal did not happen, in words for beside the control. */
@@ -530,8 +531,9 @@ export function actionProblemText(action: MealAction, reply: Reply): string {
     return "Too many changes at once. Wait a minute, then try again.";
   }
   if (code === "ALREADY_CONFIRMED") {
-    return action === "confirm"
-      ? "Already marked as eaten"
+    if (action === "confirm") return "Already marked as eaten";
+    return action === "change"
+      ? "This meal is already marked as eaten, so it can’t be changed."
       : "This meal is already marked as eaten, so it can’t move to someone else.";
   }
   if (code === "PREMIUM_REQUIRED") {
@@ -541,7 +543,11 @@ export function actionProblemText(action: MealAction, reply: Reply): string {
     return "Family meal planning is turned off. Turn it on in the phone app.";
   }
   if (reply.status === 404) {
-    return action === "add"
+    // A change can lose either: the server names which ("Item not found").
+    const recipeGone =
+      action === "add" ||
+      (action === "change" && body.error !== "Item not found");
+    return recipeGone
       ? "This recipe is no longer in your recipes."
       : "This meal is no longer in your plan.";
   }
@@ -851,4 +857,77 @@ export function isSuggestionReply(
         ),
     )
   );
+}
+
+// --- Change this meal (slice S5) --------------------------------------------
+
+/**
+ * Whether "Change this meal" is drawn. A meal already eaten cannot change
+ * (the food log would no longer match the plan; the server refuses with
+ * 409), so nothing is offered until the day's eaten meals are known.
+ */
+export function canChangeMeal(
+  item: Pick<MealPlanItemWithRelations, "id">,
+  confirmedIds: Set<number> | undefined,
+): boolean {
+  return confirmedIds !== undefined && !confirmedIds.has(item.id);
+}
+
+/** What a screen reader hears once a meal has changed. */
+export function changedText(title: string, note: string | null): string {
+  const changed = `Changed to ${title}`;
+  return note ? `${changed}. ${note}.` : changed;
+}
+
+/**
+ * A change keeps the meal's servings, so the new dish's numbers are counted
+ * that many times. Said only when that is not once.
+ */
+export function keptServingsNote(
+  servings: string | null | undefined,
+): string | null {
+  const count = parseFloat(servings || "1");
+  if (!Number.isFinite(count) || count === 1) return null;
+  return `This meal stays at ${count} servings on the plan.`;
+}
+
+/** The add pane's words, and the same pane's words when it changes a meal. */
+export interface PickWords {
+  /** On the picked row or button while the request is out. */
+  busy: string;
+  /** The allergy question's yes. */
+  anyway: string;
+  /** The allergy question itself. */
+  ask: string;
+  /** Under the suggestions. */
+  pickNote: string;
+}
+
+export const ADD_WORDS: PickWords = {
+  busy: "Adding…",
+  anyway: "Add anyway",
+  ask: "Add it to the plan anyway?",
+  pickNote: "Pick one to add it to the plan.",
+};
+
+export const CHANGE_WORDS: PickWords = {
+  busy: "Changing…",
+  anyway: "Change anyway",
+  ask: "Change the meal to it anyway?",
+  pickNote: "Pick one to change the meal to it.",
+};
+
+/**
+ * The saved recipes without the one a meal already is: it is not offered as
+ * its own replacement. The total drops with it, so "N of M" stays true.
+ */
+export function withoutRecipe<T extends { id: number }>(
+  list: { items: T[]; total: number },
+  recipeId: number,
+): { items: T[]; total: number } {
+  const items = list.items.filter((recipe) => recipe.id !== recipeId);
+  return {
+    items,
+    total: list.total - (list.items.length - items.length),
+  };
 }

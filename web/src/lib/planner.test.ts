@@ -11,6 +11,10 @@ import {
   aiProblemText,
   audienceOptions,
   canEstimate,
+  canChangeMeal,
+  changedText,
+  keptServingsNote,
+  withoutRecipe,
   confirmControl,
   dayHeading,
   daySections,
@@ -1076,5 +1080,66 @@ describe("what the AI routes sent", () => {
     expect(bad({ ingredients: undefined })).toBe(false);
     expect(bad({ ingredients: [{ name: 1 }] })).toBe(false);
     expect(isSuggestionReply({ suggestions: [suggestion] })).toBe(false);
+  });
+});
+
+describe("Change this meal (slice S5)", () => {
+  const meal = { id: 7 };
+
+  it("is offered only once the day's eaten meals are known and this is not one", () => {
+    expect(canChangeMeal(meal, new Set())).toBe(true);
+    expect(canChangeMeal(meal, new Set([7]))).toBe(false);
+    expect(canChangeMeal(meal, undefined)).toBe(false);
+  });
+
+  it("says what the meal changed to, with the allergen note when there is one", () => {
+    expect(changedText("Lentil soup", null)).toBe("Changed to Lentil soup");
+    expect(changedText("Lentil soup", "Allergens not checked")).toBe(
+      "Changed to Lentil soup. Allergens not checked.",
+    );
+  });
+
+  it("says the servings stay only when there is more than one way to read the numbers", () => {
+    expect(keptServingsNote("1")).toBeNull();
+    expect(keptServingsNote(null)).toBeNull();
+    expect(keptServingsNote("2.00")).toBe(
+      "This meal stays at 2 servings on the plan.",
+    );
+    expect(keptServingsNote("0.50")).toBe(
+      "This meal stays at 0.5 servings on the plan.",
+    );
+  });
+
+  const reply = (status: number, code?: string, error?: string) => ({
+    status,
+    body: status === 0 ? null : { code, error },
+  });
+
+  it("explains why an eaten meal cannot be changed", () => {
+    expect(
+      actionProblemText("change", reply(409, "ALREADY_CONFIRMED", "x")),
+    ).toBe("This meal is already marked as eaten, so it can’t be changed.");
+  });
+
+  it("tells a meal that is gone from a recipe that is gone", () => {
+    expect(
+      actionProblemText("change", reply(404, "NOT_FOUND", "Item not found")),
+    ).toBe("This meal is no longer in your plan.");
+    expect(
+      actionProblemText("change", reply(404, "NOT_FOUND", "Recipe not found")),
+    ).toBe("This recipe is no longer in your recipes.");
+  });
+
+  it("has its own words for a failure with no reason", () => {
+    expect(actionProblemText("change", reply(500))).toBe(
+      "We couldn’t change this meal. Please try again.",
+    );
+  });
+
+  it("leaves the meal's own recipe out of the list, and out of the count", () => {
+    const list = { items: [{ id: 1 }, { id: 2 }], total: 60 };
+    expect(withoutRecipe(list, 2)).toEqual({ items: [{ id: 1 }], total: 59 });
+    // Not among the loaded ones: nothing to leave out.
+    expect(withoutRecipe(list, 9)).toEqual(list);
   });
 });

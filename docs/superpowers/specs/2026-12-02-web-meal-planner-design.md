@@ -255,6 +255,29 @@ S4 is built (2026-12-05), web only: all three routes were already there. What it
 - **The new meal's picture** is made after the save, as on the phone. The cell shows the title
   until a later read of the plan brings the picture; the web does not poll for it.
 
+S5 is built (2026-12-05): the new route, then the pane. What it settled:
+
+- **The route** is as specified above. Storage does every check in one transaction under the
+  item's row lock (`changeMealPlanItemSource`): not the caller's item, already confirmed, a recipe
+  or scanned item that is not the caller's live one. Each refusal comes before a new recipe is
+  saved, so a refused change leaves no recipe behind. The body is the source alone; any other
+  field is refused with 400, so a client cannot believe it changed the servings.
+- **One recipe insert.** `insertRecipesWithIngredients` now serves the change and
+  `createMealPlanFromSuggestions`; the add route and the change route share one preparation of an
+  inline recipe (`readyInlineRecipe`).
+- **The pane reuses the add pane.** "Change this meal" sits with the meal's other actions and
+  opens the add pane's ways of picking (Simple Entry, Suggest a meal, the saved recipes) under
+  "Change Dinner · Sun, Dec 6". "Who's it for?" is not asked: the meal keeps who it is for, and
+  the allergy check runs against those people. The meal's own recipe is not offered.
+- **Servings stay.** Simple Entry shows no servings control in a change; when the meal has more
+  than one serving the pane says "This meal stays at 2 servings on the plan."
+- **Hidden** for a meal that is eaten (P5) and while the day's eaten meals are not known. The
+  409 has its own words for a meal eaten in between.
+- **Not shown early.** The meal changes on screen when the server has answered and the meals
+  have been read again; then the pane goes back to the meal. Escape steps back one level at a
+  time: a flow, the ways of changing, the meal, the day.
+- **The phone** does not call the route yet.
+
 ## Testing (TDD)
 
 - Moved functions: their existing tests move with them; new cases for a four-day list (count out

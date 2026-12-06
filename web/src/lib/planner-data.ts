@@ -476,6 +476,60 @@ export function useAddItem(outcome: {
   });
 }
 
+// --- Change this meal (slice S5) --------------------------------------------
+
+export interface ChangeInput {
+  /** The planned meal that changes. */
+  id: number;
+  /** Names what it changes to, so its own button can say "Changing…". */
+  key: string;
+  source: AddSource;
+  title: string;
+  /** "Allergens not checked", carried through to what is said afterwards. */
+  note: string | null;
+}
+
+/**
+ * PUT /api/meal-plan/items/:id/recipe: the meal becomes another dish and
+ * keeps its day, meal, servings, audience and place in the slot. The body is
+ * the source alone; the server refuses anything else. Not shown before the
+ * server answers (a new recipe has no id or picture until then); the call
+ * stays busy until the meals have been read again. A 404 may mean the recipe
+ * is gone and a 409 that the meal was eaten meanwhile, so both lists behind
+ * those are read again.
+ */
+export function useChangeItem(outcome: Outcome<ChangeInput>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: ChangeInput): Promise<void> => {
+      const reply = await call(
+        "PUT",
+        `/api/meal-plan/items/${input.id}/recipe`,
+        { ...input.source },
+      );
+      if (reply.status < 200 || reply.status >= 300) {
+        throw new ApiProblem(reply);
+      }
+      if ("recipe" in input.source) {
+        void client.invalidateQueries({ queryKey: RECIPES_KEY, exact: true });
+      }
+      await client.invalidateQueries({ queryKey: PLAN_KEY });
+    },
+    onSuccess: (_data, input) => outcome.onDone(input),
+    onError: (error, input) => {
+      // The request may still have arrived; only the server knows.
+      void client.invalidateQueries({ queryKey: PLAN_KEY });
+      if (error instanceof ApiProblem && error.reply.status === 404) {
+        void client.invalidateQueries({ queryKey: RECIPES_KEY, exact: true });
+      }
+      if (error instanceof ApiProblem && error.reply.status === 409) {
+        void client.invalidateQueries({ queryKey: SUMMARY_KEY });
+      }
+      outcome.onFailed(input, error);
+    },
+  });
+}
+
 // --- Simple Entry and Suggest a meal (slice S4) -----------------------------
 //
 // Both ask an AI model, which costs money and, for suggestions, one of the

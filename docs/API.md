@@ -1313,6 +1313,34 @@ Content-Type: application/json
 
 ---
 
+#### Change a Planned Meal
+
+Swaps what a planned meal is, in place. The item keeps its date, meal type, servings, audience,
+family profile and sort order.
+
+```http
+PUT /api/meal-plan/items/:id/recipe
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "recipeId": 9 }
+```
+
+**Body Fields** — exactly one of the three; any other field is refused (`400`).
+| Field | Type | Description |
+|-------|------|-------------|
+| recipeId | number | One of the caller's meal plan recipes |
+| scannedItemId | number | One of the caller's scanned items |
+| recipe | object | A new recipe (same shape as the inline `recipe` of the add route), saved in the same transaction |
+
+**Response** `200 OK` — Returns the updated meal plan item.
+
+**Errors** `400` invalid body or a recipe that fails the quality check · `404` the item, recipe
+or scanned item is not the caller's · `409 ALREADY_CONFIRMED` the meal is already confirmed as
+eaten.
+
+---
+
 #### Remove Item from Meal Plan
 
 Removes an item from the meal plan.

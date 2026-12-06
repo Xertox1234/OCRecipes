@@ -357,11 +357,61 @@ nutrition lookups and the saves were the real ones.
 - An estimate the stand-in refused: "We couldn't estimate that. Try a simpler description." under
   the field; the text stays.
 - Escape in a flow: back to the menu, focus on the pane's heading, the address unchanged.
-  (Changed after this check, not seen in a browser: with an estimate on screen Escape stays in
-  the flow, and a failed add's reason shows beside the Add button, not above the flow.)
+  With an estimate on screen Escape stays in the flow, and a failed add's reason shows beside
+  the Add button, not above the flow (both seen later the same day).
+- A suggestion that clashes with the profile's allergy stops at "Allergy check"; "Add anyway"
+  adds it and the cell carries the warning mark (seen later the same day).
 - 375 px: no sideways scroll in the review step.
 
-Not checked in a browser: a real model's answers, a suggestion that clashes with an allergy (the
-check is unit-tested and the question block is S3's), the free plan's upgrade line, AI sharing
+Not checked in a browser: a real model's answers, the free plan's upgrade line, AI sharing
 switched off, the day's limit, light theme for the new controls, a screen reader, Safari and
 Firefox.
+
+## Meal plan, slice S5: Change this meal (2026-12-05)
+
+Same direction and tokens; no new control. A planned meal gains one quiet button, and the add
+pane serves a second purpose.
+
+### What people touch
+
+| Thing              | How it shows the direction                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| "Change this meal" | A quiet small button beside "Who's it for?", before Remove. Not drawn for an eaten meal                 |
+| The change pane    | The add pane under "Change Dinner · Sun, Dec 6": a line naming the dish it is now, then the same rows   |
+| Back link          | The meal's title in place of the day                                                                    |
+| Servings           | No control. One quiet line when the meal has more than one serving: "This meal stays at 2 servings…"    |
+| Words              | "Changing…", "Change anyway", "Change dinner to this", "Other ways to change"; the shapes are the add's |
+| A failed change    | One red line where the add's would be; the picked row is free again                                     |
+
+### Moments
+
+| Moment          | How often         | What it means    | Budget                                                             |
+| --------------- | ----------------- | ---------------- | ------------------------------------------------------------------ |
+| Open the change | A few per session | "Something else" | The pane's short fade; focus on the heading                        |
+| Pick            | A few per session | "This instead"   | "Changing…" on what was pressed; then the meal, with the new dish  |
+| Back out        | A few per session | "Never mind"     | Escape or the back link: one level at a time, focus on the heading |
+
+No signature moment and nothing new moves. Under reduced motion the pane changes at once.
+
+### States checked
+
+Dev server against this branch's API, built-in browser (Chromium), local demo account (premium,
+one family profile allergic to tree nuts), 2026-12-05, dark theme. The AI answers came from the
+local stand-in and pictures were switched off: nothing was spent.
+
+- A dinner planned for the profile, 2 servings: "Change this meal" opens the change pane with
+  focus on its heading and "This meal stays at 2 servings on the plan."
+- Suggest a meal, a pick with almonds: "Allergy check … Contains tree nuts — Ivy … Change the
+  meal to it anyway?"; "Change anyway" changes it. The meal keeps its address, the profile and
+  2 × the numbers; the clash line shows; a screen reader hears "Changed to …".
+- A saved recipe with no ingredients: changed, with "Allergens not checked" said and shown. The
+  meal's own recipe is not in the list.
+- Simple Entry in a change: no servings control; the button reads "Change dinner to this".
+- Escape: with an estimate on screen it stays; from the ways of changing it goes back to the
+  meal; from the meal to the day.
+- An eaten meal shows "Eaten" and no "Change this meal".
+- With the API stopped: "We couldn't reach OCRecipes. Check your connection and try again."
+
+Not checked in a browser: a Simple Entry carried through to the change (its request is the
+suggestion's, with other contents), the 409 text for a meal eaten in between (unit test), the
+free plan, light theme, 375 px, a screen reader, Safari and Firefox, production.
