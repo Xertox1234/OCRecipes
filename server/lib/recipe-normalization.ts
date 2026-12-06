@@ -145,8 +145,10 @@ export function normalizeUnit(unit: string | null | undefined): string {
 
 // ── Ingredients ─────────────────────────────────────────────────────────────
 
-const MEASUREMENT_RE =
-  /^(\d+(?:\/\d+)?(?:\.\d+)?)\s+(tablespoons?|tbsp|teaspoons?|tsp|ounces?|oz|pounds?|lbs?|cups?|grams?|g|kg|ml|l)\s+(.+)$/i;
+// The name starts with a non-space character, so a run of spaces has only
+// one reading and a failed match cannot retry them (CodeQL js/polynomial-redos).
+export const MEASUREMENT_RE =
+  /^(\d+(?:\/\d+)?(?:\.\d+)?)\s+(tablespoons?|tbsp|teaspoons?|tsp|ounces?|oz|pounds?|lbs?|cups?|grams?|g|kg|ml|l)\s+(\S.*)$/i;
 
 export interface IngredientInput {
   name: string;

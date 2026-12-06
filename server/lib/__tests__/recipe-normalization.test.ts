@@ -5,6 +5,7 @@ import {
   normalizeDifficulty,
   normalizeInstructions,
   normalizeIngredient,
+  MEASUREMENT_RE,
   normalizeUnit,
   normalizeRecipeFields,
 } from "../recipe-normalization";
@@ -244,6 +245,18 @@ describe("normalizeIngredient", () => {
     expect(result.quantity).toBe("3");
     expect(result.unit).toBe("tbsp");
     expect(result.name).toBe("2 Cups Flour");
+  });
+});
+
+describe("MEASUREMENT_RE", () => {
+  it("still splits a measurement from the name after several spaces", () => {
+    const match = "2 cups   diced tomatoes".match(MEASUREMENT_RE);
+    expect(match?.slice(1)).toEqual(["2", "cups", "diced tomatoes"]);
+  });
+  it("needs a name that starts with a character, so a run of spaces has one reading", () => {
+    // `\s+(.+)` could split the spaces between the two groups in many ways
+    // (CodeQL js/polynomial-redos); `\s+(\S.*)` cannot.
+    expect(MEASUREMENT_RE.test("9 g    ")).toBe(false);
   });
 });
 
