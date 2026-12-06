@@ -164,15 +164,23 @@ Then re-rank.
       made (the family is full, the allergies need consent, or the name is
       taken). Editing someone stays on the Family screen.
 
-- [ ] **A4. The Coach reads the family.** The Coach can read the stored
+- [x] **A4. The Coach reads the family.** The Coach can read the stored
       family profiles (names and allergens), refer to people by name, and
       note an allergy the user volunteers in the chat (owner ruling
       2026-12-04, which replaces "never sent to the AI" for the Coach).
-      Value: high. Size: M. Needs its own spec: a read tool or a context
-      line, whether severities are included, how the notebook stores a
-      family member's allergy, and the privacy page and AI sharing notice
-      change that must ship first. AI meal plan generation is not part of
-      this; it still gets only the headcount.
+      Value: high. Size: M. Spec:
+      `docs/superpowers/specs/2026-12-06-coach-reads-family-design.md`.
+      Done in three PRs: the privacy page and AI sharing notice first
+      (#2274), then the server (#2276), then the app (#2277). A `get_family`
+      read tool the Coach calls before suggesting food returns each
+      person's name and allergies with their severities; the note on a
+      profile is never sent. An allergy the user volunteers for someone
+      already in the family becomes a Save card that adds it to that
+      profile ("Add to Ivy's allergies"); the user picks the severity, and
+      Undo takes it back. It is never stored as a notebook note. The Coach
+      gives no allergy warnings: the user stays in charge of what is safe.
+      AI meal plan generation still gets only the headcount. Seen on the
+      iOS simulator only, not yet on a phone.
 
 ## Speak: the road to rung 10
 
