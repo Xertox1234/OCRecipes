@@ -37,7 +37,8 @@ export interface CoachStreamExtras {
  * scanned products side by side. "weekly_report" (A3): the user's weekly
  * report as a card that opens the full report. "reminders" (A3): a card that
  * switches the Coach Reminders types on and off. "family" (A3): a card that
- * adds one family member the user named.
+ * adds one family member the user named. "layout_panel" (C5): the Coach's
+ * panel of server-filled pieces for a review of a stretch of days.
  */
 const EXTRA_CARD_KINDS = [
   "pantry",
@@ -52,6 +53,7 @@ const EXTRA_CARD_KINDS = [
   "weekly_report",
   "reminders",
   "family",
+  "layout_panel",
 ] as const;
 
 /** The POST body for a coach message; unset extras are left out. */
