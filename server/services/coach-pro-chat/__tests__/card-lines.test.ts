@@ -329,7 +329,7 @@ describe("layout_panel line", () => {
       {
         piece: "headline",
         figure: "days_logged",
-        label: "days logged",
+        label: "Days logged",
         value: { kind: "count", value: 5, of: 7 },
       },
       {
@@ -363,7 +363,11 @@ describe("layout_panel line", () => {
         piece: "note",
         figure: "best_day",
         label: "Best day",
-        value: { kind: "days", dates: ["2026-12-03"] },
+        value: {
+          kind: "days",
+          dates: ["2026-12-03"],
+          basis: "protein_met",
+        },
       },
       {
         piece: "note",
@@ -376,7 +380,28 @@ describe("layout_panel line", () => {
 
   it("carries the filled values, day names and the best-day reason", () => {
     expect(describeShownBlock(week)).toBe(
-      'Panel "Your week" (7d to 2026-12-06): 5 of 7 days logged; protein 82% of goal; calories 96% of goal; protein by day 120, 95, -, 140, 110, -, 60; best day Thursday 2026-12-03 (closest to the calorie goal with protein met); not logged Wednesday, Saturday',
+      'Panel "Your week" (7d to 2026-12-06): Days logged: 5 of 7; protein 82% of goal; calories 96% of goal; protein by day 120, 95, -, 140, 110, -, 60; best day Thursday 2026-12-03 (closest to the calorie goal with protein met); not logged Wednesday 2026-12-02, Saturday 2026-12-05',
+    );
+  });
+
+  it("words the best-day reason by its basis", () => {
+    const withBasis = (basis?: "protein_met" | "calories") =>
+      describeShownBlock({
+        ...week,
+        pieces: [
+          {
+            piece: "note",
+            figure: "best_day",
+            label: "Best day",
+            value: { kind: "days", dates: ["2026-12-03"], basis },
+          },
+        ],
+      } as CoachBlock);
+    expect(withBasis("calories")).toContain(
+      "best day Thursday 2026-12-03 (closest to the calorie goal; no day met protein)",
+    );
+    expect(withBasis()).toContain(
+      "best day Thursday 2026-12-03 (closest to the calorie goal)",
     );
   });
 

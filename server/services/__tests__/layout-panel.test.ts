@@ -139,7 +139,11 @@ describe("fillLayout", () => {
           piece: "note",
           figure: "best_day",
           label: "Best day",
-          value: { kind: "days", dates: ["2026-12-03"] },
+          value: {
+            kind: "days",
+            dates: ["2026-12-03"],
+            basis: "protein_met",
+          },
         },
         {
           piece: "note",
@@ -201,6 +205,7 @@ describe("fillLayout", () => {
     expect(pieceFor(best, "best_day")?.value).toEqual({
       kind: "days",
       dates: ["2026-12-03"],
+      basis: "protein_met",
     });
   });
 
@@ -259,6 +264,7 @@ describe("fillLayout", () => {
     expect(pieceFor(fill(req, windowOf(days)), "best_day")?.value).toEqual({
       kind: "days",
       dates: ["2026-12-02"],
+      basis: "protein_met",
     });
 
     const tie = [
@@ -273,7 +279,21 @@ describe("fillLayout", () => {
     expect(pieceFor(fill(req, windowOf(tie)), "best_day")?.value).toEqual({
       kind: "days",
       dates: ["2026-12-03"],
+      basis: "protein_met",
     });
+
+    const noProtein = [
+      day("2026-11-30", 0),
+      day("2026-12-01", 3, 1800, 40),
+      day("2026-12-02", 3, 2050, 40),
+      day("2026-12-03", 0),
+      day("2026-12-04", 0),
+      day("2026-12-05", 0),
+      day("2026-12-06", 0),
+    ];
+    expect(pieceFor(fill(req, windowOf(noProtein)), "best_day")?.value).toEqual(
+      { kind: "days", dates: ["2026-12-02"], basis: "calories" },
+    );
 
     const noGoal = windowOf(days, {
       goals: { calories: null, protein: 100, carbs: null, fat: null },

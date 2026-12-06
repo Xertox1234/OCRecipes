@@ -503,6 +503,8 @@ const layoutSeriesValue = z.object({
 const layoutDaysValue = z.object({
   kind: z.literal("days"),
   dates: z.array(layoutDate).min(1).max(28),
+  /** best_day only: which pool the day was picked from. */
+  basis: z.enum(["protein_met", "calories"]).optional(),
 });
 const layoutValueSchema = z.discriminatedUnion("kind", [
   layoutCountValue,

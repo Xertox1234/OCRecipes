@@ -108,7 +108,7 @@ function layoutFigure(
   const name = clean(label, 40);
   switch (value.kind) {
     case "count":
-      return `${value.value} of ${value.of} ${name}`;
+      return `${name}: ${value.value} of ${value.of}`;
     case "scalar":
       return `${name} ${num(value.value)} ${value.unit}`;
     case "ratio":
@@ -116,16 +116,19 @@ function layoutFigure(
     case "series":
       return `${name} ${value.points.map((p) => (p === null ? "-" : num(p))).join(", ")}`;
     case "days": {
+      const named = value.dates.map((d) => `${weekdayOf(d)} ${d}`).join(", ");
       if (figure === "best_day") {
-        // The block cannot tell whether protein was met that day.
-        return `best day ${value.dates
-          .map((d) => `${weekdayOf(d)} ${d}`)
-          .join(", ")} (closest to the calorie goal with protein met)`;
+        const reason =
+          value.basis === "protein_met"
+            ? "closest to the calorie goal with protein met"
+            : value.basis === "calories"
+              ? "closest to the calorie goal; no day met protein"
+              : "closest to the calorie goal";
+        return `best day ${named} (${reason})`;
       }
-      const names = value.dates.map(weekdayOf).join(", ");
       return figure === "missed_days"
-        ? `not logged ${names}`
-        : `${name} ${names}`;
+        ? `not logged ${named}`
+        : `${name} ${named}`;
     }
   }
 }

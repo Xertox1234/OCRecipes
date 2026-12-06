@@ -172,7 +172,13 @@ function bestDay(ctx: FillContext): FigureValue | null {
       best = d;
     }
   }
-  return best === null ? null : { kind: "days", dates: [best.date] };
+  return best === null
+    ? null
+    : {
+        kind: "days",
+        dates: [best.date],
+        basis: met.length > 0 ? "protein_met" : "calories",
+      };
 }
 
 const CATALOGUE = {

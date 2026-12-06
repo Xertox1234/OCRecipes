@@ -924,6 +924,24 @@ describe("layout_panel block", () => {
     expect(coachBlockSchema.safeParse(filled).success).toBe(true);
   });
 
+  it("accepts a days value with a basis and rejects an unknown one", () => {
+    const withBasis = (basis: string) =>
+      coachBlockSchema.safeParse({
+        ...panel,
+        pieces: [
+          {
+            piece: "note",
+            figure: "best_day",
+            label: "Best day",
+            value: { kind: "days", dates: ["2026-12-01"], basis },
+          },
+        ],
+      }).success;
+    expect(withBasis("protein_met")).toBe(true);
+    expect(withBasis("calories")).toBe(true);
+    expect(withBasis("x")).toBe(false);
+  });
+
   it("rejects a bad shape", () => {
     const ok = (pieces: unknown[]) =>
       coachBlockSchema.safeParse({ ...panel, pieces }).success;
