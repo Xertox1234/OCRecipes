@@ -20,7 +20,7 @@ export type { WeeklyInputs, WeeklyLog };
  * A day counts toward "low" only with this many meals logged; a day that meets
  * a goal counts as met however many meals were logged.
  */
-const FULL_DAY_MEALS = 2;
+export const FULL_DAY_MEALS = 2;
 const PROTEIN_MET_RATIO = 0.9;
 const RANGE_TOLERANCE = 0.1;
 const LOW_CALORIE_RATIO = 0.7;
