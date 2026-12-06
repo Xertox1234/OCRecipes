@@ -851,3 +851,87 @@ describe("weekly_report block (Coach roadmap A3)", () => {
     ).toBe(false);
   });
 });
+
+describe("layout_panel block", () => {
+  const panel = {
+    type: "layout_panel",
+    title: "Your week",
+    window: "7d",
+    endDate: "2026-12-05",
+    pieces: [
+      {
+        piece: "headline",
+        figure: "days_logged",
+        label: "Days logged",
+        value: { kind: "count", value: 5, of: 7 },
+      },
+    ],
+  };
+
+  it("rejects the model-written layout request", () => {
+    expect(
+      coachBlockSchema.safeParse({
+        type: "layout",
+        window: "7d",
+        pieces: [{ piece: "headline", figure: "days_logged" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts a filled panel", () => {
+    expect(coachBlockSchema.safeParse(panel).success).toBe(true);
+  });
+
+  it("accepts a stat_row and a pair of a trend and a note", () => {
+    const scalar = { kind: "scalar", value: 1800, unit: "kcal" };
+    const filled = {
+      ...panel,
+      pieces: [
+        {
+          piece: "stat_row",
+          items: [
+            { figure: "calories_avg", label: "Calories", value: scalar },
+            {
+              figure: "protein_avg",
+              label: "Protein",
+              value: { ...scalar, unit: "g" },
+            },
+          ],
+        },
+        {
+          piece: "pair",
+          items: [
+            {
+              piece: "trend",
+              figure: "calories_by_day",
+              label: "Calories",
+              value: {
+                kind: "series",
+                startDate: "2026-11-29",
+                points: [1, null, 3],
+              },
+            },
+            {
+              piece: "note",
+              figure: "missed_days",
+              label: "Missed",
+              value: { kind: "days", dates: ["2026-12-01"] },
+            },
+          ],
+        },
+      ],
+    };
+    expect(coachBlockSchema.safeParse(filled).success).toBe(true);
+  });
+
+  it("rejects a bad shape", () => {
+    const ok = (pieces: unknown[]) =>
+      coachBlockSchema.safeParse({ ...panel, pieces }).success;
+    expect(ok([])).toBe(false);
+    expect(
+      ok([{ ...panel.pieces[0], value: { kind: "count", value: 5, of: 0 } }]),
+    ).toBe(false);
+    expect(ok([{ ...panel.pieces[0], figure: "made_up" }])).toBe(false);
+    expect(ok([{ ...panel.pieces[0], label: "" }])).toBe(false);
+  });
+});

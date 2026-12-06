@@ -14,8 +14,10 @@ import {
   isWeekProgressRequest,
   readDayProgressRequest,
   readLabelCompareRequest,
+  readLayoutRequest,
   readWeeklyReportRequest,
   type DayProgressDay,
+  type LayoutRequest,
 } from "./day-progress-request";
 
 export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
@@ -41,7 +43,10 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
         (block as { type?: unknown }).type === "label_compare" ||
         // And the weekly report card (A3): it names a report, and the
         // server reads it (weekly-report-card.ts).
-        (block as { type?: unknown }).type === "weekly_report")
+        (block as { type?: unknown }).type === "weekly_report" ||
+        // And the layout panel (C5): the model asks with a `layout` request,
+        // the server fills the figures in.
+        (block as { type?: unknown }).type === "layout_panel")
     ) {
       logger.debug(
         { type: (block as { type?: unknown }).type },
@@ -80,6 +85,8 @@ export function parseBlocksFromContent(content: string): {
   labelCompare?: [number, number];
   /** The report the first weekly_report card asked for (A3). */
   weeklyReport?: number;
+  /** The first layout request the reply made (C5). */
+  layout?: LayoutRequest;
 } {
   const fences = extractBlockFences(content);
   // A card record the model copied from its history is not prose (C1).
@@ -91,6 +98,7 @@ export function parseBlocksFromContent(content: string): {
   let weekProgress = false;
   let labelCompare: [number, number] | undefined;
   let weeklyReport: number | undefined;
+  let layout: LayoutRequest | undefined;
 
   // warn, not debug: persistent model drift here silently strips every
   // interactive block, and debug is off in production.
@@ -110,6 +118,7 @@ export function parseBlocksFromContent(content: string): {
           weekProgress ||= isWeekProgressRequest(raw);
           labelCompare ??= readLabelCompareRequest(raw);
           weeklyReport ??= readWeeklyReportRequest(raw);
+          layout ??= readLayoutRequest(raw);
         }
       }
     } catch (err) {
@@ -124,6 +133,7 @@ export function parseBlocksFromContent(content: string): {
     ...(weekProgress && { weekProgress: true as const }),
     ...(labelCompare && { labelCompare }),
     ...(weeklyReport && { weeklyReport }),
+    ...(layout && { layout }),
   };
 }
 

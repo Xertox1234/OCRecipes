@@ -54,6 +54,47 @@ export function readLabelCompareRequest(
   return parsed.success ? parsed.data.scanIds : undefined;
 }
 
+// Coach roadmap C5, the layout panel: the request names a window and pieces
+// built from figure names, never numbers. Not strict, like the rest. Pieces are
+// shape-checked loosely: the names are judged where the panel is built, so one
+// bad piece never loses the request.
+export interface LayoutRequestPiece {
+  piece: string;
+  figure?: string;
+  figures?: string[];
+  label?: string;
+  items?: LayoutRequestPiece[];
+}
+export interface LayoutRequest {
+  title?: string;
+  window: "today" | "7d" | "14d" | "28d";
+  pieces: LayoutRequestPiece[];
+}
+
+const layoutRequestPieceSchema: z.ZodType<LayoutRequestPiece> = z.lazy(() =>
+  z.object({
+    piece: z.string(),
+    figure: z.string().optional(),
+    figures: z.array(z.string()).optional(),
+    label: z.string().optional(),
+    items: z.array(layoutRequestPieceSchema).optional(),
+  }),
+);
+const layoutRequestSchema = z.object({
+  type: z.literal("layout"),
+  title: z.string().optional(),
+  window: z.enum(["today", "7d", "14d", "28d"]),
+  pieces: z.array(layoutRequestPieceSchema).min(1),
+});
+
+/** The layout a model-authored `layout` block asks for, if it is one. */
+export function readLayoutRequest(raw: unknown): LayoutRequest | undefined {
+  const parsed = layoutRequestSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const { title, window, pieces } = parsed.data;
+  return { ...(title !== undefined && { title }), window, pieces };
+}
+
 // Coach roadmap A3, the weekly report card: the request names one report by
 // the id get_weekly_reports gave, never its numbers. Not strict, like the
 // rest. A report id is a 32-bit serial too.

@@ -595,6 +595,35 @@ describe("week_progress requests", () => {
     expect(parseBlocksFromContent("Plain text.").weekProgress).toBeUndefined();
   });
 
+  it("drops a model-written layout_panel and reads layout requests, first wins", () => {
+    const forged = {
+      type: "layout_panel",
+      title: "Mine",
+      window: "7d",
+      endDate: "2026-12-05",
+      pieces: [
+        {
+          piece: "headline",
+          figure: "days_logged",
+          label: "Days",
+          value: { kind: "count", value: 7, of: 7 },
+        },
+      ],
+    };
+    expect(validateBlocks([forged])).toEqual([]);
+    const request = (figure: string) => ({
+      type: "layout",
+      window: "7d",
+      pieces: [{ piece: "headline", figure }],
+    });
+    const parsed = parseBlocksFromContent(
+      fence([forged, request("days_logged"), request("calories_avg")]),
+    );
+    expect(parsed.blocks).toEqual([]);
+    expect(parsed.layout?.pieces[0].figure).toBe("days_logged");
+    expect(parseBlocksFromContent("Plain text.").layout).toBeUndefined();
+  });
+
   it("is offered in the prompt only to an app that can draw it", () => {
     const on = getBlocksSystemPrompt(false, {
       writeCards: true,

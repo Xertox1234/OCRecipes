@@ -453,6 +453,124 @@ export const weeklyReportBlockSchema = z.object({
 });
 export type WeeklyReportBlock = z.infer<typeof weeklyReportBlockSchema>;
 
+export const LAYOUT_WINDOWS = ["today", "7d", "14d", "28d"] as const;
+export const LAYOUT_FIGURES = [
+  "days_logged",
+  "calories_avg",
+  "protein_avg",
+  "carbs_avg",
+  "fat_avg",
+  "calories_vs_goal",
+  "protein_vs_goal",
+  "carbs_vs_goal",
+  "fat_vs_goal",
+  "protein_days_met",
+  "calorie_days_met",
+  "calories_by_day",
+  "protein_by_day",
+  "carbs_by_day",
+  "fat_by_day",
+  "missed_days",
+  "best_day",
+] as const;
+export type LayoutFigure = (typeof LAYOUT_FIGURES)[number];
+
+const layoutUnit = z.enum(["kcal", "g"]);
+const layoutDate = z.iso.date();
+
+// Filled values, discriminated on `kind`.
+const layoutCountValue = z.object({
+  kind: z.literal("count"),
+  value: z.number().int().min(0),
+  of: z.number().int().positive(),
+});
+const layoutScalarValue = z.object({
+  kind: z.literal("scalar"),
+  value: z.number().min(0),
+  unit: layoutUnit,
+});
+const layoutRatioValue = z.object({
+  kind: z.literal("ratio"),
+  value: z.number().min(0),
+  goal: z.number().positive(),
+  unit: layoutUnit,
+});
+const layoutSeriesValue = z.object({
+  kind: z.literal("series"),
+  startDate: layoutDate,
+  points: z.array(z.number().min(0).nullable()).min(1).max(28),
+});
+const layoutDaysValue = z.object({
+  kind: z.literal("days"),
+  dates: z.array(layoutDate).min(1).max(28),
+});
+const layoutValueSchema = z.discriminatedUnion("kind", [
+  layoutCountValue,
+  layoutScalarValue,
+  layoutRatioValue,
+  layoutSeriesValue,
+  layoutDaysValue,
+]);
+
+const layoutLabel = z.string().min(1).max(30);
+const layoutFigureName = z.enum(LAYOUT_FIGURES);
+
+const layoutSinglePieceSchema = z.object({
+  piece: z.enum(["headline", "ring", "trend", "note"]),
+  figure: layoutFigureName,
+  label: layoutLabel,
+  value: layoutValueSchema,
+});
+const layoutStatRowPieceSchema = z.object({
+  piece: z.literal("stat_row"),
+  items: z
+    .array(
+      z.object({
+        figure: layoutFigureName,
+        label: layoutLabel,
+        value: z.discriminatedUnion("kind", [
+          layoutScalarValue,
+          layoutCountValue,
+          layoutRatioValue,
+        ]),
+      }),
+    )
+    .min(2)
+    .max(3),
+});
+const layoutPairPieceSchema = z.object({
+  piece: z.literal("pair"),
+  items: z.array(layoutSinglePieceSchema).length(2),
+});
+
+/**
+ * The Coach's layout panel (Coach roadmap C5): a titled set of pieces, each
+ * filled with figures the server read for the window ending `endDate`.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "layout", window, pieces }`
+ * (named figures, never numbers), which this schema rejects; the server
+ * fills it in, and `validateBlocks` drops a model-written `layout_panel`.
+ */
+export const layoutPanelBlockSchema = z.object({
+  type: z.literal("layout_panel"),
+  title: z.string().min(1).max(40),
+  window: z.enum(LAYOUT_WINDOWS),
+  /** The last day of the window, the user's local `YYYY-MM-DD`. */
+  endDate: layoutDate,
+  pieces: z
+    .array(
+      z.union([
+        layoutSinglePieceSchema,
+        layoutStatRowPieceSchema,
+        layoutPairPieceSchema,
+      ]),
+    )
+    .min(1)
+    .max(6),
+});
+export type LayoutPanelBlock = z.infer<typeof layoutPanelBlockSchema>;
+export type LayoutPiece = LayoutPanelBlock["pieces"][number];
+
 // ── Discriminated union of all blocks ───────────────────────────────
 
 // recipe_results / recipe_questions are SERVER-BUILT (recipe finder, R6):
@@ -481,6 +599,7 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   weekProgressBlockSchema,
   labelCompareBlockSchema,
   weeklyReportBlockSchema,
+  layoutPanelBlockSchema,
 ]);
 
 export type CoachBlock = z.infer<typeof coachBlockSchema>;
