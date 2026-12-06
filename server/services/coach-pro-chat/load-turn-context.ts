@@ -84,6 +84,8 @@ export async function loadTurnContext(
     labelCompareCard?: boolean;
     /** The app can draw the weekly report card (A3). */
     weeklyReportCard?: boolean;
+    /** The app can draw the layout panel (C5). */
+    layoutPanelCard?: boolean;
     intent: CoachIntent;
     /** History the finder gate already read, if any. */
     finderHistory?: ChatMessage[];
@@ -164,6 +166,7 @@ export async function loadTurnContext(
       moreCharts: a.moreCharts,
       labelCompare: a.labelCompareCard,
       weeklyReport: a.weeklyReportCard,
+      layoutPanel: a.layoutPanelCard,
     });
   }
 

@@ -20,6 +20,7 @@ import { buildWeekProgressBlock } from "../week-progress";
 import { dropMoreCharts } from "../more-charts";
 import { buildLabelCompareBlock } from "../label-compare";
 import { buildWeeklyReportBlock } from "../weekly-report-card";
+import { buildLayoutPanelBlock } from "../layout-panel";
 import { createServiceLogger, toError } from "../../lib/logger";
 
 const log = createServiceLogger("coach-pro-chat");
@@ -45,20 +46,27 @@ function freeReplyBlocks(reply: ReplyResult): ReplyBlocks {
 /**
  * Coach roadmap T3: a progress card the reply asked for (the day's or the
  * week's), placed before its quick replies. One that can't be read is left
- * off; the reply still says how it is going.
+ * off; the reply still says how it is going. A build that returns null had
+ * nothing to show, which is not a failure: no card, and nothing logged.
  */
 async function withProgressCard(
   blocks: CoachBlock[],
-  build: () => Promise<CoachBlock>,
-  what: "Day progress" | "Week progress" | "Label compare" | "Weekly report",
+  build: () => Promise<CoachBlock | null>,
+  what:
+    | "Day progress"
+    | "Week progress"
+    | "Label compare"
+    | "Weekly report"
+    | "Layout panel",
 ): Promise<CoachBlock[]> {
-  let card: CoachBlock;
+  let card: CoachBlock | null;
   try {
     card = await build();
   } catch (err) {
     log.warn({ err: toError(err) }, `${what} card could not be built`);
     return blocks;
   }
+  if (!card) return blocks;
   const at = blocks.findIndex((b) => b.type === "quick_replies");
   return at === -1
     ? [...blocks, card]
@@ -134,6 +142,15 @@ async function proReplyBlocks(
         blocks,
         () => buildWeeklyReportBlock(weeklyReport, userId),
         "Weekly report",
+      );
+    }
+    // Coach roadmap C5: the panel the reply laid out, read for this user.
+    const { layout } = parsedBlocks;
+    if (cardsShown && layout && params.layoutPanelCard) {
+      blocks = await withProgressCard(
+        blocks,
+        () => buildLayoutPanelBlock(layout, { userId, tz: turn.tz }),
+        "Layout panel",
       );
     }
   }

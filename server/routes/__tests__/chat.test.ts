@@ -1091,6 +1091,7 @@ describe("Chat Routes", () => {
               "more_charts",
               "label_compare",
               "weekly_report",
+              "layout_panel",
               "reminders",
               "family",
             ],
@@ -1103,7 +1104,15 @@ describe("Chat Routes", () => {
           moreCharts: true,
           labelCompare: true,
           weeklyReport: true,
+          layoutPanel: true,
         }),
+      );
+      // 'layout_panel' (C5) alone is a kind the server knows, not a 400.
+      mockStreamingSetup();
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["layout_panel"] })).status).toBe(200);
+      expect(vi.mocked(getBlocksSystemPrompt).mock.calls.at(-1)?.[1]).toEqual(
+        expect.objectContaining({ writeCards: true, layoutPanel: true }),
       );
     });
 

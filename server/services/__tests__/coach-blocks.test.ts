@@ -10,6 +10,8 @@ import {
 } from "../coach-blocks";
 import { dropMoreCharts } from "../more-charts";
 import {
+  LAYOUT_FIGURES,
+  LAYOUT_WINDOWS,
   coachBlockSchema,
   mealPlanCardSchema,
   type CoachBlock,
@@ -878,6 +880,81 @@ describe("weekly_report requests (Coach roadmap A3)", () => {
 
   it("keeps the offer prompt equal to a rebuilt one", () => {
     const opts = { writeCards: true, weeklyReport: true, labelCompare: true };
+    expect(withOfferRecipeRule(getBlocksSystemPrompt(true, opts))).toBe(
+      getBlocksSystemPrompt(true, { ...opts, offer: true }),
+    );
+  });
+});
+
+describe("the layout panel in the prompt (Coach roadmap C5)", () => {
+  const on = getBlocksSystemPrompt(false, {
+    writeCards: true,
+    layoutPanel: true,
+  });
+  const off = getBlocksSystemPrompt(false, { writeCards: true });
+
+  it("is offered, with every figure name, only to an app that can draw it", () => {
+    expect(on).toContain('"layout"');
+    for (const figure of LAYOUT_FIGURES) expect(on).toContain(figure);
+    for (const window of LAYOUT_WINDOWS) expect(on).toContain(`"${window}"`);
+    for (const piece of [
+      "headline",
+      "ring",
+      "trend",
+      "stat_row",
+      "note",
+      "pair",
+    ]) {
+      expect(on).toContain(`"${piece}"`);
+    }
+    expect(off).not.toContain('"layout"');
+    expect(off).not.toContain("best_day");
+  });
+
+  it("adds at most 1300 characters and keeps the anchors", () => {
+    expect(on.length - off.length).toBeGreaterThan(0);
+    expect(on.length - off.length).toBeLessThanOrEqual(1300);
+    expect(on.split("\n\nExample response")).toHaveLength(2);
+    expect(on.split("\n\nRules:\n")).toHaveLength(2);
+    // Spliced after the weekly report, with every other card on too.
+    const all = getBlocksSystemPrompt(false, {
+      writeCards: true,
+      dayProgress: true,
+      weekProgress: true,
+      moreCharts: true,
+      labelCompare: true,
+      weeklyReport: true,
+      layoutPanel: true,
+      notesPaused: true,
+    });
+    expect(all.split("\n\nExample response")).toHaveLength(2);
+    expect(all.split("\n\nRules:\n")).toHaveLength(2);
+    expect(all.indexOf("- layout:")).toBeGreaterThan(
+      all.indexOf("- weekly_report:"),
+    );
+    expect(all).toContain('"ring"|"sparkline"|"heatmap"');
+  });
+
+  it("states when to use a panel, and that the model writes no numbers", () => {
+    expect(on).toMatch(/a panel is for a review[^.]* over a stretch/i);
+    expect(on).toMatch(/never put a panel and a week_progress in one reply/i);
+    expect(on).toMatch(/for a past week, use weekly_report/i);
+    expect(on).toMatch(/only the title and labels/);
+    expect(on).toMatch(/never a digit or a number/);
+  });
+
+  it("gives an example request the parser reads back", () => {
+    const example = on.match(/\{"type":"layout".*\}/)?.[0];
+    expect(example).toBeDefined();
+    const parsed = parseBlocksFromContent(
+      "Here.\n```coach_blocks\n[" + example + "]\n```",
+    );
+    expect(parsed.layout?.window).toBe("7d");
+    expect(parsed.layout?.pieces.length).toBeGreaterThan(1);
+  });
+
+  it("keeps the offer prompt equal to a rebuilt one", () => {
+    const opts = { writeCards: true, layoutPanel: true, weeklyReport: true };
     expect(withOfferRecipeRule(getBlocksSystemPrompt(true, opts))).toBe(
       getBlocksSystemPrompt(true, { ...opts, offer: true }),
     );

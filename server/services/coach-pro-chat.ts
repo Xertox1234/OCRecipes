@@ -137,6 +137,7 @@ export async function* handleCoachChat(
     moreCharts: cards.moreCharts,
     labelCompareCard: cards.labelCompare,
     weeklyReportCard: cards.weeklyReport,
+    layoutPanelCard: cards.layoutPanel,
     intent,
     finderHistory: finder.history,
   });

@@ -82,6 +82,8 @@ export interface CoachChatParams {
   labelCompareCard?: boolean;
   /** Coach roadmap A3: the app can draw the weekly report card. */
   weeklyReportCard?: boolean;
+  /** Coach roadmap C5: the app can draw the layout panel. */
+  layoutPanelCard?: boolean;
   /** The card on screen and the user's edits to it, sent with this message. */
   liveCard?: { cardId: string; edits: Record<string, unknown> };
   finder?: {

@@ -23,6 +23,21 @@ describe("deriveCardCapability", () => {
     );
     expect([...cap.kinds].sort()).toEqual(["family", "goals"]);
   });
+
+  it("turns the layout panel on only for Coach Pro with write cards (C5)", () => {
+    expect(
+      deriveCardCapability(params({ writeCards: true, layoutPanelCard: true }))
+        .layoutPanel,
+    ).toBe(true);
+    expect(
+      deriveCardCapability(params({ layoutPanelCard: true })).layoutPanel,
+    ).toBe(false);
+    expect(
+      deriveCardCapability(
+        params({ isCoachPro: false, writeCards: true, layoutPanelCard: true }),
+      ).layoutPanel,
+    ).toBe(false);
+  });
 });
 
 describe("cardToolOptions", () => {

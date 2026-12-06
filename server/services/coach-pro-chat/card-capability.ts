@@ -23,6 +23,7 @@ export interface CardCapability {
   moreCharts: boolean;
   labelCompare: boolean;
   weeklyReport: boolean;
+  layoutPanel: boolean;
 }
 
 /** Write cards ride on Coach Pro's blocks; the free tier never gets them. */
@@ -44,6 +45,7 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
     moreCharts: on(params.moreCharts),
     labelCompare: on(params.labelCompareCard),
     weeklyReport: on(params.weeklyReportCard),
+    layoutPanel: on(params.layoutPanelCard),
   };
 }
 
