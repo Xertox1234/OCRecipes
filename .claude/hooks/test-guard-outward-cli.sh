@@ -8334,7 +8334,7 @@ assert_deny "ST2 'echo \$(2>\$(echo x) \$(true) eas update)' denies" "$(jsonc $'
 # `pr merge 1`, never the tool (checked with a PATH stub). main denied these from the hole;
 # the placeholder reads them as the top level already did. Pinned so a flip back is deliberate.
 assert_allow "ST2 control 'echo \$(2>> \$(true)eas update)' stays allowed (glued target)" "$(jsonc $'echo $(2>> $(true)eas update)')"
-assert_allow "ST2 control 'echo \$(ls; 2>&\$(echo x)gh pr merge 1)' stays allowed (glued target)" "$(jsonc $'echo $(ls; 2>&$(echo x)gh pr merge 1)')"
+assert_allow "ST2 control 'echo \$(ls; 2>\$(echo x)gh pr merge 1)' stays allowed (glued target)" "$(jsonc $'echo $(ls; 2>$(echo x)gh pr merge 1)')"
 
 # CB (2026-11-29, a comment hid the next line): bash ends a comment at the newline, and a
 # backslash or quote inside the comment is comment text. The flat renderings joined the
