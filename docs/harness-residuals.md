@@ -1485,11 +1485,13 @@ Still open:
     record (denied on `main`). The word is now prefixed, never cut, and that guard also asks the
     text before the rewrite whether a merge exists.
   - Not covered, found by that confirmation review (all allowed on `main` too):
-    - **`cmd_gh_pr_ref` drops a quoted piece glued to the PR number (Critical).**
-      `gh pr merge "1"42` resolves to PR 42 while bash passes `142`; `'1'42`, `"4"2`, `4"2"`
-      likewise, and `"="42` / `$'='42` resolve to 42 while bash passes `=42` (a valid branch
-      name). A merge can run on another PR's review record. Refusing a ref word with a quote or
-      `$'` glued to it would close it.
+    - **FIXED 2026-12-06 (rows `QG`): `cmd_gh_pr_ref` dropped a quoted piece glued to the PR
+      number (Critical).** `gh pr merge "1"42` resolved to PR 42 while bash passes `142`;
+      `'1'42`, `"4"2`, `4"2"` likewise, and `"="42` / `$'='42` resolved to 42 while bash passes
+      `=42` (a valid branch name), so a merge could run on another PR's review record. The ref
+      is now also read from `cmd_words_deep`, which keeps the word whole as bash passes it, and
+      the function refuses when the two disagree (merge-review-guard then denies it as
+      unresolvable).
     - env option bundles and BSD options in the arg walk: `env -iu X A.=1 eas update`,
       `-vu X`, and macOS env's `-P DIR`, `-L USER`, `-U`, `-S`, and GNU 9.5's `-a NAME` all take
       a word the walk does not skip. Treating a short-option bundle ending in u, C, P, L, U, S

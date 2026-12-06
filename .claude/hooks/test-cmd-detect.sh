@@ -2256,6 +2256,21 @@ _norm_row '{ A=1 ls; }' '{ A=1 ls; }' 'a brace group stays'
 _norm_row "echo 'a =gh' \"=eas\" \"{A,B}=1\"" "echo 'a gh' \"eas\" \"{A,B}=1\"" 'quote-blind; a quote starts a word for = only'
 _norm_row '' '' 'empty in, empty out'
 _norm_row "=eas(:'x) u" "eas(:'x) u" 'a qualifier holding a quote stays'
+
+# ---------- cmd_gh_pr_ref: a quote glued to the ref (rows QG, 2026-12-06) -------
+# cmd_bare blanks a quoted span to spaces, so `gh pr merge "1"42` read as 42 while bash passes
+# 142 to gh, and `"="42` read as 42 while gh gets the branch `=42`: a merge ran on another PR's
+# review record. The ref is now also read from cmd_words_deep, which keeps the word whole, and
+# a disagreement refuses. All refusal rows resolved a number on main at cab4720f.
+ghref 'gh pr merge "1"42 --auto' - 'QG a quoted piece before the ref refuses'
+ghref "gh pr merge '1'42" - 'QG a single-quoted piece before the ref refuses'
+ghref 'gh pr merge 4"2"' - 'QG a quoted piece after the ref refuses'
+ghref "gh pr merge \$'='42" - 'QG an ANSI-C piece before the ref refuses'
+ghref 'gh pr merge "="42 --squash' - 'QG a quoted = before the ref refuses'
+ghref 'gh pr close "1"7' - 'QG gh pr close too'
+ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
+ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
+ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
 _norm_row 'env A.=1 -u X B-=2 C=3 eas' 'env XB=A.=1 -u X XB=B-=2 C=3 eas' 'after env, any non-name assignment; -u takes a word'
 _norm_row "env 'A{,B}=1' \$'A'{,B}=2 \"a'b\"x=3 y" "env XB='A{,B}=1' XB=\$'A'{,B}=2 XB=\"a'b\"x=3 y" 'a quote in the name is kept as written'
 _norm_row '=eas(:A) update; =gh(N) pr' 'eas update; gh pr' 'a zsh glob qualifier after =cmd goes'
@@ -2311,7 +2326,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 695 -> 703 (2026-12-06): +8 = rows EB/ZE, cmd_norm_words's exact output.
 # 703 -> 707 (security review of EB/ZE): +4 = rows EB2/ZE2.
 # 707 -> 708 (its confirmation review): +1 = a qualifier holding a quote stays.
-EXPECTED_TOTAL=708
+# 708 -> 717 (2026-12-06): +9 = rows QG, a quote glued to the PR ref (6 refusals, 3 controls).
+EXPECTED_TOTAL=717
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

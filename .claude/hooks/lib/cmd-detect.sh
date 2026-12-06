@@ -3063,5 +3063,18 @@ cmd_gh_pr_ref() {
   case "$ref" in
     -*) return 1 ;;
   esac
+  # A QUOTE GLUED TO THE REF (rows QG, 2026-12-06). cmd_bare blanks a quoted span to spaces, so
+  # a quoted piece glued to the ref split the word: `gh pr merge "1"42` read as 42 while bash
+  # passes 142, `4'2'` read as 4, and `"="42` / `$'='42` read as 42 while gh gets the branch
+  # name `=42`. merge-review-guard.sh then checked ANOTHER PR's review record. cmd_words_deep
+  # keeps such a word whole, the way bash passes it, so the same match is read from it too and
+  # a disagreement refuses: the safe direction, as everywhere in this function. The word
+  # rendering is never returned, only compared (its quoted spans are placeholder letters).
+  local words_match words_ref
+  words_match=$(cmd_words_deep "$1" \
+    | grep -oE "(^|[[:space:]])gh${_CMD_GH_GLOBALS}[[:space:]]+pr${_CMD_GH_PR_SEP}(merge|close|edit)([[:space:]]+(${value_flags})[[:space:]]+[^[:space:];&|]*|[[:space:]]+-[^[:space:];&|]*)*[[:space:]]+[^[:space:];&|-][^[:space:];&|]*" \
+    | head -1)
+  words_ref=$(printf '%s' "$words_match" | awk '{print $NF}')
+  [ "${words_ref#\#}" = "$ref" ] || return 1
   printf '%s' "$ref"
 }

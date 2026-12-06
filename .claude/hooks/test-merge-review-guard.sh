@@ -2259,6 +2259,19 @@ for spelling in \
   denied "$out" \
     && ok "EB2 a quote in an env name does not hide the merge: [$spelling]" || bad "EB2 a quote in an env name does not hide the merge: [$spelling]" "$out"
 done
+# Rows QG (2026-12-06): a quote glued to the PR number. bash passes `142` for `"1"42` and the branch
+# `=42` for `"="42`, while the guard classified PR #42 and checked ITS review record (measured on
+# main at cab4720f; `4'2'` read as #4). The ref now refuses, so the merge is denied as
+# unresolvable.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge "1"42 --squash' \
+  'gh pr merge "="42 --auto --squash' \
+  "ALLOW_OUTWARD_CLI=1 gh pr merge 4'2' --squash" ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && ! reason "$out" | grep -qE '#(42|4|2)([^0-9]|$)' \
+    && ok "QG a quote glued to the PR number is not read as a number: [$spelling]" \
+    || bad "QG a quote glued to the PR number is not read as a number: [$spelling]" "$(reason "$out")"
+done
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2328,7 +2341,8 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # before) and three EB regression pins (denied before through the GH_REPO brace check).
 # 287 -> 291 (security review of EB and ZE): +4 = two more =word refusals, EB2 and a control.
 # 291 -> 294 (its confirmation review): +3 = a quote in an env name does not hide the merge.
-EXPECTED_TOTAL=294
+# 294 -> 297 (2026-12-06): +3 = rows QG, a quote glued to the PR number.
+EXPECTED_TOTAL=297
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
