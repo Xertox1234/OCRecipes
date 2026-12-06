@@ -191,6 +191,39 @@ describe("pieceSummary", () => {
     );
   });
 
+  it("names no highest day when every logged day is the same", () => {
+    for (const points of [
+      [120, 120, 120, null, null, null, null],
+      [0, 0, 0],
+    ]) {
+      expect(
+        pieceSummary(
+          {
+            ...proteinTrend,
+            value: { kind: "series", startDate: "2026-12-01", points },
+          },
+          "7d",
+        ),
+      ).toBe("Protein by day");
+    }
+  });
+
+  it("is empty for a series with nothing logged", () => {
+    expect(
+      pieceSummary(
+        {
+          ...proteinTrend,
+          value: {
+            kind: "series",
+            startDate: "2026-12-01",
+            points: Array<null>(7).fill(null),
+          },
+        },
+        "7d",
+      ),
+    ).toBe("");
+  });
+
   it("dates the highest day past a week", () => {
     expect(pieceSummary(proteinTrend, "14d")).toBe(
       "Protein by day, highest Thursday, Dec 3",
@@ -205,7 +238,7 @@ describe("pieceSummary", () => {
           value: {
             kind: "series",
             startDate: "2026-12-01",
-            points: [160, null, 160],
+            points: [160, 100, 160],
           },
         },
         "7d",

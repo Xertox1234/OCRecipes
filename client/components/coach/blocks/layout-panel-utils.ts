@@ -146,18 +146,26 @@ export function seriesSegments(
   return segments;
 }
 
-/** The day of the highest logged point; a tie goes to the later day. */
+/**
+ * The day of the highest logged point; a tie goes to the later day. Null
+ * when no day stands out: nothing logged, or every logged day the same.
+ */
 function highestDay(series: SeriesValue, window: LayoutWindow): string | null {
   let best = -1;
   let high = -Infinity;
+  let low = Infinity;
   for (let i = 0; i < series.points.length; i++) {
     const p = series.points[i];
-    if (p !== null && p >= high) {
+    if (p === null) continue;
+    low = Math.min(low, p);
+    if (p >= high) {
       best = i;
       high = p;
     }
   }
-  return best < 0 ? null : dayName(series.startDate, window, best);
+  return best < 0 || high === low
+    ? null
+    : dayName(series.startDate, window, best);
 }
 
 function scalarSpoken(label: string, value: number, unit: "kcal" | "g") {
@@ -178,7 +186,8 @@ function singleSummary(p: LayoutSingle, window: LayoutWindow): string {
     case "ring":
       return v.kind === "ratio" ? ratioSpoken(p.label, v) : "";
     case "trend": {
-      if (v.kind !== "series") return "";
+      // Nothing logged draws nothing, so the piece is left out.
+      if (v.kind !== "series" || v.points.every((p) => p === null)) return "";
       const day = highestDay(v, window);
       return day === null ? p.label : `${p.label}, highest ${day}`;
     }

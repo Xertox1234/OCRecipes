@@ -203,16 +203,25 @@ function PieceBody({
   window: LayoutWindow;
 }) {
   switch (piece.piece) {
-    case "pair":
+    case "pair": {
+      // A half with nothing to say draws no blank column: the other half
+      // then takes the full width, like a single piece.
+      const items = piece.items.filter(
+        (item) => pieceSummary(item, window) !== "",
+      );
+      if (items.length === 1) {
+        return <SinglePiece piece={items[0]} window={window} />;
+      }
       return (
         <View style={styles.row}>
-          {piece.items.map((item, i) => (
+          {items.map((item, i) => (
             <View key={i} style={styles.half} testID="layout-panel-half">
               <SinglePiece piece={item} window={window} />
             </View>
           ))}
         </View>
       );
+    }
     case "stat_row":
       return <StatRow items={piece.items} />;
     default:

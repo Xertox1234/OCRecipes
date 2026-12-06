@@ -215,4 +215,62 @@ describe("LayoutPanel", () => {
     );
     expect(screen.getByText("Not logged on 3 days")).toBeTruthy();
   });
+
+  it("draws a pair's one good half at full width, and speaks only it", () => {
+    const pair = weekBlock.pieces[1];
+    if (pair.piece !== "pair") throw new Error("fixture");
+    renderComponent(
+      <LayoutPanel
+        block={{
+          ...weekBlock,
+          pieces: [
+            {
+              piece: "pair",
+              items: [
+                pair.items[0],
+                {
+                  piece: "ring",
+                  figure: "days_logged",
+                  label: "Days logged",
+                  value: { kind: "count", value: 5, of: 7 },
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("82%")).toBeTruthy();
+    expect(screen.queryAllByTestId("layout-panel-half")).toHaveLength(0);
+    const pieces = screen.getAllByTestId("layout-panel-piece");
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].getAttribute("aria-label")).toBe(
+      "Protein, 82 percent of goal",
+    );
+  });
+
+  it("leaves out a trend with nothing logged", () => {
+    renderComponent(
+      <LayoutPanel
+        block={{
+          ...weekBlock,
+          pieces: [
+            weekBlock.pieces[0],
+            {
+              piece: "trend",
+              figure: "protein_by_day",
+              label: "Protein by day",
+              value: {
+                kind: "series",
+                startDate: "2026-12-01",
+                points: Array<null>(7).fill(null),
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getAllByTestId("layout-panel-piece")).toHaveLength(1);
+    expect(screen.queryByText("Protein by day")).toBeNull();
+  });
 });
