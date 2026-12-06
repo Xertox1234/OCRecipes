@@ -1478,8 +1478,28 @@ Still open:
     Its security review (rows `EB2`) found the brace rule too narrow: `env` takes ANY argument
     holding `=` as an assignment (`env A.=1`, `env A{,-B}=1`, `env 'A{,B}=1'`, `env X{=1,=2}`,
     allowed on `main` too). `cmd_norm_words` now walks `env`'s arguments instead: options
-    (`-u NAME`, `-C DIR`) are skipped, and every `=` word with a non-name before the `=` becomes
-    `XB=` until the first word with no `=`.
+    (`-u NAME`, `-C DIR`) are skipped, and every `=` word with a non-name before the `=` gets
+    `XB=` in front until the first word with no `=`. Its confirmation review caught the first
+    version re-adding unpaired quotes by counting, which opened a quote in `"a'b"x=1` and let
+    `echo env "a'b"x=1; gh pr merge 42 --auto` through `merge-review-guard.sh` with no review
+    record (denied on `main`). The word is now prefixed, never cut, and that guard also asks the
+    text before the rewrite whether a merge exists.
+  - Not covered, found by that confirmation review (all allowed on `main` too):
+    - **`cmd_gh_pr_ref` drops a quoted piece glued to the PR number (Critical).**
+      `gh pr merge "1"42` resolves to PR 42 while bash passes `142`; `'1'42`, `"4"2`, `4"2"`
+      likewise, and `"="42` / `$'='42` resolve to 42 while bash passes `=42` (a valid branch
+      name). A merge can run on another PR's review record. Refusing a ref word with a quote or
+      `$'` glued to it would close it.
+    - env option bundles and BSD options in the arg walk: `env -iu X A.=1 eas update`,
+      `-vu X`, and macOS env's `-P DIR`, `-L USER`, `-U`, `-S`, and GNU 9.5's `-a NAME` all take
+      a word the walk does not skip. Treating a short-option bundle ending in u, C, P, L, U, S
+      or a as taking the next word would close it.
+    - A quoted `env` (`"env" A.=1 eas update`, `e"nv"`) does not start the walk
+      (`guard-outward-cli.sh` only; `merge-review-guard.sh` still sees the merge).
+    - More than one zsh glob qualifier, or one with spaces (`=eas(:A)(:A) update`,
+      `=eas(e:'true; true':)`), keeps the command hidden. Not run in zsh.
+    - `merge-review-guard.sh` allows a merge built with `${IFS}` or a brace list inside a
+      substitution (`gh${IFS}pr${IFS}merge${IFS}42`, `$({gh,pr,merge,42})`).
   - Still not covered: the other guards use `lib/cmd-detect.sh`'s `_CMD_POS_PREFIX`, which has the
     same assignment shape, so `env A{,B}=1 <command>` hides the command from them. Not measured
     guard by guard.

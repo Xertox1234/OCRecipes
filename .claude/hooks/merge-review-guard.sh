@@ -611,6 +611,13 @@ case "$TOOL" in
           # EXITS ended the hook with no decision. Now the answer is empty when the function
           # did not return, and "empty" is one more "I could not tell".
           MRG_HAS_RC=$(cmd_gh_pr_has_merge "$CMD" >/dev/null 2>&1; printf '%s' "$?")
+          # The text before cmd_norm_words's rewrite is asked too (confirmation review of rows
+          # EB2): the rewrite must only ever ADD a merge to this ALLOW-shaped read, so a merge
+          # the original shows counts even if a rewrite bug hides it. An unclear answer from it
+          # fails closed like the first.
+          if [ "$MRG_HAS_RC" = 1 ] && [ -n "${_mrg_prenorm:-}" ]; then
+            MRG_HAS_RC=$(cmd_gh_pr_has_merge "$_mrg_prenorm" >/dev/null 2>&1; printf '%s' "$?")
+          fi
           if [ "$MRG_HAS_RC" != 0 ] && [ "$MRG_HAS_RC" != 1 ]; then
             deny "Blocked: merge-review-guard could not determine whether this command contains a \`gh pr merge\`. The existence check returned '${MRG_HAS_RC:-nothing (it ended its shell)}', which is neither \"found\" (0) nor \"absent\" (1) -- so this fails closed rather than guessing. $BYPASS"
           fi

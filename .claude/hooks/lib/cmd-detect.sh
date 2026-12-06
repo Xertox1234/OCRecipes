@@ -1758,14 +1758,17 @@ cmd_unescape() {
 # (rows EB and ZE, 2026-12-06; EB2 and ZE2 from their security review):
 #   - After a word `env` (or `.../env`), every argument holding `=` is an assignment to env,
 #     whatever its name: `A{,B}=1` (bash brace-expands it), `A.=1`, `A-=1`, `'A{,B}=1'`. Each
-#     whose name is not [A-Za-z_][A-Za-z0-9_]* becomes `XB=<value>`. Every assignment matcher
-#     reads a name as [A-Za-z_][A-Za-z0-9_]*, so such a word ended the wrapper run and hid the
-#     command after it. Options (`-i`, `-u NAME`, `-C DIR`) are skipped; the first word with no
-#     `=` ends the run. A quote in the dropped name is put back when unpaired, so quotes stay
-#     balanced. Any word `env` starts a run, even as an argument (`echo env x.y=1`): an
-#     over-read, harmless in a deny-only rendering.
+#     whose name is not [A-Za-z_][A-Za-z0-9_]* gets `XB=` in front of it, so it reads as one
+#     (`XB=A.=1`). Every assignment matcher reads a name as [A-Za-z_][A-Za-z0-9_]*, so such a word
+#     ended the wrapper run and hid the command after it. Options (`-i`, `-u NAME`, `-C DIR`) are
+#     skipped; the first word with no `=` ends the run. PREFIXED, never replaced: plain letters
+#     in front of a word cannot change the shell's quote state, while dropping the name could
+#     drop a quote (the first version re-added unpaired quotes by counting, which opened a
+#     quote in `"a'b"x=1` and hid every later command from merge-review-guard.sh). Any word
+#     `env` starts a run, even as an argument (`echo env x.y=1`): an over-read, harmless in a
+#     deny-only rendering.
 #   - A word that starts with `=` before a name character (`=gh`) loses the `=`, and a zsh glob
-#     qualifier right after it (`=eas(:A)`) goes too. zsh replaces `=gh` with gh's full path
+#     qualifier right after it (`=eas(:A)`, no quote or backslash inside) goes too. zsh replaces `=gh` with gh's full path
 #     (EQUALS, on by default); bash runs a command named `=gh`, which does not exist, so reading
 #     it as gh over-reads under bash and never hides a command. A word starts at the start of a
 #     line or after a space, one of ;&|(`!{ or a quote (so `zsh -c "=gh …"` reads as gh).
@@ -1776,7 +1779,7 @@ cmd_unescape() {
 # the result without a trailing newline.
 cmd_norm_words() {
   printf '%s' "$1" | LC_ALL=C sed -E \
-    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~][^[:space:];&|()`]*)\([^()[:space:]]*\)/\1\2/g' \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~][^[:space:];&|()`]*)\([^()[:space:]"'"'"'`\\]*\)/\1\2/g' \
     -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~])/\1\2/g' \
   | LC_ALL=C awk '
     {
@@ -1789,13 +1792,7 @@ cmd_norm_words() {
           if (skip) skip = 0
           else if (tok ~ /^-/) { if (tok ~ /^(-u|-C|--unset|--chdir)$/) skip = 1 }
           else if ((e = index(tok, "=")) > 0) {
-            name = substr(tok, 1, e - 1)
-            if (name !~ /^[A-Za-z_][A-Za-z0-9_]*$/) {
-              q = ""
-              if (gsub(/\047/, "", name) % 2) q = q "\047"
-              if (gsub(/"/, "", name) % 2) q = q "\""
-              tok = "XB=" q substr(tok, e + 1)
-            }
+            if (substr(tok, 1, e - 1) !~ /^[A-Za-z_][A-Za-z0-9_]*$/) tok = "XB=" tok
           } else inenv = 0
         }
         if (tok ~ /(^|[;&|(`!{\/])env$/) { inenv = 1; skip = 0 }

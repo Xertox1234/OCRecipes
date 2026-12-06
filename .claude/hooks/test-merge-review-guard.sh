@@ -2248,6 +2248,17 @@ out=$(bash_payload 'gh pr merge 42 --auto --squash --body "a =b x=y"' | run)
 ! reason "$out" | grep -q 'starts with =' \
   && ok "ZE control: a quoted =word and x=y in the body are not refused" \
   || bad "ZE control: a quoted =word and x=y in the body are not refused" "$(reason "$out")"
+# Confirmation review of EB2: the first arg walk re-added quotes by counting, so `"a'b"x=1` became
+# `XB='1`, an open quote that swallowed the merge after it, which then passed with no review
+# record (denied on main). Both shapes must still reach the record check, refused for PR #42.
+for spelling in \
+  'echo env "a'"'"'b"x=1; gh pr merge 42 --auto --squash' \
+  'env "a'"'"'b"x=1 gh pr merge 42 --auto --squash' \
+  "env a\\'x=1 gh pr merge 42 --auto --squash" ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" \
+    && ok "EB2 a quote in an env name does not hide the merge: [$spelling]" || bad "EB2 a quote in an env name does not hide the merge: [$spelling]" "$out"
+done
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2316,7 +2327,8 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # 282 -> 287 (2026-12-06, zsh's =gh, and env then a brace word): +5 = ZE (two, both ALLOWED
 # before) and three EB regression pins (denied before through the GH_REPO brace check).
 # 287 -> 291 (security review of EB and ZE): +4 = two more =word refusals, EB2 and a control.
-EXPECTED_TOTAL=291
+# 291 -> 294 (its confirmation review): +3 = a quote in an env name does not hide the merge.
+EXPECTED_TOTAL=294
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

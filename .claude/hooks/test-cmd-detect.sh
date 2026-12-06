@@ -2247,18 +2247,19 @@ _norm_row() {  # $1=input $2=expected output $3=label
   if [ "$got" = "$2" ]; then echo "PASS: EB/ZE cmd_norm_words $3"; PASS=$((PASS+1))
   else echo "FAIL: EB/ZE cmd_norm_words $3 (got [$got], want [$2])"; FAIL=$((FAIL+1)); fi
 }
-_norm_row 'env A{,B}=1 eas update' 'env XB=1 eas update' 'a brace list inside the name'
-_norm_row 'env {A,B}=1 gh pr merge 7' 'env XB=1 gh pr merge 7' 'a name that is a brace list'
-_norm_row 'env A{1..3}=x G{H,X}_REPO=a/b y' 'env XB=x XB=a/b y' 'a sequence and a name around a list'
+_norm_row 'env A{,B}=1 eas update' 'env XB=A{,B}=1 eas update' 'a brace list inside the name'
+_norm_row 'env {A,B}=1 gh pr merge 7' 'env XB={A,B}=1 gh pr merge 7' 'a name that is a brace list'
+_norm_row 'env A{1..3}=x G{H,X}_REPO=a/b y' 'env XB=A{1..3}=x XB=G{H,X}_REPO=a/b y' 'a sequence and a name around a list'
 _norm_row '=gh pr merge 1; =eas update' 'gh pr merge 1; eas update' 'a leading = goes at command start and after a separator'
 _norm_row 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'a path list, a list value, a test and flags stay'
 _norm_row '{ A=1 ls; }' '{ A=1 ls; }' 'a brace group stays'
 _norm_row "echo 'a =gh' \"=eas\" \"{A,B}=1\"" "echo 'a gh' \"eas\" \"{A,B}=1\"" 'quote-blind; a quote starts a word for = only'
 _norm_row '' '' 'empty in, empty out'
-_norm_row 'env A.=1 -u X B-=2 C=3 eas' 'env XB=1 -u X XB=2 C=3 eas' 'after env, any non-name assignment; -u takes a word'
-_norm_row "env 'A{,B}=1' \$'A'{,B}=2 x" "env XB='1' XB=2 x" 'a quote in the name keeps the quotes balanced'
+_norm_row "=eas(:'x) u" "eas(:'x) u" 'a qualifier holding a quote stays'
+_norm_row 'env A.=1 -u X B-=2 C=3 eas' 'env XB=A.=1 -u X XB=B-=2 C=3 eas' 'after env, any non-name assignment; -u takes a word'
+_norm_row "env 'A{,B}=1' \$'A'{,B}=2 \"a'b\"x=3 y" "env XB='A{,B}=1' XB=\$'A'{,B}=2 XB=\"a'b\"x=3 y" 'a quote in the name is kept as written'
 _norm_row '=eas(:A) update; =gh(N) pr' 'eas update; gh pr' 'a zsh glob qualifier after =cmd goes'
-_norm_row 'echo env x.y=1' 'echo env XB=1' 'any env word starts the run (deny-only over-read)'
+_norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (deny-only over-read)'
 
 # ---------- assertion-total pin (2026-09-07) ---------------------------------
 # ADDED BECAUSE THIS FILE SHIPPED A SILENTLY-SKIPPED ASSERTION AND REPORTED GREEN.
@@ -2309,7 +2310,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=1' 'any env word starts the run (deny-on
 # 687 -> 695 (2026-12-06): +8 = rows BS, cmd_unescape's exact output.
 # 695 -> 703 (2026-12-06): +8 = rows EB/ZE, cmd_norm_words's exact output.
 # 703 -> 707 (security review of EB/ZE): +4 = rows EB2/ZE2.
-EXPECTED_TOTAL=707
+# 707 -> 708 (its confirmation review): +1 = a qualifier holding a quote stays.
+EXPECTED_TOTAL=708
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
