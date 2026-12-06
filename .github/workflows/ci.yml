@@ -363,7 +363,7 @@ jobs:
 
   # The web app (web/, Astro). It imports from shared/, and shared/ resolves its own
   # imports (drizzle, zod) from the repo-root node_modules, so both installs are needed.
-  # Not a required check until it is added to main's branch protection.
+  # A required check on main (branch protection, since 2026-12-06).
   web:
     name: Web app
     runs-on: ubuntu-latest

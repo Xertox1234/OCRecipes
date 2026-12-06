@@ -29,7 +29,7 @@ OCRecipes: a mobile nutrition tracker — Expo/React Native client (`client/`), 
 
 ## Checks
 
-- CI is the source of truth (8 required checks on `main`). Don't run `test:run`, `check:types` or `lint` ad hoc to self-verify. Sanctioned exceptions: the `/todo` executor's Step 5b full-suite run and the code-reviewer's schema-change full run.
+- CI is the source of truth (10 required checks on `main`). Don't run `test:run`, `check:types` or `lint` ad hoc to self-verify. Sanctioned exceptions: the `/todo` executor's Step 5b full-suite run and the code-reviewer's schema-change full run.
   <!-- owner ruling 2026-10-02 -->
 - Commits run lint-staged only. Every push runs `preflight:fast` and stamps HEAD; `npm run preflight` (full CI parity) is on demand. Gate details: `docs/AI_WORKFLOW.md` → Local gates.
 - PR creation refused for a missing pass-stamp → run `npm run preflight:fast`. A PR touching a guard listed in `scripts/harness/verdict-diff/targets.tsv` also needs `bash scripts/harness/verdict-diff.sh`, with its lists pasted under `## Verdict changes`.
