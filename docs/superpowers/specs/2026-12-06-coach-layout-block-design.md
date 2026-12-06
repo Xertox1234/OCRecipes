@@ -144,7 +144,7 @@ All of these come from one read of the window, as defined under "The data read" 
 | `missed_days`                                                     | day names | days with nothing logged (shown as weekday names for 7d and less, otherwise as a count line) |
 | `best_day`                                                        | day names | see the open question below                                                                  |
 
-That is 16 figures. The `today` window allows only the scalar and ratio figures; a series or
+That is 17 figures. The `today` window allows only the count, scalar and ratio figures; a series or
 day-name figure under `today` is dropped.
 
 ### The data read
