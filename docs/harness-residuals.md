@@ -1498,6 +1498,21 @@ Still open:
       quoted value flag (`"-t" 42`) or a short cluster ending in one (`-dt 42`) before the ref,
       which takes it as its value; and a quoted `"-R" o/r` / `"--repo=o/r"` in the clause,
       which retargets another repository.
+    - **Not covered (High, on `main` too; found by the confirmation review of `QG2`): a flag
+      spelled with ANSI-C escapes or a variable.** Both renderings show it as placeholder
+      letters, so neither the value-flag check nor the `--repo`/`-R` scan sees it, and
+      merge-review-guard classifies PR 42 while gh gets: `gh pr merge 42 $'\x2dR' o/r`,
+      `42 -$'\x52' o/r`, `42 --re$'\x70'o o/r` (`-R o/r` / `--repo o/r`: another repository);
+      `-$'\x74' 42`, `-d$'\x74' 42` (`-t 42`: the current branch's PR); `-$X 42`,
+      `42 -$R o/r` with X=t, R=R. Fix: in `cmd_gh_pr_ref`, refuse when any word of the raw merge
+      clause holds `$'` or `$"`, or a dash-leading word holds `$` or a backtick (crude but total;
+      a decoded flag cannot be recognised, since its placeholders collide with real letters).
+    - Over-refusal from `QG2` (the safe direction): the `--repo`/`-R` scan reads the word
+      rendering, where a quoted value with no space stays one word, so `42 --body "--repo"`,
+      `42 --body "-R"` and `42 --subject "-Rx"` now refuse. Skipping the word after a known value
+      flag would fix it. Pre-existing and unchanged: a merge whose `--body` is a heredoc
+      substitution always refuses (`$(cat <<'EOF' …)` holds quotes), so multi-line merge bodies
+      need `--body-file`.
     - env option bundles and BSD options in the arg walk: `env -iu X A.=1 eas update`,
       `-vu X`, and macOS env's `-P DIR`, `-L USER`, `-U`, `-S`, and GNU 9.5's `-a NAME` all take
       a word the walk does not skip. Treating a short-option bundle ending in u, C, P, L, U, S
