@@ -46,6 +46,10 @@ expect_nudge "npm --prefix x install"        'npm --prefix client install lodash
 # ST2): the extractor leaves no placeholder after `>&`, so the install still reads as a command.
 expect_nudge "redirect dup target in \"\$(...)\""  'echo "$(>& $(echo x) npm install left-pad)"'
 expect_nudge "fd dup target in \"\$(...)\""        'echo "$(2>& `echo x` npm install left-pad)"'
+# The same with the operator glued to an assignment word (the ST2 confirmation review): no
+# placeholder unless the operator starts a word.
+expect_nudge "glued a=> target in \"\$(...)\""     'echo "$(a=> $(echo x) npm install left-pad)"'
+expect_nudge "glued a=2< target in \"\$(...)\""    'echo "$(a=2< `echo x` npm install left-pad)"'
 
 # Negative shapes — lockfile installs, global installs, unrelated commands, quoted mentions.
 expect_silent "bare npm install"             'npm install'

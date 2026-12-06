@@ -773,9 +773,19 @@ cmd_extract_substitutions() {
         # security review; row ND5o). Not after `>&` or `<&`: the hole there leaves `>& tool`,
         # which the readers already split at the `&` and so already flag, and a placeholder
         # would make it the command for nudge-dependency-add (found by a main-versus-head
-        # comparison: `echo "$(>& $(echo x) npm install left-pad)"` stopped nudging).
+        # comparison: `echo "$(>& $(echo x) npm install left-pad)"` stopped nudging). Only an
+        # operator that STARTS a word, alone or after an fd number (`2>`, `&>`): one glued to a
+        # word (`a=> $(echo x) npm install x`) keeps the hole, as on main, for the same reason
+        # (the ST2 confirmation review). A second `<` or `>` (`>>`) keeps the first one`s answer.
+        # The look-back crosses only the digits right before this byte, each run once.
         atredir = redir[d]
-        if (s == 0 && (c == "<" || c == ">")) redir[d] = 1
+        if (s == 0 && (c == "<" || c == ">")) {
+          if (i > 1 && (substr(buf, i-1, 1) == "<" || substr(buf, i-1, 1) == ">")) redir[d] = atredir
+          else {
+            for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[0-9]/; j--) ;
+            redir[d] = (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT)
+          }
+        }
         else if (!(s == 0 && (c == " " || c == "\t"))) redir[d] = 0
         if (s == 0) {
           if (c == BS) {
