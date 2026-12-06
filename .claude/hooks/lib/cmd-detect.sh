@@ -1754,6 +1754,54 @@ cmd_unescape() {
     }'
 }
 
+# cmd_norm_words <command> → the command with two word shapes rewritten to what the shell runs
+# (rows EB and ZE, 2026-12-06; EB2 and ZE2 from their security review):
+#   - After a word `env` (or `.../env`), every argument holding `=` is an assignment to env,
+#     whatever its name: `A{,B}=1` (bash brace-expands it), `A.=1`, `A-=1`, `'A{,B}=1'`. Each
+#     whose name is not [A-Za-z_][A-Za-z0-9_]* gets `XB=` in front of it, so it reads as one
+#     (`XB=A.=1`). Every assignment matcher reads a name as [A-Za-z_][A-Za-z0-9_]*, so such a word
+#     ended the wrapper run and hid the command after it. Options (`-i`, `-u NAME`, `-C DIR`) are
+#     skipped; the first word with no `=` ends the run. PREFIXED, never replaced: plain letters
+#     in front of a word cannot change the shell's quote state, while dropping the name could
+#     drop a quote (the first version re-added unpaired quotes by counting, which opened a
+#     quote in `"a'b"x=1` and hid every later command from merge-review-guard.sh). Any word
+#     `env` starts a run, even as an argument (`echo env x.y=1`): an over-read, harmless in a
+#     deny-only rendering.
+#   - A word that starts with `=` before a name character (`=gh`) loses the `=`, and a zsh glob
+#     qualifier right after it (`=eas(:A)`, no quote or backslash inside) goes too. zsh replaces `=gh` with gh's full path
+#     (EQUALS, on by default); bash runs a command named `=gh`, which does not exist, so reading
+#     it as gh over-reads under bash and never hides a command. A word starts at the start of a
+#     line or after a space, one of ;&|(`!{ or a quote (so `zsh -c "=gh …"` reads as gh).
+# Neither rewrite adds or removes a separator or a newline. QUOTE-BLIND, like cmd_unescape: a
+# quoted span is one token in every rendering, so a rewrite inside one adds no command word. NOT
+# for reading arguments: `gh pr merge =42` reads as 42 while bash passes `=42`
+# (merge-review-guard.sh refuses a merge holding such a word). Takes the command as $1; prints
+# the result without a trailing newline.
+cmd_norm_words() {
+  printf '%s' "$1" | LC_ALL=C sed -E \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~][^[:space:];&|()`]*)\([^()[:space:]"'"'"'`\\]*\)/\1\2/g' \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~])/\1\2/g' \
+  | LC_ALL=C awk '
+    {
+      if (NR > 1) printf "\n"
+      line = $0; out = ""; inenv = 0; skip = 0
+      while (match(line, /[^ \t]+/)) {
+        pre = substr(line, 1, RSTART - 1); tok = substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+        if (inenv) {
+          if (skip) skip = 0
+          else if (tok ~ /^-/) { if (tok ~ /^(-u|-C|--unset|--chdir)$/) skip = 1 }
+          else if ((e = index(tok, "=")) > 0) {
+            if (substr(tok, 1, e - 1) !~ /^[A-Za-z_][A-Za-z0-9_]*$/) tok = "XB=" tok
+          } else inenv = 0
+        }
+        if (tok ~ /(^|[;&|(`!{\/])env$/) { inenv = 1; skip = 0 }
+        out = out pre tok
+      }
+      printf "%s%s", out, line
+    }'
+}
+
 # cmd_bare_deep <command>  → cmd_bare(command), joined by NEWLINE with
 # cmd_bare(body) for every command-substitution body cmd_extract_substitutions
 # finds (recursively). Same shape as cmd_words_deep immediately above, but

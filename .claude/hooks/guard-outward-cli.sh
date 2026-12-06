@@ -4752,10 +4752,15 @@ fi
 # added to every reader of the comment-blind ones, so it can only add denies; never $WORDS. Only
 # computed when the command holds a backslash, and emptied when it changes nothing (a
 # backslash-newline, `\$`, `\"` all stay) or equals the deep rendering.
+# Since rows EB and ZE (2026-12-06) the same rendering also reads a brace-built assignment
+# (`env A{,B}=1 eas update`) as a plain one and zsh's `=gh` as gh (lib/cmd-detect.sh's
+# cmd_norm_words), so it is computed for a command holding `=` too.
 WORDS_UNESC=""
 case "$CMD" in
-  *\\*)
-    _out_unesc=$(cmd_unescape "$CMD")
+  *\\*|*=*)
+    _out_unesc=$CMD
+    case "$CMD" in *\\*) _out_unesc=$(cmd_unescape "$CMD") ;; esac
+    [ -n "$_out_unesc" ] && declare -F cmd_norm_words >/dev/null && _out_unesc=$(cmd_norm_words "$_out_unesc")
     if [ -n "$_out_unesc" ] && [ "$_out_unesc" != "$CMD" ]; then
       WORDS_UNESC=$(cmd_words_deep "$_out_unesc")
       [ "$WORDS_UNESC" = "$WORDS_DEEP" ] && WORDS_UNESC=""

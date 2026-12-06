@@ -8722,9 +8722,7 @@ assert_allow "GR control: --body \$GH_REPO reads the variable" "$(jsonc 'gh pr c
 # From its security review (allowed on main too): a brace list builds the name without spelling it.
 assert_deny "GR export GH_REP{O=a/b,X=1} then gh pr merge --auto denies" "$(jsonc 'export GH_REP{O=a/b,X=1}; gh pr merge --auto 12')" "GH_REPO"
 assert_deny "GR read -r G{H,}_REPO then gh pr comment denies" "$(jsonc 'read -r G{H,}_REPO < f; gh pr comment 7 -b x')" "GH_REPO"
-# NOT a row: `env G{H,X}_REPO=a/b gh pr comment 7` still allows, because `env` followed by a brace
-# word hides the gh command from every command-position match (`env A{,B}=1 eas update` allows on
-# main too). docs/harness-residuals.md records it; the fix is the wrapper grammar, not GH_REPO.
+# `env G{H,X}_REPO=a/b gh pr comment 7` is a row of EB below (env, then a brace word).
 assert_allow "GR control: a brace list in mkdir before gh pr comment" "$(jsonc 'mkdir -p d/{a,b} && gh pr comment 7 --body x')"
 # From the same review (allowed on main too): every character escaped. The renderings blank, and the
 # empty-rendering exit allowed before the unescaped rendering was computed.
@@ -8733,6 +8731,54 @@ assert_deny "BS every character escaped: npm run update:production denies" "$(js
 assert_deny "BS every character escaped: gh pr comment -R denies" "$(jsonc '\g\h \p\r \c\o\m\m\e\n\t \1 \-\R \a\/\b \-\b \x')" "--repo/-R"
 assert_allow "BS control: every character escaped, ls -la" "$(jsonc '\l\s \-\l\a')"
 assert_allow "BS control: every character escaped, echo hi" "$(jsonc '\e\c\h\o \h\i')"
+
+# ---------- EB: `env` then a brace word hides the next command (2026-12-06) ----------
+# bash brace-expands `A{,B}=1` into `A=1 AB=1`, so `env A{,B}=1 eas update` runs eas update. The
+# wrapper grammar reads an assignment name as [A-Za-z_][A-Za-z0-9_]*, so the brace word ended the
+# wrapper run and the command after it was never at command position. All deny rows ALLOWED on
+# main at 8b08a599. The normalized rendering (deny-only, like the unescaped one) reads a word that
+# builds an assignment from a brace list as a plain assignment.
+assert_deny "EB env A{,B}=1 eas update denies" "$(jsonc 'env A{,B}=1 eas update')" "eas update/publish/submit"
+assert_deny "EB env {A,B}=1 gh pr merge denies" "$(jsonc 'env {A,B}=1 gh pr merge 7')" "gh pr merge"
+assert_deny "EB env A{,B}=1 npm publish denies" "$(jsonc 'env A{,B}=1 npm publish')" "npm publish"
+assert_deny "EB env A{1..3}=x railway up denies" "$(jsonc 'env A{1..3}=x railway up')" "railway up/deploy"
+assert_deny "EB env G{H,X}_REPO=a/b gh pr comment denies" "$(jsonc 'env G{H,X}_REPO=a/b gh pr comment 7 -b x')" "GH_REPO"
+assert_deny "EB env A{,B}=1 gh pr merge --auto is not granted the carve-out" "$(jsonc 'env A{,B}=1 gh pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "EB control: env A=1 ls" "$(jsonc 'env A=1 ls')"
+assert_allow "EB control: env A{,B}=1 ls" "$(jsonc 'env A{,B}=1 ls')"
+assert_allow "EB control: mkdir -p d/{a,b}" "$(jsonc 'mkdir -p d/{a,b}')"
+assert_allow "EB control: a brace group runs ls" "$(jsonc '{ A=1 ls; }')"
+
+# ---------- ZE: zsh's `=cmd` expansion (2026-12-06) ----------
+# zsh replaces a word `=gh` with gh's full path (EQUALS, on by default), and the Bash tool's shell
+# is zsh on the owner's machine. bash runs `=gh` as a command named `=gh` (not found), so reading
+# it as gh only over-denies under bash. All deny rows ALLOWED on main at 8b08a599.
+assert_deny "ZE =gh pr merge denies" "$(jsonc '=gh pr merge 12')" "gh pr merge"
+assert_deny "ZE x; =gh pr merge denies" "$(jsonc 'x; =gh pr merge 12')" "gh pr merge"
+assert_deny "ZE =eas update denies" "$(jsonc '=eas update')" "eas update/publish/submit"
+assert_deny "ZE =npm publish denies" "$(jsonc '=npm publish')" "npm publish"
+assert_deny "ZE env =gh pr comment -R denies" "$(jsonc 'env =gh pr comment 7 -b x -R a/b')" "--repo/-R"
+assert_deny "ZE =gh pr merge --auto is not granted the carve-out" "$(jsonc '=gh pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "ZE control: [ a = b ]" "$(jsonc '[ a = b ] && echo same')"
+assert_allow "ZE control: x==y" "$(jsonc 'test x==y')"
+assert_allow "ZE control: =gh pr view (read-only)" "$(jsonc '=gh pr view 12')"
+assert_allow "ZE control: echo =gh pr merge as an argument" "$(jsonc 'echo =gh pr merge 12')"
+
+# EB2/ZE2 (security review of EB and ZE, all ALLOWED on main and on the first EB/ZE commit): `env`
+# reads ANY argument holding `=` as an assignment, so a name with `.`, `-`, a quote, `$` or a `=`
+# inside its braces also hid the command; and zsh's glob qualifier `=eas(:A)` expands to eas's path.
+assert_deny "EB2 env A.=1 eas update denies" "$(jsonc 'env A.=1 eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,-B}=1 eas update denies" "$(jsonc 'env A{,-B}=1 eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,\"B\"}=1 npm publish denies" "$(jsonc 'env A{,"B"}=1 npm publish')" "npm publish"
+assert_deny "EB2 env 'A{,B}=1' eas update denies" "$(jsonc "env 'A{,B}=1' eas update")" "eas update/publish/submit"
+assert_deny "EB2 env -u X A-=1 railway up denies" "$(jsonc 'env -u X A-=1 railway up')" "railway up/deploy"
+assert_deny "EB2 env X{=1,=2} eas update denies" "$(jsonc 'env X{=1,=2} eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,\$x}=1 gh pr merge denies" "$(jsonc 'env A{,$x}=1 gh pr merge 7')" "gh pr merge"
+assert_deny "ZE2 =eas(:A) update denies" "$(jsonc '=eas(:A) update')" "eas update/publish/submit"
+assert_deny "ZE2 =gh(:A) pr merge --auto is not granted the carve-out" "$(jsonc '=gh(:A) pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "EB2 control: env A.=1 ls" "$(jsonc 'env A.=1 ls')"
+assert_allow "EB2 control: env -u X ls" "$(jsonc 'env -u X ls')"
+assert_allow "EB2 control: echo env x=1 eas" "$(jsonc 'echo env x=1 eas')"
 
 # 1367 -> 1392 (2026-11-25, a `--` between the gated binary and its verb): +25 = 19 deny rows
 # (all RED before the guard change) and 6 allow controls.
@@ -8798,7 +8844,11 @@ assert_allow "BS control: every character escaped, echo hi" "$(jsonc '\e\c\h\o \
 # 2347 -> 2354 (code review of GR: only a setter counts): +7 = 2 deny rows and 5 controls.
 # 2354 -> 2362 (security review of BS and GR): +8 = a brace-built GH_REPO (2 deny rows, 1 control)
 # and a fully escaped command (3 deny rows, 2 controls).
-EXPECTED_TOTAL=2362
+# 2362 -> 2382 (2026-12-06, env then a brace word, and zsh's =cmd): +20 = EB (6 deny rows, all
+# ALLOWED before, and 4 controls) and ZE (6 deny rows, all ALLOWED before, and 4 controls).
+# 2382 -> 2394 (security review of EB and ZE): +12 = EB2/ZE2, 9 deny rows (all ALLOWED before)
+# and 3 controls.
+EXPECTED_TOTAL=2394
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
