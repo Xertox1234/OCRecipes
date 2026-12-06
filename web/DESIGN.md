@@ -413,5 +413,6 @@ local stand-in and pictures were switched off: nothing was spent.
 - With the API stopped: "We couldn't reach OCRecipes. Check your connection and try again."
 
 Not checked in a browser: a Simple Entry carried through to the change (its request is the
-suggestion's, with other contents), the 409 text for a meal eaten in between (unit test), the
+suggestion's, with other contents), a meal eaten in between (the 409's words are unit-tested;
+that they show beside the meal is not), the
 free plan, light theme, 375 px, a screen reader, Safari and Firefox, production.

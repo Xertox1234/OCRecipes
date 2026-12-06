@@ -229,11 +229,19 @@ export default function PlannerPane(props: PaneProps) {
       focusAfterSwap.current = true;
       setChanging((now) => (now?.itemId === input.id ? null : now));
     },
-    onFailed: (input, error) =>
-      setChangeProblem({
-        itemId: input.id,
-        text: problemText("change", error),
-      }),
+    onFailed: (input, error) => {
+      const said = { itemId: input.id, text: problemText("change", error) };
+      // Eaten in between (409): the day's eaten meals are read again, which
+      // takes the ways of changing away. The reason goes where the person
+      // will be looking: beside the meal.
+      if (error instanceof ApiProblem && error.reply.status === 409) {
+        focusAfterSwap.current = true;
+        setChanging((now) => (now?.itemId === input.id ? null : now));
+        setProblem(said);
+        return;
+      }
+      setChangeProblem(said);
+    },
   });
 
   const begin = () => {
