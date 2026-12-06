@@ -1273,6 +1273,17 @@ extract 'echo "prefix $'"'"'$(echo LIVE-EXECUTED)'"'"' suffix"' absent "prefix \
 extract 'echo "AAA $"'"'"'$(echo SHOULD-BE-INERT)'"'"'"BBB"' absent 'SHOULD-BE-INERT' \
   "WARNING fix pin: a bare \$\" mid-word does not swallow the real closing quote that follows it -- a genuinely single-quoted (inert) body immediately after is still recognized as inert, not misread as still-open-double-quote-live"
 
+# ST2 (2026-12-06): a substitution right after a redirect operator inside a body is that
+# redirect's target. A placeholder word stands in for it, so the redirect does not take the
+# tool word as its file. Blanks only: across a backslash-newline the body prints on two lines
+# and the hole leaves the tool at the start of the second.
+extract 'echo $(2>$(echo x) eas update)' present '2>x eas update' \
+  "ST2: a nested substitution as a redirect target leaves a placeholder word in the body"
+extract 'x=`2> $(echo x) eas update`' present '2> x eas update' \
+  "ST2: the same inside a backtick body, a blank after the operator"
+extract $'echo $(2>\\\n$(echo x) eas update)' absent 'x eas update' \
+  "ST2: no placeholder across a backslash-newline (it would start the tool line)"
+
 echo "--- cmd_words_deep: the four reproduction cases ---"
 # These four are the exact reproduction cases quoted in the todo's Background
 # section, verified reproducible on main by piping crafted JSON into the live
@@ -2264,7 +2275,8 @@ else echo "FAIL: the differential cases hold only $_deep_bodies substitution bod
 # cmd_words/cmd_bare against the old per-body loop, and their non-vacuity row.
 # 681 -> 687 (same day): +6 = cmd_fastpath_has under a UTF-8 locale now that it matches bytes
 # (five answers and the caller's LC_ALL restored).
-EXPECTED_TOTAL=687
+# 687 -> 690 (2026-12-06): +3 = ST2, a nested redirect target in cmd_extract_substitutions.
+EXPECTED_TOTAL=690
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

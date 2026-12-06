@@ -8284,6 +8284,25 @@ assert_deny "ST continuation '2> \\<NL> $(echo x) eas update' denies" "$(jsonc $
 assert_deny "ST continuation '&>\\<NL>$(echo x) gh pr merge 1' denies" "$(jsonc $'&>\\\n$(echo x) gh pr merge 1')" "deny"
 assert_allow "ST continuation control '2>\\<NL>$(echo x) ls' stays allowed" "$(jsonc $'2>\\\n$(echo x) ls')"
 
+# ST2 (2026-12-06; 7 of the 9 deny rows ALLOWED before it, the backtick target and the
+# backslash-newline already denied): the same redirect target nested inside a substitution
+# body. cmd_extract_substitutions left a hole for the inner substitution, so the body read
+# `2> eas update` and the redirect took the tool word as its file. A placeholder word now
+# stands in, as at the top level. Shared with git-safety, merge-review-guard and
+# nudge-dependency-add (their deep renderings).
+assert_deny "ST2 'echo \$(2>\$(echo x) eas update)' denies" "$(jsonc $'echo $(2>$(echo x) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'x=\`2>\$(echo x) eas update\`' denies" "$(jsonc $'x=`2>$(echo x) eas update`')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(eas >\$(mktemp) update)' denies" "$(jsonc $'echo $(eas >$(mktemp) update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(&>\$(echo x) gh pr merge 1)' denies" "$(jsonc $'echo $(&>$(echo x) gh pr merge 1)')" "deny"
+assert_deny "ST2 'echo \"\$(2>\$(echo x) eas update)\"' denies" "$(jsonc $'echo "$(2>$(echo x) eas update)"')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(2> \$(echo x) eas update)' denies" "$(jsonc $'echo $(2> $(echo x) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(echo \$(2>\$(echo x) eas update))' denies" "$(jsonc $'echo $(echo $(2>$(echo x) eas update))')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(2>\`echo x\` eas update)' denies" "$(jsonc $'echo $(2>`echo x` eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(2>\\<NL>\$(echo x) eas update)' denies" "$(jsonc $'echo $(2>\\\n$(echo x) eas update)')" "eas update/publish/submit"
+assert_allow "ST2 control 'echo \$(2>\$(echo x) ls)' stays allowed" "$(jsonc $'echo $(2>$(echo x) ls)')"
+assert_allow "ST2 control 'echo \$(ls >\$(mktemp))' stays allowed" "$(jsonc $'echo $(ls >$(mktemp))')"
+assert_allow "ST2 control 'echo \$(echo \">\"\$(echo x) update)' stays allowed" "$(jsonc $'echo $(echo ">"$(echo x) update)')"
+
 # CB (2026-11-29, a comment hid the next line): bash ends a comment at the newline, and a
 # backslash or quote inside the comment is comment text. The flat renderings joined the
 # next line onto the comment (a backslash-newline) or opened a quoted span in it (an
@@ -8719,7 +8738,8 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # and 1 row on the timeout in settings.json.
 # 2307 -> 2318 (a replaced awk, sed, grep or tr on PATH): +11 = ND5n, 9 deny rows (3 from its
 # security review) and 2 controls.
-EXPECTED_TOTAL=2318
+# 2318 -> 2330 (a nested substitution as a redirect target): +12 = ST2, 9 deny rows and 3 controls.
+EXPECTED_TOTAL=2330
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -771,13 +771,23 @@ cmd_extract_substitutions() {
             i++
             if (i <= n) { if (d >= 1) accbuf[d] = accbuf[d] substr(buf, i, 1) }
           }
+          # A substitution right after a redirect operator, inside an enclosing body, is that
+          # redirect`s target: the hole it leaves would let the redirect take the next word (the
+          # tool) as its file, so a placeholder word stands in, as _cmd_vanish_pass does at the
+          # top level (`echo $(2>$(echo x) eas update)`; guard-outward-cli rows ST2). It only
+          # adds a letter to the enclosing body; the nested body is still emitted on its own.
+          # Blanks only: with a backslash-newline before the substitution, the body is printed
+          # on two lines and a placeholder would start the second one, the tool line, as a
+          # command word of its own; left as a hole, that line starts with the tool and denies.
           else if (c == "$" && i < n && substr(buf, i+1, 1) == "(") {
+            if (d >= 1 && accbuf[d] ~ /[<>]&?[ \t]*$/) accbuf[d] = accbuf[d] "x"
             depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
             i++
           }
           else if (c == BT) {
             if (d >= 1 && kind[d] == "B") { print accbuf[d]; depth--; cmdpos[depth] = 0 }
+            else if (d >= 1 && accbuf[d] ~ /[<>]&?[ \t]*$/) { accbuf[d] = accbuf[d] "x"; depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
             else { depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
           }
           else if (c == "$" && i < n && substr(buf, i+1, 1) == SQ) {
