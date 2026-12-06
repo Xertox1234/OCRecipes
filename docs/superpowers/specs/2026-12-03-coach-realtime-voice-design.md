@@ -71,19 +71,33 @@ chat.
    run only on the server and only with the user's own account, so a
    changed tool list on the phone can do nothing the chat can't.
 
-**Still to prove before building** (the docs pages did not settle these):
+**Tested 2026-12-06** (a cloud session, our API key, `gpt-realtime-2.1-mini`):
 
-- How the server ends a WebRTC call. A hang-up route was not found in the
-  part of the reference that was read, and one forum report says closing the
-  sideband ends the call. The minute cap needs a sure way.
+- **Placing the call works as above.** `/v1/realtime/calls` returned 201, the
+  answer SDP, and `Location: /v1/realtime/calls/rtc_…`. The `sdp` and
+  `session` parts must be plain form fields: sent as file parts, the call is
+  refused (`field "sdp" is required`).
+- **The server can end the call.**
+  `POST /v1/realtime/calls/{call_id}/hangup` (documented for WebRTC calls as
+  well as SIP) returned 200. A second hangup on the same id returned 404
+  `call_id_not_found`, so the first one ended it. The minute cap uses this.
+
+**Still to prove before building.** The cloud session could not test these.
+Its network proxy carries no WebSockets and no WebRTC media, so the sideband
+join and the call's audio both failed there.
+
 - That `response.cancel` and the user's transcript events arrive and work on
   the sideband, as they do on the phone's channel. The guide names only
   "monitor the session, update instructions, and respond to tool calls".
+- Whether a phone's `session.update` shows up on the sideband, which the
+  check in item 5 needs.
 - The longest call OpenAI allows. Not documented in what was read; our own
   session cap (10 minutes) is shorter than any limit seen elsewhere.
 
-These need a short server-side test with a real key: start a call, join it,
-cancel a reply, end it. It costs a few cents.
+These need the same test run where WebSockets and WebRTC can connect, such
+as a laptop: `scripts/realtime-sideband-test.mjs` (a headless browser stands
+in for the phone and speaks a question once the server has joined; the
+script's header lists what it needs). It costs a few cents.
 
 **GPT-Live.** OpenAI's newer guides lead with a second API, GPT-Live
 (`/v1/live/sessions`, joined at `/v1/live/sessions/{id}/attach`), with its own
@@ -182,7 +196,8 @@ Coach.**
 2. **The Coach's side, a backstop.** The Coach can still say something
    harmful on a harmless question. The server checks its transcript sentence
    by sentence with `containsUnsafeCoachAdvice`. On a match it stops the
-   voice at once (it cancels the reply and clears the audio still to play),
+   voice at once (it cancels the reply, and the phone clears the audio still
+   to play when it sees the cancel; §2),
    removes the sentence from the written record, and hands that question to
    the text Coach in the same way. Part of that one sentence may be heard;
    this is the only case where that can happen.
@@ -238,8 +253,9 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 
 ## 8. Build order (once the open choices are made)
 
-0. The short server-side test in §2: place a call, join it, cancel a reply,
-   end it. Needs a real OpenAI key; a few cents.
+0. The rest of the server-side test in §2: join the call, cancel a reply,
+   see the transcripts. Placing and ending a call passed on 2026-12-06; the
+   join needs a network that carries WebSockets. A few cents.
 1. Privacy: recipients, page, version bump (needed before anything ships).
 2. The server route that places the call, with the plan, consent and minute
    cap, behind a server switch that is off by default.
