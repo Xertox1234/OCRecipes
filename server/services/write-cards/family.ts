@@ -99,7 +99,10 @@ export async function buildFamilyAllergyPayload(
   if (matches.length === 0) throw new FamilyCardRefused("no_match");
   if (matches.length > 1) throw new FamilyCardRefused("ambiguous");
   const [person] = matches;
-  const held = new Set(person.allergies.map((a) => a.name));
+  // Trimmed and in any case, as the allergy card compares stored names.
+  const held = new Set(
+    person.allergies.map((a) => a.name.trim().toLowerCase()),
+  );
   const allergens = [...new Set(args.allergens)].filter((id) => !held.has(id));
   if (allergens.length === 0) throw new FamilyCardRefused("nothing_new");
   return { profileId: person.id, name: person.name, allergens };

@@ -400,6 +400,16 @@ describe("the add-an-allergy card (A4)", () => {
     ).rejects.toMatchObject({ reason: "nothing_new" });
   });
 
+  it("counts an allergy stored in another case as already there, as the allergy card does", async () => {
+    await insertPerson("Sam", [{ name: " Sesame", severity: "mild" }]);
+    await expect(
+      buildFamilyAllergyPayload(
+        { name: "Sam", allergens: ["sesame"] },
+        user.id,
+      ),
+    ).rejects.toMatchObject({ reason: "nothing_new" });
+  });
+
   it("needs consent to build", async () => {
     const other = await createTestUser(tx, { username: "no_consent_allergy" });
     await insertPerson("Sam", [], other.id);

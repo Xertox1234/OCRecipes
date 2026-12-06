@@ -199,8 +199,10 @@ export async function addFamilyAllergiesIn(
 ): Promise<Allergy[] | "gone"> {
   const row = await lockOwnProfile(executor, userId, profileId);
   if (!row) return "gone";
-  const held = new Set(row.allergies.map((a) => a.name));
-  const added = add.filter((a) => !held.has(a.name));
+  // Trimmed and in any case, as the Coach's allergy card compares names.
+  const key = (name: string) => name.trim().toLowerCase();
+  const held = new Set(row.allergies.map((a) => key(a.name)));
+  const added = add.filter((a) => !held.has(key(a.name)));
   if (added.length > 0) {
     await executor
       .update(familyProfiles)

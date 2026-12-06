@@ -175,6 +175,12 @@ describe("family profiles storage", () => {
           { name: "fish", severity: "moderate" },
         ]),
       ).toEqual([{ name: "fish", severity: "moderate" }]);
+      // A name stored in another case is the same allergy.
+      expect(
+        await addFamilyAllergiesIn(tx, testUser.id, kid.id, [
+          { name: "PEANUT", severity: "mild" },
+        ]),
+      ).toEqual([]);
       expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
         { name: "peanut", severity: "severe" },
         { name: "fish", severity: "moderate" },
