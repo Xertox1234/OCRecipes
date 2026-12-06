@@ -2226,7 +2226,17 @@ deny() {
   exit 0
 }
 # allow: the intended silent way out ("not an outward-facing mutation", or an honored bypass).
-allow() { DECIDED=1; exit 0; }
+# Silent in the first run only. A run on wrapper bodies (_OUT_SW_DEPTH 1 or 2, further down)
+# prints _OUT_SW_JUDGED here, once it has read its command: the run above takes that exact
+# line, and nothing else, as "read and found nothing to deny" (rows ND5m). no_decision does not
+# come through here, so a run that ended early never prints it.
+_OUT_SW_JUDGED='guard-outward-cli: judged'
+_OUT_CMD_READ=""
+allow() {
+  DECIDED=1
+  [ "${_OUT_SW_DEPTH:-0}" = 0 ] || [ -z "$_OUT_CMD_READ" ] || builtin printf '%s\n' "$_OUT_SW_JUDGED" >&9
+  exit 0
+}
 
 INPUT=$(cat)
 # From here to the end, the hook's shell must not end without a decision (2026-11-24). A
@@ -2246,7 +2256,7 @@ no_decision() {
   if crude_smells_outward "${CMD:-$INPUT}"; then
     builtin printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"guard-outward-cli: the hook ended before it reached a decision (a helper under .claude/hooks/lib/ ended the hook, or the hook was interrupted) on a command that looks like an outward-facing CLI mutation, so it cannot say this is safe to run. Fail-closed. Bypass: ALLOW_OUTWARD_CLI=1 as the first text of the command."}}' >&9
   fi
-  allow
+  exit 0
 }
 trap no_decision EXIT
 # A trapped signal would otherwise RETURN to the interrupted command; end the shell instead.
@@ -2291,6 +2301,7 @@ if ! CMD=$(printf '%s' "$INPUT" | jq -re '.tool_input.command' 2>/dev/null); the
   fi
   allow
 fi
+_OUT_CMD_READ=1
 
 # Inline "ALLOW_OUTWARD_CLI=1 <command>" prefix — the documented single-command
 # escape hatch. This is a SEPARATE check from the ambient `[ -n "$ALLOW_OUTWARD_CLI" ]`
@@ -4507,21 +4518,26 @@ if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
     _out_sw_top=${#CMD}
     [ "$_out_sw_depth" = 0 ] || _out_sw_top=${_OUT_SW_TOP_LEN:-${#CMD}}
     _out_sw_out=$(printf '%s' "$_out_sw_new" | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | _OUT_SW_TOP_LEN=$_out_sw_top _OUT_SW_DEPTH=$((_out_sw_depth + 1)) bash "${BASH_SOURCE[0]}" 2>/dev/null) || _out_sw_out=failed
-    # A run that did not finish has judged nothing; its silence is not an allow (row ND5l).
-    if [ "$_out_sw_out" = failed ]; then
-      deny "guard-outward-cli: the run of this hook that reads the quoted strings a wrapper here runs as code did not finish, so nothing has judged them. Failing closed. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+    # The run prints _OUT_SW_JUDGED when it has read the bodies and found nothing to deny, and a
+    # deny otherwise. Anything else (a failed start, silence, other text) has judged nothing and
+    # is not an allow (rows ND5l, ND5m). The deny is matched in both spacings: deny() prints
+    # jq's spaced form, the fallbacks for an early end print compact JSON.
+    if [ "$_out_sw_out" != "$_OUT_SW_JUDGED" ]; then
+      _out_sw_r=""
+      case "$_out_sw_out" in
+        *'"permissionDecision": "deny"'*|*'"permissionDecision":"deny"'*)
+          _out_sw_r=$(printf '%s' "$_out_sw_out" | jq -r '.hookSpecificOutput | select(.permissionDecision == "deny") | .permissionDecisionReason // empty' 2>/dev/null) || _out_sw_r="" ;;
+      esac
+      if [ -z "$_out_sw_r" ]; then
+        deny "guard-outward-cli: the run of this hook that reads the quoted strings a wrapper here runs as code did not finish, so nothing has judged them. Failing closed. Bypass: ALLOW_OUTWARD_CLI=1 (one command; it must be the first text, or come right after a single leading cd <folder> &&)."
+      fi
+      # The inner reason comes first, so the deny carries the fingerprint of the check that
+      # fired in the child (the corpus attributes every row by its first 72 bytes). A reason
+      # already carrying the note (from a grandchild) is not wrapped twice.
+      case "$_out_sw_r" in *'(Read inside a quoted string that a wrapper runs as a command'*) _out_sw_note="" ;;
+        *) _out_sw_note=" (Read inside a quoted string that a wrapper runs as a command: bash -c, eval, ssh HOST, su -c, a pipe into a shell, ...)" ;; esac
+      deny "guard-outward-cli: ${_out_sw_r#guard-outward-cli: }${_out_sw_note}"
     fi
-    case "$_out_sw_out" in
-      *'"permissionDecision": "deny"'*)
-        _out_sw_r=$(printf '%s' "$_out_sw_out" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)
-        # The inner reason comes first, so the deny carries the fingerprint of the check that
-        # fired in the child (the corpus attributes every row by its first 72 bytes). A reason
-        # already carrying the note (from a grandchild) is not wrapped twice.
-        case "$_out_sw_r" in *'(Read inside a quoted string that a wrapper runs as a command'*) _out_sw_note="" ;;
-          *) _out_sw_note=" (Read inside a quoted string that a wrapper runs as a command: bash -c, eval, ssh HOST, su -c, a pipe into a shell, ...)" ;; esac
-        deny "guard-outward-cli: ${_out_sw_r#guard-outward-cli: }${_out_sw_note}"
-        ;;
-    esac
   fi
 fi
 

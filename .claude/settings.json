@@ -202,7 +202,7 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-outward-cli.sh\"",
-            "timeout": 10,
+            "timeout": 30,
             "statusMessage": "Checking for outward-facing CLI mutations..."
           }
         ]
