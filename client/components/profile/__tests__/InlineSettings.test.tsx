@@ -81,10 +81,15 @@ describe("InlineSettings — family planning rows", () => {
     expect(onToggle).toHaveBeenCalledWith(true);
   });
 
-  it("hides the visible label from screen readers so the row has one stop", () => {
+  // The label is taken out of the screen-reader order on the text itself. A
+  // hidden wrapper View around it (#2202) left the receipt camera screen with
+  // no accessibility elements on iOS after a sign-out from this screen.
+  it("keeps the row to one stop without a hidden wrapper View", () => {
     renderComponent(<InlineSettings {...baseProps} family={family} />);
     const label = screen.getByText("Plan for my family");
-    expect(label.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(label.closest('[aria-hidden="true"]')).toBeNull();
+    // The Text mock drops `accessible` and `importantForAccessibility="no"`,
+    // so that the label is not read as a second stop is a device check.
     expect(
       screen
         .getByRole("switch", { name: "Plan for my family" })

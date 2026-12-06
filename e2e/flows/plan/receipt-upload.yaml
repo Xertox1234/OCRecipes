@@ -40,27 +40,11 @@ onFlowComplete:
       USERNAME: ${PREMIUM_USERNAME}
       PASSWORD: ${PASSWORD}
 
-# iOS only: restart the app after the sign-in, so the process that opens the receipt screen has
-# no in-app sign-out behind it. From 2026-12-03 (first seen on the #2223 branch, run
-# 47140048432) the suite's first run of this flow failed at "Pick from gallery" 6 times out of
-# 6: the camera-permission screen was on screen (screenshot) but its tree held no elements
-# under the screen's root view (hierarchy dump; the driver log shows the snapshot itself
-# succeeded), so "Grant camera permission" was never found. Each of those runs had signed the
-# shared account out and the premium one in within one app process. The per-flow re-run starts
-# signed out, so its process has no sign-out, and it got past this step both times it reached it
-# (run 47544702901). The session survives the restart, so the second login.yaml only waits for
-# Home. Not reproduced on a local simulator (4 tries, same sequence); the cause in the app is
-# not found.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - runFlow: ../../helpers/launch-app.yaml
-      - runFlow:
-          file: ../../helpers/login.yaml
-          env:
-            USERNAME: ${PREMIUM_USERNAME}
-            PASSWORD: ${PASSWORD}
+# No app restart between the sign-in and the receipt screen. From 2026-12-03 this flow's first run
+# failed on iOS at "Pick from gallery" (the permission screen was drawn but held no accessibility
+# elements), and a restart here hid it. The cause was a hidden wrapper View on the Profile
+# family row (#2202), bisected on CI and fixed in InlineSettings.tsx: keep this path restart-free
+# so the flow catches a return of it.
 
 # iOS gets the photo from e2e-regression.yml ("Add the receipt photo to the simulator's library",
 # xcrun simctl addmedia before Maestro starts): Maestro's addMedia hung there to its 300s timeout.

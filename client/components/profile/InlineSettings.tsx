@@ -96,20 +96,27 @@ export const InlineSettings = React.memo(function InlineSettings({
         {family?.visible ? (
           <>
             {/* Layout only: the Switch below is the one screen-reader stop, so
-                the visible label is hidden rather than read as a second stop. */}
+                the visible label is not a second stop. That is set on the text
+                itself, never with a hidden wrapper View: on iOS a wrapper with
+                accessibilityElementsHidden here left the receipt camera screen
+                with no accessibility elements after a sign-out from this
+                screen (bisected to PR 2202; the cause inside React Native is
+                not known). */}
             <View style={styles.row}>
-              <View
-                style={styles.rowLeft}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
+              <View style={styles.rowLeft}>
                 <Feather
                   name="users"
                   size={20}
                   color={theme.textSecondary}
                   accessible={false}
                 />
-                <ThemedText style={styles.label}>Plan for my family</ThemedText>
+                <ThemedText
+                  style={styles.label}
+                  accessible={false}
+                  importantForAccessibility="no"
+                >
+                  Plan for my family
+                </ThemedText>
               </View>
               <Switch
                 testID="family-planning-switch"
