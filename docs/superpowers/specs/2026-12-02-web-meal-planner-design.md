@@ -294,10 +294,11 @@ S5 is built (2026-12-05): the new route, then the pane. What it settled:
 2. ~~Confirmed meals (P5)~~ — accepted: hide "Change this meal" once confirmed.
 3. ~~Web sign-in first step~~ — answered 2026-12-03: email + password first, Google and Apple
    later (`2026-12-03-web-sign-in-design.md`).
-4. **Brand:** still open. ~~Address~~ — answered 2026-12-03: `ocrecipes.com`, not
-   `app.ocrecipes.com`.
-5. **Recipes on the web:** "View recipe", "Create new" and Import all wait on a web recipe page.
-   Is that the next spec after this one?
+4. **Brand:** still open, now the first item of the next planning session
+   (`todos/P2-2026-12-05-web-recipe-page-and-brand-planning-session.md`). ~~Address~~ — answered
+   2026-12-03: `ocrecipes.com`, not `app.ocrecipes.com`.
+5. ~~Recipes on the web~~ — answered 2026-12-05: yes, a web recipe page is the next spec ("View
+   recipe", "Create new" and Import wait on it). Planned in the same session, after the brand.
 
 ## Out of scope
 
