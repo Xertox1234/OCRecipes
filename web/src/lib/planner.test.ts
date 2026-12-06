@@ -6,19 +6,25 @@ import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 import {
   actionProblemText,
   addedText,
+  addMenu,
   addStep,
+  aiProblemText,
   audienceOptions,
+  canEstimate,
   confirmControl,
   dayHeading,
   daySections,
   dayTotals,
   defaultAddAudience,
+  entryRecipe,
   familyPlanningOn,
   imageSrc,
+  isFoodList,
   isItemList,
   isRecipeDetail,
   isRecipeList,
   isRecord,
+  isSuggestionReply,
   matchingRecipes,
   nextStep,
   paneFor,
@@ -29,8 +35,10 @@ import {
   readSelection,
   recipeCountNote,
   recipeLine,
+  remainingNote,
   ringFraction,
   selectionAfterMidnight,
+  suggestionLine,
   windowStartFor,
   withAudience,
   withConfirmed,
@@ -881,7 +889,7 @@ describe("adding: words", () => {
 
   it("uses its own words for a server fault", () => {
     expect(actionProblemText("add", reply(500))).toBe(
-      "We couldn’t add this recipe to your plan. Please try again.",
+      "We couldn’t add this to your plan. Please try again.",
     );
   });
 
@@ -890,5 +898,183 @@ describe("adding: words", () => {
     expect(addedText("Soup", "dinner", "Allergens not checked")).toBe(
       "Added Soup to Dinner. Allergens not checked.",
     );
+  });
+});
+
+// --- Simple Entry and Suggest a meal (slice S4) -----------------------------
+
+describe("addMenu (Simple Entry and Suggest a meal are Premium)", () => {
+  it("draws nothing premium while the plan is unknown", () => {
+    expect(addMenu("loading")).toBe("hidden");
+    expect(addMenu("failed")).toBe("hidden");
+  });
+  it("shows the rows to a free account, where they explain the upgrade", () => {
+    expect(addMenu("free")).toBe("upgrade");
+  });
+  it("opens them for Premium", () => {
+    expect(addMenu("premium")).toBe("open");
+  });
+});
+
+describe("canEstimate", () => {
+  it("needs the three characters a saved recipe title needs", () => {
+    expect(canEstimate("  ab ")).toBe(false);
+    expect(canEstimate("egg")).toBe(true);
+  });
+  it("stops at the title's two hundred", () => {
+    expect(canEstimate("a".repeat(200))).toBe(true);
+    expect(canEstimate("a".repeat(201))).toBe(false);
+  });
+});
+
+describe("entryRecipe", () => {
+  it("is a quick entry of one serving carrying the adjusted totals", () => {
+    expect(
+      entryRecipe("  Bacon and eggs ", {
+        calories: 420,
+        protein: 28,
+        carbs: 2,
+        fat: 33,
+      }),
+    ).toEqual({
+      title: "Bacon and eggs",
+      sourceType: "quick_entry",
+      caloriesPerServing: "420",
+      proteinPerServing: "28",
+      carbsPerServing: "2",
+      fatPerServing: "33",
+      servings: 1,
+    });
+  });
+});
+
+describe("suggestionLine", () => {
+  const base = {
+    calories: 420,
+    prepTimeMinutes: 25,
+    difficulty: "Easy" as const,
+  };
+  it("gives energy, time and difficulty", () => {
+    expect(suggestionLine(base)).toBe("420 kcal · 25 min · Easy");
+  });
+  it("leaves out a time that is not known", () => {
+    expect(suggestionLine({ ...base, prepTimeMinutes: 0 })).toBe(
+      "420 kcal · Easy",
+    );
+  });
+});
+
+describe("remainingNote", () => {
+  it("counts what is left of the day's suggestions", () => {
+    expect(remainingNote(3)).toBe("3 new suggestions left today");
+    expect(remainingNote(1)).toBe("1 new suggestion left today");
+    expect(remainingNote(0)).toBe("No new suggestions left today");
+  });
+});
+
+describe("aiProblemText", () => {
+  const reply = (status: number, code?: string, error?: string) => ({
+    status,
+    body: status === 0 ? null : { code, error },
+  });
+
+  it("says the connection failed when nothing arrived", () => {
+    expect(aiProblemText("estimate", reply(0))).toMatch(/connection/);
+  });
+  it("points a free account at the phone app", () => {
+    expect(
+      aiProblemText("estimate", reply(403, "PREMIUM_REQUIRED", "x")),
+    ).toMatch(/Premium.*phone app/);
+  });
+  it("says where to allow AI features: the web has no such switch", () => {
+    expect(
+      aiProblemText("suggest", reply(403, "AI_SHARING_REQUIRED", "x")),
+    ).toMatch(/Allow AI features in the OCRecipes phone app/);
+  });
+  it("says so when AI is switched off on our side", () => {
+    expect(
+      aiProblemText("suggest", reply(503, "AI_NOT_CONFIGURED", "x")),
+    ).toMatch(/isn’t available right now/);
+  });
+  it("tells the day's limit from a suggestion still on its way", () => {
+    expect(
+      aiProblemText(
+        "suggest",
+        reply(429, "DAILY_LIMIT_REACHED", "Daily AI suggestion limit reached"),
+      ),
+    ).toMatch(/used today’s/);
+    expect(
+      aiProblemText(
+        "suggest",
+        reply(
+          429,
+          "DAILY_LIMIT_REACHED",
+          "A suggestion is already being generated",
+        ),
+      ),
+    ).toMatch(/already on its way/);
+  });
+  it("asks for a pause on any other 429", () => {
+    expect(aiProblemText("estimate", reply(429))).toMatch(/Wait a minute/);
+  });
+  it("falls back to words for the thing that was tried", () => {
+    expect(aiProblemText("estimate", reply(500))).toMatch(/simpler/);
+    expect(aiProblemText("extra", reply(500))).toMatch(/Try another/);
+    expect(aiProblemText("suggest", reply(500))).toMatch(/suggestions/);
+  });
+});
+
+describe("what the AI routes sent", () => {
+  const food = {
+    name: "bacon",
+    quantity: 3,
+    unit: "slices",
+    calories: 129,
+    protein: 9,
+    carbs: 0,
+    fat: 10,
+    servingSize: "3 slices (24 g)",
+  };
+  it("takes a list of foods, with nutrition that may be missing", () => {
+    expect(isFoodList({ items: [food] })).toBe(true);
+    expect(isFoodList({ items: [{ ...food, calories: null }] })).toBe(true);
+    expect(isFoodList({ items: [] })).toBe(true);
+  });
+  it("refuses foods without a name or an amount", () => {
+    expect(isFoodList({ items: [{ ...food, name: 5 }] })).toBe(false);
+    expect(isFoodList({ items: [{ ...food, quantity: "3" }] })).toBe(false);
+    expect(isFoodList({ items: [{ ...food, calories: "129" }] })).toBe(false);
+    expect(isFoodList([food])).toBe(false);
+  });
+
+  const suggestion = {
+    title: "Lentil soup",
+    description: "Warm",
+    calories: 400,
+    protein: 20,
+    carbs: 50,
+    fat: 10,
+    prepTimeMinutes: 30,
+    difficulty: "Easy",
+    ingredients: [{ name: "lentils" }],
+    instructions: ["Simmer"],
+    dietTags: [],
+  };
+  it("takes suggestions with the count left today", () => {
+    expect(
+      isSuggestionReply({ suggestions: [suggestion], remainingToday: 9 }),
+    ).toBe(true);
+  });
+  it("refuses a suggestion that could not be saved or checked", () => {
+    const bad = (change: object) =>
+      isSuggestionReply({
+        suggestions: [{ ...suggestion, ...change }],
+        remainingToday: 9,
+      });
+    expect(bad({ title: undefined })).toBe(false);
+    expect(bad({ calories: "400" })).toBe(false);
+    expect(bad({ ingredients: undefined })).toBe(false);
+    expect(bad({ ingredients: [{ name: 1 }] })).toBe(false);
+    expect(isSuggestionReply({ suggestions: [suggestion] })).toBe(false);
   });
 });

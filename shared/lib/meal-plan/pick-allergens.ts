@@ -1,7 +1,10 @@
 // The allergen check for a meal about to be added to the plan. Shared so the
 // phone and the web planner decide "clash", "not checked" or "nothing to say"
 // by the same rule (the phone re-exports these from pick-allergen-utils.ts).
-import type { DerivedRecipeAllergen } from "@shared/constants/allergens";
+import {
+  deriveRecipeAllergens,
+  type DerivedRecipeAllergen,
+} from "@shared/constants/allergens";
 import type { Allergy, FamilyProfile } from "@shared/schema";
 import type { MealAudience } from "@shared/types/family";
 
@@ -41,6 +44,21 @@ export function pickedFromRecipe(recipe: {
 }): PickedMeal {
   return recipe.ingredients.length > 0
     ? { allergens: recipe.allergens }
+    : UNCHECKED_MEAL;
+}
+
+/**
+ * A recipe not saved yet: the same derivation the server runs on save. The
+ * server first collapses runs of whitespace (`normalizeTitle`), and the
+ * allergen keywords match multi-word text, so a pasted "monkey\u00a0nut" must
+ * be read as "monkey nut" here too or it would miss a clash the server finds.
+ */
+export function pickedFromIngredientNames(names: string[]): PickedMeal {
+  const tidy = names
+    .map((n) => n.trim().split(/\s+/).join(" "))
+    .filter(Boolean);
+  return tidy.length > 0
+    ? { allergens: deriveRecipeAllergens(tidy) }
     : UNCHECKED_MEAL;
 }
 

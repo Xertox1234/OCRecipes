@@ -4,7 +4,6 @@ import {
   batchClashPrompt,
   getBatchWarning,
   getPickWarning,
-  pickedFromIngredientNames,
   pickClashPrompt,
   withAllergenNote,
 } from "../pick-allergen-utils";
@@ -50,30 +49,6 @@ describe("withAllergenNote", () => {
     expect(withAllergenNote("Added to Friday's dinner", null)).toBe(
       "Added to Friday's dinner",
     );
-  });
-});
-
-describe("what a picked meal is known to contain", () => {
-  it("a recipe not saved yet is derived from its ingredient names", () => {
-    expect(
-      getPickWarning(
-        pickedFromIngredientNames(["peanut butter", "bread"]),
-        forIvy,
-        family(),
-      ),
-    ).toEqual({ kind: "clash", lines: ["Contains peanuts \u2014 Ivy"] });
-    expect(pickedFromIngredientNames([])).toEqual(UNCHECKED_MEAL);
-    expect(pickedFromIngredientNames(["  ", ""])).toEqual(UNCHECKED_MEAL);
-  });
-
-  // Security review: the server collapses whitespace before deriving, and
-  // keywords match multi-word text, so pasted spacing must not hide a clash.
-  it("reads a name with odd spacing the way the server does", () => {
-    for (const name of ["monkey\u00a0nut", "monkey  nut", "monkey\tnut"]) {
-      expect(
-        getPickWarning(pickedFromIngredientNames([name]), forIvy, family()),
-      ).toEqual({ kind: "clash", lines: ["Contains peanuts \u2014 Ivy"] });
-    }
   });
 });
 

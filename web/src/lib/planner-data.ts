@@ -17,6 +17,7 @@ import {
 
 import {
   getPickWarning,
+  pickedFromIngredientNames,
   pickedFromRecipe,
   pickNeedsCheck,
   UNCHECKED_MEAL,
@@ -32,10 +33,12 @@ import type { SubscriptionStatus } from "@shared/types/premium";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import {
+  isFoodList,
   isItemList,
   isRecipeDetail,
   isRecipeList,
   isRecord,
+  isSuggestionReply,
   withAudience,
   withConfirmed,
   withoutItem,
@@ -386,21 +389,61 @@ export async function checkPick(
   return getPickWarning(meal, people.choice, people.family);
 }
 
+/**
+ * The same check for a meal that is not saved yet. A suggestion is checked
+ * by its ingredient names, the derivation the server runs on save. A Simple
+ * Entry keeps no ingredients (`null`): it is "not checked", never safe.
+ */
+export function checkUnsaved(
+  ingredientNames: string[] | null,
+  people: { choice: PickAudience; family: PickFamily } | null,
+): PickWarning {
+  if (!people) return { kind: "unchecked" };
+  if (!pickNeedsCheck(people.choice, people.family)) return null;
+  return getPickWarning(
+    pickedFromIngredientNames(ingredientNames ?? []),
+    people.choice,
+    people.family,
+  );
+}
+
+/** A saved recipe by its id, or a new recipe saved together with the meal. */
+export type AddSource =
+  | { recipeId: number }
+  | { recipe: Record<string, unknown> };
+
 export interface AddInput {
-  recipeId: number;
+  /** Names what is being added, so its own button can say "Adding…". */
+  key: string;
+  source: AddSource;
   title: string;
   day: string;
   meal: MealType;
   choice: AudienceChoice;
+  /** How many servings go on the plan; the server's one when left out. */
+  servings?: number;
   /** "Allergens not checked", carried through to what is said afterwards. */
   note: string | null;
 }
 
+/** The body of `POST /api/meal-plan/items` for an add. */
+export function addBody(input: AddInput): Record<string, unknown> {
+  return {
+    ...input.source,
+    plannedDate: input.day,
+    mealType: input.meal,
+    ...(input.servings === undefined ? {} : { servings: input.servings }),
+    ...input.choice,
+  };
+}
+
 /**
- * POST /api/meal-plan/items with a saved recipe. Not shown before the server
- * answers: the new meal has no id until then. The call stays busy until the
- * meals have been read again, so the page can open the new meal the moment
- * it reports done. A 404 means the recipe is gone: the list is read again.
+ * POST /api/meal-plan/items with a saved recipe, or with a new one inline
+ * (Simple Entry, a suggestion). Not shown before the server answers: the new
+ * meal has no id until then. The call stays busy until the meals have been
+ * read again, so the page can open the new meal the moment it reports done.
+ * A 404 means the recipe is gone: the list is read again. A new recipe joins
+ * the saved ones, so that list is read again after one too.
  */
 export function useAddItem(outcome: {
   onDone: (input: AddInput, itemId: number | null) => void;
@@ -409,14 +452,12 @@ export function useAddItem(outcome: {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (input: AddInput): Promise<number | null> => {
-      const reply = await call("POST", "/api/meal-plan/items", {
-        recipeId: input.recipeId,
-        plannedDate: input.day,
-        mealType: input.meal,
-        ...input.choice,
-      });
+      const reply = await call("POST", "/api/meal-plan/items", addBody(input));
       if (reply.status < 200 || reply.status >= 300) {
         throw new ApiProblem(reply);
+      }
+      if ("recipe" in input.source) {
+        void client.invalidateQueries({ queryKey: RECIPES_KEY, exact: true });
       }
       await client.invalidateQueries({ queryKey: PLAN_KEY });
       return isRecord(reply.body) && typeof reply.body.id === "number"
@@ -432,5 +473,48 @@ export function useAddItem(outcome: {
       }
       outcome.onFailed(input, error);
     },
+  });
+}
+
+// --- Simple Entry and Suggest a meal (slice S4) -----------------------------
+//
+// Both ask an AI model, which costs money and, for suggestions, one of the
+// day's ten. Neither is ever sent on its own: only a click starts one.
+
+async function post<T>(
+  path: string,
+  body: Record<string, unknown>,
+  hasShape: (reply: unknown) => reply is T,
+  headers?: Record<string, string>,
+): Promise<T> {
+  const reply = await call("POST", path, body, headers);
+  if (reply.status < 200 || reply.status >= 300) throw new ApiProblem(reply);
+  // A reply that cannot be read is our fault, not the person's.
+  if (!hasShape(reply.body)) throw new ApiProblem({ status: 500, body: null });
+  return reply.body;
+}
+
+/** POST /api/food/parse-text: the foods in what was typed, with nutrition. */
+export function useEstimateFood() {
+  return useMutation({
+    mutationFn: async (text: string) =>
+      (await post("/api/food/parse-text", { text }, isFoodList)).items,
+  });
+}
+
+/**
+ * POST /api/meal-plan/suggest: three meals for a slot, sized to what is left
+ * of that day. The time zone goes with it: the server reads the day's eaten
+ * food in that zone.
+ */
+export function useSuggestions() {
+  return useMutation({
+    mutationFn: (slot: { day: string; meal: MealType }) =>
+      post(
+        "/api/meal-plan/suggest",
+        { date: slot.day, mealType: slot.meal },
+        isSuggestionReply,
+        { "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
+      ),
   });
 }

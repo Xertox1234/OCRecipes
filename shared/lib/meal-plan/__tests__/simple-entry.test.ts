@@ -1,4 +1,3 @@
-import type { ParsedFoodItem } from "@/hooks/useFoodParse";
 import {
   entryTotals,
   exceedsCaps,
@@ -12,7 +11,8 @@ import {
   suggestionsFor,
   toEntryRows,
   type EntryRow,
-} from "../simple-entry-utils";
+  type ParsedFoodItem,
+} from "../simple-entry";
 
 function item(overrides: Partial<ParsedFoodItem> = {}): ParsedFoodItem {
   return {

@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
 import { withoutItem } from "./planner";
-import { changePlans, checkPick, putBack } from "./planner-data";
+import {
+  addBody,
+  changePlans,
+  checkPick,
+  checkUnsaved,
+  putBack,
+  type AddInput,
+} from "./planner-data";
 import { call } from "./session";
 
 // Only the request itself is replaced; what counts as signed out stays real.
@@ -133,5 +140,71 @@ describe("the allergy check before a recipe is added", () => {
     expect(await checkPick(new QueryClient(), 6, people("shared"))).toEqual({
       kind: "unchecked",
     });
+  });
+});
+
+// --- Simple Entry and Suggest a meal (slice S4) -----------------------------
+
+describe("what an add sends", () => {
+  const base: AddInput = {
+    key: "recipe-5",
+    source: { recipeId: 5 },
+    title: "Soup",
+    day: "2026-12-02",
+    meal: "dinner",
+    choice: { audience: "self", familyProfileId: null },
+    note: null,
+  };
+
+  it("sends a saved recipe by its id", () => {
+    expect(addBody(base)).toEqual({
+      recipeId: 5,
+      plannedDate: "2026-12-02",
+      mealType: "dinner",
+      audience: "self",
+      familyProfileId: null,
+    });
+  });
+
+  it("sends a new recipe inline, so recipe and meal are saved together", () => {
+    const recipe = { title: "Toast", sourceType: "quick_entry" as const };
+    const body = addBody({ ...base, source: { recipe }, servings: 2 });
+    expect(body.recipe).toEqual(recipe);
+    expect(body).not.toHaveProperty("recipeId");
+    expect(body.servings).toBe(2);
+  });
+});
+
+describe("the allergy check for a meal that is not saved yet", () => {
+  const ivy = {
+    id: 7,
+    name: "Ivy",
+    allergies: [{ name: "peanuts", severity: "severe" }],
+  };
+  type People = NonNullable<Parameters<typeof checkUnsaved>[1]>;
+  const people = (audience: "shared" | "self"): People =>
+    ({
+      choice: { audience, familyProfileId: null },
+      family: { profiles: [ivy], userAllergies: [] },
+    }) as unknown as People;
+
+  it("is not checked while the person's allergies are unknown", () => {
+    expect(checkUnsaved(["bread"], null)).toEqual({ kind: "unchecked" });
+  });
+  it("says nothing when nobody eating has an allergy", () => {
+    expect(checkUnsaved(null, people("self"))).toBeNull();
+  });
+  it("finds a clash in a suggestion's ingredients", () => {
+    expect(checkUnsaved(["peanut butter", "bread"], people("shared"))).toEqual({
+      kind: "clash",
+      lines: ["Contains peanuts \u2014 Ivy"],
+    });
+  });
+  it("passes ingredients with nothing in them for the people eating", () => {
+    expect(checkUnsaved(["rice", "carrot"], people("shared"))).toBeNull();
+  });
+  it("never calls a meal with no ingredients safe (a quick entry)", () => {
+    expect(checkUnsaved(null, people("shared"))).toEqual({ kind: "unchecked" });
+    expect(checkUnsaved([], people("shared"))).toEqual({ kind: "unchecked" });
   });
 });
