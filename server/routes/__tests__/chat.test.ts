@@ -1015,9 +1015,32 @@ describe("Chat Routes", () => {
       expect(
         vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyCard,
       ).toBe(true);
-      // A4: the add-an-allergy card rides the same rule as the family card.
+      // A4: the add-an-allergy card needs the app to declare it, family
+      // profiles on the plan AND the user's family-planning switch on.
+      // Feature on, switch off (profile unset): no card.
       vi.mocked(generateCoachProResponse).mockClear();
       mockStreamingSetup();
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["family_allergy"] })).status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyAllergyCard,
+      ).toBeFalsy();
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      vi.mocked(storage.getUserProfile).mockResolvedValue(
+        createMockUserProfile({ familyPlanningEnabled: false }),
+      );
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["family_allergy"] })).status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyAllergyCard,
+      ).toBeFalsy();
+      // All on: the card is offered.
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      vi.mocked(storage.getUserProfile).mockResolvedValue(
+        createMockUserProfile({ familyPlanningEnabled: true }),
+      );
       vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
       expect((await send({ cardKinds: ["family_allergy"] })).status).toBe(200);
       expect(
@@ -1026,6 +1049,7 @@ describe("Chat Routes", () => {
       expect(
         vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyCard,
       ).toBeFalsy();
+      vi.mocked(storage.getUserProfile).mockResolvedValue(undefined);
       vi.mocked(generateCoachProResponse).mockClear();
       mockStreamingSetup();
       vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());

@@ -495,10 +495,13 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     // profiles, as the Family screen's create does.
     familyCard:
       !!ctx.body.cardKinds?.includes("family") && !!features.familyProfiles,
-    // A4: the add-an-allergy card, on the same terms as the family card.
+    // A4: the add-an-allergy card needs an app that draws it, family
+    // profiles on the plan and the user's family-planning switch on (the
+    // read above), as get_family does.
     familyAllergyCard:
       !!ctx.body.cardKinds?.includes("family_allergy") &&
-      !!features.familyProfiles,
+      !!features.familyProfiles &&
+      familyPlanningEnabled,
     // A4: the Coach reads the family when the plan has family profiles and the
     // user's own family-planning switch is on, read per request.
     familyRead: !!features.familyProfiles && familyPlanningEnabled,

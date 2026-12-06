@@ -5,6 +5,7 @@ import {
   mealPlanItems,
 } from "@shared/schema";
 import {
+  FAMILY_ALLERGIES_MAX,
   MAX_FAMILY_PROFILES,
   type FamilyProfileInput,
 } from "@shared/types/family";
@@ -189,20 +190,25 @@ async function lockOwnProfile(
  * profiles, on the caller's transaction with the row locked. An allergy the
  * row already holds by name is left as it is, never re-severitied, and left
  * out of the result. Returns the entries actually appended (Undo removes only
- * those), or "gone" when the user has no such profile.
+ * those), "gone" when the user has no such profile, or "full" (nothing
+ * written) when the row would pass FAMILY_ALLERGIES_MAX.
  */
 export async function addFamilyAllergiesIn(
   executor: Pick<typeof db, "select" | "update">,
   userId: string,
   profileId: number,
   add: Allergy[],
-): Promise<Allergy[] | "gone"> {
+): Promise<Allergy[] | "gone" | "full"> {
   const row = await lockOwnProfile(executor, userId, profileId);
   if (!row) return "gone";
   // Trimmed and in any case, as the Coach's allergy card compares names.
   const key = (name: string) => name.trim().toLowerCase();
   const held = new Set(row.allergies.map((a) => key(a.name)));
   const added = add.filter((a) => !held.has(key(a.name)));
+  // The Family screen's own limit: a row past it could no longer be edited.
+  if (row.allergies.length + added.length > FAMILY_ALLERGIES_MAX) {
+    return "full";
+  }
   if (added.length > 0) {
     await executor
       .update(familyProfiles)

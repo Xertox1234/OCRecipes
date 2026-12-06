@@ -221,6 +221,11 @@ async function saveFamilyAllergies(
   if (added === "gone") {
     throw new WriteCardEditError(`${name} is no longer in your family.`);
   }
+  if (added === "full") {
+    throw new WriteCardEditError(
+      `${name} has too many allergies listed to add more. Remove some in Profile, Family first.`,
+    );
+  }
   if (added.length === 0) {
     throw new WriteCardEditError(`${name} already has these allergies.`);
   }

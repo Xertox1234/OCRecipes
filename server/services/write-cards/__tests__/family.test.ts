@@ -19,7 +19,10 @@ import {
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "@shared/schema";
 import type { FamilyCardPayload } from "@shared/schemas/coach-write-cards";
-import { MAX_FAMILY_PROFILES } from "@shared/types/family";
+import {
+  FAMILY_ALLERGIES_MAX,
+  MAX_FAMILY_PROFILES,
+} from "@shared/types/family";
 import { createMockCoachWriteCard } from "../../../__tests__/factories";
 
 vi.mock("../../../db", () => ({
@@ -518,6 +521,37 @@ describe("the add-an-allergy card (A4)", () => {
     expect((await rowOf(sam.id)).allergies).toEqual([
       { name: "sesame", severity: "mild" },
     ]);
+  });
+
+  it("save refuses, writing nothing, when the allergies would pass the Family screen's limit", async () => {
+    const full = Array.from({ length: FAMILY_ALLERGIES_MAX - 1 }, (_, i) => ({
+      name: `legacy ${i}`,
+      severity: "mild" as const,
+    }));
+    const sam = await insertPerson("Sam", full);
+    await expect(
+      performFamilySave(
+        tx,
+        allergyCard({
+          profileId: sam.id,
+          name: "Sam",
+          allergens: ["sesame", "fish"],
+        }),
+        { severities: ["severe", "mild"] },
+        { userId: user.id },
+      ),
+    ).rejects.toThrow(
+      "Sam has too many allergies listed to add more. Remove some in Profile, Family first.",
+    );
+    expect((await rowOf(sam.id)).allergies).toEqual(full);
+    // Exactly at the limit is fine.
+    await performFamilySave(
+      tx,
+      allergyCard({ profileId: sam.id, name: "Sam", allergens: ["sesame"] }),
+      { severities: ["severe"] },
+      { userId: user.id },
+    );
+    expect((await rowOf(sam.id)).allergies).toHaveLength(FAMILY_ALLERGIES_MAX);
   });
 
   it("save refuses without the family feature", async () => {

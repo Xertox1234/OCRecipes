@@ -17,7 +17,10 @@ import {
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "@shared/schema";
-import { MAX_FAMILY_PROFILES } from "@shared/types/family";
+import {
+  FAMILY_ALLERGIES_MAX,
+  MAX_FAMILY_PROFILES,
+} from "@shared/types/family";
 
 // Mock the db import so the storage functions use our test transaction
 vi.mock("../../db", () => ({
@@ -184,6 +187,20 @@ describe("family profiles storage", () => {
       expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
         { name: "peanut", severity: "severe" },
         { name: "fish", severity: "moderate" },
+      ]);
+    });
+
+    it("full: past the Family screen's per-profile limit, nothing written", async () => {
+      const kid = await seedProfile(testUser.id);
+      const many = Array.from({ length: FAMILY_ALLERGIES_MAX }, (_, i) => ({
+        name: `extra ${i}`,
+        severity: "mild" as const,
+      }));
+      expect(await addFamilyAllergiesIn(tx, testUser.id, kid.id, many)).toBe(
+        "full",
+      );
+      expect((await getFamilyProfile(kid.id, testUser.id))?.allergies).toEqual([
+        { name: "peanut", severity: "severe" },
       ]);
     });
 
