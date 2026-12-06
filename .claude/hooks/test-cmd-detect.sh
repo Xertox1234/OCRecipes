@@ -2255,6 +2255,10 @@ _norm_row 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'mkdir -p d/{a,b} x=
 _norm_row '{ A=1 ls; }' '{ A=1 ls; }' 'a brace group stays'
 _norm_row "echo 'a =gh' \"=eas\" \"{A,B}=1\"" "echo 'a gh' \"eas\" \"{A,B}=1\"" 'quote-blind; a quote starts a word for = only'
 _norm_row '' '' 'empty in, empty out'
+_norm_row 'env A.=1 -u X B-=2 C=3 eas' 'env XB=1 -u X XB=2 C=3 eas' 'after env, any non-name assignment; -u takes a word'
+_norm_row "env 'A{,B}=1' \$'A'{,B}=2 x" "env XB='1' XB=2 x" 'a quote in the name keeps the quotes balanced'
+_norm_row '=eas(:A) update; =gh(N) pr' 'eas update; gh pr' 'a zsh glob qualifier after =cmd goes'
+_norm_row 'echo env x.y=1' 'echo env XB=1' 'any env word starts the run (deny-only over-read)'
 
 # ---------- assertion-total pin (2026-09-07) ---------------------------------
 # ADDED BECAUSE THIS FILE SHIPPED A SILENTLY-SKIPPED ASSERTION AND REPORTED GREEN.
@@ -2304,7 +2308,8 @@ _norm_row '' '' 'empty in, empty out'
 # (five answers and the caller's LC_ALL restored).
 # 687 -> 695 (2026-12-06): +8 = rows BS, cmd_unescape's exact output.
 # 695 -> 703 (2026-12-06): +8 = rows EB/ZE, cmd_norm_words's exact output.
-EXPECTED_TOTAL=703
+# 703 -> 707 (security review of EB/ZE): +4 = rows EB2/ZE2.
+EXPECTED_TOTAL=707
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

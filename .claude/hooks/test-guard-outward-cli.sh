@@ -8764,6 +8764,22 @@ assert_allow "ZE control: x==y" "$(jsonc 'test x==y')"
 assert_allow "ZE control: =gh pr view (read-only)" "$(jsonc '=gh pr view 12')"
 assert_allow "ZE control: echo =gh pr merge as an argument" "$(jsonc 'echo =gh pr merge 12')"
 
+# EB2/ZE2 (security review of EB and ZE, all ALLOWED on main and on the first EB/ZE commit): `env`
+# reads ANY argument holding `=` as an assignment, so a name with `.`, `-`, a quote, `$` or a `=`
+# inside its braces also hid the command; and zsh's glob qualifier `=eas(:A)` expands to eas's path.
+assert_deny "EB2 env A.=1 eas update denies" "$(jsonc 'env A.=1 eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,-B}=1 eas update denies" "$(jsonc 'env A{,-B}=1 eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,\"B\"}=1 npm publish denies" "$(jsonc 'env A{,"B"}=1 npm publish')" "npm publish"
+assert_deny "EB2 env 'A{,B}=1' eas update denies" "$(jsonc "env 'A{,B}=1' eas update")" "eas update/publish/submit"
+assert_deny "EB2 env -u X A-=1 railway up denies" "$(jsonc 'env -u X A-=1 railway up')" "railway up/deploy"
+assert_deny "EB2 env X{=1,=2} eas update denies" "$(jsonc 'env X{=1,=2} eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,\$x}=1 gh pr merge denies" "$(jsonc 'env A{,$x}=1 gh pr merge 7')" "gh pr merge"
+assert_deny "ZE2 =eas(:A) update denies" "$(jsonc '=eas(:A) update')" "eas update/publish/submit"
+assert_deny "ZE2 =gh(:A) pr merge --auto is not granted the carve-out" "$(jsonc '=gh(:A) pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "EB2 control: env A.=1 ls" "$(jsonc 'env A.=1 ls')"
+assert_allow "EB2 control: env -u X ls" "$(jsonc 'env -u X ls')"
+assert_allow "EB2 control: echo env x=1 eas" "$(jsonc 'echo env x=1 eas')"
+
 # 1367 -> 1392 (2026-11-25, a `--` between the gated binary and its verb): +25 = 19 deny rows
 # (all RED before the guard change) and 6 allow controls.
 # 1392 -> 1419 (2026-11-25, security review of that change): +27 = DD2, 17 deny rows (all
@@ -8830,7 +8846,9 @@ assert_allow "ZE control: echo =gh pr merge as an argument" "$(jsonc 'echo =gh p
 # and a fully escaped command (3 deny rows, 2 controls).
 # 2362 -> 2382 (2026-12-06, env then a brace word, and zsh's =cmd): +20 = EB (6 deny rows, all
 # ALLOWED before, and 4 controls) and ZE (6 deny rows, all ALLOWED before, and 4 controls).
-EXPECTED_TOTAL=2382
+# 2382 -> 2394 (security review of EB and ZE): +12 = EB2/ZE2, 9 deny rows (all ALLOWED before)
+# and 3 controls.
+EXPECTED_TOTAL=2394
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

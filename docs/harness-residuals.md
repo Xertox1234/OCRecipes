@@ -1368,6 +1368,10 @@ body handed to `bash -c` is unescaped by the inner shell the same way.
   adds it to its unescaped rendering (deny-only), and `merge-review-guard.sh` reads the command
   through it. Under bash `=gh` is a command that does not exist, so this only over-reads there.
   Still not run in zsh (not installed in the cloud container); the rows test the hooks' reading.
+  Its security review (rows `ZE2`): the first version read `gh pr merge =42` in
+  `merge-review-guard.sh` as PR 42, while bash passes `=42` to gh as a branch name, so a branch
+  named `=42` could be merged on #42's review record. That guard now refuses any merge holding a
+  word that starts with `=`. A zsh glob qualifier (`=eas(:A) update`) is dropped with the `=`.
 
 ### HIT IN REAL USE 2026-12-02 — `test-inject-patterns.sh` `check()` fails a passing row with SIGPIPE on a slow runner (#2190)
 
@@ -1471,6 +1475,11 @@ Still open:
     carve-out. `merge-review-guard.sh` already refused the brace form after `env` through the
     GH_REPO brace check, and now reads the command through `cmd_norm_words` too (its GH_REPO
     check reads the text before the rewrite, which drops the built name).
+    Its security review (rows `EB2`) found the brace rule too narrow: `env` takes ANY argument
+    holding `=` as an assignment (`env A.=1`, `env A{,-B}=1`, `env 'A{,B}=1'`, `env X{=1,=2}`,
+    allowed on `main` too). `cmd_norm_words` now walks `env`'s arguments instead: options
+    (`-u NAME`, `-C DIR`) are skipped, and every `=` word with a non-name before the `=` becomes
+    `XB=` until the first word with no `=`.
   - Still not covered: the other guards use `lib/cmd-detect.sh`'s `_CMD_POS_PREFIX`, which has the
     same assignment shape, so `env A{,B}=1 <command>` hides the command from them. Not measured
     guard by guard.

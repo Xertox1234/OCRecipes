@@ -657,6 +657,16 @@ case "$TOOL" in
 $([ -n "$_mrg_prenorm" ] && cmd_words_deep "$_mrg_prenorm")"; then
             deny "Blocked: this merge runs with GH_REPO set, so gh merges a PR in the repository GH_REPO names, while merge-review-guard classifies PRs in this checkout's repository -- any review record it found would describe a DIFFERENT repository's PR. The Bash route refuses a \`--repo\`/\`-R\` retarget for the same reason. Unset GH_REPO and run the merge from a checkout of the repository it names. $BYPASS"
           fi
+          # A WORD THAT STARTS WITH `=` (security review of rows ZE, 2026-12-06). cmd_norm_words
+          # drops the `=` so zsh's `=gh pr merge 42` is seen as a merge, but it drops it from every
+          # word: `gh pr merge =42` then read as PR 42, while under bash gh receives `=42`, a branch
+          # name, and merges THAT branch's PR on #42's review record. No sanctioned merge spells a
+          # word this way, so refuse it rather than guess which shell runs it. Read from the text
+          # before the rewrite; a quoted `=word` is one neutralized token there and does not count.
+          if [ -n "${_mrg_prenorm:-}" ] \
+             && grep -Eq '(^|[[:space:];&|(`!{])=[A-Za-z0-9_./~]' <<< "$(cmd_words_deep "$_mrg_prenorm")"; then
+            deny "Blocked: this merge holds a word that starts with = (zsh expands \`=gh\` to gh's path; bash passes \`=42\` to gh as a branch name), so the PR gh merges can differ from the one merge-review-guard reads. Spell the command and the PR number without the leading =. $BYPASS"
+          fi
         fi
     else
       deny "Blocked: merge-review-guard could not load .claude/hooks/lib/cmd-detect.sh, so it cannot tell which PR this merges. Fail-closed. $BYPASS"

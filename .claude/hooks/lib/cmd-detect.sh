@@ -1755,23 +1755,54 @@ cmd_unescape() {
 }
 
 # cmd_norm_words <command> → the command with two word shapes rewritten to what the shell runs
-# (rows EB and ZE, 2026-12-06):
-#   - A word that builds an assignment from a brace list (`A{,B}=1`, `{A,B}=1`, `G{H,X}_REPO=a`)
-#     loses its name: it becomes `XB=`. bash expands it into plain assignments, so after `env`
-#     it is one, but every assignment matcher reads a name as [A-Za-z_][A-Za-z0-9_]*, so the
-#     brace word ended the wrapper run and hid the command after it.
-#   - A word that starts with `=` before a name character (`=gh`) loses the `=`. zsh replaces
-#     `=gh` with gh's full path (EQUALS, on by default); bash runs a command named `=gh`, which
-#     does not exist, so reading it as gh over-reads under bash and never hides a command.
-# A word starts at the start of a line or after a space or one of ;&|(`! (for `=`, also { and a
-# quote, so `zsh -c "=gh …"` reads as gh). Neither
-# rewrite touches a quote, a separator or a newline, so no command boundary moves. QUOTE-BLIND,
-# like cmd_unescape: a quoted span is one token in every rendering, so a rewrite inside one adds
-# no command word. Takes the command as $1; prints the result without a trailing newline.
+# (rows EB and ZE, 2026-12-06; EB2 and ZE2 from their security review):
+#   - After a word `env` (or `.../env`), every argument holding `=` is an assignment to env,
+#     whatever its name: `A{,B}=1` (bash brace-expands it), `A.=1`, `A-=1`, `'A{,B}=1'`. Each
+#     whose name is not [A-Za-z_][A-Za-z0-9_]* becomes `XB=<value>`. Every assignment matcher
+#     reads a name as [A-Za-z_][A-Za-z0-9_]*, so such a word ended the wrapper run and hid the
+#     command after it. Options (`-i`, `-u NAME`, `-C DIR`) are skipped; the first word with no
+#     `=` ends the run. A quote in the dropped name is put back when unpaired, so quotes stay
+#     balanced. Any word `env` starts a run, even as an argument (`echo env x.y=1`): an
+#     over-read, harmless in a deny-only rendering.
+#   - A word that starts with `=` before a name character (`=gh`) loses the `=`, and a zsh glob
+#     qualifier right after it (`=eas(:A)`) goes too. zsh replaces `=gh` with gh's full path
+#     (EQUALS, on by default); bash runs a command named `=gh`, which does not exist, so reading
+#     it as gh over-reads under bash and never hides a command. A word starts at the start of a
+#     line or after a space, one of ;&|(`!{ or a quote (so `zsh -c "=gh …"` reads as gh).
+# Neither rewrite adds or removes a separator or a newline. QUOTE-BLIND, like cmd_unescape: a
+# quoted span is one token in every rendering, so a rewrite inside one adds no command word. NOT
+# for reading arguments: `gh pr merge =42` reads as 42 while bash passes `=42`
+# (merge-review-guard.sh refuses a merge holding such a word). Takes the command as $1; prints
+# the result without a trailing newline.
 cmd_norm_words() {
   printf '%s' "$1" | LC_ALL=C sed -E \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~][^[:space:];&|()`]*)\([^()[:space:]]*\)/\1\2/g' \
     -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~])/\1\2/g' \
-    -e 's/(^|[[:space:];&|(`!])[A-Za-z0-9_,.{}]*\{[A-Za-z0-9_,.]*\}[A-Za-z0-9_,.{}]*=/\1XB=/g'
+  | LC_ALL=C awk '
+    {
+      if (NR > 1) printf "\n"
+      line = $0; out = ""; inenv = 0; skip = 0
+      while (match(line, /[^ \t]+/)) {
+        pre = substr(line, 1, RSTART - 1); tok = substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+        if (inenv) {
+          if (skip) skip = 0
+          else if (tok ~ /^-/) { if (tok ~ /^(-u|-C|--unset|--chdir)$/) skip = 1 }
+          else if ((e = index(tok, "=")) > 0) {
+            name = substr(tok, 1, e - 1)
+            if (name !~ /^[A-Za-z_][A-Za-z0-9_]*$/) {
+              q = ""
+              if (gsub(/\047/, "", name) % 2) q = q "\047"
+              if (gsub(/"/, "", name) % 2) q = q "\""
+              tok = "XB=" q substr(tok, e + 1)
+            }
+          } else inenv = 0
+        }
+        if (tok ~ /(^|[;&|(`!{\/])env$/) { inenv = 1; skip = 0 }
+        out = out pre tok
+      }
+      printf "%s%s", out, line
+    }'
 }
 
 # cmd_bare_deep <command>  → cmd_bare(command), joined by NEWLINE with

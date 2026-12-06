@@ -2227,15 +2227,27 @@ out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run
 # ── EB and ZE (2026-12-06): `env` then a brace word, and zsh's `=gh` ─────────────
 # zsh runs `=gh pr merge 42` as gh (EQUALS), and `=gh` is not the word gh, so the merge was
 # ALLOWED with no review record (measured on main at 8b08a599). The guard now reads the command
-# through lib/cmd-detect.sh's cmd_norm_words, which also reads a brace-built assignment after
-# `env` (`env {A,B}=1 gh pr merge 42`, bash expands it into assignments) as a plain one.
+# through lib/cmd-detect.sh's cmd_norm_words (so the merge is seen; it also reads any non-name
+# assignment after `env` as a plain one) and refuses a merge holding a word that starts with `=`.
 for spelling in \
   'ALLOW_OUTWARD_CLI=1 =gh pr merge 42 --squash' \
-  'x; =gh pr merge 42 --squash' ; do
+  'x; =gh pr merge 42 --squash' \
+  'ALLOW_OUTWARD_CLI=1 =gh(:A) pr merge 42 --squash' \
+  'gh pr merge =42 --auto --squash' ; do
   out=$(bash_payload "$spelling" | run)
-  denied "$out" && reason "$out" | grep -q '#42' \
-    && ok "ZE classifies PR #42: [$spelling]" || bad "ZE classifies PR #42: [$spelling]" "$(reason "$out")"
+  denied "$out" && reason "$out" | grep -q 'starts with =' \
+    && ok "ZE a word starting with = in a merge is refused: [$spelling]" || bad "ZE a word starting with = in a merge is refused: [$spelling]" "$(reason "$out")"
 done
+# Security review of ZE: the first version read `gh pr merge =42` as PR 42, while under bash gh
+# receives `=42`, a branch name, and merges that branch's PR. Any `=word` is now refused above.
+out=$(bash_payload 'ALLOW_OUTWARD_CLI=1 env A.=1 gh pr merge 42 --squash' | run)
+denied "$out" && reason "$out" | grep -q '#42' \
+  && ok "EB2 env A.=1 gh pr merge 42 classifies PR #42" \
+  || bad "EB2 env A.=1 gh pr merge 42 classifies PR #42" "$(reason "$out")"
+out=$(bash_payload 'gh pr merge 42 --auto --squash --body "a =b x=y"' | run)
+! reason "$out" | grep -q 'starts with =' \
+  && ok "ZE control: a quoted =word and x=y in the body are not refused" \
+  || bad "ZE control: a quoted =word and x=y in the body are not refused" "$(reason "$out")"
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2303,7 +2315,8 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # 281 -> 282 (security review of GR): +1 = a brace-built GH_REPO.
 # 282 -> 287 (2026-12-06, zsh's =gh, and env then a brace word): +5 = ZE (two, both ALLOWED
 # before) and three EB regression pins (denied before through the GH_REPO brace check).
-EXPECTED_TOTAL=287
+# 287 -> 291 (security review of EB and ZE): +4 = two more =word refusals, EB2 and a control.
+EXPECTED_TOTAL=291
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
