@@ -147,8 +147,12 @@ function lockedSummary(block: WriteCardBlock): string {
       const n = (block.payload as GoalsCardPayload).rows.length;
       return `${n} daily goal${n === 1 ? "" : "s"}`;
     }
-    case "family":
-      return `${(block.payload as FamilyCardPayload).name}, family member`;
+    case "family": {
+      const fp = block.payload as FamilyCardPayload;
+      return fp.profileId !== undefined
+        ? `${fp.name}, add allergies`
+        : `${fp.name}, family member`;
+    }
     case "reminders":
       return (block.payload as RemindersCardPayload).changes
         .map((c) => REMINDER_LABELS[c.key])

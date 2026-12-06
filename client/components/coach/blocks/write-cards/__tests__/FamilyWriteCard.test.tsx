@@ -120,4 +120,54 @@ describe("FamilyWriteCard", () => {
       screen.getByLabelText("Replaced card: Sam, family member"),
     ).toBeDefined();
   });
+  describe("add allergies to someone already in the family (A4)", () => {
+    const existing: WriteCardBlock = {
+      ...block,
+      payload: { profileId: 3, name: "Sam", allergens: ["sesame"] },
+    };
+
+    it("titles the card and asks one severity per allergen", () => {
+      renderComponent(<Harness b={existing} />);
+      expect(screen.getByText("Add to Sam's allergies")).toBeDefined();
+      expect(screen.queryByText("Add Sam to your family")).toBeNull();
+      expect(
+        screen.getAllByRole("radiogroup", {
+          name: "How severe is Sam's Sesame allergy?",
+        }),
+      ).toHaveLength(1);
+      expect(
+        screen.getByRole("radio", { name: "Mild, Sesame allergy" }),
+      ).toBeDefined();
+    });
+
+    it("saves only after the severity is picked, with the shared labels", async () => {
+      mockApiRequest.mockResolvedValue({
+        json: async () => ({
+          status: "saved",
+          receipt: "✓ Allergies added for Sam",
+        }),
+      });
+      renderComponent(<Harness b={existing} />);
+      fireEvent.click(screen.getByRole("button", { name: "Add allergies" }));
+      expect(mockApiRequest).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("radio", { name: "Moderate, Sesame allergy" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Add allergies" }));
+      await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
+      expect(mockApiRequest.mock.calls[0][2]).toEqual({
+        edits: { severities: ["moderate"] },
+      });
+      await waitFor(() =>
+        expect(screen.getByText("Allergies added for Sam")).toBeDefined(),
+      );
+    });
+
+    it("names the person and the action on a replaced card", () => {
+      renderComponent(<Harness b={{ ...existing, status: "replaced" }} />);
+      expect(
+        screen.getByLabelText("Replaced card: Sam, add allergies"),
+      ).toBeDefined();
+    });
+  });
 });
