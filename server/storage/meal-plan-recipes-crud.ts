@@ -250,23 +250,28 @@ type TxExecutor = Pick<typeof db, "transaction">;
 export type AfterCommit = (fn: () => void) => void;
 const runNow: AfterCommit = (fn) => fn();
 
-export async function createMealPlanFromSuggestions(
-  meals: MealPlanSuggestionInput[],
-  executor: TxExecutor = db,
-  afterCommit: AfterCommit = runNow,
-): Promise<{ recipeId: number; mealPlanItemId: number }[]> {
-  if (meals.length === 0) return [];
+/** A recipe and its ingredients, not yet stored. */
+export interface NewRecipeWithIngredients {
+  recipe: InsertMealPlanRecipe;
+  ingredients: Omit<InsertRecipeIngredient, "recipeId">[];
+}
 
-  // Normalize each meal's ingredient name/unit/quantity the same way
-  // createMealPlanRecipe does. This is an independent AI-suggestion save path
-  // (see the note on createMealPlanRecipe above) that targets the same
-  // nullable recipeIngredients.quantity decimal(10,2) column — an
-  // AI-generated quantity like "1/2" or "½" must be normalized to a decimal
-  // or coerced to null, never inserted raw (it would throw "invalid input
-  // syntax for type numeric").
-  const normalizedMeals = meals.map((m) => ({
-    ...m,
-    ingredients: m.ingredients.map((ing) => {
+/**
+ * Inserts recipes and their ingredients on the caller's transaction. The one
+ * place the AI-suggestion and inline-recipe paths store a recipe, so the
+ * quantity coercion and the allergen and diet-conflict caches cannot drift.
+ * The caller runs {@link indexStoredRecipes} once its transaction commits.
+ */
+export async function insertRecipesWithIngredients(
+  tx: Pick<typeof db, "insert">,
+  meals: NewRecipeWithIngredients[],
+): Promise<{ recipes: MealPlanRecipe[]; allIngredients: RecipeIngredient[] }> {
+  // Normalize each ingredient's name/unit/quantity the way createMealPlanRecipe
+  // does. The quantity column is a nullable decimal(10,2): an AI-written "1/2"
+  // or "½" becomes a decimal or null, never inserted raw (it would throw
+  // "invalid input syntax for type numeric").
+  const normalized = meals.map((m) =>
+    m.ingredients.map((ing) => {
       const n = normalizeIngredient({
         name: ing.name,
         quantity: ing.quantity ?? "",
@@ -279,44 +284,70 @@ export async function createMealPlanFromSuggestions(
         quantity: DECIMAL_QUANTITY_RE.test(n.quantity) ? n.quantity : null,
       };
     }),
-  }));
+  );
+
+  // Each recipe's allergen and diet-conflict caches come from its ingredient
+  // names (pure shared functions, no service deps).
+  const recipes = await tx
+    .insert(mealPlanRecipes)
+    .values(
+      meals.map((m, i) => {
+        const names = normalized[i].map((ing) => ing.name);
+        return {
+          ...m.recipe,
+          allergens: deriveRecipeAllergens(names),
+          dietConflicts: deriveRecipeDietConflicts(names),
+        };
+      }),
+    )
+    .returning();
+
+  const rows = recipes.flatMap((recipe, i) =>
+    normalized[i].map((ing, idx) => ({
+      ...ing,
+      recipeId: recipe.id,
+      displayOrder: ing.displayOrder ?? idx,
+    })),
+  );
+  const allIngredients =
+    rows.length > 0
+      ? await tx.insert(recipeIngredients).values(rows).returning()
+      : [];
+  return { recipes, allIngredients };
+}
+
+/** Adds stored recipes to the search index. Run after the commit, never before. */
+export function indexStoredRecipes(
+  recipes: MealPlanRecipe[],
+  allIngredients: Pick<RecipeIngredient, "recipeId" | "name">[],
+): void {
+  for (const recipe of recipes) {
+    const names = allIngredients
+      .filter((i) => i.recipeId === recipe.id)
+      .map((i) => i.name);
+    addToIndex(mealPlanToSearchable(recipe, names));
+  }
+}
+
+export async function createMealPlanFromSuggestions(
+  meals: MealPlanSuggestionInput[],
+  executor: TxExecutor = db,
+  afterCommit: AfterCommit = runNow,
+): Promise<{ recipeId: number; mealPlanItemId: number }[]> {
+  if (meals.length === 0) return [];
 
   const result = await executor.transaction(async (tx) => {
-    // Batch-insert all recipes at once, deriving each recipe's allergen and
-    // diet-conflict caches from its ingredient names (pure shared functions —
-    // no service deps).
-    const recipes = await tx
-      .insert(mealPlanRecipes)
-      .values(
-        normalizedMeals.map((m) => {
-          const names = m.ingredients.map((i) => i.name);
-          return {
-            ...m.recipe,
-            allergens: deriveRecipeAllergens(names),
-            dietConflicts: deriveRecipeDietConflicts(names),
-          };
-        }),
-      )
-      .returning();
-
-    // Batch-insert all ingredients at once (with correct recipeIds)
-    const allIngredients = recipes.flatMap((recipe, i) =>
-      normalizedMeals[i].ingredients.map((ing, idx) => ({
-        ...ing,
-        recipeId: recipe.id,
-        displayOrder: ing.displayOrder ?? idx,
-      })),
+    const { recipes, allIngredients } = await insertRecipesWithIngredients(
+      tx,
+      meals,
     );
-    if (allIngredients.length > 0) {
-      await tx.insert(recipeIngredients).values(allIngredients);
-    }
 
     // Batch-insert all plan items at once
     const planItems = await tx
       .insert(mealPlanItems)
       .values(
         recipes.map((recipe, i) => ({
-          ...normalizedMeals[i].planItem,
+          ...meals[i].planItem,
           recipeId: recipe.id,
         })),
       )
@@ -326,14 +357,7 @@ export async function createMealPlanFromSuggestions(
   });
 
   // Update search index after transaction commits
-  afterCommit(() => {
-    for (const recipe of result.recipes) {
-      const ingNames = result.allIngredients
-        .filter((i) => i.recipeId === recipe.id)
-        .map((i) => i.name);
-      addToIndex(mealPlanToSearchable(recipe, ingNames));
-    }
-  });
+  afterCommit(() => indexStoredRecipes(result.recipes, result.allIngredients));
 
   return result.recipes.map((recipe, i) => ({
     recipeId: recipe.id,
