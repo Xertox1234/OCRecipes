@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import type { FamilyProfile } from "@shared/schema";
-import { executeToolCall } from "../../coach-tools";
+import { executeToolCall, getToolDefinitions } from "../../coach-tools";
 import { storage } from "../../../storage";
 import { getProfileAllergies } from "../../../storage/user-profiles";
 import { sanitizeUserInput } from "../../../lib/ai-safety";
@@ -33,6 +33,21 @@ const consent = (hasHealthConsent: boolean) =>
 describe("get_family (Coach roadmap A4)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("add_family_member points at get_family, not 'cannot see'", () => {
+    const tool = getToolDefinitions({
+      writeCards: true,
+      familyCard: true,
+    }).find(
+      (t) => t.type === "function" && t.function.name === "add_family_member",
+    );
+    const text =
+      tool?.type === "function" ? (tool.function.description ?? "") : "";
+    expect(text).not.toContain(
+      "You cannot see the user's existing family profiles",
+    );
+    expect(text).toContain("get_family");
   });
 
   it("get_family returns names and allergies in sort order", async () => {

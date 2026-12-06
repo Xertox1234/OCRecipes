@@ -161,6 +161,19 @@ describe("Coach Tools Service", () => {
     );
   });
 
+  it("recipe tools point at get_family for the people a meal is for (A4)", () => {
+    const byName = new Map(
+      getToolDefinitions({ writeCards: true, familyRead: true }).map((t) => {
+        const fn = (t as { function: { name: string; description: string } })
+          .function;
+        return [fn.name, fn.description] as const;
+      }),
+    );
+    for (const name of ["search_recipes", "find_plan_recipes"]) {
+      expect(byName.get(name)).toContain("read with get_family");
+    }
+  });
+
   it("executes lookup_nutrition tool", async () => {
     const result = await executeToolCall(
       "lookup_nutrition",
