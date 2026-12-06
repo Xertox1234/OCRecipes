@@ -62,6 +62,21 @@ export function undoWindowOpen(card: CoachWriteCard, now: Date): boolean {
   return now.getTime() - card.savedAt.getTime() <= window;
 }
 
+/**
+ * The family card has two forms under one kind (A4): adding a person, and
+ * adding allergies to someone already there (a `profileId` in the payload).
+ * A card of the other form is a different card, never a revision of the
+ * live one, so it expires the live card instead of replacing it.
+ */
+function familyForm(payload: unknown): "existing" | "new" {
+  return typeof payload === "object" &&
+    payload !== null &&
+    "profileId" in payload &&
+    (payload as { profileId?: unknown }).profileId !== undefined
+    ? "existing"
+    : "new";
+}
+
 export async function createWriteCard(input: {
   userId: string;
   conversationId: number;
@@ -86,7 +101,11 @@ export async function createWriteCard(input: {
 
     let previous: { id: string; status: "replaced" | "expired" } | null = null;
     if (live) {
-      const status = live.kind === input.kind ? "replaced" : "expired";
+      const status =
+        live.kind === input.kind &&
+        familyForm(live.payload) === familyForm(input.payload)
+          ? "replaced"
+          : "expired";
       await tx
         .update(coachWriteCards)
         .set({ status })

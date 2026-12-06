@@ -21,6 +21,7 @@ import { getProfileAllergies } from "../../storage/user-profiles";
 import { getEffectiveTierForUser } from "../../storage/subscription-status";
 import { TIER_FEATURES } from "@shared/types/premium";
 import type { WriteCardTx } from "../../storage/coach-write-cards";
+import { sanitizeUserInput } from "../../lib/ai-safety";
 import { WriteCardEditError } from "./errors";
 import { savableCardPayload } from "./payload";
 import type {
@@ -266,7 +267,9 @@ export function describeFamily(
   _e: FamilyCardEdits,
 ): string {
   if (p.profileId !== undefined) {
-    return `${p.name}: add ${p.allergens.map(allergenWord).join(", ")}`;
+    // The stored name is the user's own text, not the model's: sanitize it
+    // for the prompt as get_family does.
+    return `${sanitizeUserInput(p.name)}: add ${p.allergens.map(allergenWord).join(", ")}`;
   }
   return p.allergens.length === 0
     ? `${p.name}, no allergies`

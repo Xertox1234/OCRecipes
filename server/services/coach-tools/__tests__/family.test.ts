@@ -24,6 +24,9 @@ const row = (over: Partial<FamilyProfile>): FamilyProfile => ({
   ...over,
 });
 
+const NO_CONSENT_MESSAGE =
+  "Allergies are not shared because the user has not agreed to store health details; do not assume anyone has none.";
+
 const consent = (hasHealthConsent: boolean) =>
   vi.mocked(getProfileAllergies).mockResolvedValue({
     allergies: [],
@@ -35,19 +38,52 @@ describe("get_family (Coach roadmap A4)", () => {
     vi.clearAllMocks();
   });
 
-  it("add_family_member points at get_family, not 'cannot see'", () => {
-    const tool = getToolDefinitions({
-      writeCards: true,
-      familyCard: true,
-    }).find(
+  const addMemberText = (
+    opts: Parameters<typeof getToolDefinitions>[0],
+  ): string => {
+    const tool = getToolDefinitions(opts).find(
       (t) => t.type === "function" && t.function.name === "add_family_member",
     );
-    const text =
-      tool?.type === "function" ? (tool.function.description ?? "") : "";
+    return tool?.type === "function" ? (tool.function.description ?? "") : "";
+  };
+
+  it("add_family_member points at get_family, not 'cannot see', when get_family is offered", () => {
+    const text = addMemberText({
+      writeCards: true,
+      familyCard: true,
+      familyRead: true,
+    });
     expect(text).not.toContain(
       "You cannot see the user's existing family profiles",
     );
     expect(text).toContain("get_family");
+  });
+
+  it("add_family_member never names a tool the turn does not offer", () => {
+    // familyCard alone: no get_family, no add_family_allergy.
+    const alone = addMemberText({ writeCards: true, familyCard: true });
+    expect(alone).not.toContain("get_family");
+    expect(alone).not.toContain("add_family_allergy");
+    expect(alone).toContain(
+      "You cannot see the user's existing family profiles",
+    );
+    expect(alone).toMatch(/never guess/);
+    // get_family but no add-an-allergy card.
+    const reading = addMemberText({
+      writeCards: true,
+      familyCard: true,
+      familyRead: true,
+    });
+    expect(reading).not.toContain("add_family_allergy");
+    // Both offered: it points at add_family_allergy.
+    const both = addMemberText({
+      writeCards: true,
+      familyCard: true,
+      familyRead: true,
+      familyAllergyCard: true,
+    });
+    expect(both).toContain("get_family");
+    expect(both).toContain("add_family_allergy");
   });
 
   it("get_family returns names and allergies in sort order", async () => {
@@ -81,8 +117,11 @@ describe("get_family (Coach roadmap A4)", () => {
     const result = await executeToolCall("get_family", {}, "user-1", {
       familyRead: true,
     });
-    expect(result).toEqual({ family: [{ name: "Sam" }] });
-    expect(JSON.stringify(result)).not.toMatch(/sesame|allergies/);
+    expect(result).toEqual({
+      family: [{ name: "Sam" }],
+      message: NO_CONSENT_MESSAGE,
+    });
+    expect(JSON.stringify(result)).not.toMatch(/sesame|"allergies"/);
   });
 
   it("get_family treats a missing profile row as no consent", async () => {
@@ -92,7 +131,7 @@ describe("get_family (Coach roadmap A4)", () => {
     ]);
     expect(
       await executeToolCall("get_family", {}, "user-1", { familyRead: true }),
-    ).toEqual({ family: [{ name: "Sam" }] });
+    ).toEqual({ family: [{ name: "Sam" }], message: NO_CONSENT_MESSAGE });
   });
 
   it("get_family says so when there is no family", async () => {

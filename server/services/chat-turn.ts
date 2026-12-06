@@ -471,10 +471,21 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
   } = ctx;
 
   // Only a plan with family profiles can have the switch on, so skip the read
-  // otherwise.
-  const familyPlanningEnabled = features.familyProfiles
-    ? !!(await storage.getUserProfile(req.userId))?.familyPlanningEnabled
-    : false;
+  // otherwise. A failed read turns family planning off for this turn
+  // (get_family and add_family_allergy are simply not offered); the message
+  // still goes through.
+  let familyPlanningEnabled = false;
+  if (features.familyProfiles) {
+    try {
+      familyPlanningEnabled = !!(await storage.getUserProfile(req.userId))
+        ?.familyPlanningEnabled;
+    } catch (err) {
+      logger.warn(
+        { err: toError(err) },
+        "family planning switch read failed; off for this turn",
+      );
+    }
+  }
 
   for await (const event of handleCoachChat({
     conversationId: id,

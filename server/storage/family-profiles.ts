@@ -224,8 +224,10 @@ export async function addFamilyAllergiesIn(
 }
 
 /**
- * Undo for that card: removes each `added` entry only while the row still
- * holds that name with that severity; anything the user changed since stays.
+ * Undo for that card: removes each `added` entry while the row holds that
+ * name with that severity; an entry whose severity the user changed since
+ * stays. It matches by name and severity only, so an entry the user removed
+ * and then added back the same way is removed too (a known limit).
  * "kept" when none could be removed, "gone" when the profile no longer exists.
  */
 export async function removeFamilyAllergiesIfUnchanged(

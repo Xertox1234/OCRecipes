@@ -8,7 +8,27 @@ import {
   addFamilyMemberCardArgsSchema,
 } from "../write-cards/tool-args";
 import { familyCardResult } from "../write-cards/results";
-import { defineTool, type CoachToolEntry } from "./types";
+import {
+  defineTool,
+  type CoachToolEntry,
+  type ExecuteToolOptions,
+} from "./types";
+
+const ADD_FAMILY_MEMBER_BASE =
+  "Show the user a card to add one person to their family profiles, the people they plan meals for. Nothing is saved until the user taps Save on the card. Call this only when the user asks to add someone and gives their name, used exactly as given. If they give only a relation (\"my wife\") or no name, ask what to call the person; never use the relation word or make up a name. Not for the user themselves, and not for a pet. A family member's allergies go only in this tool's allergens, never in an add_allergy card, which is for the user's own allergies. The user picks each severity on the card, so never ask for or guess one.";
+
+/** add_family_member's description for this turn's tools (A4). */
+function addFamilyMemberDescription(opts: ExecuteToolOptions): string {
+  const read = opts.familyRead
+    ? " If you are not sure the person is new, call get_family first."
+    : " You cannot see the user's existing family profiles: if asked who is in their family or about someone's allergies, say you cannot see that and point to Profile, Family, where they also change or remove someone; never guess.";
+  const existing = opts.familyAllergyCard
+    ? " For someone already in the family, use add_family_allergy instead."
+    : opts.familyRead
+      ? " To change someone already in the family, point the user to Profile, Family."
+      : "";
+  return ADD_FAMILY_MEMBER_BASE + read + existing;
+}
 
 // add_family_member (Coach roadmap A3; owner ruling 2026-11-27) is offered,
 // and run, only for an app that can draw the family card and a plan that
@@ -16,12 +36,13 @@ import { defineTool, type CoachToolEntry } from "./types";
 const addFamilyMemberTool = defineTool({
   name: "add_family_member",
   available: (opts) => !!opts.writeCards && !!opts.familyCard,
-  definition: () => ({
+  // Built per turn: it names get_family and add_family_allergy only when the
+  // turn offers them, and keeps the "cannot see" rule when it cannot read.
+  definition: (opts) => ({
     type: "function",
     function: {
       name: "add_family_member",
-      description:
-        "Show the user a card to add one person to their family profiles, the people they plan meals for. Nothing is saved until the user taps Save on the card. Call this only when the user asks to add someone and gives their name, used exactly as given. If they give only a relation (\"my wife\") or no name, ask what to call the person; never use the relation word or make up a name. Not for the user themselves, and not for a pet. A family member's allergies go only in this tool's allergens, never in an add_allergy card, which is for the user's own allergies. The user picks each severity on the card, so never ask for or guess one. If you are not sure the person is new, call get_family first; for someone already in the family, use add_family_allergy instead.",
+      description: addFamilyMemberDescription(opts),
       parameters: {
         type: "object",
         properties: {
@@ -84,6 +105,12 @@ const getFamilyTool = defineTool({
           })),
         }),
       })),
+      // Without consent the model is told why, so it never reads the
+      // missing allergies as "none".
+      ...(!withAllergies && {
+        message:
+          "Allergies are not shared because the user has not agreed to store health details; do not assume anyone has none.",
+      }),
     };
   },
 });

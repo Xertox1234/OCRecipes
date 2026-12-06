@@ -1049,6 +1049,30 @@ describe("Chat Routes", () => {
       expect(
         vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyCard,
       ).toBeFalsy();
+      // The profile read failing turns family planning off for the turn,
+      // logged; the message still goes through.
+      vi.mocked(generateCoachProResponse).mockClear();
+      mockStreamingSetup();
+      const warnSpy = vi.spyOn(logger, "warn");
+      // Once: only the turn's family-planning read fails (later reads, such
+      // as the Coach's context, are other code's concern).
+      vi.mocked(storage.getUserProfile).mockResolvedValue(undefined);
+      vi.mocked(storage.getUserProfile).mockRejectedValueOnce(
+        new Error("db down"),
+      );
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["family_allergy"] })).status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyAllergyCard,
+      ).toBeFalsy();
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.familyRead,
+      ).toBeFalsy();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ err: expect.anything() }),
+        expect.stringMatching(/family planning/i),
+      );
+      warnSpy.mockRestore();
       vi.mocked(storage.getUserProfile).mockResolvedValue(undefined);
       vi.mocked(generateCoachProResponse).mockClear();
       mockStreamingSetup();

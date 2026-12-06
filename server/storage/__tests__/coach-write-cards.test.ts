@@ -218,6 +218,45 @@ describe("coach-write-cards storage", () => {
     expect(await liveCount()).toBe(1);
   });
 
+  it("the two family forms never replace each other: the other form expires (A4)", async () => {
+    const family = (payload: Record<string, unknown>) =>
+      createWriteCard({
+        userId: user.id,
+        conversationId,
+        kind: "family",
+        payload,
+      });
+    const member = await family({ name: "Mia", allergens: [] });
+    const allergy = await family({
+      profileId: 7,
+      name: "Sam",
+      allergens: ["sesame"],
+    });
+    expect(allergy.previous).toEqual({
+      id: member.card.id,
+      status: "expired",
+    });
+    const allergy2 = await family({
+      profileId: 7,
+      name: "Sam",
+      allergens: ["sesame", "fish"],
+    });
+    expect(allergy2.previous).toEqual({
+      id: allergy.card.id,
+      status: "replaced",
+    });
+    const member2 = await family({ name: "Ana", allergens: [] });
+    expect(member2.previous).toEqual({
+      id: allergy2.card.id,
+      status: "expired",
+    });
+    const member3 = await family({ name: "Ana", allergens: ["milk"] });
+    expect(member3.previous).toEqual({
+      id: member2.card.id,
+      status: "replaced",
+    });
+  });
+
   // L87: a card built for a client that left is never shown.
   it("withdrawWriteCard removes the unseen card and makes the previous live again", async () => {
     const first = await create();
