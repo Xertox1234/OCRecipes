@@ -8302,6 +8302,12 @@ assert_deny "ST2 'echo \$(2>\\<NL>\$(echo x) eas update)' denies" "$(jsonc $'ech
 assert_allow "ST2 control 'echo \$(2>\$(echo x) ls)' stays allowed" "$(jsonc $'echo $(2>$(echo x) ls)')"
 assert_allow "ST2 control 'echo \$(ls >\$(mktemp))' stays allowed" "$(jsonc $'echo $(ls >$(mktemp))')"
 assert_allow "ST2 control 'echo \$(echo \">\"\$(echo x) update)' stays allowed" "$(jsonc $'echo $(echo ">"$(echo x) update)')"
+# ST2 controls, from the main-versus-head comparison: a substitution GLUED to the tool word
+# makes one target word with it (`$(true)eas` is the file `eas`), so bash runs `update` or
+# `pr merge 1`, never the tool (checked with a PATH stub). main denied these from the hole;
+# the placeholder reads them as the top level already did. Pinned so a flip back is deliberate.
+assert_allow "ST2 control 'echo \$(2>> \$(true)eas update)' stays allowed (glued target)" "$(jsonc $'echo $(2>> $(true)eas update)')"
+assert_allow "ST2 control 'echo \$(ls; 2>&\$(echo x)gh pr merge 1)' stays allowed (glued target)" "$(jsonc $'echo $(ls; 2>&$(echo x)gh pr merge 1)')"
 
 # CB (2026-11-29, a comment hid the next line): bash ends a comment at the newline, and a
 # backslash or quote inside the comment is comment text. The flat renderings joined the
@@ -8738,8 +8744,9 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # and 1 row on the timeout in settings.json.
 # 2307 -> 2318 (a replaced awk, sed, grep or tr on PATH): +11 = ND5n, 9 deny rows (3 from its
 # security review) and 2 controls.
-# 2318 -> 2330 (a nested substitution as a redirect target): +12 = ST2, 9 deny rows and 3 controls.
-EXPECTED_TOTAL=2330
+# 2318 -> 2332 (a nested substitution as a redirect target): +14 = ST2, 9 deny rows and 5 controls
+# (2 glued-target controls from the main-versus-head comparison).
+EXPECTED_TOTAL=2332
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
