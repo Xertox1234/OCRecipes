@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { buildCoachStreamBody } from "@/lib/coach-stream-body";
 import {
@@ -7,6 +7,7 @@ import {
   buildVoiceSessionBody,
   callConnecting,
   callLive,
+  clearVoiceNoticeSeen,
   endCall,
   endLineFor,
   endLineNeedsStatus,
@@ -26,6 +27,11 @@ import {
   type VoiceCallState,
   type VoiceEndReason,
 } from "../coach-voice-utils";
+
+const asyncStorage = vi.hoisted(() => ({ removeItem: vi.fn() }));
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: asyncStorage,
+}));
 
 const live: VoiceCallState = { status: "live", minutesLeft: 5 };
 
@@ -450,6 +456,21 @@ describe("handoffErrorPlan", () => {
       showError: true,
       restoreDraft: false,
     });
+  });
+});
+
+describe("clearVoiceNoticeSeen", () => {
+  it("removes the flag", async () => {
+    asyncStorage.removeItem.mockResolvedValueOnce(undefined);
+    await expect(clearVoiceNoticeSeen()).resolves.toBe(true);
+    expect(asyncStorage.removeItem).toHaveBeenCalledWith(
+      "coachVoiceNoticeSeen",
+    );
+  });
+
+  it("never throws; a failed removal reads false", async () => {
+    asyncStorage.removeItem.mockRejectedValueOnce(new Error("disk"));
+    await expect(clearVoiceNoticeSeen()).resolves.toBe(false);
   });
 });
 

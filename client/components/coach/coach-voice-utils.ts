@@ -7,6 +7,7 @@
  * never sends a turn, a setting or a reply request: the server is the only
  * side that may, and its guard hangs up on anything else.
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { EXTRA_CARD_KINDS } from "@/lib/coach-stream-body";
 
@@ -383,6 +384,20 @@ export function handoffErrorPlan(
 
 /** AsyncStorage: the first-call notice was accepted on this device. */
 export const VOICE_NOTICE_SEEN_KEY = "coachVoiceNoticeSeen";
+
+/**
+ * Forgets the notice was seen, so the next account on this phone is told
+ * who hears its voice. Called from the sign-out sweep
+ * (clearDurableLocalState). Never throws; `false` means the removal failed.
+ */
+export async function clearVoiceNoticeSeen(): Promise<boolean> {
+  try {
+    await AsyncStorage.removeItem(VOICE_NOTICE_SEEN_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The notice before the first call (who hears the user's voice). */
 export const VOICE_NOTICE = {
