@@ -268,6 +268,7 @@ describe("VoiceSession replies", () => {
       onToolCall: vi.fn(),
       onAssistantTranscriptDelta: vi.fn(),
       onResponseDone: vi.fn(),
+      onResponseCreated: vi.fn(),
     };
     const { session, socket } = makeSession({ handlers });
     const transcript = {
@@ -322,6 +323,23 @@ describe("VoiceSession replies", () => {
       session,
       expect.objectContaining(done),
     );
+    expect(handlers.onResponseCreated).toHaveBeenCalledWith(
+      session,
+      expect.objectContaining(serverReply("resp_1")),
+    );
+  });
+
+  it("passes only the server's own replies to onResponseCreated", async () => {
+    const onResponseCreated = vi.fn();
+    const { socket } = makeSession({ handlers: { onResponseCreated } });
+    socket.emit({ type: "response.created", response: { id: "resp_x" } });
+    await flush();
+    expect(onResponseCreated).not.toHaveBeenCalled();
+  });
+
+  it("carries whether the app can draw the allergy card (off by default)", () => {
+    expect(makeSession().session.allergyCard).toBe(false);
+    expect(makeSession({ allergyCard: true }).session.allergyCard).toBe(true);
   });
 
   it("survives a handler that throws, and ignores unreadable frames", async () => {

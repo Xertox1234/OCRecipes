@@ -24,17 +24,26 @@ const SENTENCE_END = /[.!?]+["'”’)\]*_]*(?=\s)/g;
 const FENCE_START = /```|`{1,2}$/;
 
 /**
+ * The end of every finished sentence in `pending`, in order, that lies
+ * before any code fence. The realtime voice backstop screens a reply one
+ * sentence at a time with these.
+ */
+export function sentenceBreaks(pending: string): number[] {
+  const fence = pending.search(FENCE_START);
+  const limit = fence === -1 ? pending.length : fence;
+  const ends: number[] = [];
+  for (const match of pending.matchAll(SENTENCE_END)) {
+    const after = match.index + match[0].length;
+    if (after >= limit) break;
+    ends.push(after);
+  }
+  return ends;
+}
+
+/**
  * Length of the prefix of `pending` that ends at a sentence break and lies
  * before any code fence — 0 when no finished sentence is available yet.
  */
 export function releasableLength(pending: string): number {
-  const fence = pending.search(FENCE_START);
-  const limit = fence === -1 ? pending.length : fence;
-  let end = 0;
-  for (const match of pending.matchAll(SENTENCE_END)) {
-    const after = match.index + match[0].length;
-    if (after >= limit) break;
-    end = after;
-  }
-  return end;
+  return sentenceBreaks(pending).at(-1) ?? 0;
 }

@@ -80,6 +80,8 @@ export interface SidebandContext {
   toolOpts: ExecuteToolOptions;
   /** Minutes left today after the route's claim of minute 1. */
   minutesLeftToday: number;
+  /** The app draws the allergy card (written record, Task 7). */
+  allergyCard?: boolean;
 }
 
 /** Collaborators of a sideband session; tests pass fakes. */
@@ -193,6 +195,7 @@ export function startSideband(
           AI_DAILY_CAPS.realtimeVoiceMinute,
         )),
     minutesLeftToday: ctx.minutesLeftToday,
+    allergyCard: ctx.allergyCard ?? false,
     handlers: deps.handlers ?? buildTurnHandlers(),
   });
   register(session);

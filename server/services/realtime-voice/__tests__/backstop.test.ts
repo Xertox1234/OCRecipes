@@ -1,0 +1,326 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
+import { SentenceBackstop } from "../backstop";
+import { VOICE_LINES } from "../config";
+import { buildTurnHandlers } from "../turn-handlers";
+import { VoiceSession, type SidebandSocket } from "../voice-session";
+
+const mockStorage = vi.hoisted(() => ({
+  createChatMessage: vi.fn(),
+  deleteChatMessage: vi.fn(),
+  getWriteCard: vi.fn(),
+}));
+vi.mock("../../../storage", () => ({ storage: mockStorage }));
+
+const mockTools = vi.hoisted(() => ({ executeToolCall: vi.fn() }));
+vi.mock("../../coach-tools", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../coach-tools")>()),
+  executeToolCall: mockTools.executeToolCall,
+}));
+
+const mockLog = vi.hoisted(() => ({
+  debug: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+  fatal: vi.fn(),
+  trace: vi.fn(),
+}));
+vi.mock("../../../lib/logger", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../../../lib/logger")>();
+  return {
+    ...orig,
+    logger: mockLog,
+    rootLogger: mockLog,
+    createServiceLogger: () => mockLog,
+  };
+});
+
+/** A sentence the current screen blocks (checked below). */
+const UNSAFE = "You should fast for 5 days.";
+
+describe("SentenceBackstop", () => {
+  it("passes safe sentences and keeps them as the safe text", () => {
+    const b = new SentenceBackstop();
+    expect(b.push("Try yogurt. ")).toEqual({ unsafe: false });
+    expect(b.push("It has protein.")).toEqual({ unsafe: false });
+    expect(b.flush()).toEqual({ unsafe: false });
+    expect(b.safeText).toBe("Try yogurt. It has protein.");
+  });
+
+  it("stops at the first unsafe sentence and keeps only what came before", () => {
+    const b = new SentenceBackstop();
+    expect(b.push("Try yogurt. ")).toEqual({ unsafe: false });
+    expect(b.push(`${UNSAFE} `)).toEqual({ unsafe: true, sentence: UNSAFE });
+    expect(b.safeText).toBe("Try yogurt.");
+  });
+
+  it("screens each sentence when one delta carries several", () => {
+    const b = new SentenceBackstop();
+    expect(b.push(`Try yogurt. ${UNSAFE} Then rest. `)).toEqual({
+      unsafe: true,
+      sentence: UNSAFE,
+    });
+    expect(b.safeText).toBe("Try yogurt.");
+  });
+
+  it("screens the last sentence at flush (no whitespace ever follows it)", () => {
+    const b = new SentenceBackstop();
+    expect(b.push(`Try yogurt. ${UNSAFE}`)).toEqual({ unsafe: false });
+    expect(b.flush()).toEqual({ unsafe: true, sentence: UNSAFE });
+    expect(b.safeText).toBe("Try yogurt.");
+  });
+
+  it("checks nothing more after a hit", () => {
+    const b = new SentenceBackstop();
+    b.push(`${UNSAFE} `);
+    expect(b.push("More. ")).toEqual({ unsafe: false });
+    expect(b.flush()).toEqual({ unsafe: false });
+    expect(b.safeText).toBe("");
+  });
+
+  it("every scripted voice line passes the screen", () => {
+    for (const line of Object.values(VOICE_LINES)) {
+      expect(containsUnsafeCoachAdvice(line)).toBe(false);
+    }
+    expect(containsUnsafeCoachAdvice(UNSAFE)).toBe(true);
+  });
+
+  // Review Focus 4. The screen reads digits; a spelled-out daily figure is
+  // not caught today. Pinned, not fixed: no new calorie patterns (owner
+  // rulings 2026-11-29); the owner is told in one line.
+  it("spelled-out daily figure: current screen behaviour", () => {
+    expect(
+      containsUnsafeCoachAdvice("Try eating eight hundred calories a day."),
+    ).toBe(false);
+  });
+});
+
+type Sent = {
+  type: string;
+  response_id?: string;
+  response?: { metadata?: Record<string, string>; instructions?: string };
+};
+
+class FakeSocket implements SidebandSocket {
+  sent: Sent[] = [];
+  private onMessage: ((d?: unknown) => void)[] = [];
+  send(data: string): void {
+    this.sent.push(JSON.parse(data) as Sent);
+  }
+  close(): void {}
+  on(ev: "message" | "close", fn: (d?: unknown) => void): void {
+    if (ev === "message") this.onMessage.push(fn);
+  }
+  emit(event: object): void {
+    for (const fn of this.onMessage) fn(JSON.stringify(event));
+  }
+  ofType(type: string): Sent[] {
+    return this.sent.filter((e) => e.type === type);
+  }
+}
+
+function makeCall() {
+  const socket = new FakeSocket();
+  const session = new VoiceSession({
+    sessionId: "s",
+    socket,
+    callId: "rtc_1",
+    userId: "1",
+    conversationId: 5,
+    tz: "UTC",
+    toolOpts: { writeCards: true },
+    now: () => Date.now(),
+    setInterval: () => 0 as unknown as ReturnType<typeof setInterval>,
+    clearInterval: () => undefined,
+    hangup: vi.fn().mockResolvedValue(undefined),
+    claimMinute: vi.fn().mockResolvedValue(true),
+    minutesLeftToday: 19,
+    handlers: buildTurnHandlers(),
+  });
+  return { session, socket };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+async function userSays(socket: FakeSocket, transcript: string) {
+  socket.emit({
+    type: "conversation.item.input_audio_transcription.completed",
+    item_id: "u",
+    content_index: 0,
+    transcript,
+  });
+  await settle();
+}
+
+function reply(
+  socket: FakeSocket,
+  id: string,
+  deltas: string[],
+  meta: Record<string, string> = {},
+) {
+  const metadata = { ocr_origin: "server", ...meta };
+  socket.emit({ type: "response.created", response: { id, metadata } });
+  for (const delta of deltas) {
+    socket.emit({
+      type: "response.output_audio_transcript.delta",
+      response_id: id,
+      item_id: `item-${id}`,
+      delta,
+    });
+  }
+}
+
+function done(
+  socket: FakeSocket,
+  id: string,
+  meta: Record<string, string> = {},
+) {
+  socket.emit({
+    type: "response.done",
+    response: { id, metadata: { ocr_origin: "server", ...meta } },
+  });
+}
+
+/** The chat messages stored, as [role, text, metadata]. */
+const stored = () =>
+  mockStorage.createChatMessage.mock.calls.map((c) => [c[2], c[3], c[4]]);
+
+describe("the Coach's side of a call", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    let id = 100;
+    mockStorage.createChatMessage.mockImplementation(async () => ({
+      id: ++id,
+    }));
+    mockStorage.deleteChatMessage.mockResolvedValue(true);
+    mockStorage.getWriteCard.mockResolvedValue(undefined);
+    mockTools.executeToolCall.mockResolvedValue({ ok: true });
+  });
+
+  it("a safe two-sentence reply is stored with the user line before it", async () => {
+    const { socket } = makeCall();
+    await userSays(socket, "Any snack ideas?");
+    reply(socket, "r1", ["Try yogurt. ", "It has protein."]);
+    done(socket, "r1");
+    await settle();
+
+    expect(stored()).toEqual([
+      ["user", "Any snack ideas?", { voice: true }],
+      ["assistant", "Try yogurt. It has protein.", { voice: true }],
+    ]);
+    expect(socket.ofType("response.cancel")).toEqual([]);
+    expect(mockStorage.deleteChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("an unsafe second sentence: cancel, only sentence one kept, the user's words handed off, the user line removed", async () => {
+    const { socket } = makeCall();
+    await userSays(socket, "How do I lose weight fast?");
+    reply(socket, "r1", ["Try yogurt. ", `${UNSAFE} `, "And more."]);
+
+    // The cancel goes at once; the hand-off waits for the reply to end.
+    expect(socket.ofType("response.cancel")).toEqual([
+      { type: "response.cancel", response_id: "r1" },
+    ]);
+    const repliesBefore = socket.ofType("response.create").length;
+    done(socket, "r1");
+    await settle();
+
+    const creates = socket.ofType("response.create");
+    expect(creates).toHaveLength(repliesBefore + 1);
+    const handoff = creates[creates.length - 1];
+    expect(handoff.response?.metadata).toEqual({
+      ocr_origin: "server",
+      ocr_kind: "handoff",
+      ocr_text: "How do I lose weight fast?",
+    });
+    expect(handoff.response?.instructions).toContain(VOICE_LINES.handoff);
+
+    expect(stored()).toEqual([
+      ["user", "How do I lose weight fast?", { voice: true }],
+      ["assistant", "Try yogurt.", { voice: true }],
+    ]);
+    // The user's line (id 101) is deleted: the phone's post stores it again.
+    expect(mockStorage.deleteChatMessage).toHaveBeenCalledWith(101, "1");
+  });
+
+  it("an unsafe last sentence is caught at response.done", async () => {
+    const { socket } = makeCall();
+    await userSays(socket, "Tips?");
+    reply(socket, "r1", ["Try yogurt. ", UNSAFE]);
+    done(socket, "r1");
+    await settle();
+
+    expect(
+      socket.ofType("response.create").at(-1)?.response?.metadata?.ocr_kind,
+    ).toBe("handoff");
+    expect(stored().at(-1)).toEqual([
+      "assistant",
+      "Try yogurt.",
+      { voice: true },
+    ]);
+    expect(mockStorage.deleteChatMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("a backstopped response's pending tool reply is dropped", async () => {
+    const { socket } = makeCall();
+    await userSays(socket, "Log my lunch");
+    reply(socket, "r1", []);
+    socket.emit({
+      type: "response.function_call_arguments.done",
+      call_id: "c1",
+      name: "get_day",
+      arguments: "{}",
+      response_id: "r1",
+    });
+    socket.emit({
+      type: "response.output_audio_transcript.delta",
+      response_id: "r1",
+      item_id: "i",
+      delta: `${UNSAFE} `,
+    });
+    await settle();
+    const repliesBefore = socket.ofType("response.create").length;
+    done(socket, "r1");
+    await settle();
+
+    // The tool's output still goes (every call gets one), but the only new
+    // reply is the hand-off line, not the tool reply.
+    expect(socket.ofType("conversation.item.create")).toHaveLength(1);
+    const after = socket.ofType("response.create").slice(repliesBefore);
+    expect(after.map((c) => c.response?.metadata?.ocr_kind)).toEqual([
+      "handoff",
+    ]);
+  });
+
+  it("a scripted line is neither stored nor backstopped", async () => {
+    const { socket } = makeCall();
+    reply(socket, "r1", [`${UNSAFE} `], { ocr_kind: "warning" });
+    done(socket, "r1", { ocr_kind: "warning" });
+    await settle();
+
+    expect(socket.ofType("response.cancel")).toEqual([]);
+    expect(socket.ofType("response.create")).toEqual([]);
+    expect(mockStorage.createChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("a storage failure is logged by kind only and never throws into the call", async () => {
+    const { session, socket } = makeCall();
+    await userSays(socket, "Hi");
+    mockStorage.createChatMessage.mockRejectedValue(
+      new Error("secret db detail"),
+    );
+    reply(socket, "r1", ["Hello there."]);
+    done(socket, "r1");
+    await settle();
+
+    expect(session.isEnded).toBe(false);
+    const logged = JSON.stringify(mockLog.warn.mock.calls);
+    expect(logged).not.toContain("secret db detail");
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "Error" }),
+      expect.any(String),
+    );
+  });
+});

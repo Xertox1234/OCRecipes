@@ -113,6 +113,8 @@ async function liveCardStillLive(session: VoiceSession): Promise<boolean> {
 interface ToolResponse {
   pending: number;
   done: boolean;
+  /** The backstop cancelled the response: its outputs go, no reply follows. */
+  dropped?: boolean;
 }
 const toolResponses = new WeakMap<object, Map<string, ToolResponse>>();
 
@@ -132,7 +134,19 @@ function replyIfSettled(
 ): void {
   if (!entry.done || entry.pending > 0) return;
   toolResponsesOf(session).delete(responseId);
-  session.requestReply();
+  if (!entry.dropped) session.requestReply();
+}
+
+/**
+ * The backstop cancelled `responseId`: no reply follows its tool outputs.
+ * The mark is kept until its response.done, so a tool call that lands after
+ * the cancel does not bring the reply back.
+ */
+export function dropToolReply(session: VoiceSession, responseId: string): void {
+  const responses = toolResponsesOf(session);
+  const entry = responses.get(responseId) ?? { pending: 0, done: false };
+  entry.dropped = true;
+  responses.set(responseId, entry);
 }
 
 /**

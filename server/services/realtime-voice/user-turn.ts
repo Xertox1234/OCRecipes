@@ -13,7 +13,7 @@ import { recordUserLine } from "./voice-record";
 import type { VoiceSession } from "./voice-session";
 
 /** Longest transcript handed to the phone, in characters. */
-const HANDOFF_MAX_CHARS = 500;
+export const HANDOFF_MAX_CHARS = 500;
 
 export type UserTurnDecision =
   | { kind: "reply" }

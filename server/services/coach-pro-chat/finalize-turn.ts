@@ -73,6 +73,41 @@ async function withProgressCard(
     : [...blocks.slice(0, at), card, ...blocks.slice(at)];
 }
 
+/**
+ * The allergy card step (Coach roadmap T1), shared by the chat and a voice
+ * call: the first "Add X to your allergies" action card becomes an allergy
+ * write card, placed last. `card` is null, and the blocks are unchanged, when
+ * there is no such action card or no card can be built (no health-data
+ * consent on record: the profile screen asks for it). The caller decides
+ * whether the turn may have the card at all.
+ */
+export async function allergyCardFromBlocks(
+  blocks: CoachBlock[],
+  ctx: {
+    conversationId: number;
+    userId: string;
+    tz: string;
+    isAborted?: () => boolean;
+  },
+): Promise<{ blocks: CoachBlock[]; card: CoachBlock | null }> {
+  const allergyAt = blocks.findIndex(
+    (b) => b.type === "action_card" && b.action.type === "add_allergy",
+  );
+  const allergyBlock = blocks[allergyAt];
+  if (
+    allergyBlock?.type !== "action_card" ||
+    allergyBlock.action.type !== "add_allergy"
+  ) {
+    return { blocks, card: null };
+  }
+  const card = await createWriteCardBlock(
+    { kind: "allergy", args: { allergen: allergyBlock.action.allergen } },
+    ctx,
+  );
+  if (!card) return { blocks, card: null };
+  return { blocks: [...blocks.filter((_, i) => i !== allergyAt), card], card };
+}
+
 /** Coach Pro: parse blocks, build the write card, lead with the trail. */
 async function proReplyBlocks(
   params: CoachChatParams,
@@ -201,28 +236,23 @@ async function proReplyBlocks(
   // The allergy card (Coach roadmap T1) has no tool: for an app that can draw
   // it, the Coach's "Add X to your allergies" action card becomes a card the
   // user saves in the chat. The action card stays when the turn already has
-  // a card (a conversation holds one live card) or none can be built (no
-  // health-data consent on record: the profile screen asks for it).
-  const allergyAt = blocks.findIndex(
-    (b) => b.type === "action_card" && b.action.type === "add_allergy",
-  );
-  const allergyBlock = blocks[allergyAt];
+  // a card (a conversation holds one live card) or none can be built.
   if (
     params.allergyCard &&
     params.writeCards &&
     params.isCoachPro &&
     !reply.writeCardProposal &&
     !reply.safetyOverridden &&
-    !isAborted() &&
-    allergyBlock?.type === "action_card" &&
-    allergyBlock.action.type === "add_allergy"
+    !isAborted()
   ) {
-    const card = await createWriteCardBlock(
-      { kind: "allergy", args: { allergen: allergyBlock.action.allergen } },
-      { conversationId, userId, tz: turn.tz, isAborted },
-    );
-    if (card) {
-      blocks = [...blocks.filter((_, i) => i !== allergyAt), card];
+    const allergy = await allergyCardFromBlocks(blocks, {
+      conversationId,
+      userId,
+      tz: turn.tz,
+      isAborted,
+    });
+    if (allergy.card) {
+      blocks = allergy.blocks;
       wroteCard = true;
     }
   }

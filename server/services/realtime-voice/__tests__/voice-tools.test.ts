@@ -13,7 +13,7 @@ import {
   takeCardBlocks,
 } from "../voice-card-state";
 import { VoiceSession, type SidebandSocket } from "../voice-session";
-import { replyAfterTools, runVoiceTool } from "../voice-tools";
+import { dropToolReply, replyAfterTools, runVoiceTool } from "../voice-tools";
 
 const mockLog = vi.hoisted(() => ({
   debug: vi.fn(),
@@ -517,5 +517,40 @@ describe("replyAfterTools", () => {
     const { session, socket } = makeSession();
     replyAfterTools(session, "r9");
     expect(socket.sent).toEqual([]);
+  });
+});
+
+describe("dropToolReply (the backstop cancelled the response)", () => {
+  it("a tool still running at the cancel still sends its output, but no reply", async () => {
+    let finish: (v: object) => void = () => undefined;
+    const { session, socket } = makeSession();
+    vi.mocked(executeToolCall).mockImplementationOnce(
+      () => new Promise<object>((resolve) => (finish = resolve)),
+    );
+    const slow = runVoiceTool(session, call("get_family", "{}", "r1", "slow"));
+    dropToolReply(session, "r1");
+    replyAfterTools(session, "r1");
+    finish({ members: [] });
+    await slow;
+    expect(socket.ofType("conversation.item.create")).toHaveLength(1);
+    expect(socket.ofType("response.create")).toHaveLength(0);
+  });
+
+  it("a tool call that lands after the cancel gets its output, but no reply", async () => {
+    const { session, socket } = makeSession();
+    dropToolReply(session, "r1");
+    await runVoiceTool(session, call("get_family", "{}", "r1", "late"));
+    replyAfterTools(session, "r1");
+    expect(socket.ofType("conversation.item.create")).toHaveLength(1);
+    expect(socket.ofType("response.create")).toHaveLength(0);
+  });
+
+  it("leaves another response's reply alone", async () => {
+    const { session, socket } = makeSession();
+    await runVoiceTool(session, call("get_family", "{}", "r2", "other"));
+    dropToolReply(session, "r1");
+    replyAfterTools(session, "r1");
+    replyAfterTools(session, "r2");
+    expect(socket.ofType("response.create")).toHaveLength(1);
   });
 });

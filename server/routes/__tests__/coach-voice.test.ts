@@ -361,6 +361,19 @@ describe("POST /api/coach/voice/session", () => {
     expect(storage.releaseDailyAiCall).not.toHaveBeenCalled();
   });
 
+  it("tells the sideband the app draws the allergy card only when it says so", async () => {
+    await postSession({ writeCards: true, cardKinds: ["allergy"] });
+    expect(startSideband).toHaveBeenLastCalledWith(
+      "rtc_abc",
+      expect.objectContaining({ allergyCard: true }),
+    );
+    await postSession({ writeCards: true, cardKinds: ["goals"] });
+    expect(startSideband).toHaveBeenLastCalledWith(
+      "rtc_abc",
+      expect.objectContaining({ allergyCard: false }),
+    );
+  });
+
   it("still joins the call when today's count cannot be read", async () => {
     vi.mocked(storage.countDailyAiCalls).mockRejectedValue(
       new Error("db detail"),

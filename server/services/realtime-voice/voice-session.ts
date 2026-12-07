@@ -16,6 +16,7 @@ import type {
   ConversationItemInputAudioTranscriptionFailedEvent,
   RealtimeResponseCreateParams,
   ResponseAudioTranscriptDeltaEvent,
+  ResponseCreatedEvent,
   ResponseDoneEvent,
   ResponseFunctionCallArgumentsDoneEvent,
 } from "openai/resources/realtime/realtime";
@@ -66,6 +67,11 @@ export interface TurnHandlers {
     session: VoiceSession,
     event: ResponseDoneEvent,
   ): MaybePromise;
+  /** A reply the server asked for has started (its metadata says which). */
+  onResponseCreated?(
+    session: VoiceSession,
+    event: ResponseCreatedEvent,
+  ): MaybePromise;
 }
 
 type IntervalHandle = ReturnType<typeof setInterval>;
@@ -87,6 +93,8 @@ export interface VoiceSessionOptions {
   claimMinute: () => Promise<boolean>;
   /** Minutes left today after the route's claim of minute 1. */
   minutesLeftToday: number;
+  /** The app draws the allergy card (it listed `allergy`, with write cards on). */
+  allergyCard?: boolean;
   handlers?: TurnHandlers;
 }
 
@@ -123,6 +131,7 @@ export class VoiceSession {
   readonly tz: string;
   readonly toolOpts: ExecuteToolOptions;
   readonly startedAt: number;
+  readonly allergyCard: boolean;
 
   private readonly socket: SidebandSocket;
   private readonly opts: VoiceSessionOptions;
@@ -148,6 +157,7 @@ export class VoiceSession {
     this.conversationId = opts.conversationId;
     this.tz = opts.tz;
     this.toolOpts = opts.toolOpts;
+    this.allergyCard = opts.allergyCard ?? false;
     this.handlers = opts.handlers ?? {};
     this.minutesLeftToday = opts.minutesLeftToday;
     this.startedAt = opts.now();
@@ -287,7 +297,9 @@ export class VoiceSession {
             }),
           );
           void this.end("tamper");
+          return;
         }
+        this.callHandler("onResponseCreated", event);
         return;
       }
       case "conversation.item.created":

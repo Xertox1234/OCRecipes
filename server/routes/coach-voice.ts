@@ -312,6 +312,8 @@ async function startVoiceSession(
       tz,
       toolOpts,
       minutesLeftToday,
+      // As the chat: the app lists `allergy`, with Coach Pro write cards on.
+      allergyCard: cap.enabled && !!params.allergyCard,
     });
   } catch (error) {
     logger.warn({ kind: errorKind(error) }, "coach voice sideband not started");

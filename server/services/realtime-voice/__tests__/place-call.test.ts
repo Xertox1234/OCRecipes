@@ -197,6 +197,13 @@ describe("startSideband / endSideband", () => {
     expect(session?.conversationId).toBe(7);
   });
 
+  it("tells the session whether the app draws the allergy card", () => {
+    const off = startSideband("rtc_a", ctx, deps());
+    expect(get(off, "1")?.allergyCard).toBe(false);
+    const on = startSideband("rtc_b", { ...ctx, allergyCard: true }, deps());
+    expect(get(on, "1")?.allergyCard).toBe(true);
+  });
+
   it("returns a fresh id per call", () => {
     const a = startSideband("rtc_a", ctx, deps());
     const b = startSideband("rtc_b", ctx, deps());
