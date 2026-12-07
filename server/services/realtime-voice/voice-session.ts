@@ -101,11 +101,16 @@ function errorKind(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
 }
 
-/** A user message with anything but spoken audio: only a client adds those. */
+/**
+ * A user message carrying typed text or an image: only a client adds those.
+ * Spoken turns arrive as `input_audio` parts and pass.
+ */
 function isAddedText(item: ConversationItem | undefined): boolean {
   if (!item || item.type !== "message") return false;
   if (item.role !== "user") return false;
-  return (item.content ?? []).some((part) => part.type !== "input_audio");
+  return (item.content ?? []).some(
+    (part) => part.type === "input_text" || part.type === "input_image",
+  );
 }
 
 export class VoiceSession {

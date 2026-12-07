@@ -60,6 +60,9 @@ class FakeSocket implements SidebandSocket {
   emit(event: object): void {
     for (const fn of this.listeners.message) fn(JSON.stringify(event));
   }
+  emitRaw(data: string): void {
+    for (const fn of this.listeners.message) fn(data);
+  }
   emitClose(): void {
     for (const fn of this.listeners.close) fn();
   }
@@ -311,6 +314,8 @@ describe("VoiceSession replies", () => {
         },
       },
     });
+    socket.emitRaw("not json {");
+    socket.emitRaw(JSON.stringify({ no: "type" }));
     socket.emit({
       type: "conversation.item.input_audio_transcription.completed",
       transcript: "hi",
