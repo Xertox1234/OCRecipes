@@ -109,6 +109,7 @@ try {
       src.buffer = buf;
       src.connect(mic);
       src.start();
+      return buf.duration;
     };
     const pc = new RTCPeerConnection();
     window.pc = pc;
@@ -252,7 +253,23 @@ try {
 
   // Test D: the user's words reach the sideband as a transcript, and no
   // reply starts by itself.
-  await page.evaluate(() => window.playQuestion());
+  const clipSeconds = await page.evaluate(() => window.playQuestion());
+  log("question clip", clipSeconds.toFixed(1), "s");
+  // Server VAD in headless Chromium heard the start of speech but never
+  // the end (2026-12-06 run), so nothing was committed or transcribed.
+  // If no end arrives by the clip's length plus 3 s, the server side
+  // commits the buffer itself; the result says which ended the turn.
+  const stopped = await waitFor(
+    (e) => e.type === "input_audio_buffer.speech_stopped",
+    Math.ceil(clipSeconds * 1000) + 3000,
+  );
+  if (stopped) {
+    results.userTurnEndedBy = "server VAD";
+  } else {
+    ws.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
+    results.userTurnEndedBy = "script commit (VAD never heard the end)";
+    log("sent input_audio_buffer.commit from the sideband");
+  }
   const userText = await waitFor(
     (e) => e.type === "conversation.item.input_audio_transcription.completed",
     25000,
