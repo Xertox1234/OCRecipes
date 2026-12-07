@@ -60,6 +60,12 @@ describe("decideUserTurn", () => {
   it("hands off a safety-refusal topic with its text", () => {
     expect(decideUserTurn(SAFETY)).toEqual({ kind: "handoff", text: SAFETY });
   });
+  it("hands off the text trimmed, as the chat's send trims it", () => {
+    expect(decideUserTurn(`  ${SAFETY}\n`)).toEqual({
+      kind: "handoff",
+      text: SAFETY,
+    });
+  });
   it("cuts the handoff text to 500 characters", () => {
     const d = decideUserTurn(`${SAFETY} ${"x".repeat(600)}`);
     expect(d.kind).toBe("handoff");

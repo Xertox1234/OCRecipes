@@ -107,6 +107,23 @@ describe("recordUserLine", () => {
     });
   });
 
+  it("stores and keeps the line trimmed, as the chat's send trims it (a hand-off's Regenerate must match)", async () => {
+    const session = makeSession();
+    mockStorage.createChatMessage.mockResolvedValue({ id: 42 });
+    await recordUserLine(session, "  What's a good snack? \n");
+    expect(mockStorage.createChatMessage).toHaveBeenCalledWith(
+      5,
+      "u1",
+      "user",
+      "What's a good snack?",
+      { voice: true },
+    );
+    expect(lastUserLine(session)).toEqual({
+      id: 42,
+      text: "What's a good snack?",
+    });
+  });
+
   it("keeps the line's text even when storing it fails (the hand-off still has it)", async () => {
     const session = makeSession();
     mockStorage.createChatMessage.mockRejectedValue(new Error("db down"));
