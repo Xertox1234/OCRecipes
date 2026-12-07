@@ -42,7 +42,12 @@ export function FamilyWriteCard({ payload, edits, onEdit }: Props) {
 
   return (
     <View>
-      <ThemedText type="body">Add {payload.name} to your family</ThemedText>
+      <ThemedText type="body">
+        {/* A profileId means the person is already in the family (A4). */}
+        {payload.profileId !== undefined
+          ? `Add to ${payload.name}'s allergies`
+          : `Add ${payload.name} to your family`}
+      </ThemedText>
       {payload.allergens.length === 0 ? (
         <ThemedText type="caption" style={{ color: theme.textSecondary }}>
           No allergies listed

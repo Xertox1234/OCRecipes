@@ -626,6 +626,33 @@ describe("describeWriteCard", () => {
     expect(line).not.toMatch(/severe|moderate|mild/i);
   });
 
+  it("an add-an-allergy card's line names the person and what is added, no severity (A4)", () => {
+    const payload = {
+      profileId: 7,
+      name: "Sam",
+      allergens: ["sesame" as const, "eggs" as const],
+    };
+    const block: WriteCardBlock = {
+      type: "write_card",
+      cardId: FAMILY_ID,
+      kind: "family",
+      payload,
+      status: "live",
+    };
+    const line = describeWriteCard(
+      block,
+      row({
+        id: FAMILY_ID,
+        kind: "family",
+        payload,
+        edits: { severities: ["severe", "mild"] },
+      }),
+      { liveCardShown: true },
+    );
+    expect(line).toBe("Card (family member, saved): Sam: add sesame, eggs");
+    expect(line).not.toMatch(/severe|moderate|mild/i);
+  });
+
   it("returns null when the stored payload no longer parses", () => {
     expect(
       describeWriteCard(foodBlock, row({ payload: { items: "gone" } }), {

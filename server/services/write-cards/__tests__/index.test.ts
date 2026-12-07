@@ -102,6 +102,18 @@ describe("describeLiveCard", () => {
     );
   });
 
+  it("points an add-an-allergy card at add_family_allergy (A4)", () => {
+    const line = describeLiveCard(
+      createMockCoachWriteCard({
+        kind: "family",
+        payload: { profileId: 7, name: "Sam", allergens: ["sesame"] },
+      }),
+    );
+    expect(line).toBe(
+      "Card on screen (family member, not saved): Sam: add sesame. The user picks each severity on the card. To change the person or the allergies, call add_family_allergy again with the full updated contents.",
+    );
+  });
+
   it("ignores edits that do not parse", () => {
     expect(
       describeLiveCard({ ...foodCard, edits: { counts: ["x"] } }),

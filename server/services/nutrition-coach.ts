@@ -54,28 +54,43 @@ export const PANTRY_CARD_TOOL_DEFINITIONS = Object.freeze(
  */
 const writeCardToolLists = new Map<string, readonly ChatCompletionTool[]>();
 
-/** The hoisted list for a write-card turn's extra card kinds. */
+/**
+ * The hoisted list for a turn's extra tools: a write-card turn's card kinds
+ * and/or `familyRead` (A4), which is a read tool and needs no write-card mode.
+ */
 function writeCardToolList(
+  writeCards: boolean,
   pantryCard: boolean,
   goalsCard: boolean,
   remindersCard: boolean,
   familyCard: boolean,
+  familyAllergyCard: boolean,
+  familyRead: boolean,
 ): readonly ChatCompletionTool[] {
-  if (!goalsCard && !remindersCard && !familyCard) {
+  if (
+    !goalsCard &&
+    !remindersCard &&
+    !familyCard &&
+    !familyAllergyCard &&
+    !familyRead
+  ) {
+    if (!writeCards) return TOOL_DEFINITIONS;
     return pantryCard
       ? PANTRY_CARD_TOOL_DEFINITIONS
       : WRITE_CARD_TOOL_DEFINITIONS;
   }
-  const key = `${pantryCard}|${goalsCard}|${remindersCard}|${familyCard}`;
+  const key = `${writeCards}|${pantryCard}|${goalsCard}|${remindersCard}|${familyCard}|${familyAllergyCard}|${familyRead}`;
   let list = writeCardToolLists.get(key);
   if (!list) {
     list = Object.freeze(
       getToolDefinitions({
-        writeCards: true,
+        writeCards,
         pantryCard,
         goalsCard,
         remindersCard,
         familyCard,
+        familyAllergyCard,
+        familyRead,
       }),
     );
     writeCardToolLists.set(key, list);
@@ -279,6 +294,10 @@ export async function* generateCoachProResponse(
     remindersCard?: boolean;
     /** The app can show the family card and the plan has family profiles (A3). */
     familyCard?: boolean;
+    /** The app can show the add-an-allergy card and the plan has family profiles (A4). */
+    familyAllergyCard?: boolean;
+    /** The Coach may read the family (A4); a read tool, no write-card mode needed. */
+    familyRead?: boolean;
     onWriteCardProposal?: ExecuteToolOptions["onWriteCardProposal"];
     planRecipePool?: ExecuteToolOptions["planRecipePool"];
     /** The prompt's clock; defaults to the real one. The Coach Pro eval pins it per case. */
@@ -327,14 +346,15 @@ export async function* generateCoachProResponse(
   // could still call it on any message the classifier does not route to
   // recipe_request and give the prose "couldn't find" answer the finder
   // replaces (spec §3.3). Flag off → today's tools.
-  const toolList = !options?.writeCards
-    ? TOOL_DEFINITIONS
-    : writeCardToolList(
-        !!options.pantryCard,
-        !!options.goalsCard,
-        !!options.remindersCard,
-        !!options.familyCard,
-      );
+  const toolList = writeCardToolList(
+    !!options?.writeCards,
+    !!options?.pantryCard,
+    !!options?.goalsCard,
+    !!options?.remindersCard,
+    !!options?.familyCard,
+    !!options?.familyAllergyCard,
+    !!options?.familyRead,
+  );
   const baseTools = isRecipeFinderEnabled()
     ? toolList.filter(
         (t) => !("function" in t && t.function.name === "search_recipes"),
@@ -612,6 +632,8 @@ export async function* generateCoachProResponse(
           userId,
           {
             tz,
+            // A read tool: offered outside write-card mode too.
+            ...(options?.familyRead ? { familyRead: true } : {}),
             // Write-card fields only in write-card mode.
             ...(options?.writeCards
               ? {
@@ -620,6 +642,7 @@ export async function* generateCoachProResponse(
                   goalsCard: !!options.goalsCard,
                   remindersCard: !!options.remindersCard,
                   familyCard: !!options.familyCard,
+                  familyAllergyCard: !!options.familyAllergyCard,
                   onWriteCardProposal: options.onWriteCardProposal,
                   planRecipePool: options.planRecipePool,
                 }

@@ -14,6 +14,7 @@ export const WRITE_CARD_TOOL_NAMES: ReadonlySet<string> = new Set([
   "set_nutrition_goals",
   "set_reminders",
   "add_family_member",
+  "add_family_allergy",
 ]);
 
 /**
@@ -220,21 +221,52 @@ const FAMILY_REFUSED: Record<
     "No family card was made: the user already has 8 family profiles, the most the app holds. Nothing has changed. Tell them they can add up to 8 people and remove one in Profile, Family first.",
   consent:
     "No family card was made: allergies can be saved only after the user agrees to store health details, which they do in their dietary profile, never in the chat. Nothing has changed. Tell them so, and do not call add_family_member again with allergies. If they want the person added without them, call it with no allergens and say plainly that no allergies will be recorded for that person until they agree.",
+  // add_family_member never refuses for these; add_family_allergy has its own.
+  no_match: "No family card was made. Nothing has changed.",
+  ambiguous: "No family card was made. Nothing has changed.",
+  nothing_new: "No family card was made. Nothing has changed.",
+};
+
+/** add_family_allergy's refusals (A4): what to tell the user, nothing more. */
+const FAMILY_ALLERGY_REFUSED: Record<
+  NonNullable<Extract<WriteCardOutcome, { kind: "family" }>["refused"]>,
+  string
+> = {
+  no_match:
+    "No card was made: no one in the user's family profiles has that name. Nothing has changed. Ask the user which person they mean, using a name exactly as get_family lists it, or tell them they can add the allergy in Profile, Family.",
+  ambiguous:
+    "No card was made: more than one person in the user's family profiles has that name. Nothing has changed. Ask the user which person they mean, or tell them they can add the allergy in Profile, Family.",
+  nothing_new:
+    "No card was made: that person already has every one of these allergies recorded. Nothing has changed. Tell the user they are already recorded.",
+  consent:
+    "No card was made: allergies can be saved only after the user agrees to store health details, which they do in their dietary profile, never in the chat. Nothing has changed. Tell them so, and do not call add_family_allergy again until they have.",
+  limit: "No card was made. Nothing has changed.",
 };
 
 /**
  * The family card's result (Coach roadmap A3). The line holds only the name
  * and allergens the model itself proposed, never a stored profile (owner
- * ruling 2026-11-27); the name went through the card-text screen.
+ * ruling 2026-11-27); the name went through the card-text screen. The
+ * add-an-allergy card's line (A4) holds the stored name, which get_family
+ * already gave the model; it is sanitized here all the same.
  */
 export function familyCardResult(outcome: void | WriteCardOutcome) {
   if (!outcome || outcome.kind !== "family") {
     return { card_shown: true, message: CARD_SHOWN_MESSAGE };
   }
   if (!outcome.shown) {
+    const refused = outcome.refused ?? "limit";
     return {
       card_shown: false,
-      message: FAMILY_REFUSED[outcome.refused ?? "limit"],
+      message: outcome.existing
+        ? FAMILY_ALLERGY_REFUSED[refused]
+        : FAMILY_REFUSED[refused],
+    };
+  }
+  if (outcome.existing) {
+    return {
+      card_shown: true,
+      message: `${CARD_SHOWN_MESSAGE} The card shows: ${sanitizeUserInput(outcome.rows)}. Allergies the person already has are left off. The user picks each allergy's severity on the card; never guess one.`,
     };
   }
   return {

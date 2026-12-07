@@ -2174,6 +2174,130 @@ rm -f "$LG/repo/.gitattributes"
 clear_stamps
 rm -rf "$LG"
 
+# ── BS and GR (2026-12-06): a backslash in the merge, and a GH_REPO retarget ──────
+# bash removes a backslash before an ordinary character, so `\gh pr merge 42` merges PR 42; the
+# guard read `\g` as two placeholder letters, saw no merge and ALLOWED with no review record
+# (measured on main at d0a3de30). The guard now reads the command with those backslashes removed
+# (lib/cmd-detect.sh's cmd_unescape), so the merge is seen and the number is the one gh gets.
+out=$(bash_payload '\gh pr merge 42 --squash' | run)
+denied "$out" && ok "BS \\gh pr merge is classified, not allowed unseen" \
+  || bad "BS \\gh pr merge is classified, not allowed unseen" "$out"
+out=$(bash_payload 'ALLOW_OUTWARD_CLI=1 g\h pr merge 4\2 --squash' | run)
+denied "$out" && reason "$out" | grep -q '#42' \
+  && ok "BS g\\h pr merge 4\\2 classifies PR #42, the number gh gets" \
+  || bad "BS g\\h pr merge 4\\2 classifies PR #42, the number gh gets" "$(reason "$out")"
+# gh reads the repository from GH_REPO, so the same merge goes to another repository while this
+# guard classifies THIS checkout's PR of that number — the retarget `--repo` is refused for. On
+# main the prefixed row was denied only because PR 7 here has no review record; with one it
+# would have been allowed. So assert the REASON.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 GH_REPO=a/b gh pr merge 7 --squash' \
+  'export GH_REPO=a/b && gh pr merge 7 --auto --squash' \
+  'env GH_REPO=a/b gh pr merge 7 --auto' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+    && ok "GR refused as a retarget: [$spelling]" || bad "GR refused as a retarget: [$spelling]" "$(reason "$out")"
+done
+out=$(bash_payload 'gh pr merge 7 --auto --squash' | run GH_REPO=a/b)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR a GH_REPO in the guard's environment is refused as a retarget" \
+  || bad "GR a GH_REPO in the guard's environment is refused as a retarget" "$(reason "$out")"
+out=$(bash_payload 'read -r GH_REPO < f; gh pr merge 7 --auto --squash' | run)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR read GH_REPO is refused as a retarget" \
+  || bad "GR read GH_REPO is refused as a retarget" "$(reason "$out")"
+# From its security review (allowed on main too): a brace list builds the name without spelling it.
+out=$(bash_payload 'export GH_REP{O,X}=a/b; gh pr merge 12 --auto --squash' | run)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR a brace-built GH_REPO is refused as a retarget" \
+  || bad "GR a brace-built GH_REPO is refused as a retarget" "$(reason "$out")"
+# From its code review: a mention is not a setter (the first version denied any whole word).
+out=$(bash_payload "gh pr merge 7 --auto --squash --body \"\$(cat <<'X'
+Fixes GH_REPO handling
+X
+)\"" | run)
+! reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR control: GH_REPO in a heredoc merge body is not a retarget" \
+  || bad "GR control: GH_REPO in a heredoc merge body is not a retarget" "$(reason "$out")"
+out=$(bash_payload 'MY_GH_REPO=a/b gh pr merge 7 --auto -b "GH_REPO note"' | run)
+! reason "$out" | grep -q 'GH_REPO' \
+  && ok "GR control: another variable and a quoted mention are not a retarget" \
+  || bad "GR control: another variable and a quoted mention are not a retarget" "$(reason "$out")"
+
+# ── EB and ZE (2026-12-06): `env` then a brace word, and zsh's `=gh` ─────────────
+# zsh runs `=gh pr merge 42` as gh (EQUALS), and `=gh` is not the word gh, so the merge was
+# ALLOWED with no review record (measured on main at 8b08a599). The guard now reads the command
+# through lib/cmd-detect.sh's cmd_norm_words (so the merge is seen; it also reads any non-name
+# assignment after `env` as a plain one) and refuses a merge holding a word that starts with `=`.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 =gh pr merge 42 --squash' \
+  'x; =gh pr merge 42 --squash' \
+  'ALLOW_OUTWARD_CLI=1 =gh(:A) pr merge 42 --squash' \
+  'gh pr merge =42 --auto --squash' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'starts with =' \
+    && ok "ZE a word starting with = in a merge is refused: [$spelling]" || bad "ZE a word starting with = in a merge is refused: [$spelling]" "$(reason "$out")"
+done
+# Security review of ZE: the first version read `gh pr merge =42` as PR 42, while under bash gh
+# receives `=42`, a branch name, and merges that branch's PR. Any `=word` is now refused above.
+out=$(bash_payload 'ALLOW_OUTWARD_CLI=1 env A.=1 gh pr merge 42 --squash' | run)
+denied "$out" && reason "$out" | grep -q '#42' \
+  && ok "EB2 env A.=1 gh pr merge 42 classifies PR #42" \
+  || bad "EB2 env A.=1 gh pr merge 42 classifies PR #42" "$(reason "$out")"
+out=$(bash_payload 'gh pr merge 42 --auto --squash --body "a =b x=y"' | run)
+! reason "$out" | grep -q 'starts with =' \
+  && ok "ZE control: a quoted =word and x=y in the body are not refused" \
+  || bad "ZE control: a quoted =word and x=y in the body are not refused" "$(reason "$out")"
+# Confirmation review of EB2: the first arg walk re-added quotes by counting, so `"a'b"x=1` became
+# `XB='1`, an open quote that swallowed the merge after it, which then passed with no review
+# record (denied on main). Both shapes must still reach the record check, refused for PR #42.
+for spelling in \
+  'echo env "a'"'"'b"x=1; gh pr merge 42 --auto --squash' \
+  'env "a'"'"'b"x=1 gh pr merge 42 --auto --squash' \
+  "env a\\'x=1 gh pr merge 42 --auto --squash" ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" \
+    && ok "EB2 a quote in an env name does not hide the merge: [$spelling]" || bad "EB2 a quote in an env name does not hide the merge: [$spelling]" "$out"
+done
+# Rows QG (2026-12-06): a quote glued to the PR number. bash passes `142` for `"1"42` and the branch
+# `=42` for `"="42`, while the guard classified PR #42 and checked ITS review record (measured on
+# main at cab4720f; `4'2'` read as #4). The ref now refuses, so the merge is denied as
+# unresolvable.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge "1"42 --squash' \
+  'gh pr merge "="42 --auto --squash' \
+  "ALLOW_OUTWARD_CLI=1 gh pr merge 4'2' --squash" ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && ! reason "$out" | grep -qE '#(42|4|2)([^0-9]|$)' \
+    && ok "QG a quote glued to the PR number is not read as a number: [$spelling]" \
+    || bad "QG a quote glued to the PR number is not read as a number: [$spelling]" "$(reason "$out")"
+done
+# QG2 (security review of QG): the ref gh receives is not 42 in any of these (a comment, a flag's
+# value, another repository), while main classified PR #42 for each (measured on cab4720f).
+for spelling in \
+  'gh pr merge --auto #42' \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge "-t" 42 --squash' \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge -dt 42' \
+  'ALLOW_OUTWARD_CLI=1 gh pr merge 42 --auto "-R" o/r' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && ! reason "$out" | grep -qE '#42([^0-9]|$)' \
+    && ok "QG2 the merge is not classified as #42: [$spelling]" \
+    || bad "QG2 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
+# Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
+# the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 env {A,B}=1 gh pr merge 42 --squash' \
+  'ALLOW_OUTWARD_CLI=1 env A{,B}=1 gh pr merge 42 --squash' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -qE '#42|GH_REPO' \
+    && ok "EB the merge is seen: [$spelling]" || bad "EB the merge is seen: [$spelling]" "$(reason "$out")"
+done
+out=$(bash_payload 'env G{H,X}_REPO=a/b gh pr merge 7 --auto --squash' | run)
+denied "$out" && reason "$out" | grep -q 'GH_REPO' \
+  && ok "EB a brace-built GH_REPO after env is refused as a retarget" \
+  || bad "EB a brace-built GH_REPO after env is refused as a retarget" "$(reason "$out")"
+
 # Pin the assertion TOTAL, mirroring test-cmd-detect.sh's own EXPECTED_TOTAL pin. Without it a row that is
 # skipped -- a `command not found` on a tool a fixture needs, an early `exit` in a helper,
 # a truncated file -- subtracts silently and the suite still prints a clean pass/0 fail.
@@ -2221,7 +2345,17 @@ rm -rf "$LG"
 # 261 -> 268 (2026-11-24, deny() cannot be the silent exit): +7 = rows I5 (two), I6, I7 (four).
 # 268 -> 269 (2026-11-24): +1 = row 1b, nothing on stderr for an ordinary command.
 # 269 -> 272 (2026-11-25, the Platform check greps read here-strings): +3 = rows P11-P13.
-EXPECTED_TOTAL=272
+# 272 -> 279 (2026-12-06, a backslash in the merge and a GH_REPO retarget): +7 = BS (two) and GR
+# (four refusals and one control).
+# 279 -> 281 (code review of GR: only a setter counts): +2 = a `read` refusal and a heredoc control.
+# 281 -> 282 (security review of GR): +1 = a brace-built GH_REPO.
+# 282 -> 287 (2026-12-06, zsh's =gh, and env then a brace word): +5 = ZE (two, both ALLOWED
+# before) and three EB regression pins (denied before through the GH_REPO brace check).
+# 287 -> 291 (security review of EB and ZE): +4 = two more =word refusals, EB2 and a control.
+# 291 -> 294 (its confirmation review): +3 = a quote in an env name does not hide the merge.
+# 294 -> 297 (2026-12-06): +3 = rows QG, a quote glued to the PR number.
+# 297 -> 301 (its security review): +4 = rows QG2.
+EXPECTED_TOTAL=301
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -1749,6 +1749,91 @@ cmd_strip_comments() {
     }'
 }
 
+# cmd_unescape <command> → the command with each backslash that bash would REMOVE before a
+# word character removed (rows BS, 2026-12-06). bash drops the backslash of `\x` for an ordinary
+# character, so `\gh pr merge 1` (the alias-bypass idiom) runs gh and `g\h` and `me\rge` are the
+# words `gh` and `merge`. cmd_words renders `\g` as two placeholder letters, which hid all of
+# these from every check that reads it.
+#
+# Only a backslash before [A-Za-z0-9_./:@%+,=-] is removed. One before a space, a separator, a
+# quote, `$`, a backtick or a newline stays: removing it would turn a literal character into
+# syntax that bash never saw. Runs are paired the way bash pairs them: `\\` stays (a literal
+# backslash), so `\\gh` stays the command `\gh`, and of `\\\gh` only the third goes.
+#
+# QUOTE-BLIND on purpose. Inside quotes bash keeps the backslash, so this over-removes there. A
+# quoted span is one token in every rendering, so that adds no command word on its own, and a
+# quoted body handed to `bash -c` is unescaped by the inner shell the same way, so reading it
+# unescaped here is what the inner shell does.
+#
+# Takes the command as $1 (cmd_words_deep's convention); prints the result without a trailing
+# newline. One awk pass, linear: each piece is printed, never appended to a growing string.
+# LC_ALL=C so a byte that is not valid UTF-8 cannot stop the split.
+cmd_unescape() {
+  printf '%s' "$1" | LC_ALL=C awk '
+    {
+      if (NR > 1) printf "\n"
+      n = split($0, p, "\\")
+      printf "%s", p[1]
+      i = 2
+      while (i <= n) {
+        run = 1
+        while (p[i] == "" && i < n) { run++; i++ }
+        if (run % 2 == 1 && substr(p[i], 1, 1) ~ /[A-Za-z0-9_.\/:@%+,=-]/) run--
+        for (j = 0; j < run; j++) printf "\\"
+        printf "%s", p[i]
+        i++
+      }
+    }'
+}
+
+# cmd_norm_words <command> → the command with two word shapes rewritten to what the shell runs
+# (rows EB and ZE, 2026-12-06; EB2 and ZE2 from their security review):
+#   - After a word `env` (or `.../env`), every argument holding `=` is an assignment to env,
+#     whatever its name: `A{,B}=1` (bash brace-expands it), `A.=1`, `A-=1`, `'A{,B}=1'`. Each
+#     whose name is not [A-Za-z_][A-Za-z0-9_]* gets `XB=` in front of it, so it reads as one
+#     (`XB=A.=1`). Every assignment matcher reads a name as [A-Za-z_][A-Za-z0-9_]*, so such a word
+#     ended the wrapper run and hid the command after it. Options (`-i`, `-u NAME`, `-C DIR`) are
+#     skipped; the first word with no `=` ends the run. PREFIXED, never replaced: plain letters
+#     in front of a word cannot change the shell's quote state, while dropping the name could
+#     drop a quote (the first version re-added unpaired quotes by counting, which opened a
+#     quote in `"a'b"x=1` and hid every later command from merge-review-guard.sh). Any word
+#     `env` starts a run, even as an argument (`echo env x.y=1`): an over-read, harmless in a
+#     deny-only rendering.
+#   - A word that starts with `=` before a name character (`=gh`) loses the `=`, and a zsh glob
+#     qualifier right after it (`=eas(:A)`, no quote or backslash inside) goes too. zsh replaces `=gh` with gh's full path
+#     (EQUALS, on by default); bash runs a command named `=gh`, which does not exist, so reading
+#     it as gh over-reads under bash and never hides a command. A word starts at the start of a
+#     line or after a space, one of ;&|(`!{ or a quote (so `zsh -c "=gh …"` reads as gh).
+# Neither rewrite adds or removes a separator or a newline. QUOTE-BLIND, like cmd_unescape: a
+# quoted span is one token in every rendering, so a rewrite inside one adds no command word. NOT
+# for reading arguments: `gh pr merge =42` reads as 42 while bash passes `=42`
+# (merge-review-guard.sh refuses a merge holding such a word). Takes the command as $1; prints
+# the result without a trailing newline.
+cmd_norm_words() {
+  printf '%s' "$1" | LC_ALL=C sed -E \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~][^[:space:];&|()`]*)\([^()[:space:]"'"'"'`\\]*\)/\1\2/g' \
+    -e 's/(^|[[:space:];&|(`!{"'"'"'])=([A-Za-z0-9_.\/~])/\1\2/g' \
+  | LC_ALL=C awk '
+    {
+      if (NR > 1) printf "\n"
+      line = $0; out = ""; inenv = 0; skip = 0
+      while (match(line, /[^ \t]+/)) {
+        pre = substr(line, 1, RSTART - 1); tok = substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+        if (inenv) {
+          if (skip) skip = 0
+          else if (tok ~ /^-/) { if (tok ~ /^(-u|-C|--unset|--chdir)$/) skip = 1 }
+          else if ((e = index(tok, "=")) > 0) {
+            if (substr(tok, 1, e - 1) !~ /^[A-Za-z_][A-Za-z0-9_]*$/) tok = "XB=" tok
+          } else inenv = 0
+        }
+        if (tok ~ /(^|[;&|(`!{\/])env$/) { inenv = 1; skip = 0 }
+        out = out pre tok
+      }
+      printf "%s%s", out, line
+    }'
+}
+
 # cmd_bare_deep <command>  → cmd_bare(command), joined by NEWLINE with
 # cmd_bare(body) for every command-substitution body cmd_extract_substitutions
 # finds (recursively). Same shape as cmd_words_deep immediately above, but
@@ -3010,5 +3095,40 @@ cmd_gh_pr_ref() {
   case "$ref" in
     -*) return 1 ;;
   esac
+  # A QUOTE GLUED TO THE REF (rows QG, 2026-12-06). cmd_bare blanks a quoted span to spaces, so
+  # a quoted piece glued to the ref split the word: `gh pr merge "1"42` read as 42 while bash
+  # passes 142, `4'2'` read as 4, and `"="42` / `$'='42` read as 42 while gh gets the branch
+  # name `=42`. merge-review-guard.sh then checked ANOTHER PR's review record. cmd_words_deep
+  # keeps such a word whole, the way bash passes it, so the same match is read from it too and
+  # a disagreement refuses: the safe direction, as everywhere in this function. The word
+  # rendering is never returned, only compared (its quoted spans are placeholder letters).
+  local words words_match words_ref words_prev words_tail
+  words=$(cmd_words_deep "$1")
+  words_match=$(printf '%s' "$words" \
+    | grep -oE "(^|[[:space:]])gh${_CMD_GH_GLOBALS}[[:space:]]+pr${_CMD_GH_PR_SEP}(merge|close|edit)([[:space:]]+(${value_flags})[[:space:]]+[^[:space:];&|]*|[[:space:]]+-[^[:space:];&|]*)*[[:space:]]+[^[:space:];&|-][^[:space:];&|]*" \
+    | head -1)
+  words_ref=$(printf '%s' "$words_match" | awk '{print $NF}')
+  [ "${words_ref#\#}" = "$ref" ] || return 1
+  # Its security review (rows QG2) found three more ways the ref gh receives is not this one,
+  # each read here from the word rendering, where a quoted piece is not blank:
+  #   - an UNQUOTED `#42` is a shell comment: gh gets no ref and merges the current branch's PR.
+  #     A quoted or escaped `#` is already refused above (the renderings disagree).
+  #   - the word before the ref is a value flag, even quoted (`"-t" 42`), or a short-flag cluster
+  #     ending in a value-taking letter (`-dt 42`, gh gives the last letter the next word).
+  #   - a quoted `"-R" o/r` / `"--repo=o/r"` anywhere in the clause retargets another repository.
+  case "$words_ref" in \#*) return 1 ;; esac
+  words_prev=$(printf '%s' "$words_match" | awk '{print $(NF-1)}')
+  for prev in "$prev" "$words_prev"; do
+    case "$prev" in
+      --author-email|--body-file|--body|--match-head-commit|--subject|--comment|--add-assignee|--add-label|--add-project|--add-reviewer|--base|--milestone|--remove-assignee|--remove-label|--remove-project|--remove-reviewer|--title|--repo)
+        return 1 ;;
+      --*) ;;
+      -*[AbFtcB]) return 1 ;;
+    esac
+  done
+  words_tail=${words#*"$words_match"}
+  if grep -qE '(^|[[:space:]])(--repo([=[:space:]]|$)|-R)' <<< "$words_match${words_tail%%[;&|]*}"; then
+    return 1
+  fi
   printf '%s' "$ref"
 }

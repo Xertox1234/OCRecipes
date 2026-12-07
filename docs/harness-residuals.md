@@ -969,7 +969,8 @@ its over-read: a flag's optional value word can swallow a command that is not ga
 `script -q /dev/null eas update`, Homebrew's `gnice`/`gstdbuf`, and the environment and secret
 runners `op run`, `dotenvx run`, `volta run`, `fnm exec`, `asdf exec`, `mise exec`/`mise x`
 (with `tool@version` specs) and `direnv exec DIR`. Still open after that change: a backslash
-in the wrapper name (`n\ice eas update`, the documented backslash class); and the string
+in the wrapper name (`n\ice eas update`, the documented backslash class; FIXED 2026-12-06, rows
+`BS`, see the backslash entry below); and the string
 wrappers (`bash -c`, `sh -c`, `eval`, `su user -c`, `script -c`, `expect -c`, `env -S`,
 `watch "eas update"`, `flock FILE -c "..."`).
 
@@ -1324,11 +1325,53 @@ Already known in the hook itself. The header's QUOTED COMMAND WORDS note
 (`.claude/hooks/guard-outward-cli.sh`, "Residual, BACKSLASH forms only") says a verb split by a
 backslash (`e\as update`) or prefixed by one (`\gh pr merge`) is still missed, because the
 renderings hide an escaped character rather than unescaping it. The wrapper-name form
-(`n\ice eas update`) is listed with the string-wrapper entry above. Not fixed. The fix would be one
-more rendering that removes each unquoted backslash the way bash does (`\x` becomes `x`), unioned
-in beside the others so it can only add denies. Like the other renderings it needs the verdict-diff
-and the corpus, and the same unescaping in `lib/cmd-detect.sh` would reach the other guards that
-source it.
+(`n\ice eas update`) is listed with the string-wrapper entry above.
+
+**FIXED 2026-12-06 (rows `BS`).** `lib/cmd-detect.sh` gained `cmd_unescape`, which removes each
+backslash bash removes before a word character (`[A-Za-z0-9_./:@%+,=-]`) and keeps every `\\`
+pair, so `\\gh` stays the command `\gh` and only the third of `\\\gh` goes. A backslash before a
+space, separator, quote, `$`, backtick or newline stays. It is quote-blind, so it also removes one
+inside quotes, where bash keeps it: a quoted span is one token in every rendering, and a quoted
+body handed to `bash -c` is unescaped by the inner shell the same way.
+
+- `guard-outward-cli.sh` adds `$WORDS_UNESC`, the deep rendering of that text. Every reader of
+  the comment-blind renderings reads it too: `$WORDS_SCAN`, `_out_max_count`, `scan_renderings`,
+  `gh_pr_clause_has_repo` and the `gh api` cuts. It is never `$WORDS`, so it can only add denies.
+  All three forms above now deny, and so do `\npm publish`, `\railway up`, `\gh api -X POST`,
+  `gh api -X P\OST`, `--ad\min`, `-\R`, `bash -c` with a `\gh` body in either quote and
+  `n\ice eas update`. `\gh pr merge 42 --auto` denies too: the carve-out reads `$WORDS`, where
+  the merge is hidden, so it is not granted (the restrictive direction, for a spelling the
+  `/todo` pipeline never types). Controls stay allowed: a quoted mention, `\\gh`, `\gh pr view`,
+  `printf` escapes, `\ls`.
+- `merge-review-guard.sh` was open the same way, and that was worse: `\gh pr merge 42` merged
+  with no review record (allowed on `main` at d0a3de30). It now reads the unescaped command in
+  place of the raw one. That is sound because the change only removes a backslash before a word
+  character, so no separator or quote is added or removed (it can expose a `$` expansion, `$\HOME`,
+  and it removes a backslash bash keeps inside quotes; neither moves a command boundary). It also makes the ref the
+  number gh gets (`4\2` is 42).
+- Cost: 9000 `\gh pr view` clauses take 1.41 s against 1.16 s on `main`; a 140 KB run of `\g`
+  takes 0.15 s.
+- Not changed: the other guards that source the lib (`git-safety.sh`, `nudge-dependency-add.sh`,
+  `pr-verify.sh`) do not call `cmd_unescape`, and their backslash forms were not measured. They
+  are the next place to look.
+- Its security review found a command whose every character is escaped (`\n\p\m \p\u\b\l\i\s\h`,
+  allowed on `main` too): the renderings blank, and the empty-rendering exit allowed before the
+  unescaped rendering was computed. It now runs on when the unescaped text does not blank.
+- Not covered: ANSI-C quoting (`$'\x67'h pr merge 12`). `guard-outward-cli.sh` denies it, but
+  `merge-review-guard.sh` allows it on `main` and here, so under `ALLOW_OUTWARD_CLI=1` it merges
+  with no review record (security review of rows `BS`). Decoding `$'…'` in `cmd_unescape`, or
+  refusing a merge whose command holds `$'`, would close it.
+- FIXED 2026-12-06 (rows `ZE`), found by the same review: in zsh, a leading `=` expands a word to
+  the command's path, so `=gh pr merge 12`, `=eas update` and `=npm publish` run the gated tool.
+  Both hooks allowed them. `lib/cmd-detect.sh`'s `cmd_norm_words` now drops a leading `=` before a
+  name character at a word start (after a space, a separator or a quote): `guard-outward-cli.sh`
+  adds it to its unescaped rendering (deny-only), and `merge-review-guard.sh` reads the command
+  through it. Under bash `=gh` is a command that does not exist, so this only over-reads there.
+  Still not run in zsh (not installed in the cloud container); the rows test the hooks' reading.
+  Its security review (rows `ZE2`): the first version read `gh pr merge =42` in
+  `merge-review-guard.sh` as PR 42, while bash passes `=42` to gh as a branch name, so a branch
+  named `=42` could be merged on #42's review record. That guard now refuses any merge holding a
+  word that starts with `=`. A zsh glob qualifier (`=eas(:A) update`) is dropped with the `=`.
 
 ### HIT IN REAL USE 2026-12-02 — `test-inject-patterns.sh` `check()` fails a passing row with SIGPIPE on a slow runner (#2190)
 
@@ -1393,14 +1436,114 @@ Still open:
   the script calls it, not because a hook fired. Any other script that calls the REST merge
   route is equally unseen: the hooks read command text, not what a script file does (measured
   2026-12-03: both guards allow the script's command line, with and without the prefix).
-- **Constructed 2026-12-03 (security review of this change), NOT fixed, in the hooks and
-  not in the script: a `GH_REPO=` prefix on a typed merge.** `ALLOW_OUTWARD_CLI=1 GH_REPO=a/b`
+- **Constructed 2026-12-03 (security review of this change); FIXED 2026-12-06 (rows `GR`), in
+  the hooks and not in the script: a `GH_REPO=` prefix on a typed merge.** `ALLOW_OUTWARD_CLI=1 GH_REPO=a/b`
   in front of the `gh pr` merge of number 7 is not denied by `guard-outward-cli.sh` (measured:
   rc 0, no output), and neither hook nor `lib/cmd-detect.sh` reads `GH_REPO` at all. gh fills
   the repository from that variable, so `merge-review-guard.sh` would classify THIS checkout's
   PR 7 while gh merges `a/b`'s. `--repo`/`-R` is refused; the environment spelling is the same
   retarget unrefused. The second half (what the merge guard then answers) was reported by the
-  reviewer with a stub gh and not re-measured here. The owner decides.
+  reviewer with a stub gh and not re-measured here. The owner decided to fix it.
+  - Fix: both hooks now treat GH_REPO as a retarget when a rendering SETS it (`GH_REPO=…` alone
+    or after `export`/`env`/`declare`; `export`, `declare`, `typeset`, `local`, `readonly` or
+    `read` followed by the name; `printf -v GH_REPO`), or when `GH_REPO` is already in the hook's
+    environment, which the Bash command inherits. A mention does not count: a heredoc PR body,
+    a comment, a file name or `--body $GH_REPO`. The first version matched any whole word and
+    denied this repo's own heredoc PR-body form; the code review caught it. Over-reads, the safe
+    direction: `echo GH_REPO=x` and a heredoc body line holding `GH_REPO=` deny.
+  - `merge-review-guard.sh` refuses the merge with its own message, before any classification.
+    Measured on `main`: the prefixed merge of 7 was denied only because PR 7 here had no review
+    record; with one it would have been allowed.
+  - `guard-outward-cli.sh` adds the same test to the two `--repo`/`-R` denies: the merge carve-out
+    and `gh pr create/comment`. Those messages now name GH_REPO.
+  - A quoted mention is one token in those renderings. Another variable (`MY_GH_REPO`) does
+    not count.
+  - Its security review found a brace list building the name (`export GH_REP{O=a/b,X=1}`,
+    `export GH_REP{O,X}=a/b`, `env G{H,X}_REPO=a/b gh …`; allowed on `main` too). A brace list
+    in an argument of a setter, `env` or `printf` now counts as a setter (`echo {a,b}` and
+    `mkdir -p d/{a,b}` do not). The `env` form allowed in `guard-outward-cli.sh` for the
+    reason in the next bullet, fixed since; `merge-review-guard.sh` refused it.
+  - **FIXED 2026-12-06 (rows `EB`) in `guard-outward-cli.sh`: `env` followed by a brace word hid
+    the next command from every command-position match.** `env A{,B}=1 eas update`,
+    `env {A,B}=1 gh pr merge 7` and `env A{,B}=1 npm publish` all allowed, while
+    `env A=1 eas update` denied. bash expands the braces into ordinary `NAME=value` words, which
+    `env` sets before running the command, and `_OUT_WRAPPER_WORD` reads an assignment only as
+    `[A-Za-z_][A-Za-z0-9_]*=`. Rather than widen that constant (hash-pinned, and read by the
+    count and `--auto` clause extractors, where widening is not monotone-safe), `cmd_norm_words`
+    rewrites a brace-built assignment to `XB=` in the unescaped rendering, which only adds
+    denies; `$WORDS` is untouched, so `env A{,B}=1 gh pr merge 42 --auto` is not granted the
+    carve-out. `merge-review-guard.sh` already refused the brace form after `env` through the
+    GH_REPO brace check, and now reads the command through `cmd_norm_words` too (its GH_REPO
+    check reads the text before the rewrite, which drops the built name).
+    Its security review (rows `EB2`) found the brace rule too narrow: `env` takes ANY argument
+    holding `=` as an assignment (`env A.=1`, `env A{,-B}=1`, `env 'A{,B}=1'`, `env X{=1,=2}`,
+    allowed on `main` too). `cmd_norm_words` now walks `env`'s arguments instead: options
+    (`-u NAME`, `-C DIR`) are skipped, and every `=` word with a non-name before the `=` gets
+    `XB=` in front until the first word with no `=`. Its confirmation review caught the first
+    version re-adding unpaired quotes by counting, which opened a quote in `"a'b"x=1` and let
+    `echo env "a'b"x=1; gh pr merge 42 --auto` through `merge-review-guard.sh` with no review
+    record (denied on `main`). The word is now prefixed, never cut, and that guard also asks the
+    text before the rewrite whether a merge exists.
+  - Not covered, found by that confirmation review (all allowed on `main` too):
+    - **FIXED 2026-12-06 (rows `QG`): `cmd_gh_pr_ref` dropped a quoted piece glued to the PR
+      number (Critical).** `gh pr merge "1"42` resolved to PR 42 while bash passes `142`;
+      `'1'42`, `"4"2`, `4"2"` likewise, and `"="42` / `$'='42` resolved to 42 while bash passes
+      `=42` (a valid branch name), so a merge could run on another PR's review record. The ref
+      is now also read from `cmd_words_deep`, which keeps the word whole as bash passes it, and
+      the function refuses when the two disagree (merge-review-guard then denies it as
+      unresolvable).
+      Its security review (rows `QG2`) found three more shapes in the same function where the
+      PR gh merges is not the one classified (all on `main` too), now refused from the same
+      word rendering: an unquoted `#42` (a shell comment, so gh merges the current branch); a
+      quoted value flag (`"-t" 42`) or a short cluster ending in one (`-dt 42`) before the ref,
+      which takes it as its value; and a quoted `"-R" o/r` / `"--repo=o/r"` in the clause,
+      which retargets another repository.
+    - **Not covered (High, on `main` too; found by the confirmation review of `QG2`): a flag
+      spelled with ANSI-C escapes or a variable.** Both renderings show it as placeholder
+      letters, so neither the value-flag check nor the `--repo`/`-R` scan sees it, and
+      merge-review-guard classifies PR 42 while gh gets: `gh pr merge 42 $'\x2dR' o/r`,
+      `42 -$'\x52' o/r`, `42 --re$'\x70'o o/r` (`-R o/r` / `--repo o/r`: another repository);
+      `-$'\x74' 42`, `-d$'\x74' 42` (`-t 42`: the current branch's PR); `-$X 42`,
+      `42 -$R o/r` with X=t, R=R. Fix: in `cmd_gh_pr_ref`, refuse when any word of the raw merge
+      clause holds `$'` or `$"`, or a dash-leading word holds `$` or a backtick (crude but total;
+      a decoded flag cannot be recognised, since its placeholders collide with real letters).
+    - Over-refusal from `QG2` (the safe direction): the `--repo`/`-R` scan reads the word
+      rendering, where a quoted value with no space stays one word, so `42 --body "--repo"`,
+      `42 --body "-R"` and `42 --subject "-Rx"` now refuse. Skipping the word after a known value
+      flag would fix it. Pre-existing and unchanged: a merge whose `--body` is a heredoc
+      substitution always refuses (`$(cat <<'EOF' …)` holds quotes), so multi-line merge bodies
+      need `--body-file`.
+    - env option bundles and BSD options in the arg walk: `env -iu X A.=1 eas update`,
+      `-vu X`, and macOS env's `-P DIR`, `-L USER`, `-U`, `-S`, and GNU 9.5's `-a NAME` all take
+      a word the walk does not skip. Treating a short-option bundle ending in u, C, P, L, U, S
+      or a as taking the next word would close it.
+    - A quoted `env` (`"env" A.=1 eas update`, `e"nv"`) does not start the walk
+      (`guard-outward-cli.sh` only; `merge-review-guard.sh` still sees the merge).
+    - More than one zsh glob qualifier, or one with spaces (`=eas(:A)(:A) update`,
+      `=eas(e:'true; true':)`), keeps the command hidden. Not run in zsh.
+    - `merge-review-guard.sh` allows a merge built with `${IFS}` or a brace list inside a
+      substitution (`gh${IFS}pr${IFS}merge${IFS}42`, `$({gh,pr,merge,42})`).
+  - Still not covered: the other guards use `lib/cmd-detect.sh`'s `_CMD_POS_PREFIX`, which has the
+    same assignment shape, so `env A{,B}=1 <command>` hides the command from them. Not measured
+    guard by guard.
+  - Not covered: a name built at run time, so the word never appears in the command
+    (`v=GH_; export "${v}REPO=a/b"`, or `eval` of a built string). Not measured.
+  - Not covered, found by the same review (allowed on `main` too): git's own retargets.
+    `GIT_DIR=<other>/.git`, `GIT_WORK_TREE`, the `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/
+    `GIT_CONFIG_VALUE_n` and `GIT_CONFIG_PARAMETERS` forms, `GH_HOST`, and a `cd <other checkout>
+&&` in front of the merge all make gh pick another repository, while `merge-review-guard.sh`
+    classifies this checkout's PR of that number. The reviewer measured gh calling another
+    repository's API under `GIT_DIR` and `GIT_CONFIG_*`. `cd /tmp/o && gh pr merge --auto 12`
+    passes `guard-outward-cli.sh` (the carve-out) and reaches the merge guard with this
+    checkout's PR. Treating these like GH_REPO, and a `cd`/`pushd` before a merge as a retarget,
+    would close it.
+  - Not covered, found by the same review (on `main` too): `merge-review-guard.sh` is slow on
+    large input, and the cost grows roughly with the square of its size, inside `cmd_gh_pr_ref`.
+    Measured: 40,000 backslashes before a merge took 7.3 s, and 30,000 lines ending in `\`
+    took 23.5 s, past the hook's 20 s timeout; the hook's TERM handler then writes its
+    "ended before a decision" deny, and whether Claude Code reads that after its own timeout was
+    not checked. `guard-outward-cli.sh` caps size and lines; this guard does not. A size cap
+    before `cmd_gh_pr_ref`, denying above it, would close it.
 - **In a linked worktree the script runs that worktree's copy of the guard**, not the project
   directory's copy a hook run uses, so a branch that edits the guard is judged by its own edit.
   One checkout in a cloud session, so no difference there.

@@ -161,6 +161,19 @@ describe("Coach Tools Service", () => {
     );
   });
 
+  it("recipe tools point at get_family for the people a meal is for (A4)", () => {
+    const byName = new Map(
+      getToolDefinitions({ writeCards: true, familyRead: true }).map((t) => {
+        const fn = (t as { function: { name: string; description: string } })
+          .function;
+        return [fn.name, fn.description] as const;
+      }),
+    );
+    for (const name of ["search_recipes", "find_plan_recipes"]) {
+      expect(byName.get(name)).toContain("read with get_family");
+    }
+  });
+
   it("executes lookup_nutrition tool", async () => {
     const result = await executeToolCall(
       "lookup_nutrition",
@@ -1640,6 +1653,95 @@ describe("write-card mode (spec 2026-11-09)", () => {
     ).rejects.toThrow(/Unknown tool/);
     expect(onWriteCardProposal).not.toHaveBeenCalled();
   });
+
+  it("get_family is offered only with familyRead (A4)", async () => {
+    expect(toolNames({ familyRead: true })).toContain("get_family");
+    expect(toolNames({})).not.toContain("get_family");
+    expect(toolNames({ writeCards: true, familyCard: true })).not.toContain(
+      "get_family",
+    );
+    await expect(
+      executeToolCall("get_family", {}, "user-1", {}),
+    ).rejects.toThrow(/Unknown tool/);
+  });
+
+  it("add_family_allergy needs writeCards and familyAllergyCard", async () => {
+    expect(toolNames({ writeCards: true, familyAllergyCard: true })).toContain(
+      "add_family_allergy",
+    );
+    expect(toolNames({ familyAllergyCard: true })).not.toContain(
+      "add_family_allergy",
+    );
+    expect(toolNames({ writeCards: true, familyCard: true })).not.toContain(
+      "add_family_allergy",
+    );
+    const onWriteCardProposal = vi.fn();
+    await expect(
+      executeToolCall(
+        "add_family_allergy",
+        { name: "Sam", allergens: ["sesame"] },
+        "user-1",
+        { writeCards: true, familyCard: true, onWriteCardProposal },
+      ),
+    ).rejects.toThrow(/Unknown tool/);
+    expect(onWriteCardProposal).not.toHaveBeenCalled();
+  });
+
+  it("add_family_allergy proposes the existing-person card; the user picks severities", async () => {
+    const onWriteCardProposal = vi.fn().mockResolvedValue({
+      kind: "family",
+      shown: true,
+      rows: "Sam: add sesame",
+      existing: true,
+    });
+    const result = await executeToolCall(
+      "add_family_allergy",
+      { name: "Sam", allergens: ["sesame"] },
+      "user-1",
+      { writeCards: true, familyAllergyCard: true, onWriteCardProposal },
+    );
+    expect(onWriteCardProposal).toHaveBeenCalledWith({
+      kind: "family",
+      args: { name: "Sam", allergens: ["sesame"] },
+      existing: true,
+    });
+    expect(result).toMatchObject({ card_shown: true });
+    expect(JSON.stringify(result)).toMatch(/Sam: add sesame/);
+    expect(JSON.stringify(result)).toMatch(/severity/);
+    expect(JSON.stringify(result)).not.toMatch(/add_family_member/);
+  });
+
+  it.each([
+    ["no_match", /which person|Profile, Family/],
+    ["ambiguous", /which person|Profile, Family/],
+    ["nothing_new", /already/],
+    ["consent", /health/],
+  ] as const)(
+    "add_family_allergy says why no card was made (%s), and that nothing changed",
+    async (refused, says) => {
+      const result = await executeToolCall(
+        "add_family_allergy",
+        { name: "Sam", allergens: ["sesame"] },
+        "user-1",
+        {
+          writeCards: true,
+          familyAllergyCard: true,
+          onWriteCardProposal: async () => ({
+            kind: "family" as const,
+            shown: false,
+            rows: "",
+            refused,
+            existing: true as const,
+          }),
+        },
+      );
+      expect(result).toMatchObject({ card_shown: false });
+      const text = JSON.stringify(result);
+      expect(text).toMatch(says);
+      expect(text).toMatch(/Nothing has changed/);
+      expect(text).not.toMatch(/add_family_member/);
+    },
+  );
 
   it("add_family_member proposes a card and tells the coach only what it shows", async () => {
     const onWriteCardProposal = vi.fn().mockResolvedValue({

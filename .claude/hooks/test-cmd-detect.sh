@@ -2229,6 +2229,78 @@ done
 if [ "$_deep_bodies" -ge 15 ]; then echo "PASS: the differential cases hold $_deep_bodies substitution bodies"; PASS=$((PASS+1))
 else echo "FAIL: the differential cases hold only $_deep_bodies substitution bodies (want >= 15)"; FAIL=$((FAIL+1)); fi
 
+# ---------- cmd_unescape (rows BS, 2026-12-06) ---------------------------------
+# bash removes a backslash before an ordinary character (`\gh` runs gh, `g\h` is gh), and a
+# backslash before a backslash makes a literal one. cmd_unescape does the first for word
+# characters only and keeps every pair, so a run of backslashes ends the way bash ends it. Exact
+# output, so a rendering that also changed something else goes red.
+_unesc_row() {  # $1=input $2=expected output $3=label
+  local got; got=$(cmd_unescape "$1")
+  if [ "$got" = "$2" ]; then echo "PASS: BS cmd_unescape $3"; PASS=$((PASS+1))
+  else echo "FAIL: BS cmd_unescape $3 (got [$got], want [$2])"; FAIL=$((FAIL+1)); fi
+}
+_unesc_row '\gh pr merge 1' 'gh pr merge 1' 'a leading backslash goes'
+_unesc_row 'g\h pr me\rge 1' 'gh pr merge 1' 'a backslash inside a word goes'
+_unesc_row 'gh pr merge 1 --ad\min -\-auto' 'gh pr merge 1 --admin --auto' 'a backslash inside a flag goes'
+_unesc_row '\\gh x' '\\gh x' 'an escaped backslash stays, and the letter after it keeps no backslash to lose'
+_unesc_row '\\\gh x' '\\gh x' 'three backslashes: the pair stays and the third goes'
+_unesc_row 'a\ b x\;y \$z \"q' 'a\ b x\;y \$z \"q' 'a backslash before a space, separator, dollar or quote stays'
+_unesc_row "a\\
+\\eas b" "a\\
+eas b" 'each line, and a backslash-newline stays'
+_unesc_row '' '' 'empty in, empty out'
+
+# ---------- cmd_norm_words (rows EB and ZE, 2026-12-06) --------------------------
+# A brace-built assignment name becomes `XB=` (bash expands it into plain assignments) and a word
+# that starts with `=` loses it (zsh's EQUALS runs `=gh` as gh). Exact output, as above.
+_norm_row() {  # $1=input $2=expected output $3=label
+  local got; got=$(cmd_norm_words "$1")
+  if [ "$got" = "$2" ]; then echo "PASS: EB/ZE cmd_norm_words $3"; PASS=$((PASS+1))
+  else echo "FAIL: EB/ZE cmd_norm_words $3 (got [$got], want [$2])"; FAIL=$((FAIL+1)); fi
+}
+_norm_row 'env A{,B}=1 eas update' 'env XB=A{,B}=1 eas update' 'a brace list inside the name'
+_norm_row 'env {A,B}=1 gh pr merge 7' 'env XB={A,B}=1 gh pr merge 7' 'a name that is a brace list'
+_norm_row 'env A{1..3}=x G{H,X}_REPO=a/b y' 'env XB=A{1..3}=x XB=G{H,X}_REPO=a/b y' 'a sequence and a name around a list'
+_norm_row '=gh pr merge 1; =eas update' 'gh pr merge 1; eas update' 'a leading = goes at command start and after a separator'
+_norm_row 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'mkdir -p d/{a,b} x={a,b} [ a = b ] x==y --opt=v' 'a path list, a list value, a test and flags stay'
+_norm_row '{ A=1 ls; }' '{ A=1 ls; }' 'a brace group stays'
+_norm_row "echo 'a =gh' \"=eas\" \"{A,B}=1\"" "echo 'a gh' \"eas\" \"{A,B}=1\"" 'quote-blind; a quote starts a word for = only'
+_norm_row '' '' 'empty in, empty out'
+_norm_row "=eas(:'x) u" "eas(:'x) u" 'a qualifier holding a quote stays'
+
+# ---------- cmd_gh_pr_ref: a quote glued to the ref (rows QG, 2026-12-06) -------
+# cmd_bare blanks a quoted span to spaces, so `gh pr merge "1"42` read as 42 while bash passes
+# 142 to gh, and `"="42` read as 42 while gh gets the branch `=42`: a merge ran on another PR's
+# review record. The ref is now also read from cmd_words_deep, which keeps the word whole, and
+# a disagreement refuses. All refusal rows resolved a number on main at cab4720f.
+ghref 'gh pr merge "1"42 --auto' - 'QG a quoted piece before the ref refuses'
+ghref "gh pr merge '1'42" - 'QG a single-quoted piece before the ref refuses'
+ghref 'gh pr merge 4"2"' - 'QG a quoted piece after the ref refuses'
+ghref "gh pr merge \$'='42" - 'QG an ANSI-C piece before the ref refuses'
+ghref 'gh pr merge "="42 --squash' - 'QG a quoted = before the ref refuses'
+ghref 'gh pr close "1"7' - 'QG gh pr close too'
+# QG2 (security review of QG, all resolving 42 on main at cab4720f): an unquoted `#42` is a shell
+# comment, so gh gets no ref and merges the current branch; a quoted value flag (`"-t" 42`) or a
+# short cluster ending in one (`-dt 42`) makes 42 the flag's value; a quoted `"-R" o/r` after
+# the ref retargets another repository unseen.
+ghref 'gh pr merge #42' - 'QG2 an unquoted #42 is a comment, not a ref'
+ghref 'gh pr merge --auto #42' - 'QG2 an unquoted #42 after --auto refuses'
+ghref 'gh pr merge "-t" 42' - 'QG2 a quoted value flag takes the ref as its value'
+ghref "gh pr merge '--subject' 42" - 'QG2 a quoted long value flag takes the ref'
+ghref 'gh pr merge -dt 42' - 'QG2 a short cluster ending in a value flag takes the ref'
+ghref 'gh pr merge --auto -sb 42' - 'QG2 -sb takes the ref'
+ghref 'gh pr merge 42 "-R" o/r' - 'QG2 a quoted -R after the ref refuses'
+ghref 'gh pr merge "--repo=o/r" 42' - 'QG2 a quoted --repo= before the ref refuses'
+ghref 'gh pr merge 42 --auto -ds' 42 'QG2 control: a boolean cluster after the ref'
+ghref 'gh pr merge -ds 42' 42 'QG2 control: a boolean cluster before the ref'
+ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
+ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
+ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
+_norm_row 'env A.=1 -u X B-=2 C=3 eas' 'env XB=A.=1 -u X XB=B-=2 C=3 eas' 'after env, any non-name assignment; -u takes a word'
+_norm_row "env 'A{,B}=1' \$'A'{,B}=2 \"a'b\"x=3 y" "env XB='A{,B}=1' XB=\$'A'{,B}=2 XB=\"a'b\"x=3 y" 'a quote in the name is kept as written'
+_norm_row '=eas(:A) update; =gh(N) pr' 'eas update; gh pr' 'a zsh glob qualifier after =cmd goes'
+_norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (deny-only over-read)'
+
 # ---------- assertion-total pin (2026-09-07) ---------------------------------
 # ADDED BECAUSE THIS FILE SHIPPED A SILENTLY-SKIPPED ASSERTION AND REPORTED GREEN.
 # A `vanb` row was written three lines ABOVE the `vanb` definition; under
@@ -2275,8 +2347,14 @@ else echo "FAIL: the differential cases hold only $_deep_bodies substitution bod
 # cmd_words/cmd_bare against the old per-body loop, and their non-vacuity row.
 # 681 -> 687 (same day): +6 = cmd_fastpath_has under a UTF-8 locale now that it matches bytes
 # (five answers and the caller's LC_ALL restored).
-# 687 -> 690 (2026-12-06): +3 = ST2, a nested redirect target in cmd_extract_substitutions.
-EXPECTED_TOTAL=690
+# 687 -> 695 (2026-12-06): +8 = rows BS, cmd_unescape's exact output.
+# 695 -> 703 (2026-12-06): +8 = rows EB/ZE, cmd_norm_words's exact output.
+# 703 -> 707 (security review of EB/ZE): +4 = rows EB2/ZE2.
+# 707 -> 708 (its confirmation review): +1 = a qualifier holding a quote stays.
+# 708 -> 717 (2026-12-06): +9 = rows QG, a quote glued to the PR ref (6 refusals, 3 controls).
+# 717 -> 727 (its security review): +10 = rows QG2 (8 refusals, 2 controls).
+# 727 -> 730 (2026-12-06): +3 = ST2, a nested redirect target in cmd_extract_substitutions.
+EXPECTED_TOTAL=730
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

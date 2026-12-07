@@ -18,4 +18,11 @@ describe("AI-sharing disclosure", () => {
   it("is versioned after the weekly report changed what is sent", () => {
     expect(AI_SHARING_VERSION).not.toBe("2026-11-10");
   });
+
+  it("names the family profiles Coach looks up", () => {
+    expect(AI_SHARED_DATA.join(" ")).toMatch(
+      /names and allergies of your family profiles/,
+    );
+    expect(AI_SHARING_VERSION).toBe("2026-12-06");
+  });
 });

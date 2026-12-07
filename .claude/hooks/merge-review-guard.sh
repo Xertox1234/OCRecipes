@@ -231,8 +231,36 @@ case "$TOOL" in
        && declare -F cmd_gh_pr_has_merge >/dev/null \
        && declare -F cmd_words_deep >/dev/null \
        && declare -F cmd_gh_pr_ref >/dev/null \
+       && declare -F cmd_unescape >/dev/null \
+       && declare -F cmd_norm_words >/dev/null \
        && [ -n "${_CMD_POS_PREFIX:-}" ] && [ -n "${_CMD_GH_GLOBALS:-}" ] \
        && [ -n "${_CMD_POS_SUFFIX:-}" ] && [ -n "${_CMD_REDIR:-}" ]; then
+      # READ THE COMMAND AS BASH DOES ITS BACKSLASHES (rows BS, 2026-12-06). bash removes the
+      # backslash of `\x` for an ordinary character, so `\gh pr merge 42` (the alias-bypass
+      # idiom) and `g\h pr merge 4\2` merge PR 42. The renderings below show `\g` as two
+      # placeholder letters, so no merge was seen and the command was ALLOWED with no review
+      # record (measured on main at d0a3de30). cmd_unescape removes only a backslash before a
+      # word character and keeps every `\\` pair, so it cannot add or remove a separator or a
+      # quote: a merge visible before stays visible, and the ref read below is the argument gh
+      # receives. It can expose a `$` expansion (`$\HOME` reads `$HOME`) and is quote-blind, so
+      # it removes a backslash bash keeps inside quotes; neither moves a command boundary. Replacing $CMD (not unioning a rendering, as
+      # guard-outward-cli.sh does) is sound here for that reason, and this file's one
+      # ALLOW-shaped read asks whether a merge EXISTS, which only gains by it. An empty answer
+      # from a non-empty command (a broken awk) keeps the original text: no worse than before.
+      case "$CMD" in
+        *\\*) _mrg_unesc=$(cmd_unescape "$CMD"); [ -n "$_mrg_unesc" ] && CMD=$_mrg_unesc ;;
+      esac
+      # Rows EB and ZE (2026-12-06): `env {A,B}=1 gh pr merge 42` (bash expands the brace word into
+      # assignments) and zsh's `=gh pr merge 42` merged PR 42 unseen: the brace word ended the
+      # wrapper run and `=gh` is not the word gh. cmd_norm_words rewrites only those two word
+      # shapes and touches no quote or separator, so the same argument as above holds.
+      # The rewrite drops a brace-built NAME (`GH_REP{O,X}=` becomes `XB=`), so the GH_REPO check
+      # below also reads the text before it ($_mrg_prenorm, empty when nothing changed).
+      _mrg_prenorm=""
+      case "$CMD" in
+        *=*) _mrg_norm=$(cmd_norm_words "$CMD")
+             if [ -n "$_mrg_norm" ] && [ "$_mrg_norm" != "$CMD" ]; then _mrg_prenorm=$CMD; CMD=$_mrg_norm; fi ;;
+      esac
       # PIPEFAIL MUST BE OFF FOR THIS CALL. cmd_gh_pr_write_subcommand signals REFUSE with
       # an explicit `return 1`, but signals NO MATCH through the rc of its trailing
       # `grep -oE … | head -1` pipeline. Under `set -o pipefail` a no-match grep makes that
@@ -583,6 +611,13 @@ case "$TOOL" in
           # EXITS ended the hook with no decision. Now the answer is empty when the function
           # did not return, and "empty" is one more "I could not tell".
           MRG_HAS_RC=$(cmd_gh_pr_has_merge "$CMD" >/dev/null 2>&1; printf '%s' "$?")
+          # The text before cmd_norm_words's rewrite is asked too (confirmation review of rows
+          # EB2): the rewrite must only ever ADD a merge to this ALLOW-shaped read, so a merge
+          # the original shows counts even if a rewrite bug hides it. An unclear answer from it
+          # fails closed like the first.
+          if [ "$MRG_HAS_RC" = 1 ] && [ -n "${_mrg_prenorm:-}" ]; then
+            MRG_HAS_RC=$(cmd_gh_pr_has_merge "$_mrg_prenorm" >/dev/null 2>&1; printf '%s' "$?")
+          fi
           if [ "$MRG_HAS_RC" != 0 ] && [ "$MRG_HAS_RC" != 1 ]; then
             deny "Blocked: merge-review-guard could not determine whether this command contains a \`gh pr merge\`. The existence check returned '${MRG_HAS_RC:-nothing (it ended its shell)}', which is neither \"found\" (0) nor \"absent\" (1) -- so this fails closed rather than guessing. $BYPASS"
           fi
@@ -612,6 +647,33 @@ case "$TOOL" in
             allow
           fi
           PR=$(cmd_gh_pr_ref "$CMD") || PR=""
+          # GH_REPO IS A RETARGET TOO (rows GR, 2026-12-06). gh takes the repository from it,
+          # so `GH_REPO=a/b` before the merge of 7 merges a/b's PR 7 while this guard, which
+          # resolves the PR from $ROOT, classifies THIS checkout's PR 7 -- the confusion
+          # cmd_gh_pr_ref refuses `--repo`/`-R` for. Refused when the command's argv rendering
+          # SETS the variable (`GH_REPO=…` alone or after `export`/`env`/`declare`; `export`,
+          # `declare`, `typeset`, `local`, `readonly` or `read` followed by the name;
+          # `printf -v GH_REPO`; a brace list in an argument of one of those, `env` or `printf`,
+          # as in `export GH_REP{O=a/b,X=1}`) and for a GH_REPO already in this hook's environment, which the
+          # Bash command inherits. A mention (a heredoc body, a comment, `--body $GH_REPO`) does
+          # not count. Checked before the number, so the answer names the retarget, not "no
+          # review record". TWIN: guard-outward-cli.sh's _out_names_gh_repo holds the same
+          # pattern; change both.
+          if [ -n "${GH_REPO:-}" ] \
+             || grep -Eq '(^|[^A-Za-z0-9_])GH_REPO=|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read)[[:space:]]([^;&|]*[[:space:]])?GH_REPO([^A-Za-z0-9_]|$)|-v[[:space:]]+GH_REPO([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(export|declare|typeset|local|readonly|read|env|printf)[[:space:]]([^;&|]*[[:space:]])?[^[:space:];&|]*\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}' <<< "$(cmd_words_deep "$CMD")
+$([ -n "$_mrg_prenorm" ] && cmd_words_deep "$_mrg_prenorm")"; then
+            deny "Blocked: this merge runs with GH_REPO set, so gh merges a PR in the repository GH_REPO names, while merge-review-guard classifies PRs in this checkout's repository -- any review record it found would describe a DIFFERENT repository's PR. The Bash route refuses a \`--repo\`/\`-R\` retarget for the same reason. Unset GH_REPO and run the merge from a checkout of the repository it names. $BYPASS"
+          fi
+          # A WORD THAT STARTS WITH `=` (security review of rows ZE, 2026-12-06). cmd_norm_words
+          # drops the `=` so zsh's `=gh pr merge 42` is seen as a merge, but it drops it from every
+          # word: `gh pr merge =42` then read as PR 42, while under bash gh receives `=42`, a branch
+          # name, and merges THAT branch's PR on #42's review record. No sanctioned merge spells a
+          # word this way, so refuse it rather than guess which shell runs it. Read from the text
+          # before the rewrite; a quoted `=word` is one neutralized token there and does not count.
+          if [ -n "${_mrg_prenorm:-}" ] \
+             && grep -Eq '(^|[[:space:];&|(`!{])=[A-Za-z0-9_./~]' <<< "$(cmd_words_deep "$_mrg_prenorm")"; then
+            deny "Blocked: this merge holds a word that starts with = (zsh expands \`=gh\` to gh's path; bash passes \`=42\` to gh as a branch name), so the PR gh merges can differ from the one merge-review-guard reads. Spell the command and the PR number without the leading =. $BYPASS"
+          fi
         fi
     else
       deny "Blocked: merge-review-guard could not load .claude/hooks/lib/cmd-detect.sh, so it cannot tell which PR this merges. Fail-closed. $BYPASS"

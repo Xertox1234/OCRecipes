@@ -31,6 +31,8 @@ const PLAIN_LABELS: Record<string, string> = {
   set_nutrition_goals: "Preparing your goals…",
   set_reminders: "Preparing your reminders…",
   add_family_member: "Preparing a family member…",
+  add_family_allergy: "Preparing a family allergy…",
+  get_family: "Checking your family…",
   get_substitutions: "Finding substitutes…",
 };
 
@@ -181,6 +183,7 @@ function rawToolStep(
     case "set_reminders":
       return { label: "Preparing a reminders card…", trail: "reminders card" };
     case "add_family_member":
+    case "add_family_allergy":
       return { label: "Preparing a family card…", trail: "family card" };
     default:
       return { label: FALLBACK_LABEL, trail: null };

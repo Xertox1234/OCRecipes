@@ -1621,6 +1621,13 @@ export interface CoachWriteCardSavedRefs {
     name: string;
     allergies: { name: string; severity: "mild" | "moderate" | "severe" }[];
   };
+  /** Family add-an-allergy card (A4): the allergies the save appended to an
+   *  existing profile. Undo removes each only while it is still as saved. */
+  familyAllergiesAdded?: {
+    id: number;
+    name: string;
+    allergies: { name: string; severity: "mild" | "moderate" | "severe" }[];
+  };
   /** Reminders card: each reminder type the save switched, as mutes before
    *  and after. Undo restores a type only while it still holds `after`. */
   remindersRestore?: {

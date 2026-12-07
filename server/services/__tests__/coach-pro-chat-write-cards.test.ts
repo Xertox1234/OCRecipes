@@ -14,6 +14,8 @@ import {
   buildGoalsPayload,
   buildRemindersPayload,
   buildFamilyPayload,
+  buildFamilyAllergyPayload,
+  FamilyCardRefused,
   buildWriteCardPayload,
   performWriteCardSave,
   planGroceryCard,
@@ -97,6 +99,7 @@ vi.mock("../write-cards", async (orig) => ({
   buildGoalsPayload: vi.fn(),
   buildRemindersPayload: vi.fn(),
   buildFamilyPayload: vi.fn(),
+  buildFamilyAllergyPayload: vi.fn(),
   performWriteCardSave: vi.fn(),
 }));
 
@@ -712,6 +715,75 @@ describe("handleCoachChat with write cards", () => {
     expect(storage.createWriteCard).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "family", payload: familyPayload }),
     );
+  });
+
+  it("an add-an-allergy card is worked out during the tool call, for an app that declared it (A4)", async () => {
+    const payload = {
+      profileId: 7,
+      name: "Sam",
+      allergens: ["sesame" as const],
+    };
+    vi.mocked(buildFamilyAllergyPayload).mockResolvedValue(payload);
+    const seen: { outcome?: unknown } = {};
+    vi.mocked(generateCoachProResponse).mockImplementation(async function* (
+      ...args: Parameters<typeof generateCoachProResponse>
+    ): AsyncGenerator<CoachProChunk> {
+      seen.outcome = await args[7]?.onWriteCardProposal?.({
+        kind: "family",
+        args: { name: "Sam", allergens: ["sesame"] },
+        existing: true,
+      });
+      const chunk: CoachProChunk = { type: "content", content: "Here." };
+      yield chunk;
+    });
+    await collect(
+      handleCoachChat(
+        makeParams({ writeCards: true, familyAllergyCard: true }),
+      ),
+    );
+    expect(vi.mocked(generateCoachProResponse).mock.calls[0][7]).toMatchObject({
+      familyAllergyCard: true,
+    });
+    expect(vi.mocked(buildFamilyPayload)).not.toHaveBeenCalled();
+    expect(seen.outcome).toEqual({
+      kind: "family",
+      shown: true,
+      rows: "Sam: add sesame",
+      existing: true,
+    });
+    expect(storage.createWriteCard).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "family", payload }),
+    );
+  });
+
+  it("an add-an-allergy refusal reaches the model with its reason (A4)", async () => {
+    vi.mocked(buildFamilyAllergyPayload).mockRejectedValue(
+      new FamilyCardRefused("ambiguous"),
+    );
+    const seen: { outcome?: unknown } = {};
+    vi.mocked(generateCoachProResponse).mockImplementation(async function* (
+      ...args: Parameters<typeof generateCoachProResponse>
+    ): AsyncGenerator<CoachProChunk> {
+      seen.outcome = await args[7]?.onWriteCardProposal?.({
+        kind: "family",
+        args: { name: "Sam", allergens: ["sesame"] },
+        existing: true,
+      });
+      const chunk: CoachProChunk = { type: "content", content: "Here." };
+      yield chunk;
+    });
+    await collect(
+      handleCoachChat(
+        makeParams({ writeCards: true, familyAllergyCard: true }),
+      ),
+    );
+    expect(seen.outcome).toEqual({
+      kind: "family",
+      shown: false,
+      rows: "",
+      refused: "ambiguous",
+      existing: true,
+    });
   });
 
   describe("the allergy card", () => {

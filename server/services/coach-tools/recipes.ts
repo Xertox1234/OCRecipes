@@ -22,7 +22,7 @@ const searchRecipesTool = defineTool({
     function: {
       name: "search_recipes",
       description:
-        "Search OCRecipes community recipes for healthy meal ideas. Use this when the user asks for recipe suggestions, meal ideas, or specific dish types. Results are filtered against the allergies saved in the profile; still drop any result that conflicts with an allergy or dislike mentioned in this conversation or listed in USER CONTEXT.",
+        "Search OCRecipes community recipes for healthy meal ideas. Use this when the user asks for recipe suggestions, meal ideas, or specific dish types. Results are filtered against the allergies saved in the profile; still drop any result that conflicts with an allergy or dislike mentioned in this conversation, listed in USER CONTEXT, or read with get_family for the people the meal is for.",
       parameters: {
         type: "object",
         properties: {
@@ -125,7 +125,7 @@ const findPlanRecipesTool = defineTool({
     function: {
       name: "find_plan_recipes",
       description:
-        "Find community recipes to put on a meal plan card (source 'community' for add_to_meal_plan). Only for building a plan. Results are filtered against the allergies saved in the profile; still leave out any that conflicts with an allergy or dislike mentioned in this conversation or listed in USER CONTEXT.",
+        "Find community recipes to put on a meal plan card (source 'community' for add_to_meal_plan). Only for building a plan. Results are filtered against the allergies saved in the profile; still leave out any that conflicts with an allergy or dislike mentioned in this conversation, listed in USER CONTEXT, or read with get_family for the people the meal is for.",
       parameters: {
         type: "object",
         properties: {

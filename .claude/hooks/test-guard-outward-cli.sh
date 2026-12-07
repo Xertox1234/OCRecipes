@@ -1120,17 +1120,18 @@ assert_deny "gh api --method=\"delete\" denies (= form, quoted, lowercase)" \
   "gh api"
 assert_allow "gh api with a read-only method still allows" \
   "$(jsonc 'gh api --method "GET" repos/x/y/pulls/1')"
-# DOCUMENTED RESIDUALS, pinned so the header's claim is enforced rather than
-# asserted. These ALLOW today. If a future change closes one, this test fails
-# LOUDLY and the header gets corrected with it — which is the whole point: the
-# recurring defect in this file has been documentation claiming more (or less)
-# than the code delivers.
-assert_allow "RESIDUAL: a BACKSLASH-split verb is still missed (e\\as update)" \
-  "$(jsonc 'e\as update --branch preview')"
-assert_allow "RESIDUAL: a leading backslash (alias-bypass idiom) is still missed" \
-  "$(jsonc '\gh pr merge 42')"
-assert_allow "RESIDUAL: --ad\\min is a real --admin to gh but is not seen" \
-  "$(jsonc 'gh pr merge 42 --auto --ad\min')"
+# FORMERLY DOCUMENTED RESIDUALS, pinned as ALLOW until 2026-12-06, when rows BS
+# (the unescaped rendering) closed all three. Converted in place, so the header's
+# "BACKSLASH forms FIXED" claim is enforced rather than asserted.
+assert_deny "ex-RESIDUAL: a BACKSLASH-split verb (e\\as update) denies" \
+  "$(jsonc 'e\as update --branch preview')" \
+  "eas update/publish/submit"
+assert_deny "ex-RESIDUAL: a leading backslash (alias-bypass idiom) denies" \
+  "$(jsonc '\gh pr merge 42')" \
+  "gh pr merge"
+assert_deny "ex-RESIDUAL: --ad\\min is a real --admin to gh and denies" \
+  "$(jsonc 'gh pr merge 42 --auto --ad\min')" \
+  "administrator privileges"
 
 # $BARE survives for exactly ONE job: distinguishing a wholly-quoted command
 # (which blanks to nothing) from a working rendering. Nothing else reads it, so
@@ -2423,7 +2424,7 @@ _ANCHOR_RE="${GH_API_RE_LINE#GH_API_RE=\"}"
 _ANCHOR_RE="${_ANCHOR_RE%\"}"
 _CUT_DEFS=$(grep -c '_GH_API_CUT="' "$HOOK")
 _CUT_DEF_LINE=$(grep -m1 '_GH_API_CUT="' "$HOOK")
-# Seven cuts since rows HQ (the two comment-blind renderings of rows CB, the two heredoc ones). `[A-Z_]`, not `[A-Z]`: the
+# Eight cuts since rows BS (the two comment-blind renderings of rows CB, the two heredoc ones of rows HQ, the unescaped one). `[A-Z_]`, not `[A-Z]`: the
 # name GH_API_CLAUSE_UNCOMMENTED_VANISHED holds an underscore and the narrower class missed it.
 _CLAUSE_CUTS=$(grep -c 'GH_API_CLAUSE_[A-Z_]*=\$(_out_grep_oi_own' "$HOOK")
 _CUTS_OK=1
@@ -2435,7 +2436,7 @@ if [ -n "$_ANCHOR_RE" ] \
    && grep -qF 'gh${_OUT_GH_GLOBALS}${_OUT_SEP}api' <<<"$_ANCHOR_RE" \
    && [ "$_CUT_DEFS" -eq 1 ] \
    && grep -qF -- "${_ANCHOR_RE}([^;&|]|&[0-9-]|&[<>]|[<>]&|&?[<>]+&?[|!])*" <<<"$_CUT_DEF_LINE" \
-   && [ "$_CLAUSE_CUTS" -eq 7 ] \
+   && [ "$_CLAUSE_CUTS" -eq 8 ] \
    && [ "$_CUTS_OK" -eq 1 ]; then
   echo "PASS: GH_API_RE and ALL $_CLAUSE_CUTS GH_API_CLAUSE cuts share one anchor via a single _GH_API_CUT constant (structural, not behavioural)"; PASS=$((PASS+1))
 else
@@ -8713,6 +8714,125 @@ EOF
 bash s.sh"
 assert_allow "SW4 control: a 1700-line script written to a file and run (6800 quoted npm strings, no wrapper)" "$(jsonc "$sw_many")"
 
+# ---------- BS: a backslash before or inside a gated word (2026-12-06) ----------
+# bash removes a backslash before an ordinary character, so `\gh` (the alias-bypass idiom) runs
+# gh and `g\h` is gh. The renderings showed `\g` as `xx`, so every check missed these: all the
+# deny rows below were ALLOWED on main at d0a3de30. One more rendering, of the command with
+# those backslashes removed (lib/cmd-detect.sh's cmd_unescape), is unioned with the others.
+assert_deny "BS \\gh pr merge --squash denies" "$(jsonc '\gh pr merge 12 --squash')" "gh pr merge"
+assert_deny "BS g\\h pr merge denies" "$(jsonc 'g\h pr merge 12')" "gh pr merge"
+assert_deny "BS \\eas update denies" "$(jsonc '\eas update')" "eas update/publish/submit"
+assert_deny "BS e\\as up\\date denies" "$(jsonc 'e\as up\date --branch preview')" "eas update/publish/submit"
+assert_deny "BS \\npm publish denies" "$(jsonc '\npm publish')" "npm publish"
+assert_deny "BS \\railway up denies" "$(jsonc '\railway up')" "railway up/deploy"
+assert_deny "BS \\gh api -X POST denies" "$(jsonc '\gh api -X POST repos/o/r/merges')" "mutating HTTP method"
+assert_deny "BS gh api -X P\\OST denies" "$(jsonc 'gh api -X P\OST repos/o/r/merges')" "mutating HTTP method"
+assert_deny "BS --ad\\min on an --auto merge denies" "$(jsonc 'gh pr merge 42 --auto --ad\min')" "administrator privileges"
+assert_deny "BS -\\R on gh pr comment denies" "$(jsonc 'gh pr comment 5 --body hi -\R o/r')" "--repo/-R"
+assert_deny "BS bash -c with a double-quoted \\gh body denies" "$(jsonc 'bash -c "\gh pr merge 3"')" "gh pr merge"
+assert_deny "BS bash -c with a single-quoted \\gh body denies" "$(jsonc "bash -c '\\gh pr merge 3'")" "gh pr merge"
+assert_deny "BS n\\ice before eas update denies" "$(jsonc 'n\ice eas update')" "eas update/publish/submit"
+# \gh hides the merge from $WORDS, the one rendering the --auto carve-out reads, so the carve-out
+# is not granted: the restrictive direction, for a spelling the /todo pipeline never types.
+assert_deny "BS \\gh pr merge --auto is not granted the carve-out" "$(jsonc '\gh pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "BS control: a single-quoted mention" "$(jsonc "echo '\\gh pr merge 12'")"
+assert_allow "BS control: a double-quoted commit message" "$(jsonc 'git commit -m "fix: g\h pr merge docs"')"
+assert_allow "BS control: \\\\gh runs a command named backslash-gh" "$(jsonc '\\gh pr merge 12')"
+assert_allow "BS control: \\gh pr view (read-only)" "$(jsonc '\gh pr view 12')"
+assert_allow "BS control: printf with escapes" "$(jsonc "printf 'a\\nb\\tc' | grep -c a")"
+assert_allow "BS control: \\ls" "$(jsonc '\ls -la')"
+
+# ---------- GR: GH_REPO retargets a gh write (2026-12-06) ----------
+# gh reads the repository from GH_REPO, so `GH_REPO=a/b gh pr comment 7` writes to a/b exactly as
+# `--repo a/b` does, which is refused. All five deny rows were ALLOWED on main at d0a3de30. A
+# word GH_REPO in a rendering, or a GH_REPO already in the hook's environment, now counts as
+# the flag for the two gh writes this hook allows without the prefix (`gh pr merge --auto`,
+# `gh pr create/comment`).
+assert_deny "GR GH_REPO= before gh pr merge --auto denies" "$(jsonc 'GH_REPO=a/b gh pr merge 7 --auto')" "GH_REPO"
+assert_deny "GR GH_REPO= before gh pr comment denies" "$(jsonc 'GH_REPO=a/b gh pr comment 7 --body hi')" "GH_REPO"
+assert_deny "GR GH_REPO= before gh pr create denies" "$(jsonc 'GH_REPO=a/b gh pr create --title x --body y')" "GH_REPO"
+assert_deny "GR export GH_REPO then gh pr comment denies" "$(jsonc 'export GH_REPO=a/b; gh pr comment 7 --body hi')" "GH_REPO"
+assert_deny "GR env GH_REPO= before gh pr merge --auto denies" "$(jsonc 'env GH_REPO=a/b gh pr merge 7 --auto')" "GH_REPO"
+_gr_out=$(jsonc 'gh pr comment 7 --body hi' | GH_REPO=a/b bash "$HOOK" 2>/dev/null)
+if grep -q '"permissionDecision": "deny"' <<<"$_gr_out" && grep -qF 'GH_REPO' <<<"$_gr_out"; then
+  echo "PASS: GR GH_REPO in the hook's environment denies gh pr comment"; PASS=$((PASS+1))
+else echo "FAIL: GR GH_REPO in the hook's environment denies gh pr comment"; echo "  got: $(head -3 <<<"$_gr_out")"; FAIL=$((FAIL+1)); fi
+assert_allow "GR control: GH_REPO= before a read-only gh pr view" "$(jsonc 'GH_REPO=a/b gh pr view 7')"
+assert_allow "GR control: GH_REPO only inside a quoted body" "$(jsonc 'gh pr comment 7 --body "set GH_REPO first"')"
+assert_allow "GR control: MY_GH_REPO= is another variable" "$(jsonc 'MY_GH_REPO=a/b gh pr comment 7 --body hi')"
+# From its code review: only a SETTER counts. The first version matched any whole word GH_REPO and
+# denied this repo's own heredoc PR-body form; these mentions are allowed, the two setters deny.
+assert_deny "GR read GH_REPO then gh pr comment denies" "$(jsonc 'read -r GH_REPO < f; gh pr comment 7 --body hi')" "GH_REPO"
+assert_deny "GR printf -v GH_REPO then gh pr comment denies" "$(jsonc 'printf -v GH_REPO %s a/b; gh pr comment 7 --body hi')" "GH_REPO"
+assert_allow "GR control: GH_REPO in a heredoc PR body" "$(jsonc "gh pr create --title t --body \"\$(cat <<'X'
+Fixes GH_REPO handling
+X
+)\"")"
+assert_allow "GR control: GH_REPO in a comment" "$(jsonc 'gh pr comment 7 --body hi # GH_REPO')"
+assert_allow "GR control: echo GH_REPO before gh pr comment" "$(jsonc 'echo GH_REPO; gh pr comment 7 --body hi')"
+assert_allow "GR control: GH_REPO in a body-file name" "$(jsonc 'gh pr comment 7 --body-file notes-GH_REPO.md')"
+assert_allow "GR control: --body \$GH_REPO reads the variable" "$(jsonc 'gh pr comment 7 --body $GH_REPO')"
+# From its security review (allowed on main too): a brace list builds the name without spelling it.
+assert_deny "GR export GH_REP{O=a/b,X=1} then gh pr merge --auto denies" "$(jsonc 'export GH_REP{O=a/b,X=1}; gh pr merge --auto 12')" "GH_REPO"
+assert_deny "GR read -r G{H,}_REPO then gh pr comment denies" "$(jsonc 'read -r G{H,}_REPO < f; gh pr comment 7 -b x')" "GH_REPO"
+# `env G{H,X}_REPO=a/b gh pr comment 7` is a row of EB below (env, then a brace word).
+assert_allow "GR control: a brace list in mkdir before gh pr comment" "$(jsonc 'mkdir -p d/{a,b} && gh pr comment 7 --body x')"
+# From the same review (allowed on main too): every character escaped. The renderings blank, and the
+# empty-rendering exit allowed before the unescaped rendering was computed.
+assert_deny "BS every character escaped: npm publish denies" "$(jsonc '\n\p\m \p\u\b\l\i\s\h')" "npm publish"
+assert_deny "BS every character escaped: npm run update:production denies" "$(jsonc '\n\p\m \r\u\n \u\p\d\a\t\e\:\p\r\o\d\u\c\t\i\o\n')" "update:production"
+assert_deny "BS every character escaped: gh pr comment -R denies" "$(jsonc '\g\h \p\r \c\o\m\m\e\n\t \1 \-\R \a\/\b \-\b \x')" "--repo/-R"
+assert_allow "BS control: every character escaped, ls -la" "$(jsonc '\l\s \-\l\a')"
+assert_allow "BS control: every character escaped, echo hi" "$(jsonc '\e\c\h\o \h\i')"
+
+# ---------- EB: `env` then a brace word hides the next command (2026-12-06) ----------
+# bash brace-expands `A{,B}=1` into `A=1 AB=1`, so `env A{,B}=1 eas update` runs eas update. The
+# wrapper grammar reads an assignment name as [A-Za-z_][A-Za-z0-9_]*, so the brace word ended the
+# wrapper run and the command after it was never at command position. All deny rows ALLOWED on
+# main at 8b08a599. The normalized rendering (deny-only, like the unescaped one) reads a word that
+# builds an assignment from a brace list as a plain assignment.
+assert_deny "EB env A{,B}=1 eas update denies" "$(jsonc 'env A{,B}=1 eas update')" "eas update/publish/submit"
+assert_deny "EB env {A,B}=1 gh pr merge denies" "$(jsonc 'env {A,B}=1 gh pr merge 7')" "gh pr merge"
+assert_deny "EB env A{,B}=1 npm publish denies" "$(jsonc 'env A{,B}=1 npm publish')" "npm publish"
+assert_deny "EB env A{1..3}=x railway up denies" "$(jsonc 'env A{1..3}=x railway up')" "railway up/deploy"
+assert_deny "EB env G{H,X}_REPO=a/b gh pr comment denies" "$(jsonc 'env G{H,X}_REPO=a/b gh pr comment 7 -b x')" "GH_REPO"
+assert_deny "EB env A{,B}=1 gh pr merge --auto is not granted the carve-out" "$(jsonc 'env A{,B}=1 gh pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "EB control: env A=1 ls" "$(jsonc 'env A=1 ls')"
+assert_allow "EB control: env A{,B}=1 ls" "$(jsonc 'env A{,B}=1 ls')"
+assert_allow "EB control: mkdir -p d/{a,b}" "$(jsonc 'mkdir -p d/{a,b}')"
+assert_allow "EB control: a brace group runs ls" "$(jsonc '{ A=1 ls; }')"
+
+# ---------- ZE: zsh's `=cmd` expansion (2026-12-06) ----------
+# zsh replaces a word `=gh` with gh's full path (EQUALS, on by default), and the Bash tool's shell
+# is zsh on the owner's machine. bash runs `=gh` as a command named `=gh` (not found), so reading
+# it as gh only over-denies under bash. All deny rows ALLOWED on main at 8b08a599.
+assert_deny "ZE =gh pr merge denies" "$(jsonc '=gh pr merge 12')" "gh pr merge"
+assert_deny "ZE x; =gh pr merge denies" "$(jsonc 'x; =gh pr merge 12')" "gh pr merge"
+assert_deny "ZE =eas update denies" "$(jsonc '=eas update')" "eas update/publish/submit"
+assert_deny "ZE =npm publish denies" "$(jsonc '=npm publish')" "npm publish"
+assert_deny "ZE env =gh pr comment -R denies" "$(jsonc 'env =gh pr comment 7 -b x -R a/b')" "--repo/-R"
+assert_deny "ZE =gh pr merge --auto is not granted the carve-out" "$(jsonc '=gh pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "ZE control: [ a = b ]" "$(jsonc '[ a = b ] && echo same')"
+assert_allow "ZE control: x==y" "$(jsonc 'test x==y')"
+assert_allow "ZE control: =gh pr view (read-only)" "$(jsonc '=gh pr view 12')"
+assert_allow "ZE control: echo =gh pr merge as an argument" "$(jsonc 'echo =gh pr merge 12')"
+
+# EB2/ZE2 (security review of EB and ZE, all ALLOWED on main and on the first EB/ZE commit): `env`
+# reads ANY argument holding `=` as an assignment, so a name with `.`, `-`, a quote, `$` or a `=`
+# inside its braces also hid the command; and zsh's glob qualifier `=eas(:A)` expands to eas's path.
+assert_deny "EB2 env A.=1 eas update denies" "$(jsonc 'env A.=1 eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,-B}=1 eas update denies" "$(jsonc 'env A{,-B}=1 eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,\"B\"}=1 npm publish denies" "$(jsonc 'env A{,"B"}=1 npm publish')" "npm publish"
+assert_deny "EB2 env 'A{,B}=1' eas update denies" "$(jsonc "env 'A{,B}=1' eas update")" "eas update/publish/submit"
+assert_deny "EB2 env -u X A-=1 railway up denies" "$(jsonc 'env -u X A-=1 railway up')" "railway up/deploy"
+assert_deny "EB2 env X{=1,=2} eas update denies" "$(jsonc 'env X{=1,=2} eas update')" "eas update/publish/submit"
+assert_deny "EB2 env A{,\$x}=1 gh pr merge denies" "$(jsonc 'env A{,$x}=1 gh pr merge 7')" "gh pr merge"
+assert_deny "ZE2 =eas(:A) update denies" "$(jsonc '=eas(:A) update')" "eas update/publish/submit"
+assert_deny "ZE2 =gh(:A) pr merge --auto is not granted the carve-out" "$(jsonc '=gh(:A) pr merge 42 --auto')" "guard-outward-cli:"
+assert_allow "EB2 control: env A.=1 ls" "$(jsonc 'env A.=1 ls')"
+assert_allow "EB2 control: env -u X ls" "$(jsonc 'env -u X ls')"
+assert_allow "EB2 control: echo env x=1 eas" "$(jsonc 'echo env x=1 eas')"
+
 # 1367 -> 1392 (2026-11-25, a `--` between the gated binary and its verb): +25 = 19 deny rows
 # (all RED before the guard change) and 6 allow controls.
 # 1392 -> 1419 (2026-11-25, security review of that change): +27 = DD2, 17 deny rows (all
@@ -8772,10 +8892,19 @@ assert_allow "SW4 control: a 1700-line script written to a file and run (6800 qu
 # and 1 row on the timeout in settings.json.
 # 2307 -> 2318 (a replaced awk, sed, grep or tr on PATH): +11 = ND5n, 9 deny rows (3 from its
 # security review) and 2 controls.
-# 2318 -> 2340 (a nested substitution as a redirect target): +22 = ST2, 15 deny rows and 5 controls
+# 2318 -> 2347 (a backslash or a GH_REPO): +29 = BS, 14 deny rows and 6 controls, and GR,
+# 6 deny rows (1 with GH_REPO in the hook's environment) and 3 controls.
+# 2347 -> 2354 (code review of GR: only a setter counts): +7 = 2 deny rows and 5 controls.
+# 2354 -> 2362 (security review of BS and GR): +8 = a brace-built GH_REPO (2 deny rows, 1 control)
+# and a fully escaped command (3 deny rows, 2 controls).
+# 2362 -> 2382 (2026-12-06, env then a brace word, and zsh's =cmd): +20 = EB (6 deny rows, all
+# ALLOWED before, and 4 controls) and ZE (6 deny rows, all ALLOWED before, and 4 controls).
+# 2382 -> 2394 (security review of EB and ZE): +12 = EB2/ZE2, 9 deny rows (all ALLOWED before)
+# and 3 controls.
+# 2394 -> 2416 (a nested substitution as a redirect target): +22 = ST2, 15 deny rows and 5 controls
 # (2 glued-target controls from the main-versus-head comparison; 6 deny rows from its security
 # review), and ND5o (a timed row and its control, from the same review).
-EXPECTED_TOTAL=2340
+EXPECTED_TOTAL=2416
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

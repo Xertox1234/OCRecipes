@@ -39,6 +39,8 @@ export interface CoachStreamExtras {
  * switches the Coach Reminders types on and off. "family" (A3): a card that
  * adds one family member the user named. "layout_panel" (C5): the Coach's
  * panel of server-filled pieces for a review of a stretch of days.
+ * "family_allergy" (A4): the family card that adds allergies to someone
+ * already in the family.
  */
 const EXTRA_CARD_KINDS = [
   "pantry",
@@ -54,6 +56,7 @@ const EXTRA_CARD_KINDS = [
   "reminders",
   "family",
   "layout_panel",
+  "family_allergy",
 ] as const;
 
 /** The POST body for a coach message; unset extras are left out. */

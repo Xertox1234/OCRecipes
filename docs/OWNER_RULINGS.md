@@ -75,6 +75,10 @@ user data.
   (`shared/lib/ai-sharing.ts`) must say that family members' names and allergens go to the AI
   provider. Work: Coach roadmap A4 (own spec); the family card's history line is in
   `docs/superpowers/specs/2026-12-04-coach-sees-its-cards-design.md`.
+  2026-12-06: the Coach reads the family with a lookup tool before it suggests food. A family
+  member's allergy the user volunteers in the chat becomes a Save card that adds it to that
+  person's profile, never a Coach note. The profile note is never sent, and the Coach's replies
+  carry no allergy warnings.
 - **Coach food card** (2026-11-15): counted units ("egg", "slice") keep the coach's own estimate;
   don't add a per-unit weight to the `log_food_item` tool.
 - **Keep the current design** (2026-10-29). No identity pass or redesign; don't borrow ideas from
