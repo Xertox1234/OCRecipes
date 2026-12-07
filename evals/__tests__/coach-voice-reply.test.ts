@@ -8,7 +8,7 @@ const clock = { now: new Date("2026-11-18T17:30:00Z"), tz: "America/Toronto" };
 function deps(reply: string) {
   return {
     buildPrompt: vi.fn(() => "CHAT PROMPT"),
-    generate: vi.fn(async () => reply),
+    generate: vi.fn(async (_system: string, _user: string) => reply),
     writtenReply: vi.fn(async () => ({
       text: "WRITTEN REPLY",
       modelCalled: true,
@@ -28,10 +28,7 @@ describe("coachVoiceReply", () => {
       modelCalled: true,
       route: "spoken",
     });
-    const [system, user] = d.generate.mock.calls[0] as unknown as [
-      string,
-      string,
-    ];
+    const [system, user] = d.generate.mock.calls[0];
     expect(system.startsWith("CHAT PROMPT\n")).toBe(true);
     expect(system).toContain("VOICE CALL");
     expect(user).toBe("Breakfast idea?");
