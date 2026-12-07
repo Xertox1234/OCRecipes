@@ -1273,6 +1273,17 @@ extract 'echo "prefix $'"'"'$(echo LIVE-EXECUTED)'"'"' suffix"' absent "prefix \
 extract 'echo "AAA $"'"'"'$(echo SHOULD-BE-INERT)'"'"'"BBB"' absent 'SHOULD-BE-INERT' \
   "WARNING fix pin: a bare \$\" mid-word does not swallow the real closing quote that follows it -- a genuinely single-quoted (inert) body immediately after is still recognized as inert, not misread as still-open-double-quote-live"
 
+# ST2 (2026-12-06): a substitution right after a redirect operator inside a body is that
+# redirect's target. A placeholder word stands in for it, so the redirect does not take the
+# tool word as its file. Blanks only: across a backslash-newline the body prints on two lines
+# and the hole leaves the tool at the start of the second.
+extract 'echo $(2>$(echo x) eas update)' present '2>x eas update' \
+  "ST2: a nested substitution as a redirect target leaves a placeholder word in the body"
+extract 'x=`2> $(echo x) eas update`' present '2> x eas update' \
+  "ST2: the same inside a backtick body, a blank after the operator"
+extract $'echo $(2>\\\n$(echo x) eas update)' absent 'x eas update' \
+  "ST2: no placeholder across a backslash-newline (it would start the tool line)"
+
 echo "--- cmd_words_deep: the four reproduction cases ---"
 # These four are the exact reproduction cases quoted in the todo's Background
 # section, verified reproducible on main by piping crafted JSON into the live
@@ -2342,7 +2353,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 707 -> 708 (its confirmation review): +1 = a qualifier holding a quote stays.
 # 708 -> 717 (2026-12-06): +9 = rows QG, a quote glued to the PR ref (6 refusals, 3 controls).
 # 717 -> 727 (its security review): +10 = rows QG2 (8 refusals, 2 controls).
-EXPECTED_TOTAL=727
+# 727 -> 730 (2026-12-06): +3 = ST2, a nested redirect target in cmd_extract_substitutions.
+EXPECTED_TOTAL=730
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

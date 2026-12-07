@@ -7252,6 +7252,22 @@ nd_heredocs "# x
 ls"
 n="ND5i control: the same heredocs and comment before ls: allowed within 9 s"
 nd_silent && [ "$ND_SECS" -le 9 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+# ND5o. Many substitutions in one body after a long run of `>` (security review of ST2). The
+#      first version matched a regex over the whole enclosing body at every nested `$(`, so a
+#      199 KB body took the hook past its 10 s timeout (fail-open; about 1 s on main).
+nd_redirs() {  # $1=tail ; sets ND_OUT ND_RC ND_SECS
+  local t0 t1
+  t0=$(date +%s)
+  ND_OUT=$({ printf 'echo $('; awk 'BEGIN { for (i = 0; i < 100000; i++) printf ">"; for (i = 0; i < 33000; i++) printf "$()" }'; printf '); %s' "$1"; } \
+    | jq -Rsc '{tool_name:"Bash",tool_input:{command:.}}' | LC_ALL="$ND_LOCALE" bash "$HOOK" 2>/dev/null); ND_RC=$?; ND_ERR=""
+  t1=$(date +%s); ND_SECS=$((t1 - t0))
+}
+nd_redirs "eas update"
+n="ND5o a 199 KB body of redirects and substitutions before an OTA update: the deny in under 5 s"
+nd_only_deny && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
+nd_redirs "ls"
+n="ND5o control: the same body before ls: allowed in under 5 s"
+nd_silent && [ "$ND_SECS" -lt 5 ] && nd_ok "$n" || { nd_bad "$n"; echo "  took ${ND_SECS}s"; }
 # ND5f. One 55 KB quoted body run by `bash -c` (string wrappers, 2026-11-27; bodies over 64 KB
 #      deny at once): the hook judges the command and, in a child, the body; 1.4 s with gawk,
 #      1.7 s with mawk.
@@ -8285,6 +8301,43 @@ assert_deny "ST continuation '2> \\<NL> $(echo x) eas update' denies" "$(jsonc $
 assert_deny "ST continuation '&>\\<NL>$(echo x) gh pr merge 1' denies" "$(jsonc $'&>\\\n$(echo x) gh pr merge 1')" "deny"
 assert_allow "ST continuation control '2>\\<NL>$(echo x) ls' stays allowed" "$(jsonc $'2>\\\n$(echo x) ls')"
 
+# ST2 (2026-12-06; 7 of the 9 deny rows ALLOWED before it, the backtick target and the
+# backslash-newline already denied): the same redirect target nested inside a substitution
+# body. cmd_extract_substitutions left a hole for the inner substitution, so the body read
+# `2> eas update` and the redirect took the tool word as its file. A placeholder word now
+# stands in, as at the top level. Shared with git-safety, merge-review-guard and
+# nudge-dependency-add (their deep renderings).
+assert_deny "ST2 'echo \$(2>\$(echo x) eas update)' denies" "$(jsonc $'echo $(2>$(echo x) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'x=\`2>\$(echo x) eas update\`' denies" "$(jsonc $'x=`2>$(echo x) eas update`')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(eas >\$(mktemp) update)' denies" "$(jsonc $'echo $(eas >$(mktemp) update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(&>\$(echo x) gh pr merge 1)' denies" "$(jsonc $'echo $(&>$(echo x) gh pr merge 1)')" "deny"
+assert_deny "ST2 'echo \"\$(2>\$(echo x) eas update)\"' denies" "$(jsonc $'echo "$(2>$(echo x) eas update)"')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(2> \$(echo x) eas update)' denies" "$(jsonc $'echo $(2> $(echo x) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(echo \$(2>\$(echo x) eas update))' denies" "$(jsonc $'echo $(echo $(2>$(echo x) eas update))')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(2>\`echo x\` eas update)' denies" "$(jsonc $'echo $(2>`echo x` eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(2>\\<NL>\$(echo x) eas update)' denies" "$(jsonc $'echo $(2>\\\n$(echo x) eas update)')" "eas update/publish/submit"
+assert_allow "ST2 control 'echo \$(2>\$(echo x) ls)' stays allowed" "$(jsonc $'echo $(2>$(echo x) ls)')"
+assert_allow "ST2 control 'echo \$(ls >\$(mktemp))' stays allowed" "$(jsonc $'echo $(ls >$(mktemp))')"
+assert_allow "ST2 control 'echo \$(echo \">\"\$(echo x) update)' stays allowed" "$(jsonc $'echo $(echo ">"$(echo x) update)')"
+# ST2 security review: an ESCAPED `\>` or `\<` is a plain character, not a redirect, so a
+# substitution after it that prints nothing is dropped and the tool runs (checked with a PATH
+# stub). The first version matched the escaped operator and its placeholder became the
+# command (DENY on main -> ALLOW). The last row: a second substitution after the target is
+# a word of its own, not a target.
+assert_deny "ST2 'echo \$(a=\\> \$(true) eas update)' denies" "$(jsonc $'echo $(a=\\> $(true) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(a=\\< \$(true) eas update)' denies" "$(jsonc $'echo $(a=\\< $(true) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(env -u \\> \$(true) eas update)' denies" "$(jsonc $'echo $(env -u \\> $(true) eas update)')" "eas update/publish/submit"
+assert_deny "ST2 'x=\`a=\\> \$(true) eas update\`' denies" "$(jsonc $'x=`a=\\> $(true) eas update`')" "eas update/publish/submit"
+assert_deny "ST2 'echo \$(a=b\\><TAB>\$(true) gh pr merge 1)' denies" "$(jsonc $'echo $(a=b\\>\t$(true) gh pr merge 1)')" "deny"
+assert_deny "ST2 'echo \$(2>\$(echo x) \$(true) eas update)' denies" "$(jsonc $'echo $(2>$(echo x) $(true) eas update)')" "eas update/publish/submit"
+# ST2 controls, from the main-versus-head comparison: a substitution GLUED to the tool word
+# makes one target word with it (`$(true)eas` is the file `eas`), so bash runs `update` or
+# `pr merge 1`, never the tool (checked with a PATH stub). main denied the first from the hole
+# (the second was already allowed there); the placeholder reads both as the top level already
+# did. Pinned so a flip back is deliberate.
+assert_allow "ST2 control 'echo \$(2>> \$(true)eas update)' stays allowed (glued target)" "$(jsonc $'echo $(2>> $(true)eas update)')"
+assert_allow "ST2 control 'echo \$(ls; 2>\$(echo x)gh pr merge 1)' stays allowed (glued target)" "$(jsonc $'echo $(ls; 2>$(echo x)gh pr merge 1)')"
+
 # CB (2026-11-29, a comment hid the next line): bash ends a comment at the newline, and a
 # backslash or quote inside the comment is comment text. The flat renderings joined the
 # next line onto the comment (a backslash-newline) or opened a quoted span in it (an
@@ -8848,7 +8901,10 @@ assert_allow "EB2 control: echo env x=1 eas" "$(jsonc 'echo env x=1 eas')"
 # ALLOWED before, and 4 controls) and ZE (6 deny rows, all ALLOWED before, and 4 controls).
 # 2382 -> 2394 (security review of EB and ZE): +12 = EB2/ZE2, 9 deny rows (all ALLOWED before)
 # and 3 controls.
-EXPECTED_TOTAL=2394
+# 2394 -> 2416 (a nested substitution as a redirect target): +22 = ST2, 15 deny rows and 5 controls
+# (2 glued-target controls from the main-versus-head comparison; 6 deny rows from its security
+# review), and ND5o (a timed row and its control, from the same review).
+EXPECTED_TOTAL=2416
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))
