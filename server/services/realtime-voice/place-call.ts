@@ -10,6 +10,7 @@ import { logger } from "../../lib/logger";
 import { storage } from "../../storage";
 import type { ExecuteToolOptions } from "../coach-tools/types";
 import { get, register } from "./registry";
+import { buildTurnHandlers } from "./turn-handlers";
 import {
   VoiceSession,
   type SidebandSocket,
@@ -192,7 +193,7 @@ export function startSideband(
           AI_DAILY_CAPS.realtimeVoiceMinute,
         )),
     minutesLeftToday: ctx.minutesLeftToday,
-    handlers: deps.handlers,
+    handlers: deps.handlers ?? buildTurnHandlers(),
   });
   register(session);
   return sessionId;

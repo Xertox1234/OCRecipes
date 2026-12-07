@@ -1,0 +1,78 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type {
+  ConversationItemInputAudioTranscriptionCompletedEvent as Completed,
+  ConversationItemInputAudioTranscriptionFailedEvent as Failed,
+} from "openai/resources/realtime/realtime";
+
+import { buildTurnHandlers } from "../turn-handlers";
+import { VoiceSession, type SidebandSocket } from "../voice-session";
+
+const mockRecord = vi.hoisted(() => ({
+  recordUserLine: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../voice-record", () => mockRecord);
+
+type Sent = {
+  type: string;
+  response?: { conversation?: string; metadata?: Record<string, string> };
+};
+
+function realSession() {
+  const sent: Sent[] = [];
+  const socket: SidebandSocket = {
+    send: (d) => void sent.push(JSON.parse(d) as Sent),
+    close: () => undefined,
+    on: () => undefined,
+  };
+  const session = new VoiceSession({
+    sessionId: "s",
+    socket,
+    callId: "rtc_1",
+    userId: "1",
+    conversationId: 5,
+    tz: "UTC",
+    toolOpts: { writeCards: true },
+    now: () => Date.now(),
+    setInterval: () => 0 as unknown as ReturnType<typeof setInterval>,
+    clearInterval: () => undefined,
+    hangup: vi.fn().mockResolvedValue(undefined),
+    claimMinute: vi.fn().mockResolvedValue(true),
+    minutesLeftToday: 19,
+  });
+  return { session, sent };
+}
+
+describe("buildTurnHandlers", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("a spoken turn records the line and asks for one server reply", async () => {
+    const { session, sent } = realSession();
+    await buildTurnHandlers().onUserTranscript?.(session, {
+      transcript: "Any snack ideas?",
+    } as Completed);
+    const creates = sent.filter((e) => e.type === "response.create");
+    expect(creates).toHaveLength(1);
+    expect(creates[0].response?.metadata?.ocr_origin).toBe("server");
+  });
+
+  it("a failed transcription sends only the not-caught line (Review Focus 1)", async () => {
+    const { session, sent } = realSession();
+    await buildTurnHandlers().onTranscriptFailed?.(session, {} as Failed);
+    const creates = sent.filter((e) => e.type === "response.create");
+    expect(creates).toHaveLength(1);
+    expect(creates[0].response?.metadata?.ocr_kind).toBe("not_caught");
+    expect(creates[0].response?.conversation).toBe("none");
+  });
+
+  it("an empty transcript sends only the not-caught line", async () => {
+    const { session, sent } = realSession();
+    await buildTurnHandlers().onUserTranscript?.(session, {
+      transcript: "  ",
+    } as Completed);
+    const creates = sent.filter((e) => e.type === "response.create");
+    expect(creates).toHaveLength(1);
+    expect(creates[0].response?.metadata?.ocr_kind).toBe("not_caught");
+    expect(creates[0].response?.conversation).toBe("none");
+    expect(mockRecord.recordUserLine).not.toHaveBeenCalled();
+  });
+});
