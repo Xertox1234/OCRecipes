@@ -1512,6 +1512,15 @@ Still open:
       substitution (`echo "$(gh pr merge 42)"`, backticks too) still resolves. Over-refuses the
       safe way: a `$` in a quoted `--body` or anywhere later in the command
       (`gh pr merge 42 && echo $HOME`), and a quoted value word like `"-\R"`.
+    - Not covered (Warning, on `main` too; found by the confirmation review of `AC2`): `eval`
+      re-parses the words, so a quoted brace list, glob or escape that is inert in the first
+      parse becomes active: `eval gh pr merge 42 "{-R,o/r}"`, `eval gh pr merge 42 "\\-R" o/r`,
+      `eval gh pr merge 42 "-?" o/r` (with a file named `-R`) resolve 42 while gh gets
+      `-R o/r`. Fix: refuse in `cmd_gh_pr_ref` when `eval` is a command word before the first
+      `gh`.
+    - Not covered (Suggestion, on `main` too; same review): extglob operators, when an earlier
+      line of the same command runs `shopt -s extglob` (`gh pr merge 42 -@(R) o/r`,
+      `+(-R) o/r`). Fix: add `[@+!]\(` to the brace and glob check.
     - Over-refusal from `QG2` (the safe direction): the `--repo`/`-R` scan reads the word
       rendering, where a quoted value with no space stays one word, so `42 --body "--repo"`,
       `42 --body "-R"` and `42 --subject "-Rx"` now refuse. Skipping the word after a known value
