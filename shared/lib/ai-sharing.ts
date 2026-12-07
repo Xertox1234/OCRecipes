@@ -15,7 +15,9 @@
 // recipe titles); "what you ate today" became "what you've eaten recently".
 // 2026-11-16: adds the pantry items and grocery lists Coach can look at.
 // 2026-12-06: adds the names and allergies of family profiles Coach looks up.
-export const AI_SHARING_VERSION = "2026-12-06";
+// 2026-12-06.2: adds OpenAI, which runs Coach voice calls and hears the call's
+// audio.
+export const AI_SHARING_VERSION = "2026-12-06.2";
 
 /**
  * Who receives an AI request. This mirrors the routing in
@@ -43,6 +45,11 @@ export const AI_RECIPIENTS = [
     role: "Runs the Gemini models we use.",
   },
   {
+    name: "OpenAI",
+    host: "openai",
+    role: "Runs Coach voice calls: hears what you say and answers out loud.",
+  },
+  {
     name: "Runware",
     host: "runware",
     role: "Creates recipe and cookbook pictures from titles and ingredients.",
@@ -51,7 +58,7 @@ export const AI_RECIPIENTS = [
 
 /** The recipients as one phrase, for prompts that have no room for a list. */
 export const AI_RECIPIENT_NAMES =
-  "OpenRouter, Microsoft Azure (which runs OpenAI's models), Google and Runware";
+  "OpenRouter, Microsoft Azure (which runs OpenAI's models), Google, OpenAI (Coach voice calls) and Runware";
 
 /** What an AI feature sends, in the words shown to the user. */
 export const AI_SHARED_DATA = [
@@ -60,6 +67,7 @@ export const AI_SHARED_DATA = [
   "The profile details a feature needs, such as your first name, goals, allergies, diet, weight, activity level, what you've eaten recently and the notes Coach has saved about you",
   "Your pantry items and grocery lists, when Coach looks at them",
   "The names and allergies of your family profiles, when Coach looks them up to suggest food",
+  "For Coach voice calls: your voice as audio, with what you say and what Coach knows about you, sent to OpenAI",
   "For the Coach Pro weekly report: your week's daily food totals and the titles of recipes you added that week",
   "Recipe titles and ingredients, to create recipe pictures",
 ] as const;
