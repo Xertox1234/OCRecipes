@@ -3063,5 +3063,40 @@ cmd_gh_pr_ref() {
   case "$ref" in
     -*) return 1 ;;
   esac
+  # A QUOTE GLUED TO THE REF (rows QG, 2026-12-06). cmd_bare blanks a quoted span to spaces, so
+  # a quoted piece glued to the ref split the word: `gh pr merge "1"42` read as 42 while bash
+  # passes 142, `4'2'` read as 4, and `"="42` / `$'='42` read as 42 while gh gets the branch
+  # name `=42`. merge-review-guard.sh then checked ANOTHER PR's review record. cmd_words_deep
+  # keeps such a word whole, the way bash passes it, so the same match is read from it too and
+  # a disagreement refuses: the safe direction, as everywhere in this function. The word
+  # rendering is never returned, only compared (its quoted spans are placeholder letters).
+  local words words_match words_ref words_prev words_tail
+  words=$(cmd_words_deep "$1")
+  words_match=$(printf '%s' "$words" \
+    | grep -oE "(^|[[:space:]])gh${_CMD_GH_GLOBALS}[[:space:]]+pr${_CMD_GH_PR_SEP}(merge|close|edit)([[:space:]]+(${value_flags})[[:space:]]+[^[:space:];&|]*|[[:space:]]+-[^[:space:];&|]*)*[[:space:]]+[^[:space:];&|-][^[:space:];&|]*" \
+    | head -1)
+  words_ref=$(printf '%s' "$words_match" | awk '{print $NF}')
+  [ "${words_ref#\#}" = "$ref" ] || return 1
+  # Its security review (rows QG2) found three more ways the ref gh receives is not this one,
+  # each read here from the word rendering, where a quoted piece is not blank:
+  #   - an UNQUOTED `#42` is a shell comment: gh gets no ref and merges the current branch's PR.
+  #     A quoted or escaped `#` is already refused above (the renderings disagree).
+  #   - the word before the ref is a value flag, even quoted (`"-t" 42`), or a short-flag cluster
+  #     ending in a value-taking letter (`-dt 42`, gh gives the last letter the next word).
+  #   - a quoted `"-R" o/r` / `"--repo=o/r"` anywhere in the clause retargets another repository.
+  case "$words_ref" in \#*) return 1 ;; esac
+  words_prev=$(printf '%s' "$words_match" | awk '{print $(NF-1)}')
+  for prev in "$prev" "$words_prev"; do
+    case "$prev" in
+      --author-email|--body-file|--body|--match-head-commit|--subject|--comment|--add-assignee|--add-label|--add-project|--add-reviewer|--base|--milestone|--remove-assignee|--remove-label|--remove-project|--remove-reviewer|--title|--repo)
+        return 1 ;;
+      --*) ;;
+      -*[AbFtcB]) return 1 ;;
+    esac
+  done
+  words_tail=${words#*"$words_match"}
+  if grep -qE '(^|[[:space:]])(--repo([=[:space:]]|$)|-R)' <<< "$words_match${words_tail%%[;&|]*}"; then
+    return 1
+  fi
   printf '%s' "$ref"
 }
