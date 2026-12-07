@@ -2,8 +2,8 @@
 
 Date: 2026-12-03. Status: **skeleton**. It sets out the parts and the choices
 the owner has to make. Every owner choice is made (the table at the end):
-six on 2026-12-03, the rest on 2026-12-06. Build step 0 (§2, "Still to
-prove") comes before the build plan. Inputs:
+six on 2026-12-03, the rest on 2026-12-06. Build step 0 (the sideband test,
+§2) passed on 2026-12-06; the build plan comes next. Inputs:
 
 - the spike, `docs/superpowers/specs/2026-11-30-realtime-voice-spike.md`;
 - owner ruling 2026-11-30, "Realtime voice uses OpenAI Realtime direct";
@@ -84,22 +84,40 @@ chat.
   well as SIP) returned 200. A second hangup on the same id returned 404
   `call_id_not_found`, so the first one ended it. The minute cap uses this.
 
-**Still to prove before building.** The cloud session could not test these.
-Its network proxy carries no WebSockets and no WebRTC media, so the sideband
-join and the call's audio both failed there.
+**The sideband, tested on a laptop 2026-12-06** (build step 0, done). The
+cloud session could not run this part: its proxy carries no WebSockets and no
+WebRTC media. `scripts/realtime-sideband-test.mjs` ran it on a laptop, with a
+headless browser standing in for the phone, our API key and
+`gpt-realtime-2.1-mini`. Two runs, a few cents each.
 
-- That `response.cancel` and the user's transcript events arrive and work on
-  the sideband, as they do on the phone's channel. The guide names only
-  "monitor the session, update instructions, and respond to tool calls".
-- Whether a phone's `session.update` shows up on the sideband, which the
-  check in item 5 needs.
-- The longest call OpenAI allows. Not documented in what was read; our own
-  session cap (10 minutes) is shorter than any limit seen elsewhere.
+- **The server joins the call.** The WebSocket on `?call_id=rtc_…` opened
+  with the same API key that placed the call.
+- **The user's words reach the server as text.** The question the "phone"
+  spoke arrived on the sideband as
+  `conversation.item.input_audio_transcription.completed`, word for word.
+  This is what the safety check (§4) reads.
+- **No reply starts by itself.** With `create_response` off, nothing came
+  until the server asked with `response.create`.
+- **The Coach's words reach the server as text** (the reply's transcript
+  events).
+- **The server can cancel a reply.** `response.cancel` on the sideband ended
+  the reply (`response.done`, status `cancelled`). The phone saw the cancel
+  on its own channel, cleared its audio (`output_audio_buffer.clear`), and
+  OpenAI confirmed with `output_audio_buffer.cleared`.
+- **The server sees a phone's settings change.** A `session.update` sent from
+  the phone showed up on the sideband as `session.updated`, so the check in
+  item 5 can work.
+- **Hangup ends both sides.** Hangup returned 200 and the sideband closed.
+- **One test detail.** In the headless browser, OpenAI's voice detection
+  heard the question start but never heard it end, so the first run got no
+  transcript. The second run had the server commit the audio itself
+  (`input_audio_buffer.commit`, sent on the sideband) 3 seconds after the
+  clip ended, and the transcript came at once. On the phone the detection
+  ended turns normally: the owner's test got answers to each question. If a
+  real room ever shows the same, the server can commit the same way.
 
-These need the same test run where WebSockets and WebRTC can connect, such
-as a laptop: `scripts/realtime-sideband-test.mjs` (a headless browser stands
-in for the phone and speaks a question once the server has joined; the
-script's header lists what it needs). It costs a few cents.
+Still unknown: the longest call OpenAI allows. It was not in what was read,
+and our own cap (10 minutes, §5) is shorter than any limit seen elsewhere.
 
 **GPT-Live.** OpenAI's newer guides lead with a second API, GPT-Live
 (`/v1/live/sessions`, joined at `/v1/live/sessions/{id}/attach`), with its own
@@ -258,9 +276,8 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 
 ## 8. Build order (once the open choices are made)
 
-0. The rest of the server-side test in §2: join the call, cancel a reply,
-   see the transcripts. Placing and ending a call passed on 2026-12-06; the
-   join needs a network that carries WebSockets. A few cents.
+0. Done 2026-12-06: the server-side test in §2. The server placed, joined,
+   cancelled and ended a call, and saw both sides' words as text.
 1. Privacy: recipients, page, version bump (needed before anything ships).
 2. The server route that places the call, with the plan, consent and minute
    cap, behind a server switch that is off by default.

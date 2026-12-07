@@ -220,8 +220,11 @@ Then re-rank.
       Realtime over WebRTC, with a server route that mints a one-minute key;
       no Coach features. Owner's phone test passed 2026-12-06 on the
       Samsung (loudspeaker and headphones: barge-in clean, no phantom
-      speech); not run on the iPhone or the earpiece. Model: mini. Spec skeleton (tools and cards, the safety cut-off, the
-      model and the minute cap, and the owner's open decisions):
+      speech); not run on the iPhone or the earpiece. Model: mini. The
+      server-side test (join, transcripts, cancel, hangup) passed on a
+      laptop 2026-12-06. Every owner choice is made; the build plan is
+      next. Spec (tools and cards, the safety cut-off, the model and the
+      minute cap, the owner's decisions):
       `docs/superpowers/specs/2026-12-03-coach-realtime-voice-design.md`.
 - [ ] **V4. Live camera while talking.** Point at a shelf and ask about it.
       Value: high. Size: L. Needs V3 and S1.

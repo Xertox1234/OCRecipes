@@ -765,20 +765,52 @@ cmd_extract_substitutions() {
         atcmd = cmdpos[d]
         if (c == ";" || c == "&" || c == "|" || c == "(" || c == "{" || c == "!" || c == "\n") cmdpos[d] = 1
         else if (c != " " && c != "\t") cmdpos[d] = 0
+        # REDIRECT-TARGET FLAG, per level, read-then-set like cmdpos above (rows ST2). atredir is
+        # true when position i follows an UNQUOTED, UNESCAPED `<` or `>` and only blanks since.
+        # A backslash clears it and the escaped byte is skipped by its branch, so
+        # `a=\> $(true) tool` is not a redirect. One step per byte: a regex over the enclosing
+        # body at every nested substitution took a 199 KB body past the hook timeout (ST2
+        # security review; row ND5o). Not after `>&` or `<&`: the hole there leaves `>& tool`,
+        # which the readers already split at the `&` and so already flag, and a placeholder
+        # would make it the command for nudge-dependency-add (found by a main-versus-head
+        # comparison: `echo "$(>& $(echo x) npm install left-pad)"` stopped nudging). Only an
+        # operator that STARTS a word, alone or after an fd number (`2>`, `&>`): one glued to a
+        # word (`a=> $(echo x) npm install x`) keeps the hole, as on main, for the same reason
+        # (the ST2 confirmation review). A second `<` or `>` (`>>`) keeps the first one`s answer.
+        # The look-back crosses only the digits right before this byte, each run once.
+        atredir = redir[d]
+        if (s == 0 && (c == "<" || c == ">")) {
+          if (i > 1 && (substr(buf, i-1, 1) == "<" || substr(buf, i-1, 1) == ">")) redir[d] = atredir
+          else {
+            for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[0-9]/; j--) ;
+            redir[d] = (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT)
+          }
+        }
+        else if (!(s == 0 && (c == " " || c == "\t"))) redir[d] = 0
         if (s == 0) {
           if (c == BS) {
             if (d >= 1) accbuf[d] = accbuf[d] c
             i++
             if (i <= n) { if (d >= 1) accbuf[d] = accbuf[d] substr(buf, i, 1) }
           }
+          # A substitution right after a redirect operator, inside an enclosing body, is that
+          # redirect`s target: the hole it leaves would let the redirect take the next word (the
+          # tool) as its file, so a placeholder word stands in, as _cmd_vanish_pass does at the
+          # top level (`echo $(2>$(echo x) eas update)`; guard-outward-cli rows ST2). It only
+          # adds a letter to the enclosing body; the nested body is still emitted on its own.
+          # Blanks only: with a backslash-newline before the substitution, the body is printed
+          # on two lines and a placeholder would start the second one, the tool line, as a
+          # command word of its own; left as a hole, that line starts with the tool and denies.
           else if (c == "$" && i < n && substr(buf, i+1, 1) == "(") {
-            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; parens[depth] = 0
+            if (d >= 1 && atredir) accbuf[d] = accbuf[d] "x"
+            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
             i++
           }
           else if (c == BT) {
             if (d >= 1 && kind[d] == "B") { print accbuf[d]; depth--; cmdpos[depth] = 0 }
-            else { depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
+            else if (d >= 1 && atredir) { accbuf[d] = accbuf[d] "x"; depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
+            else { depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0; cmdpos[depth] = 1; casedepth[depth] = 0 }
           }
           else if (c == "$" && i < n && substr(buf, i+1, 1) == SQ) {
             state[d] = 3
@@ -940,12 +972,12 @@ cmd_extract_substitutions() {
             if (i <= n) { if (d >= 1) accbuf[d] = accbuf[d] substr(buf, i, 1) }
           }
           else if (c == "$" && i < n && substr(buf, i+1, 1) == "(") {
-            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; parens[depth] = 0
+            depth++; state[depth] = 0; kind[depth] = "P"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
             i++
           }
           else if (c == BT) {
-            depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; parens[depth] = 0
+            depth++; state[depth] = 0; kind[depth] = "B"; accbuf[depth] = ""; redir[depth] = 0; parens[depth] = 0
             cmdpos[depth] = 1; casedepth[depth] = 0
           }
           else if (c == DQ) { state[d] = 0; if (d >= 1) accbuf[d] = accbuf[d] c }
