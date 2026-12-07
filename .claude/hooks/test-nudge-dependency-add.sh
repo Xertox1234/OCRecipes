@@ -67,6 +67,33 @@ expect_silent "npm -g install <pkg>"         'npm -g install lodash'
 expect_silent "npm --global install <pkg>"   'npm --global install lodash'
 expect_silent "sudo npm -g install <pkg>"    'sudo npm -g install eas-cli'
 expect_silent "quoted mention in commit msg" 'git commit -m "docs: say npm install foo in README"'
+# Redirects before or among the words (rows NR): a redirect and its target are skipped wherever
+# they sit. A dup (>&, <&) takes its target only when it is an fd number or -, so the rows above,
+# whose substitution left no placeholder after >&, still nudge.
+expect_nudge  'NR: redirect before the verb' '2> x npm install left-pad'
+expect_nudge  'NR: plain > before the verb' '> x npm install left-pad'
+expect_nudge  'NR: glued 2>x before the verb' '2>x npm install left-pad'
+expect_nudge  'NR: append before the verb' '>>x npm install left-pad'
+expect_nudge  'NR: input redirect before the verb' '< in npm install left-pad'
+expect_nudge  'NR: 2>&1 before the verb' '2>&1 npm install left-pad'
+expect_nudge  'NR: &> before the verb' '&> x npm install left-pad'
+expect_nudge  'NR: quoted target before the verb' '2>"a b" npm install left-pad'
+expect_nudge  'NR: assignment then redirect' 'A=1 2> x npm install left-pad'
+expect_nudge  'NR: redirect then assignment' '2> x A=1 npm install left-pad'
+expect_nudge  'NR: sudo then redirect' 'sudo 2> x npm install left-pad'
+expect_nudge  'NR: redirect between npm and the verb' 'npm 2>x install left-pad'
+expect_nudge  'NR: redirect target substitution in "$(...)"' 'echo "$(2> $(echo x) npm install left-pad)"'
+expect_nudge  'NR: redirect in "$(...)"' 'echo "$(> x npm install left-pad)"'
+expect_nudge  'NR: redirect in $(...)' 'echo $(> x npm install left-pad)'
+expect_nudge  'NR: 2>&1 in "$(...)"' 'echo "$(2>&1 npm install left-pad)"'
+expect_silent 'NR: redirect before a lockfile install' '2> x npm install'
+expect_silent 'NR: redirect after a lockfile install' 'npm install 2> x'
+expect_silent 'NR: 2>&1 after a lockfile install' 'npm install 2>&1'
+expect_silent 'NR: redirect target is npm' '> npm install left-pad'
+expect_silent 'NR: fd redirect target is npm' '2> npm install x'
+expect_silent 'NR: quoted mention after a redirect' 'echo 2> x '\''npm install left-pad'\'''
+expect_nudge  'NR: tab between the operator and its target' "$(printf '2>\tx %s' 'npm install left-pad')"
+expect_nudge  'NR: spaces between the operator and its target' '2>   x npm install left-pad'
 # Non-Bash tool name must exit silently even with a matching command.
 out=$(jq -n '{"tool_name":"Edit","tool_input":{"command":"npm install lodash"}}' | bash "$HOOK" 2>/dev/null)
 if [ -z "$out" ]; then echo "PASS: silent on: Edit tool with a matching command"; PASS=$((PASS+1)); else echo "FAIL: silent on: Edit tool"; FAIL=$((FAIL+1)); fi

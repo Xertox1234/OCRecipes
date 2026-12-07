@@ -38,6 +38,17 @@ WORDS=$(cmd_words_deep "$CMD")
 _npm_opt_takes_value() {
   case "$1" in --prefix|--registry|--loglevel|--cache|--userconfig|--workspace|-w|-C|--cwd) return 0 ;; *) return 1 ;; esac
 }
+# Redirects (rows NR): drop each redirect and its target word wherever it sits, before the
+# split, so `2> x npm install p`, `2>&1 npm install p` and `npm install 2> x` read as bash runs
+# them. An operator counts only at a word start (alone or after an fd number). A dup (`>&`,
+# `<&`) takes its target only when that starts with a digit or `-`: inside "$(...)" the
+# extractor leaves no placeholder after `>&`, so `>& npm install p` keeps nudging (its target
+# was a deleted substitution). A target never starts with `(`, so `>(cmd)` stays intact. One
+# sed over every line: a sed per line made a 2000-line command 50% slower.
+WORDS=$(printf '%s\n' "$WORDS" | sed -E \
+  -e 's/(^|[[:blank:];|(){}&])[0-9]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
+  -e 's/[0-9]*&>>?[[:blank:]]*[^[:blank:];&|(){}]+/ /g' \
+  -e 's/(^|[[:blank:];|(){}&])[0-9]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*[^[:blank:];&|(){}<>]+/\1 /g')
 ADD_SEEN=0
 while IFS= read -r line; do
   [ -n "$line" ] || continue

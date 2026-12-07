@@ -2142,7 +2142,7 @@ ghsub 'gh issue create -t pr merge x'  - "a flag after a DIFFERENT namespace is 
 # convert them. Closing it needs the tool's FLAG TABLE (a regex cannot tell "no-arg flag then
 # another flag" from "value-taking flag whose value starts with a dash"), so it is a design
 # call rather than an oversight.
-ghsub 'gh -F - pr merge 42'            - "KNOWN GAP: a documented stdin value `-` stops the globals run"
+ghsub 'gh -F - pr merge 42'            - 'KNOWN GAP: a documented stdin value "-" stops the globals run'
 ghsub 'gh --body-file - pr merge 42'   - "KNOWN GAP: same, long form"
 ghsub 'gh -F - pr merge 42 -R o/org'   - "KNOWN GAP: and it carries a cross-repo retarget through"
 # CONTROL, so the three rows above cannot pass because the whole predicate broke.
