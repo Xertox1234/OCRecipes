@@ -292,11 +292,15 @@ export class VoiceSession {
 
   /**
    * Speaks one fixed line as an out-of-band reply (Ruling 3): it is not added
-   * to the conversation and can call no tools.
+   * to the conversation, is made from an empty context and can call no tools.
    */
   speakLine(line: string, meta: Record<string, string> = {}): void {
     this.requestReply({
       conversation: "none",
+      // An empty context: the line is made from its instruction alone and
+      // never sees the conversation (e.g. the request before a hand-off).
+      // Scripted lines skip the backstop, so they must not draw on it.
+      input: [],
       tools: [],
       instructions: `Say exactly this, word for word, and nothing else: "${line}"`,
       metadata: meta,

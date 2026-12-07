@@ -392,6 +392,19 @@ describe("VoiceSession replies", () => {
     vi.useRealTimers();
   });
 
+  it("a scripted line speaks from an empty context; a Coach reply keeps the conversation", () => {
+    const { session, socket } = makeSession();
+    session.speakLine(VOICE_LINES.handoff, { ocr_kind: "handoff" });
+    session.requestReply();
+    const [line, reply] = socket
+      .ofType("response.create")
+      .map((e) => e.response as Record<string, unknown> | undefined);
+    // `input: []` clears the context: the line never sees the request
+    // before a hand-off (scripted replies skip the backstop).
+    expect(line?.input).toEqual([]);
+    expect(reply).not.toHaveProperty("input");
+  });
+
   it("marks every reply it asks for as the server's", () => {
     const { session, socket } = makeSession();
     session.requestReply({
