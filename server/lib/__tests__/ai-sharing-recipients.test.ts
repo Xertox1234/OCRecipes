@@ -16,6 +16,14 @@ describe("AI recipients shown to the user", () => {
     expect(AI_RECIPIENTS.map((r) => r.name)).toContain("OpenRouter");
   });
 
+  it("names OpenAI for Coach voice calls", () => {
+    expect(AI_RECIPIENTS).toContainEqual({
+      name: "OpenAI",
+      host: "openai",
+      role: "Runs Coach voice calls: hears what you say and answers out loud.",
+    });
+  });
+
   it("puts every recipient in the one-line phrase", () => {
     for (const { name } of AI_RECIPIENTS) {
       expect(AI_RECIPIENT_NAMES).toContain(name);

@@ -23,6 +23,13 @@ describe("AI-sharing disclosure", () => {
     expect(AI_SHARED_DATA.join(" ")).toMatch(
       /names and allergies of your family profiles/,
     );
-    expect(AI_SHARING_VERSION).toBe("2026-12-06");
+  });
+
+  it("names OpenAI for Coach voice calls and is versioned after it", () => {
+    expect(AI_SHARED_DATA).toContain(
+      "For Coach voice calls: your voice as audio, with what you say and what Coach knows about you, sent to OpenAI",
+    );
+    expect(AI_SHARING_VERSION).not.toBe("2026-12-06");
+    expect(AI_SHARING_VERSION).toBe("2026-12-06.2");
   });
 });
