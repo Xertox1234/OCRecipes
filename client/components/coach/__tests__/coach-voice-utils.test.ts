@@ -1,0 +1,311 @@
+import { describe, it, expect } from "vitest";
+import { ErrorCode } from "@shared/constants/error-codes";
+import { buildCoachStreamBody } from "@/lib/coach-stream-body";
+import {
+  INITIAL_VOICE_CALL_STATE,
+  VOICE_MESSAGES_POLL_MS,
+  buildVoiceSessionBody,
+  callConnecting,
+  callLive,
+  endCall,
+  handoffFallback,
+  handoffSend,
+  isAudioFocusLoss,
+  messagesRefetchInterval,
+  parseVoiceStatus,
+  parseVoiceSessionAnswer,
+  reduceVoiceEvent,
+  tickMinute,
+  voiceEndPath,
+  type VoiceCallState,
+} from "../coach-voice-utils";
+
+const live: VoiceCallState = { status: "live", minutesLeft: 5 };
+
+function created(metadata?: Record<string, string> | null) {
+  return {
+    type: "response.created",
+    response: { id: "resp_1", ...(metadata !== undefined && { metadata }) },
+  };
+}
+
+describe("reduceVoiceEvent", () => {
+  it("clears the phone's audio and refreshes on a cancelled response.done", () => {
+    const { state, effects } = reduceVoiceEvent(live, {
+      type: "response.done",
+      response: { id: "resp_1", status: "cancelled" },
+    });
+    expect(effects).toEqual([{ kind: "clear_audio" }, { kind: "refresh" }]);
+    expect(state).toEqual(live);
+  });
+
+  it("only refreshes on a completed response.done", () => {
+    const { effects } = reduceVoiceEvent(live, {
+      type: "response.done",
+      response: { id: "resp_1", status: "completed" },
+    });
+    expect(effects).toEqual([{ kind: "refresh" }]);
+  });
+
+  it("hands off the text and the stored line's id", () => {
+    const { effects } = reduceVoiceEvent(
+      live,
+      created({
+        ocr_kind: "handoff",
+        ocr_text: "How much protein for my kidneys?",
+        ocr_message_id: "42",
+        ocr_nonce: "n",
+      }),
+    );
+    expect(effects).toEqual([
+      {
+        kind: "handoff",
+        text: "How much protein for my kidneys?",
+        messageId: 42,
+      },
+    ]);
+  });
+
+  it("hands off the text alone when no line was stored", () => {
+    const { effects } = reduceVoiceEvent(
+      live,
+      created({ ocr_kind: "handoff", ocr_text: "a long question" }),
+    );
+    expect(effects).toEqual([{ kind: "handoff", text: "a long question" }]);
+  });
+
+  it.each(["abc", "0", "-3", "1.5", ""])(
+    "drops a message id that is not a positive integer (%s)",
+    (id) => {
+      const { effects } = reduceVoiceEvent(
+        live,
+        created({ ocr_kind: "handoff", ocr_text: "q", ocr_message_id: id }),
+      );
+      expect(effects).toEqual([{ kind: "handoff", text: "q" }]);
+    },
+  );
+
+  it("has nothing to hand off without text", () => {
+    const { effects } = reduceVoiceEvent(
+      live,
+      created({ ocr_kind: "handoff", ocr_message_id: "42" }),
+    );
+    expect(effects).toEqual([]);
+  });
+
+  it.each([undefined, null])(
+    "does nothing for a response.created with metadata %s",
+    (metadata) => {
+      const result = reduceVoiceEvent(live, created(metadata));
+      expect(result).toEqual({ state: live, effects: [] });
+    },
+  );
+
+  it("shows one minute left on a warning", () => {
+    const { state, effects } = reduceVoiceEvent(
+      live,
+      created({ ocr_kind: "warning" }),
+    );
+    expect(state.minutesLeft).toBe(1);
+    expect(effects).toEqual([]);
+  });
+
+  it("remembers a cap line so the end reads as the cap", () => {
+    const { state } = reduceVoiceEvent(live, created({ ocr_kind: "cap_end" }));
+    expect(state.capEnding).toBe(true);
+    expect(endCall(state, "channel_closed").endReason).toBe("cap");
+  });
+
+  it.each([null, "text", 3, {}, { type: 7 }, { type: "response.done" }])(
+    "ignores a malformed frame (%j) without throwing",
+    (frame) => {
+      const result = reduceVoiceEvent(live, frame);
+      expect(result.state).toEqual(live);
+    },
+  );
+
+  it("ignores frames once the call has ended", () => {
+    const ended = endCall(live, "user");
+    expect(
+      reduceVoiceEvent(ended, {
+        type: "response.done",
+        response: { status: "cancelled" },
+      }),
+    ).toEqual({ state: ended, effects: [] });
+  });
+});
+
+describe("call lifecycle", () => {
+  it("starts idle", () => {
+    expect(INITIAL_VOICE_CALL_STATE).toEqual({
+      status: "idle",
+      minutesLeft: 0,
+    });
+  });
+
+  it("connects, then goes live with the smaller of today's and the call's minutes", () => {
+    const connecting = callConnecting(INITIAL_VOICE_CALL_STATE);
+    expect(connecting.status).toBe("connecting");
+    expect(callLive(connecting, 20).minutesLeft).toBe(10);
+    expect(callLive(connecting, 3).minutesLeft).toBe(3);
+  });
+
+  it("a fresh call forgets the last call's end", () => {
+    const ended = endCall({ ...live, capEnding: true }, "channel_closed");
+    expect(callConnecting(ended)).toEqual({
+      status: "connecting",
+      minutesLeft: 0,
+    });
+  });
+
+  it("ends when the channel closes", () => {
+    const state = endCall(live, "channel_closed");
+    expect(state.status).toBe("ended");
+    expect(state.endReason).toBe("channel_closed");
+  });
+
+  it("keeps the first end reason", () => {
+    const first = endCall(live, "background");
+    expect(endCall(first, "channel_closed")).toBe(first);
+  });
+
+  it("the user's own stop is never read as the cap", () => {
+    expect(endCall({ ...live, capEnding: true }, "user").endReason).toBe(
+      "user",
+    );
+  });
+
+  it("counts a live minute down, not below zero", () => {
+    expect(tickMinute(live).minutesLeft).toBe(4);
+    expect(tickMinute({ ...live, minutesLeft: 0 }).minutesLeft).toBe(0);
+    const idle = INITIAL_VOICE_CALL_STATE;
+    expect(tickMinute(idle)).toBe(idle);
+  });
+});
+
+describe("handoffSend", () => {
+  it("regenerates the spoken line when its id came", () => {
+    expect(handoffSend({ kind: "handoff", text: "q", messageId: 42 })).toEqual({
+      content: "q",
+      regenerateOf: 42,
+    });
+  });
+
+  it("is a plain send without an id", () => {
+    expect(handoffSend({ kind: "handoff", text: "q" })).toEqual({
+      content: "q",
+    });
+  });
+});
+
+describe("handoffFallback", () => {
+  it("resends as a plain message when the regenerate is refused (409)", () => {
+    expect(
+      handoffFallback({ content: "q", regenerateOf: 42 }, ErrorCode.CONFLICT),
+    ).toEqual({ content: "q" });
+  });
+
+  it("does not resend a plain send, or after another error", () => {
+    expect(handoffFallback({ content: "q" }, ErrorCode.CONFLICT)).toBeNull();
+    expect(
+      handoffFallback(
+        { content: "q", regenerateOf: 42 },
+        ErrorCode.DAILY_LIMIT_REACHED,
+      ),
+    ).toBeNull();
+    expect(handoffFallback({ content: "q", regenerateOf: 42 })).toBeNull();
+  });
+});
+
+describe("isAudioFocusLoss", () => {
+  it.each(["AUDIOFOCUS_LOSS", "AUDIOFOCUS_LOSS_TRANSIENT"])(
+    "ends on %s",
+    (eventText) => {
+      expect(isAudioFocusLoss({ eventText, eventCode: -1 })).toBe(true);
+    },
+  );
+
+  it.each([
+    { eventText: "AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK" },
+    { eventText: "AUDIOFOCUS_GAIN" },
+    null,
+    "AUDIOFOCUS_LOSS",
+    {},
+  ])("keeps the call on %j", (data) => {
+    expect(isAudioFocusLoss(data)).toBe(false);
+  });
+});
+
+describe("messagesRefetchInterval", () => {
+  it("polls every 2 s while live only", () => {
+    expect(VOICE_MESSAGES_POLL_MS).toBe(2000);
+    expect(messagesRefetchInterval("live")).toBe(2000);
+    for (const status of ["idle", "connecting", "ending", "ended"] as const) {
+      expect(messagesRefetchInterval(status)).toBe(false);
+    }
+  });
+});
+
+describe("parseVoiceStatus", () => {
+  it("reads an available status", () => {
+    expect(parseVoiceStatus({ available: true, minutesLeftToday: 12 })).toEqual(
+      { available: true, minutesLeftToday: 12 },
+    );
+  });
+
+  it.each([
+    null,
+    "x",
+    { available: "yes", minutesLeftToday: 3 },
+    { available: true },
+    { available: true, minutesLeftToday: -1 },
+  ])("treats %j as unavailable", (body) => {
+    expect(parseVoiceStatus(body)).toEqual({
+      available: false,
+      minutesLeftToday: 0,
+    });
+  });
+});
+
+describe("parseVoiceSessionAnswer", () => {
+  it("reads the answer SDP and the session id", () => {
+    expect(parseVoiceSessionAnswer({ sdp: "v=0", sessionId: "s1" })).toEqual({
+      sdp: "v=0",
+      sessionId: "s1",
+    });
+  });
+
+  it.each([null, {}, { sdp: "v=0" }, { sdp: "", sessionId: "s1" }])(
+    "refuses %j",
+    (body) => {
+      expect(parseVoiceSessionAnswer(body)).toBeNull();
+    },
+  );
+});
+
+describe("buildVoiceSessionBody", () => {
+  it("sends the offer with the card kinds the chat lists", () => {
+    const body = buildVoiceSessionBody(7, "v=0", { writeCards: true });
+    const chat = buildCoachStreamBody("", "", { writeCards: true });
+    expect(body).toEqual({
+      conversationId: 7,
+      sdp: "v=0",
+      writeCards: true,
+      cardKinds: chat.cardKinds,
+    });
+  });
+
+  it("lists no cards when the build cannot draw them", () => {
+    expect(buildVoiceSessionBody(7, "v=0", { writeCards: false })).toEqual({
+      conversationId: 7,
+      sdp: "v=0",
+    });
+  });
+});
+
+describe("voiceEndPath", () => {
+  it("encodes the session id", () => {
+    expect(voiceEndPath("abc")).toBe("/api/coach/voice/session/abc/end");
+    expect(voiceEndPath("a/b")).toBe("/api/coach/voice/session/a%2Fb/end");
+  });
+});

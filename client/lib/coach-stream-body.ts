@@ -42,7 +42,7 @@ export interface CoachStreamExtras {
  * "family_allergy" (A4): the family card that adds allergies to someone
  * already in the family.
  */
-const EXTRA_CARD_KINDS = [
+export const EXTRA_CARD_KINDS = [
   "pantry",
   "goals",
   "allergy",
