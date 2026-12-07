@@ -1498,15 +1498,29 @@ Still open:
       quoted value flag (`"-t" 42`) or a short cluster ending in one (`-dt 42`) before the ref,
       which takes it as its value; and a quoted `"-R" o/r` / `"--repo=o/r"` in the clause,
       which retargets another repository.
-    - **Not covered (High, on `main` too; found by the confirmation review of `QG2`): a flag
-      spelled with ANSI-C escapes or a variable.** Both renderings show it as placeholder
-      letters, so neither the value-flag check nor the `--repo`/`-R` scan sees it, and
-      merge-review-guard classifies PR 42 while gh gets: `gh pr merge 42 $'\x2dR' o/r`,
-      `42 -$'\x52' o/r`, `42 --re$'\x70'o o/r` (`-R o/r` / `--repo o/r`: another repository);
-      `-$'\x74' 42`, `-d$'\x74' 42` (`-t 42`: the current branch's PR); `-$X 42`,
-      `42 -$R o/r` with X=t, R=R. Fix: in `cmd_gh_pr_ref`, refuse when any word of the raw merge
-      clause holds `$'` or `$"`, or a dash-leading word holds `$` or a backtick (crude but total;
-      a decoded flag cannot be recognised, since its placeholders collide with real letters).
+    - FIXED 2026-12-07 (rows `AC`/`AC2`; High, found by the confirmation review of `QG2` and
+      widened by its own security review): a flag that neither rendering shows. merge-review-guard
+      classified PR 42 while gh got `-R o/r` / `--repo o/r` (another repository) or `-t 42` (the
+      current branch's PR) for: ANSI-C strings (`42 $'\x2dR' o/r`, `42 --re$'\x70'o o/r`,
+      `-$'\x74' 42`); variables (`-$X 42`, even a bare `42 $R o/r`); a substitution that builds
+      the flag (`42 -$(echo R) o/r`, `42 $(echo x-Rx|tr -d x) o/r`); a brace list
+      (`42 {-R,o/r}`); a glob, given a file named `-R` (`42 -? o/r`, `42 -[R] o/r`); and a
+      backslash (`42 \-R o/r`, `-\R`). `cmd_gh_pr_ref` now refuses when the raw text from the
+      first `gh` on holds `$` before a quote, brace, name, special parameter or `(`, two
+      backticks, or a backslash in a word that starts with `\-` or with a dash; or when cmd_bare's
+      rendering of the clause holds an unquoted brace or glob character. A merge inside one
+      substitution (`echo "$(gh pr merge 42)"`, backticks too) still resolves. Over-refuses the
+      safe way: a `$` in a quoted `--body` or anywhere later in the command
+      (`gh pr merge 42 && echo $HOME`), and a quoted value word like `"-\R"`.
+    - Not covered (Warning, on `main` too; found by the confirmation review of `AC2`): `eval`
+      re-parses the words, so a quoted brace list, glob or escape that is inert in the first
+      parse becomes active: `eval gh pr merge 42 "{-R,o/r}"`, `eval gh pr merge 42 "\\-R" o/r`,
+      `eval gh pr merge 42 "-?" o/r` (with a file named `-R`) resolve 42 while gh gets
+      `-R o/r`. Fix: refuse in `cmd_gh_pr_ref` when `eval` is a command word before the first
+      `gh`.
+    - Not covered (Suggestion, on `main` too; same review): extglob operators, when an earlier
+      line of the same command runs `shopt -s extglob` (`gh pr merge 42 -@(R) o/r`,
+      `+(-R) o/r`). Fix: add `[@+!]\(` to the brace and glob check.
     - Over-refusal from `QG2` (the safe direction): the `--repo`/`-R` scan reads the word
       rendering, where a quoted value with no space stays one word, so `42 --body "--repo"`,
       `42 --body "-R"` and `42 --subject "-Rx"` now refuse. Skipping the word after a known value
