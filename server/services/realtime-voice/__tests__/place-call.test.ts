@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { FormData } from "undici";
 
-import { endSideband, placeCall, startSideband } from "../place-call";
+import {
+  endSideband,
+  hangUpCall,
+  placeCall,
+  startSideband,
+} from "../place-call";
 import { get, hangUpAll } from "../registry";
 import type { SidebandSocket } from "../voice-session";
 
@@ -80,6 +85,44 @@ describe("placeCall", () => {
     expect(err).toBeInstanceOf(Error);
     expect(String(err.message)).not.toContain("sk-");
     expect(String(err.message)).not.toContain("Incorrect");
+  });
+});
+
+describe("hangUpCall", () => {
+  beforeEach(() => {
+    vi.stubEnv("AI_INTEGRATIONS_OPENAI_API_KEY", "sk-test-key");
+    // A proxy base URL for the other OpenAI calls; hangup must not follow it.
+    vi.stubEnv("AI_INTEGRATIONS_OPENAI_BASE_URL", "https://proxy.example/v1");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("posts to api.openai.com with our key and a 15 s limit", async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null));
+    await hangUpCall("rtc_abc", fetchImpl);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe(`${CALLS_URL}/rtc_abc/hangup`);
+    expect(init.method).toBe("POST");
+    expect(init.headers.Authorization).toBe("Bearer sk-test-key");
+    expect(init.signal).toBe(controller.signal);
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(15_000);
+  });
+
+  it("rejects without the provider's body when refused", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(
+        new Response('{"error":"sk-te*** not found"}', { status: 404 }),
+      );
+    const err = await hangUpCall("rtc_abc", fetchImpl).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String(err.message)).not.toContain("sk-");
   });
 });
 

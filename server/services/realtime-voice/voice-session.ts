@@ -102,11 +102,13 @@ function errorKind(error: unknown): string {
 }
 
 /**
- * A user message carrying typed text or an image: only a client adds those.
- * Spoken turns arrive as `input_audio` parts and pass.
+ * A message only a client adds: any system message (the server never adds
+ * one), or a user message carrying typed text or an image. Spoken turns
+ * arrive as `input_audio` parts and pass.
  */
 function isAddedText(item: ConversationItem | undefined): boolean {
   if (!item || item.type !== "message") return false;
+  if (item.role === "system") return true;
   if (item.role !== "user") return false;
   return (item.content ?? []).some(
     (part) => part.type === "input_text" || part.type === "input_image",
@@ -366,8 +368,11 @@ export class VoiceSession {
       return;
     }
     this.minutesClaimed++;
+    // Warn as today's last minute begins: the claim that just succeeded took
+    // the one minute left. Starting from 0 (count unknown) never warns.
+    const tookLastMinute = this.minutesLeftToday === 1;
     this.minutesLeftToday = Math.max(0, this.minutesLeftToday - 1);
-    if (this.minutesLeftToday === 1) {
+    if (tookLastMinute) {
       this.speakLine(VOICE_LINES.lastMinuteToday, { ocr_kind: "warning" });
     } else if (this.minutesClaimed === SESSION_MAX_MINUTES) {
       this.speakLine(VOICE_LINES.lastMinuteCall, { ocr_kind: "warning" });

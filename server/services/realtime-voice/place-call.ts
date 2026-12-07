@@ -6,7 +6,6 @@
 import { randomUUID } from "node:crypto";
 import { fetch, FormData, WebSocket } from "undici";
 import { AI_DAILY_CAPS } from "@shared/types/premium";
-import { getOpenAI } from "../../lib/openai";
 import { logger } from "../../lib/logger";
 import { storage } from "../../storage";
 import type { ExecuteToolOptions } from "../coach-tools/types";
@@ -19,15 +18,18 @@ import {
 
 const CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 const SIDEBAND_URL = "wss://api.openai.com/v1/realtime";
-/** Placing a call is one short POST; a stuck one must not hold the minute. */
-const PLACE_CALL_TIMEOUT_MS = 15_000;
+/**
+ * Placing or hanging up a call is one short POST; a stuck one must not hold
+ * the minute or the shutdown.
+ */
+const OPENAI_CALL_TIMEOUT_MS = 15_000;
 
 type FetchImpl = (
   url: string,
   init: {
     method: "POST";
     headers: Record<string, string>;
-    body: FormData;
+    body?: FormData;
     signal?: AbortSignal;
   },
 ) => Promise<{
@@ -59,7 +61,7 @@ export async function placeCall(
       Authorization: `Bearer ${process.env.AI_INTEGRATIONS_OPENAI_API_KEY ?? ""}`,
     },
     body: form,
-    signal: AbortSignal.timeout(PLACE_CALL_TIMEOUT_MS),
+    signal: AbortSignal.timeout(OPENAI_CALL_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`realtime call refused: ${res.status}`);
   const callId = res.headers.get("location")?.split("/").pop() ?? "";
@@ -92,9 +94,27 @@ function errorKind(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
 }
 
-/** Ends a call at OpenAI. Rejects on failure; callers log the kind only. */
-export function hangUpCall(callId: string): Promise<void> {
-  return getOpenAI().realtime.calls.hangup(callId);
+/**
+ * Ends a call at OpenAI: POST /v1/realtime/calls/{id}/hangup, the path the
+ * SDK's `realtime.calls.hangup` uses. Sent to api.openai.com like placing
+ * the call and the sideband, never to AI_INTEGRATIONS_OPENAI_BASE_URL, so all
+ * three reach the same host. Rejects with fixed text; callers log the kind.
+ */
+export async function hangUpCall(
+  callId: string,
+  fetchImpl: FetchImpl = fetch,
+): Promise<void> {
+  const res = await fetchImpl(
+    `${CALLS_URL}/${encodeURIComponent(callId)}/hangup`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.AI_INTEGRATIONS_OPENAI_API_KEY ?? ""}`,
+      },
+      signal: AbortSignal.timeout(OPENAI_CALL_TIMEOUT_MS),
+    },
+  );
+  if (!res.ok) throw new Error(`realtime hangup refused: ${res.status}`);
 }
 
 /**
