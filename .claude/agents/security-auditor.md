@@ -306,6 +306,7 @@ When auditing a route file or service, check every item:
 - [ ] `SYSTEM_PROMPT_BOUNDARY` in system prompts
 - [ ] `validateAiResponse()` on AI outputs
 - [ ] `containsDangerousDietaryAdvice()` on coaching outputs
+- [ ] On a channel the client can also write to (Realtime sideband, shared WebSocket), a guard never trusts a value the client can observe and copy (a constant "origin: server" in echoed metadata). Demand server-held state — a one-time nonce per request, a set of call_ids the server answered — and content checks against the config the server built, not event counts. `docs/solutions/logic-errors/client-visible-marker-cannot-prove-server-origin-on-shared-channel-2026-12-06.md`
 
 ### Rate Limiting & Abuse Prevention
 
