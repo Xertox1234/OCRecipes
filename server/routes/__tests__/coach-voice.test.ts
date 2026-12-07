@@ -334,7 +334,11 @@ describe("POST /api/coach/voice/session", () => {
     expect(sdp).toBe(SDP);
     expect(session).toMatchObject({
       type: "realtime",
-      tools: [{ type: "function", name: "get_family" }],
+      // The chat tools, then the voice-only confirm_card.
+      tools: [
+        { type: "function", name: "get_family" },
+        { type: "function", name: "confirm_card" },
+      ],
     });
     const instructions = (session as { instructions: string }).instructions;
     expect(instructions.startsWith("CHAT PROMPT")).toBe(true);

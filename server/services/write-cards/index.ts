@@ -10,6 +10,7 @@ import {
   type WriteCardPayload,
 } from "@shared/schemas/coach-write-cards";
 import { writeCardReceipt } from "@shared/lib/coach-write-card-math";
+import { logger, toError } from "../../lib/logger";
 import type { WriteCardTx } from "../../storage/coach-write-cards";
 import type { AfterCommit } from "../../storage/meal-plan-recipes-crud";
 import { groceryReceipt } from "./grocery";
@@ -72,6 +73,26 @@ export async function revertWriteCardSave(
   afterCommit?: AfterCommit,
 ): Promise<void> {
   return handlersFor(card.kind).revert(tx, card, afterCommit);
+}
+
+/**
+ * Run the post-commit steps (search-index writes). The card is already saved,
+ * so one failing step must not skip the rest or turn the reply into a 500 —
+ * the app would retry and hit "already saved" (reliability audit 2026-11-19,
+ * L-obs-1). A best-effort side effect: warn, not error. Shared by the tap's
+ * save route and a save by voice.
+ */
+export function runAfterCommit(steps: (() => void)[]): void {
+  for (const step of steps) {
+    try {
+      step();
+    } catch (err) {
+      logger.warn(
+        { err: toError(err) },
+        "coach write card: after-commit step failed",
+      );
+    }
+  }
 }
 
 /** Work that must wait for the save to commit (plan covers). */

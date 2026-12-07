@@ -22,6 +22,7 @@ import { isRealtimeVoiceEnabled } from "../services/realtime-voice/config";
 import {
   buildVoiceInstructions,
   buildVoiceSession,
+  CONFIRM_CARD_TOOL,
   toRealtimeTools,
   voiceToolOptions,
 } from "../services/realtime-voice/session-config";
@@ -255,7 +256,11 @@ async function startVoiceSession(
   });
   const session = buildVoiceSession({
     instructions: buildVoiceInstructions(chatPrompt),
-    tools: toRealtimeTools(getToolDefinitions(toolOpts)),
+    // The chat's tools, plus the voice-only save on a spoken yes.
+    tools: [
+      ...toRealtimeTools(getToolDefinitions(toolOpts)),
+      CONFIRM_CARD_TOOL,
+    ],
   });
 
   if (!(await claimAiCallOrReject(req, res, "realtimeVoiceMinute", "voice"))) {

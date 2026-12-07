@@ -35,6 +35,29 @@ export function toRealtimeTools(
 }
 
 /**
+ * Voice only (never in the chat's TOOL_REGISTRY): saves the card the Coach
+ * read back, on the user's spoken yes. voice-tools.ts runs it and refuses
+ * anything else (an unanswered card, an allergy card, a card no longer live).
+ */
+export const CONFIRM_CARD_TOOL: RealtimeFunctionTool = {
+  type: "function",
+  name: "confirm_card",
+  description:
+    'Save the card you just read back, only when the user answered "Save it?" with yes. Never for an allergy card.',
+  parameters: {
+    type: "object",
+    properties: {
+      cardId: {
+        type: "string",
+        description: "The cardId the tool result gave for that card.",
+      },
+    },
+    required: ["cardId"],
+    additionalProperties: false,
+  },
+};
+
+/**
  * The tool options for a call. Writes are always cards in voice. The family
  * card (add_family_member) is never offered: the Coach says where to add a
  * family member instead (VOICE_LINES.familyInChat).

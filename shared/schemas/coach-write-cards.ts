@@ -409,6 +409,11 @@ export const writeCardBlockObjectSchema = z.object({
   replacesCardId: z.string().uuid().optional(),
   receipt: z.string().max(200).optional(),
   /**
+   * Coach voice (V3): saved by the user's spoken yes, so the receipt line
+   * reads "Saved by voice". Added on read-back from the card's saved refs.
+   */
+  savedBy: z.literal("voice").optional(),
+  /**
    * Coach roadmap T2: the Coach logged this card at once, so the app offers
    * Undo without a Save tap. Dropped on read-back once Undo has closed.
    */

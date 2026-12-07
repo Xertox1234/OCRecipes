@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { storage } from "../../../storage";
 import { enrichWriteCardBlocks } from "../enrich";
+import { writeCardBlockSchema } from "@shared/schemas/coach-write-cards";
+import type { CoachWriteCardSavedRefs } from "@shared/schema";
 import {
   createMockChatMessage,
   createMockCoachWriteCard,
@@ -100,6 +102,43 @@ describe("enrichWriteCardBlocks and logs applied at once", () => {
     );
     expect(block).not.toHaveProperty("loggedAtOnce");
     expect(block.status).toBe("live");
+  });
+});
+
+// Coach voice (V3): a card saved by the user's spoken yes says so.
+describe("enrichWriteCardBlocks and a card saved by voice", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const savedFood = (savedRefs: CoachWriteCardSavedRefs) =>
+    createMockCoachWriteCard({
+      id: CARD_ID,
+      kind: "food",
+      payload: foodPayload,
+      status: "saved",
+      savedAt: new Date(Date.now() - 60_000),
+      savedRefs,
+    });
+
+  it("marks the block savedBy voice, beside its receipt", async () => {
+    vi.mocked(storage.getWriteCardsByIds).mockResolvedValue([
+      savedFood({ scannedItemIds: [9], savedBy: "voice" }),
+    ]);
+    const block = blockOf(
+      await enrichWriteCardBlocks([messageWithCard()], "user-42"),
+    );
+    expect(block.savedBy).toBe("voice");
+    expect(block.receipt).toEqual(expect.any(String));
+    expect(writeCardBlockSchema.safeParse(block).success).toBe(true);
+  });
+
+  it("leaves a tapped save unmarked", async () => {
+    vi.mocked(storage.getWriteCardsByIds).mockResolvedValue([
+      savedFood({ scannedItemIds: [9] }),
+    ]);
+    const block = blockOf(
+      await enrichWriteCardBlocks([messageWithCard()], "user-42"),
+    );
+    expect(block).not.toHaveProperty("savedBy");
   });
 });
 

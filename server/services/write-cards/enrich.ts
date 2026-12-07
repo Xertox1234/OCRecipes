@@ -71,6 +71,11 @@ export async function enrichWriteCardBlocks(
             ...(row.status === "saved" && {
               receipt: writeCardReceiptFor(row),
             }),
+            // Coach voice (V3): saved by the user's spoken yes.
+            ...(row.status === "saved" &&
+              row.savedRefs?.savedBy === "voice" && {
+                savedBy: "voice" as const,
+              }),
           };
         }),
       },

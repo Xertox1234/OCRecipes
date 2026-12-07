@@ -8,6 +8,7 @@
 import { logger } from "../../lib/logger";
 import { classifyIntent } from "../coach-intent-classifier";
 import { VOICE_LINES } from "./config";
+import { noteUserSpoke } from "./voice-card-state";
 import { recordUserLine } from "./voice-record";
 import type { VoiceSession } from "./voice-session";
 
@@ -38,6 +39,9 @@ export async function handleUserTranscript(
   const decision = decideUserTurn(text);
   switch (decision.kind) {
     case "reply":
+      // A heard and answered turn: confirm_card may now save a card read
+      // back before it (voice-card-state.ts).
+      noteUserSpoke(session);
       try {
         await recordUserLine(session, text);
       } catch (error) {

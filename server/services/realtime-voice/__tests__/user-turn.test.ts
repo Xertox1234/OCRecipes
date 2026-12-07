@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { VOICE_LINES } from "../config";
 import type { VoiceSession } from "../voice-session";
+import { getVoiceCardState } from "../voice-card-state";
 
 import {
   decideUserTurn,
@@ -127,5 +128,28 @@ describe("handleUserTranscript", () => {
       ocr_kind: "not_caught",
     });
     expect(f.requestReply).not.toHaveBeenCalled();
+  });
+});
+
+// Task 6: confirm_card needs a user turn after the card was made.
+describe("handleUserTranscript and the read-back card", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRecord.recordUserLine.mockResolvedValue(undefined);
+  });
+
+  it("a heard and answered turn marks that the user spoke", async () => {
+    const f = fakeSession();
+    expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
+    await handleUserTranscript(f.session, "Yes, save it.");
+    expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(true);
+  });
+
+  it("a handoff, an empty or a failed turn does not", async () => {
+    const f = fakeSession();
+    await handleUserTranscript(f.session, SAFETY);
+    await handleUserTranscript(f.session, "  ");
+    handleTranscriptFailed(f.session);
+    expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
   });
 });
