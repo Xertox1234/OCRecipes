@@ -797,6 +797,18 @@ det cmd_is_git_commit 'echo "git -C /tmp commit -m x"' no  "a QUOTED mention wit
 det cmd_is_git_commit 'echo git -C /tmp commit'        no  "git as an ARGUMENT to echo still does not match"
 det cmd_is_git_commit 'echo 2>/dev/null git commit'    no  "...nor when the redirect belongs to the other command"
 det cmd_is_git_commit 'git log --grep commit'          no  "a post-verb flag VALUE named commit is not a commit"
+# GA2 (2026-12-07, security review of GA): a redirect glued to an assignment word before the
+# command word (`a=> x tool`: bash assigns `a=` and runs the tool). The prefix read `a=>` as a
+# whole assignment, so the target `x` took the command position; inside a substitution body
+# GA's placeholder made that the shape, and pr-preflight-guard allowed a gh pr create main
+# denied. The prefix now also takes an assignment with a glued redirect and its target.
+det cmd_is_gh_pr_create 'a=> x gh pr create --fill'                       yes "GA2: a=> x before gh pr create"
+det cmd_is_gh_pr_create 'echo "$(a=> $(echo x) gh pr create --fill)"'    yes "GA2: the same inside \"\$(...)\" with a substitution target"
+det cmd_is_gh_pr_create 'x=$(a=b> `echo x` gh pr create --fill)'         yes "GA2: a value and a backtick target"
+det cmd_is_git_commit   'a=2>/dev/null git commit -m x'                yes "GA2: a=2>file before git commit"
+det cmd_is_git_commit   'echo $(echo $(a=> $(echo x) git commit -m x))' yes "GA2: two levels deep"
+det cmd_is_git_head_mover 'A=1 a=>x git reset --hard'           yes "GA2: after another assignment, glued target"
+det cmd_is_gh_pr_create 'echo a=> x gh pr create'                        no  "GA2: an argument of echo is not a command"
 det cmd_is_git_commit 'git diff -- commit'             no  "a pathspec named commit is not a commit"
 det cmd_is_git_commit 'git config commit.gpgsign false' no "config on a commit.* key is not a commit"
 # DOCUMENTED RESIDUAL, inherited from git-safety.sh's identical grammar: an unmodeled
@@ -1283,6 +1295,20 @@ extract 'x=`2> $(echo x) eas update`' present '2> x eas update' \
   "ST2: the same inside a backtick body, a blank after the operator"
 extract $'echo $(2>\\\n$(echo x) eas update)' absent 'x eas update' \
   "ST2: no placeholder across a backslash-newline (it would start the tool line)"
+# GA (2026-12-07): the same after an operator glued to an assignment word. Bash ends the word
+# at the operator, so `a=> $(echo x) tool` assigns `a=` and runs the tool; without the
+# placeholder the redirect took the tool as its file (nudge-dependency-add rows GA). Not after
+# a word that is not an assignment, and not after an escaped operator.
+extract 'echo $(a=> $(echo x) eas update)' present 'a=> x eas update' \
+  "GA: a placeholder after an operator glued to an assignment word"
+extract 'echo $(a_1=b.c/d2< `echo x` eas update)' present 'a_1=b.c/d2< x eas update' \
+  "GA: the same with a value and a backtick target"
+extract 'echo $(foo> $(echo x) eas update)' absent 'foo> x' \
+  "GA: no placeholder after a word that is not an assignment"
+extract 'echo $(a=\> $(echo x) eas update)' absent 'a=\> x' \
+  "GA: no placeholder after an escaped operator"
+extract 'echo $(1a=> $(echo x) eas update)' absent '1a=> x' \
+  "GA: no placeholder after a word that is not a name"
 
 echo "--- cmd_words_deep: the four reproduction cases ---"
 # These four are the exact reproduction cases quoted in the todo's Background
@@ -2388,7 +2414,9 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 727 -> 730 (2026-12-06): +3 = ST2, a nested redirect target in cmd_extract_substitutions.
 # 730 -> 744 (2026-12-07): +14 = rows AC, ANSI-C and variable flags (10 refusals, 4 controls).
 # 744 -> 757 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
-EXPECTED_TOTAL=757
+# 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
+# 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
+EXPECTED_TOTAL=769
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -115,7 +115,12 @@
 # separate CRITICAL there and a second, subtly-different redirect pattern in this file is
 # a fresh instance of the same bug surface.
 _CMD_REDIR='([0-9]*|[{]([A-Za-z_][A-Za-z0-9_]*|[0-9]+)[}][[:space:]]*)?&?[<>]+&?[|!]?[[:space:]]*[^[:space:];&|)`]+'
-_CMD_POS_PREFIX='(^|[;&|(`{!])[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|builtin|exec|nohup|setsid|'"$_CMD_REDIR"')[[:space:]]+)*'
+# An assignment with a redirect GLUED to it (`a=> x tool`, `a=b>x tool`; rows GA2, security
+# review of GA) is the assignment, then the redirect and its target: bash ends the word at the
+# operator. The plain assignment alternative read `a=>` as one word, so the target `x` took the
+# command position and the tool word went unseen. Added BESIDE that alternative, which still
+# takes `a=>` alone, so it can only add matches.
+_CMD_POS_PREFIX='(^|[;&|(`{!])[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]<>]*'"$_CMD_REDIR"'|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|builtin|exec|nohup|setsid|'"$_CMD_REDIR"')[[:space:]]+)*'
 # `<` and `>` joined the closer set on 2026-09-01: a verb GLUED to a redirect
 # (`git checkout>&2 -b foo`, `git commit>log`) is a real invocation — bash always splits at
 # the operator, no space required — but stage 1's anchor rejected it, so the command was
@@ -774,16 +779,27 @@ cmd_extract_substitutions() {
         # which the readers already split at the `&` and so already flag, and a placeholder
         # would make it the command for nudge-dependency-add (found by a main-versus-head
         # comparison: `echo "$(>& $(echo x) npm install left-pad)"` stopped nudging). Only an
-        # operator that STARTS a word, alone or after an fd number (`2>`, `&>`): one glued to a
-        # word (`a=> $(echo x) npm install x`) keeps the hole, as on main, for the same reason
-        # (the ST2 confirmation review). A second `<` or `>` (`>>`) keeps the first one`s answer.
-        # The look-back crosses only the digits right before this byte, each run once.
+        # operator that STARTS a word, alone or after an fd number (`2>`, `&>`), or one glued to
+        # an assignment word (rows GA, below; the nudge now drops that redirect). One glued to
+        # any other word (`foo> $(echo x) tool`, where the tool is an argument) keeps the hole,
+        # as on main (the ST2 confirmation review). A second `<` or `>` (`>>`) keeps the first
+        # one`s answer. The look-back crosses only the digits right before this byte, each run once.
         atredir = redir[d]
         if (s == 0 && (c == "<" || c == ">")) {
           if (i > 1 && (substr(buf, i-1, 1) == "<" || substr(buf, i-1, 1) == ">")) redir[d] = atredir
           else {
             for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[0-9]/; j--) ;
             redir[d] = (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT)
+            # GA (2026-12-07): an operator glued to an ASSIGNMENT word counts too. Bash ends the
+            # word at the operator, so `a=> $(echo x) tool` assigns `a=` and runs the tool, and
+            # without a placeholder the redirect took the tool as its file (nudge-dependency-add
+            # rows GA; the guards already denied). Plain characters only, back to a word start;
+            # the scan stops at a quote, a backslash, `$` or an earlier operator, so each byte
+            # is crossed at most once per word.
+            if (!redir[d]) {
+              for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[A-Za-z0-9_=.\/:@%+,-]/; j--) ;
+              redir[d] = (substr(buf, j + 1, i - 1 - j) ~ /^[A-Za-z_][A-Za-z0-9_]*=/ && (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT))
+            }
           }
         }
         else if (!(s == 0 && (c == " " || c == "\t"))) redir[d] = 0
