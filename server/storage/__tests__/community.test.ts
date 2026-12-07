@@ -37,6 +37,7 @@ const {
   logRecipeGeneration,
   logRecipeGenerationWithLimitCheck,
   claimDailyAiCall,
+  countDailyAiCalls,
   releaseDailyAiCall,
   getCommunityRecipes,
   createCommunityRecipe,
@@ -177,6 +178,26 @@ describe("community storage", () => {
 
   // releaseDailyAiCall
   // --------------------------------------------------------------------------
+  describe("countDailyAiCalls", () => {
+    it("counts today's claims of that kind only", async () => {
+      await claimDailyAiCall(testUser.id, "realtimeVoiceMinute", 20);
+      await claimDailyAiCall(testUser.id, "realtimeVoiceMinute", 20);
+      await claimDailyAiCall(testUser.id, "menuScan", 5);
+      expect(await countDailyAiCalls(testUser.id, "realtimeVoiceMinute")).toBe(
+        2,
+      );
+      expect(await countDailyAiCalls(testUser.id, "menuScan")).toBe(1);
+    });
+
+    it("is zero with no claims, and does not count another user's", async () => {
+      const other = await createTestUser(tx);
+      await claimDailyAiCall(other.id, "realtimeVoiceMinute", 20);
+      expect(await countDailyAiCalls(testUser.id, "realtimeVoiceMinute")).toBe(
+        0,
+      );
+    });
+  });
+
   describe("releaseDailyAiCall", () => {
     it("gives back one claim, so the next claim fits under the cap", async () => {
       expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 1)).toBe(

@@ -53,6 +53,7 @@ import { register as registerAdminSearchIndex } from "./routes/admin-search-inde
 import { register as registerApiDocs } from "./routes/api-docs";
 import { register as registerPushTokens } from "./routes/push-tokens";
 import { register as registerRealtimeVoiceTest } from "./routes/realtime-voice-test";
+import { register as registerCoachVoice } from "./routes/coach-voice";
 import { register as registerReminders } from "./routes/reminders";
 import { register as registerWeeklyReports } from "./routes/weekly-reports";
 import { register as registerCuratedRecipes } from "./routes/curated-recipes";
@@ -123,6 +124,7 @@ export function registerRoutes(app: Express): Server {
   registerProfileHub(app);
   registerPushTokens(app);
   registerRealtimeVoiceTest(app);
+  registerCoachVoice(app);
   registerReminders(app);
   registerWeeklyReports(app);
   registerCuratedRecipes(app);
