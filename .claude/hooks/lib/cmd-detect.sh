@@ -115,7 +115,12 @@
 # separate CRITICAL there and a second, subtly-different redirect pattern in this file is
 # a fresh instance of the same bug surface.
 _CMD_REDIR='([0-9]*|[{]([A-Za-z_][A-Za-z0-9_]*|[0-9]+)[}][[:space:]]*)?&?[<>]+&?[|!]?[[:space:]]*[^[:space:];&|)`]+'
-_CMD_POS_PREFIX='(^|[;&|(`{!])[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|builtin|exec|nohup|setsid|'"$_CMD_REDIR"')[[:space:]]+)*'
+# An assignment with a redirect GLUED to it (`a=> x tool`, `a=b>x tool`; rows GA2, security
+# review of GA) is the assignment, then the redirect and its target: bash ends the word at the
+# operator. The plain assignment alternative read `a=>` as one word, so the target `x` took the
+# command position and the tool word went unseen. Added BESIDE that alternative, which still
+# takes `a=>` alone, so it can only add matches.
+_CMD_POS_PREFIX='(^|[;&|(`{!])[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]<>]*'"$_CMD_REDIR"'|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|builtin|exec|nohup|setsid|'"$_CMD_REDIR"')[[:space:]]+)*'
 # `<` and `>` joined the closer set on 2026-09-01: a verb GLUED to a redirect
 # (`git checkout>&2 -b foo`, `git commit>log`) is a real invocation — bash always splits at
 # the operator, no space required — but stage 1's anchor rejected it, so the command was

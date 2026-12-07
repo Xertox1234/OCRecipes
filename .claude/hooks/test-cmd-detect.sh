@@ -797,6 +797,18 @@ det cmd_is_git_commit 'echo "git -C /tmp commit -m x"' no  "a QUOTED mention wit
 det cmd_is_git_commit 'echo git -C /tmp commit'        no  "git as an ARGUMENT to echo still does not match"
 det cmd_is_git_commit 'echo 2>/dev/null git commit'    no  "...nor when the redirect belongs to the other command"
 det cmd_is_git_commit 'git log --grep commit'          no  "a post-verb flag VALUE named commit is not a commit"
+# GA2 (2026-12-07, security review of GA): a redirect glued to an assignment word before the
+# command word (`a=> x tool`: bash assigns `a=` and runs the tool). The prefix read `a=>` as a
+# whole assignment, so the target `x` took the command position; inside a substitution body
+# GA's placeholder made that the shape, and pr-preflight-guard allowed a gh pr create main
+# denied. The prefix now also takes an assignment with a glued redirect and its target.
+det cmd_is_gh_pr_create 'a=> x gh pr create --fill'                       yes "GA2: a=> x before gh pr create"
+det cmd_is_gh_pr_create 'echo "$(a=> $(echo x) gh pr create --fill)"'    yes "GA2: the same inside \"\$(...)\" with a substitution target"
+det cmd_is_gh_pr_create 'x=$(a=b> `echo x` gh pr create --fill)'         yes "GA2: a value and a backtick target"
+det cmd_is_git_commit   'a=2>/dev/null git commit -m x'                yes "GA2: a=2>file before git commit"
+det cmd_is_git_commit   'echo $(echo $(a=> $(echo x) git commit -m x))' yes "GA2: two levels deep"
+det cmd_is_git_head_mover 'A=1 a=>x git reset --hard'           yes "GA2: after another assignment, glued target"
+det cmd_is_gh_pr_create 'echo a=> x gh pr create'                        no  "GA2: an argument of echo is not a command"
 det cmd_is_git_commit 'git diff -- commit'             no  "a pathspec named commit is not a commit"
 det cmd_is_git_commit 'git config commit.gpgsign false' no "config on a commit.* key is not a commit"
 # DOCUMENTED RESIDUAL, inherited from git-safety.sh's identical grammar: an unmodeled
@@ -2403,7 +2415,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 730 -> 744 (2026-12-07): +14 = rows AC, ANSI-C and variable flags (10 refusals, 4 controls).
 # 744 -> 757 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
 # 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
-EXPECTED_TOTAL=762
+# 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
+EXPECTED_TOTAL=769
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

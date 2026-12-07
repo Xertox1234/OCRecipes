@@ -46,6 +46,12 @@ assert_empty "gh pr view passes through" "" "$OUT"
 rm -f "$STAMP_FILE"
 OUT=$(run_hook "gh pr create --title x --body y")
 assert_contains "no stamp denies create" '"permissionDecision": "deny"' "$OUT"
+# GA2 (2026-12-07): a redirect glued to an assignment word before the create, at the top level
+# and inside a substitution body (allowed by the GA extractor change before the prefix took it).
+OUT=$(run_hook 'a=> x gh pr create --title x')
+assert_contains "GA2: a=> x before the create denies" '"permissionDecision": "deny"' "$OUT"
+OUT=$(run_hook 'echo "$(a=> $(echo x) gh pr create --title x)"')
+assert_contains "GA2: the same in \"\$(...)\" denies" '"permissionDecision": "deny"' "$OUT"
 
 # 3. gh pr create with a FRESH stamp (== HEAD) → allow (no deny output).
 echo "$HEAD" > "$STAMP_FILE"
