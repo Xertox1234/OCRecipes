@@ -24,7 +24,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
 import { chatMessagesKey } from "@/lib/query-keys";
 import { getDeviceTimezone } from "@/lib/timezone";
-import type { ChatMessage } from "@shared/schema";
+import type { ChatMessage } from "@/hooks/useChat";
 import {
   CLEAR_AUDIO_FRAME,
   COACH_VOICE_STATUS_KEY,
@@ -162,6 +162,131 @@ function releaseRun(run: CallRun): void {
   run.inCall = null;
 }
 
+interface ConnectContext {
+  cardCapability: VoiceCardCapability;
+  readStatus: () => Promise<VoiceStatus>;
+  finish: (reason: VoiceEndReason) => void;
+  onFrame: (frame: unknown) => void;
+  onLive: (minutesLeftToday: number) => void;
+}
+
+/**
+ * Places one call. Outside the hook so React Compiler can compile the hook
+ * (it does not yet handle conditionals inside a try/catch). Every early exit
+ * checks `run.ended`: an end that landed while a step awaited wins.
+ */
+async function connectCall(
+  run: CallRun,
+  { webrtc, inCall }: NativeModules,
+  ctx: ConnectContext,
+): Promise<void> {
+  try {
+    const status = await ctx.readStatus();
+    if (run.ended) return;
+    if (!status.available || status.minutesLeftToday <= 0) {
+      ctx.finish("unavailable");
+      return;
+    }
+
+    const permitted = await hasMicPermission();
+    if (run.ended) return;
+    if (!permitted) {
+      ctx.finish("start_failed");
+      return;
+    }
+
+    // A call-style audio session: iOS echo cancelling runs only in it.
+    run.inCall = inCall;
+    inCall.start({ media: "audio" });
+    inCall.setForceSpeakerphoneOn(true);
+    // Android only: InCallManager reports no focus change on iOS.
+    const focus = DeviceEventEmitter.addListener(
+      "onAudioFocusChange",
+      (data: unknown) => {
+        if (isAudioFocusLoss(data)) ctx.finish("audio_focus");
+      },
+    );
+    run.unsubscribe.push(() => focus.remove());
+
+    const pc = new webrtc.RTCPeerConnection();
+    run.pc = pc;
+    const stream = await webrtc.mediaDevices.getUserMedia({ audio: true });
+    if (run.ended) {
+      // The end ran before this stream existed: release it here.
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    run.stream = stream;
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+    // Armed after the permission prompts, which can background the app.
+    if (AppState.currentState === "background") {
+      ctx.finish("background");
+      return;
+    }
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "background") ctx.finish("background");
+    });
+    run.unsubscribe.push(() => appState.remove());
+
+    const channel = pc.createDataChannel("oai-events");
+    run.channel = channel;
+    channel.addEventListener("message", (message) => {
+      if (run.ended) return;
+      let frame: unknown;
+      try {
+        frame = JSON.parse(String(message.data));
+      } catch {
+        return; // Not JSON: ignore.
+      }
+      ctx.onFrame(frame);
+    });
+    channel.addEventListener("close", () => ctx.finish("channel_closed"));
+    pc.addEventListener("connectionstatechange", () => {
+      if (pc.connectionState === "failed") {
+        ctx.finish("connection_failed");
+      } else if (pc.connectionState === "closed") {
+        ctx.finish("channel_closed");
+      }
+    });
+
+    const offer = await pc.createOffer({});
+    await pc.setLocalDescription(offer);
+    if (run.ended) return;
+    if (!offer.sdp) {
+      ctx.finish("start_failed");
+      return;
+    }
+
+    // The server places the call and claims its first minute here. From
+    // this answer on the call is live at OpenAI, so an end that landed
+    // while it was on its way still hangs it up (sendEnd below).
+    const res = await apiRequest(
+      "POST",
+      VOICE_SESSION_PATH,
+      buildVoiceSessionBody(run.conversationId, offer.sdp, ctx.cardCapability),
+      { headers: { "X-Timezone": getDeviceTimezone() } },
+    );
+    const answer = parseVoiceSessionAnswer(await res.json());
+    if (!answer) {
+      ctx.finish("start_failed");
+      return;
+    }
+    run.sessionId = answer.sessionId;
+    if (run.ended) {
+      sendEnd(run);
+      return;
+    }
+
+    await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+    if (run.ended) return;
+    ctx.onLive(status.minutesLeftToday);
+  } catch {
+    // Fixed reason only: a provider or server message never reaches the UI.
+    ctx.finish("start_failed");
+  }
+}
+
 export interface UseCoachVoiceCallOptions {
   conversationId: number | null;
   cardCapability: VoiceCardCapability;
@@ -269,125 +394,30 @@ export function useCoachVoiceCall({
 
   const start = useCallback(async () => {
     if (!modules || conversationId === null || runRef.current) return;
-    const { webrtc, inCall } = modules;
     const run = newRun(conversationId);
     runRef.current = run;
     commit(callConnecting(stateRef.current));
-
-    try {
-      const status = await queryClient.fetchQuery({
-        queryKey: COACH_VOICE_STATUS_KEY,
-        queryFn: fetchVoiceStatus,
-        staleTime: 0,
-      });
-      if (run.ended) return;
-      if (!status.available || status.minutesLeftToday <= 0) {
-        finish(run, "unavailable");
-        return;
-      }
-
-      const permitted = await hasMicPermission();
-      if (run.ended) return;
-      if (!permitted) {
-        finish(run, "start_failed");
-        return;
-      }
-
-      // A call-style audio session: iOS echo cancelling runs only in it.
-      run.inCall = inCall;
-      inCall.start({ media: "audio" });
-      inCall.setForceSpeakerphoneOn(true);
-      // Android only: InCallManager reports no focus change on iOS.
-      const focus = DeviceEventEmitter.addListener(
-        "onAudioFocusChange",
-        (data: unknown) => {
-          if (isAudioFocusLoss(data)) finish(run, "audio_focus");
-        },
-      );
-      run.unsubscribe.push(() => focus.remove());
-
-      const pc = new webrtc.RTCPeerConnection();
-      run.pc = pc;
-      const stream = await webrtc.mediaDevices.getUserMedia({ audio: true });
-      if (run.ended) {
-        // finish ran before this stream existed: release it here.
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      run.stream = stream;
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-
-      // Armed after the permission prompts, which can background the app.
-      if (AppState.currentState === "background") {
-        finish(run, "background");
-        return;
-      }
-      const appState = AppState.addEventListener("change", (next) => {
-        if (next === "background") finish(run, "background");
-      });
-      run.unsubscribe.push(() => appState.remove());
-
-      const channel = pc.createDataChannel("oai-events");
-      run.channel = channel;
-      channel.addEventListener("message", (message) => {
-        if (run.ended) return;
-        let frame: unknown;
-        try {
-          frame = JSON.parse(String(message.data));
-        } catch {
-          return; // Not JSON: ignore.
-        }
+    await connectCall(run, modules, {
+      cardCapability,
+      readStatus: () =>
+        queryClient.fetchQuery({
+          queryKey: COACH_VOICE_STATUS_KEY,
+          queryFn: fetchVoiceStatus,
+          staleTime: 0,
+        }),
+      finish: (reason) => finish(run, reason),
+      onFrame: (frame) => {
         const result = reduceVoiceEvent(stateRef.current, frame);
         if (result.state !== stateRef.current) commit(result.state);
         runEffects(run, result.effects);
-      });
-      channel.addEventListener("close", () => finish(run, "channel_closed"));
-      pc.addEventListener("connectionstatechange", () => {
-        if (pc.connectionState === "failed") {
-          finish(run, "connection_failed");
-        } else if (pc.connectionState === "closed") {
-          finish(run, "channel_closed");
-        }
-      });
-
-      const offer = await pc.createOffer({});
-      await pc.setLocalDescription(offer);
-      if (run.ended) return;
-      if (!offer.sdp) {
-        finish(run, "start_failed");
-        return;
-      }
-
-      // The server places the call and claims its first minute here. From
-      // this answer on the call is live at OpenAI, so an end that landed
-      // while it was on its way still hangs it up (sendEnd below).
-      const res = await apiRequest(
-        "POST",
-        VOICE_SESSION_PATH,
-        buildVoiceSessionBody(conversationId, offer.sdp, cardCapability),
-        { headers: { "X-Timezone": getDeviceTimezone() } },
-      );
-      const answer = parseVoiceSessionAnswer(await res.json());
-      if (!answer) {
-        finish(run, "start_failed");
-        return;
-      }
-      run.sessionId = answer.sessionId;
-      if (run.ended) {
-        sendEnd(run);
-        return;
-      }
-
-      await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
-      if (run.ended) return;
-      commit(callLive(stateRef.current, status.minutesLeftToday));
-      run.minuteTimer = setInterval(() => {
-        if (!run.ended) commit(tickMinute(stateRef.current));
-      }, MINUTE_MS);
-    } catch {
-      // Fixed reason only: a provider or server message never reaches the UI.
-      finish(run, "start_failed");
-    }
+      },
+      onLive: (minutesLeftToday) => {
+        commit(callLive(stateRef.current, minutesLeftToday));
+        run.minuteTimer = setInterval(() => {
+          if (!run.ended) commit(tickMinute(stateRef.current));
+        }, MINUTE_MS);
+      },
+    });
   }, [
     modules,
     conversationId,
