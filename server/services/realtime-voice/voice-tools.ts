@@ -144,7 +144,10 @@ function replyIfSettled(
  */
 export function dropToolReply(session: VoiceSession, responseId: string): void {
   const responses = toolResponsesOf(session);
-  const entry = responses.get(responseId) ?? { pending: 0, done: false };
+  const entry: ToolResponse = responses.get(responseId) ?? {
+    pending: 0,
+    done: false,
+  };
   entry.dropped = true;
   responses.set(responseId, entry);
 }
