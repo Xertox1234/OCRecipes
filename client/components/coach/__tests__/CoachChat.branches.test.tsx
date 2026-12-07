@@ -477,7 +477,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 vi.mock("@/components/ConfirmationModal", () => ({
   useConfirmationModal: () => ({
     confirm: voice.confirm,
-    ConfirmationModal: () => null,
+    ConfirmationModal: () => <div data-testid="voice-notice-host" />,
     behindContentA11yProps: {},
   }),
 }));
@@ -2499,6 +2499,23 @@ describe("CoachChat — voice call", () => {
     renderComponent(ui(null));
     await act(async () => {});
     expect(screen.queryByLabelText(START)).toBeNull();
+  });
+
+  // An open sheet that unmounts without its own dismissal leaves the chat
+  // hidden from screen readers (behindContentA11yProps), so the host stays
+  // mounted however the button's conditions change.
+  it("keeps the notice host mounted when the call could not show", async () => {
+    ready();
+    const view = renderComponent(ui());
+    expect(await screen.findByLabelText(START)).toBeDefined();
+    expect(screen.getByTestId("voice-notice-host")).toBeDefined();
+    state.screenReaderEnabled = true;
+    view.rerender(ui());
+    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(screen.getByTestId("voice-notice-host")).toBeDefined();
+    state.hasVoice = false;
+    view.rerender(ui());
+    expect(screen.getByTestId("voice-notice-host")).toBeDefined();
   });
 
   it("shows the notice before the first call and starts on Start call", async () => {

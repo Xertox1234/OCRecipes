@@ -2165,7 +2165,10 @@ export default function CoachChat({
         minutesLeft={voiceState.minutesLeft}
         onStop={stopVoice}
       />
-      {voiceCouldShow ? <VoiceNoticeModal /> : null}
+      {/* Always mounted, as every confirmation host: an open sheet that
+          unmounted would never report its dismissal, and the chat would
+          stay hidden from screen readers. */}
+      <VoiceNoticeModal />
       <JumpToLatestButton
         visible={stickToBottom.showJumpToLatest}
         onPress={stickToBottom.jumpToLatest}
