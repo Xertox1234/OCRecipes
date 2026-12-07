@@ -105,14 +105,25 @@ const state = vi.hoisted(() => ({
 
 // The camera button's send path (picker, compression, upload); the real
 // modules load Expo's native runtime.
+// `photo.busy` is the picker being open (a ref in the real hook, so no
+// render); `photo.args` is what CoachChat passed, for its callbacks.
+const photo = vi.hoisted(() => ({
+  busy: false,
+  args: null as { onIdle?: () => void } | null,
+}));
 vi.mock("@/hooks/useCoachPhotoSend", () => {
   // One object for every render: the real hook's callbacks are stable.
   const value = {
     openPhotoChooser: vi.fn(),
     isSendingPhoto: false,
-    isPhotoBusy: () => false,
+    isPhotoBusy: () => photo.busy,
   };
-  return { useCoachPhotoSend: () => value };
+  return {
+    useCoachPhotoSend: (args: { onIdle?: () => void }) => {
+      photo.args = args;
+      return value;
+    },
+  };
 });
 
 vi.mock("@/hooks/useCoachStream", () => ({
@@ -580,6 +591,8 @@ function resetState() {
   voice.noticeSeen = null;
   voice.setItem = vi.fn(async () => {});
   voice.confirm = vi.fn();
+  photo.busy = false;
+  photo.args = null;
 }
 
 beforeEach(() => {
@@ -2644,6 +2657,22 @@ describe("CoachChat — voice call", () => {
     expect(screen.queryByTestId("streaming-error")).toBeNull();
     await act(async () => {});
     expect(screen.getByTestId("input-text").textContent).toBe("");
+  });
+
+  it("sends a hand-off held by the photo picker once the pick is cancelled", () => {
+    ready();
+    renderComponent(ui());
+    photo.busy = true; // the picker is open
+    act(() => voice.onHandoff?.({ content: "And dinner?" }));
+    expect(state.startStream).not.toHaveBeenCalled();
+    // Backing out of the picker changes no state in the chat.
+    photo.busy = false;
+    act(() => photo.args?.onIdle?.());
+    expect(state.startStream).toHaveBeenCalledWith(
+      7,
+      "And dinner?",
+      expect.anything(),
+    );
   });
 
   it("holds a hand-off that arrives mid-reply until the reply ends", () => {

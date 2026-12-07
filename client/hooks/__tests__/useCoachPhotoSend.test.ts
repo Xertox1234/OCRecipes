@@ -282,6 +282,23 @@ describe("useCoachPhotoSend", () => {
     expect(uploadPhotoToCoach).not.toHaveBeenCalled();
   });
 
+  // A cancelled pick changes no state the chat renders from: onIdle is how a
+  // turn waiting on the picker (a voice hand-off) learns it can go.
+  it("says it is idle again after a cancelled pick, no longer busy", async () => {
+    vi.mocked(pickCoachPhoto).mockResolvedValue(null);
+    const onIdle = vi.fn();
+    const busyAtIdle: boolean[] = [];
+    const { result } = setup({
+      onIdle: () => {
+        busyAtIdle.push(result.current.isPhotoBusy());
+        onIdle();
+      },
+    });
+    await choose(result, "Choose from Library");
+    expect(onIdle).toHaveBeenCalledOnce();
+    expect(busyAtIdle).toEqual([false]);
+  });
+
   it("settles with the failure when the upload is refused", async () => {
     vi.mocked(pickCoachPhoto).mockResolvedValue("file:///meal.jpg");
     vi.mocked(uploadPhotoToCoach).mockRejectedValue(

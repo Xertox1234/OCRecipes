@@ -1080,6 +1080,9 @@ export default function CoachChat({
     openingBriefForm:
       !conversationId && openingBrief ? openingBrief.form : undefined,
     onPickFailure: (message) => toast.error(message),
+    // A voice hand-off held by the picker goes once it closes, even when
+    // the user backed out (that changes no state here).
+    onIdle: () => setHandoffTick((tick) => tick + 1),
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onStart: (kind) => {
       stopHandsFree();
