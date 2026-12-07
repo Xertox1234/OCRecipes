@@ -107,6 +107,30 @@ export async function claimDailyAiCall(
 }
 
 /**
+ * Today's claims of `kind`, on the same day bounds as `claimDailyAiCall`
+ * (stored-timezone calendar day). Read-only: no lock, so a concurrent claim
+ * may land just after the count.
+ */
+export async function countDailyAiCalls(
+  userId: string,
+  kind: AiCallKind,
+): Promise<number> {
+  const { startOfDay, endOfDay } = await quotaDayBounds(db, userId);
+  const result = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(recipeGenerationLog)
+    .where(
+      and(
+        eq(recipeGenerationLog.userId, userId),
+        eq(recipeGenerationLog.kind, kind),
+        gte(recipeGenerationLog.generatedAt, startOfDay),
+        lt(recipeGenerationLog.generatedAt, endOfDay),
+      ),
+    );
+  return Number(result[0]?.count ?? 0);
+}
+
+/**
  * Give back one claim of `kind` that the caller made with `claimDailyAiCall`
  * and then did not use, because a later gate refused the request before any
  * paid work (a Coach phone read refused by the daily message limit). Deletes

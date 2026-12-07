@@ -70,6 +70,8 @@ export interface PremiumFeatures {
    * profiles and turning the switch off do not, so a lapsed user can clean up.
    */
   familyProfiles: boolean;
+  /** Coach realtime voice calls (roadmap V3). */
+  realtimeVoice: boolean;
 }
 
 /**
@@ -122,6 +124,12 @@ export const AI_DAILY_CAPS = {
    * stored before this is claimed).
    */
   coachLabelRead: 200,
+  /**
+   * Minutes of Coach realtime voice (roadmap V3). One claim = one minute
+   * of a call, so the cap is the premium daily voice time (OpenAI Realtime
+   * bills by the minute).
+   */
+  realtimeVoiceMinute: 20,
 } as const;
 
 export type AiCallKind = keyof typeof AI_DAILY_CAPS;
@@ -165,6 +173,7 @@ export const TIER_FEATURES: Record<SubscriptionTier, PremiumFeatures> = {
     cookbookCoverGeneration: false,
     recipeAutoImages: false,
     familyProfiles: false,
+    realtimeVoice: false,
   },
   premium: {
     maxDailyScans: UNLIMITED_SCANS,
@@ -201,6 +210,7 @@ export const TIER_FEATURES: Record<SubscriptionTier, PremiumFeatures> = {
     cookbookCoverGeneration: true,
     recipeAutoImages: true,
     familyProfiles: true,
+    realtimeVoice: true,
   },
 };
 
