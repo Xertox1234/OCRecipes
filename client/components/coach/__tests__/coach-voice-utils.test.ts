@@ -365,19 +365,30 @@ describe("endLineFor", () => {
     }
   });
 
+  const left = (minutesLeftToday: number) => ({
+    status: { available: true, minutesLeftToday },
+  });
+
   it("says today's time is used up only when the status says 0 left", () => {
-    expect(endLineFor("cap", { minutesLeftToday: 0 })).toBe(USED_UP);
-    expect(endLineFor("unavailable", { minutesLeftToday: 0 })).toBe(USED_UP);
+    expect(endLineFor("cap", left(0))).toBe(USED_UP);
+    expect(endLineFor("unavailable", left(0))).toBe(USED_UP);
   });
 
   it("says only that the call ended for the per-call cap", () => {
-    expect(endLineFor("cap", { minutesLeftToday: 10 })).toBe(ENDED);
-    expect(endLineFor("unavailable", { minutesLeftToday: 3 })).toBe(ENDED);
+    expect(endLineFor("cap", left(10))).toBe(ENDED);
+    expect(endLineFor("unavailable", left(3))).toBe(ENDED);
   });
 
   it("says only that the call ended when the status could not be read", () => {
     expect(endLineFor("cap", {})).toBe(ENDED);
     expect(endLineFor("unavailable", {})).toBe(ENDED);
+  });
+
+  it("never says used up when voice is off (switch, consent, or a bad read)", () => {
+    // The server's refusal and parseVoiceStatus's fallback both read 0 left.
+    const off = { status: { available: false, minutesLeftToday: 0 } };
+    expect(endLineFor("cap", off)).toBe(ENDED);
+    expect(endLineFor("unavailable", off)).toBe(ENDED);
   });
 
   it("says the connection dropped for a drop", () => {

@@ -78,6 +78,7 @@ import {
   voiceButtonVisible,
   type HandoffSend,
   type VoiceCallStatus,
+  type VoiceStatus,
 } from "@/components/coach/coach-voice-utils";
 import { useConfirmationModal } from "@/components/ConfirmationModal";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -559,8 +560,15 @@ export default function CoachChat({
     stopVoice();
   }, [isFocused, stopHandsFree, stopVoice]);
   // The host keeps this chat mounted when it opens another conversation: a
-  // call belongs to the conversation it was placed in.
-  useEffect(() => stopVoice, [conversationId, stopVoice]);
+  // call belongs to the conversation it was placed in, and so do its
+  // hand-offs still waiting to go out.
+  useEffect(
+    () => () => {
+      stopVoice();
+      handoffQueueRef.current = [];
+    },
+    [conversationId, stopVoice],
+  );
 
   // The one local line a call leaves when it ends (never sent anywhere). It
   // shows in the conversation the call was placed in, until the next call or
@@ -585,7 +593,7 @@ export default function CoachChat({
     // "cap" is the call's ten minutes or the day's last one: the status
     // read after the end tells which (the hook has just invalidated it, so
     // this joins that refetch). An unread status says only "ended".
-    const minutesLeftToday: Promise<number | undefined> = endLineNeedsStatus(
+    const statusAfter: Promise<VoiceStatus | undefined> = endLineNeedsStatus(
       reason,
     )
       ? queryClient
@@ -594,14 +602,11 @@ export default function CoachChat({
             queryFn: fetchVoiceStatus,
             staleTime: 0,
           })
-          .then(
-            (status) => status.minutesLeftToday,
-            () => undefined,
-          )
+          .catch(() => undefined)
       : Promise.resolve(undefined);
-    void minutesLeftToday.then((minutes) => {
+    void statusAfter.then((status) => {
       if (voiceEndEpochRef.current !== epoch) return;
-      const text = endLineFor(reason, { minutesLeftToday: minutes });
+      const text = endLineFor(reason, { status });
       if (text === null) return;
       setVoiceEndLine({ convId, text });
       // Android reads it from the line's live region.
@@ -1369,7 +1374,7 @@ export default function CoachChat({
       // The loop's effect runs before this one and has already moved to
       // "thinking" for a turn it heard.
       heardSendRef.current = handsFreePhaseRef.current === "thinking";
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the send is the effect's job (a final transcript is an event, not derived state); flagged once handleSend began clearing the voice end line; this file is compiler-exempt (try/finally)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the send is the effect's job (a final transcript is an event, not derived state); the rule began flagging this call with the V3 handleSend changes; this file is compiler-exempt (try/finally)
       void handleSend(transcript);
     }
   }, [isFinal]); // eslint-disable-line react-hooks/exhaustive-deps

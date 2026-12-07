@@ -335,13 +335,15 @@ export function endLineNeedsStatus(reason: VoiceEndReason): boolean {
 }
 
 /**
- * The chat's one line when a call ends. `minutesLeftToday` is the status
- * route's answer read after the call ended (absent when it could not be
- * read). Leaving the chat shows nothing.
+ * The chat's one line when a call ends. `status` is the status route's
+ * answer read after the call ended (absent when it could not be read).
+ * Only an available status with 0 minutes left means the day is used up: a
+ * refusal (switch off, no consent) and a malformed read also say 0.
+ * Leaving the chat shows nothing.
  */
 export function endLineFor(
   reason: VoiceEndReason,
-  { minutesLeftToday }: { minutesLeftToday?: number },
+  { status }: { status?: VoiceStatus },
 ): string | null {
   switch (reason) {
     case "unmount":
@@ -351,7 +353,9 @@ export function endLineFor(
       return END_LINE.dropped;
     case "cap":
     case "unavailable":
-      return minutesLeftToday === 0 ? END_LINE.usedUp : END_LINE.ended;
+      return status?.available === true && status.minutesLeftToday === 0
+        ? END_LINE.usedUp
+        : END_LINE.ended;
     case "user":
     case "background":
     case "audio_focus":
