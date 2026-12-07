@@ -49,13 +49,15 @@ _npm_opt_takes_value() {
 # so its rule has no word-start anchor. A dup to a file name (`>&log`) keeps its target, the
 # safe direction for an advisory nudge. One sed over every line: a sed per line made a
 # 2000-line command 50% slower. An operator glued to an assignment word (rows GA: `a=> x npm
-# install p`, `a=b>&2 ...`) ends the word in bash, so the first two rules drop the assignment
-# with it (the wrapper strip below would absorb it anyway). Inside a "$(...)" body the extractor
-# leaves a placeholder after such an operator when a substitution was its target, so the
-# placeholder is the file and `a=>  npm` with no target word reads `npm` as the file, as bash.
+# install p`, `a=b>&2 ...`) ends the word in bash, so the first two rules drop the operator
+# and its target and keep the word: before the verb the wrapper strip below absorbs it, and
+# among the arguments it stays a package (`npm install foo=bar>x`; code review). Inside a
+# "$(...)" body the extractor leaves a placeholder after such an operator when a substitution
+# was its target, so the placeholder is the file, and `a=>  npm` with no target word reads
+# `npm` as the file, as bash does.
 WORDS=$(printf '%s\n' "$WORDS" | sed -E \
-  -e 's/(^|[[:blank:];|(){}&])[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_=.\/:@%+,-]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
-  -e 's/(^|[[:blank:];|(){}&])[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_=.\/:@%+,-]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1 /g' \
+  -e 's/(^|[[:blank:];|(){}&])([A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_=.\/:@%+,-]*)[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1\2 /g' \
+  -e 's/(^|[[:blank:];|(){}&])([A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_=.\/:@%+,-]*)(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1\2 /g' \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
   -e 's/[0-9]*&>>?[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/ /g' \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1 /g')
