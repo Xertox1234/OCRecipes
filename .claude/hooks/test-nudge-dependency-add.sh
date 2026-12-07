@@ -113,6 +113,37 @@ expect_nudge  'NR: expo with a $(...) target' 'npx expo install >$(mktemp) expo-
 expect_silent 'NR: &> makes the rest arguments' 'echo &> x npm install left-pad'
 expect_silent 'NR: &>> makes the rest arguments' 'echo &>> x npm install left-pad'
 expect_silent 'NR: $(...) target after a lockfile install' 'npm install 2>$(mktemp)'
+# A redirect glued to an assignment word (rows GA): bash ends the word at the operator, so
+# `a=> x` is the assignment `a=` and a redirect to `x`, and the install still runs. Inside a
+# "$(...)" body the extractor leaves its placeholder after such an operator, so the pinned
+# `a=>` rows above keep nudging and a bare `a=>  npm` (the redirect's file is `npm`) does not.
+expect_nudge  'GA: a=> x before the verb' 'a=> x npm install left-pad'
+expect_nudge  'GA: a=>x glued target' 'a=>x npm install left-pad'
+expect_nudge  'GA: a value before the operator' 'a=b> x npm install left-pad'
+expect_nudge  'GA: a digit value is not an fd' 'a=2> x npm install left-pad'
+expect_nudge  'GA: append' 'a=>> x npm install left-pad'
+expect_nudge  'GA: here-string' 'a=<<< x npm install left-pad'
+expect_nudge  'GA: a dup' 'a=>&2 npm install left-pad'
+expect_nudge  'GA: after another assignment' 'a=1 b=> x npm install left-pad'
+expect_nudge  'GA: after sudo' 'sudo a=> x npm install left-pad'
+expect_nudge  'GA: inside $(...)' 'echo $(a=> x npm install left-pad)'
+expect_nudge  'GA: a $(...) target' 'a=> $(mktemp) npm install left-pad'
+expect_nudge  'GA: a nested $(...) target in "$(...)"' 'echo "$(a=b> $(echo x) npm install left-pad)"'
+expect_silent 'GA: the file is npm' 'a=>  npm install left-pad'
+expect_silent 'GA: the file is npm, glued' 'a=>I'
+expect_silent 'GA: a lockfile install after the redirect' 'a=> x npm install'
+expect_silent 'GA: not an assignment' 'foo> x npm install left-pad'
+# Cost (rows GA): the reader spawned subshells per line and per segment, so these took 10 s and
+# over 60 s, past the 10 s hook timeout where the nudge fails open. One pass now: well under 1 s
+# each, so a 5 s limit leaves room for a loaded runner.
+big_lines=$(for _ in $(seq 2000); do printf '2> x npm ci\n'; done; printf 'npm i x')
+big_segs="$(printf '; 2>x%.0s' $(seq 32000)); npm i x"
+for big in big_lines big_segs; do
+  # Through stdin: one argument over 128 KB is too long for `jq --arg`.
+  out=$(printf '%s' "${!big}" | jq -Rs '{"tool_name":"Bash","tool_input":{"command":.}}' | timeout 5 bash "$HOOK" 2>/dev/null)
+  if grep -qF "[DEPENDENCY]" <<<"$out"; then echo "PASS: nudges within 5 s on: GA: $big"; PASS=$((PASS+1))
+  else echo "FAIL: nudges within 5 s on: GA: $big"; FAIL=$((FAIL+1)); fi
+done
 # Non-Bash tool name must exit silently even with a matching command.
 out=$(jq -n '{"tool_name":"Edit","tool_input":{"command":"npm install lodash"}}' | bash "$HOOK" 2>/dev/null)
 if [ -z "$out" ]; then echo "PASS: silent on: Edit tool with a matching command"; PASS=$((PASS+1)); else echo "FAIL: silent on: Edit tool"; FAIL=$((FAIL+1)); fi

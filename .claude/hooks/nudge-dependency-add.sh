@@ -48,60 +48,70 @@ _npm_opt_takes_value() {
 # 2>$(mktemp) p` keeps `p` beside the verb; security review). `&>` is an operator mid-word too,
 # so its rule has no word-start anchor. A dup to a file name (`>&log`) keeps its target, the
 # safe direction for an advisory nudge. One sed over every line: a sed per line made a
-# 2000-line command 50% slower.
+# 2000-line command 50% slower. An operator glued to an assignment word (rows GA: `a=> x npm
+# install p`, `a=b>&2 ...`) ends the word in bash, so the first two rules drop the assignment
+# with it (the wrapper strip below would absorb it anyway). Inside a "$(...)" body the extractor
+# leaves a placeholder after such an operator when a substitution was its target, so the
+# placeholder is the file and `a=>  npm` with no target word reads `npm` as the file, as bash.
 WORDS=$(printf '%s\n' "$WORDS" | sed -E \
+  -e 's/(^|[[:blank:];|(){}&])[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_=.\/:@%+,-]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
+  -e 's/(^|[[:blank:];|(){}&])[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_=.\/:@%+,-]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1 /g' \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
   -e 's/[0-9]*&>>?[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/ /g' \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1 /g')
+# One pass for the whole command: one tr splits every line at the separators, and each
+# segment is read into an array, so no subshell runs per line or per segment and no string is
+# cut word by word. The reader spawned two per segment, so 2000 lines took 10 s and a 156 KB
+# command of `; 2>x` or `| y` segments ran past the hook timeout (fail-open; timings in the
+# rows GA entry of docs/harness-residuals.md). The first install found ends the scan.
+# Splitting on blanks also collapses runs of them, as the per-segment `tr -s` did.
+# `${W[k]-}` reads past the end as empty under `set -u`.
 ADD_SEEN=0
-while IFS= read -r line; do
-  [ -n "$line" ] || continue
-  while IFS= read -r seg; do
-    seg=$(printf '%s' "$seg" | tr -s '[:blank:]' ' ')
-    seg="${seg#"${seg%%[![:space:]]*}"}"
-    # Strip leading env assignments / wrappers the shell would absorb.
-    while [[ "$seg" =~ ^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|command|builtin|exec|nohup|setsid|sudo|time)[[:space:]]+(.*)$ ]]; do seg="${BASH_REMATCH[2]}"; done
-    args=""; global=0
-    case "$seg" in
-      "npm "*)
-        rest="${seg#npm }"
-        # npm's own options come before the verb; some take a value. A global flag here is
-        # still a global install (#1478 review: `npm -g install x` must stay silent).
-        while [[ "$rest" == -* ]]; do
-          opt="${rest%% *}"; [ "$opt" = "$rest" ] && { rest=""; break; }
-          rest="${rest#* }"
-          case "$opt" in -g|--global) global=1 ;; esac
-          if _npm_opt_takes_value "$opt" && [[ "$rest" != -* ]]; then rest="${rest#* }"; fi
-        done
-        case "$rest" in
-          "install "*|"i "*|"add "*) args="${rest#* }" ;;
-          *) continue ;;
-        esac ;;
-      "npx "*)
-        rest="${seg#npx }"
-        while [[ "$rest" == -* ]]; do
-          opt="${rest%% *}"; [ "$opt" = "$rest" ] && { rest=""; break; }
-          rest="${rest#* }"
-        done
-        case "$rest" in
-          "expo install "*) args="${rest#expo install }" ;;
-          *) continue ;;
-        esac ;;
-      "yarn add "*) args="${seg#yarn add }" ;;
-      "pnpm add "*) args="${seg#pnpm add }" ;;
-      *) continue ;;
+while read -ra W; do
+  nW=${#W[@]}
+  [ "$nW" -gt 0 ] || continue
+  # Skip leading env assignments / wrappers the shell would absorb.
+  k=0
+  while [ "$k" -lt "$nW" ]; do
+    case "${W[k]}" in
+      env|command|builtin|exec|nohup|setsid|sudo|time) ;;
+      *) [[ "${W[k]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break ;;
     esac
-    pkg=0
-    for w in $args; do
-      case "$w" in
-        -g|--global) global=1 ;;
-        -*) ;;
-        *) pkg=1 ;;
-      esac
-    done
-    if [ "$pkg" = 1 ] && [ "$global" = 0 ]; then ADD_SEEN=1; fi
-  done < <(printf '%s\n' "$line" | tr ';&|(){}`' '\n\n\n\n\n\n\n\n')
-done <<< "$WORDS"
+    k=$((k + 1))
+  done
+  global=0
+  case "${W[k]-}" in
+    npm)
+      k=$((k + 1))
+      # npm's own options come before the verb; some take a value. A global flag here is
+      # still a global install (#1478 review: `npm -g install x` must stay silent).
+      while [[ "${W[k]-}" == -* ]]; do
+        opt="${W[k]}"; k=$((k + 1))
+        case "$opt" in -g|--global) global=1 ;; esac
+        if _npm_opt_takes_value "$opt" && [ "$k" -lt "$nW" ] && [[ "${W[k]}" != -* ]]; then k=$((k + 1)); fi
+      done
+      case "${W[k]-}" in install|i|add) k=$((k + 1)) ;; *) continue ;; esac ;;
+    npx)
+      k=$((k + 1))
+      while [[ "${W[k]-}" == -* ]]; do k=$((k + 1)); done
+      [ "${W[k]-}" = expo ] && [ "${W[k+1]-}" = install ] || continue
+      k=$((k + 2)) ;;
+    yarn|pnpm)
+      [ "${W[k+1]-}" = add ] || continue
+      k=$((k + 2)) ;;
+    *) continue ;;
+  esac
+  pkg=0
+  while [ "$k" -lt "$nW" ]; do
+    case "${W[k]}" in
+      -g|--global) global=1 ;;
+      -*) ;;
+      *) pkg=1 ;;
+    esac
+    k=$((k + 1))
+  done
+  if [ "$pkg" = 1 ] && [ "$global" = 0 ]; then ADD_SEEN=1; break; fi
+done < <(printf '%s\n' "$WORDS" | tr ';&|(){}`' '\n\n\n\n\n\n\n\n')
 
 [ "$ADD_SEEN" = 1 ] || exit 0
 

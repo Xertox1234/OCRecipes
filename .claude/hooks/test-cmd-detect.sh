@@ -1283,6 +1283,20 @@ extract 'x=`2> $(echo x) eas update`' present '2> x eas update' \
   "ST2: the same inside a backtick body, a blank after the operator"
 extract $'echo $(2>\\\n$(echo x) eas update)' absent 'x eas update' \
   "ST2: no placeholder across a backslash-newline (it would start the tool line)"
+# GA (2026-12-07): the same after an operator glued to an assignment word. Bash ends the word
+# at the operator, so `a=> $(echo x) tool` assigns `a=` and runs the tool; without the
+# placeholder the redirect took the tool as its file (nudge-dependency-add rows GA). Not after
+# a word that is not an assignment, and not after an escaped operator.
+extract 'echo $(a=> $(echo x) eas update)' present 'a=> x eas update' \
+  "GA: a placeholder after an operator glued to an assignment word"
+extract 'echo $(a_1=b.c/d2< `echo x` eas update)' present 'a_1=b.c/d2< x eas update' \
+  "GA: the same with a value and a backtick target"
+extract 'echo $(foo> $(echo x) eas update)' absent 'foo> x' \
+  "GA: no placeholder after a word that is not an assignment"
+extract 'echo $(a=\> $(echo x) eas update)' absent 'a=\> x' \
+  "GA: no placeholder after an escaped operator"
+extract 'echo $(1a=> $(echo x) eas update)' absent '1a=> x' \
+  "GA: no placeholder after a word that is not a name"
 
 echo "--- cmd_words_deep: the four reproduction cases ---"
 # These four are the exact reproduction cases quoted in the todo's Background
@@ -2388,7 +2402,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 727 -> 730 (2026-12-06): +3 = ST2, a nested redirect target in cmd_extract_substitutions.
 # 730 -> 744 (2026-12-07): +14 = rows AC, ANSI-C and variable flags (10 refusals, 4 controls).
 # 744 -> 757 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
-EXPECTED_TOTAL=757
+# 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
+EXPECTED_TOTAL=762
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

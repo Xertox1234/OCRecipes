@@ -774,16 +774,27 @@ cmd_extract_substitutions() {
         # which the readers already split at the `&` and so already flag, and a placeholder
         # would make it the command for nudge-dependency-add (found by a main-versus-head
         # comparison: `echo "$(>& $(echo x) npm install left-pad)"` stopped nudging). Only an
-        # operator that STARTS a word, alone or after an fd number (`2>`, `&>`): one glued to a
-        # word (`a=> $(echo x) npm install x`) keeps the hole, as on main, for the same reason
-        # (the ST2 confirmation review). A second `<` or `>` (`>>`) keeps the first one`s answer.
-        # The look-back crosses only the digits right before this byte, each run once.
+        # operator that STARTS a word, alone or after an fd number (`2>`, `&>`), or one glued to
+        # an assignment word (rows GA, below; the nudge now drops that redirect). One glued to
+        # any other word (`foo> $(echo x) tool`, where the tool is an argument) keeps the hole,
+        # as on main (the ST2 confirmation review). A second `<` or `>` (`>>`) keeps the first
+        # one`s answer. The look-back crosses only the digits right before this byte, each run once.
         atredir = redir[d]
         if (s == 0 && (c == "<" || c == ">")) {
           if (i > 1 && (substr(buf, i-1, 1) == "<" || substr(buf, i-1, 1) == ">")) redir[d] = atredir
           else {
             for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[0-9]/; j--) ;
             redir[d] = (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT)
+            # GA (2026-12-07): an operator glued to an ASSIGNMENT word counts too. Bash ends the
+            # word at the operator, so `a=> $(echo x) tool` assigns `a=` and runs the tool, and
+            # without a placeholder the redirect took the tool as its file (nudge-dependency-add
+            # rows GA; the guards already denied). Plain characters only, back to a word start;
+            # the scan stops at a quote, a backslash, `$` or an earlier operator, so each byte
+            # is crossed at most once per word.
+            if (!redir[d]) {
+              for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[A-Za-z0-9_=.\/:@%+,-]/; j--) ;
+              redir[d] = (substr(buf, j + 1, i - 1 - j) ~ /^[A-Za-z_][A-Za-z0-9_]*=/ && (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT))
+            }
           }
         }
         else if (!(s == 0 && (c == " " || c == "\t"))) redir[d] = 0
