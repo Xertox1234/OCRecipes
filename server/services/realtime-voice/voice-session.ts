@@ -123,6 +123,15 @@ function errorKind(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
 }
 
+/** A `response.done` frame's reply id, read through a guard (provider frame). */
+export function responseDoneId(event: unknown): string | undefined {
+  if (typeof event !== "object" || event === null) return undefined;
+  const response = (event as { response?: unknown }).response;
+  if (typeof response !== "object" || response === null) return undefined;
+  const id = (response as { id?: unknown }).id;
+  return typeof id === "string" ? id : undefined;
+}
+
 /** A content part's type, read loosely: a client may send any. */
 function partTypes(item: { content?: unknown }): string[] {
   return Array.isArray(item.content)
@@ -438,9 +447,8 @@ export class VoiceSession {
         this.callHandler("onAssistantTranscriptDelta", event);
         return;
       case "response.done": {
-        const done = event as unknown as ResponseDoneEvent;
         this.callHandler("onResponseDone", event);
-        const doneId = done.response?.id;
+        const doneId = responseDoneId(event);
         if (
           this.capEnding &&
           doneId !== undefined &&

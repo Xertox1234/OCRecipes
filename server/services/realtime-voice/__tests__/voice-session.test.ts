@@ -4,6 +4,7 @@ import { VOICE_LINES } from "../config";
 import { buildVoiceSession } from "../session-config";
 import {
   VoiceSession,
+  responseDoneId,
   type SidebandSocket,
   type TurnHandlers,
   type VoiceSessionOptions,
@@ -736,5 +737,21 @@ describe("VoiceSession.end", () => {
     });
     await flush();
     expect(onUserTranscript).not.toHaveBeenCalled();
+  });
+});
+
+describe("responseDoneId", () => {
+  it("reads the reply's id", () => {
+    expect(
+      responseDoneId({ type: "response.done", response: { id: "r1" } }),
+    ).toBe("r1");
+  });
+
+  it("is undefined for a frame without a string id", () => {
+    expect(responseDoneId({ type: "response.done" })).toBeUndefined();
+    expect(responseDoneId({ response: null })).toBeUndefined();
+    expect(responseDoneId({ response: { id: 7 } })).toBeUndefined();
+    expect(responseDoneId("response.done")).toBeUndefined();
+    expect(responseDoneId(null)).toBeUndefined();
   });
 });
