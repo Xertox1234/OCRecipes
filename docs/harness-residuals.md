@@ -1577,3 +1577,14 @@ Still open:
   from a cloud session with the script on 2026-12-03: exit 0, squash commit d0768f0f, head
   pinned to bca023cf, the guard answering with its silent allow (not the exempt note). A real
   guard deny, a moved head and a non-clean PR have only been run against the stubs.
+
+### Constructed 2026-12-07 — merge-review-guard takes about 10 s on 48 KB of words before a merge, the hook timeout (security confirmation review of rows `GA2`)
+
+Measured on `main` and on the `GA2` head alike, so not caused by that change: one segment of
+ordinary words ahead of the merge grows about threefold per doubling. `ab ` 16000 times then
+`gh pr merge 5` took 10.7 s; `2>c ` 12000 times then the merge, 9.0 s; `a=b>c ` repeated took
+0.9/2.2/6.8 s at 12/24/48 KB (head 0.9/2.2/6.4 s), and both trees passed 20 s at 200 KB. A
+timeout fails open, so the guard's review-record check is skipped. `guard-outward-cli.sh`
+still denied the 200 KB merge on both trees, so the merge itself stays gated. Not
+fixed here: the cost sits in merge-review-guard's own reading of the segment, outside the
+change that found it.
