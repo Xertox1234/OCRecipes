@@ -359,6 +359,10 @@ describe("POST /api/coach/voice/session", () => {
       }),
     );
     expect(storage.releaseDailyAiCall).not.toHaveBeenCalled();
+    // The sideband guards settings against the very session placed.
+    expect(vi.mocked(startSideband).mock.calls[0][1].expectedSession).toBe(
+      session,
+    );
   });
 
   it("tells the sideband the app draws the allergy card only when it says so", async () => {
@@ -380,9 +384,10 @@ describe("POST /api/coach/voice/session", () => {
     );
     const res = await postSession();
     expect(res.status).toBe(201);
+    // Unknown, not zero: no "last minute today" line at the start.
     expect(startSideband).toHaveBeenCalledWith(
       "rtc_abc",
-      expect.objectContaining({ minutesLeftToday: 0 }),
+      expect.objectContaining({ minutesLeftToday: null }),
     );
     expect(hangUpCall).not.toHaveBeenCalled();
   });

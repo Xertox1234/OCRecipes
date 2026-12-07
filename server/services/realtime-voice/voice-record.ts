@@ -48,17 +48,6 @@ export async function recordUserLine(
 }
 
 /**
- * Deletes the user's last stored line, as its owner (the backstop handed it
- * to the written Coach, and the phone's post stores it again). Once.
- */
-export async function removeLastUserLine(session: VoiceSession): Promise<void> {
-  const line = lastLines.get(session);
-  lastLines.delete(session);
-  if (line?.id == null) return;
-  await storage.deleteChatMessage(line.id, session.userId);
-}
-
-/**
  * Stores the Coach's spoken reply. `transcript` is what may be kept (the
  * backstop passes only the safe sentences); `blocks` are the cards the
  * response made. An "Add X to your allergies" action block in the transcript

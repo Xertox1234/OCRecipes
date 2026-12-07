@@ -293,7 +293,7 @@ async function startVoiceSession(
   // The call is live from here: nothing below may leave it running unmetered.
   // The count only times the "last minute today" warning, so a failed read
   // skips the warning, not the call; the claims still cap it.
-  let minutesLeftToday = 0;
+  let minutesLeftToday: number | null = null;
   try {
     const used = await storage.countDailyAiCalls(
       req.userId,
@@ -312,6 +312,7 @@ async function startVoiceSession(
       tz,
       toolOpts,
       minutesLeftToday,
+      expectedSession: session,
       // As the chat: the app lists `allergy`, with Coach Pro write cards on.
       allergyCard: cap.enabled && !!params.allergyCard,
     });

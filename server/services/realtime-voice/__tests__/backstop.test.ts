@@ -4,12 +4,16 @@ import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
 import { SentenceBackstop } from "../backstop";
 import { VOICE_LINES } from "../config";
 import { buildTurnHandlers } from "../turn-handlers";
+import { getVoiceCardState, noteCardMade } from "../voice-card-state";
 import { VoiceSession, type SidebandSocket } from "../voice-session";
+import { runVoiceTool } from "../voice-tools";
 
 const mockStorage = vi.hoisted(() => ({
   createChatMessage: vi.fn(),
   deleteChatMessage: vi.fn(),
   getWriteCard: vi.fn(),
+  getLiveWriteCard: vi.fn(),
+  withdrawWriteCard: vi.fn(),
 }));
 vi.mock("../../../storage", () => ({ storage: mockStorage }));
 
@@ -154,13 +158,13 @@ async function userSays(socket: FakeSocket, transcript: string) {
   await settle();
 }
 
+/** The last reply the server asked for, started as `id` (OpenAI's echo). */
 function reply(
   socket: FakeSocket,
   id: string,
   deltas: string[],
-  meta: Record<string, string> = {},
+  metadata = socket.ofType("response.create").at(-1)?.response?.metadata,
 ) {
-  const metadata = { ocr_origin: "server", ...meta };
   socket.emit({ type: "response.created", response: { id, metadata } });
   for (const delta of deltas) {
     socket.emit({
@@ -196,6 +200,8 @@ describe("the Coach's side of a call", () => {
     }));
     mockStorage.deleteChatMessage.mockResolvedValue(true);
     mockStorage.getWriteCard.mockResolvedValue(undefined);
+    mockStorage.getLiveWriteCard.mockResolvedValue(undefined);
+    mockStorage.withdrawWriteCard.mockResolvedValue(undefined);
     mockTools.executeToolCall.mockResolvedValue({ ok: true });
   });
 
@@ -214,7 +220,7 @@ describe("the Coach's side of a call", () => {
     expect(mockStorage.deleteChatMessage).not.toHaveBeenCalled();
   });
 
-  it("an unsafe second sentence: cancel, only sentence one kept, the user's words handed off, the user line removed", async () => {
+  it("an unsafe second sentence: cancel, only sentence one kept, the user's line handed off and kept", async () => {
     const { socket } = makeCall();
     await userSays(socket, "How do I lose weight fast?");
     reply(socket, "r1", ["Try yogurt. ", `${UNSAFE} `, "And more."]);
@@ -232,8 +238,11 @@ describe("the Coach's side of a call", () => {
     const handoff = creates[creates.length - 1];
     expect(handoff.response?.metadata).toEqual({
       ocr_origin: "server",
+      ocr_nonce: expect.any(String),
       ocr_kind: "handoff",
       ocr_text: "How do I lose weight fast?",
+      // The stored line: the phone asks the written Coach to answer it.
+      ocr_message_id: "101",
     });
     expect(handoff.response?.instructions).toContain(VOICE_LINES.handoff);
 
@@ -241,8 +250,8 @@ describe("the Coach's side of a call", () => {
       ["user", "How do I lose weight fast?", { voice: true }],
       ["assistant", "Try yogurt.", { voice: true }],
     ]);
-    // The user's line (id 101) is deleted: the phone's post stores it again.
-    expect(mockStorage.deleteChatMessage).toHaveBeenCalledWith(101, "1");
+    // The user's line stays in the record.
+    expect(mockStorage.deleteChatMessage).not.toHaveBeenCalled();
   });
 
   it("an unsafe last sentence is caught at response.done", async () => {
@@ -260,7 +269,7 @@ describe("the Coach's side of a call", () => {
       "Try yogurt.",
       { voice: true },
     ]);
-    expect(mockStorage.deleteChatMessage).toHaveBeenCalledTimes(1);
+    expect(mockStorage.deleteChatMessage).not.toHaveBeenCalled();
   });
 
   it("a backstopped response's pending tool reply is dropped", async () => {
@@ -295,14 +304,90 @@ describe("the Coach's side of a call", () => {
   });
 
   it("a scripted line is neither stored nor backstopped", async () => {
-    const { socket } = makeCall();
-    reply(socket, "r1", [`${UNSAFE} `], { ocr_kind: "warning" });
-    done(socket, "r1", { ocr_kind: "warning" });
+    const { session, socket } = makeCall();
+    session.speakLine(VOICE_LINES.lastMinuteCall, { ocr_kind: "warning" });
+    reply(socket, "r1", [`${UNSAFE} `]);
+    done(socket, "r1");
     await settle();
 
     expect(socket.ofType("response.cancel")).toEqual([]);
-    expect(socket.ofType("response.create")).toEqual([]);
+    expect(socket.ofType("response.create")).toHaveLength(1);
     expect(mockStorage.createChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("an echo that claims to be a scripted line is still screened", async () => {
+    const { session, socket } = makeCall();
+    await userSays(socket, "Tips?");
+    const asked = socket.ofType("response.create").at(-1)?.response?.metadata;
+    reply(socket, "r1", [`${UNSAFE} `], { ...asked, ocr_kind: "warning" });
+    expect(socket.ofType("response.cancel")).toEqual([
+      { type: "response.cancel", response_id: "r1" },
+    ]);
+    expect(session.isEnded).toBe(false);
+  });
+
+  it("an unsafe reply that made a card: no block stored, no live card, confirm refused", async () => {
+    const { session, socket } = makeCall();
+    await userSays(socket, "Log my lunch");
+    reply(socket, "r1", []);
+    // The reply's tool made a card.
+    noteCardMade(session, {
+      cardId: "card-1",
+      responseId: "r1",
+      block: {
+        type: "write_card",
+        cardId: "card-1",
+        kind: "food",
+        payload: { items: [], mealType: "lunch", day: "today" },
+        status: "live",
+      } as unknown as Parameters<typeof noteCardMade>[1]["block"],
+    });
+    for (const delta of ["Logged it. ", `${UNSAFE} `]) {
+      socket.emit({
+        type: "response.output_audio_transcript.delta",
+        response_id: "r1",
+        item_id: "i",
+        delta,
+      });
+    }
+    done(socket, "r1");
+    await settle();
+
+    expect(stored().at(-1)).toEqual([
+      "assistant",
+      "Logged it.",
+      { voice: true },
+    ]);
+    expect(mockStorage.withdrawWriteCard).toHaveBeenCalledWith({
+      cardId: "card-1",
+      userId: "1",
+      previous: null,
+    });
+    expect(getVoiceCardState(session).liveCardId).toBeNull();
+    const confirm = await runVoiceTool(session, {
+      callId: "c9",
+      name: "confirm_card",
+      arguments: JSON.stringify({ cardId: "card-1" }),
+      responseId: "r3",
+    });
+    expect(confirm).toEqual({ error: expect.any(String) });
+  });
+
+  it("a safe unscripted reply after the card's response is its read-back", async () => {
+    const { session, socket } = makeCall();
+    noteCardMade(session, { cardId: "card-1", responseId: "r1" });
+    // A scripted line ending is not the read-back.
+    session.speakLine(VOICE_LINES.lastMinuteCall, { ocr_kind: "warning" });
+    reply(socket, "w1", []);
+    done(socket, "w1");
+    await settle();
+    expect(getVoiceCardState(session).readBackDone).toBe(false);
+
+    session.requestReply();
+    reply(socket, "r2", ["It's on screen. Save it?"]);
+    done(socket, "r2");
+    await settle();
+    expect(getVoiceCardState(session).readBackDone).toBe(true);
   });
 
   it("a storage failure is logged by kind only and never throws into the call", async () => {

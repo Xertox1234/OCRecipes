@@ -22,6 +22,8 @@ function remove(session: VoiceSession): void {
 
 /** Adds a live call, ending this user's earlier call first. */
 export function register(session: VoiceSession): void {
+  // Its end listeners already ran: stored, it would never be removed.
+  if (session.isEnded) return;
   const earlier = byUserId.get(session.userId);
   if (earlier && earlier !== session) void earlier.end("user");
   bySessionId.set(session.sessionId, session);

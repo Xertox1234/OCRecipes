@@ -5,14 +5,12 @@ import {
   lastUserLine,
   recordAssistantReply,
   recordUserLine,
-  removeLastUserLine,
 } from "../voice-record";
 import { getVoiceCardState } from "../voice-card-state";
 import type { VoiceSession } from "../voice-session";
 
 const mockStorage = vi.hoisted(() => ({
   createChatMessage: vi.fn(),
-  deleteChatMessage: vi.fn(),
 }));
 vi.mock("../../../storage", () => ({ storage: mockStorage }));
 
@@ -86,7 +84,6 @@ const withAllergyAction = (text: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mockStorage.createChatMessage.mockResolvedValue({ id: 1 });
-  mockStorage.deleteChatMessage.mockResolvedValue(true);
   mockCards.createWriteCardBlock.mockResolvedValue(ALLERGY_CARD);
 });
 
@@ -115,27 +112,6 @@ describe("recordUserLine", () => {
     mockStorage.createChatMessage.mockRejectedValue(new Error("db down"));
     await expect(recordUserLine(session, "Hello")).rejects.toThrow();
     expect(lastUserLine(session)).toEqual({ id: null, text: "Hello" });
-  });
-});
-
-describe("removeLastUserLine", () => {
-  it("deletes the stored line as its owner, once", async () => {
-    const session = makeSession();
-    mockStorage.createChatMessage.mockResolvedValue({ id: 41 });
-    await recordUserLine(session, "Hi");
-    await removeLastUserLine(session);
-    await removeLastUserLine(session);
-    expect(mockStorage.deleteChatMessage).toHaveBeenCalledTimes(1);
-    expect(mockStorage.deleteChatMessage).toHaveBeenCalledWith(41, "u1");
-    expect(lastUserLine(session)).toBeNull();
-  });
-
-  it("deletes nothing when the line was never stored", async () => {
-    const session = makeSession();
-    mockStorage.createChatMessage.mockRejectedValue(new Error("db down"));
-    await recordUserLine(session, "Hi").catch(() => undefined);
-    await removeLastUserLine(session);
-    expect(mockStorage.deleteChatMessage).not.toHaveBeenCalled();
   });
 });
 

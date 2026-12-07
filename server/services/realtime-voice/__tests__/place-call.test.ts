@@ -204,6 +204,17 @@ describe("startSideband / endSideband", () => {
     expect(get(on, "1")?.allergyCard).toBe(true);
   });
 
+  it("hands the session it placed to the settings guard", () => {
+    const d = deps();
+    const built = { type: "realtime" as const, instructions: "Coach." };
+    const id = startSideband("rtc_g", { ...ctx, expectedSession: built }, d);
+    const onMessage = vi
+      .mocked(d.sockets[0].on)
+      .mock.calls.find(([ev]) => ev === "message")?.[1];
+    onMessage?.(JSON.stringify({ type: "session.updated", session: built }));
+    expect(get(id, "1")?.isEnded).toBe(false);
+  });
+
   it("returns a fresh id per call", () => {
     const a = startSideband("rtc_a", ctx, deps());
     const b = startSideband("rtc_b", ctx, deps());

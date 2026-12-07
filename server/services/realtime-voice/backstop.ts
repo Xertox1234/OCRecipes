@@ -7,13 +7,15 @@
  *   spoken stays spoken; exact for the record);
  * - only the sentences before the hit are kept in the written record;
  * - at that reply's response.done (the API takes one reply at a time), the
- *   hand-off line carries the user's own words to the phone, which posts them
- *   to the written Coach (Ruling 5), and the stored user line is deleted
- *   (that post stores it again);
- * - the reply its tool calls were owed is dropped.
- * A safe reply is stored like a typed one. Scripted lines (`ocr_kind`) are
- * neither screened nor stored: they are fixed text, and the hand-off line is
- * stored by the phone's post.
+ *   hand-off line carries the user's own words and the id of their stored
+ *   line to the phone, which has the written Coach answer it (Ruling 5); the
+ *   line stays in the record;
+ * - the reply its tool calls were owed is dropped, and the cards it made are
+ *   withdrawn (taken out of the record, their rows taken back).
+ * A safe reply is stored like a typed one. Scripted lines are neither
+ * screened nor stored: they are fixed text, and the hand-off line is stored by
+ * the phone's post. Which replies are scripted comes from the session's own
+ * record of what it asked for, never from the echoed metadata.
  */
 import type {
   ResponseAudioTranscriptDeltaEvent,
@@ -25,13 +27,9 @@ import { logger } from "../../lib/logger";
 import { sentenceBreaks } from "../coach-sentence-release";
 import { VOICE_LINES } from "./config";
 import { HANDOFF_MAX_CHARS } from "./user-turn";
-import { takeCardBlocks } from "./voice-card-state";
-import {
-  lastUserLine,
-  recordAssistantReply,
-  removeLastUserLine,
-} from "./voice-record";
-import { dropToolReply } from "./voice-tools";
+import { noteReplyDone, takeCardBlocks } from "./voice-card-state";
+import { lastUserLine, recordAssistantReply } from "./voice-record";
+import { dropToolReply, withdrawCardsOf } from "./voice-tools";
 import type { VoiceSession } from "./voice-session";
 
 export type BackstopResult =
@@ -129,9 +127,7 @@ export function noteReplyStarted(
 ): void {
   const id = event.response?.id;
   if (!id) return;
-  if (event.response.metadata?.ocr_kind) {
-    replyState(session, id).scripted = true;
-  }
+  if (session.replyKind(id)) replyState(session, id).scripted = true;
 }
 
 /** Each transcript delta: a finished unsafe sentence cancels the reply. Sync. */
@@ -160,22 +156,28 @@ export function backstopAtDone(
   const id = event.response?.id;
   if (!id) return;
   const state = replyState(session, id);
-  if (state.scripted || event.response?.metadata?.ocr_kind) {
+  if (state.scripted || session.replyKind(id)) {
     state.scripted = true;
     return;
   }
   if (!state.stopped && state.backstop.flush().unsafe) stop(session, id, state);
-  if (!state.stopped) return;
-  const text = lastUserLine(session)?.text.slice(0, HANDOFF_MAX_CHARS);
+  if (!state.stopped) {
+    // A reply let through: the first after a card's own response reads it back.
+    noteReplyDone(session, id);
+    return;
+  }
+  const line = lastUserLine(session);
+  const text = line?.text.slice(0, HANDOFF_MAX_CHARS);
   session.speakLine(VOICE_LINES.handoff, {
     ocr_kind: "handoff",
     ...(text && { ocr_text: text }),
+    ...(line?.id != null && { ocr_message_id: String(line.id) }),
   });
 }
 
 /**
  * The last response.done step: writes the reply to the chat (the safe part of
- * a stopped one) and, for a stopped one, deletes the user's line. Storage
+ * a stopped one, without the cards it made, which are withdrawn). Storage
  * errors are logged by kind and never reach the call.
  */
 export async function recordAtDone(
@@ -190,11 +192,11 @@ export async function recordAtDone(
 
   if (state.stopped) {
     try {
-      await removeLastUserLine(session);
+      await withdrawCardsOf(session, id);
     } catch (error) {
       logger.warn(
         { sessionId: session.sessionId, kind: errorKind(error) },
-        "coach voice user line not removed",
+        "coach voice card not withdrawn",
       );
     }
   }

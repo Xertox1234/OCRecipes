@@ -9,11 +9,17 @@ import { performWriteCardSave, WriteCardEditError } from "../../write-cards";
 import {
   getVoiceCardState,
   noteCardMade,
+  noteReplyDone,
   noteUserSpoke,
   takeCardBlocks,
 } from "../voice-card-state";
 import { VoiceSession, type SidebandSocket } from "../voice-session";
-import { dropToolReply, replyAfterTools, runVoiceTool } from "../voice-tools";
+import {
+  CARD_ON_SCREEN_ERROR,
+  dropToolReply,
+  replyAfterTools,
+  runVoiceTool,
+} from "../voice-tools";
 
 const mockLog = vi.hoisted(() => ({
   debug: vi.fn(),
@@ -34,7 +40,12 @@ vi.mock("../../../lib/logger", async (importOriginal) => {
 });
 
 vi.mock("../../../storage", () => ({
-  storage: { getWriteCard: vi.fn(), saveWriteCard: vi.fn() },
+  storage: {
+    getWriteCard: vi.fn(),
+    getLiveWriteCard: vi.fn(),
+    saveWriteCard: vi.fn(),
+    withdrawWriteCard: vi.fn(),
+  },
 }));
 
 vi.mock("../../coach-tools", async (importOriginal) => ({
@@ -145,6 +156,12 @@ const call = (
   callId = `call-${name}-${responseId}`,
 ) => ({ callId, name, arguments: args, responseId });
 
+/** The read-back reply (r2) finished, then the user answered. */
+function yesAfterReadBack(session: VoiceSession) {
+  noteReplyDone(session, "r2");
+  noteUserSpoke(session);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(executeToolCall).mockImplementation(
@@ -170,6 +187,9 @@ beforeEach(() => {
     status: "live",
   } as Awaited<ReturnType<typeof createWriteCardBlock>>);
   vi.mocked(storage.getWriteCard).mockResolvedValue(liveCard());
+  // No live card in the conversation until a test says so.
+  vi.mocked(storage.getLiveWriteCard).mockResolvedValue(undefined);
+  vi.mocked(storage.withdrawWriteCard).mockResolvedValue(undefined);
   vi.mocked(performWriteCardSave).mockResolvedValue({
     scannedItemIds: [9],
   });
@@ -270,7 +290,7 @@ describe("runVoiceTool", () => {
     expect(unasked).toEqual({ error: expect.any(String) });
     expect(storage.saveWriteCard).not.toHaveBeenCalled();
 
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     const saved = await runVoiceTool(
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD }), "r3", "c-r3"),
@@ -295,7 +315,7 @@ describe("runVoiceTool", () => {
   it("confirm_card refuses an id that is not the read-back card", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     const r = await runVoiceTool(
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD_2 }), "r3"),
@@ -307,7 +327,7 @@ describe("runVoiceTool", () => {
   it("confirm_card never saves an allergy card", async () => {
     const { session } = makeSession();
     noteCardMade(session, { cardId: CARD, responseId: "r1" });
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     vi.mocked(storage.getWriteCard).mockResolvedValue(
       liveCard({ kind: "allergy" }),
     );
@@ -322,7 +342,7 @@ describe("runVoiceTool", () => {
   it("confirm_card refuses a card no longer live (tapped or replaced) and clears it", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     vi.mocked(storage.getWriteCard).mockResolvedValue(
       liveCard({ status: "saved" }),
     );
@@ -338,7 +358,7 @@ describe("runVoiceTool", () => {
   it("confirm_card turns a save refusal into a short error", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     vi.mocked(performWriteCardSave).mockRejectedValueOnce(
       new WriteCardEditError("These changes can't be saved."),
     );
@@ -363,7 +383,7 @@ describe("runVoiceTool", () => {
     );
     const { session } = makeSession();
     await runVoiceTool(session, call("add_family_allergy", "{}", "r1"));
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     const r = await runVoiceTool(
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD }), "r3"),
@@ -377,7 +397,7 @@ describe("runVoiceTool", () => {
   it("never saves a family card whose payload can't be read (fails closed)", async () => {
     const { session } = makeSession();
     noteCardMade(session, { cardId: CARD, responseId: "r1" });
-    noteUserSpoke(session);
+    yesAfterReadBack(session);
     vi.mocked(storage.getWriteCard).mockResolvedValue(
       liveCard({ kind: "family", payload: { junk: true } }),
     );
@@ -392,6 +412,7 @@ describe("runVoiceTool", () => {
   it("refuses a second proposal while a card is live, without replacing it", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    vi.mocked(storage.getLiveWriteCard).mockResolvedValue(liveCard());
     const r = await runVoiceTool(
       session,
       call("log_food_item", "{}", "r3", "c2"),
@@ -404,9 +425,8 @@ describe("runVoiceTool", () => {
   it("takes a new proposal once storage says the old card is no longer live", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
-    vi.mocked(storage.getWriteCard).mockResolvedValue(
-      liveCard({ status: "saved" }),
-    );
+    // Saved by a tap: the conversation has no live card.
+    vi.mocked(storage.getLiveWriteCard).mockResolvedValue(undefined);
     vi.mocked(createWriteCardBlock).mockResolvedValueOnce({
       type: "write_card",
       cardId: CARD_2,
@@ -420,6 +440,95 @@ describe("runVoiceTool", () => {
     );
     expect(r).toMatchObject({ cardId: CARD_2 });
     expect(getVoiceCardState(session).liveCardId).toBe(CARD_2);
+  });
+
+  it("a yes heard before the read-back finished does not arm the save", async () => {
+    const { session } = makeSession();
+    await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    // The user talks while the tool runs, before the card is read back.
+    noteUserSpoke(session);
+    const early = await runVoiceTool(
+      session,
+      call("confirm_card", JSON.stringify({ cardId: CARD }), "r2", "c-r2"),
+    );
+    expect(early).toEqual({ error: expect.any(String) });
+
+    // The read-back ends; nothing heard since: still refused.
+    noteReplyDone(session, "r2");
+    const unanswered = await runVoiceTool(
+      session,
+      call("confirm_card", JSON.stringify({ cardId: CARD }), "r3", "c-r3"),
+    );
+    expect(unanswered).toEqual({ error: expect.any(String) });
+    expect(storage.saveWriteCard).not.toHaveBeenCalled();
+
+    noteUserSpoke(session);
+    const saved = await runVoiceTool(
+      session,
+      call("confirm_card", JSON.stringify({ cardId: CARD }), "r4", "c-r4"),
+    );
+    expect(saved).toMatchObject({ saved: true });
+  });
+
+  it("the card's own response ending is not the read-back", async () => {
+    const { session } = makeSession();
+    await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    noteReplyDone(session, "r1");
+    noteUserSpoke(session);
+    const r = await runVoiceTool(
+      session,
+      call("confirm_card", JSON.stringify({ cardId: CARD }), "r2", "c-r2"),
+    );
+    expect(r).toEqual({ error: expect.any(String) });
+  });
+
+  it("two write tools at once in one response make exactly one card", async () => {
+    const { session, socket } = makeSession();
+    await Promise.all([
+      runVoiceTool(session, call("log_food_item", "{}", "r1", "a")),
+      runVoiceTool(session, call("log_food_item", "{}", "r1", "b")),
+    ]);
+    expect(createWriteCardBlock).toHaveBeenCalledTimes(1);
+    const outs = [outputOf(socket, "a"), outputOf(socket, "b")];
+    expect(outs.filter((o) => o.cardId === CARD)).toHaveLength(1);
+    expect(outs.filter((o) => o.error === CARD_ON_SCREEN_ERROR)).toHaveLength(
+      1,
+    );
+  });
+
+  it("refuses a proposal while typed chat has a card live in the conversation", async () => {
+    vi.mocked(storage.getLiveWriteCard).mockResolvedValue(
+      liveCard({ id: CARD_2 }),
+    );
+    const { session } = makeSession();
+    const r = await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    expect(r).toEqual({ error: CARD_ON_SCREEN_ERROR });
+    expect(createWriteCardBlock).not.toHaveBeenCalled();
+    expect(storage.getLiveWriteCard).toHaveBeenCalledWith(5, "1");
+  });
+
+  it("a write tool for a stopped response makes no card", async () => {
+    const { session } = makeSession();
+    dropToolReply(session, "r1");
+    const r = await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    expect(r).toEqual({ error: expect.any(String) });
+    expect(createWriteCardBlock).not.toHaveBeenCalled();
+    expect(getVoiceCardState(session).liveCardId).toBeNull();
+  });
+
+  it("a card being built when its response is stopped is taken back", async () => {
+    const { session } = makeSession();
+    vi.mocked(createWriteCardBlock).mockImplementationOnce(async () => {
+      // The backstop stops the reply while the row is written; the real
+      // builder then sees isAborted() and takes its row back (returns null).
+      dropToolReply(session, "r1");
+      return null;
+    });
+    const r = await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    const ctx = vi.mocked(createWriteCardBlock).mock.calls[0][1];
+    expect(ctx.isAborted?.()).toBe(true);
+    expect(r).toEqual({ error: expect.any(String) });
+    expect(getVoiceCardState(session).liveCardId).toBeNull();
   });
 
   it("malformed JSON arguments → { error }, no throw, still replies", async () => {

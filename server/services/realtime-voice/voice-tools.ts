@@ -31,6 +31,7 @@ import {
   getVoiceCardState,
   noteCardMade,
   readBackCardId,
+  takeCardsOf,
 } from "./voice-card-state";
 import type { VoiceSession } from "./voice-session";
 
@@ -55,11 +56,17 @@ const ERRORS = {
   allergy: "The user saves an allergy card by tapping Save.",
   notLive: "That card is no longer on screen.",
   alreadySaved: "That card is already saved.",
+  stopped: "That reply was stopped, so no card was made.",
 } as const;
 
 /** The card is on screen already: refuse, so it is not silently replaced. */
 class CardOnScreen extends Error {
   override name = "CardOnScreen";
+}
+
+/** The backstop stopped the response: it makes no card. */
+class ResponseStopped extends Error {
+  override name = "ResponseStopped";
 }
 
 const confirmArgsSchema = z.object({ cardId: z.string().min(1) });
@@ -94,14 +101,17 @@ function writesAnAllergy(card: CoachWriteCard): boolean {
   return !payload.success || payload.data.allergens.length > 0;
 }
 
-/** Whether the session's live card is still live in storage; clears it if not. */
-async function liveCardStillLive(session: VoiceSession): Promise<boolean> {
-  const id = getVoiceCardState(session).liveCardId;
-  if (!id) return false;
-  const card = await storage.getWriteCard(id, session.userId);
-  if (card?.status === "live") return true;
-  // Saved by a tap, or replaced: nothing of ours is on screen.
-  clearLiveCard(session);
+/**
+ * Whether the conversation has a live card: ours, or one typed chat made.
+ * Clears ours when nothing is live (saved by a tap, or replaced).
+ */
+async function cardOnScreen(session: VoiceSession): Promise<boolean> {
+  const live = await storage.getLiveWriteCard(
+    session.conversationId,
+    session.userId,
+  );
+  if (live) return true;
+  if (getVoiceCardState(session).liveCardId) clearLiveCard(session);
   return false;
 }
 
@@ -117,6 +127,12 @@ interface ToolResponse {
   dropped?: boolean;
 }
 const toolResponses = new WeakMap<object, Map<string, ToolResponse>>();
+/** Responses the backstop stopped: they make no card. Kept for the call. */
+const stoppedResponses = new WeakMap<object, Set<string>>();
+
+function isStopped(session: object, responseId: string): boolean {
+  return stoppedResponses.get(session)?.has(responseId) ?? false;
+}
 
 function toolResponsesOf(session: object): Map<string, ToolResponse> {
   let map = toolResponses.get(session);
@@ -150,6 +166,33 @@ export function dropToolReply(session: VoiceSession, responseId: string): void {
   };
   entry.dropped = true;
   responses.set(responseId, entry);
+  let stopped = stoppedResponses.get(session);
+  if (!stopped) {
+    stopped = new Set();
+    stoppedResponses.set(session, stopped);
+  }
+  stopped.add(responseId);
+}
+
+/**
+ * The backstop stopped `responseId`: the cards it made are taken out of the
+ * record and their rows withdrawn (the chat's path for a card no reply will
+ * show), so nothing it offered stays live.
+ */
+export async function withdrawCardsOf(
+  session: VoiceSession,
+  responseId: string,
+): Promise<void> {
+  for (const block of takeCardsOf(session, responseId)) {
+    if (block.type !== "write_card") continue;
+    await storage.withdrawWriteCard({
+      cardId: block.cardId,
+      userId: session.userId,
+      previous: block.replacesCardId
+        ? { id: block.replacesCardId, status: "replaced" }
+        : null,
+    });
+  }
 }
 
 /**
@@ -185,6 +228,8 @@ export async function runVoiceTool(
   } catch (error) {
     if (error instanceof CardOnScreen) {
       output = { error: CARD_ON_SCREEN_ERROR };
+    } else if (error instanceof ResponseStopped) {
+      output = { error: ERRORS.stopped };
     } else if (
       error instanceof Error &&
       error.message.startsWith("Unknown tool:")
@@ -228,6 +273,7 @@ async function runTool(
   // One ReplyResult per tool call: the chat's proposal logic records the
   // call's card on it, and the card's row is made here, at once, so the
   // Coach can read it back and the user can answer.
+  const stopped = () => session.isEnded || isStopped(session, call.responseId);
   const reply = newReplyResult();
   const propose = createWriteCardProposalHandler({
     userId: session.userId,
@@ -238,36 +284,50 @@ async function runTool(
     planShopCard: false,
     // Voice writes always wait for a yes: nothing is logged at once.
     quickLog: false,
-    isAborted: () => session.isEnded,
+    isAborted: stopped,
     reply,
   });
-  const result = await executeToolCall(call.name, args, session.userId, {
-    tz: session.tz,
-    ...session.toolOpts,
-    onWriteCardProposal: async (p: WriteCardProposal) => {
-      if (await liveCardStillLive(session)) throw new CardOnScreen();
-      return propose(p);
-    },
-  });
-  if (!reply.writeCardProposal) return result;
-
-  const block: CoachBlock | null = await createWriteCardBlock(
-    reply.writeCardProposal,
-    {
-      conversationId: session.conversationId,
-      userId: session.userId,
+  const cards = getVoiceCardState(session);
+  let reserved = false;
+  try {
+    const result = await executeToolCall(call.name, args, session.userId, {
       tz: session.tz,
-      isAborted: () => session.isEnded,
-    },
-    reply.writeCardPrepared,
-  );
-  if (block?.type !== "write_card") return { error: ERRORS.noCard };
-  noteCardMade(session, {
-    cardId: block.cardId,
-    responseId: call.responseId,
-    block,
-  });
-  return { ...result, cardId: block.cardId };
+      ...session.toolOpts,
+      onWriteCardProposal: async (p: WriteCardProposal) => {
+        if (stopped()) throw new ResponseStopped();
+        // The one card slot is taken before any await, so a second write
+        // tool running beside this one is refused, not given a second card.
+        if (cards.cardPending) throw new CardOnScreen();
+        cards.cardPending = true;
+        reserved = true;
+        if (await cardOnScreen(session)) throw new CardOnScreen();
+        return propose(p);
+      },
+    });
+    if (!reply.writeCardProposal) return result;
+
+    // A response stopped while the row is written gets it taken back.
+    const block: CoachBlock | null = await createWriteCardBlock(
+      reply.writeCardProposal,
+      {
+        conversationId: session.conversationId,
+        userId: session.userId,
+        tz: session.tz,
+        isAborted: stopped,
+      },
+      reply.writeCardPrepared,
+    );
+    if (isStopped(session, call.responseId)) return { error: ERRORS.stopped };
+    if (block?.type !== "write_card") return { error: ERRORS.noCard };
+    noteCardMade(session, {
+      cardId: block.cardId,
+      responseId: call.responseId,
+      block,
+    });
+    return { ...result, cardId: block.cardId };
+  } finally {
+    if (reserved) cards.cardPending = false;
+  }
 }
 
 async function confirmCard(

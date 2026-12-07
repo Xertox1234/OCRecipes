@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { fetch, FormData, WebSocket } from "undici";
+import type { RealtimeSessionCreateRequest } from "openai/resources/realtime/realtime";
 import { AI_DAILY_CAPS } from "@shared/types/premium";
 import { logger } from "../../lib/logger";
 import { storage } from "../../storage";
@@ -78,8 +79,10 @@ export interface SidebandContext {
   conversationId: number;
   tz: string;
   toolOpts: ExecuteToolOptions;
-  /** Minutes left today after the route's claim of minute 1. */
-  minutesLeftToday: number;
+  /** Minutes left today after the route's claim of minute 1; null if unknown. */
+  minutesLeftToday: number | null;
+  /** The session placed with the call: settings updates must match it. */
+  expectedSession?: RealtimeSessionCreateRequest;
   /** The app draws the allergy card (written record, Task 7). */
   allergyCard?: boolean;
 }
@@ -195,6 +198,7 @@ export function startSideband(
           AI_DAILY_CAPS.realtimeVoiceMinute,
         )),
     minutesLeftToday: ctx.minutesLeftToday,
+    expectedSession: ctx.expectedSession,
     allergyCard: ctx.allergyCard ?? false,
     handlers: deps.handlers ?? buildTurnHandlers(),
   });

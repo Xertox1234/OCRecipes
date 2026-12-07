@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { VOICE_LINES } from "../config";
 import type { VoiceSession } from "../voice-session";
-import { getVoiceCardState } from "../voice-card-state";
+import {
+  getVoiceCardState,
+  noteCardMade,
+  noteReplyDone,
+} from "../voice-card-state";
 
 import {
   decideUserTurn,
@@ -138,8 +142,15 @@ describe("handleUserTranscript and the read-back card", () => {
     mockRecord.recordUserLine.mockResolvedValue(undefined);
   });
 
+  /** A card made in r1 and read back by r2: the next turn answers it. */
+  function cardReadBack(session: VoiceSession) {
+    noteCardMade(session, { cardId: "card", responseId: "r1" });
+    noteReplyDone(session, "r2");
+  }
+
   it("a heard and answered turn marks that the user spoke", async () => {
     const f = fakeSession();
+    cardReadBack(f.session);
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
     await handleUserTranscript(f.session, "Yes, save it.");
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(true);
@@ -147,6 +158,7 @@ describe("handleUserTranscript and the read-back card", () => {
 
   it("a handoff, an empty or a failed turn does not", async () => {
     const f = fakeSession();
+    cardReadBack(f.session);
     await handleUserTranscript(f.session, SAFETY);
     await handleUserTranscript(f.session, "  ");
     handleTranscriptFailed(f.session);

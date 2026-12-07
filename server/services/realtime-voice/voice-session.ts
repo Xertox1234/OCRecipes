@@ -2,8 +2,10 @@
  * Coach realtime voice (roadmap V3): one call's sideband session. The server
  * joins the call's WebSocket (`?call_id=rtc_…`) and is the only side that may
  * ask the model for a reply (`create_response` is off). This object:
- * - guards the call: a reply, a settings change or a text item the server did
- *   not make hangs the call up (plan Review Focus 2);
+ * - guards the call: a reply the server did not ask for (proved by a one-time
+ *   mark only the server knows), a settings change from the session the
+ *   route built, or an item only a client adds hangs the call up (plan Review
+ *   Focus 2);
  * - meters it: one daily-cap claim per connected minute (Ruling 1), warns a
  *   minute before either cap, and ends at either cap;
  * - ends it once: hangup, socket close, registry removal.
@@ -15,11 +17,13 @@ import type {
   ConversationItemInputAudioTranscriptionCompletedEvent,
   ConversationItemInputAudioTranscriptionFailedEvent,
   RealtimeResponseCreateParams,
+  RealtimeSessionCreateRequest,
   ResponseAudioTranscriptDeltaEvent,
   ResponseCreatedEvent,
   ResponseDoneEvent,
   ResponseFunctionCallArgumentsDoneEvent,
 } from "openai/resources/realtime/realtime";
+import { randomUUID } from "node:crypto";
 import { logger } from "../../lib/logger";
 import type { ExecuteToolOptions } from "../coach-tools/types";
 import { SESSION_MAX_MINUTES, VOICE_LINES } from "./config";
@@ -67,7 +71,7 @@ export interface TurnHandlers {
     session: VoiceSession,
     event: ResponseDoneEvent,
   ): MaybePromise;
-  /** A reply the server asked for has started (its metadata says which). */
+  /** A reply the server asked for has started (`session.replyKind` says which). */
   onResponseCreated?(
     session: VoiceSession,
     event: ResponseCreatedEvent,
@@ -91,8 +95,18 @@ export interface VoiceSessionOptions {
   hangup: (callId: string) => Promise<void>;
   /** Claims the next connected minute; false at the daily cap. */
   claimMinute: () => Promise<boolean>;
-  /** Minutes left today after the route's claim of minute 1. */
-  minutesLeftToday: number;
+  /**
+   * Minutes left today after the route's claim of minute 1; null when the
+   * count could not be read (no "last minute today" warning then). 0 means
+   * this call starts on today's last minute: it is said at once.
+   */
+  minutesLeftToday: number | null;
+  /**
+   * The session the route built for the call. A settings update that differs
+   * from it (instructions, tool names, create_response) hangs up; without it
+   * every settings update does (fails closed).
+   */
+  expectedSession?: RealtimeSessionCreateRequest;
   /** The app draws the allergy card (it listed `allergy`, with write cards on). */
   allergyCard?: boolean;
   handlers?: TurnHandlers;
@@ -109,18 +123,54 @@ function errorKind(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
 }
 
+/** A content part's type, read loosely: a client may send any. */
+function partTypes(item: { content?: unknown }): string[] {
+  return Array.isArray(item.content)
+    ? item.content.map((part) => String((part as { type?: unknown })?.type))
+    : [];
+}
+
 /**
- * A message only a client adds: any system message (the server never adds
- * one), or a user message carrying typed text or an image. Spoken turns
- * arrive as `input_audio` parts and pass.
+ * An item only a client adds: any system message (the server never adds
+ * one), a user message carrying typed text or an image, an assistant message
+ * carrying text (the model speaks: its own parts are `output_audio`), or a
+ * tool result for a call the server did not answer itself. Spoken turns,
+ * the model's speech and its tool calls pass.
  */
-function isAddedText(item: ConversationItem | undefined): boolean {
-  if (!item || item.type !== "message") return false;
+function isForeignItem(
+  item: ConversationItem | undefined,
+  sentCallIds: ReadonlySet<string>,
+): boolean {
+  if (!item) return false;
+  if (item.type === "function_call_output") {
+    return !sentCallIds.has(item.call_id);
+  }
+  if (item.type !== "message") return false;
   if (item.role === "system") return true;
-  if (item.role !== "user") return false;
-  return (item.content ?? []).some(
-    (part) => part.type === "input_text" || part.type === "input_image",
-  );
+  const types = partTypes(item);
+  if (item.role === "user") {
+    return types.some((t) => t === "input_text" || t === "input_image");
+  }
+  return types.some((t) => t === "text" || t === "output_text");
+}
+
+/** The parts of a session a settings change may not touch. */
+function sessionDigest(session: unknown): string {
+  const s = (session ?? {}) as {
+    instructions?: unknown;
+    tools?: unknown;
+    audio?: {
+      input?: { turn_detection?: { create_response?: unknown } | null };
+    };
+  };
+  const tools = Array.isArray(s.tools)
+    ? s.tools.map((t) => String((t as { name?: unknown })?.name)).sort()
+    : [];
+  return JSON.stringify([
+    s.instructions ?? null,
+    tools,
+    s.audio?.input?.turn_detection?.create_response ?? null,
+  ]);
 }
 
 export class VoiceSession {
@@ -143,7 +193,13 @@ export class VoiceSession {
   private minutesLeftToday: number;
   private capEnding = false;
   private pendingCapReason: VoiceEndReason = "session_cap";
-  private sessionUpdates = 0;
+  private readonly expectedDigest: string | null;
+  /** One-time marks of replies asked for and not yet started → their kind. */
+  private readonly pendingReplies = new Map<string, string | null>();
+  /** Replies started with a valid mark → their kind (null: not scripted). */
+  private readonly replyKinds = new Map<string, string | null>();
+  /** Tool calls the server sent a result for. */
+  private readonly sentCallIds = new Set<string>();
   private endListeners: (() => void)[] = [];
   private ending: Promise<void> | null = null;
   private reason: VoiceEndReason | null = null;
@@ -159,11 +215,27 @@ export class VoiceSession {
     this.toolOpts = opts.toolOpts;
     this.allergyCard = opts.allergyCard ?? false;
     this.handlers = opts.handlers ?? {};
-    this.minutesLeftToday = opts.minutesLeftToday;
+    this.minutesLeftToday = opts.minutesLeftToday ?? 0;
+    this.expectedDigest = opts.expectedSession
+      ? sessionDigest(opts.expectedSession)
+      : null;
     this.startedAt = opts.now();
     this.socket.on("message", (d) => this.onMessage(d));
     this.socket.on("close", () => void this.end("socket_closed"));
     this.clock = opts.setInterval(() => void this.onTick(), MINUTE_MS);
+    // The call starts on today's last minute (the count was read: 0 left).
+    if (opts.minutesLeftToday === 0) {
+      this.speakLine(VOICE_LINES.lastMinuteToday, { ocr_kind: "warning" });
+    }
+  }
+
+  /**
+   * The kind of a reply the server asked for, from its own record (never the
+   * echo): the `ocr_kind` it was asked with, null for an unscripted reply,
+   * undefined for a reply it does not know.
+   */
+  replyKind(responseId: string): string | null | undefined {
+    return this.replyKinds.get(responseId);
   }
 
   get isEnded(): boolean {
@@ -182,16 +254,38 @@ export class VoiceSession {
   /** Sends one client event on the sideband. Dropped after the end. */
   send(event: object): void {
     if (this.isEnded) return;
+    const item = event as {
+      type?: unknown;
+      item?: { type?: unknown; call_id?: unknown };
+    };
+    if (
+      item.type === "conversation.item.create" &&
+      item.item?.type === "function_call_output" &&
+      typeof item.item.call_id === "string"
+    ) {
+      this.sentCallIds.add(item.item.call_id);
+    }
     this.socket.send(JSON.stringify(event));
   }
 
-  /** Asks the model for a reply. Every reply the server asks for is marked as its own. */
+  /**
+   * Asks the model for a reply. Each carries a one-time mark (`ocr_nonce`)
+   * the server records with the reply's kind: only a reply started with a
+   * recorded mark is the server's.
+   */
   requestReply(extra: RealtimeResponseCreateParams = {}): void {
+    if (this.isEnded) return;
+    const nonce = randomUUID();
+    this.pendingReplies.set(nonce, extra.metadata?.ocr_kind ?? null);
     this.send({
       type: "response.create",
       response: {
         ...extra,
-        metadata: { ...(extra.metadata ?? {}), ocr_origin: "server" },
+        metadata: {
+          ...(extra.metadata ?? {}),
+          ocr_origin: "server",
+          ocr_nonce: nonce,
+        },
       },
     });
   }
@@ -276,9 +370,15 @@ export class VoiceSession {
   private route(event: { type?: unknown } & Record<string, unknown>): void {
     switch (event.type) {
       case "session.updated":
-        // The first is the call's own setup; the server makes no later ones.
-        this.sessionUpdates++;
-        if (this.sessionUpdates > 1) void this.end("tamper");
+        // The call's own setup echoes the session the route built; anything
+        // else is a change the server did not make.
+        if (
+          this.expectedDigest === null ||
+          sessionDigest((event as { session?: unknown }).session) !==
+            this.expectedDigest
+        ) {
+          void this.end("tamper");
+        }
         return;
       case "response.created": {
         const response = (
@@ -289,7 +389,12 @@ export class VoiceSession {
             };
           }
         ).response;
-        if (response?.metadata?.ocr_origin !== "server") {
+        const nonce = response?.metadata?.ocr_nonce;
+        const kind =
+          typeof nonce === "string"
+            ? this.pendingReplies.get(nonce)
+            : undefined;
+        if (kind === undefined || !response?.id) {
           this.socket.send(
             JSON.stringify({
               type: "response.cancel",
@@ -299,12 +404,20 @@ export class VoiceSession {
           void this.end("tamper");
           return;
         }
+        // A mark is good once.
+        this.pendingReplies.delete(nonce as string);
+        this.replyKinds.set(response.id, kind);
         this.callHandler("onResponseCreated", event);
         return;
       }
       case "conversation.item.created":
       case "conversation.item.added":
-        if (isAddedText((event as { item?: ConversationItem }).item)) {
+        if (
+          isForeignItem(
+            (event as { item?: ConversationItem }).item,
+            this.sentCallIds,
+          )
+        ) {
           void this.end("tamper");
         }
         return;
@@ -323,9 +436,11 @@ export class VoiceSession {
       case "response.done": {
         const done = event as unknown as ResponseDoneEvent;
         this.callHandler("onResponseDone", event);
+        const doneId = done.response?.id;
         if (
           this.capEnding &&
-          done.response?.metadata?.ocr_kind === CAP_END_KIND
+          doneId !== undefined &&
+          this.replyKinds.get(doneId) === CAP_END_KIND
         ) {
           void this.end(this.pendingCapReason);
         }

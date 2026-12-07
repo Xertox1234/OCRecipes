@@ -86,6 +86,17 @@ describe("voice session registry", () => {
     expect(get("s2", "1")).toBeUndefined();
   });
 
+  it("never stores a session that already ended, nor ends the user's live call for it", async () => {
+    const live = makeSession("s1", "1", "rtc_1");
+    register(live.session);
+    const dead = makeSession("s2", "1", "rtc_2");
+    await dead.session.end("socket_closed");
+    register(dead.session);
+    expect(get("s2", "1")).toBeUndefined();
+    expect(get("s1", "1")).toBe(live.session);
+    expect(live.session.isEnded).toBe(false);
+  });
+
   it("hangUpAll hangs up every live session", async () => {
     const a = makeSession("s1", "1", "rtc_1");
     const b = makeSession("s2", "2", "rtc_2");
