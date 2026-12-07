@@ -24,6 +24,7 @@ import { clearHomeActionsState } from "@/lib/home-actions-storage";
 import { clearFeatureTipsState } from "@/lib/feature-tips-storage";
 import { clearBriefSeen } from "@/lib/coach-brief-seen";
 import { clearCoachDisclaimerDismissed } from "@/lib/coach-disclaimer-storage";
+import { clearVoiceNoticeSeen } from "@/components/coach/coach-voice-utils";
 import { clearCoachCameraMark } from "@/lib/coach-camera-mark";
 import { clearAllFormAnswers } from "@/components/coach/blocks/write-cards/write-card-session";
 import { clearRecentSearches } from "@/lib/recent-recipe-searches-storage";
@@ -203,6 +204,9 @@ export async function clearDurableLocalState(): Promise<boolean> {
     // The Coach AI disclaimer's dismissal: one global key, so the next account
     // on this phone would otherwise never see the disclaimer.
     if (!(await clearCoachDisclaimerDismissed())) ok = false;
+    // The voice-call notice (V3) says who hears the user's voice: one global
+    // flag, so the next account must be told again.
+    if (!(await clearVoiceNoticeSeen())) ok = false;
     // The Android camera mark: after a process kill it would offer the next
     // account the previous user's pending Coach photo.
     if (!(await clearCoachCameraMark())) ok = false;

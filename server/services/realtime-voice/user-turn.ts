@@ -23,7 +23,8 @@ export type UserTurnDecision =
 export function decideUserTurn(text: string): UserTurnDecision {
   if (text.trim() === "") return { kind: "not_caught" };
   if (classifyIntent(text).intent === "safety_refusal") {
-    return { kind: "handoff", text: text.slice(0, HANDOFF_MAX_CHARS) };
+    // Trimmed as the chat's send trims it (the phone posts this text).
+    return { kind: "handoff", text: text.trim().slice(0, HANDOFF_MAX_CHARS) };
   }
   return { kind: "reply" };
 }

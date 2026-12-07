@@ -84,6 +84,12 @@ interface Args {
   ) => void | Promise<void>;
   /** The camera or library could not be opened (static copy). */
   onPickFailure: (message: string) => void;
+  /**
+   * The flow is over and `isPhotoBusy()` is false again, however it ended
+   * (sent, failed, or the user backed out of the picker, which changes no
+   * state). A turn that waited on the picker can go now.
+   */
+  onIdle?: () => void;
 }
 
 /** The photo or barcode for this turn; null when the user backed out. */
@@ -248,6 +254,7 @@ export function useCoachPhotoSend(args: Args) {
       ).finally(() => {
         sendingRef.current = false;
         setIsSendingPhoto(false);
+        argsRef.current.onIdle?.();
       });
     },
     [blocked],

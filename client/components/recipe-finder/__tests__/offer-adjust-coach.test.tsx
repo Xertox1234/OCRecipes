@@ -40,6 +40,14 @@ vi.mock("@/hooks/useCoachStream", () => ({
   }),
 }));
 vi.mock("@/components/UpgradeModal", () => ({ UpgradeModal: () => null }));
+// The chat's voice-call notice sheet (always mounted) draws its own Cancel.
+vi.mock("@/components/ConfirmationModal", () => ({
+  useConfirmationModal: () => ({
+    confirm: vi.fn(),
+    ConfirmationModal: () => null,
+    behindContentA11yProps: {},
+  }),
+}));
 vi.mock("@/hooks/useChat", () => ({
   useChatMessages: () => ({ data: chat.messages }),
   useDeleteChatMessageForRetry: () => ({ mutateAsync: vi.fn() }),

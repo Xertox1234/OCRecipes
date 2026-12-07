@@ -32,8 +32,11 @@ export function lastUserLine(session: VoiceSession): LastUserLine | null {
  */
 export async function recordUserLine(
   session: VoiceSession,
-  text: string,
+  spoken: string,
 ): Promise<number> {
+  // Trimmed as the chat's send trims a typed message: a hand-off resends
+  // this text as a Regenerate, which must match the stored line exactly.
+  const text = spoken.trim();
   const line: LastUserLine = { id: null, text };
   lastLines.set(session, line);
   const message = await storage.createChatMessage(

@@ -64,6 +64,24 @@ import { useSpeechToText } from "@/hooks/useSpeechToText";
 import { useHandsFree } from "@/hooks/useHandsFree";
 import CoachHandsFreeButton from "@/components/coach/CoachHandsFreeButton";
 import CoachHandsFreeBar from "@/components/coach/CoachHandsFreeBar";
+import CoachVoiceCallBar, {
+  CoachVoiceCallButton,
+} from "@/components/coach/CoachVoiceCallBar";
+import { fetchVoiceStatus, useCoachVoiceCall } from "@/hooks/useCoachVoiceCall";
+import {
+  COACH_VOICE_STATUS_KEY,
+  VOICE_NOTICE,
+  VOICE_NOTICE_SEEN_KEY,
+  endLineFor,
+  endLineNeedsStatus,
+  handoffErrorPlan,
+  voiceButtonVisible,
+  type HandoffSend,
+  type VoiceCallStatus,
+  type VoiceStatus,
+} from "@/components/coach/coach-voice-utils";
+import { useConfirmationModal } from "@/components/ConfirmationModal";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   HANDS_FREE_SPEECH_ID,
   handsFreeStopMessage,
@@ -86,7 +104,7 @@ import {
   loggedAtOnceReceipt,
   refetchedSavedRefreshKeys,
 } from "@/lib/write-card-refresh";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Spacing } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
@@ -185,6 +203,9 @@ function isScrollView(ref: unknown): ref is ScrollView {
     typeof (ref as { scrollToEnd?: unknown }).scrollToEnd === "function"
   );
 }
+
+/** A voice call offers the write cards this chat draws (it sends writeCards). */
+const VOICE_CARD_CAPABILITY = { writeCards: true } as const;
 
 /** The edits for the write cards among `blocks`, or one shared empty object. */
 const NO_CARD_EDITS: Record<string, WriteCardEdits> = {};
@@ -335,7 +356,18 @@ export default function CoachChat({
     text: string | null;
     lastSavedId: number | null;
     regenerateOf?: number;
+    /** A voice call's hand-off (V3): never put back in the message box. */
+    handoff?: HandoffSend;
   } | null>(null);
+  // Voice hand-offs waiting for the turn to be free (a reply still running,
+  // a photo on its way). Flushed one at a time by the effect after
+  // handleSend; the tick makes a new arrival re-run it.
+  const handoffQueueRef = useRef<HandoffSend[]>([]);
+  const [handoffTick, setHandoffTick] = useState(0);
+  const enqueueHandoff = useCallback((send: HandoffSend) => {
+    handoffQueueRef.current.push(send);
+    setHandoffTick((tick) => tick + 1);
+  }, []);
   const [streamingError, setStreamingError] = useState<string | null>(null);
   const [isAtDailyLimit, setIsAtDailyLimit] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -482,12 +514,117 @@ export default function CoachChat({
     speechInterrupted: handsFreeSpeechInterrupted,
   } = handsFree;
 
+  // Coach realtime voice (roadmap V3): a live call in this chat. The Coach's
+  // written answers come back through the chat's own send (the hand-off).
+  const {
+    state: voiceState,
+    nativeReady: voiceNativeReady,
+    start: startVoice,
+    stop: stopVoice,
+  } = useCoachVoiceCall({
+    conversationId,
+    cardCapability: VOICE_CARD_CAPABILITY,
+    onHandoff: enqueueHandoff,
+  });
+  // Asked only where the button could show (Coach Pro, no screen reader, a
+  // build with WebRTC, a conversation): the server answers the rest.
+  const voiceCouldShow =
+    hasVoice &&
+    !screenReaderEnabled &&
+    voiceNativeReady &&
+    conversationId !== null;
+  const { data: voiceStatus } = useQuery({
+    queryKey: COACH_VOICE_STATUS_KEY,
+    queryFn: fetchVoiceStatus,
+    enabled: voiceCouldShow,
+    meta: { silentError: true },
+  });
+  const showVoiceButton =
+    hasVoice &&
+    voiceButtonVisible({
+      status: voiceStatus,
+      screenReaderEnabled,
+      nativeReady: voiceNativeReady,
+      conversationId,
+    });
+  const voiceActive =
+    voiceState.status === "connecting" || voiceState.status === "live";
+
   // The chat stays mounted under a pushed screen (cook mode, the scanner)
-  // and under the other tabs: the loop must not listen or speak from there.
+  // and under the other tabs: the loop must not listen or speak from there,
+  // and a call must not keep running (and metering) from there.
   const isFocused = useIsFocused();
   useEffect(() => {
-    if (!isFocused) stopHandsFree("background");
-  }, [isFocused, stopHandsFree]);
+    if (isFocused) return;
+    stopHandsFree("background");
+    stopVoice();
+  }, [isFocused, stopHandsFree, stopVoice]);
+  // The host keeps this chat mounted when it opens another conversation: a
+  // call belongs to the conversation it was placed in, and so do its
+  // hand-offs still waiting to go out.
+  useEffect(
+    () => () => {
+      stopVoice();
+      handoffQueueRef.current = [];
+    },
+    [conversationId, stopVoice],
+  );
+
+  // The one local line a call leaves when it ends (never sent anywhere). It
+  // shows in the conversation the call was placed in, until the next call or
+  // the next typed send.
+  const [voiceEndLine, setVoiceEndLine] = useState<{
+    convId: number | null;
+    text: string;
+  } | null>(null);
+  const voiceCallConvIdRef = useRef<number | null>(null);
+  const voiceEndEpochRef = useRef(0);
+  const prevVoiceStatusRef = useRef<VoiceCallStatus>("idle");
+  useEffect(() => {
+    const prev = prevVoiceStatusRef.current;
+    prevVoiceStatusRef.current = voiceState.status;
+    const wasActive = prev === "connecting" || prev === "live";
+    if (voiceActive && !wasActive) voiceCallConvIdRef.current = conversationId;
+    const reason = voiceState.endReason;
+    if (voiceState.status !== "ended" || prev === "ended" || !reason) return;
+    voiceEndEpochRef.current += 1;
+    const epoch = voiceEndEpochRef.current;
+    const convId = voiceCallConvIdRef.current;
+    // "cap" is the call's ten minutes or the day's last one: the status
+    // read after the end tells which (the hook has just invalidated it, so
+    // this joins that refetch). An unread status says only "ended".
+    const statusAfter: Promise<VoiceStatus | undefined> = endLineNeedsStatus(
+      reason,
+    )
+      ? queryClient
+          .fetchQuery({
+            queryKey: COACH_VOICE_STATUS_KEY,
+            queryFn: fetchVoiceStatus,
+            staleTime: 0,
+          })
+          .catch(() => undefined)
+      : Promise.resolve(undefined);
+    void statusAfter.then((status) => {
+      if (voiceEndEpochRef.current !== epoch) return;
+      const text = endLineFor(reason, { status });
+      if (text === null) return;
+      setVoiceEndLine({ convId, text });
+      // Android reads it from the line's live region.
+      if (Platform.OS === "ios") {
+        AccessibilityInfo.announceForAccessibility(text);
+      }
+    });
+  }, [
+    voiceState.status,
+    voiceState.endReason,
+    voiceActive,
+    conversationId,
+    queryClient,
+  ]);
+  const clearVoiceEndLine = useCallback(() => {
+    voiceEndEpochRef.current += 1;
+    setVoiceEndLine(null);
+  }, []);
 
   // Set by the auto-send below for the turn the loop heard, and taken by
   // handleSend, so a refused tap during that turn is not mistaken for it.
@@ -569,12 +706,17 @@ export default function CoachChat({
     onError: (_message, code) => {
       refreshAfterBriefSend();
       handsFreeReplyFailed();
+      const sent = sentTurnRef.current;
+      // A voice hand-off refused as a Regenerate (409) goes again plain and
+      // quietly: the user's question must never be lost.
+      const plan = handoffErrorPlan(sent?.handoff ?? null, code);
+      if (plan.resend) enqueueHandoff(plan.resend);
       // Branch on the machine-readable code, not a `message.startsWith("429")`
       // prefix (the raw "<status>: <body>" wire format). Never render the raw
       // message — it leaks the server response body into the UI / VoiceOver.
       if (code === ErrorCode.DAILY_LIMIT_REACHED) {
         setIsAtDailyLimit(true);
-      } else {
+      } else if (plan.showError) {
         // Static copy picked by the code (AI off, too fast, still
         // answering); anything else gets the generic line.
         setStreamingError(chatRequestErrorCopy(code));
@@ -586,7 +728,6 @@ export default function CoachChat({
       // saved question and invited a duplicate retry (R23) — reconcile.
       const convId = activeConvIdRef.current;
       const epoch = turnEpochRef.current;
-      const sent = sentTurnRef.current;
       const replyBefore = lastAssistantIdRef.current;
       const reread =
         convId !== null
@@ -623,6 +764,7 @@ export default function CoachChat({
             onRefusedNewConversation?.(discard);
           }
         }
+        if (!plan.restoreDraft) return;
         const draft = draftToRestore({
           sentText: sent?.text ?? null,
           lastSavedIdAtSend: sent?.lastSavedId ?? null,
@@ -938,6 +1080,9 @@ export default function CoachChat({
     openingBriefForm:
       !conversationId && openingBrief ? openingBrief.form : undefined,
     onPickFailure: (message) => toast.error(message),
+    // A voice hand-off held by the picker goes once it closes, even when
+    // the user backed out (that changes no state here).
+    onIdle: () => setHandoffTick((tick) => tick + 1),
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onStart: (kind) => {
       stopHandsFree();
@@ -1079,7 +1224,8 @@ export default function CoachChat({
 
   const handleSend = useCallback(
     // regenerateOf: Regenerate's resend, which replaces that saved question.
-    async (text?: string, regenerateOf?: number) => {
+    // handoff: a voice call's hand-off (V3), for the error path.
+    async (text?: string, regenerateOf?: number, handoff?: HandoffSend) => {
       // onPress/onSubmitEditing invoke this with an event object, not a string — only trust an explicit string arg (quick replies, voice).
       const content = (
         typeof text === "string" ? text : inputTextRef.current
@@ -1111,8 +1257,14 @@ export default function CoachChat({
         text: content,
         lastSavedId: lastSavedIdRef.current,
         ...(regenerateOf !== undefined && { regenerateOf }),
+        ...(handoff && { handoff }),
       };
-      setInputText("");
+      // A hand-off is the Coach's, not the user's: what they are typing
+      // stays in the box, and the call's end line stays on screen.
+      if (!handoff) {
+        setInputText("");
+        clearVoiceEndLine();
+      }
       turnEpochRef.current += 1;
       createdConvRef.current = null;
       // Sending brings the user back to the conversation's end, even if
@@ -1204,8 +1356,19 @@ export default function CoachChat({
       followLatest,
       writeCardLists,
       alignedBlockIds,
+      clearVoiceEndLine,
     ],
   );
+
+  // A voice hand-off goes out through the chat's own send, as soon as the
+  // turn is free (turnBlocked changes when a reply or photo ends). It is
+  // never dropped by the busy rule, as a tap would be.
+  useEffect(() => {
+    const next = handoffQueueRef.current[0];
+    if (!next || turnBlocked()) return;
+    handoffQueueRef.current.shift();
+    void handleSend(next.content, next.regenerateOf, next);
+  }, [handoffTick, turnBlocked, isStartingTurn, handleSend]);
 
   // Auto-send when speech finalizes — Coach Pro's mic only (see the interim
   // effect above); the free dictation mic never sends.
@@ -1214,6 +1377,7 @@ export default function CoachChat({
       // The loop's effect runs before this one and has already moved to
       // "thinking" for a turn it heard.
       heardSendRef.current = handsFreePhaseRef.current === "thinking";
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the send is the effect's job (a final transcript is an event, not derived state); the rule began flagging this call with the V3 handleSend changes; this file is compiler-exempt (try/finally)
       void handleSend(transcript);
     }
   }, [isFinal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1748,6 +1912,49 @@ export default function CoachChat({
     startHandsFree();
   }, [turnBlocked, ttsStop, startHandsFree]);
 
+  // Voice calls (V3): the first call on this device shows who hears the
+  // user's voice; "Start call" is remembered, "Not now" is not.
+  const {
+    confirm: confirmVoiceNotice,
+    ConfirmationModal: VoiceNoticeModal,
+    behindContentA11yProps,
+  } = useConfirmationModal();
+  const beginVoiceCall = useCallback(() => {
+    // One voice at a time: no hands-free loop, reading or dictation under it.
+    stopHandsFree();
+    ttsStop();
+    if (isListening) cancelListening();
+    clearVoiceEndLine();
+    void startVoice();
+  }, [
+    stopHandsFree,
+    ttsStop,
+    isListening,
+    cancelListening,
+    clearVoiceEndLine,
+    startVoice,
+  ]);
+  const handleVoiceCallPress = useCallback(() => {
+    if (turnBlocked()) return;
+    void AsyncStorage.getItem(VOICE_NOTICE_SEEN_KEY)
+      .catch(() => null)
+      .then((seen) => {
+        if (seen) {
+          beginVoiceCall();
+          return;
+        }
+        confirmVoiceNotice({
+          ...VOICE_NOTICE,
+          onConfirm: () => {
+            void AsyncStorage.setItem(VOICE_NOTICE_SEEN_KEY, "1").catch(
+              () => undefined,
+            );
+            beginVoiceCall();
+          },
+        });
+      });
+  }, [turnBlocked, beginVoiceCall, confirmVoiceNotice]);
+
   const handleChangeText = useCallback(
     (text: string) => {
       // Typing is the user taking over from hands-free.
@@ -1770,13 +1977,22 @@ export default function CoachChat({
               disabled={isStreaming || isSendingPhoto || isListening}
             />
           ) : null}
-          {hasVoice && !screenReaderEnabled && handsFreePhase === "off" ? (
+          {showVoiceButton && !voiceActive && handsFreePhase === "off" ? (
+            <CoachVoiceCallButton
+              onPress={handleVoiceCallPress}
+              disabled={isStreaming || isSendingPhoto || isListening}
+            />
+          ) : null}
+          {hasVoice &&
+          !screenReaderEnabled &&
+          !voiceActive &&
+          handsFreePhase === "off" ? (
             <CoachHandsFreeButton
               onPress={handleHandsFreePress}
               disabled={isStreaming || isSendingPhoto || isListening}
             />
           ) : null}
-          {hasVoice ? (
+          {hasVoice && !voiceActive ? (
             <CoachMicButton
               isListening={isListening}
               volume={volume}
@@ -1794,6 +2010,9 @@ export default function CoachChat({
       handleHandsFreePress,
       handsFreePhase,
       screenReaderEnabled,
+      showVoiceButton,
+      voiceActive,
+      handleVoiceCallPress,
       openPhotoChooser,
       isStreaming,
       isSendingPhoto,
@@ -1834,6 +2053,28 @@ export default function CoachChat({
       ) : null,
     [isAtDailyLimit, theme.textSecondary, theme.link],
   );
+
+  // The voice call's end line, beside the limit line: local, never sent.
+  const voiceEndText =
+    voiceEndLine !== null && voiceEndLine.convId === conversationId
+      ? voiceEndLine.text
+      : null;
+  const inlineBanner =
+    voiceEndText !== null ? (
+      <>
+        <View style={styles.limitBanner}>
+          <Text
+            style={[styles.limitText, { color: theme.textSecondary }]}
+            accessibilityLiveRegion="polite"
+          >
+            {voiceEndText}
+          </Text>
+        </View>
+        {limitBanner}
+      </>
+    ) : (
+      limitBanner
+    );
 
   // Until the server's saved copy arrives with the conversation's messages,
   // the brief draws here; then it is an ordinary assistant message.
@@ -1893,11 +2134,12 @@ export default function CoachChat({
       submitOnReturn
       inputBarAlign="flex-end"
       streamingError={streamingError}
-      inlineBanner={limitBanner}
+      inlineBanner={inlineBanner}
       inputBarStyle={inputBarStyle}
     >
       <FlatList
         {...FLATLIST_DEFAULTS}
+        {...behindContentA11yProps}
         ref={listRef}
         data={chatItems}
         keyExtractor={(item) => item.id}
@@ -1921,6 +2163,15 @@ export default function CoachChat({
         scrollEventThrottle={32}
       />
       <CoachHandsFreeBar phase={handsFreePhase} onStop={stopHandsFree} />
+      <CoachVoiceCallBar
+        status={voiceState.status}
+        minutesLeft={voiceState.minutesLeft}
+        onStop={stopVoice}
+      />
+      {/* Always mounted, as every confirmation host: an open sheet that
+          unmounted would never report its dismissal, and the chat would
+          stay hidden from screen readers. */}
+      <VoiceNoticeModal />
       <JumpToLatestButton
         visible={stickToBottom.showJumpToLatest}
         onPress={stickToBottom.jumpToLatest}

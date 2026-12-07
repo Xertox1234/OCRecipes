@@ -1339,6 +1339,28 @@ describe("useAuth", () => {
       );
     });
 
+    // Coach voice (V3): the first-call notice says who hears the user's
+    // voice. One global flag, so the next account must see it again.
+    it("clearDurableLocalState clears the voice call notice flag", async () => {
+      mockTokenStorage.get.mockResolvedValue(null);
+      mockApiRequest.mockResolvedValue({
+        json: () => Promise.resolve({ user: fakeUser, token: "new-token" }),
+      });
+      mockAsyncStorage["coachVoiceNoticeSeen"] = "1";
+
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await act(async () => {
+        await result.current.login("testuser", "password123");
+      });
+
+      expect(mockAsyncStorage["coachVoiceNoticeSeen"]).toBeUndefined();
+      expect(mockAsyncStorage["@ocrecipes_durable_owner"]).toBe(
+        String(fakeUser.id),
+      );
+    });
+
     // A Coach form's answers in progress live in a module map; an identical
     // form for the next account would otherwise be pre-filled with them.
     it("clearDurableLocalState forgets Coach form answers in progress", async () => {

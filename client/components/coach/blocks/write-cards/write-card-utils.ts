@@ -105,6 +105,20 @@ export function receiptParts(receipt: string): {
     : { hasTick: false, text: receipt };
 }
 
+/**
+ * Coach voice (V3): a card saved by the user's spoken yes says so after its
+ * receipt, in the same line (one text node, one live region).
+ */
+export function receiptWithSavedBy(
+  receipt: string | undefined,
+  savedBy: "voice" | undefined,
+): string | undefined {
+  if (savedBy !== "voice") return receipt;
+  return receipt === undefined
+    ? "✓ Saved by voice"
+    : `${receipt} · Saved by voice`;
+}
+
 /** How the card's frame moves between two looks. */
 export type SavedMotion = "fold" | "unfold" | "none";
 
