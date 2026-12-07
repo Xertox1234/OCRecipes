@@ -43,12 +43,16 @@ _npm_opt_takes_value() {
 # them. An operator counts only at a word start (alone or after an fd number). A dup (`>&`,
 # `<&`) takes its target only when that starts with a digit or `-`: inside "$(...)" the
 # extractor leaves no placeholder after `>&`, so `>& npm install p` keeps nudging (its target
-# was a deleted substitution). A target never starts with `(`, so `>(cmd)` stays intact. One
-# sed over every line: a sed per line made a 2000-line command 50% slower.
+# was a deleted substitution). A target never starts with `(`, so `>(cmd)` stays intact, but it
+# may hold one level of `$(...)`, `$((...))` or `${...}` as part of the word (`npm install
+# 2>$(mktemp) p` keeps `p` beside the verb; security review). `&>` is an operator mid-word too,
+# so its rule has no word-start anchor. A dup to a file name (`>&log`) keeps its target, the
+# safe direction for an advisory nudge. One sed over every line: a sed per line made a
+# 2000-line command 50% slower.
 WORDS=$(printf '%s\n' "$WORDS" | sed -E \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
-  -e 's/[0-9]*&>>?[[:blank:]]*[^[:blank:];&|(){}]+/ /g' \
-  -e 's/(^|[[:blank:];|(){}&])[0-9]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*[^[:blank:];&|(){}<>]+/\1 /g')
+  -e 's/[0-9]*&>>?[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/ /g' \
+  -e 's/(^|[[:blank:];|(){}&])[0-9]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1 /g')
 ADD_SEEN=0
 while IFS= read -r line; do
   [ -n "$line" ] || continue
