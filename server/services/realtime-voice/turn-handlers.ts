@@ -1,11 +1,26 @@
 /**
  * Coach realtime voice (roadmap V3): the default TurnHandlers for a call.
- * Task 7 (assistant transcript, response.done) adds its handlers to the
- * object returned here.
+ * Task 7 (assistant transcript, the written record) adds its handlers to the
+ * object returned here, and its response.done work to RESPONSE_DONE_STEPS.
  */
+import type { ResponseDoneEvent } from "openai/resources/realtime/realtime";
 import { handleTranscriptFailed, handleUserTranscript } from "./user-turn";
-import { runVoiceTool } from "./voice-tools";
-import type { TurnHandlers } from "./voice-session";
+import { replyAfterTools, runVoiceTool } from "./voice-tools";
+import type { TurnHandlers, VoiceSession } from "./voice-session";
+
+type ResponseDoneStep = (
+  session: VoiceSession,
+  event: ResponseDoneEvent,
+) => void | Promise<void>;
+
+/** The work done at each response.done, in order. */
+const RESPONSE_DONE_STEPS: ResponseDoneStep[] = [
+  // One reply per response that called tools, once its outputs are sent.
+  (session, event) => {
+    const id = event.response?.id;
+    if (id) replyAfterTools(session, id);
+  },
+];
 
 export function buildTurnHandlers(): TurnHandlers {
   return {
@@ -19,6 +34,9 @@ export function buildTurnHandlers(): TurnHandlers {
         arguments: event.arguments,
         responseId: event.response_id,
       });
+    },
+    onResponseDone: async (session, event) => {
+      for (const step of RESPONSE_DONE_STEPS) await step(session, event);
     },
   };
 }

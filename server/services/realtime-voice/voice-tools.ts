@@ -3,11 +3,14 @@
  * Writes are cards, as in chat; a voice call shows one card at a time and the
  * Coach may save it with `confirm_card` only after reading it back and hearing
  * a "yes" (see voice-card-state.ts). Every call gets exactly one
- * function_call_output and one server reply; a tool error is a short plain
+ * function_call_output, and each response that called tools gets one server
+ * reply once its outputs are all sent; a tool error is a short plain
  * `{ error }` output, never a throw and never a provider or database message.
  */
 import { z } from "zod";
+import type { CoachWriteCard } from "@shared/schema";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import { familyCardPayloadSchema } from "@shared/schemas/coach-write-cards";
 import { logger } from "../../lib/logger";
 import { storage } from "../../storage";
 import { executeToolCall } from "../coach-tools";
@@ -78,6 +81,19 @@ function parseArgs(raw: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * The allergy card saves by tap only, and so does every card that writes an
+ * allergy (controller ruling): the family card with allergens, which the
+ * add-an-allergy card always has. A family payload that can't be read is
+ * treated as writing one (fails closed).
+ */
+function writesAnAllergy(card: CoachWriteCard): boolean {
+  if (card.kind === "allergy") return true;
+  if (card.kind !== "family") return false;
+  const payload = familyCardPayloadSchema.safeParse(card.payload);
+  return !payload.success || payload.data.allergens.length > 0;
+}
+
 /** Whether the session's live card is still live in storage; clears it if not. */
 async function liveCardStillLive(session: VoiceSession): Promise<boolean> {
   const id = getVoiceCardState(session).liveCardId;
@@ -89,11 +105,63 @@ async function liveCardStillLive(session: VoiceSession): Promise<boolean> {
   return false;
 }
 
-/** Runs one tool call, sends its output, and asks for the reply. */
+/**
+ * One reply per response that called tools (the API refuses a second reply
+ * while one is in progress): the reply goes at that response's response.done,
+ * or, if a tool is still running then, when its last output has been sent.
+ */
+interface ToolResponse {
+  pending: number;
+  done: boolean;
+}
+const toolResponses = new WeakMap<object, Map<string, ToolResponse>>();
+
+function toolResponsesOf(session: object): Map<string, ToolResponse> {
+  let map = toolResponses.get(session);
+  if (!map) {
+    map = new Map();
+    toolResponses.set(session, map);
+  }
+  return map;
+}
+
+function replyIfSettled(
+  session: VoiceSession,
+  responseId: string,
+  entry: ToolResponse,
+): void {
+  if (!entry.done || entry.pending > 0) return;
+  toolResponsesOf(session).delete(responseId);
+  session.requestReply();
+}
+
+/**
+ * A response.done step: asks for the one reply to a response whose tool
+ * outputs are all sent. Nothing for a response that called no tools.
+ */
+export function replyAfterTools(
+  session: VoiceSession,
+  responseId: string,
+): void {
+  const entry = toolResponsesOf(session).get(responseId);
+  if (!entry) return;
+  entry.done = true;
+  replyIfSettled(session, responseId, entry);
+}
+
+/**
+ * Runs one tool call and sends its output. The reply waits for the
+ * response's end (replyAfterTools). The count is taken before any await, so a
+ * response.done that arrives while the tool runs sees it pending.
+ */
 export async function runVoiceTool(
   session: VoiceSession,
   call: VoiceToolCall,
 ): Promise<ToolOutput> {
+  const responses = toolResponsesOf(session);
+  const entry = responses.get(call.responseId) ?? { pending: 0, done: false };
+  responses.set(call.responseId, entry);
+  entry.pending++;
   let output: ToolOutput;
   try {
     output = await runTool(session, call);
@@ -125,7 +193,8 @@ export async function runVoiceTool(
       output: JSON.stringify(output),
     },
   });
-  session.requestReply();
+  entry.pending--;
+  replyIfSettled(session, call.responseId, entry);
   return output;
 }
 
@@ -200,7 +269,7 @@ async function confirmCard(
     clearLiveCard(session);
     return { error: ERRORS.notLive };
   }
-  if (card.kind === "allergy") return { error: ERRORS.allergy };
+  if (writesAnAllergy(card)) return { error: ERRORS.allergy };
 
   // The save route's code, with the card's own edits (as a tap sending none).
   const afterCommit: (() => void)[] = [];

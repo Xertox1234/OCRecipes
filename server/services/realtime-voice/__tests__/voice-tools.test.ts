@@ -13,7 +13,7 @@ import {
   takeCardBlocks,
 } from "../voice-card-state";
 import { VoiceSession, type SidebandSocket } from "../voice-session";
-import { runVoiceTool } from "../voice-tools";
+import { replyAfterTools, runVoiceTool } from "../voice-tools";
 
 const mockLog = vi.hoisted(() => ({
   debug: vi.fn(),
@@ -92,6 +92,9 @@ class FakeSocket implements SidebandSocket {
   }
   emit(event: object): void {
     for (const fn of this.listeners.message) fn(JSON.stringify(event));
+  }
+  ofType(type: string): Sent[] {
+    return this.sent.filter((e) => e.type === type);
   }
 }
 
@@ -184,11 +187,15 @@ beforeEach(() => {
 });
 
 describe("runVoiceTool", () => {
-  it("a read tool sends its output item, then asks for one server reply", async () => {
+  it("a read tool sends its output item, then one server reply at response.done", async () => {
     const { session, socket } = makeSession();
     const result = await runVoiceTool(session, call("get_family", "{}", "r1"));
     expect(result).toEqual({ members: [] });
     expect(outputOf(socket, "call-get_family-r1")).toEqual({ members: [] });
+    expect(socket.sent.map((e) => e.type)).toEqual([
+      "conversation.item.create",
+    ]);
+    replyAfterTools(session, "r1");
     expect(socket.sent.map((e) => e.type)).toEqual([
       "conversation.item.create",
       "response.create",
@@ -342,16 +349,17 @@ describe("runVoiceTool", () => {
     expect(r).toEqual({ error: "These changes can't be saved." });
   });
 
-  it("pins current behaviour: a family add-an-allergy card (kind family) can be saved by voice", async () => {
+  it("never saves a family add-an-allergy card: it writes an allergy, so tap only", async () => {
+    const familyAllergy = { profileId: 3, name: "Sam", allergens: ["peanuts"] };
     vi.mocked(createWriteCardBlock).mockResolvedValueOnce({
       type: "write_card",
       cardId: CARD,
       kind: "family",
-      payload: {},
+      payload: familyAllergy,
       status: "live",
     } as unknown as Awaited<ReturnType<typeof createWriteCardBlock>>);
     vi.mocked(storage.getWriteCard).mockResolvedValue(
-      liveCard({ kind: "family" }),
+      liveCard({ kind: "family", payload: familyAllergy }),
     );
     const { session } = makeSession();
     await runVoiceTool(session, call("add_family_allergy", "{}", "r1"));
@@ -360,7 +368,25 @@ describe("runVoiceTool", () => {
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD }), "r3"),
     );
-    expect(r).toMatchObject({ saved: true });
+    expect(r).toEqual({
+      error: "The user saves an allergy card by tapping Save.",
+    });
+    expect(storage.saveWriteCard).not.toHaveBeenCalled();
+  });
+
+  it("never saves a family card whose payload can't be read (fails closed)", async () => {
+    const { session } = makeSession();
+    noteCardMade(session, { cardId: CARD, responseId: "r1" });
+    noteUserSpoke(session);
+    vi.mocked(storage.getWriteCard).mockResolvedValue(
+      liveCard({ kind: "family", payload: { junk: true } }),
+    );
+    const r = await runVoiceTool(
+      session,
+      call("confirm_card", JSON.stringify({ cardId: CARD }), "r3"),
+    );
+    expect(r).toEqual({ error: expect.any(String) });
+    expect(storage.saveWriteCard).not.toHaveBeenCalled();
   });
 
   it("refuses a second proposal while a card is live, without replacing it", async () => {
@@ -401,6 +427,7 @@ describe("runVoiceTool", () => {
     const r = await runVoiceTool(session, call("get_family", "{nope", "r1"));
     expect(r).toEqual({ error: expect.any(String) });
     expect(executeToolCall).not.toHaveBeenCalled();
+    replyAfterTools(session, "r1");
     expect(socket.sent.map((e) => e.type)).toEqual([
       "conversation.item.create",
       "response.create",
@@ -440,5 +467,55 @@ describe("runVoiceTool", () => {
       expect.objectContaining({ kind: "TypeError" }),
       expect.any(String),
     );
+  });
+});
+
+// Controller ruling: one reply per response that called tools, sent at its
+// response.done (or when its last tool output goes, if one is still running).
+describe("replyAfterTools", () => {
+  const types = (socket: FakeSocket) => socket.sent.map((e) => e.type);
+
+  it("two tool calls in one response → exactly one reply, after response.done", async () => {
+    const { session, socket } = makeSession();
+    await runVoiceTool(session, call("get_family", "{}", "r1", "a"));
+    await runVoiceTool(session, call("get_family", "{}", "r1", "b"));
+    expect(types(socket)).toEqual([
+      "conversation.item.create",
+      "conversation.item.create",
+    ]);
+    replyAfterTools(session, "r1");
+    expect(types(socket)).toEqual([
+      "conversation.item.create",
+      "conversation.item.create",
+      "response.create",
+    ]);
+    // A repeated response.done asks for nothing more.
+    replyAfterTools(session, "r1");
+    expect(socket.ofType("response.create")).toHaveLength(1);
+  });
+
+  it("a tool still running at response.done → the reply waits for its output", async () => {
+    let finish: (v: object) => void = () => undefined;
+    const { session, socket } = makeSession();
+    await runVoiceTool(session, call("get_family", "{}", "r1", "fast"));
+    vi.mocked(executeToolCall).mockImplementationOnce(
+      () => new Promise<object>((resolve) => (finish = resolve)),
+    );
+    const slow = runVoiceTool(session, call("get_family", "{}", "r1", "slow"));
+    replyAfterTools(session, "r1");
+    expect(socket.ofType("response.create")).toHaveLength(0);
+    finish({ members: [] });
+    await slow;
+    expect(types(socket)).toEqual([
+      "conversation.item.create",
+      "conversation.item.create",
+      "response.create",
+    ]);
+  });
+
+  it("a response with no tool calls asks for no reply", () => {
+    const { session, socket } = makeSession();
+    replyAfterTools(session, "r9");
+    expect(socket.sent).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ vi.mock("../voice-record", () => mockRecord);
 
 const mockTools = vi.hoisted(() => ({
   runVoiceTool: vi.fn().mockResolvedValue({}),
+  replyAfterTools: vi.fn(),
 }));
 vi.mock("../voice-tools", () => mockTools);
 
@@ -78,6 +79,26 @@ describe("buildTurnHandlers", () => {
       arguments: "{}",
       responseId: "resp_1",
     });
+  });
+
+  it("response.done asks for the one reply to that response's tool calls", async () => {
+    const { session } = realSession();
+    await buildTurnHandlers().onResponseDone?.(session, {
+      type: "response.done",
+      event_id: "e2",
+      response: { id: "resp_1", status: "completed" },
+    });
+    expect(mockTools.replyAfterTools).toHaveBeenCalledWith(session, "resp_1");
+  });
+
+  it("response.done without a response id does nothing", async () => {
+    const { session } = realSession();
+    await buildTurnHandlers().onResponseDone?.(session, {
+      type: "response.done",
+      event_id: "e3",
+      response: {},
+    });
+    expect(mockTools.replyAfterTools).not.toHaveBeenCalled();
   });
 
   it("a failed transcription sends only the not-caught line (Review Focus 1)", async () => {
