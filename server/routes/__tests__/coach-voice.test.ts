@@ -11,6 +11,7 @@ import {
 } from "../../__tests__/factories";
 import {
   endSideband,
+  hangUpCall,
   placeCall,
   startSideband,
 } from "../../services/realtime-voice/place-call";
@@ -51,6 +52,7 @@ vi.mock("../../services/realtime-voice/place-call", () => ({
   placeCall: vi.fn(),
   startSideband: vi.fn(),
   endSideband: vi.fn(),
+  hangUpCall: vi.fn(),
 }));
 vi.mock("../../services/coach-pro-chat/load-turn-context", () => ({
   loadTurnContext: vi.fn(),
@@ -229,6 +231,9 @@ describe("POST /api/coach/voice/session", () => {
       callId: "rtc_abc",
     });
     vi.mocked(startSideband).mockReturnValue("session-1");
+    vi.mocked(hangUpCall).mockResolvedValue(undefined);
+    // After the route's claim of minute 1: 4 used today.
+    vi.mocked(storage.countDailyAiCalls).mockResolvedValue(4);
     isAiSharingAllowedFor.mockResolvedValue(true);
   });
 
@@ -346,9 +351,37 @@ describe("POST /api/coach/voice/session", () => {
         userId: "1",
         conversationId: 5,
         toolOpts: expect.objectContaining({ writeCards: true }),
+        minutesLeftToday: 16,
       }),
     );
     expect(storage.releaseDailyAiCall).not.toHaveBeenCalled();
+  });
+
+  it("still joins the call when today's count cannot be read", async () => {
+    vi.mocked(storage.countDailyAiCalls).mockRejectedValue(
+      new Error("db detail"),
+    );
+    const res = await postSession();
+    expect(res.status).toBe(201);
+    expect(startSideband).toHaveBeenCalledWith(
+      "rtc_abc",
+      expect.objectContaining({ minutesLeftToday: 0 }),
+    );
+    expect(hangUpCall).not.toHaveBeenCalled();
+  });
+
+  it("hangs the placed call up when the sideband cannot start", async () => {
+    vi.mocked(startSideband).mockImplementation(() => {
+      throw new TypeError("sk-live detail");
+    });
+    const res = await postSession();
+    expect(res.status).toBe(502);
+    expect(hangUpCall).toHaveBeenCalledWith("rtc_abc");
+    const logged = JSON.stringify(
+      Object.values(mockLog).flatMap((fn) => fn.mock.calls),
+    );
+    expect(logged).not.toContain("sk-live");
+    expect(JSON.stringify(res.body)).not.toContain("sk-live");
   });
 
   it("hides the provider's error and gives the minute back when placing fails", async () => {

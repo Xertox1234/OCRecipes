@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { FormData } from "undici";
 
-import { placeCall, startSideband } from "../place-call";
+import { endSideband, placeCall, startSideband } from "../place-call";
+import { get, hangUpAll } from "../registry";
+import type { SidebandSocket } from "../voice-session";
+
+vi.mock("../../../storage", () => ({
+  storage: { claimDailyAiCall: vi.fn().mockResolvedValue(true) },
+}));
 
 const CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
@@ -77,17 +83,100 @@ describe("placeCall", () => {
   });
 });
 
-describe("startSideband (Task 4 stub)", () => {
-  it("returns a fresh session id", () => {
-    const ctx = {
-      userId: "1",
-      conversationId: 7,
-      tz: "UTC",
-      toolOpts: { writeCards: true },
-    };
-    const a = startSideband("rtc_abc", ctx);
-    const b = startSideband("rtc_abc", ctx);
-    expect(a).toMatch(/^[0-9a-f-]{36}$/);
+describe("placeCall timeout", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("gives up after 15 s, so the route gives the minute back", async () => {
+    const controller = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(controller.signal);
+    // A provider that never answers until the request is aborted.
+    const fetchImpl = vi.fn(
+      (_url: string, init: { signal?: AbortSignal }) =>
+        new Promise<never>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "TimeoutError")),
+          );
+        }),
+    );
+    const pending = placeCall("offer", {}, fetchImpl);
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(fetchImpl.mock.calls[0][1].signal).toBe(controller.signal);
+    controller.abort();
+    const err = await pending.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).name).toBe("TimeoutError");
+  });
+});
+
+describe("startSideband / endSideband", () => {
+  const ctx = {
+    userId: "1",
+    conversationId: 7,
+    tz: "UTC",
+    toolOpts: { writeCards: true },
+    minutesLeftToday: 19,
+  };
+
+  function deps() {
+    const sockets: SidebandSocket[] = [];
+    const openSocket = vi.fn((_callId: string) => {
+      const socket: SidebandSocket = {
+        send: vi.fn(),
+        close: vi.fn(),
+        on: vi.fn(),
+      };
+      sockets.push(socket);
+      return socket;
+    });
+    const hangup = vi.fn().mockResolvedValue(undefined);
+    return { openSocket, hangup, sockets };
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    await hangUpAll();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("joins the call's sideband, registers the session and returns its id", () => {
+    const d = deps();
+    const id = startSideband("rtc_abc", ctx, d);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(d.openSocket).toHaveBeenCalledWith("rtc_abc");
+    const session = get(id, "1");
+    expect(session?.callId).toBe("rtc_abc");
+    expect(session?.conversationId).toBe(7);
+  });
+
+  it("returns a fresh id per call", () => {
+    const a = startSideband("rtc_a", ctx, deps());
+    const b = startSideband("rtc_b", ctx, deps());
     expect(a).not.toBe(b);
+  });
+
+  it("ends only the signed-in user's own call", async () => {
+    const d = deps();
+    const id = startSideband("rtc_abc", ctx, d);
+
+    endSideband(id, "2");
+    expect(d.hangup).not.toHaveBeenCalled();
+    expect(get(id, "1")).toBeDefined();
+
+    endSideband(id, "1");
+    endSideband(id, "1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(d.hangup).toHaveBeenCalledTimes(1);
+    expect(d.hangup).toHaveBeenCalledWith("rtc_abc");
+    expect(get(id, "1")).toBeUndefined();
+  });
+
+  it("an unknown id is a no-op", () => {
+    expect(() => endSideband("nope", "1")).not.toThrow();
   });
 });

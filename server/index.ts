@@ -49,6 +49,7 @@ import {
 } from "./scripts/cleanup-retention";
 import { rateLimit } from "express-rate-limit";
 import { ipKeyGenerator } from "./lib/ip-key";
+import { hangUpAll as hangUpVoiceCalls } from "./services/realtime-voice/registry";
 import crypto from "node:crypto";
 
 process.on("uncaughtException", (error) => {
@@ -404,7 +405,11 @@ function startServer() {
           new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
         ])
       : Promise.resolve();
-    void finishRetention.finally(() => {
+    // Hang up every live Coach voice call: once this process is gone nothing
+    // meters or ends them. hangUpAll settles within 3 s even if OpenAI never
+    // answers, well inside the 10 s force-exit below.
+    const finishVoiceCalls = hangUpVoiceCalls();
+    void Promise.allSettled([finishRetention, finishVoiceCalls]).finally(() => {
       server.close(() => {
         // Drain queued Sentry events (bounded) before the pool teardown — a
         // 5xx captured from an in-flight request during a deploy cutover

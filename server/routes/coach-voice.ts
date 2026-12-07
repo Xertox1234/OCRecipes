@@ -27,6 +27,7 @@ import {
 } from "../services/realtime-voice/session-config";
 import {
   endSideband,
+  hangUpCall,
   placeCall,
   startSideband,
 } from "../services/realtime-voice/place-call";
@@ -284,12 +285,46 @@ async function startVoiceSession(
     return;
   }
 
-  const sessionId = startSideband(placed.callId, {
-    userId: req.userId,
-    conversationId: body.conversationId,
-    tz,
-    toolOpts,
-  });
+  // The call is live from here: nothing below may leave it running unmetered.
+  // The count only times the "last minute today" warning, so a failed read
+  // skips the warning, not the call; the claims still cap it.
+  let minutesLeftToday = 0;
+  try {
+    const used = await storage.countDailyAiCalls(
+      req.userId,
+      "realtimeVoiceMinute",
+    );
+    minutesLeftToday = Math.max(0, AI_DAILY_CAPS.realtimeVoiceMinute - used);
+  } catch (error) {
+    logger.warn({ kind: errorKind(error) }, "coach voice minutes not counted");
+  }
+
+  let sessionId: string;
+  try {
+    sessionId = startSideband(placed.callId, {
+      userId: req.userId,
+      conversationId: body.conversationId,
+      tz,
+      toolOpts,
+      minutesLeftToday,
+    });
+  } catch (error) {
+    logger.warn({ kind: errorKind(error) }, "coach voice sideband not started");
+    // The minute is kept: the call was placed.
+    void hangUpCall(placed.callId).catch((hangupError: unknown) => {
+      logger.warn(
+        { kind: errorKind(hangupError) },
+        "coach voice hangup failed",
+      );
+    });
+    sendError(
+      res,
+      502,
+      "Couldn't start the voice call. Please try again.",
+      ErrorCode.AI_UNAVAILABLE,
+    );
+    return;
+  }
   res.status(201).json({ sdp: placed.answerSdp, sessionId });
 }
 

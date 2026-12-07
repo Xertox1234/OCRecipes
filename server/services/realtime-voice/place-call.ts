@@ -4,14 +4,32 @@
  * phone never holds one, and hands back the answer.
  */
 import { randomUUID } from "node:crypto";
-import { fetch, FormData } from "undici";
+import { fetch, FormData, WebSocket } from "undici";
+import { AI_DAILY_CAPS } from "@shared/types/premium";
+import { getOpenAI } from "../../lib/openai";
+import { logger } from "../../lib/logger";
+import { storage } from "../../storage";
 import type { ExecuteToolOptions } from "../coach-tools/types";
+import { get, register } from "./registry";
+import {
+  VoiceSession,
+  type SidebandSocket,
+  type TurnHandlers,
+} from "./voice-session";
 
 const CALLS_URL = "https://api.openai.com/v1/realtime/calls";
+const SIDEBAND_URL = "wss://api.openai.com/v1/realtime";
+/** Placing a call is one short POST; a stuck one must not hold the minute. */
+const PLACE_CALL_TIMEOUT_MS = 15_000;
 
 type FetchImpl = (
   url: string,
-  init: { method: "POST"; headers: Record<string, string>; body: FormData },
+  init: {
+    method: "POST";
+    headers: Record<string, string>;
+    body: FormData;
+    signal?: AbortSignal;
+  },
 ) => Promise<{
   ok: boolean;
   status: number;
@@ -41,6 +59,7 @@ export async function placeCall(
       Authorization: `Bearer ${process.env.AI_INTEGRATIONS_OPENAI_API_KEY ?? ""}`,
     },
     body: form,
+    signal: AbortSignal.timeout(PLACE_CALL_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`realtime call refused: ${res.status}`);
   const callId = res.headers.get("location")?.split("/").pop() ?? "";
@@ -50,27 +69,123 @@ export async function placeCall(
   return { answerSdp: await res.text(), callId };
 }
 
-/** What the sideband needs to run the call (Task 4 may add fields). */
+/** What the sideband needs to run the call. */
 export interface SidebandContext {
   userId: string;
   conversationId: number;
   tz: string;
   toolOpts: ExecuteToolOptions;
+  /** Minutes left today after the route's claim of minute 1. */
+  minutesLeftToday: number;
+}
+
+/** Collaborators of a sideband session; tests pass fakes. */
+export interface SidebandDeps {
+  openSocket?: (callId: string) => SidebandSocket;
+  hangup?: (callId: string) => Promise<void>;
+  claimMinute?: () => Promise<boolean>;
+  handlers?: TurnHandlers;
+}
+
+/** The error's kind only: a provider message can quote the key. */
+function errorKind(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown";
+}
+
+/** Ends a call at OpenAI. Rejects on failure; callers log the kind only. */
+export function hangUpCall(callId: string): Promise<void> {
+  return getOpenAI().realtime.calls.hangup(callId);
 }
 
 /**
- * TASK 4 HAND-OVER POINT. Task 4 replaces this stub: it joins the call's
- * sideband WebSocket, builds the VoiceSession, registers it and returns its
- * id. Until then it only mints the id.
+ * Joins the call's sideband with our key (step 0 proved the URL and the
+ * header). undici's WebSocket, as for placing the call; it takes the
+ * Authorization header and reports failures as events, never a throw.
+ * Sends before the join are queued; frames that are not text are dropped.
  */
-export function startSideband(_callId: string, _ctx: SidebandContext): string {
-  return randomUUID();
+function openSidebandSocket(callId: string): SidebandSocket {
+  const ws = new WebSocket(
+    `${SIDEBAND_URL}?call_id=${encodeURIComponent(callId)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${process.env.AI_INTEGRATIONS_OPENAI_API_KEY ?? ""}`,
+      },
+    },
+  );
+  const queued: string[] = [];
+  ws.addEventListener("open", () => {
+    for (const data of queued.splice(0)) ws.send(data);
+  });
+  ws.addEventListener("error", () => {
+    // No detail is logged: the event carries no kind worth keeping, and a
+    // refused join is followed by "close", which ends the session.
+    logger.warn("coach voice sideband error");
+  });
+  return {
+    send(data) {
+      if (ws.readyState === WebSocket.CONNECTING) queued.push(data);
+      else if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    },
+    close() {
+      if (ws.readyState !== WebSocket.CLOSED) ws.close();
+    },
+    on(ev, fn) {
+      if (ev === "message") {
+        ws.addEventListener("message", (e) => {
+          if (typeof e.data === "string") fn(e.data);
+        });
+      } else {
+        ws.addEventListener("close", () => fn());
+      }
+    },
+  };
 }
 
 /**
- * TASK 4 HAND-OVER POINT. Ends the user's own call: Task 4 looks the session
- * up by id AND user (registry `get(sessionId, userId)`) and ends it, so
- * another user's id finds nothing. Idempotent: an unknown or ended session is
- * a no-op. Until the registry lands there is nothing to end.
+ * Joins the call's sideband, builds its VoiceSession, registers it (ending
+ * the user's earlier call) and returns the session id.
  */
-export function endSideband(_sessionId: string, _userId: string): void {}
+export function startSideband(
+  callId: string,
+  ctx: SidebandContext,
+  deps: SidebandDeps = {},
+): string {
+  const sessionId = randomUUID();
+  const session = new VoiceSession({
+    sessionId,
+    socket: (deps.openSocket ?? openSidebandSocket)(callId),
+    callId,
+    userId: ctx.userId,
+    conversationId: ctx.conversationId,
+    tz: ctx.tz,
+    toolOpts: ctx.toolOpts,
+    now: () => Date.now(),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (handle) => clearInterval(handle),
+    hangup: deps.hangup ?? hangUpCall,
+    claimMinute:
+      deps.claimMinute ??
+      (() =>
+        storage.claimDailyAiCall(
+          ctx.userId,
+          "realtimeVoiceMinute",
+          AI_DAILY_CAPS.realtimeVoiceMinute,
+        )),
+    minutesLeftToday: ctx.minutesLeftToday,
+    handlers: deps.handlers,
+  });
+  register(session);
+  return sessionId;
+}
+
+/**
+ * Ends the user's own call. Another user's id, an unknown id or an ended
+ * call is a no-op.
+ */
+export function endSideband(sessionId: string, userId: string): void {
+  const session = get(sessionId, userId);
+  if (!session) return;
+  void session.end("user").catch((error: unknown) => {
+    logger.warn({ kind: errorKind(error) }, "coach voice end failed");
+  });
+}
