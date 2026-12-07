@@ -34,6 +34,7 @@ import {
   MAX_CONVERSATIONS_PER_USER,
 } from "../storage/chat-errors";
 import { parseTimezone } from "../lib/civil-date";
+import { cardRequestShape } from "../services/coach-pro-chat/card-request";
 import { admitTurn } from "./chat-admit";
 import {
   CONVERSATION_CONFIG,
@@ -50,28 +51,6 @@ const listQuerySchema = z.object({
     .transform((s) => s.slice(0, 200))
     .optional(),
 });
-
-/**
- * Card kinds beyond the first three that an app can declare (spec
- * 2026-11-16). The list's own length caps the array, so a new kind can't
- * leave the cap a step behind.
- */
-const CARD_KINDS = [
-  "pantry",
-  "goals",
-  "allergy",
-  "plan_shop",
-  "quick_log",
-  "day_progress",
-  "week_progress",
-  "more_charts",
-  "label_compare",
-  "weekly_report",
-  "layout_panel",
-  "reminders",
-  "family",
-  "family_allergy",
-] as const;
 
 export function register(app: Express): void {
   // GET /api/chat/conversations - List conversations
@@ -365,17 +344,11 @@ export function register(app: Express): void {
           // free user (owner decision 2026-11-30); the limit check verifies
           // it is their own latest question with this same text.
           regenerateOf: z.number().int().positive().optional(),
-          // Coach write cards (spec 2026-11-09): the app can show them, and
-          // the card on screen with the user's edits. Only edits — the
+          // Coach write cards (spec 2026-11-09): what cards the app can show
+          // (shared with the Coach voice call route).
+          ...cardRequestShape,
+          // The card on screen with the user's edits. Only edits — the
           // server never takes numbers or ids from here.
-          writeCards: z.literal(true).optional(),
-          // Card kinds added after the first three (spec 2026-11-16). An app
-          // that cannot draw a kind does not list it, and the coach is then
-          // never given the tool that makes that card.
-          cardKinds: z
-            .array(z.enum(CARD_KINDS))
-            .max(CARD_KINDS.length)
-            .optional(),
           liveCard: z
             .object({
               cardId: z.string().uuid(),

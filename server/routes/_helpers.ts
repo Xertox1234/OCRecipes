@@ -75,7 +75,7 @@ function sendUnlessConfigured(res: Response, configured: boolean): boolean {
   return true;
 }
 
-function sendAiSharingRequired(
+export function sendAiSharingRequired(
   res: Response,
   extra?: Record<string, unknown>,
 ): void {

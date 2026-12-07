@@ -26,6 +26,11 @@ import { remixConversationMetadataSchema } from "@shared/schemas/recipe-chat";
 import { logger, toError } from "../lib/logger";
 import { handleCoachChat, STANDARD_SAFETY_MESSAGE } from "./coach-pro-chat";
 import {
+  cardTurnFlags,
+  readFamilyPlanningEnabled,
+  type CardRequest,
+} from "./coach-pro-chat/card-request";
+import {
   sanitizeContextField,
   containsUnsafeCoachAdvice,
   sanitizeSingleLineField,
@@ -68,25 +73,9 @@ export interface TurnInput {
     screenContext?: string;
     warmUpId?: string;
     turnKey?: string;
-    /** Coach write cards (spec 2026-11-09). */
-    writeCards?: true;
-    /** Card kinds beyond the first three that this app can draw. */
-    cardKinds?: (
-      | "pantry"
-      | "goals"
-      | "allergy"
-      | "plan_shop"
-      | "quick_log"
-      | "day_progress"
-      | "week_progress"
-      | "more_charts"
-      | "label_compare"
-      | "weekly_report"
-      | "layout_panel"
-      | "reminders"
-      | "family"
-      | "family_allergy"
-    )[];
+    /** Coach write cards (spec 2026-11-09) and the kinds the app draws. */
+    writeCards?: CardRequest["writeCards"];
+    cardKinds?: CardRequest["cardKinds"];
     liveCard?: { cardId: string; edits: Record<string, unknown> };
   };
   userMessage: ChatMessage;
@@ -470,22 +459,10 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     coachTurnKey,
   } = ctx;
 
-  // Only a plan with family profiles can have the switch on, so skip the read
-  // otherwise. A failed read turns family planning off for this turn
-  // (get_family and add_family_allergy are simply not offered); the message
-  // still goes through.
-  let familyPlanningEnabled = false;
-  if (features.familyProfiles) {
-    try {
-      familyPlanningEnabled = !!(await storage.getUserProfile(req.userId))
-        ?.familyPlanningEnabled;
-    } catch (err) {
-      logger.warn(
-        { err: toError(err) },
-        "family planning switch read failed; off for this turn",
-      );
-    }
-  }
+  const familyPlanningEnabled = await readFamilyPlanningEnabled(
+    req.userId,
+    features,
+  );
 
   for await (const event of handleCoachChat({
     conversationId: id,
@@ -494,43 +471,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     safetyText: ctx.body.content,
     screenContext: ctx.body.screenContext,
     warmUpId: ctx.body.warmUpId,
-    writeCards: ctx.body.writeCards,
-    // The pantry card needs an app that can draw it and a plan with the pantry.
-    pantryCard:
-      !!ctx.body.cardKinds?.includes("pantry") && !!features.pantryTracking,
-    // The goals card needs only an app that can draw it.
-    goalsCard: !!ctx.body.cardKinds?.includes("goals"),
-    // Coach roadmap A3: the reminders card needs only an app that draws it.
-    remindersCard: !!ctx.body.cardKinds?.includes("reminders"),
-    // A3: the family card needs an app that draws it and a plan with family
-    // profiles, as the Family screen's create does.
-    familyCard:
-      !!ctx.body.cardKinds?.includes("family") && !!features.familyProfiles,
-    // A4: the add-an-allergy card needs an app that draws it, family
-    // profiles on the plan and the user's family-planning switch on (the
-    // read above), as get_family does.
-    familyAllergyCard:
-      !!ctx.body.cardKinds?.includes("family_allergy") &&
-      !!features.familyProfiles &&
-      familyPlanningEnabled,
-    // A4: the Coach reads the family when the plan has family profiles and the
-    // user's own family-planning switch is on, read per request.
-    familyRead: !!features.familyProfiles && familyPlanningEnabled,
-    allergyCard: !!ctx.body.cardKinds?.includes("allergy"),
-    planShopCard: !!ctx.body.cardKinds?.includes("plan_shop"),
-    // Coach roadmap T2: the app shows a food log applied at once, with Undo.
-    quickLog: !!ctx.body.cardKinds?.includes("quick_log"),
-    // Coach roadmap T3: the app draws a day progress card and keeps it current.
-    dayProgressCard: !!ctx.body.cardKinds?.includes("day_progress"),
-    weekProgressCard: !!ctx.body.cardKinds?.includes("week_progress"),
-    // Coach roadmap T4: the app draws ring, sparkline and heatmap charts.
-    moreCharts: !!ctx.body.cardKinds?.includes("more_charts"),
-    // T4: the app draws two scanned products side by side.
-    labelCompareCard: !!ctx.body.cardKinds?.includes("label_compare"),
-    // Coach roadmap A3: the app draws the weekly report card.
-    weeklyReportCard: !!ctx.body.cardKinds?.includes("weekly_report"),
-    // Coach roadmap C5: the app draws the layout panel.
-    layoutPanelCard: !!ctx.body.cardKinds?.includes("layout_panel"),
+    ...cardTurnFlags(ctx.body, features, familyPlanningEnabled),
     liveCard: ctx.body.liveCard,
     turnKey: coachTurnKey,
     isCoachPro: !!features.coachPro,
