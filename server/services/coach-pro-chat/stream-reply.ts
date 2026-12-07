@@ -48,7 +48,8 @@ interface StreamArgs {
   cards: CardCapability;
 }
 
-function emptyReply(): ReplyResult {
+/** A turn's empty ReplyResult; a voice tool call starts from one too. */
+export function newReplyResult(): ReplyResult {
   return {
     fullResponse: "",
     safetyOverridden: false,
@@ -65,7 +66,7 @@ async function* replayCached(
   cachedResponse: string,
   isAborted: () => boolean,
 ): AsyncGenerator<CoachChatEvent, ReplyResult> {
-  const reply = emptyReply();
+  const reply = newReplyResult();
   const len = cachedResponse.length;
   const third = Math.ceil(len / 3);
   const chunks = [
@@ -191,7 +192,7 @@ async function* streamFreeReply(
   a: StreamArgs,
 ): AsyncGenerator<CoachChatEvent, ReplyResult> {
   const { params, turn, intent } = a;
-  const reply = emptyReply();
+  const reply = newReplyResult();
   /** Characters of visible text already sent to the client. */
   let sent = 0;
   let overridden = false;
@@ -241,7 +242,7 @@ async function* streamFreeReply(
 async function* streamProWithdrawingOnFailure(
   a: StreamArgs,
 ): AsyncGenerator<CoachChatEvent, ReplyResult> {
-  const reply = emptyReply();
+  const reply = newReplyResult();
   try {
     return yield* streamProReply(a, reply);
   } catch (err) {

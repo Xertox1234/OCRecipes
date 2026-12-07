@@ -1595,6 +1595,8 @@ export const coachWriteCards = pgTable(
 export interface CoachWriteCardSavedRefs {
   /** Applied at once by the Coach, not by a tap (T2): the longer Undo. */
   loggedAtOnce?: true;
+  /** Saved by the user's spoken yes on a Coach voice call (V3), not a tap. */
+  savedBy?: "voice";
   scannedItemIds?: number[];
   groceryItemIds?: number[];
   createdListId?: number;

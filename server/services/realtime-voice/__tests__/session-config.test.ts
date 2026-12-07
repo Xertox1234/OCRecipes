@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   buildVoiceInstructions,
   buildVoiceSession,
+  CONFIRM_CARD_TOOL,
   toRealtimeTools,
   voiceToolOptions,
 } from "../session-config";
@@ -97,6 +98,33 @@ describe("voiceToolOptions", () => {
     );
     expect(names).not.toContain("add_family_member");
     expect(names).toContain("get_family");
+  });
+});
+
+describe("CONFIRM_CARD_TOOL", () => {
+  it("is a flat realtime tool taking one cardId", () => {
+    expect(CONFIRM_CARD_TOOL).toMatchObject({
+      type: "function",
+      name: "confirm_card",
+      parameters: {
+        type: "object",
+        properties: { cardId: { type: "string" } },
+        required: ["cardId"],
+      },
+    });
+  });
+
+  it("is voice only: the chat's tools never include it", () => {
+    const names = getToolDefinitions({
+      writeCards: true,
+      pantryCard: true,
+      goalsCard: true,
+      remindersCard: true,
+      familyCard: true,
+      familyAllergyCard: true,
+      familyRead: true,
+    }).map((t) => (t.type === "function" ? t.function.name : ""));
+    expect(names).not.toContain("confirm_card");
   });
 });
 

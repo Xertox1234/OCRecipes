@@ -176,8 +176,6 @@ describe("community storage", () => {
     });
   });
 
-  // releaseDailyAiCall
-  // --------------------------------------------------------------------------
   describe("countDailyAiCalls", () => {
     it("counts today's claims of that kind only", async () => {
       await claimDailyAiCall(testUser.id, "realtimeVoiceMinute", 20);
@@ -198,6 +196,8 @@ describe("community storage", () => {
     });
   });
 
+  // releaseDailyAiCall
+  // --------------------------------------------------------------------------
   describe("releaseDailyAiCall", () => {
     it("gives back one claim, so the next claim fits under the cap", async () => {
       expect(await claimDailyAiCall(testUser.id, "coachBarcodeScan", 1)).toBe(

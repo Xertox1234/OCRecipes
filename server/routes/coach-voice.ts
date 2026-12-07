@@ -22,11 +22,13 @@ import { isRealtimeVoiceEnabled } from "../services/realtime-voice/config";
 import {
   buildVoiceInstructions,
   buildVoiceSession,
+  CONFIRM_CARD_TOOL,
   toRealtimeTools,
   voiceToolOptions,
 } from "../services/realtime-voice/session-config";
 import {
   endSideband,
+  hangUpCall,
   placeCall,
   startSideband,
 } from "../services/realtime-voice/place-call";
@@ -254,7 +256,11 @@ async function startVoiceSession(
   });
   const session = buildVoiceSession({
     instructions: buildVoiceInstructions(chatPrompt),
-    tools: toRealtimeTools(getToolDefinitions(toolOpts)),
+    // The chat's tools, plus the voice-only save on a spoken yes.
+    tools: [
+      ...toRealtimeTools(getToolDefinitions(toolOpts)),
+      CONFIRM_CARD_TOOL,
+    ],
   });
 
   if (!(await claimAiCallOrReject(req, res, "realtimeVoiceMinute", "voice"))) {
@@ -284,12 +290,49 @@ async function startVoiceSession(
     return;
   }
 
-  const sessionId = startSideband(placed.callId, {
-    userId: req.userId,
-    conversationId: body.conversationId,
-    tz,
-    toolOpts,
-  });
+  // The call is live from here: nothing below may leave it running unmetered.
+  // The count only times the "last minute today" warning, so a failed read
+  // skips the warning, not the call; the claims still cap it.
+  let minutesLeftToday: number | null = null;
+  try {
+    const used = await storage.countDailyAiCalls(
+      req.userId,
+      "realtimeVoiceMinute",
+    );
+    minutesLeftToday = Math.max(0, AI_DAILY_CAPS.realtimeVoiceMinute - used);
+  } catch (error) {
+    logger.warn({ kind: errorKind(error) }, "coach voice minutes not counted");
+  }
+
+  let sessionId: string;
+  try {
+    sessionId = startSideband(placed.callId, {
+      userId: req.userId,
+      conversationId: body.conversationId,
+      tz,
+      toolOpts,
+      minutesLeftToday,
+      expectedSession: session,
+      // As the chat: the app lists `allergy`, with Coach Pro write cards on.
+      allergyCard: cap.enabled && !!params.allergyCard,
+    });
+  } catch (error) {
+    logger.warn({ kind: errorKind(error) }, "coach voice sideband not started");
+    // The minute is kept: the call was placed.
+    void hangUpCall(placed.callId).catch((hangupError: unknown) => {
+      logger.warn(
+        { kind: errorKind(hangupError) },
+        "coach voice hangup failed",
+      );
+    });
+    sendError(
+      res,
+      502,
+      "Couldn't start the voice call. Please try again.",
+      ErrorCode.AI_UNAVAILABLE,
+    );
+    return;
+  }
   res.status(201).json({ sdp: placed.answerSdp, sessionId });
 }
 

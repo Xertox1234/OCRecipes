@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { releasableLength } from "../coach-sentence-release";
+import { releasableLength, sentenceBreaks } from "../coach-sentence-release";
 
 describe("releasableLength", () => {
   it("releases up to the end of the last finished sentence", () => {
@@ -62,5 +62,24 @@ describe("releasableLength", () => {
   it("is zero with nothing to release", () => {
     expect(releasableLength("")).toBe(0);
     expect(releasableLength("No punctuation yet")).toBe(0);
+  });
+});
+
+describe("sentenceBreaks", () => {
+  it("lists every finished sentence's end, in order", () => {
+    const text = "Oats are great. They have fiber! And the";
+    const ends = sentenceBreaks(text);
+    expect(ends.map((e) => text.slice(0, e))).toEqual([
+      "Oats are great.",
+      "Oats are great. They have fiber!",
+    ]);
+  });
+
+  it("stops at a code fence, as releasableLength does", () => {
+    expect(sentenceBreaks("One. Two. ```json {}. ")).toEqual([4, 9]);
+  });
+
+  it("is empty with nothing finished", () => {
+    expect(sentenceBreaks("Oats are great.")).toEqual([]);
   });
 });

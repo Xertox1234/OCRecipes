@@ -1,0 +1,74 @@
+/**
+ * Coach realtime voice (roadmap V3): the user's side of a turn. The words are
+ * checked before the model may answer (plan Ruling 4: only the safety
+ * classifier applies in voice). A safety topic is handed to the written Coach
+ * by the phone (Ruling 5); an empty or failed transcript never reaches the
+ * model (Review Focus 1).
+ */
+import { logger } from "../../lib/logger";
+import { classifyIntent } from "../coach-intent-classifier";
+import { VOICE_LINES } from "./config";
+import { noteUserSpoke } from "./voice-card-state";
+import { recordUserLine } from "./voice-record";
+import type { VoiceSession } from "./voice-session";
+
+/** Longest transcript handed to the phone, in characters. */
+export const HANDOFF_MAX_CHARS = 500;
+
+export type UserTurnDecision =
+  | { kind: "reply" }
+  | { kind: "handoff"; text: string }
+  | { kind: "not_caught" };
+
+export function decideUserTurn(text: string): UserTurnDecision {
+  if (text.trim() === "") return { kind: "not_caught" };
+  if (classifyIntent(text).intent === "safety_refusal") {
+    return { kind: "handoff", text: text.slice(0, HANDOFF_MAX_CHARS) };
+  }
+  return { kind: "reply" };
+}
+
+function speakNotCaught(session: VoiceSession): void {
+  session.speakLine(VOICE_LINES.notCaught, { ocr_kind: "not_caught" });
+}
+
+export async function handleUserTranscript(
+  session: VoiceSession,
+  text: string,
+): Promise<void> {
+  const decision = decideUserTurn(text);
+  switch (decision.kind) {
+    case "reply":
+      // A heard and answered turn: confirm_card may now save a card read
+      // back before it (voice-card-state.ts).
+      noteUserSpoke(session);
+      try {
+        await recordUserLine(session, text);
+      } catch (error) {
+        // The call must not stall on a DB hiccup: log the kind, still reply.
+        logger.warn(
+          {
+            sessionId: session.sessionId,
+            kind: error instanceof Error ? error.name : "unknown",
+          },
+          "coach voice user line not stored",
+        );
+      }
+      session.requestReply();
+      return;
+    case "handoff":
+      session.speakLine(VOICE_LINES.handoff, {
+        ocr_kind: "handoff",
+        ocr_text: decision.text,
+      });
+      return;
+    case "not_caught":
+      speakNotCaught(session);
+      return;
+  }
+}
+
+/** A failed transcription is "didn't catch that", never a reply. */
+export function handleTranscriptFailed(session: VoiceSession): void {
+  speakNotCaught(session);
+}
