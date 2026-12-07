@@ -2282,6 +2282,38 @@ ghref 'gh pr merge 42 "-R" o/r' - 'QG2 a quoted -R after the ref refuses'
 ghref 'gh pr merge "--repo=o/r" 42' - 'QG2 a quoted --repo= before the ref refuses'
 ghref 'gh pr merge 42 --auto -ds' 42 'QG2 control: a boolean cluster after the ref'
 ghref 'gh pr merge -ds 42' 42 'QG2 control: a boolean cluster before the ref'
+# AC (2026-12-07): an ANSI-C string or a variable spells a flag that neither rendering shows.
+# cmd_bare blanks `$'\x2dR'` and cmd_words turns it into letters, so each of these resolved 42 on
+# main at 3742eae9 while gh gets `-R o/r` (another repository) or `-t 42` (the ref is a value).
+ghref "gh pr merge 42 \$'\\x2dR' o/r" - 'AC an ANSI-C -R after the ref refuses'
+ghref "gh pr merge 42 -\$'\\x52' o/r" - 'AC a dash glued to an ANSI-C R refuses'
+ghref "gh pr merge 42 --re\$'\\x70'o o/r" - 'AC an ANSI-C piece inside --repo refuses'
+ghref "gh pr merge 42 \$\"-R\" o/r" - 'AC a locale string -R refuses'
+ghref "gh pr merge -\$'\\x74' 42" - 'AC an ANSI-C -t before the ref refuses'
+ghref "gh pr merge -d\$'\\x74' 42" - 'AC a cluster ending in an ANSI-C t refuses'
+ghref 'gh pr merge -$X 42' - 'AC a variable flag before the ref refuses'
+ghref 'gh pr merge 42 -$R o/r' - 'AC a variable flag after the ref refuses'
+ghref 'gh pr merge 42 $R o/r' - 'AC a bare variable word can expand to -R and refuses'
+ghref 'gh pr merge 42 ${R} o/r' - 'AC a braced variable word refuses'
+ghref 'gh pr merge 42 --auto --squash' 42 'AC control: plain flags still resolve'
+ghref 'gh pr merge -ds 42' 42 'AC control: a boolean cluster still resolves'
+ghref 'gh pr merge 42 --body "a b"' 42 'AC control: a quoted body without $ still resolves'
+ghref "echo \$'a' \"\$HOME\"; gh pr merge 42" 42 'AC control: a $ before the first gh word (no gh in the prefix) is not scanned'
+# AC2 (security review of AC): the same class through a substitution, a brace list, a glob or a
+# backslash. Each resolved 42 on main and on the first AC fix while gh gets `-R o/r`.
+ghref 'gh pr merge 42 -$(echo R) o/r' - 'AC2 a substitution glued to a dash refuses'
+ghref 'gh pr merge 42 $(echo x-Rx|tr -d x) o/r' - 'AC2 a substitution that builds -R refuses'
+ghref 'gh pr merge 42 -`echo R` o/r' - 'AC2 a backtick substitution glued to a dash refuses'
+ghref 'gh pr merge 42 {-R,o/r}' - 'AC2 a brace list holding -R refuses'
+ghref 'gh pr merge 42 {--repo,o/r}' - 'AC2 a brace list holding --repo refuses'
+ghref 'gh pr merge 42 -[R] o/r' - 'AC2 a bracket glob that can match a file named -R refuses'
+ghref 'gh pr merge 42 -? o/r' - 'AC2 a ? glob refuses'
+ghref 'gh pr merge 42 -\R o/r' - 'AC2 an escaped letter in a flag refuses'
+ghref 'gh pr merge 42 \-R o/r' - 'AC2 an escaped dash refuses'
+ghref 'echo "`gh pr close 7`"' 7 'AC2 control: a merge inside one backtick substitution still resolves'
+ghref 'echo "$(gh pr merge --admin 42)"' 42 'AC2 control: a merge inside one $( substitution still resolves'
+ghref "$(printf 'gh pr merge 42 --squash \\\n  --auto')" 42 'AC2 control: a line continuation still resolves'
+ghref 'gh pr merge 42 --body "a {b} [c]? *"' 42 'AC2 control: a quoted brace or glob character still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2342,7 +2374,9 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 707 -> 708 (its confirmation review): +1 = a qualifier holding a quote stays.
 # 708 -> 717 (2026-12-06): +9 = rows QG, a quote glued to the PR ref (6 refusals, 3 controls).
 # 717 -> 727 (its security review): +10 = rows QG2 (8 refusals, 2 controls).
-EXPECTED_TOTAL=727
+# 727 -> 741 (2026-12-07): +14 = rows AC, ANSI-C and variable flags (10 refusals, 4 controls).
+# 741 -> 754 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
+EXPECTED_TOTAL=754
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

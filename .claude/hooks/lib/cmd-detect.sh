@@ -3098,5 +3098,38 @@ cmd_gh_pr_ref() {
   if grep -qE '(^|[[:space:]])(--repo([=[:space:]]|$)|-R)' <<< "$words_match${words_tail%%[;&|]*}"; then
     return 1
   fi
+  # A FLAG NEITHER RENDERING SHOWS (rows AC/AC2, 2026-12-07). Both renderings showed these as
+  # something other than what bash passes, so the checks above never saw the flag and the ref
+  # resolved 42 while gh got `-R o/r` (another repository) or `-t 42` (the ref as a value):
+  #   - an ANSI-C or locale string: `42 $'\x2dR' o/r`, `-$'\x74' 42` (cmd_bare blanks it,
+  #     cmd_words turns it into letters);
+  #   - a parameter expansion, even a word of its own: `-$X 42`, `42 $R o/r`;
+  #   - a substitution that builds the flag: `42 -$(echo R) o/r`, `42 $(echo x-Rx|tr -d x) o/r`
+  #     (its body is rendered on its own line, but holds no `-R` word to find);
+  #   - a brace list or a glob: `42 {-R,o/r}`, `42 -? o/r` with a file named `-R` present;
+  #   - a backslash in a flag: `42 \-R o/r`, `42 -\R o/r`, `-d\t 42`.
+  # None of these can be decoded reliably here, so the RAW text from the first `gh` on is asked
+  # whether it holds any of them, and if so this refuses. It is never read for a value, and the
+  # first `gh` is at or before the resolved clause, so this can only add refusals. Two
+  # exceptions keep a merge INSIDE a substitution resolvable (the substitution closes after
+  # `gh`, it does not open there): a `$(` is matched but a lone `)` is not, and backticks refuse
+  # only when two follow the first `gh` (one is the closing one). A backslash refuses only in a
+  # word that starts (after any quote characters) with `\-`, or with a dash and holds a
+  # backslash: inside double quotes a backslash cannot make a flag (`"it's \"q\""` stays a
+  # value), and one before a newline is a line continuation. Braces and globs are read from
+  # cmd_bare's rendering of the clause, where a quoted one (inert in bash) is already blank.
+  # Over-refuses the safe way: a `$` in a quoted --body, or anywhere later in the command
+  # (`gh pr merge 42 && echo $HOME`), and a quoted value word such as `"-\R"`, refuse too.
+  local raw_tail="gh${1#*gh}" ticks
+  local bs_flag_re='(^|[[:space:]])["'"'"']*(\\-|-[^[:space:]]*\\.)'
+  if grep -qE "[\$]([('\"{@*#?!\$_0-9A-Za-z-])" <<< "$raw_tail" \
+    || grep -qE "$bs_flag_re" <<< "$raw_tail"; then
+    return 1
+  fi
+  ticks=${raw_tail//[!\`]/}
+  [ "${#ticks}" -lt 2 ] || return 1
+  if grep -qE '[][{?*]' <<< "$repo_clause"; then
+    return 1
+  fi
   printf '%s' "$ref"
 }
