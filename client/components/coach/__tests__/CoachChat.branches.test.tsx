@@ -432,6 +432,56 @@ vi.mock("@/components/coach/CoachMicButton", () => ({
   default: () => <div data-testid="mic-button" />,
 }));
 
+// Coach realtime voice (V3): the call hook (WebRTC in the real one) and the
+// first-call notice's storage and sheet.
+const voice = vi.hoisted(() => ({
+  state: { status: "idle", minutesLeft: 0 } as {
+    status: string;
+    endReason?: string;
+    minutesLeft: number;
+  },
+  nativeReady: false,
+  status: { available: true, minutesLeftToday: 20 },
+  start: vi.fn(async () => {}),
+  stop: vi.fn(),
+  onHandoff: null as
+    | ((send: { content: string; regenerateOf?: number }) => void)
+    | null,
+  noticeSeen: null as string | null,
+  setItem: vi.fn(async () => {}),
+  confirm: vi.fn(),
+}));
+
+vi.mock("@/hooks/useCoachVoiceCall", () => ({
+  useCoachVoiceCall: (opts: {
+    onHandoff: (send: { content: string; regenerateOf?: number }) => void;
+  }) => {
+    voice.onHandoff = opts.onHandoff;
+    return {
+      state: voice.state,
+      nativeReady: voice.nativeReady,
+      start: voice.start,
+      stop: voice.stop,
+    };
+  },
+  fetchVoiceStatus: () => Promise.resolve(voice.status),
+}));
+
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: () => Promise.resolve(voice.noticeSeen),
+    setItem: (...args: unknown[]) => voice.setItem(...(args as [])),
+  },
+}));
+
+vi.mock("@/components/ConfirmationModal", () => ({
+  useConfirmationModal: () => ({
+    confirm: voice.confirm,
+    ConfirmationModal: () => null,
+    behindContentA11yProps: {},
+  }),
+}));
+
 function makeMessage(overrides: Partial<ChatMessage>): ChatMessage {
   return {
     id: 1,
@@ -521,6 +571,15 @@ function resetState() {
   warmUpHook.sendTextWarmUp.mockClear();
   warmUpHook.reset.mockClear();
   warmUpHook.getWarmUpId.mockReturnValue(null);
+  voice.state = { status: "idle", minutesLeft: 0 };
+  voice.nativeReady = false;
+  voice.status = { available: true, minutesLeftToday: 20 };
+  voice.start = vi.fn(async () => {});
+  voice.stop = vi.fn();
+  voice.onHandoff = null;
+  voice.noticeSeen = null;
+  voice.setItem = vi.fn(async () => {});
+  voice.confirm = vi.fn();
 }
 
 beforeEach(() => {
@@ -2387,5 +2446,201 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
       "replaced",
       "live",
     ]);
+  });
+});
+
+// ── Coach realtime voice (roadmap V3) ────────────────────────────────────────
+describe("CoachChat — voice call", () => {
+  const START = "Start voice call";
+  const ui = (conversationId: number | null = 7) => (
+    <CoachChat
+      conversationId={conversationId}
+      onCreateConversation={vi.fn().mockResolvedValue(99)}
+      isCoachPro
+      warmUpHook={warmUpHook}
+    />
+  );
+  const ready = () => {
+    state.hasVoice = true;
+    voice.nativeReady = true;
+  };
+
+  it("offers the call when the status says it is available", async () => {
+    ready();
+    renderComponent(ui());
+    expect(await screen.findByLabelText(START)).toBeDefined();
+  });
+
+  it("is not offered while a screen reader is on", async () => {
+    ready();
+    const first = renderComponent(ui());
+    expect(await screen.findByLabelText(START)).toBeDefined();
+    first.unmount();
+    state.screenReaderEnabled = true;
+    renderComponent(ui());
+    await act(async () => {});
+    expect(screen.queryByLabelText(START)).toBeNull();
+  });
+
+  it("is not offered when unavailable, without WebRTC, or with no chat yet", async () => {
+    ready();
+    voice.status = { available: false, minutesLeftToday: 0 };
+    const off = renderComponent(ui());
+    await act(async () => {});
+    expect(screen.queryByLabelText(START)).toBeNull();
+    off.unmount();
+    voice.status = { available: true, minutesLeftToday: 20 };
+    voice.nativeReady = false;
+    const noNative = renderComponent(ui());
+    await act(async () => {});
+    expect(screen.queryByLabelText(START)).toBeNull();
+    noNative.unmount();
+    voice.nativeReady = true;
+    renderComponent(ui(null));
+    await act(async () => {});
+    expect(screen.queryByLabelText(START)).toBeNull();
+  });
+
+  it("shows the notice before the first call and starts on Start call", async () => {
+    ready();
+    renderComponent(ui());
+    fireEvent.click(await screen.findByLabelText(START));
+    await waitFor(() => expect(voice.confirm).toHaveBeenCalledOnce());
+    const opts = voice.confirm.mock.calls[0][0] as {
+      title: string;
+      message: string;
+      confirmLabel: string;
+      cancelLabel: string;
+      onConfirm: () => void;
+    };
+    expect(opts.title).toBe("Voice calls use OpenAI");
+    expect(opts.confirmLabel).toBe("Start call");
+    expect(opts.cancelLabel).toBe("Not now");
+    expect(voice.start).not.toHaveBeenCalled();
+    act(() => opts.onConfirm());
+    expect(voice.setItem).toHaveBeenCalledWith("coachVoiceNoticeSeen", "1");
+    expect(voice.start).toHaveBeenCalledOnce();
+  });
+
+  it("starts at once once the notice was seen", async () => {
+    ready();
+    voice.noticeSeen = "1";
+    renderComponent(ui());
+    fireEvent.click(await screen.findByLabelText(START));
+    await waitFor(() => expect(voice.start).toHaveBeenCalledOnce());
+    expect(voice.confirm).not.toHaveBeenCalled();
+  });
+
+  it("shows Live, the minutes left and a Stop while live", () => {
+    ready();
+    voice.state = { status: "live", minutesLeft: 7 };
+    renderComponent(ui());
+    expect(screen.getByText("Live")).toBeDefined();
+    expect(screen.getByText("7 min left")).toBeDefined();
+    expect(screen.queryByLabelText(START)).toBeNull();
+    fireEvent.click(screen.getByLabelText("End voice call"));
+    expect(voice.stop).toHaveBeenCalled();
+  });
+
+  it("ends the call when the chat loses focus", () => {
+    ready();
+    voice.state = { status: "live", minutesLeft: 7 };
+    const view = renderComponent(ui());
+    voice.stop.mockClear();
+    state.isFocused = false;
+    view.rerender(ui());
+    expect(voice.stop).toHaveBeenCalled();
+  });
+
+  it("says the connection dropped when the call drops", async () => {
+    ready();
+    voice.state = { status: "live", minutesLeft: 7 };
+    const view = renderComponent(ui());
+    voice.state = {
+      status: "ended",
+      endReason: "channel_closed",
+      minutesLeft: 7,
+    };
+    view.rerender(ui());
+    expect(
+      await screen.findByText("Voice call ended: the connection dropped."),
+    ).toBeDefined();
+  });
+
+  it("says today's time is used up only when the status says 0 left", async () => {
+    ready();
+    voice.state = { status: "live", minutesLeft: 1 };
+    const view = renderComponent(ui());
+    // The status read when the call started has landed.
+    await act(async () => {});
+    voice.status = { available: true, minutesLeftToday: 0 };
+    voice.state = { status: "ended", endReason: "cap", minutesLeft: 0 };
+    view.rerender(ui());
+    expect(
+      await screen.findByText(
+        "Voice call ended: today's voice time is used up.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("says only that the call ended at the per-call cap", async () => {
+    ready();
+    voice.state = { status: "live", minutesLeft: 1 };
+    const view = renderComponent(ui());
+    await act(async () => {});
+    voice.status = { available: true, minutesLeftToday: 10 };
+    voice.state = { status: "ended", endReason: "cap", minutesLeft: 0 };
+    view.rerender(ui());
+    expect(await screen.findByText("Voice call ended.")).toBeDefined();
+  });
+
+  it("sends a hand-off as a Regenerate of the spoken line", () => {
+    ready();
+    renderComponent(ui());
+    act(() =>
+      voice.onHandoff?.({ content: "What about lunch?", regenerateOf: 41 }),
+    );
+    expect(state.startStream).toHaveBeenCalledWith(
+      7,
+      "What about lunch?",
+      expect.objectContaining({ regenerateOf: 41 }),
+    );
+  });
+
+  it("resends a refused hand-off plain, without an error or a draft", async () => {
+    ready();
+    const view = renderComponent(ui());
+    act(() =>
+      voice.onHandoff?.({ content: "What about lunch?", regenerateOf: 41 }),
+    );
+    state.isStreaming = true;
+    view.rerender(ui());
+    act(() => state.onError?.("409", "CONFLICT"));
+    state.isStreaming = false;
+    view.rerender(ui());
+    await waitFor(() => expect(state.startStream).toHaveBeenCalledTimes(2));
+    expect(state.startStream).toHaveBeenLastCalledWith(
+      7,
+      "What about lunch?",
+      expect.not.objectContaining({ regenerateOf: expect.anything() }),
+    );
+    expect(screen.queryByTestId("streaming-error")).toBeNull();
+    await act(async () => {});
+    expect(screen.getByTestId("input-text").textContent).toBe("");
+  });
+
+  it("holds a hand-off that arrives mid-reply until the reply ends", () => {
+    ready();
+    state.isStreaming = true;
+    const view = renderComponent(ui());
+    act(() => voice.onHandoff?.({ content: "And dinner?" }));
+    expect(state.startStream).not.toHaveBeenCalled();
+    state.isStreaming = false;
+    view.rerender(ui());
+    expect(state.startStream).toHaveBeenCalledWith(
+      7,
+      "And dinner?",
+      expect.anything(),
+    );
   });
 });

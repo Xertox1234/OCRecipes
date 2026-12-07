@@ -55,6 +55,7 @@ import {
   atOnceUndoShown,
   cardUiState,
   mealChipLabel,
+  receiptWithSavedBy,
   saveErrorMessage,
 } from "./write-card-utils";
 
@@ -336,7 +337,9 @@ export default function WriteCard({
   };
 
   const status: WriteCardStatus = effectiveCardStatus(block.status, session);
-  const receipt = session.receipt ?? block.receipt;
+  // A save on this device was a tap; a stored one may have been spoken (V3).
+  const receipt =
+    session.receipt ?? receiptWithSavedBy(block.receipt, block.savedBy);
   const { saving, error, undoError, undoVisible, atOnceClosed } = session;
   const state = cardUiState(status, { saving, error });
   // A food log the Coach applied at once (T2) arrives saved: Undo with no

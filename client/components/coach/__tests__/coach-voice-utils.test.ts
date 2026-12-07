@@ -8,6 +8,9 @@ import {
   callConnecting,
   callLive,
   endCall,
+  endLineFor,
+  endLineNeedsStatus,
+  handoffErrorPlan,
   handoffFallback,
   handoffSend,
   isAudioFocusLoss,
@@ -16,8 +19,12 @@ import {
   parseVoiceSessionAnswer,
   reduceVoiceEvent,
   tickMinute,
+  voiceButtonVisible,
   voiceEndPath,
+  VOICE_NOTICE,
+  VOICE_NOTICE_SEEN_KEY,
   type VoiceCallState,
+  type VoiceEndReason,
 } from "../coach-voice-utils";
 
 const live: VoiceCallState = { status: "live", minutesLeft: 5 };
@@ -307,5 +314,143 @@ describe("voiceEndPath", () => {
   it("encodes the session id", () => {
     expect(voiceEndPath("abc")).toBe("/api/coach/voice/session/abc/end");
     expect(voiceEndPath("a/b")).toBe("/api/coach/voice/session/a%2Fb/end");
+  });
+});
+
+describe("voiceButtonVisible", () => {
+  const on = {
+    status: { available: true, minutesLeftToday: 20 },
+    screenReaderEnabled: false,
+    nativeReady: true,
+    conversationId: 7 as number | null,
+  };
+
+  it("shows when available, no screen reader, native modules and a chat", () => {
+    expect(voiceButtonVisible(on)).toBe(true);
+  });
+
+  it("hides while the status is unknown or says unavailable", () => {
+    expect(voiceButtonVisible({ ...on, status: undefined })).toBe(false);
+    expect(
+      voiceButtonVisible({
+        ...on,
+        status: { available: false, minutesLeftToday: 0 },
+      }),
+    ).toBe(false);
+  });
+
+  it("hides with a screen reader on (the V2 rule)", () => {
+    expect(voiceButtonVisible({ ...on, screenReaderEnabled: true })).toBe(
+      false,
+    );
+  });
+
+  it("hides when this build has no WebRTC module", () => {
+    expect(voiceButtonVisible({ ...on, nativeReady: false })).toBe(false);
+  });
+
+  it("hides before the chat has a conversation", () => {
+    expect(voiceButtonVisible({ ...on, conversationId: null })).toBe(false);
+  });
+});
+
+describe("endLineFor", () => {
+  const ENDED = "Voice call ended.";
+  const USED_UP = "Voice call ended: today's voice time is used up.";
+  const DROPPED = "Voice call ended: the connection dropped.";
+
+  it("says the call ended for a Stop, leaving the app or losing audio", () => {
+    for (const reason of ["user", "background", "audio_focus"] as const) {
+      expect(endLineFor(reason, {})).toBe(ENDED);
+    }
+  });
+
+  it("says today's time is used up only when the status says 0 left", () => {
+    expect(endLineFor("cap", { minutesLeftToday: 0 })).toBe(USED_UP);
+    expect(endLineFor("unavailable", { minutesLeftToday: 0 })).toBe(USED_UP);
+  });
+
+  it("says only that the call ended for the per-call cap", () => {
+    expect(endLineFor("cap", { minutesLeftToday: 10 })).toBe(ENDED);
+    expect(endLineFor("unavailable", { minutesLeftToday: 3 })).toBe(ENDED);
+  });
+
+  it("says only that the call ended when the status could not be read", () => {
+    expect(endLineFor("cap", {})).toBe(ENDED);
+    expect(endLineFor("unavailable", {})).toBe(ENDED);
+  });
+
+  it("says the connection dropped for a drop", () => {
+    expect(endLineFor("channel_closed", {})).toBe(DROPPED);
+    expect(endLineFor("connection_failed", {})).toBe(DROPPED);
+  });
+
+  it("says the call ended when it could not start", () => {
+    expect(endLineFor("start_failed", {})).toBe(ENDED);
+  });
+
+  it("shows nothing when the chat was left", () => {
+    expect(endLineFor("unmount", {})).toBeNull();
+  });
+
+  it("asks for the status only where the line depends on it", () => {
+    const all: VoiceEndReason[] = [
+      "user",
+      "cap",
+      "channel_closed",
+      "connection_failed",
+      "background",
+      "audio_focus",
+      "unavailable",
+      "start_failed",
+      "unmount",
+    ];
+    expect(all.filter(endLineNeedsStatus)).toEqual(["cap", "unavailable"]);
+  });
+});
+
+describe("handoffErrorPlan", () => {
+  const regen = { content: "What about lunch?", regenerateOf: 41 };
+
+  it("leaves a typed turn's error handling alone", () => {
+    expect(handoffErrorPlan(null, ErrorCode.CONFLICT)).toEqual({
+      resend: null,
+      showError: true,
+      restoreDraft: true,
+    });
+  });
+
+  it("resends a refused Regenerate plain, quietly", () => {
+    expect(handoffErrorPlan(regen, ErrorCode.CONFLICT)).toEqual({
+      resend: { content: "What about lunch?" },
+      showError: false,
+      restoreDraft: false,
+    });
+  });
+
+  it("shows any other failure but never puts the question in the box", () => {
+    expect(handoffErrorPlan(regen, ErrorCode.DAILY_LIMIT_REACHED)).toEqual({
+      resend: null,
+      showError: true,
+      restoreDraft: false,
+    });
+    expect(handoffErrorPlan({ content: "Plain" }, ErrorCode.CONFLICT)).toEqual({
+      resend: null,
+      showError: true,
+      restoreDraft: false,
+    });
+  });
+});
+
+describe("the first-call notice", () => {
+  it("uses the agreed key and copy", () => {
+    expect(VOICE_NOTICE_SEEN_KEY).toBe("coachVoiceNoticeSeen");
+    expect(VOICE_NOTICE).toEqual({
+      title: "Voice calls use OpenAI",
+      message:
+        "Your voice goes to OpenAI as audio so Coach can hear and answer you, with what Coach knows about you. We keep the words in this chat, never the audio.",
+      confirmLabel: "Start call",
+      cancelLabel: "Not now",
+    });
   });
 });

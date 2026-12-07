@@ -135,3 +135,25 @@ describe("WriteCard keeps what the user did across a remount (L34)", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 });
+
+// Coach voice (V3): a card saved by the user's spoken yes says so.
+describe("WriteCard saved by voice", () => {
+  it("adds Saved by voice to the stored receipt", () => {
+    renderComponent(
+      <Harness
+        initial={block({ status: "saved", receipt: RECEIPT, savedBy: "voice" })}
+      />,
+    );
+    expect(
+      screen.getByText("Logged to Breakfast · 72 cal · Saved by voice"),
+    ).toBeDefined();
+  });
+
+  it("leaves a tapped save's receipt as it was", () => {
+    renderComponent(
+      <Harness initial={block({ status: "saved", receipt: RECEIPT })} />,
+    );
+    expect(screen.getByText("Logged to Breakfast · 72 cal")).toBeDefined();
+    expect(screen.queryByText(/Saved by voice/)).toBeNull();
+  });
+});

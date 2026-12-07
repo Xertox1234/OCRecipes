@@ -293,3 +293,98 @@ export function buildVoiceSessionBody(
 export function voiceEndPath(sessionId: string): string {
   return `${VOICE_SESSION_PATH}/${encodeURIComponent(sessionId)}/end`;
 }
+
+/**
+ * The Coach chat's voice-call button. Hidden unless the status route says
+ * voice is available, no screen reader is on (V2's rule: a second voice and
+ * an open microphone on top of it cannot be followed), this build has the
+ * WebRTC module, and the chat has a conversation to call into.
+ */
+export function voiceButtonVisible({
+  status,
+  screenReaderEnabled,
+  nativeReady,
+  conversationId,
+}: {
+  status: VoiceStatus | undefined;
+  screenReaderEnabled: boolean;
+  nativeReady: boolean;
+  conversationId: number | null;
+}): boolean {
+  return (
+    status?.available === true &&
+    !screenReaderEnabled &&
+    nativeReady &&
+    conversationId !== null
+  );
+}
+
+const END_LINE = {
+  ended: "Voice call ended.",
+  usedUp: "Voice call ended: today's voice time is used up.",
+  dropped: "Voice call ended: the connection dropped.",
+} as const;
+
+/**
+ * Whether the end line depends on today's minutes: "cap" is either the
+ * call's ten minutes or the day's last one, and "unavailable" is a call
+ * refused at its start (the day used up, or voice off).
+ */
+export function endLineNeedsStatus(reason: VoiceEndReason): boolean {
+  return reason === "cap" || reason === "unavailable";
+}
+
+/**
+ * The chat's one line when a call ends. `minutesLeftToday` is the status
+ * route's answer read after the call ended (absent when it could not be
+ * read). Leaving the chat shows nothing.
+ */
+export function endLineFor(
+  reason: VoiceEndReason,
+  { minutesLeftToday }: { minutesLeftToday?: number },
+): string | null {
+  switch (reason) {
+    case "unmount":
+      return null;
+    case "channel_closed":
+    case "connection_failed":
+      return END_LINE.dropped;
+    case "cap":
+    case "unavailable":
+      return minutesLeftToday === 0 ? END_LINE.usedUp : END_LINE.ended;
+    case "user":
+    case "background":
+    case "audio_focus":
+    case "start_failed":
+      return END_LINE.ended;
+  }
+}
+
+/**
+ * What the chat does when a turn fails. `handoff` is the voice hand-off that
+ * turn carried (null for a typed turn). A refused Regenerate goes again plain
+ * and quietly: the user's question is never lost (a duplicate line is
+ * acceptable). A hand-off never puts its text back in the message box.
+ */
+export function handoffErrorPlan(
+  handoff: HandoffSend | null,
+  code?: string,
+): { resend: HandoffSend | null; showError: boolean; restoreDraft: boolean } {
+  if (handoff === null) {
+    return { resend: null, showError: true, restoreDraft: true };
+  }
+  const resend = handoffFallback(handoff, code);
+  return { resend, showError: resend === null, restoreDraft: false };
+}
+
+/** AsyncStorage: the first-call notice was accepted on this device. */
+export const VOICE_NOTICE_SEEN_KEY = "coachVoiceNoticeSeen";
+
+/** The notice before the first call (who hears the user's voice). */
+export const VOICE_NOTICE = {
+  title: "Voice calls use OpenAI",
+  message:
+    "Your voice goes to OpenAI as audio so Coach can hear and answer you, with what Coach knows about you. We keep the words in this chat, never the audio.",
+  confirmLabel: "Start call",
+  cancelLabel: "Not now",
+} as const;

@@ -11,6 +11,7 @@ import {
   stepCount,
   reminderRowText,
   receiptParts,
+  receiptWithSavedBy,
   savedMotion,
 } from "../write-card-utils";
 
@@ -200,5 +201,24 @@ describe("savedMotion", () => {
     const reduced = { reducedMotion: true, fadeInSaved: true };
     expect(savedMotion("saving", "saved", reduced)).toBe("none");
     expect(savedMotion("saved", "live", reduced)).toBe("none");
+  });
+});
+
+describe("receiptWithSavedBy", () => {
+  it("adds Saved by voice to a card saved by the user's spoken yes", () => {
+    expect(receiptWithSavedBy("✓ Logged to Breakfast · 226 cal", "voice")).toBe(
+      "✓ Logged to Breakfast · 226 cal · Saved by voice",
+    );
+  });
+
+  it("says Saved by voice when the card has no receipt of its own", () => {
+    expect(receiptWithSavedBy(undefined, "voice")).toBe("✓ Saved by voice");
+  });
+
+  it("leaves a tapped save's receipt alone", () => {
+    expect(receiptWithSavedBy("✓ Added 3 items", undefined)).toBe(
+      "✓ Added 3 items",
+    );
+    expect(receiptWithSavedBy(undefined, undefined)).toBeUndefined();
   });
 });
