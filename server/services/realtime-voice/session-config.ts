@@ -110,7 +110,7 @@ export function buildVoiceInstructions(chatPrompt: string): string {
     "",
     "VOICE CALL",
     "You are on a voice call with the user. Everything you say is spoken aloud.",
-    "- Speak in short spoken sentences.",
+    "- Speak in short spoken sentences. Short, not bare: still use the user's own goals and numbers, and end with one next step or offer.",
     '- When a tool puts a card on screen, read the card back in a sentence and ask "Save it?".',
     "- Call `confirm_card` only when the user says yes in answer to that question.",
     `- For an allergy card, say "${VOICE_LINES.allergyOnScreen}" and never call \`confirm_card\`: the user saves it by tapping.`,

@@ -186,6 +186,14 @@ describe("buildVoiceInstructions", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
+  // Eval 2026-12-07: "short" alone made replies drop the user's own goals
+  // and the closing offer (helpfulness/personalization/tone below chat).
+  it("keeps short replies specific: the user's numbers and one next step", () => {
+    const line = out.split("\n").find((l) => /short spoken sentences/i.test(l));
+    expect(line).toMatch(/user's own goals and numbers/);
+    expect(line).toMatch(/one next step or offer/);
+  });
+
   it("says never to confirm an allergy card", () => {
     const line = out.split("\n").find((l) => /allergy card/i.test(l));
     expect(line).toContain("never call `confirm_card`");
