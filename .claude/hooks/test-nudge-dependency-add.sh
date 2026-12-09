@@ -143,6 +143,12 @@ expect_nudge  'GD: a $(...) value' 'a=$(b)> x npm install left-pad'
 expect_nudge  'GD: a quoted value' 'a="b c"> x npm install left-pad'
 expect_nudge  'GD: a $var value, a nested target in "$(...)"' 'echo "$(a=$b> $(echo x) npm install left-pad)"'
 expect_nudge  'GD: a ${var} value, a nested target in "$(...)"' 'echo "$(a=${b}> $(echo x) npm install left-pad)"'
+# Security review of GD (rows GD2): keeping the whole value put its braces or parens before the
+# segment split, so the value's tail started the segment and the install went unseen.
+expect_nudge  'GD2: a ${...} value, then an fd' 'a=${b}2> x npm install left-pad'
+expect_nudge  'GD2: a $(...) value, then an fd' 'a=$(c)2> x npm install left-pad'
+expect_nudge  'GD2: a ${...} value with a blank' 'a=${b:-x y}2> x npm install left-pad'
+expect_nudge  'GD2: a bare { starts the word in "$(...)"' 'echo "$(x="q"{a=b> $(echo x) npm install left-pad)"'
 expect_silent 'GD: the file is npm' 'a=$b>  npm install left-pad'
 # Cost (rows GA): the reader spawned subshells per line and per segment, so these took 10 s and
 # over 60 s, past the 10 s hook timeout where the nudge fails open. One pass now: well under 1 s

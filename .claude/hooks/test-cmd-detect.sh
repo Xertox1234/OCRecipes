@@ -1318,6 +1318,8 @@ extract 'echo $(a$b> $(echo x) eas update)' absent 'a$b> x' \
   "GD: no placeholder after a word with an expansion in its name"
 extract 'echo $(1a=$b> $(echo x) eas update)' absent '1a=$b> x' \
   "GD: no placeholder after a word that is not a name, with an expansion value"
+extract 'echo $(x="q"{a=b> $(echo x) eas update)' present '{a=b> x eas update' \
+  "GD2: a bare { still starts the word (only \${ is crossed)"
 # PR (2026-12-09): cmd_gh_pr_ref cut the clause tail with `${bare#*"$full_match"}`, which bash
 # matches against each prefix in turn, so 46 KB of words before the merge took 9 s and
 # merge-review-guard passed its 10 s hook timeout (fail-open). `"gh${1#*gh}"` did the same
@@ -2465,7 +2467,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 769 -> 771 (2026-12-09): +2 = rows GD, an expansion in the assignment's value.
 # 771 -> 776 (2026-12-09): +5 = rows PR, cmd_gh_pr_ref's cost on a long command and its cut helper.
 # 776 -> 784 (code review): +8 = six more helper rows, two GD controls.
-EXPECTED_TOTAL=784
+# 784 -> 785 (security review of GD): +1 = row GD2, a bare { starts the word.
+EXPECTED_TOTAL=785
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
