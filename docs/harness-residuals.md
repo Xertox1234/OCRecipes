@@ -1522,13 +1522,17 @@ Still open:
       `cmd_gh_pr_ref` now refuses when the text before the last `gh` (less trailing blanks and
       one `$(` or backtick that opens the merge's own substitution) holds any `$`, backtick,
       brace, glob or extglob character or a line continuation, or, with backslashes and quotes
-      removed, the word `eval`, `xargs` or `parallel`. Extglob operators after the `gh`
+      removed, a word whose last path component ends in `eval`, `xargs`, `parallel`, `watch`,
+      `ssh`, `fd` or `fdfind` (optionally with a dotted suffix), so `/usr/bin/xargs`, `gxargs`,
+      `xargs.real`, `watch gh pr merge 42 '"-R"' o/r` and `ssh h gh ...` refuse too (rows
+      `EV3`, from the confirmation review). Extglob operators after the `gh`
       (`42 -@(R) o/r`, `+(-R) o/r`, `-!(x)`) refuse with the other glob characters.
       Over-refuses the safe way: `echo eval; gh pr merge 42`, `cd "$D" && gh pr merge 42`,
       `[ -f x ] && gh pr merge 42`, and `echo $HOME; gh pr merge 42` (an AC control flipped to
       a refusal). Scanning only the last command would need a cut at a separator, and an
       unquoted `;` can sit inside one word (`e${X#;}val`, `ev$(:;)al`), so the cut would hide
-      the eval. Not covered: an alias set before the command that holds eval or xargs.
+      the eval. Not covered: an alias set before the command that holds eval or xargs, and a re-parsing
+      or appending tool outside that list.
     - Over-refusal from `QG2` (the safe direction): the `--repo`/`-R` scan reads the word
       rendering, where a quoted value with no space stays one word, so `42 --body "--repo"`,
       `42 --body "-R"` and `42 --subject "-Rx"` now refuse. Skipping the word after a known value

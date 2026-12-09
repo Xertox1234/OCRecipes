@@ -2389,6 +2389,20 @@ ghref 'echo -R o/r | parallel gh pr merge 42' - 'EV2 parallel appending -R refus
 ghref 'cd /tmp/x && gh pr merge 42' 42 'EV2 control: a plain cd before the merge still resolves'
 ghref 'ALLOW_OUTWARD_CLI=1 gh pr merge 42' 42 'EV2 control: an assignment before the merge still resolves'
 ghref 'x=$(gh pr merge 42)' 42 'EV2 control: a merge inside an assigned substitution still resolves'
+# EV3 (confirmation review of EV2): the word check missed a tool called by its path or another name
+# (`/usr/bin/xargs`, `gxargs`, `xargs.real`), and commands that join their words and re-parse them in a
+# shell (`watch`, `ssh HOST`) or append found paths (`fd -X`).
+ghref 'echo -R o/r | /usr/bin/xargs gh pr merge 42' - 'EV3 xargs by its path refuses'
+ghref 'echo -R o/r | ./xargs gh pr merge 42' - 'EV3 xargs by a relative path refuses'
+ghref 'echo -R o/r | gxargs gh pr merge 42' - 'EV3 GNU xargs under its Homebrew name refuses'
+ghref 'echo -R o/r | xargs.real gh pr merge 42' - 'EV3 xargs with a suffix refuses'
+ghref 'ls | /usr/bin/parallel gh pr merge 42' - 'EV3 parallel by its path refuses'
+ghref "watch gh pr merge 42 '\"-R\"' o/r" - 'EV3 watch re-parsing a quoted flag refuses'
+ghref 'ssh h gh pr merge 42 "{-R,o/r}"' - 'EV3 ssh re-parsing a quoted brace list refuses'
+ghref 'watch gh pr merge 42 "; gh pr merge 7"' - 'EV3 watch running a hidden second merge refuses'
+ghref 'fd -X gh pr merge 42' - 'EV3 fd appending found paths refuses'
+ghref 'cd /tmp/.ssh/k && gh pr merge 42' 42 'EV3 control: a path segment named .ssh still resolves'
+ghref 'cd /tmp/xargs-notes && gh pr merge 42' 42 'EV3 control: a word starting with xargs- still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2457,7 +2471,9 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 769 -> 783 (2026-12-09): +14 = rows EV, eval and extglob (11 refusals, 3 controls).
 # 783 -> 797 (its security review): +14 = rows EV2, a built eval and xargs (11 refusals, 3 controls);
 #   one AC control now expects a refusal (same count).
-EXPECTED_TOTAL=797
+# 797 -> 808 (its confirmation review): +11 = rows EV3, xargs by path or name, watch, ssh, fd
+#   (9 refusals, 2 controls).
+EXPECTED_TOTAL=808
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

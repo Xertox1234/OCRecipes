@@ -3206,8 +3206,12 @@ cmd_gh_pr_ref() {
   if grep -qE '[$`{?*[]|[@+!]\(' <<< "$raw_head" || [[ "$raw_head" == *$'\\\n'* ]]; then
     return 1
   fi
+  # The word list (rows EV3) also holds commands that join their words and re-parse them in a
+  # shell (`watch`, `ssh HOST`) or append found paths (`fd -X`), and matches the LAST path
+  # component of any word that ENDS in a listed name, with an optional dotted suffix, so
+  # `/usr/bin/xargs`, `./xargs`, `gxargs` and `xargs.real` refuse too.
   raw_head=${raw_head//[\\\'\"]/}
-  if grep -qE '(^|[^A-Za-z0-9_./-])(eval|xargs|parallel)([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
+  if grep -qE '(^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*(eval|xargs|parallel|watch|ssh|fd|fdfind)(\.[A-Za-z0-9_-]*)?([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
     return 1
   fi
   printf '%s' "$ref"
