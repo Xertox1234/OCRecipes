@@ -134,6 +134,30 @@ expect_silent 'GA: the file is npm' 'a=>  npm install left-pad'
 expect_silent 'GA: the file is npm, glued' 'a=>I'
 expect_silent 'GA: a lockfile install after the redirect' 'a=> x npm install'
 expect_silent 'GA: not an assignment' 'foo> x npm install left-pad'
+# An expansion in the assignment's value before the glued operator (rows GD): `a=$b> x`,
+# `a=${b}> x` and `a=$(b)> x` are assignments too. Quotes and backslashes in the value already
+# render as plain letters, so `a="b c"> x` is pinned here as well.
+expect_nudge  'GD: a $var value' 'a=$b> x npm install left-pad'
+expect_nudge  'GD: a ${var} value' 'a=${b}> x npm install left-pad'
+expect_nudge  'GD: a $(...) value' 'a=$(b)> x npm install left-pad'
+expect_nudge  'GD: a quoted value' 'a="b c"> x npm install left-pad'
+expect_nudge  'GD: a $var value, a nested target in "$(...)"' 'echo "$(a=$b> $(echo x) npm install left-pad)"'
+expect_nudge  'GD: a ${var} value, a nested target in "$(...)"' 'echo "$(a=${b}> $(echo x) npm install left-pad)"'
+# Security review of GD (rows GD2): keeping the whole value put its braces or parens before the
+# segment split, so the value's tail started the segment and the install went unseen.
+expect_nudge  'GD2: a ${...} value, then an fd' 'a=${b}2> x npm install left-pad'
+expect_nudge  'GD2: a $(...) value, then an fd' 'a=$(c)2> x npm install left-pad'
+expect_nudge  'GD2: a ${...} value with a blank' 'a=${b:-x y}2> x npm install left-pad'
+expect_nudge  'GD2: a bare { starts the word in "$(...)"' 'echo "$(x="q"{a=b> $(echo x) npm install left-pad)"'
+# Its confirmation review (rows GD3): the extractor's look-back crosses any `$`, so a special
+# parameter or a lone `$` in the value got the placeholder, but the nudge's value class did not
+# take them, so the placeholder became the command.
+expect_nudge  'GD3: a $1 value in "$(...)"' 'echo "$(a=$1> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a $@ value in "$(...)"' 'echo "$(a=$@> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a lone $ value in "$(...)"' 'echo "$(a=$> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a trailing $ in "$(...)"' 'echo "$(a=b$> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a $1 value at the top level' 'a=$1> x npm install left-pad'
+expect_silent 'GD: the file is npm' 'a=$b>  npm install left-pad'
 # Cost (rows GA): the reader spawned subshells per line and per segment, so these took 10 s and
 # over 60 s, past the 10 s hook timeout where the nudge fails open. One pass now: well under 1 s
 # each, so a 5 s limit leaves room for a loaded runner.

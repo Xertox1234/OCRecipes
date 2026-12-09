@@ -794,10 +794,16 @@ cmd_extract_substitutions() {
             # word at the operator, so `a=> $(echo x) tool` assigns `a=` and runs the tool, and
             # without a placeholder the redirect took the tool as its file (nudge-dependency-add
             # rows GA; the guards already denied). Plain characters only, back to a word start;
-            # the scan stops at a quote, a backslash, `$` or an earlier operator, so each byte
-            # is crossed at most once per word.
+            # a `$name` or `${...}` in the value counts too (rows GD); a `{` is crossed only as
+            # part of `${`, since a bare one starts the word (rows GD2, security review). The scan
+            # stops at a quote, a backslash, a paren or an earlier operator, so each byte is
+            # crossed at most once per word.
             if (!redir[d]) {
-              for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[A-Za-z0-9_=.\/:@%+,-]/; j--) ;
+              for (j = i - 1; j >= 1; j--) {
+                if (substr(buf, j, 1) ~ /[A-Za-z0-9_=.\/:@%+,$}-]/) continue
+                if (substr(buf, j, 1) == "{" && j > 1 && substr(buf, j - 1, 1) == "$") continue
+                break
+              }
               redir[d] = (substr(buf, j + 1, i - 1 - j) ~ /^[A-Za-z_][A-Za-z0-9_]*=/ && (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT))
             }
           }
@@ -2896,6 +2902,15 @@ cmd_gh_pr_has_merge() {
 # stripping erases the empty line) — harmless today only because the
 # resulting ref still carries the same stray punctuation, not because the
 # guard evaluated it.
+# _cmd_after_first TEXT NEEDLE -- sets _CMD_AFTER to TEXT after the first NEEDLE, or to TEXT
+# when NEEDLE is absent: the same answer as ${TEXT#*"$NEEDLE"}, in linear time. Bash matches
+# `#*` against each prefix in turn, so 46 KB of words before a merge clause took cmd_gh_pr_ref
+# 9 s and merge-review-guard past its 10 s hook timeout (fail-open; rows PR). `%%` finds the
+# same first occurrence from the other end in one pass. No subshell: callers read _CMD_AFTER.
+_cmd_after_first() {
+  local _p=${1%%"$2"*}
+  if [ "${#_p}" -eq "${#1}" ]; then _CMD_AFTER=$1; else _CMD_AFTER=${1:${#_p}+${#2}}; fi
+}
 cmd_gh_pr_ref() {
   local value_flags='--author-email|--body-file|--body|--match-head-commit|--subject|--comment|--add-assignee|--add-label|--add-project|--add-reviewer|--base|--milestone|--remove-assignee|--remove-label|--remove-project|--remove-reviewer|--title|--repo'
   local bare occurrences full_match repo_clause clause_tail ref prev raw_bodies raw_body_count
@@ -3051,7 +3066,7 @@ cmd_gh_pr_ref() {
   # other/org)` refuses, which is correct, because the substitution really does supply the
   # retarget. Controls in the same run: a substitution carrying no flag still resolves 42,
   # and a merge hidden inside a substitution still resolves 42.
-  clause_tail=${bare#*"$full_match"}
+  _cmd_after_first "$bare" "$full_match"; clause_tail=$_CMD_AFTER
   repo_clause="$full_match${clause_tail%%[;&|]*}"
   # NO PIPE. This is the THIRD site of the same SIGPIPE family, after the refuse guard and
   # cmd_gh_pr_has_merge, and it is the one MOST exposed to it: the line above deliberately
@@ -3142,7 +3157,7 @@ cmd_gh_pr_ref() {
       -*[AbFtcB]) return 1 ;;
     esac
   done
-  words_tail=${words#*"$words_match"}
+  _cmd_after_first "$words" "$words_match"; words_tail=$_CMD_AFTER
   if grep -qE '(^|[[:space:]])(--repo([=[:space:]]|$)|-R)' <<< "$words_match${words_tail%%[;&|]*}"; then
     return 1
   fi
@@ -3168,7 +3183,8 @@ cmd_gh_pr_ref() {
   # cmd_bare's rendering of the clause, where a quoted one (inert in bash) is already blank.
   # Over-refuses the safe way: a `$` in a quoted --body, or anywhere later in the command
   # (`gh pr merge 42 && echo $HOME`), and a quoted value word such as `"-\R"`, refuse too.
-  local raw_tail="gh${1#*gh}" ticks
+  local raw_tail ticks
+  _cmd_after_first "$1" gh; raw_tail="gh$_CMD_AFTER"
   local bs_flag_re='(^|[[:space:]])["'"'"']*(\\-|-[^[:space:]]*\\.)'
   if grep -qE "[\$]([('\"{@*#?!\$_0-9A-Za-z-])" <<< "$raw_tail" \
     || grep -qE "$bs_flag_re" <<< "$raw_tail"; then
