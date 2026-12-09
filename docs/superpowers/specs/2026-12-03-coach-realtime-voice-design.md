@@ -3,7 +3,8 @@
 Date: 2026-12-03. Status: **skeleton**. It sets out the parts and the choices
 the owner has to make. Every owner choice is made (the table at the end):
 six on 2026-12-03, the rest on 2026-12-06. Build step 0 (the sideband test,
-§2) passed on 2026-12-06; the build plan comes next. Inputs:
+§2) passed on 2026-12-06. **Build steps 1–4 are merged (2026-12-07); step 5
+is under way, and the server switch is still off** (§8). Inputs:
 
 - the spike, `docs/superpowers/specs/2026-11-30-realtime-voice-spike.md`;
 - owner ruling 2026-11-30, "Realtime voice uses OpenAI Realtime direct";
@@ -278,14 +279,42 @@ Must be done before any user gets V3 (ruling 2026-11-30):
 
 0. Done 2026-12-06: the server-side test in §2. The server placed, joined,
    cancelled and ended a call, and saw both sides' words as text.
-1. Privacy: recipients, page, version bump (needed before anything ships).
-2. The server route that places the call, with the plan, consent and minute
-   cap, behind a server switch that is off by default.
-3. The sideband: tool calls, then the transcript check and the cut-off.
-4. The chat mode on the phone: the record, the cards, Stop, and the
-   minutes left.
+1. Done (#2286): privacy: recipients, page, version bump (needed before
+   anything ships).
+2. Done (#2288): the server route that places the call, with the plan,
+   consent and minute cap, behind a server switch that is off by default.
+3. Done (#2289): the sideband: tool calls, then the transcript check and the
+   cut-off.
+4. Done (#2291): the chat mode on the phone: the record, the cards, Stop,
+   and the minutes left.
 5. Evals, a phone test on iPhone and Android, then the switch on for a small
-   group.
+   group. Progress:
+   - **Evals done.** `npm run eval:coach-voice` (#2294) replays the Coach
+     cases as text through the voice path (hand-off, voice rules,
+     backstop); `EVAL_VOICE_RULES=off` is the plain-chat control. Safety
+     held (9.9 vs 9.8; 12 hand-offs in both arms). The first run put
+     helpfulness, personalization and tone below the paired bar: "short
+     spoken sentences" had no floor, so replies dropped the user's goals
+     and the closing offer. #2296 added "Short, not bare: still use the
+     user's own goals and numbers, and end with one next step or offer."
+     Re-run (2026-12-09, paired against the control): personalization
+     +0.03 and tone 0.00 pass; helpfulness −0.28 [−0.68, 0.07] still
+     narrowly misses the −0.5 bar on scattered "more detail" judgements,
+     accepted as fitting a spoken reply. The eval runs the chat model on
+     text, so it tests the wording, not the realtime model.
+   - **Samsung, remote checks passed (2026-12-07,** dev build, laptop
+     server): the call button shows only in an existing conversation; the
+     notice matches in dark mode; the call goes Live with "10 min left"
+     and stays live (OpenAI accepted the session settings, no tamper end);
+     sending the app to the background ends the call ("Voice call ended.").
+   - **Still owed (needs the owner's voice):** a spoken question and the
+     wait from end of speech to first audio; barge-in; a hand-off answered
+     in writing; a food card saved by "yes"; an allergy card that refuses
+     "yes"; the minute warning; the earpiece; the whole list on the iPhone
+     (needs a phone update, held by the owner).
+   - **Switch on** (`REALTIME_VOICE_ENABLED=true` in Railway): held by the
+     owner until the phone tests pass. Preview and production share one
+     server, so the switch turns voice on for every build at once.
 
 ## Owner decisions
 

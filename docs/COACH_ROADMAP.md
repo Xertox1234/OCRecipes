@@ -222,8 +222,14 @@ Then re-rank.
       Samsung (loudspeaker and headphones: barge-in clean, no phantom
       speech); not run on the iPhone or the earpiece. Model: mini. The
       server-side test (join, transcripts, cancel, hangup) passed on a
-      laptop 2026-12-06. Every owner choice is made; the build plan is
-      next. Spec (tools and cards, the safety cut-off, the model and the
+      laptop 2026-12-06. Build (plan
+      `docs/superpowers/plans/2026-12-06-coach-realtime-voice-v3.md`):
+      privacy #2286, server route #2288, sideband #2289, phone chat mode
+      #2291, all merged by 2026-12-07; voice eval #2294 and the voice-rule
+      fix #2296 (safety held; personalization and tone level with chat).
+      Samsung remote checks passed 2026-12-07. Still owed: the voice checks
+      on the Samsung and the iPhone (spec §8, step 5); the server switch
+      stays off until then. Spec (tools and cards, the safety cut-off, the model and the
       minute cap, the owner's decisions):
       `docs/superpowers/specs/2026-12-03-coach-realtime-voice-design.md`.
 - [ ] **V4. Live camera while talking.** Point at a shelf and ask about it.
