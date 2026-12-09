@@ -149,6 +149,14 @@ expect_nudge  'GD2: a ${...} value, then an fd' 'a=${b}2> x npm install left-pad
 expect_nudge  'GD2: a $(...) value, then an fd' 'a=$(c)2> x npm install left-pad'
 expect_nudge  'GD2: a ${...} value with a blank' 'a=${b:-x y}2> x npm install left-pad'
 expect_nudge  'GD2: a bare { starts the word in "$(...)"' 'echo "$(x="q"{a=b> $(echo x) npm install left-pad)"'
+# Its confirmation review (rows GD3): the extractor's look-back crosses any `$`, so a special
+# parameter or a lone `$` in the value got the placeholder, but the nudge's value class did not
+# take them, so the placeholder became the command.
+expect_nudge  'GD3: a $1 value in "$(...)"' 'echo "$(a=$1> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a $@ value in "$(...)"' 'echo "$(a=$@> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a lone $ value in "$(...)"' 'echo "$(a=$> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a trailing $ in "$(...)"' 'echo "$(a=b$> $(echo x) npm install left-pad)"'
+expect_nudge  'GD3: a $1 value at the top level' 'a=$1> x npm install left-pad'
 expect_silent 'GD: the file is npm' 'a=$b>  npm install left-pad'
 # Cost (rows GA): the reader spawned subshells per line and per segment, so these took 10 s and
 # over 60 s, past the 10 s hook timeout where the nudge fails open. One pass now: well under 1 s

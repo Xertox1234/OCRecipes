@@ -56,11 +56,12 @@ _npm_opt_takes_value() {
 # was its target, so the placeholder is the file, and `a=>  npm` with no target word reads
 # `npm` as the file, as bash does.
 # The value may hold a `$name`, `${...}` or `$(...)` expansion (rows GD: `a=$b> x npm install p`).
-# Only `NAME=` is kept: a value's braces or parens would reach the split below and start a
+# A special parameter (`$1`, `$@`) or a lone `$` counts too, as the extractor's look-back crosses
+# any `$` (rows GD3). Only `NAME=` is kept: a value's braces or parens would reach the split below and start a
 # segment with the value's tail (`a=${b}2> x npm install p`; rows GD2, security review).
 WORDS=$(printf '%s\n' "$WORDS" | sed -E \
-  -e 's/(^|[[:blank:];|(){}&])([A-Za-z_][A-Za-z0-9_]*=)([A-Za-z0-9_=.\/:@%+,-]|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[^{}]*\}|\$\([^()]*\))*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1\2 /g' \
-  -e 's/(^|[[:blank:];|(){}&])([A-Za-z_][A-Za-z0-9_]*=)([A-Za-z0-9_=.\/:@%+,-]|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[^{}]*\}|\$\([^()]*\))*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1\2 /g' \
+  -e 's/(^|[[:blank:];|(){}&])([A-Za-z_][A-Za-z0-9_]*=)([A-Za-z0-9_=.\/:@%+,-]|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?!$-]|\$\{[^{}]*\}|\$\([^()]*\)|\$)*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1\2 /g' \
+  -e 's/(^|[[:blank:];|(){}&])([A-Za-z_][A-Za-z0-9_]*=)([A-Za-z0-9_=.\/:@%+,-]|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?!$-]|\$\{[^{}]*\}|\$\([^()]*\)|\$)*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1\2 /g' \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*[<>]&[[:blank:]]*[0-9-][^[:blank:];&|(){}<>]*/\1 /g' \
   -e 's/[0-9]*&>>?[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/ /g' \
   -e 's/(^|[[:blank:];|(){}&])[0-9]*(>>|>\||<>|<<<|<<-?|[<>])[[:blank:]]*([^[:blank:];&|(){}<>$]|\$\(\([^()]*\)\)|\$\([^()]*\)|\$\{[^{}]*\}|\$)+/\1 /g')
