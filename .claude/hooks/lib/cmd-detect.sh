@@ -3184,15 +3184,30 @@ cmd_gh_pr_ref() {
   # EVAL RE-PARSES THE WORDS AFTER IT (rows EV, 2026-12-09). `eval gh pr merge 42 "{-R,o/r}"`:
   # both renderings see a quoted value, the check above sees a blank, and eval then expands the
   # unquoted brace list so gh gets `-R o/r`. The same holds for a quoted `"\\-R"` or `"-?"`. So
-  # any `eval` word before the clause refuses. The text read is everything before the LAST `gh`
-  # (a superset of the text before the resolved clause, so this only adds refusals), with every
-  # backslash, quote and `$` removed so `"eval"`, `e\val` and `$'eval'` read as eval too. Over-
-  # refuses the safe way: `echo eval; gh pr merge 42`, or a later value that mentions gh.
-  # Not covered: a variable or alias set before this command that holds eval (`$E gh ...`);
-  # `E=eval; $E gh ...` in one command refuses, because the assignment's eval matches.
+  # any `eval` word before the clause refuses. So does an argument appender (`xargs`, `parallel`):
+  # `echo -R o/r | xargs gh pr merge 42` hands gh `-R o/r` from stdin, which no rendering sees.
+  # And because bash builds the word eval after expansion (rows EV2: `${E:-eval}`, `$'\x65val'`,
+  # `e{v,v}al`, `ev${X}al`, `e?al`, `ev\<newline>al`), matching its spelling is not enough: ANY
+  # expansion, glob, brace or extglob character, or a line continuation, before the clause
+  # refuses too. The text read is everything before the LAST `gh` (a superset of the text before
+  # the resolved clause, so this only adds refusals), less trailing blanks and one `$(` or
+  # backtick that opens the substitution holding the merge (`x=$(gh pr merge 42)`,
+  # `` echo "`gh pr close 7`" `` still resolve). For the word check every backslash, quote and
+  # `$` is removed, so `"eval"`, `e\val` and `ev''al` read as eval too. Over-refuses the safe
+  # way: `echo eval; gh pr merge 42`, `cd "$D" && gh pr merge 42`, `[ -f x ] && gh pr merge 42`,
+  # or a later value that mentions gh. Not covered: an alias set before this command that holds
+  # eval or xargs.
   local raw_head="${1%gh*}"
-  raw_head=${raw_head//[\\\'\"\$]/}
-  if grep -qE '(^|[^A-Za-z0-9_./-])eval([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
+  while [[ "$raw_head" == *[[:space:]] ]]; do raw_head=${raw_head%?}; done
+  case "$raw_head" in
+    *'$(') raw_head=${raw_head%'$('} ;;
+    *'`') raw_head=${raw_head%'`'} ;;
+  esac
+  if grep -qE '[$`{?*[]|[@+!]\(' <<< "$raw_head" || [[ "$raw_head" == *$'\\\n'* ]]; then
+    return 1
+  fi
+  raw_head=${raw_head//[\\\'\"]/}
+  if grep -qE '(^|[^A-Za-z0-9_./-])(eval|xargs|parallel)([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
     return 1
   fi
   printf '%s' "$ref"

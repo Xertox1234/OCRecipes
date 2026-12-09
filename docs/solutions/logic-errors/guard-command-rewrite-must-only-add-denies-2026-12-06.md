@@ -82,6 +82,12 @@ For any new rewrite in a deny-capable hook:
    controls in the sibling suites caught both before the PR. So run every suite that sources the
    helper, not only the one you added rows to, and narrow to the exact shape that builds the flag
    (two backticks; a backslash in a dash-word) rather than dropping the check.
+6. A deny keyed on a command word (rows EV/EV2, 2026-12-09) must refuse every way bash can
+   build that word, not just its spellings: matching `eval` after stripping quotes still let
+   `${E:-eval}`, `$'\x65val'`, `e{v,v}al` and `ev\<newline>al` through. Refuse any expansion,
+   glob, brace or line continuation in the text that can reach the command position, and don't
+   narrow that text by cutting at a separator: an unquoted `;` can sit inside one word
+   (`e${X#;}val`).
 
 ## Related Files
 

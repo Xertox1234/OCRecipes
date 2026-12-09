@@ -2335,7 +2335,10 @@ ghref 'gh pr merge 42 ${R} o/r' - 'AC a braced variable word refuses'
 ghref 'gh pr merge 42 --auto --squash' 42 'AC control: plain flags still resolve'
 ghref 'gh pr merge -ds 42' 42 'AC control: a boolean cluster still resolves'
 ghref 'gh pr merge 42 --body "a b"' 42 'AC control: a quoted body without $ still resolves'
-ghref "echo \$'a' \"\$HOME\"; gh pr merge 42" 42 'AC control: a $ before the first gh word (no gh in the prefix) is not scanned'
+# Flipped by EV2 (2026-12-09): any `$` before the gh now refuses, in an earlier command too. Scanning
+# only the last command would cut at a separator, and `e${X#;}val` or `ev$(:;)al` holds an unquoted
+# `;` inside one word, so the cut would hide the eval. Accepted over-refusal (the safe direction).
+ghref "echo \$'a' \"\$HOME\"; gh pr merge 42" - 'AC/EV2: a $ in an earlier command now refuses (accepted over-refusal)'
 # AC2 (security review of AC): the same class through a substitution, a brace list, a glob or a
 # backslash. Each resolved 42 on main and on the first AC fix while gh gets `-R o/r`.
 ghref 'gh pr merge 42 -$(echo R) o/r' - 'AC2 a substitution glued to a dash refuses'
@@ -2368,6 +2371,24 @@ ghref 'gh pr merge 42 -!(x) o/r' - 'EV a !( extglob refuses'
 ghref 'gh pr merge 42 --body "a @(b)"' 42 'EV control: a quoted extglob character still resolves'
 ghref 'gh pr merge 42 --body "fix eval now"' 42 'EV control: eval inside a value after the ref still resolves'
 ghref "gh pr merge 42 --subject 'an evaluation'" 42 'EV control: a word holding eval still resolves'
+# EV2 (security review of EV): bash builds the word eval after expansion, so matching its spelling
+# misses `${E:-eval}`, `$'\x65val'`, `e{v,v}al`; and xargs/parallel append words read from stdin or a
+# file to gh's argv. Any expansion, glob, brace, line continuation or argument appender before the
+# gh refuses. A `$(` or backtick that opens the substitution holding the merge still resolves.
+ghref 'E=ev; ${E}al gh pr merge 42 "{-R,o/r}"' - 'EV2 eval built from a variable refuses'
+ghref 'ev${X}al gh pr merge 42 "{-R,o/r}"' - 'EV2 an empty expansion inside eval refuses'
+ghref '${E:-eval} gh pr merge 42 "{-R,o/r}"' - 'EV2 eval as a default value refuses'
+ghref "\$'\\x65val' gh pr merge 42 \"{-R,o/r}\"" - 'EV2 eval as an ANSI-C escape refuses'
+ghref 'e{v,v}al gh pr merge 42 "{-R,o/r}"' - 'EV2 eval built by a brace list refuses'
+ghref '$(printf %s ev al) gh pr merge 42 "{-R,o/r}"' - 'EV2 eval built by a substitution refuses'
+ghref $'ev\\\nal gh pr merge 42 "{-R,o/r}"' - 'EV2 eval split by a line continuation refuses'
+ghref 'e?al gh pr merge 42 "{-R,o/r}"' - 'EV2 eval as a glob refuses'
+ghref 'echo -R o/r | xargs gh pr merge 42' - 'EV2 xargs appending -R refuses'
+ghref 'xargs -a args.txt gh pr merge 42' - 'EV2 xargs reading a file refuses'
+ghref 'echo -R o/r | parallel gh pr merge 42' - 'EV2 parallel appending -R refuses'
+ghref 'cd /tmp/x && gh pr merge 42' 42 'EV2 control: a plain cd before the merge still resolves'
+ghref 'ALLOW_OUTWARD_CLI=1 gh pr merge 42' 42 'EV2 control: an assignment before the merge still resolves'
+ghref 'x=$(gh pr merge 42)' 42 'EV2 control: a merge inside an assigned substitution still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2434,7 +2455,9 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
 # 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
 # 769 -> 783 (2026-12-09): +14 = rows EV, eval and extglob (11 refusals, 3 controls).
-EXPECTED_TOTAL=783
+# 783 -> 797 (its security review): +14 = rows EV2, a built eval and xargs (11 refusals, 3 controls);
+#   one AC control now expects a refusal (same count).
+EXPECTED_TOTAL=797
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

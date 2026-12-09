@@ -2314,6 +2314,17 @@ for spelling in \
     && ok "EV the merge is not classified as #42: [$spelling]" \
     || bad "EV the merge is not classified as #42: [$spelling]" "$(reason "$out")"
 done
+# EV2 (its security review): eval built by expansion, and xargs appending -R from stdin.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 ${E:-eval} gh pr merge 42 "{-R,o/r}"' \
+  "ALLOW_OUTWARD_CLI=1 \$'\\x65val' gh pr merge 42 \"{-R,o/r}\"" \
+  'ALLOW_OUTWARD_CLI=1 e{v,v}al gh pr merge 42 "{-R,o/r}"' \
+  'echo -R o/r | ALLOW_OUTWARD_CLI=1 xargs gh pr merge 42' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'could not resolve a PR number' \
+    && ok "EV2 the merge is not classified as #42: [$spelling]" \
+    || bad "EV2 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2387,7 +2398,8 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # 297 -> 301 (its security review): +4 = rows QG2.
 # 301 -> 309 (2026-12-07): +8 = rows AC, flags spelled so neither rendering shows them.
 # 309 -> 314 (2026-12-09): +5 = rows EV, eval and extglob.
-EXPECTED_TOTAL=314
+# 314 -> 318 (its security review): +4 = rows EV2.
+EXPECTED_TOTAL=318
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
