@@ -794,10 +794,11 @@ cmd_extract_substitutions() {
             # word at the operator, so `a=> $(echo x) tool` assigns `a=` and runs the tool, and
             # without a placeholder the redirect took the tool as its file (nudge-dependency-add
             # rows GA; the guards already denied). Plain characters only, back to a word start;
-            # the scan stops at a quote, a backslash, `$` or an earlier operator, so each byte
-            # is crossed at most once per word.
+            # a `$name` or `${...}` in the value counts too (rows GD); the scan stops at a quote,
+            # a backslash, a paren or an earlier operator, so each byte is crossed at most once
+            # per word.
             if (!redir[d]) {
-              for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[A-Za-z0-9_=.\/:@%+,-]/; j--) ;
+              for (j = i - 1; j >= 1 && substr(buf, j, 1) ~ /[A-Za-z0-9_=.\/:@%+,${}-]/; j--) ;
               redir[d] = (substr(buf, j + 1, i - 1 - j) ~ /^[A-Za-z_][A-Za-z0-9_]*=/ && (j < 1 || substr(buf, j, 1) ~ /[ \t\n;&|(){]/ || substr(buf, j, 1) == BT))
             }
           }

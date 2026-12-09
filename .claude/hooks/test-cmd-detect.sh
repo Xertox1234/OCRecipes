@@ -1309,6 +1309,11 @@ extract 'echo $(a=\> $(echo x) eas update)' absent 'a=\> x' \
   "GA: no placeholder after an escaped operator"
 extract 'echo $(1a=> $(echo x) eas update)' absent '1a=> x' \
   "GA: no placeholder after a word that is not a name"
+# GD (2026-12-09): the assignment's value may hold a `$name` or `${...}` expansion.
+extract 'echo $(a=$b> $(echo x) eas update)' present 'a=$b> x eas update' \
+  "GD: a placeholder after an assignment with a \$name value"
+extract 'echo $(a=${b:-c}> $(echo x) eas update)' present 'a=${b:-c}> x eas update' \
+  "GD: the same with a \${...} value"
 
 echo "--- cmd_words_deep: the four reproduction cases ---"
 # These four are the exact reproduction cases quoted in the todo's Background
@@ -2416,7 +2421,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 744 -> 757 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
 # 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
 # 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
-EXPECTED_TOTAL=769
+# 769 -> 771 (2026-12-09): +2 = rows GD, an expansion in the assignment's value.
+EXPECTED_TOTAL=771
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
