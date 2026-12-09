@@ -73,6 +73,15 @@ For any new rewrite in a deny-capable hook:
    command, and assert the deny on the hook, not just the function's output.
 4. Measure each new row against `main`: a rewrite PR must show 0 DENY→ALLOW (verdict-diff, and a
    targeted probe of the rewrite's own shapes, which the generated corpus does not produce).
+5. A deny-only check can still over-refuse, and a refusal from a shared helper breaks every
+   hook that calls it. Before the first run, list the legitimate commands that hold the same
+   character as a control row. In rows AC/AC2 (2026-12-07) the raw-text check in
+   `cmd_gh_pr_ref` started total and was narrowed twice: a blanket backtick refusal failed
+   `test-pr-verify.sh` Test 31 (`` echo "`gh pr close 7`" ``, one merge inside one substitution),
+   and a blanket backslash refusal failed the QG control `--subject "it's \"q\""`. The existing
+   controls in the sibling suites caught both before the PR. So run every suite that sources the
+   helper, not only the one you added rows to, and narrow to the exact shape that builds the flag
+   (two backticks; a backslash in a dash-word) rather than dropping the check.
 
 ## Related Files
 

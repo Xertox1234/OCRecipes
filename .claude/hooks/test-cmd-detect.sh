@@ -2351,6 +2351,23 @@ ghref 'echo "`gh pr close 7`"' 7 'AC2 control: a merge inside one backtick subst
 ghref 'echo "$(gh pr merge --admin 42)"' 42 'AC2 control: a merge inside one $( substitution still resolves'
 ghref "$(printf 'gh pr merge 42 --squash \\\n  --auto')" 42 'AC2 control: a line continuation still resolves'
 ghref 'gh pr merge 42 --body "a {b} [c]? *"' 42 'AC2 control: a quoted brace or glob character still resolves'
+# EV (2026-12-09): eval re-parses the words after it, so a quoted brace list, an escaped dash or a
+# quoted glob that cmd_bare blanks becomes a real -R once eval runs. Any spelling of eval before
+# the gh refuses. Extglob operators (live after `shopt -s extglob`) refuse like other globs.
+ghref 'eval gh pr merge 42 "{-R,o/r}"' - 'EV eval re-parsing a quoted brace list refuses'
+ghref '"eval" gh pr merge 42 "{-R,o/r}"' - 'EV a quoted eval refuses'
+ghref 'e\val gh pr merge 42 "{-R,o/r}"' - 'EV an escaped eval refuses'
+ghref "\$'eval' gh pr merge 42 \"{-R,o/r}\"" - 'EV an ANSI-C eval refuses'
+ghref 'builtin eval gh pr merge 42 "{-R,o/r}"' - 'EV builtin eval refuses'
+ghref 'command eval gh pr merge 42 "{-R,o/r}"' - 'EV command eval refuses'
+ghref 'eval gh pr merge 42 "\\-R" o/r' - 'EV eval re-parsing an escaped dash refuses'
+ghref 'eval gh pr merge 42 "-?" o/r' - 'EV eval re-parsing a quoted glob refuses'
+ghref 'gh pr merge 42 -@(R) o/r' - 'EV an @( extglob refuses'
+ghref 'gh pr merge 42 +(-R) o/r' - 'EV a +( extglob refuses'
+ghref 'gh pr merge 42 -!(x) o/r' - 'EV a !( extglob refuses'
+ghref 'gh pr merge 42 --body "a @(b)"' 42 'EV control: a quoted extglob character still resolves'
+ghref 'gh pr merge 42 --body "fix eval now"' 42 'EV control: eval inside a value after the ref still resolves'
+ghref "gh pr merge 42 --subject 'an evaluation'" 42 'EV control: a word holding eval still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2416,7 +2433,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 744 -> 757 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
 # 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
 # 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
-EXPECTED_TOTAL=769
+# 769 -> 783 (2026-12-09): +14 = rows EV, eval and extglob (11 refusals, 3 controls).
+EXPECTED_TOTAL=783
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

@@ -3176,7 +3176,23 @@ cmd_gh_pr_ref() {
   fi
   ticks=${raw_tail//[!\`]/}
   [ "${#ticks}" -lt 2 ] || return 1
-  if grep -qE '[][{?*]' <<< "$repo_clause"; then
+  # Extglob operators (rows EV, 2026-12-09) are globs too once an earlier line runs
+  # `shopt -s extglob`: `42 -@(R) o/r`, `42 +(-R) o/r`.
+  if grep -qE '[][{?*]|[@+!]\(' <<< "$repo_clause"; then
+    return 1
+  fi
+  # EVAL RE-PARSES THE WORDS AFTER IT (rows EV, 2026-12-09). `eval gh pr merge 42 "{-R,o/r}"`:
+  # both renderings see a quoted value, the check above sees a blank, and eval then expands the
+  # unquoted brace list so gh gets `-R o/r`. The same holds for a quoted `"\\-R"` or `"-?"`. So
+  # any `eval` word before the clause refuses. The text read is everything before the LAST `gh`
+  # (a superset of the text before the resolved clause, so this only adds refusals), with every
+  # backslash, quote and `$` removed so `"eval"`, `e\val` and `$'eval'` read as eval too. Over-
+  # refuses the safe way: `echo eval; gh pr merge 42`, or a later value that mentions gh.
+  # Not covered: a variable or alias set before this command that holds eval (`$E gh ...`);
+  # `E=eval; $E gh ...` in one command refuses, because the assignment's eval matches.
+  local raw_head="${1%gh*}"
+  raw_head=${raw_head//[\\\'\"\$]/}
+  if grep -qE '(^|[^A-Za-z0-9_./-])eval([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
     return 1
   fi
   printf '%s' "$ref"
