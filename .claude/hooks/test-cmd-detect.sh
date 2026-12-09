@@ -1314,6 +1314,29 @@ extract 'echo $(a=$b> $(echo x) eas update)' present 'a=$b> x eas update' \
   "GD: a placeholder after an assignment with a \$name value"
 extract 'echo $(a=${b:-c}> $(echo x) eas update)' present 'a=${b:-c}> x eas update' \
   "GD: the same with a \${...} value"
+# PR (2026-12-09): cmd_gh_pr_ref cut the clause tail with `${bare#*"$full_match"}`, which bash
+# matches against each prefix in turn, so 46 KB of words before the merge took 9 s and
+# merge-review-guard passed its 10 s hook timeout (fail-open). `"gh${1#*gh}"` did the same
+# (9.8 s on the 187 KB glued run). Linear cuts now: about 1 s at most, so a 4 s limit leaves
+# room for a loaded runner.
+pr_slow_words="echo $(printf 'ab %.0s' $(seq 16000))gh pr merge 5"
+pr_slow_redirs="$(printf '2>c %.0s' $(seq 12000))gh pr merge 5"
+pr_slow_glued="$(printf 'a=b>c %.0s' $(seq 32000))gh pr merge 5"
+# Through stdin: one argument over 128 KB is too long to pass (the glued run is 187 KB).
+for _v in pr_slow_words pr_slow_redirs pr_slow_glued; do
+  _got=$(printf '%s' "${!_v}" | timeout 4 bash -c '. "$1"; cmd_gh_pr_ref "$(cat)"' _ "$LIB")
+  if [ "$_got" = 5 ]; then echo "PASS: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v)"; PASS=$((PASS+1))
+  else echo "FAIL: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v; got '$_got')"; FAIL=$((FAIL+1)); fi
+done
+# The helper's contract, the same answer as ${TEXT#*"$NEEDLE"}: the text after the FIRST
+# needle, and the whole text when the needle is absent (unreachable through cmd_gh_pr_ref today,
+# where an earlier check refuses a split `g''h`, but a caller must not get an empty tail).
+_cmd_after_first 'a.b.c' '.'
+if [ "$_CMD_AFTER" = 'b.c' ]; then echo "PASS: PR: _cmd_after_first cuts after the first needle"; PASS=$((PASS+1))
+else echo "FAIL: PR: _cmd_after_first cuts after the first needle (got '$_CMD_AFTER')"; FAIL=$((FAIL+1)); fi
+_cmd_after_first 'abc' 'zz'
+if [ "$_CMD_AFTER" = 'abc' ]; then echo "PASS: PR: _cmd_after_first keeps the text when the needle is absent"; PASS=$((PASS+1))
+else echo "FAIL: PR: _cmd_after_first keeps the text when the needle is absent (got '$_CMD_AFTER')"; FAIL=$((FAIL+1)); fi
 
 echo "--- cmd_words_deep: the four reproduction cases ---"
 # These four are the exact reproduction cases quoted in the todo's Background
@@ -2422,7 +2445,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
 # 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
 # 769 -> 771 (2026-12-09): +2 = rows GD, an expansion in the assignment's value.
-EXPECTED_TOTAL=771
+# 771 -> 776 (2026-12-09): +5 = rows PR, cmd_gh_pr_ref's cost on a long command and its cut helper.
+EXPECTED_TOTAL=776
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

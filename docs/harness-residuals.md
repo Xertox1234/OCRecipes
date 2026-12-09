@@ -1585,6 +1585,20 @@ ordinary words ahead of the merge grows about threefold per doubling. `ab ` 1600
 `gh pr merge 5` took 10.7 s; `2>c ` 12000 times then the merge, 9.0 s; `a=b>c ` repeated took
 0.9/2.2/6.8 s at 12/24/48 KB (head 0.9/2.2/6.4 s), and both trees passed 20 s at 200 KB. A
 timeout fails open, so the guard's review-record check is skipped. `guard-outward-cli.sh`
-still denied the 200 KB merge on both trees, so the merge itself stays gated. Not
-fixed here: the cost sits in merge-review-guard's own reading of the segment, outside the
-change that found it.
+still denied the 200 KB merge on both trees, so the merge itself stays gated.
+
+FIXED 2026-12-09 (rows `PR` in `test-cmd-detect.sh`). The cost was three cuts in
+`cmd_gh_pr_ref` written as `${TEXT#*"$NEEDLE"}` (the clause tail, the word tail, and
+`"gh${1#*gh}"`): bash matches `#*` against each prefix in turn, so a cut whose match lies far
+into the command is quadratic. On 46 KB of words before the merge the function took 9.1 s
+(the whole hook 12 s), and the third cut alone took 9.8 s on 187 KB of `a=b>c` words. A helper,
+`_cmd_after_first`, finds the same first occurrence with `%%` in one pass and keeps the text
+whole when the needle is absent, as `#*` does. The function now takes 0.7 s on the 46 KB case
+and 1.2 s on the 187 KB one. The whole hook takes 3-4.5 s up to 125 KB and 6.3 s on 187 KB, of
+which about 3 s is fixed cost (the `gh` calls and the todo auto-merge guard). The rest grows
+linearly, about 0.2 s per rendering pass. A main-versus-head comparison of the function's
+answer (1500 of 29469 generated merge, close and edit commands, 301 of them resolving a PR)
+found no difference. Each cut has a timing row that fails when it is reverted, and two rows
+pin the helper's answer. Not changed: the other `#*` cuts in the hooks cut near the front of
+a short string, where the cost is small; the one in `guard-outward-cli.sh`'s vanish loop is
+covered by its own `ND5` timing rows.
