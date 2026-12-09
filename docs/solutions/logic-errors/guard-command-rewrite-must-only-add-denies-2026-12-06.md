@@ -73,6 +73,21 @@ For any new rewrite in a deny-capable hook:
    command, and assert the deny on the hook, not just the function's output.
 4. Measure each new row against `main`: a rewrite PR must show 0 DENY→ALLOW (verdict-diff, and a
    targeted probe of the rewrite's own shapes, which the generated corpus does not produce).
+5. A deny-only check can still over-refuse, and a refusal from a shared helper breaks every
+   hook that calls it. Before the first run, list the legitimate commands that hold the same
+   character as a control row. In rows AC/AC2 (2026-12-07) the raw-text check in
+   `cmd_gh_pr_ref` started total and was narrowed twice: a blanket backtick refusal failed
+   `test-pr-verify.sh` Test 31 (`` echo "`gh pr close 7`" ``, one merge inside one substitution),
+   and a blanket backslash refusal failed the QG control `--subject "it's \"q\""`. The existing
+   controls in the sibling suites caught both before the PR. So run every suite that sources the
+   helper, not only the one you added rows to, and narrow to the exact shape that builds the flag
+   (two backticks; a backslash in a dash-word) rather than dropping the check.
+6. A deny keyed on a command word (rows EV/EV2, 2026-12-09) must refuse every way bash can
+   build that word, not just its spellings: matching `eval` after stripping quotes still let
+   `${E:-eval}`, `$'\x65val'`, `e{v,v}al` and `ev\<newline>al` through. Refuse any expansion,
+   glob, brace or line continuation in the text that can reach the command position, and don't
+   narrow that text by cutting at a separator: an unquoted `;` can sit inside one word
+   (`e${X#;}val`).
 
 ## Related Files
 

@@ -2335,7 +2335,10 @@ ghref 'gh pr merge 42 ${R} o/r' - 'AC a braced variable word refuses'
 ghref 'gh pr merge 42 --auto --squash' 42 'AC control: plain flags still resolve'
 ghref 'gh pr merge -ds 42' 42 'AC control: a boolean cluster still resolves'
 ghref 'gh pr merge 42 --body "a b"' 42 'AC control: a quoted body without $ still resolves'
-ghref "echo \$'a' \"\$HOME\"; gh pr merge 42" 42 'AC control: a $ before the first gh word (no gh in the prefix) is not scanned'
+# Flipped by EV2 (2026-12-09): any `$` before the gh now refuses, in an earlier command too. Scanning
+# only the last command would cut at a separator, and `e${X#;}val` or `ev$(:;)al` holds an unquoted
+# `;` inside one word, so the cut would hide the eval. Accepted over-refusal (the safe direction).
+ghref "echo \$'a' \"\$HOME\"; gh pr merge 42" - 'AC/EV2: a $ in an earlier command now refuses (accepted over-refusal)'
 # AC2 (security review of AC): the same class through a substitution, a brace list, a glob or a
 # backslash. Each resolved 42 on main and on the first AC fix while gh gets `-R o/r`.
 ghref 'gh pr merge 42 -$(echo R) o/r' - 'AC2 a substitution glued to a dash refuses'
@@ -2351,6 +2354,55 @@ ghref 'echo "`gh pr close 7`"' 7 'AC2 control: a merge inside one backtick subst
 ghref 'echo "$(gh pr merge --admin 42)"' 42 'AC2 control: a merge inside one $( substitution still resolves'
 ghref "$(printf 'gh pr merge 42 --squash \\\n  --auto')" 42 'AC2 control: a line continuation still resolves'
 ghref 'gh pr merge 42 --body "a {b} [c]? *"' 42 'AC2 control: a quoted brace or glob character still resolves'
+# EV (2026-12-09): eval re-parses the words after it, so a quoted brace list, an escaped dash or a
+# quoted glob that cmd_bare blanks becomes a real -R once eval runs. Any spelling of eval before
+# the gh refuses. Extglob operators (live after `shopt -s extglob`) refuse like other globs.
+ghref 'eval gh pr merge 42 "{-R,o/r}"' - 'EV eval re-parsing a quoted brace list refuses'
+ghref '"eval" gh pr merge 42 "{-R,o/r}"' - 'EV a quoted eval refuses'
+ghref 'e\val gh pr merge 42 "{-R,o/r}"' - 'EV an escaped eval refuses'
+ghref "\$'eval' gh pr merge 42 \"{-R,o/r}\"" - 'EV an ANSI-C eval refuses'
+ghref 'builtin eval gh pr merge 42 "{-R,o/r}"' - 'EV builtin eval refuses'
+ghref 'command eval gh pr merge 42 "{-R,o/r}"' - 'EV command eval refuses'
+ghref 'eval gh pr merge 42 "\\-R" o/r' - 'EV eval re-parsing an escaped dash refuses'
+ghref 'eval gh pr merge 42 "-?" o/r' - 'EV eval re-parsing a quoted glob refuses'
+ghref 'gh pr merge 42 -@(R) o/r' - 'EV an @( extglob refuses'
+ghref 'gh pr merge 42 +(-R) o/r' - 'EV a +( extglob refuses'
+ghref 'gh pr merge 42 -!(x) o/r' - 'EV a !( extglob refuses'
+ghref 'gh pr merge 42 --body "a @(b)"' 42 'EV control: a quoted extglob character still resolves'
+ghref 'gh pr merge 42 --body "fix eval now"' 42 'EV control: eval inside a value after the ref still resolves'
+ghref "gh pr merge 42 --subject 'an evaluation'" 42 'EV control: a word holding eval still resolves'
+# EV2 (security review of EV): bash builds the word eval after expansion, so matching its spelling
+# misses `${E:-eval}`, `$'\x65val'`, `e{v,v}al`; and xargs/parallel append words read from stdin or a
+# file to gh's argv. Any expansion, glob, brace, line continuation or argument appender before the
+# gh refuses. A `$(` or backtick that opens the substitution holding the merge still resolves.
+ghref 'E=ev; ${E}al gh pr merge 42 "{-R,o/r}"' - 'EV2 eval built from a variable refuses'
+ghref 'ev${X}al gh pr merge 42 "{-R,o/r}"' - 'EV2 an empty expansion inside eval refuses'
+ghref '${E:-eval} gh pr merge 42 "{-R,o/r}"' - 'EV2 eval as a default value refuses'
+ghref "\$'\\x65val' gh pr merge 42 \"{-R,o/r}\"" - 'EV2 eval as an ANSI-C escape refuses'
+ghref 'e{v,v}al gh pr merge 42 "{-R,o/r}"' - 'EV2 eval built by a brace list refuses'
+ghref '$(printf %s ev al) gh pr merge 42 "{-R,o/r}"' - 'EV2 eval built by a substitution refuses'
+ghref $'ev\\\nal gh pr merge 42 "{-R,o/r}"' - 'EV2 eval split by a line continuation refuses'
+ghref 'e?al gh pr merge 42 "{-R,o/r}"' - 'EV2 eval as a glob refuses'
+ghref 'echo -R o/r | xargs gh pr merge 42' - 'EV2 xargs appending -R refuses'
+ghref 'xargs -a args.txt gh pr merge 42' - 'EV2 xargs reading a file refuses'
+ghref 'echo -R o/r | parallel gh pr merge 42' - 'EV2 parallel appending -R refuses'
+ghref 'cd /tmp/x && gh pr merge 42' 42 'EV2 control: a plain cd before the merge still resolves'
+ghref 'ALLOW_OUTWARD_CLI=1 gh pr merge 42' 42 'EV2 control: an assignment before the merge still resolves'
+ghref 'x=$(gh pr merge 42)' 42 'EV2 control: a merge inside an assigned substitution still resolves'
+# EV3 (confirmation review of EV2): the word check missed a tool called by its path or another name
+# (`/usr/bin/xargs`, `gxargs`, `xargs.real`), and commands that join their words and re-parse them in a
+# shell (`watch`, `ssh HOST`) or append found paths (`fd -X`).
+ghref 'echo -R o/r | /usr/bin/xargs gh pr merge 42' - 'EV3 xargs by its path refuses'
+ghref 'echo -R o/r | ./xargs gh pr merge 42' - 'EV3 xargs by a relative path refuses'
+ghref 'echo -R o/r | gxargs gh pr merge 42' - 'EV3 GNU xargs under its Homebrew name refuses'
+ghref 'echo -R o/r | xargs.real gh pr merge 42' - 'EV3 xargs with a suffix refuses'
+ghref 'ls | /usr/bin/parallel gh pr merge 42' - 'EV3 parallel by its path refuses'
+ghref "watch gh pr merge 42 '\"-R\"' o/r" - 'EV3 watch re-parsing a quoted flag refuses'
+ghref 'ssh h gh pr merge 42 "{-R,o/r}"' - 'EV3 ssh re-parsing a quoted brace list refuses'
+ghref 'watch gh pr merge 42 "; gh pr merge 7"' - 'EV3 watch running a hidden second merge refuses'
+ghref 'fd -X gh pr merge 42' - 'EV3 fd appending found paths refuses'
+ghref 'cd /tmp/.ssh/k && gh pr merge 42' 42 'EV3 control: a path segment named .ssh still resolves'
+ghref 'cd /tmp/xargs-notes && gh pr merge 42' 42 'EV3 control: a word starting with xargs- still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2416,7 +2468,12 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 744 -> 757 (its security review): +13 = rows AC2 (9 refusals, 4 controls).
 # 757 -> 762 (2026-12-07): +5 = rows GA, a redirect glued to an assignment word.
 # 762 -> 769 (its security review): +7 = rows GA2, the same before the command word.
-EXPECTED_TOTAL=769
+# 769 -> 783 (2026-12-09): +14 = rows EV, eval and extglob (11 refusals, 3 controls).
+# 783 -> 797 (its security review): +14 = rows EV2, a built eval and xargs (11 refusals, 3 controls);
+#   one AC control now expects a refusal (same count).
+# 797 -> 808 (its confirmation review): +11 = rows EV3, xargs by path or name, watch, ssh, fd
+#   (9 refusals, 2 controls).
+EXPECTED_TOTAL=808
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
