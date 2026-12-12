@@ -5,7 +5,10 @@ import { ChatBubble } from "@/components/ChatBubble";
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
 import BriefStatTiles from "@/components/coach/BriefStatTiles";
 import CardSurfaceControls from "@/components/coach/CardSurfaceControls";
-import { cardSurfaces, pinKey } from "@/components/coach/card-surface-utils";
+import {
+  cardSurfaces,
+  type CardSurfacesContext,
+} from "@/components/coach/card-surface-utils";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import ReportReplyButton from "@/components/coach/ReportReplyButton";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";

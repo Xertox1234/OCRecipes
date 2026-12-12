@@ -92,7 +92,6 @@ export type PinAction =
   | { type: "unpin"; key: string }
   | { type: "conversation"; conversationId: number | null };
 
-/** One pin at a time; a new pin replaces the old (owner ruling 2026-12-09). */
 /** What the message row needs from the chat for Open and Pin. */
 export interface CardSurfacesContext {
   onOpen: (messageId: number, blockIndex: number, block: CoachBlock) => void;
@@ -103,6 +102,7 @@ export interface CardSurfacesContext {
   ) => void;
 }
 
+/** One pin at a time; a new pin replaces the old (owner ruling 2026-12-09). */
 export function pinReducer(
   state: PinnedCard | null,
   action: PinAction,
