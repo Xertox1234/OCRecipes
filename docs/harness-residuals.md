@@ -1645,3 +1645,20 @@ found no difference. Each cut has a timing row that fails when it is reverted, a
 pin the helper's answer. Not changed: the other `#*` cuts in the hooks cut near the front of
 a short string, where the cost is small; the one in `guard-outward-cli.sh`'s vanish loop is
 covered by its own `ND5` timing rows.
+
+### HIT IN REAL USE 2026-12-12 — the `PR` timing row for the 187 KB glued case fails on CI since #2302 (#2305)
+
+The row "`cmd_gh_pr_ref answers 5 within 4 s (pr_slow_glued)`" in `test-cmd-detect.sh` (one of
+the timing rows the entry above added) failed the required `Lint · Types · Patterns` job with
+`got ''` on three CI runs in a row: #2302's merge commit 29adb4627 (run 48975044709), #2304's
+merge commit 576c92cae (run 49004983073) and #2305's head 9db6d7989 (run 49008661872, attempt
+1). #2304 and #2305 change no hook file. The re-run of #2305's failed job (attempt 2) passed
+with no change, so the row sits near its 4 s limit on the runner rather than always failing.
+The other two rows in the same loop (`pr_slow_words`, `pr_slow_redirs`) passed on every run.
+
+Not diagnosed. Whether #2302 ("only known words may stand before the gh the merge gate
+resolves") made the glued case slower, or the runner was slow that day, was not measured: no
+timing on the runner, and the laptop (all three cases together 41.8 s under `/usr/bin/time`,
+each returning 5) is too slow to compare with the 1.2 s recorded above. While it stays near
+the limit, a PR that changes no hook can fail this required job; re-run the failed job before
+looking at the PR.
