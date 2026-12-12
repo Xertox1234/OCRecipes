@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   GRID_COLUMN_GAP,
+  GRID_LABEL_COLUMN_WIDTH,
   SLOTS_PER_WEEK,
   buildWeekGrid,
   getGridColumnWidth,
+  getGridLayout,
   getInitialScrollOffset,
   getWeekDates,
+  getWeekTitle,
+  getWeekTitleLabel,
 } from "../week-grid-utils";
 
 // The grid's own logic is tested where it lives, in
@@ -38,9 +42,14 @@ describe("getInitialScrollOffset", () => {
   });
 
   it("can scroll exactly as far as the content overflows the space beside the labels", () => {
-    // 7 columns of 96 + 6 gaps of 6 + 16 end padding = 724; 402 - 76 = 326.
+    // 7 columns of 96 + 6 gaps of 6 + 26 end padding = 734; 402 - 76 = 326.
     expect(getGridColumnWidth(WINDOW)).toBe(96);
-    expect(maxOffset).toBe(724 - 326);
+    expect(maxOffset).toBe(734 - 326);
+  });
+
+  it("ends on a whole column, so no sliver of a day sits beside the labels", () => {
+    // Four strides: Thursday is the first column, flush with the labels.
+    expect(maxOffset).toBe(4 * stride);
   });
 
   it("puts today's column first early in the week", () => {
@@ -56,9 +65,7 @@ describe("getInitialScrollOffset", () => {
   });
 
   it("never asks to scroll past the end, Thursday to Saturday", () => {
-    // Unclamped these would be 4, 5 and 6 strides: further than the content.
-    expect(maxOffset).toBeLessThan(4 * stride);
-    expect(maxOffset).toBeGreaterThan(3 * stride);
+    // Unclamped Friday and Saturday would be 5 and 6 strides: past the end.
     for (const day of [19, 20, 21]) {
       expect(
         getInitialScrollOffset(weekWith(new Date(2026, 10, day)), WINDOW),
@@ -92,5 +99,87 @@ describe("getInitialScrollOffset", () => {
         expect(offset).toBeLessThanOrEqual((day - 15) * widthStride);
       }
     }
+  });
+
+  it("opens on a whole column with today fully in view, on every width and weekday", () => {
+    for (const width of [320, 375, 402, 430, 507, 600, 680]) {
+      const layout = getGridLayout(width);
+      for (let day = 15; day <= 21; day++) {
+        const offset = getInitialScrollOffset(
+          weekWith(new Date(2026, 10, day)),
+          width,
+        );
+        expect(offset % layout.stride).toBe(0);
+        const firstVisible = offset / layout.stride;
+        const todayIndex = day - 15;
+        expect(todayIndex).toBeGreaterThanOrEqual(firstVisible);
+        expect(todayIndex).toBeLessThan(firstVisible + layout.visibleColumns);
+      }
+    }
+  });
+});
+
+describe("getGridLayout", () => {
+  it("keeps the phone at three columns and a peek", () => {
+    expect(getGridLayout(402)).toEqual({
+      visibleColumns: 3,
+      columnWidth: 96,
+      stride: 102,
+      endPadding: 26,
+    });
+    expect(getGridLayout(599).visibleColumns).toBe(3);
+  });
+
+  it("shows five columns once the content is tablet wide", () => {
+    expect(getGridLayout(600).visibleColumns).toBe(5);
+    // The 680pt tablet column: (680 - 76 - 20 - 5 × 6) / 5 = 110.8.
+    expect(getGridLayout(680).columnWidth).toBe(110);
+    expect(getGridColumnWidth(680)).toBe(110);
+  });
+
+  it("sizes the content so its scroll end is a whole number of columns", () => {
+    for (const width of [320, 375, 402, 430, 507, 600, 680]) {
+      const { columnWidth, stride, endPadding, visibleColumns } =
+        getGridLayout(width);
+      const content = 7 * columnWidth + 6 * GRID_COLUMN_GAP + endPadding;
+      const viewport = width - GRID_LABEL_COLUMN_WIDTH;
+      expect(content - viewport).toBe((7 - visibleColumns) * stride);
+      // Never tighter than the screen's own right gutter.
+      expect(endPadding).toBeGreaterThanOrEqual(16);
+    }
+  });
+});
+
+describe("getWeekTitle", () => {
+  it("names the month when the whole week is in it", () => {
+    expect(getWeekTitle(getWeekDates(new Date(2026, 10, 16)))).toBe(
+      "November 2026",
+    );
+  });
+
+  it("names both months when the week crosses into the next", () => {
+    // Sunday 29 November to Saturday 5 December 2026.
+    expect(getWeekTitle(getWeekDates(new Date(2026, 11, 1)))).toBe(
+      "Nov – Dec 2026",
+    );
+  });
+
+  it("names both years when the week crosses New Year", () => {
+    // Sunday 27 December 2026 to Saturday 2 January 2027.
+    expect(getWeekTitle(getWeekDates(new Date(2026, 11, 30)))).toBe(
+      "Dec 2026 – Jan 2027",
+    );
+  });
+
+  it("gives screen readers the months in full, with no dash to read out", () => {
+    expect(getWeekTitleLabel(getWeekDates(new Date(2026, 10, 16)))).toBe(
+      "November 2026",
+    );
+    expect(getWeekTitleLabel(getWeekDates(new Date(2026, 11, 1)))).toBe(
+      "November to December 2026",
+    );
+    expect(getWeekTitleLabel(getWeekDates(new Date(2026, 11, 30)))).toBe(
+      "December 2026 to January 2027",
+    );
   });
 });

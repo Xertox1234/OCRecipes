@@ -28,12 +28,11 @@ import {
 } from "./WeekGridCell";
 import {
   GRID_COLUMN_GAP,
-  GRID_END_PADDING,
   GRID_LABEL_COLUMN_WIDTH,
   GRID_MEAL_TYPES,
   type GridDay,
   getDayHeaderAccessibilityLabel,
-  getGridColumnWidth,
+  getGridLayout,
   getInitialScrollOffset,
 } from "./week-grid-utils";
 
@@ -91,7 +90,8 @@ const DayHeader = React.memo(function DayHeader({
 
 /**
  * The Plan tab's week: meal labels fixed on the left, seven day columns
- * scrolling sideways (three visible plus a peek of the next), and each day's
+ * scrolling sideways (three visible plus a peek of the next on a phone, five
+ * on a tablet), and each day's
  * planned calories along the bottom. Opens on today's column.
  */
 export function WeekGrid({
@@ -106,8 +106,11 @@ export function WeekGrid({
   const { theme } = useTheme();
   const { fontScale } = useWindowDimensions();
   const contentWidth = useContentWidth();
-  const columnWidth = getGridColumnWidth(contentWidth);
-  const columnStride = columnWidth + GRID_COLUMN_GAP;
+  const {
+    columnWidth,
+    stride: columnStride,
+    endPadding,
+  } = getGridLayout(contentWidth);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   // Open on today's column, and again whenever the week itself changes. The
@@ -181,7 +184,7 @@ export function WeekGrid({
           decelerationRate="fast"
           // Off-screen day columns must stay reachable by screen readers.
           removeClippedSubviews={false}
-          contentContainerStyle={styles.columns}
+          contentContainerStyle={[styles.columns, { paddingRight: endPadding }]}
         >
           {days.map((day) => (
             <View key={day.dateStr} style={{ width: columnWidth }}>
@@ -257,7 +260,6 @@ const styles = StyleSheet.create({
   },
   columns: {
     gap: GRID_COLUMN_GAP,
-    paddingRight: GRID_END_PADDING,
   },
   dayHeader: {
     height: DAY_HEADER_HEIGHT,
