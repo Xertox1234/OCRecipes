@@ -1,10 +1,6 @@
 import React, { useEffect, useReducer, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useContentWidth } from "@/hooks/useContentWidth";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import * as ImagePicker from "expo-image-picker";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -102,7 +98,7 @@ export default function CookbookCreateWizard() {
 
   const headerInset = useHeaderContentInset();
   const tabBarHeight = useBottomTabBarHeight();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();

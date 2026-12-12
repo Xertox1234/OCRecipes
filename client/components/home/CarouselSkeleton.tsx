@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
-import { CARD_WIDTH } from "./CarouselRecipeCard";
+import { useCarouselCardWidth } from "./CarouselRecipeCard";
 
 const SKELETON_COUNT = 2;
 const IMAGE_HEIGHT = 140;
@@ -10,13 +10,17 @@ const IMAGE_HEIGHT = 140;
 export const CarouselSkeleton = React.memo(function CarouselSkeleton() {
   const { theme } = useTheme();
   const bg = withOpacity(theme.text, 0.06);
+  const cardWidth = useCarouselCardWidth();
 
   return (
     <View style={styles.row}>
       {Array.from({ length: SKELETON_COUNT }, (_, i) => (
         <View
           key={i}
-          style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}
+          style={[
+            styles.card,
+            { width: cardWidth, backgroundColor: theme.backgroundSecondary },
+          ]}
         >
           <View style={[styles.imagePlaceholder, { backgroundColor: bg }]} />
           <View style={styles.content}>
@@ -36,7 +40,6 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   card: {
-    width: CARD_WIDTH,
     borderRadius: BorderRadius.card,
     overflow: "hidden",
   },

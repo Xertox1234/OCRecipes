@@ -10,7 +10,7 @@ import { Feather } from "@expo/vector-icons";
 
 import {
   CarouselRecipeCard,
-  CARD_WIDTH,
+  useCarouselCardWidth,
 } from "@/components/home/CarouselRecipeCard";
 import { CarouselSkeleton } from "@/components/home/CarouselSkeleton";
 import { CarouselError } from "@/components/home/CarouselError";
@@ -19,8 +19,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { Spacing, FontFamily } from "@/constants/theme";
 import { toCarouselCard } from "./recipe-discovery-utils";
 import type { SearchableRecipe } from "@shared/types/recipe-search";
-
-const SNAP_INTERVAL = CARD_WIDTH + Spacing.md;
 
 interface PresetRecipeRowProps {
   title: string;
@@ -41,6 +39,7 @@ export function PresetRecipeRow({
   onOpenRecipe,
   onSeeAll,
 }: PresetRecipeRowProps) {
+  const snapInterval = useCarouselCardWidth() + Spacing.md;
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<SearchableRecipe>) => (
       <CarouselRecipeCard
@@ -79,12 +78,12 @@ export function PresetRecipeRow({
         keyExtractor={(item) => item.id}
         horizontal
         showsHorizontalScrollIndicator={false}
-        snapToInterval={SNAP_INTERVAL}
+        snapToInterval={snapInterval}
         decelerationRate="fast"
         contentContainerStyle={styles.listContent}
         getItemLayout={(_, index) => ({
-          length: SNAP_INTERVAL,
-          offset: SNAP_INTERVAL * index,
+          length: snapInterval,
+          offset: snapInterval * index,
           index,
         })}
         windowSize={5}

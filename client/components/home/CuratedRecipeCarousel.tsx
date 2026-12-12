@@ -3,7 +3,6 @@ import {
   FlatList,
   StyleSheet,
   View,
-  Dimensions,
   type ListRenderItemInfo,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -19,6 +18,8 @@ import {
 } from "./carousel-list";
 import { useTheme } from "@/hooks/useTheme";
 import { useCuratedRecipes } from "@/hooks/useCuratedRecipes";
+import { useContentWidth } from "@/hooks/useContentWidth";
+import { curatedCardWidth } from "@/navigation/content-width-utils";
 import {
   Spacing,
   BorderRadius,
@@ -29,14 +30,13 @@ import { resolveImageUrl } from "@/lib/query-client";
 import type { CommunityRecipe } from "@shared/schema";
 import type { HomeScreenNavigationProp } from "@/types/navigation";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const CURATED_CARD_WIDTH = Math.round(SCREEN_WIDTH * 0.72);
 const CURATED_IMAGE_HEIGHT = 120;
-const SNAP_INTERVAL = CURATED_CARD_WIDTH + Spacing.md;
 
 export const CuratedRecipeCarousel = React.memo(
   function CuratedRecipeCarousel() {
     const { theme } = useTheme();
+    const cardWidth = curatedCardWidth(useContentWidth());
+    const snapInterval = cardWidth + Spacing.md;
     const navigation = useNavigation<HomeScreenNavigationProp>();
     const { data, isLoading, isError, refetch } = useCuratedRecipes();
 
@@ -62,7 +62,7 @@ export const CuratedRecipeCarousel = React.memo(
           <PressableScale
             onPress={() => handlePress(item)}
             scaleTo={0.97}
-            style={styles.cardWrapper}
+            style={[styles.cardWrapper, { width: cardWidth }]}
             accessibilityRole="button"
             accessibilityLabel={`${item.title}. Curated recipe. Double tap to view.`}
             accessibilityHint="Opens recipe details"
@@ -103,7 +103,7 @@ export const CuratedRecipeCarousel = React.memo(
           </PressableScale>
         );
       },
-      [handlePress, theme],
+      [handlePress, theme, cardWidth],
     );
 
     const keyExtractor = useCallback(
@@ -113,11 +113,11 @@ export const CuratedRecipeCarousel = React.memo(
 
     const getItemLayout = useCallback(
       (_: unknown, index: number) => ({
-        length: SNAP_INTERVAL,
-        offset: SNAP_INTERVAL * index,
+        length: snapInterval,
+        offset: snapInterval * index,
         index,
       }),
-      [],
+      [snapInterval],
     );
 
     if (isLoading) {
@@ -167,7 +167,7 @@ export const CuratedRecipeCarousel = React.memo(
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           {...HORIZONTAL_CAROUSEL_LIST_PROPS}
-          snapToInterval={SNAP_INTERVAL}
+          snapToInterval={snapInterval}
           contentContainerStyle={styles.listContent}
           getItemLayout={getItemLayout}
         />
@@ -179,7 +179,6 @@ export const CuratedRecipeCarousel = React.memo(
 const styles = StyleSheet.create({
   ...carouselStyles,
   cardWrapper: {
-    width: CURATED_CARD_WIDTH,
     marginRight: Spacing.md,
   },
   card: {
