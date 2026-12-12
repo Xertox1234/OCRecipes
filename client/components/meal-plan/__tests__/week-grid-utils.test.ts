@@ -31,7 +31,7 @@ describe("getInitialScrollOffset", () => {
   const weekWith = (todayDate: Date) =>
     buildWeekGrid([], getWeekDates(todayDate), todayDate);
   let stride: number;
-  // The furthest the grid can scroll: the last column flush with the right gutter.
+  // The furthest the grid can scroll: a whole column flush with the labels.
   let maxOffset: number;
   beforeEach(() => {
     stride = getGridColumnWidth(WINDOW) + GRID_COLUMN_GAP;
