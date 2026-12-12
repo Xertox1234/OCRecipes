@@ -18,27 +18,19 @@ import {
   triedButtonA11yLabel,
   triedButtonLabel,
 } from "@/components/recipe-community-stats-utils";
-import {
-  BorderRadius,
-  FontFamily,
-  Spacing,
-  withOpacity,
-} from "@/constants/theme";
-
-/** Matches the catalog save bar so content padding stays consistent. */
-export const TRIED_BAR_HEIGHT = 72;
+import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 
 interface Props {
   recipeId: number;
-  bottomInset: number;
 }
 
 /**
- * Sticky "I tried it" toggle for a public community recipe. Shares the stats
+ * "I tried it" toggle for a public community recipe, shown as a card after
+ * the last step (the pinned bar now holds Start Cooking). Shares the stats
  * cache entry with RecipeCommunityStats and renders only while that request
  * succeeds (a 404 refetch — recipe made private — hides it).
  */
-export function RecipeTriedBar({ recipeId, bottomInset }: Props) {
+export function RecipeTriedBar({ recipeId }: Props) {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const toast = useToast();
@@ -66,23 +58,22 @@ export function RecipeTriedBar({ recipeId, bottomInset }: Props) {
   const fg = triedByMe ? theme.buttonText : theme.link;
 
   return (
-    <View
-      style={[
-        styles.bar,
-        {
-          paddingBottom: bottomInset + Spacing.sm,
-          backgroundColor: theme.backgroundRoot,
-          borderTopColor: theme.border,
-        },
-      ]}
-    >
-      <ThemedText
-        style={[styles.caption, { color: theme.textSecondary }]}
-        numberOfLines={1}
-        accessible={false}
-      >
-        {triedBarCaption(triedCount)}
-      </ThemedText>
+    <View style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}>
+      <View>
+        <ThemedText
+          accessibilityRole="header"
+          style={[styles.title, { color: theme.text }]}
+        >
+          Cooked it?
+        </ThemedText>
+        <ThemedText
+          type="small"
+          style={{ color: theme.textSecondary }}
+          accessible={false}
+        >
+          {triedBarCaption(triedCount)}
+        </ThemedText>
+      </View>
       <Animated.View style={popStyle}>
         <PressableScale
           onPress={onPress}
@@ -97,7 +88,7 @@ export function RecipeTriedBar({ recipeId, bottomInset }: Props) {
                   borderColor: theme.accentSolid,
                 }
               : {
-                  backgroundColor: withOpacity(theme.link, 0.08),
+                  backgroundColor: theme.backgroundRoot,
                   borderColor: theme.link,
                 },
           ]}
@@ -113,25 +104,21 @@ export function RecipeTriedBar({ recipeId, bottomInset }: Props) {
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    minHeight: TRIED_BAR_HEIGHT,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  card: {
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.xl,
+    padding: Spacing.lg,
+    borderRadius: BorderRadius.card,
+    gap: Spacing.md,
   },
-  caption: {
-    flex: 1,
+  title: {
+    fontSize: 16,
+    fontFamily: FontFamily.semiBold,
   },
   button: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: Spacing.xs,
     minHeight: 48,
     paddingHorizontal: Spacing.lg,

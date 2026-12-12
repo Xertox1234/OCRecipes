@@ -27,3 +27,21 @@ describe("RecipeMetaChips — decorative icons", () => {
     expect(screen.getByText("4 servings")).toBeDefined();
   });
 });
+
+describe("RecipeMetaChips — calories", () => {
+  it("shows whole calories per serving beside time and difficulty", () => {
+    renderComponent(
+      <RecipeMetaChips
+        timeDisplay="30 min"
+        difficulty="Easy"
+        caloriesPerServing={669.6}
+      />,
+    );
+    expect(screen.getByText("670 kcal per serving")).toBeDefined();
+  });
+
+  it("shows no calories fact when the recipe has none", () => {
+    renderComponent(<RecipeMetaChips timeDisplay="30 min" />);
+    expect(screen.queryByText(/kcal/)).toBeNull();
+  });
+});

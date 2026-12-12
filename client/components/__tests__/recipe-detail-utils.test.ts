@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  DESCRIPTION_CLAMP_CHARS,
   formatTimeDisplay,
+  isLongDescription,
   parseNutritionData,
   STEP_TEXT_LINE_HEIGHT,
   toDisplayedDietTags,
@@ -151,5 +153,22 @@ describe("uniqueTagsIgnoringCase", () => {
 
   it("ignores surrounding blanks when comparing", () => {
     expect(uniqueTagsIgnoringCase(["keto", " Keto "])).toEqual(["keto"]);
+  });
+});
+
+describe("isLongDescription", () => {
+  it("is false for a short description, which fits in two lines", () => {
+    expect(isLongDescription("A quick weeknight pasta.")).toBe(false);
+  });
+
+  it("is true past the two-line budget", () => {
+    expect(isLongDescription("x".repeat(DESCRIPTION_CLAMP_CHARS + 1))).toBe(
+      true,
+    );
+  });
+
+  it("is false for a missing description", () => {
+    expect(isLongDescription(null)).toBe(false);
+    expect(isLongDescription(undefined)).toBe(false);
   });
 });

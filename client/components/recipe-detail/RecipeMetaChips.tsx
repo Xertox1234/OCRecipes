@@ -1,12 +1,14 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { ServingStepperChip } from "./ServingStepperChip";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, FontFamily } from "@/constants/theme";
 
 interface RecipeMetaChipsProps {
+  /** Per serving; shown whole, as "670 kcal per serving". */
+  caloriesPerServing?: number | null;
   timeDisplay?: string | null;
   difficulty?: string | null;
   servings?: number | null;
@@ -27,6 +29,7 @@ export function RecipeMetaChips({
   onIncrement,
   onDecrement,
   onSetServings,
+  caloriesPerServing,
 }: RecipeMetaChipsProps) {
   const { theme } = useTheme();
 
@@ -36,7 +39,16 @@ export function RecipeMetaChips({
     onDecrement != null &&
     onSetServings != null;
 
-  if (!timeDisplay && !difficulty && !servings && !hasStepperProps) return null;
+  const hasCalories = caloriesPerServing != null;
+
+  if (
+    !timeDisplay &&
+    !difficulty &&
+    !servings &&
+    !hasStepperProps &&
+    !hasCalories
+  )
+    return null;
 
   return (
     <View style={styles.metaRow}>
@@ -65,6 +77,20 @@ export function RecipeMetaChips({
           />
           <ThemedText style={[styles.metaText, { color: theme.text }]}>
             {difficulty}
+          </ThemedText>
+        </View>
+      )}
+      {hasCalories && (
+        <View style={styles.metaFact}>
+          <Ionicons
+            name="flame-outline"
+            size={15}
+            color={theme.textSecondary}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+          <ThemedText style={[styles.metaText, { color: theme.text }]}>
+            {Math.round(caloriesPerServing)} kcal per serving
           </ThemedText>
         </View>
       )}
@@ -101,7 +127,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    columnGap: Spacing.lg,
+    columnGap: Spacing.md,
     rowGap: Spacing.sm,
   },
   // Time and difficulty are plain facts, not controls: no pill around them,

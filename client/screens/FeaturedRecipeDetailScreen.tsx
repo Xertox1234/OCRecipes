@@ -24,7 +24,7 @@ import {
   type RecipeDetailData,
 } from "@/components/RecipeDetailContent";
 import { RecipeDetailSkeleton } from "@/components/recipe-detail";
-import { RecipeTriedBar, TRIED_BAR_HEIGHT } from "@/components/RecipeTriedBar";
+import { RecipeTriedBar } from "@/components/RecipeTriedBar";
 import type { IngredientItem } from "@/components/recipe-detail";
 import {
   formatTimeDisplay,
@@ -183,6 +183,7 @@ export default function FeaturedRecipeDetailScreen() {
         instructions: communityRecipe.instructions ?? [],
         ingredients: (communityRecipe.ingredients ?? []) as IngredientItem[],
         imageUrl: communityRecipe.imageUrl,
+        nutrition: parseNutritionData(communityRecipe),
         allergens: communityRecipe.allergens,
         dietConflicts: communityRecipe.dietConflicts,
         spiceLevel: communityRecipe.spiceLevel,
@@ -382,14 +383,14 @@ export default function FeaturedRecipeDetailScreen() {
           recipeId={recipeId}
           recipeType={resolvedRecipeType}
           imageUrl={imageUri}
-          contentPaddingBottom={
-            insets.bottom + Spacing.xl + (showTriedBar ? TRIED_BAR_HEIGHT : 0)
+          contentPaddingBottom={insets.bottom + Spacing.xl}
+          bottomInset={insets.bottom}
+          heroTopInset={sheetTop}
+          afterInstructions={
+            showTriedBar ? <RecipeTriedBar recipeId={recipeId} /> : null
           }
         />
       )}
-      {showTriedBar && normalized ? (
-        <RecipeTriedBar recipeId={recipeId} bottomInset={insets.bottom} />
-      ) : null}
     </View>
   );
 }

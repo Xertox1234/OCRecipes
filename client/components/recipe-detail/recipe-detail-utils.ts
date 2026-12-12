@@ -84,3 +84,15 @@ export function uniqueTagsIgnoringCase(tags: readonly string[]): string[] {
   }
   return unique;
 }
+
+/**
+ * About two lines of description text at phone width. A longer description
+ * is clamped to two lines with a "more" toggle; a shorter one fits and gets
+ * no toggle. A character budget, not a measured layout: measuring needs a
+ * render pass and makes the toggle flicker in.
+ */
+export const DESCRIPTION_CLAMP_CHARS = 90;
+
+export function isLongDescription(description?: string | null): boolean {
+  return (description?.length ?? 0) > DESCRIPTION_CLAMP_CHARS;
+}

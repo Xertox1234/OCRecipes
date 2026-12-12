@@ -182,3 +182,50 @@ describe("RecipeDetailContent — canonical gallery", () => {
     expect(screen.getByLabelText("Photo 2 of 2 of Soup")).toBeTruthy();
   });
 });
+
+describe("RecipeDetailContent — description", () => {
+  const long =
+    "A refreshing Italian vegetarian pasta dish featuring creamy ricotta, fresh spinach, and toasted pine nuts. Perfect for a light yet satisfying meal.";
+  const ui = (description: string) => (
+    <RecipeDetailContent
+      recipeId={1}
+      recipeType="community"
+      title="Soup"
+      description={description}
+      instructions={["Chop"]}
+    />
+  );
+
+  it("opens and closes a long description", () => {
+    renderComponent(ui(long));
+    const more = screen.getByRole("button", { name: "Show full description" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(more);
+
+    const less = screen.getByRole("button", { name: "Show less description" });
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("offers no toggle for a short description", () => {
+    renderComponent(ui("A quick soup."));
+    expect(
+      screen.queryByRole("button", { name: "Show full description" }),
+    ).toBeNull();
+  });
+});
+
+describe("RecipeDetailContent — after the steps", () => {
+  it("renders the screen's slot after the instructions", () => {
+    renderComponent(
+      <RecipeDetailContent
+        recipeId={1}
+        recipeType="community"
+        title="Soup"
+        instructions={["Chop"]}
+        afterInstructions={<button>I tried it</button>}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "I tried it" })).toBeTruthy();
+  });
+});
