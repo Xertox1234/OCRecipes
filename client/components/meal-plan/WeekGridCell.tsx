@@ -44,8 +44,9 @@ export function isGridTextCapped(fontScale: number | undefined): boolean {
 }
 const TITLE_FONT_SIZE = 11;
 const TITLE_LINE_HEIGHT = 14;
-const EXTRA_LINE_FONT_SIZE = 10;
-const EXTRA_LINE_HEIGHT = 13;
+// 11pt is the smallest text the grid draws (the iOS floor).
+const EXTRA_LINE_FONT_SIZE = 11;
+const EXTRA_LINE_HEIGHT = 14;
 const BODY_PADDING_TOP = 5;
 const BODY_PADDING_BOTTOM = 6;
 const TITLE_LINES_WITH_IMAGE = 2;
@@ -69,8 +70,11 @@ export function getCellContentHeight(
   );
 }
 
-/** Size of the audience badge; it sits in the cell's top right corner. */
-const BADGE_SIZE = 16;
+/**
+ * Size of the audience badge; it sits in the cell's top right corner. 18pt
+ * holds an 11pt initial.
+ */
+const BADGE_SIZE = 18;
 const CORNER_INSET = 4;
 
 /**
@@ -185,7 +189,7 @@ export const WeekGridCell = React.memo(function WeekGridCell({
           importantForAccessibility="no-hide-descendants"
         >
           {cell.family.badge.kind === "shared" ? (
-            <Feather name="users" size={10} color={theme.buttonText} />
+            <Feather name="users" size={11} color={theme.buttonText} />
           ) : (
             <ThemedText
               maxScale={GRID_MAX_FONT_SCALE}
@@ -223,8 +227,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   badgeInitial: {
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: 11,
+    lineHeight: 13,
     fontFamily: FontFamily.bold,
   },
   image: {

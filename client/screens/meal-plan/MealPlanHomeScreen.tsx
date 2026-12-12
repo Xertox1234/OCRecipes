@@ -57,6 +57,8 @@ import {
   formatSheetDayLabel,
   getPantryPlanStartDate,
   getWeekDates,
+  getWeekTitle,
+  getWeekTitleLabel,
   isBeyondForwardLimit,
 } from "@/components/meal-plan/week-grid-utils";
 import {
@@ -360,10 +362,7 @@ export default function MealPlanHomeScreen() {
     haptics.impact();
   }, [queryClient, haptics]);
 
-  const monthYear = weekDates[0].toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const weekTitle = getWeekTitle(weekDates);
 
   const topActions: TopAction[] = useMemo(
     () => [
@@ -444,7 +443,9 @@ export default function MealPlanHomeScreen() {
               onPress={action.onPress}
               style={[
                 styles.chip,
-                { backgroundColor: withOpacity(theme.link, 0.1) },
+                // 0.06 keeps the link-coloured label at 4.5:1 on its own
+                // tint in the light theme (0.1 gave 4.42).
+                { backgroundColor: withOpacity(theme.link, 0.06) },
               ]}
               accessibilityRole="button"
               accessibilityLabel={action.accessibilityLabel}
@@ -467,7 +468,9 @@ export default function MealPlanHomeScreen() {
                   importantForAccessibility="no-hide-descendants"
                   style={[
                     styles.expiringBadge,
-                    { backgroundColor: theme.calorieAccent },
+                    // accentSolid is the same in both themes, so white on it
+                    // stays 5.48:1; the dark theme's calorieAccent gave 2.31.
+                    { backgroundColor: theme.accentSolid },
                   ]}
                 >
                   <ThemedText
@@ -501,8 +504,9 @@ export default function MealPlanHomeScreen() {
             <ThemedText
               maxScale={MAX_FONT_SCALE_CONSTRAINED}
               style={styles.monthTitle}
+              accessibilityLabel={getWeekTitleLabel(weekDates)}
             >
-              {monthYear}
+              {weekTitle}
             </ThemedText>
             {!isLoading && !isLoadingError && (
               <ThemedText
@@ -697,15 +701,16 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
   },
   expiringBadge: {
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
   },
   expiringBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
+    lineHeight: 13,
     fontFamily: FontFamily.bold,
   },
   weekHeader: {

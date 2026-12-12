@@ -220,7 +220,8 @@ describe("WeekGrid family markers", () => {
   it("leaves the cell's height and text allowance alone", () => {
     expect(CELL_HEIGHT).toBe(100);
     expect(GRID_MAX_FONT_SCALE).toBe(1.2);
-    expect(getCellContentHeight(1, false)).toBe(5 + (3 * 14 + 13) + 6);
+    // Three 14pt title lines, then the "+1" line at 11pt (the iOS floor) on 14.
+    expect(getCellContentHeight(1, false)).toBe(5 + (3 * 14 + 14) + 6);
   });
 });
 
