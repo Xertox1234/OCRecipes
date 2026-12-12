@@ -15,6 +15,11 @@ export const Colors = {
     // Link-coloured TEXT on backgroundSecondary cards: `link` is 4.43:1 there
     // (AA needs 4.5); this is 3% darker, 4.63:1.
     linkOnSecondary: "#B0431B",
+    // Opaque fill behind `link` TEXT on a chip or badge that can sit on any
+    // surface: link at LINK_TEXT_TINT_OPACITY laid over backgroundRoot, baked
+    // in. A translucent tint picks up the surface below and fails on
+    // backgroundSecondary or a tinted panel; this does not. link on it: 4.82:1.
+    linkTintSolid: "#F7EFE8",
     // Text-field focus look (FocusField): a 2px ring in the link colour plus a
     // warm fill = withOpacity(link, 0.12) laid over the field's rest fill.
     // Text over it: 12.45:1 on backgroundSecondary, 14.18:1 on backgroundDefault.
@@ -104,6 +109,8 @@ export const Colors = {
     linkPressed: "#C4521A",
     // Same as link: 4.78:1 on dark backgroundSecondary already passes.
     linkOnSecondary: "#E07050",
+    // Opaque link tint — see light mode. link on it: 5.24:1.
+    linkTintSolid: "#261C16",
     // Focus look — see light mode. Text over the fill: 11.24:1 on
     // backgroundSecondary, 13.00:1 on backgroundDefault.
     focusRing: "#E07050",
@@ -347,7 +354,9 @@ export function withOpacity(hexColor: string, opacity: number): string {
  * backgroundRoot and `surface` in both themes (tightest: dark surface,
  * 4.54:1). A tint behind only an icon may stay stronger (icons need 3:1). On
  * light backgroundSecondary even untinted `link` text fails: use
- * `linkOnSecondary` there.
+ * `linkOnSecondary` there. A chip or badge on backgroundSecondary, on a
+ * `text @ 0.04` panel, or in a component placed on any surface takes the
+ * opaque `linkTintSolid` instead: no translucent link tint passes on those.
  */
 export const LINK_TEXT_TINT_OPACITY = 0.04;
 

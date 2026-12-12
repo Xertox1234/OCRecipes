@@ -24,6 +24,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
 import type { HomeScreenNavigationProp } from "@/types/navigation";
@@ -134,7 +135,10 @@ export function GenerateRecipeDrawer({
             style={({ pressed }) => [
               styles.chip,
               {
-                backgroundColor: withOpacity(theme.link, 0.08),
+                backgroundColor: withOpacity(
+                  theme.link,
+                  LINK_TEXT_TINT_OPACITY,
+                ),
                 borderColor: theme.border,
                 opacity: pressed ? 0.7 : 1,
               },

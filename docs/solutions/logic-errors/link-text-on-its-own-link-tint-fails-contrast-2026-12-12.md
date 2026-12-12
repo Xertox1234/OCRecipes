@@ -61,6 +61,32 @@ reads 4.48 (a fail).
   have to pair a tint with the text colour inside it, which a regex cannot do
   reliably; the rule is injected on every client edit instead.
 
+## Follow-up sweep (same day)
+
+The first survey grepped `withOpacity(theme.link, 0.1)` and found 10 sites. A
+second pass over every opacity (65 more tints) found 19 more with link text,
+including Chip's outline variant, written `selected ? 0.06 : 0` — invisible to
+any search for a literal. **Sweep by the call shape** (`withOpacity(theme.link,`
+with any argument; also `${theme.link}1A`-style hex suffixes), never by one
+written value.
+
+It also found surfaces where no translucent link tint passes, because the
+tint picks up what is underneath:
+
+| Under the chip | untinted | 0.04 tint |
+| --- | --- | --- |
+| light `backgroundSecondary` | 4.43 | 4.22 (`linkOnSecondary` 4.41) |
+| light `text@0.04` panel over root | 4.70 | 4.45 |
+| dark `text@0.04` panel over a surface card | 4.30 | 4.06 |
+
+So a shared component (Chip, used in 23 places), or a chip or badge on one of
+those surfaces, takes `theme.linkTintSolid`: the 0.04 tint baked over
+`backgroundRoot` as an opaque colour (#F7EFE8 / #261C16, link 4.82 / 5.24:1
+on any surface). `theme.test.ts` pins the token to that definition, and
+`chip-utils.test.ts` checks every Chip variant × state × theme on five
+surfaces, plus that each selectable variant keeps a cue besides the fill (a
+0.04 fill alone does not read as "selected").
+
 ## Related Files
 
 - `client/constants/theme.ts` (`LINK_TEXT_TINT_OPACITY`)

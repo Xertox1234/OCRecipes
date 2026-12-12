@@ -385,7 +385,7 @@ export default function PreviewStep({ form, onEditStep }: PreviewStepProps) {
                     key={tag}
                     style={[
                       styles.tagChip,
-                      { backgroundColor: withOpacity(theme.link, 0.15) },
+                      { backgroundColor: theme.linkTintSolid },
                     ]}
                   >
                     <Text style={[styles.tagChipText, { color: theme.link }]}>

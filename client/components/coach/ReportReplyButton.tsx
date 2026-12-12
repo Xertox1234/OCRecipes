@@ -12,7 +12,12 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useReportChatMessage } from "@/hooks/useReportChatMessage";
 import { chatReplyTextFadeMs } from "@/constants/animations";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+} from "@/constants/theme";
 import {
   CHAT_MESSAGE_REPORT_REASONS,
   type ChatMessageReportReason,
@@ -125,7 +130,10 @@ export default function ReportReplyButton({
               styles.reason,
               {
                 borderColor: withOpacity(theme.link, 0.4),
-                backgroundColor: withOpacity(theme.link, 0.08),
+                backgroundColor: withOpacity(
+                  theme.link,
+                  LINK_TEXT_TINT_OPACITY,
+                ),
                 opacity: sending ? 0.5 : 1,
               },
             ]}

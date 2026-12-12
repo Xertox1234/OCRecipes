@@ -141,6 +141,17 @@ describe("link text on its own tint", () => {
       contrast(dark.link, compositeOver(dark.link, 0.1, dark.surface)),
     ).toBeLessThan(4.5);
   });
+
+  it.each(["light", "dark"] as const)(
+    "%s linkTintSolid is the link tint baked over backgroundRoot, and link reads 4.5:1 on it",
+    (mode) => {
+      const t = Colors[mode];
+      expect(t.linkTintSolid.toLowerCase()).toBe(
+        compositeOver(t.link, LINK_TEXT_TINT_OPACITY, t.backgroundRoot),
+      );
+      expect(contrast(t.link, t.linkTintSolid)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 });
 
 // Status-colour follow-ups: the CookSessionCapture "allergen check failed"

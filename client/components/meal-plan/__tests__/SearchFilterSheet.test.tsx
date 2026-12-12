@@ -33,18 +33,15 @@ vi.mock("@react-native-community/slider", () => {
   };
 });
 
-vi.mock("@/hooks/useTheme", () => ({
-  useTheme: () => ({
-    theme: {
-      text: "#000000",
-      textSecondary: "#666666",
-      backgroundRoot: "#FFFFFF",
-      link: "#007AFF",
-      buttonText: "#FFFFFF",
-      border: "#CCCCCC",
-    },
-  }),
-}));
+// The real palette: Chip reads tokens (linkTintSolid…) a hand-picked subset
+// would miss.
+vi.mock("@/hooks/useTheme", async () => {
+  const { Colors } =
+    await vi.importActual<typeof import("@/constants/theme")>(
+      "@/constants/theme",
+    );
+  return { useTheme: () => ({ theme: Colors.light }) };
+});
 
 const { mockSelection } = vi.hoisted(() => ({ mockSelection: vi.fn() }));
 
