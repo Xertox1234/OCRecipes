@@ -113,6 +113,11 @@ user data.
 - **Privacy page date, not the consent version** (2026-11-24). The notes wording change moved the
   pages' effective date to November 24, 2026. `HEALTH_CONSENT_VERSION` stays at `2026-11-10`:
   nobody is asked to agree again (owner: "Date only").
+- **Coach cards as mini apps** (2026-12-09, roadmap "Grow" M1 to M7). One pinned card at a
+  time; a new pin replaces the old. The Coach may change an unsaved card only if the user has not
+  edited it by hand; otherwise it sends a new card. The Lock Screen cook mode (`expo-widgets`, a
+  new native target) waits until M1 to M3 have shipped. The composed layout stays the project's
+  own spec, not the json-render library (as C5 was built).
 
 ## AI providers
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from "react";
 import { screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachMessageRow } from "../CoachMessageRow";
@@ -123,4 +124,83 @@ it("draws no tiles for an ordinary reply", () => {
     metadata: { stats: [{ value: "1", label: "Remaining" }] },
   });
   expect(screen.queryByText("Remaining")).toBeNull();
+});
+
+describe("Open and Pin under a card (Coach roadmap M1)", () => {
+  const plan = { type: "meal_plan_card", title: "Week", days: [] } as const;
+  const replies = {
+    type: "quick_replies",
+    options: [{ label: "Yes", message: "Yes" }],
+  } as const;
+
+  function renderWithCards(
+    overrides: Partial<MessageView>,
+    surfaces?: ComponentProps<typeof CoachMessageRow>["surfaces"],
+  ) {
+    const msg = {
+      id: 9,
+      conversationId: 1,
+      role: "assistant",
+      content: "Here's your week.",
+      metadata: null,
+      createdAt: "2026-12-11T12:00:00.000Z",
+    } as ChatMessage;
+    return renderComponent(
+      <CoachMessageRow
+        message={msg}
+        view={{
+          ...view,
+          blocksForMsg: [
+            plan,
+            replies,
+          ] as unknown as MessageView["blocksForMsg"],
+          ...overrides,
+        }}
+        isSpeaking={false}
+        showLiveReply={false}
+        isActive={false}
+        usedQuickReplies={new Set()}
+        onBlockAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        finder={{} as FinderContext}
+        adjustChoices={{} as AdjustChoicesStore}
+        writeCardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+        generated={undefined}
+        isSavingRecipe={false}
+        isRecipeFavourited={false}
+        onSaveRecipe={vi.fn()}
+        onFavouriteRecipe={vi.fn()}
+        onRetry={vi.fn()}
+        surfaces={surfaces}
+      />,
+    );
+  }
+
+  const surfaces = {
+    pinnedKey: null,
+    onOpen: vi.fn(),
+    onTogglePin: vi.fn(),
+  };
+
+  it("draws Open only under a card that can open", () => {
+    renderWithCards({}, surfaces);
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Open / })
+        .map((b) => b.textContent),
+    ).toHaveLength(1);
+    screen.getByRole("button", { name: "Open Meal plan: Week" }).click();
+    expect(surfaces.onOpen).toHaveBeenCalledWith(9, 0, plan);
+  });
+
+  it("draws nothing on a held reply, where the card's place is not its stored one", () => {
+    renderWithCards({ isHeld: true }, surfaces);
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+  });
+
+  it("draws nothing where the chat offers no surfaces", () => {
+    renderWithCards({});
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+  });
 });

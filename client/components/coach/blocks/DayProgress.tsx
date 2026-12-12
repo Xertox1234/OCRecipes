@@ -1,19 +1,9 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "@/hooks/useTheme";
-import { useDailySummary } from "@/hooks/useDailySummary";
-import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
-import { useLocalToday } from "@/hooks/useLocalToday";
 import type { DayProgressBlock } from "@shared/schemas/coach-blocks";
-import type { GoalsResponse } from "@/types/api";
-import {
-  dayProgressRows,
-  dayProgressSpoken,
-  dayProgressTitle,
-  liveGoals,
-  liveTotals,
-} from "./day-progress-utils";
+import { dayProgressSpoken } from "./day-progress-utils";
+import { useDayProgress } from "./useLivingCards";
 
 interface Props {
   block: DayProgressBlock;
@@ -27,20 +17,7 @@ interface Props {
  */
 const DayProgress = React.memo(function DayProgress({ block }: Props) {
   const { theme } = useTheme();
-  const summary = useDailySummary(block.date);
-  const goalsQuery = useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY });
-
-  const totals = liveTotals(summary.data);
-  const goals = liveGoals(goalsQuery.data);
-  // Live only when both reads came back and the latest of each worked;
-  // otherwise the reply's numbers, all of them, so the caption is true.
-  const live = !!totals && !!goals && !summary.isError && !goalsQuery.isError;
-  const rows =
-    live && totals && goals
-      ? dayProgressRows(totals, goals)
-      : dayProgressRows(block.snapshot.totals, block.snapshot.goals);
-  const today = useLocalToday();
-  const title = dayProgressTitle(block.date, today);
+  const { title, rows, live } = useDayProgress(block);
 
   return (
     <View
