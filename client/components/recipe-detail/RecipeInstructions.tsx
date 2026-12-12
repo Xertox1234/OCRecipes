@@ -34,7 +34,14 @@ export function RecipeInstructions({
 
   // Steps are an open numbered list split by hairlines: Food Facts above is
   // the filled card, so the two kinds of content do not look alike.
-  const stepCardStyle = [styles.stepCard, { borderBottomColor: theme.border }];
+  const stepCardStyle = (i: number) => [
+    styles.stepCard,
+    // Hairline between steps only: none under the last one.
+    i < instructions.length - 1 && {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.border,
+    },
+  ];
   const stepCircle = (i: number) => (
     <View
       style={[styles.stepCircle, { backgroundColor: theme.accentSolid }]}
@@ -62,7 +69,7 @@ export function RecipeInstructions({
           return (
             <View
               key={i}
-              style={stepCardStyle}
+              style={stepCardStyle(i)}
               accessible
               accessibilityLabel={`Step ${i + 1} of ${instructions.length}: ${step}`}
             >
@@ -84,7 +91,7 @@ export function RecipeInstructions({
               isExpandable ? () => expandable.onToggleStep(i) : undefined
             }
             delayLongPress={300}
-            style={stepCardStyle}
+            style={stepCardStyle(i)}
             accessible
             accessibilityLabel={`Step ${i + 1} of ${instructions.length}: ${step}${isExpandable ? ". Tap for more detail." : ""}`}
           >
@@ -120,7 +127,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     paddingVertical: Spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   stepCircle: {
     width: 28,

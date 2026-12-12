@@ -267,7 +267,10 @@ export default function FeaturedRecipeDetailScreen() {
   );
 
   const sheetTop = pageSheetTopInset(insets.top);
-  const handleOnPhoto = !isScrolled && !isLoading && !!normalized;
+  // Light handle only when a photo is actually behind it; a recipe with no
+  // photo shows a pale placeholder, where the dark handle reads better.
+  const hasPhoto = !!imageUri || (normalized?.canonicalImages?.length ?? 0) > 0;
+  const handleOnPhoto = !isScrolled && !isLoading && hasPhoto;
 
   return (
     <View

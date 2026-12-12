@@ -14,6 +14,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as WebBrowser from "expo-web-browser";
 import { ThemedText } from "@/components/ThemedText";
+import { PressableScale } from "@/components/PressableScale";
 import { FallbackImage } from "@/components/FallbackImage";
 import { CookbookPickerModal } from "@/components/CookbookPickerModal";
 import { UpgradeModal } from "@/components/UpgradeModal";
@@ -429,7 +430,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           {(canCook || (isCommunityRecipe && props.recipeId > 0)) && (
             <View style={styles.mainActions}>
               {canCook && (
-                <Pressable
+                <PressableScale
                   onPress={() =>
                     navigation.navigate("CookMode", {
                       recipeId: props.recipeId,
@@ -454,7 +455,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
                   >
                     Start Cooking
                   </ThemedText>
-                </Pressable>
+                </PressableScale>
               )}
               {isCommunityRecipe && props.recipeId > 0 && (
                 <Pressable
@@ -690,7 +691,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.sm,
     marginTop: Spacing.md,
-    marginBottom: Spacing.lg,
+    // A clear break between the actions and the recipe content below.
+    marginBottom: Spacing["2xl"],
   },
   cookButton: {
     flex: 1,
