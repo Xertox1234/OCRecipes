@@ -123,6 +123,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
     usePremiumContext();
   const screenWidth = useContentWidth();
   const [pickerVisible, setPickerVisible] = useState(false);
+  // Gallery photos that failed to load, by url, so each shows a placeholder
+  // instead of an empty gap.
+  const [failedGalleryUrls, setFailedGalleryUrls] = useState<string[]>([]);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
   const [hasShownHint, setHasShownHint] = useState(true);
@@ -284,15 +287,44 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
             pagingEnabled
             showsHorizontalScrollIndicator={false}
           >
-            {props.canonicalImages!.map((url, i) => (
-              <Image
-                key={`img-${i}`}
-                source={{ uri: resolveImageUrl(url) ?? undefined }}
-                style={{ width: screenWidth, height: HERO_IMAGE_HEIGHT }}
-                contentFit="cover"
-                accessibilityLabel={`Photo ${i + 1} of ${props.canonicalImages!.length} of ${props.title}`}
-              />
-            ))}
+            {props.canonicalImages!.map((url, i) =>
+              failedGalleryUrls.includes(url) ? (
+                <View
+                  key={`img-${i}`}
+                  testID={`gallery-photo-fallback-${i}`}
+                  style={[
+                    styles.galleryFallback,
+                    {
+                      width: screenWidth,
+                      backgroundColor: theme.backgroundSecondary,
+                    },
+                  ]}
+                  accessible={false}
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden
+                >
+                  <Feather
+                    name="image"
+                    size={48}
+                    color={theme.textSecondary}
+                    accessible={false}
+                  />
+                </View>
+              ) : (
+                <Image
+                  key={`img-${i}`}
+                  source={{ uri: resolveImageUrl(url) ?? undefined }}
+                  style={{ width: screenWidth, height: HERO_IMAGE_HEIGHT }}
+                  contentFit="cover"
+                  accessibilityLabel={`Photo ${i + 1} of ${props.canonicalImages!.length} of ${props.title}`}
+                  onError={() =>
+                    setFailedGalleryUrls((prev) =>
+                      prev.includes(url) ? prev : [...prev, url],
+                    )
+                  }
+                />
+              ),
+            )}
           </ScrollView>
         ) : (
           <FallbackImage
@@ -397,55 +429,62 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
             />
           )}
 
-          {/* 4b. Remix Button (community recipes only) */}
-          {isCommunityRecipe && props.recipeId > 0 && (
-            <Pressable
-              onPress={handleRemixPress}
-              style={[
-                styles.saveButton,
-                { backgroundColor: withOpacity(theme.link, 0.1) },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Remix this recipe"
-              accessibilityHint="Opens a guided flow to modify this recipe"
-            >
-              <Ionicons name="shuffle-outline" size={14} color={theme.link} />
-              <ThemedText
-                style={[styles.saveButtonText, { color: theme.link }]}
-              >
-                Remix Recipe
-              </ThemedText>
-            </Pressable>
-          )}
-
-          {/* 4c. Cook mode: the steps one at a time, read aloud, with timers */}
-          {canCook && (
-            <Pressable
-              onPress={() =>
-                navigation.navigate("CookMode", {
-                  recipeId: props.recipeId,
-                  recipeType: props.recipeType,
-                })
-              }
-              style={[
-                styles.saveButton,
-                { backgroundColor: withOpacity(theme.link, 0.1) },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Start cooking"
-              accessibilityHint="Shows the steps one at a time, read aloud, with timers"
-            >
-              <Ionicons
-                name="restaurant-outline"
-                size={14}
-                color={theme.link}
-              />
-              <ThemedText
-                style={[styles.saveButtonText, { color: theme.link }]}
-              >
-                Start Cooking
-              </ThemedText>
-            </Pressable>
+          {/* 4b. Main actions: cook mode is the one filled button on the
+              screen; Remix (community recipes only) sits beside it, quiet. */}
+          {(canCook || (isCommunityRecipe && props.recipeId > 0)) && (
+            <View style={styles.mainActions}>
+              {canCook && (
+                <Pressable
+                  onPress={() =>
+                    navigation.navigate("CookMode", {
+                      recipeId: props.recipeId,
+                      recipeType: props.recipeType,
+                    })
+                  }
+                  style={[
+                    styles.cookButton,
+                    { backgroundColor: theme.accentSolid },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Start cooking"
+                  accessibilityHint="Shows the steps one at a time, read aloud, with timers"
+                >
+                  <Ionicons
+                    name="restaurant-outline"
+                    size={18}
+                    color={theme.buttonText}
+                  />
+                  <ThemedText
+                    style={[styles.cookButtonText, { color: theme.buttonText }]}
+                  >
+                    Start Cooking
+                  </ThemedText>
+                </Pressable>
+              )}
+              {isCommunityRecipe && props.recipeId > 0 && (
+                <Pressable
+                  onPress={handleRemixPress}
+                  style={[
+                    styles.remixButton,
+                    { backgroundColor: withOpacity(theme.link, 0.1) },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remix this recipe"
+                  accessibilityHint="Opens a guided flow to modify this recipe"
+                >
+                  <Ionicons
+                    name="shuffle-outline"
+                    size={16}
+                    color={theme.link}
+                  />
+                  <ThemedText
+                    style={[styles.remixButtonText, { color: theme.link }]}
+                  >
+                    Remix
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
           )}
 
           {/* 5. Diet Tags */}
@@ -649,19 +688,43 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginBottom: Spacing.md,
   },
-  saveButton: {
+  galleryFallback: {
+    height: HERO_IMAGE_HEIGHT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mainActions: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.full,
+    gap: Spacing.sm,
     marginTop: Spacing.md,
     marginBottom: Spacing.lg,
   },
-  saveButtonText: {
-    fontSize: 13,
+  cookButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.full,
+  },
+  cookButtonText: {
+    fontSize: 16,
+    fontFamily: FontFamily.semiBold,
+  },
+  remixButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    minHeight: 48,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.full,
+  },
+  remixButtonText: {
+    fontSize: 14,
     fontFamily: FontFamily.medium,
   },
   lineageRow: {

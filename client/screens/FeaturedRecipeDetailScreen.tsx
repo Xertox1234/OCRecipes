@@ -54,6 +54,7 @@ import type {
 } from "@shared/schema";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
+import { pageSheetTopInset } from "@/components/page-sheet-utils";
 
 /** Content height of the backing band below the status-bar inset (close button
  *  bottom = Spacing.sm + 36, plus breathing room). */
@@ -264,6 +265,9 @@ export default function FeaturedRecipeDetailScreen() {
     [normalized?.imageUrl],
   );
 
+  const sheetTop = pageSheetTopInset(insets.top);
+  const handleOnPhoto = !isScrolled && !isLoading && !!normalized;
+
   return (
     <View
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
@@ -277,7 +281,7 @@ export default function FeaturedRecipeDetailScreen() {
           style={[
             styles.headerBand,
             {
-              height: insets.top + HEADER_BAND_CONTENT,
+              height: sheetTop + HEADER_BAND_CONTENT,
               backgroundColor: theme.backgroundRoot,
               borderBottomColor: theme.border,
             },
@@ -287,13 +291,20 @@ export default function FeaturedRecipeDetailScreen() {
 
       {/* Drag handle */}
       <View
-        style={[styles.handleContainer, { top: insets.top + Spacing.xs }]}
+        style={[styles.handleContainer, { top: sheetTop + Spacing.xs }]}
         pointerEvents="none"
       >
         <View
           style={[
             styles.handle,
-            { backgroundColor: withOpacity(theme.text, 0.3) },
+            {
+              // Over the hero photo a dark handle disappears: draw it light
+              // with a thin dark edge so it reads on any photo.
+              backgroundColor: handleOnPhoto
+                ? withOpacity(theme.buttonText, 0.9)
+                : withOpacity(theme.text, 0.3),
+              borderColor: withOpacity(theme.text, handleOnPhoto ? 0.25 : 0),
+            },
           ]}
         />
       </View>
@@ -308,8 +319,8 @@ export default function FeaturedRecipeDetailScreen() {
         style={[
           styles.closeButton,
           {
-            top: insets.top + Spacing.sm,
-            backgroundColor: withOpacity(theme.backgroundRoot, 0.7),
+            top: sheetTop + Spacing.sm,
+            backgroundColor: withOpacity(theme.backgroundRoot, 0.9),
           },
         ]}
         accessibilityRole="button"
@@ -387,6 +398,7 @@ const styles = StyleSheet.create({
     width: HANDLE_WIDTH,
     height: HANDLE_HEIGHT,
     borderRadius: HANDLE_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   closeButton: {
     position: "absolute",

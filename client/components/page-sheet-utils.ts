@@ -13,3 +13,17 @@ export function pageSheetHeaderPaddingTop(
 ): number {
   return Spacing.lg + (os === "android" ? insetTop : 0);
 }
+
+/**
+ * Top inset for a screen shown as a native-stack `presentation: "modal"`.
+ * iOS draws it as a sheet card that already starts below the status bar, yet
+ * the safe-area inset still reports the status-bar height, so adding it
+ * pushes the sheet's own chrome down twice. Android shows the screen full
+ * window, so there the inset is real.
+ */
+export function pageSheetTopInset(
+  insetTop: number,
+  os: typeof Platform.OS = Platform.OS,
+): number {
+  return os === "android" ? insetTop : 0;
+}

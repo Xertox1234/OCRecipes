@@ -157,4 +157,28 @@ describe("RecipeDetailContent — canonical gallery", () => {
     // data-content-fit is only emitted by the expo-image mock.
     expect(photo.getAttribute("data-content-fit")).toBe("cover");
   });
+
+  it("shows a placeholder in place of a gallery photo that fails to load", () => {
+    renderComponent(
+      <RecipeDetailContent
+        recipeId={1}
+        recipeType="community"
+        title="Soup"
+        instructions={["Chop"]}
+        isCanonical
+        canonicalImages={[
+          "https://cdn.example.com/a.jpg",
+          "https://cdn.example.com/b.jpg",
+        ]}
+      />,
+    );
+    expect(screen.queryByTestId("gallery-photo-fallback-0")).toBeNull();
+
+    fireEvent.error(screen.getByLabelText("Photo 1 of 2 of Soup"));
+
+    expect(screen.getByTestId("gallery-photo-fallback-0")).toBeTruthy();
+    expect(screen.queryByLabelText("Photo 1 of 2 of Soup")).toBeNull();
+    // The photo that loaded is left alone.
+    expect(screen.getByLabelText("Photo 2 of 2 of Soup")).toBeTruthy();
+  });
 });
