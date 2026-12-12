@@ -24,6 +24,7 @@ import {
   cookbookCreateOptions,
 } from "@/navigation/library-screen-options";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useTheme } from "@/hooks/useTheme";
 import type { MealPlanStackParamList } from "./MealPlanStackNavigator";
@@ -127,7 +128,10 @@ export default function ChatStackNavigator() {
 
   return (
     // CoachPro is registered first, so it is the stack's root for every plan.
-    <Stack.Navigator screenOptions={screenOptions}>
+    <Stack.Navigator
+      screenOptions={screenOptions}
+      screenLayout={contentWidthScreenLayout}
+    >
       <Stack.Screen
         name="CoachPro"
         component={CoachProScreen}

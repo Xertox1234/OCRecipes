@@ -5,13 +5,8 @@ import React, {
   useEffect,
   useRef,
 } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useContentWidth } from "@/hooks/useContentWidth";
 import { Image } from "expo-image";
 import { Ionicons, Feather } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -126,7 +121,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const navigation = useNavigation<NavProp>();
   const { isPremium, isPremiumResolved, refreshSubscription } =
     usePremiumContext();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [expandedStep, setExpandedStep] = useState<number | null>(null);

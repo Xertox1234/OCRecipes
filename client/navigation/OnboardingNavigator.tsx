@@ -22,6 +22,7 @@ import DietTypeScreen from "@/screens/onboarding/DietTypeScreen";
 import GoalsScreen from "@/screens/onboarding/GoalsScreen";
 import PreferencesScreen from "@/screens/onboarding/PreferencesScreen";
 import TastePicksScreen from "@/screens/onboarding/TastePicksScreen";
+import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 
 export type OnboardingStackParamList = Record<OnboardingScreenName, undefined>;
 
@@ -76,6 +77,7 @@ function OnboardingStack() {
             animation: "slide_from_right",
             gestureEnabled: false,
           }}
+          screenLayout={contentWidthScreenLayout}
         >
           <Stack.Screen
             name={currentScreen.name}

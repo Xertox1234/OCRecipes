@@ -4,8 +4,8 @@ import {
   type TextInputInstance,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from "react-native";
+import { useContentWidth } from "@/hooks/useContentWidth";
 import * as ImagePicker from "expo-image-picker";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -80,7 +80,7 @@ function CookbookEditForm() {
 
   const headerHeight = useHeaderHeight();
   const tabBarHeight = useBottomTabBarHeight();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();

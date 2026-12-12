@@ -33,6 +33,7 @@ import {
   familyProfileEditOptions,
 } from "@/navigation/library-screen-options";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 import type { MealPlanStackParamList } from "@/navigation/MealPlanStackNavigator";
 
 // The Profile library tiles open these Plan-stack screens INSIDE the Profile
@@ -86,7 +87,10 @@ export default function ProfileStackNavigator() {
   const screenOptions = useScreenOptions();
 
   return (
-    <Stack.Navigator screenOptions={screenOptions}>
+    <Stack.Navigator
+      screenOptions={screenOptions}
+      screenLayout={contentWidthScreenLayout}
+    >
       <Stack.Screen
         name="Profile"
         component={ProfileScreen}

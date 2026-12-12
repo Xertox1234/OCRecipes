@@ -27,6 +27,7 @@ import {
   familyProfileEditOptions,
 } from "@/navigation/library-screen-options";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
 import type { MealPlanDay } from "@shared/types/meal-plan";
 
@@ -98,7 +99,10 @@ export default function MealPlanStackNavigator() {
   const screenOptions = useScreenOptions();
 
   return (
-    <Stack.Navigator screenOptions={screenOptions}>
+    <Stack.Navigator
+      screenOptions={screenOptions}
+      screenLayout={contentWidthScreenLayout}
+    >
       <Stack.Screen
         name="MealPlanHome"
         component={MealPlanHomeScreen}

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from "react";
-import { StyleSheet, View, Pressable, Dimensions } from "react-native";
+import { StyleSheet, View, Pressable } from "react-native";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import Animated, {
   FadeIn,
@@ -17,6 +17,8 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
 import { usePressScale } from "@/hooks/usePressScale";
+import { useContentWidth } from "@/hooks/useContentWidth";
+import { carouselCardWidth } from "@/navigation/content-width-utils";
 import {
   Spacing,
   BorderRadius,
@@ -27,8 +29,10 @@ import {
 import { resolveImageUrl } from "@/lib/query-client";
 import type { CarouselRecipeCard as CarouselCardType } from "@shared/types/carousel";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-export const CARD_WIDTH = Math.round(SCREEN_WIDTH * 0.85);
+/** Card width for the recipe carousels: 85% of the screen's content column. */
+export function useCarouselCardWidth(): number {
+  return carouselCardWidth(useContentWidth());
+}
 const IMAGE_HEIGHT = 140;
 // Visible circle; hitSlop below brings the touch target to 44.
 const BUTTON_SIZE = 36;
@@ -62,6 +66,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
   onToggleExpand,
 }: CarouselRecipeCardProps) {
   const { theme } = useTheme();
+  const cardWidth = useCarouselCardWidth();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
   const haptics = useHaptics();
   const { trigger: triggerHeartPop, animatedStyle: heartPopStyle } =
@@ -166,7 +171,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={handlePress}
-      style={[animatedStyle, styles.cardWrapper]}
+      style={[animatedStyle, styles.cardWrapper, { width: cardWidth }]}
       accessibilityRole="button"
       accessibilityLabel={`${card.isRemix ? "Remixed recipe. " : ""}${card.isCanonical ? "Curated recipe. " : ""}${card.title}${prepLabel ? `, ${prepLabel} prep` : ""}${card.recommendationReason ? `. ${card.recommendationReason}` : ""}${attributeA11ySuffix}. Double tap to view recipe.`}
       accessibilityHint="Opens recipe details"
@@ -342,7 +347,6 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
 
 const styles = StyleSheet.create({
   cardWrapper: {
-    width: CARD_WIDTH,
     marginRight: Spacing.md,
   },
   card: {

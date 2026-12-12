@@ -194,6 +194,15 @@ export const FAB_CLEARANCE = FAB_SIZE + 16; // FAB size + gap
 export const MAX_FONT_SCALE_CONSTRAINED = 1.5;
 
 /**
+ * Widest a screen's content grows on a tablet or unfolded phone; it is centred, and the
+ * screen background fills the sides. Above the widest phone (440pt), so phones never
+ * change, and near a 72-character line of body text. Applied by every stack navigator's
+ * `screenLayout` (client/navigation/ContentWidthLayout.tsx); size content from
+ * `useContentWidth()`, never from the window width.
+ */
+export const MAX_CONTENT_WIDTH = 680;
+
+/**
  * Pins an element to all four edges of its parent. Spread it into a style
  * (`{ ...AbsoluteFill, zIndex: 1 }`) or pass it as `style`. Replaces
  * `StyleSheet.absoluteFillObject`, removed in React Native 0.85;

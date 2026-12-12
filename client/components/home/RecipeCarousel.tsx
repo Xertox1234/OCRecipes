@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { FlatList, View, type ListRenderItemInfo } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
-import { CarouselRecipeCard, CARD_WIDTH } from "./CarouselRecipeCard";
+import { CarouselRecipeCard, useCarouselCardWidth } from "./CarouselRecipeCard";
 import { CarouselSkeleton } from "./CarouselSkeleton";
 import { CarouselError } from "./CarouselError";
 import {
@@ -20,8 +20,6 @@ import { Spacing } from "@/constants/theme";
 import type { CarouselRecipeCard as CarouselCardType } from "@shared/types/carousel";
 import type { HomeScreenNavigationProp } from "@/types/navigation";
 
-const SNAP_INTERVAL = CARD_WIDTH + Spacing.md;
-
 interface RecipeCarouselProps {
   /** X on a card: the screen asks why (see `useDismissReasonSheet`) and
    * hides the card only once a reason is picked. */
@@ -32,6 +30,7 @@ export const RecipeCarousel = React.memo(function RecipeCarousel({
   onDismissRequest,
 }: RecipeCarouselProps) {
   const { theme } = useTheme();
+  const snapInterval = useCarouselCardWidth() + Spacing.md;
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { data, isLoading, isError, refetch } = useCarouselRecipes();
   const { data: favouriteData } = useFavouriteRecipeIds();
@@ -99,11 +98,11 @@ export const RecipeCarousel = React.memo(function RecipeCarousel({
 
   const getItemLayout = useCallback(
     (_: unknown, index: number) => ({
-      length: SNAP_INTERVAL,
-      offset: SNAP_INTERVAL * index,
+      length: snapInterval,
+      offset: snapInterval * index,
       index,
     }),
-    [],
+    [snapInterval],
   );
 
   if (isLoading) {
@@ -144,7 +143,7 @@ export const RecipeCarousel = React.memo(function RecipeCarousel({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         {...HORIZONTAL_CAROUSEL_LIST_PROPS}
-        snapToInterval={SNAP_INTERVAL}
+        snapToInterval={snapInterval}
         contentContainerStyle={styles.listContent}
         getItemLayout={getItemLayout}
         // Rows only re-render when data or extraData changes — without this a

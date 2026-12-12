@@ -38,6 +38,7 @@ import OnboardingNavigator from "@/navigation/OnboardingNavigator";
 import AiSharingScreen from "@/screens/AiSharingScreen";
 import { useAiSharingReask } from "@/navigation/useAiSharingReask";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 import { useAuthContext } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -292,6 +293,9 @@ export default function RootStackNavigator() {
   return (
     <Stack.Navigator
       screenOptions={screenOptions}
+      // Caps every root screen to the content column on a tablet, except the camera
+      // screens and the nested navigators (content-width-utils FULL_BLEED_ROUTES).
+      screenLayout={contentWidthScreenLayout}
       // UNSTABLE_ prefix is the React Navigation 7 backport of routeNamesChangeBehavior
       // (stable in v8). Retries the last unhandled deep link once the authenticated
       // screen set mounts — covers the logged-out → login → onboarding → main flow.

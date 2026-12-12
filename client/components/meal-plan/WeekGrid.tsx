@@ -6,6 +6,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useContentWidth } from "@/hooks/useContentWidth";
 
 import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
@@ -103,8 +104,9 @@ export function WeekGrid({
   onDayPress: (dateStr: string) => void;
 }) {
   const { theme } = useTheme();
-  const { width: windowWidth, fontScale } = useWindowDimensions();
-  const columnWidth = getGridColumnWidth(windowWidth);
+  const { fontScale } = useWindowDimensions();
+  const contentWidth = useContentWidth();
+  const columnWidth = getGridColumnWidth(contentWidth);
   const columnStride = columnWidth + GRID_COLUMN_GAP;
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -113,7 +115,7 @@ export function WeekGrid({
   // the column width, so a meal added to the same week never yanks the grid
   // back while the user is looking at Friday.
   const firstDateStr = days[0]?.dateStr;
-  const initialOffset = getInitialScrollOffset(days, windowWidth);
+  const initialOffset = getInitialScrollOffset(days, contentWidth);
   useEffect(() => {
     scrollRef.current?.scrollTo({ x: initialOffset, animated: false });
   }, [firstDateStr, initialOffset]);

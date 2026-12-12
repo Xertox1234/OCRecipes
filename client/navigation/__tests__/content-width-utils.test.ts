@@ -1,0 +1,160 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { MAX_CONTENT_WIDTH } from "@/constants/theme";
+import {
+  FULL_BLEED_ROUTES,
+  carouselCardWidth,
+  curatedCardWidth,
+  isFullBleedRoute,
+  resolveContentWidth,
+} from "../content-width-utils";
+
+const CLIENT = join(__dirname, "..", "..");
+const NAV = join(CLIENT, "navigation");
+
+// The widest phone the app ships to (iPhone Pro Max class, 440pt). The cap must sit
+// above it so a phone never sees a layout change.
+const WIDEST_PHONE = 440;
+
+describe("MAX_CONTENT_WIDTH", () => {
+  it("sits above the widest phone, so phones are untouched", () => {
+    expect(MAX_CONTENT_WIDTH).toBeGreaterThan(WIDEST_PHONE);
+  });
+
+  it("keeps body text near a 65–75 character line (Poppins 16pt ≈ 8.8pt a character, 24pt side padding)", () => {
+    const chars = (MAX_CONTENT_WIDTH - 2 * 24) / 8.8;
+    expect(chars).toBeGreaterThanOrEqual(65);
+    expect(chars).toBeLessThanOrEqual(75);
+  });
+});
+
+describe("resolveContentWidth", () => {
+  it("is the window width on a phone", () => {
+    expect(resolveContentWidth(393, null)).toBe(393);
+  });
+
+  it("is the cap on a tablet before the column has measured itself", () => {
+    expect(resolveContentWidth(1024, null)).toBe(MAX_CONTENT_WIDTH);
+  });
+
+  it("prefers the column's measured width (a sheet narrower than the window)", () => {
+    expect(resolveContentWidth(1024, 540)).toBe(540);
+  });
+
+  it("ignores a zero measurement (not laid out yet)", () => {
+    expect(resolveContentWidth(1024, 0)).toBe(MAX_CONTENT_WIDTH);
+  });
+});
+
+describe("carousel card widths", () => {
+  it("are the same fractions of the content width as before", () => {
+    expect(carouselCardWidth(393)).toBe(Math.round(393 * 0.85));
+    expect(curatedCardWidth(393)).toBe(Math.round(393 * 0.72));
+  });
+
+  it("follow the column on a tablet, not the window", () => {
+    expect(carouselCardWidth(MAX_CONTENT_WIDTH)).toBe(
+      Math.round(MAX_CONTENT_WIDTH * 0.85),
+    );
+  });
+});
+
+describe("full-bleed routes", () => {
+  it("leave the nested navigators and the camera screens full width", () => {
+    for (const name of [
+      "Main",
+      "Onboarding",
+      "Scan",
+      "ReceiptCapture",
+      "CookSessionCapture",
+      "CoachBarcodeScan",
+      "BatchScan",
+    ]) {
+      expect(isFullBleedRoute(name), name).toBe(true);
+    }
+  });
+
+  it("cap ordinary screens, including full-screen ones that show text", () => {
+    for (const name of ["CoachChat", "CookMode", "NutritionDetail", "Home"]) {
+      expect(isFullBleedRoute(name), name).toBe(false);
+    }
+  });
+
+  it("names only routes that exist in the root stack (a rename would silently cap a camera)", () => {
+    const root = readFileSync(join(NAV, "RootStackNavigator.tsx"), "utf8");
+    for (const name of FULL_BLEED_ROUTES) {
+      expect(root, name).toContain(`name="${name}"`);
+    }
+  });
+});
+
+describe("every stack navigator uses the shared width cap", () => {
+  const stackFiles = readdirSync(NAV).filter(
+    (f) =>
+      f.endsWith("Navigator.tsx") &&
+      readFileSync(join(NAV, f), "utf8").includes("<Stack.Navigator"),
+  );
+
+  it("finds all six stack navigators (denominator)", () => {
+    expect(stackFiles.sort()).toEqual([
+      "ChatStackNavigator.tsx",
+      "HomeStackNavigator.tsx",
+      "MealPlanStackNavigator.tsx",
+      "OnboardingNavigator.tsx",
+      "ProfileStackNavigator.tsx",
+      "RootStackNavigator.tsx",
+    ]);
+  });
+
+  it.each(stackFiles)("%s passes screenLayout", (file) => {
+    const src = readFileSync(join(NAV, file), "utf8");
+    expect(src).toMatch(/screenLayout=\{contentWidthScreenLayout\}/);
+  });
+});
+
+describe("content sizes from the column, not the window", () => {
+  // Only full-bleed camera code and the hook that does the capping may size from the
+  // window's width. Heights and fontScale are fine anywhere.
+  const ALLOWED = new Set([
+    "camera/shell/TipsCarousel.tsx",
+    "camera/components/ScanReticle.tsx",
+    "screens/CoachBarcodeScanScreen.tsx",
+    "screens/ScanScreen.tsx",
+    "hooks/useContentWidth.ts",
+  ]);
+
+  function walk(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir)) {
+      if (entry === "__tests__" || entry === "node_modules") continue;
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full, out);
+      else if (/\.tsx?$/.test(entry)) out.push(full);
+    }
+    return out;
+  }
+
+  const WINDOW_READ =
+    /useWindowDimensions\(\)|Dimensions\.get\(["']window["']\)/;
+  const files = walk(CLIENT);
+  const readers = files
+    .filter((f) =>
+      readFileSync(f, "utf8")
+        .split("\n")
+        .some((line) => WINDOW_READ.test(line) && /\bwidth\b/.test(line)),
+    )
+    .map((f) => relative(CLIENT, f));
+
+  it("scans the whole client (denominator)", () => {
+    expect(files.length).toBeGreaterThan(300);
+  });
+
+  it("matcher control: every allowlisted file still reads the window width", () => {
+    for (const f of ALLOWED) expect(readers, f).toContain(f);
+  });
+
+  it("no other file sizes content from the window width", () => {
+    expect(readers.filter((f) => !ALLOWED.has(f))).toEqual([]);
+  });
+});
