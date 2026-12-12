@@ -359,7 +359,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
             <View
               style={[
                 styles.heroActions,
-                { top: (props.heroTopInset ?? 0) + Spacing.sm },
+                { top: (props.heroTopInset ?? 0) + Spacing.xs },
               ]}
             >
               <RecipeActionBar
@@ -442,7 +442,13 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           )}
 
           {props.description && (
-            <View style={styles.descriptionBlock}>
+            <View
+              style={
+                longDescription
+                  ? styles.descriptionBlock
+                  : styles.descriptionGap
+              }
+            >
               <ThemedText
                 style={[styles.description, { color: theme.textSecondary }]}
                 numberOfLines={
@@ -459,8 +465,8 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
                   accessibilityRole="button"
                   accessibilityLabel={
                     descriptionExpanded
-                      ? "Show less description"
-                      : "Show full description"
+                      ? "Less, show less description"
+                      : "More, show full description"
                   }
                   accessibilityState={{ expanded: descriptionExpanded }}
                 >
@@ -760,17 +766,23 @@ const styles = StyleSheet.create({
   },
   heroActions: {
     position: "absolute",
-    // Left of the screen's close button (12 + 36), one gap away.
-    right: Spacing.md + 36 + Spacing.sm,
+    // Left of the screen's close button (12 + 36), one gap away; the row
+    // pads its buttons by 4 for their hit slop, so both offsets give 4 back.
+    right: Spacing.md + 36 + Spacing.xs,
   },
   facts: {
     marginBottom: Spacing.sm,
   },
-  descriptionBlock: {
+  descriptionBlock: {},
+  descriptionGap: {
     marginBottom: Spacing.md,
   },
   descriptionToggle: {
     alignSelf: "flex-start",
+    // A 44pt target inside the block (slop outside a parent is clipped);
+    // the extra height stands in for the block's bottom margin.
+    minHeight: 44,
+    minWidth: 44,
   },
   descriptionToggleText: {
     fontSize: 15,

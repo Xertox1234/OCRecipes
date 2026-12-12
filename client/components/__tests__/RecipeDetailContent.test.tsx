@@ -198,19 +198,23 @@ describe("RecipeDetailContent — description", () => {
 
   it("opens and closes a long description", () => {
     renderComponent(ui(long));
-    const more = screen.getByRole("button", { name: "Show full description" });
+    const more = screen.getByRole("button", {
+      name: "More, show full description",
+    });
     expect(more.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(more);
 
-    const less = screen.getByRole("button", { name: "Show less description" });
+    const less = screen.getByRole("button", {
+      name: "Less, show less description",
+    });
     expect(less.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("offers no toggle for a short description", () => {
     renderComponent(ui("A quick soup."));
     expect(
-      screen.queryByRole("button", { name: "Show full description" }),
+      screen.queryByRole("button", { name: "More, show full description" }),
     ).toBeNull();
   });
 });

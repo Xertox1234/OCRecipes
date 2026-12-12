@@ -191,6 +191,8 @@ const styles = StyleSheet.create({
   overlayRow: {
     flexDirection: "row",
     gap: Spacing.sm,
+    // Room for the discs' hitSlop: a parent clips slop outside its bounds.
+    padding: OVERLAY_HIT_SLOP,
   },
   overlayButton: {
     width: 36,
