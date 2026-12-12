@@ -45,12 +45,7 @@ import { resolveImageUrl } from "@/lib/query-client";
 import { logger } from "@/lib/logger";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { DerivedRecipeAllergen } from "@shared/constants/allergens";
-import {
-  Spacing,
-  FontFamily,
-  BorderRadius,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";
 
 const CURATED_STEP_HINT_KEY = "curated_step_hint_shown";
 
@@ -464,10 +459,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               {isCommunityRecipe && props.recipeId > 0 && (
                 <Pressable
                   onPress={handleRemixPress}
-                  style={[
-                    styles.remixButton,
-                    { backgroundColor: withOpacity(theme.link, 0.1) },
-                  ]}
+                  style={styles.remixButton}
                   accessibilityRole="button"
                   accessibilityLabel="Remix this recipe"
                   accessibilityHint="Opens a guided flow to modify this recipe"
@@ -720,8 +712,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: Spacing.xs,
     minHeight: 48,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: BorderRadius.full,
+    paddingHorizontal: Spacing.md,
   },
   remixButtonText: {
     fontSize: 14,

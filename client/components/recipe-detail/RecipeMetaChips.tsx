@@ -4,12 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { ServingStepperChip } from "./ServingStepperChip";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 
 interface RecipeMetaChipsProps {
   timeDisplay?: string | null;
@@ -46,39 +41,29 @@ export function RecipeMetaChips({
   return (
     <View style={styles.metaRow}>
       {timeDisplay && (
-        <View
-          style={[
-            styles.metaPill,
-            { backgroundColor: withOpacity(theme.text, 0.06) },
-          ]}
-        >
+        <View style={styles.metaFact}>
           <Feather
             name="clock"
-            size={12}
+            size={15}
             color={theme.textSecondary}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
-          <ThemedText style={[styles.metaText, { color: theme.textSecondary }]}>
+          <ThemedText style={[styles.metaText, { color: theme.text }]}>
             {timeDisplay}
           </ThemedText>
         </View>
       )}
       {difficulty && (
-        <View
-          style={[
-            styles.metaPill,
-            { backgroundColor: withOpacity(theme.text, 0.06) },
-          ]}
-        >
+        <View style={styles.metaFact}>
           <Feather
             name="bar-chart-2"
-            size={12}
+            size={15}
             color={theme.textSecondary}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
-          <ThemedText style={[styles.metaText, { color: theme.textSecondary }]}>
+          <ThemedText style={[styles.metaText, { color: theme.text }]}>
             {difficulty}
           </ThemedText>
         </View>
@@ -93,22 +78,15 @@ export function RecipeMetaChips({
         />
       ) : (
         servings != null && (
-          <View
-            style={[
-              styles.metaPill,
-              { backgroundColor: withOpacity(theme.text, 0.06) },
-            ]}
-          >
+          <View style={styles.metaFact}>
             <Feather
               name="users"
-              size={12}
+              size={15}
               color={theme.textSecondary}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />
-            <ThemedText
-              style={[styles.metaText, { color: theme.textSecondary }]}
-            >
+            <ThemedText style={[styles.metaText, { color: theme.text }]}>
               {servings} servings
             </ThemedText>
           </View>
@@ -122,18 +100,19 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: Spacing.sm,
+    alignItems: "center",
+    columnGap: Spacing.lg,
+    rowGap: Spacing.sm,
   },
-  metaPill: {
+  // Time and difficulty are plain facts, not controls: no pill around them,
+  // so the servings stepper is the only thing here that looks tappable.
+  metaFact: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.chip,
   },
   metaText: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FontFamily.medium,
   },
 });

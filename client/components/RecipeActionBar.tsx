@@ -87,13 +87,13 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
           <Ionicons
             name={isFavourited ? "heart" : "heart-outline"}
             size={20}
-            color={isFavourited ? theme.error : theme.textSecondary}
+            color={isFavourited ? theme.error : theme.text}
           />
         </Animated.View>
         <ThemedText
           style={[
             styles.actionLabel,
-            { color: isFavourited ? theme.error : theme.textSecondary },
+            { color: isFavourited ? theme.error : theme.text },
           ]}
         >
           Favourite
@@ -106,10 +106,8 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
         accessibilityRole="button"
         accessibilityLabel="Share recipe"
       >
-        <Feather name="share" size={18} color={theme.textSecondary} />
-        <ThemedText
-          style={[styles.actionLabel, { color: theme.textSecondary }]}
-        >
+        <Feather name="share" size={18} color={theme.text} />
+        <ThemedText style={[styles.actionLabel, { color: theme.text }]}>
           Share
         </ThemedText>
       </Pressable>
@@ -120,10 +118,8 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
         accessibilityRole="button"
         accessibilityLabel="Save to cookbook"
       >
-        <Feather name="bookmark" size={18} color={theme.textSecondary} />
-        <ThemedText
-          style={[styles.actionLabel, { color: theme.textSecondary }]}
-        >
+        <Feather name="bookmark" size={18} color={theme.text} />
+        <ThemedText style={[styles.actionLabel, { color: theme.text }]}>
           Save
         </ThemedText>
       </Pressable>
