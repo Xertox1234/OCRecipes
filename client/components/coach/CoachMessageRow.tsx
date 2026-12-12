@@ -11,7 +11,7 @@ import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer
 import type { MessageView } from "@/components/coach/coach-chat-utils";
 import type { ChatMessage, StreamingRecipe } from "@/hooks/useChat";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { savedBriefStats } from "@shared/lib/opening-brief";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
@@ -238,5 +238,5 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  retryText: { fontSize: 12 },
+  retryText: { fontFamily: FontFamily.regular, fontSize: 12 },
 });

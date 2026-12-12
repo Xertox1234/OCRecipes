@@ -96,6 +96,20 @@ describe("secondary text on secondary surfaces", () => {
   );
 });
 
+// Coach chat audit 2026-12-11: `link` on light backgroundSecondary is 4.43:1,
+// under AA for the 14pt "Read your week" link on the weekly report card.
+describe("link text on secondary surfaces", () => {
+  it.each(["light", "dark"] as const)(
+    "%s linkOnSecondary reaches 4.5:1 on backgroundSecondary",
+    (mode) => {
+      const t = Colors[mode];
+      expect(
+        contrast(t.linkOnSecondary, t.backgroundSecondary),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
 // Status-colour follow-ups: the CookSessionCapture "allergen check failed"
 // banner draws badgeWarningText on withOpacity(warning, 0.08) over backgroundRoot.
 describe("allergen-check-failed banner", () => {

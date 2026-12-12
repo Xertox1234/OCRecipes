@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -54,33 +55,21 @@ const WeeklyReportCard = React.memo(function WeeklyReportCard({
       testID="weekly-report-card"
       style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
     >
-      <Text
-        style={[styles.eyebrow, { color: theme.textSecondary }]}
-        maxFontSizeMultiplier={1.2}
-      >
+      {/* No text-size caps: the card is a column that grows with its text. */}
+      <Text style={[styles.eyebrow, { color: theme.textSecondary }]}>
         {reportEyebrow(block)}
       </Text>
-      <Text
-        style={[styles.headline, { color: theme.text }]}
-        maxFontSizeMultiplier={1.5}
-      >
+      <Text style={[styles.headline, { color: theme.text }]}>
         {block.headline}
       </Text>
       <View style={styles.stats}>
         {reportStats(block).map((stat) => (
-          <Text
-            key={stat}
-            style={[styles.stat, { color: theme.text }]}
-            maxFontSizeMultiplier={1.5}
-          >
+          <Text key={stat} style={[styles.stat, { color: theme.text }]}>
             {stat}
           </Text>
         ))}
       </View>
-      <Text
-        style={[styles.cta, { color: theme.link }]}
-        maxFontSizeMultiplier={1.5}
-      >
+      <Text style={[styles.cta, { color: theme.linkOnSecondary }]}>
         Read your week
       </Text>
     </PressableScale>
@@ -92,13 +81,25 @@ export default WeeklyReportCard;
 const styles = StyleSheet.create({
   container: { borderRadius: 12, padding: 12, marginTop: 8, gap: 6 },
   eyebrow: {
+    fontFamily: FontFamily.semiBold,
     fontSize: 11,
     fontWeight: "600",
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },
-  headline: { fontSize: 15, fontWeight: "600", lineHeight: 20 },
+  headline: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 15,
+    fontWeight: "600",
+    lineHeight: 20,
+  },
   stats: { gap: 2 },
-  stat: { fontSize: 13 },
-  cta: { fontSize: 14, fontWeight: "600", minHeight: 24, marginTop: 2 },
+  stat: { fontFamily: FontFamily.regular, fontSize: 13 },
+  cta: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 14,
+    fontWeight: "600",
+    minHeight: 24,
+    marginTop: 2,
+  },
 });

@@ -12,6 +12,9 @@ export const Colors = {
     // Links - terracotta accent (WCAG AA: 5.1:1 on #FAF6F0, 5.5:1 on #FFFFFF)
     link: "#B5451C",
     linkPressed: "#8A3415",
+    // Link-coloured TEXT on backgroundSecondary cards: `link` is 4.43:1 there
+    // (AA needs 4.5); this is 3% darker, 4.63:1.
+    linkOnSecondary: "#B0431B",
     // Text-field focus look (FocusField): a 2px ring in the link colour plus a
     // warm fill = withOpacity(link, 0.12) laid over the field's rest fill.
     // Text over it: 12.45:1 on backgroundSecondary, 14.18:1 on backgroundDefault.
@@ -99,6 +102,8 @@ export const Colors = {
     // Links - warm coral (WCAG AA: 5.5:1 on #1E1814)
     link: "#E07050",
     linkPressed: "#C4521A",
+    // Same as link: 4.78:1 on dark backgroundSecondary already passes.
+    linkOnSecondary: "#E07050",
     // Focus look — see light mode. Text over the fill: 11.24:1 on
     // backgroundSecondary, 13.00:1 on backgroundDefault.
     focusRing: "#E07050",

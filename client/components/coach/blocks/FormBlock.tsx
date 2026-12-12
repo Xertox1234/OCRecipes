@@ -4,7 +4,7 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing } from "@/constants/theme";
+import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
 import type { FormBlock as FormBlockType } from "@shared/schemas/coach-form";
 import { CardCheckRow } from "./write-cards/CardCheckRow";
 import { CardStepper } from "./write-cards/CardStepper";
@@ -196,9 +196,17 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
   closed: { opacity: 0.6 },
-  title: { fontWeight: "600", marginBottom: Spacing.sm },
+  title: {
+    fontFamily: FontFamily.semiBold,
+    fontWeight: "600",
+    marginBottom: Spacing.sm,
+  },
   field: { marginBottom: Spacing.md },
-  label: { fontWeight: "600", marginBottom: Spacing.xs },
+  label: {
+    fontFamily: FontFamily.semiBold,
+    fontWeight: "600",
+    marginBottom: Spacing.xs,
+  },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs },
   chip: { minHeight: 44, justifyContent: "center" },
   numberRow: {

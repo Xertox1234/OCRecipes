@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { NotificationFeedbackType } from "expo-haptics";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -78,7 +78,7 @@ export default function ReportReplyButton({
   if (done) {
     return (
       <Animated.View entering={entering} style={[styles.wrap, styles.doneRow]}>
-        <Ionicons
+        <Feather
           name="flag"
           size={14}
           color={theme.textSecondary}
@@ -104,7 +104,7 @@ export default function ReportReplyButton({
           accessibilityRole="button"
           accessibilityLabel="Report this reply"
         >
-          <Ionicons name="flag-outline" size={14} color={theme.textSecondary} />
+          <Feather name="flag" size={14} color={theme.textSecondary} />
         </Pressable>
       </View>
     );

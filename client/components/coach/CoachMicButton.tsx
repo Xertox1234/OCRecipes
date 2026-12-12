@@ -18,7 +18,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { PressableScale } from "@/components/PressableScale";
 import { volumeToScale } from "@/lib/volume-scale";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 
 interface Props {
   isListening: boolean;
@@ -101,8 +101,8 @@ export default function CoachMicButton({
           accessibilityLabel={isListening ? "Stop listening" : "Voice input"}
           accessibilityState={{ checked: isListening }}
         >
-          <Ionicons
-            name={isListening ? "stop" : "mic"}
+          <Feather
+            name={isListening ? "square" : "mic"}
             size={18}
             color={theme.buttonText}
             accessible={false}

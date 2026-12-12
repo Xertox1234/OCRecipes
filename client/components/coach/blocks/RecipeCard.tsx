@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
@@ -61,7 +62,9 @@ const RecipeCard = React.memo(function RecipeCard({
           accessibilityLabel={`View recipe: ${recipe.title}`}
           hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
         >
-          <Text style={styles.primaryBtnText}>View</Text>
+          <Text style={[styles.primaryBtnText, { color: theme.buttonText }]}>
+            View
+          </Text>
         </PressableScale>
         <PressableScale
           style={[styles.secondaryBtn, { borderColor: theme.border }]}
@@ -91,8 +94,8 @@ export default RecipeCard;
 const styles = StyleSheet.create({
   container: { borderRadius: 12, padding: 12, marginTop: 8 },
   info: { marginBottom: 8 },
-  title: { fontSize: 14, fontWeight: "600" },
-  meta: { fontSize: 12, marginTop: 2 },
+  title: { fontFamily: FontFamily.semiBold, fontSize: 14, fontWeight: "600" },
+  meta: { fontFamily: FontFamily.regular, fontSize: 12, marginTop: 2 },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -116,6 +119,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryBtnText: { fontSize: 13, fontWeight: "600" },
-  primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" }, // hardcoded
+  secondaryBtnText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  primaryBtnText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+  },
 });

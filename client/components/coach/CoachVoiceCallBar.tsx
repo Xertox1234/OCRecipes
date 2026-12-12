@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
 import { Spacing, Typography } from "@/constants/theme";
@@ -37,7 +37,7 @@ export default function CoachVoiceCallBar({
         },
       ]}
     >
-      <Ionicons name="call" size={18} color={theme.link} accessible={false} />
+      <Feather name="phone" size={18} color={theme.link} accessible={false} />
       <View style={styles.text} accessible accessibilityRole="text">
         <Text style={[styles.title, { color: theme.text }]}>
           {live ? "Live" : "Voice call"}
@@ -89,7 +89,7 @@ export function CoachVoiceCallButton({
       accessibilityHint="Talk with the Coach out loud, live"
       accessibilityState={{ disabled: !!disabled }}
     >
-      <Ionicons name="call" size={20} color={theme.link} accessible={false} />
+      <Feather name="phone" size={20} color={theme.link} accessible={false} />
     </PressableScale>
   );
 }
