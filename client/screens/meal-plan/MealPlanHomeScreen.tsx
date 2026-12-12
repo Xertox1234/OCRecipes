@@ -67,6 +67,7 @@ import {
   MAX_FONT_SCALE_CONSTRAINED,
   Spacing,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
@@ -443,9 +444,12 @@ export default function MealPlanHomeScreen() {
               onPress={action.onPress}
               style={[
                 styles.chip,
-                // 0.06 keeps the link-coloured label at 4.5:1 on its own
-                // tint in the light theme (0.1 gave 4.42).
-                { backgroundColor: withOpacity(theme.link, 0.06) },
+                {
+                  backgroundColor: withOpacity(
+                    theme.link,
+                    LINK_TEXT_TINT_OPACITY,
+                  ),
+                },
               ]}
               accessibilityRole="button"
               accessibilityLabel={action.accessibilityLabel}

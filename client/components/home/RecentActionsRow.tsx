@@ -16,6 +16,7 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 import { pressSpringConfig } from "@/constants/animations";
 import type { HomeAction } from "./action-config";
@@ -67,7 +68,7 @@ function RecentActionChip({
       style={[
         styles.chip,
         animatedStyle,
-        { backgroundColor: withOpacity(theme.link, 0.1) },
+        { backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY) },
       ]}
     >
       <Feather

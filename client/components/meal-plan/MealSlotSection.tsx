@@ -12,6 +12,7 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 import { type ItemFamilyInfo } from "@/components/meal-plan/family-utils";
 import { MealSlotItem } from "@/components/meal-plan/MealSlotItem";
@@ -152,7 +153,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
               styles.suggestChip,
               {
                 backgroundColor: canSuggest
-                  ? withOpacity(theme.link, 0.1)
+                  ? withOpacity(theme.link, LINK_TEXT_TINT_OPACITY)
                   : withOpacity(theme.text, 0.05),
               },
             ]}

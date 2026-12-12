@@ -7,6 +7,7 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 
 interface RecipeDietTagsProps {
@@ -28,7 +29,10 @@ function TagPill({ tag }: { tag: string }) {
 
   return (
     <View
-      style={[styles.tag, { backgroundColor: withOpacity(theme.link, 0.1) }]}
+      style={[
+        styles.tag,
+        { backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY) },
+      ]}
     >
       <ThemedText style={[styles.tagText, { color: theme.link }]}>
         {tag}

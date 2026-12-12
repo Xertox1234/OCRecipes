@@ -339,6 +339,18 @@ export function withOpacity(hexColor: string, opacity: number): string {
   return `${hexColor}${alpha}`;
 }
 
+/**
+ * Opacity of a `withOpacity(theme.link, …)` tint that carries `theme.link`
+ * TEXT (a chip or button label). The tint darkens toward `link`, so the label
+ * loses contrast as the opacity rises: 0.1 gives 4.42:1 on light
+ * backgroundRoot and 4.15:1 on a dark `surface` card. 0.04 keeps 4.5:1 on
+ * backgroundRoot and `surface` in both themes (tightest: dark surface,
+ * 4.54:1). A tint behind only an icon may stay stronger (icons need 3:1). On
+ * light backgroundSecondary even untinted `link` text fails: use
+ * `linkOnSecondary` there.
+ */
+export const LINK_TEXT_TINT_OPACITY = 0.04;
+
 /** Camera UI colors — always dark regardless of theme (overlaying camera feed) */
 export const CameraColors = {
   /** Black background behind camera viewfinder */
