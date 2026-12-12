@@ -2471,6 +2471,31 @@ ghref 'A=1 B=2 command gh pr merge 42' 42 'WR control: assignments and command s
 ghref 'true && ! gh pr merge 42' 42 'WR control: a negation still resolves'
 ghref 'timeout 30 gh pr merge 42' 42 'WR control: timeout and a duration still resolve'
 ghref '2>/dev/null gh pr merge 42' 42 'WR control: a glued redirect still resolves'
+# WR2 (security review of WR): the segment cut read `&>`'s `&`, a mid-command `!` and a process
+# substitution's `)` as separators, so the wrapper before them was never checked; a digit-leading
+# command passed as a redirect or a number; and gh or an allowed word could be redefined earlier in the
+# same command (a function, hash -p, source or ., PATH=).
+ghref 'mywrap &>/dev/null gh pr merge 42 "{-R,o/r}"' - 'WR2 a wrapper before an &> redirect refuses'
+ghref 'mywrap &>>log gh pr merge 42' - 'WR2 a wrapper before an &>> redirect refuses'
+ghref 'mywrap ! gh pr merge 42 "{-R,o/r}"' - 'WR2 a wrapper before a mid-command ! refuses'
+ghref 'mywrap >(cat) gh pr merge 42 "{-R,o/r}"' - 'WR2 a wrapper before an output process substitution refuses'
+ghref 'mywrap <(:) gh pr merge 42' - 'WR2 a wrapper before an input process substitution refuses'
+ghref '9w>/dev/null gh pr merge 42 "{-R,o/r}"' - 'WR2 a digit-leading command with a redirect refuses'
+ghref 'timeout 5 9 gh pr merge 42' - 'WR2 a digit-named command after timeout refuses'
+ghref 'nice 5w gh pr merge 42' - 'WR2 a digit-leading command after nice refuses'
+ghref 'gh() ( mywrap ); gh pr merge 42' - 'WR2 a function that redefines gh refuses'
+ghref 'hash -p /tmp/w gh; gh pr merge 42' - 'WR2 hash -p rebinding gh refuses'
+ghref '. /tmp/defs; gh pr merge 42' - 'WR2 sourcing a file with . refuses'
+ghref 'source /tmp/defs; gh pr merge 42' - 'WR2 sourcing a file with source refuses'
+ghref 'PATH=/tmp/x gh pr merge 42' - 'WR2 a PATH assignment before gh refuses'
+ghref 'env PATH=/tmp/x gh pr merge 42' - 'WR2 a PATH assignment after env refuses'
+ghref '&>/dev/null gh pr merge 42' 42 'WR2 control: an &> redirect alone still resolves'
+ghref '2>&1 gh pr merge 42' 42 'WR2 control: a 2>&1 redirect still resolves'
+ghref 'gh pr merge 42 &>/dev/null' 42 'WR2 control: a redirect after the clause still resolves'
+ghref '! gh pr merge 42' 42 'WR2 control: a leading ! still resolves'
+ghref 'nice -n 5 gh pr merge 42' 42 'WR2 control: nice with an option and a number still resolves'
+ghref 'timeout 1.5s gh pr merge 42' 42 'WR2 control: timeout with a decimal duration still resolves'
+ghref 'cd ./x && gh pr merge 42' 42 'WR2 control: a ./ path is not the . command'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2547,7 +2572,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 #   776 -> 784 (code review): +8 = six more helper rows, two GD controls.
 #   784 -> 785 (security review of GD): +1 = row GD2, a bare { starts the word.
 # 824 -> 838 (2026-12-12): +14 = rows WR, only known words before the gh (6 refusals, 8 controls).
-EXPECTED_TOTAL=838
+# 838 -> 859 (its security review): +21 = rows WR2, cut bypasses and redefinitions (14 refusals, 7 controls).
+EXPECTED_TOTAL=859
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

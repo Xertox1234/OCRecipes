@@ -1539,10 +1539,18 @@ Still open:
       the simple command holding the resolved `gh` from the word rendering: only assignments, a
       glued redirect (`2>c`), `if`/`then`/`else`/`elif`/`do`/`while`/`until`/`time`/`command`/
       `builtin`/`exec`/`nohup`/`sudo`/`env`, and `timeout`/`nice` with their options and numbers
-      may stand before it. Any other word refuses. Over-refuses the safe way: `sudo -u bob gh ...`,
-      `timeout -s KILL 5 gh ...`, a spaced redirect `2> c gh ...`. Not covered: an alias or
-      function from the user's own shell profile that redefines one of the allowed words (the
-      profile is the user's, not something a command in the session sets).
+      may stand before it. Any other word refuses. Its security review (rows `WR2`) closed three
+      ways round the segment cut (`mywrap &>/dev/null gh ...`, `mywrap ! gh ...`,
+      `mywrap >(cat) gh ...`: the `&` of a redirect is folded before the cut, `!` counts only as
+      the segment's first word, and `>(`/`<(` refuse), held a redirect to an all-digit fd and a
+      timeout/nice value to one real number (`9w>x gh`, `timeout 5 9 gh` ran a command named 9w
+      or 9), and refuses what rebinds a later name in the same command: a function definition
+      (`gh() ( ... ); gh pr merge 42`), `hash`, `source`, `.`, `function` and a `PATH=`
+      assignment. Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`,
+      `timeout -k 5 10 gh ...`, a spaced redirect `2> c gh ...`, a harmless sourced file such as
+      `cd ./x; . ./env; gh ...`. Not covered: an alias or function from the user's own shell
+      profile that redefines one of the allowed words (the profile is the user's, not something a
+      command in the session sets), and `cd <other> && gh ...` (already recorded as the cwd residual).
     - Cosmetic, fails closed (found 2026-12-12 while writing rows `WR`): `(cd x; gh pr merge 42)`
       resolves the ref as `42)`. merge-review-guard denies any ref that is not all digits, so the
       merge is refused as unresolvable rather than misclassified.

@@ -3219,7 +3219,10 @@ cmd_gh_pr_ref() {
     *'$(') raw_head=${raw_head%'$('} ;;
     *'`') raw_head=${raw_head%'`'} ;;
   esac
-  if grep -qE '[$`{?*[]|[@+!]\(' <<< "$raw_head" || [[ "$raw_head" == *$'\\\n'* ]]; then
+  # Rows WR2 add a process substitution (`mywrap >(cat) gh ...`: its `)` would end the segment
+  # the known-words check reads below) and an empty `()`, a function definition that can
+  # redefine gh or an allowed word (`gh() ( mywrap ); gh pr merge 42`).
+  if grep -qE '[$`{?*[]|[@+!<>]\(|\([[:space:]]*\)' <<< "$raw_head" || [[ "$raw_head" == *$'\\\n'* ]]; then
     return 1
   fi
   # The word list (rows EV3) also holds commands that join their words and re-parse them in a
@@ -3232,6 +3235,11 @@ cmd_gh_pr_ref() {
   if grep -qE '(^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*(eval|xargs|parallel|watch|ssh|fd|fdfind|alias)(\.[A-Za-z0-9_-]*)?([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
     return 1
   fi
+  # So does anything that rebinds what a later name runs (rows WR2): `hash -p`, `source` or `.`
+  # of a file, a `function` definition, and a PATH assignment, as exact words.
+  if grep -qE '(^|[^A-Za-z0-9_./-])(hash|source|function|\.)([^A-Za-z0-9_./-]|$)|(^|[^A-Za-z0-9_])PATH\+?=' <<< "$raw_head"; then
+    return 1
+  fi
   # ONLY KNOWN WORDS BEFORE THE GH (rows WR, 2026-12-12). The list above names the re-parsers and
   # appenders known so far; a tool outside it (`mywrap gh pr merge 42 "{-R,o/r}"`) still resolved.
   # So the simple command holding the resolved gh may start only with assignments and words that
@@ -3242,22 +3250,37 @@ cmd_gh_pr_ref() {
   # `##*` cut. Allowed besides the listed words: a redirect glued to its target (`2>c`), and after
   # `timeout` or `nice` their options and numbers (`timeout 30 gh ...`, `nice -n 5 gh ...`).
   # Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`, `2> c gh ...`.
-  local words_pre words_seg w opts_ok=0
+  # Rows WR2: the `&` of `&>`/`>&`/`<&` and the `|` of `>|` belong to a redirect, not a separator,
+  # so they are folded to `R` before the cut (`mywrap &>/dev/null gh ...` must still see mywrap);
+  # `!` is a separator only as the segment's first word (`mywrap ! gh` passes `!` to mywrap); a
+  # redirect must be an all-digit fd (or none) and an operator glued to its target, and a number
+  # after timeout/nice must be a number (`9w>x`, `timeout 5 9` run a command named 9w / 9).
+  local words_pre words_seg w opts_ok=0 nw=0
   local -a seg_words
   words_pre=${words%%"$words_match"*}
-  words_seg=$(printf '%s\n' "$words_pre" | tail -n 1 | grep -oE '[^;&|(){}!`]*$')
+  words_seg=$(printf '%s\n' "$words_pre" | tail -n 1)
+  words_seg=${words_seg//'&>'/R>}
+  words_seg=${words_seg//'>&'/>R}
+  words_seg=${words_seg//'<&'/<R}
+  words_seg=${words_seg//'>|'/>R}
+  words_seg=$(grep -oE '[^;&|(){}`]*$' <<< "$words_seg")
   read -ra seg_words <<< "$words_seg"
   for w in "${seg_words[@]}"; do
+    nw=$((nw + 1))
     if [ "$opts_ok" = 1 ]; then
-      case "$w" in -[A-Za-z]|--[a-z]*|[0-9]*) continue ;; esac
+      case "$w" in -[A-Za-z]|--[a-z]*) continue ;; esac
+      # One number only (timeout's duration, nice -n's value): the next word is the command.
+      [[ "$w" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]] && { opts_ok=0; continue; }
     fi
     opts_ok=0
     case "$w" in
       timeout|nice) opts_ok=1 ;;
       if|then|else|elif|do|while|until|time|command|builtin|exec|nohup|sudo|env) ;;
-      [A-Za-z_]*=*) [[ "${w%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1 ;;
-      [0-9]*[\<\>]?*|[\<\>]?*) ;;
-      *) return 1 ;;
+      !) [ "$nw" -eq 1 ] || return 1 ;;
+      [A-Za-z_]*=*)
+        [[ "${w%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
+        [ "${w%%=*}" != PATH ] || return 1 ;;
+      *) [[ "$w" =~ ^([0-9]*|R)(\<\<?\<?|\>\>?|\<\>)R?[^\<\>]+$ ]] || return 1 ;;
     esac
   done
   printf '%s' "$ref"
