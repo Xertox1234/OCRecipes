@@ -112,6 +112,33 @@ describe("every stack navigator uses the shared width cap", () => {
     const src = readFileSync(join(NAV, file), "utf8");
     expect(src).toMatch(/screenLayout=\{contentWidthScreenLayout\}/);
   });
+
+  // React Navigation picks `screen.layout ?? group layout ?? screenLayout`: a
+  // screen's own `layout` REPLACES the navigator's, so it must apply the cap itself.
+  const layoutFns = stackFiles.flatMap((file) => {
+    const src = readFileSync(join(NAV, file), "utf8");
+    const names = new Set(
+      [...src.matchAll(/\blayout=\{(\w+)\}/g)].map((m) => m[1]),
+    );
+    return [...names].map((name) => ({ file, name, src }));
+  });
+
+  it("finds the screen-level layout functions (denominator)", () => {
+    expect(layoutFns.map((l) => `${l.file}:${l.name}`)).toEqual([
+      "RootStackNavigator.tsx:withSheetProvider",
+    ]);
+  });
+
+  it.each(layoutFns)(
+    "$file: screen-level layout $name still applies the width cap",
+    ({ name, src }) => {
+      const body = src.match(
+        new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`),
+      )?.[0];
+      expect(body, `function ${name} not found`).toBeDefined();
+      expect(body).toMatch(/contentWidthScreenLayout\(/);
+    },
+  );
 });
 
 describe("content sizes from the column, not the window", () => {

@@ -265,9 +265,21 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * presented as "modal"/"fullScreenModal" renders beneath that modal and can't
  * be seen or tapped. Required on every native-modal screen that can open a
  * sheet — scripts/__tests__/native-modal-sheet-provider.test.ts enforces it.
+ * A screen's own `layout` replaces the navigator's `screenLayout`, so this
+ * applies the tablet width cap itself.
  */
-function withSheetProvider({ children }: { children: React.ReactElement }) {
-  return <BottomSheetModalProvider>{children}</BottomSheetModalProvider>;
+function withSheetProvider({
+  route,
+  children,
+}: {
+  route: { name: string };
+  children: React.ReactElement;
+}) {
+  return (
+    <BottomSheetModalProvider>
+      {contentWidthScreenLayout({ route, children })}
+    </BottomSheetModalProvider>
+  );
 }
 
 export default function RootStackNavigator() {
