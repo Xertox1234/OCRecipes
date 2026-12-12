@@ -77,17 +77,32 @@ export function pinKey(messageId: number, blockIndex: number): string {
 }
 
 export interface PinnedCard {
+  /** `pinKey(messageId, blockIndex)`. */
   key: string;
+  messageId: number;
+  blockIndex: number;
   conversationId: number;
   block: PinnableBlock;
 }
 
 export type PinAction =
   | { type: "pin"; card: PinnedCard }
+  /** Pin, or unpin when this card is the one pinned (the card's Pin button). */
+  | { type: "toggle"; card: PinnedCard }
   | { type: "unpin"; key: string }
   | { type: "conversation"; conversationId: number | null };
 
 /** One pin at a time; a new pin replaces the old (owner ruling 2026-12-09). */
+/** What the message row needs from the chat for Open and Pin. */
+export interface CardSurfacesContext {
+  onOpen: (messageId: number, blockIndex: number, block: CoachBlock) => void;
+  onTogglePin: (
+    messageId: number,
+    blockIndex: number,
+    block: CoachBlock,
+  ) => void;
+}
+
 export function pinReducer(
   state: PinnedCard | null,
   action: PinAction,
@@ -95,6 +110,8 @@ export function pinReducer(
   switch (action.type) {
     case "pin":
       return action.card;
+    case "toggle":
+      return state?.key === action.card.key ? null : action.card;
     case "unpin":
       return state?.key === action.key ? null : state;
     case "conversation":

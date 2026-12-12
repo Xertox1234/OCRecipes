@@ -96,11 +96,16 @@ describe("pinKey", () => {
 });
 
 describe("pinReducer", () => {
-  const pinOf = (key: string, conversationId = 7): PinnedCard => ({
-    key,
-    conversationId,
-    block: day as PinnedCard["block"],
-  });
+  const pinOf = (key: string, conversationId = 7): PinnedCard => {
+    const [messageId, blockIndex] = key.split("-").map(Number);
+    return {
+      key,
+      messageId,
+      blockIndex,
+      conversationId,
+      block: day as PinnedCard["block"],
+    };
+  };
 
   it("pins a card", () => {
     expect(pinReducer(null, { type: "pin", card: pinOf("1-0") })).toEqual(
@@ -114,6 +119,17 @@ describe("pinReducer", () => {
       card: pinOf("2-0"),
     });
     expect(state?.key).toBe("2-0");
+  });
+
+  it("a toggle pins a card, and unpins it when it is the one pinned", () => {
+    const pinned = pinReducer(null, { type: "toggle", card: pinOf("1-0") });
+    expect(pinned?.key).toBe("1-0");
+    expect(
+      pinReducer(pinned, { type: "toggle", card: pinOf("1-0") }),
+    ).toBeNull();
+    expect(
+      pinReducer(pinned, { type: "toggle", card: pinOf("2-0") })?.key,
+    ).toBe("2-0");
   });
 
   it("unpins only the card that is pinned", () => {

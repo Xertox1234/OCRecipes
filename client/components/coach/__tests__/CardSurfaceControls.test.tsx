@@ -32,6 +32,8 @@ describe("CardSurfaceControls", () => {
     renderComponent(
       <CardSurfaceControls
         block={day}
+        messageId={5}
+        blockIndex={2}
         pinned={false}
         onOpen={onOpen}
         onTogglePin={onTogglePin}
@@ -40,19 +42,21 @@ describe("CardSurfaceControls", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Open Day totals, Today so far" }),
     );
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(5, 2, day);
     fireEvent.click(
       screen.getByRole("button", {
         name: "Pin Day totals, Today so far above the message box",
       }),
     );
-    expect(onTogglePin).toHaveBeenCalledTimes(1);
+    expect(onTogglePin).toHaveBeenCalledWith(5, 2, day);
   });
 
   it("says Pinned, and offers Unpin, for the pinned card", () => {
     renderComponent(
       <CardSurfaceControls
         block={week}
+        messageId={5}
+        blockIndex={0}
         pinned
         onOpen={vi.fn()}
         onTogglePin={vi.fn()}
@@ -68,6 +72,8 @@ describe("CardSurfaceControls", () => {
     renderComponent(
       <CardSurfaceControls
         block={plan}
+        messageId={5}
+        blockIndex={0}
         pinned={false}
         onOpen={vi.fn()}
         onTogglePin={vi.fn()}

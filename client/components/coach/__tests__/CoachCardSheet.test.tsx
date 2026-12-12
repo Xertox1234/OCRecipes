@@ -47,17 +47,12 @@ function renderSheet(
   target: React.ComponentProps<typeof CoachCardSheet>["target"],
 ) {
   const sheetRef = React.createRef<BottomSheetModal>();
-  const onDismissed = vi.fn();
   const onAction = vi.fn();
   renderComponent(
-    <CoachCardSheet
-      sheetRef={sheetRef}
-      target={target}
-      onDismissed={onDismissed}
-      onAction={onAction}
-    />,
+    <CoachCardSheet sheetRef={sheetRef} target={target} onAction={onAction} />,
   );
-  return { onDismissed, onAction };
+  const dismiss = vi.spyOn(sheetRef.current!, "dismiss");
+  return { dismiss, onAction };
 }
 
 describe("CoachCardSheet", () => {
@@ -72,16 +67,19 @@ describe("CoachCardSheet", () => {
   });
 
   it("closes before a card action runs", () => {
-    const { onDismissed, onAction } = renderSheet({ block: plan });
+    const { dismiss, onAction } = renderSheet({ block: plan });
     fireEvent.click(screen.getByText("card"));
-    expect(onDismissed).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledTimes(1);
     expect(onAction).toHaveBeenCalledWith({ type: "add_meal_plan" });
+    expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(
+      onAction.mock.invocationCallOrder[0],
+    );
   });
 
   it("closes on Done", () => {
-    const { onDismissed } = renderSheet({ block: plan });
+    const { dismiss } = renderSheet({ block: plan });
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onDismissed).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
   it("draws nothing inside while no card is chosen", () => {

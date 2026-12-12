@@ -43,11 +43,12 @@ function DayStrip({
   onUnpin,
 }: Omit<Props, "block"> & { block: DayProgressBlock }) {
   const { title, rows, live } = useDayProgress(block);
+  const today = useLocalToday();
   return (
     <Strip
       line={pinnedDayLine(title, rows)}
       live={live}
-      name={cardName(block, useLocalToday())}
+      name={cardName(block, today)}
       onOpen={onOpen}
       onUnpin={onUnpin}
     />
@@ -60,11 +61,12 @@ function WeekStrip({
   onUnpin,
 }: Omit<Props, "block"> & { block: WeekProgressBlock }) {
   const { title, summary, live } = useWeekProgress(block);
+  const today = useLocalToday();
   return (
     <Strip
       line={pinnedWeekLine(title, summary.text)}
       live={live}
-      name={cardName(block, useLocalToday())}
+      name={cardName(block, today)}
       onOpen={onOpen}
       onUnpin={onUnpin}
     />
@@ -113,7 +115,8 @@ function Strip({
         <ThemedText
           type="small"
           style={{ color: theme.text }}
-          numberOfLines={1}
+          // Two lines: at large text sizes one would leave only the title.
+          numberOfLines={2}
         >
           {line}
         </ThemedText>
@@ -129,7 +132,12 @@ function Strip({
         accessibilityRole="button"
         accessibilityLabel={`Unpin ${name}`}
       >
-        <Ionicons name="close" size={18} color={theme.textSecondary} />
+        <Ionicons
+          name="close"
+          size={18}
+          color={theme.textSecondary}
+          accessible={false}
+        />
       </Pressable>
     </View>
   );

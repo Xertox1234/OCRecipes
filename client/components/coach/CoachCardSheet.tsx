@@ -20,7 +20,6 @@ const SNAP_POINTS = ["60%", "92%"];
 interface Props {
   sheetRef: React.RefObject<BottomSheetModal | null>;
   target: CardSheetTarget | null;
-  onDismissed: () => void;
   /** The chat's card action handler; the sheet closes before it runs. */
   onAction: NonNullable<BlockRendererProps["onAction"]>;
   /** Card taps (Coach roadmap C2), reported as from the card in the chat. */
@@ -35,7 +34,6 @@ interface Props {
 export default function CoachCardSheet({
   sheetRef,
   target,
-  onDismissed,
   onAction,
   onCardTap,
 }: Props) {
@@ -66,7 +64,6 @@ export default function CoachCardSheet({
       enableDynamicSizing={false}
       onChange={onSheetChange}
       onAnimate={onSheetAnimate}
-      onDismiss={onDismissed}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
     >

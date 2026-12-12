@@ -13,12 +13,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Keyboard } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useHaptics } from "@/hooks/useHaptics";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
-import type { CardSurfacesContext } from "./CoachMessageRow";
-import { isPinnable, pinKey, pinReducer } from "./card-surface-utils";
+import {
+  isPinnable,
+  pinKey,
+  pinReducer,
+  type CardSurfacesContext,
+} from "./card-surface-utils";
 
 export interface CardSheetTarget {
   block: CoachBlock;
@@ -30,8 +34,15 @@ export interface CardSheetTarget {
 export function useCoachCardSurfaces(conversationId: number | null) {
   const haptics = useHaptics();
   const [pinned, dispatch] = useReducer(pinReducer, null);
+  // A new object on every open, so opening the same card again presents it
+  // again. Never cleared on dismiss: the modal unmounts its content itself,
+  // and clearing could land after a second open made during the close
+  // animation and leave that sheet empty (review 2026-12-11).
   const [sheetTarget, setSheetTarget] = useState<CardSheetTarget | null>(null);
   const sheetRef = useRef<BottomSheetModal | null>(null);
+  // Set by a tap, read by the effect below: only the user's own pin or unpin
+  // is announced, not the one a conversation change makes.
+  const userChangedPin = useRef(false);
 
   useEffect(() => {
     dispatch({ type: "conversation", conversationId });
@@ -42,57 +53,62 @@ export function useCoachCardSurfaces(conversationId: number | null) {
     if (sheetTarget) sheetRef.current?.present();
   }, [sheetTarget]);
 
+  const pinnedKey = pinned?.key ?? null;
+  useEffect(() => {
+    if (!userChangedPin.current) return;
+    userChangedPin.current = false;
+    haptics.selection();
+    AccessibilityInfo.announceForAccessibility(
+      pinnedKey ? "Pinned above the message box" : "Unpinned",
+    );
+  }, [pinnedKey, haptics]);
+
+  // Stable across pins: the reducer decides pin or unpin, so every message
+  // row keeps the same object and only the rows whose card changed redraw.
   const onTogglePin = useCallback(
     (messageId: number, blockIndex: number, block: CoachBlock) => {
-      const key = pinKey(messageId, blockIndex);
-      if (pinned?.key === key) {
-        dispatch({ type: "unpin", key });
-        haptics.selection();
-        AccessibilityInfo.announceForAccessibility("Unpinned");
-        return;
-      }
       if (conversationId === null || !isPinnable(block)) return;
-      dispatch({ type: "pin", card: { key, conversationId, block } });
-      haptics.selection();
-      AccessibilityInfo.announceForAccessibility(
-        "Pinned above the message box",
-      );
+      userChangedPin.current = true;
+      dispatch({
+        type: "toggle",
+        card: {
+          key: pinKey(messageId, blockIndex),
+          messageId,
+          blockIndex,
+          conversationId,
+          block,
+        },
+      });
     },
-    [conversationId, haptics, pinned?.key],
+    [conversationId],
   );
 
+  const openSheet = useCallback((target: CardSheetTarget) => {
+    // The message box may have the keyboard up; the sheet covers it.
+    Keyboard.dismiss();
+    setSheetTarget(target);
+  }, []);
+
   const onOpen = useCallback(
-    (messageId: number, blockIndex: number, block: CoachBlock) => {
-      setSheetTarget({ block, messageId, blockIndex });
-    },
-    [],
+    (messageId: number, blockIndex: number, block: CoachBlock) =>
+      openSheet({ block, messageId, blockIndex }),
+    [openSheet],
   );
 
   const surfaces = useMemo<CardSurfacesContext>(
-    () => ({ pinnedKey: pinned?.key ?? null, onOpen, onTogglePin }),
-    [pinned?.key, onOpen, onTogglePin],
+    () => ({ onOpen, onTogglePin }),
+    [onOpen, onTogglePin],
   );
 
   const openPinned = useCallback(() => {
-    if (pinned) setSheetTarget({ block: pinned.block });
-  }, [pinned]);
+    if (pinned) openSheet({ block: pinned.block });
+  }, [pinned, openSheet]);
 
   const unpin = useCallback(() => {
     if (!pinned) return;
+    userChangedPin.current = true;
     dispatch({ type: "unpin", key: pinned.key });
-    haptics.selection();
-    AccessibilityInfo.announceForAccessibility("Unpinned");
-  }, [pinned, haptics]);
+  }, [pinned]);
 
-  const onSheetDismissed = useCallback(() => setSheetTarget(null), []);
-
-  return {
-    pinned,
-    surfaces,
-    openPinned,
-    unpin,
-    sheetRef,
-    sheetTarget,
-    onSheetDismissed,
-  };
+  return { pinned, surfaces, openPinned, unpin, sheetRef, sheetTarget };
 }

@@ -49,18 +49,8 @@ interface CoachMessageRowProps {
   onRetry: () => void;
   /** Open and Pin under the cards that have them (Coach roadmap M1). */
   surfaces?: CardSurfacesContext;
-}
-
-/** What the row needs from the chat for Open and Pin (Coach roadmap M1). */
-export interface CardSurfacesContext {
-  /** `pinKey` of the pinned card, if any. */
-  pinnedKey: string | null;
-  onOpen: (messageId: number, blockIndex: number, block: CoachBlock) => void;
-  onTogglePin: (
-    messageId: number,
-    blockIndex: number,
-    block: CoachBlock,
-  ) => void;
+  /** The place of this message's pinned card, if one of them is pinned. */
+  pinnedBlockIndex?: number | null;
 }
 
 /** One saved chat message: its bubble, blocks, recipe card and reply actions. */
@@ -86,6 +76,7 @@ function CoachMessageRowImpl({
   onFavouriteRecipe,
   onRetry,
   surfaces,
+  pinnedBlockIndex = null,
 }: CoachMessageRowProps) {
   const { theme } = useTheme();
   const {
@@ -158,9 +149,11 @@ function CoachMessageRowImpl({
             {showSurfaces ? (
               <CardSurfaceControls
                 block={block}
-                pinned={surfaces.pinnedKey === pinKey(msg.id, i)}
-                onOpen={() => surfaces.onOpen(msg.id, i, block)}
-                onTogglePin={() => surfaces.onTogglePin(msg.id, i, block)}
+                messageId={msg.id}
+                blockIndex={i}
+                pinned={pinnedBlockIndex === i}
+                onOpen={surfaces.onOpen}
+                onTogglePin={surfaces.onTogglePin}
               />
             ) : null}
           </React.Fragment>

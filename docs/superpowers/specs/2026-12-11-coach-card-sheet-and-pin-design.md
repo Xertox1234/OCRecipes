@@ -73,7 +73,10 @@ prop for the sheet.
 block. Snap points 60% and 92%, starting at 60%; a `BottomSheetScrollView`
 holds the card drawn by `BlockRenderer` with the same `onAction` as the chat
 (so "Add to Meal Plan" works from the sheet; the sheet closes first). Header:
-the card's name and Done. Backdrop closes it; the Android back button closes
+the card's name and Done. Opening puts the keyboard away. The chat keeps the
+last card it opened rather than clearing it on dismiss: the modal unmounts its
+content itself, and a clear that lands after a second open made during the
+close animation would leave that sheet empty. Backdrop closes it; the Android back button closes
 it (`useSheetBackHandler`). The sheet is modal: the message box is behind the
 backdrop. Talking to the Coach with a sheet open is left for later (the
 keyboard and a sheet together is the risky case other chat apps hit).
@@ -88,19 +91,23 @@ the input bar, never under the tab bar). One line:
 
 with the card's live/snapshot state as for the card ("As of the Coach's
 reply" when the reads failed). Tapping the line opens the full card in the
-sheet; an X button unpins. Both read the same hooks as the full cards
+sheet; an X button unpins. The line wraps to two lines at most, so large
+text still shows the numbers. Both read the same hooks as the full cards
 (extracted to `useDayProgress` / `useWeekProgress` so the strip and the card
 cannot disagree).
 
 The pin is held by the chat in memory (`pinReducer`), cleared when the
-conversation changes. It does not survive leaving the Coach tab's screen being
+conversation changes. The row callbacks stay the same across pins (the
+reducer decides pin or unpin) and each row is told only its own pinned
+card's place, so a pin redraws only the rows it touches. It does not survive leaving the Coach tab's screen being
 unmounted or the app restarting; keeping a pin across launches is left for
 later, once M7 shows whether pins are used.
 
 ### Accessibility
 
 - Buttons: "Open {card name}", "Pin {card name} above the message box",
-  "Unpin {card name}"; `accessibilityState.selected` on Pinned.
+  "Unpin {card name}". The label carries the state; no `accessibilityState`
+  as well, which would be read as "Unpin …, selected" (review 2026-12-11).
 - Pinning or unpinning is announced.
 - The strip is one stop with the card's spoken summary, plus the X button.
 - The sheet's inner view carries `accessibilityViewIsModal`; reduced motion

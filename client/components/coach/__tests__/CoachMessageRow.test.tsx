@@ -178,13 +178,13 @@ describe("Open and Pin under a card (Coach roadmap M1)", () => {
   }
 
   const surfaces = {
-    pinnedKey: null,
     onOpen: vi.fn(),
     onTogglePin: vi.fn(),
   };
 
   it("draws Open only under a card that can open", () => {
     renderWithCards({}, surfaces);
+    expect(screen.queryByText("Pinned")).toBeNull();
     expect(
       screen
         .getAllByRole("button", { name: /^Open / })
@@ -202,5 +202,55 @@ describe("Open and Pin under a card (Coach roadmap M1)", () => {
   it("draws nothing where the chat offers no surfaces", () => {
     renderWithCards({});
     expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+  });
+});
+
+describe("the pinned card's row (Coach roadmap M1)", () => {
+  it("marks only the card at the pinned place", () => {
+    const day = {
+      type: "day_progress",
+      date: "2026-12-11",
+      snapshot: {
+        totals: { calories: 900, protein: 40, carbs: 100, fat: 30 },
+        goals: { calories: 2000, protein: 150, carbs: 250, fat: 67 },
+      },
+    };
+    const msg = {
+      id: 9,
+      conversationId: 1,
+      role: "assistant",
+      content: "Two days.",
+      metadata: null,
+      createdAt: "2026-12-11T12:00:00.000Z",
+    } as ChatMessage;
+    renderComponent(
+      <CoachMessageRow
+        message={msg}
+        view={{
+          ...view,
+          blocksForMsg: [day, day] as unknown as MessageView["blocksForMsg"],
+        }}
+        isSpeaking={false}
+        showLiveReply={false}
+        isActive={false}
+        usedQuickReplies={new Set()}
+        onBlockAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        finder={{} as FinderContext}
+        adjustChoices={{} as AdjustChoicesStore}
+        writeCardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+        generated={undefined}
+        isSavingRecipe={false}
+        isRecipeFavourited={false}
+        onSaveRecipe={vi.fn()}
+        onFavouriteRecipe={vi.fn()}
+        onRetry={vi.fn()}
+        surfaces={{ onOpen: vi.fn(), onTogglePin: vi.fn() }}
+        pinnedBlockIndex={1}
+      />,
+    );
+    expect(screen.getAllByText("Pinned")).toHaveLength(1);
+    expect(screen.getAllByText("Pin")).toHaveLength(1);
   });
 });

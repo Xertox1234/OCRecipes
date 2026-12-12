@@ -1711,6 +1711,7 @@ export default function CoachChat({
   // Open a card full height, and pin one living card (Coach roadmap M1).
   const cardSurfaces = useCoachCardSurfaces(conversationId);
   const cardSurfacesContext = cardSurfaces.surfaces;
+  const pinnedCard = cardSurfaces.pinned;
 
   const renderItem = useCallback(
     ({ item }: { item: ChatListItem }) => {
@@ -1756,6 +1757,9 @@ export default function CoachChat({
             onFavouriteRecipe={handleFavouriteGeneratedRecipe}
             onRetry={handleRetry}
             surfaces={cardSurfacesContext}
+            pinnedBlockIndex={
+              pinnedCard?.messageId === msg.id ? pinnedCard.blockIndex : null
+            }
           />
         );
       }
@@ -1792,6 +1796,7 @@ export default function CoachChat({
       savedRecipeIds,
       hasVoice,
       cardSurfacesContext,
+      pinnedCard,
     ],
   );
 
@@ -2201,7 +2206,6 @@ export default function CoachChat({
       <CoachCardSheet
         sheetRef={cardSurfaces.sheetRef}
         target={cardSurfaces.sheetTarget}
-        onDismissed={cardSurfaces.onSheetDismissed}
         onAction={handleBlockAction}
         onCardTap={handleCardTap}
       />
