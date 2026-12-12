@@ -1684,3 +1684,21 @@ fails the pipeline, so the "fast path (UTF-8 locale)" rows added 2026-11-25 ran 
 locale on the laptop. They pass under UTF-8 now that the probe reads all of the list. Whether
 the probe worked on CI was not checked: Ubuntu's list is short, so `locale` may finish writing
 before `grep` exits.
+
+### HIT IN REAL USE 2026-12-12 — on the laptop the outward-CLI suite fails six `ND5n` rows every run and a few other rows at random (bash exit 139)
+
+Found when the pre-push gate first ran `test-guard-outward-cli.sh` on a branch that changes
+`lib/cmd-detect.sh` (the runner stops at the first failing suite, and `test-cmd-detect.sh`
+comes first, so earlier hook pushes from this laptop never reached it). CI passed the same
+suite on #2308's head 600c13c, which carries `main`'s hooks.
+
+- **`ND5n`, six rows, every run** (two runs): with a replaced `awk`, `sed` or `grep` on the
+  hook's PATH, the rows expect the tool self-check's deny ("answered a known input wrong") and
+  get the ordinary `gh api` mutating-method deny instead. Still a deny, so the gate holds, but
+  the self-check did not fire. A hand-built `awk` replacement gives the same answer from
+  `main`'s hooks and from the branch's, so the branch did not cause it. Why the self-check does
+  not fire on macOS was not looked into.
+- **Random rows, bash exit 139 (SIGSEGV)**: in one run RN2, RN3 (one of them a control that
+  must be allowed), CE3 and SW2; in the next, only one SW row. The hook then denies with "ended
+  before it reached a decision" (fail-closed), or the control fails. Each crashed command
+  answers correctly when run on its own. Cause not looked into.
