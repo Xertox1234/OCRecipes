@@ -2,7 +2,6 @@ import React from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
 
 import { ThemedText } from "@/components/ThemedText";
 import { PressableScale } from "@/components/PressableScale";
@@ -28,7 +27,6 @@ import {
 
 /** Matches the catalog save bar so content padding stays consistent. */
 export const TRIED_BAR_HEIGHT = 72;
-const FADE_HEIGHT = 16;
 
 interface Props {
   recipeId: number;
@@ -78,12 +76,6 @@ export function RecipeTriedBar({ recipeId, bottomInset }: Props) {
         },
       ]}
     >
-      {/* Content scrolls under the bar: fade it out instead of a hard cut. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={[withOpacity(theme.backgroundRoot, 0), theme.backgroundRoot]}
-        style={styles.fade}
-      />
       <ThemedText
         style={[styles.caption, { color: theme.textSecondary }]}
         numberOfLines={1}
@@ -148,12 +140,5 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     fontFamily: FontFamily.semiBold,
-  },
-  fade: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: -FADE_HEIGHT,
-    height: FADE_HEIGHT,
   },
 });

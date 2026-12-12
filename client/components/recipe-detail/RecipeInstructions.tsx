@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { STEP_TEXT_LINE_HEIGHT } from "./recipe-detail-utils";
 
 /**
@@ -32,10 +32,9 @@ export function RecipeInstructions({
 
   if (!instructions || instructions.length === 0) return null;
 
-  const stepCardStyle = [
-    styles.stepCard,
-    { backgroundColor: withOpacity(theme.text, 0.04) },
-  ];
+  // Steps are an open numbered list split by hairlines: Food Facts above is
+  // the filled card, so the two kinds of content do not look alike.
+  const stepCardStyle = [styles.stepCard, { borderBottomColor: theme.border }];
   const stepCircle = (i: number) => (
     <View
       style={[styles.stepCircle, { backgroundColor: theme.accentSolid }]}
@@ -120,9 +119,8 @@ const styles = StyleSheet.create({
   stepCard: {
     flexDirection: "row",
     alignItems: "flex-start",
-    padding: Spacing.md,
-    borderRadius: BorderRadius.card,
-    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   stepCircle: {
     width: 28,
@@ -136,7 +134,7 @@ const styles = StyleSheet.create({
   stepNumber: {
     color: "#FFFFFF", // hardcoded: white on the accentSolid circle
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     lineHeight: 18,
   },
   stepText: {
