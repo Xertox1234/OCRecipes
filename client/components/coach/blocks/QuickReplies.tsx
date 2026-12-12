@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily } from "@/constants/theme";
 import { ScrollView, Text, StyleSheet } from "react-native";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
@@ -107,5 +108,5 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  chipText: { fontSize: 13 },
+  chipText: { fontFamily: FontFamily.regular, fontSize: 13 },
 });

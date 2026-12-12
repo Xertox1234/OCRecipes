@@ -2,7 +2,13 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Svg, { Circle, Polyline } from "react-native-svg";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  withOpacity,
+  FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
+} from "@/constants/theme";
 import { ProgressRing } from "@/components/ProgressRing";
 import type {
   LayoutPanelBlock,
@@ -58,13 +64,13 @@ function RingPiece({ piece }: { piece: LayoutSingle }) {
         <Text
           style={[styles.label, { color: theme.text }]}
           numberOfLines={2}
-          maxFontSizeMultiplier={1.4}
+          maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
         >
           {piece.label}
         </Text>
         <Text
           style={[styles.small, { color: theme.textSecondary }]}
-          maxFontSizeMultiplier={1.4}
+          maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
         >
           of goal
         </Text>
@@ -83,7 +89,7 @@ function TrendPiece({ piece }: { piece: LayoutSingle }) {
       <Text
         style={[styles.label, { color: theme.text }]}
         numberOfLines={1}
-        maxFontSizeMultiplier={1.4}
+        maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
       >
         {piece.label}
       </Text>
@@ -135,7 +141,7 @@ function SinglePiece({
       return v.kind === "count" || v.kind === "scalar" ? (
         <Text
           style={[styles.headline, { color: theme.text }]}
-          maxFontSizeMultiplier={1.4}
+          maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
         >
           {headlineText(piece.figure, piece.label, v)}
         </Text>
@@ -148,7 +154,7 @@ function SinglePiece({
       return v.kind === "days" ? (
         <Text
           style={[styles.note, { color: theme.text }]}
-          maxFontSizeMultiplier={1.4}
+          maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
         >
           {noteText(piece.figure, piece.label, v.dates, window)}
         </Text>
@@ -178,14 +184,14 @@ function StatRow({ items }: { items: StatItem[] }) {
             style={[styles.statValue, { color: theme.text }]}
             numberOfLines={1}
             adjustsFontSizeToFit
-            maxFontSizeMultiplier={1.4}
+            maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
           >
             {statValue(item)}
           </Text>
           <Text
             style={[styles.small, { color: theme.textSecondary }]}
             numberOfLines={2}
-            maxFontSizeMultiplier={1.4}
+            maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
           >
             {item.label}
           </Text>
@@ -248,7 +254,6 @@ const LayoutPanel = React.memo(function LayoutPanel({
       <Text
         style={[styles.title, { color: theme.text }]}
         accessibilityRole="header"
-        maxFontSizeMultiplier={1.4}
       >
         {block.title}
       </Text>
@@ -262,10 +267,7 @@ const LayoutPanel = React.memo(function LayoutPanel({
           <PieceBody piece={piece} window={block.window} />
         </View>
       ))}
-      <Text
-        style={[styles.caption, { color: theme.textSecondary }]}
-        maxFontSizeMultiplier={1.4}
-      >
+      <Text style={[styles.caption, { color: theme.textSecondary }]}>
         As of the Coach&apos;s reply
       </Text>
     </View>
@@ -281,17 +283,22 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     gap: Spacing.md,
   },
-  title: { fontSize: 13, fontWeight: "600" },
-  headline: { fontSize: 20, fontWeight: "700" },
+  title: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
+  headline: { fontFamily: FontFamily.bold, fontSize: 20, fontWeight: "700" },
   row: { flexDirection: "row", gap: Spacing.md },
   half: { flex: 1 },
   ringRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
   ringText: { flex: 1 },
-  ringValue: { fontSize: 12, fontWeight: "700", paddingHorizontal: 6 },
-  label: { fontSize: 13, fontWeight: "600" },
-  small: { fontSize: 11 },
-  statValue: { fontSize: 16, fontWeight: "700" },
+  ringValue: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    fontWeight: "700",
+    paddingHorizontal: 6,
+  },
+  label: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
+  small: { fontFamily: FontFamily.regular, fontSize: 11 },
+  statValue: { fontFamily: FontFamily.bold, fontSize: 16, fontWeight: "700" },
   spark: { height: SPARK_H, marginTop: Spacing.xs },
-  note: { fontSize: 13 },
-  caption: { fontSize: 11 },
+  note: { fontFamily: FontFamily.regular, fontSize: 13 },
+  caption: { fontFamily: FontFamily.regular, fontSize: 11 },
 });

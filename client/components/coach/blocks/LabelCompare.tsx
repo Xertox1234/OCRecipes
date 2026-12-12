@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily, MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import type { LabelCompareBlock } from "@shared/schemas/coach-blocks";
@@ -30,7 +31,7 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
         {[a, b].map((item, i) => (
           <View key={i} style={styles.valueCol}>
             <Text
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
               style={[styles.name, { color: theme.text }]}
               numberOfLines={2}
             >
@@ -38,7 +39,7 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
             </Text>
             {item.brand ? (
               <Text
-                maxFontSizeMultiplier={1.2}
+                maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
                 style={[styles.meta, { color: theme.textSecondary }]}
                 numberOfLines={1}
               >
@@ -46,7 +47,7 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
               </Text>
             ) : null}
             <Text
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
               style={[styles.meta, { color: theme.textSecondary }]}
               numberOfLines={3}
             >
@@ -62,28 +63,25 @@ const LabelCompare = React.memo(function LabelCompare({ block }: Props) {
         >
           <Text
             style={[styles.label, { color: theme.textSecondary }]}
-            maxFontSizeMultiplier={1.2}
+            maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
           >
             {row.label}
           </Text>
           <Text
             style={[styles.value, { color: theme.text }]}
-            maxFontSizeMultiplier={1.2}
+            maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
           >
             {row.a}
           </Text>
           <Text
             style={[styles.value, { color: theme.text }]}
-            maxFontSizeMultiplier={1.2}
+            maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
           >
             {row.b}
           </Text>
         </View>
       ))}
-      <Text
-        style={[styles.caption, { color: theme.textSecondary }]}
-        maxFontSizeMultiplier={1.2}
-      >
+      <Text style={[styles.caption, { color: theme.textSecondary }]}>
         Each per its own serving
       </Text>
     </View>
@@ -102,14 +100,20 @@ const styles = StyleSheet.create({
   },
   labelCol: { flex: 1 },
   valueCol: { flex: 1.2, paddingBottom: 8, paddingHorizontal: 4 },
-  name: { fontSize: 13, fontWeight: "600" },
-  meta: { fontSize: 11, marginTop: 2 },
-  label: { flex: 1, fontSize: 12 },
+  name: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
+  meta: { fontFamily: FontFamily.regular, fontSize: 11, marginTop: 2 },
+  label: { fontFamily: FontFamily.regular, flex: 1, fontSize: 12 },
   value: {
+    fontFamily: FontFamily.semiBold,
     flex: 1.2,
     fontSize: 13,
     fontWeight: "600",
     paddingHorizontal: 4,
   },
-  caption: { fontSize: 11, marginTop: 8, textAlign: "center" },
+  caption: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11,
+    marginTop: 8,
+    textAlign: "center",
+  },
 });

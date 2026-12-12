@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
 
@@ -34,7 +34,7 @@ export default function CoachCameraButton({ onPress, disabled }: Props) {
       accessibilityHint="Scans a barcode, or takes or chooses a photo, for the Coach to log"
       accessibilityState={{ disabled: !!disabled }}
     >
-      <Ionicons name="camera" size={20} color={theme.link} accessible={false} />
+      <Feather name="camera" size={20} color={theme.link} accessible={false} />
     </PressableScale>
   );
 }

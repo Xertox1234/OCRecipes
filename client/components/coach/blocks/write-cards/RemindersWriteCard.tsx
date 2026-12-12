@@ -64,7 +64,7 @@ export function RemindersWriteCard({ payload, edits, onEdit }: Props) {
                 true: theme.link,
               }}
               thumbColor={
-                Platform.OS === "android" ? "#FFFFFF" : undefined // hardcoded
+                Platform.OS === "android" ? theme.buttonText : undefined
               }
             />
           </View>

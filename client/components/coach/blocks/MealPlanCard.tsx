@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
@@ -78,7 +79,9 @@ const MealPlanCard = React.memo(function MealPlanCard({
           accessibilityRole="button"
           accessibilityLabel="Add to meal plan"
         >
-          <Text style={styles.addBtnText}>Add to Meal Plan</Text>
+          <Text style={[styles.addBtnText, { color: theme.buttonText }]}>
+            Add to Meal Plan
+          </Text>
         </PressableScale>
       )}
     </View>
@@ -95,20 +98,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 12,
   },
-  title: { fontSize: 14, fontWeight: "600" },
+  title: { fontFamily: FontFamily.semiBold, fontSize: 14, fontWeight: "600" },
   day: { paddingHorizontal: 12, paddingBottom: 8 },
   dayLabel: {
+    fontFamily: FontFamily.regular,
     fontSize: 11,
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 4,
   },
   meal: { paddingVertical: 4 },
-  mealType: { fontSize: 10, textTransform: "capitalize" },
-  mealTitle: { fontSize: 13, fontWeight: "500" },
-  mealMeta: { fontSize: 11 },
+  mealType: {
+    fontFamily: FontFamily.regular,
+    fontSize: 10,
+    textTransform: "capitalize",
+  },
+  mealTitle: { fontFamily: FontFamily.medium, fontSize: 13, fontWeight: "500" },
+  mealMeta: { fontFamily: FontFamily.regular, fontSize: 11 },
   totals: { borderTopWidth: 1, paddingTop: 6, marginTop: 4 },
-  totalsText: { fontSize: 12, fontWeight: "600" },
+  totalsText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 12,
+    fontWeight: "600",
+  },
   addBtn: {
     margin: 12,
     borderRadius: 8,
@@ -117,5 +129,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  addBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" }, // hardcoded
+  addBtnText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 14,
+    fontWeight: "600",
+  },
 });

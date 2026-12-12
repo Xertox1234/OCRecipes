@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "@/hooks/useTheme";
@@ -119,7 +120,7 @@ export default WeekProgress;
 
 const styles = StyleSheet.create({
   container: { borderRadius: 12, padding: 12, marginTop: 8, gap: 8 },
-  title: { fontSize: 13, fontWeight: "600" },
+  title: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
   chart: {
     height: CHART_HEIGHT,
     flexDirection: "row",
@@ -136,8 +137,8 @@ const styles = StyleSheet.create({
   column: { flex: 1, alignItems: "center", justifyContent: "flex-end" },
   bar: { width: "100%", borderRadius: 4 },
   labels: { flexDirection: "row", gap: 6 },
-  value: { fontSize: 10, fontWeight: "500" },
-  day: { fontSize: 10 },
-  summary: { fontSize: 12 },
-  caption: { fontSize: 11 },
+  value: { fontFamily: FontFamily.medium, fontSize: 10, fontWeight: "500" },
+  day: { fontFamily: FontFamily.regular, fontSize: 10 },
+  summary: { fontFamily: FontFamily.regular, fontSize: 12 },
+  caption: { fontFamily: FontFamily.regular, fontSize: 11 },
 });

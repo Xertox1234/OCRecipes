@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { FontFamily } from "@/constants/theme";
 import {
   View,
   Text,
@@ -125,7 +126,10 @@ const CommitmentCard = React.memo(function CommitmentCard({
             importantForAccessibility="no"
           >
             {accepted && (
-              <Text style={styles.checkmark} accessible={false}>
+              <Text
+                style={[styles.checkmark, { color: theme.buttonText }]}
+                accessible={false}
+              >
                 {"✓"}
               </Text>
             )}
@@ -200,9 +204,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  checkmark: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" }, // hardcoded
-  title: { fontSize: 14, fontWeight: "600", flex: 1 },
-  followUp: { fontSize: 12, marginTop: 4, marginLeft: 28 },
+  checkmark: { fontFamily: FontFamily.bold, fontSize: 12, fontWeight: "700" },
+  title: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 14,
+    fontWeight: "600",
+    flex: 1,
+  },
+  followUp: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    marginTop: 4,
+    marginLeft: 28,
+  },
   actions: {
     flexDirection: "row",
     alignItems: "center",
@@ -218,7 +232,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  acceptText: { fontSize: 13, fontWeight: "600" },
+  acceptText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+  },
   dismissBtn: {
     minHeight: 44,
     paddingVertical: 12,
@@ -226,6 +244,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dismissText: { fontSize: 13 },
-  dismissed: { fontSize: 12, marginTop: 4, fontStyle: "italic" },
+  dismissText: { fontFamily: FontFamily.regular, fontSize: 13 },
+  dismissed: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    marginTop: 4,
+    fontStyle: "italic",
+  },
 });

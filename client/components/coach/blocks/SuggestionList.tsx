@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import type { SuggestionList as SuggestionListType } from "@shared/schemas/coach-blocks";
@@ -83,7 +84,11 @@ const styles = StyleSheet.create({
   container: { borderRadius: 12, marginTop: 8, overflow: "hidden" },
   item: { flexDirection: "row", alignItems: "center", padding: 10 },
   itemContent: { flex: 1 },
-  itemTitle: { fontSize: 13, fontWeight: "600" },
-  itemSubtitle: { fontSize: 11, marginTop: 2 },
-  arrow: { fontSize: 12 },
+  itemTitle: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  itemSubtitle: { fontFamily: FontFamily.regular, fontSize: 11, marginTop: 2 },
+  arrow: { fontFamily: FontFamily.regular, fontSize: 12 },
 });

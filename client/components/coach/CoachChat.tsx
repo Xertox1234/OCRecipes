@@ -105,7 +105,7 @@ import {
   refetchedSavedRefreshKeys,
 } from "@/lib/write-card-refresh";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import type { CardTapControl } from "@shared/schemas/coach-card-taps";
@@ -2233,12 +2233,24 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: Spacing.md,
   },
-  historyRetryText: { fontSize: 14, fontWeight: "600" as const },
+  historyRetryText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 14,
+    fontWeight: "600" as const,
+  },
   limitBanner: {
     padding: Spacing.md,
     alignItems: "center" as const,
     gap: 4,
   },
-  limitText: { fontSize: 14, textAlign: "center" as const },
-  limitCta: { fontSize: 14, fontWeight: "600" as const },
+  limitText: {
+    fontFamily: FontFamily.regular,
+    fontSize: 14,
+    textAlign: "center" as const,
+  },
+  limitCta: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 14,
+    fontWeight: "600" as const,
+  },
 });

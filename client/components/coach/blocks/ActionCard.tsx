@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
+import { FontFamily } from "@/constants/theme";
 import {
   View,
   Text,
@@ -107,9 +108,11 @@ const ActionCard = React.memo(function ActionCard({
         accessibilityState={{ disabled: state !== "idle" }}
       >
         {state === "loading" ? (
-          <ActivityIndicator size="small" color="#FFFFFF" /> // hardcoded
+          <ActivityIndicator size="small" color={theme.buttonText} />
         ) : (
-          <Text style={styles.buttonText}>{label}</Text>
+          <Text style={[styles.buttonText, { color: theme.buttonText }]}>
+            {label}
+          </Text>
         )}
       </PressableScale>
     </View>
@@ -128,8 +131,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   content: { flex: 1, marginRight: 12 },
-  title: { fontSize: 14, fontWeight: "600" },
-  subtitle: { fontSize: 12, marginTop: 2 },
+  title: { fontFamily: FontFamily.semiBold, fontSize: 14, fontWeight: "600" },
+  subtitle: { fontFamily: FontFamily.regular, fontSize: 12, marginTop: 2 },
   button: {
     minHeight: 44,
     minWidth: 64,
@@ -139,5 +142,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  buttonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" }, // hardcoded
+  buttonText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+  },
 });

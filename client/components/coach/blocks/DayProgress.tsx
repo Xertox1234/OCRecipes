@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "@/hooks/useTheme";
@@ -87,7 +88,7 @@ export default DayProgress;
 
 const styles = StyleSheet.create({
   container: { borderRadius: 12, padding: 12, marginTop: 8, gap: 8 },
-  title: { fontSize: 13, fontWeight: "600" },
+  title: { fontFamily: FontFamily.semiBold, fontSize: 13, fontWeight: "600" },
   row: { gap: 4 },
   rowText: {
     flexDirection: "row",
@@ -95,9 +96,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
   },
-  label: { fontSize: 12, fontWeight: "500" },
-  value: { fontSize: 12 },
+  label: { fontFamily: FontFamily.medium, fontSize: 12, fontWeight: "500" },
+  value: { fontFamily: FontFamily.regular, fontSize: 12 },
   track: { height: 8, borderRadius: 4, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4 },
-  caption: { fontSize: 11 },
+  caption: { fontFamily: FontFamily.regular, fontSize: 11 },
 });
