@@ -4,6 +4,11 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChatBubble } from "@/components/ChatBubble";
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
 import BriefStatTiles from "@/components/coach/BriefStatTiles";
+import CardSurfaceControls from "@/components/coach/CardSurfaceControls";
+import {
+  cardSurfaces,
+  type CardSurfacesContext,
+} from "@/components/coach/card-surface-utils";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import ReportReplyButton from "@/components/coach/ReportReplyButton";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";
@@ -45,6 +50,10 @@ interface CoachMessageRowProps {
   onSaveRecipe: (messageId: number) => void;
   onFavouriteRecipe: (messageId: number, savedRecipeId: number | null) => void;
   onRetry: () => void;
+  /** Open and Pin under the cards that have them (Coach roadmap M1). */
+  surfaces?: CardSurfacesContext;
+  /** The place of this message's pinned card, if one of them is pinned. */
+  pinnedBlockIndex?: number | null;
 }
 
 /** One saved chat message: its bubble, blocks, recipe card and reply actions. */
@@ -69,6 +78,8 @@ function CoachMessageRowImpl({
   onSaveRecipe,
   onFavouriteRecipe,
   onRetry,
+  surfaces,
+  pinnedBlockIndex = null,
 }: CoachMessageRowProps) {
   const { theme } = useTheme();
   const {
@@ -110,31 +121,45 @@ function CoachMessageRowImpl({
       )}
       {blocksForMsg?.map((block: CoachBlock, i) => {
         const bKey = `${msg.id}-${i}`;
+        // A held reply shows only some of its cards, so `i` is not the
+        // stored position there: no Open or Pin.
+        const showSurfaces = !!surfaces && !isHeld && cardSurfaces(block).open;
         return (
-          <BlockRenderer
-            key={`${msg.id}-block-${i}`}
-            block={block}
-            onAction={onBlockAction}
-            onQuickReply={onQuickReply}
-            blockKey={bKey}
-            isUsed={usedQuickReplies.has(bKey)}
-            isActive={isActive}
-            finder={finder}
-            messageContent={msg.content}
-            adjustChoices={adjustChoices}
-            writeCardEdits={
-              block.type === "write_card"
-                ? writeCardEdits[block.cardId]
-                : undefined
-            }
-            onWriteCardEdit={onWriteCardEdit}
-            replyInFlight={showLiveReply}
-            // A held reply shows only some of its cards, so `i` is not the
-            // stored position there.
-            onCardTap={isHeld ? undefined : onCardTap}
-            messageId={msg.id}
-            blockIndex={i}
-          />
+          <React.Fragment key={`${msg.id}-block-${i}`}>
+            <BlockRenderer
+              block={block}
+              onAction={onBlockAction}
+              onQuickReply={onQuickReply}
+              blockKey={bKey}
+              isUsed={usedQuickReplies.has(bKey)}
+              isActive={isActive}
+              finder={finder}
+              messageContent={msg.content}
+              adjustChoices={adjustChoices}
+              writeCardEdits={
+                block.type === "write_card"
+                  ? writeCardEdits[block.cardId]
+                  : undefined
+              }
+              onWriteCardEdit={onWriteCardEdit}
+              replyInFlight={showLiveReply}
+              // A held reply shows only some of its cards, so `i` is not the
+              // stored position there.
+              onCardTap={isHeld ? undefined : onCardTap}
+              messageId={msg.id}
+              blockIndex={i}
+            />
+            {showSurfaces ? (
+              <CardSurfaceControls
+                block={block}
+                messageId={msg.id}
+                blockIndex={i}
+                pinned={pinnedBlockIndex === i}
+                onOpen={surfaces.onOpen}
+                onTogglePin={surfaces.onTogglePin}
+              />
+            ) : null}
+          </React.Fragment>
         );
       })}
       {memoryRefIds ? <MemoryRefsTag ids={memoryRefIds} /> : null}

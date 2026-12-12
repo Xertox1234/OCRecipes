@@ -284,6 +284,52 @@ a reply's text, so the Coach cannot see the cards it showed.
       offered only to an app that sends it in its card kinds. Seen on the
       iOS simulator (light and dark); not yet on a phone.
 
+## Grow: cards become mini apps
+
+Agreed with the owner on 2026-12-09. Today a card belongs to one message: it
+scrolls away with it, changes only through a new model turn, and stays in the
+chat. These items let a card grow, stay in view, act on its own, change in
+place and leave the app. Background study (what MCP Apps, the OpenAI Apps SDK,
+A2UI and AG-UI standardised in 2026, and why native cards from a fixed set stay
+the right choice here): `docs/cowork/coach-mini-apps.md` on the owner's machine
+(not in git). Owner choices of 2026-12-09 are in `docs/OWNER_RULINGS.md`.
+
+- [ ] **M1. Open a card full height, and pin one card.** A card that has more
+      to show opens in a sheet over the chat; a living card can be pinned in a
+      slim strip above the message box, one pin at a time. App only, no model
+      call. Value: high. Size: M. Spec:
+      `docs/superpowers/specs/2026-12-11-coach-card-sheet-and-pin-design.md`.
+- [ ] **M2. Card actions that skip the model.** Ticking a grocery item,
+      scaling a recipe, swapping a plan day: a named action on the card goes
+      straight to the server, which checks it against the stored card and
+      returns the card's new state. The model never sees these actions, so the
+      Coach's tool list does not grow; the result joins the C2 tap report.
+      Real writes still go through Save and Undo. Value: high. Size: M. Needs
+      its own spec.
+- [ ] **M3. The Coach changes a card already on screen.** "Make it 3 eggs"
+      edits the unsaved card instead of sending a new one, with Undo to the
+      card as it was. Only cards the user has not edited by hand (owner,
+      2026-12-09); for an edited card the Coach sends a new one. Saved cards
+      stay as receipts. Value: high. Size: M to L. Needs C1. Needs its own
+      spec.
+- [ ] **M4. Cook mode on the Lock Screen.** The current step and its timer
+      as a Live Activity, so the timer keeps going with the phone locked
+      (V1's "left for later"). Adds `expo-widgets`, a new native target that
+      ships in a build, not an OTA; after M1 to M3 (owner, 2026-12-09). The
+      same work can put the day card on the home screen. Value: high.
+      Size: M.
+- [ ] **M5. Picked items become chips in the message box.** Lists get
+      checkboxes; picked items show as chips above the message box and go
+      with the next message as references, so "compare these" needs no
+      retyping. Closes S3's "tapping a dish to log it". Value: medium.
+      Size: S.
+- [ ] **M6. Cards that can be worked by voice.** Each card kind gives a short
+      spoken summary and the actions that are safe by voice, for V2 and V3.
+      Cards that save by tap only stay so. Value: medium. Size: M.
+- [ ] **M7. Card use numbers.** Per card kind: shown, opened, pinned, acted
+      on, saved, undone, ignored, rolled up weekly, to decide which cards to
+      grow or cut. Value: medium. Size: S.
+
 ## Deliberately out of chat
 
 Account, password, two-step sign-in and payments stay on their screens, out of

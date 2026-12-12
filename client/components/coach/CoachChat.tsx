@@ -132,6 +132,9 @@ import { useCoachStream } from "@/hooks/useCoachStream";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import { LiveStreamingBubble } from "@/components/coach/StreamingBubble";
 import { JumpToLatestButton } from "@/components/coach/JumpToLatestButton";
+import CoachCardSheet from "@/components/coach/CoachCardSheet";
+import PinnedCardStrip from "@/components/coach/PinnedCardStrip";
+import { useCoachCardSurfaces } from "@/components/coach/useCoachCardSurfaces";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { apiRequest } from "@/lib/query-client";
 import { chatMessagesKey } from "@/lib/query-keys";
@@ -1705,6 +1708,11 @@ export default function CoachChat({
     [handleSaveGeneratedRecipe],
   );
 
+  // Open a card full height, and pin one living card (Coach roadmap M1).
+  const cardSurfaces = useCoachCardSurfaces(conversationId);
+  const cardSurfacesContext = cardSurfaces.surfaces;
+  const pinnedCard = cardSurfaces.pinned;
+
   const renderItem = useCallback(
     ({ item }: { item: ChatListItem }) => {
       if (item.type === "message") {
@@ -1748,6 +1756,10 @@ export default function CoachChat({
             onSaveRecipe={handleSaveRecipeRow}
             onFavouriteRecipe={handleFavouriteGeneratedRecipe}
             onRetry={handleRetry}
+            surfaces={cardSurfacesContext}
+            pinnedBlockIndex={
+              pinnedCard?.messageId === msg.id ? pinnedCard.blockIndex : null
+            }
           />
         );
       }
@@ -1783,6 +1795,8 @@ export default function CoachChat({
       usedQuickReplies,
       savedRecipeIds,
       hasVoice,
+      cardSurfacesContext,
+      pinnedCard,
     ],
   );
 
@@ -2134,7 +2148,20 @@ export default function CoachChat({
       submitOnReturn
       inputBarAlign="flex-end"
       streamingError={streamingError}
-      inlineBanner={inlineBanner}
+      inlineBanner={
+        cardSurfaces.pinned ? (
+          <>
+            <PinnedCardStrip
+              block={cardSurfaces.pinned.block}
+              onOpen={cardSurfaces.openPinned}
+              onUnpin={cardSurfaces.unpin}
+            />
+            {inlineBanner}
+          </>
+        ) : (
+          inlineBanner
+        )
+      }
       inputBarStyle={inputBarStyle}
     >
       <FlatList
@@ -2175,6 +2202,12 @@ export default function CoachChat({
       <JumpToLatestButton
         visible={stickToBottom.showJumpToLatest}
         onPress={stickToBottom.jumpToLatest}
+      />
+      <CoachCardSheet
+        sheetRef={cardSurfaces.sheetRef}
+        target={cardSurfaces.sheetTarget}
+        onAction={handleBlockAction}
+        onCardTap={handleCardTap}
       />
       <UpgradeModal
         visible={showUpgrade}

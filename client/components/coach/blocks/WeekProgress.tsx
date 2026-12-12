@@ -1,22 +1,10 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
-import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "@/hooks/useTheme";
-import { useWeekCalories } from "@/hooks/useWeekCalories";
-import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
-import { useLocalToday } from "@/hooks/useLocalToday";
 import type { WeekProgressBlock } from "@shared/schemas/coach-blocks";
-import type { GoalsResponse } from "@/types/api";
-import { liveGoals } from "./day-progress-utils";
-import {
-  liveWeek,
-  weekBars,
-  weekDates,
-  weekSpoken,
-  weekSummary,
-  weekTitle,
-} from "./week-progress-utils";
+import { weekSpoken } from "./week-progress-utils";
+import { useWeekProgress } from "./useLivingCards";
 
 interface Props {
   block: WeekProgressBlock;
@@ -32,23 +20,7 @@ const CHART_HEIGHT = 72;
  */
 const WeekProgress = React.memo(function WeekProgress({ block }: Props) {
   const { theme } = useTheme();
-  const dates = useMemo(() => weekDates(block.endDate), [block.endDate]);
-  const week = useWeekCalories(block.endDate);
-  const goalsQuery = useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY });
-  const today = useLocalToday();
-
-  const liveCalories = liveWeek(week.data, week.isError, block.endDate);
-  const liveGoal = liveGoals(goalsQuery.data)?.calories;
-  // Live only when both reads came back and the latest of each worked;
-  // otherwise the reply's week, all of it, so the caption is true.
-  const live = !!liveCalories && !!liveGoal && !goalsQuery.isError;
-  const calories =
-    live && liveCalories ? liveCalories : block.snapshot.calories;
-  const goal = live && liveGoal ? liveGoal : block.snapshot.calorieGoal;
-
-  const bars = weekBars(calories, goal, dates, today);
-  const summary = weekSummary(calories, goal, block.endDate === today);
-  const title = weekTitle(block.endDate, today);
+  const { title, bars, summary, live } = useWeekProgress(block);
 
   return (
     <View

@@ -60,7 +60,12 @@ vi.mock("../RecipeCard", () => ({
   default: () => <div data-testid="r-recipe" />,
 }));
 vi.mock("../MealPlanCard", () => ({
-  default: () => <div data-testid="r-mealplan" />,
+  default: ({ initiallyExpanded }: { initiallyExpanded?: boolean }) => (
+    <div
+      data-testid="r-mealplan"
+      data-expanded={initiallyExpanded ? "yes" : "no"}
+    />
+  ),
 }));
 vi.mock("@/components/recipe-finder/RecipeFinderMessage", () => ({
   RecipeFinderMessage: ({ isActive }: { isActive: boolean }) => (
@@ -376,5 +381,19 @@ describe("BlockRenderer — layout_panel", () => {
     );
     expect(screen.getByTestId("layout-panel")).toBeTruthy();
     expect(screen.getByText("5 of 7 days logged")).toBeTruthy();
+  });
+});
+
+describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
+  const plan = { type: "meal_plan_card", title: "m", days: [] } as CoachBlock;
+
+  it("opens a meal plan with every day shown", () => {
+    renderComponent(<BlockRenderer block={plan} presentation="sheet" />);
+    expect(screen.getByTestId("r-mealplan").dataset.expanded).toBe("yes");
+  });
+
+  it("keeps a meal plan collapsed in the chat", () => {
+    renderComponent(<BlockRenderer block={plan} />);
+    expect(screen.getByTestId("r-mealplan").dataset.expanded).toBe("no");
   });
 });
