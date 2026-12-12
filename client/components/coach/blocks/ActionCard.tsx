@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { FontFamily } from "@/constants/theme";
+import { coachCardButton, coachCardSurface } from "./coach-card-style";
 import {
   View,
   Text,
@@ -89,9 +90,7 @@ const ActionCard = React.memo(function ActionCard({
         : theme.accentSolid;
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}
-    >
+    <View style={[styles.container, coachCardSurface(theme)]}>
       <View style={styles.content}>
         <Text style={[styles.title, { color: theme.text }]}>{block.title}</Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
@@ -123,7 +122,6 @@ export default ActionCard;
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: 8,
     padding: 12,
     marginTop: 8,
     flexDirection: "row",
@@ -133,18 +131,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, marginRight: 12 },
   title: { fontFamily: FontFamily.semiBold, fontSize: 14, fontWeight: "600" },
   subtitle: { fontFamily: FontFamily.regular, fontSize: 12, marginTop: 2 },
-  button: {
-    minHeight: 44,
-    minWidth: 64,
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: 13,
-    fontWeight: "600",
-  },
+  button: { ...coachCardButton.box, minWidth: 64 },
+  buttonText: coachCardButton.text,
 });

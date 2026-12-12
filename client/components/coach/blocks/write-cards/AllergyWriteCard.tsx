@@ -57,6 +57,7 @@ export function AllergyWriteCard({ payload, edits, onEdit }: Props) {
               key={severity}
               label={SEVERITY_LABEL[severity]}
               variant="filter"
+              onSecondary
               selected={edits.severity === severity}
               accessibilityRole="radio"
               style={styles.chip}

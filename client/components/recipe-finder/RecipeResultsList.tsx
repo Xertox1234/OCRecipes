@@ -8,6 +8,10 @@ import { FallbackImage } from "@/components/FallbackImage";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  coachCardButton,
+  coachCardSurface,
+} from "@/components/coach/blocks/coach-card-style";
 import { useCardArrivalAnnouncement } from "./useCardArrivalAnnouncement";
 import type {
   FinderButton,
@@ -75,12 +79,7 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
   const notice = noticeText(block.notice, block.source);
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: withOpacity(theme.text, 0.04) },
-      ]}
-    >
+    <View style={[styles.container, coachCardSurface(theme)]}>
       <ThemedText style={styles.header} accessibilityRole="header">
         {header}
       </ThemedText>
@@ -137,6 +136,7 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
                       </ThemedText>
                     ) : null}
                     <Button
+                      size="compact"
                       onPress={() => {
                         haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
                         onMakeItem(item, block.flow.flowId);
@@ -215,7 +215,7 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
             const label = FINDER_BUTTON_LABELS[button];
             const locked = lockedButtons.includes(button);
             const filled = button === "generate";
-            const fg = filled ? theme.buttonText : theme.link;
+            const fg = filled ? theme.buttonText : theme.linkOnSecondary;
             return (
               <Pressable
                 key={button}
@@ -256,7 +256,6 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: BorderRadius.sm,
     padding: Spacing.md,
     marginTop: Spacing.sm,
     gap: Spacing.sm,
@@ -279,14 +278,10 @@ const styles = StyleSheet.create({
   meta: { fontSize: 12, marginTop: 2 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   button: {
-    minHeight: 44,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: BorderRadius.full,
+    ...coachCardButton.box,
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
     gap: Spacing.xs,
   },
-  buttonText: { fontSize: 14, fontWeight: "600" },
+  buttonText: coachCardButton.text,
   inactive: { opacity: 0.45 },
 });

@@ -18,3 +18,12 @@ export const buttonBoxStyle = {
   minHeight: Spacing.buttonHeight,
   paddingVertical: (Spacing.buttonHeight - 2 * Typography.body.lineHeight) / 2,
 } as const;
+
+/**
+ * The smaller box Coach cards use, so every button in a card is one height.
+ * 44pt is the minimum touch target; like the full box it can grow.
+ */
+export const compactButtonBoxStyle = {
+  minHeight: 44,
+  paddingVertical: Spacing.sm,
+} as const;

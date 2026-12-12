@@ -21,6 +21,7 @@ import { InlineError } from "@/components/InlineError";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import { coachCardSurface } from "../coach-card-style";
 import {
   collapseTimingConfig,
   contentRevealTimingConfig,
@@ -67,7 +68,6 @@ const LOCKED_LABEL: Record<"replaced" | "expired", string> = {
 
 /** The frame's height when it follows its content. */
 const AUTO = -1;
-const BORDER = StyleSheet.hairlineWidth;
 const FLASH_WIDTH = 2;
 const TICK_SIZE = 16;
 /** The tick's path length in its 16-unit box (4.95 + 9.92). */
@@ -186,7 +186,7 @@ export function WriteCardShell(props: Props) {
   }, [state, reducedMotion, fadeInSaved, height, reveal, tick, flash]);
 
   const onContentLayout = (event: LayoutChangeEvent) => {
-    const next = event.nativeEvent.layout.height + 2 * BORDER;
+    const next = event.nativeEvent.layout.height;
     measured.current = next;
     const stillMoving = Date.now() < moving.current.until;
     const motion =
@@ -224,10 +224,7 @@ export function WriteCardShell(props: Props) {
   const revealStyle = useAnimatedStyle(() => ({ opacity: reveal.get() }));
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.get() }));
 
-  const frame = [
-    styles.card,
-    { backgroundColor: theme.backgroundDefault, borderColor: theme.border },
-  ];
+  const frame = [styles.card, coachCardSurface(theme)];
 
   if (state === "replaced" || state === "expired") {
     return (
@@ -270,7 +267,7 @@ export function WriteCardShell(props: Props) {
                 {receipt.hasTick ? (
                   <ReceiptTick
                     progress={tick}
-                    color={theme.success}
+                    color={theme.successOnSecondary}
                     size={TICK_SIZE * Math.min(Math.max(fontScale, 1), 2)}
                   />
                 ) : null}
@@ -278,7 +275,10 @@ export function WriteCardShell(props: Props) {
                     make TalkBack re-read the receipt when Undo leaves. */}
                 <ThemedText
                   type="small"
-                  style={[styles.receiptText, { color: theme.success }]}
+                  style={[
+                    styles.receiptText,
+                    { color: theme.successOnSecondary },
+                  ]}
                   accessibilityLiveRegion="polite"
                 >
                   {receipt.text}
@@ -287,6 +287,8 @@ export function WriteCardShell(props: Props) {
               {props.undoVisible ? (
                 <Button
                   variant="ghost"
+                  size="compact"
+                  onSecondary
                   onPress={props.onUndo}
                   accessibilityLabel="Undo"
                 >
@@ -295,7 +297,11 @@ export function WriteCardShell(props: Props) {
               ) : null}
             </View>
             {props.undoError ? (
-              <InlineError message={props.undoError} style={styles.error} />
+              <InlineError
+                message={props.undoError}
+                style={styles.error}
+                onSecondary
+              />
             ) : null}
           </>
         ) : (
@@ -307,9 +313,14 @@ export function WriteCardShell(props: Props) {
               {props.children}
             </View>
             {props.error ? (
-              <InlineError message={props.error} style={styles.error} />
+              <InlineError
+                message={props.error}
+                style={styles.error}
+                onSecondary
+              />
             ) : null}
             <Button
+              size="compact"
               onPress={props.onSave}
               loading={saving}
               loadingText="Saving…"
@@ -333,11 +344,7 @@ export function WriteCardShell(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: BorderRadius.card,
-    borderWidth: BORDER,
-    marginTop: Spacing.sm,
-  },
+  card: { marginTop: Spacing.sm },
   clip: { overflow: "hidden" },
   padded: { padding: Spacing.md },
   flash: {
@@ -346,7 +353,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    borderRadius: BorderRadius.card,
+    borderRadius: BorderRadius.sm,
     borderWidth: FLASH_WIDTH,
   },
   locked: { opacity: 0.6 },

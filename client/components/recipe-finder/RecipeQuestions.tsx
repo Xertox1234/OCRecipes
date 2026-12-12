@@ -3,7 +3,11 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Chip } from "@/components/Chip";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import { Spacing } from "@/constants/theme";
+import {
+  coachCardButton,
+  coachCardSurface,
+} from "@/components/coach/blocks/coach-card-style";
 import { useCardArrivalAnnouncement } from "./useCardArrivalAnnouncement";
 import type {
   FinderAnswer,
@@ -48,12 +52,7 @@ export const RecipeQuestions = React.memo(function RecipeQuestions({
   const canSubmit = isActive && answers.length > 0;
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: withOpacity(theme.text, 0.04) },
-      ]}
-    >
+    <View style={[styles.container, coachCardSurface(theme)]}>
       {block.questions.map((q, qi) => (
         <View
           key={q.question}
@@ -75,6 +74,7 @@ export const RecipeQuestions = React.memo(function RecipeQuestions({
                 key={option}
                 label={option}
                 variant="filter"
+                onSecondary
                 selected={selected[qi] === option}
                 accessibilityRole="radio"
                 style={styles.chip}
@@ -121,7 +121,6 @@ const QUESTIONS_ANNOUNCEMENT =
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: BorderRadius.sm,
     padding: Spacing.md,
     marginTop: Spacing.sm,
     gap: Spacing.md,
@@ -130,13 +129,8 @@ const styles = StyleSheet.create({
   questionText: { fontSize: 14, fontWeight: "600" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs },
   chip: { minHeight: 44, justifyContent: "center" },
-  submit: {
-    minHeight: 44,
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  submitText: { fontWeight: "600" },
+  submit: coachCardButton.box,
+  submitText: coachCardButton.text,
   inactive: { opacity: 0.45 },
   hint: { fontSize: 12, textAlign: "center" },
 });

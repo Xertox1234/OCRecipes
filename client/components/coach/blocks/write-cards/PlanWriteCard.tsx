@@ -106,6 +106,8 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
               {removed[i] ? (
                 <Button
                   variant="ghost"
+                  size="compact"
+                  onSecondary
                   onPress={() => setRemoved(i, false)}
                   accessibilityLabel={`Add back ${recipe.title}`}
                 >
@@ -116,6 +118,8 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                   {row.alternatives.length > 0 ? (
                     <Button
                       variant="ghost"
+                      size="compact"
+                      onSecondary
                       onPress={() => setOpenRow(openRow === i ? null : i)}
                       accessibilityLabel={`Swap ${recipe.title}`}
                       expanded={openRow === i}
@@ -125,6 +129,8 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                   ) : null}
                   <Button
                     variant="ghost"
+                    size="compact"
+                    onSecondary
                     onPress={() => setRemoved(i, true)}
                     accessibilityLabel={`Remove ${recipe.title}`}
                   >
@@ -147,6 +153,7 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                       key={`${o.source}-${o.id}`}
                       label={`${o.title}, ${o.calories} cal`}
                       variant="outline"
+                      onSecondary
                       accessibilityRole="radio"
                       selected={pick === altIndex}
                       onPress={() => choose(i, altIndex)}
@@ -189,6 +196,7 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                     key={l.id}
                     label={l.title}
                     variant="outline"
+                    onSecondary
                     accessibilityRole="radio"
                     selected={list === l.id}
                     onPress={() => onEdit({ ...edits, shoppingListId: l.id })}
@@ -197,6 +205,7 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                 <Chip
                   label={`New list (${shopping.newListName})`}
                   variant="outline"
+                  onSecondary
                   accessibilityRole="radio"
                   selected={list === "new"}
                   onPress={() => onEdit({ ...edits, shoppingListId: "new" })}

@@ -15,6 +15,9 @@ export const Colors = {
     // Link-coloured TEXT on backgroundSecondary cards: `link` is 4.43:1 there
     // (AA needs 4.5); this is 3% darker, 4.63:1.
     linkOnSecondary: "#B0431B",
+    // Success TEXT on backgroundSecondary cards (the Coach write card's
+    // receipt): `success` is 4.43:1 there; this is 4.86:1.
+    successOnSecondary: "#00732D",
     // Text-field focus look (FocusField): a 2px ring in the link colour plus a
     // warm fill = withOpacity(link, 0.12) laid over the field's rest fill.
     // Text over it: 12.45:1 on backgroundSecondary, 14.18:1 on backgroundDefault.
@@ -104,6 +107,8 @@ export const Colors = {
     linkPressed: "#C4521A",
     // Same as link: 4.78:1 on dark backgroundSecondary already passes.
     linkOnSecondary: "#E07050",
+    // Same as success: 5.6:1 on dark backgroundSecondary already passes.
+    successOnSecondary: "#4CAF7D",
     // Focus look — see light mode. Text over the fill: 11.24:1 on
     // backgroundSecondary, 13.00:1 on backgroundDefault.
     focusRing: "#E07050",

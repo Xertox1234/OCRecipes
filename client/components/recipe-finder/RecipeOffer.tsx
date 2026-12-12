@@ -6,12 +6,11 @@ import { spokenMarkdown } from "@/components/markdown-text-utils";
 import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
+import { Spacing, Typography } from "@/constants/theme";
 import {
-  BorderRadius,
-  Spacing,
-  Typography,
-  withOpacity,
-} from "@/constants/theme";
+  coachCardButton,
+  coachCardSurface,
+} from "@/components/coach/blocks/coach-card-style";
 import type {
   FinderAction,
   RecipeOfferBlock,
@@ -57,12 +56,7 @@ export const RecipeOffer = React.memo(function RecipeOffer({
   );
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: withOpacity(theme.text, 0.04) },
-      ]}
-    >
+    <View style={[styles.container, coachCardSurface(theme)]}>
       {text ? (
         <View
           accessible
@@ -99,7 +93,7 @@ export const RecipeOffer = React.memo(function RecipeOffer({
               <ThemedText
                 style={[
                   styles.buttonText,
-                  { color: filled ? theme.buttonText : theme.link },
+                  { color: filled ? theme.buttonText : theme.linkOnSecondary },
                 ]}
               >
                 {label}
@@ -114,20 +108,12 @@ export const RecipeOffer = React.memo(function RecipeOffer({
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: BorderRadius.sm,
     padding: Spacing.md,
     marginTop: Spacing.sm,
     gap: Spacing.md,
   },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
-  button: {
-    minHeight: 44,
-    minWidth: 72,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: { fontSize: 14, fontWeight: "600" },
+  button: { ...coachCardButton.box, minWidth: 72 },
+  buttonText: coachCardButton.text,
   inactive: { opacity: 0.45 },
 });

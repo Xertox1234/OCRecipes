@@ -10,7 +10,10 @@ import {
 import Animated from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
-import { buttonBoxStyle } from "@/components/button-utils";
+import {
+  buttonBoxStyle,
+  compactButtonBoxStyle,
+} from "@/components/button-utils";
 import { usePressScale } from "@/hooks/usePressScale";
 import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
@@ -31,6 +34,10 @@ interface ButtonProps {
   accessibilityHint?: string;
   /** For a button that opens and closes something (a picker, a section). */
   expanded?: boolean;
+  /** "compact" is the 44pt, 14pt-label button every Coach card uses. */
+  size?: "default" | "compact";
+  /** On a backgroundSecondary card: link-coloured labels keep AA contrast. */
+  onSecondary?: boolean;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -46,8 +53,12 @@ export function Button({
   accessibilityLabel,
   accessibilityHint,
   expanded,
+  size = "default",
+  onSecondary = false,
 }: ButtonProps) {
+  const compact = size === "compact";
   const { theme } = useTheme();
+  const linkText = onSecondary ? theme.linkOnSecondary : theme.link;
   const isDisabled = disabled || loading;
   const {
     animatedStyle,
@@ -76,14 +87,14 @@ export function Button({
       case "outline":
         return {
           backgroundColor: "transparent",
-          textColor: theme.link,
+          textColor: linkText,
           borderColor: theme.link,
           borderWidth: 1.5,
         };
       case "ghost":
         return {
           backgroundColor: "transparent",
-          textColor: theme.link,
+          textColor: linkText,
         };
       default:
         return {
@@ -111,6 +122,7 @@ export function Button({
       accessibilityState={{ disabled: isDisabled, busy: loading, expanded }}
       style={[
         styles.button,
+        compact && styles.compact,
         {
           backgroundColor: variantStyles.backgroundColor,
           borderColor: variantStyles.borderColor,
@@ -126,7 +138,7 @@ export function Button({
           <ActivityIndicator color={variantStyles.textColor} size="small" />
           {loadingText ? (
             <ThemedText
-              type="body"
+              type={compact ? "small" : "body"}
               style={[
                 styles.buttonText,
                 styles.loadingText,
@@ -139,7 +151,7 @@ export function Button({
         </View>
       ) : (
         <ThemedText
-          type="body"
+          type={compact ? "small" : "body"}
           style={[styles.buttonText, { color: variantStyles.textColor }]}
         >
           {children}
@@ -158,6 +170,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: Spacing.xl,
   },
+  compact: { ...compactButtonBoxStyle, paddingHorizontal: Spacing.lg },
   buttonText: {
     fontFamily: FontFamily.semiBold,
     fontWeight: "600",

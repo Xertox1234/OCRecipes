@@ -23,9 +23,19 @@ interface InlineErrorProps {
    * twice. Changing only the message never shakes, nor does mounting.
    */
   shakeKey?: number;
+  /**
+   * On a backgroundSecondary card: the message sits on the page fill, where
+   * `error` text keeps AA contrast (it is 4.02:1 on the card itself).
+   */
+  onSecondary?: boolean;
 }
 
-export function InlineError({ message, style, shakeKey }: InlineErrorProps) {
+export function InlineError({
+  message,
+  style,
+  shakeKey,
+  onSecondary = false,
+}: InlineErrorProps) {
   const { theme } = useTheme();
   const { shake, animatedStyle } = useShake();
   const prevShakeKey = useRef(shakeKey);
@@ -52,7 +62,11 @@ export function InlineError({ message, style, shakeKey }: InlineErrorProps) {
       accessibilityLiveRegion="assertive"
       style={[
         styles.container,
-        { backgroundColor: withOpacity(theme.error, 0.06) },
+        {
+          backgroundColor: onSecondary
+            ? theme.backgroundDefault
+            : withOpacity(theme.error, 0.06),
+        },
         style,
         animatedStyle,
       ]}

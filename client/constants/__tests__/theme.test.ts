@@ -136,3 +136,29 @@ describe("badgeNeutralText", () => {
     },
   );
 });
+
+// Coach cards, one look (2026-12-12): write cards moved onto the sand fill.
+// `success` is 4.43:1 there in light mode, under AA for the small receipt
+// line. `error` (4.02:1) never sits on the sand: InlineError's `onSecondary`
+// puts it on the page fill instead.
+describe("status text on secondary surfaces", () => {
+  it.each(["light", "dark"] as const)(
+    "%s successOnSecondary reaches 4.5:1 on backgroundSecondary",
+    (mode) => {
+      const t = Colors[mode];
+      expect(
+        contrast(t.successOnSecondary, t.backgroundSecondary),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "%s error text reaches 4.5:1 on the page fill InlineError uses on a card",
+    (mode) => {
+      const t = Colors[mode];
+      expect(contrast(t.error, t.backgroundDefault)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    },
+  );
+});
