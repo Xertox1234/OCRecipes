@@ -10,15 +10,18 @@ interface Props {
   onAction?: (action: Record<string, unknown>) => void;
   /** Tells the chat "Add to Meal Plan" was tapped (Coach roadmap C2). */
   onTap?: (control: "add_plan") => void;
+  /** Open with every day shown (the card sheet, Coach roadmap M1). */
+  initiallyExpanded?: boolean;
 }
 
 const MealPlanCard = React.memo(function MealPlanCard({
   block,
   onAction,
   onTap,
+  initiallyExpanded = false,
 }: Props) {
   const { theme } = useTheme();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
 
   return (
     <View

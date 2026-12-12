@@ -82,6 +82,8 @@ interface BlockRendererProps {
   ) => void;
   messageId?: number;
   blockIndex?: number;
+  /** Drawn in the card sheet (Coach roadmap M1): a plan opens with every day shown. */
+  presentation?: "inline" | "sheet";
 }
 
 type CardTapReporter = (control: CardTapControl, itemIndex?: number) => void;
@@ -136,6 +138,7 @@ function renderBlock(
     writeCardEdits,
     onWriteCardEdit,
     replyInFlight,
+    presentation,
   }: Omit<
     BlockRendererProps,
     "animateEntry" | "entryDelayMs" | "onCardTap" | "messageId" | "blockIndex"
@@ -189,7 +192,14 @@ function renderBlock(
     case "recipe_card":
       return <RecipeCard block={block} onAction={onAction} onTap={onTap} />;
     case "meal_plan_card":
-      return <MealPlanCard block={block} onAction={onAction} onTap={onTap} />;
+      return (
+        <MealPlanCard
+          block={block}
+          onAction={onAction}
+          onTap={onTap}
+          initiallyExpanded={presentation === "sheet"}
+        />
+      );
     case "write_card":
       return (
         <WriteCard

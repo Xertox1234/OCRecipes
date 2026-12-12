@@ -40,6 +40,17 @@ describe("MealPlanCard", () => {
     ).toBeTruthy();
   });
 
+  // Roadmap M1: in the sheet the plan opens with every day shown.
+  it("starts expanded when asked", () => {
+    renderComponent(<MealPlanCard block={block} initiallyExpanded />);
+    expect(screen.getByText("Eggs & Oats")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "Collapse meal plan: 3-Day High Protein",
+      }),
+    ).toBeTruthy();
+  });
+
   it("fires an add_meal_plan action with the days payload", () => {
     const onAction = vi.fn();
     renderComponent(<MealPlanCard block={block} onAction={onAction} />);
