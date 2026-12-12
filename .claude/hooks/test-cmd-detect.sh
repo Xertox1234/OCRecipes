@@ -2496,6 +2496,21 @@ ghref '! gh pr merge 42' 42 'WR2 control: a leading ! still resolves'
 ghref 'nice -n 5 gh pr merge 42' 42 'WR2 control: nice with an option and a number still resolves'
 ghref 'timeout 1.5s gh pr merge 42' 42 'WR2 control: timeout with a decimal duration still resolves'
 ghref 'cd ./x && gh pr merge 42' 42 'WR2 control: a ./ path is not the . command'
+# WR3 (confirmation review of WR2): a here-doc body line read as its own command (`tr 4 9 <<EOF | sh`
+# runs `gh pr merge 92`); PATH rebound without `=` (read, printf -v, for); enable -f and trap; the R
+# placeholder passing a command named R; a dangling `>&` making gh the redirect target.
+ghref $'tr 4 9 <<EOF | sh\ngh pr merge 42\nEOF' - 'WR3 a here-doc body fed to a shell refuses'
+ghref $'mywrap <<EOF\ngh pr merge 42\nEOF' - 'WR3 a here-doc body read by a wrapper refuses'
+ghref 'read PATH <<< /tmp; gh pr merge 42' - 'WR3 read rebinding PATH refuses'
+ghref 'printf -v PATH /tmp; gh pr merge 42' - 'WR3 printf -v rebinding PATH refuses'
+ghref 'for PATH in /tmp; do gh pr merge 42; done' - 'WR3 a for loop over PATH refuses'
+ghref 'enable -f ./x.so gh; gh pr merge 42' - 'WR3 enable -f loading a gh builtin refuses'
+ghref "trap ':' DEBUG; gh pr merge 42" - 'WR3 a DEBUG trap before gh refuses'
+ghref 'R>x gh pr merge 42' - 'WR3 a command named R with a redirect refuses'
+ghref '>& gh pr merge 42' - 'WR3 a dangling >& that makes gh its target refuses'
+ghref '2>& gh pr merge 42' - 'WR3 a dangling 2>& that makes gh its target refuses'
+ghref 'cat <<<x; gh pr merge 42' 42 'WR3 control: a here-string is not a here-doc'
+ghref 'echo PATHS; gh pr merge 42' 42 'WR3 control: a word containing PATH still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2573,7 +2588,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 #   784 -> 785 (security review of GD): +1 = row GD2, a bare { starts the word.
 # 824 -> 838 (2026-12-12): +14 = rows WR, only known words before the gh (6 refusals, 8 controls).
 # 838 -> 859 (its security review): +21 = rows WR2, cut bypasses and redefinitions (14 refusals, 7 controls).
-EXPECTED_TOTAL=859
+# 859 -> 871 (its confirmation review): +12 = rows WR3, here-docs and more rebinders (10 refusals, 2 controls).
+EXPECTED_TOTAL=871
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

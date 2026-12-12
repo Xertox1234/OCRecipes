@@ -1546,11 +1546,21 @@ Still open:
       timeout/nice value to one real number (`9w>x gh`, `timeout 5 9 gh` ran a command named 9w
       or 9), and refuses what rebinds a later name in the same command: a function definition
       (`gh() ( ... ); gh pr merge 42`), `hash`, `source`, `.`, `function` and a `PATH=`
-      assignment. Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`,
+      assignment. Its confirmation review (rows `WR3`) added a here-doc opener before the gh (a
+      body line read as its own merge: `tr 4 9 <<EOF | sh` + `gh pr merge 42` ran
+      `gh pr merge 92`), the word PATH in any form (`read PATH`, `printf -v PATH`,
+      `for PATH in`), `enable` and `trap`, and folds redirect `&`/`|` away instead of to a
+      placeholder letter (a command named `R` passed; `>& gh ...` made gh a redirect target).
+      Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`,
       `timeout -k 5 10 gh ...`, a spaced redirect `2> c gh ...`, a harmless sourced file such as
       `cd ./x; . ./env; gh ...`. Not covered: an alias or function from the user's own shell
       profile that redefines one of the allowed words (the profile is the user's, not something a
-      command in the session sets), and `cd <other> && gh ...` (already recorded as the cwd residual).
+      command in the session sets), `cd <other> && gh ...` (already recorded as the cwd residual),
+      and a second merge inside a quoted string another command runs
+      (`sh -c 'gh pr merge 99'; gh pr merge 42`): cmd_bare blanks the
+      quoted span, so only the visible merge is counted. Refusing that class means refusing any
+      quoted `gh pr merge` mention, which is an owner decision (found by the `WR2` confirmation
+      review, on `main` too).
     - Cosmetic, fails closed (found 2026-12-12 while writing rows `WR`): `(cd x; gh pr merge 42)`
       resolves the ref as `42)`. merge-review-guard denies any ref that is not all digits, so the
       merge is refused as unresolvable rather than misclassified.

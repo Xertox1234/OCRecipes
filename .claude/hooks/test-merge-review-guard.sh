@@ -2357,6 +2357,15 @@ for spelling in \
     && ok "WR2 the merge is not classified as #42: [$spelling]" \
     || bad "WR2 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
 done
+# WR3 (its confirmation review): a here-doc body fed to a shell, and a command named R.
+for spelling in \
+  $'tr 4 9 <<EOF | sh\nALLOW_OUTWARD_CLI=1 gh pr merge 42\nEOF' \
+  'ALLOW_OUTWARD_CLI=1 R>x gh pr merge 42' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'could not resolve a PR number' \
+    && ok "WR3 the merge is not classified as #42: [$spelling]" \
+    || bad "WR3 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2434,7 +2443,8 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # 318 -> 321 (its confirmation review): +3 = rows EV3.
 # 321 -> 324 (2026-12-12): +3 = rows WR.
 # 324 -> 328 (its security review): +4 = rows WR2.
-EXPECTED_TOTAL=328
+# 328 -> 330 (its confirmation review): +2 = rows WR3.
+EXPECTED_TOTAL=330
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
