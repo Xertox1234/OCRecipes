@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 
 import { PressableScale } from "@/components/PressableScale";
 import { useTheme } from "@/hooks/useTheme";
@@ -47,7 +47,7 @@ export function JumpToLatestButton({
           { backgroundColor: theme.surface, borderColor: theme.border },
         ]}
       >
-        <Ionicons
+        <Feather
           name="arrow-down"
           size={20}
           color={theme.text}

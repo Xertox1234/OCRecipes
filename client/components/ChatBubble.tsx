@@ -1,6 +1,6 @@
 import React from "react";
 import { View, StyleSheet, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
@@ -122,8 +122,8 @@ export const ChatBubble = React.memo(function ChatBubble({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <Ionicons
-              name={isSpeaking ? "stop-circle" : "volume-high"}
+            <Feather
+              name={isSpeaking ? "stop-circle" : "volume-2"}
               size={16}
               color={theme.textSecondary}
             />

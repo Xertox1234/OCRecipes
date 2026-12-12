@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import { useTheme } from "@/hooks/useTheme";
-import { withOpacity } from "@/constants/theme";
+import { withOpacity, FontFamily } from "@/constants/theme";
 import { ProgressRing } from "@/components/ProgressRing";
 import type { InlineChart } from "@shared/schemas/coach-blocks";
 import {
@@ -263,19 +263,39 @@ export const HeatmapChart = React.memo(function HeatmapChart({ block }: Props) {
 
 const styles = StyleSheet.create({
   container: { borderRadius: 12, padding: 12, marginTop: 8 },
-  title: { fontSize: 13, fontWeight: "600", marginBottom: 8 },
-  summary: { fontSize: 11, marginTop: 8, textAlign: "center" },
+  title: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  summary: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11,
+    marginTop: 8,
+    textAlign: "center",
+  },
   ringRow: { flexDirection: "row", justifyContent: "space-around" },
   ringCol: { alignItems: "center", flex: 1 },
-  ringValue: { fontSize: 12, fontWeight: "700", paddingHorizontal: 6 },
-  ringLabel: { fontSize: 11, fontWeight: "600", marginTop: 4 },
-  ringOf: { fontSize: 10, marginTop: 1 },
+  ringValue: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    fontWeight: "700",
+    paddingHorizontal: 6,
+  },
+  ringLabel: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 11,
+    fontWeight: "600",
+    marginTop: 4,
+  },
+  ringOf: { fontFamily: FontFamily.regular, fontSize: 10, marginTop: 1 },
   sparkLabels: {
     flexDirection: "row",
     justifyContent: "space-between",
     marginTop: 4,
   },
-  edgeLabel: { fontSize: 10 },
+  edgeLabel: { fontFamily: FontFamily.regular, fontSize: 10 },
   // Seven to a row: a cell is a little under a seventh of the width.
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
   cell: {
@@ -285,5 +305,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  cellMark: { fontSize: 12, fontWeight: "700" },
+  cellMark: { fontFamily: FontFamily.bold, fontSize: 12, fontWeight: "700" },
 });

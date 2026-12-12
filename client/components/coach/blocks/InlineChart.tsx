@@ -1,4 +1,5 @@
 import React from "react";
+import { FontFamily } from "@/constants/theme";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import type { InlineChart as InlineChartType } from "@shared/schemas/coach-blocks";
@@ -155,7 +156,12 @@ export default InlineChart;
 
 const styles = StyleSheet.create({
   container: { borderRadius: 12, padding: 12, marginTop: 8 },
-  title: { fontSize: 13, fontWeight: "600", marginBottom: 8 },
+  title: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
   // minHeight, not height: at the large text sizes the labels need room.
   barRow: {
     flexDirection: "row",
@@ -166,13 +172,18 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, alignItems: "center" },
   barWrapper: { width: "100%", height: 60, justifyContent: "flex-end" },
   bar: { width: "100%", borderRadius: 4, minHeight: 4 },
-  barMark: { fontSize: 10, marginTop: 2 },
-  barLabel: { fontSize: 9, marginTop: 2 },
-  summary: { fontSize: 11, marginTop: 8, textAlign: "center" },
+  barMark: { fontFamily: FontFamily.regular, fontSize: 10, marginTop: 2 },
+  barLabel: { fontFamily: FontFamily.regular, fontSize: 9, marginTop: 2 },
+  summary: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11,
+    marginTop: 8,
+    textAlign: "center",
+  },
   statRow: { flexDirection: "row", justifyContent: "space-around" },
   statItem: { alignItems: "center" },
-  statValue: { fontSize: 20, fontWeight: "700" },
-  statLabel: { fontSize: 10, marginTop: 2 },
+  statValue: { fontFamily: FontFamily.bold, fontSize: 20, fontWeight: "700" },
+  statLabel: { fontFamily: FontFamily.regular, fontSize: 10, marginTop: 2 },
   progressTrack: { height: 8, borderRadius: 4, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 4 },
 });

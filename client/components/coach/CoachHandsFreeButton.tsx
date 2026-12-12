@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
 
@@ -34,8 +34,8 @@ export default function CoachHandsFreeButton({ onPress, disabled }: Props) {
       accessibilityHint="The Coach listens, answers aloud, then listens again"
       accessibilityState={{ disabled: !!disabled }}
     >
-      <Ionicons
-        name="headset"
+      <Feather
+        name="headphones"
         size={20}
         color={theme.link}
         accessible={false}

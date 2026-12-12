@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
@@ -99,8 +99,8 @@ function Strip({
       ]}
       testID="pinned-card-strip"
     >
-      <Ionicons
-        name="pin"
+      <Feather
+        name="bookmark"
         size={14}
         color={theme.textSecondary}
         accessible={false}
@@ -132,8 +132,8 @@ function Strip({
         accessibilityRole="button"
         accessibilityLabel={`Unpin ${name}`}
       >
-        <Ionicons
-          name="close"
+        <Feather
+          name="x"
           size={18}
           color={theme.textSecondary}
           accessible={false}

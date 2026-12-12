@@ -1531,8 +1531,39 @@ Still open:
       `[ -f x ] && gh pr merge 42`, and `echo $HOME; gh pr merge 42` (an AC control flipped to
       a refusal). Scanning only the last command would need a cut at a separator, and an
       unquoted `;` can sit inside one word (`e${X#;}val`, `ev$(:;)al`), so the cut would hide
-      the eval. Not covered: an alias set before the command that holds eval or xargs, and a re-parsing
-      or appending tool outside that list.
+      the eval. The two items it left open are FIXED by rows `WR` below.
+    - FIXED 2026-12-12 (rows `WR`; the open items of `EV`): an alias set on an earlier line of the
+      same command (the Bash tool runs with `expand_aliases` on) and a re-parsing or appending
+      tool outside the `EV` list (`mywrap gh pr merge 42 "{-R,o/r}"`, also quoted) resolved 42.
+      `cmd_gh_pr_ref` now refuses when the word `alias` appears before the last `gh`, and reads
+      the simple command holding the resolved `gh` from the word rendering: only assignments, a
+      glued redirect (`2>c`), `if`/`then`/`else`/`elif`/`do`/`while`/`until`/`time`/`command`/
+      `builtin`/`exec`/`nohup`/`sudo`/`env`, and `timeout`/`nice` with their options and numbers
+      may stand before it. Any other word refuses. Its security review (rows `WR2`) closed three
+      ways round the segment cut (`mywrap &>/dev/null gh ...`, `mywrap ! gh ...`,
+      `mywrap >(cat) gh ...`: the `&` of a redirect is folded before the cut, `!` counts only as
+      the segment's first word, and `>(`/`<(` refuse), held a redirect to an all-digit fd and a
+      timeout/nice value to one real number (`9w>x gh`, `timeout 5 9 gh` ran a command named 9w
+      or 9), and refuses what rebinds a later name in the same command: a function definition
+      (`gh() ( ... ); gh pr merge 42`), `hash`, `source`, `.`, `function` and a `PATH=`
+      assignment. Its confirmation review (rows `WR3`) added a here-doc opener before the gh (a
+      body line read as its own merge: `tr 4 9 <<EOF | sh` + `gh pr merge 42` ran
+      `gh pr merge 92`), the word PATH in any form (`read PATH`, `printf -v PATH`,
+      `for PATH in`), `enable` and `trap`, and folds redirect `&`/`|` away instead of to a
+      placeholder letter (a command named `R` passed; `>& gh ...` made gh a redirect target).
+      Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`,
+      `timeout -k 5 10 gh ...`, a spaced redirect `2> c gh ...`, a harmless sourced file such as
+      `cd ./x; . ./env; gh ...`. Not covered: an alias or function from the user's own shell
+      profile that redefines one of the allowed words (the profile is the user's, not something a
+      command in the session sets), `cd <other> && gh ...` (already recorded as the cwd residual),
+      and a second merge inside a quoted string another command runs
+      (`sh -c 'gh pr merge 99'; gh pr merge 42`): cmd_bare blanks the
+      quoted span, so only the visible merge is counted. Refusing that class means refusing any
+      quoted `gh pr merge` mention, which is an owner decision (found by the `WR2` confirmation
+      review, on `main` too).
+    - Cosmetic, fails closed (found 2026-12-12 while writing rows `WR`): `(cd x; gh pr merge 42)`
+      resolves the ref as `42)`. merge-review-guard denies any ref that is not all digits, so the
+      merge is refused as unresolvable rather than misclassified.
     - Over-refusal from `QG2` (the safe direction): the `--repo`/`-R` scan reads the word
       rendering, where a quoted value with no space stays one word, so `42 --body "--repo"`,
       `42 --body "-R"` and `42 --subject "-Rx"` now refuse. Skipping the word after a known value

@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
@@ -52,12 +52,7 @@ function CardSurfaceControls({
         accessibilityLabel={`Open ${name}`}
         hitSlop={4}
       >
-        <Ionicons
-          name="expand-outline"
-          size={14}
-          color={color}
-          accessible={false}
-        />
+        <Feather name="maximize-2" size={14} color={color} accessible={false} />
         <ThemedText type="small" style={{ color }}>
           Open
         </ThemedText>
@@ -72,12 +67,7 @@ function CardSurfaceControls({
           }
           hitSlop={4}
         >
-          <Ionicons
-            name={pinned ? "pin" : "pin-outline"}
-            size={14}
-            color={color}
-            accessible={false}
-          />
+          <Feather name="bookmark" size={14} color={color} accessible={false} />
           <ThemedText type="small" style={{ color }}>
             {pinned ? "Pinned" : "Pin"}
           </ThemedText>

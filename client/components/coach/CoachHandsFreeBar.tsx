@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, Typography } from "@/constants/theme";
 import type { HandsFreePhase } from "@/hooks/useHandsFree";
@@ -30,8 +30,8 @@ export default function CoachHandsFreeBar({ phase, onStop }: Props) {
         },
       ]}
     >
-      <Ionicons
-        name="headset"
+      <Feather
+        name="headphones"
         size={18}
         color={theme.link}
         accessible={false}
