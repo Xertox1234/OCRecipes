@@ -15,6 +15,7 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 
 const SERVINGS_MIN = 1;
@@ -88,7 +89,7 @@ export function ServingStepperChip({
   const chipFocus = useFieldFocus({ onBlur: handleSubmitEditing });
 
   const pillBackground = isAdjusted
-    ? withOpacity(theme.link, 0.1)
+    ? withOpacity(theme.link, LINK_TEXT_TINT_OPACITY)
     : withOpacity(theme.text, 0.06);
 
   return (

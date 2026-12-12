@@ -50,6 +50,7 @@ import {
   FontFamily,
   BorderRadius,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 
 const CURATED_STEP_HINT_KEY = "curated_step_hint_shown";
@@ -403,7 +404,12 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               onPress={handleRemixPress}
               style={[
                 styles.saveButton,
-                { backgroundColor: withOpacity(theme.link, 0.1) },
+                {
+                  backgroundColor: withOpacity(
+                    theme.link,
+                    LINK_TEXT_TINT_OPACITY,
+                  ),
+                },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Remix this recipe"
@@ -429,7 +435,12 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               }
               style={[
                 styles.saveButton,
-                { backgroundColor: withOpacity(theme.link, 0.1) },
+                {
+                  backgroundColor: withOpacity(
+                    theme.link,
+                    LINK_TEXT_TINT_OPACITY,
+                  ),
+                },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Start cooking"
