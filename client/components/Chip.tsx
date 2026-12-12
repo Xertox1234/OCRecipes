@@ -10,6 +10,7 @@ import Animated, {
 import { ThemedText } from "@/components/ThemedText";
 import {
   getChipVariantColors,
+  mixPremultipliedColor,
   type ChipVariant,
 } from "@/components/chip-utils";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -98,16 +99,18 @@ export function Chip({
     });
   }, [selected, reducedMotion, selectProgress]);
 
+  // Premultiplied, not interpolateColor: the fill fades between a faint tint
+  // and an opaque colour, and a per-channel mix flashes dark mid-way.
   const animatedChipStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
+    backgroundColor: mixPremultipliedColor(
       selectProgress.value,
-      [0, 1],
-      [off.backgroundColor, on.backgroundColor],
+      off.backgroundColor,
+      on.backgroundColor,
     ),
-    borderColor: interpolateColor(
+    borderColor: mixPremultipliedColor(
       selectProgress.value,
-      [0, 1],
-      [off.borderColor, on.borderColor],
+      off.borderColor,
+      on.borderColor,
     ),
   }));
   // Text fades with the background — the tab variant swaps to white text on

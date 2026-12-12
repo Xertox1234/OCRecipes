@@ -5,7 +5,12 @@ import {
   compositeOver,
   contrastRatio,
 } from "../../../test/utils/wcag-contrast";
-import { getChipVariantColors, type ChipVariant } from "../chip-utils";
+import {
+  getChipVariantColors,
+  mixPremultiplied,
+  type ChipVariant,
+  type Rgba,
+} from "../chip-utils";
 
 /** Lay a `#RRGGBB` or `#RRGGBBAA` fill over an opaque `#RRGGBB` base. */
 function flatten(fill: string, base: string): string {
@@ -52,6 +57,102 @@ describe("getChipVariantColors", () => {
         }
       }
     }
+  });
+
+  describe("selected fade", () => {
+    const toHex = (n: number) =>
+      Math.round(Math.min(255, Math.max(0, n)))
+        .toString(16)
+        .padStart(2, "0");
+    /** Lay an rgba over an opaque base and return its relative luminance. */
+    const lum = (c: Rgba, base: string) => {
+      const flat = compositeOver(
+        `#${toHex(c.r)}${toHex(c.g)}${toHex(c.b)}`,
+        c.a,
+        base,
+      );
+      // contrast against black = (L + 0.05) / 0.05, so this ranks luminance.
+      return contrastRatio(flat, "#000000");
+    };
+    const parse = (hex: string): Rgba => ({
+      r: parseInt(hex.slice(1, 3), 16),
+      g: parseInt(hex.slice(3, 5), 16),
+      b: parseInt(hex.slice(5, 7), 16),
+      a: hex.length === 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1,
+    });
+    // What Reanimated's interpolateColor does: each channel on its own.
+    const naive = (p: number, from: string, to: string): Rgba => {
+      const a = parse(from);
+      const b = parse(to);
+      return {
+        r: a.r + (b.r - a.r) * p,
+        g: a.g + (b.g - a.g) * p,
+        b: a.b + (b.b - a.b) * p,
+        a: a.a + (b.a - a.a) * p,
+      };
+    };
+    const steps = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+    /** Does any mid-fade frame leave the range between the two end frames? */
+    const flashes = (
+      mix: (p: number, f: string, t: string) => Rgba,
+      from: string,
+      to: string,
+      base: string,
+    ) => {
+      const ends = [lum(mix(0, from, to), base), lum(mix(1, from, to), base)];
+      const lo = Math.min(...ends) - 0.01;
+      const hi = Math.max(...ends) + 0.01;
+      return steps.some((p) => {
+        const l = lum(mix(p, from, to), base);
+        return l < lo || l > hi;
+      });
+    };
+
+    it("a per-channel blend flashes on the outline chip (control)", () => {
+      const t = Colors.light;
+      const off = getChipVariantColors("outline", false, t).backgroundColor;
+      const on = getChipVariantColors("outline", true, t).backgroundColor;
+      expect(flashes(naive, off, on, t.backgroundRoot)).toBe(true);
+    });
+
+    describe.each(["light", "dark"] as const)("%s theme", (mode) => {
+      const t = Colors[mode];
+      for (const variant of VARIANTS) {
+        for (const [name, base] of Object.entries(surfaces(t))) {
+          it(`${variant} fill and border stay between their ends on ${name}`, () => {
+            const off = getChipVariantColors(variant, false, t);
+            const on = getChipVariantColors(variant, true, t);
+            expect(
+              flashes(
+                mixPremultiplied,
+                off.backgroundColor,
+                on.backgroundColor,
+                base,
+              ),
+            ).toBe(false);
+            expect(
+              flashes(mixPremultiplied, off.borderColor, on.borderColor, base),
+            ).toBe(false);
+          });
+        }
+      }
+    });
+
+    it("returns the exact end colours at 0 and 1", () => {
+      expect(mixPremultiplied(0, "#B5451C00", "#F7EFE8")).toEqual({
+        r: 0xb5,
+        g: 0x45,
+        b: 0x1c,
+        a: 0,
+      });
+      expect(mixPremultiplied(1, "#B5451C00", "#F7EFE8")).toEqual({
+        r: 0xf7,
+        g: 0xef,
+        b: 0xe8,
+        a: 1,
+      });
+      expect(mixPremultiplied(0.5, "transparent", "transparent").a).toBe(0);
+    });
   });
 
   it("keeps a selection cue other than the fill on every selectable variant", () => {
