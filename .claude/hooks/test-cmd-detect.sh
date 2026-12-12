@@ -1335,8 +1335,11 @@ pr_slow_redirs="$(printf '2>c %.0s' $(seq 12000))gh pr merge 5"
 pr_slow_glued="$(printf 'a=b>c %.0s' $(seq 32000))gh pr merge 5"
 # Through stdin: one argument over 128 KB is too long to pass (the glued run is 187 KB).
 for _v in pr_slow_words pr_slow_redirs pr_slow_glued; do
+  _t0=${EPOCHREALTIME/[.,]/}
   _got=$(printf '%s' "${!_v}" | timeout 4 bash -c '. "$1"; cmd_gh_pr_ref "$(cat)"' _ "$LIB")
-  if [ "$_got" = 5 ]; then echo "PASS: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v)"; PASS=$((PASS+1))
+  _t1=${EPOCHREALTIME/[.,]/}
+  # The time in the PASS line, so a CI log shows how close to the limit a run came.
+  if [ "$_got" = 5 ]; then echo "PASS: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v, $(( (_t1-_t0)/1000 )) ms)"; PASS=$((PASS+1))
   else echo "FAIL: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v; got '$_got')"; FAIL=$((FAIL+1)); fi
 done
 # PRL (2026-12-12): the glued row above failed CI on and off since #2302. The `%%` cut in

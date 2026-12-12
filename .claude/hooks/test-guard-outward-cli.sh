@@ -8651,6 +8651,20 @@ assert_allow "SW2 control: node -e 'console.log('npm publish')'" "$(jsonc $'node
 assert_allow "SW2 control: gh pr create --title x --body 'deny bash -c 'npm publish''" "$(jsonc $'gh pr create --title x --body \'deny bash -c "npm publish"\'')"
 assert_allow "SW2 control: bash -c 'echo npm \' ; echo done" "$(jsonc $'bash -c \'echo npm \\\' ; echo done')"
 assert_allow "SW2 control: echo 'eas update' | cat" "$(jsonc $'echo \'eas update\' | cat')"
+# SWT (2026-12-12): bash's `[[ =~ ]]` uses the system regex library, and macOS's (TRE) faults
+# (SIGSEGV, exit 139) on about 3% of matches of the command-position regexes, 823 and 480
+# capture groups (crash reports: `tre_reset_last_matched_branches` under `sh_regmatch`). Each
+# distinct wrapper context is one match, so 90 of them crashed the hook on nearly every run. The
+# two matches now go through `grep -qE`. A harmless command, so the answer is a silent allow, on
+# two runs. Linux's regex never crashed; there both forms pass.
+_swt_cmd=""
+for _swt_i in $(seq 90); do _swt_cmd="${_swt_cmd}flock /tmp/l$_swt_i -c 'npm test'; "; done
+assert_allow "SWT 90 flock wrappers of npm test: no crash (run 1)" "$(jsonc "$_swt_cmd")"
+assert_allow "SWT 90 flock wrappers of npm test: no crash (run 2)" "$(jsonc "$_swt_cmd")"
+_swt_cmd=""
+for _swt_i in $(seq 90); do _swt_cmd="${_swt_cmd}echo 'npm test' | A$_swt_i=1 . /dev/stdin; "; done
+assert_allow "SWT 90 pipes into a sourced file: no crash" "$(jsonc "$_swt_cmd")"
+unset _swt_cmd _swt_i
 
 # SW3 (confirmation review of SW2, each a regression from the first SW commit or, for the last
 # four deny rows, a needle the fast path sees and the scan did not): heredoc bodies read only
@@ -8916,7 +8930,8 @@ assert_allow "EB2 control: echo env x=1 eas" "$(jsonc 'echo env x=1 eas')"
 # 2394 -> 2416 (a nested substitution as a redirect target): +22 = ST2, 15 deny rows and 5 controls
 # (2 glued-target controls from the main-versus-head comparison; 6 deny rows from its security
 # review), and ND5o (a timed row and its control, from the same review).
-EXPECTED_TOTAL=2416
+# 2416 -> 2419 (2026-12-12, macOS regex crash): +3 = SWT, 3 controls (crashed on macOS before).
+EXPECTED_TOTAL=2419
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

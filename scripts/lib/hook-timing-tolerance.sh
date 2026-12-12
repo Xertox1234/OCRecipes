@@ -19,7 +19,8 @@ hook_failures_all_tolerated() {
     esac
     any=1
     if [[ $line =~ ^FAIL:\ ND5[b-z]\ .*(within|in\ under)\ [0-9]+\ s ]]; then continue; fi
-    if [[ $line =~ ^FAIL:\ PR:\ cmd_gh_pr_ref\ answers\ 5\ within\ 4\ s\ \(pr_slow_ ]]; then continue; fi
+    # Only a timeout (`got ''`), not a wrong answer.
+    if [[ $line =~ ^FAIL:\ PR:\ cmd_gh_pr_ref\ answers\ 5\ within\ 4\ s\ \(pr_slow_[a-z]+\;\ got\ \'\'\) ]]; then continue; fi
     return 1
   done
   [ "$any" -eq 1 ]

@@ -40,7 +40,9 @@ check "a timing-shaped label from another prefix" no \
 "FAIL: XY something within 4 s"
 check "a PR row that is not one of the slow rows" no \
 "FAIL: PR: _cmd_after_first cuts after the first needle (got '')"
+check "a slow PR row with a wrong answer, not a timeout" no \
+"FAIL: PR: cmd_gh_pr_ref answers 5 within 4 s (pr_slow_glued; got '7')"
 
 echo
 echo "Results: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 8 ] || exit 1
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 9 ] || exit 1

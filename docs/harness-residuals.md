@@ -1715,6 +1715,14 @@ suite on #2308's head 600c13c, which carries `main`'s hooks.
   a `[[ =~ ]]` against the command-position prefix built from `_OUT_WRAPPER_WORD` (about 32 KB
   of pattern) on short text such as `ssh host `. Every crash on an outward command still ended
   in the "ended before it reached a decision" deny, so the gate held; the cost is an occasional
-  wrong deny on macOS. Linux (glibc regex, CI) is not affected. Not fixed: the prefix pattern is
-  the file's most pinned definition, and avoiding TRE would mean restructuring it or moving its
-  matches off `[[ =~ ]]`.
+  wrong deny on macOS, or a crash with no output on a harmless one. Linux (glibc regex, CI) is
+  not affected. Outside the hook the same match crashed 6 of 200 fresh processes (one match
+  each) and every process that made 200; the two regexes hold 823 and 480 capture groups, and
+  no other `=~` regex in the hooks is near that (the next, `_OUT_SW_SHELL_RE`, 30 groups, made
+  900 matches without a fault). **Fixed (owner's call, 2026-12-12):** both matches now go
+  through `grep -qE` (`_out_sw_big_match`), which fills in no groups: no fault in 300 runs of
+  each grep, the same answer as `=~` on 114 contexts for both regexes, and on macOS faster
+  (4-9 ms a call against 23-40 ms for `=~`, which compiles the 32 KB pattern each time). Rows
+  `SWT` crashed the old hook on 7 of 8 runs and pass on every run now. The pattern definitions
+  are unchanged. On Linux a grep fork costs more than glibc's `=~` (about 1.5 ms); the 400-match
+  cap bounds it.
