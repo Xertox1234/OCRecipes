@@ -1325,7 +1325,8 @@ extract 'echo $(x="q"{a=b> $(echo x) eas update)' present '{a=b> x eas update' \
 # merge-review-guard passed its 10 s hook timeout (fail-open). `"gh${1#*gh}"` did the same
 # (9.8 s on the 187 KB glued run). Linear cuts now: about 1 s at most, so a 4 s limit leaves
 # room for a loaded runner.
-pr_slow_words="echo $(printf 'ab %.0s' $(seq 16000))gh pr merge 5"
+# `; ` before gh since rows WR: without it gh is an argument of echo, which now refuses.
+pr_slow_words="echo $(printf 'ab %.0s' $(seq 16000)); gh pr merge 5"
 pr_slow_redirs="$(printf '2>c %.0s' $(seq 12000))gh pr merge 5"
 pr_slow_glued="$(printf 'a=b>c %.0s' $(seq 32000))gh pr merge 5"
 # Through stdin: one argument over 128 KB is too long to pass (the glued run is 187 KB).
@@ -2451,6 +2452,25 @@ ghref 'watch gh pr merge 42 "; gh pr merge 7"' - 'EV3 watch running a hidden sec
 ghref 'fd -X gh pr merge 42' - 'EV3 fd appending found paths refuses'
 ghref 'cd /tmp/.ssh/k && gh pr merge 42' 42 'EV3 control: a path segment named .ssh still resolves'
 ghref 'cd /tmp/xargs-notes && gh pr merge 42' 42 'EV3 control: a word starting with xargs- still resolves'
+# WR (2026-12-12): rows EV listed the re-parsers and appenders it knew; any tool outside that list
+# (`mywrap gh ...`) still resolved, and so did an alias set on an earlier line (expand_aliases is on
+# in the Bash tool). Now only assignments and a short set of words that hand gh its argv unchanged
+# may stand before the resolved gh in its simple command; any other word, quoted or not, refuses,
+# and so does the word alias anywhere before the gh.
+ghref 'mywrap gh pr merge 42 "{-R,o/r}"' - 'WR an unknown word before gh refuses'
+ghref '"mywrap" gh pr merge 42' - 'WR a quoted unknown word before gh refuses'
+ghref 'timeout -s KILL 5 gh pr merge 42' - 'WR an option value that is not a number refuses (accepted over-refusal)'
+ghref 'sudo -u bob gh pr merge 42' - 'WR a known word with an option refuses (accepted over-refusal)'
+ghref '(cd x; mywrap gh pr merge 42)' - 'WR an unknown word in a subshell refuses'
+ghref $'alias w=sudo\nw gh pr merge 42' - 'WR an alias set on an earlier line refuses'
+ghref 'sudo gh pr merge 42' 42 'WR control: sudo before gh still resolves'
+ghref 'env FOO=1 gh pr merge 42' 42 'WR control: env and an assignment still resolve'
+ghref 'if gh pr merge 42; then :; fi' 42 'WR control: if before gh still resolves'
+ghref 'cd x && nohup gh pr merge 42' 42 'WR control: nohup after a separator still resolves'
+ghref 'A=1 B=2 command gh pr merge 42' 42 'WR control: assignments and command still resolve'
+ghref 'true && ! gh pr merge 42' 42 'WR control: a negation still resolves'
+ghref 'timeout 30 gh pr merge 42' 42 'WR control: timeout and a duration still resolve'
+ghref '2>/dev/null gh pr merge 42' 42 'WR control: a glued redirect still resolves'
 ghref 'gh pr merge 42 --auto --body "a b"' 42 'QG control: a quoted value after the ref'
 ghref 'gh pr merge 42 --squash && git commit -m "x y"' 42 'QG control: a quoted span in a later clause'
 ghref "gh pr merge 42 --squash --subject \"it's \\\"q\\\"\"" 42 'QG control: a quoted value holding both quote kinds'
@@ -2526,7 +2546,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 #   771 -> 776 (2026-12-09): +5 = rows PR, cmd_gh_pr_ref's cost on a long command and its cut helper.
 #   776 -> 784 (code review): +8 = six more helper rows, two GD controls.
 #   784 -> 785 (security review of GD): +1 = row GD2, a bare { starts the word.
-EXPECTED_TOTAL=824
+# 824 -> 838 (2026-12-12): +14 = rows WR, only known words before the gh (6 refusals, 8 controls).
+EXPECTED_TOTAL=838
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

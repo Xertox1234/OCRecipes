@@ -3211,8 +3211,8 @@ cmd_gh_pr_ref() {
   # `` echo "`gh pr close 7`" `` still resolve). For the word check every backslash, quote and
   # `$` is removed, so `"eval"`, `e\val` and `ev''al` read as eval too. Over-refuses the safe
   # way: `echo eval; gh pr merge 42`, `cd "$D" && gh pr merge 42`, `[ -f x ] && gh pr merge 42`,
-  # or a later value that mentions gh. Not covered: an alias set before this command that holds
-  # eval or xargs.
+  # or a later value that mentions gh. An alias, and a tool outside the list below, are handled
+  # by rows WR further down.
   local raw_head="${1%gh*}"
   while [[ "$raw_head" == *[[:space:]] ]]; do raw_head=${raw_head%?}; done
   case "$raw_head" in
@@ -3226,9 +3226,39 @@ cmd_gh_pr_ref() {
   # shell (`watch`, `ssh HOST`) or append found paths (`fd -X`), and matches the LAST path
   # component of any word that ENDS in a listed name, with an optional dotted suffix, so
   # `/usr/bin/xargs`, `./xargs`, `gxargs` and `xargs.real` refuse too.
+  # `alias` (rows WR, 2026-12-12) joins the list: the Bash tool runs with expand_aliases on, so
+  # `alias w=mywrap` on an earlier line makes a later `w gh ...` run mywrap.
   raw_head=${raw_head//[\\\'\"]/}
-  if grep -qE '(^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*(eval|xargs|parallel|watch|ssh|fd|fdfind)(\.[A-Za-z0-9_-]*)?([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
+  if grep -qE '(^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*(eval|xargs|parallel|watch|ssh|fd|fdfind|alias)(\.[A-Za-z0-9_-]*)?([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
     return 1
   fi
+  # ONLY KNOWN WORDS BEFORE THE GH (rows WR, 2026-12-12). The list above names the re-parsers and
+  # appenders known so far; a tool outside it (`mywrap gh pr merge 42 "{-R,o/r}"`) still resolved.
+  # So the simple command holding the resolved gh may start only with assignments and words that
+  # hand gh its argv unchanged; any other word refuses. It is read from the word rendering, where a
+  # quoted word keeps its letters (`"mywrap"` reads mywrap; cmd_bare would blank it), and cut after
+  # the last separator before the clause (substitution bodies are on their own lines there). The
+  # cut is `%%` up to the match (linear; see the quadratic-cut solution) plus `tail`/`grep`, not a
+  # `##*` cut. Allowed besides the listed words: a redirect glued to its target (`2>c`), and after
+  # `timeout` or `nice` their options and numbers (`timeout 30 gh ...`, `nice -n 5 gh ...`).
+  # Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`, `2> c gh ...`.
+  local words_pre words_seg w opts_ok=0
+  local -a seg_words
+  words_pre=${words%%"$words_match"*}
+  words_seg=$(printf '%s\n' "$words_pre" | tail -n 1 | grep -oE '[^;&|(){}!`]*$')
+  read -ra seg_words <<< "$words_seg"
+  for w in "${seg_words[@]}"; do
+    if [ "$opts_ok" = 1 ]; then
+      case "$w" in -[A-Za-z]|--[a-z]*|[0-9]*) continue ;; esac
+    fi
+    opts_ok=0
+    case "$w" in
+      timeout|nice) opts_ok=1 ;;
+      if|then|else|elif|do|while|until|time|command|builtin|exec|nohup|sudo|env) ;;
+      [A-Za-z_]*=*) [[ "${w%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1 ;;
+      [0-9]*[\<\>]?*|[\<\>]?*) ;;
+      *) return 1 ;;
+    esac
+  done
   printf '%s' "$ref"
 }
