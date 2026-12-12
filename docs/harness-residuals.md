@@ -1696,9 +1696,25 @@ suite on #2308's head 600c13c, which carries `main`'s hooks.
   hook's PATH, the rows expect the tool self-check's deny ("answered a known input wrong") and
   get the ordinary `gh api` mutating-method deny instead. Still a deny, so the gate holds, but
   the self-check did not fire. A hand-built `awk` replacement gives the same answer from
-  `main`'s hooks and from the branch's, so the branch did not cause it. Why the self-check does
-  not fire on macOS was not looked into.
+  `main`'s hooks and from the branch's, so the branch did not cause it. **Cause:** since
+  2026-12-02 the hook puts Homebrew's GNU grep, gawk and gnu-sed first on PATH when they are
+  installed, so the replacement a row plants is never run (a trace shows the self-check
+  answering `ab,ab,ac,ad,be,` with the broken awk on PATH). The two `awk` rows that expect the
+  `gh api` reason passed for the same wrong reason. **Fixed in the test:** where the hook will
+  run a Homebrew copy of the replaced tool, the row checks only that the command is still
+  denied and says so in its label; elsewhere (CI) it checks the reason as before. `tr` has no
+  Homebrew swap, so its row checks the reason everywhere.
 - **Random rows, bash exit 139 (SIGSEGV)**: in one run RN2, RN3 (one of them a control that
   must be allowed), CE3 and SW2; in the next, only one SW row. The hook then denies with "ended
   before it reached a decision" (fail-closed), or the control fails. Each crashed command
-  answers correctly when run on its own. Cause not looked into.
+  answers correctly when run on its own. **Cause:** a bug in macOS libc's TRE regex engine,
+  which bash's `[[ =~ ]]` uses. All six crash reports of the day
+  (`~/Library/Logs/DiagnosticReports/bash-*.ips`) fault in `tre_reset_last_matched_branches`
+  under `sh_regmatch`, at an invalid address, nondeterministically. Running six crashed
+  commands through the hook under `bash -x` caught 8 crashes in a few hundred runs, every one in
+  a `[[ =~ ]]` against the command-position prefix built from `_OUT_WRAPPER_WORD` (about 32 KB
+  of pattern) on short text such as `ssh host `. Every crash on an outward command still ended
+  in the "ended before it reached a decision" deny, so the gate held; the cost is an occasional
+  wrong deny on macOS. Linux (glibc regex, CI) is not affected. Not fixed: the prefix pattern is
+  the file's most pinned definition, and avoiding TRE would mean restructuring it or moving its
+  matches off `[[ =~ ]]`.
