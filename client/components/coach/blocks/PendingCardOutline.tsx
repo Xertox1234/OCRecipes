@@ -11,9 +11,8 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { chatBlockEntrance, pendingCardOutline } from "@/constants/animations";
 import type { OutlineSize } from "./pending-card-utils";
 
-// Most cards' frame (DayProgress, InlineChart): same top gap, so the card
-// lands where its outline was, and the same corner. A few cards differ a
-// little (ActionCard's corner is 8); the outline is near, not exact.
+// Every card's frame (coach-card-style.ts): same top gap, so the card lands
+// where its outline was, and the same corner.
 const CARD_RADIUS = 12;
 const CARD_TOP_GAP = 8;
 
