@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.card,
     marginTop: Spacing.md,
   },

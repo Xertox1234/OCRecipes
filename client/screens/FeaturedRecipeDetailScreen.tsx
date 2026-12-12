@@ -43,7 +43,7 @@ import {
   freshRecipePhotoPollInterval,
   resolveFeaturedRecipeType,
 } from "@/screens/featured-recipe-detail-utils";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { FontFamily, Spacing, withOpacity } from "@/constants/theme";
 import { safeGoBack } from "@/navigation/safeGoBack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { FeaturedRecipeDetailScreenNavigationProp } from "@/types/navigation";
@@ -55,6 +55,7 @@ import type {
 import { ErrorCode } from "@shared/constants/error-codes";
 import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
 import { pageSheetTopInset } from "@/components/page-sheet-utils";
+import { ThemedText } from "@/components/ThemedText";
 
 /** Content height of the backing band below the status-bar inset (close button
  *  bottom = Spacing.sm + 36, plus breathing room). */
@@ -284,9 +285,24 @@ export default function FeaturedRecipeDetailScreen() {
               height: sheetTop + HEADER_BAND_CONTENT,
               backgroundColor: theme.backgroundRoot,
               borderBottomColor: theme.border,
+              paddingTop: sheetTop + Spacing.md,
             },
           ]}
-        />
+          // The title is already a heading in the content below.
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {normalized ? (
+            <ThemedText
+              type="body"
+              numberOfLines={1}
+              style={styles.headerBandTitle}
+            >
+              {normalized.title}
+            </ThemedText>
+          ) : null}
+        </View>
       ) : null}
 
       {/* Drag handle */}
@@ -386,6 +402,13 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingLeft: Spacing.lg,
+    // Clear of the close button on the right.
+    paddingRight: Spacing.md + 36 + Spacing.md,
+    justifyContent: "center",
+  },
+  headerBandTitle: {
+    fontFamily: FontFamily.semiBold,
   },
   handleContainer: {
     position: "absolute",
