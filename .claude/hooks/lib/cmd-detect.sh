@@ -3211,24 +3211,85 @@ cmd_gh_pr_ref() {
   # `` echo "`gh pr close 7`" `` still resolve). For the word check every backslash, quote and
   # `$` is removed, so `"eval"`, `e\val` and `ev''al` read as eval too. Over-refuses the safe
   # way: `echo eval; gh pr merge 42`, `cd "$D" && gh pr merge 42`, `[ -f x ] && gh pr merge 42`,
-  # or a later value that mentions gh. Not covered: an alias set before this command that holds
-  # eval or xargs.
+  # or a later value that mentions gh. An alias, and a tool outside the list below, are handled
+  # by rows WR further down.
   local raw_head="${1%gh*}"
   while [[ "$raw_head" == *[[:space:]] ]]; do raw_head=${raw_head%?}; done
   case "$raw_head" in
     *'$(') raw_head=${raw_head%'$('} ;;
     *'`') raw_head=${raw_head%'`'} ;;
   esac
-  if grep -qE '[$`{?*[]|[@+!]\(' <<< "$raw_head" || [[ "$raw_head" == *$'\\\n'* ]]; then
+  # Rows WR2 add a process substitution (`mywrap >(cat) gh ...`: its `)` would end the segment
+  # the known-words check reads below) and an empty `()`, a function definition that can
+  # redefine gh or an allowed word (`gh() ( mywrap ); gh pr merge 42`).
+  # Rows WR3: a here-doc opener (`<<` or `<<-`, not the `<<<` here-string). Its body lines read as
+  # commands of their own, so `tr 4 9 <<EOF | sh` + `gh pr merge 42` looked like a merge of 42
+  # while sh ran `gh pr merge 92`. Over-refuses a here-doc on any earlier line.
+  if grep -qE '[$`{?*[]|[@+!<>]\(|\([[:space:]]*\)|(^|[^<])<<-?[^<]' <<< "$raw_head" \
+    || [[ "$raw_head" == *$'\\\n'* ]]; then
     return 1
   fi
   # The word list (rows EV3) also holds commands that join their words and re-parse them in a
   # shell (`watch`, `ssh HOST`) or append found paths (`fd -X`), and matches the LAST path
   # component of any word that ENDS in a listed name, with an optional dotted suffix, so
   # `/usr/bin/xargs`, `./xargs`, `gxargs` and `xargs.real` refuse too.
+  # `alias` (rows WR, 2026-12-12) joins the list: the Bash tool runs with expand_aliases on, so
+  # `alias w=mywrap` on an earlier line makes a later `w gh ...` run mywrap.
   raw_head=${raw_head//[\\\'\"]/}
-  if grep -qE '(^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*(eval|xargs|parallel|watch|ssh|fd|fdfind)(\.[A-Za-z0-9_-]*)?([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
+  if grep -qE '(^|[^A-Za-z0-9_.-])[A-Za-z0-9_.-]*(eval|xargs|parallel|watch|ssh|fd|fdfind|alias)(\.[A-Za-z0-9_-]*)?([^A-Za-z0-9_./-]|$)' <<< "$raw_head"; then
     return 1
   fi
+  # So does anything that rebinds what a later name runs (rows WR2/WR3): `hash -p`, `source` or `.`
+  # of a file, a `function` definition, `enable -f` (a loaded builtin named gh), a `trap` (a DEBUG
+  # trap runs first), as exact words, and the word PATH in any form (`PATH=`, but also `read PATH`,
+  # `printf -v PATH`, `for PATH in`).
+  if grep -qE '(^|[^A-Za-z0-9_./-])(hash|source|function|enable|trap|\.)([^A-Za-z0-9_./-]|$)|(^|[^A-Za-z0-9_])PATH([^A-Za-z0-9_]|$)' <<< "$raw_head"; then
+    return 1
+  fi
+  # ONLY KNOWN WORDS BEFORE THE GH (rows WR, 2026-12-12). The list above names the re-parsers and
+  # appenders known so far; a tool outside it (`mywrap gh pr merge 42 "{-R,o/r}"`) still resolved.
+  # So the simple command holding the resolved gh may start only with assignments and words that
+  # hand gh its argv unchanged; any other word refuses. It is read from the word rendering, where a
+  # quoted word keeps its letters (`"mywrap"` reads mywrap; cmd_bare would blank it), and cut after
+  # the last separator before the clause (substitution bodies are on their own lines there). The
+  # cut is `%%` up to the match (linear; see the quadratic-cut solution) plus `tail`/`grep`, not a
+  # `##*` cut. Allowed besides the listed words: a redirect glued to its target (`2>c`), and after
+  # `timeout` or `nice` their options and numbers (`timeout 30 gh ...`, `nice -n 5 gh ...`).
+  # Over-refuses the safe way: `sudo -u bob gh ...`, `timeout -s KILL 5 gh ...`, `2> c gh ...`.
+  # Rows WR2: the `&` of `&>`/`>&`/`<&` and the `|` of `>|` belong to a redirect, not a separator,
+  # so they are folded away before the cut (`mywrap &>/dev/null gh ...` must still see mywrap);
+  # `!` is a separator only as the segment's first word (`mywrap ! gh` passes `!` to mywrap); a
+  # redirect must be an all-digit fd (or none) and an operator glued to its target, and a number
+  # after timeout/nice must be a number (`9w>x`, `timeout 5 9` run a command named 9w / 9).
+  local words_pre words_seg w opts_ok=0 nw=0
+  local -a seg_words
+  words_pre=${words%%"$words_match"*}
+  words_seg=$(printf '%s\n' "$words_pre" | tail -n 1)
+  # Folded to the bare operator (rows WR3), not to a placeholder letter: a letter could pass a
+  # command named R as a redirect, and a dangling `>& gh` now leaves `>` with no target.
+  words_seg=${words_seg//'&>'/>}
+  words_seg=${words_seg//'>&'/>}
+  words_seg=${words_seg//'<&'/<}
+  words_seg=${words_seg//'>|'/>}
+  words_seg=$(grep -oE '[^;&|(){}`]*$' <<< "$words_seg")
+  read -ra seg_words <<< "$words_seg"
+  for w in "${seg_words[@]}"; do
+    nw=$((nw + 1))
+    if [ "$opts_ok" = 1 ]; then
+      case "$w" in -[A-Za-z]|--[a-z]*) continue ;; esac
+      # One number only (timeout's duration, nice -n's value): the next word is the command.
+      [[ "$w" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]] && { opts_ok=0; continue; }
+    fi
+    opts_ok=0
+    case "$w" in
+      timeout|nice) opts_ok=1 ;;
+      if|then|else|elif|do|while|until|time|command|builtin|exec|nohup|sudo|env) ;;
+      !) [ "$nw" -eq 1 ] || return 1 ;;
+      [A-Za-z_]*=*)
+        [[ "${w%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
+        [ "${w%%=*}" != PATH ] || return 1 ;;
+      *) [[ "$w" =~ ^[0-9]*(\<\<?\<?|\>\>?|\<\>)[^\<\>]+$ ]] || return 1 ;;
+    esac
+  done
   printf '%s' "$ref"
 }

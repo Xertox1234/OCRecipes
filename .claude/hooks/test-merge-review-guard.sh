@@ -2335,6 +2335,37 @@ for spelling in \
     && ok "EV3 the merge is not classified as #42: [$spelling]" \
     || bad "EV3 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
 done
+# WR (2026-12-12): a word outside the known set before the gh, and an alias set on an earlier line.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 mywrap gh pr merge 42 "{-R,o/r}"' \
+  'ALLOW_OUTWARD_CLI=1 "mywrap" gh pr merge 42' \
+  $'alias w=sudo\nALLOW_OUTWARD_CLI=1 w gh pr merge 42' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'could not resolve a PR number' \
+    && ok "WR the merge is not classified as #42: [$spelling]" \
+    || bad "WR the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
+# WR2 (its security review): the wrapper hidden behind an &> redirect, a mid-command ! or a process
+# substitution, and gh redefined by a function earlier in the command.
+for spelling in \
+  'ALLOW_OUTWARD_CLI=1 mywrap &>/dev/null gh pr merge 42 "{-R,o/r}"' \
+  'ALLOW_OUTWARD_CLI=1 mywrap ! gh pr merge 42 "{-R,o/r}"' \
+  'ALLOW_OUTWARD_CLI=1 mywrap >(cat) gh pr merge 42 "{-R,o/r}"' \
+  'gh() ( mywrap ); ALLOW_OUTWARD_CLI=1 gh pr merge 42' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'could not resolve a PR number' \
+    && ok "WR2 the merge is not classified as #42: [$spelling]" \
+    || bad "WR2 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
+# WR3 (its confirmation review): a here-doc body fed to a shell, and a command named R.
+for spelling in \
+  $'tr 4 9 <<EOF | sh\nALLOW_OUTWARD_CLI=1 gh pr merge 42\nEOF' \
+  'ALLOW_OUTWARD_CLI=1 R>x gh pr merge 42' ; do
+  out=$(bash_payload "$spelling" | run)
+  denied "$out" && reason "$out" | grep -q 'could not resolve a PR number' \
+    && ok "WR3 the merge is not classified as #42: [$spelling]" \
+    || bad "WR3 the merge is not classified as #42: [$spelling]" "$(reason "$out")"
+done
 # Regression pins, denied on main too: a brace list after `env` may build the name GH_REPO, so
 # the retarget check refuses these first (since rows GR). Either reason means the merge was seen.
 for spelling in \
@@ -2410,7 +2441,10 @@ denied "$out" && reason "$out" | grep -q 'GH_REPO' \
 # 309 -> 314 (2026-12-09): +5 = rows EV, eval and extglob.
 # 314 -> 318 (its security review): +4 = rows EV2.
 # 318 -> 321 (its confirmation review): +3 = rows EV3.
-EXPECTED_TOTAL=321
+# 321 -> 324 (2026-12-12): +3 = rows WR.
+# 324 -> 328 (its security review): +4 = rows WR2.
+# 328 -> 330 (its confirmation review): +2 = rows WR3.
+EXPECTED_TOTAL=330
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
