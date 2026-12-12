@@ -2907,7 +2907,13 @@ cmd_gh_pr_has_merge() {
 # `#*` against each prefix in turn, so 46 KB of words before a merge clause took cmd_gh_pr_ref
 # 9 s and merge-review-guard past its 10 s hook timeout (fail-open; rows PR). `%%` finds the
 # same first occurrence from the other end in one pass. No subshell: callers read _CMD_AFTER.
+# Bytes, not characters (2026-12-12, rows PRL): in a UTF-8 locale each step of the cut decodes a
+# character, about 16 times slower (0.3 s under C, 4.8 s under UTF-8 on 187 KB), which put the
+# glued PR row past its limit on CI. The needles are ASCII and UTF-8 never puts an ASCII byte
+# inside a multibyte character, so a byte cut finds the same place; the length and the slice
+# below run in the same locale, so they agree. bash restores the caller's LC_ALL on return.
 _cmd_after_first() {
+  local LC_ALL=C
   local _p=${1%%"$2"*}
   if [ "${#_p}" -eq "${#1}" ]; then _CMD_AFTER=$1; else _CMD_AFTER=${1:${#_p}+${#2}}; fi
 }

@@ -1662,3 +1662,25 @@ timing on the runner, and the laptop (all three cases together 41.8 s under `/us
 each returning 5) is too slow to compare with the 1.2 s recorded above. While it stays near
 the limit, a PR that changes no hook can fail this required job; re-run the failed job before
 looking at the PR.
+
+**Diagnosed and fixed 2026-12-12 (rows `PRL`).** It failed again on #2308 (run 49021986538,
+attempts 1 and 2; attempt 3 passed). The cause is the locale. The `%%` cut in
+`_cmd_after_first` steps through the text one character at a time, and in a UTF-8 locale each
+step decodes a character: on the laptop one cut of the glued text took 0.29 s under `C` and
+4.83 s under `C.UTF-8`, and `cmd_gh_pr_ref` makes three cuts. The whole glued row took 11-12 s
+under `C` and 30 s under UTF-8 on the laptop; #2302 added about 1 s (11.1 → 12.1 s under `C`),
+which is what pushed it over on the runner. The cut now runs under `local LC_ALL=C`, as
+`cmd_fastpath_has` already did; the row drops to 16.6 s under UTF-8 on the laptop with the same
+answer. A ratio row (the cut in UTF-8 must take under three times its `C` time, so a slow
+machine cannot fail it) and five multibyte cuts pin the change. The runner's locale was not
+read; that it is UTF-8 is inferred from the failures. The rest of the row's time is the awk
+passes: `cmd_extract_substitutions` and `cmd_bare` each run three times over the same text in
+`cmd_gh_pr_ref`; computing them once was not done here. The glued row still fails on the laptop
+under any locale.
+
+Found on the way: the suite's UTF-8 locale probe (`locale -a | grep -q`) never found a locale on
+macOS. `grep -q` exits at the first match, `locale -a` dies of SIGPIPE, and `set -o pipefail`
+fails the pipeline, so the "fast path (UTF-8 locale)" rows added 2026-11-25 ran in the default
+locale on the laptop. They pass under UTF-8 now that the probe reads all of the list. Whether
+the probe worked on CI was not checked: Ubuntu's list is short, so `locale` may finish writing
+before `grep` exits.
