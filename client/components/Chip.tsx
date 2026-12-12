@@ -8,6 +8,10 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  getChipVariantColors,
+  type ChipVariant,
+} from "@/components/chip-utils";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePressScale } from "@/hooks/usePressScale";
@@ -17,11 +21,8 @@ import {
   BorderRadius,
   Spacing,
   FontFamily,
-  withOpacity,
   MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
-
-type ChipVariant = "outline" | "filled" | "tab" | "filter";
 
 interface ChipProps {
   /** Chip label text */
@@ -78,49 +79,8 @@ export function Chip({
   } = usePressScale(0.95, { enabled: !!onPress && !disabled });
 
   // Variant-specific styles for either end of the selected fade
-  const getVariantStyles = (selected: boolean) => {
-    if (variant === "tab") {
-      return {
-        backgroundColor: selected
-          ? theme.accentSolid
-          : withOpacity(theme.text, 0.06),
-        borderWidth: 0,
-        borderColor: "transparent",
-        textColor: selected ? theme.buttonText : theme.text,
-      };
-    }
-
-    if (variant === "filter") {
-      return {
-        backgroundColor: selected
-          ? withOpacity(theme.link, 0.15)
-          : withOpacity(theme.text, 0.04),
-        borderWidth: 1,
-        borderColor: selected ? theme.link : withOpacity(theme.text, 0.1),
-        textColor: selected ? theme.link : theme.textSecondary,
-      };
-    }
-
-    if (variant === "filled") {
-      return {
-        backgroundColor: selected
-          ? withOpacity(theme.link, 0.19) // ~19% opacity when selected
-          : withOpacity(theme.link, 0.08), // ~8% opacity
-        borderWidth: 0,
-        borderColor: "transparent",
-        textColor: theme.link,
-      };
-    }
-
-    // Outline variant
-    return {
-      // Alpha-0 link rather than "transparent" so the fade keeps its hue.
-      backgroundColor: withOpacity(theme.link, selected ? 0.06 : 0),
-      borderWidth: 1,
-      borderColor: theme.link,
-      textColor: selected ? theme.link : theme.text,
-    };
-  };
+  const getVariantStyles = (selected: boolean) =>
+    getChipVariantColors(variant, selected, theme);
 
   const variantStyles = getVariantStyles(selected);
   const off = getVariantStyles(false);

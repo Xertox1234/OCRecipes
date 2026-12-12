@@ -14,7 +14,12 @@ import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { QUESTION_STEP_COUNT } from "@/context/onboarding-steps";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+} from "@/constants/theme";
 
 export default function WelcomeScreen() {
   const { theme } = useTheme();
@@ -58,7 +63,9 @@ export default function WelcomeScreen() {
         <View
           style={[
             styles.stepIndicator,
-            { backgroundColor: withOpacity(theme.link, 0.08) },
+            {
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            },
           ]}
         >
           <ThemedText

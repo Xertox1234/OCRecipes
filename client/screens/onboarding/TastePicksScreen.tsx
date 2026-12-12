@@ -12,7 +12,12 @@ import { useOnboarding } from "@/context/OnboardingContext";
 import { getStepLabel } from "@/context/onboarding-steps";
 import { useToast } from "@/context/ToastContext";
 import { logger } from "@/lib/logger";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+} from "@/constants/theme";
 import { Feather } from "@expo/vector-icons";
 
 const MIN_PICKS = 5;
@@ -137,7 +142,7 @@ export default function TastePicksScreen() {
             {
               backgroundColor: chipActive
                 ? theme.accentSolid
-                : withOpacity(theme.link, 0.12),
+                : withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
             },
           ]}
         >

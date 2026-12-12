@@ -40,6 +40,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
 import type { HomeScreenNavigationProp } from "@/types/navigation";
@@ -276,7 +277,7 @@ export function QuickLogDrawer({
       isOpen={isOpen}
       onToggle={onToggle}
       isLocked={isLocked}
-      bodyBackgroundColor={withOpacity(theme.link, 0.04)}
+      bodyBackgroundColor={withOpacity(theme.link, LINK_TEXT_TINT_OPACITY)}
     >
       {/* Text input row */}
       <FocusField

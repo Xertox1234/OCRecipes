@@ -7,7 +7,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+} from "@/constants/theme";
 
 // Only what family planning does today. Add a point when a new family
 // feature ships, never before (the card must not promise ahead of the app).
@@ -65,7 +70,9 @@ export default function FamilyIntroScreen() {
         <View
           style={[
             styles.premiumPill,
-            { backgroundColor: withOpacity(theme.link, 0.08) },
+            {
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            },
           ]}
         >
           <Feather

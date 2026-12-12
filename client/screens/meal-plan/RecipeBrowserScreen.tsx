@@ -44,6 +44,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
@@ -763,7 +764,9 @@ export default function RecipeBrowserScreen() {
         <View
           style={[
             styles.planBanner,
-            { backgroundColor: withOpacity(theme.link, 0.08) },
+            {
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            },
           ]}
           accessibilityRole="summary"
           accessibilityLabel={planBannerA11yLabel(planDays)}

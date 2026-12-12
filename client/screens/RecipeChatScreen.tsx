@@ -40,6 +40,7 @@ import {
 } from "@/hooks/useFavouriteRecipes";
 import { savedRecipeIdFromMetadata } from "@/components/recipe-chat/saved-recipe-utils";
 import {
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
   Spacing,
   BorderRadius,
@@ -966,7 +967,10 @@ export default function RecipeChatScreen() {
                   style={[
                     styles.chip,
                     {
-                      backgroundColor: withOpacity(theme.link, 0.08),
+                      backgroundColor: withOpacity(
+                        theme.link,
+                        LINK_TEXT_TINT_OPACITY,
+                      ),
                       borderColor: withOpacity(theme.link, 0.2),
                     },
                   ]}
@@ -993,7 +997,10 @@ export default function RecipeChatScreen() {
                     styles.chip,
                     styles.chipGridItem,
                     {
-                      backgroundColor: withOpacity(theme.link, 0.08),
+                      backgroundColor: withOpacity(
+                        theme.link,
+                        LINK_TEXT_TINT_OPACITY,
+                      ),
                       borderColor: withOpacity(theme.link, 0.2),
                     },
                   ]}

@@ -18,7 +18,12 @@ import {
   triedButtonA11yLabel,
   triedButtonLabel,
 } from "@/components/recipe-community-stats-utils";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+} from "@/constants/theme";
 
 /** Matches the catalog save bar so content padding stays consistent. */
 export const TRIED_BAR_HEIGHT = 72;
@@ -92,7 +97,10 @@ export function RecipeTriedBar({ recipeId, bottomInset }: Props) {
                   borderColor: theme.accentSolid,
                 }
               : {
-                  backgroundColor: withOpacity(theme.link, 0.08),
+                  backgroundColor: withOpacity(
+                    theme.link,
+                    LINK_TEXT_TINT_OPACITY,
+                  ),
                   borderColor: theme.link,
                 },
           ]}
