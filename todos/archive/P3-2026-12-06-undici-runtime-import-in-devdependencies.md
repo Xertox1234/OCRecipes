@@ -1,6 +1,6 @@
 ---
 title: "Server code imports undici at runtime, but undici is not a declared dependency"
-status: backlog
+status: done
 priority: low
 created: 2026-12-06
 updated: 2026-12-13
@@ -21,8 +21,8 @@ Found during V3 Task 4 (2026-12-06); the wording was corrected in the PR 3 confi
 
 ## Acceptance Criteria
 
-- [ ] `undici` is listed under `dependencies` at `^7.30.1`, and `package-lock.json` agrees.
-- [ ] No other runtime server import resolves only through a transitive or dev package (grep `server/` imports against `dependencies`).
+- [x] `undici` is listed under `dependencies` at `^7.30.1`, and `package-lock.json` agrees.
+- [x] No other runtime server import resolves only through a transitive or dev package (grep `server/` imports against `dependencies`).
 
 ## Implementation Notes
 
@@ -36,3 +36,8 @@ Found during V3 Task 4 (2026-12-06); the wording was corrected in the PR 3 confi
 
 - Triage: declare `undici` under `dependencies` (the first criterion as written). Not switching to
   Node's global `fetch`/`FormData`/`WebSocket`; that alternative is dropped.
+
+### 2026-12-13 (implementation)
+
+- Criterion 1 evidence: `package.json` dependencies and the root `packages[""].dependencies` in `package-lock.json` both list `undici` `^7.30.1`; the `node_modules/undici` 7.30.1 entry is unchanged.
+- Criterion 2 evidence: scripted scan of non-test imports under `server/` and `shared/` against `dependencies` found only `vitest`, imported by `server/middleware/__mocks__/*.ts` (test-only mocks).
