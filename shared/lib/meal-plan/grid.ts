@@ -11,7 +11,7 @@ import {
 } from "./family";
 import { type MealType, computeItemMacros } from "./items";
 
-/** Row order of the grid. The phone's day screen keeps its own order. */
+/** Row order of the grid; the phone's day screen lists its meals in the same order. */
 export const GRID_MEAL_TYPES: readonly MealType[] = [
   "breakfast",
   "lunch",

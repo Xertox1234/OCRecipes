@@ -92,6 +92,11 @@ export const MealSlotSection = React.memo(function MealSlotSection({
   // actions), gated to
   // isExpanded since that's also what gates the chip's own render — a
   // collapsed section has no Suggest chip to route the action to.
+  // A closed, empty section still offers its add in one tap (the header's own
+  // tap opens it); routed through an action on iOS for the same reason.
+  const showCompactAdd = !isExpanded && items.length === 0;
+  const addLabel = `Add ${label.toLowerCase()} item`;
+
   const headerAccessibilityActions = useMemo(
     () =>
       isExpanded
@@ -103,17 +108,21 @@ export const MealSlotSection = React.memo(function MealSlotSection({
                 : `Upgrade to suggest ${label.toLowerCase()}`,
             },
           ]
-        : undefined,
-    [isExpanded, canSuggest, label],
+        : showCompactAdd
+          ? [{ name: "add", label: addLabel }]
+          : undefined,
+    [isExpanded, canSuggest, label, showCompactAdd, addLabel],
   );
 
   const handleHeaderAccessibilityAction = useCallback(
     (event: { nativeEvent: { actionName: string } }) => {
       if (event.nativeEvent.actionName === "suggest") {
         onSuggest(mealType);
+      } else if (event.nativeEvent.actionName === "add") {
+        onAddItem(mealType);
       }
     },
-    [onSuggest, mealType],
+    [onSuggest, onAddItem, mealType],
   );
 
   return (
@@ -178,6 +187,28 @@ export const MealSlotSection = React.memo(function MealSlotSection({
               ]}
             >
               Suggest
+            </ThemedText>
+          </PressableScale>
+        )}
+        {showCompactAdd && (
+          <PressableScale
+            scaleTo={0.95}
+            onPress={() => onAddItem(mealType)}
+            style={[
+              styles.suggestChip,
+              {
+                backgroundColor: withOpacity(
+                  theme.link,
+                  LINK_TEXT_TINT_OPACITY,
+                ),
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={addLabel}
+          >
+            <Feather name="plus" size={12} color={theme.link} />
+            <ThemedText style={[styles.suggestChipText, { color: theme.link }]}>
+              Add
             </ThemedText>
           </PressableScale>
         )}

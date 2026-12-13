@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getAutoExpandedMealType,
+  getInitialExpandedMealTypes,
   computeItemMacros,
   computeMealSectionSummary,
   formatMacroLine,
@@ -90,6 +91,29 @@ function makeScannedItem(overrides: Record<string, unknown> = {}): ScannedItem {
     ...overrides,
   } as ScannedItem;
 }
+
+describe("getInitialExpandedMealTypes", () => {
+  it("opens every meal that has something planned", () => {
+    const open = getInitialExpandedMealTypes(["breakfast", "dinner"], false);
+    expect([...open].sort()).toEqual(["breakfast", "dinner"]);
+  });
+
+  it("on today, also opens the meal for this hour even when it is empty", () => {
+    // 15:00 is snack time.
+    const open = getInitialExpandedMealTypes(["breakfast", "dinner"], true, 15);
+    expect([...open].sort()).toEqual(["breakfast", "dinner", "snack"]);
+  });
+
+  it("on another day, ignores the clock: an empty day opens nothing", () => {
+    expect(getInitialExpandedMealTypes([], false, 15).size).toBe(0);
+  });
+
+  it("on an empty today, opens only the meal for this hour", () => {
+    expect([...getInitialExpandedMealTypes([], true, 8)]).toEqual([
+      "breakfast",
+    ]);
+  });
+});
 
 describe("getAutoExpandedMealType", () => {
   it("returns breakfast before 11am", () => {

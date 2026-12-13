@@ -33,6 +33,21 @@ export function getAutoExpandedMealType(hour?: number): MealType {
 }
 
 /**
+ * The meal sections a day opens with: every meal that has something planned,
+ * so the dishes show without a tap, and on today also the meal for this hour.
+ * Another day ignores the clock.
+ */
+export function getInitialExpandedMealTypes(
+  plannedMealTypes: Iterable<MealType>,
+  isToday: boolean,
+  hour?: number,
+): Set<MealType> {
+  const open = new Set<MealType>(plannedMealTypes);
+  if (isToday) open.add(getAutoExpandedMealType(hour));
+  return open;
+}
+
+/**
  * Extracts macros from a meal plan item's recipe or scannedItem, multiplied by servings.
  * Returns null for orphaned items (no recipe or scannedItem).
  */

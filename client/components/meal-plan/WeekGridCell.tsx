@@ -24,8 +24,10 @@ import { type GridDay, getCellAccessibilityLabel } from "./week-grid-utils";
 // bottom; without one, the text sits on the plain cell. Heights are fixed so
 // the grid stays a grid; text scaling is capped to what still fits (the day
 // screen shows every meal at full Dynamic Type size).
-export const CELL_HEIGHT = 100;
-export const DAY_HEADER_HEIGHT = 52;
+// Short enough that the per-day kcal row under the grid clears the tab bar on
+// a phone; the text still fits at the 1.2x cap (`getCellContentHeight`).
+export const CELL_HEIGHT = 92;
+export const DAY_HEADER_HEIGHT = 48;
 /**
  * Cap on Dynamic Type inside the grid. See `getCellContentHeight`.
  *
@@ -243,9 +245,11 @@ const styles = StyleSheet.create({
     paddingTop: BODY_PADDING_TOP,
     paddingBottom: BODY_PADDING_BOTTOM,
   },
+  // Without a picture the title still sits at the cell's foot, where a
+  // picture cell puts it, so titles line up along a row.
   bodyFill: {
     flex: 1,
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
   },
   overlay: {
     position: "absolute",

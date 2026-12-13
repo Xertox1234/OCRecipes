@@ -217,8 +217,12 @@ describe("WeekGrid family markers", () => {
     ).toBeDefined();
   });
 
-  it("leaves the cell's height and text allowance alone", () => {
-    expect(CELL_HEIGHT).toBe(100);
+  // 92 (was 100) and a 48 header (was 52), so the per-day kcal row clears the
+  // tab bar on a phone without scrolling (critique F4, 2026-12-13). The text
+  // still fits at the cap: see "still fits a cell's text" below.
+  it("pins the cell's height and text allowance", () => {
+    expect(CELL_HEIGHT).toBe(92);
+    expect(DAY_HEADER_HEIGHT).toBe(48);
     expect(GRID_MAX_FONT_SCALE).toBe(1.2);
     // Three 14pt title lines, then the "+1" line at 11pt (the iOS floor) on 14.
     expect(getCellContentHeight(1, false)).toBe(5 + (3 * 14 + 14) + 6);

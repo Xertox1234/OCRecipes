@@ -586,8 +586,9 @@ export default function MealPlanHomeScreen() {
               onAddPress={handleAddPress}
               onDayPress={handleDayPress}
             />
-            <View style={styles.actions}>
-              {canPlanFromPantry && (
+            {/* Grocery Lists lives in the chips above; it is not repeated here. */}
+            {canPlanFromPantry && (
+              <View style={styles.actions}>
                 <Button
                   variant="secondary"
                   style={styles.action}
@@ -596,16 +597,8 @@ export default function MealPlanHomeScreen() {
                 >
                   Plan from pantry
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                style={styles.action}
-                onPress={handleGroceryLists}
-                accessibilityLabel="Open grocery lists"
-              >
-                Grocery lists
-              </Button>
-            </View>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -722,7 +715,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: Spacing.sm,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   weekArrow: {
     width: 44,
@@ -751,9 +744,6 @@ const styles = StyleSheet.create({
   },
   action: {
     flex: 1,
-    // Two buttons share the row, so each gives its label more room: at the
-    // default padding "Plan from pantry" wraps on narrower phones.
-    paddingHorizontal: Spacing.md,
   },
   skeleton: {
     paddingHorizontal: Spacing.lg,
