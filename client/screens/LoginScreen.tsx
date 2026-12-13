@@ -609,7 +609,10 @@ const styles = StyleSheet.create({
   },
   heroContainer: {
     height: HERO_HEIGHT,
-    width: "100%",
+    // No fixed width: the parent stretches this box, so its negative side
+    // margins on a tablet widen it to the window. `width: "100%"` would pin it
+    // to the column and the margins would only shift it left.
+    alignSelf: "stretch",
     position: "relative",
   },
   heroImage: {
