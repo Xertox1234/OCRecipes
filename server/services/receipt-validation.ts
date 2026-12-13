@@ -173,29 +173,33 @@ export function resetAppleVerifier(): void {
 
 /**
  * Run `verify` with each accepted environment's verifier in turn, moving on
- * only when the payload was signed for another environment. The verifier
- * checks the signature chain before the environment, so only a payload Apple
- * really signed reaches the next one. Any other failure, or the last
- * environment's, is thrown as it came.
+ * only on a verdict in `moveOnFor` — by default, signed for another
+ * environment. The verifier checks the signature chain before anything else,
+ * so only a payload Apple really signed reaches the next one, which runs all
+ * its own checks again. Any other failure, or the last environment's, is
+ * thrown as it came.
  */
 async function withAppleVerifier<T>(
   verify: (verifier: SignedDataVerifier) => Promise<T>,
+  moveOnFor: readonly VerificationStatus[] = [
+    VerificationStatus.INVALID_ENVIRONMENT,
+  ],
 ): Promise<T> {
-  let wrongEnvironment: unknown;
+  let lastMiss: unknown;
   for (const environment of appleEnvironments()) {
     try {
       return await verify(getAppleVerifier(environment));
     } catch (err) {
       if (
         !(err instanceof VerificationException) ||
-        err.status !== VerificationStatus.INVALID_ENVIRONMENT
+        !moveOnFor.includes(err.status)
       ) {
         throw err;
       }
-      wrongEnvironment = err;
+      lastMiss = err;
     }
   }
-  throw wrongEnvironment;
+  throw lastMiss;
 }
 
 /** Map Apple VerificationStatus codes to our error codes. */
@@ -306,15 +310,25 @@ export interface AppleNotification {
  * an Apple Root CA IS the authentication. A production deploy also accepts a
  * sandbox notification, so a sandbox purchase it granted still gets its
  * renewals and refunds; the signed transaction inside is read by the verifier
- * that accepted the notification. Throws on an unverifiable payload.
+ * that accepted the notification. Apple leaves appAppleId out of a sandbox
+ * notification and the library checks the app id before the environment, so
+ * the production verifier refuses one as INVALID_APP_IDENTIFIER: that verdict
+ * moves on too. The sandbox verifier still checks the bundle id and the
+ * environment itself. Throws on an unverifiable payload.
  */
 export async function verifyAppleNotification(
   signedPayload: string,
 ): Promise<AppleNotification> {
-  const { verifier, decoded } = await withAppleVerifier(async (v) => ({
-    verifier: v,
-    decoded: await v.verifyAndDecodeNotification(signedPayload),
-  }));
+  const { verifier, decoded } = await withAppleVerifier(
+    async (v) => ({
+      verifier: v,
+      decoded: await v.verifyAndDecodeNotification(signedPayload),
+    }),
+    [
+      VerificationStatus.INVALID_ENVIRONMENT,
+      VerificationStatus.INVALID_APP_IDENTIFIER,
+    ],
+  );
 
   let originalTransactionId: string | undefined;
   let expiresAt: Date | undefined;

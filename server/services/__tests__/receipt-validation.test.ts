@@ -538,6 +538,24 @@ describe("Receipt Validation", () => {
         ]);
       });
 
+      // A transaction carries no app id; a bundle mismatch is final.
+      it("does not fall back on a receipt for another app", async () => {
+        const { VerificationException } = await import(
+          "@apple/app-store-server-library"
+        );
+        mockVerifyAndDecodeTransaction.mockRejectedValue(
+          new VerificationException(VerificationStatus.INVALID_APP_IDENTIFIER),
+        );
+        const validate = await loadValidate();
+
+        const result = await validate("other-app-jws-receipt", "ios");
+
+        expect(result.errorCode).toBe("BUNDLE_MISMATCH");
+        expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+          Environment.PRODUCTION,
+        ]);
+      });
+
       it("reports the sandbox verdict when the sandbox rejects it too", async () => {
         const { VerificationException } = await import(
           "@apple/app-store-server-library"
@@ -1130,6 +1148,44 @@ describe("Receipt Validation", () => {
         Environment.SANDBOX,
       ]);
       expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+        Environment.SANDBOX,
+      ]);
+    });
+
+    // Apple leaves appAppleId out of a sandbox notification, and the library
+    // checks the app id before the environment, so the production verifier
+    // answers INVALID_APP_IDENTIFIER for a real sandbox notification.
+    it("reads a sandbox notification the production verifier refuses for its missing app id", async () => {
+      process.env.APPLE_ENVIRONMENT = "production";
+      process.env.APPLE_APP_ID = "1234567890";
+      const { VerificationException } = await import(
+        "@apple/app-store-server-library"
+      );
+      mockVerifyAndDecodeNotification.mockImplementation(function (this: {
+        environment: unknown;
+      }) {
+        if (this.environment === Environment.PRODUCTION) {
+          return Promise.reject(
+            new VerificationException(
+              VerificationStatus.INVALID_APP_IDENTIFIER,
+            ),
+          );
+        }
+        return Promise.resolve({
+          notificationType: "DID_RENEW",
+          data: { signedTransactionInfo: "signed-txn" },
+        });
+      });
+      mockVerifyAndDecodeTransaction.mockResolvedValue({
+        originalTransactionId: "orig-sandbox",
+        expiresDate: FUTURE_EXPIRY,
+      } satisfies Partial<JWSTransactionDecodedPayload>);
+
+      const n = await verify();
+
+      expect(n.originalTransactionId).toBe("orig-sandbox");
+      expect(verifierEnvironments(mockVerifyAndDecodeNotification)).toEqual([
+        Environment.PRODUCTION,
         Environment.SANDBOX,
       ]);
     });

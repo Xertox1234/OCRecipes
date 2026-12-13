@@ -86,7 +86,10 @@ Each item checked against the code first:
   - Receipts and store notifications go to the production verifier first. When it answers
     `INVALID_ENVIRONMENT`, the sandbox verifier is tried. The signature chain is checked before
     the environment, so only Apple-signed payloads ever reach the sandbox step. A notification's
-    inner transaction is read by the verifier that accepted the notification.
+    inner transaction is read by the verifier that accepted the notification. A notification also
+    moves on for `INVALID_APP_IDENTIFIER`: Apple leaves `appAppleId` out of sandbox notifications
+    and the library checks the app id before the environment. The sandbox verifier still checks
+    the bundle id. A receipt never moves on for that verdict, since transactions carry no app id.
   - The first-claim status check asks production first, and asks the sandbox only on 404
     `TRANSACTION_ID_NOT_FOUND` (4040010). That miss is neither logged nor reported.
   - Any other deploy stays sandbox-only.
