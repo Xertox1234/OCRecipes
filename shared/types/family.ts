@@ -1,15 +1,23 @@
 import { z } from "zod";
 import { allergySchema } from "../schema";
-import type { PremiumFeatures } from "./premium";
+import {
+  FAMILY_ALLERGIES_MAX,
+  FAMILY_NAME_MAX,
+  FAMILY_NOTE_MAX,
+  MEAL_AUDIENCES,
+} from "../constants/family";
 
-/** Who a planned meal is for. `profile` means one family profile; see `mealAudienceInputSchema`. */
-export const MEAL_AUDIENCES = ["self", "shared", "profile"] as const;
-export type MealAudience = (typeof MEAL_AUDIENCES)[number];
-
-export const MAX_FAMILY_PROFILES = 8;
-export const FAMILY_NAME_MAX = 50;
-export const FAMILY_NOTE_MAX = 200;
-export const FAMILY_ALLERGIES_MAX = 30;
+// The plain values and rules live in shared/constants/family.ts so browser code
+// can use them without zod; they are re-exported here for existing callers.
+export {
+  FAMILY_ALLERGIES_MAX,
+  FAMILY_NAME_MAX,
+  FAMILY_NOTE_MAX,
+  MAX_FAMILY_PROFILES,
+  MEAL_AUDIENCES,
+  isFamilyPlanningActive,
+  type MealAudience,
+} from "../constants/family";
 
 /** Body of a family-profile create or update. The name is trimmed; a blank or omitted note becomes null. */
 export const familyProfileInputSchema = z.object({
@@ -41,11 +49,3 @@ export const mealAudienceInputSchema = z
       path: ["familyProfileId"],
     },
   );
-
-/** Family planning is live only with the premium flag AND the user's own switch on. */
-export function isFamilyPlanningActive(
-  features: Pick<PremiumFeatures, "familyProfiles">,
-  profile: { familyPlanningEnabled: boolean } | null | undefined,
-): boolean {
-  return features.familyProfiles && profile?.familyPlanningEnabled === true;
-}

@@ -37,7 +37,7 @@ import type { Allergy, FamilyProfile, MealPlanRecipe } from "@shared/schema";
 import {
   isFamilyPlanningActive,
   type MealAudience,
-} from "@shared/types/family";
+} from "@shared/constants/family";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 import type { MealSuggestion } from "@shared/types/meal-suggestions";
 import type {
