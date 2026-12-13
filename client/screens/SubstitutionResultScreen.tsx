@@ -17,6 +17,7 @@ import {
   BorderRadius,
   withOpacity,
   LINK_TEXT_TINT_OPACITY,
+  FontFamily,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -56,7 +57,7 @@ export default function SubstitutionResultScreen() {
             <ThemedText type="small" style={{ color: theme.textSecondary }}>
               Replace
             </ThemedText>
-            <ThemedText type="body" style={{ fontWeight: "600" }}>
+            <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
               {originalName}
             </ThemedText>
           </View>
@@ -69,7 +70,7 @@ export default function SubstitutionResultScreen() {
             </ThemedText>
             <ThemedText
               type="body"
-              style={{ fontWeight: "600", color: theme.success }}
+              style={{ fontFamily: FontFamily.semiBold, color: theme.success }}
             >
               {item.substitute}
             </ThemedText>
@@ -87,7 +88,7 @@ export default function SubstitutionResultScreen() {
         >
           <ThemedText
             type="small"
-            style={{ color: theme.link, fontWeight: "600" }}
+            style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
           >
             Ratio: {item.ratio}
           </ThemedText>
@@ -220,7 +221,7 @@ export default function SubstitutionResultScreen() {
           accessibilityRole="button"
         >
           <Feather name="arrow-left" size={18} color={theme.text} />
-          <ThemedText type="body" style={{ fontWeight: "600" }}>
+          <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
             Back to Review
           </ThemedText>
         </Pressable>
@@ -251,7 +252,7 @@ function DeltaChip({
     >
       <ThemedText
         type="small"
-        style={{ color, fontWeight: "600", fontSize: 11 }}
+        style={{ color, fontFamily: FontFamily.semiBold, fontSize: 11 }}
       >
         {value}
       </ThemedText>

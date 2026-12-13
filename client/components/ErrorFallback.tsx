@@ -14,7 +14,7 @@ import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import { Spacing, BorderRadius, Fonts } from "@/constants/theme";
+import { Spacing, BorderRadius, Fonts, FontFamily } from "@/constants/theme";
 import { logger } from "@/lib/logger";
 import { formatErrorDetails } from "./error-fallback-utils";
 
@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   buttonText: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     textAlign: "center",
     fontSize: 16,
   },
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(128, 128, 128, 0.2)",
   },
   modalTitle: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   closeButton: {
     padding: Spacing.xs,

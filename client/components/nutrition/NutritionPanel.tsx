@@ -5,7 +5,7 @@ import Animated, { FadeInUp } from "react-native-reanimated";
 import { Card } from "@/components/Card";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { roundToOneDecimal } from "@/components/nutrition/nutrition-detail-utils";
 import { BandDot, BandPill } from "./BandIndicators";
 import {
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
   },
   value: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   divider: {
     height: 1,

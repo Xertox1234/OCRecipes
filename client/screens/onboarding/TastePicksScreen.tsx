@@ -17,6 +17,7 @@ import {
   BorderRadius,
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
+  FontFamily,
 } from "@/constants/theme";
 import { Feather } from "@expo/vector-icons";
 
@@ -122,7 +123,7 @@ export default function TastePicksScreen() {
         >
           <ThemedText
             type="small"
-            style={{ color: theme.success, fontWeight: "600" }}
+            style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
           >
             {getStepLabel(currentStep, data.healthDataConsent)}
           </ThemedText>
@@ -150,7 +151,7 @@ export default function TastePicksScreen() {
             type="small"
             style={{
               color: chipActive ? theme.buttonText : theme.link,
-              fontWeight: "600",
+              fontFamily: FontFamily.semiBold,
             }}
           >
             {chipActive

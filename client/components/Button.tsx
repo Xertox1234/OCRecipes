@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   loadingText: {
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
     // Beside the spinner in a row: lets long or large text wrap instead of
     // running past the button's edges.
     flexShrink: 1,

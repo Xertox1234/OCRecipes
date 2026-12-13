@@ -4,7 +4,12 @@ import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   BADGE_SEVERITY_FILL_OPACITY,
   type BadgeSeverityVisuals,
@@ -92,6 +97,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
   },
   tagText: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

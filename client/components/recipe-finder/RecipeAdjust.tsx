@@ -7,7 +7,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing } from "@/constants/theme";
+import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
 import {
   coachCardButton,
   coachCardSurface,
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     gap: Spacing.md,
   },
-  title: { fontSize: 16, fontWeight: "600" },
+  title: { fontSize: 16, fontFamily: FontFamily.semiBold },
   row: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
   group: { gap: Spacing.xs },
   rowLabel: { fontSize: 13, minWidth: 72 },
@@ -398,11 +398,11 @@ const styles = StyleSheet.create({
   },
   stepperValue: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     minWidth: 24,
     textAlign: "center",
   },
-  question: { fontSize: 14, fontWeight: "600" },
+  question: { fontSize: 14, fontFamily: FontFamily.semiBold },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs },
   chip: { minHeight: 44, justifyContent: "center" },
   buttons: {

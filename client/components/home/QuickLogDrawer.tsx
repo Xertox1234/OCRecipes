@@ -552,8 +552,7 @@ const styles = StyleSheet.create({
   },
   logAllText: {
     fontSize: 13,
-    fontFamily: FontFamily.medium,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   errorText: {
     fontSize: 12,

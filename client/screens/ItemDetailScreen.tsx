@@ -14,7 +14,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
-import { Spacing, BorderRadius } from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { formatDateLong as formatDate } from "@/lib/format";
 import type { ScannedItemResponse } from "@/types/api";
 import { resolveImageUrl } from "@/lib/query-client";
@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   productName: {
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   sectionTitle: {
     marginBottom: Spacing.md,
@@ -357,6 +357,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   nutritionValue: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

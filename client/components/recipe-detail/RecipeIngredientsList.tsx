@@ -164,7 +164,7 @@ export function RecipeIngredientsList({
               color: theme.badgeWarningText,
               marginLeft: Spacing.sm,
               flex: 1,
-              fontWeight: "600",
+              fontFamily: FontFamily.semiBold,
             }}
           >
             {ALLERGEN_CHECK_FAILED_MESSAGE}

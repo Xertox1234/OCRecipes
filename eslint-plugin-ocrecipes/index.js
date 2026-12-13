@@ -7,6 +7,7 @@
  * - no-as-string-req:         Ban `as string` casts on `req.params.*` / `req.query.*`.
  * - no-error-message-in-ui:   Ban direct user-facing `error.message` rendering in client UI.
  * - no-dead-apiRequest-guard: Ban unreachable `if (!res.ok)` checks after `await apiRequest(...)`.
+ * - no-fontweight-without-fontfamily: Ban a heavy `fontWeight` in a style with no `fontFamily`.
  * - no-shadowed-route-paramlist: Ban a `RouteProp`/`NativeStackScreenProps` ParamList argument
  *                             that is not a navigator's canonical ParamList.
  */
@@ -959,6 +960,70 @@ const noShadowedRouteParamList = {
   },
 };
 
+// ─── no-fontweight-without-fontfamily ───────────────────────────────────────
+// Each Poppins weight is a separate font (Poppins_600SemiBold, …), so a style
+// that asks for a heavy fontWeight without naming one of them can draw in the
+// system font — iOS fell back when ThemedText's Poppins_400Regular met
+// fontWeight "600". The weight belongs in `fontFamily: FontFamily.*`.
+// A style that names any fontFamily (a matching Poppins face, or a system font
+// on purpose) is left alone.
+const HEAVY_WEIGHT_FAMILY = {
+  500: "medium",
+  600: "semiBold",
+  700: "bold",
+  800: "bold",
+  900: "bold",
+  bold: "bold",
+};
+
+const propName = (prop) =>
+  prop.type === "Property" && !prop.computed
+    ? prop.key.type === "Identifier"
+      ? prop.key.name
+      : prop.key.type === "Literal"
+        ? String(prop.key.value)
+        : null
+    : null;
+
+/** The Poppins family for the heaviest weight this expression can yield. */
+const heavyFamilyOf = (node) => {
+  if (!node) return null;
+  if (node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression")
+    return heavyFamilyOf(node.expression);
+  if (node.type === "Literal")
+    return HEAVY_WEIGHT_FAMILY[String(node.value)] ?? null;
+  if (node.type === "ConditionalExpression")
+    return heavyFamilyOf(node.consequent) ?? heavyFamilyOf(node.alternate);
+  return null;
+};
+
+const noFontWeightWithoutFontFamily = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Disallow a heavy fontWeight in a style with no fontFamily — use FontFamily.* so the text stays in Poppins",
+    },
+    messages: {
+      useFontFamily:
+        "A heavy fontWeight with no fontFamily can draw in the system font. Use fontFamily: FontFamily.{{family}} from @/constants/theme instead.",
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      Property(node) {
+        if (propName(node) !== "fontWeight") return;
+        const family = heavyFamilyOf(node.value);
+        if (!family) return;
+        const siblings = node.parent.properties;
+        if (siblings.some((p) => propName(p) === "fontFamily")) return;
+        context.report({ node, messageId: "useFontFamily", data: { family } });
+      },
+    };
+  },
+};
+
 // ─── no-direct-chat-completions ─────────────────────────────────────────────
 // Every chat/vision completion goes through aiChat() (server/lib/ai-client.ts)
 // so the per-feature model table, OpenRouter routing and fallback apply
@@ -1011,5 +1076,6 @@ module.exports = {
     "no-dead-apiRequest-guard": noDeadApiRequestGuard,
     "no-shadowed-route-paramlist": noShadowedRouteParamList,
     "no-direct-chat-completions": noDirectChatCompletions,
+    "no-fontweight-without-fontfamily": noFontWeightWithoutFontFamily,
   },
 };

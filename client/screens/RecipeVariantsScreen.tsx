@@ -16,7 +16,7 @@ import {
   useRecipeVariants,
 } from "@/hooks/useRecipeCommunity";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
-import { BorderRadius, Spacing } from "@/constants/theme";
+import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { RecipeVariantDto } from "@shared/types/recipe-community";
 
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   footer: {
     textAlign: "center",

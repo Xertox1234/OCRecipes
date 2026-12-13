@@ -9,7 +9,12 @@ import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { getStepLabel } from "@/context/onboarding-steps";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 
 const DIET_TYPES = [
   {
@@ -99,7 +104,7 @@ export default function DietTypeScreen() {
           >
             <ThemedText
               type="small"
-              style={{ color: theme.success, fontWeight: "600" }}
+              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
             >
               {getStepLabel(currentStep, data.healthDataConsent)}
             </ThemedText>
@@ -159,7 +164,9 @@ export default function DietTypeScreen() {
                 <ThemedText
                   type="body"
                   style={{
-                    fontWeight: selected ? "600" : "400",
+                    fontFamily: selected
+                      ? FontFamily.semiBold
+                      : FontFamily.regular,
                     textAlign: "center",
                   }}
                 >

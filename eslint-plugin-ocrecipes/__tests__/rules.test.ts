@@ -878,6 +878,72 @@ tester.run(
   },
 );
 
+// ─── no-fontweight-without-fontfamily ──────────────────────────────────────
+//
+// Each Poppins face is its own font (Poppins_600SemiBold, …). A style that asks
+// for a heavy weight without naming one of them can draw in the system font:
+// seen on iOS, where ThemedText's Poppins_400Regular plus fontWeight "600" fell
+// back. The weight belongs in fontFamily.
+tester.run(
+  "no-fontweight-without-fontfamily",
+  plugin.rules["no-fontweight-without-fontfamily"],
+  {
+    valid: [
+      // The family carries the weight.
+      `const s = { fontFamily: FontFamily.semiBold, fontWeight: "600" };`,
+      `const s = { fontFamily: FontFamily.semiBold };`,
+      // Regular weight never needs another face.
+      `const s = { fontWeight: "400" };`,
+      `const s = { fontWeight: "normal" };`,
+      `const s = { fontWeight: selected ? "400" : "normal" };`,
+      // Not a weight at all.
+      `const s = { fontSize: 16 };`,
+      // A system font chosen on purpose keeps its weight.
+      `const s = { fontFamily: Fonts?.serif, fontWeight: "600" };`,
+    ],
+    invalid: [
+      {
+        code: `const s = { fontSize: 13, fontWeight: "600" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "semiBold" } }],
+      },
+      {
+        code: `const s = { fontWeight: "500" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "medium" } }],
+      },
+      {
+        code: `const s = { fontWeight: "bold" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "bold" } }],
+      },
+      {
+        code: `const s = { fontWeight: "800" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "bold" } }],
+      },
+      {
+        code: `const s = { fontWeight: "700" as const };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "bold" } }],
+      },
+      {
+        code: `const s = { fontWeight: 600 };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "semiBold" } }],
+      },
+      {
+        // A spread brings a family of a different weight: still the defect.
+        code: `const s = { ...Typography.small, fontWeight: "600" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "semiBold" } }],
+      },
+      {
+        code: `const s = { fontWeight: selected ? "600" : "400" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "semiBold" } }],
+      },
+      {
+        // The inline JSX form, the one that fell back on the recipe screen.
+        code: `const t = <ThemedText style={{ fontWeight: "600" }}>Contains:</ThemedText>;`,
+        errors: [{ messageId: "useFontFamily", data: { family: "semiBold" } }],
+      },
+    ],
+  },
+);
+
 // ─── Specifier resolution, enumerated ──────────────────────────────────────
 //
 // Four separate defects in this rule's history were all one mistake: a check
@@ -1050,6 +1116,15 @@ describe("eslint.config.js wiring", () => {
     // The negative side matters: a config edit that widened the glob to the
     // whole repo would still pass the assertion above.
     expect(await resolveRule("server/index.ts")).toBeNull();
+  });
+
+  it("enables no-fontweight-without-fontfamily for client sources only", async () => {
+    const rule = async (filePath: string) =>
+      (await new ESLint({}).calculateConfigForFile(filePath)).rules?.[
+        "ocrecipes/no-fontweight-without-fontfamily"
+      ] ?? null;
+    expect(await rule("client/screens/ScanScreen.tsx")).toEqual([2]);
+    expect(await rule("server/index.ts")).toBeNull();
   });
 
   // eslint-plugin-react-hooks 7 (SDK 56) adds the React Compiler rules to its

@@ -3,7 +3,12 @@ import { View, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "./ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { withOpacity, Spacing, BorderRadius } from "@/constants/theme";
+import {
+  withOpacity,
+  Spacing,
+  BorderRadius,
+  FontFamily,
+} from "@/constants/theme";
 
 interface CuratedBadgeProps {
   /** When true, show only the star icon without the "Curated" label. */
@@ -49,7 +54,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 11,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     letterSpacing: 0.2,
   },
 });

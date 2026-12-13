@@ -655,7 +655,7 @@ const styles = StyleSheet.create({
   },
   receiptButtonText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   itemCountText: {
     fontSize: 13,

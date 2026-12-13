@@ -16,7 +16,12 @@ import Animated from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSuccessPop } from "@/hooks/useSuccessAnimation";
-import { withOpacity, Spacing, BorderRadius } from "@/constants/theme";
+import {
+  withOpacity,
+  Spacing,
+  BorderRadius,
+  FontFamily,
+} from "@/constants/theme";
 import { ThemedText } from "@/components/ThemedText";
 import { FallbackImage } from "@/components/FallbackImage";
 import { SkeletonBox } from "@/components/SkeletonLoader";
@@ -343,7 +348,7 @@ function RecipeCardInner({
                 style={{
                   color: isSaved ? theme.buttonText : cardColors.link,
                   marginLeft: Spacing.xs,
-                  fontWeight: "600",
+                  fontFamily: FontFamily.semiBold,
                 }}
               >
                 {isSaving ? "Saving..." : isSaved ? "Saved" : "Save Recipe"}
@@ -444,7 +449,7 @@ const styles = StyleSheet.create({
   },
   stepNumber: {
     width: 24,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   stepText: {
     flex: 1,

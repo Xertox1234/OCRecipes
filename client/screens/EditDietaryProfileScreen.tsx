@@ -17,7 +17,12 @@ import { useConfirmationModal } from "@/components/ConfirmationModal";
 import { HEALTH_CONSENT_PROMPT } from "@/lib/health-consent";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   DIET_TYPES,
   HEALTH_CONDITIONS,
@@ -332,7 +337,11 @@ export default function EditDietaryProfileScreen({
                   <View style={styles.listItemContent}>
                     <ThemedText
                       type="body"
-                      style={{ fontWeight: selected ? "600" : "400" }}
+                      style={{
+                        fontFamily: selected
+                          ? FontFamily.semiBold
+                          : FontFamily.regular,
+                      }}
                     >
                       {condition.name}
                     </ThemedText>
@@ -392,7 +401,9 @@ export default function EditDietaryProfileScreen({
                     type="small"
                     style={{
                       color: selected ? theme.buttonText : theme.text,
-                      fontWeight: selected ? "600" : "400",
+                      fontFamily: selected
+                        ? FontFamily.semiBold
+                        : FontFamily.regular,
                     }}
                   >
                     {diet.name}
@@ -433,7 +444,9 @@ export default function EditDietaryProfileScreen({
                     type="small"
                     style={{
                       color: selected ? theme.buttonText : theme.text,
-                      fontWeight: selected ? "600" : "400",
+                      fontFamily: selected
+                        ? FontFamily.semiBold
+                        : FontFamily.regular,
                     }}
                   >
                     {dislike.name}
@@ -486,7 +499,9 @@ export default function EditDietaryProfileScreen({
                   <ThemedText
                     type="caption"
                     style={{
-                      fontWeight: selected ? "600" : "400",
+                      fontFamily: selected
+                        ? FontFamily.semiBold
+                        : FontFamily.regular,
                       textAlign: "center",
                     }}
                   >
@@ -535,7 +550,11 @@ export default function EditDietaryProfileScreen({
                   <View style={styles.listItemContent}>
                     <ThemedText
                       type="body"
-                      style={{ fontWeight: selected ? "600" : "400" }}
+                      style={{
+                        fontFamily: selected
+                          ? FontFamily.semiBold
+                          : FontFamily.regular,
+                      }}
                     >
                       {level.name}
                     </ThemedText>
@@ -589,7 +608,9 @@ export default function EditDietaryProfileScreen({
                     type="small"
                     style={{
                       color: selected ? theme.buttonText : theme.text,
-                      fontWeight: selected ? "600" : "400",
+                      fontFamily: selected
+                        ? FontFamily.semiBold
+                        : FontFamily.regular,
                     }}
                   >
                     {cuisine.name}
@@ -637,7 +658,11 @@ export default function EditDietaryProfileScreen({
                   <View style={styles.listItemContent}>
                     <ThemedText
                       type="body"
-                      style={{ fontWeight: selected ? "600" : "400" }}
+                      style={{
+                        fontFamily: selected
+                          ? FontFamily.semiBold
+                          : FontFamily.regular,
+                      }}
                     >
                       {level.name}
                     </ThemedText>
@@ -698,7 +723,11 @@ export default function EditDietaryProfileScreen({
                   <View style={styles.listItemContent}>
                     <ThemedText
                       type="body"
-                      style={{ fontWeight: selected ? "600" : "400" }}
+                      style={{
+                        fontFamily: selected
+                          ? FontFamily.semiBold
+                          : FontFamily.regular,
+                      }}
                     >
                       {time.name}
                     </ThemedText>

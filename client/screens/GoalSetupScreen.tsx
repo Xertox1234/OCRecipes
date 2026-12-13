@@ -53,7 +53,12 @@ import {
   weightUnitSpoken,
   heightUnitSpoken,
 } from "@shared/lib/units";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type {
@@ -987,7 +992,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.xs,
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   fieldLabel: {
     marginBottom: Spacing.sm,
@@ -1007,7 +1012,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   chipLabel: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   calculateButton: {
     marginTop: Spacing.lg,
@@ -1051,7 +1056,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.xs,
     fontSize: 24,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
     textAlign: "center",
     marginBottom: Spacing.xs,
   },

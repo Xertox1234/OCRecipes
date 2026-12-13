@@ -10,6 +10,7 @@ import {
   BorderRadius,
   withOpacity,
   MAX_FONT_SCALE_CONSTRAINED,
+  FontFamily,
 } from "@/constants/theme";
 import {
   getScanFlagBadgeVisuals,
@@ -51,7 +52,11 @@ export const ScanFlagBadge = React.memo(function ScanFlagBadge({
       <ThemedText
         type="caption"
         maxScale={MAX_FONT_SCALE_CONSTRAINED}
-        style={{ color, marginLeft: Spacing.xs, fontWeight: "600" }}
+        style={{
+          color,
+          marginLeft: Spacing.xs,
+          fontFamily: FontFamily.semiBold,
+        }}
       >
         {flag.title}
       </ThemedText>

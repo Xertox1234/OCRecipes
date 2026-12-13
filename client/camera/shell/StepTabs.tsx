@@ -11,7 +11,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
 import { stepCheckSpringConfig } from "@/constants/animations";
-import { CameraColors, Colors } from "@/constants/theme";
+import { CameraColors, Colors, FontFamily } from "@/constants/theme";
 import type { StepTabView } from "./barcode-flow";
 
 // Matches the design's on-dark check green (dark `success`) and ProductChip's
@@ -155,6 +155,6 @@ const styles = StyleSheet.create({
   },
   tabActive: { backgroundColor: ACTIVE_FILL },
   tabPressed: { opacity: 0.6 },
-  label: { fontSize: 12, fontWeight: "600", marginTop: 2 },
+  label: { fontSize: 12, fontFamily: FontFamily.semiBold, marginTop: 2 },
   sublabel: { fontSize: 10, opacity: 0.8 },
 });

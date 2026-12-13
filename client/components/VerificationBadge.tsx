@@ -9,6 +9,7 @@ import {
   BorderRadius,
   withOpacity,
   MAX_FONT_SCALE_CONSTRAINED,
+  FontFamily,
 } from "@/constants/theme";
 import {
   getBadgeConfig,
@@ -61,6 +62,6 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   roundBtnText: {
     color: CameraColors.text,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   titlePill: {
     backgroundColor: CameraColors.overlayMedium,

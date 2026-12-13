@@ -7,7 +7,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { scaleByServings, type NutrientRow } from "@/lib/label-analysis-utils";
 
 interface LabelNutritionFactsCardProps {
@@ -45,7 +50,10 @@ export function LabelNutritionFactsCard({
             <Feather name="smartphone" size={12} color={theme.info} />
             <ThemedText
               type="small"
-              style={{ color: theme.badgeInfoText, fontWeight: "600" }}
+              style={{
+                color: theme.badgeInfoText,
+                fontFamily: FontFamily.semiBold,
+              }}
             >
               Scanned locally
             </ThemedText>
@@ -76,14 +84,14 @@ export function LabelNutritionFactsCard({
                 type="body"
                 style={[
                   row.indented && styles.indented,
-                  row.bold && { fontWeight: "700" },
+                  row.bold && { fontFamily: FontFamily.bold },
                 ]}
               >
                 {row.label}
               </ThemedText>
               <ThemedText
                 type="body"
-                style={row.bold ? { fontWeight: "700" } : undefined}
+                style={row.bold ? { fontFamily: FontFamily.bold } : undefined}
               >
                 {scaledValue != null ? `${scaledValue}${row.unit}` : "—"}
               </ThemedText>
@@ -110,7 +118,7 @@ export function LabelNutritionFactsCard({
           >
             <ThemedText
               type="body"
-              style={{ color: theme.link, fontWeight: "600" }}
+              style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
             >
               Vitamins & Minerals
             </ThemedText>

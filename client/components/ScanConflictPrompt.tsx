@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
-import { withOpacity } from "@/constants/theme";
+import { withOpacity, FontFamily } from "@/constants/theme";
 import type { NutritionData } from "@/hooks/useNutritionLookup";
 
 // Must cover every member of the server's `ConflictField` union
@@ -68,7 +68,7 @@ function Column({
         <Text
           style={{
             color: theme.text,
-            fontWeight: selected ? "700" : "400",
+            fontFamily: selected ? FontFamily.bold : FontFamily.regular,
           }}
         >
           {title}
@@ -144,7 +144,7 @@ export function ScanConflictPrompt(props: {
 
 const styles = StyleSheet.create({
   card: { borderRadius: 12, padding: 16, marginBottom: 16, gap: 12 },
-  heading: { fontSize: 16, fontWeight: "600" },
+  heading: { fontSize: 16, fontFamily: FontFamily.semiBold },
   row: { flexDirection: "row", gap: 12 },
   col: { flex: 1, borderWidth: 2, borderRadius: 10, padding: 12, gap: 4 },
   colTitleRow: {

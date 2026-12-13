@@ -22,7 +22,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSuggestionInstructions } from "@/hooks/useSuggestionInstructions";
-import { Spacing, BorderRadius, Colors } from "@/constants/theme";
+import { Spacing, BorderRadius, Colors, FontFamily } from "@/constants/theme";
 import {
   expandTimingConfig,
   collapseTimingConfig,
@@ -273,7 +273,7 @@ export function SuggestionCard({
                   style={{
                     color: iconColor,
                     textTransform: "uppercase",
-                    fontWeight: "600",
+                    fontFamily: FontFamily.semiBold,
                     letterSpacing: 0.5,
                   }}
                 >
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   suggestionTitle: {
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
     marginBottom: Spacing.sm,
   },
   suggestionDescription: {
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.lg,
   },
   instructionsLabel: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     letterSpacing: 0.5,
     marginBottom: Spacing.md,
   },

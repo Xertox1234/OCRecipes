@@ -15,7 +15,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useDeleteSavedItem } from "@/hooks/useSavedItems";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   buildShareContent,
   formatSavedItemTime,
@@ -204,7 +209,7 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   title: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   description: {
     marginBottom: Spacing.sm,

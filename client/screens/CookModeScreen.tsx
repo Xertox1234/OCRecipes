@@ -30,7 +30,12 @@ import {
   stepSpeech,
   type CookCard,
 } from "@/lib/cook-mode-utils";
-import { Spacing, BorderRadius, Typography } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  Typography,
+  FontFamily,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, "CookMode">;
@@ -464,7 +469,7 @@ const styles = StyleSheet.create({
   },
   timerAction: {
     ...Typography.body,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   otherTimers: {
     flexDirection: "row",
@@ -498,7 +503,7 @@ const styles = StyleSheet.create({
   },
   primaryText: {
     ...Typography.body,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   secondaryButton: {
     minHeight: 52,
@@ -510,6 +515,6 @@ const styles = StyleSheet.create({
   },
   secondaryText: {
     ...Typography.body,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

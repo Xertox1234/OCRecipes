@@ -9,6 +9,7 @@ import {
   BorderRadius,
   withOpacity,
   MAX_FONT_SCALE_CONSTRAINED,
+  FontFamily,
 } from "@/constants/theme";
 import type { BadgeSeverityColorKey } from "./badge-severity-visuals";
 import {
@@ -49,7 +50,11 @@ export const AttributeChip = React.memo(function AttributeChip({
       <ThemedText
         type="caption"
         maxScale={MAX_FONT_SCALE_CONSTRAINED}
-        style={{ color, marginLeft: Spacing.xs, fontWeight: "600" }}
+        style={{
+          color,
+          marginLeft: Spacing.xs,
+          fontFamily: FontFamily.semiBold,
+        }}
       >
         {word}
       </ThemedText>

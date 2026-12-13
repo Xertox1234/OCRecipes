@@ -32,7 +32,7 @@ import { FallbackImage } from "@/components/FallbackImage";
 import { useTheme } from "@/hooks/useTheme";
 import { useHistoryData } from "@/hooks/useHistoryData";
 import { useOfflineGuard } from "@/hooks/useOfflineGuard";
-import { Spacing, BorderRadius } from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { pressSpringConfig, expandTimingConfig } from "@/constants/animations";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { ScannedItemResponse } from "@/types/api";
@@ -610,7 +610,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   itemName: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   macroRow: {
     flexDirection: "row",

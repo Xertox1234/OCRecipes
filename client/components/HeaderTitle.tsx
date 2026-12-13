@@ -2,7 +2,11 @@ import React from "react";
 import { View, StyleSheet, Image } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
-import { MAX_FONT_SCALE_CONSTRAINED, Spacing } from "@/constants/theme";
+import {
+  MAX_FONT_SCALE_CONSTRAINED,
+  Spacing,
+  FontFamily,
+} from "@/constants/theme";
 
 interface HeaderTitleProps {
   title: string;
@@ -40,6 +44,6 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 17,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

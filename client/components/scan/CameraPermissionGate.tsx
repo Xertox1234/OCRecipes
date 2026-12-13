@@ -7,6 +7,7 @@ import {
   View,
 } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { FontFamily } from "@/constants/theme";
 
 interface CameraPermissionGateProps {
   /** `"undetermined"` shows the ask; `"denied"` shows the Settings redirect. */
@@ -98,7 +99,11 @@ const styles = StyleSheet.create({
     padding: 32,
     gap: 16,
   },
-  permissionTitle: { fontSize: 22, fontWeight: "700", textAlign: "center" },
+  permissionTitle: {
+    fontSize: 22,
+    fontFamily: FontFamily.bold,
+    textAlign: "center",
+  },
   permissionBody: { fontSize: 15, textAlign: "center", lineHeight: 22 },
   // Fill and text colour come from the theme (accentSolid: 5.48:1 under
   // white). The old hardcoded #007AFF was about 4:1, below AA for 16px text.
@@ -108,7 +113,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     marginTop: 8,
   },
-  permissionBtnText: { fontWeight: "700", fontSize: 16 },
+  permissionBtnText: { fontFamily: FontFamily.bold, fontSize: 16 },
   permissionCancel: { paddingVertical: 12 },
   permissionCancelText: { fontSize: 15 },
 });

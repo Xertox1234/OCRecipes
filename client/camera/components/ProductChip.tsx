@@ -27,7 +27,7 @@ import {
   bannerEntrySpring,
   contentRevealTimingConfig,
 } from "@/constants/animations";
-import { CameraColors, Colors } from "@/constants/theme";
+import { CameraColors, Colors, FontFamily } from "@/constants/theme";
 import type { ScanPhase } from "../types/scan-phase";
 import {
   getBarcodeLockActions,
@@ -833,7 +833,7 @@ const styles = StyleSheet.create({
   topFlagText: {
     color: "#FFF", // hardcoded — camera overlay
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   thumb: {
     width: 44,
@@ -852,7 +852,7 @@ const styles = StyleSheet.create({
   name: {
     color: "#FFF", // hardcoded — camera overlay
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   btnPrimary: {
     backgroundColor: "#FFF", // hardcoded — camera overlay
@@ -864,7 +864,7 @@ const styles = StyleSheet.create({
   },
   btnPrimaryText: {
     color: "#1C1410", // hardcoded — warm ink on the white camera-overlay button
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     fontSize: 15,
   },
   btnPending: {
@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
   btnSecondaryText: {
     color: "rgba(255,255,255,0.8)",
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   optionalBadge: {
     color: "rgba(255,255,255,0.4)",
@@ -916,7 +916,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     color: CameraColors.text,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   cardSub: {
     color: CameraColors.textMuted,
@@ -956,7 +956,7 @@ const styles = StyleSheet.create({
   btnCardText: {
     color: CameraColors.text,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     // A label that wraps to a second line stays centred in its button.
     textAlign: "center",
   },

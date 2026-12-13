@@ -35,6 +35,7 @@ import {
   BorderRadius,
   CameraColors,
   withOpacity,
+  FontFamily,
 } from "@/constants/theme";
 import { logger } from "@/lib/logger";
 import {
@@ -302,7 +303,10 @@ export default function CookSessionCaptureScreen() {
           >
             <ThemedText
               type="body"
-              style={{ color: CameraColors.text, fontWeight: "600" }}
+              style={{
+                color: CameraColors.text,
+                fontFamily: FontFamily.semiBold,
+              }}
             >
               {permission?.status === "denied" && !permission.canAskAgain
                 ? "Open Settings"
@@ -360,7 +364,10 @@ export default function CookSessionCaptureScreen() {
               <Feather name="check" size={14} color={CameraColors.text} />
               <ThemedText
                 type="small"
-                style={{ color: CameraColors.text, fontWeight: "600" }}
+                style={{
+                  color: CameraColors.text,
+                  fontFamily: FontFamily.semiBold,
+                }}
               >
                 {ingredientCount} ingredient{ingredientCount !== 1 ? "s" : ""}
               </ThemedText>
@@ -416,7 +423,7 @@ export default function CookSessionCaptureScreen() {
                   color: theme.badgeWarningText,
                   marginLeft: Spacing.sm,
                   flex: 1,
-                  fontWeight: "600",
+                  fontFamily: FontFamily.semiBold,
                 }}
               >
                 {ALLERGEN_CHECK_FAILED_NOTICE}
@@ -498,7 +505,10 @@ export default function CookSessionCaptureScreen() {
           >
             <ThemedText
               type="body"
-              style={{ color: CameraColors.text, fontWeight: "600" }}
+              style={{
+                color: CameraColors.text,
+                fontFamily: FontFamily.semiBold,
+              }}
             >
               Done
             </ThemedText>

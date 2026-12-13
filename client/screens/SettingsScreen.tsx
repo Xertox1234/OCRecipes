@@ -45,7 +45,12 @@ import { apiRequest } from "@/lib/query-client";
 import { ApiError } from "@/lib/api-error";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { logger } from "@/lib/logger";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   HEALTH_PRIVACY_POLICY_URL,
   PRIVACY_POLICY_URL,
@@ -856,7 +861,7 @@ const styles = StyleSheet.create({
   },
   unitOptionLabel: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

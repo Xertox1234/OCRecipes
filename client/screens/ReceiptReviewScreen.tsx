@@ -429,7 +429,9 @@ export default function ReceiptReviewScreen() {
           accessibilityRole="button"
           accessibilityLabel="Try again"
         >
-          <ThemedText style={{ color: theme.buttonText, fontWeight: "600" }}>
+          <ThemedText
+            style={{ color: theme.buttonText, fontFamily: FontFamily.semiBold }}
+          >
             Try Again
           </ThemedText>
         </Pressable>
@@ -464,7 +466,9 @@ export default function ReceiptReviewScreen() {
           accessibilityRole="button"
           accessibilityLabel="Generate meal plan"
         >
-          <ThemedText style={{ color: theme.buttonText, fontWeight: "600" }}>
+          <ThemedText
+            style={{ color: theme.buttonText, fontFamily: FontFamily.semiBold }}
+          >
             Plan Meals
           </ThemedText>
         </Pressable>
@@ -474,7 +478,12 @@ export default function ReceiptReviewScreen() {
           accessibilityRole="button"
           accessibilityLabel="Skip and go home"
         >
-          <ThemedText style={{ color: theme.textSecondary, fontWeight: "500" }}>
+          <ThemedText
+            style={{
+              color: theme.textSecondary,
+              fontFamily: FontFamily.medium,
+            }}
+          >
             Skip
           </ThemedText>
         </Pressable>
@@ -507,7 +516,9 @@ export default function ReceiptReviewScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ThemedText style={{ color: theme.buttonText, fontWeight: "600" }}>
+          <ThemedText
+            style={{ color: theme.buttonText, fontFamily: FontFamily.semiBold }}
+          >
             Go Back
           </ThemedText>
         </Pressable>
@@ -615,7 +626,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 17,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginTop: Spacing.lg,
   },
   loadingSubtext: {
@@ -624,7 +635,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 17,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginTop: Spacing.lg,
     textAlign: "center",
   },
@@ -705,7 +716,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 11,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   bottomBar: {
     paddingTop: Spacing.sm,
@@ -719,7 +730,7 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   toast: {
     position: "absolute",
@@ -732,6 +743,6 @@ const styles = StyleSheet.create({
   toastText: {
     color: "#FFFFFF", // hardcoded
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

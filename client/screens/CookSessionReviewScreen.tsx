@@ -36,7 +36,12 @@ import {
   getConfidenceColor,
   getConfidenceLabel,
 } from "@/lib/confidence";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import {
   PREPARATION_OPTIONS,
@@ -241,7 +246,7 @@ export default function CookSessionReviewScreen() {
       <Card style={styles.ingredientCard}>
         <View style={styles.ingredientRow}>
           <View style={styles.ingredientInfo}>
-            <ThemedText type="body" style={{ fontWeight: "600" }}>
+            <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
               {item.name}
             </ThemedText>
             <ThemedText type="small" style={{ color: theme.textSecondary }}>
@@ -338,7 +343,7 @@ export default function CookSessionReviewScreen() {
                 />
                 <ThemedText
                   type="small"
-                  style={{ color: theme.link, fontWeight: "600" }}
+                  style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
                 >
                   Retry
                 </ThemedText>
@@ -407,7 +412,7 @@ export default function CookSessionReviewScreen() {
                 <Feather name="book-open" size={18} color={theme.link} />
                 <ThemedText
                   type="small"
-                  style={{ color: theme.link, fontWeight: "600" }}
+                  style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
                 >
                   Recipe
                 </ThemedText>
@@ -429,7 +434,7 @@ export default function CookSessionReviewScreen() {
                 <Feather name="repeat" size={18} color={theme.link} />
                 <ThemedText
                   type="small"
-                  style={{ color: theme.link, fontWeight: "600" }}
+                  style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
                 >
                   Substitutes
                 </ThemedText>
@@ -480,7 +485,8 @@ function ScrollablePrepPicker({
             type="small"
             style={{
               color: selected === option ? theme.success : theme.textSecondary,
-              fontWeight: selected === option ? "600" : "400",
+              fontFamily:
+                selected === option ? FontFamily.semiBold : FontFamily.regular,
             }}
           >
             {option}
@@ -506,7 +512,7 @@ function NutritionSummaryCard({
     >
       <ThemedText
         type="body"
-        style={{ fontWeight: "700", marginBottom: Spacing.md }}
+        style={{ fontFamily: FontFamily.bold, marginBottom: Spacing.md }}
       >
         Nutrition Summary
       </ThemedText>
@@ -564,7 +570,10 @@ function MacroItem({
 }) {
   return (
     <View style={styles.macroItem}>
-      <ThemedText type="h2" style={{ color, fontSize: 20, fontWeight: "700" }}>
+      <ThemedText
+        type="h2"
+        style={{ color, fontSize: 20, fontFamily: FontFamily.bold }}
+      >
         {value}
       </ThemedText>
       <ThemedText type="small" style={{ color, opacity: 0.8 }}>
@@ -686,7 +695,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     color: "#FFFFFF", // hardcoded
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   secondaryActions: {
     flexDirection: "row",

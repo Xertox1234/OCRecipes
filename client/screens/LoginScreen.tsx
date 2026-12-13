@@ -28,7 +28,7 @@ import {
 } from "@/lib/field-rules";
 import { useAuthContext } from "@/context/AuthContext";
 import { twoStepCodeParams } from "@/lib/second-factor-utils";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { Spacing, withOpacity, FontFamily } from "@/constants/theme";
 import {
   validateAuthForm,
   validateAuthFormFields,
@@ -668,7 +668,7 @@ const styles = StyleSheet.create({
     marginTop: "auto",
   },
   linkText: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   forgotLink: {
     alignSelf: "flex-end",

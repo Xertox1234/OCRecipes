@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Chip } from "@/components/Chip";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import {
   coachCardButton,
   coachCardSurface,
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   question: { gap: Spacing.xs },
-  questionText: { fontSize: 14, fontWeight: "600" },
+  questionText: { fontSize: 14, fontFamily: FontFamily.semiBold },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs },
   chip: { minHeight: 44, justifyContent: "center" },
   submit: coachCardButton.box,
