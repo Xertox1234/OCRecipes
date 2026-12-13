@@ -155,7 +155,7 @@ export function WeekGrid({
             <View key={mealType} style={styles.rowLabel}>
               <ThemedText
                 maxScale={GRID_MAX_FONT_SCALE}
-                style={[styles.rowLabelText, { color: theme.textSecondary }]}
+                style={[styles.rowLabelText, { color: theme.text }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
@@ -167,7 +167,7 @@ export function WeekGrid({
           <View style={styles.kcalLabel}>
             <ThemedText
               maxScale={GRID_MAX_FONT_SCALE}
-              style={[styles.rowLabelText, { color: theme.textSecondary }]}
+              style={[styles.rowLabelText, { color: theme.text }]}
             >
               kcal
             </ThemedText>
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
   },
   rowLabelText: {
     fontSize: 11,
-    fontFamily: FontFamily.medium,
+    fontFamily: FontFamily.semiBold,
   },
   kcalLabel: {
     height: KCAL_ROW_HEIGHT,

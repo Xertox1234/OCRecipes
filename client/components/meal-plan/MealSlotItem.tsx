@@ -165,7 +165,10 @@ export const MealSlotItem = React.memo(function MealSlotItem({
               height: 44,
               justifyContent: "center",
               alignItems: "center",
-              marginRight: Spacing.sm,
+              // The 44pt target reaches into the card's padding, so the
+              // circle sits beside the title, not across the card from it.
+              marginTop: CONTROL_TOP_OFFSET,
+              marginLeft: -Spacing.sm,
             },
             pressed && { opacity: 0.7 },
           ]}
@@ -255,6 +258,8 @@ export const MealSlotItem = React.memo(function MealSlotItem({
             height: 44,
             justifyContent: "center",
             alignItems: "center",
+            marginTop: CONTROL_TOP_OFFSET,
+            marginRight: -Spacing.sm,
           },
           pressed && { opacity: 0.7 },
         ]}
@@ -267,10 +272,15 @@ export const MealSlotItem = React.memo(function MealSlotItem({
   );
 });
 
+// The row's controls line up with its title (a 22pt line), not with the middle
+// of a card that may run to four lines: a 44pt target centred on that line.
+const TITLE_LINE = 22;
+const CONTROL_TOP_OFFSET = (TITLE_LINE - 44) / 2;
+
 const styles = StyleSheet.create({
   mealSlotItem: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     padding: Spacing.md,
     borderRadius: BorderRadius.card,
     marginBottom: Spacing.xs,

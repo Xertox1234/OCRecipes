@@ -97,7 +97,7 @@ export const WeekGridCell = React.memo(function WeekGridCell({
   onAddPress: (dateStr: string, mealType: MealType) => void;
   onDayPress: (dateStr: string) => void;
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const cell = day.cells[mealType];
   const accessibilityLabel = getCellAccessibilityLabel(day, mealType);
 
@@ -132,7 +132,16 @@ export const WeekGridCell = React.memo(function WeekGridCell({
     <PressableScale
       scaleTo={0.97}
       onPress={() => onDayPress(day.dateStr)}
-      style={[styles.cell, { backgroundColor: theme.backgroundSecondary }]}
+      style={[
+        styles.cell,
+        // In dark mode the secondary tier sits too close to the page for a
+        // planned meal to stand out from an empty slot; lift it one tier.
+        {
+          backgroundColor: isDark
+            ? theme.backgroundTertiary
+            : theme.backgroundSecondary,
+        },
+      ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
@@ -245,11 +254,10 @@ const styles = StyleSheet.create({
     paddingTop: BODY_PADDING_TOP,
     paddingBottom: BODY_PADDING_BOTTOM,
   },
-  // Without a picture the title still sits at the cell's foot, where a
-  // picture cell puts it, so titles line up along a row.
+  // Without a picture the title starts at the cell's top left, so titles of
+  // one, two or three lines all begin on the same line along a row.
   bodyFill: {
     flex: 1,
-    justifyContent: "flex-end",
   },
   overlay: {
     position: "absolute",
@@ -263,7 +271,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: TITLE_FONT_SIZE,
     lineHeight: TITLE_LINE_HEIGHT,
-    fontFamily: FontFamily.regular,
+    fontFamily: FontFamily.medium,
   },
   extraLine: {
     fontSize: EXTRA_LINE_FONT_SIZE,
