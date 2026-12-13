@@ -22,7 +22,11 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { DEFAULT_NUTRITION_GOALS } from "./constants/nutrition";
-import type { DerivedRecipeAllergen } from "./constants/allergens";
+import {
+  ALLERGY_NAME_MAX_LENGTH,
+  allergySeverities,
+  type DerivedRecipeAllergen,
+} from "./constants/allergens";
 import type { DietConflictId } from "./constants/diet-conflicts";
 import type { MealAudience } from "./types/family";
 import type { ChatMessageReportReason } from "./constants/chat-message-report";
@@ -407,9 +411,11 @@ export const mfaTrustedDevices = pgTable(
   ],
 );
 
+// One severity list and name limit, shared with parseUserAllergies
+// (shared/constants/allergens.ts), which checks stored allergies without zod.
 export const allergySchema = z.object({
-  name: z.string().max(100),
-  severity: z.enum(["mild", "moderate", "severe"]),
+  name: z.string().max(ALLERGY_NAME_MAX_LENGTH),
+  severity: z.enum(allergySeverities),
 });
 
 export type Allergy = z.infer<typeof allergySchema>;

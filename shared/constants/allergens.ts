@@ -19,6 +19,9 @@ export type AllergenId = (typeof allergenIds)[number];
 export const allergySeverities = ["mild", "moderate", "severe"] as const;
 export type AllergySeverity = (typeof allergySeverities)[number];
 
+/** Longest allergy name kept. `allergySchema` (shared/schema.ts) reads this too. */
+export const ALLERGY_NAME_MAX_LENGTH = 100;
+
 // ============================================================================
 // ALLERGEN DEFINITIONS (direct vs. derived ingredients)
 // ============================================================================
@@ -1469,10 +1472,13 @@ export function parseUserAllergies(
   const result: { name: string; severity: AllergySeverity }[] = [];
   for (const item of raw) {
     // Hand-rolled equivalent of `allergySchema` (shared/schema.ts) so this
-    // file stays free of zod/drizzle for the web bundle.
+    // file stays free of zod/drizzle for the web bundle. Both read the same
+    // severity list and name limit; allergens-parse-parity.test.ts keeps the
+    // two in step.
     if (typeof item !== "object" || item === null) continue;
     const { name, severity } = item as { name?: unknown; severity?: unknown };
-    if (typeof name !== "string" || name.length > 100) continue;
+    if (typeof name !== "string" || name.length > ALLERGY_NAME_MAX_LENGTH)
+      continue;
     if (!(allergySeverities as readonly unknown[]).includes(severity)) continue;
     result.push({ name, severity: severity as AllergySeverity });
   }
