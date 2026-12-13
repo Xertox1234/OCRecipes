@@ -3,7 +3,7 @@ title: "IAP: transient store errors, startup config checks, revoke ordering and 
 status: backlog
 priority: medium
 created: 2026-10-29
-updated: 2026-10-29
+updated: 2026-12-13
 assignee:
 labels: [deferred, iap, security]
 github_issue:
@@ -74,3 +74,11 @@ Each item checked against the code first:
 ### 2026-11-19
 
 - **Added from the 2026-11-19 reliability audit (L-rel-5):** the Apple receipt verifier and the #1857 first-claim status check (`server/services/apple-subscription-status.ts:19-107`, `receipt-validation.ts:125-144`, `routes/subscription.ts:78-101`) are pinned to one `APPLE_ENVIRONMENT`. With `production`, a TestFlight / App Review sandbox purchase fails, and the status call would return 404 → `STORE_API_ERROR` + a Sentry event on every retry. Apple's documented approach is production first, then sandbox on "not found". Also: the status call's `Promise.race` timeout does not abort the underlying HTTP request. Check both during the launch-gated sandbox pass.
+
+### 2026-12-13
+
+- Owner decision (triage): **fix the L-rel-5 code now**, not at the launch pass. Apple receipt
+  verification and the first-claim status check try production first and fall back to sandbox on
+  "not found" (Apple's documented order), and the status call's timeout aborts the HTTP request.
+  Done by hand in an interactive session (IAP is never delegated), with tests. The sandbox
+  purchase/restore/refund checks stay launch-gated.

@@ -3,7 +3,7 @@ title: "Adding a popular pick from meal suggestions is likely refused: it has no
 status: backlog
 priority: medium
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-13
 assignee:
 labels: [deferred, client, server]
 github_issue:
@@ -34,3 +34,13 @@ The web planner (S4) does not draw popular picks for this reason.
 ### 2026-12-05
 
 - Filed from the web planner S4 build. Claim rests on code reading only.
+
+### 2026-12-13
+
+- Owner decision (triage): if the route test reproduces the refusal, **send the real recipe**. The
+  popular-picks query (`getPopularPicksByMealType`, `server/storage/meal-plan-analytics.ts`) also
+  returns the ingredients and instructions of one saved `ai_suggestion` copy of each pick (e.g. the
+  newest), and the phone's `PopularPickCard` passes them through instead of `[]`. Do not excuse
+  empty recipes on the server, and do not hide the section. These are AI-made suggestions, not
+  recipes people wrote; return only ingredients and steps (no user ids or other row fields).
+- With that, the web planner may draw popular picks too (third criterion).

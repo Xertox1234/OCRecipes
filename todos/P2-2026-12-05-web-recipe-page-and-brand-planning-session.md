@@ -3,12 +3,12 @@ title: "Planning session: settle the web brand, then spec the web recipe page"
 status: backlog
 priority: medium
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-13
 assignee:
 labels: [deferred, web, planning]
 github_issue:
 human_led: true
-blocked_reason: "Owner-led planning session (brand decision, then web recipe page spec); deferred by the owner 2026-12-05"
+blocked_reason: "Owner-led brainstorm for the web recipe page spec (brand settled 2026-12-13: OCRecipes)"
 ---
 
 # Planning session: settle the web brand, then spec the web recipe page
@@ -44,7 +44,7 @@ runs at `ocrecipes.com` under that name.
 
 ## Acceptance Criteria
 
-- [ ] Brand decided by the owner and written down: Q4 struck through in the planner spec with the
+- [x] Brand decided by the owner and written down: Q4 struck through in the planner spec with the
       answer and date, and the cookbook studio spec's open question 1 updated to match.
 - [ ] A design spec for the web recipe page, written in a brainstorming session the owner leads
       (`docs/superpowers/specs/YYYY-MM-DD-web-recipe-page-design.md`), covering at least: view a
@@ -100,3 +100,9 @@ runs at `ocrecipes.com` under that name.
 
 - Created on the owner's request after the planner's S5 merged: Q5 answered "yes, next spec", Q4
   folded in, the session deferred.
+
+### 2026-12-13
+
+- Triage: owner decided the brand — the website keeps the name **OCRecipes**. Q4 struck through in
+  the planner spec; the cookbook studio spec's D1 row and open question 1 updated to match.
+- Left: the web recipe page spec, an owner-led brainstorm (still `human_led`).
