@@ -165,3 +165,16 @@ export function validateMealPlanDateRange(
 
   return { valid: true, start, end };
 }
+
+/**
+ * Query for GET /api/meal-plan/recipes. `q` is a title search: trimmed, at most
+ * 100 characters, and an empty (or blank) `q` means no search.
+ */
+export const mealPlanRecipesQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .transform((q) => (q ? q : undefined)),
+});

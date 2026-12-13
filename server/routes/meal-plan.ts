@@ -45,6 +45,7 @@ import {
   addMealPlanItemSchema,
   changeMealPlanItemSourceSchema,
   createMealPlanRecipeSchema,
+  mealPlanRecipesQuerySchema,
   validateMealPlanDateRange,
 } from "./_meal-plan-schemas";
 import { NUTRITION_CAPS } from "@shared/constants/nutrition";
@@ -154,14 +155,29 @@ async function readyInlineRecipe(
 }
 
 export function register(app: Express): void {
-  // GET /api/meal-plan/recipes - Get user's meal plan recipes
+  // GET /api/meal-plan/recipes - Get user's meal plan recipes (optional ?q= title search)
   app.get(
     "/api/meal-plan/recipes",
     requireAuth,
     crudRateLimit,
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
-        const recipes = await storage.getUserMealPlanRecipes(req.userId);
+        const parsed = mealPlanRecipesQuerySchema.safeParse(req.query);
+        if (!parsed.success) {
+          sendError(
+            res,
+            400,
+            formatZodError(parsed.error),
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+        const recipes = await storage.getUserMealPlanRecipes(
+          req.userId,
+          undefined,
+          undefined,
+          parsed.data.q,
+        );
         res.json(recipes);
       } catch (error) {
         handleRouteError(res, error, "fetch recipes");
