@@ -1,9 +1,9 @@
 ---
 title: "fontWeight without a Poppins fontFamily draws text in the system font"
-status: backlog
+status: done
 priority: low
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-13
 assignee:
 labels: [deferred, design-system]
 github_issue:
@@ -23,13 +23,23 @@ Deferred because the count is large: a grep for `fontWeight: "[5-9]00"` or `"bol
 
 ## Acceptance Criteria
 
-- [ ] Each `fontWeight` 500/600/700/bold site in `client/` is classed as: already has a Poppins `fontFamily`, should get `FontFamily.medium|semiBold|bold`, or is system font on purpose.
-- [ ] The sites that should be Poppins use `FontFamily.*` from `client/constants/theme.ts` in place of `fontWeight`.
-- [ ] One screen with several fixed sites is checked on the iOS simulator and on Android.
-- [ ] If a lint rule can catch a `fontWeight` with no `fontFamily`, say so in the PR; adding it is optional.
+- [x] Each `fontWeight` 500/600/700/bold site in `client/` is classed as: already has a Poppins `fontFamily`, should get `FontFamily.medium|semiBold|bold`, or is system font on purpose.
+- [x] The sites that should be Poppins use `FontFamily.*` from `client/constants/theme.ts` in place of `fontWeight`.
+- [ ] One screen with several fixed sites is checked on the iOS simulator and on Android. (iOS done; Android open: no emulator, and the phones get branch code only by OTA.)
+- [x] If a lint rule can catch a `fontWeight` with no `fontFamily`, say so in the PR; adding it is optional.
 
 ## Implementation Notes
 
 - Find the sites: `grep -rn 'fontWeight: "[5-9]00"\|fontWeight: "bold"' client --include=*.tsx | grep -v __tests__`
 - `ThemedText` sets a Poppins family per `type`; a `style` override with only `fontWeight` is the pattern that fell back.
 - Check Android separately: font weight fallback behaves differently there, and this was only seen on iOS.
+
+## Resolution (2026-12-13)
+
+- AST scan of client/: 244 fontWeight sites. 191 heavy weights had no fontFamily (164 plain, 20 `selected ? "600" : "400"`, 7 beside a `...Typography.x` spread); all now use `FontFamily.*`. 52 already named the matching face. QuickLogDrawer `logAllText` paired `medium` with "600" and now uses `semiBold`. CookbookCoverPlate's system serif is on purpose and stays.
+- New lint rule `ocrecipes/no-fontweight-without-fontfamily` (client/ only) with RuleTester cases.
+- iPad simulator, Edit Preferences: before the fix a selected health-condition row drew in Poppins Regular (the "600" was dropped, not a system-font fallback here); after, Poppins SemiBold.
+
+## Updates
+
+- 2026-12-13: Criterion 3 not met: Android check open (no emulator on this Mac; the phones run preview builds and get branch code only by OTA, held to roadmap end). iOS checked on the iPad simulator.
