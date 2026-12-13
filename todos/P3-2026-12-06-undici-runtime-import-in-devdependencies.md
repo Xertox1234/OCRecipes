@@ -3,7 +3,7 @@ title: "Server code imports undici at runtime, but undici is not a declared depe
 status: backlog
 priority: low
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-13
 assignee:
 labels: [deferred, architecture]
 github_issue:
@@ -29,3 +29,10 @@ Found during V3 Task 4 (2026-12-06); the wording was corrected in the PR 3 confi
 - Files: `package.json`, `package-lock.json`.
 - Run the install in a worktree, never the shared main checkout while executors run.
 - Node 22's global `fetch`/`FormData`/`WebSocket` are an alternative, but step 0 found `sdp` must go as a plain form field; re-check that against the global `FormData` before switching.
+
+## Updates
+
+### 2026-12-13
+
+- Triage: declare `undici` under `dependencies` (the first criterion as written). Not switching to
+  Node's global `fetch`/`FormData`/`WebSocket`; that alternative is dropped.

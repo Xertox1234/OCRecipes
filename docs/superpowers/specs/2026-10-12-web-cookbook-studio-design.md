@@ -34,7 +34,7 @@ People treasure their recipes; a family cookbook is something a mother hands to 
 
 | #   | Decision                                                                                                                                                                                                                                                                 |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| D1  | The web app is **its own product**, not a port of the phone app. Centerpiece: Cookbook Creation. Brand (OCRecipes vs its own name) is **open** (§14).                                                                                                                    |
+| D1  | The web app is **its own product**, not a port of the phone app. Centerpiece: Cookbook Creation. Brand: **OCRecipes** (owner, 2026-12-13; §14).                                                                                                                          |
 | D2  | **Stack:** Astro + React islands on Cloudflare; the existing **Express + Drizzle + Railway Postgres** stays the single source of truth and the **only** sign-in system.                                                                                                  |
 | D3  | **No CMS.** EmDash rejected (staff-only accounts, sandboxed plugins, no member accounts); Payload rejected (second back end + auth bridge; visual editor is paid Enterprise); Puck rejected (generic page model). EmDash may later host a marketing/editorial site only. |
 | D4  | **Our own cookbook editor** (dnd-kit + Tiptap + our page components) over **our own document format**.                                                                                                                                                                   |
@@ -240,7 +240,8 @@ M1 precedes M2: every later stage needs a signed-in browser. Each stage is its o
 
 ## 14. Open questions
 
-1. **Brand:** launch under OCRecipes or as its own app? (Nothing above depends on it.)
+1. ~~**Brand:** launch under OCRecipes or as its own app?~~ Answered by the owner 2026-12-13:
+   **OCRecipes**, the same name as the app, at `ocrecipes.com`.
 2. **Printer:** Lulu vs Prodigi — decided by sample prints in M4; sets `format.size` options.
 3. **Markup:** flat, percent, or both; and the default assistant spending limits.
 4. **PDF retention (proposed default, not yet confirmed):** keep finished PDFs 30 days, then delete; re-download re-renders.

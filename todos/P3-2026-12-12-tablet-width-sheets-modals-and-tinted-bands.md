@@ -3,7 +3,7 @@ title: "Tablet width: bottom sheets, Modals and tinted bands still span the full
 status: backlog
 priority: low
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-13
 assignee:
 labels: [deferred, client]
 github_issue:
@@ -58,3 +58,9 @@ Phones are not affected (the widest phone is 440 pt).
 ### 2026-12-12
 
 - Initial creation (deferred from the app-wide content-width PR after the iPad simulator check).
+
+### 2026-12-13
+
+- Owner decision (triage): the three tinted bands go **full width** — the tint or photo runs edge to
+  edge and the content inside stays in the centred `MAX_CONTENT_WIDTH` column (the `FULL_BLEED_ROUTES`
+  opt-out plus an inner column, or a background layer outside the column). Not restyled as cards.
