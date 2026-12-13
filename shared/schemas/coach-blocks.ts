@@ -1,7 +1,7 @@
 // shared/schemas/coach-blocks.ts
 import { z } from "zod";
 import { mealPlanDaySchema, type MealPlanDay } from "./meal-plan";
-import { allergenIdSchema } from "../constants/allergens";
+import { allergenIdSchema } from "../constants/allergen-schemas";
 import { mealTypeSchema } from "../constants/meal-types";
 import { writeCardBlockSchema } from "./coach-write-cards";
 import { formBlockSchema } from "./coach-form";

@@ -3,8 +3,8 @@ import { mealTypeSchema } from "../constants/meal-types";
 import {
   allergenIdSchema,
   allergySeveritySchema,
-  type AllergenId,
-} from "../constants/allergens";
+} from "../constants/allergen-schemas";
+import type { AllergenId } from "../constants/allergens";
 import type { ReminderMutes } from "../types/reminders";
 import { FAMILY_NAME_MAX } from "../types/family";
 

@@ -1,7 +1,5 @@
 import {
   allergenIds,
-  allergenIdSchema,
-  allergySeveritySchema,
   ALLERGEN_INGREDIENT_MAP,
   detectAllergens,
   deriveRecipeAllergens,
@@ -11,6 +9,7 @@ import {
   _testInternals,
   type AllergySeverity,
 } from "../allergens";
+import { allergenIdSchema, allergySeveritySchema } from "../allergen-schemas";
 
 const { normalizeAllergenId, ingredientContainsKeyword } = _testInternals;
 

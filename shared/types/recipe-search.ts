@@ -1,8 +1,6 @@
 import { z } from "zod";
-import {
-  allergenIdSchema,
-  type DerivedRecipeAllergen,
-} from "@shared/constants/allergens";
+import type { DerivedRecipeAllergen } from "@shared/constants/allergens";
+import { allergenIdSchema } from "@shared/constants/allergen-schemas";
 import {
   parseDietConflicts,
   type DietConflictId,
