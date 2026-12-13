@@ -1,6 +1,6 @@
 ---
 title: "A suggestion card is dropped whole when one item names an unknown screen"
-status: backlog
+status: done
 priority: medium
 created: 2026-12-04
 updated: 2026-12-04
@@ -25,11 +25,11 @@ Not confirmed: how often the model does this. One sighting, in one local run.
 
 ## Acceptance Criteria
 
-- [ ] A `suggestion_list` whose one item has a navigate action with an unknown screen still renders, with that item shown without an action (not tappable).
-- [ ] An item whose screen is known but whose params fail that screen's param schema is treated the same way.
-- [ ] A list in which every item is otherwise valid is unchanged.
-- [ ] An `action_card` with an unknown screen is still dropped (its only purpose is the action).
-- [ ] Tests cover each case above, at the place the server parses the model's blocks.
+- [x] A `suggestion_list` whose one item has a navigate action with an unknown screen still renders, with that item shown without an action (not tappable).
+- [x] An item whose screen is known but whose params fail that screen's param schema is treated the same way.
+- [x] A list in which every item is otherwise valid is unchanged.
+- [x] An `action_card` with an unknown screen is still dropped (its only purpose is the action).
+- [x] Tests cover each case above, at the place the server parses the model's blocks.
 
 ## Implementation Notes
 
