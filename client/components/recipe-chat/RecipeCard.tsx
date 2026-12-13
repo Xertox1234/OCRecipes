@@ -23,6 +23,7 @@ import { SkeletonBox } from "@/components/SkeletonLoader";
 import { RecipeDietTags } from "@/components/recipe-detail/RecipeDietTags";
 import type { StreamingRecipe } from "@/hooks/useChat";
 import { formatIngredientLine } from "@/lib/format";
+import { recipeCardColors } from "./recipe-card-style";
 
 // Enable LayoutAnimation on Android
 if (
@@ -120,16 +121,10 @@ function RecipeCardInner({
     onFavourite();
   }, [isSaving, onFavourite, isSaved, isFavourited, triggerHeartPop, haptics]);
 
+  const cardColors = recipeCardColors(theme);
+
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: theme.backgroundRoot,
-          borderColor: withOpacity(theme.text, 0.1),
-        },
-      ]}
-    >
+    <View style={[styles.card, cardColors.surface]}>
       {/* Image — a missing image once loading is over (null: generation
           failed or timed out) is final, so FallbackImage shows its
           no-image placeholder instead of a skeleton that never resolves. */}
@@ -138,7 +133,7 @@ function RecipeCardInner({
           <SkeletonBox
             width="100%"
             height={IMAGE_HEIGHT}
-            borderRadius={BorderRadius.card}
+            borderRadius={BorderRadius.sm}
           />
         ) : (
           <FallbackImage
@@ -180,7 +175,11 @@ function RecipeCardInner({
       {recipe.description ? (
         <ThemedText
           type="body"
-          style={{ color: theme.textSecondary, marginBottom: Spacing.sm }}
+          style={{
+            color: theme.textSecondary,
+            marginBottom: Spacing.sm,
+            marginHorizontal: Spacing.md,
+          }}
         >
           {recipe.description}
         </ThemedText>
@@ -264,7 +263,7 @@ function RecipeCardInner({
             <View key={`step-${i}`} style={styles.stepRow}>
               <ThemedText
                 type="caption"
-                style={[styles.stepNumber, { color: theme.link }]}
+                style={[styles.stepNumber, { color: cardColors.link }]}
               >
                 {i + 1}
               </ThemedText>
@@ -279,17 +278,14 @@ function RecipeCardInner({
       {/* Diet Tags */}
       {recipe.dietTags && recipe.dietTags.length > 0 && (
         <View style={styles.tagsSection}>
-          <RecipeDietTags tags={recipe.dietTags} />
+          <RecipeDietTags tags={recipe.dietTags} fill={cardColors.lift} />
         </View>
       )}
 
       {/* Allergen Warning */}
       {allergenWarning ? (
         <View
-          style={[
-            styles.allergenBanner,
-            { backgroundColor: withOpacity(theme.error, 0.08) },
-          ]}
+          style={[styles.allergenBanner, { backgroundColor: cardColors.lift }]}
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
         >
@@ -320,7 +316,7 @@ function RecipeCardInner({
                 isSaved
                   ? { backgroundColor: theme.accentSolid }
                   : {
-                      borderColor: theme.link,
+                      borderColor: cardColors.link,
                       borderWidth: 1.5,
                       backgroundColor: "transparent",
                     },
@@ -334,18 +330,18 @@ function RecipeCardInner({
               accessibilityState={{ disabled: isSaved || isSaving }}
             >
               {isSaving ? (
-                <ActivityIndicator size="small" color={theme.link} />
+                <ActivityIndicator size="small" color={cardColors.link} />
               ) : (
                 <Feather
                   name={isSaved ? "check" : "bookmark"}
                   size={16}
-                  color={isSaved ? theme.buttonText : theme.link}
+                  color={isSaved ? theme.buttonText : cardColors.link}
                 />
               )}
               <ThemedText
                 type="body"
                 style={{
-                  color: isSaved ? theme.buttonText : theme.link,
+                  color: isSaved ? theme.buttonText : cardColors.link,
                   marginLeft: Spacing.xs,
                   fontWeight: "600",
                 }}
@@ -400,8 +396,6 @@ export function announceAllergenWarning(warning: string): void {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: BorderRadius.card,
-    borderWidth: 1,
     overflow: "hidden",
     marginTop: Spacing.sm,
   },
@@ -412,8 +406,8 @@ const styles = StyleSheet.create({
   image: {
     width: "100%",
     height: IMAGE_HEIGHT,
-    borderTopLeftRadius: BorderRadius.card,
-    borderTopRightRadius: BorderRadius.card,
+    borderTopLeftRadius: BorderRadius.sm,
+    borderTopRightRadius: BorderRadius.sm,
   },
   headerRow: {
     flexDirection: "row",

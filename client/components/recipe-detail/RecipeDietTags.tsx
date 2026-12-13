@@ -11,24 +11,30 @@ import {
 
 interface RecipeDietTagsProps {
   tags: string[];
+  /** Pill fill when the tags sit on a `backgroundSecondary` card, where the
+   *  default tint leaves the label under AA. */
+  fill?: string;
 }
 
-export function RecipeDietTags({ tags }: RecipeDietTagsProps) {
+export function RecipeDietTags({ tags, fill }: RecipeDietTagsProps) {
   return (
     <View style={styles.tagRow}>
       {tags.map((tag) => (
-        <TagPill key={tag} tag={tag} />
+        <TagPill key={tag} tag={tag} fill={fill} />
       ))}
     </View>
   );
 }
 
-function TagPill({ tag }: { tag: string }) {
+function TagPill({ tag, fill }: { tag: string; fill?: string }) {
   const { theme } = useTheme();
 
   return (
     <View
-      style={[styles.tag, { backgroundColor: withOpacity(theme.link, 0.1) }]}
+      style={[
+        styles.tag,
+        { backgroundColor: fill ?? withOpacity(theme.link, 0.1) },
+      ]}
     >
       <ThemedText style={[styles.tagText, { color: theme.link }]}>
         {tag}
