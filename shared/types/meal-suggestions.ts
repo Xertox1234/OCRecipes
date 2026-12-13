@@ -24,6 +24,10 @@ export interface PopularPick {
   difficulty: string | null;
   dietTags: string[];
   pickCount: number;
+  /** Ingredients of one saved AI-suggestion copy of this pick; [] if none. */
+  ingredients: { name: string; quantity?: string; unit?: string }[];
+  /** Steps of that same copy; [] if none. */
+  instructions: string[];
 }
 
 export interface MealSuggestionResponse {

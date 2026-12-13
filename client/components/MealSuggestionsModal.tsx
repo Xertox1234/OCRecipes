@@ -167,8 +167,8 @@ const PopularPickCard = React.memo(function PopularPickCard({
         pick.difficulty === "Hard"
           ? pick.difficulty
           : "Easy",
-      ingredients: [],
-      instructions: [],
+      ingredients: pick.ingredients,
+      instructions: pick.instructions,
       dietTags: pick.dietTags,
     });
   }, [haptics, onSelect, pick]);

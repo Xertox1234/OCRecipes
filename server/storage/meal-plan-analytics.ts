@@ -265,6 +265,8 @@ export async function getPopularPicksByMealType(
     difficulty: string | null;
     dietTags: string[];
     pickCount: number;
+    ingredients: { name: string; quantity?: string; unit?: string }[];
+    instructions: string[];
   }[]
 > {
   const rows = await db
@@ -311,9 +313,176 @@ export async function getPopularPicksByMealType(
     .orderBy(sql`count(distinct ${mealPlanRecipes.userId}) DESC`)
     .limit(limit);
 
-  return rows.map((r) => ({
-    ...r,
-    dietTags: (r.dietTags as string[] | null) ?? [],
-    pickCount: Number(r.pickCount),
-  }));
+  const recipes = await getNewestSavedCopies(userId, rows);
+
+  return rows.map((r) => {
+    const copy = recipes.get(pickKey(r));
+    return {
+      ...r,
+      dietTags: (r.dietTags as string[] | null) ?? [],
+      pickCount: Number(r.pickCount),
+      ingredients: copy?.ingredients ?? [],
+      instructions: copy?.instructions ?? [],
+    };
+  });
+}
+
+/** The columns a popular pick is grouped by. Two picks can share a title. */
+interface PickGroup {
+  title: string;
+  description: string | null;
+  calories: string | null;
+  protein: string | null;
+  carbs: string | null;
+  fat: string | null;
+  prepTimeMinutes: number | null;
+  difficulty: string | null;
+  dietTags: unknown;
+}
+
+function pickKey(p: PickGroup): string {
+  return JSON.stringify([
+    p.title,
+    p.description,
+    p.calories,
+    p.protein,
+    p.carbs,
+    p.fat,
+    p.prepTimeMinutes,
+    p.difficulty,
+    p.dietTags ?? null,
+  ]);
+}
+
+/** How many of the newest saved copies of one pick are read. */
+const COPIES_PER_PICK = 5;
+
+/**
+ * Ingredients and steps of the newest saved `ai_suggestion` copy of each pick
+ * (another user's, not soft-deleted) that has any, keyed by `pickKey`. A copy
+ * belongs to a pick only when every grouped column matches, not just the title.
+ * Only the newest `COPIES_PER_PICK` copies with content are read per pick, so
+ * a pick saved by many people stays one small read. Only ingredients and steps
+ * leave this function: no user id or other row field, so a pick never exposes
+ * who saved it. A pick with no such copy is absent from the map.
+ */
+async function getNewestSavedCopies(
+  userId: string,
+  picks: PickGroup[],
+): Promise<
+  Map<
+    string,
+    {
+      ingredients: { name: string; quantity?: string; unit?: string }[];
+      instructions: string[];
+    }
+  >
+> {
+  const result = new Map<
+    string,
+    {
+      ingredients: { name: string; quantity?: string; unit?: string }[];
+      instructions: string[];
+    }
+  >();
+  if (picks.length === 0) return result;
+
+  // Same columns, same order, as the GROUP BY in getPopularPicksByMealType.
+  const groupColumns = [
+    mealPlanRecipes.title,
+    mealPlanRecipes.description,
+    mealPlanRecipes.caloriesPerServing,
+    mealPlanRecipes.proteinPerServing,
+    mealPlanRecipes.carbsPerServing,
+    mealPlanRecipes.fatPerServing,
+    mealPlanRecipes.prepTimeMinutes,
+    mealPlanRecipes.difficulty,
+    mealPlanRecipes.dietTags,
+  ];
+  const ranked = db
+    .select({
+      id: mealPlanRecipes.id,
+      title: mealPlanRecipes.title,
+      description: mealPlanRecipes.description,
+      calories: mealPlanRecipes.caloriesPerServing,
+      protein: mealPlanRecipes.proteinPerServing,
+      carbs: mealPlanRecipes.carbsPerServing,
+      fat: mealPlanRecipes.fatPerServing,
+      prepTimeMinutes: mealPlanRecipes.prepTimeMinutes,
+      difficulty: mealPlanRecipes.difficulty,
+      dietTags: mealPlanRecipes.dietTags,
+      instructions: mealPlanRecipes.instructions,
+      copyRank:
+        sql<number>`row_number() over (partition by ${sql.join(groupColumns, sql`, `)} order by ${mealPlanRecipes.id} desc)`.as(
+          "copy_rank",
+        ),
+    })
+    .from(mealPlanRecipes)
+    .where(
+      and(
+        inArray(
+          mealPlanRecipes.title,
+          picks.map((p) => p.title),
+        ),
+        eq(mealPlanRecipes.sourceType, "ai_suggestion"),
+        ne(mealPlanRecipes.userId, userId),
+        isNull(mealPlanRecipes.deletedAt),
+        // Only copies with something to send, so empty copies never push a
+        // usable one out of the newest COPIES_PER_PICK.
+        sql`(jsonb_array_length(coalesce(${mealPlanRecipes.instructions}, '[]'::jsonb)) > 0 or exists (select 1 from ${recipeIngredients} where ${recipeIngredients.recipeId} = ${mealPlanRecipes.id}))`,
+      ),
+    )
+    .as("ranked");
+
+  const wanted = new Set(picks.map(pickKey));
+  const copies = (
+    await db
+      .select()
+      .from(ranked)
+      .where(lte(ranked.copyRank, COPIES_PER_PICK))
+      .orderBy(sql`${ranked.id} DESC`)
+  ).filter((c) => wanted.has(pickKey(c)));
+  if (copies.length === 0) return result;
+
+  const ingredientRows = await db
+    .select({
+      recipeId: recipeIngredients.recipeId,
+      name: recipeIngredients.name,
+      quantity: recipeIngredients.quantity,
+      unit: recipeIngredients.unit,
+    })
+    .from(recipeIngredients)
+    .where(
+      inArray(
+        recipeIngredients.recipeId,
+        copies.map((c) => c.id),
+      ),
+    )
+    .orderBy(recipeIngredients.displayOrder, recipeIngredients.id);
+
+  const byRecipe = new Map<number, typeof ingredientRows>();
+  for (const row of ingredientRows) {
+    const list = byRecipe.get(row.recipeId) ?? [];
+    list.push(row);
+    byRecipe.set(row.recipeId, list);
+  }
+
+  // `copies` is newest first, so the first usable copy per pick wins.
+  for (const copy of copies) {
+    const key = pickKey(copy);
+    if (result.has(key)) continue;
+    const instructions = (copy.instructions ?? []).filter(
+      (step) => step.trim().length > 0,
+    );
+    const ingredients = (byRecipe.get(copy.id) ?? [])
+      .filter((i) => i.name.trim().length > 0)
+      .map((i) => ({
+        name: i.name,
+        ...(i.quantity != null ? { quantity: String(Number(i.quantity)) } : {}),
+        ...(i.unit ? { unit: i.unit } : {}),
+      }));
+    if (instructions.length === 0 && ingredients.length === 0) continue;
+    result.set(key, { ingredients, instructions });
+  }
+  return result;
 }

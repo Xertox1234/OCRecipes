@@ -991,6 +991,26 @@ describe("Meal Plan Routes", () => {
         expect(storage.getMealPlanRecipe).not.toHaveBeenCalled();
       });
 
+      // A popular pick sent without its recipe (ingredients and steps both
+      // empty) is refused; the client must send the real recipe instead.
+      it("refuses an ai_suggestion recipe with no ingredients and no steps", async () => {
+        const res = await request(app)
+          .post("/api/meal-plan/items")
+          .set("Authorization", "Bearer token")
+          .send({
+            ...inlineBody,
+            recipe: {
+              title: "Overnight oats",
+              sourceType: "ai_suggestion",
+              ingredients: [],
+              instructions: [],
+            },
+          });
+
+        expect(res.status).toBe(400);
+        expect(storage.createMealPlanFromSuggestions).not.toHaveBeenCalled();
+      });
+
       describe("shared dish picture", () => {
         const SHARED = "https://cdn.example.test/recipe-images/shared.jpg";
         const quickBody = {
