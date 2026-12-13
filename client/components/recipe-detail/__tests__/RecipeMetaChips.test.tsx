@@ -44,4 +44,21 @@ describe("RecipeMetaChips — calories", () => {
     renderComponent(<RecipeMetaChips timeDisplay="30 min" />);
     expect(screen.queryByText(/kcal/)).toBeNull();
   });
+
+  it("shows no calories fact for a stored zero", () => {
+    renderComponent(
+      <RecipeMetaChips timeDisplay="30 min" caloriesPerServing={0} />,
+    );
+    expect(screen.queryByText(/kcal/)).toBeNull();
+  });
+
+  it("renders nothing, not an empty row, when there is no fact", () => {
+    renderComponent(<RecipeMetaChips caloriesPerServing={0} />);
+    expect(screen.queryByTestId("recipe-facts")).toBeNull();
+  });
+
+  it("renders the facts row when there is a fact", () => {
+    renderComponent(<RecipeMetaChips timeDisplay="30 min" />);
+    expect(screen.getByTestId("recipe-facts")).toBeTruthy();
+  });
 });

@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  cookBarScrollPadding,
   DESCRIPTION_CLAMP_CHARS,
+  hasCaloriesFact,
   formatTimeDisplay,
   isLongDescription,
   parseNutritionData,
@@ -170,5 +172,41 @@ describe("isLongDescription", () => {
   it("is false for a missing description", () => {
     expect(isLongDescription(null)).toBe(false);
     expect(isLongDescription(undefined)).toBe(false);
+  });
+});
+
+describe("isLongDescription — width", () => {
+  const text = "x".repeat(120);
+
+  it("is long at phone width", () => {
+    expect(isLongDescription(text, 390)).toBe(true);
+  });
+
+  it("is not long on a wide layout, where the same text fits in two lines", () => {
+    expect(isLongDescription(text, 820)).toBe(false);
+  });
+});
+
+describe("hasCaloriesFact", () => {
+  it("is true for a real calorie count", () => {
+    expect(hasCaloriesFact(669.6)).toBe(true);
+  });
+
+  it.each([0, NaN, null, undefined])("is false for %s", (value) => {
+    expect(hasCaloriesFact(value)).toBe(false);
+  });
+});
+
+describe("cookBarScrollPadding", () => {
+  it("is the default bar height before the bar is measured", () => {
+    expect(cookBarScrollPadding(null, 34)).toBe(64);
+  });
+
+  it("leaves out the safe-area inset, which the screen already pads", () => {
+    expect(cookBarScrollPadding(98, 34)).toBe(64);
+  });
+
+  it("grows with a bar made taller by large text", () => {
+    expect(cookBarScrollPadding(130, 34)).toBe(96);
   });
 });

@@ -35,3 +35,19 @@ export function freshRecipePhotoPollInterval(
   if (!Number.isFinite(created)) return false;
   return now - created < FRESH_PHOTO_WINDOW_MS ? FRESH_PHOTO_POLL_MS : false;
 }
+
+/**
+ * The drag handle is drawn light only when a photo is really behind it: not
+ * once the page has scrolled, not while loading, and not when the hero photo
+ * failed and its pale placeholder is showing.
+ */
+export function handleSitsOnPhoto(state: {
+  isScrolled: boolean;
+  isLoading: boolean;
+  hasPhoto: boolean;
+  heroFailed: boolean;
+}): boolean {
+  return (
+    !state.isScrolled && !state.isLoading && state.hasPhoto && !state.heroFailed
+  );
+}

@@ -1,14 +1,17 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { ServingStepperChip } from "./ServingStepperChip";
+import { hasCaloriesFact } from "./recipe-detail-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, FontFamily } from "@/constants/theme";
 
 interface RecipeMetaChipsProps {
   /** Per serving; shown whole, as "670 kcal per serving". */
   caloriesPerServing?: number | null;
+  /** Applied to the row itself, so no facts means no gap either. */
+  style?: StyleProp<ViewStyle>;
   timeDisplay?: string | null;
   difficulty?: string | null;
   servings?: number | null;
@@ -30,6 +33,7 @@ export function RecipeMetaChips({
   onDecrement,
   onSetServings,
   caloriesPerServing,
+  style,
 }: RecipeMetaChipsProps) {
   const { theme } = useTheme();
 
@@ -39,7 +43,7 @@ export function RecipeMetaChips({
     onDecrement != null &&
     onSetServings != null;
 
-  const hasCalories = caloriesPerServing != null;
+  const hasCalories = hasCaloriesFact(caloriesPerServing);
 
   if (
     !timeDisplay &&
@@ -51,7 +55,7 @@ export function RecipeMetaChips({
     return null;
 
   return (
-    <View style={styles.metaRow}>
+    <View style={[styles.metaRow, style]} testID="recipe-facts">
       {timeDisplay && (
         <View style={styles.metaFact}>
           <Feather
@@ -80,7 +84,7 @@ export function RecipeMetaChips({
           </ThemedText>
         </View>
       )}
-      {hasCalories && (
+      {hasCaloriesFact(caloriesPerServing) && (
         <View style={styles.metaFact}>
           <Ionicons
             name="flame-outline"

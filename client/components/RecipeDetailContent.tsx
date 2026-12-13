@@ -31,6 +31,7 @@ import { RecipeCommunityStats } from "@/components/RecipeCommunityStats";
 import { RecipeAttributeRow } from "@/components/RecipeAttributeRow";
 import type { NutritionData, IngredientItem } from "@/components/recipe-detail";
 import {
+  cookBarScrollPadding,
   isLongDescription,
   toDisplayedDietTags,
   uniqueTagsIgnoringCase,
@@ -53,8 +54,6 @@ import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";
 const CURATED_STEP_HINT_KEY = "curated_step_hint_shown";
 
 const HERO_IMAGE_HEIGHT = 250;
-/** Height of the pinned Start Cooking bar above the safe area. */
-const COOK_BAR_HEIGHT = 64;
 const HERO_PLACEHOLDER_HEIGHT = 200;
 
 export interface RecipeDetailContentProps {
@@ -81,6 +80,8 @@ export interface RecipeDetailContentProps {
   heroTopInset?: number;
   /** Rendered after the instructions (the screen's "I tried it" card). */
   afterInstructions?: React.ReactNode;
+  /** The single hero photo failed to load (its placeholder is showing). */
+  onHeroImageError?: () => void;
   /**
    * Recipe's own derived allergen cache — universal, NOT filtered by the
    * viewer's declared allergies. Renders the "Contains: <allergens>" label.
@@ -135,6 +136,8 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  // The pinned bar grows with large text; the scroll padding follows it.
+  const [cookBarHeight, setCookBarHeight] = useState<number | null>(null);
   const [hasShownHint, setHasShownHint] = useState(true);
 
   useEffect(() => {
@@ -188,7 +191,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
     (props.instructions ?? []).some((step) => step.trim().length > 0);
   const canRemix = isCommunityRecipe && props.recipeId > 0;
   const showCookBar = canCook || canRemix;
-  const longDescription = isLongDescription(props.description);
+  const longDescription = isLongDescription(props.description, screenWidth);
 
   const handleRemixPress = useCallback(() => {
     // Status unknown (loading or failed): re-check instead of walling a user
@@ -281,7 +284,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           paddingTop: props.contentPaddingTop ?? 0,
           paddingBottom:
             (props.contentPaddingBottom ?? Spacing.xl) +
-            (showCookBar ? COOK_BAR_HEIGHT : 0),
+            (showCookBar
+              ? cookBarScrollPadding(cookBarHeight, props.bottomInset ?? 0)
+              : 0),
         }}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
@@ -351,6 +356,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               fallbackIcon="image"
               fallbackIconSize={48}
               resizeMode="cover"
+              onError={props.onHeroImageError}
               // Decorative: the recipe title is announced by the <h3> just
               // below, so labelling the hero image only repeats it.
             />
@@ -381,14 +387,13 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
 
           {/* 2. Facts line: time, difficulty, calories. Servings sit beside
               the Ingredients heading; with no ingredients they show here. */}
-          <View style={styles.facts}>
-            <RecipeMetaChips
-              timeDisplay={props.timeDisplay}
-              difficulty={props.difficulty}
-              servings={scaledIngredients.length > 0 ? null : props.servings}
-              caloriesPerServing={props.nutrition?.calories}
-            />
-          </View>
+          <RecipeMetaChips
+            style={styles.facts}
+            timeDisplay={props.timeDisplay}
+            difficulty={props.difficulty}
+            servings={scaledIngredients.length > 0 ? null : props.servings}
+            caloriesPerServing={props.nutrition?.calories}
+          />
 
           {/* 2a. Checked attribute icons + universal allergen label —
               profile-independent, distinct from the personalized
@@ -632,6 +637,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
       {/* Pinned bar: cook mode is one tap away at any scroll depth. */}
       {showCookBar && (
         <View
+          onLayout={(event) =>
+            setCookBarHeight(event.nativeEvent.layout.height)
+          }
           style={[
             styles.cookBar,
             {

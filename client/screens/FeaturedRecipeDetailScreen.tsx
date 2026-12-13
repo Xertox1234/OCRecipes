@@ -41,6 +41,7 @@ import { useRecipeCommunityStats } from "@/hooks/useRecipeCommunity";
 import { clearGeneratedRecipeUnread } from "@/hooks/useGeneratedRecipeNotices";
 import {
   freshRecipePhotoPollInterval,
+  handleSitsOnPhoto,
   resolveFeaturedRecipeType,
 } from "@/screens/featured-recipe-detail-utils";
 import { FontFamily, Spacing, withOpacity } from "@/constants/theme";
@@ -271,7 +272,14 @@ export default function FeaturedRecipeDetailScreen() {
   // Light handle only when a photo is actually behind it; a recipe with no
   // photo shows a pale placeholder, where the dark handle reads better.
   const hasPhoto = !!imageUri || (normalized?.canonicalImages?.length ?? 0) > 0;
-  const handleOnPhoto = !isScrolled && !isLoading && hasPhoto;
+  // The address whose photo failed to load; a new address starts clean.
+  const [failedHeroUri, setFailedHeroUri] = useState<string | null>(null);
+  const handleOnPhoto = handleSitsOnPhoto({
+    isScrolled,
+    isLoading,
+    hasPhoto,
+    heroFailed: !!imageUri && failedHeroUri === imageUri,
+  });
 
   return (
     <View
@@ -386,6 +394,7 @@ export default function FeaturedRecipeDetailScreen() {
           contentPaddingBottom={insets.bottom + Spacing.xl}
           bottomInset={insets.bottom}
           heroTopInset={sheetTop}
+          onHeroImageError={() => setFailedHeroUri(imageUri ?? null)}
           afterInstructions={
             showTriedBar ? <RecipeTriedBar recipeId={recipeId} /> : null
           }
