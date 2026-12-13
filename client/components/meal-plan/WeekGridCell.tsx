@@ -49,7 +49,8 @@ const TITLE_LINE_HEIGHT = 14;
 // 11pt is the smallest text the grid draws (the iOS floor).
 const EXTRA_LINE_FONT_SIZE = 11;
 const EXTRA_LINE_HEIGHT = 14;
-const BODY_PADDING_TOP = 5;
+/** Where a cell's title starts; the grid's row labels start on the same line. */
+export const BODY_PADDING_TOP = 5;
 const BODY_PADDING_BOTTOM = 6;
 const TITLE_LINES_WITH_IMAGE = 2;
 const TITLE_LINES_WITHOUT_IMAGE = 3;
