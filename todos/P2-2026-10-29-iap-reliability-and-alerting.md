@@ -82,3 +82,18 @@ Each item checked against the code first:
   "not found" (Apple's documented order), and the status call's timeout aborts the HTTP request.
   Done by hand in an interactive session (IAP is never delegated), with tests. The sandbox
   purchase/restore/refund checks stay launch-gated.
+- **L-rel-5 fixed** (`fix/iap-apple-env-fallback`). With `APPLE_ENVIRONMENT=production`:
+  - Receipts and store notifications go to the production verifier first. When it answers
+    `INVALID_ENVIRONMENT`, the sandbox verifier is tried. The signature chain is checked before
+    the environment, so only Apple-signed payloads ever reach the sandbox step. A notification's
+    inner transaction is read by the verifier that accepted the notification. A notification also
+    moves on for `INVALID_APP_IDENTIFIER`: Apple leaves `appAppleId` out of sandbox notifications
+    and the library checks the app id before the environment. The sandbox verifier still checks
+    the bundle id. A receipt never moves on for that verdict, since transactions carry no app id.
+  - The first-claim status check asks production first, and asks the sandbox only on 404
+    `TRANSACTION_ID_NOT_FOUND` (4040010). That miss is neither logged nor reported.
+  - Any other deploy stays sandbox-only.
+  - The status call's timeout now aborts the HTTP request: a library client subclass sends each
+    request through global `fetch` with its own `AbortSignal.timeout(10s)`. The timeout is
+    10 seconds per environment attempt.
+- **Left on this todo:** only the launch-gated sandbox purchase/restore/refund checks.

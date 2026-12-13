@@ -122,18 +122,25 @@ function loadAppleRootCAs(): Buffer[] {
   return certFiles.map((file) => fs.readFileSync(path.join(certDir, file)));
 }
 
-/** The App Store environment this deploy talks to (sandbox unless set). */
-export function appleEnvironment(): Environment {
+/**
+ * The App Store environments this deploy accepts, in the order to ask them.
+ * A production deploy also gets sandbox purchases (TestFlight, App Review),
+ * so it asks production first and then the sandbox: Apple's documented order.
+ * Any other deploy is sandbox-only (and never needs APPLE_APP_ID, which the
+ * production verifier requires).
+ */
+export function appleEnvironments(): readonly Environment[] {
   return process.env.APPLE_ENVIRONMENT === "production"
-    ? Environment.PRODUCTION
-    : Environment.SANDBOX;
+    ? [Environment.PRODUCTION, Environment.SANDBOX]
+    : [Environment.SANDBOX];
 }
 
-/** Lazy singleton for the Apple SignedDataVerifier. */
-let appleVerifier: SignedDataVerifier | null = null;
+/** Lazy Apple SignedDataVerifiers, one per environment. */
+const appleVerifiers = new Map<Environment, SignedDataVerifier>();
 
-function getAppleVerifier(): SignedDataVerifier {
-  if (appleVerifier) return appleVerifier;
+function getAppleVerifier(environment: Environment): SignedDataVerifier {
+  const cached = appleVerifiers.get(environment);
+  if (cached) return cached;
 
   const bundleId = process.env.APPLE_BUNDLE_ID;
   if (!bundleId) {
@@ -141,7 +148,6 @@ function getAppleVerifier(): SignedDataVerifier {
       "APPLE_BUNDLE_ID is required when Apple credentials are configured",
     );
   }
-  const environment = appleEnvironment();
   const rawAppId = process.env.APPLE_APP_ID;
   const appAppleId = rawAppId ? Number(rawAppId) : undefined;
   if (appAppleId !== undefined && Number.isNaN(appAppleId)) {
@@ -149,19 +155,51 @@ function getAppleVerifier(): SignedDataVerifier {
   }
   const enableOnlineChecks = true;
 
-  appleVerifier = new SignedDataVerifier(
+  const verifier = new SignedDataVerifier(
     loadAppleRootCAs(),
     enableOnlineChecks,
     environment,
     bundleId,
     appAppleId,
   );
-  return appleVerifier;
+  appleVerifiers.set(environment, verifier);
+  return verifier;
 }
 
-/** Reset the cached Apple verifier (exported for test isolation). */
+/** Reset the cached Apple verifiers (exported for test isolation). */
 export function resetAppleVerifier(): void {
-  appleVerifier = null;
+  appleVerifiers.clear();
+}
+
+/**
+ * Run `verify` with each accepted environment's verifier in turn, moving on
+ * only on a verdict in `moveOnFor` — by default, signed for another
+ * environment. The verifier checks the signature chain before anything else,
+ * so only a payload Apple really signed reaches the next one, which runs all
+ * its own checks again. Any other failure, or the last environment's, is
+ * thrown as it came.
+ */
+async function withAppleVerifier<T>(
+  verify: (verifier: SignedDataVerifier) => Promise<T>,
+  moveOnFor: readonly VerificationStatus[] = [
+    VerificationStatus.INVALID_ENVIRONMENT,
+  ],
+): Promise<T> {
+  let lastMiss: unknown;
+  for (const environment of appleEnvironments()) {
+    try {
+      return await verify(getAppleVerifier(environment));
+    } catch (err) {
+      if (
+        !(err instanceof VerificationException) ||
+        !moveOnFor.includes(err.status)
+      ) {
+        throw err;
+      }
+      lastMiss = err;
+    }
+  }
+  throw lastMiss;
 }
 
 /** Map Apple VerificationStatus codes to our error codes. */
@@ -188,7 +226,9 @@ async function validateAppleReceipt(
 ): Promise<ReceiptValidationResult> {
   let payload: JWSTransactionDecodedPayload;
   try {
-    payload = await getAppleVerifier().verifyAndDecodeTransaction(receipt);
+    payload = await withAppleVerifier((verifier) =>
+      verifier.verifyAndDecodeTransaction(receipt),
+    );
   } catch (err) {
     if (err instanceof VerificationException) {
       const errorCode = mapVerificationError(err.status);
@@ -266,14 +306,29 @@ export interface AppleNotification {
 
 /**
  * Verify + decode an App Store Server Notification V2. Reuses the same
- * `SignedDataVerifier` as receipt validation — the JWS signature chaining to an
- * Apple Root CA IS the authentication. Throws on an unverifiable payload.
+ * `SignedDataVerifier`s as receipt validation — the JWS signature chaining to
+ * an Apple Root CA IS the authentication. A production deploy also accepts a
+ * sandbox notification, so a sandbox purchase it granted still gets its
+ * renewals and refunds; the signed transaction inside is read by the verifier
+ * that accepted the notification. Apple leaves appAppleId out of a sandbox
+ * notification and the library checks the app id before the environment, so
+ * the production verifier refuses one as INVALID_APP_IDENTIFIER: that verdict
+ * moves on too. The sandbox verifier still checks the bundle id and the
+ * environment itself. Throws on an unverifiable payload.
  */
 export async function verifyAppleNotification(
   signedPayload: string,
 ): Promise<AppleNotification> {
-  const verifier = getAppleVerifier();
-  const decoded = await verifier.verifyAndDecodeNotification(signedPayload);
+  const { verifier, decoded } = await withAppleVerifier(
+    async (v) => ({
+      verifier: v,
+      decoded: await v.verifyAndDecodeNotification(signedPayload),
+    }),
+    [
+      VerificationStatus.INVALID_ENVIRONMENT,
+      VerificationStatus.INVALID_APP_IDENTIFIER,
+    ],
+  );
 
   let originalTransactionId: string | undefined;
   let expiresAt: Date | undefined;
