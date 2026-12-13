@@ -10,11 +10,17 @@ vi.mock("@apple/app-store-server-library", async () => {
   >("@apple/app-store-server-library");
   return {
     ...actual,
+    // Each client passes itself as `this`, so a test can tell the
+    // production client from the sandbox one.
     AppStoreServerAPIClient: class MockAppStoreServerAPIClient {
+      environment: unknown;
       constructor(...args: unknown[]) {
         mockApiClientArgs(...args);
+        this.environment = args[4];
       }
-      getAllSubscriptionStatuses = mockGetAllSubscriptionStatuses;
+      getAllSubscriptionStatuses(id: string) {
+        return mockGetAllSubscriptionStatuses.call(this, id);
+      }
     },
   };
 });
@@ -33,6 +39,13 @@ vi.mock("../../lib/logger", async () => {
 vi.mock("../../lib/error-reporter", () => ({
   reportError: mockReportError,
 }));
+
+/** The environment of the client behind each status call. */
+function clientEnvironments(): unknown[] {
+  return mockGetAllSubscriptionStatuses.mock.contexts.map(
+    (ctx) => (ctx as { environment?: unknown }).environment,
+  );
+}
 
 describe("appleFirstClaimRefusal", () => {
   const originalEnv = { ...process.env };
@@ -191,16 +204,8 @@ describe("appleFirstClaimRefusal", () => {
     expect(mockReportError).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses with STORE_API_ERROR when Apple does not answer within 10 seconds", async () => {
-    mockGetAllSubscriptionStatuses.mockReturnValue(new Promise(() => {}));
-    const refusal = await load();
-    vi.useFakeTimers();
-
-    const pending = refusal("txn-1");
-    await vi.advanceTimersByTimeAsync(10_000);
-
-    expect(await pending).toBe("STORE_API_ERROR");
-  });
+  // The 10-second timeout aborts the request itself; it is tested against the
+  // real client in apple-subscription-status-fetch.test.ts.
 
   it("builds the API client from the Apple credentials, sandbox unless production is set", async () => {
     mockGetAllSubscriptionStatuses.mockResolvedValue(
@@ -223,6 +228,91 @@ describe("appleFirstClaimRefusal", () => {
     const refusalProd = await load();
     await refusalProd("txn-1");
     expect(mockApiClientArgs.mock.calls[0]?.[4]).toBe(Environment.PRODUCTION);
+  });
+
+  // Apple's order for a production deploy: ask production, and ask the
+  // sandbox only when production does not know the transaction (TestFlight
+  // and App Review purchases are sandbox purchases).
+  describe("production deploy, sandbox fallback", () => {
+    beforeEach(() => {
+      process.env.APPLE_ENVIRONMENT = "production";
+    });
+
+    async function notFound() {
+      const { APIException } = await import("@apple/app-store-server-library");
+      return new APIException(404, 4040010, "Transaction id not found.");
+    }
+
+    it("asks the sandbox when production does not know the transaction", async () => {
+      const missing = await notFound();
+      mockGetAllSubscriptionStatuses.mockImplementation(function (this: {
+        environment: unknown;
+      }) {
+        return this.environment === Environment.PRODUCTION
+          ? Promise.reject(missing)
+          : Promise.resolve(statusResponse(Status.ACTIVE));
+      });
+      const refusal = await load();
+
+      expect(await refusal("txn-1")).toBeNull();
+      expect(clientEnvironments()).toEqual([
+        Environment.PRODUCTION,
+        Environment.SANDBOX,
+      ]);
+      // Production's "not found" is the expected first step, not a failure.
+      expect(mockLog.error).not.toHaveBeenCalled();
+      expect(mockReportError).not.toHaveBeenCalled();
+    });
+
+    it("applies the same checks to the sandbox's answer", async () => {
+      const missing = await notFound();
+      mockGetAllSubscriptionStatuses.mockImplementation(function (this: {
+        environment: unknown;
+      }) {
+        return this.environment === Environment.PRODUCTION
+          ? Promise.reject(missing)
+          : Promise.resolve(statusResponse(Status.REVOKED));
+      });
+      const refusal = await load();
+
+      expect(await refusal("txn-1")).toBe("TRANSACTION_REVOKED");
+    });
+
+    it("does not ask production twice or the sandbox for any other failure", async () => {
+      const { APIException } = await import("@apple/app-store-server-library");
+      mockGetAllSubscriptionStatuses.mockRejectedValue(new APIException(401));
+      const refusal = await load();
+
+      expect(await refusal("txn-1")).toBe("STORE_API_ERROR");
+      expect(clientEnvironments()).toEqual([Environment.PRODUCTION]);
+      expect(mockReportError).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses and reports once when neither environment knows the transaction", async () => {
+      mockGetAllSubscriptionStatuses.mockRejectedValue(await notFound());
+      const refusal = await load();
+
+      expect(await refusal("txn-1")).toBe("STORE_API_ERROR");
+      expect(clientEnvironments()).toEqual([
+        Environment.PRODUCTION,
+        Environment.SANDBOX,
+      ]);
+      expect(mockReportError).toHaveBeenCalledTimes(1);
+      expect((mockReportError.mock.calls[0]?.[0] as Error).message).toContain(
+        "4040010",
+      );
+    });
+  });
+
+  it("never asks production from a sandbox deploy", async () => {
+    const { APIException } = await import("@apple/app-store-server-library");
+    mockGetAllSubscriptionStatuses.mockRejectedValue(
+      new APIException(404, 4040010, "Transaction id not found."),
+    );
+    const refusal = await load();
+
+    expect(await refusal("txn-1")).toBe("STORE_API_ERROR");
+    expect(clientEnvironments()).toEqual([Environment.SANDBOX]);
   });
 
   it("does not ask Apple in dev stub mode", async () => {

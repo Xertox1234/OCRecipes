@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { JWSTransactionDecodedPayload } from "@apple/app-store-server-library";
-import { VerificationStatus } from "@apple/app-store-server-library";
+import {
+  Environment,
+  VerificationStatus,
+} from "@apple/app-store-server-library";
 
-// Mock @apple/app-store-server-library
+// Mock @apple/app-store-server-library. Each verifier passes itself as `this`,
+// so a test can tell the production verifier from the sandbox one.
 const mockVerifyAndDecodeTransaction = vi.fn();
 const mockVerifyAndDecodeNotification = vi.fn();
 
@@ -13,11 +17,26 @@ vi.mock("@apple/app-store-server-library", async () => {
   return {
     ...actual,
     SignedDataVerifier: class MockSignedDataVerifier {
-      verifyAndDecodeTransaction = mockVerifyAndDecodeTransaction;
-      verifyAndDecodeNotification = mockVerifyAndDecodeNotification;
+      environment: unknown;
+      constructor(...args: unknown[]) {
+        this.environment = args[2];
+      }
+      verifyAndDecodeTransaction(jws: string) {
+        return mockVerifyAndDecodeTransaction.call(this, jws);
+      }
+      verifyAndDecodeNotification(jws: string) {
+        return mockVerifyAndDecodeNotification.call(this, jws);
+      }
     },
   };
 });
+
+/** The environment of the verifier behind each call of a verifier mock. */
+function verifierEnvironments(mock: ReturnType<typeof vi.fn>): unknown[] {
+  return mock.mock.contexts.map(
+    (ctx) => (ctx as { environment?: unknown }).environment,
+  );
+}
 
 const { mockLog, mockReportError } = vi.hoisted(() => ({
   mockLog: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -111,6 +130,7 @@ describe("Receipt Validation", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockVerifyAndDecodeTransaction.mockReset();
+    mockVerifyAndDecodeNotification.mockReset();
   });
 
   afterEach(() => {
@@ -432,6 +452,136 @@ describe("Receipt Validation", () => {
       expect(result.valid).toBe(true);
       expect(result.productId).toBe("lifetime_premium");
       expect(result.expiresAt).toBeUndefined();
+    });
+
+    // A production deploy also gets sandbox purchases (TestFlight, App
+    // Review). Apple's order: production first, then sandbox when the
+    // receipt was signed for the other environment.
+    describe("production deploy, sandbox fallback", () => {
+      beforeEach(() => {
+        process.env.APPLE_ENVIRONMENT = "production";
+        process.env.APPLE_APP_ID = "1234567890";
+      });
+
+      async function loadValidate() {
+        vi.resetModules();
+        const mod = await import("../receipt-validation");
+        mod.resetAppleVerifier();
+        return mod.validateReceipt;
+      }
+
+      it("accepts a production receipt without asking the sandbox", async () => {
+        mockVerifyAndDecodeTransaction.mockResolvedValue({
+          productId: "premium_monthly",
+          expiresDate: FUTURE_EXPIRY,
+          originalTransactionId: "txn-prod",
+        } satisfies Partial<JWSTransactionDecodedPayload>);
+        const validate = await loadValidate();
+
+        const result = await validate("signed-jws-receipt", "ios");
+
+        expect(result.valid).toBe(true);
+        expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+          Environment.PRODUCTION,
+        ]);
+      });
+
+      it("verifies a sandbox receipt with the sandbox verifier", async () => {
+        const { VerificationException } = await import(
+          "@apple/app-store-server-library"
+        );
+        mockVerifyAndDecodeTransaction.mockImplementation(function (this: {
+          environment: unknown;
+        }) {
+          if (this.environment === Environment.PRODUCTION) {
+            return Promise.reject(
+              new VerificationException(VerificationStatus.INVALID_ENVIRONMENT),
+            );
+          }
+          return Promise.resolve({
+            productId: "premium_monthly",
+            expiresDate: FUTURE_EXPIRY,
+            originalTransactionId: "txn-sandbox",
+          });
+        });
+        mockLog.error.mockClear();
+        const validate = await loadValidate();
+
+        const result = await validate("sandbox-jws-receipt", "ios");
+
+        expect(result).toMatchObject({
+          valid: true,
+          originalTransactionId: "txn-sandbox",
+        });
+        expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+          Environment.PRODUCTION,
+          Environment.SANDBOX,
+        ]);
+        // The environment miss is the expected first step, not a failure.
+        expect(mockLog.error).not.toHaveBeenCalled();
+      });
+
+      it("does not fall back when production rejects the receipt for another reason", async () => {
+        const { VerificationException } = await import(
+          "@apple/app-store-server-library"
+        );
+        mockVerifyAndDecodeTransaction.mockRejectedValue(
+          new VerificationException(VerificationStatus.INVALID_CERTIFICATE),
+        );
+        const validate = await loadValidate();
+
+        const result = await validate("forged-jws-receipt", "ios");
+
+        expect(result.errorCode).toBe("INVALID_CERTIFICATE");
+        expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+          Environment.PRODUCTION,
+        ]);
+      });
+
+      it("reports the sandbox verdict when the sandbox rejects it too", async () => {
+        const { VerificationException } = await import(
+          "@apple/app-store-server-library"
+        );
+        mockVerifyAndDecodeTransaction.mockRejectedValue(
+          new VerificationException(VerificationStatus.INVALID_ENVIRONMENT),
+        );
+        const validate = await loadValidate();
+
+        const result = await validate("xcode-jws-receipt", "ios");
+
+        expect(result).toMatchObject({
+          valid: false,
+          errorCode: "INVALID_ENVIRONMENT",
+        });
+        expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+          Environment.PRODUCTION,
+          Environment.SANDBOX,
+        ]);
+      });
+    });
+
+    // A sandbox deploy (dev, staging) stays sandbox-only: it never needs
+    // APPLE_APP_ID, which the production verifier requires.
+    it("never tries production on a sandbox deploy", async () => {
+      delete process.env.APPLE_ENVIRONMENT;
+      const { VerificationException } = await import(
+        "@apple/app-store-server-library"
+      );
+      mockVerifyAndDecodeTransaction.mockRejectedValue(
+        new VerificationException(VerificationStatus.INVALID_ENVIRONMENT),
+      );
+
+      vi.resetModules();
+      const { validateReceipt: validate, resetAppleVerifier } = await import(
+        "../receipt-validation"
+      );
+      resetAppleVerifier();
+
+      const result = await validate("production-jws-receipt", "ios");
+      expect(result.errorCode).toBe("INVALID_ENVIRONMENT");
+      expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+        Environment.SANDBOX,
+      ]);
     });
   });
 
@@ -939,6 +1089,65 @@ describe("Receipt Validation", () => {
       expect(n.originalTransactionId).toBeUndefined();
       expect(n.expiresAt).toBeUndefined();
       expect(n.purchasedAt).toBeUndefined();
+    });
+
+    // A sandbox purchase claimed on a production deploy must still get its
+    // renewals and refunds; its transaction is read by the verifier that
+    // accepted the notification.
+    it("reads a sandbox notification and its transaction with the sandbox verifier on a production deploy", async () => {
+      process.env.APPLE_ENVIRONMENT = "production";
+      process.env.APPLE_APP_ID = "1234567890";
+      const { VerificationException } = await import(
+        "@apple/app-store-server-library"
+      );
+      mockVerifyAndDecodeNotification.mockImplementation(function (this: {
+        environment: unknown;
+      }) {
+        if (this.environment === Environment.PRODUCTION) {
+          return Promise.reject(
+            new VerificationException(VerificationStatus.INVALID_ENVIRONMENT),
+          );
+        }
+        return Promise.resolve({
+          notificationType: "REFUND",
+          data: { signedTransactionInfo: "signed-txn" },
+        });
+      });
+      mockVerifyAndDecodeTransaction.mockResolvedValue({
+        originalTransactionId: "orig-sandbox",
+        revocationDate: Date.now(),
+      } satisfies Partial<JWSTransactionDecodedPayload>);
+
+      const n = await verify();
+
+      expect(n).toMatchObject({
+        notificationType: "REFUND",
+        originalTransactionId: "orig-sandbox",
+        revoked: true,
+      });
+      expect(verifierEnvironments(mockVerifyAndDecodeNotification)).toEqual([
+        Environment.PRODUCTION,
+        Environment.SANDBOX,
+      ]);
+      expect(verifierEnvironments(mockVerifyAndDecodeTransaction)).toEqual([
+        Environment.SANDBOX,
+      ]);
+    });
+
+    it("does not fall back when production rejects a notification's signature", async () => {
+      process.env.APPLE_ENVIRONMENT = "production";
+      process.env.APPLE_APP_ID = "1234567890";
+      const { VerificationException } = await import(
+        "@apple/app-store-server-library"
+      );
+      mockVerifyAndDecodeNotification.mockRejectedValue(
+        new VerificationException(VerificationStatus.VERIFICATION_FAILURE),
+      );
+
+      await expect(verify()).rejects.toBeInstanceOf(VerificationException);
+      expect(verifierEnvironments(mockVerifyAndDecodeNotification)).toEqual([
+        Environment.PRODUCTION,
+      ]);
     });
   });
 
