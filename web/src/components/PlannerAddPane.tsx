@@ -102,10 +102,19 @@ const recipeKey = (id: number) => `recipe-${id}`;
 const suggestionKey = (index: number) => `suggestion-${index}`;
 const ENTRY_KEY = "entry";
 
+/** `value`, once it has stopped changing for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
 export default function PlannerAddPane(props: AddPaneProps) {
   const { day, meal } = props;
   const client = useQueryClient();
-  const recipes = useSavedRecipes();
   const { title: dayTitle, detail } = dayHeading(day, props.today);
 
   const [chosen, setChosen] = useState<AudienceChoice | null>(null);
@@ -117,6 +126,9 @@ export default function PlannerAddPane(props: AddPaneProps) {
   const servingsNote = change ? keptServingsNote(change.servings) : null;
 
   const [query, setQuery] = useState("");
+  // The server searches after a pause in typing, not on every key.
+  const searchWord = useDebounced(query, 300);
+  const recipes = useSavedRecipes(searchWord);
   const [checking, setChecking] = useState<number | null>(null);
   const [clash, setClash] = useState<Clash | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -406,6 +418,7 @@ export default function PlannerAddPane(props: AddPaneProps) {
               failed={recipes.isLoadingError}
               onRetry={() => void recipes.refetch()}
               query={query}
+              searchWord={searchWord}
               onQuery={setQuery}
               busyKey={
                 checking !== null ? recipeKey(checking) : props.addingKey
@@ -450,6 +463,8 @@ function RecipePicker(props: {
   failed: boolean;
   onRetry: () => void;
   query: string;
+  /** The debounced word the list on screen was searched with. */
+  searchWord: string;
   onQuery: (next: string) => void;
   /** What is being checked or added (an `AddInput` key). */
   busyKey: string | null;
@@ -481,7 +496,11 @@ function RecipePicker(props: {
       </div>
     );
   }
-  if (recipes.items.length === 0) {
+  if (
+    recipes.items.length === 0 &&
+    props.query.trim() === "" &&
+    props.searchWord.trim() === ""
+  ) {
     return (
       <p className="plan-add-empty">
         You have no saved recipes yet. Save or create one in the OCRecipes phone
@@ -491,7 +510,11 @@ function RecipePicker(props: {
   }
 
   const shown = matchingRecipes(recipes.items, props.query);
-  const note = recipeCountNote(recipes.items.length, recipes.total);
+  const note = recipeCountNote(
+    recipes.items.length,
+    recipes.total,
+    props.searchWord.trim() !== "",
+  );
   const searching = props.query.trim() !== "";
   return (
     <section className="plan-add-recipes" aria-labelledby="plan-add-recipes">

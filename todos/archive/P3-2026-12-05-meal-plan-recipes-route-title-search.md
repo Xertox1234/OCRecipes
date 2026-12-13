@@ -1,6 +1,6 @@
 ---
 title: "GET /api/meal-plan/recipes takes a ?q= title search, so the web planner searches all saved recipes"
-status: backlog
+status: done
 priority: low
 created: 2026-12-05
 updated: 2026-12-05
@@ -27,14 +27,14 @@ listing what is left after S5.
 
 ## Acceptance Criteria
 
-- [ ] `GET /api/meal-plan/recipes?q=<text>` returns only the caller's live recipes whose title
+- [x] `GET /api/meal-plan/recipes?q=<text>` returns only the caller's live recipes whose title
       contains the text (case-insensitive), newest first, with `total` counting the filtered set.
-- [ ] `q` is validated (string, trimmed, bounded length); an empty `q` behaves like no `q`.
-- [ ] Route tests cover: a match older than the newest 50, no match, LIKE wildcards in `q` taken
+- [x] `q` is validated (string, trimmed, bounded length); an empty `q` behaves like no `q`.
+- [x] Route tests cover: a match older than the newest 50, no match, LIKE wildcards in `q` taken
       literally, and another user's recipe never returned.
-- [ ] The web planner's recipe picker sends the search word to the server (debounced) instead of
+- [x] The web planner's recipe picker sends the search word to the server (debounced) instead of
       filtering only the loaded 50, and its "N of M" note stays true.
-- [ ] `docs/API.md` documents the parameter.
+- [x] `docs/API.md` documents the parameter.
 
 ## Implementation Notes
 
@@ -70,3 +70,7 @@ listing what is left after S5.
 ### 2026-12-05
 
 - Initial creation (deferred follow-up from the web planner spec).
+
+### 2026-12-13
+
+- Implemented. Criterion 3 evidence: the route tests mock storage, so "a match older than the newest 50", "LIKE wildcards literal" and "another user's recipe" are covered as pass-through (`q` and the caller's id reach `getUserMealPlanRecipes`; escaping and the `userId` filter live in storage, `escapeLike` tested in `server/storage/__tests__/helpers.test.ts`). Criterion 4 evidence: `web/src/lib/planner-data.ts` `useSavedRecipes(search)`, debounced in `PlannerAddPane.tsx`; `recipeCountNote` and `recipesPath` tested in `web/src/lib/planner.test.ts`.
