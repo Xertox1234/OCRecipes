@@ -41,8 +41,22 @@ check "a timing-shaped label from another prefix" no \
 check "a PR row that is not one of the slow rows" no \
 "FAIL: PR: _cmd_after_first cuts after the first needle (got '')"
 check "a slow PR row with a wrong answer, not a timeout" no \
-"FAIL: PR: cmd_gh_pr_ref answers 5 within 4 s (pr_slow_glued; got '7')"
+"FAIL: PR: cmd_gh_pr_ref answers 5 within 4 s (pr_slow_glued; got '7')
+Results: 10 passed, 1 failed"
+# Security review of #2309: a suite that printed a tolerated row and then died (an unbound
+# variable under set -u) was tolerated, and every row after it never ran.
+check "a timing row, then the suite died (no Results line)" no \
+"PASS: a
+FAIL: ND5b a 250 KB outward command: too-large deny within 9 s"
+check "the Results line counts more failures than the FAIL lines shown" no \
+"FAIL: ND5b a 250 KB outward command: too-large deny within 9 s
+Results: 10 passed, 2 failed"
+# printf drops the trailing newline here: the last FAIL line must still be read.
+_tol_got=no
+if printf 'FAIL: ND5b x within 9 s\nFAIL: GD: real failure' | hook_failures_all_tolerated; then _tol_got=yes; fi
+if [ "$_tol_got" = no ]; then echo "PASS: a last FAIL line with no newline is still read"; PASS=$((PASS+1))
+else echo "FAIL: a last FAIL line with no newline is still read (got tolerated)"; FAIL=$((FAIL+1)); fi
 
 echo
 echo "Results: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 9 ] || exit 1
+[ "$FAIL" -eq 0 ] && [ "$PASS" -eq 12 ] || exit 1
