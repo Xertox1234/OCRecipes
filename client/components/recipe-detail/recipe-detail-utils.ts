@@ -84,3 +84,54 @@ export function uniqueTagsIgnoringCase(tags: readonly string[]): string[] {
   }
   return unique;
 }
+
+/**
+ * About two lines of description text at phone width. A longer description
+ * is clamped to two lines with a "more" toggle; a shorter one fits and gets
+ * no toggle. A character budget, not a measured layout: measuring needs a
+ * render pass and makes the toggle flicker in.
+ */
+export const DESCRIPTION_CLAMP_CHARS = 90;
+/** The content width DESCRIPTION_CLAMP_CHARS was sized for. */
+const DESCRIPTION_CLAMP_WIDTH = 390;
+
+/**
+ * `contentWidth` scales the budget: on a tablet the same text fits in two
+ * lines, and a toggle there would change nothing.
+ */
+export function isLongDescription(
+  description?: string | null,
+  contentWidth: number = DESCRIPTION_CLAMP_WIDTH,
+): boolean {
+  const budget =
+    (DESCRIPTION_CLAMP_CHARS * contentWidth) / DESCRIPTION_CLAMP_WIDTH;
+  return (description?.length ?? 0) > budget;
+}
+
+/** A stored 0 or an unreadable value is "no calories", not a fact to show. */
+export function hasCaloriesFact(
+  caloriesPerServing?: number | null,
+): caloriesPerServing is number {
+  return (
+    caloriesPerServing != null &&
+    Number.isFinite(caloriesPerServing) &&
+    caloriesPerServing > 0
+  );
+}
+
+/** Height of the pinned Start Cooking bar above the safe area. */
+export const COOK_BAR_HEIGHT = 64;
+
+/**
+ * Scroll padding that clears the pinned bar. The bar's measured height
+ * includes the safe-area inset, which the screen already pads; before the
+ * bar is measured, and never below it, the default height is used. The bar
+ * grows with large text, so a fixed number would let it cover the last lines.
+ */
+export function cookBarScrollPadding(
+  measuredHeight: number | null,
+  bottomInset: number,
+): number {
+  if (measuredHeight == null) return COOK_BAR_HEIGHT;
+  return Math.max(COOK_BAR_HEIGHT, measuredHeight - bottomInset);
+}

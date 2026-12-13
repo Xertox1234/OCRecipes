@@ -4,7 +4,11 @@ import { StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { AttributeChip } from "@/components/AttributeChip";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
+import {
+  FontFamily,
+  Spacing,
+  MAX_FONT_SCALE_CONSTRAINED,
+} from "@/constants/theme";
 import {
   composeRecipeAllergenText,
   toPossibleRecipeAllergenLabels,
@@ -73,7 +77,7 @@ export const RecipeAllergenLabel = React.memo(function RecipeAllergenLabel({
           <ThemedText
             type="caption"
             maxScale={MAX_FONT_SCALE_CONSTRAINED}
-            style={{ color: theme.text, fontWeight: "600" }}
+            style={{ color: theme.text, fontFamily: FontFamily.semiBold }}
           >
             Contains:
           </ThemedText>
@@ -97,7 +101,7 @@ export const RecipeAllergenLabel = React.memo(function RecipeAllergenLabel({
           <ThemedText
             type="caption"
             maxScale={MAX_FONT_SCALE_CONSTRAINED}
-            style={{ color: theme.text, fontWeight: "600" }}
+            style={{ color: theme.text, fontFamily: FontFamily.semiBold }}
           >
             Possible:
           </ThemedText>

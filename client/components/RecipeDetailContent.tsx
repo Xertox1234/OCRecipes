@@ -14,6 +14,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as WebBrowser from "expo-web-browser";
 import { ThemedText } from "@/components/ThemedText";
+import { PressableScale } from "@/components/PressableScale";
 import { FallbackImage } from "@/components/FallbackImage";
 import { CookbookPickerModal } from "@/components/CookbookPickerModal";
 import { UpgradeModal } from "@/components/UpgradeModal";
@@ -30,9 +31,12 @@ import { RecipeCommunityStats } from "@/components/RecipeCommunityStats";
 import { RecipeAttributeRow } from "@/components/RecipeAttributeRow";
 import type { NutritionData, IngredientItem } from "@/components/recipe-detail";
 import {
+  cookBarScrollPadding,
+  isLongDescription,
   toDisplayedDietTags,
   uniqueTagsIgnoringCase,
 } from "@/components/recipe-detail/recipe-detail-utils";
+import { ServingStepperChip } from "@/components/recipe-detail/ServingStepperChip";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAllergenCheck } from "@/hooks/useAllergenCheck";
@@ -45,13 +49,7 @@ import { resolveImageUrl } from "@/lib/query-client";
 import { logger } from "@/lib/logger";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { DerivedRecipeAllergen } from "@shared/constants/allergens";
-import {
-  Spacing,
-  FontFamily,
-  BorderRadius,
-  withOpacity,
-  LINK_TEXT_TINT_OPACITY,
-} from "@/constants/theme";
+import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";
 
 const CURATED_STEP_HINT_KEY = "curated_step_hint_shown";
 
@@ -76,6 +74,14 @@ export interface RecipeDetailContentProps {
   instructions?: string[] | null;
   contentPaddingTop?: number;
   contentPaddingBottom?: number;
+  /** Safe-area bottom inset, padded under the pinned Start Cooking bar. */
+  bottomInset?: number;
+  /** Top inset of the sheet (Android), so the on-photo buttons clear it. */
+  heroTopInset?: number;
+  /** Rendered after the instructions (the screen's "I tried it" card). */
+  afterInstructions?: React.ReactNode;
+  /** The single hero photo failed to load (its placeholder is showing). */
+  onHeroImageError?: () => void;
   /**
    * Recipe's own derived allergen cache — universal, NOT filtered by the
    * viewer's declared allergies. Renders the "Contains: <allergens>" label.
@@ -124,8 +130,14 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
     usePremiumContext();
   const screenWidth = useContentWidth();
   const [pickerVisible, setPickerVisible] = useState(false);
+  // Gallery photos that failed to load, by url, so each shows a placeholder
+  // instead of an empty gap.
+  const [failedGalleryUrls, setFailedGalleryUrls] = useState<string[]>([]);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  // The pinned bar grows with large text; the scroll padding follows it.
+  const [cookBarHeight, setCookBarHeight] = useState<number | null>(null);
   const [hasShownHint, setHasShownHint] = useState(true);
 
   useEffect(() => {
@@ -144,6 +156,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   if (props.recipeId !== prevRecipeId) {
     setPrevRecipeId(props.recipeId);
     setExpandedStep(null);
+    setDescriptionExpanded(false);
   }
 
   const hasShownHintRef = useRef(hasShownHint);
@@ -176,6 +189,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const canCook =
     props.recipeId > 0 &&
     (props.instructions ?? []).some((step) => step.trim().length > 0);
+  const canRemix = isCommunityRecipe && props.recipeId > 0;
+  const showCookBar = canCook || canRemix;
+  const longDescription = isLongDescription(props.description, screenWidth);
 
   const handleRemixPress = useCallback(() => {
     // Status unknown (loading or failed): re-check instead of walling a user
@@ -266,7 +282,11 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
       <ScrollView
         contentContainerStyle={{
           paddingTop: props.contentPaddingTop ?? 0,
-          paddingBottom: props.contentPaddingBottom ?? Spacing.xl,
+          paddingBottom:
+            (props.contentPaddingBottom ?? Spacing.xl) +
+            (showCookBar
+              ? cookBarScrollPadding(cookBarHeight, props.bottomInset ?? 0)
+              : 0),
         }}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
@@ -278,44 +298,102 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
         }
         scrollEventThrottle={16}
       >
-        {/* 1. Hero Image / Gallery */}
-        {props.isCanonical && (props.canonicalImages?.length ?? 0) > 0 ? (
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-          >
-            {props.canonicalImages!.map((url, i) => (
-              <Image
-                key={`img-${i}`}
-                source={{ uri: resolveImageUrl(url) ?? undefined }}
-                style={{ width: screenWidth, height: HERO_IMAGE_HEIGHT }}
-                contentFit="cover"
-                accessibilityLabel={`Photo ${i + 1} of ${props.canonicalImages!.length} of ${props.title}`}
+        {/* 1. Hero Image / Gallery, with Favourite / Share / Save on it */}
+        <View>
+          {props.isCanonical && (props.canonicalImages?.length ?? 0) > 0 ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+            >
+              {props.canonicalImages!.map((url, i) =>
+                failedGalleryUrls.includes(url) ? (
+                  <View
+                    key={`img-${i}`}
+                    testID={`gallery-photo-fallback-${i}`}
+                    style={[
+                      styles.galleryFallback,
+                      {
+                        width: screenWidth,
+                        backgroundColor: theme.backgroundSecondary,
+                      },
+                    ]}
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
+                    accessibilityElementsHidden
+                  >
+                    <Feather
+                      name="image"
+                      size={48}
+                      color={theme.textSecondary}
+                      accessible={false}
+                    />
+                  </View>
+                ) : (
+                  <Image
+                    key={`img-${i}`}
+                    source={{ uri: resolveImageUrl(url) ?? undefined }}
+                    style={{ width: screenWidth, height: HERO_IMAGE_HEIGHT }}
+                    contentFit="cover"
+                    accessibilityLabel={`Photo ${i + 1} of ${props.canonicalImages!.length} of ${props.title}`}
+                    onError={() =>
+                      setFailedGalleryUrls((prev) =>
+                        prev.includes(url) ? prev : [...prev, url],
+                      )
+                    }
+                  />
+                ),
+              )}
+            </ScrollView>
+          ) : (
+            <FallbackImage
+              source={{ uri: props.imageUrl ?? undefined }}
+              style={styles.heroImage}
+              fallbackStyle={{
+                backgroundColor: theme.backgroundSecondary,
+                height: HERO_PLACEHOLDER_HEIGHT,
+              }}
+              fallbackIcon="image"
+              fallbackIconSize={48}
+              resizeMode="cover"
+              onError={props.onHeroImageError}
+              // Decorative: the recipe title is announced by the <h3> just
+              // below, so labelling the hero image only repeats it.
+            />
+          )}
+          {props.recipeId > 0 && (
+            <View
+              style={[
+                styles.heroActions,
+                { top: (props.heroTopInset ?? 0) + Spacing.xs },
+              ]}
+            >
+              <RecipeActionBar
+                variant="overlay"
+                recipeId={props.recipeId}
+                recipeType={props.recipeType}
+                isFavourited={isFavourited}
+                onSaveToCookbook={() => setPickerVisible(true)}
               />
-            ))}
-          </ScrollView>
-        ) : (
-          <FallbackImage
-            source={{ uri: props.imageUrl ?? undefined }}
-            style={styles.heroImage}
-            fallbackStyle={{
-              backgroundColor: theme.backgroundSecondary,
-              height: HERO_PLACEHOLDER_HEIGHT,
-            }}
-            fallbackIcon="image"
-            fallbackIconSize={48}
-            resizeMode="cover"
-            // Decorative: the recipe title is announced by the <h3> just
-            // below, so labelling the hero image only repeats it.
-          />
-        )}
+            </View>
+          )}
+        </View>
 
         <View style={styles.content}>
           {/* 2. Title + Description */}
           <ThemedText type="h3" style={styles.title}>
             {props.title}
           </ThemedText>
+
+          {/* 2. Facts line: time, difficulty, calories. Servings sit beside
+              the Ingredients heading; with no ingredients they show here. */}
+          <RecipeMetaChips
+            style={styles.facts}
+            timeDisplay={props.timeDisplay}
+            difficulty={props.difficulty}
+            servings={scaledIngredients.length > 0 ? null : props.servings}
+            caloriesPerServing={props.nutrition?.calories}
+          />
 
           {/* 2a. Checked attribute icons + universal allergen label —
               profile-independent, distinct from the personalized
@@ -369,101 +447,49 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           )}
 
           {props.description && (
-            <ThemedText
-              style={[styles.description, { color: theme.textSecondary }]}
-            >
-              {props.description}
-            </ThemedText>
-          )}
-
-          {/* 3. Meta Pills */}
-          <RecipeMetaChips
-            timeDisplay={props.timeDisplay}
-            difficulty={props.difficulty}
-            servings={props.servings}
-            servingCount={servingCount}
-            isAdjusted={isAdjusted}
-            onIncrement={increment}
-            onDecrement={decrement}
-            onSetServings={setServings}
-          />
-
-          {/* 4. Action Bar (Favourite, Share, Save to Cookbook) */}
-          {props.recipeId > 0 && (
-            <RecipeActionBar
-              recipeId={props.recipeId}
-              recipeType={props.recipeType}
-              isFavourited={isFavourited}
-              onSaveToCookbook={() => setPickerVisible(true)}
-            />
-          )}
-
-          {/* 4b. Remix Button (community recipes only) */}
-          {isCommunityRecipe && props.recipeId > 0 && (
-            <Pressable
-              onPress={handleRemixPress}
-              style={[
-                styles.saveButton,
-                {
-                  backgroundColor: withOpacity(
-                    theme.link,
-                    LINK_TEXT_TINT_OPACITY,
-                  ),
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Remix this recipe"
-              accessibilityHint="Opens a guided flow to modify this recipe"
-            >
-              <Ionicons name="shuffle-outline" size={14} color={theme.link} />
-              <ThemedText
-                style={[styles.saveButtonText, { color: theme.link }]}
-              >
-                Remix Recipe
-              </ThemedText>
-            </Pressable>
-          )}
-
-          {/* 4c. Cook mode: the steps one at a time, read aloud, with timers */}
-          {canCook && (
-            <Pressable
-              onPress={() =>
-                navigation.navigate("CookMode", {
-                  recipeId: props.recipeId,
-                  recipeType: props.recipeType,
-                })
+            <View
+              style={
+                longDescription
+                  ? styles.descriptionBlock
+                  : styles.descriptionGap
               }
-              style={[
-                styles.saveButton,
-                {
-                  backgroundColor: withOpacity(
-                    theme.link,
-                    LINK_TEXT_TINT_OPACITY,
-                  ),
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Start cooking"
-              accessibilityHint="Shows the steps one at a time, read aloud, with timers"
             >
-              <Ionicons
-                name="restaurant-outline"
-                size={14}
-                color={theme.link}
-              />
               <ThemedText
-                style={[styles.saveButtonText, { color: theme.link }]}
+                style={[styles.description, { color: theme.textSecondary }]}
+                numberOfLines={
+                  longDescription && !descriptionExpanded ? 2 : undefined
+                }
               >
-                Start Cooking
+                {props.description}
               </ThemedText>
-            </Pressable>
+              {longDescription && (
+                <Pressable
+                  onPress={() => setDescriptionExpanded((v) => !v)}
+                  hitSlop={12}
+                  style={styles.descriptionToggle}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    descriptionExpanded
+                      ? "Less, show less description"
+                      : "More, show full description"
+                  }
+                  accessibilityState={{ expanded: descriptionExpanded }}
+                >
+                  <ThemedText
+                    style={[
+                      styles.descriptionToggleText,
+                      { color: theme.link },
+                    ]}
+                  >
+                    {descriptionExpanded ? "less" : "more"}
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
           )}
 
           {/* 5. Diet Tags */}
           {displayedTags.length > 0 && <RecipeDietTags tags={displayedTags} />}
-
-          {/* 6. Nutrition (conditional) */}
-          {props.nutrition && <NutritionCard nutrition={props.nutrition} />}
 
           {/* 7. Ingredients (conditional) */}
           {scaledIngredients.length > 0 && (
@@ -474,8 +500,21 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               onRetryAllergenCheck={() => {
                 void refetchAllergenCheck();
               }}
+              headerAccessory={
+                <ServingStepperChip
+                  servingCount={servingCount}
+                  isAdjusted={isAdjusted}
+                  onIncrement={increment}
+                  onDecrement={decrement}
+                  onSetServings={setServings}
+                />
+              }
             />
           )}
+
+          {/* 7b. Nutrition (conditional) — below the ingredients, so the
+              list shows on the first screen; calories are in the facts line. */}
+          {props.nutrition && <NutritionCard nutrition={props.nutrition} />}
         </View>
 
         {/* 8. Food Facts (outside content padding — components handle own padding) */}
@@ -567,6 +606,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
             </View>
           )}
 
+        {/* 9b2. After the steps: the screen's "I tried it" card */}
+        {props.afterInstructions}
+
         {/* 9c. Community stats (public community recipes only — the
             component renders nothing unless the stats request succeeds,
             and the server 404s non-public recipes) */}
@@ -591,6 +633,72 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           }}
         />
       </ScrollView>
+
+      {/* Pinned bar: cook mode is one tap away at any scroll depth. */}
+      {showCookBar && (
+        <View
+          onLayout={(event) =>
+            setCookBarHeight(event.nativeEvent.layout.height)
+          }
+          style={[
+            styles.cookBar,
+            {
+              paddingBottom: (props.bottomInset ?? 0) + Spacing.sm,
+              backgroundColor: theme.backgroundRoot,
+              borderTopColor: theme.border,
+            },
+          ]}
+        >
+          {canCook && (
+            <PressableScale
+              onPress={() =>
+                navigation.navigate("CookMode", {
+                  recipeId: props.recipeId,
+                  recipeType: props.recipeType,
+                })
+              }
+              style={[
+                styles.cookButton,
+                { backgroundColor: theme.accentSolid },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Start cooking"
+              accessibilityHint="Shows the steps one at a time, read aloud, with timers"
+            >
+              <Ionicons
+                name="restaurant-outline"
+                size={18}
+                color={theme.buttonText}
+              />
+              <ThemedText
+                style={[styles.cookButtonText, { color: theme.buttonText }]}
+              >
+                Start Cooking
+              </ThemedText>
+            </PressableScale>
+          )}
+          {canRemix && (
+            <PressableScale
+              onPress={handleRemixPress}
+              style={[
+                styles.remixButton,
+                canCook ? null : styles.remixButtonAlone,
+                { borderColor: theme.border },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Remix this recipe"
+              accessibilityHint="Opens a guided flow to modify this recipe"
+            >
+              <Ionicons name="shuffle-outline" size={16} color={theme.text} />
+              <ThemedText
+                style={[styles.remixButtonText, { color: theme.text }]}
+              >
+                Remix
+              </ThemedText>
+            </PressableScale>
+          )}
+        </View>
+      )}
 
       <CookbookPickerModal
         visible={pickerVisible}
@@ -658,21 +766,78 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 15,
     lineHeight: 22,
+  },
+  galleryFallback: {
+    height: HERO_IMAGE_HEIGHT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroActions: {
+    position: "absolute",
+    // Left of the screen's close button (12 + 36), one gap away; the row
+    // pads its buttons by 4 for their hit slop, so both offsets give 4 back.
+    right: Spacing.md + 36 + Spacing.xs,
+  },
+  facts: {
+    marginBottom: Spacing.sm,
+  },
+  descriptionBlock: {},
+  descriptionGap: {
     marginBottom: Spacing.md,
   },
-  saveButton: {
+  descriptionToggle: {
+    alignSelf: "flex-start",
+    // A 44pt target inside the block (slop outside a parent is clipped);
+    // the extra height stands in for the block's bottom margin.
+    minHeight: 44,
+    minWidth: 44,
+  },
+  descriptionToggleText: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: FontFamily.medium,
+  },
+  cookBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.full,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.lg,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  saveButtonText: {
-    fontSize: 13,
+  cookButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.full,
+  },
+  cookButtonText: {
+    fontSize: 16,
+    fontFamily: FontFamily.semiBold,
+  },
+  remixButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    minHeight: 48,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.full,
+    borderWidth: 1,
+  },
+  remixButtonAlone: {
+    flex: 1,
+  },
+  remixButtonText: {
+    fontSize: 14,
     fontFamily: FontFamily.medium,
   },
   lineageRow: {

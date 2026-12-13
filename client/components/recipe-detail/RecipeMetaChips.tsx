@@ -1,17 +1,17 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { ServingStepperChip } from "./ServingStepperChip";
+import { hasCaloriesFact } from "./recipe-detail-utils";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 
 interface RecipeMetaChipsProps {
+  /** Per serving; shown whole, as "670 kcal per serving". */
+  caloriesPerServing?: number | null;
+  /** Applied to the row itself, so no facts means no gap either. */
+  style?: StyleProp<ViewStyle>;
   timeDisplay?: string | null;
   difficulty?: string | null;
   servings?: number | null;
@@ -32,6 +32,8 @@ export function RecipeMetaChips({
   onIncrement,
   onDecrement,
   onSetServings,
+  caloriesPerServing,
+  style,
 }: RecipeMetaChipsProps) {
   const { theme } = useTheme();
 
@@ -41,45 +43,58 @@ export function RecipeMetaChips({
     onDecrement != null &&
     onSetServings != null;
 
-  if (!timeDisplay && !difficulty && !servings && !hasStepperProps) return null;
+  const hasCalories = hasCaloriesFact(caloriesPerServing);
+
+  if (
+    !timeDisplay &&
+    !difficulty &&
+    !servings &&
+    !hasStepperProps &&
+    !hasCalories
+  )
+    return null;
 
   return (
-    <View style={styles.metaRow}>
+    <View style={[styles.metaRow, style]} testID="recipe-facts">
       {timeDisplay && (
-        <View
-          style={[
-            styles.metaPill,
-            { backgroundColor: withOpacity(theme.text, 0.06) },
-          ]}
-        >
+        <View style={styles.metaFact}>
           <Feather
             name="clock"
-            size={12}
+            size={15}
             color={theme.textSecondary}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
-          <ThemedText style={[styles.metaText, { color: theme.textSecondary }]}>
+          <ThemedText style={[styles.metaText, { color: theme.text }]}>
             {timeDisplay}
           </ThemedText>
         </View>
       )}
       {difficulty && (
-        <View
-          style={[
-            styles.metaPill,
-            { backgroundColor: withOpacity(theme.text, 0.06) },
-          ]}
-        >
+        <View style={styles.metaFact}>
           <Feather
             name="bar-chart-2"
-            size={12}
+            size={15}
             color={theme.textSecondary}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
-          <ThemedText style={[styles.metaText, { color: theme.textSecondary }]}>
+          <ThemedText style={[styles.metaText, { color: theme.text }]}>
             {difficulty}
+          </ThemedText>
+        </View>
+      )}
+      {hasCaloriesFact(caloriesPerServing) && (
+        <View style={styles.metaFact}>
+          <Ionicons
+            name="flame-outline"
+            size={15}
+            color={theme.textSecondary}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+          <ThemedText style={[styles.metaText, { color: theme.text }]}>
+            {Math.round(caloriesPerServing)} kcal per serving
           </ThemedText>
         </View>
       )}
@@ -93,22 +108,15 @@ export function RecipeMetaChips({
         />
       ) : (
         servings != null && (
-          <View
-            style={[
-              styles.metaPill,
-              { backgroundColor: withOpacity(theme.text, 0.06) },
-            ]}
-          >
+          <View style={styles.metaFact}>
             <Feather
               name="users"
-              size={12}
+              size={15}
               color={theme.textSecondary}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />
-            <ThemedText
-              style={[styles.metaText, { color: theme.textSecondary }]}
-            >
+            <ThemedText style={[styles.metaText, { color: theme.text }]}>
               {servings} servings
             </ThemedText>
           </View>
@@ -122,18 +130,19 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: Spacing.sm,
+    alignItems: "center",
+    columnGap: Spacing.md,
+    rowGap: Spacing.sm,
   },
-  metaPill: {
+  // Time and difficulty are plain facts, not controls: no pill around them,
+  // so the servings stepper is the only thing here that looks tappable.
+  metaFact: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.chip,
   },
   metaText: {
-    fontSize: 12,
+    fontSize: 14,
     fontFamily: FontFamily.medium,
   },
 });

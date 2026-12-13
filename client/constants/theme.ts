@@ -15,6 +15,9 @@ export const Colors = {
     // Link-coloured TEXT on backgroundSecondary cards: `link` is 4.43:1 there
     // (AA needs 4.5); this is 3% darker, 4.63:1.
     linkOnSecondary: "#B0431B",
+    // Success TEXT on backgroundSecondary cards (the Coach write card's
+    // receipt): `success` is 4.43:1 there; this is 4.86:1.
+    successOnSecondary: "#00732D",
     // Opaque fill behind `link` TEXT on a chip or badge that can sit on any
     // surface: link at LINK_TEXT_TINT_OPACITY laid over backgroundRoot, baked
     // in. A translucent tint picks up the surface below and fails on
@@ -109,6 +112,8 @@ export const Colors = {
     linkPressed: "#C4521A",
     // Same as link: 4.78:1 on dark backgroundSecondary already passes.
     linkOnSecondary: "#E07050",
+    // Same as success: 5.6:1 on dark backgroundSecondary already passes.
+    successOnSecondary: "#4CAF7D",
     // Opaque link tint — see light mode. link on it: 5.24:1.
     linkTintSolid: "#261C16",
     // Focus look — see light mode. Text over the fill: 11.24:1 on

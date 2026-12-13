@@ -66,26 +66,36 @@ export function FoodFacts({ ingredientNames }: { ingredientNames: string[] }) {
       >
         Food Facts
       </ThemedText>
-      {facts.map((fact, i) => (
-        <View
-          key={i}
-          style={[
-            styles.factCard,
-            { backgroundColor: withOpacity(theme.text, 0.04) },
-          ]}
-          accessible
-          accessibilityLabel={`Food fact: ${fact.text}`}
-        >
-          <Feather
-            name="zap"
-            size={16}
-            color={theme.warning}
-            style={styles.factIcon}
-            accessible={false}
-          />
-          <ThemedText style={styles.factText}>{fact.text}</ThemedText>
-        </View>
-      ))}
+      <View
+        style={[
+          styles.factList,
+          { backgroundColor: withOpacity(theme.text, 0.04) },
+        ]}
+      >
+        {facts.map((fact, i) => (
+          <View
+            key={i}
+            style={[
+              styles.factRow,
+              i > 0 && {
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: theme.border,
+              },
+            ]}
+            accessible
+            accessibilityLabel={`Food fact: ${fact.text}`}
+          >
+            <Feather
+              name="zap"
+              size={16}
+              color={theme.warning}
+              style={styles.factIcon}
+              accessible={false}
+            />
+            <ThemedText style={styles.factText}>{fact.text}</ThemedText>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -98,12 +108,14 @@ const styles = StyleSheet.create({
   sectionTitle: {
     marginBottom: Spacing.md,
   },
-  factCard: {
+  factList: {
+    borderRadius: BorderRadius.card,
+    paddingHorizontal: Spacing.md,
+  },
+  factRow: {
     flexDirection: "row",
     alignItems: "flex-start",
-    padding: Spacing.md,
-    borderRadius: BorderRadius.card,
-    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.md,
   },
   factIcon: {
     marginRight: Spacing.sm,

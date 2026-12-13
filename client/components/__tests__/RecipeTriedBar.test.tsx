@@ -62,14 +62,14 @@ describe("RecipeTriedBar", () => {
     mockApiRequest.mockRejectedValue(
       new ApiError("404: Recipe not found", "NOT_FOUND", 404),
     );
-    renderComponent(<RecipeTriedBar recipeId={7} bottomInset={0} />);
+    renderComponent(<RecipeTriedBar recipeId={7} />);
     await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("marks as tried: PUT, one pop, optimistic caption", async () => {
     serve(zero, () => new Promise(() => {}));
-    renderComponent(<RecipeTriedBar recipeId={7} bottomInset={0} />);
+    renderComponent(<RecipeTriedBar recipeId={7} />);
     await screen.findByText("Be the first to try it");
 
     fireEvent.click(
@@ -91,7 +91,7 @@ describe("RecipeTriedBar", () => {
 
   it("unmarks with an impact tap and DELETE", async () => {
     serve({ ...zero, triedCount: 3, triedByMe: true });
-    renderComponent(<RecipeTriedBar recipeId={7} bottomInset={0} />);
+    renderComponent(<RecipeTriedBar recipeId={7} />);
     await screen.findByText("3 people tried this");
 
     fireEvent.click(screen.getByLabelText("I tried it, 3 people tried this"));
@@ -108,7 +108,7 @@ describe("RecipeTriedBar", () => {
 
   it("shows the error toast and reverts when saving fails", async () => {
     serve(zero, () => Promise.reject(new Error("network")));
-    renderComponent(<RecipeTriedBar recipeId={7} bottomInset={0} />);
+    renderComponent(<RecipeTriedBar recipeId={7} />);
     await screen.findByText("Be the first to try it");
 
     fireEvent.click(

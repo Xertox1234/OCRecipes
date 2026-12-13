@@ -27,3 +27,38 @@ describe("RecipeMetaChips — decorative icons", () => {
     expect(screen.getByText("4 servings")).toBeDefined();
   });
 });
+
+describe("RecipeMetaChips — calories", () => {
+  it("shows whole calories per serving beside time and difficulty", () => {
+    renderComponent(
+      <RecipeMetaChips
+        timeDisplay="30 min"
+        difficulty="Easy"
+        caloriesPerServing={669.6}
+      />,
+    );
+    expect(screen.getByText("670 kcal per serving")).toBeDefined();
+  });
+
+  it("shows no calories fact when the recipe has none", () => {
+    renderComponent(<RecipeMetaChips timeDisplay="30 min" />);
+    expect(screen.queryByText(/kcal/)).toBeNull();
+  });
+
+  it("shows no calories fact for a stored zero", () => {
+    renderComponent(
+      <RecipeMetaChips timeDisplay="30 min" caloriesPerServing={0} />,
+    );
+    expect(screen.queryByText(/kcal/)).toBeNull();
+  });
+
+  it("renders nothing, not an empty row, when there is no fact", () => {
+    renderComponent(<RecipeMetaChips caloriesPerServing={0} />);
+    expect(screen.queryByTestId("recipe-facts")).toBeNull();
+  });
+
+  it("renders the facts row when there is a fact", () => {
+    renderComponent(<RecipeMetaChips timeDisplay="30 min" />);
+    expect(screen.getByTestId("recipe-facts")).toBeTruthy();
+  });
+});

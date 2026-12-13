@@ -106,6 +106,8 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
               {removed[i] ? (
                 <Button
                   variant="ghost"
+                  size="compact"
+                  onSecondary
                   onPress={() => setRemoved(i, false)}
                   accessibilityLabel={`Add back ${recipe.title}`}
                 >
@@ -116,6 +118,8 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                   {row.alternatives.length > 0 ? (
                     <Button
                       variant="ghost"
+                      size="compact"
+                      onSecondary
                       onPress={() => setOpenRow(openRow === i ? null : i)}
                       accessibilityLabel={`Swap ${recipe.title}`}
                       expanded={openRow === i}
@@ -125,6 +129,8 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
                   ) : null}
                   <Button
                     variant="ghost"
+                    size="compact"
+                    onSecondary
                     onPress={() => setRemoved(i, true)}
                     accessibilityLabel={`Remove ${recipe.title}`}
                   >

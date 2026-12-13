@@ -24,7 +24,7 @@ import {
   type RecipeDetailData,
 } from "@/components/RecipeDetailContent";
 import { RecipeDetailSkeleton } from "@/components/recipe-detail";
-import { RecipeTriedBar, TRIED_BAR_HEIGHT } from "@/components/RecipeTriedBar";
+import { RecipeTriedBar } from "@/components/RecipeTriedBar";
 import type { IngredientItem } from "@/components/recipe-detail";
 import {
   formatTimeDisplay,
@@ -41,9 +41,10 @@ import { useRecipeCommunityStats } from "@/hooks/useRecipeCommunity";
 import { clearGeneratedRecipeUnread } from "@/hooks/useGeneratedRecipeNotices";
 import {
   freshRecipePhotoPollInterval,
+  handleSitsOnPhoto,
   resolveFeaturedRecipeType,
 } from "@/screens/featured-recipe-detail-utils";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { FontFamily, Spacing, withOpacity } from "@/constants/theme";
 import { safeGoBack } from "@/navigation/safeGoBack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { FeaturedRecipeDetailScreenNavigationProp } from "@/types/navigation";
@@ -54,6 +55,8 @@ import type {
 } from "@shared/schema";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
+import { pageSheetTopInset } from "@/components/page-sheet-utils";
+import { ThemedText } from "@/components/ThemedText";
 
 /** Content height of the backing band below the status-bar inset (close button
  *  bottom = Spacing.sm + 36, plus breathing room). */
@@ -181,6 +184,7 @@ export default function FeaturedRecipeDetailScreen() {
         instructions: communityRecipe.instructions ?? [],
         ingredients: (communityRecipe.ingredients ?? []) as IngredientItem[],
         imageUrl: communityRecipe.imageUrl,
+        nutrition: parseNutritionData(communityRecipe),
         allergens: communityRecipe.allergens,
         dietConflicts: communityRecipe.dietConflicts,
         spiceLevel: communityRecipe.spiceLevel,
@@ -264,6 +268,19 @@ export default function FeaturedRecipeDetailScreen() {
     [normalized?.imageUrl],
   );
 
+  const sheetTop = pageSheetTopInset(insets.top);
+  // Light handle only when a photo is actually behind it; a recipe with no
+  // photo shows a pale placeholder, where the dark handle reads better.
+  const hasPhoto = !!imageUri || (normalized?.canonicalImages?.length ?? 0) > 0;
+  // The address whose photo failed to load; a new address starts clean.
+  const [failedHeroUri, setFailedHeroUri] = useState<string | null>(null);
+  const handleOnPhoto = handleSitsOnPhoto({
+    isScrolled,
+    isLoading,
+    hasPhoto,
+    heroFailed: !!imageUri && failedHeroUri === imageUri,
+  });
+
   return (
     <View
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
@@ -277,23 +294,45 @@ export default function FeaturedRecipeDetailScreen() {
           style={[
             styles.headerBand,
             {
-              height: insets.top + HEADER_BAND_CONTENT,
+              height: sheetTop + HEADER_BAND_CONTENT,
               backgroundColor: theme.backgroundRoot,
               borderBottomColor: theme.border,
+              paddingTop: sheetTop + Spacing.md,
             },
           ]}
-        />
+          // The title is already a heading in the content below.
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {normalized ? (
+            <ThemedText
+              type="body"
+              numberOfLines={1}
+              style={styles.headerBandTitle}
+            >
+              {normalized.title}
+            </ThemedText>
+          ) : null}
+        </View>
       ) : null}
 
       {/* Drag handle */}
       <View
-        style={[styles.handleContainer, { top: insets.top + Spacing.xs }]}
+        style={[styles.handleContainer, { top: sheetTop + Spacing.xs }]}
         pointerEvents="none"
       >
         <View
           style={[
             styles.handle,
-            { backgroundColor: withOpacity(theme.text, 0.3) },
+            {
+              // Over the hero photo a dark handle disappears: draw it light
+              // with a thin dark edge so it reads on any photo.
+              backgroundColor: handleOnPhoto
+                ? withOpacity(theme.buttonText, 0.9)
+                : withOpacity(theme.text, 0.3),
+              borderColor: withOpacity(theme.text, handleOnPhoto ? 0.25 : 0),
+            },
           ]}
         />
       </View>
@@ -308,8 +347,8 @@ export default function FeaturedRecipeDetailScreen() {
         style={[
           styles.closeButton,
           {
-            top: insets.top + Spacing.sm,
-            backgroundColor: withOpacity(theme.backgroundRoot, 0.7),
+            top: sheetTop + Spacing.sm,
+            backgroundColor: withOpacity(theme.backgroundRoot, 0.9),
           },
         ]}
         accessibilityRole="button"
@@ -352,14 +391,15 @@ export default function FeaturedRecipeDetailScreen() {
           recipeId={recipeId}
           recipeType={resolvedRecipeType}
           imageUrl={imageUri}
-          contentPaddingBottom={
-            insets.bottom + Spacing.xl + (showTriedBar ? TRIED_BAR_HEIGHT : 0)
+          contentPaddingBottom={insets.bottom + Spacing.xl}
+          bottomInset={insets.bottom}
+          heroTopInset={sheetTop}
+          onHeroImageError={() => setFailedHeroUri(imageUri ?? null)}
+          afterInstructions={
+            showTriedBar ? <RecipeTriedBar recipeId={recipeId} /> : null
           }
         />
       )}
-      {showTriedBar && normalized ? (
-        <RecipeTriedBar recipeId={recipeId} bottomInset={insets.bottom} />
-      ) : null}
     </View>
   );
 }
@@ -375,6 +415,13 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingLeft: Spacing.lg,
+    // Clear of the close button on the right.
+    paddingRight: Spacing.md + 36 + Spacing.md,
+    justifyContent: "center",
+  },
+  headerBandTitle: {
+    fontFamily: FontFamily.semiBold,
   },
   handleContainer: {
     position: "absolute",
@@ -387,6 +434,7 @@ const styles = StyleSheet.create({
     width: HANDLE_WIDTH,
     height: HANDLE_HEIGHT,
     borderRadius: HANDLE_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   closeButton: {
     position: "absolute",

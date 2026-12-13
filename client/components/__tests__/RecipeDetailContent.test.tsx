@@ -157,4 +157,79 @@ describe("RecipeDetailContent — canonical gallery", () => {
     // data-content-fit is only emitted by the expo-image mock.
     expect(photo.getAttribute("data-content-fit")).toBe("cover");
   });
+
+  it("shows a placeholder in place of a gallery photo that fails to load", () => {
+    renderComponent(
+      <RecipeDetailContent
+        recipeId={1}
+        recipeType="community"
+        title="Soup"
+        instructions={["Chop"]}
+        isCanonical
+        canonicalImages={[
+          "https://cdn.example.com/a.jpg",
+          "https://cdn.example.com/b.jpg",
+        ]}
+      />,
+    );
+    expect(screen.queryByTestId("gallery-photo-fallback-0")).toBeNull();
+
+    fireEvent.error(screen.getByLabelText("Photo 1 of 2 of Soup"));
+
+    expect(screen.getByTestId("gallery-photo-fallback-0")).toBeTruthy();
+    expect(screen.queryByLabelText("Photo 1 of 2 of Soup")).toBeNull();
+    // The photo that loaded is left alone.
+    expect(screen.getByLabelText("Photo 2 of 2 of Soup")).toBeTruthy();
+  });
+});
+
+describe("RecipeDetailContent — description", () => {
+  const long =
+    "A refreshing Italian vegetarian pasta dish featuring creamy ricotta, fresh spinach, and toasted pine nuts. Perfect for a light yet satisfying meal.";
+  const ui = (description: string) => (
+    <RecipeDetailContent
+      recipeId={1}
+      recipeType="community"
+      title="Soup"
+      description={description}
+      instructions={["Chop"]}
+    />
+  );
+
+  it("opens and closes a long description", () => {
+    renderComponent(ui(long));
+    const more = screen.getByRole("button", {
+      name: "More, show full description",
+    });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(more);
+
+    const less = screen.getByRole("button", {
+      name: "Less, show less description",
+    });
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("offers no toggle for a short description", () => {
+    renderComponent(ui("A quick soup."));
+    expect(
+      screen.queryByRole("button", { name: "More, show full description" }),
+    ).toBeNull();
+  });
+});
+
+describe("RecipeDetailContent — after the steps", () => {
+  it("renders the screen's slot after the instructions", () => {
+    renderComponent(
+      <RecipeDetailContent
+        recipeId={1}
+        recipeType="community"
+        title="Soup"
+        instructions={["Chop"]}
+        afterInstructions={<button>I tried it</button>}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "I tried it" })).toBeTruthy();
+  });
 });

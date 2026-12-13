@@ -7,7 +7,11 @@ import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import { BorderRadius, Spacing } from "@/constants/theme";
+import {
+  coachCardButton,
+  coachCardSurface,
+} from "@/components/coach/blocks/coach-card-style";
 import {
   COOKING_TIME_IDS,
   type CookingTimeId,
@@ -125,12 +129,7 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
   const groupLabelA11y = { importantForAccessibility: "no" } as const;
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: withOpacity(theme.text, 0.04) },
-      ]}
-    >
+    <View style={[styles.container, coachCardSurface(theme)]}>
       <ThemedText style={styles.title} accessibilityRole="header">
         {title}
       </ThemedText>
@@ -307,7 +306,9 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
             !isActive && styles.inactive,
           ]}
         >
-          <ThemedText style={[styles.buttonText, { color: theme.link }]}>
+          <ThemedText
+            style={[styles.buttonText, { color: theme.linkOnSecondary }]}
+          >
             Cancel
           </ThemedText>
         </PressableScale>
@@ -371,7 +372,6 @@ function StepperButton({
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: BorderRadius.sm,
     padding: Spacing.md,
     marginTop: Spacing.sm,
     gap: Spacing.md,
@@ -411,13 +411,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: Spacing.sm,
   },
-  button: {
-    minHeight: 44,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: BorderRadius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: { fontSize: 14, fontWeight: "600" },
+  button: coachCardButton.box,
+  buttonText: coachCardButton.text,
   inactive: { opacity: 0.45 },
 });

@@ -47,6 +47,8 @@ interface RecipeIngredientsListProps {
   allergenCheckFailed?: boolean;
   /** Retry the failed allergen check. */
   onRetryAllergenCheck?: () => void;
+  /** A control shown at the right of the heading (the servings stepper). */
+  headerAccessory?: React.ReactNode;
 }
 
 export function RecipeIngredientsList({
@@ -54,6 +56,7 @@ export function RecipeIngredientsList({
   allergenResult,
   allergenCheckFailed,
   onRetryAllergenCheck,
+  headerAccessory,
 }: RecipeIngredientsListProps) {
   const { theme } = useTheme();
 
@@ -127,9 +130,12 @@ export function RecipeIngredientsList({
 
   return (
     <View style={styles.section}>
-      <ThemedText accessibilityRole="header" style={styles.sectionTitle}>
-        Ingredients
-      </ThemedText>
+      <View style={styles.headerRow}>
+        <ThemedText accessibilityRole="header" style={styles.sectionTitle}>
+          Ingredients
+        </ThemedText>
+        {headerAccessory}
+      </View>
 
       {allergenCheckFailed && (
         <Pressable
@@ -245,10 +251,16 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: Spacing.xl,
   },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.md,
+    marginBottom: Spacing.md,
+  },
   sectionTitle: {
     fontSize: 16,
     fontFamily: FontFamily.semiBold,
-    marginBottom: Spacing.md,
   },
   allergenErrorBanner: {
     flexDirection: "row",

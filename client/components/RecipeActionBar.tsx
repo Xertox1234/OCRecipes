@@ -23,6 +23,11 @@ interface RecipeActionBarProps {
   recipeType: "mealPlan" | "community";
   isFavourited: boolean;
   onSaveToCookbook: () => void;
+  /**
+   * "bar" (default): a labelled row in the content. "overlay": three round
+   * icon buttons that sit on the hero photo; the labels are spoken, not shown.
+   */
+  variant?: "bar" | "overlay";
 }
 
 export const RecipeActionBar = React.memo(function RecipeActionBar({
@@ -30,6 +35,7 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
   recipeType,
   isFavourited,
   onSaveToCookbook,
+  variant = "bar",
 }: RecipeActionBarProps) {
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -65,6 +71,57 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
     onSaveToCookbook();
   }, [haptics, onSaveToCookbook]);
 
+  if (variant === "overlay") {
+    const disc = [
+      styles.overlayButton,
+      { backgroundColor: withOpacity(theme.backgroundRoot, 0.9) },
+    ];
+    return (
+      <View
+        style={styles.overlayRow}
+        accessibilityRole="toolbar"
+        accessibilityLabel="Recipe actions"
+      >
+        <Pressable
+          onPress={handleFavourite}
+          style={disc}
+          hitSlop={OVERLAY_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isFavourited ? "Remove from favourites" : "Add to favourites"
+          }
+          accessibilityState={{ selected: isFavourited }}
+        >
+          <Animated.View style={heartPopStyle}>
+            <Ionicons
+              name={isFavourited ? "heart" : "heart-outline"}
+              size={20}
+              color={isFavourited ? theme.error : theme.text}
+            />
+          </Animated.View>
+        </Pressable>
+        <Pressable
+          onPress={handleShare}
+          style={disc}
+          hitSlop={OVERLAY_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Share recipe"
+        >
+          <Feather name="share" size={18} color={theme.text} />
+        </Pressable>
+        <Pressable
+          onPress={handleSave}
+          style={disc}
+          hitSlop={OVERLAY_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Save to cookbook"
+        >
+          <Feather name="bookmark" size={18} color={theme.text} />
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <View
       style={[
@@ -87,13 +144,13 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
           <Ionicons
             name={isFavourited ? "heart" : "heart-outline"}
             size={20}
-            color={isFavourited ? theme.error : theme.textSecondary}
+            color={isFavourited ? theme.error : theme.text}
           />
         </Animated.View>
         <ThemedText
           style={[
             styles.actionLabel,
-            { color: isFavourited ? theme.error : theme.textSecondary },
+            { color: isFavourited ? theme.error : theme.text },
           ]}
         >
           Favourite
@@ -106,10 +163,8 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
         accessibilityRole="button"
         accessibilityLabel="Share recipe"
       >
-        <Feather name="share" size={18} color={theme.textSecondary} />
-        <ThemedText
-          style={[styles.actionLabel, { color: theme.textSecondary }]}
-        >
+        <Feather name="share" size={18} color={theme.text} />
+        <ThemedText style={[styles.actionLabel, { color: theme.text }]}>
           Share
         </ThemedText>
       </Pressable>
@@ -120,10 +175,8 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
         accessibilityRole="button"
         accessibilityLabel="Save to cookbook"
       >
-        <Feather name="bookmark" size={18} color={theme.textSecondary} />
-        <ThemedText
-          style={[styles.actionLabel, { color: theme.textSecondary }]}
-        >
+        <Feather name="bookmark" size={18} color={theme.text} />
+        <ThemedText style={[styles.actionLabel, { color: theme.text }]}>
           Save
         </ThemedText>
       </Pressable>
@@ -131,12 +184,28 @@ export const RecipeActionBar = React.memo(function RecipeActionBar({
   );
 });
 
+/** 36pt discs 8pt apart: 4pt of slop each side makes a 44pt target. */
+const OVERLAY_HIT_SLOP = 4;
+
 const styles = StyleSheet.create({
+  overlayRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    // Room for the discs' hitSlop: a parent clips slop outside its bounds.
+    padding: OVERLAY_HIT_SLOP,
+  },
+  overlayButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   container: {
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.card,
     marginTop: Spacing.md,
   },

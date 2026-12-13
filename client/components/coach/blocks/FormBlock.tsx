@@ -4,7 +4,8 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
+import { coachCardSurface } from "./coach-card-style";
 import type { FormBlock as FormBlockType } from "@shared/schemas/coach-form";
 import { CardCheckRow } from "./write-cards/CardCheckRow";
 import { CardStepper } from "./write-cards/CardStepper";
@@ -53,10 +54,7 @@ export default function FormBlock({
   const [answers, setAnswers] = useState<FormAnswer[]>(
     () => getFormAnswers<FormAnswer>(answersKey) ?? initialFormAnswers(block),
   );
-  const frame = [
-    styles.card,
-    { backgroundColor: theme.backgroundDefault, borderColor: theme.border },
-  ];
+  const frame = [styles.card, coachCardSurface(theme)];
 
   if (!live) {
     const labels = block.fields.map((f) => f.label);
@@ -168,6 +166,7 @@ export default function FormBlock({
         );
       })}
       <Button
+        size="compact"
         onPress={() => {
           clearFormAnswers(answersKey);
           onSubmit?.(formAnswerMessage(block, answers), blockKey);
@@ -190,8 +189,6 @@ export default function FormBlock({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: BorderRadius.card,
-    borderWidth: StyleSheet.hairlineWidth,
     padding: Spacing.md,
     marginTop: Spacing.sm,
   },

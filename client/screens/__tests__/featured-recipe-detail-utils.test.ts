@@ -4,6 +4,7 @@ import {
   freshRecipePhotoPollInterval,
   FRESH_PHOTO_POLL_MS,
   FRESH_PHOTO_WINDOW_MS,
+  handleSitsOnPhoto,
 } from "../featured-recipe-detail-utils";
 
 describe("resolveFeaturedRecipeType", () => {
@@ -55,5 +56,30 @@ describe("freshRecipePhotoPollInterval", () => {
     expect(
       freshRecipePhotoPollInterval({ imageUrl: null, createdAt: "nope" }, now),
     ).toBe(false);
+  });
+});
+
+describe("handleSitsOnPhoto", () => {
+  const onPhoto = {
+    isScrolled: false,
+    isLoading: false,
+    hasPhoto: true,
+    heroFailed: false,
+  };
+
+  it("is true over a loaded hero photo", () => {
+    expect(handleSitsOnPhoto(onPhoto)).toBe(true);
+  });
+
+  it("is false when the hero photo failed to load", () => {
+    expect(handleSitsOnPhoto({ ...onPhoto, heroFailed: true })).toBe(false);
+  });
+
+  it.each(["isScrolled", "isLoading"] as const)("is false when %s", (key) => {
+    expect(handleSitsOnPhoto({ ...onPhoto, [key]: true })).toBe(false);
+  });
+
+  it("is false with no photo", () => {
+    expect(handleSitsOnPhoto({ ...onPhoto, hasPhoto: false })).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { STEP_TEXT_LINE_HEIGHT } from "./recipe-detail-utils";
 
 /**
@@ -32,9 +32,15 @@ export function RecipeInstructions({
 
   if (!instructions || instructions.length === 0) return null;
 
-  const stepCardStyle = [
+  // Steps are an open numbered list split by hairlines: Food Facts above is
+  // the filled card, so the two kinds of content do not look alike.
+  const stepCardStyle = (i: number) => [
     styles.stepCard,
-    { backgroundColor: withOpacity(theme.text, 0.04) },
+    // Hairline between steps only: none under the last one.
+    i < instructions.length - 1 && {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.border,
+    },
   ];
   const stepCircle = (i: number) => (
     <View
@@ -63,7 +69,7 @@ export function RecipeInstructions({
           return (
             <View
               key={i}
-              style={stepCardStyle}
+              style={stepCardStyle(i)}
               accessible
               accessibilityLabel={`Step ${i + 1} of ${instructions.length}: ${step}`}
             >
@@ -85,7 +91,7 @@ export function RecipeInstructions({
               isExpandable ? () => expandable.onToggleStep(i) : undefined
             }
             delayLongPress={300}
-            style={stepCardStyle}
+            style={stepCardStyle(i)}
             accessible
             accessibilityLabel={`Step ${i + 1} of ${instructions.length}: ${step}${isExpandable ? ". Tap for more detail." : ""}`}
           >
@@ -120,9 +126,7 @@ const styles = StyleSheet.create({
   stepCard: {
     flexDirection: "row",
     alignItems: "flex-start",
-    padding: Spacing.md,
-    borderRadius: BorderRadius.card,
-    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.md,
   },
   stepCircle: {
     width: 28,
@@ -136,7 +140,7 @@ const styles = StyleSheet.create({
   stepNumber: {
     color: "#FFFFFF", // hardcoded: white on the accentSolid circle
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     lineHeight: 18,
   },
   stepText: {

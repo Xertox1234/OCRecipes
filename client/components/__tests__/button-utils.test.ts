@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buttonBoxStyle } from "../button-utils";
+import { buttonBoxStyle, compactButtonBoxStyle } from "../button-utils";
 import { Spacing, Typography } from "@/constants/theme";
 
 // A fixed 52pt height clipped the label at the iOS accessibility text sizes
@@ -34,5 +34,20 @@ describe("buttonBoxStyle", () => {
     const content =
       Typography.body.lineHeight * largest + 2 * buttonBoxStyle.paddingVertical;
     expect(content).toBeGreaterThan(Spacing.buttonHeight);
+  });
+});
+
+// Coach cards use one button height (owner choice "Option A", 2026-12-12).
+describe("compactButtonBoxStyle", () => {
+  it("is a 44pt minimum with no fixed height", () => {
+    expect(compactButtonBoxStyle.minHeight).toBe(44);
+    expect("height" in compactButtonBoxStyle).toBe(false);
+  });
+
+  it("fits a one-line small label inside the 44pt minimum", () => {
+    const content =
+      Typography.small.lineHeight + 2 * compactButtonBoxStyle.paddingVertical;
+    expect(content).toBeLessThanOrEqual(44);
+    expect(compactButtonBoxStyle.paddingVertical).toBeGreaterThan(0);
   });
 });
