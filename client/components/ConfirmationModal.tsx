@@ -1,3 +1,4 @@
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 import React, {
   useCallback,
   useEffect,
@@ -274,9 +275,12 @@ function ConfirmationModalInner({
 
   const animationConfigs = reducedMotion ? { duration: 0 } : undefined;
 
+  const sheetWidthStyle = useSheetWidthStyle();
+
   return (
     <BottomSheetModal
       ref={sheetRef}
+      style={sheetWidthStyle}
       enableDynamicSizing
       maxDynamicContentSize={getConfirmationSheetMaxHeight(windowHeight)}
       backdropComponent={renderBackdrop}

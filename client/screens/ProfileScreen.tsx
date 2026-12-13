@@ -23,6 +23,7 @@ import { InlineSettings } from "@/components/profile/InlineSettings";
 import { useProfileData } from "@/hooks/useProfileData";
 import { useFamilySwitch } from "@/hooks/useFamilySwitch";
 import { useScrollLinkedHeader } from "@/hooks/useScrollLinkedHeader";
+import { useColumnBleed } from "@/hooks/useContentWidth";
 import { resolveImageUrl } from "@/lib/query-client";
 import { Colors, Spacing, FontFamily, withOpacity } from "@/constants/theme";
 
@@ -63,6 +64,7 @@ export default function ProfileScreen() {
 
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
+  const bleed = useColumnBleed();
   // State, not a ref: it is read during render (getEntering). Flipping it after
   // mount re-renders once, which is inert — Reanimated reads `entering` only
   // when a view is constructed, so already-mounted views keep their animation.
@@ -172,6 +174,9 @@ export default function ProfileScreen() {
             paddingTop: insets.top,
             backgroundColor: theme.backgroundSecondary,
             borderBottomColor: theme.border,
+            // Tablet: the bar's tint runs edge to edge, its content stays in the column.
+            left: -bleed,
+            right: -bleed,
           },
         ]}
         pointerEvents={isBarVisible ? "auto" : "none"}
@@ -182,7 +187,12 @@ export default function ProfileScreen() {
           isBarVisible ? "auto" : "no-hide-descendants"
         }
       >
-        <View style={styles.collapsedBarContent}>
+        <View
+          style={[
+            styles.collapsedBarContent,
+            { paddingHorizontal: Spacing.lg + bleed },
+          ]}
+        >
           {user.avatarUrl && resolveImageUrl(user.avatarUrl) ? (
             <Image
               source={{ uri: resolveImageUrl(user.avatarUrl)! }}
@@ -221,8 +231,12 @@ export default function ProfileScreen() {
       </Animated.View>
 
       <Animated.ScrollView
+        // Tablet: the scroller spans the window so the profile card's tint can
+        // reach the edges; the padding puts every other section back in the column.
+        style={{ marginHorizontal: -bleed }}
         contentContainerStyle={{
           paddingBottom: tabBarHeight + Spacing.lg,
+          paddingHorizontal: bleed,
         }}
         scrollEventThrottle={16}
         onScroll={scrollHandler}
@@ -230,7 +244,11 @@ export default function ProfileScreen() {
         {/* 1. Profile Card */}
         <Animated.View
           entering={getEntering(0)}
-          style={[styles.expandableHeader, headerAnimatedStyle]}
+          style={[
+            styles.expandableHeader,
+            { marginHorizontal: -bleed },
+            headerAnimatedStyle,
+          ]}
           // Inverse of the collapsed bar: when the bar takes over, the faded
           // header is visually gone but still in the a11y tree — hide it.
           accessibilityElementsHidden={isBarVisible}

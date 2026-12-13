@@ -18,7 +18,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  MAX_CONTENT_WIDTH,
+  withOpacity,
+} from "@/constants/theme";
 import { usePurchase } from "@/hooks/usePurchase";
 import { isPurchaseInProgress } from "@/lib/subscription/type-guards";
 import { logger } from "@/lib/logger";
@@ -413,6 +418,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingHorizontal: Spacing.lg,
     maxHeight: "85%",
+    // Tablet: a centred sheet at the app column width, not the full window.
+    width: "100%",
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: "center",
   },
   closeButton: {
     alignSelf: "flex-end",

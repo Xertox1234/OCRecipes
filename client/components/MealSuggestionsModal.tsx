@@ -21,6 +21,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  MAX_CONTENT_WIDTH,
   withOpacity,
 } from "@/constants/theme";
 import { useMealSuggestions } from "@/hooks/useMealSuggestions";
@@ -496,6 +497,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingHorizontal: Spacing.lg,
     maxHeight: "85%",
+    // Tablet: a centred sheet at the app column width, not the full window.
+    width: "100%",
+    maxWidth: MAX_CONTENT_WIDTH,
+    alignSelf: "center",
   },
   header: {
     flexDirection: "row",

@@ -6,9 +6,11 @@ import { MAX_CONTENT_WIDTH } from "@/constants/theme";
 import {
   FULL_BLEED_ROUTES,
   carouselCardWidth,
+  columnBleed,
   curatedCardWidth,
   isFullBleedRoute,
   resolveContentWidth,
+  sheetSideMargin,
 } from "../content-width-utils";
 
 const CLIENT = join(__dirname, "..", "..");
@@ -183,5 +185,61 @@ describe("content sizes from the column, not the window", () => {
 
   it("no other file sizes content from the window width", () => {
     expect(readers.filter((f) => !ALLOWED.has(f))).toEqual([]);
+  });
+});
+
+describe("columnBleed", () => {
+  it("is 0 on a phone, where the column is the window", () => {
+    expect(columnBleed(393, 393)).toBe(0);
+  });
+
+  it("is the gap each side of the centred column on a tablet", () => {
+    expect(columnBleed(1024, MAX_CONTENT_WIDTH)).toBe(
+      (1024 - MAX_CONTENT_WIDTH) / 2,
+    );
+  });
+
+  it("never goes negative (a column measured wider than the window)", () => {
+    expect(columnBleed(600, 700)).toBe(0);
+  });
+});
+
+describe("sheetSideMargin", () => {
+  it("is 0 on a phone", () => {
+    expect(sheetSideMargin(393)).toBe(0);
+    expect(sheetSideMargin(MAX_CONTENT_WIDTH)).toBe(0);
+  });
+
+  it("centres a MAX_CONTENT_WIDTH sheet on a tablet", () => {
+    expect(sheetSideMargin(1024)).toBe((1024 - MAX_CONTENT_WIDTH) / 2);
+    expect(1024 - 2 * sheetSideMargin(1024)).toBe(MAX_CONTENT_WIDTH);
+  });
+});
+
+describe("every BottomSheetModal mount gets the tablet width style", () => {
+  function walk(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir)) {
+      if (entry === "__tests__" || entry === "node_modules") continue;
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full, out);
+      else if (/\.tsx$/.test(entry)) out.push(full);
+    }
+    return out;
+  }
+
+  const mounts = walk(CLIENT)
+    // Line-start only: a JSDoc or comment that names the component is not a mount.
+    .filter((f) => /^\s*<BottomSheetModal\b/m.test(readFileSync(f, "utf8")))
+    .map((f) => relative(CLIENT, f));
+
+  it("finds the mount files (denominator)", () => {
+    expect(mounts.length).toBeGreaterThanOrEqual(11);
+  });
+
+  // A sheet is portalled outside the screen column, so it takes its width from
+  // useSheetWidthStyle(), directly or through useSheetHostProps().
+  it.each(mounts)("%s", (file) => {
+    const src = readFileSync(join(CLIENT, file), "utf8");
+    expect(src).toMatch(/useSheetWidthStyle\(|useSheetHostProps\(/);
   });
 });

@@ -1,6 +1,7 @@
 // The "?" help sheet: the current step's help, a way back to its example card
 // and the general tips. Presentational only — the screen decides when it is
 // visible and what "Show the example again" does.
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 import React, { useCallback, useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import {
@@ -97,9 +98,12 @@ export function HelpSheet({
     ? [...GENERAL_TIPS, TYPE_NUMBER_TIP]
     : GENERAL_TIPS;
 
+  const sheetWidthStyle = useSheetWidthStyle();
+
   return (
     <BottomSheetModal
       ref={sheetRef}
+      style={sheetWidthStyle}
       enablePanDownToClose
       animationConfigs={animationConfigs}
       backdropComponent={renderBackdrop}

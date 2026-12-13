@@ -1,3 +1,4 @@
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   StyleSheet,
@@ -318,9 +319,12 @@ export function BeveragePickerSheet({
       ? BEVERAGE_DISPLAY[selectedBeverage]?.label
       : null;
 
+  const sheetWidthStyle = useSheetWidthStyle();
+
   return (
     <BottomSheetModal
       ref={sheetRef}
+      style={sheetWidthStyle}
       enableDynamicSizing
       maxDynamicContentSize={MAX_DYNAMIC_HEIGHT}
       backdropComponent={renderBackdrop}
