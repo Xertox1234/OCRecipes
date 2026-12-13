@@ -38,6 +38,7 @@ import {
   rangeLabel,
   readSelection,
   recipeCountNote,
+  recipesPath,
   recipeLine,
   remainingNote,
   ringFraction,
@@ -790,12 +791,32 @@ describe("recipeLine", () => {
 
 describe("recipeCountNote", () => {
   it("says nothing when every recipe is shown", () => {
-    expect(recipeCountNote(12, 12)).toBeNull();
+    expect(recipeCountNote(12, 12, false)).toBeNull();
+    expect(recipeCountNote(3, 3, true)).toBeNull();
   });
 
-  it("says the search covers only the newest when there are more", () => {
-    expect(recipeCountNote(50, 73)).toBe(
-      "Showing your 50 newest recipes of 73. Search looks only in these.",
+  it("says there are more recipes and to search for them", () => {
+    expect(recipeCountNote(50, 73, false)).toBe(
+      "Showing your 50 newest recipes of 73. Search to find the rest.",
+    );
+  });
+
+  it("says how many matches are shown while searching", () => {
+    expect(recipeCountNote(50, 73, true)).toBe(
+      "Showing the 50 newest matches of 73. Type more to narrow them.",
+    );
+  });
+});
+
+describe("recipesPath", () => {
+  it("has no query for nothing or blanks", () => {
+    expect(recipesPath("")).toBe("/api/meal-plan/recipes");
+    expect(recipesPath("   ")).toBe("/api/meal-plan/recipes");
+  });
+
+  it("sends the trimmed word, encoded", () => {
+    expect(recipesPath(" mac & cheese 100% ")).toBe(
+      "/api/meal-plan/recipes?q=mac%20%26%20cheese%20100%25",
     );
   });
 });

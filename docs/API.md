@@ -1122,14 +1122,18 @@ Content-Type: application/json
 
 #### List User Recipes
 
-Returns all meal plan recipes created by the authenticated user.
+Returns the authenticated user's live meal plan recipes, newest first (50 at most).
 
 ```http
-GET /api/meal-plan/recipes
+GET /api/meal-plan/recipes?q=<text>
 Authorization: Bearer <token>
 ```
 
-**Response** `200 OK` — Array of meal plan recipe objects.
+| Query | Description                                                                                                                                                                            |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`   | Optional title search: case-insensitive "contains", `%` and `_` taken literally. Trimmed, at most 100 characters; empty or blank means no search. A longer or repeated `q` is a `400`. |
+
+**Response** `200 OK` — `{ "items": [<meal plan recipe>], "total": <number> }`. With `q`, `total` counts the matching recipes, not all of the user's.
 
 ---
 

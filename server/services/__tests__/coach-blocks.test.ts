@@ -960,3 +960,88 @@ describe("the layout panel in the prompt (Coach roadmap C5)", () => {
     );
   });
 });
+
+// A suggestion card used to be dropped whole when one item named a screen the
+// app does not have; only that item's action should be lost.
+describe("a suggestion_list with one bad action", () => {
+  const good = {
+    title: "Greek yogurt bowl",
+    subtitle: "High protein",
+    action: { type: "navigate", screen: "QuickLog" },
+  };
+  const list = (items: unknown[]) => ({ type: "suggestion_list", items });
+
+  it("keeps the list and shows an item with an unknown screen without an action", () => {
+    const bad = {
+      title: "Salmon dinner",
+      subtitle: "Omega-3",
+      action: { type: "navigate", screen: "NotAScreen" },
+    };
+    const blocks = validateBlocks([list([good, bad])]);
+    expect(blocks).toHaveLength(1);
+    const items = (blocks[0] as { items: { action: unknown }[] }).items;
+    expect(items).toHaveLength(2);
+    expect(items[0].action).toEqual({ type: "navigate", screen: "QuickLog" });
+    expect(items[1].action).toBeNull();
+  });
+
+  it("does the same for a known screen whose params fail its schema", () => {
+    const bad = {
+      title: "Product",
+      subtitle: "Scanned",
+      action: {
+        type: "navigate",
+        screen: "NutritionDetail",
+        params: { barcode: 12345 },
+      },
+    };
+    const blocks = validateBlocks([list([bad, good])]);
+    expect(blocks).toHaveLength(1);
+    const items = (blocks[0] as { items: { action: unknown }[] }).items;
+    expect(items[0].action).toBeNull();
+    expect(items[1].action).toEqual({ type: "navigate", screen: "QuickLog" });
+  });
+
+  it("leaves a list of valid items unchanged", () => {
+    const withNull = { title: "Tip", subtitle: "Water", action: null };
+    const input = list([good, withNull]);
+    expect(validateBlocks([input])).toEqual([input]);
+  });
+
+  it("still drops the list when an item is broken beyond its action", () => {
+    expect(
+      validateBlocks([list([good, { subtitle: "no title", action: null }])]),
+    ).toEqual([]);
+  });
+
+  it("still drops an action_card with an unknown screen", () => {
+    expect(
+      validateBlocks([
+        {
+          type: "action_card",
+          title: "Go",
+          subtitle: "x",
+          action: { type: "navigate", screen: "NotAScreen" },
+          actionLabel: "Go",
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("repairs the card where the server parses the model's fence", () => {
+    const content = `Dinner ideas.\n\`\`\`coach_blocks\n${JSON.stringify([
+      list([
+        good,
+        {
+          title: "Bad",
+          subtitle: "x",
+          action: { type: "navigate", screen: "Nope" },
+        },
+      ]),
+    ])}\n\`\`\``;
+    const { blocks } = parseBlocksFromContent(content);
+    expect(blocks).toHaveLength(1);
+    const items = (blocks[0] as { items: { action: unknown }[] }).items;
+    expect(items.map((i) => i.action === null)).toEqual([false, true]);
+  });
+});

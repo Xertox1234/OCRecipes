@@ -626,13 +626,26 @@ export function recipeLine(
 }
 
 /**
- * The API sends the newest recipes only (50). When there are more, say so:
- * the search box looks through what was sent, not the whole collection.
+ * The API sends the newest 50 recipes (of those matching the search, when
+ * there is one). When there are more, say so, and how to reach them.
  */
-export function recipeCountNote(shown: number, total: number): string | null {
-  return total > shown
-    ? `Showing your ${shown} newest recipes of ${total}. Search looks only in these.`
-    : null;
+export function recipeCountNote(
+  shown: number,
+  total: number,
+  searching: boolean,
+): string | null {
+  if (total <= shown) return null;
+  return searching
+    ? `Showing the ${shown} newest matches of ${total}. Type more to narrow them.`
+    : `Showing your ${shown} newest recipes of ${total}. Search to find the rest.`;
+}
+
+/** The recipes request; the server searches titles for `q` (blank means all). */
+export function recipesPath(query: string): string {
+  const q = query.trim();
+  return q === ""
+    ? "/api/meal-plan/recipes"
+    : `/api/meal-plan/recipes?q=${encodeURIComponent(q)}`;
 }
 
 /** Read out when a meal has been added; the note is "Allergens not checked". */

@@ -159,6 +159,102 @@ describe("Meal Plan Routes", () => {
     });
   });
 
+  describe("GET /api/meal-plan/recipes?q= (title search)", () => {
+    beforeEach(() => {
+      vi.mocked(storage.getUserMealPlanRecipes).mockResolvedValue({
+        items: [mockRecipe],
+        total: 1,
+      });
+    });
+
+    it("passes the trimmed search word to storage with the caller's id", async () => {
+      const res = await request(app)
+        .get("/api/meal-plan/recipes?q=%20salad%20")
+        .set("Authorization", "Bearer token");
+
+      expect(res.status).toBe(200);
+      expect(storage.getUserMealPlanRecipes).toHaveBeenCalledWith(
+        "1",
+        undefined,
+        undefined,
+        "salad",
+      );
+    });
+
+    it("returns the filtered set's items and total (a match past the newest 50)", async () => {
+      vi.mocked(storage.getUserMealPlanRecipes).mockResolvedValue({
+        items: [mockRecipe],
+        total: 1,
+      });
+
+      const res = await request(app)
+        .get("/api/meal-plan/recipes?q=chicken")
+        .set("Authorization", "Bearer token");
+
+      expect(res.body).toEqual(
+        expect.objectContaining({ total: 1, items: expect.any(Array) }),
+      );
+      expect(res.body.items).toHaveLength(1);
+    });
+
+    it("returns an empty list when nothing matches", async () => {
+      vi.mocked(storage.getUserMealPlanRecipes).mockResolvedValue({
+        items: [],
+        total: 0,
+      });
+
+      const res = await request(app)
+        .get("/api/meal-plan/recipes?q=zzz")
+        .set("Authorization", "Bearer token");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ items: [], total: 0 });
+    });
+
+    it("hands LIKE wildcards to storage untouched (storage escapes them)", async () => {
+      await request(app)
+        .get("/api/meal-plan/recipes?q=100%25_")
+        .set("Authorization", "Bearer token");
+
+      expect(storage.getUserMealPlanRecipes).toHaveBeenCalledWith(
+        "1",
+        undefined,
+        undefined,
+        "100%_",
+      );
+    });
+
+    it("treats an empty or blank q like no q", async () => {
+      await request(app)
+        .get("/api/meal-plan/recipes?q=%20%20")
+        .set("Authorization", "Bearer token");
+
+      expect(storage.getUserMealPlanRecipes).toHaveBeenCalledWith(
+        "1",
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
+    it("rejects a q longer than 100 characters", async () => {
+      const res = await request(app)
+        .get(`/api/meal-plan/recipes?q=${"a".repeat(101)}`)
+        .set("Authorization", "Bearer token");
+
+      expect(res.status).toBe(400);
+      expect(storage.getUserMealPlanRecipes).not.toHaveBeenCalled();
+    });
+
+    it("rejects a repeated q", async () => {
+      const res = await request(app)
+        .get("/api/meal-plan/recipes?q=a&q=b")
+        .set("Authorization", "Bearer token");
+
+      expect(res.status).toBe(400);
+    });
+  });
+
   describe("GET /api/meal-plan/recipes/:id", () => {
     it("returns recipe with ingredients", async () => {
       vi.mocked(storage.getMealPlanRecipeWithIngredients).mockResolvedValue({
@@ -989,6 +1085,26 @@ describe("Meal Plan Routes", () => {
         expect(storage.createMealPlanRecipe).not.toHaveBeenCalled();
         expect(storage.addMealPlanItem).not.toHaveBeenCalled();
         expect(storage.getMealPlanRecipe).not.toHaveBeenCalled();
+      });
+
+      // A popular pick sent without its recipe (ingredients and steps both
+      // empty) is refused; the client must send the real recipe instead.
+      it("refuses an ai_suggestion recipe with no ingredients and no steps", async () => {
+        const res = await request(app)
+          .post("/api/meal-plan/items")
+          .set("Authorization", "Bearer token")
+          .send({
+            ...inlineBody,
+            recipe: {
+              title: "Overnight oats",
+              sourceType: "ai_suggestion",
+              ingredients: [],
+              instructions: [],
+            },
+          });
+
+        expect(res.status).toBe(400);
+        expect(storage.createMealPlanFromSuggestions).not.toHaveBeenCalled();
       });
 
       describe("shared dish picture", () => {

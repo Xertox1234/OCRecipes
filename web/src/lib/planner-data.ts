@@ -6,6 +6,7 @@
 // they are repeated here; keep the two the same, so both apps invalidate the
 // same way once the web starts changing meals.
 import {
+  keepPreviousData,
   MutationCache,
   QueryCache,
   QueryClient,
@@ -39,6 +40,7 @@ import {
   isRecipeList,
   isRecord,
   isSuggestionReply,
+  recipesPath,
   withAudience,
   withConfirmed,
   withoutItem,
@@ -349,11 +351,18 @@ export function useConfirmItem(outcome: Outcome<ConfirmInput>) {
 /** The phone's key for the saved recipes (useMealPlanRecipes). */
 const RECIPES_KEY = ["/api/meal-plan/recipes"] as const;
 
-/** The person's saved recipes, newest first; the API sends 50 at most. */
-export function useSavedRecipes() {
+/**
+ * The person's saved recipes, newest first; the API sends 50 at most. With a
+ * search word the server looks through every saved recipe's title. The key
+ * for no search stays the phone's, so the invalidations below still reach it.
+ */
+export function useSavedRecipes(search = "") {
+  const q = search.trim();
   return useQuery({
-    queryKey: RECIPES_KEY,
-    queryFn: () => get("/api/meal-plan/recipes", isRecipeList),
+    queryKey: q === "" ? RECIPES_KEY : [...RECIPES_KEY, "search", q],
+    queryFn: () => get(recipesPath(q), isRecipeList),
+    // Keep the last list on screen while the next search loads.
+    placeholderData: keepPreviousData,
   });
 }
 
