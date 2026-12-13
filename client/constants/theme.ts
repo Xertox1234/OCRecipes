@@ -18,6 +18,11 @@ export const Colors = {
     // Success TEXT on backgroundSecondary cards (the Coach write card's
     // receipt): `success` is 4.43:1 there; this is 4.86:1.
     successOnSecondary: "#00732D",
+    // Opaque fill behind `link` TEXT on a chip or badge that can sit on any
+    // surface: link at LINK_TEXT_TINT_OPACITY laid over backgroundRoot, baked
+    // in. A translucent tint picks up the surface below and fails on
+    // backgroundSecondary or a tinted panel; this does not. link on it: 4.82:1.
+    linkTintSolid: "#F7EFE8",
     // Text-field focus look (FocusField): a 2px ring in the link colour plus a
     // warm fill = withOpacity(link, 0.12) laid over the field's rest fill.
     // Text over it: 12.45:1 on backgroundSecondary, 14.18:1 on backgroundDefault.
@@ -109,6 +114,8 @@ export const Colors = {
     linkOnSecondary: "#E07050",
     // Same as success: 5.6:1 on dark backgroundSecondary already passes.
     successOnSecondary: "#4CAF7D",
+    // Opaque link tint — see light mode. link on it: 5.24:1.
+    linkTintSolid: "#261C16",
     // Focus look — see light mode. Text over the fill: 11.24:1 on
     // backgroundSecondary, 13.00:1 on backgroundDefault.
     focusRing: "#E07050",
@@ -343,6 +350,20 @@ export function withOpacity(hexColor: string, opacity: number): string {
     .padStart(2, "0");
   return `${hexColor}${alpha}`;
 }
+
+/**
+ * Opacity of a `withOpacity(theme.link, …)` tint that carries `theme.link`
+ * TEXT (a chip or button label). The tint darkens toward `link`, so the label
+ * loses contrast as the opacity rises: 0.1 gives 4.42:1 on light
+ * backgroundRoot and 4.15:1 on a dark `surface` card. 0.04 keeps 4.5:1 on
+ * backgroundRoot and `surface` in both themes (tightest: dark surface,
+ * 4.54:1). A tint behind only an icon may stay stronger (icons need 3:1). On
+ * light backgroundSecondary even untinted `link` text fails: use
+ * `linkOnSecondary` there. A chip or badge on backgroundSecondary, on a
+ * `text @ 0.04` panel, or in a component placed on any surface takes the
+ * opaque `linkTintSolid` instead: no translucent link tint passes on those.
+ */
+export const LINK_TEXT_TINT_OPACITY = 0.04;
 
 /** Camera UI colors — always dark regardless of theme (overlaying camera feed) */
 export const CameraColors = {

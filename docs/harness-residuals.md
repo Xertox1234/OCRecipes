@@ -1662,3 +1662,67 @@ timing on the runner, and the laptop (all three cases together 41.8 s under `/us
 each returning 5) is too slow to compare with the 1.2 s recorded above. While it stays near
 the limit, a PR that changes no hook can fail this required job; re-run the failed job before
 looking at the PR.
+
+**Diagnosed and fixed 2026-12-12 (rows `PRL`).** It failed again on #2308 (run 49021986538,
+attempts 1 and 2; attempt 3 passed). The cause is the locale. The `%%` cut in
+`_cmd_after_first` steps through the text one character at a time, and in a UTF-8 locale each
+step decodes a character: on the laptop one cut of the glued text took 0.29 s under `C` and
+4.83 s under `C.UTF-8`, and `cmd_gh_pr_ref` makes three cuts. The whole glued row took 11-12 s
+under `C` and 30 s under UTF-8 on the laptop; #2302 added about 1 s (11.1 → 12.1 s under `C`),
+which is what pushed it over on the runner. The cut now runs under `local LC_ALL=C`, as
+`cmd_fastpath_has` already did; the row drops to 16.6 s under UTF-8 on the laptop with the same
+answer. A ratio row (the cut in UTF-8 must take under three times its `C` time, so a slow
+machine cannot fail it) and five multibyte cuts pin the change. The runner's locale was not
+read; that it is UTF-8 is inferred from the failures. The rest of the row's time is the awk
+passes: `cmd_extract_substitutions` and `cmd_bare` each run three times over the same text in
+`cmd_gh_pr_ref`; computing them once was not done here. The glued row still fails on the laptop
+under any locale.
+
+Found on the way: the suite's UTF-8 locale probe (`locale -a | grep -q`) never found a locale on
+macOS. `grep -q` exits at the first match, `locale -a` dies of SIGPIPE, and `set -o pipefail`
+fails the pipeline, so the "fast path (UTF-8 locale)" rows added 2026-11-25 ran in the default
+locale on the laptop. They pass under UTF-8 now that the probe reads all of the list. Whether
+the probe worked on CI was not checked: Ubuntu's list is short, so `locale` may finish writing
+before `grep` exits.
+
+### HIT IN REAL USE 2026-12-12 — on the laptop the outward-CLI suite fails six `ND5n` rows every run and a few other rows at random (bash exit 139)
+
+Found when the pre-push gate first ran `test-guard-outward-cli.sh` on a branch that changes
+`lib/cmd-detect.sh` (the runner stops at the first failing suite, and `test-cmd-detect.sh`
+comes first, so earlier hook pushes from this laptop never reached it). CI passed the same
+suite on #2308's head 600c13c, which carries `main`'s hooks.
+
+- **`ND5n`, six rows, every run** (two runs): with a replaced `awk`, `sed` or `grep` on the
+  hook's PATH, the rows expect the tool self-check's deny ("answered a known input wrong") and
+  get the ordinary `gh api` mutating-method deny instead. Still a deny, so the gate holds, but
+  the self-check did not fire. A hand-built `awk` replacement gives the same answer from
+  `main`'s hooks and from the branch's, so the branch did not cause it. **Cause:** since
+  2026-12-02 the hook puts Homebrew's GNU grep, gawk and gnu-sed first on PATH when they are
+  installed, so the replacement a row plants is never run (a trace shows the self-check
+  answering `ab,ab,ac,ad,be,` with the broken awk on PATH). The two `awk` rows that expect the
+  `gh api` reason passed for the same wrong reason. **Fixed in the test:** where the hook will
+  run a Homebrew copy of the replaced tool, the row checks only that the command is still
+  denied and says so in its label; elsewhere (CI) it checks the reason as before. `tr` has no
+  Homebrew swap, so its row checks the reason everywhere.
+- **Random rows, bash exit 139 (SIGSEGV)**: in one run RN2, RN3 (one of them a control that
+  must be allowed), CE3 and SW2; in the next, only one SW row. The hook then denies with "ended
+  before it reached a decision" (fail-closed), or the control fails. Each crashed command
+  answers correctly when run on its own. **Cause:** a bug in macOS libc's TRE regex engine,
+  which bash's `[[ =~ ]]` uses. All six crash reports of the day
+  (`~/Library/Logs/DiagnosticReports/bash-*.ips`) fault in `tre_reset_last_matched_branches`
+  under `sh_regmatch`, at an invalid address, nondeterministically. Running six crashed
+  commands through the hook under `bash -x` caught 8 crashes in a few hundred runs, every one in
+  a `[[ =~ ]]` against the command-position prefix built from `_OUT_WRAPPER_WORD` (about 32 KB
+  of pattern) on short text such as `ssh host `. Every crash on an outward command still ended
+  in the "ended before it reached a decision" deny, so the gate held; the cost is an occasional
+  wrong deny on macOS, or a crash with no output on a harmless one. Linux (glibc regex, CI) is
+  not affected. Outside the hook the same match crashed 6 of 200 fresh processes (one match
+  each) and every process that made 200; the two regexes hold 823 and 480 capture groups, and
+  no other `=~` regex in the hooks is near that (the next, `_OUT_SW_SHELL_RE`, 30 groups, made
+  900 matches without a fault). **Fixed (owner's call, 2026-12-12):** both matches now go
+  through `grep -qE` (`_out_sw_big_match`), which fills in no groups: no fault in 300 runs of
+  each grep, the same answer as `=~` on 114 contexts for both regexes, and on macOS faster
+  (4-9 ms a call against 23-40 ms for `=~`, which compiles the 32 KB pattern each time). Rows
+  `SWT` crashed the old hook on 7 of 8 runs and pass on every run now. The pattern definitions
+  are unchanged. On Linux a grep fork costs more than glibc's `=~` (about 1.5 ms); the 400-match
+  cap bounds it.

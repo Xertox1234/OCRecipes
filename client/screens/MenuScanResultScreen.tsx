@@ -169,10 +169,7 @@ const MenuItemCard = React.memo(function MenuItemCard({
           {aiItem.tags.map((tag) => (
             <View
               key={tag}
-              style={[
-                styles.tag,
-                { backgroundColor: withOpacity(theme.link, 0.08) },
-              ]}
+              style={[styles.tag, { backgroundColor: theme.linkTintSolid }]}
             >
               <ThemedText style={[styles.tagText, { color: theme.link }]}>
                 {tag}

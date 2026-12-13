@@ -110,7 +110,6 @@ export default function FormBlock({
                     key={option}
                     label={option}
                     variant="filter"
-                    onSecondary
                     selected={answer === option}
                     accessibilityRole="radio"
                     style={styles.chip}

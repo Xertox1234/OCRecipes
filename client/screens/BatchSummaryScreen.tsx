@@ -29,7 +29,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
 import { formatBatchSaveSuccess, formatBatchSkipped } from "@/lib/log-success";
-import { withOpacity, Spacing, BorderRadius } from "@/constants/theme";
+import {
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+  Spacing,
+  BorderRadius,
+} from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type {
@@ -367,7 +372,7 @@ export default function BatchSummaryScreen() {
               {
                 backgroundColor:
                   destination === dest.key
-                    ? withOpacity(theme.link, 0.12)
+                    ? withOpacity(theme.link, LINK_TEXT_TINT_OPACITY)
                     : theme.backgroundDefault,
                 borderColor:
                   destination === dest.key ? theme.link : theme.border,

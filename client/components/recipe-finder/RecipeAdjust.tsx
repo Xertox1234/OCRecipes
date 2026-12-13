@@ -201,7 +201,6 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
               key={level}
               label={SPICE_LABELS[level]}
               variant="filter"
-              onSecondary
               selected={spice === level}
               accessibilityRole="radio"
               style={styles.chip}
@@ -225,7 +224,6 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
               key={id}
               label={timeLabel(id)}
               variant="filter"
-              onSecondary
               selected={time === id}
               accessibilityRole="radio"
               style={styles.chip}
@@ -283,7 +281,6 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
                 key={option}
                 label={option}
                 variant="filter"
-                onSecondary
                 selected={answers[q.question] === option}
                 accessibilityRole="radio"
                 style={styles.chip}

@@ -51,6 +51,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
@@ -205,7 +206,9 @@ function GroceryItemRow({
         <View
           style={[
             styles.manualBadge,
-            { backgroundColor: withOpacity(theme.link, 0.12) },
+            {
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            },
           ]}
         >
           <ThemedText style={[styles.manualBadgeText, { color: theme.link }]}>
@@ -775,7 +778,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   manualBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontFamily: FontFamily.medium,
   },
   addItemHint: {

@@ -42,6 +42,7 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import {
@@ -511,7 +512,12 @@ export default function PantryScreen() {
                   }}
                   style={[
                     styles.receiptButton,
-                    { backgroundColor: withOpacity(theme.link, 0.1) },
+                    {
+                      backgroundColor: withOpacity(
+                        theme.link,
+                        LINK_TEXT_TINT_OPACITY,
+                      ),
+                    },
                   ]}
                   accessibilityRole="button"
                   accessibilityLabel="Scan receipt to add items"

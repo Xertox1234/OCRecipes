@@ -30,6 +30,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
 import { apiRequest } from "@/lib/query-client";
@@ -466,7 +467,7 @@ export function BeveragePickerSheet({
                         styles.modifierChip,
                         {
                           backgroundColor: isSelected
-                            ? withOpacity(theme.link, 0.15)
+                            ? withOpacity(theme.link, LINK_TEXT_TINT_OPACITY)
                             : withOpacity(theme.text, 0.04),
                           borderColor: isSelected
                             ? theme.link

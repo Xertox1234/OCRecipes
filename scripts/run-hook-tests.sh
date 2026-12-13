@@ -18,13 +18,35 @@
 # explicit `exit 1` so it behaves identically under preflight (no -e) and GitHub's
 # `bash -eo pipefail`. `ran=$((ran+1))` — NOT `((ran++))`, which returns non-zero at 0 and
 # would kill the step under -e.
+#
+# HOOK_TESTS_TOLERATE_TIMING=1 (set ONLY by scripts/preflight.sh --fast, never by CI): a test
+# whose only failures are known laptop-slow timing rows (scripts/lib/hook-timing-tolerance.sh)
+# counts as passed, with a warning naming them. Owner ruling 2026-12-12.
 set -uo pipefail
+# shellcheck source=lib/hook-timing-tolerance.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/hook-timing-tolerance.sh"
 
 ran=0
+tolerated=0
+log=$(mktemp "${TMPDIR:-/tmp}/hook-test.XXXXXX") || exit 1
+trap 'rm -f "$log"' EXIT
 for t in .claude/hooks/test-*.sh; do
   [ -f "$t" ] || continue
   echo "▶ $t"
-  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR bash "$t" || exit 1
+  if [ "${HOOK_TESTS_TOLERATE_TIMING:-}" = 1 ]; then
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR bash "$t" 2>&1 | tee "$log"
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+      if hook_failures_all_tolerated < "$log"; then
+        echo "⚠ $t: only known laptop-slow timing rows failed — tolerated locally; CI runs them strictly:"
+        grep '^FAIL:' "$log" | sed 's/^/    /'
+        tolerated=$((tolerated+1))
+      else
+        exit 1
+      fi
+    fi
+  else
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR bash "$t" || exit 1
+  fi
   ran=$((ran+1))
 done
 
@@ -33,4 +55,8 @@ if [ "$ran" -eq 0 ]; then
   exit 1
 fi
 
-echo "✓ $ran hook self-tests passed"
+if [ "$tolerated" -gt 0 ]; then
+  echo "✓ $ran hook self-tests passed ($tolerated with only known laptop-slow timing rows failing, tolerated)"
+else
+  echo "✓ $ran hook self-tests passed"
+fi

@@ -12,7 +12,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  LINK_TEXT_TINT_OPACITY,
+} from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
@@ -75,7 +80,9 @@ export default function SubstitutionResultScreen() {
         <View
           style={[
             styles.ratioBadge,
-            { backgroundColor: withOpacity(theme.link, 0.1) },
+            {
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            },
           ]}
         >
           <ThemedText

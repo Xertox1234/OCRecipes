@@ -71,7 +71,6 @@ export function FoodWriteCard({ payload, edits, onEdit }: Props) {
             key={d}
             label={dayChipLabel(d)}
             variant="outline"
-            onSecondary
             accessibilityRole="radio"
             selected={day === d}
             onPress={() => onEdit({ ...edits, day: d })}
@@ -88,7 +87,6 @@ export function FoodWriteCard({ payload, edits, onEdit }: Props) {
             key={m}
             label={mealChipLabel(m)}
             variant="outline"
-            onSecondary
             accessibilityRole="radio"
             selected={meal === m}
             onPress={() => onEdit({ ...edits, mealType: m })}

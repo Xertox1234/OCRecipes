@@ -145,10 +145,9 @@ const PopularPickCard = React.memo(function PopularPickCard({
     () => withOpacity(theme.text, 0.04),
     [theme.text],
   );
-  const badgeBackground = useMemo(
-    () => withOpacity(theme.link, 0.12),
-    [theme.link],
-  );
+  // Opaque: the badge sits on the card's text@0.04 tint, where a translucent
+  // link tint leaves the link label below 4.5:1.
+  const badgeBackground = theme.linkTintSolid;
 
   const handlePick = useCallback(() => {
     haptics.impact(Haptics.ImpactFeedbackStyle.Medium);

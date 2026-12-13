@@ -1,30 +1,79 @@
 /**
- * Pure colour values for Chip, at either end of its selected fade. Extracted
- * for testability: no React or RN dependencies.
+ * Chip colours per variant and selected state. Extracted from Chip so a test
+ * can check every label's contrast — no React or RN dependencies.
  */
 import { Colors, withOpacity } from "@/constants/theme";
 
-type Theme = (typeof Colors)[keyof typeof Colors];
 export type ChipVariant = "outline" | "filled" | "tab" | "filter";
 
-export interface ChipColors {
+type Theme = (typeof Colors)["light"];
+
+export interface ChipVariantColors {
   backgroundColor: string;
   borderWidth: number;
   borderColor: string;
   textColor: string;
 }
 
+export interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function parseColor(color: string): Rgba {
+  "worklet";
+  if (color === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+  return {
+    r: parseInt(color.slice(1, 3), 16),
+    g: parseInt(color.slice(3, 5), 16),
+    b: parseInt(color.slice(5, 7), 16),
+    a: color.length === 9 ? parseInt(color.slice(7, 9), 16) / 255 : 1,
+  };
+}
+
 /**
- * `onSecondary` is for a chip that sits on a backgroundSecondary card. A link
- * tint there drops link-coloured text under AA, so a selected outline or
- * filter chip lifts to the opaque page fill instead.
+ * Blend two `#RRGGBB` / `#RRGGBBAA` / "transparent" colours with each one
+ * weighted by its alpha (premultiplied), as a cross-fade of two layers would.
+ * Reanimated's interpolateColor mixes each channel on its own, so a fade from
+ * a faint tint to an opaque fill (unselected `text@0.04` → `linkTintSolid`)
+ * shows half the faint tint's colour at half alpha mid-way: a dark flash.
+ * This never leaves the range between the two ends.
  */
-export function chipColors(
-  theme: Theme,
+export function mixPremultiplied(
+  progress: number,
+  from: string,
+  to: string,
+): Rgba {
+  "worklet";
+  const f = parseColor(from);
+  const t = parseColor(to);
+  if (progress <= 0) return f;
+  if (progress >= 1) return t;
+  const a = f.a + (t.a - f.a) * progress;
+  if (a === 0) return { r: t.r, g: t.g, b: t.b, a: 0 };
+  const mix = (x: number, y: number) =>
+    (x * f.a * (1 - progress) + y * t.a * progress) / a;
+  return { r: mix(f.r, t.r), g: mix(f.g, t.g), b: mix(f.b, t.b), a };
+}
+
+/** `mixPremultiplied` as a style colour string. */
+export function mixPremultipliedColor(
+  progress: number,
+  from: string,
+  to: string,
+): string {
+  "worklet";
+  const c = mixPremultiplied(progress, from, to);
+  return `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${c.a})`;
+}
+
+export function getChipVariantColors(
   variant: ChipVariant,
   selected: boolean,
-  onSecondary: boolean,
-): ChipColors {
+  theme: Theme,
+): ChipVariantColors {
   if (variant === "tab") {
     return {
       backgroundColor: selected
@@ -36,12 +85,14 @@ export function chipColors(
     };
   }
 
+  // A chip can sit on any surface — page, card, secondary card, a Coach
+  // block's tinted panel — so wherever it carries `link` text its fill is the
+  // opaque `linkTintSolid`, never a translucent link tint (that picks up the
+  // surface below and fails 4.5:1 on backgroundSecondary and tinted panels).
   if (variant === "filter") {
     return {
       backgroundColor: selected
-        ? onSecondary
-          ? theme.backgroundDefault
-          : withOpacity(theme.link, 0.15)
+        ? theme.linkTintSolid
         : withOpacity(theme.text, 0.04),
       borderWidth: 1,
       borderColor: selected ? theme.link : withOpacity(theme.text, 0.1),
@@ -50,31 +101,23 @@ export function chipColors(
   }
 
   if (variant === "filled") {
+    // No border, so selected needs more than a fill change: it takes the
+    // tab variant's selected look.
     return {
-      backgroundColor: selected
-        ? withOpacity(theme.link, 0.19) // ~19% opacity when selected
-        : withOpacity(theme.link, 0.08), // ~8% opacity
+      backgroundColor: selected ? theme.accentSolid : theme.linkTintSolid,
       borderWidth: 0,
       borderColor: "transparent",
-      textColor: theme.link,
+      textColor: selected ? theme.buttonText : theme.link,
     };
   }
 
   // Outline variant
-  if (onSecondary) {
-    return {
-      // Alpha-0 page fill rather than "transparent" so the fade keeps its hue.
-      backgroundColor: selected
-        ? theme.backgroundDefault
-        : withOpacity(theme.backgroundDefault, 0),
-      borderWidth: 1,
-      borderColor: theme.link,
-      textColor: selected ? theme.link : theme.text,
-    };
-  }
   return {
-    // Alpha-0 link rather than "transparent" so the fade keeps its hue.
-    backgroundColor: withOpacity(theme.link, selected ? 0.06 : 0),
+    // Unselected is see-through; Chip fades it with mixPremultiplied, so the
+    // alpha-0 end's RGB never shows.
+    backgroundColor: selected
+      ? theme.linkTintSolid
+      : withOpacity(theme.link, 0),
     borderWidth: 1,
     borderColor: theme.link,
     textColor: selected ? theme.link : theme.text,

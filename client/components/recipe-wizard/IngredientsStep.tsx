@@ -23,6 +23,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
@@ -196,7 +197,7 @@ export default function IngredientsStep({
             styles.addRow,
             {
               borderColor: withOpacity(theme.link, 0.4),
-              backgroundColor: withOpacity(theme.link, 0.04),
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
             },
           ]}
           accessibilityRole="button"

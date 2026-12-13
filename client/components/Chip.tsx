@@ -8,11 +8,15 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  getChipVariantColors,
+  mixPremultipliedColor,
+  type ChipVariant,
+} from "@/components/chip-utils";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePressScale } from "@/hooks/usePressScale";
 import { useTheme } from "@/hooks/useTheme";
-import { chipColors, type ChipVariant } from "@/components/chip-utils";
 import { chipSelectTimingConfig } from "@/constants/animations";
 import {
   BorderRadius,
@@ -48,11 +52,6 @@ interface ChipProps {
    * into a static view that loses its role.
    */
   disabled?: boolean;
-  /**
-   * The chip sits on a backgroundSecondary card: a selected outline or filter
-   * chip fills with the page colour so its label keeps AA contrast.
-   */
-  onSecondary?: boolean;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -68,7 +67,6 @@ export function Chip({
   accessibilityRole,
   leading,
   disabled,
-  onSecondary = false,
 }: ChipProps) {
   const selected = selectedProp ?? false;
   const selectable = selectedProp !== undefined;
@@ -83,7 +81,7 @@ export function Chip({
 
   // Variant-specific styles for either end of the selected fade
   const getVariantStyles = (selected: boolean) =>
-    chipColors(theme, variant, selected, onSecondary);
+    getChipVariantColors(variant, selected, theme);
 
   const variantStyles = getVariantStyles(selected);
   const off = getVariantStyles(false);
@@ -101,16 +99,18 @@ export function Chip({
     });
   }, [selected, reducedMotion, selectProgress]);
 
+  // Premultiplied, not interpolateColor: the fill fades between a faint tint
+  // and an opaque colour, and a per-channel mix flashes dark mid-way.
   const animatedChipStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
+    backgroundColor: mixPremultipliedColor(
       selectProgress.value,
-      [0, 1],
-      [off.backgroundColor, on.backgroundColor],
+      off.backgroundColor,
+      on.backgroundColor,
     ),
-    borderColor: interpolateColor(
+    borderColor: mixPremultipliedColor(
       selectProgress.value,
-      [0, 1],
-      [off.borderColor, on.borderColor],
+      off.borderColor,
+      on.borderColor,
     ),
   }));
   // Text fades with the background — the tab variant swaps to white text on

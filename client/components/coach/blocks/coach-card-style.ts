@@ -4,8 +4,9 @@
  * dependencies.
  *
  * Text on this fill: use `linkOnSecondary` and `successOnSecondary`, and
- * pass `onSecondary` to Button, Chip and InlineError; `link`, `success` and
- * `error` are under AA here in light mode.
+ * pass `onSecondary` to Button and InlineError; `link`, `success` and
+ * `error` are under AA here in light mode. Chip needs nothing: its selected
+ * fill is the opaque `linkTintSolid` on every surface.
  */
 import { BorderRadius, Colors, FontFamily, Spacing } from "@/constants/theme";
 

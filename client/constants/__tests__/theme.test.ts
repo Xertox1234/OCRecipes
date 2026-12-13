@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   AbsoluteFill,
+  LINK_TEXT_TINT_OPACITY,
   TAB_BAR_HEIGHT,
   tabBarHeight,
   withOpacity,
@@ -106,6 +107,49 @@ describe("link text on secondary surfaces", () => {
       expect(
         contrast(t.linkOnSecondary, t.backgroundSecondary),
       ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+// Meal plan audit 2026-12-12: a link tint darkens toward `link`, so link text
+// on it loses contrast. At 0.1 over light backgroundRoot it measured 4.42:1
+// (Plan tab chips, then 8 more chips and buttons), and on a dark `surface`
+// card 4.15:1 (Substitution ratio chip). The text tint opacity is named so
+// every link-on-link-tint label uses one value that passes on both.
+describe("link text on its own tint", () => {
+  it.each(["light", "dark"] as const)(
+    "%s link reaches 4.5:1 on LINK_TEXT_TINT_OPACITY over backgroundRoot and surface",
+    (mode) => {
+      const t = Colors[mode];
+      for (const base of [t.backgroundRoot, t.surface]) {
+        const bg = compositeOver(t.link, LINK_TEXT_TINT_OPACITY, base);
+        expect(contrast(t.link, bg)).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it("is needed: the old 0.1 tint fails on light backgroundRoot and dark surface", () => {
+    const light = Colors.light;
+    const dark = Colors.dark;
+    expect(
+      contrast(
+        light.link,
+        compositeOver(light.link, 0.1, light.backgroundRoot),
+      ),
+    ).toBeLessThan(4.5);
+    expect(
+      contrast(dark.link, compositeOver(dark.link, 0.1, dark.surface)),
+    ).toBeLessThan(4.5);
+  });
+
+  it.each(["light", "dark"] as const)(
+    "%s linkTintSolid is the link tint baked over backgroundRoot, and link reads 4.5:1 on it",
+    (mode) => {
+      const t = Colors[mode];
+      expect(t.linkTintSolid.toLowerCase()).toBe(
+        compositeOver(t.link, LINK_TEXT_TINT_OPACITY, t.backgroundRoot),
+      );
+      expect(contrast(t.link, t.linkTintSolid)).toBeGreaterThanOrEqual(4.5);
     },
   );
 });

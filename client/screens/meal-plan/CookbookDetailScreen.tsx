@@ -32,6 +32,7 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
+  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { CookbookDetailScreenNavigationProp } from "@/types/navigation";
@@ -340,7 +341,12 @@ export default function CookbookDetailScreen() {
                   onPress={handleAddRecipes}
                   style={[
                     styles.addRecipesButton,
-                    { backgroundColor: withOpacity(theme.link, 0.1) },
+                    {
+                      backgroundColor: withOpacity(
+                        theme.link,
+                        LINK_TEXT_TINT_OPACITY,
+                      ),
+                    },
                   ]}
                   accessibilityRole="button"
                   accessibilityLabel="Add recipes"

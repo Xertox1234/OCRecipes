@@ -16,7 +16,12 @@ import {
 } from "@/hooks/useTastePicks";
 import { useNavigation } from "@react-navigation/native";
 import { logger } from "@/lib/logger";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  LINK_TEXT_TINT_OPACITY,
+  withOpacity,
+} from "@/constants/theme";
 import type { TasteProfileScreenNavigationProp } from "@/types/navigation";
 
 export default function TasteProfileScreen() {
@@ -118,7 +123,7 @@ export default function TasteProfileScreen() {
               backgroundColor:
                 selectedIds.size > 0
                   ? theme.accentSolid
-                  : withOpacity(theme.link, 0.12),
+                  : withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
             },
           ]}
         >

@@ -74,7 +74,6 @@ export const RecipeQuestions = React.memo(function RecipeQuestions({
                 key={option}
                 label={option}
                 variant="filter"
-                onSecondary
                 selected={selected[qi] === option}
                 accessibilityRole="radio"
                 style={styles.chip}

@@ -82,7 +82,6 @@ export function FamilyWriteCard({ payload, edits, onEdit }: Props) {
                     // apart on both platforms.
                     accessibilityLabel={`${SEVERITY_LABEL[severity]}, ${label} allergy`}
                     variant="filter"
-                    onSecondary
                     selected={severities[i] === severity}
                     accessibilityRole="radio"
                     onPress={() => {

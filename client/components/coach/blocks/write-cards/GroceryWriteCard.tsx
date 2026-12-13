@@ -58,7 +58,6 @@ export function GroceryWriteCard({ payload, edits, onEdit }: Props) {
             key={l.id}
             label={l.title}
             variant="outline"
-            onSecondary
             accessibilityRole="radio"
             selected={list === l.id}
             onPress={() => onEdit({ ...edits, listId: l.id })}
@@ -67,7 +66,6 @@ export function GroceryWriteCard({ payload, edits, onEdit }: Props) {
         <Chip
           label={`New list (${payload.newListName})`}
           variant="outline"
-          onSecondary
           accessibilityRole="radio"
           selected={list === "new"}
           onPress={() => onEdit({ ...edits, listId: "new" })}

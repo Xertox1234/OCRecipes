@@ -4511,6 +4511,23 @@ _OUT_SW_SSHOPT_CTX_RE='(^|[[:space:]/])(ssh|autossh|slogin|sshpass|scp|sftp)'"$_
 _OUT_SW_CEOPT_CTX_RE='(^|[[:space:]/])(docker-compose|podman-compose|docker[[:space:]](.*[[:space:]])?compose)[[:space:]](.*[[:space:]])?run[[:space:]]'
 _OUT_SW_CEOPT_RE='^--entrypoint=(.*)$'
 _OUT_SW_SSHOPT_RE='^(-o[[:space:]]*)?(ProxyCommand|LocalCommand|KnownHostsCommand|RemoteCommand)[=[:space:]]+(.*)$'
+# _out_sw_big_match RE TEXT -- 0 when TEXT matches RE, for the two regexes above too big for
+# `[[ =~ ]]` (2026-12-12, rows SWT). bash's `=~` uses the system regex library, and macOS's (TRE)
+# faults (SIGSEGV, exit 139) on about 3% of the matches of _OUT_SW_CMDPOS_RE and
+# _OUT_SW_PIPE_RE (823 and 480 capture groups; it faults filling in the groups after a match),
+# so a command with many wrapper contexts crashed the hook on nearly every run. grep -q fills in
+# no groups: 300 runs of each grep on these regexes, no fault; on 114 contexts it gave
+# `=~`'s answer on both regexes (GNU and macOS grep). Both sites read only yes or no, never
+# BASH_REMATCH. The grep self-checks above (a 56 KB pattern, with -i) have already passed.
+# Whole-string anchoring: grep matches per line, but a context never holds a newline (the scan
+# turns whitespace inside a word into `x` and joins words with one space); one that did would
+# count as a wrapper, the safe direction, as does a grep that fails (exit 2 or more).
+# Fed by a here-string, not a pipe: under pipefail an early exit of grep -q could fail the pipe.
+_out_sw_big_match() {
+  case "$2" in *$'\n'*) return 0 ;; esac
+  grep -qE -- "$1" <<<"$2"
+  [ "$?" -ne 1 ]
+}
 _out_sw_depth=${_OUT_SW_DEPTH:-0}
 case "$_out_sw_depth" in 0|1|2) ;; *) _out_sw_depth=2 ;; esac
 if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
@@ -4564,12 +4581,12 @@ if [[ "$_OUT_SW_CMD" == *[\'\"\\]* || "$_OUT_SW_CMD" == *'|'* ]]; then
           case "$_out_sw_ctx" in
             *eval*|*trap*|*sh*|*su*|*runuser*|*flock*|*script*|*env*|*watch*|*nodemon*|*parallel*|*sem*|*tmux*|*screen*|*entr*|*foreach*)
               _out_sw_evals=$((_out_sw_evals + 1))
-              [[ "$_out_sw_ctx" =~ $_OUT_SW_CMDPOS_RE ]] && _out_sw_ok=1 ;;
+              _out_sw_big_match "$_OUT_SW_CMDPOS_RE" "$_out_sw_ctx" && _out_sw_ok=1 ;;
           esac
         fi
       else
         _out_sw_evals=$((_out_sw_evals + 1))
-        [[ "$_out_sw_ctx" =~ $_OUT_SW_PIPE_RE ]] && _out_sw_ok=1
+        _out_sw_big_match "$_OUT_SW_PIPE_RE" "$_out_sw_ctx" && _out_sw_ok=1
       fi
       _out_sw_lastkey=$_out_sw_key; _out_sw_lastok=$_out_sw_ok
       if [ "$_out_sw_evals" -gt 400 ]; then
