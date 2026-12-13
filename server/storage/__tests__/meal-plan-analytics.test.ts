@@ -544,6 +544,68 @@ describe("meal-plan-analytics storage", () => {
       expect(picks[0].pickCount).toBe(1);
     });
 
+    it("returns the ingredients and steps of the newest saved copy, and nothing else of that row", async () => {
+      const userA = await createTestUser(tx);
+      const userB = await createTestUser(tx);
+      const older = await createRecipe(userA.id, {
+        title: "Popular Bowl",
+        sourceType: "ai_suggestion",
+        instructions: ["Old step"],
+      });
+      const newer = await createRecipe(userB.id, {
+        title: "Popular Bowl",
+        sourceType: "ai_suggestion",
+        instructions: ["Cook rice", "Add toppings"],
+      });
+      await tx.insert(recipeIngredients).values([
+        { recipeId: older.id, name: "old thing", displayOrder: 0 },
+        {
+          recipeId: newer.id,
+          name: "rice",
+          quantity: "1.50",
+          unit: "cup",
+          displayOrder: 0,
+        },
+        { recipeId: newer.id, name: "salt", displayOrder: 1 },
+      ]);
+      for (const r of [older, newer]) {
+        await tx.insert(mealPlanItems).values({
+          userId: r.userId,
+          recipeId: r.id,
+          plannedDate: "2026-05-15",
+          mealType: "dinner",
+        });
+      }
+
+      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      expect(picks).toHaveLength(1);
+      expect(picks[0].instructions).toEqual(["Cook rice", "Add toppings"]);
+      expect(picks[0].ingredients).toEqual([
+        { name: "rice", quantity: "1.5", unit: "cup" },
+        { name: "salt" },
+      ]);
+      expect(JSON.stringify(picks[0])).not.toContain(userA.id);
+      expect(JSON.stringify(picks[0])).not.toContain(userB.id);
+    });
+
+    it("returns empty ingredients and steps when no saved copy has any", async () => {
+      const otherUser = await createTestUser(tx);
+      const recipe = await createRecipe(otherUser.id, {
+        title: "Bare Pick",
+        sourceType: "ai_suggestion",
+        instructions: [],
+      });
+      await tx.insert(mealPlanItems).values({
+        userId: otherUser.id,
+        recipeId: recipe.id,
+        plannedDate: "2026-05-15",
+        mealType: "dinner",
+      });
+      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      expect(picks[0].ingredients).toEqual([]);
+      expect(picks[0].instructions).toEqual([]);
+    });
+
     it("excludes the requesting user's own ai_suggestion picks", async () => {
       const recipe = await createRecipe(testUser.id, {
         title: "Own AI Recipe",

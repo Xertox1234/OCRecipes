@@ -378,6 +378,8 @@ describe("Meal Suggestions Routes", () => {
           difficulty: "Easy",
           dietTags: ["vegetarian"],
           pickCount: 5,
+          ingredients: [{ name: "avocado", quantity: "1" }],
+          instructions: ["Toast the bread", "Mash the avocado on top"],
         },
       ]);
 
@@ -390,6 +392,10 @@ describe("Meal Suggestions Routes", () => {
       expect(res.body.popularPicks).toHaveLength(1);
       expect(res.body.popularPicks[0].title).toBe("Avocado Toast");
       expect(res.body.popularPicks[0].pickCount).toBe(5);
+      expect(res.body.popularPicks[0].ingredients).toEqual([
+        { name: "avocado", quantity: "1" },
+      ]);
+      expect(res.body.popularPicks[0].instructions).toHaveLength(2);
     });
 
     it("deduplicates popular picks that match AI suggestion titles", async () => {
@@ -409,6 +415,8 @@ describe("Meal Suggestions Routes", () => {
           difficulty: "Easy",
           dietTags: [],
           pickCount: 3,
+          ingredients: [],
+          instructions: [],
         },
         {
           title: "Granola Bowl",
@@ -421,6 +429,8 @@ describe("Meal Suggestions Routes", () => {
           difficulty: "Easy",
           dietTags: [],
           pickCount: 2,
+          ingredients: [],
+          instructions: [],
         },
       ]);
 

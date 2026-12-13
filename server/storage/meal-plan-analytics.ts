@@ -265,6 +265,8 @@ export async function getPopularPicksByMealType(
     difficulty: string | null;
     dietTags: string[];
     pickCount: number;
+    ingredients: { name: string; quantity?: string; unit?: string }[];
+    instructions: string[];
   }[]
 > {
   const rows = await db
@@ -311,9 +313,103 @@ export async function getPopularPicksByMealType(
     .orderBy(sql`count(distinct ${mealPlanRecipes.userId}) DESC`)
     .limit(limit);
 
+  const recipes = await getNewestSavedCopies(
+    userId,
+    rows.map((r) => r.title),
+  );
+
   return rows.map((r) => ({
     ...r,
     dietTags: (r.dietTags as string[] | null) ?? [],
     pickCount: Number(r.pickCount),
+    ingredients: recipes.get(r.title)?.ingredients ?? [],
+    instructions: recipes.get(r.title)?.instructions ?? [],
   }));
+}
+
+/**
+ * Ingredients and steps of the newest saved `ai_suggestion` copy of each title
+ * (another user's, not soft-deleted) that has any. Only those two fields leave
+ * this function: no user id or other row field, so a pick never exposes who
+ * saved it. A title with no such copy is absent from the map.
+ */
+async function getNewestSavedCopies(
+  userId: string,
+  titles: string[],
+): Promise<
+  Map<
+    string,
+    {
+      ingredients: { name: string; quantity?: string; unit?: string }[];
+      instructions: string[];
+    }
+  >
+> {
+  const result = new Map<
+    string,
+    {
+      ingredients: { name: string; quantity?: string; unit?: string }[];
+      instructions: string[];
+    }
+  >();
+  if (titles.length === 0) return result;
+
+  const copies = await db
+    .select({
+      id: mealPlanRecipes.id,
+      title: mealPlanRecipes.title,
+      instructions: mealPlanRecipes.instructions,
+    })
+    .from(mealPlanRecipes)
+    .where(
+      and(
+        inArray(mealPlanRecipes.title, titles),
+        eq(mealPlanRecipes.sourceType, "ai_suggestion"),
+        ne(mealPlanRecipes.userId, userId),
+        isNull(mealPlanRecipes.deletedAt),
+      ),
+    )
+    .orderBy(sql`${mealPlanRecipes.id} DESC`);
+  if (copies.length === 0) return result;
+
+  const ingredientRows = await db
+    .select({
+      recipeId: recipeIngredients.recipeId,
+      name: recipeIngredients.name,
+      quantity: recipeIngredients.quantity,
+      unit: recipeIngredients.unit,
+    })
+    .from(recipeIngredients)
+    .where(
+      inArray(
+        recipeIngredients.recipeId,
+        copies.map((c) => c.id),
+      ),
+    )
+    .orderBy(recipeIngredients.displayOrder, recipeIngredients.id);
+
+  const byRecipe = new Map<number, typeof ingredientRows>();
+  for (const row of ingredientRows) {
+    const list = byRecipe.get(row.recipeId) ?? [];
+    list.push(row);
+    byRecipe.set(row.recipeId, list);
+  }
+
+  // `copies` is newest first, so the first usable copy per title wins.
+  for (const copy of copies) {
+    if (result.has(copy.title)) continue;
+    const instructions = (copy.instructions ?? []).filter(
+      (step) => step.trim().length > 0,
+    );
+    const ingredients = (byRecipe.get(copy.id) ?? [])
+      .filter((i) => i.name.trim().length > 0)
+      .map((i) => ({
+        name: i.name,
+        ...(i.quantity != null ? { quantity: String(Number(i.quantity)) } : {}),
+        ...(i.unit ? { unit: i.unit } : {}),
+      }));
+    if (instructions.length === 0 && ingredients.length === 0) continue;
+    result.set(copy.title, { ingredients, instructions });
+  }
+  return result;
 }
