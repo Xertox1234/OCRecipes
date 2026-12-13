@@ -51,9 +51,12 @@ FAIL: ND5b a 250 KB outward command: too-large deny within 9 s"
 check "the Results line counts more failures than the FAIL lines shown" no \
 "FAIL: ND5b a 250 KB outward command: too-large deny within 9 s
 Results: 10 passed, 2 failed"
-# printf drops the trailing newline here: the last FAIL line must still be read.
+# printf drops the trailing newline here: the last FAIL line must still be read. The Results
+# line comes before it and matches the one FAIL seen above it, so only reading the unterminated
+# last line refuses this (security confirmation review of #2309: without the Results line the
+# row passed with the newline handling removed).
 _tol_got=no
-if printf 'FAIL: ND5b x within 9 s\nFAIL: GD: real failure' | hook_failures_all_tolerated; then _tol_got=yes; fi
+if printf 'FAIL: ND5b x within 9 s\nResults: 1 passed, 1 failed\nFAIL: GD: real failure' | hook_failures_all_tolerated; then _tol_got=yes; fi
 if [ "$_tol_got" = no ]; then echo "PASS: a last FAIL line with no newline is still read"; PASS=$((PASS+1))
 else echo "FAIL: a last FAIL line with no newline is still read (got tolerated)"; FAIL=$((FAIL+1)); fi
 
