@@ -900,6 +900,10 @@ tester.run(
       `const s = { fontSize: 16 };`,
       // A system font chosen on purpose keeps its weight.
       `const s = { fontFamily: Fonts?.serif, fontWeight: "600" };`,
+      `const s = { fontFamily: family, fontWeight: "600" };`,
+      // 800 and 900 have no Poppins face of their own: bold is the match.
+      `const s = { fontFamily: FontFamily.bold, fontWeight: "800" };`,
+      `const s = { fontWeight: isBold && "400" };`,
     ],
     invalid: [
       {
@@ -934,6 +938,35 @@ tester.run(
       {
         code: `const s = { fontWeight: selected ? "600" : "400" };`,
         errors: [{ messageId: "useFontFamily", data: { family: "semiBold" } }],
+      },
+      {
+        // The heavier branch decides the face to suggest.
+        code: `const s = { fontWeight: big ? "500" : "700" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "bold" } }],
+      },
+      {
+        code: `const s = { fontWeight: isBold && "700" };`,
+        errors: [{ messageId: "useFontFamily", data: { family: "bold" } }],
+      },
+      {
+        // A Poppins face of another weight: the face wins and the weight is
+        // dropped (QuickLogDrawer's logAllText, fixed by hand in this sweep).
+        code: `const s = { fontFamily: FontFamily.medium, fontWeight: "600" };`,
+        errors: [
+          {
+            messageId: "mismatchedFamily",
+            data: { family: "semiBold", named: "medium" },
+          },
+        ],
+      },
+      {
+        code: `const s = { fontWeight: "bold", fontFamily: FontFamily.regular };`,
+        errors: [
+          {
+            messageId: "mismatchedFamily",
+            data: { family: "bold", named: "regular" },
+          },
+        ],
       },
       {
         // The inline JSX form, the one that fell back on the recipe screen.

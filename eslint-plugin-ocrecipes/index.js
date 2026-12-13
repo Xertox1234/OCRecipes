@@ -965,8 +965,9 @@ const noShadowedRouteParamList = {
 // that asks for a heavy fontWeight without naming one of them can draw in the
 // system font — iOS fell back when ThemedText's Poppins_400Regular met
 // fontWeight "600". The weight belongs in `fontFamily: FontFamily.*`.
-// A style that names any fontFamily (a matching Poppins face, or a system font
-// on purpose) is left alone.
+// A style that names a Poppins face of another weight is reported too: the face
+// wins and the weight is dropped. Any other fontFamily (a system font on
+// purpose, a variable) is left alone.
 const HEAVY_WEIGHT_FAMILY = {
   500: "medium",
   600: "semiBold",
@@ -985,6 +986,10 @@ const propName = (prop) =>
         : null
     : null;
 
+const FAMILY_RANK = { medium: 1, semiBold: 2, bold: 3 };
+const heavier = (a, b) =>
+  !a ? b : !b ? a : FAMILY_RANK[a] >= FAMILY_RANK[b] ? a : b;
+
 /** The Poppins family for the heaviest weight this expression can yield. */
 const heavyFamilyOf = (node) => {
   if (!node) return null;
@@ -993,7 +998,12 @@ const heavyFamilyOf = (node) => {
   if (node.type === "Literal")
     return HEAVY_WEIGHT_FAMILY[String(node.value)] ?? null;
   if (node.type === "ConditionalExpression")
-    return heavyFamilyOf(node.consequent) ?? heavyFamilyOf(node.alternate);
+    return heavier(
+      heavyFamilyOf(node.consequent),
+      heavyFamilyOf(node.alternate),
+    );
+  if (node.type === "LogicalExpression")
+    return heavier(heavyFamilyOf(node.left), heavyFamilyOf(node.right));
   return null;
 };
 
@@ -1007,6 +1017,8 @@ const noFontWeightWithoutFontFamily = {
     messages: {
       useFontFamily:
         "A heavy fontWeight with no fontFamily can draw in the system font. Use fontFamily: FontFamily.{{family}} from @/constants/theme instead.",
+      mismatchedFamily:
+        "FontFamily.{{named}} is a different weight from this fontWeight, so the weight is dropped. Use fontFamily: FontFamily.{{family}} instead.",
     },
     schema: [],
   },
@@ -1016,9 +1028,33 @@ const noFontWeightWithoutFontFamily = {
         if (propName(node) !== "fontWeight") return;
         const family = heavyFamilyOf(node.value);
         if (!family) return;
-        const siblings = node.parent.properties;
-        if (siblings.some((p) => propName(p) === "fontFamily")) return;
-        context.report({ node, messageId: "useFontFamily", data: { family } });
+        const named = node.parent.properties.find(
+          (p) => propName(p) === "fontFamily",
+        );
+        if (!named) {
+          context.report({
+            node,
+            messageId: "useFontFamily",
+            data: { family },
+          });
+          return;
+        }
+        const v = named.value;
+        const face =
+          v.type === "MemberExpression" &&
+          !v.computed &&
+          v.object.type === "Identifier" &&
+          v.object.name === "FontFamily" &&
+          v.property.type === "Identifier"
+            ? v.property.name
+            : null;
+        if (face && face !== family) {
+          context.report({
+            node,
+            messageId: "mismatchedFamily",
+            data: { family, named: face },
+          });
+        }
       },
     };
   },

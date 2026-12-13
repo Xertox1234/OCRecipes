@@ -212,9 +212,7 @@ export default function ItemDetailScreen() {
               // immediately below, so labelling the image only repeats it.
             />
             <View style={styles.headerInfo}>
-              <ThemedText type="h3" style={styles.productName}>
-                {item.productName}
-              </ThemedText>
+              <ThemedText type="h3">{item.productName}</ThemedText>
               {item.brandName ? (
                 <ThemedText
                   type="body"
@@ -326,9 +324,6 @@ const styles = StyleSheet.create({
   headerInfo: {
     flex: 1,
     justifyContent: "center",
-  },
-  productName: {
-    fontFamily: FontFamily.bold,
   },
   sectionTitle: {
     marginBottom: Spacing.md,

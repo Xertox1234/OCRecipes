@@ -407,7 +407,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   suggestionTitle: {
-    fontFamily: FontFamily.bold,
     marginBottom: Spacing.sm,
   },
   suggestionDescription: {

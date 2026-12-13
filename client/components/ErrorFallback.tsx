@@ -104,9 +104,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
               accessibilityViewIsModal={true}
             >
               <View style={styles.modalHeader}>
-                <ThemedText type="h2" style={styles.modalTitle}>
-                  Error Details
-                </ThemedText>
+                <ThemedText type="h2">Error Details</ThemedText>
                 <Pressable
                   onPress={() => setIsModalVisible(false)}
                   accessibilityLabel="Close error details"
@@ -205,6 +203,9 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     fontFamily: FontFamily.semiBold,
+    // Kept beside the family: if Poppins failed to load, this crash
+    // screen still draws its button text in bold system font.
+    fontWeight: "600",
     textAlign: "center",
     fontSize: 16,
   },
@@ -228,9 +229,6 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(128, 128, 128, 0.2)",
-  },
-  modalTitle: {
-    fontFamily: FontFamily.semiBold,
   },
   closeButton: {
     padding: Spacing.xs,
