@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 17,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginTop: Spacing.lg,
   },
   loadingSubtext: {
@@ -678,7 +678,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginTop: Spacing.xl,
@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
   },
   dayOptionText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   startDateLabel: {
     fontSize: 14,
@@ -718,7 +718,7 @@ const styles = StyleSheet.create({
   },
   generateButtonText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   planContent: {
     padding: Spacing.md,
@@ -768,7 +768,7 @@ const styles = StyleSheet.create({
   },
   mealType: {
     fontSize: 11,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -792,7 +792,7 @@ const styles = StyleSheet.create({
   },
   mealCalories: {
     fontSize: 13,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   mealDetails: {
     paddingHorizontal: Spacing.md,
@@ -817,7 +817,7 @@ const styles = StyleSheet.create({
   },
   macroBadgeText: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   prepTime: {
     fontSize: 12,
@@ -825,7 +825,7 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
   },
@@ -858,6 +858,6 @@ const styles = StyleSheet.create({
   },
   saveButtonText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
 });

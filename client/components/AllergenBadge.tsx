@@ -9,6 +9,7 @@ import {
   BorderRadius,
   withOpacity,
   MAX_FONT_SCALE_CONSTRAINED,
+  FontFamily,
 } from "@/constants/theme";
 import {
   getAllergenBadgeLabel,
@@ -55,7 +56,11 @@ export const AllergenBadge = React.memo(function AllergenBadge({
       <ThemedText
         type="caption"
         maxScale={MAX_FONT_SCALE_CONSTRAINED}
-        style={{ color, marginLeft: Spacing.xs, fontWeight: "600" }}
+        style={{
+          color,
+          marginLeft: Spacing.xs,
+          fontFamily: FontFamily.semiBold,
+        }}
       >
         {possible === true ? `Possible: ${allergenLabel}` : allergenLabel}
       </ThemedText>

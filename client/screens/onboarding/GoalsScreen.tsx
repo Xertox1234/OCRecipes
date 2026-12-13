@@ -9,7 +9,12 @@ import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { getStepLabel } from "@/context/onboarding-steps";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 
 const GOALS = [
   {
@@ -99,7 +104,7 @@ export default function GoalsScreen() {
           >
             <ThemedText
               type="small"
-              style={{ color: theme.success, fontWeight: "600" }}
+              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
             >
               {getStepLabel(currentStep)}
             </ThemedText>
@@ -160,7 +165,9 @@ export default function GoalsScreen() {
                   <ThemedText
                     type="small"
                     style={{
-                      fontWeight: selected ? "600" : "400",
+                      fontFamily: selected
+                        ? FontFamily.semiBold
+                        : FontFamily.regular,
                       textAlign: "center",
                     }}
                   >
@@ -204,7 +211,11 @@ export default function GoalsScreen() {
                   <View style={styles.activityContent}>
                     <ThemedText
                       type="body"
-                      style={{ fontWeight: selected ? "600" : "400" }}
+                      style={{
+                        fontFamily: selected
+                          ? FontFamily.semiBold
+                          : FontFamily.regular,
+                      }}
                     >
                       {level.name}
                     </ThemedText>
@@ -292,7 +303,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing["2xl"],
   },
   sectionTitle: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginBottom: Spacing.md,
   },
   goalsGrid: {

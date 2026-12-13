@@ -5,7 +5,12 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { VerificationBadge } from "@/components/VerificationBadge";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import type { VerificationLevel } from "@shared/types/verification";
 
 interface VerificationPanelProps {
@@ -52,7 +57,10 @@ export function VerificationPanel({
                 text (~2.9:1 on backgroundRoot). info stays on the icon. */}
             <ThemedText
               type="body"
-              style={{ color: theme.textSecondary, fontWeight: "600" }}
+              style={{
+                color: theme.textSecondary,
+                fontFamily: FontFamily.semiBold,
+              }}
             >
               Help verify this product
             </ThemedText>
@@ -89,7 +97,10 @@ export function VerificationPanel({
           <View style={{ flex: 1 }}>
             <ThemedText
               type="body"
-              style={{ color: theme.textSecondary, fontWeight: "600" }}
+              style={{
+                color: theme.textSecondary,
+                fontFamily: FontFamily.semiBold,
+              }}
             >
               Add product details
             </ThemedText>

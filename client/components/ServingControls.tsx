@@ -16,7 +16,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { parseDecimalInput } from "@/lib/number-input";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { pressSpringConfig } from "@/constants/animations";
 import { OPTION_MATCH_TOLERANCE } from "@/components/nutrition/nutrition-detail-utils";
 
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl,
   },
   servingSectionLabel: {
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
     marginBottom: Spacing.sm,
   },
   servingChips: {
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
   },
   quantityValue: {
     fontSize: 18,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     minWidth: 32,
     textAlign: "center",
   },

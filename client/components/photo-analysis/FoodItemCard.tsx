@@ -8,7 +8,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
 import { PreparationPicker } from "@/components/PreparationPicker";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { listStaggerMaxIndex } from "@/constants/animations";
 import { FoodCategory } from "@shared/constants/preparation";
 import type { FoodItem } from "@/lib/photo-upload";
@@ -121,7 +126,10 @@ export function FoodItemCard({
             </View>
           ) : (
             <View style={styles.foodItemInfo}>
-              <ThemedText type="body" style={{ fontWeight: "600" }}>
+              <ThemedText
+                type="body"
+                style={{ fontFamily: FontFamily.semiBold }}
+              >
                 {food.name}
               </ThemedText>
               <ThemedText type="small" style={{ color: theme.textSecondary }}>

@@ -4,7 +4,12 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   COMMON_ALLERGENS,
   SEVERITY_OPTIONS,
@@ -95,7 +100,11 @@ export function AllergenGrid({
             >
               <ThemedText
                 type="small"
-                style={{ fontWeight: selected ? "600" : "400" }}
+                style={{
+                  fontFamily: selected
+                    ? FontFamily.semiBold
+                    : FontFamily.regular,
+                }}
               >
                 {allergen.name}
               </ThemedText>
@@ -132,7 +141,7 @@ export function AllergenGrid({
           <ThemedText
             type="body"
             accessibilityRole="header"
-            style={{ fontWeight: "600" }}
+            style={{ fontFamily: FontFamily.semiBold }}
           >
             Severity for {pendingName}?
           </ThemedText>
@@ -155,7 +164,10 @@ export function AllergenGrid({
                   },
                 ]}
               >
-                <ThemedText type="small" style={{ fontWeight: "600" }}>
+                <ThemedText
+                  type="small"
+                  style={{ fontFamily: FontFamily.semiBold }}
+                >
                   {option.label}
                 </ThemedText>
               </SelectableTile>

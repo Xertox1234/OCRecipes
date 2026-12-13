@@ -27,7 +27,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePremiumCamera } from "@/hooks/usePremiumFeatures";
 import { isValidBarcode } from "@shared/constants/classification";
-import { withOpacity, Spacing, BorderRadius } from "@/constants/theme";
+import {
+  withOpacity,
+  Spacing,
+  BorderRadius,
+  FontFamily,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 type BatchScanNavProp = NativeStackNavigationProp<
@@ -388,7 +393,7 @@ const styles = StyleSheet.create({
   },
   permissionButtonText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   closeLink: {
     marginTop: Spacing.lg,
@@ -419,7 +424,7 @@ const styles = StyleSheet.create({
   },
   countText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   toast: {
     position: "absolute",
@@ -430,7 +435,7 @@ const styles = StyleSheet.create({
   },
   toastText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   doneButton: {
     position: "absolute",
@@ -444,7 +449,7 @@ const styles = StyleSheet.create({
   },
   doneText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   maxOverlay: {
     position: "absolute",
@@ -455,6 +460,6 @@ const styles = StyleSheet.create({
   },
   maxText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

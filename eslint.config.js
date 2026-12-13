@@ -307,6 +307,7 @@ module.exports = defineConfig([
       "ocrecipes/no-error-message-in-ui": "error",
       "ocrecipes/no-dead-apiRequest-guard": "error",
       "ocrecipes/no-shadowed-route-paramlist": "error",
+      "ocrecipes/no-fontweight-without-fontfamily": "error",
     },
   },
   {

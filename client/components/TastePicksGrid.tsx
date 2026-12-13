@@ -6,7 +6,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { resolveImageUrl } from "@/lib/query-client";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius } from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { RecipeCandidate } from "@shared/types/taste-picks";
 
@@ -158,6 +158,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   cardTitle: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

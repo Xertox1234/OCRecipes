@@ -34,6 +34,7 @@ import {
   withOpacity,
   Spacing,
   BorderRadius,
+  FontFamily,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
@@ -672,7 +673,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 13,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   list: {
     flex: 1,
@@ -694,7 +695,7 @@ const styles = StyleSheet.create({
   },
   productName: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     flex: 1,
   },
   quantityStepper: {
@@ -719,7 +720,7 @@ const styles = StyleSheet.create({
   },
   quantityText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     minWidth: 20,
     textAlign: "center",
   },
@@ -750,7 +751,7 @@ const styles = StyleSheet.create({
   },
   retryText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginLeft: Spacing.sm,
   },
   pill: {
@@ -763,7 +764,7 @@ const styles = StyleSheet.create({
   },
   pillValue: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   pillLabel: {
     fontSize: 11,
@@ -778,7 +779,7 @@ const styles = StyleSheet.create({
   },
   totalLabel: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   totalPills: {
     flexDirection: "row",
@@ -800,7 +801,7 @@ const styles = StyleSheet.create({
   },
   destinationText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   confirmButton: {
     marginHorizontal: Spacing.md,
@@ -813,6 +814,6 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

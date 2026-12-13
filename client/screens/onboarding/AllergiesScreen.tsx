@@ -16,7 +16,12 @@ import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { getStepLabel } from "@/context/onboarding-steps";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 
 const COMMON_ALLERGENS = [
   { id: "peanuts", name: "Peanuts", icon: "alert-circle" },
@@ -100,7 +105,7 @@ export default function AllergiesScreen() {
           >
             <ThemedText
               type="small"
-              style={{ color: theme.success, fontWeight: "600" }}
+              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
             >
               {getStepLabel(currentStep)}
             </ThemedText>
@@ -142,7 +147,11 @@ export default function AllergiesScreen() {
               >
                 <ThemedText
                   type="body"
-                  style={{ fontWeight: selected ? "600" : "400" }}
+                  style={{
+                    fontFamily: selected
+                      ? FontFamily.semiBold
+                      : FontFamily.regular,
+                  }}
                 >
                   {allergen.name}
                 </ThemedText>
@@ -162,7 +171,10 @@ export default function AllergiesScreen() {
                   >
                     <ThemedText
                       type="caption"
-                      style={{ color: theme.buttonText, fontWeight: "600" }}
+                      style={{
+                        color: theme.buttonText,
+                        fontFamily: FontFamily.semiBold,
+                      }}
                     >
                       {severity.charAt(0).toUpperCase() + severity.slice(1)}
                     </ThemedText>
@@ -185,7 +197,10 @@ export default function AllergiesScreen() {
           >
             <ThemedText
               type="body"
-              style={{ fontWeight: "600", marginBottom: Spacing.md }}
+              style={{
+                fontFamily: FontFamily.semiBold,
+                marginBottom: Spacing.md,
+              }}
             >
               How severe is your{" "}
               {COMMON_ALLERGENS.find((a) => a.id === selectedAllergen)?.name}{" "}
@@ -217,7 +232,10 @@ export default function AllergiesScreen() {
                     },
                   ]}
                 >
-                  <ThemedText type="body" style={{ fontWeight: "600" }}>
+                  <ThemedText
+                    type="body"
+                    style={{ fontFamily: FontFamily.semiBold }}
+                  >
                     {option.label}
                   </ThemedText>
                   <ThemedText

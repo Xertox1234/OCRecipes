@@ -5,7 +5,12 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { servingsCountLabel } from "@/lib/label-analysis-utils";
 
 interface LabelServingsCardProps {
@@ -25,7 +30,7 @@ export function LabelServingsCard({
   return (
     <Card elevation={1} style={styles.servingCard}>
       <View style={styles.servingSizeRow}>
-        <ThemedText type="body" style={{ fontWeight: "600" }}>
+        <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
           Serving Size
         </ThemedText>
         <ThemedText type="body" style={{ color: theme.textSecondary }}>
@@ -34,7 +39,7 @@ export function LabelServingsCard({
       </View>
 
       <View style={styles.servingAdjuster}>
-        <ThemedText type="body" style={{ fontWeight: "600" }}>
+        <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
           Servings consumed
         </ThemedText>
         <View style={styles.servingControls}>

@@ -15,7 +15,7 @@ import {
   triedRowValue,
   variantsRowValue,
 } from "@/components/recipe-community-stats-utils";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 
 interface Props {
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   value: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   pressed: {
     opacity: 0.6,

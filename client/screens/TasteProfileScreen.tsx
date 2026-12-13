@@ -21,6 +21,7 @@ import {
   BorderRadius,
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
+  FontFamily,
 } from "@/constants/theme";
 import type { TasteProfileScreenNavigationProp } from "@/types/navigation";
 
@@ -131,7 +132,7 @@ export default function TasteProfileScreen() {
             type="small"
             style={{
               color: selectedIds.size > 0 ? theme.buttonText : theme.link,
-              fontWeight: "600",
+              fontFamily: FontFamily.semiBold,
             }}
           >
             {selectedIds.size} selected

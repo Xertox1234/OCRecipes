@@ -7,7 +7,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { FallbackImage } from "@/components/FallbackImage";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   coachCardButton,
   coachCardSurface,
@@ -260,7 +265,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     gap: Spacing.sm,
   },
-  header: { fontSize: 14, fontWeight: "600" },
+  header: { fontSize: 14, fontFamily: FontFamily.semiBold },
   notice: { fontSize: 13 },
   row: {
     minHeight: 56,
@@ -274,7 +279,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   ideaRow: { alignItems: "flex-start" },
   makeButton: { marginTop: Spacing.sm, alignSelf: "flex-start" },
-  title: { fontSize: 14, fontWeight: "600" },
+  title: { fontSize: 14, fontFamily: FontFamily.semiBold },
   meta: { fontSize: 12, marginTop: 2 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   button: {

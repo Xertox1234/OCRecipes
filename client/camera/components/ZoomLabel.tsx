@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getShutterTopInset } from "./shutter-layout";
+import { FontFamily } from "@/constants/theme";
 
 interface Props {
   label: string | null;
@@ -42,6 +43,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

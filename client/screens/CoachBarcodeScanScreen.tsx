@@ -38,7 +38,12 @@ import {
   type CoachBarcodeLookup,
 } from "@/lib/coach-barcode-scan";
 import { useAiSharing } from "@/hooks/useAiSharing";
-import { withOpacity, Spacing, BorderRadius } from "@/constants/theme";
+import {
+  withOpacity,
+  Spacing,
+  BorderRadius,
+  FontFamily,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import {
   ARM_MS,
@@ -578,7 +583,7 @@ const styles = StyleSheet.create({
   },
   permissionButtonText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   closeLink: {
     marginTop: Spacing.lg,
@@ -611,13 +616,13 @@ const styles = StyleSheet.create({
   },
   hintStep: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginBottom: Spacing.xs,
     textAlign: "center",
   },
   hintTitle: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     textAlign: "center",
   },
   hintBody: {
@@ -645,7 +650,7 @@ const styles = StyleSheet.create({
   },
   skipText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   shutter: {
     width: 72,

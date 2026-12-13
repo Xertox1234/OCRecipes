@@ -28,6 +28,7 @@ import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useTheme } from "@/hooks/useTheme";
 import type { MealPlanStackParamList } from "./MealPlanStackNavigator";
+import { FontFamily } from "@/constants/theme";
 
 // The Coach's links (CoachChat, hosted by CoachPro) open these Plan-stack
 // screens INSIDE the Coach stack, the same way the Profile library tiles do
@@ -211,6 +212,6 @@ const styles = StyleSheet.create({
   },
   retryText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

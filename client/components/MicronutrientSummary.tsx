@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, Typography } from "@/constants/theme";
+import { Spacing, Typography, FontFamily } from "@/constants/theme";
 import MicronutrientBar from "./MicronutrientBar";
 import type { MicronutrientData } from "@/hooks/useMicronutrients";
 import {
@@ -166,7 +166,13 @@ export default function MicronutrientSummary({
           accessibilityRole="button"
           accessibilityLabel={`Show all ${micronutrients.length} nutrients`}
         >
-          <Text style={{ color: theme.link, fontSize: 14, fontWeight: "500" }}>
+          <Text
+            style={{
+              color: theme.link,
+              fontSize: 14,
+              fontFamily: FontFamily.medium,
+            }}
+          >
             Show all {micronutrients.length} nutrients
           </Text>
           <Ionicons name="chevron-forward" size={16} color={theme.link} />
@@ -178,13 +184,13 @@ export default function MicronutrientSummary({
 
 const styles = StyleSheet.create({
   card: {},
-  title: { fontWeight: "600" },
+  title: { fontFamily: FontFamily.semiBold },
   statsRow: { flexDirection: "row" },
   stat: { flexDirection: "row", alignItems: "center", gap: 4 },
   statText: { fontSize: 13 },
   sectionLabel: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },

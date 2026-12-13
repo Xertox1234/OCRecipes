@@ -5,7 +5,12 @@ import Animated, { FadeInUp } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   buildNotices,
   noticeAnnouncementKey,
@@ -160,7 +165,7 @@ export function NoticeStack({
             <View style={styles.textColumn}>
               <ThemedText
                 type="small"
-                style={{ color: textColor, fontWeight: "600" }}
+                style={{ color: textColor, fontFamily: FontFamily.semiBold }}
               >
                 {notice.title}
               </ThemedText>

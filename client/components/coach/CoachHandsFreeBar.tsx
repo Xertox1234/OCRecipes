@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, Typography } from "@/constants/theme";
+import { Spacing, Typography, FontFamily } from "@/constants/theme";
 import type { HandsFreePhase } from "@/hooks/useHandsFree";
 import { handsFreeStatus } from "@/components/coach/hands-free-utils";
 
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Typography.small,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   status: {
     ...Typography.small,
@@ -87,6 +87,6 @@ const styles = StyleSheet.create({
   },
   stopText: {
     ...Typography.small,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

@@ -27,7 +27,12 @@ import { SkeletonBox, SkeletonProvider } from "@/components/SkeletonLoader";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import {
   getServingContextLabel,
   isUnknownProduct,
@@ -497,7 +502,7 @@ export default function NutritionDetailScreen() {
               <View style={{ flex: 1, marginLeft: Spacing.sm }}>
                 <ThemedText
                   type="body"
-                  style={{ fontWeight: "600", marginBottom: 2 }}
+                  style={{ fontFamily: FontFamily.semiBold, marginBottom: 2 }}
                 >
                   Barcode not recognized
                 </ThemedText>

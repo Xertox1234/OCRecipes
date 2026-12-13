@@ -14,7 +14,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
-import { Spacing, BorderRadius } from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { formatDateLong as formatDate } from "@/lib/format";
 import type { ScannedItemResponse } from "@/types/api";
 import { resolveImageUrl } from "@/lib/query-client";
@@ -212,9 +212,7 @@ export default function ItemDetailScreen() {
               // immediately below, so labelling the image only repeats it.
             />
             <View style={styles.headerInfo}>
-              <ThemedText type="h3" style={styles.productName}>
-                {item.productName}
-              </ThemedText>
+              <ThemedText type="h3">{item.productName}</ThemedText>
               {item.brandName ? (
                 <ThemedText
                   type="body"
@@ -327,9 +325,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
   },
-  productName: {
-    fontWeight: "700",
-  },
   sectionTitle: {
     marginBottom: Spacing.md,
   },
@@ -357,6 +352,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   nutritionValue: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

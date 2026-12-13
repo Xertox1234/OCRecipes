@@ -24,7 +24,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useReceiptScanCount } from "@/hooks/useReceiptScan";
-import { Spacing, BorderRadius, CameraColors } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  CameraColors,
+  FontFamily,
+} from "@/constants/theme";
 import { logger } from "@/lib/logger";
 import {
   CameraView,
@@ -543,7 +548,7 @@ const styles = StyleSheet.create({
   },
   permissionButtonText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   backLink: {
     marginTop: Spacing.lg,
@@ -571,7 +576,7 @@ const styles = StyleSheet.create({
   topTitle: {
     color: CameraColors.text,
     fontSize: 17,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     backgroundColor: CameraColors.overlayLight,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
@@ -668,12 +673,12 @@ const styles = StyleSheet.create({
   },
   doneText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
   photoCount: {
     color: CameraColors.text,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   hintContainer: {
     position: "absolute",

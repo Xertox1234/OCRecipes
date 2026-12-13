@@ -3,7 +3,11 @@ import { StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { BorderRadius, MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
+import {
+  BorderRadius,
+  MAX_FONT_SCALE_CONSTRAINED,
+  FontFamily,
+} from "@/constants/theme";
 import { getNutriScoreVisuals } from "./nutri-score-chip-utils";
 import type { NutriScoreGrade } from "./nutri-score-chip-utils";
 
@@ -46,6 +50,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   label: {
-    fontWeight: "700",
+    fontFamily: FontFamily.bold,
   },
 });

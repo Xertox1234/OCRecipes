@@ -11,7 +11,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/context/ToastContext";
 import { useAiSharing } from "@/hooks/useAiSharing";
 import { logger } from "@/lib/logger";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? "https://ocrecipes.com/privacy";
@@ -224,8 +229,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   centered: { textAlign: "center" },
-  bold: { fontWeight: "600" },
-  sectionTitle: { fontWeight: "600", marginBottom: Spacing.sm },
+  bold: { fontFamily: FontFamily.semiBold },
+  sectionTitle: { fontFamily: FontFamily.semiBold, marginBottom: Spacing.sm },
   list: { gap: Spacing.sm, marginBottom: Spacing.xl },
   row: {
     padding: Spacing.lg,

@@ -23,6 +23,7 @@ import {
   BorderRadius,
   MAX_CONTENT_WIDTH,
   withOpacity,
+  FontFamily,
 } from "@/constants/theme";
 import { usePurchase } from "@/hooks/usePurchase";
 import { isPurchaseInProgress } from "@/lib/subscription/type-guards";
@@ -494,7 +495,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   ctaText: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   errorContainer: {
     marginTop: Spacing.sm,
@@ -505,7 +506,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   tryAgainText: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   restoreButton: {
     marginTop: Spacing.md,

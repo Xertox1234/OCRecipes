@@ -16,7 +16,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { usePremiumContext } from "@/context/PremiumContext";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { PhotoIntent } from "@shared/constants/preparation";
@@ -234,7 +239,7 @@ export default function PhotoIntentScreen() {
                       <ThemedText
                         type="body"
                         style={{
-                          fontWeight: "600",
+                          fontFamily: FontFamily.semiBold,
                           color: isLocked ? theme.textSecondary : theme.text,
                         }}
                       >

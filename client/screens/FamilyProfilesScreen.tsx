@@ -19,7 +19,7 @@ import {
   useFamilyProfilesList,
 } from "@/hooks/useFamily";
 import { useToast } from "@/context/ToastContext";
-import { Spacing, BorderRadius } from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { MAX_FAMILY_PROFILES } from "@shared/types/family";
 import type { FamilyProfilesScreenNavigationProp } from "@/types/navigation";
 
@@ -125,7 +125,10 @@ export default function FamilyProfilesScreen() {
           const busy = removing === profile.id;
           const rowContent = (
             <View style={styles.rowText}>
-              <ThemedText type="body" style={{ fontWeight: "600" }}>
+              <ThemedText
+                type="body"
+                style={{ fontFamily: FontFamily.semiBold }}
+              >
                 {profile.name}
               </ThemedText>
               <ThemedText type="caption" style={{ color: theme.textSecondary }}>

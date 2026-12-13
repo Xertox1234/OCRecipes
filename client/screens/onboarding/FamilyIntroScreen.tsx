@@ -12,6 +12,7 @@ import {
   Spacing,
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
+  FontFamily,
 } from "@/constants/theme";
 
 // Only what family planning does today. Add a point when a new family
@@ -83,7 +84,7 @@ export default function FamilyIntroScreen() {
           />
           <ThemedText
             type="small"
-            style={{ color: theme.link, fontWeight: "600" }}
+            style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
           >
             Premium
           </ThemedText>
@@ -117,7 +118,10 @@ export default function FamilyIntroScreen() {
                 />
               </View>
               <View style={styles.pointText}>
-                <ThemedText type="body" style={{ fontWeight: "600" }}>
+                <ThemedText
+                  type="body"
+                  style={{ fontFamily: FontFamily.semiBold }}
+                >
                   {point.title}
                 </ThemedText>
                 <ThemedText type="small" style={{ color: theme.textSecondary }}>
@@ -137,7 +141,7 @@ export default function FamilyIntroScreen() {
             },
           ]}
         >
-          <ThemedText type="body" style={{ fontWeight: "600" }}>
+          <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
             Family planning is part of Premium
           </ThemedText>
           <ThemedText

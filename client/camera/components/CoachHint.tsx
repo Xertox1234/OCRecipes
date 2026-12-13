@@ -6,6 +6,7 @@ import Animated, {
   withTiming,
   useAnimatedStyle,
 } from "react-native-reanimated";
+import { FontFamily } from "@/constants/theme";
 
 interface Props {
   message: string;
@@ -62,7 +63,7 @@ const styles = StyleSheet.create({
   hint: {
     color: "rgba(255,255,255,0.9)",
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
     textAlign: "center",
     textShadowColor: "rgba(0,0,0,0.5)",
     textShadowOffset: { width: 0, height: 1 },

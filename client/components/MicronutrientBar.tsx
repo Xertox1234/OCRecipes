@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import {
   getMicronutrientBarColor,
   clampPercentage,
@@ -72,10 +72,15 @@ export default function MicronutrientBar({
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center" },
   labelCol: { width: 120 },
-  name: { fontSize: 13, fontWeight: "500" },
+  name: { fontSize: 13, fontFamily: FontFamily.medium },
   amount: { fontSize: 11, marginTop: 1 },
   barCol: { flex: 1, marginHorizontal: 8 },
   barBg: { height: 6, overflow: "hidden" },
   barFill: { height: "100%" },
-  percent: { width: 40, textAlign: "right", fontSize: 13, fontWeight: "600" },
+  percent: {
+    width: 40,
+    textAlign: "right",
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+  },
 });

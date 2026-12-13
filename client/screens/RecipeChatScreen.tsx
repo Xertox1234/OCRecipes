@@ -45,6 +45,7 @@ import {
   Spacing,
   BorderRadius,
   Typography,
+  FontFamily,
 } from "@/constants/theme";
 import { ThemedText } from "@/components/ThemedText";
 import { TypingDots } from "@/components/TypingDots";
@@ -979,7 +980,10 @@ export default function RecipeChatScreen() {
                 >
                   <ThemedText
                     type="caption"
-                    style={{ color: theme.link, fontWeight: "600" }}
+                    style={{
+                      color: theme.link,
+                      fontFamily: FontFamily.semiBold,
+                    }}
                   >
                     {chip.label}
                   </ThemedText>
@@ -1012,7 +1016,7 @@ export default function RecipeChatScreen() {
                     type="caption"
                     style={{
                       color: theme.link,
-                      fontWeight: "600",
+                      fontFamily: FontFamily.semiBold,
                       flexShrink: 1,
                     }}
                     numberOfLines={1}

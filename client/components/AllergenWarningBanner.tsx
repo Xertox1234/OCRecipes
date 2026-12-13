@@ -4,7 +4,12 @@ import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { getAllergenBannerMessage } from "./allergen-badge-utils";
 import type {
   AllergenMatch,
@@ -76,7 +81,7 @@ export const AllergenWarningBanner = React.memo(function AllergenWarningBanner({
           color: textColor,
           marginLeft: Spacing.sm,
           flex: 1,
-          fontWeight: "600",
+          fontFamily: FontFamily.semiBold,
         }}
       >
         {message}

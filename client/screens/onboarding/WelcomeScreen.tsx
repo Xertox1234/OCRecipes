@@ -19,6 +19,7 @@ import {
   BorderRadius,
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
+  FontFamily,
 } from "@/constants/theme";
 
 export default function WelcomeScreen() {
@@ -70,7 +71,7 @@ export default function WelcomeScreen() {
         >
           <ThemedText
             type="small"
-            style={{ color: theme.link, fontWeight: "600" }}
+            style={{ color: theme.link, fontFamily: FontFamily.semiBold }}
           >
             {QUESTION_STEP_COUNT} quick steps
           </ThemedText>
@@ -161,7 +162,7 @@ function FeatureItem({
         <Feather name={icon} size={20} color={theme.link} accessible={false} />
       </View>
       <View style={styles.featureText}>
-        <ThemedText type="body" style={{ fontWeight: "600" }}>
+        <ThemedText type="body" style={{ fontFamily: FontFamily.semiBold }}>
           {title}
         </ThemedText>
         <ThemedText type="small" style={{ color: theme.textSecondary }}>

@@ -4,6 +4,7 @@ import { Linking, StyleSheet } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { PRIVACY_POLICY_URL, TERMS_URL } from "@/constants/legal";
 import { useTheme } from "@/hooks/useTheme";
+import { FontFamily } from "@/constants/theme";
 
 interface LegalConsentCaptionProps {
   /** Called when a link cannot be opened; the screen shows its own error. */
@@ -56,7 +57,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   link: {
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     textDecorationLine: "underline",
   },
 });

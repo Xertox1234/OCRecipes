@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
-import { Spacing, Typography } from "@/constants/theme";
+import { Spacing, Typography, FontFamily } from "@/constants/theme";
 import type { VoiceCallStatus } from "@/components/coach/coach-voice-utils";
 
 interface Props {
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Typography.small,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   status: {
     ...Typography.small,
@@ -135,6 +135,6 @@ const styles = StyleSheet.create({
   },
   stopText: {
     ...Typography.small,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
 });

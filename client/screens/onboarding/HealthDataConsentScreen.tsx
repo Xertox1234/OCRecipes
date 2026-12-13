@@ -7,7 +7,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { BorderRadius, Spacing, withOpacity } from "@/constants/theme";
+import {
+  BorderRadius,
+  Spacing,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { AI_RECIPIENT_NAMES } from "@shared/lib/ai-sharing";
 
 /**
@@ -113,7 +118,7 @@ export default function HealthDataConsentScreen() {
           <ThemedText
             type="body"
             accessibilityRole="header"
-            style={{ fontWeight: "600" }}
+            style={{ fontFamily: FontFamily.semiBold }}
           >
             Why we ask
           </ThemedText>
@@ -157,7 +162,10 @@ export default function HealthDataConsentScreen() {
                 />
               </View>
               <View style={styles.categoryText}>
-                <ThemedText type="body" style={{ fontWeight: "600" }}>
+                <ThemedText
+                  type="body"
+                  style={{ fontFamily: FontFamily.semiBold }}
+                >
                   {category.title}
                 </ThemedText>
                 <ThemedText type="small" style={{ color: theme.textSecondary }}>
@@ -186,7 +194,7 @@ export default function HealthDataConsentScreen() {
             type="body"
             style={{
               color: theme.link,
-              fontWeight: "600",
+              fontFamily: FontFamily.semiBold,
               marginLeft: Spacing.xs,
             }}
           >

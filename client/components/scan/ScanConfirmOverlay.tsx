@@ -177,7 +177,7 @@ export function ScanConfirmOverlay({
                 type="small"
                 style={{
                   marginLeft: Spacing.sm,
-                  fontWeight: "700",
+                  fontFamily: FontFamily.bold,
                   color: theme[confirmFlagVisuals.colorKey],
                 }}
               >

@@ -26,7 +26,12 @@ import { InlineError } from "@/components/InlineError";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  withOpacity,
+  FontFamily,
+} from "@/constants/theme";
 import { ApiError } from "@/lib/api-error";
 import { uploadFrontLabelPhoto, confirmFrontLabel } from "@/lib/photo-upload";
 import {
@@ -485,7 +490,7 @@ const styles = StyleSheet.create({
   },
   sourceBadgeText: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   toast: {
     alignSelf: "center",
@@ -496,7 +501,7 @@ const styles = StyleSheet.create({
   toastText: {
     color: "#FFFFFF", // hardcoded
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
   },
   warningBanner: {
     flexDirection: "row",
@@ -514,7 +519,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 17,
-    fontWeight: "600",
+    fontFamily: FontFamily.semiBold,
     marginBottom: Spacing.xs,
   },
   dataRow: {
@@ -525,7 +530,7 @@ const styles = StyleSheet.create({
   },
   dataLabel: {
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   dataValue: {
     fontSize: 15,
@@ -542,7 +547,7 @@ const styles = StyleSheet.create({
   },
   claimsLabel: {
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
     marginBottom: Spacing.xs,
   },
   chipContainer: {
@@ -557,7 +562,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 13,
-    fontWeight: "500",
+    fontFamily: FontFamily.medium,
   },
   emptyHint: {
     fontSize: 14,
