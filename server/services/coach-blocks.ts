@@ -1,6 +1,7 @@
 // server/services/coach-blocks.ts
 import {
   coachBlockSchema,
+  suggestionListSchema,
   type CoachBlock,
 } from "@shared/schemas/coach-blocks";
 import { isFinderBlockType } from "@shared/schemas/recipe-finder";
@@ -19,6 +20,44 @@ import {
   type DayProgressDay,
   type LayoutRequest,
 } from "./day-progress-request";
+
+/**
+ * A suggestion item's action is a convenience, not the card's purpose: when it
+ * names a screen the app does not have, or params its screen rejects, only that
+ * item loses its action (it shows, not tappable) rather than the whole list.
+ * The shared schema stays strict, so the app never receives the bad action.
+ * An item broken in any other way still fails the list.
+ */
+function repairSuggestionItems(block: unknown): unknown {
+  if (
+    typeof block !== "object" ||
+    block === null ||
+    (block as { type?: unknown }).type !== "suggestion_list"
+  ) {
+    return block;
+  }
+  const items = (block as { items?: unknown }).items;
+  if (!Array.isArray(items)) return block;
+  const repaired = items.map((item: unknown) => {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      (item as { action?: unknown }).action == null
+    ) {
+      return item;
+    }
+    const alone = { type: "suggestion_list", items: [item] };
+    if (suggestionListSchema.safeParse(alone).success) return item;
+    const withoutAction = { ...(item as object), action: null };
+    return suggestionListSchema.safeParse({
+      type: "suggestion_list",
+      items: [withoutAction],
+    }).success
+      ? withoutAction
+      : item;
+  });
+  return { ...(block as object), items: repaired };
+}
 
 export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
   const valid: CoachBlock[] = [];
@@ -54,7 +93,7 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
       );
       continue;
     }
-    const result = coachBlockSchema.safeParse(block);
+    const result = coachBlockSchema.safeParse(repairSuggestionItems(block));
     if (result.success) {
       valid.push(result.data);
     } else {
