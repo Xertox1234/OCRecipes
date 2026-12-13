@@ -16,6 +16,7 @@ import { ThemedView } from "@/components/ThemedView";
 import { Button } from "@/components/Button";
 import { TextInput } from "@/components/TextInput";
 import { useTheme } from "@/hooks/useTheme";
+import { useColumnBleed } from "@/hooks/useContentWidth";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useFieldValidation } from "@/hooks/useFieldValidation";
 import { focusFirstInvalid } from "@/lib/field-validation";
@@ -60,6 +61,7 @@ type Mode = "login" | "register";
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const bleed = useColumnBleed();
   const haptics = useHaptics();
   const { login, register } = useAuthContext();
   const navigation =
@@ -261,7 +263,11 @@ export default function LoginScreen() {
           wins, so unmounting hands control back to App.tsx's global one. */}
       {isFocused && <StatusBar style="light" />}
       {/* Hero Image with Gradient Fade */}
-      <View style={styles.heroContainer} accessibilityElementsHidden={true}>
+      <View
+        // Tablet: the photo runs edge to edge; the form below stays in the column.
+        style={[styles.heroContainer, { marginHorizontal: -bleed }]}
+        accessibilityElementsHidden={true}
+      >
         <Image
           source={require("../../assets/images/login-hero.jpg")}
           style={styles.heroImage}

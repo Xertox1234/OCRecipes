@@ -1,6 +1,7 @@
 // "Type the number" sheet for a barcode that won't scan. Presentational: the
 // screen decides when it is visible and dispatches MANUAL_BARCODE_ENTERED from
 // onSubmit. The same bottom-sheet shell as HelpSheet.
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 import React, {
   useCallback,
   useEffect,
@@ -84,9 +85,12 @@ export function ManualBarcodeSheet({
     onClose();
   }, [onClose]);
 
+  const sheetWidthStyle = useSheetWidthStyle();
+
   return (
     <BottomSheetModal
       ref={sheetRef}
+      style={sheetWidthStyle}
       enablePanDownToClose
       // The library lifts the sheet above the keyboard and puts the focused
       // input in view; BottomSheetTextInput (inside FocusBottomSheetTextInput)

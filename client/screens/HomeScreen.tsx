@@ -1,3 +1,4 @@
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 import React, {
   useCallback,
   useEffect,
@@ -579,6 +580,8 @@ export default function HomeScreen() {
       ? "Couldn't load — tap to retry"
       : "";
 
+  const sheetWidthStyle = useSheetWidthStyle();
+
   return (
     <>
       {/* Collapsed summary bar (visible when scrolled) */}
@@ -747,6 +750,7 @@ export default function HomeScreen() {
 
       <BottomSheetModal
         ref={importSheetRef}
+        style={sheetWidthStyle}
         snapPoints={IMPORT_RECIPE_SNAP_POINTS}
         enableDynamicSizing={false}
         backdropComponent={renderImportSheetBackdrop}

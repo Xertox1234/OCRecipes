@@ -1,6 +1,9 @@
 import { createElement, useCallback, useMemo } from "react";
 import { BottomSheetBackdrop } from "@gorhom/bottom-sheet";
 import type { BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
+import type { StyleProp, ViewStyle } from "react-native";
+
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 
 const HIDDEN_HANDLE_STYLE = { display: "none" as const };
 
@@ -35,6 +38,8 @@ export interface SheetHostProps {
     | { backgroundColor: string }
     | typeof HIDDEN_HANDLE_STYLE;
   accessible: false;
+  /** Centres the sheet at MAX_CONTENT_WIDTH on a tablet; undefined on a phone. */
+  style: StyleProp<ViewStyle>;
 }
 
 /**
@@ -79,6 +84,8 @@ export function useSheetHostProps({
     [backdropOpacity, backdropPressBehavior],
   );
 
+  const style = useSheetWidthStyle();
+
   const backgroundStyle = useMemo(
     () => ({ backgroundColor }),
     [backgroundColor],
@@ -97,5 +104,6 @@ export function useSheetHostProps({
     backgroundStyle,
     handleIndicatorStyle,
     accessible: false,
+    style,
   };
 }

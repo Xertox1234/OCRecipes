@@ -7,6 +7,7 @@ import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { PressableScale } from "@/components/PressableScale";
 import { useTheme } from "@/hooks/useTheme";
+import { useColumnBleed } from "@/hooks/useContentWidth";
 import {
   AbsoluteFill,
   Spacing,
@@ -37,6 +38,9 @@ export const ProfileCard = React.memo(function ProfileCard({
 }: ProfileCardProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  // Tablet: the card's tint spans the window (ProfileScreen widens its header);
+  // the extra padding keeps the content in the centred column.
+  const bleed = useColumnBleed();
   const tierLabel = getTierLabel(compositeScore);
 
   return (
@@ -46,6 +50,7 @@ export const ProfileCard = React.memo(function ProfileCard({
         {
           backgroundColor: theme.backgroundSecondary,
           paddingTop: insets.top + Spacing.md,
+          paddingHorizontal: Spacing.lg + bleed,
           borderColor: withOpacity(theme.border, 0.5),
         },
       ]}
@@ -59,6 +64,7 @@ export const ProfileCard = React.memo(function ProfileCard({
           styles.gearButton,
           {
             top: insets.top + Spacing.sm,
+            right: Spacing.lg + bleed,
             backgroundColor: withOpacity(theme.textSecondary, 0.08),
           },
           pressed && { opacity: 0.7 },

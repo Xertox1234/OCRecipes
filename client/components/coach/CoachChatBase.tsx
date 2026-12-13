@@ -18,6 +18,7 @@ import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { sendButtonEntrySpring } from "@/constants/animations";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { useColumnBleed } from "@/hooks/useContentWidth";
 import { InlineError } from "@/components/InlineError";
 import { SendButton } from "@/components/SendButton";
 
@@ -107,6 +108,22 @@ export function CoachChatBase({
 }: CoachChatBaseProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
+  const bleed = useColumnBleed();
+  // Tablet: the bar's tint and top line run to the window edges while the input
+  // row stays in the column (negative margin out, the same amount back as padding).
+  const flatBar = StyleSheet.flatten([
+    { padding: Spacing.sm },
+    inputBarStyle,
+  ]) as ViewStyle;
+  const barBleedStyle: ViewStyle | null =
+    bleed > 0
+      ? {
+          marginHorizontal: -bleed,
+          paddingHorizontal:
+            Number(flatBar.paddingHorizontal ?? flatBar.padding ?? Spacing.sm) +
+            bleed,
+        }
+      : null;
 
   const canSend =
     canSendProp !== undefined
@@ -148,6 +165,7 @@ export function CoachChatBase({
               padding: Spacing.sm,
             },
             inputBarStyle,
+            barBleedStyle,
           ]}
         >
           <FocusTextInput

@@ -1,3 +1,4 @@
+import { useSheetWidthStyle } from "@/hooks/useContentWidth";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, ScrollView, Pressable, Text } from "react-native";
 import Animated from "react-native-reanimated";
@@ -270,6 +271,8 @@ export default function RecipeEntryHubScreen() {
     }
   };
 
+  const sheetWidthStyle = useSheetWidthStyle();
+
   return (
     <>
       <ScrollView
@@ -305,6 +308,7 @@ export default function RecipeEntryHubScreen() {
       </ScrollView>
       <BottomSheetModal
         ref={importSheetRef}
+        style={sheetWidthStyle}
         snapPoints={IMPORT_RECIPE_SNAP_POINTS}
         enableDynamicSizing={false}
         backdropComponent={renderSheetBackdrop}
