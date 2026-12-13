@@ -210,8 +210,10 @@ if [ "$MODE" = "fast" ]; then
   # exits non-zero before the stamp write below, so (unlike the DB-gated related-tests case)
   # no extra tests_skipped-style tracking is needed: there is no "skip for external reason"
   # case for hook tests, only pass or fail.
+  # Fast mode only: known laptop-slow timing rows do not block (owner ruling 2026-12-12; see
+  # scripts/lib/hook-timing-tolerance.sh). Full mode and CI stay strict.
   if [ "${#HOOK_CHANGED[@]}" -gt 0 ]; then
-    run bash scripts/run-hook-tests.sh || exit 1
+    run env HOOK_TESTS_TOLERATE_TIMING=1 bash scripts/run-hook-tests.sh || exit 1
   fi
 
   # Tests that import the changed files. A pass-stamp must certify EXECUTED verification,

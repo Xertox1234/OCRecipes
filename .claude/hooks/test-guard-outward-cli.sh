@@ -7186,25 +7186,41 @@ nd_tool() {  # $1=tool to replace everywhere ; $2=sh text it runs ; sets ND_BS
   ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
   printf '%s\n' '#!/bin/sh' "$2" "exec $(printf '%q' "$(command -v "$1")") \"\$@\"" > "$ND_BS/$1"; chmod +x "$ND_BS/$1"
 }
+#      Where Homebrew has GNU grep, awk or sed, the hook puts that copy first on PATH (its "GNU
+#      grep, awk and sed when Homebrew has them" block), so a replacement the row plants is never
+#      run and the row cannot reach its case (2026-12-12: six rows failed on the laptop, every
+#      run, and two passed without testing anything). There the row checks only that the command
+#      is still denied, and says so; on CI (no Homebrew) every row checks its reason.
+nd_shadowed() {  # $1=tool : the hook will run a Homebrew GNU copy of it instead of PATH's
+  local d
+  command -v "$1" >/dev/null 2>&1 || return 1
+  for d in $(grep -oE "(^|[[:space:]])$1:/[^[:space:]]*gnubin" "$HOOK" | sed -E 's/^[[:space:]]*[a-z]+://'); do
+    [ -x "$d/$1" ] && return 0
+  done
+  return 1
+}
+nd_check() {  # $1=replaced tool $2=expected reason $3=label
+  if nd_shadowed "$1"; then
+    nd_only_deny && nd_ok "$3 (deny only: Homebrew's GNU $1 shadows the replacement here)" || nd_bad "$3"
+  else
+    nd_only_deny && nd_reason_has "$2" && nd_ok "$3" || nd_bad "$3"
+  fi
+}
 ND_PDEL='gh api -X DELETE repos/o/r'
 nd_tool awk 'cat >/dev/null; exit 0'
 nd_shimmed "$ND_PDEL"
-n="ND5n an awk that prints nothing: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_check awk 'answered a known input wrong' "ND5n an awk that prints nothing: a plain DELETE is denied"
 nd_shimmed 'eas update --branch preview --platform all'
-n="ND5n an awk that prints nothing: eas update is denied"
-nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_check awk 'answered a known input wrong' "ND5n an awk that prints nothing: eas update is denied"
 nd_shimmed 'echo high'
 n="ND5n control: an awk that prints nothing, a command with no outward word is allowed"
 nd_silent && nd_ok "$n" || nd_bad "$n"
 nd_tool sed 'cat >/dev/null; exit 1'
 nd_shimmed "$ND_PDEL"
-n="ND5n a sed that fails: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_check sed 'answered a known input wrong' "ND5n a sed that fails: a plain DELETE is denied"
 nd_tool grep 'cat >/dev/null 2>&1; exit 1'
 nd_shimmed "$ND_PDEL"
-n="ND5n a grep that never matches: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_check grep 'answered a known input wrong' "ND5n a grep that never matches: a plain DELETE is denied"
 nd_tool tr 'cat >/dev/null; exit 0'
 nd_shimmed "$ND_PDEL"
 n="ND5n a tr that prints nothing: a plain DELETE is denied"
@@ -7213,23 +7229,19 @@ nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd
 #      program is the only one that holds `helpfix`): that pass's empty result is not used.
 nd_tool awk 'case "$*" in *helpfix*) cat >/dev/null; exit 0 ;; esac'
 nd_shimmed "$ND_PDEL"
-n="ND5n an awk that blanks only the inert-line pass: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
+nd_check awk 'mutating HTTP method' "ND5n an awk that blanks only the inert-line pass: a plain DELETE is denied"
 #      From its security review: a grep that answers the small check right and fails (exit 2,
 #      which a matcher reads as "no match") on a long pattern or on `-i`; and an awk that
 #      prints junk (not nothing) for the inert-line pass alone. All three allowed on `main`.
 nd_tool grep 'for a; do [ "${#a}" -gt 1000 ] && { cat >/dev/null 2>&1; exit 2; }; done'
 nd_shimmed "$ND_PDEL"
-n="ND5n a grep that fails on a pattern over 1000 bytes: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_check grep 'answered a known input wrong' "ND5n a grep that fails on a pattern over 1000 bytes: a plain DELETE is denied"
 nd_tool grep 'case "$1" in -*i*) cat >/dev/null 2>&1; exit 2 ;; esac'
 nd_shimmed "$ND_PDEL"
-n="ND5n a grep that fails on -i: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'answered a known input wrong' && nd_ok "$n" || nd_bad "$n"
+nd_check grep 'answered a known input wrong' "ND5n a grep that fails on -i: a plain DELETE is denied"
 nd_tool awk 'case "$*" in *helpfix*) cat >/dev/null; echo x; exit 0 ;; esac'
 nd_shimmed "$ND_PDEL"
-n="ND5n an awk that prints junk for the inert-line pass alone: a plain DELETE is denied"
-nd_only_deny && nd_reason_has 'mutating HTTP method' && nd_ok "$n" || nd_bad "$n"
+nd_check awk 'mutating HTTP method' "ND5n an awk that prints junk for the inert-line pass alone: a plain DELETE is denied"
 ND_BS=$(mktemp -d); ND_TREES="$ND_TREES $ND_BS"
 nd_shimmed "$ND_PDEL"
 n="ND5n control: with the real tools the plain DELETE is denied by the precise matcher"
@@ -8639,6 +8651,20 @@ assert_allow "SW2 control: node -e 'console.log('npm publish')'" "$(jsonc $'node
 assert_allow "SW2 control: gh pr create --title x --body 'deny bash -c 'npm publish''" "$(jsonc $'gh pr create --title x --body \'deny bash -c "npm publish"\'')"
 assert_allow "SW2 control: bash -c 'echo npm \' ; echo done" "$(jsonc $'bash -c \'echo npm \\\' ; echo done')"
 assert_allow "SW2 control: echo 'eas update' | cat" "$(jsonc $'echo \'eas update\' | cat')"
+# SWT (2026-12-12): bash's `[[ =~ ]]` uses the system regex library, and macOS's (TRE) faults
+# (SIGSEGV, exit 139) on about 3% of matches of the command-position regexes, 823 and 480
+# capture groups (crash reports: `tre_reset_last_matched_branches` under `sh_regmatch`). Each
+# distinct wrapper context is one match, so 90 of them crashed the hook on nearly every run. The
+# two matches now go through `grep -qE`. A harmless command, so the answer is a silent allow, on
+# two runs. Linux's regex never crashed; there both forms pass.
+_swt_cmd=""
+for _swt_i in $(seq 90); do _swt_cmd="${_swt_cmd}flock /tmp/l$_swt_i -c 'npm test'; "; done
+assert_allow "SWT 90 flock wrappers of npm test: no crash (run 1)" "$(jsonc "$_swt_cmd")"
+assert_allow "SWT 90 flock wrappers of npm test: no crash (run 2)" "$(jsonc "$_swt_cmd")"
+_swt_cmd=""
+for _swt_i in $(seq 90); do _swt_cmd="${_swt_cmd}echo 'npm test' | A$_swt_i=1 . /dev/stdin; "; done
+assert_allow "SWT 90 pipes into a sourced file: no crash" "$(jsonc "$_swt_cmd")"
+unset _swt_cmd _swt_i
 
 # SW3 (confirmation review of SW2, each a regression from the first SW commit or, for the last
 # four deny rows, a needle the fast path sees and the scan did not): heredoc bodies read only
@@ -8904,7 +8930,8 @@ assert_allow "EB2 control: echo env x=1 eas" "$(jsonc 'echo env x=1 eas')"
 # 2394 -> 2416 (a nested substitution as a redirect target): +22 = ST2, 15 deny rows and 5 controls
 # (2 glued-target controls from the main-versus-head comparison; 6 deny rows from its security
 # review), and ND5o (a timed row and its control, from the same review).
-EXPECTED_TOTAL=2416
+# 2416 -> 2419 (2026-12-12, macOS regex crash): +3 = SWT, 3 controls (crashed on macOS before).
+EXPECTED_TOTAL=2419
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total was changed without updating this pin"
   FAIL=$((FAIL + 1))

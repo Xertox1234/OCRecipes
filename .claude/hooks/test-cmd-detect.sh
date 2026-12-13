@@ -978,10 +978,13 @@ fp_probe() {
 # what keeps it fast in a UTF-8 locale. Multibyte text around a needle must not change answers,
 # a needle split by quotes next to multibyte text must still rejoin, and the caller's locale
 # must come back. Run under a UTF-8 locale where the machine has one.
+# Not `grep -q`: it stops at the first match, `locale -a` (a long list on macOS) dies of
+# SIGPIPE, and under pipefail the pipeline fails, so no locale was ever found here (2026-12-12).
 _FP_UTF8=""
 for _l in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
-  if locale -a 2>/dev/null | grep -qixF -- "$_l"; then _FP_UTF8=$_l; break; fi
+  if locale -a 2>/dev/null | grep -ixF -- "$_l" >/dev/null; then _FP_UTF8=$_l; break; fi
 done
+if [ -z "$_FP_UTF8" ]; then echo "SKIP: no UTF-8 locale on this machine; the UTF-8 rows run in the default locale"; fi
 _fp_utf8_probe() {  # same as fp_probe, under the UTF-8 locale when there is one
   if [ -n "$_FP_UTF8" ]; then LC_ALL="$_FP_UTF8" fp_probe "$@"; else fp_probe "$@"; fi
 }
@@ -1323,18 +1326,56 @@ extract 'echo $(x="q"{a=b> $(echo x) eas update)' present '{a=b> x eas update' \
 # PR (2026-12-09): cmd_gh_pr_ref cut the clause tail with `${bare#*"$full_match"}`, which bash
 # matches against each prefix in turn, so 46 KB of words before the merge took 9 s and
 # merge-review-guard passed its 10 s hook timeout (fail-open). `"gh${1#*gh}"` did the same
-# (9.8 s on the 187 KB glued run). Linear cuts now: about 1 s at most, so a 4 s limit leaves
-# room for a loaded runner.
+# (9.8 s on the 187 KB glued run). Linear cuts now. The 4 s limit holds on CI only with the
+# byte-wise cut of rows PRL below; on the laptop the glued row takes longer than 4 s under any
+# locale (11-12 s under C), so it fails there.
 # `; ` before gh since rows WR: without it gh is an argument of echo, which now refuses.
 pr_slow_words="echo $(printf 'ab %.0s' $(seq 16000)); gh pr merge 5"
 pr_slow_redirs="$(printf '2>c %.0s' $(seq 12000))gh pr merge 5"
 pr_slow_glued="$(printf 'a=b>c %.0s' $(seq 32000))gh pr merge 5"
 # Through stdin: one argument over 128 KB is too long to pass (the glued run is 187 KB).
 for _v in pr_slow_words pr_slow_redirs pr_slow_glued; do
+  _t0=${EPOCHREALTIME/[.,]/}
   _got=$(printf '%s' "${!_v}" | timeout 4 bash -c '. "$1"; cmd_gh_pr_ref "$(cat)"' _ "$LIB")
-  if [ "$_got" = 5 ]; then echo "PASS: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v)"; PASS=$((PASS+1))
+  _t1=${EPOCHREALTIME/[.,]/}
+  # The time in the PASS line, so a CI log shows how close to the limit a run came.
+  if [ "$_got" = 5 ]; then echo "PASS: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v, $(( (_t1-_t0)/1000 )) ms)"; PASS=$((PASS+1))
   else echo "FAIL: PR: cmd_gh_pr_ref answers 5 within 4 s ($_v; got '$_got')"; FAIL=$((FAIL+1)); fi
 done
+# PRL (2026-12-12): the glued row above failed CI on and off since #2302. The `%%` cut in
+# _cmd_after_first steps through the text one character at a time, and in a UTF-8 locale each
+# step decodes a character: on the laptop one cut of the glued text took 0.3 s under C and 5 s
+# under UTF-8, and cmd_gh_pr_ref makes three. The cut now runs under `local LC_ALL=C`, as
+# cmd_fastpath_has does. A ratio, not a time, so a slow machine cannot fail it: the cut must take
+# less than three times as long in a UTF-8 locale as in C, with the same answer.
+if [ -n "$_FP_UTF8" ]; then
+  _t0=${EPOCHREALTIME/[.,]/}
+  LC_ALL=C _cmd_after_first "$pr_slow_glued" 'gh pr'; _prl_c=$_CMD_AFTER
+  _t1=${EPOCHREALTIME/[.,]/}
+  LC_ALL="$_FP_UTF8" _cmd_after_first "$pr_slow_glued" 'gh pr'; _prl_u=$_CMD_AFTER
+  _t2=${EPOCHREALTIME/[.,]/}
+  _prl_cus=$((_t1-_t0)); _prl_uus=$((_t2-_t1))
+  if [ "$_prl_c" = ' merge 5' ] && [ "$_prl_u" = ' merge 5' ] && [ "$_prl_uus" -lt $((3*_prl_cus)) ]; then
+    echo "PASS: PRL: _cmd_after_first is no slower in a UTF-8 locale (C ${_prl_cus} us, UTF-8 ${_prl_uus} us)"; PASS=$((PASS+1))
+  else echo "FAIL: PRL: _cmd_after_first is no slower in a UTF-8 locale (C ${_prl_cus} us '$_prl_c', UTF-8 ${_prl_uus} us '$_prl_u')"; FAIL=$((FAIL+1)); fi
+  # Bytes, not characters: multibyte text before, inside and after the needle cuts the same way,
+  # and the caller's locale comes back.
+  _prl_loc_before=${LC_ALL-unset}
+  while IFS='|' read -r _t _n _want; do
+    LC_ALL="$_FP_UTF8" _cmd_after_first "$_t" "$_n"
+    if [ "$_CMD_AFTER" = "$_want" ]; then echo "PASS: PRL: _cmd_after_first '$_t' '$_n' (UTF-8 locale)"; PASS=$((PASS+1))
+    else echo "FAIL: PRL: _cmd_after_first '$_t' '$_n' (UTF-8 locale; got '$_CMD_AFTER', want '$_want')"; FAIL=$((FAIL+1)); fi
+  done <<'ROWS'
+café — gh pr merge 5|gh pr| merge 5
+a=é>c gh pr merge 5|gh pr| merge 5
+x gh pr é 🍳|gh |pr é 🍳
+crème brûlée|é|e
+crème brûlée|zz|crème brûlée
+ROWS
+  _cmd_after_first 'é gh x' 'gh'
+  if [ "${LC_ALL-unset}" = "$_prl_loc_before" ]; then echo "PASS: PRL: _cmd_after_first leaves the caller's LC_ALL as it was"; PASS=$((PASS+1))
+  else echo "FAIL: PRL: _cmd_after_first changed the caller's LC_ALL to '${LC_ALL-unset}'"; FAIL=$((FAIL+1)); fi
+fi
 # The helper's contract, the same answer as ${TEXT#*"$NEEDLE"}: the text after the FIRST
 # needle, and the whole text when the needle is absent (unreachable through cmd_gh_pr_ref today,
 # where an earlier check refuses a split `g''h`, but a caller must not get an empty tail).
@@ -2589,7 +2630,8 @@ _norm_row 'echo env x.y=1' 'echo env XB=x.y=1' 'any env word starts the run (den
 # 824 -> 838 (2026-12-12): +14 = rows WR, only known words before the gh (6 refusals, 8 controls).
 # 838 -> 859 (its security review): +21 = rows WR2, cut bypasses and redefinitions (14 refusals, 7 controls).
 # 859 -> 871 (its confirmation review): +12 = rows WR3, here-docs and more rebinders (10 refusals, 2 controls).
-EXPECTED_TOTAL=871
+# 871 -> 878 (2026-12-12): +7 = rows PRL (the UTF-8 timing ratio, 5 multibyte cuts, the locale restored).
+EXPECTED_TOTAL=878
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped (check stderr for 'command not found'), or the total changed without updating this pin"
   FAIL=$((FAIL + 1))
