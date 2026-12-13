@@ -7,6 +7,7 @@
 // 2. Every link and file reference in every built page resolves.
 // 3. Nothing in the build points at Google Fonts.
 // 4. Shared code runs at build time and inside a browser island.
+// 5. No browser script carries drizzle-orm or zod.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -320,6 +321,21 @@ if (buildCheck) {
     if (!hasSharedText) {
       fail("no browser script contains the shared planner text");
     }
+  }
+}
+
+// --- 5. No drizzle-orm or zod in a browser script ---------------------------
+// A shared/ module that imports shared/schema.ts or zod at run time pulls both
+// into the page (the planner chunk was ~560 KB that way). The markers are
+// strings minification keeps: drizzle's `Symbol.for("drizzle:…")` keys and
+// zod's "invalid_type" issue code.
+for (const file of files.filter((f) => f.endsWith(".js"))) {
+  const js = readFileSync(file, "utf8");
+  if (js.includes("drizzle:")) {
+    fail(`${file.slice(dist.length)} carries drizzle-orm`);
+  }
+  if (js.includes("invalid_type")) {
+    fail(`${file.slice(dist.length)} carries zod`);
   }
 }
 

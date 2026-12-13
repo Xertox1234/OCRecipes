@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   allergenIdSchema,
   allergySeveritySchema,
+} from "@shared/constants/allergen-schemas";
+import {
   type AllergenId,
   type AllergySeverity,
   type AllergenMatch,

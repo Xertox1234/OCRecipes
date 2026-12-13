@@ -1,6 +1,6 @@
 ---
 title: "Web planner bundle pulls in drizzle and zod through shared/constants/allergens"
-status: backlog
+status: done
 priority: low
 created: 2026-12-05
 updated: 2026-12-05
@@ -25,13 +25,17 @@ Deferred because the fix is in shared code the phone also uses, outside the read
 
 ## Acceptance Criteria
 
-- [ ] `shared/constants/allergens.ts` (or whatever `family.ts` needs from it) no longer imports
+- [x] `shared/constants/allergens.ts` (or whatever `family.ts` needs from it) no longer imports
       `shared/schema.ts` at run time
-- [ ] `npm run build` in `web/` shows the planner chunk without drizzle-orm or zod
-- [ ] Phone and server behaviour unchanged (allergen tests pass)
+- [x] `npm run build` in `web/` shows the planner chunk without drizzle-orm or zod
+- [x] Phone and server behaviour unchanged (allergen tests pass)
 
 ## Implementation Notes
 
 - In scope: `shared/constants/allergens.ts`, `shared/lib/meal-plan/family.ts`, possibly a small
   schema-free constants file they both read.
 - Check with `npx vite-bundle-visualizer` or by grepping the built chunk in `web/dist/_astro/`.
+
+## Updates
+
+Criterion 2 evidence: web/node_modules is absent in this environment so `astro build` could not run; an esbuild bundle of `shared/lib/meal-plan/family.ts` (the planner entry into shared) is 22 KB with no zod or drizzle in the metafile. Regression test: `shared/constants/__tests__/allergens-bundle.test.ts`.

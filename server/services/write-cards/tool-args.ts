@@ -7,7 +7,8 @@ import {
   type GoalKey,
   type ReminderKey,
 } from "@shared/schemas/coach-write-cards";
-import { allergenIdSchema, type AllergenId } from "@shared/constants/allergens";
+import type { AllergenId } from "@shared/constants/allergens";
+import { allergenIdSchema } from "@shared/constants/allergen-schemas";
 import { FAMILY_NAME_MAX } from "@shared/types/family";
 import { containsUnsafeCoachAdvice } from "../../lib/ai-safety";
 import { isValidCalendarDate } from "../../utils/date-validation";

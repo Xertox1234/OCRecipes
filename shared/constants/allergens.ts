@@ -1,6 +1,3 @@
-import { z } from "zod";
-import { allergySchema } from "@shared/schema";
-
 // ============================================================================
 // ALLERGEN ID & SEVERITY (matches COMMON_ALLERGENS in dietary-options.ts)
 // ============================================================================
@@ -17,12 +14,13 @@ export const allergenIds = [
   "sesame",
 ] as const;
 
-export const allergenIdSchema = z.enum(allergenIds);
-export type AllergenId = z.infer<typeof allergenIdSchema>;
+export type AllergenId = (typeof allergenIds)[number];
 
 export const allergySeverities = ["mild", "moderate", "severe"] as const;
-export const allergySeveritySchema = z.enum(allergySeverities);
-export type AllergySeverity = z.infer<typeof allergySeveritySchema>;
+export type AllergySeverity = (typeof allergySeverities)[number];
+
+/** Longest allergy name kept. `allergySchema` (shared/schema.ts) reads this too. */
+export const ALLERGY_NAME_MAX_LENGTH = 100;
 
 // ============================================================================
 // ALLERGEN DEFINITIONS (direct vs. derived ingredients)
@@ -1473,8 +1471,16 @@ export function parseUserAllergies(
   if (!Array.isArray(raw)) return [];
   const result: { name: string; severity: AllergySeverity }[] = [];
   for (const item of raw) {
-    const parsed = allergySchema.safeParse(item);
-    if (parsed.success) result.push(parsed.data);
+    // Hand-rolled equivalent of `allergySchema` (shared/schema.ts) so this
+    // file stays free of zod/drizzle for the web bundle. Both read the same
+    // severity list and name limit; allergens-parse-parity.test.ts keeps the
+    // two in step.
+    if (typeof item !== "object" || item === null) continue;
+    const { name, severity } = item as { name?: unknown; severity?: unknown };
+    if (typeof name !== "string" || name.length > ALLERGY_NAME_MAX_LENGTH)
+      continue;
+    if (!(allergySeverities as readonly unknown[]).includes(severity)) continue;
+    result.push({ name, severity: severity as AllergySeverity });
   }
   return result;
 }
