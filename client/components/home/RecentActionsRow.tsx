@@ -111,10 +111,13 @@ export function RecentActionsRow({
   if (resolvedActions.length === 0) {
     return (
       <Animated.View entering={entering} style={styles.hintContainer}>
-        <ThemedText
-          type="small"
-          style={{ color: theme.textSecondary, textAlign: "center" }}
-        >
+        <Feather
+          name="clock"
+          size={14}
+          color={theme.textSecondary}
+          accessible={false}
+        />
+        <ThemedText type="small" style={{ color: theme.textSecondary }}>
           Your recent actions will appear here
         </ThemedText>
       </Animated.View>
@@ -155,8 +158,12 @@ export function RecentActionsRow({
 
 const styles = StyleSheet.create({
   hintContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.lg,
   },
   labelRow: {
     paddingHorizontal: Spacing.lg,

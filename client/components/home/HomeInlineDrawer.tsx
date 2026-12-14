@@ -11,7 +11,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useCollapsibleHeight } from "@/hooks/useCollapsibleHeight";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { Spacing, FontFamily, withOpacity } from "@/constants/theme";
 import {
   expandTimingConfig,
   collapseTimingConfig,
@@ -94,7 +94,7 @@ export function HomeInlineDrawer({
         <View
           style={[
             styles.iconCircle,
-            { backgroundColor: withOpacity(theme.link, 0.1) },
+            { backgroundColor: withOpacity(theme.link, 0.14) },
           ]}
         >
           <Feather
@@ -105,7 +105,9 @@ export function HomeInlineDrawer({
           />
         </View>
         <View style={styles.textContainer}>
-          <ThemedText type="body">{label}</ThemedText>
+          <ThemedText type="body" style={styles.label}>
+            {label}
+          </ThemedText>
           {subtitle ? (
             <ThemedText
               type="small"
@@ -171,6 +173,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   textContainer: { flex: 1, gap: 2 },
+  label: { fontFamily: FontFamily.medium },
   clip: { overflow: "hidden" },
   body: {
     position: "absolute",

@@ -164,5 +164,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: FontFamily.semiBold,
+    fontSize: 18,
+    lineHeight: 24,
   },
 });

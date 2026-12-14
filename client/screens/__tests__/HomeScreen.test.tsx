@@ -615,10 +615,12 @@ describe("HomeScreen — keyboard inset for inline drawers", () => {
     expect(scrollTo).toHaveBeenCalledWith(
       expect.anything(),
       0,
-      // The Home header (100 -> 44 over 80pt of scroll) shrinks in-flow during
-      // the glide, so the target is 56pt shorter than the bare row-to-bar delta.
+      // The Home header (expanded -> 44 over 80pt of scroll) shrinks in-flow
+      // during the glide, so the target is shorter than the bare row-to-bar
+      // delta. Its expanded height is measured on layout; no layout runs here,
+      // so it is the screen's 190pt first-frame estimate.
       glideToTopOffset(0, 600, COLLAPSED_BAR, {
-        expanded: 100,
+        expanded: 190,
         collapsed: 44,
         threshold: 80,
       }),

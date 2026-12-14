@@ -24,7 +24,8 @@ export const carouselStyles = StyleSheet.create({
   },
   header: {
     fontFamily: FontFamily.semiBold,
-    fontSize: 17,
+    fontSize: 18,
+    lineHeight: 24,
     paddingHorizontal: Spacing.lg,
     marginBottom: Spacing.sm,
   },
