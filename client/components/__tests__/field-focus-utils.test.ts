@@ -14,8 +14,9 @@ import {
 } from "../field-focus-utils";
 
 describe("FOCUS_RING_WIDTH", () => {
-  it("is a 2px ring", () => {
-    expect(FOCUS_RING_WIDTH).toBe(2);
+  // Lighter focus look, app-wide (owner 2026-12-14).
+  it("is a 1.5px ring", () => {
+    expect(FOCUS_RING_WIDTH).toBe(1.5);
   });
 });
 
@@ -118,9 +119,9 @@ describe("focus tokens", () => {
   );
 
   it.each(["light", "dark"] as const)(
-    "%s focusFill is the link colour at 12%% opacity",
+    "%s focusFill is the link colour at 6 percent opacity",
     (mode) => {
-      expect(Colors[mode].focusFill).toBe(withOpacity(Colors[mode].link, 0.12));
+      expect(Colors[mode].focusFill).toBe(withOpacity(Colors[mode].link, 0.06));
     },
   );
 

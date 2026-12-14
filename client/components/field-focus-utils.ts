@@ -1,12 +1,13 @@
 // Pure logic for FocusField — the shared focus look of every text field
-// (2px ring + warm fill on the visible field). Extracted so Vitest can cover it
+// (1.5px ring + light warm fill on the visible field). Extracted so Vitest can cover it
 // (see the client/components/*-utils.ts pattern).
 import type { TextStyle, ViewStyle } from "react-native";
 
 import { LABELLED_INPUT_GEOMETRY } from "./text-input-utils";
 
 /** Width of the focus ring drawn over the visible field's edge. */
-export const FOCUS_RING_WIDTH = 2;
+// Lighter, app-wide (owner 2026-12-14): was 2px.
+export const FOCUS_RING_WIDTH = 1.5;
 
 /**
  * Corner radius of the visible field, so the overlays follow its shape.

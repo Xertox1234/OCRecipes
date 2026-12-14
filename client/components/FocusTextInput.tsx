@@ -29,7 +29,7 @@ interface FocusTextInputProps extends Omit<TextInputProps, "style"> {
 /**
  * Drop-in replacement for react-native's `TextInput` that keeps the caller's
  * own look and adds the shared focus feedback: the style's box keys (fill,
- * edge, radius, size, margins) draw a `FocusField` — 2px ring + warm fill on
+ * edge, radius, size, margins) draw a `FocusField` — 1.5px ring + light warm fill on
  * focus, reduced-motion aware — and the text keys stay on the input. Use it for
  * composers, inline numeric fields and any input that does not fit the boxed
  * `TextInput` — never a bare RN `TextInput` (enforced by ESLint).

@@ -23,11 +23,12 @@ export const Colors = {
     // in. A translucent tint picks up the surface below and fails on
     // backgroundSecondary or a tinted panel; this does not. link on it: 4.82:1.
     linkTintSolid: "#F7EFE8",
-    // Text-field focus look (FocusField): a 2px ring in the link colour plus a
-    // warm fill = withOpacity(link, 0.12) laid over the field's rest fill.
-    // Text over it: 12.45:1 on backgroundSecondary, 14.18:1 on backgroundDefault.
+    // Text-field focus look (FocusField): a 1.5px ring in the link colour plus
+    // a light warm fill = withOpacity(link, 0.06) over the field's rest fill
+    // (lighter app-wide, owner 2026-12-14; was 2px and 0.12).
+    // Text over it: 13.64:1 on backgroundSecondary, 15.59:1 on backgroundDefault.
     focusRing: "#B5451C",
-    focusFill: "#B5451C1f",
+    focusFill: "#B5451C0f",
     // Solid accent FILL for interactive surfaces (buttons, FAB, chips, badges)
     // that carry white content. Decoupled from `link`: in dark mode `link` must
     // stay light enough to read as TEXT on a dark surface, which makes it too
@@ -116,10 +117,10 @@ export const Colors = {
     successOnSecondary: "#4CAF7D",
     // Opaque link tint — see light mode. link on it: 5.24:1.
     linkTintSolid: "#261C16",
-    // Focus look — see light mode. Text over the fill: 11.24:1 on
-    // backgroundSecondary, 13.00:1 on backgroundDefault.
+    // Focus look — see light mode. Text over the fill: 12.33:1 on
+    // backgroundSecondary, 14.32:1 on backgroundDefault.
     focusRing: "#E07050",
-    focusFill: "#E070501f",
+    focusFill: "#E070500f",
     // Solid accent FILL (white content) — kept dark for AA with white text:
     // 5.48:1 vs #FFFFFF. Distinct from `link` (#E07050), which is the on-dark
     // TEXT color and only 3.18:1 as a fill under white. Same hex as light mode.
