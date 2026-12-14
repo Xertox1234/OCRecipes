@@ -8,10 +8,10 @@ import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
 import {
   AbsoluteFill,
-  Spacing,
   BorderRadius,
+  CameraColors,
   FontFamily,
-  Shadows,
+  Spacing,
   withOpacity,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
@@ -50,7 +50,6 @@ const RecipeCard = React.memo(function RecipeCard({
           borderColor: selected ? theme.link : theme.border,
           backgroundColor: theme.surface,
         },
-        selected && styles.cardSelected,
       ]}
     >
       {/* The tint and glyph sit under the photo: they show only while it
@@ -79,10 +78,13 @@ const RecipeCard = React.memo(function RecipeCard({
             selected
               ? { backgroundColor: theme.accentSolid }
               : {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.textSecondary,
+                  // A white ring on a dark wash reads as a control on any
+                  // photo, light or dark (the photo-picker convention); a
+                  // surface-filled circle vanished on light photos and
+                  // looked like a blemish in dark mode.
+                  backgroundColor: CameraColors.overlayLight,
+                  borderColor: CameraColors.text,
                   borderWidth: 2,
-                  ...Shadows.small,
                 },
           ]}
         >
@@ -92,7 +94,7 @@ const RecipeCard = React.memo(function RecipeCard({
         </View>
       </View>
       <View style={styles.cardBody}>
-        <ThemedText type="small" numberOfLines={3} style={styles.cardTitle}>
+        <ThemedText type="small" numberOfLines={2} style={styles.cardTitle}>
           {item.title}
         </ThemedText>
         {item.cuisineOrigin && (
@@ -105,6 +107,14 @@ const RecipeCard = React.memo(function RecipeCard({
           </ThemedText>
         )}
       </View>
+      {/* The selected ring is drawn inside the card, over its hairline, so
+          a selected card keeps the exact size of its neighbours. */}
+      {selected ? (
+        <View
+          pointerEvents="none"
+          style={[styles.selectedRing, { borderColor: theme.link }]}
+        />
+      ) : null}
     </SelectableTile>
   );
 });
@@ -155,7 +165,8 @@ const CHECK_SIZE = 24;
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: {
-    paddingHorizontal: Spacing.lg,
+    // The same side margin as the screen's header and footer.
+    paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing["2xl"],
   },
   row: {
@@ -168,11 +179,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
   },
-  // A selected card's border grows inward by 1pt: the margin takes it back,
-  // so the grid does not shift when a card is toggled.
-  cardSelected: {
+  selectedRing: {
+    ...AbsoluteFill,
+    borderRadius: BorderRadius.card,
     borderWidth: 2,
-    margin: -1,
   },
   imageContainer: {
     position: "relative",

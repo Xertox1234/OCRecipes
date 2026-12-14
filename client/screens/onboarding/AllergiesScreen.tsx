@@ -11,11 +11,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  OnboardingFooterFade,
+  onboardingSelectedFill,
+} from "@/components/OnboardingChrome";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { getStepLabel } from "@/context/onboarding-steps";
 import {
   Spacing,
   BorderRadius,
@@ -42,9 +45,9 @@ const SEVERITY_OPTIONS = [
 ] as const;
 
 export default function AllergiesScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { data, updateData, nextStep, prevStep, currentStep } = useOnboarding();
+  const { data, updateData, nextStep, prevStep } = useOnboarding();
   const [selectedAllergen, setSelectedAllergen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,23 +96,10 @@ export default function AllergiesScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={[styles.content, { paddingTop: Spacing["3xl"] }]}
+        contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View
-            style={[
-              styles.stepIndicator,
-              { backgroundColor: withOpacity(theme.success, 0.08) },
-            ]}
-          >
-            <ThemedText
-              type="small"
-              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
-            >
-              {getStepLabel(currentStep)}
-            </ThemedText>
-          </View>
           <ThemedText type="h3" style={styles.title}>
             Any Food Allergies?
           </ThemedText>
@@ -127,133 +117,149 @@ export default function AllergiesScreen() {
             const selected = isAllergenSelected(allergen.id);
             const severity = getAllergenSeverity(allergen.id);
             return (
-              <SelectableTile
-                shape="row"
-                key={allergen.id}
-                onPress={() => toggleAllergen(allergen.id)}
-                // Selection is spoken by the checkbox's checked state, not the label.
-                accessibilityLabel={`${allergen.name}${selected && severity ? `, severity: ${severity}` : ""}`}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected }}
-                style={[
-                  styles.allergenItem,
-                  {
-                    backgroundColor: selected
-                      ? withOpacity(theme.success, 0.08)
-                      : theme.backgroundDefault,
-                    borderColor: selected ? theme.success : theme.border,
-                  },
-                ]}
-              >
-                <ThemedText
-                  type="body"
-                  style={{
-                    fontFamily: selected
-                      ? FontFamily.semiBold
-                      : FontFamily.regular,
-                  }}
-                >
-                  {allergen.name}
-                </ThemedText>
-                {severity ? (
-                  <View
-                    style={[
-                      styles.severityBadge,
-                      {
-                        backgroundColor:
-                          severity === "severe"
-                            ? theme.error
-                            : severity === "moderate"
-                              ? theme.warning
-                              : theme.success,
-                      },
-                    ]}
-                  >
-                    <ThemedText
-                      type="caption"
-                      style={{
-                        color: theme.buttonText,
-                        fontFamily: FontFamily.semiBold,
-                      }}
-                    >
-                      {severity.charAt(0).toUpperCase() + severity.slice(1)}
-                    </ThemedText>
-                  </View>
-                ) : selected ? (
-                  <Feather name="check" size={18} color={theme.success} />
-                ) : null}
-              </SelectableTile>
-            );
-          })}
-        </View>
-
-        {selectedAllergen ? (
-          <View
-            accessibilityLiveRegion="polite"
-            style={[
-              styles.severityModal,
-              { backgroundColor: theme.backgroundDefault },
-            ]}
-          >
-            <ThemedText
-              type="body"
-              style={{
-                fontFamily: FontFamily.semiBold,
-                marginBottom: Spacing.md,
-              }}
-            >
-              How severe is your{" "}
-              {COMMON_ALLERGENS.find((a) => a.id === selectedAllergen)?.name}{" "}
-              allergy?
-            </ThemedText>
-            <View style={styles.severityOptions}>
-              {SEVERITY_OPTIONS.map((option) => (
+              <React.Fragment key={allergen.id}>
                 <SelectableTile
                   shape="row"
-                  key={option.value}
-                  onPress={() => setSeverity(option.value)}
-                  accessibilityLabel={`${option.label}: ${option.description}`}
-                  accessibilityRole="button"
+                  onPress={() => toggleAllergen(allergen.id)}
+                  // Selection is spoken by the checkbox's checked state, not the label.
+                  accessibilityLabel={`${allergen.name}${selected && severity ? `, severity: ${severity}` : ""}`}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
                   style={[
-                    styles.severityOption,
+                    styles.allergenItem,
                     {
-                      backgroundColor:
-                        option.value === "severe"
-                          ? withOpacity(theme.error, 0.08)
-                          : option.value === "moderate"
-                            ? withOpacity(theme.warning, 0.08)
-                            : withOpacity(theme.success, 0.08),
-                      borderColor:
-                        option.value === "severe"
-                          ? theme.error
-                          : option.value === "moderate"
-                            ? theme.warning
-                            : theme.success,
+                      backgroundColor: selected
+                        ? onboardingSelectedFill(theme.link, isDark)
+                        : theme.backgroundDefault,
+                      borderColor: selected ? theme.link : theme.border,
                     },
                   ]}
                 >
                   <ThemedText
                     type="body"
-                    style={{ fontFamily: FontFamily.semiBold }}
+                    style={{
+                      fontFamily: selected
+                        ? FontFamily.semiBold
+                        : FontFamily.regular,
+                    }}
                   >
-                    {option.label}
+                    {allergen.name}
                   </ThemedText>
-                  <ThemedText
-                    type="caption"
-                    style={{ color: theme.textSecondary }}
-                  >
-                    {option.description}
-                  </ThemedText>
+                  {severity ? (
+                    // The check stays beside the severity badge, so a
+                    // selected row reads the same with or without a severity.
+                    <View style={styles.selectedTrail}>
+                      <View
+                        style={[
+                          styles.severityBadge,
+                          {
+                            backgroundColor:
+                              severity === "severe"
+                                ? theme.error
+                                : severity === "moderate"
+                                  ? theme.warning
+                                  : theme.success,
+                          },
+                        ]}
+                      >
+                        <ThemedText
+                          type="caption"
+                          style={{
+                            color: theme.buttonText,
+                            fontFamily: FontFamily.semiBold,
+                          }}
+                        >
+                          {severity.charAt(0).toUpperCase() + severity.slice(1)}
+                        </ThemedText>
+                      </View>
+                      <Feather name="check" size={18} color={theme.link} />
+                    </View>
+                  ) : selected ? (
+                    <Feather name="check" size={18} color={theme.link} />
+                  ) : (
+                    <View
+                      style={[
+                        styles.checkbox,
+                        { borderColor: theme.textSecondary },
+                      ]}
+                    />
+                  )}
                 </SelectableTile>
-              ))}
-            </View>
-          </View>
-        ) : null}
+                {selectedAllergen === allergen.id ? (
+                  <View
+                    accessibilityLiveRegion="polite"
+                    style={[
+                      styles.severityModal,
+                      { backgroundColor: theme.backgroundDefault },
+                    ]}
+                  >
+                    <ThemedText
+                      type="body"
+                      style={{
+                        fontFamily: FontFamily.semiBold,
+                        marginBottom: Spacing.md,
+                      }}
+                    >
+                      How severe is your{" "}
+                      {
+                        COMMON_ALLERGENS.find((a) => a.id === selectedAllergen)
+                          ?.name
+                      }{" "}
+                      allergy?
+                    </ThemedText>
+                    <View style={styles.severityOptions}>
+                      {SEVERITY_OPTIONS.map((option) => (
+                        <SelectableTile
+                          shape="row"
+                          key={option.value}
+                          onPress={() => setSeverity(option.value)}
+                          accessibilityLabel={`${option.label}: ${option.description}`}
+                          accessibilityRole="button"
+                          style={[
+                            styles.severityOption,
+                            {
+                              backgroundColor:
+                                option.value === "severe"
+                                  ? withOpacity(theme.error, 0.08)
+                                  : option.value === "moderate"
+                                    ? withOpacity(theme.warning, 0.08)
+                                    : withOpacity(theme.success, 0.08),
+                              borderColor:
+                                option.value === "severe"
+                                  ? theme.error
+                                  : option.value === "moderate"
+                                    ? theme.warning
+                                    : theme.success,
+                            },
+                          ]}
+                        >
+                          <ThemedText
+                            type="body"
+                            style={{ fontFamily: FontFamily.semiBold }}
+                          >
+                            {option.label}
+                          </ThemedText>
+                          <ThemedText
+                            type="caption"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {option.description}
+                          </ThemedText>
+                        </SelectableTile>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+              </React.Fragment>
+            );
+          })}
+        </View>
       </ScrollView>
 
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -293,13 +299,6 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: Spacing["2xl"],
   },
-  stepIndicator: {
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    marginBottom: Spacing.lg,
-  },
   title: {
     marginBottom: Spacing.sm,
   },
@@ -317,13 +316,23 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
   },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: BorderRadius.xs,
+    borderWidth: 2,
+  },
+  selectedTrail: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
   severityBadge: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.full,
   },
   severityModal: {
-    marginTop: Spacing.xl,
     padding: Spacing.lg,
     borderRadius: BorderRadius.md,
   },

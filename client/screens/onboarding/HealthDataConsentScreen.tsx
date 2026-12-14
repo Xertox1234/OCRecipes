@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
+import { OnboardingFooterFade } from "@/components/OnboardingChrome";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
@@ -206,6 +207,7 @@ export default function HealthDataConsentScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}

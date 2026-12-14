@@ -4,17 +4,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  OnboardingFooterFade,
+  onboardingSelectedFill,
+} from "@/components/OnboardingChrome";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { getStepLabel } from "@/context/onboarding-steps";
-import {
-  Spacing,
-  BorderRadius,
-  withOpacity,
-  FontFamily,
-} from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import {
   COMMON_DISLIKES,
   CUISINES,
@@ -23,9 +21,9 @@ import {
 } from "@/constants/dietary-options";
 
 export default function PreferencesScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { data, updateData, prevStep, nextStep, currentStep } = useOnboarding();
+  const { data, updateData, prevStep, nextStep } = useOnboarding();
 
   const toggleCuisine = (cuisineId: string) => {
     const isSelected = data.cuisinePreferences.includes(cuisineId);
@@ -72,23 +70,10 @@ export default function PreferencesScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={[styles.content, { paddingTop: Spacing["3xl"] }]}
+        contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View
-            style={[
-              styles.stepIndicator,
-              { backgroundColor: withOpacity(theme.success, 0.08) },
-            ]}
-          >
-            <ThemedText
-              type="small"
-              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
-            >
-              {getStepLabel(currentStep, data.healthDataConsent)}
-            </ThemedText>
-          </View>
           <ThemedText type="h3" style={styles.title}>
             Cooking Preferences
           </ThemedText>
@@ -124,9 +109,9 @@ export default function PreferencesScreen() {
                     styles.cuisineChip,
                     {
                       backgroundColor: selected
-                        ? theme.success
+                        ? theme.accentSolid
                         : theme.backgroundDefault,
-                      borderColor: selected ? theme.success : theme.border,
+                      borderColor: selected ? theme.link : theme.border,
                     },
                   ]}
                 >
@@ -226,9 +211,9 @@ export default function PreferencesScreen() {
                     styles.optionItem,
                     {
                       backgroundColor: selected
-                        ? withOpacity(theme.success, 0.08)
+                        ? onboardingSelectedFill(theme.link, isDark)
                         : theme.backgroundDefault,
-                      borderColor: selected ? theme.success : theme.border,
+                      borderColor: selected ? theme.link : theme.border,
                     },
                   ]}
                 >
@@ -251,11 +236,7 @@ export default function PreferencesScreen() {
                     </ThemedText>
                   </View>
                   {selected ? (
-                    <Feather
-                      name="check-circle"
-                      size={22}
-                      color={theme.success}
-                    />
+                    <Feather name="check-circle" size={22} color={theme.link} />
                   ) : (
                     <View
                       style={[styles.radio, { borderColor: theme.border }]}
@@ -294,9 +275,9 @@ export default function PreferencesScreen() {
                     styles.optionItem,
                     {
                       backgroundColor: selected
-                        ? withOpacity(theme.success, 0.08)
+                        ? onboardingSelectedFill(theme.link, isDark)
                         : theme.backgroundDefault,
-                      borderColor: selected ? theme.success : theme.border,
+                      borderColor: selected ? theme.link : theme.border,
                     },
                   ]}
                 >
@@ -319,11 +300,7 @@ export default function PreferencesScreen() {
                     </ThemedText>
                   </View>
                   {selected ? (
-                    <Feather
-                      name="check-circle"
-                      size={22}
-                      color={theme.success}
-                    />
+                    <Feather name="check-circle" size={22} color={theme.link} />
                   ) : (
                     <View
                       style={[styles.radio, { borderColor: theme.border }]}
@@ -339,6 +316,7 @@ export default function PreferencesScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -381,13 +359,6 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: Spacing["2xl"],
-  },
-  stepIndicator: {
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    marginBottom: Spacing.lg,
   },
   title: {
     marginBottom: Spacing.sm,

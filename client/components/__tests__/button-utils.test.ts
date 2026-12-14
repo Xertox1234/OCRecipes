@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buttonBoxStyle, compactButtonBoxStyle } from "../button-utils";
+import {
+  buttonBoxStyle,
+  compactButtonBoxStyle,
+  disabledLook,
+} from "../button-utils";
 import { Spacing, Typography } from "@/constants/theme";
 
 // A fixed 52pt height clipped the label at the iOS accessibility text sizes
@@ -49,5 +53,37 @@ describe("compactButtonBoxStyle", () => {
       Typography.small.lineHeight + 2 * compactButtonBoxStyle.paddingVertical;
     expect(content).toBeLessThanOrEqual(44);
     expect(compactButtonBoxStyle.paddingVertical).toBeGreaterThan(0);
+  });
+});
+
+describe("disabledLook", () => {
+  // A filled button greyed to half opacity read as broken, not unavailable
+  // (pale salmon in light mode, muddy brown in dark), so a disabled filled
+  // button turns neutral. A busy one keeps its colour: it is working.
+  it("turns a disabled filled button neutral", () => {
+    expect(disabledLook("primary", { disabled: true, loading: false })).toBe(
+      "neutral",
+    );
+  });
+
+  it("dims a disabled outline or ghost button", () => {
+    expect(disabledLook("outline", { disabled: true, loading: false })).toBe(
+      "dim",
+    );
+    expect(disabledLook("ghost", { disabled: true, loading: false })).toBe(
+      "dim",
+    );
+  });
+
+  it("dims a loading button, whatever its variant", () => {
+    expect(disabledLook("primary", { disabled: false, loading: true })).toBe(
+      "dim",
+    );
+  });
+
+  it("leaves an enabled button alone", () => {
+    expect(disabledLook("primary", { disabled: false, loading: false })).toBe(
+      "none",
+    );
   });
 });

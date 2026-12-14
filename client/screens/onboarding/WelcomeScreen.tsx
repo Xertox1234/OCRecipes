@@ -4,13 +4,16 @@ import {
   Alert,
   View,
   ScrollView,
+  Image,
   StyleSheet,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
+import { OnboardingFooterFade } from "@/components/OnboardingChrome";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { QUESTION_STEP_COUNT } from "@/context/onboarding-steps";
@@ -23,8 +26,11 @@ import {
 } from "@/constants/theme";
 
 export default function WelcomeScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  // An icon-only tint may run stronger than a text tint (icons need 3:1);
+  // on dark the light-mode 0.08 all but vanishes into the background.
+  const iconTint = withOpacity(theme.link, isDark ? 0.18 : 0.1);
   const { nextStep, skipOnboarding, isSubmitting } = useOnboarding();
 
   const handleSkip = useCallback(async () => {
@@ -44,21 +50,42 @@ export default function WelcomeScreen() {
       <ScrollView
         style={styles.content}
         contentContainerStyle={{
-          paddingTop: Spacing.xl,
+          paddingTop: 0,
           paddingHorizontal: Spacing.xl,
           paddingBottom: Spacing.xl,
         }}
         showsVerticalScrollIndicator
       >
-        <View style={styles.iconContainer}>
-          <View
-            style={[
-              styles.iconCircle,
-              { backgroundColor: withOpacity(theme.link, 0.08) },
+        {/* The sign-in screen's photo, so Welcome picks up where sign-in
+            left off. Decorative: hidden from screen readers. */}
+        <View
+          style={styles.hero}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Image
+            source={require("../../../assets/images/login-hero.jpg")}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+          {/* Dark mode: dim the photo so it sits in the page, not on it. */}
+          {isDark ? (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: withOpacity(theme.backgroundRoot, 0.35) },
+              ]}
+            />
+          ) : null}
+          <LinearGradient
+            colors={[
+              withOpacity(theme.backgroundRoot, 0),
+              withOpacity(theme.backgroundRoot, 0.6),
+              theme.backgroundRoot,
             ]}
-          >
-            <Feather name="heart" size={48} color={theme.link} />
-          </View>
+            locations={[0, 0.55, 1]}
+            style={styles.heroFade}
+          />
         </View>
 
         <View
@@ -78,35 +105,41 @@ export default function WelcomeScreen() {
         </View>
 
         <ThemedText type="h2" style={styles.title}>
-          Let&apos;s Personalize Your Experience
+          Let&apos;s personalize your experience
         </ThemedText>
 
         <ThemedText
           type="body"
           style={[styles.subtitle, { color: theme.textSecondary }]}
         >
-          Answer a few quick questions so we can give you personalized nutrition
-          advice, filter recipes for your dietary needs, and help you reach your
-          health goals.
+          A few quick questions so we can tailor recipes and advice to you.
         </ThemedText>
 
-        <View style={styles.features}>
+        <View
+          style={[
+            styles.features,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
           <FeatureItem
             icon="shield"
-            title="Allergy Safety"
+            title="Allergy safety"
             description="We'll flag foods that don't fit your dietary needs"
+            tint={iconTint}
             theme={theme}
           />
           <FeatureItem
             icon="target"
-            title="Goal-Focused"
+            title="Goal-focused"
             description="Get recommendations tailored to your health goals"
+            tint={iconTint}
             theme={theme}
           />
           <FeatureItem
             icon="book-open"
-            title="Smart Recipes"
+            title="Smart recipes"
             description="AI-powered recipe suggestions based on your preferences"
+            tint={iconTint}
             theme={theme}
           />
         </View>
@@ -115,6 +148,7 @@ export default function WelcomeScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <Button
           onPress={nextStep}
           style={styles.button}
@@ -144,21 +178,18 @@ function FeatureItem({
   icon,
   title,
   description,
+  tint,
   theme,
 }: {
   icon: keyof typeof Feather.glyphMap;
   title: string;
   description: string;
+  tint: string;
   theme: ReturnType<typeof useTheme>["theme"];
 }) {
   return (
     <View style={styles.featureItem}>
-      <View
-        style={[
-          styles.featureIcon,
-          { backgroundColor: withOpacity(theme.link, 0.08) },
-        ]}
-      >
+      <View style={[styles.featureIcon, { backgroundColor: tint }]}>
         <Feather name={icon} size={20} color={theme.link} accessible={false} />
       </View>
       <View style={styles.featureText}>
@@ -173,6 +204,9 @@ function FeatureItem({
   );
 }
 
+/** About a third of a phone screen; the fade takes its lower 60%. */
+const HERO_HEIGHT = 168;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -180,16 +214,21 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
-  iconContainer: {
-    alignItems: "center",
-    marginBottom: Spacing.xl,
+  hero: {
+    height: HERO_HEIGHT,
+    marginHorizontal: -Spacing.xl,
+    marginBottom: -Spacing.xl,
   },
-  iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: "center",
-    justifyContent: "center",
+  heroImage: {
+    width: "100%",
+    height: "100%",
+  },
+  heroFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: HERO_HEIGHT * 0.6,
   },
   stepIndicator: {
     alignSelf: "center",
@@ -200,14 +239,18 @@ const styles = StyleSheet.create({
   },
   title: {
     textAlign: "center",
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   subtitle: {
     textAlign: "center",
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.md,
   },
   features: {
-    gap: Spacing.lg,
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.md,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   featureItem: {
     flexDirection: "row",
@@ -215,8 +258,8 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   featureIcon: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: BorderRadius.sm,
     alignItems: "center",
     justifyContent: "center",
@@ -226,6 +269,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   footer: {
+    paddingTop: Spacing.md,
     paddingHorizontal: Spacing.xl,
     gap: Spacing.md,
   },
