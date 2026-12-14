@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import * as RN from "react-native";
 import {
   screen,
   fireEvent,
@@ -64,8 +65,19 @@ vi.mock("@/lib/coach-brief-seen", () => ({
 
 vi.mock("@react-navigation/bottom-tabs", () => ({
   createBottomTabNavigator: () => ({
-    Navigator: ({ children }: { children?: React.ReactNode }) => (
-      <div data-testid="tab-navigator">{children}</div>
+    Navigator: ({
+      children,
+      screenOptions,
+    }: {
+      children?: React.ReactNode;
+      screenOptions?: { tabBarHideOnKeyboard?: boolean };
+    }) => (
+      <div
+        data-testid="tab-navigator"
+        data-hide-on-keyboard={String(!!screenOptions?.tabBarHideOnKeyboard)}
+      >
+        {children}
+      </div>
     ),
     // Marker double that exposes the per-screen options this suite pins.
     Screen: ({
@@ -783,5 +795,31 @@ describe("MainTabNavigator — recipe draft toast bridge", () => {
     await settle();
 
     expect(mockToast.info).not.toHaveBeenCalled();
+  });
+});
+
+// iOS draws its keyboard translucent, so the transparent tab bar's icons
+// ghosted through it (owner 2026-12-14). The bar hides while the iOS
+// keyboard is up; Android's keyboard already covers it, so it is left be.
+describe("MainTabNavigator — tab bar under the keyboard", () => {
+  const originalOS = RN.Platform.OS;
+  afterEach(() => {
+    RN.Platform.OS = originalOS;
+  });
+
+  it("hides while the keyboard is up on iOS", () => {
+    RN.Platform.OS = "ios";
+    renderComponent(<MainTabNavigator />);
+    expect(
+      screen.getByTestId("tab-navigator").getAttribute("data-hide-on-keyboard"),
+    ).toBe("true");
+  });
+
+  it("stays as it is on Android", () => {
+    RN.Platform.OS = "android";
+    renderComponent(<MainTabNavigator />);
+    expect(
+      screen.getByTestId("tab-navigator").getAttribute("data-hide-on-keyboard"),
+    ).toBe("false");
   });
 });

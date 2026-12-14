@@ -240,6 +240,10 @@ export default function MainTabNavigator() {
             // render as plain "‹ Back" text; "none" restores the pill. See
             // docs/solutions/logic-errors/tab-fade-strips-ios26-glass-from-back-button-2026-10-19.md
             animation: reducedMotion ? "none" : "fade",
+            // iOS draws its keyboard translucent, so the transparent bar's
+            // icons ghosted through it while typing (owner 2026-12-14).
+            // Android's keyboard already covers the bar.
+            tabBarHideOnKeyboard: Platform.OS === "ios",
             tabBarActiveTintColor: theme.link,
             tabBarInactiveTintColor: theme.tabIconDefault,
             tabBarStyle: {
