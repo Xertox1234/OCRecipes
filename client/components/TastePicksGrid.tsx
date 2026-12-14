@@ -5,13 +5,14 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { resolveImageUrl } from "@/lib/query-client";
 import { SelectableTile } from "@/components/SelectableTile";
+import { ONBOARDING_FOOTER_FADE_HEIGHT } from "@/components/OnboardingChrome";
 import { useTheme } from "@/hooks/useTheme";
 import {
   AbsoluteFill,
-  Spacing,
   BorderRadius,
+  CameraColors,
   FontFamily,
-  Shadows,
+  Spacing,
   withOpacity,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
@@ -50,7 +51,6 @@ const RecipeCard = React.memo(function RecipeCard({
           borderColor: selected ? theme.link : theme.border,
           backgroundColor: theme.surface,
         },
-        selected && styles.cardSelected,
       ]}
     >
       {/* The tint and glyph sit under the photo: they show only while it
@@ -79,10 +79,13 @@ const RecipeCard = React.memo(function RecipeCard({
             selected
               ? { backgroundColor: theme.accentSolid }
               : {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.textSecondary,
+                  // A white ring on a dark wash reads as a control on any
+                  // photo, light or dark (the photo-picker convention); a
+                  // surface-filled circle vanished on light photos and
+                  // looked like a blemish in dark mode.
+                  backgroundColor: CameraColors.overlayLight,
+                  borderColor: CameraColors.text,
                   borderWidth: 2,
-                  ...Shadows.small,
                 },
           ]}
         >
@@ -92,7 +95,7 @@ const RecipeCard = React.memo(function RecipeCard({
         </View>
       </View>
       <View style={styles.cardBody}>
-        <ThemedText type="small" numberOfLines={3} style={styles.cardTitle}>
+        <ThemedText type="small" numberOfLines={2} style={styles.cardTitle}>
           {item.title}
         </ThemedText>
         {item.cuisineOrigin && (
@@ -105,6 +108,14 @@ const RecipeCard = React.memo(function RecipeCard({
           </ThemedText>
         )}
       </View>
+      {/* The selected ring is drawn inside the card, over its hairline, so
+          a selected card keeps the exact size of its neighbours. */}
+      {selected ? (
+        <View
+          pointerEvents="none"
+          style={[styles.selectedRing, { borderColor: theme.link }]}
+        />
+      ) : null}
     </SelectableTile>
   );
 });
@@ -155,8 +166,10 @@ const CHECK_SIZE = 24;
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing["2xl"],
+    // The same side margin as the screen's header and footer.
+    paddingHorizontal: Spacing.xl,
+    // Clears the onboarding footer fade at the end of the list.
+    paddingBottom: Math.max(Spacing["2xl"], ONBOARDING_FOOTER_FADE_HEIGHT),
   },
   row: {
     gap: Spacing.md,
@@ -168,11 +181,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
   },
-  // A selected card's border grows inward by 1pt: the margin takes it back,
-  // so the grid does not shift when a card is toggled.
-  cardSelected: {
+  // Inset -1 so the ring lies over the card's 1pt hairline, not inside it:
+  // a 2pt outline whose outer edge (and radius) matches the card's.
+  selectedRing: {
+    position: "absolute",
+    top: -1,
+    left: -1,
+    right: -1,
+    bottom: -1,
+    borderRadius: BorderRadius.card,
     borderWidth: 2,
-    margin: -1,
   },
   imageContainer: {
     position: "relative",

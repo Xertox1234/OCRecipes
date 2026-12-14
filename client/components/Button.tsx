@@ -13,6 +13,7 @@ import { ThemedText } from "@/components/ThemedText";
 import {
   buttonBoxStyle,
   compactButtonBoxStyle,
+  disabledLook,
 } from "@/components/button-utils";
 import { usePressScale } from "@/hooks/usePressScale";
 import { useTheme } from "@/hooks/useTheme";
@@ -104,7 +105,14 @@ export function Button({
     }
   };
 
-  const variantStyles = getVariantStyles();
+  const look = disabledLook(variant, { disabled, loading });
+  const variantStyles =
+    look === "neutral"
+      ? {
+          backgroundColor: theme.backgroundTertiary,
+          textColor: theme.textSecondary,
+        }
+      : getVariantStyles();
 
   // Derive accessibility label from children if not provided
   const derivedLabel =
@@ -127,7 +135,7 @@ export function Button({
           backgroundColor: variantStyles.backgroundColor,
           borderColor: variantStyles.borderColor,
           borderWidth: variantStyles.borderWidth,
-          opacity: isDisabled ? 0.5 : 1,
+          opacity: look === "dim" ? 0.5 : 1,
         },
         style,
         animatedStyle,

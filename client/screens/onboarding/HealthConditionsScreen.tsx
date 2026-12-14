@@ -4,11 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  OnboardingFooterFade,
+  onboardingSelectedFill,
+} from "@/components/OnboardingChrome";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { getStepLabel } from "@/context/onboarding-steps";
 import {
   Spacing,
   BorderRadius,
@@ -80,9 +83,9 @@ const HEALTH_CONDITIONS = [
 ];
 
 export default function HealthConditionsScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { data, updateData, nextStep, prevStep, currentStep } = useOnboarding();
+  const { data, updateData, nextStep, prevStep } = useOnboarding();
 
   const toggleCondition = (conditionId: string) => {
     const isSelected = data.healthConditions.includes(conditionId);
@@ -103,23 +106,10 @@ export default function HealthConditionsScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={[styles.content, { paddingTop: Spacing["3xl"] }]}
+        contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View
-            style={[
-              styles.stepIndicator,
-              { backgroundColor: withOpacity(theme.success, 0.08) },
-            ]}
-          >
-            <ThemedText
-              type="small"
-              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
-            >
-              {getStepLabel(currentStep)}
-            </ThemedText>
-          </View>
           <ThemedText type="h3" style={styles.title}>
             Health Conditions
           </ThemedText>
@@ -147,9 +137,9 @@ export default function HealthConditionsScreen() {
                   styles.conditionItem,
                   {
                     backgroundColor: selected
-                      ? withOpacity(theme.success, 0.08)
+                      ? onboardingSelectedFill(theme.link, isDark)
                       : theme.backgroundDefault,
-                    borderColor: selected ? theme.success : theme.border,
+                    borderColor: selected ? theme.link : theme.border,
                   },
                 ]}
               >
@@ -159,7 +149,7 @@ export default function HealthConditionsScreen() {
                       styles.conditionIcon,
                       {
                         backgroundColor: selected
-                          ? withOpacity(theme.success, 0.12)
+                          ? withOpacity(theme.link, 0.12)
                           : theme.backgroundSecondary,
                       },
                     ]}
@@ -167,7 +157,7 @@ export default function HealthConditionsScreen() {
                     <Feather
                       name={condition.icon as keyof typeof Feather.glyphMap}
                       size={20}
-                      color={selected ? theme.success : theme.textSecondary}
+                      color={selected ? theme.link : theme.textSecondary}
                     />
                   </View>
                   <View style={styles.conditionText}>
@@ -190,11 +180,7 @@ export default function HealthConditionsScreen() {
                   </View>
                 </View>
                 {selected ? (
-                  <Feather
-                    name="check-circle"
-                    size={22}
-                    color={theme.success}
-                  />
+                  <Feather name="check-circle" size={22} color={theme.link} />
                 ) : (
                   <View
                     style={[styles.checkbox, { borderColor: theme.border }]}
@@ -209,6 +195,7 @@ export default function HealthConditionsScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -247,13 +234,6 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: Spacing["2xl"],
-  },
-  stepIndicator: {
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    marginBottom: Spacing.lg,
   },
   title: {
     marginBottom: Spacing.sm,

@@ -27,3 +27,19 @@ export const compactButtonBoxStyle = {
   minHeight: 44,
   paddingVertical: Spacing.sm,
 } as const;
+
+/**
+ * How a button shows that it cannot be pressed. A disabled filled (primary)
+ * button turns `neutral`: a grey fill with secondary text. At half opacity
+ * the brand fill read as broken rather than unavailable (pale salmon in light
+ * mode, muddy brown in dark). Every other disabled button, and any busy
+ * button, keeps its colours and `dim`s to half opacity.
+ */
+export function disabledLook(
+  variant: string,
+  state: { disabled: boolean; loading: boolean },
+): "neutral" | "dim" | "none" {
+  if (state.loading) return "dim";
+  if (!state.disabled) return "none";
+  return variant === "primary" ? "neutral" : "dim";
+}

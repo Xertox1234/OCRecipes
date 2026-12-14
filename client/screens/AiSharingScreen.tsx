@@ -6,6 +6,7 @@ import { useNavigation } from "@react-navigation/native";
 import { AI_RECIPIENTS, AI_SHARED_DATA } from "@shared/lib/ai-sharing";
 
 import { ThemedText } from "@/components/ThemedText";
+import { OnboardingFooterFade } from "@/components/OnboardingChrome";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/context/ToastContext";
@@ -181,6 +182,7 @@ export default function AiSharingScreen({
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <Button
           onPress={() => handleAnswer(true)}
           disabled={saving}

@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
-import { ProgressSegment } from "./ProgressSegment";
+import { ProgressSegment, SEGMENT_HEIGHT } from "./ProgressSegment";
 
 interface OnboardingProgressBarProps {
   currentStep: number;
@@ -38,7 +38,9 @@ export function OnboardingProgressBar({
           : `Onboarding progress: step ${currentStep + 1} of ${totalSteps}`
       }
     >
-      {Array.from({ length: totalSteps }, (_, i) => (
+      {/* The intro screens come before consent fixes the step count, so they
+          keep the bar's height but draw no segments. */}
+      {Array.from({ length: currentStep < 0 ? 0 : totalSteps }, (_, i) => (
         <ProgressSegment
           key={i}
           filled={i <= currentStep}
@@ -56,5 +58,6 @@ const styles = StyleSheet.create({
     gap: SEGMENT_GAP,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.sm,
+    minHeight: SEGMENT_HEIGHT + Spacing.sm * 2,
   },
 });
