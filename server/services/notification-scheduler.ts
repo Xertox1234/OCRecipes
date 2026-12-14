@@ -173,7 +173,8 @@ async function pushCommitments(
   const lead = named ?? due[0];
   const more = due.length - 1;
   const body = named?.label
-    ? `How's ${named.label.slice(0, 80)} going?${more > 0 ? ` You have ${more} more ${more === 1 ? "check-in" : "check-ins"}.` : ""}`
+    ? // No singular verb before the label: "How's" broke on plural labels.
+      `How are you getting on with ${named.label.slice(0, 80)}?${more > 0 ? ` You have ${more} more ${more === 1 ? "check-in" : "check-ins"}.` : ""}`
     : "Coach has a quick check-in for you.";
   const { pushDelivered } = await notify(userId, "commitment", {
     title: "Coach reminder",

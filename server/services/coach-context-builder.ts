@@ -74,7 +74,11 @@ export function buildCoachSuggestions(a: {
   // third-person note (visible memory, 2026-11-08).
   const nameable = a.dueCommitments.find((c) => c.confirmedAt && c.label);
   if (nameable?.label) {
-    suggestions.push(`How's ${nameable.label} going?`);
+    // The verb agrees with "it", not the label, so the question reads right
+    // whatever the label's number: "How's ${label} going?" broke on plural
+    // labels ("How's dinners for the next three days going?"). Still a
+    // question, per the visible-memory spec: curiosity, not accountability.
+    suggestions.push(`How's it going with ${nameable.label}?`);
   }
   // No fabricated default: the system prompt forbids the model from citing
   // numbers absent from USER CONTEXT, so a chip may only quote a real goal.

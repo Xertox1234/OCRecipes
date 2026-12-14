@@ -119,7 +119,7 @@ describe("buildCoachSuggestions — the commitment chip", () => {
           { label: "pumpkin seeds on your salad", confirmedAt: confirmed },
         ],
       })[0],
-    ).toBe("How's pumpkin seeds on your salad going?");
+    ).toBe("How's it going with pumpkin seeds on your salad?");
   });
 
   it("offers no commitment chip for an unconfirmed or unlabelled one", () => {
