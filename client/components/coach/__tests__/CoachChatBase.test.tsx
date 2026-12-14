@@ -132,3 +132,30 @@ describe("CoachChatBase — composer capsule", () => {
     expect(getByTestId("coach-composer-field").contains(rings[0])).toBe(true);
   });
 });
+
+// Owner 2026-12-14: messages showed sliced under the Coach tab's header. A
+// fade shorter than one 23pt line cannot hide a line, so the tab passes a
+// taller one; the overlay keeps the 20pt default its padding was set for.
+describe("CoachChatBase — top fade", () => {
+  const fadeHeight = (container: HTMLElement) =>
+    (container.querySelector('[testid="list-top-fade"]') ??
+      container.querySelector('[data-testid="list-top-fade"]'))!.getAttribute(
+      "style",
+    );
+
+  it("defaults to 20pt", () => {
+    const { container } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    expect(fadeHeight(container)).toContain("height: 20px");
+  });
+
+  it("takes the height it is given", () => {
+    const { container } = renderComponent(
+      <CoachChatBase {...base} topFadeHeight={40}>
+        {null}
+      </CoachChatBase>,
+    );
+    expect(fadeHeight(container)).toContain("height: 40px");
+  });
+});
