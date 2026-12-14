@@ -148,7 +148,7 @@ export default function OpeningBrief({
 
           {reminder && (
             <>
-              <View style={styles.actions}>
+              <View testID="brief-answers" style={styles.actions}>
                 {reminder.actions.map((action) => (
                   <PressableScale
                     key={action.label}
@@ -265,7 +265,15 @@ const styles = StyleSheet.create({
   },
   reminder: { borderLeftWidth: 3, paddingLeft: Spacing.sm, marginTop: 2 },
   // Answers and starters are the app's compact action pills (`action-pill.ts`).
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
+  // The vertical padding is room for the pills' 4pt hitSlop, which RN clips
+  // to the parent: without it the outer rows stop short of 44pt.
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.xs,
+  },
   // Two to a row, equal width: four answers make a 2x2 set instead of three
   // and a lone "Drop it" (owner 2026-12-14).
   answer: { flexGrow: 1, flexBasis: "40%", justifyContent: "center" },

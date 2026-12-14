@@ -180,6 +180,16 @@ it("caps each starter's width, so the next one peeks in", () => {
   expect(style.maxWidth).toBe(260);
 });
 
+// The 36pt answers reach 44pt through a 4pt hitSlop, which RN clips to the
+// parent: the row needs that much room above and below.
+it("gives the answers' hitSlop room inside their row", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  expect(screen.getByTestId("brief-answers").style.paddingTop).toBe("4px");
+  expect(screen.getByTestId("brief-answers").style.paddingBottom).toBe("4px");
+});
+
 it("opens with the coach mark, the same one the chat's replies carry", () => {
   setup();
   expect(screen.getByTestId("coach-mark")).toBeTruthy();
