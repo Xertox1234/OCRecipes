@@ -13,6 +13,7 @@ import {
   dataBarStyle,
   formatWeekRange,
   shouldShowYourWeek,
+  sparkHasData,
 } from "./weekly-report-utils";
 
 const SPARK_HEIGHT = 28;
@@ -59,20 +60,22 @@ export function YourWeekCard({
       <ThemedText style={styles.headline} numberOfLines={2}>
         {report.content.headline}
       </ThemedText>
-      <View style={styles.spark}>
-        {values.map((x, i) => (
-          <View
-            key={i}
-            style={[
-              styles.sparkBar,
-              {
-                height: Math.max(3, (x.v / max) * SPARK_HEIGHT),
-                ...dataBarStyle(theme, x.on),
-              },
-            ]}
-          />
-        ))}
-      </View>
+      {sparkHasData(values) ? (
+        <View style={styles.spark}>
+          {values.map((x, i) => (
+            <View
+              key={i}
+              style={[
+                styles.sparkBar,
+                {
+                  height: Math.max(3, (x.v / max) * SPARK_HEIGHT),
+                  ...dataBarStyle(theme, x.on),
+                },
+              ]}
+            />
+          ))}
+        </View>
+      ) : null}
       <ThemedText style={[styles.cta, { color: theme.link }]}>
         Read your week
       </ThemedText>

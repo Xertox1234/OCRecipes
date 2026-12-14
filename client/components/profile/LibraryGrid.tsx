@@ -70,7 +70,7 @@ const LibraryCard = React.memo(function LibraryCard({
       </View>
       <View style={styles.cardBottom}>
         <ThemedText
-          numberOfLines={1}
+          numberOfLines={2}
           style={[styles.cardLabel, { color: theme.text }]}
         >
           {item.label}
@@ -170,7 +170,8 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    height: 80,
+    minHeight: 80,
+    gap: Spacing.sm,
     borderRadius: BorderRadius.card,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,

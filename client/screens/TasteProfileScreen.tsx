@@ -114,18 +114,12 @@ export default function TasteProfileScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <View style={[styles.header, { paddingTop: headerInset }]}>
-        <ThemedText
-          accessibilityRole="header"
-          style={[styles.title, { color: theme.text }]}
-        >
-          Recipes you love
-        </ThemedText>
-        <View style={styles.subRow}>
+        <View style={styles.titleRow}>
           <ThemedText
-            type="small"
-            style={[styles.subtitle, { color: theme.textSecondary }]}
+            accessibilityRole="header"
+            style={[styles.title, { color: theme.text }]}
           >
-            We use them to personalize your feed.
+            Recipes you love
           </ThemedText>
           <View
             style={[
@@ -149,6 +143,9 @@ export default function TasteProfileScreen() {
             </ThemedText>
           </View>
         </View>
+        <ThemedText type="small" style={{ color: theme.textSecondary }}>
+          We use them to personalize your feed.
+        </ThemedText>
       </View>
 
       <View style={styles.grid}>
@@ -188,6 +185,14 @@ export default function TasteProfileScreen() {
           },
         ]}
       >
+        {!isDirty ? (
+          <ThemedText
+            type="small"
+            style={[styles.hint, { color: theme.textSecondary }]}
+          >
+            Tap a recipe to add or remove it.
+          </ThemedText>
+        ) : null}
         <Button
           // Neutral until there is something to save: a dimmed primary read
           // as a broken button rather than a waiting one.
@@ -222,14 +227,11 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     fontFamily: FontFamily.bold,
   },
-  subRow: {
+  titleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: Spacing.md,
-  },
-  subtitle: {
-    flex: 1,
   },
   chip: {
     paddingHorizontal: Spacing.md,
@@ -242,6 +244,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.sm,
+  },
+  hint: {
+    textAlign: "center",
+    marginBottom: Spacing.sm,
   },
   footer: {
     paddingHorizontal: Spacing.lg,

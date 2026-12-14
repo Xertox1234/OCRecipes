@@ -12,6 +12,7 @@ import {
   shouldPlayCelebration,
   shouldShowYourWeek,
   trendSeries,
+  sparkHasData,
 } from "../weekly-report-utils";
 import { Colors } from "@/constants/theme";
 import { contrastRatio } from "../../../../test/utils/wcag-contrast";
@@ -306,5 +307,15 @@ describe("goalChartLabel", () => {
     expect(goalChartLabel("Protein", 120, "g", bars)).toContain(
       "Sunday nothing logged;",
     );
+  });
+});
+
+describe("sparkHasData", () => {
+  it("is false when every bar is zero, so the card shows no empty strip", () => {
+    expect(sparkHasData([{ v: 0 }, { v: 0 }, { v: 0 }])).toBe(false);
+  });
+
+  it("is true when any bar has a value", () => {
+    expect(sparkHasData([{ v: 0 }, { v: 2 }])).toBe(true);
   });
 });

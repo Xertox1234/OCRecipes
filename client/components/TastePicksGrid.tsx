@@ -78,9 +78,9 @@ const RecipeCard = React.memo(function RecipeCard({
             selected
               ? { backgroundColor: theme.accentSolid }
               : {
-                  backgroundColor: withOpacity(theme.surface, 0.85),
-                  borderColor: withOpacity(theme.text, 0.25),
-                  borderWidth: 1.5,
+                  backgroundColor: withOpacity(theme.surface, 0.9),
+                  borderColor: theme.textSecondary,
+                  borderWidth: 2,
                 },
           ]}
         >
@@ -90,7 +90,7 @@ const RecipeCard = React.memo(function RecipeCard({
         </View>
       </View>
       <View style={styles.cardBody}>
-        <ThemedText type="small" numberOfLines={2} style={styles.cardTitle}>
+        <ThemedText type="small" numberOfLines={3} style={styles.cardTitle}>
           {item.title}
         </ThemedText>
         {item.cuisineOrigin && (

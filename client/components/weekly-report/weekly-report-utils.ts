@@ -258,3 +258,10 @@ export function shouldShowPopup(input: {
   if (pending === undefined || input.alreadyShownIds.has(pending)) return null;
   return pending;
 }
+
+/** True when the "Your week" strip has any bar above zero. An all-zero week
+ *  drew seven flat dashes that read as a broken divider, so the card leaves
+ *  the strip out instead. */
+export function sparkHasData(values: readonly { v: number }[]): boolean {
+  return values.some((x) => x.v > 0);
+}

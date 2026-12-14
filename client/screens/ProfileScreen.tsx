@@ -177,7 +177,9 @@ export default function ProfileScreen() {
           collapsedBarSlideStyle,
           {
             paddingTop: insets.top,
-            backgroundColor: theme.backgroundSecondary,
+            // The page colour: content slides under one continuous surface
+            // instead of a darker band with a seam.
+            backgroundColor: theme.backgroundRoot,
             borderBottomColor: theme.border,
             // Tablet: the bar's tint runs edge to edge, its content stays in the column.
             left: -bleed,
