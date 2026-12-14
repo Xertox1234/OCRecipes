@@ -904,3 +904,33 @@ describe("CoachProScreen — thread bar touch targets", () => {
     expectRealBox(label);
   });
 });
+
+// Owner 2026-12-14: the Coach tab gets a page title like Plan, Home and
+// Profile, in a fixed header that the thread chips sit inside.
+describe("CoachProScreen — page header", () => {
+  it.each([
+    ["Coach Pro", true],
+    ["free", false],
+  ])("%s: opens with a Coach heading", (_tier, pro) => {
+    mockUsePremiumFeature.mockReturnValue(pro);
+    renderComponent(<CoachProScreen />);
+    const title = screen.getByText("Coach");
+    expect(title.getAttribute("role")).toBe("header");
+  });
+
+  it("holds the title, the thread chips and the Notebook in one header", () => {
+    renderComponent(<CoachProScreen />);
+    const header = screen.getByTestId("coach-header");
+    expect(header.contains(screen.getByText("Coach"))).toBe(true);
+    expect(
+      header.contains(
+        screen.getByRole("button", {
+          name: "Start a new coach conversation",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      header.contains(screen.getByRole("button", { name: "Notebook" })),
+    ).toBe(true);
+  });
+});

@@ -78,6 +78,9 @@ interface CoachChatBaseProps {
   containerStyle?: StyleProp<ViewStyle>;
   /** When false the entire input bar is hidden. Defaults to true. */
   showInputBar?: boolean;
+  /** Height of the fade at the list's top edge. Defaults to 20pt; the caller's
+   *  list top padding must match it, so the first message at rest is unfaded. */
+  topFadeHeight?: number;
   /** Pass true when this component is rendered inside a modal to enable
    *  proper focus trapping for screen readers. */
   accessibilityViewIsModal?: boolean;
@@ -117,6 +120,7 @@ export function CoachChatBase({
   containerStyle,
   showInputBar = true,
   accessibilityViewIsModal,
+  topFadeHeight = Spacing.xl,
 }: CoachChatBaseProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -168,7 +172,8 @@ export function CoachChatBase({
             theme.backgroundDefault,
             withOpacity(theme.backgroundDefault, 0),
           ]}
-          style={styles.listTopFade}
+          testID="list-top-fade"
+          style={[styles.listTopFade, { height: topFadeHeight }]}
         />
         {showInputBar ? (
           <LinearGradient
@@ -275,15 +280,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
   listFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 16 },
-  // Matches the list's top padding (CoachChat messageContent), so the first
-  // message at rest sits just below it, unfaded.
-  listTopFade: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    height: Spacing.xl,
-  },
+  // Height comes from `topFadeHeight`, matched by the caller's list padding.
+  listTopFade: { position: "absolute", left: 0, right: 0, top: 0 },
   inputBar: {
     flexDirection: "row",
     gap: Spacing.xs,

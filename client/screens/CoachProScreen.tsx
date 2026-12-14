@@ -98,8 +98,9 @@ export default function CoachProScreen() {
   // The open conversation, once the list has shown it: lets "it left the
   // list" mean "it was deleted", not "the list has not caught up yet".
   const [listedId, setListedId] = useState<number | null>(null);
-  // Bottom edge of the thread bar, measured: the save popup hangs just under
-  // it (absolute children ignore the container's safe-area padding).
+  // Bottom edge of the page header (title row + thread bar), measured: the
+  // save popup hangs just under it (absolute children ignore the container's
+  // safe-area padding).
   const [threadBarBottom, setThreadBarBottom] = useState<number | null>(null);
   // Which conversation is on screen, so a reply that finishes while the user
   // is elsewhere is flagged unread (the tab dot and the "Coach replied"
@@ -445,181 +446,195 @@ export default function CoachProScreen() {
         { backgroundColor: theme.backgroundDefault, paddingTop: insets.top },
       ]}
     >
+      {/* The page header, like Plan, Home and Profile: a title to anchor the
+          tab, the thread chips under it, and a hairline its scrolled-up
+          messages pass beneath. Fixed, not collapsing: a chat scrolls all the
+          time, and the keyboard already takes half the screen. */}
       <View
-        style={styles.threadBar}
+        testID="coach-header"
+        style={[styles.header, { borderBottomColor: theme.border }]}
         onLayout={(e) => {
           const { y, height } = e.nativeEvent.layout;
           setThreadBarBottom(y + height);
         }}
       >
-        {/* Each thread-bar control is a real 44pt Pressable around the unchanged
+        <View style={styles.titleRow}>
+          <ThemedText type="h2" accessibilityRole="header">
+            Coach
+          </ThemedText>
+          {isCoachPro ? (
+            <Animated.View style={notebookPulseStyle}>
+              <Pressable
+                onPress={() => navigation.navigate("NotebookScreen")}
+                style={({ pressed }) => [
+                  styles.notebookButton,
+                  (pressed || (hasSaves && reducedMotion)) && {
+                    backgroundColor: theme.backgroundSecondary,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Notebook"
+              >
+                <Feather name="book-open" size={18} color={theme.link} />
+              </Pressable>
+            </Animated.View>
+          ) : null}
+        </View>
+        <View style={styles.threadBar}>
+          {/* Each thread-bar control is a real 44pt Pressable around the unchanged
             36pt pill: hitSlop cannot reach past the bar's own bounds. */}
-        <Pressable
-          onPress={startDraft}
-          style={styles.threadTarget}
-          accessibilityRole="button"
-          accessibilityLabel="Start a new coach conversation"
-          accessibilityState={{ disabled: turnBusy }}
-          accessibilityHint={turnBusy ? HELD_HINT : undefined}
-        >
-          {({ pressed }) => (
-            <View
-              style={[
-                styles.newThreadButton,
-                turnBusy && { opacity: 0.5 },
-                {
-                  borderColor: theme.border,
-                  backgroundColor: pressed
-                    ? theme.backgroundSecondary
-                    : theme.backgroundDefault,
-                },
-              ]}
-            >
-              <ThemedText
-                type="caption"
-                style={[styles.bold, { color: theme.link }]}
-              >
-                New
-              </ThemedText>
-            </View>
-          )}
-        </Pressable>
-        {conversationsError && threadBarConversations.length === 0 ? (
           <Pressable
-            onPress={() => refetchConversations()}
-            style={[styles.threadTarget, styles.threadWide]}
+            onPress={startDraft}
+            style={styles.threadTarget}
             accessibilityRole="button"
-            accessibilityLabel="Couldn't load conversations. Retry."
+            accessibilityLabel="Start a new coach conversation"
+            accessibilityState={{ disabled: turnBusy }}
+            accessibilityHint={turnBusy ? HELD_HINT : undefined}
           >
-            <View style={[styles.threadChip, { borderColor: theme.border }]}>
-              <Feather
-                name="alert-circle"
-                size={12}
-                color={theme.textSecondary}
-                style={styles.pinIcon}
-                accessible={false}
-              />
-              <ThemedText
-                type="caption"
-                style={{ color: theme.textSecondary }}
-                numberOfLines={1}
+            {({ pressed }) => (
+              <View
+                style={[
+                  styles.newThreadButton,
+                  turnBusy && { opacity: 0.5 },
+                  {
+                    borderColor: theme.border,
+                    backgroundColor: pressed
+                      ? theme.backgroundSecondary
+                      : theme.backgroundDefault,
+                  },
+                ]}
               >
-                Couldn&apos;t load · Retry
-              </ThemedText>
-            </View>
-          </Pressable>
-        ) : null}
-        <View style={styles.threadScrollWrap}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.threadList}
-          >
-            {threadBarConversations.map((conversation) => {
-              const isSelected = conversation.id === conversationId;
-              return (
-                <Pressable
-                  key={conversation.id}
-                  onPress={() => {
-                    if (turnBusy) return;
-                    setNotFound(false);
-                    setIsNewDraft(false);
-                    setConversationId(conversation.id);
-                  }}
-                  style={[styles.threadTarget, styles.threadWide]}
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    selected: isSelected,
-                    disabled: turnBusy && !isSelected,
-                  }}
-                  accessibilityHint={
-                    turnBusy && !isSelected ? HELD_HINT : undefined
-                  }
-                  accessibilityLabel={`${conversation.isPinned ? "Pinned. " : ""}Open coach conversation ${conversation.title}`}
+                <ThemedText
+                  type="caption"
+                  style={[styles.bold, { color: theme.link }]}
                 >
-                  <View
-                    style={[
-                      styles.threadChip,
-                      turnBusy && !isSelected && { opacity: 0.5 },
-                      {
-                        // Selected: a tinted fill with an accent edge.
-                        // Others: a quiet fill, no outline.
-                        borderColor: isSelected ? theme.link : "transparent",
-                        backgroundColor: isSelected
-                          ? withOpacity(theme.link, 0.12)
-                          : theme.backgroundSecondary,
-                      },
-                    ]}
-                  >
-                    {conversation.isPinned && (
-                      <Feather
-                        name="bookmark"
-                        size={10}
-                        color={theme.link}
-                        style={styles.pinIcon}
-                        accessible={false}
-                      />
-                    )}
-                    <ThemedText
-                      type="caption"
-                      numberOfLines={1}
-                      style={{
-                        flexShrink: 1,
-                        color: isSelected ? theme.text : theme.textSecondary,
-                      }}
-                    >
-                      {conversation.title || "Coach conversation"}
-                    </ThemedText>
-                  </View>
-                </Pressable>
-              );
-            })}
+                  New
+                </ThemedText>
+              </View>
+            )}
+          </Pressable>
+          {conversationsError && threadBarConversations.length === 0 ? (
             <Pressable
-              onPress={() => navigation.navigate("AllConversations")}
-              style={[styles.threadTarget, styles.seeAllTarget]}
+              onPress={() => refetchConversations()}
+              style={[styles.threadTarget, styles.threadWide]}
               accessibilityRole="button"
-              accessibilityLabel="See all conversations"
+              accessibilityLabel="Couldn't load conversations. Retry."
             >
               <View style={[styles.threadChip, { borderColor: theme.border }]}>
+                <Feather
+                  name="alert-circle"
+                  size={12}
+                  color={theme.textSecondary}
+                  style={styles.pinIcon}
+                  accessible={false}
+                />
                 <ThemedText
                   type="caption"
                   style={{ color: theme.textSecondary }}
+                  numberOfLines={1}
                 >
-                  See all ›
+                  Couldn&apos;t load · Retry
                 </ThemedText>
               </View>
             </Pressable>
-          </ScrollView>
-          {/* The strip scrolls: fade its end into the header so a chip cut at
-            the edge reads as "more this way", not as a clipped label. */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              withOpacity(theme.backgroundDefault, 0),
-              theme.backgroundDefault,
-            ]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.threadFade}
-          />
-        </View>
-        {isCoachPro ? (
-          <Animated.View style={notebookPulseStyle}>
-            <Pressable
-              onPress={() => navigation.navigate("NotebookScreen")}
-              style={({ pressed }) => [
-                styles.notebookButton,
-                (pressed || (hasSaves && reducedMotion)) && {
-                  backgroundColor: theme.backgroundSecondary,
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Notebook"
+          ) : null}
+          <View style={styles.threadScrollWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.threadList}
             >
-              <Feather name="book-open" size={18} color={theme.link} />
-            </Pressable>
-          </Animated.View>
-        ) : null}
+              {threadBarConversations.map((conversation) => {
+                const isSelected = conversation.id === conversationId;
+                return (
+                  <Pressable
+                    key={conversation.id}
+                    onPress={() => {
+                      if (turnBusy) return;
+                      setNotFound(false);
+                      setIsNewDraft(false);
+                      setConversationId(conversation.id);
+                    }}
+                    style={[styles.threadTarget, styles.threadWide]}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: isSelected,
+                      disabled: turnBusy && !isSelected,
+                    }}
+                    accessibilityHint={
+                      turnBusy && !isSelected ? HELD_HINT : undefined
+                    }
+                    accessibilityLabel={`${conversation.isPinned ? "Pinned. " : ""}Open coach conversation ${conversation.title}`}
+                  >
+                    <View
+                      style={[
+                        styles.threadChip,
+                        turnBusy && !isSelected && { opacity: 0.5 },
+                        {
+                          // Selected: a tinted fill with an accent edge.
+                          // Others: a quiet fill, no outline.
+                          borderColor: isSelected ? theme.link : "transparent",
+                          backgroundColor: isSelected
+                            ? withOpacity(theme.link, 0.12)
+                            : theme.backgroundSecondary,
+                        },
+                      ]}
+                    >
+                      {conversation.isPinned && (
+                        <Feather
+                          name="bookmark"
+                          size={10}
+                          color={theme.link}
+                          style={styles.pinIcon}
+                          accessible={false}
+                        />
+                      )}
+                      <ThemedText
+                        type="caption"
+                        numberOfLines={1}
+                        style={{
+                          flexShrink: 1,
+                          color: isSelected ? theme.text : theme.textSecondary,
+                        }}
+                      >
+                        {conversation.title || "Coach conversation"}
+                      </ThemedText>
+                    </View>
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                onPress={() => navigation.navigate("AllConversations")}
+                style={[styles.threadTarget, styles.seeAllTarget]}
+                accessibilityRole="button"
+                accessibilityLabel="See all conversations"
+              >
+                <View
+                  style={[styles.threadChip, { borderColor: theme.border }]}
+                >
+                  <ThemedText
+                    type="caption"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    See all ›
+                  </ThemedText>
+                </View>
+              </Pressable>
+            </ScrollView>
+            {/* The strip scrolls: fade its end into the header so a chip cut at
+            the edge reads as "more this way", not as a clipped label. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                withOpacity(theme.backgroundDefault, 0),
+                theme.backgroundDefault,
+              ]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.threadFade}
+            />
+          </View>
+        </View>
       </View>
       {isCoachPro ? (
         <SavedToNotebookPopup
@@ -692,8 +707,9 @@ function isConversationIdParam(id: unknown): id is number {
 /** Spoken on a thread control that is held while a reply is on its way. */
 const HELD_HINT = "Unavailable while Coach is replying";
 
-/** 44pt buttons plus vertical padding — used until the bar is measured. */
-const THREAD_BAR_FALLBACK_HEIGHT = 44 + Spacing.sm * 2;
+/** Title row and thread bar (44pt each) plus the bar's bottom padding — used
+ * until the header is measured. */
+const THREAD_BAR_FALLBACK_HEIGHT = 44 + 44 + Spacing.sm;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -704,12 +720,23 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: BorderRadius.sm,
   },
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
+  // Title at the Plan tab's inset; the Notebook's 44pt box keeps its glyph in
+  // line with the thread bar's end.
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 44,
+    paddingLeft: Spacing.lg,
+    paddingRight: Spacing.md,
+  },
   threadBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    paddingBottom: Spacing.sm,
   },
   threadTarget: { minHeight: 44, justifyContent: "center" },
   // Content-width up to a cap, so a short title is not a wide box with its

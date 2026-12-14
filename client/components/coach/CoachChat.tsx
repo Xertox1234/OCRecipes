@@ -2134,6 +2134,7 @@ export default function CoachChat({
 
   return (
     <CoachChatBase
+      topFadeHeight={LIST_TOP_FADE}
       inputText={inputText}
       onChangeText={handleChangeText}
       onSend={handleSend}
@@ -2258,6 +2259,13 @@ function FreeComposerMic({
   );
 }
 
+/**
+ * The list's top fade under the Coach tab's header. One Coach line is 23pt, so
+ * the base's 20pt fade showed a line sliced under the header's hairline; this
+ * covers about a line and three quarters. The list's top padding matches it.
+ */
+const LIST_TOP_FADE = 40;
+
 const styles = StyleSheet.create({
   // Inside the composer capsule: the 44pt targets sit edge to edge, so the
   // icons read as one group without shrinking a tap area.
@@ -2266,7 +2274,7 @@ const styles = StyleSheet.create({
   messageContent: {
     padding: Spacing.md,
     // Clears CoachChatBase's top fade, so the first message is never washed.
-    paddingTop: Spacing.xl,
+    paddingTop: LIST_TOP_FADE,
     paddingBottom: Spacing.lg,
   },
   historyError: {
