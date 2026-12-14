@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import {
   AccessibilityInfo,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -44,7 +45,7 @@ import {
   handleSitsOnPhoto,
   resolveFeaturedRecipeType,
 } from "@/screens/featured-recipe-detail-utils";
-import { FontFamily, Spacing, withOpacity } from "@/constants/theme";
+import { Shadows, Spacing, withOpacity } from "@/constants/theme";
 import { safeGoBack } from "@/navigation/safeGoBack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { FeaturedRecipeDetailScreenNavigationProp } from "@/types/navigation";
@@ -56,13 +57,9 @@ import type {
 import { ErrorCode } from "@shared/constants/error-codes";
 import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
 import { pageSheetTopInset } from "@/components/page-sheet-utils";
-import { ThemedText } from "@/components/ThemedText";
 
-/** Content height of the backing band below the status-bar inset (close button
- *  bottom = Spacing.sm + 36, plus breathing room). */
-const HEADER_BAND_CONTENT = 56;
-/** Scroll offset past which the band shows. */
-const HEADER_BAND_SCROLL_THRESHOLD = 24;
+/** Scroll offset past which the handle sits on content, not the photo. */
+const SCROLLED_THRESHOLD = 24;
 const HANDLE_WIDTH = 36;
 const HANDLE_HEIGHT = 5;
 
@@ -94,7 +91,7 @@ export default function FeaturedRecipeDetailScreen() {
   const handleScrollOffset = useCallback((y: number) => {
     // setState bails out when the boolean is unchanged, so this only re-renders
     // on a threshold crossing.
-    setIsScrolled(y > HEADER_BAND_SCROLL_THRESHOLD);
+    setIsScrolled(y > SCROLLED_THRESHOLD);
   }, []);
   const { theme } = useTheme();
 
@@ -286,35 +283,18 @@ export default function FeaturedRecipeDetailScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
       accessibilityViewIsModal
     >
-      {/* Header band: once the content scrolls under the floating grabber and
-          close button, give them an opaque backing so they never sit on text. */}
-      {isScrolled ? (
+      {/* Android's sheet runs under the status bar: once the photo has
+          scrolled away, back the bar so its icons never sit on text. No
+          title — only the bar's own height (iOS sheets start below it). */}
+      {isScrolled && sheetTop > 0 ? (
         <View
+          testID="status-bar-backing"
           pointerEvents="none"
           style={[
-            styles.headerBand,
-            {
-              height: sheetTop + HEADER_BAND_CONTENT,
-              backgroundColor: theme.backgroundRoot,
-              borderBottomColor: theme.border,
-              paddingTop: sheetTop + Spacing.md,
-            },
+            styles.statusBarBacking,
+            { height: sheetTop, backgroundColor: theme.backgroundRoot },
           ]}
-          // The title is already a heading in the content below.
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {normalized ? (
-            <ThemedText
-              type="body"
-              numberOfLines={1}
-              style={styles.headerBandTitle}
-            >
-              {normalized.title}
-            </ThemedText>
-          ) : null}
-        </View>
+        />
       ) : null}
 
       {/* Drag handle */}
@@ -350,6 +330,10 @@ export default function FeaturedRecipeDetailScreen() {
             top: sheetTop + Spacing.sm,
             backgroundColor: withOpacity(theme.backgroundRoot, 0.9),
           },
+          // It floats over the content with no band behind it: a soft
+          // shadow keeps its edge on a white card. iOS only: Android's
+          // elevation shows through the button's 90% fill as a grey ring.
+          Platform.OS === "ios" ? Shadows.small : null,
         ]}
         accessibilityRole="button"
         accessibilityLabel="Close recipe"
@@ -408,20 +392,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  headerBand: {
+  statusBarBacking: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     zIndex: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingLeft: Spacing.lg,
-    // Clear of the close button on the right.
-    paddingRight: Spacing.md + 36 + Spacing.md,
-    justifyContent: "center",
-  },
-  headerBandTitle: {
-    fontFamily: FontFamily.semiBold,
   },
   handleContainer: {
     position: "absolute",

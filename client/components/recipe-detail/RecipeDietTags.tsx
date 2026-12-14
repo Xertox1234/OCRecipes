@@ -7,7 +7,6 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
-  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 
 interface RecipeDietTagsProps {
@@ -28,7 +27,7 @@ export function RecipeDietTags({ tags, fill }: RecipeDietTagsProps) {
 }
 
 function TagPill({ tag, fill }: { tag: string; fill?: string }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   return (
     <View
@@ -36,11 +35,19 @@ function TagPill({ tag, fill }: { tag: string; fill?: string }) {
         styles.tag,
         {
           backgroundColor:
-            fill ?? withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            // Neutral: the allergen chips above carry the colour.
+            fill ?? withOpacity(theme.text, isDark ? 0.12 : 0.06),
         },
       ]}
     >
-      <ThemedText style={[styles.tagText, { color: theme.link }]}>
+      {/* A caller's own fill (the Coach chat card) keeps the link-coloured
+          label it had; the detail screen's neutral tag gets grey text. */}
+      <ThemedText
+        style={[
+          styles.tagText,
+          { color: fill ? theme.link : theme.textSecondary },
+        ]}
+      >
         {tag}
       </ThemedText>
     </View>

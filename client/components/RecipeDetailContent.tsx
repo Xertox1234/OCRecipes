@@ -8,6 +8,7 @@ import React, {
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useContentWidth } from "@/hooks/useContentWidth";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -49,12 +50,21 @@ import { resolveImageUrl } from "@/lib/query-client";
 import { logger } from "@/lib/logger";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { DerivedRecipeAllergen } from "@shared/constants/allergens";
-import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";
+import {
+  Spacing,
+  FontFamily,
+  BorderRadius,
+  withOpacity,
+} from "@/constants/theme";
 
 const CURATED_STEP_HINT_KEY = "curated_step_hint_shown";
 
 const HERO_IMAGE_HEIGHT = 250;
 const HERO_PLACEHOLDER_HEIGHT = 200;
+/** Scrim depth below the sheet's top inset: covers the on-photo buttons. */
+const HERO_SCRIM_HEIGHT = 88;
+/** Fade height above the pinned cook bar. */
+const COOK_BAR_FADE_HEIGHT = 40;
 
 export interface RecipeDetailContentProps {
   /** Called with the outer scroll offset (JS thread, throttled). Lets a host that
@@ -133,6 +143,8 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   // Gallery photos that failed to load, by url, so each shows a placeholder
   // instead of an empty gap.
   const [failedGalleryUrls, setFailedGalleryUrls] = useState<string[]>([]);
+  // Keyed by URL like the gallery's, so another recipe's photo starts fresh.
+  const [failedHeroUrl, setFailedHeroUrl] = useState<string | null>(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
@@ -192,6 +204,12 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const canRemix = isCommunityRecipe && props.recipeId > 0;
   const showCookBar = canCook || canRemix;
   const longDescription = isLongDescription(props.description, screenWidth);
+  // The scrim darkens a photo; over the pale placeholder of a photo that
+  // failed it is only a muddy band, so it goes once nothing loaded.
+  const hasHeroPhoto =
+    props.isCanonical && (props.canonicalImages?.length ?? 0) > 0
+      ? props.canonicalImages!.some((url) => !failedGalleryUrls.includes(url))
+      : !!props.imageUrl && props.imageUrl !== failedHeroUrl;
 
   const handleRemixPress = useCallback(() => {
     // Status unknown (loading or failed): re-check instead of walling a user
@@ -285,7 +303,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           paddingBottom:
             (props.contentPaddingBottom ?? Spacing.xl) +
             (showCookBar
-              ? cookBarScrollPadding(cookBarHeight, props.bottomInset ?? 0)
+              ? // The fade above the bar covers content too: clear it.
+                cookBarScrollPadding(cookBarHeight, props.bottomInset ?? 0) +
+                COOK_BAR_FADE_HEIGHT
               : 0),
         }}
         showsVerticalScrollIndicator={false}
@@ -356,9 +376,28 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               fallbackIcon="image"
               fallbackIconSize={48}
               resizeMode="cover"
-              onError={props.onHeroImageError}
+              onError={() => {
+                setFailedHeroUrl(props.imageUrl ?? null);
+                props.onHeroImageError?.();
+              }}
               // Decorative: the recipe title is announced by the <h3> just
               // below, so labelling the hero image only repeats it.
+            />
+          )}
+          {/* A soft dark scrim under the status bar and the on-photo
+              buttons, so both read on a bright photo. */}
+          {hasHeroPhoto && (
+            <LinearGradient
+              testID="hero-scrim"
+              pointerEvents="none"
+              colors={[
+                withOpacity("#000000", 0.32), // hardcoded: a photo scrim is black in both themes
+                withOpacity("#000000", 0), // hardcoded: same scrim, faded out
+              ]}
+              style={[
+                styles.heroScrim,
+                { height: (props.heroTopInset ?? 0) + HERO_SCRIM_HEIGHT },
+              ]}
             />
           )}
           {props.recipeId > 0 && (
@@ -399,6 +438,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               profile-independent, distinct from the personalized
               AllergenWarningBanner further down. */}
           <RecipeAttributeRow
+            singleLineAllergens
             facts={{
               dietTags: props.dietTags,
               allergens: props.allergens,
@@ -645,10 +685,18 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
             {
               paddingBottom: (props.bottomInset ?? 0) + Spacing.sm,
               backgroundColor: theme.backgroundRoot,
-              borderTopColor: theme.border,
             },
           ]}
         >
+          {/* Content fades out above the bar instead of a hard cut. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              withOpacity(theme.backgroundRoot, 0),
+              theme.backgroundRoot,
+            ]}
+            style={styles.cookBarFade}
+          />
           {canCook && (
             <PressableScale
               onPress={() =>
@@ -772,6 +820,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  heroScrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  cookBarFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: -COOK_BAR_FADE_HEIGHT,
+    height: COOK_BAR_FADE_HEIGHT,
+  },
   heroActions: {
     position: "absolute",
     // Left of the screen's close button (12 + 36), one gap away; the row
@@ -807,7 +868,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   cookButton: {
     flex: 1,

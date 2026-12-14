@@ -128,4 +128,37 @@ describe("RecipeAllergenLabel", () => {
       ),
     ).toBeTruthy();
   });
+
+  describe("singleLine (recipe detail)", () => {
+    const four = [
+      { id: "wheat", viaDerived: false },
+      { id: "soy", viaDerived: false },
+      { id: "fish", viaDerived: false },
+      { id: "sesame", viaDerived: false },
+    ] as const;
+
+    it("puts the chips in one sideways-scrolling row instead of wrapping", () => {
+      const { getByTestId } = renderComponent(
+        <RecipeAllergenLabel allergens={[...four]} singleLine />,
+      );
+      const scroller = getByTestId("allergen-chips-scroll");
+      expect(scroller.textContent).toContain("Sesame");
+      expect(scroller.textContent).not.toContain("Contains:");
+    });
+
+    it("keeps the one composed label for screen readers", () => {
+      const { container } = renderComponent(
+        <RecipeAllergenLabel allergens={[...four]} singleLine />,
+      );
+      const labelled = container.querySelector('[aria-label^="Contains: "]');
+      expect(labelled?.getAttribute("role")).toBe("text");
+    });
+
+    it("wraps as before when singleLine is off (list cards)", () => {
+      const { queryByTestId } = renderComponent(
+        <RecipeAllergenLabel allergens={[...four]} />,
+      );
+      expect(queryByTestId("allergen-chips-scroll")).toBeNull();
+    });
+  });
 });

@@ -3,7 +3,13 @@ import { StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, withOpacity } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  FontFamily,
+  Shadows,
+  withOpacity,
+} from "@/constants/theme";
 import foodFactsData from "@/data/food-facts.json";
 
 interface FoodFact {
@@ -44,7 +50,7 @@ export function getFactsForIngredients(
 }
 
 export function FoodFacts({ ingredientNames }: { ingredientNames: string[] }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   const facts = useMemo(
     () => getFactsForIngredients(ingredientNames),
@@ -59,17 +65,17 @@ export function FoodFacts({ ingredientNames }: { ingredientNames: string[] }) {
       role="group"
       accessibilityLabel={`Interesting food facts, ${facts.length} ${facts.length === 1 ? "fact" : "facts"}`}
     >
-      <ThemedText
-        type="h4"
-        style={styles.sectionTitle}
-        accessibilityRole="header"
-      >
+      <ThemedText style={styles.sectionTitle} accessibilityRole="header">
         Food Facts
       </ThemedText>
       <View
         style={[
           styles.factList,
-          { backgroundColor: withOpacity(theme.text, 0.04) },
+          { backgroundColor: theme.surface },
+          isDark
+            ? // Dark: surface sits close to the page; a brighter edge lifts it.
+              { borderWidth: 1, borderColor: withOpacity(theme.text, 0.16) }
+            : Shadows.small,
         ]}
       >
         {facts.map((fact, i) => (
@@ -87,7 +93,7 @@ export function FoodFacts({ ingredientNames }: { ingredientNames: string[] }) {
           >
             <Feather
               name="zap"
-              size={16}
+              size={14}
               color={theme.warning}
               style={styles.factIcon}
               accessible={false}
@@ -106,6 +112,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   sectionTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: FontFamily.semiBold,
     marginBottom: Spacing.md,
   },
   factList: {
@@ -119,7 +128,7 @@ const styles = StyleSheet.create({
   },
   factIcon: {
     marginRight: Spacing.sm,
-    marginTop: 2,
+    marginTop: 3,
   },
   factText: {
     flex: 1,
