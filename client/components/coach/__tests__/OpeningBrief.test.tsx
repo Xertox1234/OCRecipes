@@ -140,7 +140,9 @@ it("keeps the starters out of the brief itself", () => {
   expect(screen.queryByLabelText("High-protein snack?")).toBeNull();
 });
 
-it("lays four answers out two by two, so none is left alone on a row", () => {
+// Owner 2026-12-14: answers are ordinary chips under the bubble, each as
+// wide as its label, not a stretched 2x2 grid.
+it("sizes each answer chip to its label", () => {
   setup({
     reminder: {
       type: "commitment",
@@ -156,8 +158,8 @@ it("lays four answers out two by two, so none is left alone on a row", () => {
         .closest("[data-pill-style]")!
         .getAttribute("data-pill-style")!,
     ) as Record<string, unknown>;
-    expect(style.flexBasis).toBe("40%");
-    expect(style.flexGrow).toBe(1);
+    expect(style.flexBasis).toBeUndefined();
+    expect(style.flexGrow).toBeUndefined();
   }
 });
 
@@ -190,10 +192,35 @@ it("gives the answers' hitSlop room inside their row", () => {
   expect(screen.getByTestId("brief-answers").style.paddingBottom).toBe("4px");
 });
 
-it("opens with the coach mark, the same one the chat's replies carry", () => {
+// Owner 2026-12-14: a plain chat bubble with chips; no coach mark beside it
+// and no accent bar down its side.
+it("is a plain chat bubble, with no coach mark beside it", () => {
   setup();
-  expect(screen.getByTestId("coach-mark")).toBeTruthy();
-  expect(screen.getByTestId("coach-mark-glyph")).toBeTruthy();
+  expect(screen.queryByTestId("coach-mark")).toBeNull();
+  const bubble = screen.getByTestId("brief-message");
+  expect(bubble.style.backgroundColor).not.toBe("");
+  expect(bubble.style.borderBottomLeftRadius).not.toBe("");
+});
+
+it("draws no accent bar beside the reminder", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const bubble = screen.getByTestId("brief-message");
+  for (const el of [bubble, ...bubble.querySelectorAll("*")]) {
+    expect((el as HTMLElement).style?.borderLeftWidth ?? "").toBe("");
+  }
+});
+
+it("keeps the reminder's recap inside the bubble, above the chips", () => {
+  const { props } = setup({
+    consumedCalories: 0,
+    consumedProtein: 0,
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const bubble = screen.getByTestId("brief-message");
+  expect(bubble.textContent).toContain(props.brief.recap);
+  expect(bubble.contains(screen.getByTestId("brief-answers"))).toBe(false);
 });
 
 it("shows at most three chips, keeping room for a feature not yet used", () => {

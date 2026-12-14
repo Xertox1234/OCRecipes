@@ -11,12 +11,11 @@ import {
   actionPillTint,
 } from "@/components/action-pill";
 import { ThemedText } from "@/components/ThemedText";
-import { FontFamily, Spacing } from "@/constants/theme";
+import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { chatReplyTextFadeMs } from "@/constants/animations";
 import { hasUsedFeature } from "@/lib/feature-tips-storage";
 import { withFeatureChip } from "./coach-feature-chip";
 import BriefStatTiles from "./BriefStatTiles";
-import CoachMark, { COACH_MARK_GAP } from "./CoachMark";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
 
 const MAX_CHIPS = 3;
@@ -49,9 +48,9 @@ function chipsFor(suggestions: readonly string[]): string[] {
 /**
  * The coach's opening message in a new chat (spec 2026-11-08): greeting,
  * the day's recap and one pointer — or, when a reminder lit the
- * Coach tab dot, that reason first with buttons that answer it. Laid out like
- * an assistant message in `ChatBubble` (coach mark + text column). Its
- * starter prompts are `BriefStarters`, which the chat docks by the composer.
+ * Coach tab dot, that reason first with chips that answer it. A plain chat
+ * bubble with its chips underneath (owner 2026-12-14: no coach mark, no
+ * accent bar). Its starter prompts are `BriefStarters`, docked by the composer.
  *
  * The spoken text is its own `accessible` group; the answer buttons sit
  * beside it, never inside, so VoiceOver can still reach them.
@@ -99,7 +98,7 @@ export default function OpeningBrief({
   // One flowing sentence run for screen readers (the saved text uses blank
   // lines between parts).
   const spoken = reminder
-    ? reminder.lead
+    ? `${reminder.lead} ${brief.recap}`
     : dismissed
       ? brief.recap
       : brief.text.replace(/\n+/g, " ");
@@ -121,64 +120,56 @@ export default function OpeningBrief({
           </ThemedText>
         </View>
       )}
-      <View testID="brief-message" style={styles.row}>
-        <View style={styles.markSlot}>
-          <CoachMark />
-        </View>
-        <View style={styles.column}>
-          <View
-            accessible
-            accessibilityRole="text"
-            accessibilityLabel={`NutriCoach: ${spoken}`}
-          >
-            {reminder ? (
-              <View style={[styles.reminder, { borderLeftColor: theme.link }]}>
-                <ThemedText style={styles.text}>{reminder.lead}</ThemedText>
-              </View>
-            ) : (
-              <>
-                <ThemedText style={styles.text}>{brief.recap}</ThemedText>
-                <BriefStatTiles stats={brief.stats} />
-                {brief.pointer && (
-                  <ThemedText style={styles.text}>{brief.pointer}</ThemedText>
-                )}
-              </>
-            )}
-          </View>
-
-          {reminder && (
+      <View style={styles.message}>
+        <View
+          testID="brief-message"
+          accessible
+          accessibilityRole="text"
+          accessibilityLabel={`NutriCoach: ${spoken}`}
+          style={[
+            styles.bubble,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+        >
+          {reminder ? (
             <>
-              <View testID="brief-answers" style={styles.actions}>
-                {reminder.actions.map((action) => (
-                  <PressableScale
-                    key={action.label}
-                    onPress={() => runAction(action)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${action.label}, ${reminder.lead}`}
-                    hitSlop={ACTION_PILL_COMPACT_HIT_SLOP}
-                    style={[
-                      ACTION_PILL_COMPACT,
-                      styles.answer,
-                      { backgroundColor: actionPillTint(theme.link) },
-                    ]}
-                  >
-                    <ThemedText
-                      style={[ACTION_PILL_COMPACT_TEXT, { color: theme.link }]}
-                    >
-                      {action.label}
-                    </ThemedText>
-                  </PressableScale>
-                ))}
-              </View>
-              <ThemedText
-                style={[styles.text, styles.afterActions]}
-                accessibilityLabel={`NutriCoach: ${brief.recap}`}
-              >
-                {brief.recap}
-              </ThemedText>
+              <ThemedText style={styles.text}>{reminder.lead}</ThemedText>
+              <ThemedText style={styles.text}>{brief.recap}</ThemedText>
+            </>
+          ) : (
+            <>
+              <ThemedText style={styles.text}>{brief.recap}</ThemedText>
+              <BriefStatTiles stats={brief.stats} />
+              {brief.pointer && (
+                <ThemedText style={styles.text}>{brief.pointer}</ThemedText>
+              )}
             </>
           )}
         </View>
+
+        {reminder && (
+          <View testID="brief-answers" style={styles.actions}>
+            {reminder.actions.map((action) => (
+              <PressableScale
+                key={action.label}
+                onPress={() => runAction(action)}
+                accessibilityRole="button"
+                accessibilityLabel={`${action.label}, ${reminder.lead}`}
+                hitSlop={ACTION_PILL_COMPACT_HIT_SLOP}
+                style={[
+                  ACTION_PILL_COMPACT,
+                  { backgroundColor: actionPillTint(theme.link) },
+                ]}
+              >
+                <ThemedText
+                  style={[ACTION_PILL_COMPACT_TEXT, { color: theme.link }]}
+                >
+                  {action.label}
+                </ThemedText>
+              </PressableScale>
+            ))}
+          </View>
+        )}
       </View>
     </Animated.View>
   );
@@ -247,14 +238,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.xl,
   },
-  row: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: COACH_MARK_GAP,
+  message: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
+  // The user bubble's shape (`ChatBubble`), mirrored to the coach's side.
+  bubble: {
+    alignSelf: "flex-start",
+    maxWidth: "85%",
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.md,
+    borderBottomLeftRadius: BorderRadius.xs,
   },
-  markSlot: { marginTop: 2, flexShrink: 0 },
-  column: { flex: 1, gap: Spacing.sm },
   text: { fontSize: 15, lineHeight: 23, fontFamily: FontFamily.regular },
   // The empty chat's one centred line.
   greeting: {
@@ -263,7 +257,6 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     textAlign: "center",
   },
-  reminder: { borderLeftWidth: 3, paddingLeft: Spacing.sm, marginTop: 2 },
   // Answers and starters are the app's compact action pills (`action-pill.ts`).
   // The vertical padding is room for the pills' 4pt hitSlop, which RN clips
   // to the parent: without it the outer rows stop short of 44pt.
@@ -274,10 +267,6 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.xs,
     paddingBottom: Spacing.xs,
   },
-  // Two to a row, equal width: four answers make a 2x2 set instead of three
-  // and a lone "Drop it" (owner 2026-12-14).
-  answer: { flexGrow: 1, flexBasis: "40%", justifyContent: "center" },
-  afterActions: { marginTop: Spacing.xs },
   startersRow: { flexGrow: 0 },
   // About two thirds of a phone: a long prompt wraps to two lines instead of
   // filling the row, so the next one always peeks in from the edge.
