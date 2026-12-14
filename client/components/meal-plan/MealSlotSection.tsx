@@ -150,7 +150,11 @@ export const MealSlotSection = React.memo(function MealSlotSection({
       style={[
         styles.card,
         { backgroundColor: theme.surface },
-        !isDark && styles.cardShadow,
+        // Light mode lifts the card with a shadow; dark mode, where a shadow
+        // does not show, draws its edge.
+        isDark
+          ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }
+          : styles.cardShadow,
       ]}
     >
       <Pressable

@@ -163,10 +163,11 @@ export const MealSlotItem = React.memo(function MealSlotItem({
               height: 44,
               justifyContent: "center",
               alignItems: "center",
-              // The 44pt target reaches into the card's padding, so the
-              // circle sits beside the title, not across the card from it.
+              // The circle sits in the meal header's icon column and the
+              // title starts under the meal's name (see CONTENT_INSET).
               marginTop: CONTROL_TOP_OFFSET,
-              marginLeft: -Spacing.sm,
+              marginLeft: CHECK_OFFSET,
+              marginRight: CONTENT_INSET - Spacing.lg - CHECK_OFFSET - 44,
             },
             pressed && { opacity: 0.7 },
           ]}
@@ -183,7 +184,12 @@ export const MealSlotItem = React.memo(function MealSlotItem({
           />
         </Pressable>
       )}
-      <View style={styles.mealSlotContent}>
+      <View
+        style={[
+          styles.mealSlotContent,
+          !canConfirm && { marginLeft: CONTENT_INSET - Spacing.lg },
+        ]}
+      >
         <View style={styles.mealSlotTitleRow}>
           <ThemedText
             style={[
@@ -204,6 +210,14 @@ export const MealSlotItem = React.memo(function MealSlotItem({
             </ThemedText>
           ) : null}
         </View>
+        {/* Name, then its numbers, then what it contains: one rhythm. */}
+        {macroLine !== null && (
+          <ThemedText
+            style={[styles.mealSlotCalories, { color: theme.textSecondary }]}
+          >
+            {macroLine}
+          </ThemedText>
+        )}
         <RecipeAllergenLabel allergens={item.recipe?.allergens} />
         {family?.clashLines.map((line) => (
           <ThemedText
@@ -221,13 +235,6 @@ export const MealSlotItem = React.memo(function MealSlotItem({
             {line}
           </ThemedText>
         ))}
-        {macroLine !== null && (
-          <ThemedText
-            style={[styles.mealSlotCalories, { color: theme.textSecondary }]}
-          >
-            {macroLine}
-          </ThemedText>
-        )}
         {canChangeAudience ? (
           <Pressable
             onPress={() => onChangeAudience?.(item)}
@@ -274,6 +281,12 @@ export const MealSlotItem = React.memo(function MealSlotItem({
 // of a card that may run to four lines: a 44pt target centred on that line.
 const TITLE_LINE = 22;
 const CONTROL_TOP_OFFSET = (TITLE_LINE - 44) / 2;
+// The meal header's icon tile is 36pt from the card's 16pt edge, then a 12pt
+// gap: the dish title starts at 64pt, under the meal's name, and the check
+// circle centres on the tile's column (16 + 18 = 34pt).
+const ICON_TILE = 36;
+const CONTENT_INSET = Spacing.lg + ICON_TILE + Spacing.md;
+const CHECK_OFFSET = ICON_TILE / 2 - 22;
 
 const styles = StyleSheet.create({
   mealSlotItem: {
@@ -315,6 +328,8 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     minHeight: 44,
     alignSelf: "flex-start",
+    // The 44pt target brings its own air; take the row's bottom padding back.
+    marginBottom: -Spacing.sm,
   },
   audienceButtonText: {
     fontSize: 13,
