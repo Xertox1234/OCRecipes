@@ -1,12 +1,18 @@
 import React, { useCallback } from "react";
 import { View, FlatList, StyleSheet } from "react-native";
 import { Image } from "expo-image";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { resolveImageUrl } from "@/lib/query-client";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
+import {
+  AbsoluteFill,
+  Spacing,
+  BorderRadius,
+  FontFamily,
+  withOpacity,
+} from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { RecipeCandidate } from "@shared/types/taste-picks";
 
@@ -41,25 +47,47 @@ const RecipeCard = React.memo(function RecipeCard({
         styles.card,
         {
           borderColor: selected ? theme.link : theme.border,
-          borderWidth: selected ? 2 : 1,
-          backgroundColor: theme.backgroundDefault,
+          backgroundColor: theme.surface,
         },
+        selected && styles.cardSelected,
       ]}
     >
-      <View style={styles.imageContainer}>
+      {/* The tint and glyph sit under the photo: they show only while it
+          loads, or when a recipe has none. */}
+      <View
+        style={[
+          styles.imageContainer,
+          { backgroundColor: withOpacity(theme.link, 0.08) },
+        ]}
+      >
+        <Ionicons
+          name="restaurant-outline"
+          size={26}
+          color={withOpacity(theme.link, 0.45)}
+          style={styles.placeholderGlyph}
+        />
         <Image
           source={{ uri: resolveImageUrl(item.imageUrl) ?? undefined }}
           style={styles.image}
           contentFit="cover"
           cachePolicy="memory-disk"
         />
-        {selected && (
-          <View
-            style={[styles.checkmark, { backgroundColor: theme.accentSolid }]}
-          >
-            <Feather name="check" size={10} color={theme.buttonText} />
-          </View>
-        )}
+        <View
+          style={[
+            styles.checkmark,
+            selected
+              ? { backgroundColor: theme.accentSolid }
+              : {
+                  backgroundColor: withOpacity(theme.surface, 0.85),
+                  borderColor: withOpacity(theme.text, 0.25),
+                  borderWidth: 1.5,
+                },
+          ]}
+        >
+          {selected && (
+            <Feather name="check" size={14} color={theme.buttonText} />
+          )}
+        </View>
       </View>
       <View style={styles.cardBody}>
         <ThemedText type="small" numberOfLines={2} style={styles.cardTitle}>
@@ -119,42 +147,57 @@ export function TastePicksGrid({
   );
 }
 
-const CARD_IMAGE_HEIGHT = 90;
+const CARD_IMAGE_HEIGHT = 112;
+const CHECK_SIZE = 24;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: {
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing["2xl"],
   },
   row: {
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
+    gap: Spacing.md,
+    marginBottom: Spacing.md,
   },
   card: {
     flex: 1,
     borderRadius: BorderRadius.card,
+    borderWidth: 1,
     overflow: "hidden",
+  },
+  // A selected card's border grows inward by 1pt: the margin takes it back,
+  // so the grid does not shift when a card is toggled.
+  cardSelected: {
+    borderWidth: 2,
+    margin: -1,
   },
   imageContainer: {
     position: "relative",
+    height: CARD_IMAGE_HEIGHT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  placeholderGlyph: {
+    position: "absolute",
   },
   image: {
-    height: CARD_IMAGE_HEIGHT,
-    width: "100%",
+    ...AbsoluteFill,
   },
   checkmark: {
     position: "absolute",
-    top: Spacing.xs,
-    right: Spacing.xs,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: Spacing.sm,
+    right: Spacing.sm,
+    width: CHECK_SIZE,
+    height: CHECK_SIZE,
+    borderRadius: CHECK_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
   },
   cardBody: {
-    padding: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.md,
     gap: 2,
   },
   cardTitle: {

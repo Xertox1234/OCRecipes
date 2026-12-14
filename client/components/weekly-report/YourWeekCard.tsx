@@ -93,10 +93,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   eyebrow: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: 12,
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
+    fontFamily: FontFamily.medium,
+    fontSize: 13,
   },
   badge: {
     borderRadius: BorderRadius.full,

@@ -114,29 +114,40 @@ export default function TasteProfileScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <View style={[styles.header, { paddingTop: headerInset }]}>
-        <ThemedText type="body" style={{ color: theme.textSecondary }}>
-          Recipes you love — used to personalize your feed.
-        </ThemedText>
-        <View
-          style={[
-            styles.chip,
-            {
-              backgroundColor:
-                selectedIds.size > 0
-                  ? theme.accentSolid
-                  : withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
-            },
-          ]}
+        <ThemedText
+          accessibilityRole="header"
+          style={[styles.title, { color: theme.text }]}
         >
+          Recipes you love
+        </ThemedText>
+        <View style={styles.subRow}>
           <ThemedText
             type="small"
-            style={{
-              color: selectedIds.size > 0 ? theme.buttonText : theme.link,
-              fontFamily: FontFamily.semiBold,
-            }}
+            style={[styles.subtitle, { color: theme.textSecondary }]}
           >
-            {selectedIds.size} selected
+            We use them to personalize your feed.
           </ThemedText>
+          <View
+            style={[
+              styles.chip,
+              {
+                backgroundColor:
+                  selectedIds.size > 0
+                    ? theme.accentSolid
+                    : withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+              },
+            ]}
+          >
+            <ThemedText
+              type="small"
+              style={{
+                color: selectedIds.size > 0 ? theme.buttonText : theme.link,
+                fontFamily: FontFamily.semiBold,
+              }}
+            >
+              {selectedIds.size} selected
+            </ThemedText>
+          </View>
         </View>
       </View>
 
@@ -168,9 +179,19 @@ export default function TasteProfileScreen() {
       </View>
 
       <View
-        style={[styles.footer, { paddingBottom: bottomBudget + Spacing.xl }]}
+        style={[
+          styles.footer,
+          {
+            paddingBottom: bottomBudget + Spacing.lg,
+            backgroundColor: theme.backgroundRoot,
+            borderTopColor: theme.border,
+          },
+        ]}
       >
         <Button
+          // Neutral until there is something to save: a dimmed primary read
+          // as a broken button rather than a waiting one.
+          variant={isDirty ? "primary" : "secondary"}
           onPress={handleSave}
           disabled={isSubmitting || !isDirty}
           accessibilityLabel={isSubmitting ? "Saving..." : "Save Changes"}
@@ -192,12 +213,25 @@ const styles = StyleSheet.create({
   },
   container: { flex: 1 },
   header: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
-    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.xs,
+  },
+  title: {
+    fontSize: 24,
+    lineHeight: 32,
+    fontFamily: FontFamily.bold,
+  },
+  subRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.md,
+  },
+  subtitle: {
+    flex: 1,
   },
   chip: {
-    alignSelf: "flex-start",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.full,
@@ -210,7 +244,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   footer: {
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

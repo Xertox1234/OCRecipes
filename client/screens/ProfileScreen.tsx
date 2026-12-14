@@ -15,7 +15,10 @@ import { ThemedText } from "@/components/ThemedText";
 import { SkeletonBox, SkeletonProvider } from "@/components/SkeletonLoader";
 import { EmptyState } from "@/components/EmptyState";
 import { UpgradeModal } from "@/components/UpgradeModal";
-import { ProfileCard } from "@/components/profile/ProfileCard";
+import {
+  ProfileCard,
+  PROFILE_CARD_BODY_HEIGHT,
+} from "@/components/profile/ProfileCard";
 import { MiniWidgetRow } from "@/components/profile/MiniWidgetRow";
 import { LibraryGrid } from "@/components/profile/LibraryGrid";
 import { ProfileWeekCard } from "@/components/weekly-report/YourWeekCard";
@@ -29,7 +32,6 @@ import { Colors, Spacing, FontFamily, withOpacity } from "@/constants/theme";
 
 type Theme = (typeof Colors)["light"] | (typeof Colors)["dark"];
 
-const PROFILE_HEADER_EXPANDED = 120;
 const PROFILE_HEADER_COLLAPSED = 52;
 const PROFILE_COLLAPSE_THRESHOLD = 80;
 
@@ -64,6 +66,9 @@ export default function ProfileScreen() {
 
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
+  // The card draws under the status bar, so its full height includes the
+  // inset; a fixed height clipped the avatar on notched phones.
+  const headerExpandedHeight = insets.top + PROFILE_CARD_BODY_HEIGHT;
   const bleed = useColumnBleed();
   // State, not a ref: it is read during render (getEntering). Flipping it after
   // mount re-renders once, which is inert — Reanimated reads `entering` only
@@ -72,7 +77,7 @@ export default function ProfileScreen() {
 
   const { scrollHandler, scrollY, headerAnimatedStyle, isBarVisible } =
     useScrollLinkedHeader({
-      expandedHeight: PROFILE_HEADER_EXPANDED,
+      expandedHeight: headerExpandedHeight,
       collapsedHeight: PROFILE_HEADER_COLLAPSED,
       collapseThreshold: PROFILE_COLLAPSE_THRESHOLD,
       reducedMotion,
@@ -268,7 +273,7 @@ export default function ProfileScreen() {
         </Animated.View>
 
         {/* 1b. Coach weekly report — newest week, while it's fresh */}
-        <ProfileWeekCard style={styles.widgetSection} />
+        <ProfileWeekCard style={styles.weekSection} />
 
         {/* 2. Mini Widget Row */}
         {widgetData && (
@@ -447,14 +452,18 @@ const styles = StyleSheet.create({
   expandableHeader: {
     overflow: "hidden",
   },
+  weekSection: {
+    marginTop: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+  },
   widgetSection: {
-    marginTop: Spacing.xl,
+    marginTop: Spacing.md,
   },
   librarySection: {
-    marginTop: Spacing["3xl"],
+    marginTop: Spacing["2xl"],
   },
   settingsSection: {
-    marginTop: Spacing["3xl"],
+    marginTop: Spacing["2xl"],
   },
   // Skeleton styles
   skeletonCard: {
