@@ -52,7 +52,11 @@ import { RecentActionsRow } from "@/components/home/RecentActionsRow";
 import { FeatureTip } from "@/components/FeatureTip";
 import { useFeatureTip } from "@/hooks/useFeatureTip";
 import { CollapsibleSection } from "@/components/home/CollapsibleSection";
-import { formatCalorieAmount } from "@/components/home/daily-summary-utils";
+import {
+  calorieProgress,
+  formatCalorieAmount,
+  progressTrackOpacity,
+} from "@/components/home/daily-summary-utils";
 import { ActionRow } from "@/components/home/ActionRow";
 import { QuickLogDrawer } from "@/components/home/QuickLogDrawer";
 import {
@@ -79,6 +83,7 @@ import {
   FontFamily,
   BorderRadius,
   Shadows,
+  withOpacity,
 } from "@/constants/theme";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import {
@@ -119,6 +124,10 @@ export default function HomeScreen() {
   const { reducedMotion } = useAccessibility();
   const { user } = useAuthContext();
   const { theme, isDark } = useTheme();
+  const progressTrackColor = withOpacity(
+    theme.text,
+    progressTrackOpacity(isDark),
+  );
 
   const { sections, toggleSection, recentActions, recordAction, usageCounts } =
     useHomeActions();
@@ -646,6 +655,26 @@ export default function HomeScreen() {
           <ThemedText style={[styles.collapsedBarText, { color: theme.text }]}>
             {calorieText}
           </ThemedText>
+          {/* The calorie card's bar, in small, so the pinned bar still reads
+              as today's progress. */}
+          {budget ? (
+            <View
+              style={[
+                styles.miniTrack,
+                { backgroundColor: progressTrackColor },
+              ]}
+            >
+              <View
+                style={[
+                  styles.miniFill,
+                  {
+                    backgroundColor: theme.accentSolid,
+                    width: `${calorieProgress(budget.foodCalories, budget.calorieGoal) * 100}%`,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
           <Feather
             name="chevron-right"
             size={14}
@@ -751,29 +780,34 @@ export default function HomeScreen() {
                     : Shadows.small,
                 ]}
               >
-                {getActionsByGroup(key).map((action, i) => (
-                  <React.Fragment key={action.id}>
-                    {i > 0 ? (
-                      <View
-                        style={[
-                          styles.rowDivider,
-                          { backgroundColor: theme.border },
-                        ]}
-                      />
-                    ) : null}
-                    {action.renderInline ? (
-                      renderInlineAction(action)
-                    ) : (
-                      <ActionRow
-                        icon={action.icon}
-                        label={action.label}
-                        subtitle={action.subtitle}
-                        onPress={() => handleActionPress(action)}
-                        isLocked={isActionLocked(action)}
-                      />
-                    )}
-                  </React.Fragment>
-                ))}
+                {/* Inner clip: an open drawer's tinted body keeps the card's
+                    rounded corners (clipping the outer view would cut its iOS
+                    shadow). */}
+                <View style={styles.sectionCardClip}>
+                  {getActionsByGroup(key).map((action, i) => (
+                    <React.Fragment key={action.id}>
+                      {i > 0 ? (
+                        <View
+                          style={[
+                            styles.rowDivider,
+                            { backgroundColor: theme.border },
+                          ]}
+                        />
+                      ) : null}
+                      {action.renderInline ? (
+                        renderInlineAction(action)
+                      ) : (
+                        <ActionRow
+                          icon={action.icon}
+                          label={action.label}
+                          subtitle={action.subtitle}
+                          onPress={() => handleActionPress(action)}
+                          isLocked={isActionLocked(action)}
+                        />
+                      )}
+                    </React.Fragment>
+                  ))}
+                </View>
               </View>
             </CollapsibleSection>
           </Animated.View>
@@ -835,6 +869,10 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.lg,
     borderRadius: BorderRadius.card,
   },
+  sectionCardClip: {
+    borderRadius: BorderRadius.card,
+    overflow: "hidden",
+  },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
     // Starts under the label, past the 36pt icon (row padding lg + icon + gap md).
@@ -861,8 +899,19 @@ const styles = StyleSheet.create({
     minHeight: HOME_HEADER_COLLAPSED,
   },
   collapsedBarText: {
-    fontSize: 14,
-    fontFamily: FontFamily.medium,
+    fontSize: 15,
+    fontFamily: FontFamily.semiBold,
+  },
+  miniTrack: {
+    width: 56,
+    height: 6,
+    borderRadius: 3,
+    overflow: "hidden",
+    marginLeft: Spacing.xs,
+  },
+  miniFill: {
+    height: "100%",
+    borderRadius: 3,
   },
   expandableHeader: {
     overflow: "hidden",

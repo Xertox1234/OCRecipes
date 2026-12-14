@@ -8,3 +8,11 @@ export function calorieProgress(consumed: number, goal: number): number {
 export function formatCalorieAmount(consumed: number, goal: number): string {
   return `${Math.round(consumed).toLocaleString()} of ${Math.round(goal).toLocaleString()} kcal`;
 }
+
+/**
+ * Opacity of the text colour used for an empty progress track: a light wash,
+ * stronger on dark where a faint one vanishes against the card.
+ */
+export function progressTrackOpacity(isDark: boolean): number {
+  return isDark ? 0.16 : 0.08;
+}

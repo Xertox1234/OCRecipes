@@ -94,7 +94,7 @@ export function HomeInlineDrawer({
         <View
           style={[
             styles.iconCircle,
-            { backgroundColor: withOpacity(theme.link, 0.1) },
+            { backgroundColor: withOpacity(theme.link, 0.14) },
           ]}
         >
           <Feather

@@ -18,7 +18,11 @@ import {
   Shadows,
   withOpacity,
 } from "@/constants/theme";
-import { calorieProgress, formatCalorieAmount } from "./daily-summary-utils";
+import {
+  calorieProgress,
+  formatCalorieAmount,
+  progressTrackOpacity,
+} from "./daily-summary-utils";
 import type { DailyBudget } from "@/hooks/useDailyBudget";
 
 function formatCalorieSummary(consumed: number, goal: number): string {
@@ -121,11 +125,17 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
                 accessible={false}
               />
             </View>
-            {/* Track on a light link tint, fill in the AA-safe accent. */}
+            {/* Neutral track (a wash of the text colour, so it shows even
+                at 0), fill in the AA-safe accent. */}
             <View
               style={[
                 styles.progressTrack,
-                { backgroundColor: withOpacity(theme.link, 0.12) },
+                {
+                  backgroundColor: withOpacity(
+                    theme.text,
+                    progressTrackOpacity(isDark),
+                  ),
+                },
               ]}
             >
               <View
