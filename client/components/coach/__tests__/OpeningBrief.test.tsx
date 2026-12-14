@@ -61,12 +61,18 @@ it("shows the greeting, recap, three stat tiles and the pointer", () => {
   expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
 });
 
-it("reads as one coach message to a screen reader", () => {
-  const { props } = setup();
+it("reads as one coach message to a screen reader once the chat has started", () => {
+  const brief = renderOpeningBrief(input, "full");
+  renderComponent(
+    <OpeningBrief
+      brief={brief}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
   expect(
-    screen.getByLabelText(
-      `NutriCoach: ${props.brief.text.replace(/\n+/g, " ")}`,
-    ),
+    screen.getByLabelText(`NutriCoach: ${brief.text.replace(/\n+/g, " ")}`),
   ).toBeTruthy();
 });
 
@@ -146,8 +152,10 @@ it("gives the answers' hitSlop room inside their row", () => {
 // and no accent bar down its side.
 it("is a plain chat bubble, with no coach mark beside it", () => {
   setup();
-  expect(screen.queryByTestId("coach-mark")).toBeNull();
   const bubble = screen.getByTestId("brief-message");
+  expect(
+    bubble.parentElement!.querySelector('[data-testid="coach-mark"]'),
+  ).toBeNull();
   expect(bubble.style.backgroundColor).not.toBe("");
   expect(bubble.style.borderBottomLeftRadius).not.toBe("");
 });
@@ -162,15 +170,97 @@ it("draws no accent bar beside the reminder", () => {
   }
 });
 
-it("keeps the reminder's recap inside the bubble, above the chips", () => {
+// Owner 2026-12-14 (research round): the greeting is a lockup, the coach
+// mark above it and the day's recap as a grey line under it. The bubble
+// holds only the coach's question.
+it("draws the coach mark above the greeting and the recap under it", () => {
+  const { props } = setup();
+  const lockup = screen.getByTestId("brief-lockup");
+  const mark = screen.getByTestId("coach-mark");
+  const greeting = screen.getByText("Good afternoon, Will.");
+  const subline = screen.getByTestId("brief-subline");
+  expect(lockup.contains(mark)).toBe(true);
+  expect(subline.textContent).toBe(props.brief.recap);
+  // Document order: the mark, then the greeting, then the subline.
+  expect(
+    mark.compareDocumentPosition(greeting) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    greeting.compareDocumentPosition(subline) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getByTestId("brief-message").textContent).not.toContain(
+    props.brief.recap,
+  );
+});
+
+it("keeps only the check-in question in the bubble", () => {
   const { props } = setup({
     consumedCalories: 0,
     consumedProtein: 0,
     reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
   });
+  const lead = props.brief.reminder!.lead;
   const bubble = screen.getByTestId("brief-message");
-  expect(bubble.textContent).toContain(props.brief.recap);
+  expect(bubble.textContent).toBe(lead);
+  expect(bubble.getAttribute("aria-label")).toBe(`NutriCoach: ${lead}`);
+  expect(screen.getByTestId("brief-subline").textContent).toBe(
+    props.brief.recap,
+  );
   expect(bubble.contains(screen.getByTestId("brief-answers"))).toBe(false);
+});
+
+it("puts the recap back in the bubble once the greeting has gone", () => {
+  const brief = renderOpeningBrief(
+    {
+      ...input,
+      reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+    },
+    "full",
+  );
+  renderComponent(
+    <OpeningBrief
+      brief={brief}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
+  expect(screen.queryByTestId("brief-lockup")).toBeNull();
+  expect(screen.getByTestId("brief-message").textContent).toContain(
+    brief.recap,
+  );
+});
+
+it("draws no bubble when the brief is only a recap", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(input, "short")}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId("brief-subline")).toBeTruthy();
+  expect(screen.queryByTestId("brief-message")).toBeNull();
+});
+
+// The user's bubble is backgroundTertiary (tan); the coach's is the white
+// card surface with a hairline, so the two never read as one speaker.
+it("colours the coach bubble apart from the user's", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const bubble = screen.getByTestId("brief-message");
+  expect(bubble.style.backgroundColor).toBe("rgb(255, 255, 255)");
+  expect(bubble.style.borderColor).not.toBe("");
+});
+
+// The bubble and its chips sit on the composer as one group.
+it("adds no space under the chips", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  expect(screen.getByTestId("opening-brief").style.marginBottom).toBe("");
 });
 
 it("leads with the reminder and answers it with a send", () => {

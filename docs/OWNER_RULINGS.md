@@ -90,6 +90,10 @@ user data.
   shows no starter prompts, and the brief is a plain bubble with only its answer chips); one composer capsule with the camera and
   headphones inside the field; a softer user bubble and a real coach mark instead of the avatar
   dot; a lighter focus ring app-wide; the tab bar hides while the iOS keyboard is up.
+- **Coach empty chat: greeting lockup** (2026-12-14, after chat-app research): the coach mark
+  above the centred greeting, the day's recap as a grey line under it; the bubble holds only the
+  check-in question, white with a hairline (never the user's tan), right on the composer with its
+  chips; the header's thread chips hide on the empty chat behind a Conversations icon.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at
   sign-in, ever; two-step is optional and by emailed code only. Don't re-propose authenticator
   apps, recovery codes or a 15-character policy. A wrong identity-token key keeps the server running

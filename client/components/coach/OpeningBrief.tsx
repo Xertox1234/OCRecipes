@@ -14,6 +14,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { chatReplyTextFadeMs } from "@/constants/animations";
 import BriefStatTiles from "./BriefStatTiles";
+import CoachMark from "./CoachMark";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
 
 interface OpeningBriefProps {
@@ -35,10 +36,14 @@ interface OpeningBriefProps {
 /**
  * The coach's opening message in a new chat (spec 2026-11-08): greeting,
  * the day's recap and one pointer — or, when a reminder lit the
- * Coach tab dot, that reason first with chips that answer it. A plain chat
- * bubble with its chips underneath (owner 2026-12-14: no coach mark, no
- * accent bar). The empty chat has no
- * starter prompts (owner 2026-12-14).
+ * Coach tab dot, that reason first with chips that answer it.
+ *
+ * Owner 2026-12-14: the empty chat opens on a centred lockup (the coach
+ * mark, the greeting, the recap as a grey line under it) and the coach's
+ * question as a plain white bubble right above the composer, its chips
+ * under it. No mark or accent bar on the bubble, and no starter prompts.
+ * Once the chat has a message the lockup goes and the recap moves back into
+ * the bubble.
  *
  * The spoken text is its own `accessible` group; the answer buttons sit
  * beside it, never inside, so VoiceOver can still reach them.
@@ -83,57 +88,88 @@ export default function OpeningBrief({
   };
 
   const reminder = dismissed ? null : brief.reminder;
+  // With the greeting showing, the recap is the lockup's subline, not part
+  // of the bubble.
+  const recapInBubble = !showGreeting;
   // One flowing sentence run for screen readers (the saved text uses blank
   // lines between parts).
   const spoken = reminder
-    ? `${reminder.lead} ${brief.recap}`
+    ? recapInBubble
+      ? `${reminder.lead} ${brief.recap}`
+      : reminder.lead
     : dismissed
-      ? brief.recap
-      : brief.text.replace(/\n+/g, " ");
+      ? recapInBubble
+        ? brief.recap
+        : ""
+      : recapInBubble
+        ? brief.text.replace(/\n+/g, " ")
+        : (brief.pointer ?? "");
+  // The short form is only a recap: with it in the subline there is no
+  // bubble left to draw.
+  const hasBubble =
+    !!reminder ||
+    recapInBubble ||
+    (!dismissed && (brief.stats.length > 0 || !!brief.pointer));
 
   return (
     <Animated.View
       entering={
         reducedMotion ? undefined : FadeIn.duration(chatReplyTextFadeMs)
       }
+      testID="opening-brief"
       style={styles.container}
     >
       {/* Owner 2026-12-14: only the greeting sits mid-screen; the rest is an
           ordinary coach message at the bottom. The greeting goes once the
           chat has a message (and is not part of the saved text). */}
       {showGreeting && (
-        <View style={styles.greetingArea}>
+        <View testID="brief-lockup" style={styles.greetingArea}>
+          <CoachMark size={LOCKUP_MARK_SIZE} />
           <ThemedText accessibilityRole="header" style={styles.greeting}>
             {brief.greeting}
+          </ThemedText>
+          <ThemedText
+            testID="brief-subline"
+            style={[styles.subline, { color: theme.textSecondary }]}
+          >
+            {brief.recap}
           </ThemedText>
         </View>
       )}
       <View style={styles.message}>
-        <View
-          testID="brief-message"
-          accessible
-          accessibilityRole="text"
-          accessibilityLabel={`NutriCoach: ${spoken}`}
-          style={[
-            styles.bubble,
-            { backgroundColor: theme.backgroundSecondary },
-          ]}
-        >
-          {reminder ? (
-            <>
-              <ThemedText style={styles.text}>{reminder.lead}</ThemedText>
-              <ThemedText style={styles.text}>{brief.recap}</ThemedText>
-            </>
-          ) : (
-            <>
-              <ThemedText style={styles.text}>{brief.recap}</ThemedText>
-              <BriefStatTiles stats={brief.stats} />
-              {brief.pointer && (
-                <ThemedText style={styles.text}>{brief.pointer}</ThemedText>
-              )}
-            </>
-          )}
-        </View>
+        {hasBubble && (
+          <View
+            testID="brief-message"
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={`NutriCoach: ${spoken}`}
+            style={[
+              styles.bubble,
+              // The card surface with a hairline: apart from the user's tan
+              // bubble (backgroundTertiary), so the speakers never blur.
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            {reminder ? (
+              <>
+                <ThemedText style={styles.text}>{reminder.lead}</ThemedText>
+                {recapInBubble && (
+                  <ThemedText style={styles.text}>{brief.recap}</ThemedText>
+                )}
+              </>
+            ) : (
+              <>
+                {recapInBubble && (
+                  <ThemedText style={styles.text}>{brief.recap}</ThemedText>
+                )}
+                {!dismissed && <BriefStatTiles stats={brief.stats} />}
+                {!dismissed && brief.pointer && (
+                  <ThemedText style={styles.text}>{brief.pointer}</ThemedText>
+                )}
+              </>
+            )}
+          </View>
+        )}
 
         {reminder && (
           <View testID="brief-answers" style={styles.actions}>
@@ -163,15 +199,28 @@ export default function OpeningBrief({
   );
 }
 
+/** The lockup's mark: twice the thread's, so it reads as the coach's face. */
+const LOCKUP_MARK_SIZE = 44;
+
 const styles = StyleSheet.create({
-  // Fills the chat's empty space: the greeting takes what the message leaves.
-  container: { flexGrow: 1, paddingTop: Spacing.md, marginBottom: Spacing.sm },
+  // Fills the chat's empty space: the lockup takes what the message leaves,
+  // and the message sits on the composer with no space of its own under it.
+  container: { flexGrow: 1, paddingTop: Spacing.md },
   greetingArea: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xl,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.xl,
+  },
+  // The recap under the greeting: one quiet line, not a second heading.
+  subline: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: FontFamily.regular,
+    textAlign: "center",
   },
   message: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
   // The user bubble's shape (`ChatBubble`), mirrored to the coach's side.
@@ -183,6 +232,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
     borderBottomLeftRadius: BorderRadius.xs,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   text: { fontSize: 15, lineHeight: 23, fontFamily: FontFamily.regular },
   // The empty chat's one centred line.

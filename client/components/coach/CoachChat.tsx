@@ -2186,11 +2186,13 @@ export default function CoachChat({
         ListFooterComponent={streamingFooter ?? undefined}
         ListEmptyComponent={historyErrorEmpty ?? suggestedPrompts ?? undefined}
         style={styles.messageList}
-        // A new chat's brief fills the empty thread: the greeting mid-screen,
-        // its message at the bottom, the starters by the composer.
+        // A new chat's brief fills the empty thread: the greeting lockup
+        // mid-screen, its message sitting right on the composer (no list
+        // padding under it, not visible to the FlatList mock: checked on the
+        // simulator).
         contentContainerStyle={[
           styles.messageContent,
-          showBrief && chatItems.length === 0 && styles.fillContent,
+          showBrief && chatItems.length === 0 && styles.briefContent,
         ]}
         ListHeaderComponentStyle={
           showBrief && chatItems.length === 0 ? styles.fillContent : undefined
@@ -2287,6 +2289,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.lg,
   },
   fillContent: { flexGrow: 1 },
+  briefContent: { flexGrow: 1, paddingBottom: Spacing.sm },
   historyError: {
     alignItems: "center",
     gap: Spacing.sm,
