@@ -19,6 +19,7 @@ import {
   getPantryPlanStartDate,
   getWeekDates,
   isBeyondForwardLimit,
+  isDayBeyondForwardLimit,
   parseLocalDateString,
 } from "../grid";
 
@@ -250,6 +251,26 @@ describe("isBeyondForwardLimit", () => {
 
   it("never limits moving into the past", () => {
     expect(isBeyondForwardLimit(new Date(2026, 9, 1), today, 7)).toBe(false);
+  });
+});
+
+describe("isDayBeyondForwardLimit", () => {
+  // today is Monday 16 Nov; today + 7 is Monday 23 Nov, whose grid week runs
+  // Sunday 22 to Saturday 28.
+  it("allows every day of the furthest week the grid can show", () => {
+    expect(isDayBeyondForwardLimit(new Date(2026, 10, 28), today, 7)).toBe(
+      false,
+    );
+  });
+
+  it("refuses the first day of the week after it", () => {
+    expect(isDayBeyondForwardLimit(new Date(2026, 10, 29), today, 7)).toBe(
+      true,
+    );
+  });
+
+  it("never limits moving into the past", () => {
+    expect(isDayBeyondForwardLimit(new Date(2026, 9, 1), today, 7)).toBe(false);
   });
 });
 

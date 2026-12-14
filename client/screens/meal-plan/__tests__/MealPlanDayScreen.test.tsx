@@ -167,7 +167,8 @@ vi.mock("@/hooks/useMealPlan", () => ({
   useMealPlanItems: (...args: unknown[]) => {
     hookCalls.mealPlanItems.push(args);
     return {
-      data: mealPlanItemsData.value,
+      // TanStack v5: a query that is loading has no data yet.
+      data: mealPlanQueryState.isLoading ? undefined : mealPlanItemsData.value,
       isLoading: mealPlanQueryState.isLoading,
       isRefetching: false,
       isLoadingError: mealPlanQueryState.isLoadingError,
@@ -233,6 +234,8 @@ vi.mock("@/context/PremiumContext", () => ({
   usePremiumContext: () => ({
     features: TIER_FEATURES.free,
     isPremium: false,
+    isPremiumResolved: true,
+    refreshSubscription: vi.fn(),
   }),
 }));
 
@@ -370,7 +373,8 @@ vi.mock("@/lib/run-after-transition", () => ({
 }));
 
 vi.mock("@/components/UpgradeModal", () => ({
-  UpgradeModal: () => null,
+  UpgradeModal: ({ visible }: { visible: boolean }) =>
+    visible ? <div data-testid="upgrade-modal" /> : null,
 }));
 
 // ── Local @gorhom/bottom-sheet override (shadows the global vitest.config.mts
@@ -525,7 +529,9 @@ describe("MealPlanDayScreen — unified activeSheet back-handler wiring", () => 
   }
 
   function openAddItemMenu() {
-    fireEvent.click(screen.getByRole("button", { name: /^Add \w+ item$/ }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Add \w+ item$/ })[0],
+    );
   }
 
   it("registers exactly 1 hardwareBackPress listener for the unified back handler", () => {
@@ -741,7 +747,7 @@ describe("MealPlanDayScreen — planned_date is keyed to the local calendar day"
     renderComponent(<MealPlanDayScreen />);
     // Positive control: the day's sections did render.
     expect(
-      screen.getByRole("button", { name: /^Add \w+ item$/ }),
+      screen.getAllByRole("button", { name: /^Add \w+ item$/ })[0],
     ).toBeDefined();
     expect(screen.queryByLabelText("Next week")).toBeNull();
     expect(screen.queryByLabelText("Previous week")).toBeNull();
@@ -778,6 +784,140 @@ describe("MealPlanDayScreen — planned_date is keyed to the local calendar day"
         "2026-08-30",
         "2026-09-05",
       ]);
+    });
+  });
+
+  describe("the day's meal sections", () => {
+    function planned(mealType: string, id: number) {
+      return {
+        id,
+        userId: "test-user",
+        recipeId: null,
+        scannedItemId: null,
+        plannedDate: "2026-09-02",
+        mealType,
+        servings: "1",
+        sortOrder: 0,
+        createdAt: INSTANT,
+        recipe: null,
+        scannedItem: null,
+      };
+    }
+    const SECTION = /^(Breakfast|Lunch|Snack|Dinner)\b/;
+
+    afterEach(() => {
+      mealPlanItemsData.value = [];
+    });
+
+    it("lists the meals in the week grid's order", () => {
+      mealPlanItemsData.value = [planned("dinner", 1)];
+      renderComponent(<MealPlanDayScreen />);
+      const order = screen
+        .getAllByRole("button", { name: SECTION })
+        .map((b) => b.getAttribute("aria-label")?.match(SECTION)?.[1]);
+      expect(order).toEqual(["Breakfast", "Lunch", "Snack", "Dinner"]);
+    });
+
+    it("opens every meal that has something planned, not only the meal for this hour", () => {
+      // 00:30 is breakfast time; only dinner is planned.
+      mealPlanItemsData.value = [planned("dinner", 1)];
+      renderComponent(<MealPlanDayScreen />);
+      expect(
+        screen.getByRole("button", { name: /^Dinner, expanded$/ }),
+      ).toBeDefined();
+      expect(
+        screen.getByRole("button", { name: /^Breakfast, expanded$/ }),
+      ).toBeDefined();
+      expect(
+        screen.getByRole("button", { name: /^Lunch, collapsed$/ }),
+      ).toBeDefined();
+    });
+
+    it("opens a closed meal when its Add button is used, so the new item shows", () => {
+      mealPlanItemsData.value = [planned("dinner", 1)];
+      renderComponent(<MealPlanDayScreen />);
+      // The header's "add" action: what the Add chip and VoiceOver both call.
+      // The latest render's header: the capture list spans every test.
+      const header = capturedPressables.findLast(
+        (p) => p.accessibilityLabel === "Lunch, collapsed",
+      )!;
+      act(() =>
+        (
+          header.onAccessibilityAction as (e: {
+            nativeEvent: { actionName: string };
+          }) => void
+        )({ nativeEvent: { actionName: "add" } }),
+      );
+      // The add sheet is open, which hides the screen behind it from screen
+      // readers; the section underneath has opened all the same.
+      expect(
+        screen.getByRole("button", { name: /^Lunch, expanded$/, hidden: true }),
+      ).toBeDefined();
+    });
+
+    it("gives an empty closed meal its own Add button", () => {
+      mealPlanItemsData.value = [planned("dinner", 1)];
+      renderComponent(<MealPlanDayScreen />);
+      // Lunch is empty and closed, yet can still be added to in one tap.
+      expect(
+        screen.getByRole("button", { name: "Add lunch item" }),
+      ).toBeDefined();
+    });
+  });
+
+  describe("the day header", () => {
+    afterEach(() => {
+      routeParams.current = undefined;
+    });
+
+    it("names the date under a relative label", () => {
+      renderComponent(<MealPlanDayScreen />);
+      expect(screen.getByText("Today")).toBeDefined();
+      expect(screen.getByText("Wednesday, Sep 2")).toBeDefined();
+    });
+
+    it("steps to the next and the previous day", () => {
+      renderComponent(<MealPlanDayScreen />);
+      fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+      expect(screen.getByText("Tomorrow")).toBeDefined();
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        "GET",
+        "/api/daily-summary?date=2026-09-03",
+        undefined,
+        expect.anything(),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
+      fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
+      expect(screen.getByText("Yesterday")).toBeDefined();
+    });
+
+    // Today is Wednesday 2 Sep; a free plan's grid reaches the week of 9 Sep,
+    // Sunday 6 to Saturday 12, so the day arrows reach the same days.
+    it("steps through every day the week grid can show", () => {
+      routeParams.current = { date: "2026-09-09" };
+      renderComponent(<MealPlanDayScreen />);
+      fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+      expect(screen.queryByTestId("upgrade-modal")).toBeNull();
+      expect(screen.getByText("Thursday, Sep 10")).toBeDefined();
+    });
+
+    it("offers the upgrade instead of stepping past the furthest week a free plan shows", () => {
+      routeParams.current = { date: "2026-09-12" };
+      renderComponent(<MealPlanDayScreen />);
+      fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+      expect(screen.getByTestId("upgrade-modal")).toBeDefined();
+      expect(screen.getByText("Saturday, Sep 12")).toBeDefined();
+    });
+
+    it("keeps the day and its arrows on screen while another week loads", () => {
+      const { rerender } = renderComponent(<MealPlanDayScreen />);
+      mealPlanQueryState.isLoading = true;
+      try {
+        rerender(<MealPlanDayScreen />);
+        expect(screen.getByRole("button", { name: "Next day" })).toBeDefined();
+      } finally {
+        mealPlanQueryState.isLoading = false;
+      }
     });
   });
 
@@ -922,7 +1062,9 @@ describe("MealPlanDayScreen — Android TalkBack background trap", () => {
 
   it("hides the background content from the Android accessibility tree while the add-item-menu sheet is open", () => {
     renderComponent(<MealPlanDayScreen />);
-    fireEvent.click(screen.getByRole("button", { name: /^Add \w+ item$/ }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Add \w+ item$/ })[0],
+    );
     expect(
       screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
     ).toBe("true");
@@ -930,7 +1072,9 @@ describe("MealPlanDayScreen — Android TalkBack background trap", () => {
 
   it("releases the background trap once the add-item-menu sheet is dismissed — a trap that never releases makes the screen unusable to TalkBack", () => {
     renderComponent(<MealPlanDayScreen />);
-    fireEvent.click(screen.getByRole("button", { name: /^Add \w+ item$/ }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Add \w+ item$/ })[0],
+    );
     expect(
       screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
     ).toBe("true");
@@ -1271,6 +1415,20 @@ describe("MealPlanDayScreen — meal-plan fetch error handling", () => {
 // skip a screen that MOUNTS already errored (announcing on top of initial
 // focus), so every test here starts in the loading skeleton and rerenders
 // into the error — the transition a real failed fetch produces.
+describe("MealPlanDayScreen — the day's calorie summary", () => {
+  afterEach(() => cleanup());
+
+  it("is a compact strip above the meals, not the large ring", () => {
+    renderComponent(<MealPlanDayScreen />);
+    const summary = screen.getByTestId("day-calorie-summary");
+    // Same spoken label the ring had.
+    expect(summary.getAttribute("aria-label")).toMatch(
+      /^\d+ of 2000 calories consumed/,
+    );
+    expect(summary.textContent).toContain("of 2,000 kcal");
+  });
+});
+
 describe("MealPlanDayScreen — fetch errors are announced for screen readers", () => {
   const ITEMS_COPY = "Couldn't load your meal plan. Try again.";
   const BUDGET_COPY = "Couldn't load your calorie budget. Try again.";
@@ -1687,7 +1845,49 @@ describe("MealSlotSection suggest accessibility action", () => {
       />,
     );
     const headerProps = findHeaderProps();
-    expect(headerProps!.accessibilityActions).toBeUndefined();
+    const actions = (headerProps!.accessibilityActions ?? []) as {
+      name: string;
+    }[];
+    expect(actions.map((a) => a.name)).not.toContain("suggest");
+  });
+
+  it("exposes no action at all on a collapsed section that has items", () => {
+    renderComponent(
+      <MealSlotSection
+        {...baseSectionProps}
+        items={[{ id: 7 } as MealPlanItemWithRelations]}
+        sectionSummary={{ itemCount: 1, totalCalories: 300 }}
+        onSuggest={vi.fn()}
+        canSuggest={true}
+        canConfirm={false}
+        isExpanded={false}
+      />,
+    );
+    expect(findHeaderProps()!.accessibilityActions).toBeUndefined();
+  });
+
+  it("routes a collapsed empty section's add action to onAddItem, since iOS can't reach its Add chip", () => {
+    const onAddItem = vi.fn();
+    renderComponent(
+      <MealSlotSection
+        {...baseSectionProps}
+        onAddItem={onAddItem}
+        onSuggest={vi.fn()}
+        canSuggest={true}
+        canConfirm={false}
+        isExpanded={false}
+      />,
+    );
+    const headerProps = findHeaderProps();
+    expect(headerProps!.accessibilityActions).toEqual([
+      { name: "add", label: "Add breakfast item" },
+    ]);
+    act(() => {
+      (headerProps!.onAccessibilityAction as (e: unknown) => void)({
+        nativeEvent: { actionName: "add" },
+      });
+    });
+    expect(onAddItem).toHaveBeenCalledWith("breakfast");
   });
 
   it("dispatches onSuggest when the suggest accessibility action fires", () => {

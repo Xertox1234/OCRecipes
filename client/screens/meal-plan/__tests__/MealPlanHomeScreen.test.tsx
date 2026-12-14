@@ -344,6 +344,15 @@ describe("MealPlanHomeScreen — the week grid", () => {
     RN.Platform.OS = originalPlatformOS;
   });
 
+  it("titles the page Meal Planner inside the scroll, so it scrolls away", () => {
+    renderComponent(<MealPlanHomeScreen />);
+    const title = screen.getByText("Meal Planner");
+    expect(title.getAttribute("role")).toBe("header");
+    expect(screen.getByTestId("meal-plan-home-scroll").contains(title)).toBe(
+      true,
+    );
+  });
+
   it("requests the visible Sunday-to-Saturday week", () => {
     renderComponent(<MealPlanHomeScreen />);
     expect(lastWindow()).toEqual(["2026-11-15", "2026-11-21"]);
@@ -684,9 +693,12 @@ describe("MealPlanHomeScreen — the week grid", () => {
   });
 
   describe("the actions under the grid", () => {
-    it("opens the grocery lists for everyone", () => {
+    // The Grocery Lists chip above the grid is the one way in; a second
+    // button under the grid repeated it (critique F7, 2026-12-13).
+    it("repeats no grocery button under the grid; the chip opens the lists", () => {
       renderComponent(<MealPlanHomeScreen />);
-      fireEvent.click(screen.getByLabelText("Open grocery lists"));
+      expect(screen.queryByLabelText("Open grocery lists")).toBeNull();
+      fireEvent.click(screen.getByLabelText("Grocery Lists"));
       expect(navigate).toHaveBeenLastCalledWith("GroceryLists");
     });
 
@@ -721,12 +733,11 @@ describe("MealPlanHomeScreen — the week grid", () => {
       });
     });
 
-    it("shows neither action when the week failed to load", () => {
+    it("shows no Plan from pantry when the week failed to load", () => {
       itemsData.value = undefined;
       queryState.isLoadingError = true;
       plan.isPremium = true;
       renderComponent(<MealPlanHomeScreen />);
-      expect(screen.queryByLabelText("Open grocery lists")).toBeNull();
       expect(screen.queryByLabelText("Plan meals from your pantry")).toBeNull();
     });
   });

@@ -24,8 +24,10 @@ import { type GridDay, getCellAccessibilityLabel } from "./week-grid-utils";
 // bottom; without one, the text sits on the plain cell. Heights are fixed so
 // the grid stays a grid; text scaling is capped to what still fits (the day
 // screen shows every meal at full Dynamic Type size).
-export const CELL_HEIGHT = 100;
-export const DAY_HEADER_HEIGHT = 52;
+// Short enough that the per-day kcal row under the grid clears the tab bar on
+// a phone; the text still fits at the 1.2x cap (`getCellContentHeight`).
+export const CELL_HEIGHT = 92;
+export const DAY_HEADER_HEIGHT = 48;
 /**
  * Cap on Dynamic Type inside the grid. See `getCellContentHeight`.
  *
@@ -47,7 +49,8 @@ const TITLE_LINE_HEIGHT = 14;
 // 11pt is the smallest text the grid draws (the iOS floor).
 const EXTRA_LINE_FONT_SIZE = 11;
 const EXTRA_LINE_HEIGHT = 14;
-const BODY_PADDING_TOP = 5;
+/** Where a cell's title starts; the grid's row labels start on the same line. */
+export const BODY_PADDING_TOP = 5;
 const BODY_PADDING_BOTTOM = 6;
 const TITLE_LINES_WITH_IMAGE = 2;
 const TITLE_LINES_WITHOUT_IMAGE = 3;
@@ -95,7 +98,7 @@ export const WeekGridCell = React.memo(function WeekGridCell({
   onAddPress: (dateStr: string, mealType: MealType) => void;
   onDayPress: (dateStr: string) => void;
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const cell = day.cells[mealType];
   const accessibilityLabel = getCellAccessibilityLabel(day, mealType);
 
@@ -130,7 +133,16 @@ export const WeekGridCell = React.memo(function WeekGridCell({
     <PressableScale
       scaleTo={0.97}
       onPress={() => onDayPress(day.dateStr)}
-      style={[styles.cell, { backgroundColor: theme.backgroundSecondary }]}
+      style={[
+        styles.cell,
+        // In dark mode the secondary tier sits too close to the page for a
+        // planned meal to stand out from an empty slot; lift it one tier.
+        {
+          backgroundColor: isDark
+            ? theme.backgroundTertiary
+            : theme.backgroundSecondary,
+        },
+      ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
@@ -243,9 +255,10 @@ const styles = StyleSheet.create({
     paddingTop: BODY_PADDING_TOP,
     paddingBottom: BODY_PADDING_BOTTOM,
   },
+  // Without a picture the title starts at the cell's top left, so titles of
+  // one, two or three lines all begin on the same line along a row.
   bodyFill: {
     flex: 1,
-    justifyContent: "space-between",
   },
   overlay: {
     position: "absolute",
@@ -259,7 +272,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: TITLE_FONT_SIZE,
     lineHeight: TITLE_LINE_HEIGHT,
-    fontFamily: FontFamily.regular,
+    fontFamily: FontFamily.medium,
   },
   extraLine: {
     fontSize: EXTRA_LINE_FONT_SIZE,

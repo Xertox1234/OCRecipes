@@ -17,6 +17,7 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
@@ -72,7 +73,6 @@ import {
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
 import { useHaptics } from "@/hooks/useHaptics";
-import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { invalidateMealPlanItems, useMealPlanItems } from "@/hooks/useMealPlan";
 import { useMealPlanSheets } from "@/hooks/useMealPlanSheets";
 import { usePlanFamily } from "@/hooks/useFamily";
@@ -122,7 +122,12 @@ function announceWeek(anchor: Date): void {
  */
 export default function MealPlanHomeScreen() {
   const navigation = useNavigation<MealPlanHomeScreenNavigationProp>();
-  const contentInset = useHeaderContentInset(Spacing.sm);
+  // No navigation bar on this screen (owner, 2026-12-13): the page title is
+  // part of the content and scrolls away with it. The scroll view starts
+  // below the status bar, so content never runs under the clock and the iOS
+  // pull-to-refresh spinner (drawn at the scroll view's top) stays in view.
+  const insets = useSafeAreaInsets();
+  const contentInset = Spacing.lg;
   const tabBarHeight = useBottomTabBarHeight();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -410,6 +415,7 @@ export default function MealPlanHomeScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         testID="meal-plan-home-scroll"
+        style={{ marginTop: insets.top }}
         contentContainerStyle={{
           paddingTop: contentInset,
           paddingBottom: tabBarHeight + Spacing.xl,
@@ -429,6 +435,9 @@ export default function MealPlanHomeScreen() {
           isAnySheetOpen ? "no-hide-descendants" : "auto"
         }
       >
+        <ThemedText type="h2" style={styles.pageTitle}>
+          Meal Planner
+        </ThemedText>
         {/* Top action chips: one scrolling row, so a fourth chip never wraps
             alone onto a second line. */}
         <ScrollView
@@ -586,8 +595,9 @@ export default function MealPlanHomeScreen() {
               onAddPress={handleAddPress}
               onDayPress={handleDayPress}
             />
-            <View style={styles.actions}>
-              {canPlanFromPantry && (
+            {/* Grocery Lists lives in the chips above; it is not repeated here. */}
+            {canPlanFromPantry && (
+              <View style={styles.actions}>
                 <Button
                   variant="secondary"
                   style={styles.action}
@@ -596,16 +606,8 @@ export default function MealPlanHomeScreen() {
                 >
                   Plan from pantry
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                style={styles.action}
-                onPress={handleGroceryLists}
-                accessibilityLabel="Open grocery lists"
-              >
-                Grocery lists
-              </Button>
-            </View>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -681,6 +683,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  pageTitle: {
+    paddingHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
   topActionsScroll: {
     flexGrow: 0,
     marginBottom: Spacing.sm,
@@ -722,7 +728,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: Spacing.sm,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   weekArrow: {
     width: 44,
@@ -751,9 +757,6 @@ const styles = StyleSheet.create({
   },
   action: {
     flex: 1,
-    // Two buttons share the row, so each gives its label more room: at the
-    // default padding "Plan from pantry" wraps on narrower phones.
-    paddingHorizontal: Spacing.md,
   },
   skeleton: {
     paddingHorizontal: Spacing.lg,

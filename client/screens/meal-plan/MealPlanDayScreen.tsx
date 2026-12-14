@@ -8,11 +8,13 @@ import React, {
 import {
   AccessibilityInfo,
   Platform,
+  Pressable,
   StyleSheet,
   View,
   ScrollView,
   RefreshControl,
 } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -26,7 +28,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ThemedText";
-import { CalorieRing } from "@/components/CalorieRing";
+import { DayCalorieSummary } from "@/components/meal-plan/DayCalorieSummary";
 import { EmptyState } from "@/components/EmptyState";
 import {
   SkeletonBox,
@@ -53,13 +55,18 @@ import { usePlanFamily } from "@/hooks/useFamily";
 import { ApiError } from "@/lib/api-error";
 import { usePlanSuggestFlow } from "@/hooks/usePlanSuggestFlow";
 import { usePremiumContext } from "@/context/PremiumContext";
-import { Spacing, FontFamily } from "@/constants/theme";
+import { usePlanCheck } from "@/hooks/usePlanCheck";
+import {
+  Spacing,
+  FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
+} from "@/constants/theme";
 import {
   MEAL_LABELS,
   type MealType,
   computeItemMacros,
   computeMealSectionSummary,
-  getAutoExpandedMealType,
+  getInitialExpandedMealTypes,
 } from "@/components/meal-plan/meal-plan-utils";
 import {
   useMealPlanItems,
@@ -73,7 +80,10 @@ import { GOALS_QUERY_KEY, useCalorieGoal } from "@/hooks/useCalorieGoal";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import { useMealPlanSheets } from "@/hooks/useMealPlanSheets";
 import {
+  GRID_MEAL_TYPES,
+  addDays,
   getWeekDates,
+  isDayBeyondForwardLimit,
   parseLocalDateString,
 } from "@/components/meal-plan/week-grid-utils";
 import { MealSlotSection } from "@/components/meal-plan/MealSlotSection";
@@ -98,7 +108,24 @@ import {
   useDelayedLoadingAnnouncement,
 } from "@/hooks/useDelayedLoadingAnnouncement";
 
-const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
+// The week grid's row order, so a meal keeps its place between the two screens.
+const MEAL_TYPES = GRID_MEAL_TYPES;
+
+// Same limits as the week grid's arrows: free 7 days ahead, premium 90.
+const FREE_MAX_DAYS_FORWARD = 7;
+const PREMIUM_MAX_DAYS_FORWARD = 90;
+
+/** The full date under a relative label ("Today"); null when the label is the date. */
+function getDaySubtitle(date: Date, label: string): string | null {
+  if (label !== "Today" && label !== "Tomorrow" && label !== "Yesterday") {
+    return null;
+  }
+  return date.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 function getDayLabel(date: Date): string {
   const today = new Date();
@@ -118,12 +145,10 @@ function getDayLabel(date: Date): string {
   });
 }
 
-// ── CalorieRing replaces DailyTotals + Empty State ──────────────────
-
 // ── Main Screen ──────────────────────────────────────────────────────
 
 /**
- * One day of the plan: the calorie ring and the day's meal sections, with
+ * One day of the plan: a compact calorie strip and the day's meal sections, with
  * confirm, reorder and remove. Opened from the week grid (MealPlanHomeScreen)
  * for the day named by its `date` route param.
  */
@@ -136,7 +161,8 @@ export default function MealPlanDayScreen() {
   const haptics = useHaptics();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { features } = usePremiumContext();
+  const { features, isPremium } = usePremiumContext();
+  const { planUnknown, recheckPlan } = usePlanCheck();
   // Null unless family planning is on and there is a profile; with null, none
   // of the family controls render.
   const family = usePlanFamily();
@@ -170,11 +196,13 @@ export default function MealPlanDayScreen() {
 
   // The day the route names (YYYY-MM-DD, local); today when it names none or
   // names something that is not a real date.
-  const [selectedDate] = useState(
+  // The day arrows below move it.
+  const [selectedDate, setSelectedDate] = useState(
     () => parseLocalDateString(route.params?.date) ?? today,
   );
+  // Seeded per day once that day's items have loaded (see the effect below).
   const [expandedSections, setExpandedSections] = useState<Set<MealType>>(
-    () => new Set([getAutoExpandedMealType()]),
+    () => new Set(),
   );
   const selectedDateStr = toLocalDateString(selectedDate);
 
@@ -280,6 +308,21 @@ export default function MealPlanDayScreen() {
     return grouped;
   }, [selectedDayItems]);
 
+  // Open the day's planned meals (and, on today, the meal for this hour) once
+  // its items have loaded, and again each time the day changes. A section the
+  // user toggles afterwards stays as they left it until then.
+  const seededDateRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!mealPlanItems || seededDateRef.current === selectedDateStr) return;
+    seededDateRef.current = selectedDateStr;
+    setExpandedSections(
+      getInitialExpandedMealTypes(
+        MEAL_TYPES.filter((m) => itemsByMealType[m].length > 0),
+        selectedDate.getTime() === today.getTime(),
+      ),
+    );
+  }, [mealPlanItems, selectedDateStr, itemsByMealType, selectedDate, today]);
+
   const sectionSummaries = useMemo(() => {
     const result: Record<string, { itemCount: number; totalCalories: number }> =
       {};
@@ -358,7 +401,13 @@ export default function MealPlanDayScreen() {
   // must-delay-past-modal-present-focus-shift-2026-06-25.md) even though
   // this route isn't a modal — harmless here, and keeps the announce shape
   // identical across every skeleton screen fixed alongside this one.
-  useDelayedLoadingAnnouncement(isLoading);
+  // The skeleton is for the first load only. Stepping into another week loads
+  // that week too, and the day header with its arrows must stay on screen.
+  // React's "adjust state during render" pattern: set once, guarded, no effect.
+  const [hasLoaded, setHasLoaded] = useState(false);
+  if (mealPlanItems !== undefined && !hasLoaded) setHasLoaded(true);
+  const showSkeleton = isLoading && !hasLoaded;
+  useDelayedLoadingAnnouncement(showSkeleton);
 
   const dailyTotals = useMemo(() => {
     let calories = 0;
@@ -514,6 +563,10 @@ export default function MealPlanDayScreen() {
   const handleAddItem = useCallback(
     (mealType: MealType) => {
       haptics.selection();
+      // A closed meal opens, so what the user adds is in view when they return.
+      setExpandedSections((prev) =>
+        prev.has(mealType) ? prev : new Set(prev).add(mealType),
+      );
       openSheet("addItemMenu", mealType);
     },
     [haptics, openSheet],
@@ -532,6 +585,57 @@ export default function MealPlanDayScreen() {
     initialMealType: "breakfast",
     canSuggest: features.aiMealSuggestions,
   });
+
+  // Step a day back or forward without going back to the grid. Forward stops
+  // at the plan's limit, as the week arrows do: an unknown plan rechecks
+  // (owner ruling 2026-11-02), a known free plan gets the upgrade.
+  const announceDay = useCallback((date: Date) => {
+    AccessibilityInfo.announceForAccessibility(
+      date.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+      }),
+    );
+  }, []);
+
+  const handlePrevDay = useCallback(() => {
+    haptics.selection();
+    const prev = addDays(selectedDate, -1);
+    setSelectedDate(prev);
+    announceDay(prev);
+  }, [haptics, selectedDate, announceDay]);
+
+  const handleNextDay = useCallback(() => {
+    const next = addDays(selectedDate, 1);
+    const maxDaysForward = isPremium
+      ? PREMIUM_MAX_DAYS_FORWARD
+      : FREE_MAX_DAYS_FORWARD;
+    if (isDayBeyondForwardLimit(next, today, maxDaysForward)) {
+      if (planUnknown) {
+        recheckPlan();
+        return;
+      }
+      haptics.notification(Haptics.NotificationFeedbackType.Warning);
+      setShowUpgradeModal(true);
+      return;
+    }
+    haptics.selection();
+    setSelectedDate(next);
+    announceDay(next);
+  }, [
+    haptics,
+    selectedDate,
+    isPremium,
+    today,
+    planUnknown,
+    recheckPlan,
+    setShowUpgradeModal,
+    announceDay,
+  ]);
+
+  const dayLabel = getDayLabel(selectedDate);
+  const daySubtitle = getDaySubtitle(selectedDate, dayLabel);
 
   const handleConfirmItem = useCallback(
     (id: number) => {
@@ -562,7 +666,7 @@ export default function MealPlanDayScreen() {
     haptics.impact();
   }, [queryClient, haptics]);
 
-  if (isLoading) {
+  if (showSkeleton) {
     return (
       <View
         style={[
@@ -621,12 +725,50 @@ export default function MealPlanDayScreen() {
           isAnySheetOpen ? "no-hide-descendants" : "auto"
         }
       >
-        {/* Day Label */}
-        <ThemedText style={styles.dayLabel}>
-          {getDayLabel(selectedDate)}
-        </ThemedText>
+        {/* Day label, its date, and arrows to the day before and after */}
+        <View style={styles.dayHeader}>
+          <View style={styles.dayTitles}>
+            <ThemedText
+              style={styles.dayLabel}
+              maxScale={MAX_FONT_SCALE_CONSTRAINED}
+              accessibilityRole="header"
+            >
+              {dayLabel}
+            </ThemedText>
+            {daySubtitle ? (
+              <ThemedText
+                style={[styles.daySubtitle, { color: theme.textSecondary }]}
+                maxScale={MAX_FONT_SCALE_CONSTRAINED}
+              >
+                {daySubtitle}
+              </ThemedText>
+            ) : null}
+          </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.dayArrow,
+              pressed && { opacity: 0.7 },
+            ]}
+            onPress={handlePrevDay}
+            accessibilityRole="button"
+            accessibilityLabel="Previous day"
+          >
+            <Feather name="chevron-left" size={20} color={theme.text} />
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.dayArrow,
+              pressed && { opacity: 0.7 },
+            ]}
+            onPress={handleNextDay}
+            accessibilityRole="button"
+            accessibilityLabel="Next day"
+          >
+            <Feather name="chevron-right" size={20} color={theme.text} />
+          </Pressable>
+        </View>
 
-        {/* Calorie Ring — suppress against the 2000 default when the budget
+        {/* Calorie summary — suppress against the 2000 default when the budget
             fetch failed, so the user isn't shown a confident-wrong goal. */}
         {budgetErrorNoData ? (
           <EmptyState
@@ -640,7 +782,7 @@ export default function MealPlanDayScreen() {
             }}
           />
         ) : (
-          <CalorieRing
+          <DayCalorieSummary
             consumed={dailyTotals.calories}
             goal={calorieGoal}
             protein={dailyTotals.protein}
@@ -815,10 +957,29 @@ const styles = StyleSheet.create({
   skeletonContainer: {
     padding: Spacing.lg,
   },
+  dayHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: Spacing.lg,
+    paddingRight: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  dayTitles: {
+    flex: 1,
+    gap: 2,
+  },
   dayLabel: {
     fontSize: 20,
     fontFamily: FontFamily.bold,
-    paddingHorizontal: Spacing.lg,
-    marginBottom: Spacing.lg,
+  },
+  daySubtitle: {
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+  },
+  dayArrow: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

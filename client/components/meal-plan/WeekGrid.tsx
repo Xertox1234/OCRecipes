@@ -20,6 +20,7 @@ import { useTheme } from "@/hooks/useTheme";
 
 import { MEAL_LABELS, type MealType } from "./meal-plan-utils";
 import {
+  BODY_PADDING_TOP,
   CELL_HEIGHT,
   DAY_HEADER_HEIGHT,
   GRID_MAX_FONT_SCALE,
@@ -155,7 +156,7 @@ export function WeekGrid({
             <View key={mealType} style={styles.rowLabel}>
               <ThemedText
                 maxScale={GRID_MAX_FONT_SCALE}
-                style={[styles.rowLabelText, { color: theme.textSecondary }]}
+                style={[styles.rowLabelText, { color: theme.text }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
@@ -164,10 +165,10 @@ export function WeekGrid({
               </ThemedText>
             </View>
           ))}
-          <View style={styles.kcalLabel}>
+          <View style={[styles.kcalLabel, { borderTopColor: theme.border }]}>
             <ThemedText
               maxScale={GRID_MAX_FONT_SCALE}
-              style={[styles.rowLabelText, { color: theme.textSecondary }]}
+              style={[styles.rowLabelText, { color: theme.text }]}
             >
               kcal
             </ThemedText>
@@ -201,7 +202,7 @@ export function WeekGrid({
               ))}
               {/* The header's label already speaks the day's total. */}
               <View
-                style={styles.kcalCell}
+                style={[styles.kcalCell, { borderTopColor: theme.border }]}
                 accessible={false}
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
@@ -244,19 +245,22 @@ const styles = StyleSheet.create({
   labelHeaderSpacer: {
     height: DAY_HEADER_HEIGHT,
   },
+  // A label starts on its row's title line, not in the middle of the cell.
   rowLabel: {
     height: CELL_HEIGHT,
     marginTop: GRID_COLUMN_GAP,
-    justifyContent: "center",
+    paddingTop: BODY_PADDING_TOP,
   },
   rowLabelText: {
     fontSize: 11,
-    fontFamily: FontFamily.medium,
+    fontFamily: FontFamily.semiBold,
   },
+  // The totals row sits under a hairline that runs the width of the grid.
   kcalLabel: {
     height: KCAL_ROW_HEIGHT,
     marginTop: GRID_COLUMN_GAP,
     justifyContent: "center",
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   columns: {
     gap: GRID_COLUMN_GAP,
@@ -279,14 +283,20 @@ const styles = StyleSheet.create({
   cellSlot: {
     marginTop: GRID_COLUMN_GAP,
   },
+  // Reaches across the gap to the next column so the hairline is unbroken;
+  // the padding keeps the figure centred on its own column.
   kcalCell: {
     height: KCAL_ROW_HEIGHT,
     marginTop: GRID_COLUMN_GAP,
+    marginRight: -GRID_COLUMN_GAP,
+    paddingRight: GRID_COLUMN_GAP,
     alignItems: "center",
     justifyContent: "center",
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   kcalText: {
     fontSize: 12,
     fontFamily: FontFamily.semiBold,
+    fontVariant: ["tabular-nums"],
   },
 });
