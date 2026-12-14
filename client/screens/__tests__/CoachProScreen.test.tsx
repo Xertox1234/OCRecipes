@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { Colors } from "@/constants/theme";
 import { screen, fireEvent, act } from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
 import { REFRESH_ON_FOCUS_SETTLE_MS } from "@/hooks/useRefreshOnFocus";
@@ -325,14 +326,15 @@ describe("CoachProScreen — New thread", () => {
     fireEvent.click(screen.getByLabelText("Start a new coach conversation"));
 
     expect(screen.getByText("conversation:null")).toBeDefined();
+    // The draft's header drops the chips, so no thread reads as selected.
     expect(
-      screen
-        .getByLabelText("Open coach conversation What should I eat")
-        .getAttribute("aria-selected"),
-    ).not.toBe("true");
+      screen.queryByLabelText("Open coach conversation What should I eat"),
+    ).toBeNull();
   });
 
   it("tapping New before the thread list loads does not re-select a thread when it arrives", () => {
+    // No brief (its fetch failed): the draft keeps the thread chips.
+    briefState.useCoachBrief.mockReturnValue({ brief: null });
     const { rerender } = renderComponent(<CoachProScreen />);
     fireEvent.click(screen.getByLabelText("Start a new coach conversation"));
 
@@ -403,6 +405,8 @@ describe("CoachProScreen — New thread", () => {
   });
 
   it("picking an existing thread after New opens that thread", () => {
+    // No brief: the draft keeps the thread chips to pick from.
+    briefState.useCoachBrief.mockReturnValue({ brief: null });
     conversationsState.data = [existingThread];
     renderComponent(<CoachProScreen />);
     fireEvent.click(screen.getByLabelText("Start a new coach conversation"));
@@ -919,6 +923,10 @@ describe("CoachProScreen — page header", () => {
   });
 
   it("holds the title, the thread chips and the Notebook in one header", () => {
+    // An open thread: the empty chat swaps the chips for an icon.
+    conversationsState.data = [
+      { id: 7, title: "What should I eat", isPinned: false },
+    ];
     renderComponent(<CoachProScreen />);
     const header = screen.getByTestId("coach-header");
     expect(header.contains(screen.getByText("Coach"))).toBe(true);
@@ -932,5 +940,60 @@ describe("CoachProScreen — page header", () => {
     expect(
       header.contains(screen.getByRole("button", { name: "Notebook" })),
     ).toBe(true);
+  });
+});
+
+// Owner 2026-12-14 (research round): the empty chat is the greeting alone.
+// Its header drops the thread chips for one Conversations icon beside the
+// Notebook; an open thread keeps the chips.
+describe("CoachProScreen — empty-chat header", () => {
+  it("hides the thread chips on a brief draft, behind a Conversations icon", () => {
+    conversationsState.data = [
+      { id: 7, title: "What should I eat", isPinned: false },
+    ];
+    briefState.lastSeen = "2000-01-01";
+    renderComponent(<CoachProScreen />);
+    expect(screen.getByText("conversation:null")).toBeDefined();
+    expect(
+      screen.queryByLabelText("Open coach conversation What should I eat"),
+    ).toBeNull();
+    expect(
+      screen.queryByLabelText("Start a new coach conversation"),
+    ).toBeNull();
+    const header = screen.getByTestId("coach-header");
+    const icon = screen.getByRole("button", { name: "Conversations" });
+    expect(header.contains(icon)).toBe(true);
+    fireEvent.click(icon);
+    expect(mockNavigate).toHaveBeenCalledWith("AllConversations");
+  });
+
+  it("keeps the thread chips, and no Conversations icon, on an open thread", () => {
+    conversationsState.data = [
+      { id: 7, title: "What should I eat", isPinned: false },
+    ];
+    renderComponent(<CoachProScreen />);
+    expect(screen.getByText("conversation:7")).toBeDefined();
+    expect(
+      screen.getByLabelText("Open coach conversation What should I eat"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Conversations" })).toBeNull();
+  });
+
+  // Owner Batch 1 (2026-12-14): the header icons are the text colour, like
+  // the Plan tab's week arrows, so the orange stays for the mic and chips.
+  it("draws the header icons in the text colour, not the link orange", () => {
+    briefState.lastSeen = "2000-01-01";
+    const { container } = renderComponent(<CoachProScreen />);
+    for (const name of ["message-square", "book-open"]) {
+      const icon = container.querySelector(`[data-icon="${name}"]`);
+      expect(icon?.getAttribute("color")).toBe(Colors.light.text);
+    }
+  });
+
+  it("shows the Conversations icon to a free user too", () => {
+    mockUsePremiumFeature.mockReturnValue(false);
+    briefState.lastSeen = "2000-01-01";
+    renderComponent(<CoachProScreen />);
+    expect(screen.getByRole("button", { name: "Conversations" })).toBeTruthy();
   });
 });

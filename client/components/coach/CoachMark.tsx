@@ -13,6 +13,8 @@ export const COACH_MARK_GAP = 9;
 interface CoachMarkProps {
   /** Breathes while the coach is thinking (reduced motion holds it still). */
   pulsing?: boolean;
+  /** Diameter; the glyph scales with it. Default: the thread's 22pt mark. */
+  size?: number;
 }
 
 /**
@@ -21,18 +23,25 @@ interface CoachMarkProps {
  * thinking row and the reply draw the same mark in the same place, so the
  * reply takes over without a jump. Decorative: the row says "NutriCoach".
  */
-export default function CoachMark({ pulsing = false }: CoachMarkProps) {
+export default function CoachMark({
+  pulsing = false,
+  size = COACH_MARK_SIZE,
+}: CoachMarkProps) {
   const { theme } = useTheme();
   const fill = withOpacity(theme.link, 0.16);
   const glyph = (
     <View testID="coach-mark-glyph">
-      <MaterialCommunityIcons name="sprout" size={14} color={theme.link} />
+      <MaterialCommunityIcons
+        name="sprout"
+        size={Math.round((size * 14) / COACH_MARK_SIZE)}
+        color={theme.link}
+      />
     </View>
   );
 
   if (pulsing) {
     return (
-      <PulsingDot testID="coach-mark" size={COACH_MARK_SIZE} color={fill}>
+      <PulsingDot testID="coach-mark" size={size} color={fill}>
         {glyph}
       </PulsingDot>
     );
@@ -44,7 +53,15 @@ export default function CoachMark({ pulsing = false }: CoachMarkProps) {
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
       aria-hidden
-      style={[styles.mark, { backgroundColor: fill }]}
+      style={[
+        styles.mark,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: fill,
+        },
+      ]}
     >
       {glyph}
     </View>
@@ -53,9 +70,6 @@ export default function CoachMark({ pulsing = false }: CoachMarkProps) {
 
 const styles = StyleSheet.create({
   mark: {
-    width: COACH_MARK_SIZE,
-    height: COACH_MARK_SIZE,
-    borderRadius: COACH_MARK_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,

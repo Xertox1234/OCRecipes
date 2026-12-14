@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import * as RN from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
-import OpeningBrief, { BriefStarters } from "../OpeningBrief";
+import { reactProps } from "../../../../test/utils/react-props";
+import { Spacing } from "@/constants/theme";
+import OpeningBrief from "../OpeningBrief";
 import { renderOpeningBrief, type BriefInput } from "@shared/lib/opening-brief";
 
-const mockHasUsed = vi.hoisted(() => ({ value: true }));
-vi.mock("@/lib/feature-tips-storage", () => ({
-  hasUsedFeature: () => mockHasUsed.value,
-}));
 // The Pressable mock drops `style`; this stand-in keeps the press behaviour
 // and records the pill's flattened style on a wrapper the tests can read.
 vi.mock("@/components/PressableScale", async () => {
@@ -47,22 +45,9 @@ function setup(over: Partial<BriefInput> = {}) {
     onDismiss: vi.fn(),
     onDrop: vi.fn(),
   };
-  // The chat docks the starters above the composer, apart from the brief.
-  const utils = renderComponent(
-    <>
-      <OpeningBrief {...props} />
-      <BriefStarters
-        suggestions={props.brief.suggestions}
-        onSend={props.onSend}
-      />
-    </>,
-  );
+  const utils = renderComponent(<OpeningBrief {...props} />);
   return { ...utils, props };
 }
-
-beforeEach(() => {
-  mockHasUsed.value = true;
-});
 
 it("shows the greeting, recap, three stat tiles and the pointer", () => {
   setup();
@@ -78,12 +63,18 @@ it("shows the greeting, recap, three stat tiles and the pointer", () => {
   expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
 });
 
-it("reads as one coach message to a screen reader", () => {
-  const { props } = setup();
+it("reads as one coach message to a screen reader once the chat has started", () => {
+  const brief = renderOpeningBrief(input, "full");
+  renderComponent(
+    <OpeningBrief
+      brief={brief}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
   expect(
-    screen.getByLabelText(
-      `NutriCoach: ${props.brief.text.replace(/\n+/g, " ")}`,
-    ),
+    screen.getByLabelText(`NutriCoach: ${brief.text.replace(/\n+/g, " ")}`),
   ).toBeTruthy();
 });
 
@@ -114,21 +105,7 @@ it("drops the greeting once the chat has a message", () => {
   expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
 });
 
-it("sends a chip when tapped", () => {
-  const { props } = setup();
-  fireEvent.click(screen.getByLabelText("High-protein snack?"));
-  expect(props.onSend).toHaveBeenCalledWith("High-protein snack?");
-});
-
-it("lists every starter prompt together, so none hides off the edge", () => {
-  setup();
-  const group = screen.getByTestId("brief-starters");
-  for (const label of ["High-protein snack?", "Log lunch", "Swap dinner"]) {
-    expect(group.contains(screen.getByLabelText(label))).toBe(true);
-  }
-});
-
-it("keeps the starters out of the brief itself", () => {
+it("never shows the server's starter prompts", () => {
   renderComponent(
     <OpeningBrief
       brief={renderOpeningBrief(input, "full")}
@@ -140,7 +117,9 @@ it("keeps the starters out of the brief itself", () => {
   expect(screen.queryByLabelText("High-protein snack?")).toBeNull();
 });
 
-it("lays four answers out two by two, so none is left alone on a row", () => {
+// Owner 2026-12-14: answers are ordinary chips under the bubble, each as
+// wide as its label, not a stretched 2x2 grid.
+it("sizes each answer chip to its label", () => {
   setup({
     reminder: {
       type: "commitment",
@@ -156,28 +135,9 @@ it("lays four answers out two by two, so none is left alone on a row", () => {
         .closest("[data-pill-style]")!
         .getAttribute("data-pill-style")!,
     ) as Record<string, unknown>;
-    expect(style.flexBasis).toBe("40%");
-    expect(style.flexGrow).toBe(1);
+    expect(style.flexBasis).toBeUndefined();
+    expect(style.flexGrow).toBeUndefined();
   }
-});
-
-// A sideways ScrollView grows to fill its column unless told not to: the row
-// once took the whole empty chat as one giant pill.
-it("keeps the starter row its pills' height", () => {
-  setup();
-  expect(screen.getByTestId("brief-starters").style.flexGrow).toBe("0");
-});
-
-// One long prompt once filled the whole row and hid the rest off the edge.
-it("caps each starter's width, so the next one peeks in", () => {
-  setup();
-  const style = JSON.parse(
-    screen
-      .getByLabelText("High-protein snack?")
-      .closest("[data-pill-style]")!
-      .getAttribute("data-pill-style")!,
-  ) as Record<string, unknown>;
-  expect(style.maxWidth).toBe(260);
 });
 
 // The 36pt answers reach 44pt through a 4pt hitSlop, which RN clips to the
@@ -190,21 +150,182 @@ it("gives the answers' hitSlop room inside their row", () => {
   expect(screen.getByTestId("brief-answers").style.paddingBottom).toBe("4px");
 });
 
-it("opens with the coach mark, the same one the chat's replies carry", () => {
+// Owner 2026-12-14: a plain chat bubble with chips; no coach mark beside it
+// and no accent bar down its side.
+it("is a plain chat bubble, with no coach mark beside it", () => {
   setup();
-  expect(screen.getByTestId("coach-mark")).toBeTruthy();
-  expect(screen.getByTestId("coach-mark-glyph")).toBeTruthy();
+  const bubble = screen.getByTestId("brief-message");
+  expect(
+    bubble.parentElement!.querySelector('[data-testid="coach-mark"]'),
+  ).toBeNull();
+  expect(bubble.style.backgroundColor).not.toBe("");
+  expect(bubble.style.borderBottomLeftRadius).not.toBe("");
 });
 
-it("shows at most three chips, keeping room for a feature not yet used", () => {
-  setup();
-  expect(screen.queryByLabelText("Extra")).toBeNull();
-  expect(screen.getByLabelText("Swap dinner")).toBeTruthy();
+it("draws no accent bar beside the reminder", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const bubble = screen.getByTestId("brief-message");
+  for (const el of [bubble, ...bubble.querySelectorAll("*")]) {
+    expect((el as HTMLElement).style?.borderLeftWidth ?? "").toBe("");
+  }
+});
 
-  mockHasUsed.value = false;
+// Owner 2026-12-14 (research round): the greeting is a lockup, the coach
+// mark above it and the day's recap as a grey line under it. The bubble
+// holds only the coach's question.
+it("draws the coach mark above the greeting and the recap under it", () => {
+  const { props } = setup();
+  const lockup = screen.getByTestId("brief-lockup");
+  const mark = screen.getByTestId("coach-mark");
+  const greeting = screen.getByText("Good afternoon, Will.");
+  const subline = screen.getByTestId("brief-subline");
+  expect(lockup.contains(mark)).toBe(true);
+  expect(subline.textContent).toBe(props.brief.recap);
+  // Document order: the mark, then the greeting, then the subline.
+  expect(
+    mark.compareDocumentPosition(greeting) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    greeting.compareDocumentPosition(subline) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getByTestId("brief-message").textContent).not.toContain(
+    props.brief.recap,
+  );
+});
+
+it("keeps only the check-in question in the bubble", () => {
+  const { props } = setup({
+    consumedCalories: 0,
+    consumedProtein: 0,
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const lead = props.brief.reminder!.lead;
+  const bubble = screen.getByTestId("brief-message");
+  expect(bubble.textContent).toBe(lead);
+  expect(bubble.getAttribute("aria-label")).toBe(`NutriCoach: ${lead}`);
+  expect(screen.getByTestId("brief-subline").textContent).toBe(
+    props.brief.recap,
+  );
+  expect(bubble.contains(screen.getByTestId("brief-answers"))).toBe(false);
+});
+
+it("puts the recap back in the bubble once the greeting has gone", () => {
+  const brief = renderOpeningBrief(
+    {
+      ...input,
+      reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+    },
+    "full",
+  );
+  renderComponent(
+    <OpeningBrief
+      brief={brief}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
+  expect(screen.queryByTestId("brief-lockup")).toBeNull();
+  expect(screen.getByTestId("brief-message").textContent).toContain(
+    brief.recap,
+  );
+});
+
+it("draws no bubble when the brief is only a recap", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(input, "short")}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId("brief-subline")).toBeTruthy();
+  expect(screen.queryByTestId("brief-message")).toBeNull();
+});
+
+// The user's bubble is backgroundTertiary (tan); the coach's is the white
+// card surface with a hairline, so the two never read as one speaker.
+it("colours the coach bubble apart from the user's", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const bubble = screen.getByTestId("brief-message");
+  expect(bubble.style.backgroundColor).toBe("rgb(255, 255, 255)");
+  expect(bubble.style.borderColor).not.toBe("");
+});
+
+// Owner 2026-12-14 (Batch 1): the lockup centres on the whole chat, not on
+// the space the bubble leaves, so it pads its top by the bubble's height.
+it("centres the greeting on the whole chat, not the space above the bubble", async () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const lockup = screen.getByTestId("brief-lockup");
+  const top = () =>
+    (RN.StyleSheet.flatten(reactProps(lockup).style as RN.ViewStyle) ?? {})
+      .paddingTop;
+  expect(top()).toBe(Spacing.xl);
+  const group = screen.getByTestId("brief-group");
+  await act(async () => {
+    (reactProps(group).onLayout as (e: unknown) => void)({
+      nativeEvent: { layout: { height: 140 } },
+    });
+  });
+  expect(top()).toBe(Spacing.xl + 140);
+});
+
+it("sets the greeting at 24pt", () => {
   setup();
-  expect(screen.getAllByLabelText("Help me import a recipe")).toHaveLength(1);
-  expect(screen.getAllByLabelText("Swap dinner")).toHaveLength(1);
+  const greeting = screen.getByText("Good afternoon, Will.");
+  expect(
+    RN.StyleSheet.flatten(reactProps(greeting).style as RN.TextStyle)?.fontSize,
+  ).toBe(24);
+});
+
+// The list already pads 12pt; the empty chat's bubble and chips add nothing,
+// so their edge is the composer's. In a thread they keep the bubbles' inset.
+it("lines the empty chat's bubble up with the composer", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const pad = () =>
+    RN.StyleSheet.flatten(
+      reactProps(screen.getByTestId("brief-group")).style as RN.ViewStyle,
+    )?.paddingHorizontal;
+  expect(pad()).toBe(0);
+});
+
+it("keeps the bubbles' inset once the greeting has gone", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(
+        {
+          ...input,
+          reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+        },
+        "full",
+      )}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
+  expect(
+    RN.StyleSheet.flatten(
+      reactProps(screen.getByTestId("brief-group")).style as RN.ViewStyle,
+    )?.paddingHorizontal,
+  ).toBe(Spacing.lg);
+});
+
+// The bubble and its chips sit on the composer as one group.
+it("adds no space under the chips", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  expect(screen.getByTestId("opening-brief").style.marginBottom).toBe("");
 });
 
 it("leads with the reminder and answers it with a send", () => {
@@ -283,9 +404,8 @@ it("Drop it hands over the commitment and its message", () => {
 });
 
 // Owner 2026-12-14: one pill style, the Plan tab's action pills. The answers
-// used to mix a filled first button with outlined ones, and the starters had
-// a third, beige outline.
-it("draws every answer and starter as the same outline-free tinted pill", () => {
+// used to mix a filled first button with outlined ones.
+it("draws every answer as the same outline-free tinted pill", () => {
   setup({
     reminder: {
       type: "commitment",
@@ -298,7 +418,6 @@ it("draws every answer and starter as the same outline-free tinted pill", () => 
     ...["Going well", "Sort of", "Not yet", "Drop it"].map((a) =>
       screen.getByLabelText(`${a}, ${lead}`),
     ),
-    screen.getByLabelText("High-protein snack?"),
   ];
   const styles = pills.map(
     (p) =>

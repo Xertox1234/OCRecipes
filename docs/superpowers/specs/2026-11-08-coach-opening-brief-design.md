@@ -162,7 +162,9 @@ full brief is shown, not when the user sends. It drives two things:
 - **The tab-open rule:** if `lastBriefSeenDate` isn't today, this is the first Coach visit of the day.
 - **The short form:** if it is today, later new chats get the greeting plus the recap sentence
   only, unless a reminder is pending. (Owner, 2026-12-14: the short form keeps the reply chips, so
-  every empty chat offers starter prompts. See `docs/OWNER_RULINGS.md`.)
+  every empty chat offers starter prompts. Reversed later that day: the app shows no starter
+  prompts on the empty chat; the server's `suggestions` are no longer drawn. See
+  `docs/OWNER_RULINGS.md`.)
 
 Losing the flag only means one extra full brief.
 

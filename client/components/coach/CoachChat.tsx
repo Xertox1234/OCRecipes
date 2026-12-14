@@ -37,7 +37,7 @@ import { SuggestedPrompts } from "@/components/coach/SuggestedPrompts";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/components/FieldCounter";
 import { useAppendVoiceInput } from "@/hooks/useAppendVoiceInput";
-import OpeningBrief, { BriefStarters } from "@/components/coach/OpeningBrief";
+import OpeningBrief from "@/components/coach/OpeningBrief";
 import { QUERY_KEY as PENDING_REMINDERS_KEY } from "@/hooks/usePendingReminders";
 import { COACH_BRIEF_KEY } from "@/hooks/useCoachBrief";
 import { UpgradeModal } from "@/components/UpgradeModal";
@@ -2125,14 +2125,6 @@ export default function CoachChat({
     />
   ) : null;
 
-  // The brief's starters dock just above the composer, outside the thread.
-  const dockedStarters = showBrief ? (
-    <BriefStarters
-      suggestions={openingBrief.brief.suggestions}
-      onSend={(text) => void handleSend(text)}
-    />
-  ) : null;
-
   const suggestedPrompts = showSuggestedPrompts ? (
     <SuggestedPrompts
       variant={showBrief ? "actions-only" : "full"}
@@ -2169,7 +2161,6 @@ export default function CoachChat({
       streamingError={streamingError}
       inlineBanner={
         <>
-          {dockedStarters}
           {cardSurfaces.pinned ? (
             <PinnedCardStrip
               block={cardSurfaces.pinned.block}
@@ -2195,11 +2186,13 @@ export default function CoachChat({
         ListFooterComponent={streamingFooter ?? undefined}
         ListEmptyComponent={historyErrorEmpty ?? suggestedPrompts ?? undefined}
         style={styles.messageList}
-        // A new chat's brief fills the empty thread: the greeting mid-screen,
-        // its message at the bottom, the starters by the composer.
+        // A new chat's brief fills the empty thread: the greeting lockup
+        // mid-screen, its message sitting right on the composer (no list
+        // padding under it, not visible to the FlatList mock: checked on the
+        // simulator).
         contentContainerStyle={[
           styles.messageContent,
-          showBrief && chatItems.length === 0 && styles.fillContent,
+          showBrief && chatItems.length === 0 && styles.briefContent,
         ]}
         ListHeaderComponentStyle={
           showBrief && chatItems.length === 0 ? styles.fillContent : undefined
@@ -2296,6 +2289,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.lg,
   },
   fillContent: { flexGrow: 1 },
+  briefContent: { flexGrow: 1, paddingBottom: Spacing.sm },
   historyError: {
     alignItems: "center",
     gap: Spacing.sm,
