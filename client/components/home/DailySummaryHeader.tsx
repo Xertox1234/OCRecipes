@@ -11,14 +11,23 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useAuthContext } from "@/context/AuthContext";
 import { resolveImageUrl } from "@/lib/query-client";
-import { Spacing, FontFamily } from "@/constants/theme";
+import {
+  Spacing,
+  FontFamily,
+  BorderRadius,
+  Shadows,
+  withOpacity,
+} from "@/constants/theme";
+import { calorieProgress, formatCalorieAmount } from "./daily-summary-utils";
 import type { DailyBudget } from "@/hooks/useDailyBudget";
 
 function formatCalorieSummary(consumed: number, goal: number): string {
   return `${Math.round(consumed).toLocaleString()} / ${Math.round(goal).toLocaleString()} cal today`;
 }
 
-const AVATAR_SIZE = 28;
+const AVATAR_SIZE = 40;
+// padding lg×2 + label 18 + amount 26 + gap md + bar 8 (approximate at 1x text)
+const CALORIE_CARD_HEIGHT = 102;
 
 interface DailySummaryHeaderProps {
   onCalorieTap: () => void;
@@ -35,7 +44,7 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
   isError,
   refetch,
 }: DailySummaryHeaderProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const { reducedMotion } = useAccessibility();
   const { user } = useAuthContext();
 
@@ -56,11 +65,11 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
             style={styles.avatar}
             fallbackStyle={styles.avatarPlaceholder}
             fallbackIcon="user"
-            fallbackIconSize={14}
+            fallbackIconSize={18}
             // Decorative: the greeting beside it already announces the
             // display name, so labelling the avatar only repeats it.
           />
-          <ThemedText type="body" style={styles.greeting}>
+          <ThemedText style={styles.greeting} accessibilityRole="header">
             Hello {displayName}
           </ThemedText>
         </View>
@@ -74,9 +83,10 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
       >
         {isLoading ? (
           <SkeletonBox
-            width={180}
-            height={20}
-            style={{ marginTop: Spacing.xs }}
+            // Same footprint as the calorie card, so nothing jumps on load.
+            width="100%"
+            height={CALORIE_CARD_HEIGHT}
+            style={{ marginTop: Spacing.lg, borderRadius: BorderRadius.card }}
           />
         ) : budget ? (
           <Pressable
@@ -84,22 +94,50 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
             accessibilityRole="button"
             accessibilityLabel={`${formatCalorieSummary(budget.foodCalories, budget.calorieGoal)}. Tap for details.`}
             style={({ pressed }) => [
-              styles.calorieTap,
+              styles.calorieCard,
+              { backgroundColor: theme.surface },
+              isDark
+                ? { borderWidth: 1, borderColor: theme.border }
+                : Shadows.small,
               pressed && { opacity: 0.7 },
             ]}
           >
-            <ThemedText
-              type="body"
-              style={[styles.calorieText, { color: theme.textSecondary }]}
+            <View style={styles.calorieTop}>
+              <View style={styles.calorieTextBlock}>
+                <ThemedText
+                  type="small"
+                  style={[styles.calorieLabel, { color: theme.textSecondary }]}
+                >
+                  Today
+                </ThemedText>
+                <ThemedText style={styles.calorieAmount}>
+                  {formatCalorieAmount(budget.foodCalories, budget.calorieGoal)}
+                </ThemedText>
+              </View>
+              <Feather
+                name="chevron-right"
+                size={18}
+                color={theme.textSecondary}
+                accessible={false}
+              />
+            </View>
+            {/* Track on a light link tint, fill in the AA-safe accent. */}
+            <View
+              style={[
+                styles.progressTrack,
+                { backgroundColor: withOpacity(theme.link, 0.12) },
+              ]}
             >
-              {formatCalorieSummary(budget.foodCalories, budget.calorieGoal)}
-            </ThemedText>
-            <Feather
-              name="chevron-right"
-              size={14}
-              color={theme.textSecondary}
-              accessible={false}
-            />
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    backgroundColor: theme.accentSolid,
+                    width: `${calorieProgress(budget.foodCalories, budget.calorieGoal) * 100}%`,
+                  },
+                ]}
+              />
+            </View>
           </Pressable>
         ) : isError ? (
           <CarouselError
@@ -125,7 +163,7 @@ const styles = StyleSheet.create({
   greetingLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.sm,
+    gap: Spacing.md,
   },
   avatar: {
     width: AVATAR_SIZE,
@@ -140,19 +178,39 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   greeting: {
-    fontFamily: FontFamily.medium,
+    fontFamily: FontFamily.bold,
+    fontSize: 24,
+    lineHeight: 32,
   },
-  calorieTap: {
+  calorieCard: {
+    marginTop: Spacing.lg,
+    padding: Spacing.lg,
+    borderRadius: BorderRadius.card,
+    gap: Spacing.md,
+  },
+  calorieTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xs,
-    marginTop: Spacing.xs,
-    // WCAG 2.5.5 AAA: raise the tappable row to ≥44pt. The row is tightly
-    // padded, so minHeight (not hitSlop, which RN clips to parent bounds) is
-    // the reliable lift.
-    minHeight: 44,
   },
-  calorieText: {
-    fontSize: 14,
+  calorieTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  calorieLabel: {
+    fontFamily: FontFamily.medium,
+  },
+  calorieAmount: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 4,
   },
 });

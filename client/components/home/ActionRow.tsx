@@ -10,12 +10,7 @@ import Animated, {
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily, withOpacity } from "@/constants/theme";
 import { pressSpringConfig } from "@/constants/animations";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -38,7 +33,6 @@ export const ActionRow = React.memo(function ActionRow({
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
   const scale = useSharedValue(1);
-  const isCard = !!subtitle;
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -60,22 +54,19 @@ export const ActionRow = React.memo(function ActionRow({
       accessibilityRole="button"
       accessibilityLabel={isLocked ? `${label} (Premium)` : label}
       accessibilityHint={subtitle}
-      style={[
-        isCard
-          ? [styles.card, { backgroundColor: theme.backgroundSecondary }]
-          : styles.row,
-        animatedStyle,
-      ]}
+      // A plain row: the section around it draws the card, so every row in
+      // a section (links and inline drawers alike) looks the same.
+      style={[styles.row, animatedStyle]}
     >
       <View
         style={[
-          isCard ? styles.iconCircleLarge : styles.iconCircle,
+          styles.iconCircle,
           { backgroundColor: withOpacity(theme.link, 0.1) },
         ]}
       >
         <Feather
           name={icon as keyof typeof Feather.glyphMap}
-          size={isCard ? 20 : 18}
+          size={18}
           color={theme.link}
           accessible={false}
         />
@@ -96,11 +87,7 @@ export const ActionRow = React.memo(function ActionRow({
         )}
       </View>
       <View style={styles.textContainer}>
-        <ThemedText
-          type="body"
-          style={isCard ? styles.cardLabel : undefined}
-          numberOfLines={1}
-        >
+        <ThemedText type="body" style={styles.label} numberOfLines={1}>
           {label}
         </ThemedText>
         {subtitle && (
@@ -132,26 +119,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     gap: Spacing.md,
   },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.sm,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.card,
-    gap: Spacing.md,
-  },
   iconCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  iconCircleLarge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -169,7 +140,7 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  cardLabel: {
+  label: {
     fontFamily: FontFamily.medium,
   },
 });

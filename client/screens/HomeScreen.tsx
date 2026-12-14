@@ -14,6 +14,7 @@ import {
   View,
   Pressable,
   useWindowDimensions,
+  type LayoutChangeEvent,
 } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,6 +52,7 @@ import { RecentActionsRow } from "@/components/home/RecentActionsRow";
 import { FeatureTip } from "@/components/FeatureTip";
 import { useFeatureTip } from "@/hooks/useFeatureTip";
 import { CollapsibleSection } from "@/components/home/CollapsibleSection";
+import { formatCalorieAmount } from "@/components/home/daily-summary-utils";
 import { ActionRow } from "@/components/home/ActionRow";
 import { QuickLogDrawer } from "@/components/home/QuickLogDrawer";
 import {
@@ -75,6 +77,8 @@ import {
   FAB_CLEARANCE,
   FAB_SIZE,
   FontFamily,
+  BorderRadius,
+  Shadows,
 } from "@/constants/theme";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import {
@@ -86,7 +90,9 @@ import { RecipeSearchDrawer } from "@/components/home/RecipeSearchDrawer";
 import { GenerateRecipeDrawer } from "@/components/home/GenerateRecipeDrawer";
 import { initRecentSearchesCache } from "@/lib/recent-recipe-searches-storage";
 
-const HOME_HEADER_EXPANDED = 100;
+// First-frame estimate only: the real expanded height is measured from the
+// header's content (greeting + calorie card), so larger text never clips it.
+const HOME_HEADER_EXPANDED_ESTIMATE = 190;
 const HOME_HEADER_COLLAPSED = 44;
 const HOME_COLLAPSE_THRESHOLD = 80;
 
@@ -112,7 +118,7 @@ export default function HomeScreen() {
     useHaptics();
   const { reducedMotion } = useAccessibility();
   const { user } = useAuthContext();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   const { sections, toggleSection, recentActions, recordAction, usageCounts } =
     useHomeActions();
@@ -128,6 +134,14 @@ export default function HomeScreen() {
     isError: budgetIsError,
   } = useDailyBudget(undefined, { meta: { silentError: true } });
 
+  const [headerExpandedHeight, setHeaderExpandedHeight] = useState(
+    HOME_HEADER_EXPANDED_ESTIMATE,
+  );
+  const handleHeaderContentLayout = useCallback((e: LayoutChangeEvent) => {
+    const h = Math.ceil(e.nativeEvent.layout.height);
+    setHeaderExpandedHeight((prev) => (prev === h ? prev : h));
+  }, []);
+
   const {
     scrollHandler,
     scrollY,
@@ -135,7 +149,7 @@ export default function HomeScreen() {
     collapsedBarAnimatedStyle,
     isBarVisible,
   } = useScrollLinkedHeader({
-    expandedHeight: HOME_HEADER_EXPANDED,
+    expandedHeight: headerExpandedHeight,
     collapsedHeight: HOME_HEADER_COLLAPSED,
     collapseThreshold: HOME_COLLAPSE_THRESHOLD,
     reducedMotion,
@@ -386,7 +400,7 @@ export default function HomeScreen() {
       const headerShrink = reducedMotion
         ? undefined
         : {
-            expanded: HOME_HEADER_EXPANDED,
+            expanded: headerExpandedHeight,
             collapsed: HOME_HEADER_COLLAPSED,
             threshold: HOME_COLLAPSE_THRESHOLD,
           };
@@ -403,7 +417,7 @@ export default function HomeScreen() {
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- animated refs + shared value are stable
-    [collapsedBarHeight, reducedMotion],
+    [collapsedBarHeight, reducedMotion, headerExpandedHeight],
   );
 
   // Mirror of openDrawerId for the keyboard effect below. Declared first: effects
@@ -575,7 +589,7 @@ export default function HomeScreen() {
   }, [hapticImpact, navigation, budgetErrored, refetch]);
 
   const calorieText = budget
-    ? `${Math.round(budget.foodCalories).toLocaleString()} / ${Math.round(budget.calorieGoal).toLocaleString()} cal`
+    ? formatCalorieAmount(budget.foodCalories, budget.calorieGoal)
     : budgetErrored
       ? "Couldn't load — tap to retry"
       : "";
@@ -678,13 +692,17 @@ export default function HomeScreen() {
             isBarVisible ? "no-hide-descendants" : "auto"
           }
         >
-          <DailySummaryHeader
-            onCalorieTap={handleCalorieTap}
-            budget={budget}
-            isLoading={budgetIsLoading}
-            isError={budgetIsError}
-            refetch={refetch}
-          />
+          {/* Measured at its natural height: the animated parent clips it
+              while collapsing, but this child keeps its own size. */}
+          <View onLayout={handleHeaderContentLayout}>
+            <DailySummaryHeader
+              onCalorieTap={handleCalorieTap}
+              budget={budget}
+              isLoading={budgetIsLoading}
+              isError={budgetIsError}
+              refetch={refetch}
+            />
+          </View>
         </Animated.View>
 
         <Animated.View
@@ -722,20 +740,41 @@ export default function HomeScreen() {
               isExpanded={sections[key]}
               onToggle={() => toggleSection(key)}
             >
-              {getActionsByGroup(key).map((action) =>
-                action.renderInline ? (
-                  renderInlineAction(action)
-                ) : (
-                  <ActionRow
-                    key={action.id}
-                    icon={action.icon}
-                    label={action.label}
-                    subtitle={action.subtitle}
-                    onPress={() => handleActionPress(action)}
-                    isLocked={isActionLocked(action)}
-                  />
-                ),
-              )}
+              {/* One card per section, hairlines between its rows: the
+                  links and the inline drawers read as one list. */}
+              <View
+                style={[
+                  styles.sectionCard,
+                  { backgroundColor: theme.surface },
+                  isDark
+                    ? { borderWidth: 1, borderColor: theme.border }
+                    : Shadows.small,
+                ]}
+              >
+                {getActionsByGroup(key).map((action, i) => (
+                  <React.Fragment key={action.id}>
+                    {i > 0 ? (
+                      <View
+                        style={[
+                          styles.rowDivider,
+                          { backgroundColor: theme.border },
+                        ]}
+                      />
+                    ) : null}
+                    {action.renderInline ? (
+                      renderInlineAction(action)
+                    ) : (
+                      <ActionRow
+                        icon={action.icon}
+                        label={action.label}
+                        subtitle={action.subtitle}
+                        onPress={() => handleActionPress(action)}
+                        isLocked={isActionLocked(action)}
+                      />
+                    )}
+                  </React.Fragment>
+                ))}
+              </View>
             </CollapsibleSection>
           </Animated.View>
         ))}
@@ -792,6 +831,15 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  sectionCard: {
+    marginHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.card,
+  },
+  rowDivider: {
+    height: StyleSheet.hairlineWidth,
+    // Starts under the label, past the 36pt icon (row padding lg + icon + gap md).
+    marginLeft: Spacing.lg + 36 + Spacing.md,
+  },
   scanTip: {
     position: "absolute",
     right: Spacing.xl,

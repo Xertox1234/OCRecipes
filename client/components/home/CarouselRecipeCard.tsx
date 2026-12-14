@@ -65,7 +65,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
   expanded = false,
   onToggleExpand,
 }: CarouselRecipeCardProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const cardWidth = useCarouselCardWidth();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
   const haptics = useHaptics();
@@ -183,10 +183,10 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
         layout={reducedMotion ? undefined : LinearTransition.duration(200)}
         style={[
           styles.card,
-          {
-            backgroundColor: theme.backgroundSecondary,
-            shadowColor: theme.text,
-          },
+          // One lifted surface for photo and text: a shadow in light, a
+          // hairline border in dark where a shadow can't show.
+          { backgroundColor: theme.surface, shadowColor: theme.text },
+          isDark && { borderWidth: 1, borderColor: theme.border },
         ]}
       >
         {/* Hero image */}
@@ -195,9 +195,12 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
             <FallbackImage
               source={{ uri: imageUri }}
               style={styles.image}
-              fallbackStyle={{ backgroundColor: theme.backgroundDefault }}
-              fallbackIcon="image"
+              // A photo that fails to load gets the same tinted panel as a
+              // recipe with no photo, not a hole in the card.
+              fallbackStyle={{ backgroundColor: withOpacity(theme.link, 0.12) }}
+              fallbackIcon="book-open"
               fallbackIconSize={36}
+              fallbackIconColor={withOpacity(theme.link, 0.5)}
               resizeMode="cover"
               accessible={false}
             />
