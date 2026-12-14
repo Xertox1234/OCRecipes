@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { useHeaderHeight } from "@react-navigation/elements";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import {
   type RouteProp,
@@ -155,7 +155,11 @@ function getDayLabel(date: Date): string {
 export default function MealPlanDayScreen() {
   const navigation = useNavigation<MealPlanHomeScreenNavigationProp>();
   const route = useRoute<RouteProp<MealPlanStackParamList, "MealPlanDay">>();
-  const headerHeight = useHeaderHeight();
+  // No navigation bar (owner, 2026-12-13, as on the Meal Planner page): the
+  // back arrow and the day's title are part of the content and scroll away,
+  // so no bar is left behind. The scroll view starts below the status bar.
+  const insets = useSafeAreaInsets();
+  const contentInset = Spacing.sm;
   const tabBarHeight = useBottomTabBarHeight();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -672,7 +676,7 @@ export default function MealPlanDayScreen() {
         style={[
           styles.container,
           {
-            paddingTop: headerHeight,
+            paddingTop: insets.top + contentInset,
             paddingBottom: tabBarHeight + Spacing.xl,
             backgroundColor: theme.backgroundRoot,
           },
@@ -704,15 +708,16 @@ export default function MealPlanDayScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         testID="meal-plan-home-scroll"
+        style={{ marginTop: insets.top }}
         contentContainerStyle={{
-          paddingTop: headerHeight + Spacing.sm,
+          paddingTop: contentInset,
           paddingBottom: tabBarHeight + Spacing.xl,
         }}
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={handleRefresh}
-            progressViewOffset={headerHeight}
+            progressViewOffset={contentInset}
           />
         }
         showsVerticalScrollIndicator={false}
@@ -725,6 +730,18 @@ export default function MealPlanDayScreen() {
           isAnySheetOpen ? "no-hide-descendants" : "auto"
         }
       >
+        <Pressable
+          style={({ pressed }) => [
+            styles.backButton,
+            pressed && { opacity: 0.7 },
+          ]}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Feather name="arrow-left" size={22} color={theme.text} />
+        </Pressable>
+
         {/* Day label, its date, and arrows to the day before and after */}
         <View style={styles.dayHeader}>
           <View style={styles.dayTitles}>
@@ -956,6 +973,13 @@ const styles = StyleSheet.create({
   },
   skeletonContainer: {
     padding: Spacing.lg,
+  },
+  // A 44pt target whose arrow lines up with the title's left edge.
+  backButton: {
+    width: 44,
+    height: 44,
+    justifyContent: "center",
+    marginLeft: Spacing.lg - 2,
   },
   dayHeader: {
     flexDirection: "row",
