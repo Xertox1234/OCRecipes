@@ -37,7 +37,7 @@ import { SuggestedPrompts } from "@/components/coach/SuggestedPrompts";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/components/FieldCounter";
 import { useAppendVoiceInput } from "@/hooks/useAppendVoiceInput";
-import OpeningBrief, { BriefStarters } from "@/components/coach/OpeningBrief";
+import OpeningBrief from "@/components/coach/OpeningBrief";
 import { QUERY_KEY as PENDING_REMINDERS_KEY } from "@/hooks/usePendingReminders";
 import { COACH_BRIEF_KEY } from "@/hooks/useCoachBrief";
 import { UpgradeModal } from "@/components/UpgradeModal";
@@ -2125,14 +2125,6 @@ export default function CoachChat({
     />
   ) : null;
 
-  // The brief's starters dock just above the composer, outside the thread.
-  const dockedStarters = showBrief ? (
-    <BriefStarters
-      suggestions={openingBrief.brief.suggestions}
-      onSend={(text) => void handleSend(text)}
-    />
-  ) : null;
-
   const suggestedPrompts = showSuggestedPrompts ? (
     <SuggestedPrompts
       variant={showBrief ? "actions-only" : "full"}
@@ -2169,7 +2161,6 @@ export default function CoachChat({
       streamingError={streamingError}
       inlineBanner={
         <>
-          {dockedStarters}
           {cardSurfaces.pinned ? (
             <PinnedCardStrip
               block={cardSurfaces.pinned.block}

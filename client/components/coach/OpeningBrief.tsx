@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -13,12 +13,8 @@ import {
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { chatReplyTextFadeMs } from "@/constants/animations";
-import { hasUsedFeature } from "@/lib/feature-tips-storage";
-import { withFeatureChip } from "./coach-feature-chip";
 import BriefStatTiles from "./BriefStatTiles";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
-
-const MAX_CHIPS = 3;
 
 interface OpeningBriefProps {
   brief: RenderedBrief;
@@ -36,21 +32,13 @@ interface OpeningBriefProps {
   showGreeting?: boolean;
 }
 
-/** Server chips, with room kept for one feature the person hasn't used. */
-function chipsFor(suggestions: readonly string[]): string[] {
-  if (suggestions.length === 0) return [];
-  const [feature] = withFeatureChip([], hasUsedFeature);
-  return feature
-    ? [...suggestions.slice(0, MAX_CHIPS - 1), feature]
-    : suggestions.slice(0, MAX_CHIPS);
-}
-
 /**
  * The coach's opening message in a new chat (spec 2026-11-08): greeting,
  * the day's recap and one pointer — or, when a reminder lit the
  * Coach tab dot, that reason first with chips that answer it. A plain chat
  * bubble with its chips underneath (owner 2026-12-14: no coach mark, no
- * accent bar). Its starter prompts are `BriefStarters`, docked by the composer.
+ * accent bar). The empty chat has no
+ * starter prompts (owner 2026-12-14).
  *
  * The spoken text is its own `accessible` group; the answer buttons sit
  * beside it, never inside, so VoiceOver can still reach them.
@@ -175,59 +163,6 @@ export default function OpeningBrief({
   );
 }
 
-/**
- * The brief's starter prompts as one row just above the composer (owner
- * 2026-12-14: under the brief they sat far from where you type). The row
- * scrolls sideways and its content starts at the screen edge padding, so a
- * long first prompt shows the next one peeking in rather than hiding it.
- */
-export function BriefStarters({
-  suggestions,
-  onSend,
-}: {
-  suggestions: readonly string[];
-  onSend: (message: string) => void;
-}) {
-  const { theme } = useTheme();
-  const chips = chipsFor(suggestions);
-  if (chips.length === 0) return null;
-  return (
-    <ScrollView
-      testID="brief-starters"
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      // A sideways ScrollView in a column grows to fill it by default; this
-      // keeps the row its pills' height.
-      style={styles.startersRow}
-      contentContainerStyle={styles.starters}
-    >
-      {chips.map((chip) => (
-        <PressableScale
-          key={chip}
-          scaleTo={0.95}
-          onPress={() => onSend(chip)}
-          accessibilityRole="button"
-          accessibilityLabel={chip}
-          hitSlop={ACTION_PILL_COMPACT_HIT_SLOP}
-          style={[
-            ACTION_PILL_COMPACT,
-            styles.starter,
-            { backgroundColor: actionPillTint(theme.link) },
-          ]}
-        >
-          <ThemedText
-            numberOfLines={2}
-            style={[ACTION_PILL_COMPACT_TEXT, { color: theme.link }]}
-          >
-            {chip}
-          </ThemedText>
-        </PressableScale>
-      ))}
-    </ScrollView>
-  );
-}
-
 const styles = StyleSheet.create({
   // Fills the chat's empty space: the greeting takes what the message leaves.
   container: { flexGrow: 1, paddingTop: Spacing.md, marginBottom: Spacing.sm },
@@ -257,7 +192,7 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     textAlign: "center",
   },
-  // Answers and starters are the app's compact action pills (`action-pill.ts`).
+  // The answers are the app's compact action pills (`action-pill.ts`).
   // The vertical padding is room for the pills' 4pt hitSlop, which RN clips
   // to the parent: without it the outer rows stop short of 44pt.
   actions: {
@@ -266,17 +201,5 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingTop: Spacing.xs,
     paddingBottom: Spacing.xs,
-  },
-  startersRow: { flexGrow: 0 },
-  // About two thirds of a phone: a long prompt wraps to two lines instead of
-  // filling the row, so the next one always peeks in from the edge.
-  starter: { maxWidth: 260 },
-  // The vertical padding gives the pills' 4pt hitSlop room inside the
-  // ScrollView, which is otherwise exactly as tall as its row.
-  starters: {
-    alignItems: "center",
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xs,
   },
 });

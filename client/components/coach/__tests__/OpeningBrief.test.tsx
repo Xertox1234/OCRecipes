@@ -2,13 +2,9 @@
 import { fireEvent, screen } from "@testing-library/react";
 import * as RN from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
-import OpeningBrief, { BriefStarters } from "../OpeningBrief";
+import OpeningBrief from "../OpeningBrief";
 import { renderOpeningBrief, type BriefInput } from "@shared/lib/opening-brief";
 
-const mockHasUsed = vi.hoisted(() => ({ value: true }));
-vi.mock("@/lib/feature-tips-storage", () => ({
-  hasUsedFeature: () => mockHasUsed.value,
-}));
 // The Pressable mock drops `style`; this stand-in keeps the press behaviour
 // and records the pill's flattened style on a wrapper the tests can read.
 vi.mock("@/components/PressableScale", async () => {
@@ -47,22 +43,9 @@ function setup(over: Partial<BriefInput> = {}) {
     onDismiss: vi.fn(),
     onDrop: vi.fn(),
   };
-  // The chat docks the starters above the composer, apart from the brief.
-  const utils = renderComponent(
-    <>
-      <OpeningBrief {...props} />
-      <BriefStarters
-        suggestions={props.brief.suggestions}
-        onSend={props.onSend}
-      />
-    </>,
-  );
+  const utils = renderComponent(<OpeningBrief {...props} />);
   return { ...utils, props };
 }
-
-beforeEach(() => {
-  mockHasUsed.value = true;
-});
 
 it("shows the greeting, recap, three stat tiles and the pointer", () => {
   setup();
@@ -114,21 +97,7 @@ it("drops the greeting once the chat has a message", () => {
   expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
 });
 
-it("sends a chip when tapped", () => {
-  const { props } = setup();
-  fireEvent.click(screen.getByLabelText("High-protein snack?"));
-  expect(props.onSend).toHaveBeenCalledWith("High-protein snack?");
-});
-
-it("lists every starter prompt together, so none hides off the edge", () => {
-  setup();
-  const group = screen.getByTestId("brief-starters");
-  for (const label of ["High-protein snack?", "Log lunch", "Swap dinner"]) {
-    expect(group.contains(screen.getByLabelText(label))).toBe(true);
-  }
-});
-
-it("keeps the starters out of the brief itself", () => {
+it("never shows the server's starter prompts", () => {
   renderComponent(
     <OpeningBrief
       brief={renderOpeningBrief(input, "full")}
@@ -161,25 +130,6 @@ it("sizes each answer chip to its label", () => {
     expect(style.flexBasis).toBeUndefined();
     expect(style.flexGrow).toBeUndefined();
   }
-});
-
-// A sideways ScrollView grows to fill its column unless told not to: the row
-// once took the whole empty chat as one giant pill.
-it("keeps the starter row its pills' height", () => {
-  setup();
-  expect(screen.getByTestId("brief-starters").style.flexGrow).toBe("0");
-});
-
-// One long prompt once filled the whole row and hid the rest off the edge.
-it("caps each starter's width, so the next one peeks in", () => {
-  setup();
-  const style = JSON.parse(
-    screen
-      .getByLabelText("High-protein snack?")
-      .closest("[data-pill-style]")!
-      .getAttribute("data-pill-style")!,
-  ) as Record<string, unknown>;
-  expect(style.maxWidth).toBe(260);
 });
 
 // The 36pt answers reach 44pt through a 4pt hitSlop, which RN clips to the
@@ -221,17 +171,6 @@ it("keeps the reminder's recap inside the bubble, above the chips", () => {
   const bubble = screen.getByTestId("brief-message");
   expect(bubble.textContent).toContain(props.brief.recap);
   expect(bubble.contains(screen.getByTestId("brief-answers"))).toBe(false);
-});
-
-it("shows at most three chips, keeping room for a feature not yet used", () => {
-  setup();
-  expect(screen.queryByLabelText("Extra")).toBeNull();
-  expect(screen.getByLabelText("Swap dinner")).toBeTruthy();
-
-  mockHasUsed.value = false;
-  setup();
-  expect(screen.getAllByLabelText("Help me import a recipe")).toHaveLength(1);
-  expect(screen.getAllByLabelText("Swap dinner")).toHaveLength(1);
 });
 
 it("leads with the reminder and answers it with a send", () => {
@@ -310,9 +249,8 @@ it("Drop it hands over the commitment and its message", () => {
 });
 
 // Owner 2026-12-14: one pill style, the Plan tab's action pills. The answers
-// used to mix a filled first button with outlined ones, and the starters had
-// a third, beige outline.
-it("draws every answer and starter as the same outline-free tinted pill", () => {
+// used to mix a filled first button with outlined ones.
+it("draws every answer as the same outline-free tinted pill", () => {
   setup({
     reminder: {
       type: "commitment",
@@ -325,7 +263,6 @@ it("draws every answer and starter as the same outline-free tinted pill", () => 
     ...["Going well", "Sort of", "Not yet", "Drop it"].map((a) =>
       screen.getByLabelText(`${a}, ${lead}`),
     ),
-    screen.getByLabelText("High-protein snack?"),
   ];
   const styles = pills.map(
     (p) =>

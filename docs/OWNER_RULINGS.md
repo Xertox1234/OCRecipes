@@ -86,7 +86,8 @@ user data.
   components, matching neighbouring screens.
 - **Coach chat: five held-back changes approved** (2026-12-14), partly overriding the line above
   for these items only: starter prompts on every empty chat (the opening brief's short form keeps
-  its chips, overriding the 2026-11-08 brief spec); one composer capsule with the camera and
+  its chips, overriding the 2026-11-08 brief spec; REVERSED later the same day: the empty chat
+  shows no starter prompts, and the brief is a plain bubble with only its answer chips); one composer capsule with the camera and
   headphones inside the field; a softer user bubble and a real coach mark instead of the avatar
   dot; a lighter focus ring app-wide; the tab bar hides while the iOS keyboard is up.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at

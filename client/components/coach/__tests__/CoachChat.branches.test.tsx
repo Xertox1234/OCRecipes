@@ -2138,9 +2138,9 @@ describe("CoachChat — opening brief", () => {
     );
   });
 
-  // Owner 2026-12-14: the starters sat under the brief, far from the
-  // composer; they dock just above it, outside the scrolling thread.
-  it("docks the brief's starters above the composer, outside the thread", () => {
+  // Owner 2026-12-14 (later the same day): the empty chat shows no starter
+  // prompts at all, only the greeting and the brief bubble with its chips.
+  it("shows no starter prompts on the empty chat", () => {
     renderCoachChat({
       conversationId: null,
       openingBrief: {
@@ -2148,11 +2148,8 @@ describe("CoachChat — opening brief", () => {
         form: "full",
       },
     });
-    const starters = screen.getByTestId("brief-starters");
-    expect(starters.contains(screen.getByLabelText("Plan my dinner"))).toBe(
-      true,
-    );
-    expect(screen.getByTestId("coach-thread").contains(starters)).toBe(false);
+    expect(screen.queryByTestId("brief-starters")).toBeNull();
+    expect(screen.queryByLabelText("Plan my dinner")).toBeNull();
   });
 
   it("leaves clearing reminders to the server on a brief send, then refreshes the dot", async () => {
