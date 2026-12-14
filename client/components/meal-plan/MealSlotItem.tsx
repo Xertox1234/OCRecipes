@@ -281,12 +281,12 @@ export const MealSlotItem = React.memo(function MealSlotItem({
 // of a card that may run to four lines: a 44pt target centred on that line.
 const TITLE_LINE = 22;
 const CONTROL_TOP_OFFSET = (TITLE_LINE - 44) / 2;
-// The meal header's icon tile is 36pt from the card's 16pt edge, then a 12pt
-// gap: the dish title starts at 64pt, under the meal's name, and the check
-// circle centres on the tile's column (16 + 18 = 34pt).
-const ICON_TILE = 36;
-const CONTENT_INSET = Spacing.lg + ICON_TILE + Spacing.md;
-const CHECK_OFFSET = ICON_TILE / 2 - 22;
+// The meal header's icon column is 24pt from the card's 16pt edge, then a
+// 12pt gap: the dish title starts at 52pt, under the meal's name, and the
+// check circle centres on the icon's column (16 + 12 = 28pt).
+const ICON_COLUMN = 24;
+const CONTENT_INSET = Spacing.lg + ICON_COLUMN + Spacing.md;
+const CHECK_OFFSET = ICON_COLUMN / 2 - 22;
 
 const styles = StyleSheet.create({
   mealSlotItem: {

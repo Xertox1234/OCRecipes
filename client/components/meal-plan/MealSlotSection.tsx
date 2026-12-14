@@ -166,15 +166,10 @@ export const MealSlotSection = React.memo(function MealSlotSection({
         accessibilityActions={headerAccessibilityActions}
         onAccessibilityAction={handleHeaderAccessibilityAction}
       >
-        <View
-          style={[
-            styles.iconTile,
-            { backgroundColor: withOpacity(theme.link, isDark ? 0.18 : 0.1) },
-          ]}
-        >
+        <View style={styles.iconColumn}>
           <Feather
             name={iconName as keyof typeof Feather.glyphMap}
-            size={16}
+            size={20}
             color={theme.link}
           />
         </View>
@@ -309,12 +304,11 @@ const styles = StyleSheet.create({
     paddingLeft: Spacing.lg,
     paddingRight: Spacing.lg,
   },
-  iconTile: {
-    width: 36,
-    height: 36,
-    borderRadius: BorderRadius.xs,
+  // A plain icon, no tile (owner, 2026-12-13); its column sets where the
+  // meal name and the dish rows start (MealSlotItem's CONTENT_INSET).
+  iconColumn: {
+    width: 24,
     alignItems: "center",
-    justifyContent: "center",
   },
   titles: {
     flex: 1,
