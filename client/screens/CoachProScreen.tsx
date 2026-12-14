@@ -747,10 +747,10 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
   },
   header: { borderBottomWidth: StyleSheet.hairlineWidth },
-  // Title at the Plan tab's inset; the Notebook's 44pt box keeps its glyph in
-  // line with the thread bar's end.
   // The header icons (Conversations on the empty chat, Notebook), side by side.
   titleActions: { flexDirection: "row", alignItems: "center" },
+  // Title at the Plan tab's inset; the Notebook's 44pt box keeps its glyph in
+  // line with the thread bar's end.
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
