@@ -8,7 +8,7 @@ import Animated, {
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { contentRevealTimingConfig } from "@/constants/animations";
 
-const SEGMENT_HEIGHT = 4;
+export const SEGMENT_HEIGHT = 4;
 
 interface ProgressSegmentProps {
   filled: boolean;

@@ -1,5 +1,6 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { ThemedText } from "@/components/ThemedText";
 import { AttributeChip } from "@/components/AttributeChip";
@@ -8,6 +9,7 @@ import {
   FontFamily,
   Spacing,
   MAX_FONT_SCALE_CONSTRAINED,
+  withOpacity,
 } from "@/constants/theme";
 import {
   composeRecipeAllergenText,
@@ -29,6 +31,13 @@ interface RecipeAllergenLabelProps {
    * is no "no allergens"/"allergen-free"/safe branch here.
    */
   allergens: DerivedRecipeAllergen[] | null | undefined;
+  /**
+   * One row whose chips scroll sideways instead of wrapping (recipe detail,
+   * owner ask 2026-12-14). Off in list cards, where a sideways scroll would
+   * fight the card's own tap. The row bleeds into the host's right padding
+   * (Spacing.lg), so the last chip runs to the screen edge.
+   */
+  singleLine?: boolean;
 }
 
 /**
@@ -42,6 +51,7 @@ interface RecipeAllergenLabelProps {
  */
 export const RecipeAllergenLabel = React.memo(function RecipeAllergenLabel({
   allergens,
+  singleLine = false,
 }: RecipeAllergenLabelProps) {
   const { theme } = useTheme();
   const labels = toRecipeAllergenLabels(allergens);
@@ -69,7 +79,7 @@ export const RecipeAllergenLabel = React.memo(function RecipeAllergenLabel({
           descendants and double-announce. */}
       {labels.length > 0 ? (
         <View
-          style={styles.row}
+          style={singleLine ? styles.singleRow : styles.row}
           accessible={false}
           accessibilityElementsHidden={true}
           importantForAccessibility="no-hide-descendants"
@@ -81,19 +91,24 @@ export const RecipeAllergenLabel = React.memo(function RecipeAllergenLabel({
           >
             Contains:
           </ThemedText>
-          {labels.map(({ id, label }) => (
-            <AttributeChip
-              key={id}
-              icon={ALLERGEN_ICON[id]}
-              colorKey={CONTAINS_COLOR_KEY}
-              word={label}
-            />
-          ))}
+          <ChipRun singleLine={singleLine} testID="allergen-chips-scroll">
+            {labels.map(({ id, label }) => (
+              <AttributeChip
+                key={id}
+                icon={ALLERGEN_ICON[id]}
+                colorKey={CONTAINS_COLOR_KEY}
+                word={label}
+              />
+            ))}
+          </ChipRun>
         </View>
       ) : null}
       {possibleLabels.length > 0 ? (
         <View
-          style={[styles.row, labels.length > 0 && styles.secondRow]}
+          style={[
+            singleLine ? styles.singleRow : styles.row,
+            labels.length > 0 && styles.secondRow,
+          ]}
           accessible={false}
           accessibilityElementsHidden={true}
           importantForAccessibility="no-hide-descendants"
@@ -105,19 +120,60 @@ export const RecipeAllergenLabel = React.memo(function RecipeAllergenLabel({
           >
             Possible:
           </ThemedText>
-          {possibleLabels.map(({ id, label }) => (
-            <AttributeChip
-              key={id}
-              icon={ALLERGEN_ICON[id]}
-              colorKey={POSSIBLE_COLOR_KEY}
-              word={label}
-            />
-          ))}
+          <ChipRun
+            singleLine={singleLine}
+            testID="possible-allergen-chips-scroll"
+          >
+            {possibleLabels.map(({ id, label }) => (
+              <AttributeChip
+                key={id}
+                icon={ALLERGEN_ICON[id]}
+                colorKey={POSSIBLE_COLOR_KEY}
+                word={label}
+              />
+            ))}
+          </ChipRun>
         </View>
       ) : null}
     </View>
   );
 });
+
+/** The chips after the lead-in: wrapped in place, or one sideways row. */
+function ChipRun({
+  singleLine,
+  testID,
+  children,
+}: {
+  singleLine: boolean;
+  testID: string;
+  children: React.ReactNode;
+}) {
+  const { theme } = useTheme();
+  if (!singleLine) return <>{children}</>;
+  return (
+    <View style={styles.scroller}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollerContent}
+        testID={testID}
+      >
+        {children}
+      </ScrollView>
+      {/* A chip cut at the edge fades out, so it reads as "scroll for
+          more", not as clipped. The fade is as wide as the end padding, so
+          a row that fits is never faded. */}
+      <LinearGradient
+        pointerEvents="none"
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        colors={[withOpacity(theme.backgroundRoot, 0), theme.backgroundRoot]}
+        style={styles.scrollerFade}
+      />
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   container: {
@@ -125,6 +181,28 @@ const styles = StyleSheet.create({
   },
   secondRow: {
     marginTop: Spacing.xs,
+  },
+  singleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  scroller: {
+    flex: 1,
+    // Bleed into the host's right padding so chips run to the screen edge.
+    marginRight: -Spacing.lg,
+  },
+  scrollerFade: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: Spacing.lg,
+  },
+  scrollerContent: {
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingRight: Spacing.lg,
   },
   row: {
     flexDirection: "row",

@@ -6,7 +6,9 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  Shadows,
   withOpacity,
+  MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
 
 export interface NutritionData {
@@ -19,32 +21,54 @@ export interface NutritionData {
   sodium?: number;
 }
 
-function NutritionRow({
+/** One column: the value large, its label under it with the macro's dot. */
+function NutritionStat({
   label,
-  value,
+  amount,
+  unit,
   color,
 }: {
   label: string;
-  value: string;
-  color: string;
+  amount: number;
+  unit: string;
+  color?: string;
 }) {
   const { theme } = useTheme();
 
   return (
-    <View style={styles.nutritionRow}>
-      <View style={[styles.nutritionDot, { backgroundColor: color }]} />
-      <ThemedText style={styles.nutritionLabel}>{label}</ThemedText>
+    <View
+      style={styles.stat}
+      accessible
+      accessibilityLabel={`${label}, ${amount} ${unit === "g" ? "grams" : unit}`}
+    >
+      {/* Four columns share one row: cap the scale and keep each value on
+          one line, shrinking it rather than wrapping the unit. */}
       <ThemedText
-        style={[styles.nutritionValue, { color: theme.textSecondary }]}
+        testID={`nutrition-value-${label}`}
+        style={styles.statValue}
+        maxScale={MAX_FONT_SCALE_CONSTRAINED}
+        numberOfLines={1}
+        adjustsFontSizeToFit
       >
-        {value}
+        {amount}
+        <ThemedText style={[styles.statUnit, { color: theme.textSecondary }]}>
+          {unit === "g" ? "g" : ` ${unit}`}
+        </ThemedText>
       </ThemedText>
+      <View style={styles.statLabelRow}>
+        {color ? (
+          <View style={[styles.statDot, { backgroundColor: color }]} />
+        ) : null}
+        <ThemedText style={[styles.statLabel, { color: theme.textSecondary }]}>
+          {label}
+        </ThemedText>
+      </View>
     </View>
   );
 }
 
 export function NutritionCard({ nutrition }: { nutrition: NutritionData }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   return (
     <View style={styles.section}>
@@ -54,32 +78,39 @@ export function NutritionCard({ nutrition }: { nutrition: NutritionData }) {
       <View
         style={[
           styles.nutritionCard,
-          { backgroundColor: withOpacity(theme.text, 0.04) },
+          { backgroundColor: theme.surface },
+          isDark
+            ? // Dark: surface sits close to the page; a brighter edge lifts it.
+              { borderWidth: 1, borderColor: withOpacity(theme.text, 0.16) }
+            : Shadows.small,
         ]}
       >
-        <NutritionRow
+        <NutritionStat
           label="Calories"
-          value={`${Math.round(nutrition.calories)} kcal`}
-          color={theme.calorieAccent}
+          amount={Math.round(nutrition.calories)}
+          unit="kcal"
         />
         {nutrition.protein != null && (
-          <NutritionRow
+          <NutritionStat
             label="Protein"
-            value={`${Math.round(nutrition.protein)}g`}
+            amount={Math.round(nutrition.protein)}
+            unit="g"
             color={theme.proteinAccent}
           />
         )}
         {nutrition.carbs != null && (
-          <NutritionRow
+          <NutritionStat
             label="Carbs"
-            value={`${Math.round(nutrition.carbs)}g`}
+            amount={Math.round(nutrition.carbs)}
+            unit="g"
             color={theme.carbsAccent}
           />
         )}
         {nutrition.fat != null && (
-          <NutritionRow
+          <NutritionStat
             label="Fat"
-            value={`${Math.round(nutrition.fat)}g`}
+            amount={Math.round(nutrition.fat)}
+            unit="g"
             color={theme.fatAccent}
           />
         )}
@@ -93,32 +124,44 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 18,
+    lineHeight: 24,
     fontFamily: FontFamily.semiBold,
     marginBottom: Spacing.md,
   },
   nutritionCard: {
+    flexDirection: "row",
     borderRadius: BorderRadius.card,
-    padding: Spacing.lg,
-    gap: Spacing.md,
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
   },
-  nutritionRow: {
+  stat: {
+    flex: 1,
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  statValue: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontFamily: FontFamily.semiBold,
+  },
+  statUnit: {
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+  },
+  statLabelRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 6,
   },
-  nutritionDot: {
+  statDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    marginRight: Spacing.sm,
   },
-  nutritionLabel: {
-    fontSize: 14,
-    fontFamily: FontFamily.medium,
-    flex: 1,
-  },
-  nutritionValue: {
-    fontSize: 14,
-    fontFamily: FontFamily.semiBold,
+  statLabel: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: FontFamily.regular,
   },
 });

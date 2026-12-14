@@ -31,4 +31,17 @@ describe("OnboardingProgressBar", () => {
       screen.getByLabelText("Onboarding progress: getting started"),
     ).toBeDefined();
   });
+
+  // Before consent the step count is not known yet (2 without the health
+  // questions, 6 with them), so the intro screens draw no segments rather
+  // than a 2-part bar that turns into 6 parts on the first question.
+  it("draws no segments on the intro screens", () => {
+    renderComponent(<OnboardingProgressBar currentStep={-1} totalSteps={2} />);
+    expect(screen.getByRole("progressbar").children.length).toBe(0);
+  });
+
+  it("draws one segment per question step", () => {
+    renderComponent(<OnboardingProgressBar currentStep={0} totalSteps={6} />);
+    expect(screen.getByRole("progressbar").children.length).toBe(6);
+  });
 });

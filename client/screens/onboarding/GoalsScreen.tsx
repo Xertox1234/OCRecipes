@@ -4,11 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  OnboardingFooterFade,
+  onboardingSelectedFill,
+} from "@/components/OnboardingChrome";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { getStepLabel } from "@/context/onboarding-steps";
 import {
   Spacing,
   BorderRadius,
@@ -21,31 +24,26 @@ const GOALS = [
     id: "lose_weight",
     name: "Lose Weight",
     icon: "trending-down",
-    accent: "accentPink",
   },
   {
     id: "gain_muscle",
     name: "Build Muscle",
     icon: "trending-up",
-    accent: "accentGreen",
   },
   {
     id: "maintain",
     name: "Maintain Weight",
     icon: "minus",
-    accent: "accentBlue",
   },
   {
     id: "eat_healthier",
     name: "Eat Healthier",
     icon: "heart",
-    accent: "accentAmber",
   },
   {
     id: "manage_condition",
     name: "Manage Condition",
     icon: "activity",
-    accent: "accentPurple",
   },
 ] as const;
 
@@ -74,9 +72,9 @@ const ACTIVITY_LEVELS = [
 ];
 
 export default function GoalsScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { data, updateData, nextStep, prevStep, currentStep } = useOnboarding();
+  const { data, updateData, nextStep, prevStep } = useOnboarding();
 
   const selectGoal = (goalId: string) => {
     updateData({ primaryGoal: data.primaryGoal === goalId ? null : goalId });
@@ -92,23 +90,10 @@ export default function GoalsScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={[styles.content, { paddingTop: Spacing["3xl"] }]}
+        contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View
-            style={[
-              styles.stepIndicator,
-              { backgroundColor: withOpacity(theme.success, 0.08) },
-            ]}
-          >
-            <ThemedText
-              type="small"
-              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
-            >
-              {getStepLabel(currentStep)}
-            </ThemedText>
-          </View>
           <ThemedText type="h3" style={styles.title}>
             Your Goals
           </ThemedText>
@@ -132,9 +117,9 @@ export default function GoalsScreen() {
           <View style={styles.goalsGrid} accessibilityRole="radiogroup">
             {GOALS.map((goal) => {
               const selected = data.primaryGoal === goal.id;
-              const goalColor = theme[goal.accent];
               return (
                 <SelectableTile
+                  shape="row"
                   key={goal.id}
                   onPress={() => selectGoal(goal.id)}
                   accessibilityLabel={goal.name}
@@ -144,35 +129,59 @@ export default function GoalsScreen() {
                     styles.goalItem,
                     {
                       backgroundColor: selected
-                        ? withOpacity(goalColor, 0.08)
+                        ? onboardingSelectedFill(theme.link, isDark)
                         : theme.backgroundDefault,
-                      borderColor: selected ? goalColor : theme.border,
+                      borderColor: selected ? theme.link : theme.border,
                     },
                   ]}
                 >
                   <View
                     style={[
                       styles.goalIcon,
-                      { backgroundColor: withOpacity(goalColor, 0.12) },
+                      { backgroundColor: withOpacity(theme.link, 0.1) },
                     ]}
                   >
                     <Feather
                       name={goal.icon as keyof typeof Feather.glyphMap}
-                      size={24}
-                      color={goalColor}
+                      size={20}
+                      color={theme.link}
+                      accessible={false}
                     />
                   </View>
                   <ThemedText
-                    type="small"
-                    style={{
-                      fontFamily: selected
-                        ? FontFamily.semiBold
-                        : FontFamily.regular,
-                      textAlign: "center",
-                    }}
+                    type="body"
+                    style={[
+                      styles.goalLabel,
+                      {
+                        fontFamily: selected
+                          ? FontFamily.semiBold
+                          : FontFamily.regular,
+                      },
+                    ]}
                   >
                     {goal.name}
                   </ThemedText>
+                  {selected ? (
+                    <View
+                      style={[
+                        styles.radioOn,
+                        { backgroundColor: theme.accentSolid },
+                      ]}
+                    >
+                      <Feather
+                        name="check"
+                        size={14}
+                        color={theme.buttonText}
+                      />
+                    </View>
+                  ) : (
+                    <View
+                      style={[
+                        styles.radio,
+                        { borderColor: theme.textSecondary },
+                      ]}
+                    />
+                  )}
                 </SelectableTile>
               );
             })}
@@ -202,9 +211,9 @@ export default function GoalsScreen() {
                     styles.activityItem,
                     {
                       backgroundColor: selected
-                        ? withOpacity(theme.success, 0.08)
+                        ? onboardingSelectedFill(theme.link, isDark)
                         : theme.backgroundDefault,
-                      borderColor: selected ? theme.success : theme.border,
+                      borderColor: selected ? theme.link : theme.border,
                     },
                   ]}
                 >
@@ -227,14 +236,24 @@ export default function GoalsScreen() {
                     </ThemedText>
                   </View>
                   {selected ? (
-                    <Feather
-                      name="check-circle"
-                      size={22}
-                      color={theme.success}
-                    />
+                    <View
+                      style={[
+                        styles.radioOn,
+                        { backgroundColor: theme.accentSolid },
+                      ]}
+                    >
+                      <Feather
+                        name="check"
+                        size={14}
+                        color={theme.buttonText}
+                      />
+                    </View>
                   ) : (
                     <View
-                      style={[styles.radio, { borderColor: theme.border }]}
+                      style={[
+                        styles.radio,
+                        { borderColor: theme.textSecondary },
+                      ]}
                     />
                   )}
                 </SelectableTile>
@@ -247,6 +266,7 @@ export default function GoalsScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -286,13 +306,6 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: Spacing["2xl"],
   },
-  stepIndicator: {
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    marginBottom: Spacing.lg,
-  },
   title: {
     marginBottom: Spacing.sm,
   },
@@ -307,28 +320,25 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   goalsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
     gap: Spacing.sm,
-    justifyContent: "center",
   },
   goalItem: {
-    flexBasis: "30%",
-    flexGrow: 1,
-    maxWidth: "32%",
-    paddingVertical: Spacing.lg,
-    paddingHorizontal: Spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    padding: Spacing.md,
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
-    alignItems: "center",
-    gap: Spacing.sm,
   },
   goalIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+  goalLabel: {
+    flex: 1,
   },
   activityList: {
     gap: Spacing.sm,
@@ -344,6 +354,13 @@ const styles = StyleSheet.create({
   activityContent: {
     flex: 1,
     gap: 2,
+  },
+  radioOn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
   },
   radio: {
     width: 22,

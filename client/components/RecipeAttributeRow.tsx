@@ -14,6 +14,8 @@ import { toRecipeAttributeSpokenList } from "./recipe-attribute-row-utils";
 
 interface RecipeAttributeRowProps {
   facts: RecipeAttributeFacts;
+  /** Allergen chips in one sideways-scrolling row (recipe detail only). */
+  singleLineAllergens?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ interface RecipeAttributeRowProps {
  */
 export const RecipeAttributeRow = React.memo(function RecipeAttributeRow({
   facts,
+  singleLineAllergens = false,
 }: RecipeAttributeRowProps) {
   const ids = getRecipeAttributes(facts);
   const spoken = toRecipeAttributeSpokenList(facts);
@@ -54,7 +57,10 @@ export const RecipeAttributeRow = React.memo(function RecipeAttributeRow({
           </View>
         </View>
       )}
-      <RecipeAllergenLabel allergens={facts.allergens} />
+      <RecipeAllergenLabel
+        allergens={facts.allergens}
+        singleLine={singleLineAllergens}
+      />
     </>
   );
 });

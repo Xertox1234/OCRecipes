@@ -4,12 +4,12 @@ import { View, StyleSheet, Pressable, AccessibilityInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
+import { OnboardingFooterFade } from "@/components/OnboardingChrome";
 import { Button } from "@/components/Button";
 import { TastePicksGrid } from "@/components/TastePicksGrid";
 import { useTheme } from "@/hooks/useTheme";
 import { useTastePickCandidates } from "@/hooks/useTastePicks";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { getStepLabel } from "@/context/onboarding-steps";
 import { useToast } from "@/context/ToastContext";
 import { logger } from "@/lib/logger";
 import {
@@ -30,7 +30,7 @@ const SUBMIT_ERROR_MESSAGE = "Something went wrong. Please try again.";
 export default function TastePicksScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { data, prevStep, currentStep, completeOnboarding } = useOnboarding();
+  const { data, prevStep, completeOnboarding } = useOnboarding();
   const toast = useToast();
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -115,19 +115,6 @@ export default function TastePicksScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <View style={styles.header}>
-        <View
-          style={[
-            styles.stepIndicator,
-            { backgroundColor: withOpacity(theme.success, 0.08) },
-          ]}
-        >
-          <ThemedText
-            type="small"
-            style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
-          >
-            {getStepLabel(currentStep, data.healthDataConsent)}
-          </ThemedText>
-        </View>
         <ThemedText type="h3" style={styles.title}>
           Pick recipes you love
         </ThemedText>
@@ -191,6 +178,7 @@ export default function TastePicksScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -249,15 +237,9 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing["2xl"],
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.md,
     gap: Spacing.sm,
-  },
-  stepIndicator: {
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
   },
   title: {},
   subtitle: { lineHeight: 22 },

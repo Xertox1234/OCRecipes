@@ -17,6 +17,7 @@
 // the fix, not a narrowed one.
 import React from "react";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -58,6 +59,13 @@ const {
   mockDetailProps: { current: null as Record<string, unknown> | null },
 }));
 
+// The sheet's top inset: 0 as on iOS (a page sheet starts below the status
+// bar); a test sets it to stand in for Android's edge-to-edge status bar.
+const { mockSheetTop } = vi.hoisted(() => ({ mockSheetTop: { current: 0 } }));
+vi.mock("@/components/page-sheet-utils", () => ({
+  pageSheetTopInset: () => mockSheetTop.current,
+}));
+
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
     navigate: mockNavigate,
@@ -92,6 +100,7 @@ vi.mock("@/components/recipe-detail", () => ({
 }));
 
 beforeEach(() => {
+  mockSheetTop.current = 0;
   mockRouteParams.current = { recipeId: 42, recipeType: "mealPlan" };
   mockApiRequest.mockReset();
 });
@@ -299,6 +308,58 @@ describe("FeaturedRecipeDetailScreen — happy path is unaffected", () => {
     expect(await screen.findByText("Pancakes")).toBeDefined();
     expect(screen.queryByText("Recipe not found")).toBeNull();
     expect(screen.queryByText("Couldn't load this recipe")).toBeNull();
+  });
+
+  // Owner 2026-12-14: no sticky title band. Only the close button floats.
+  it("shows no title band over the content after scrolling", async () => {
+    mockApiRequest.mockResolvedValue({
+      json: async () => ({ id: 42, title: "Pancakes", ingredients: [] }),
+    });
+
+    renderComponent(<FeaturedRecipeDetailScreen />);
+    expect(await screen.findByText("Pancakes")).toBeDefined();
+
+    const onScrollOffset = mockDetailProps.current?.onScrollOffset as
+      | ((y: number) => void)
+      | undefined;
+    act(() => onScrollOffset?.(400));
+
+    expect(screen.getAllByText("Pancakes")).toHaveLength(1);
+    expect(screen.getByLabelText("Close recipe")).toBeDefined();
+  });
+
+  it("backs the status bar once scrolled when the sheet runs under it", async () => {
+    mockSheetTop.current = 24;
+    mockApiRequest.mockResolvedValue({
+      json: async () => ({ id: 42, title: "Pancakes", ingredients: [] }),
+    });
+
+    renderComponent(<FeaturedRecipeDetailScreen />);
+    expect(await screen.findByText("Pancakes")).toBeDefined();
+    // At the top the hero photo runs under the status bar: no backing.
+    expect(screen.queryByTestId("status-bar-backing")).toBeNull();
+
+    const onScrollOffset = mockDetailProps.current?.onScrollOffset as
+      | ((y: number) => void)
+      | undefined;
+    act(() => onScrollOffset?.(400));
+
+    expect(screen.getByTestId("status-bar-backing")).toBeDefined();
+  });
+
+  it("adds no status-bar backing when the sheet starts below it", async () => {
+    mockApiRequest.mockResolvedValue({
+      json: async () => ({ id: 42, title: "Pancakes", ingredients: [] }),
+    });
+
+    renderComponent(<FeaturedRecipeDetailScreen />);
+    expect(await screen.findByText("Pancakes")).toBeDefined();
+    const onScrollOffset = mockDetailProps.current?.onScrollOffset as
+      | ((y: number) => void)
+      | undefined;
+    act(() => onScrollOffset?.(400));
+
+    expect(screen.queryByTestId("status-bar-backing")).toBeNull();
   });
 
   it("forwards every normalized field to RecipeDetailContent", async () => {

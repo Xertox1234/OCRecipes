@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, FontFamily } from "@/constants/theme";
+import { Spacing, FontFamily, withOpacity } from "@/constants/theme";
 import { STEP_TEXT_LINE_HEIGHT } from "./recipe-detail-utils";
 
 /**
@@ -28,7 +28,7 @@ export function RecipeInstructions({
   /** Rendered inside the list after the steps (e.g. Tools Required). */
   children?: React.ReactNode;
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   if (!instructions || instructions.length === 0) return null;
 
@@ -44,10 +44,26 @@ export function RecipeInstructions({
   ];
   const stepCircle = (i: number) => (
     <View
-      style={[styles.stepCircle, { backgroundColor: theme.accentSolid }]}
+      style={[
+        styles.stepCircle,
+        {
+          // Dark: a tint vanishes on the page, so the badge is solid accent
+          // with white numerals (accentSolid is kept dark for AA on white).
+          backgroundColor: isDark
+            ? theme.accentSolid
+            : withOpacity(theme.accentSolid, 0.16),
+        },
+      ]}
       accessible={false}
     >
-      <ThemedText style={styles.stepNumber}>{i + 1}</ThemedText>
+      <ThemedText
+        style={[
+          styles.stepNumber,
+          { color: isDark ? theme.buttonText : theme.text },
+        ]}
+      >
+        {i + 1}
+      </ThemedText>
     </View>
   );
 
@@ -57,11 +73,7 @@ export function RecipeInstructions({
       accessibilityRole="list"
       accessibilityLabel={`Instructions, ${instructions.length} steps`}
     >
-      <ThemedText
-        type="h4"
-        style={styles.sectionTitle}
-        accessibilityRole="header"
-      >
+      <ThemedText style={styles.sectionTitle} accessibilityRole="header">
         Instructions
       </ThemedText>
       {instructions.map((step, i) => {
@@ -121,7 +133,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   sectionTitle: {
-    marginBottom: Spacing.md,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: FontFamily.semiBold,
+    marginBottom: Spacing.sm,
   },
   stepCard: {
     flexDirection: "row",
@@ -138,7 +153,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   stepNumber: {
-    color: "#FFFFFF", // hardcoded: white on the accentSolid circle
     fontSize: 14,
     fontFamily: FontFamily.semiBold,
     lineHeight: 18,

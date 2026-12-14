@@ -4,11 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
+import {
+  OnboardingFooterFade,
+  onboardingSelectedFill,
+} from "@/components/OnboardingChrome";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
-import { getStepLabel } from "@/context/onboarding-steps";
 import {
   Spacing,
   BorderRadius,
@@ -80,9 +83,9 @@ const DIET_TYPES = [
 ];
 
 export default function DietTypeScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { data, updateData, nextStep, prevStep, currentStep } = useOnboarding();
+  const { data, updateData, nextStep, prevStep } = useOnboarding();
 
   const selectDietType = (dietId: string) => {
     updateData({ dietType: data.dietType === dietId ? null : dietId });
@@ -92,23 +95,10 @@ export default function DietTypeScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={[styles.content, { paddingTop: Spacing["3xl"] }]}
+        contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View
-            style={[
-              styles.stepIndicator,
-              { backgroundColor: withOpacity(theme.success, 0.08) },
-            ]}
-          >
-            <ThemedText
-              type="small"
-              style={{ color: theme.success, fontFamily: FontFamily.semiBold }}
-            >
-              {getStepLabel(currentStep, data.healthDataConsent)}
-            </ThemedText>
-          </View>
           <ThemedText type="h3" style={styles.title}>
             What&apos;s Your Diet?
           </ThemedText>
@@ -139,9 +129,9 @@ export default function DietTypeScreen() {
                   styles.dietItem,
                   {
                     backgroundColor: selected
-                      ? withOpacity(theme.success, 0.08)
+                      ? onboardingSelectedFill(theme.link, isDark)
                       : theme.backgroundDefault,
-                    borderColor: selected ? theme.success : theme.border,
+                    borderColor: selected ? theme.link : theme.border,
                   },
                 ]}
               >
@@ -150,7 +140,7 @@ export default function DietTypeScreen() {
                     styles.dietIcon,
                     {
                       backgroundColor: selected
-                        ? withOpacity(theme.success, 0.12)
+                        ? withOpacity(theme.link, 0.12)
                         : theme.backgroundSecondary,
                     },
                   ]}
@@ -158,7 +148,7 @@ export default function DietTypeScreen() {
                   <Feather
                     name={diet.icon as keyof typeof Feather.glyphMap}
                     size={24}
-                    color={selected ? theme.success : theme.textSecondary}
+                    color={selected ? theme.link : theme.textSecondary}
                   />
                 </View>
                 <ThemedText
@@ -182,7 +172,7 @@ export default function DietTypeScreen() {
                   <View
                     style={[
                       styles.selectedBadge,
-                      { backgroundColor: theme.successSolid },
+                      { backgroundColor: theme.accentSolid },
                     ]}
                   >
                     <Feather name="check" size={14} color={theme.buttonText} />
@@ -197,6 +187,7 @@ export default function DietTypeScreen() {
       <View
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
+        <OnboardingFooterFade />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -235,13 +226,6 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: Spacing["2xl"],
-  },
-  stepIndicator: {
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    marginBottom: Spacing.lg,
   },
   title: {
     marginBottom: Spacing.sm,
