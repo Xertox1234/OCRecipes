@@ -160,7 +160,6 @@ export function CoachChatBase({
             styles.inputBar,
             {
               backgroundColor: theme.backgroundSecondary,
-              borderTopColor: theme.border,
               alignItems: inputBarAlign,
               padding: Spacing.sm,
             },
@@ -226,8 +225,7 @@ const styles = StyleSheet.create({
   listContainer: { flex: 1 },
   inputBar: {
     flexDirection: "row",
-    gap: Spacing.sm,
-    borderTopWidth: 1,
+    gap: Spacing.xs,
   },
   input: {
     flex: 1,

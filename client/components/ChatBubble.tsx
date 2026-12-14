@@ -22,6 +22,9 @@ interface ChatBubbleProps {
   isStreaming?: boolean;
   onSpeak?: () => void;
   isSpeaking?: boolean;
+  /** False where the reply's own action row draws Read aloud (Coach
+   *  chat); the row still carries the speak accessibility action. */
+  showSpeakButton?: boolean;
   /** Animate in on mount. Only a live copy sets this (a message just sent,
    *  a reply streaming in); saved messages (history, scroll-back, the swap
    *  once a reply is saved) appear in place instead of replaying it. */
@@ -38,6 +41,7 @@ export const ChatBubble = React.memo(function ChatBubble({
   content,
   onSpeak,
   isSpeaking,
+  showSpeakButton = true,
   animateEntry = false,
 }: ChatBubbleProps) {
   const { theme } = useTheme();
@@ -108,7 +112,7 @@ export const ChatBubble = React.memo(function ChatBubble({
         >
           {content}
         </MarkdownText>
-        {onSpeak && (
+        {onSpeak && showSpeakButton && (
           <Pressable
             onPress={onSpeak}
             style={styles.speakButton}

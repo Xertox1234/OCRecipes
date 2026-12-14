@@ -135,4 +135,15 @@ describe("ChatBubble — entrance", () => {
     expect(screen.queryByRole("button", { name: "Read aloud" })).toBeNull();
     expect(screen.getByLabelText("Read aloud")).toBeTruthy();
   });
+  it("draws no Read aloud button when the reply's action row has it", () => {
+    renderComponent(
+      <ChatBubble
+        role="assistant"
+        content="Hi"
+        onSpeak={() => {}}
+        showSpeakButton={false}
+      />,
+    );
+    expect(screen.queryByLabelText("Read aloud")).toBeNull();
+  });
 });

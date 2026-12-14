@@ -53,7 +53,10 @@ const view: MessageView = {
   savedRecipeId: null,
 };
 
-function renderRow(message: Partial<ChatMessage>) {
+function renderRow(
+  message: Partial<ChatMessage>,
+  viewOverride: Partial<MessageView> = {},
+) {
   const msg = {
     id: 1,
     conversationId: 1,
@@ -66,7 +69,7 @@ function renderRow(message: Partial<ChatMessage>) {
   return renderComponent(
     <CoachMessageRow
       message={msg}
-      view={view}
+      view={{ ...view, ...viewOverride }}
       isSpeaking={false}
       showLiveReply={false}
       isActive={false}
@@ -252,5 +255,28 @@ describe("the pinned card's row (Coach roadmap M1)", () => {
     );
     expect(screen.getAllByText("Pinned")).toHaveLength(1);
     expect(screen.getAllByText("Pin")).toHaveLength(1);
+  });
+});
+
+describe("the action row under a reply", () => {
+  it("holds Regenerate on the reply that can be retried", () => {
+    renderRow({ content: "Try a lentil stew." }, { isRetryTarget: true });
+    expect(screen.getByTestId("reply-actions-1").textContent).toContain(
+      "Regenerate",
+    );
+  });
+
+  it("is drawn under an ordinary assistant reply", () => {
+    renderRow({ content: "Try a lentil stew." });
+    expect(screen.getByTestId("reply-actions-1")).toBeTruthy();
+    expect(screen.queryByText("Regenerate")).toBeNull();
+  });
+
+  it("is not drawn under the user's own message", () => {
+    renderRow(
+      { role: "user", content: "What's for dinner?" },
+      { isAssistant: false },
+    );
+    expect(screen.queryByTestId("reply-actions-1")).toBeNull();
   });
 });
