@@ -77,6 +77,12 @@ it("lists every starter prompt together, so none hides off the edge", () => {
   }
 });
 
+it("opens with the coach mark, the same one the chat's replies carry", () => {
+  setup();
+  expect(screen.getByTestId("coach-mark")).toBeTruthy();
+  expect(screen.getByTestId("coach-mark-glyph")).toBeTruthy();
+});
+
 it("shows at most three chips, keeping room for a feature not yet used", () => {
   setup();
   expect(screen.queryByLabelText("Extra")).toBeNull();

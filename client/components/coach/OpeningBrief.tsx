@@ -10,11 +10,10 @@ import { chatReplyTextFadeMs } from "@/constants/animations";
 import { hasUsedFeature } from "@/lib/feature-tips-storage";
 import { withFeatureChip } from "./coach-feature-chip";
 import BriefStatTiles from "./BriefStatTiles";
+import CoachMark, { COACH_MARK_GAP, COACH_MARK_SIZE } from "./CoachMark";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
 
 const MAX_CHIPS = 3;
-const AVATAR_DOT = 22;
-const ROW_GAP = 9;
 
 interface OpeningBriefProps {
   brief: RenderedBrief;
@@ -43,7 +42,7 @@ function chipsFor(suggestions: readonly string[]): string[] {
  * The coach's opening message in a new chat (spec 2026-11-08): greeting,
  * the day's recap, one pointer and reply chips — or, when a reminder lit the
  * Coach tab dot, that reason first with buttons that answer it. Laid out like
- * an assistant message in `ChatBubble` (avatar dot + text column).
+ * an assistant message in `ChatBubble` (coach mark + text column).
  *
  * The spoken text is its own `accessible` group; the buttons and chips sit
  * beside it, never inside, so VoiceOver can still reach them.
@@ -104,9 +103,9 @@ export default function OpeningBrief({
       style={styles.container}
     >
       <View style={styles.row}>
-        <View
-          style={[styles.avatarDot, { backgroundColor: theme.accentSolid }]}
-        />
+        <View style={styles.markSlot}>
+          <CoachMark />
+        </View>
         <View style={styles.column}>
           <View
             accessible
@@ -199,16 +198,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: ROW_GAP,
+    gap: COACH_MARK_GAP,
     paddingHorizontal: Spacing.lg,
   },
-  avatarDot: {
-    width: AVATAR_DOT,
-    height: AVATAR_DOT,
-    borderRadius: AVATAR_DOT / 2,
-    marginTop: 2,
-    flexShrink: 0,
-  },
+  markSlot: { marginTop: 2, flexShrink: 0 },
   column: { flex: 1, gap: Spacing.sm },
   text: { fontSize: 15, lineHeight: 23, fontFamily: FontFamily.regular },
   // The first line of a new chat reads as its heading, a step above the body.
@@ -222,13 +215,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   afterActions: { marginTop: Spacing.xs },
-  // Indented to the text column (row padding + avatar dot + row gap).
+  // Indented to the text column (row padding + coach mark + row gap).
   chips: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: Spacing.sm,
     marginTop: Spacing.md,
-    paddingLeft: Spacing.lg + AVATAR_DOT + ROW_GAP,
+    paddingLeft: Spacing.lg + COACH_MARK_SIZE + COACH_MARK_GAP,
     paddingRight: Spacing.lg,
   },
   chip: {
