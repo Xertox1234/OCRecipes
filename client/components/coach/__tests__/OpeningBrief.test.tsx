@@ -281,7 +281,7 @@ it("sets the greeting at 24pt", () => {
   setup();
   const greeting = screen.getByText("Good afternoon, Will.");
   expect(
-    RN.StyleSheet.flatten(reactProps(greeting).style as RN.TextStyle).fontSize,
+    RN.StyleSheet.flatten(reactProps(greeting).style as RN.TextStyle)?.fontSize,
   ).toBe(24);
 });
 
@@ -294,7 +294,7 @@ it("lines the empty chat's bubble up with the composer", () => {
   const pad = () =>
     RN.StyleSheet.flatten(
       reactProps(screen.getByTestId("brief-group")).style as RN.ViewStyle,
-    ).paddingHorizontal;
+    )?.paddingHorizontal;
   expect(pad()).toBe(0);
 });
 
@@ -316,7 +316,7 @@ it("keeps the bubbles' inset once the greeting has gone", () => {
   expect(
     RN.StyleSheet.flatten(
       reactProps(screen.getByTestId("brief-group")).style as RN.ViewStyle,
-    ).paddingHorizontal,
+    )?.paddingHorizontal,
   ).toBe(Spacing.lg);
 });
 
