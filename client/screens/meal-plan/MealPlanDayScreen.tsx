@@ -670,6 +670,19 @@ export default function MealPlanDayScreen() {
     haptics.impact();
   }, [queryClient, haptics]);
 
+  // The screen has no stack header, so it draws its own Back, in the loading
+  // state too.
+  const backButton = (
+    <Pressable
+      style={({ pressed }) => [styles.backButton, pressed && { opacity: 0.7 }]}
+      onPress={() => navigation.goBack()}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+    >
+      <Feather name="arrow-left" size={22} color={theme.text} />
+    </Pressable>
+  );
+
   if (showSkeleton) {
     return (
       <View
@@ -682,6 +695,7 @@ export default function MealPlanDayScreen() {
           },
         ]}
       >
+        {backButton}
         <SkeletonProvider>
           <SkeletonLoadingRegion
             style={styles.skeletonContainer}
@@ -730,17 +744,7 @@ export default function MealPlanDayScreen() {
           isAnySheetOpen ? "no-hide-descendants" : "auto"
         }
       >
-        <Pressable
-          style={({ pressed }) => [
-            styles.backButton,
-            pressed && { opacity: 0.7 },
-          ]}
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Feather name="arrow-left" size={22} color={theme.text} />
-        </Pressable>
+        {backButton}
 
         {/* Day label, its date, and arrows to the day before and after */}
         <View style={styles.dayHeader}>
