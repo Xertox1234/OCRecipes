@@ -28,7 +28,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ThemedText";
-import { CalorieRing } from "@/components/CalorieRing";
+import { DayCalorieSummary } from "@/components/meal-plan/DayCalorieSummary";
 import { EmptyState } from "@/components/EmptyState";
 import {
   SkeletonBox,
@@ -145,12 +145,10 @@ function getDayLabel(date: Date): string {
   });
 }
 
-// ── CalorieRing replaces DailyTotals + Empty State ──────────────────
-
 // ── Main Screen ──────────────────────────────────────────────────────
 
 /**
- * One day of the plan: the calorie ring and the day's meal sections, with
+ * One day of the plan: a compact calorie strip and the day's meal sections, with
  * confirm, reorder and remove. Opened from the week grid (MealPlanHomeScreen)
  * for the day named by its `date` route param.
  */
@@ -760,7 +758,7 @@ export default function MealPlanDayScreen() {
           </Pressable>
         </View>
 
-        {/* Calorie Ring — suppress against the 2000 default when the budget
+        {/* Calorie summary — suppress against the 2000 default when the budget
             fetch failed, so the user isn't shown a confident-wrong goal. */}
         {budgetErrorNoData ? (
           <EmptyState
@@ -774,7 +772,7 @@ export default function MealPlanDayScreen() {
             }}
           />
         ) : (
-          <CalorieRing
+          <DayCalorieSummary
             consumed={dailyTotals.calories}
             goal={calorieGoal}
             protein={dailyTotals.protein}

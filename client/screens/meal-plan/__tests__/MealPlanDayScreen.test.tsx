@@ -1371,6 +1371,20 @@ describe("MealPlanDayScreen — meal-plan fetch error handling", () => {
 // skip a screen that MOUNTS already errored (announcing on top of initial
 // focus), so every test here starts in the loading skeleton and rerenders
 // into the error — the transition a real failed fetch produces.
+describe("MealPlanDayScreen — the day's calorie summary", () => {
+  afterEach(() => cleanup());
+
+  it("is a compact strip above the meals, not the large ring", () => {
+    renderComponent(<MealPlanDayScreen />);
+    const summary = screen.getByTestId("day-calorie-summary");
+    // Same spoken label the ring had.
+    expect(summary.getAttribute("aria-label")).toMatch(
+      /^\d+ of 2000 calories consumed/,
+    );
+    expect(summary.textContent).toContain("of 2,000 kcal");
+  });
+});
+
 describe("MealPlanDayScreen — fetch errors are announced for screen readers", () => {
   const ITEMS_COPY = "Couldn't load your meal plan. Try again.";
   const BUDGET_COPY = "Couldn't load your calorie budget. Try again.";
