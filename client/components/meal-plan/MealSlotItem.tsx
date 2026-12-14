@@ -6,12 +6,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { RecipeAllergenLabel } from "@/components/RecipeAllergenLabel";
 import { toRecipeAllergenA11ySuffix } from "@/components/recipe-allergen-label-utils";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import {
   type ItemFamilyInfo,
   countsTowardUser,
@@ -19,6 +14,7 @@ import {
 import {
   computeItemMacros,
   formatMacroLine,
+  getPlanItemName,
 } from "@/components/meal-plan/meal-plan-utils";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
@@ -54,6 +50,7 @@ export const MealSlotItem = React.memo(function MealSlotItem({
   canConfirm: canConfirmProp,
   family,
   onChangeAudience,
+  dividerColor,
 }: {
   item: MealPlanItemWithRelations;
   isConfirmed: boolean;
@@ -65,15 +62,15 @@ export const MealSlotItem = React.memo(function MealSlotItem({
   family?: ItemFamilyInfo;
   /** Opens "Who's it for?" for this row. */
   onChangeAudience?: (item: MealPlanItemWithRelations) => void;
+  /** A hairline above the row, in this colour; none for the meal's first row. */
+  dividerColor?: string;
 }) {
   const { theme } = useTheme();
   // A profile's own meal can never be confirmed as eaten.
   const canConfirm = canConfirmProp && countsTowardUser(item);
   const isOrphaned =
     !item.recipe && !item.scannedItem && !item.recipeId && !item.scannedItemId;
-  const name = isOrphaned
-    ? "Item removed"
-    : item.recipe?.title || item.scannedItem?.productName || "Unknown item";
+  const name = getPlanItemName(item);
   const macros = isOrphaned ? null : computeItemMacros(item);
   const macroLine = macros ? formatMacroLine(macros) : null;
 
@@ -142,12 +139,13 @@ export const MealSlotItem = React.memo(function MealSlotItem({
       onPress={() => !isOrphaned && onPress(item)}
       style={({ pressed }) => [
         styles.mealSlotItem,
-        {
-          backgroundColor: isOrphaned
-            ? withOpacity(theme.text, 0.02)
-            : isConfirmed
-              ? withOpacity(theme.success, 0.08)
-              : withOpacity(theme.text, 0.04),
+        // A row on its meal's surface. Opaque, so a swipe's Remove action
+        // stays hidden behind it until the row slides.
+        // The green check marks a confirmed row.
+        { backgroundColor: theme.surface },
+        dividerColor !== undefined && {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: dividerColor,
         },
         pressed && { opacity: 0.7 },
       ]}
@@ -281,9 +279,9 @@ const styles = StyleSheet.create({
   mealSlotItem: {
     flexDirection: "row",
     alignItems: "flex-start",
-    padding: Spacing.md,
-    borderRadius: BorderRadius.card,
-    marginBottom: Spacing.xs,
+    paddingVertical: Spacing.md,
+    paddingLeft: Spacing.lg,
+    paddingRight: Spacing.md,
   },
   mealSlotContent: {
     flex: 1,

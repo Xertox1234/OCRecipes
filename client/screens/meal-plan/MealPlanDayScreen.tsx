@@ -962,18 +962,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingLeft: Spacing.lg,
     paddingRight: Spacing.sm,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   dayTitles: {
     flex: 1,
     gap: 2,
   },
+  // The page title: the stack bar above carries only Back.
   dayLabel: {
-    fontSize: 20,
+    fontSize: 28,
+    lineHeight: 34,
     fontFamily: FontFamily.bold,
   },
   daySubtitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: FontFamily.medium,
   },
   dayArrow: {

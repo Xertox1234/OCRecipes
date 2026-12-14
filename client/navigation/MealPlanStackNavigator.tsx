@@ -112,9 +112,8 @@ export default function MealPlanStackNavigator() {
       <Stack.Screen
         name="MealPlanDay"
         component={MealPlanDayScreen}
-        options={{
-          headerTitle: () => <HeaderTitle title="Plan" />,
-        }}
+        // The day's own title leads the page; the bar holds only Back.
+        options={{ headerTitle: "" }}
       />
       <Stack.Screen
         name="RecipeBrowser"

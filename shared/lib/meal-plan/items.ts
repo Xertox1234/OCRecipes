@@ -103,6 +103,22 @@ export function computeMealSectionSummary(items: MealPlanItemWithRelations[]): {
 }
 
 /**
+ * The name a plan item shows: its recipe's title or scanned product's name,
+ * "Item removed" once both are gone.
+ */
+export function getPlanItemName(item: MealPlanItemWithRelations): string {
+  const isOrphaned =
+    !item.recipe && !item.scannedItem && !item.recipeId && !item.scannedItemId;
+  if (isOrphaned) return "Item removed";
+  return item.recipe?.title || item.scannedItem?.productName || "Unknown item";
+}
+
+/** A closed meal's dishes on one line: "Lemon Chicken, Greek Yogurt". */
+export function formatDishList(items: MealPlanItemWithRelations[]): string {
+  return items.map(getPlanItemName).join(", ");
+}
+
+/**
  * Formats macros into a compact string: "350 cal · 12g P · 45g C · 8g F"
  */
 export function formatMacroLine(macros: ItemMacros): string {
