@@ -446,7 +446,7 @@ export default function CoachProScreen() {
       ]}
     >
       <View
-        style={[styles.threadBar, { borderBottomColor: theme.border }]}
+        style={styles.threadBar}
         onLayout={(e) => {
           const { y, height } = e.nativeEvent.layout;
           setThreadBarBottom(y + height);
@@ -542,10 +542,12 @@ export default function CoachProScreen() {
                       styles.threadChip,
                       turnBusy && !isSelected && { opacity: 0.5 },
                       {
-                        borderColor: isSelected ? theme.link : theme.border,
+                        // Selected: a tinted fill with an accent edge.
+                        // Others: a quiet fill, no outline.
+                        borderColor: isSelected ? theme.link : "transparent",
                         backgroundColor: isSelected
-                          ? theme.backgroundSecondary
-                          : theme.backgroundDefault,
+                          ? withOpacity(theme.link, 0.12)
+                          : theme.backgroundSecondary,
                       },
                     ]}
                   >
@@ -655,7 +657,12 @@ export default function CoachProScreen() {
           warmUpHook={warmUpHook}
           onMessageSent={handleSend}
           inputBarStyle={{
-            paddingBottom: keyboardVisible ? Spacing.sm : tabBarHeight,
+            // Same side margin as the thread, and a gap above the tab bar
+            // so the field never sits on its top edge.
+            paddingHorizontal: Spacing.md,
+            paddingBottom: keyboardVisible
+              ? Spacing.sm
+              : tabBarHeight + Spacing.sm,
           }}
           onReminderHandled={handleMessageSent}
           onReplyDone={checkForSaves}
@@ -702,7 +709,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   threadTarget: { minHeight: 44, justifyContent: "center" },
   // Content-width up to a cap, so a short title is not a wide box with its

@@ -152,6 +152,16 @@ export function CoachChatBase({
           composer instead of being cut flat at the bar's edge. */}
       <View style={styles.listContainer}>
         {children}
+        {/* The top edge fades too: a line scrolled half out of view under the
+            header dissolves instead of showing sliced glyph tops. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[
+            theme.backgroundDefault,
+            withOpacity(theme.backgroundDefault, 0),
+          ]}
+          style={styles.listTopFade}
+        />
         {showInputBar ? (
           <LinearGradient
             pointerEvents="none"
@@ -244,6 +254,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
   listFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 16 },
+  listTopFade: { position: "absolute", left: 0, right: 0, top: 0, height: 12 },
   inputBar: {
     flexDirection: "row",
     gap: Spacing.xs,
