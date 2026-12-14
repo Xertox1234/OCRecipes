@@ -91,6 +91,7 @@ vi.mock("@/components/UpgradeModal", () => ({
 
 vi.mock("@/components/coach/OpeningBrief", () => ({
   default: () => <div data-testid="opening-brief" />,
+  BriefStarters: () => null,
 }));
 
 vi.mock("@/hooks/useChat", () => ({

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ACTION_PILL, ACTION_PILL_TEXT, actionPillTint } from "../action-pill";
 import {
   BorderRadius,
+  Spacing,
   Colors,
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
@@ -14,8 +15,11 @@ describe("action pill", () => {
     expect(ACTION_PILL.minHeight).toBe(44);
   });
 
-  it("sets its label in 13pt medium", () => {
-    expect(ACTION_PILL_TEXT.fontSize).toBe(13);
+  // Owner 2026-12-14: the 13pt pills read smaller than the ones they
+  // replaced; one step up, app-wide, with room either side of the label.
+  it("sets its label in 15pt medium, with 16pt either side", () => {
+    expect(ACTION_PILL_TEXT.fontSize).toBe(15);
+    expect(ACTION_PILL.paddingHorizontal).toBe(Spacing.lg);
   });
 
   it.each(["light", "dark"] as const)(

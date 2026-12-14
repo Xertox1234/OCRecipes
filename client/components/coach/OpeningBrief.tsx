@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -15,7 +15,7 @@ import { chatReplyTextFadeMs } from "@/constants/animations";
 import { hasUsedFeature } from "@/lib/feature-tips-storage";
 import { withFeatureChip } from "./coach-feature-chip";
 import BriefStatTiles from "./BriefStatTiles";
-import CoachMark, { COACH_MARK_GAP, COACH_MARK_SIZE } from "./CoachMark";
+import CoachMark, { COACH_MARK_GAP } from "./CoachMark";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
 
 const MAX_CHIPS = 3;
@@ -45,11 +45,12 @@ function chipsFor(suggestions: readonly string[]): string[] {
 
 /**
  * The coach's opening message in a new chat (spec 2026-11-08): greeting,
- * the day's recap, one pointer and reply chips — or, when a reminder lit the
+ * the day's recap and one pointer — or, when a reminder lit the
  * Coach tab dot, that reason first with buttons that answer it. Laid out like
- * an assistant message in `ChatBubble` (coach mark + text column).
+ * an assistant message in `ChatBubble` (coach mark + text column). Its
+ * starter prompts are `BriefStarters`, which the chat docks by the composer.
  *
- * The spoken text is its own `accessible` group; the buttons and chips sit
+ * The spoken text is its own `accessible` group; the answer buttons sit
  * beside it, never inside, so VoiceOver can still reach them.
  */
 export default function OpeningBrief({
@@ -90,7 +91,6 @@ export default function OpeningBrief({
     }
   };
 
-  const chips = chipsFor(brief.suggestions);
   const reminder = dismissed ? null : brief.reminder;
   // One flowing sentence run for screen readers (the saved text uses blank
   // lines between parts).
@@ -146,6 +146,7 @@ export default function OpeningBrief({
                     accessibilityLabel={`${action.label}, ${reminder.lead}`}
                     style={[
                       ACTION_PILL,
+                      styles.answer,
                       { backgroundColor: actionPillTint(theme.link) },
                     ]}
                   >
@@ -167,31 +168,59 @@ export default function OpeningBrief({
           )}
         </View>
       </View>
-
-      {chips.length > 0 && (
-        // Starter prompts wrap onto a second line rather than scroll sideways:
-        // a long first prompt used to push the others off the edge unseen.
-        <View testID="brief-starters" style={styles.chips}>
-          {chips.map((chip) => (
-            <PressableScale
-              key={chip}
-              scaleTo={0.95}
-              onPress={() => onSend(chip)}
-              accessibilityRole="button"
-              accessibilityLabel={chip}
-              style={[
-                ACTION_PILL,
-                { backgroundColor: actionPillTint(theme.link) },
-              ]}
-            >
-              <ThemedText style={[ACTION_PILL_TEXT, { color: theme.link }]}>
-                {chip}
-              </ThemedText>
-            </PressableScale>
-          ))}
-        </View>
-      )}
     </Animated.View>
+  );
+}
+
+/**
+ * The brief's starter prompts as one row just above the composer (owner
+ * 2026-12-14: under the brief they sat far from where you type). The row
+ * scrolls sideways and its content starts at the screen edge padding, so a
+ * long first prompt shows the next one peeking in rather than hiding it.
+ */
+export function BriefStarters({
+  suggestions,
+  onSend,
+}: {
+  suggestions: readonly string[];
+  onSend: (message: string) => void;
+}) {
+  const { theme } = useTheme();
+  const chips = chipsFor(suggestions);
+  if (chips.length === 0) return null;
+  return (
+    <ScrollView
+      testID="brief-starters"
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      // A sideways ScrollView in a column grows to fill it by default; this
+      // keeps the row its pills' height.
+      style={styles.startersRow}
+      contentContainerStyle={styles.starters}
+    >
+      {chips.map((chip) => (
+        <PressableScale
+          key={chip}
+          scaleTo={0.95}
+          onPress={() => onSend(chip)}
+          accessibilityRole="button"
+          accessibilityLabel={chip}
+          style={[
+            ACTION_PILL,
+            styles.starter,
+            { backgroundColor: actionPillTint(theme.link) },
+          ]}
+        >
+          <ThemedText
+            numberOfLines={2}
+            style={[ACTION_PILL_TEXT, { color: theme.link }]}
+          >
+            {chip}
+          </ThemedText>
+        </PressableScale>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -209,16 +238,20 @@ const styles = StyleSheet.create({
   // The first line of a new chat reads as its heading, a step above the body.
   greeting: { fontFamily: FontFamily.semiBold, fontSize: 24, lineHeight: 32 },
   reminder: { borderLeftWidth: 3, paddingLeft: Spacing.sm, marginTop: 2 },
-  // Answers and starters are the Plan tab's action pills (`action-pill.ts`).
+  // Answers and starters are the app's action pills (`action-pill.ts`).
   actions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
+  // Two to a row, equal width: four answers make a 2x2 set instead of three
+  // and a lone "Drop it" (owner 2026-12-14).
+  answer: { flexGrow: 1, flexBasis: "40%", justifyContent: "center" },
   afterActions: { marginTop: Spacing.xs },
-  // Indented to the text column (row padding + coach mark + row gap).
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  startersRow: { flexGrow: 0 },
+  // About two thirds of a phone: a long prompt wraps to two lines instead of
+  // filling the row, so the next one always peeks in from the edge.
+  starter: { maxWidth: 260, paddingVertical: Spacing.sm },
+  starters: {
+    alignItems: "center",
     gap: Spacing.sm,
-    marginTop: Spacing.md,
-    paddingLeft: Spacing.lg + COACH_MARK_SIZE + COACH_MARK_GAP,
-    paddingRight: Spacing.lg,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
 });

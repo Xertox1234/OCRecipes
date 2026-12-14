@@ -13,19 +13,22 @@ import {
  * Lists); the Coach brief's answers and starters take it too (owner
  * 2026-12-14: one pill style, matching the Plan tab). Not for a selectable
  * chip: that is `Chip`, which carries the selection state and haptic.
+ * Owner 2026-12-14: 13pt read smaller than the Coach pills it replaced, so the
+ * label is 15pt with 16pt either side, on every screen that uses it.
  */
 export const ACTION_PILL: ViewStyle = {
   flexDirection: "row",
   alignItems: "center",
   gap: Spacing.xs,
-  paddingHorizontal: Spacing.md,
+  paddingHorizontal: Spacing.lg,
   paddingVertical: Spacing.xs,
   borderRadius: BorderRadius.full,
   minHeight: 44,
 };
 
 export const ACTION_PILL_TEXT: TextStyle = {
-  fontSize: 13,
+  fontSize: 15,
+  lineHeight: 20,
   fontFamily: FontFamily.medium,
 };
 
