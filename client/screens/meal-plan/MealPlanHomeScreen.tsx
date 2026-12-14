@@ -17,6 +17,7 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
@@ -72,7 +73,6 @@ import {
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
 import { useHaptics } from "@/hooks/useHaptics";
-import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { invalidateMealPlanItems, useMealPlanItems } from "@/hooks/useMealPlan";
 import { useMealPlanSheets } from "@/hooks/useMealPlanSheets";
 import { usePlanFamily } from "@/hooks/useFamily";
@@ -122,7 +122,10 @@ function announceWeek(anchor: Date): void {
  */
 export default function MealPlanHomeScreen() {
   const navigation = useNavigation<MealPlanHomeScreenNavigationProp>();
-  const contentInset = useHeaderContentInset(Spacing.sm);
+  // No navigation bar on this screen (owner, 2026-12-13): the page title is
+  // part of the content and scrolls away with it.
+  const insets = useSafeAreaInsets();
+  const contentInset = insets.top + Spacing.lg;
   const tabBarHeight = useBottomTabBarHeight();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -429,6 +432,9 @@ export default function MealPlanHomeScreen() {
           isAnySheetOpen ? "no-hide-descendants" : "auto"
         }
       >
+        <ThemedText type="h2" style={styles.pageTitle} numberOfLines={1}>
+          Meal Planner
+        </ThemedText>
         {/* Top action chips: one scrolling row, so a fourth chip never wraps
             alone onto a second line. */}
         <ScrollView
@@ -602,6 +608,13 @@ export default function MealPlanHomeScreen() {
           </>
         )}
       </ScrollView>
+      <View
+        style={[
+          styles.statusBarScrim,
+          { height: insets.top, backgroundColor: theme.backgroundRoot },
+        ]}
+        pointerEvents="none"
+      />
 
       <MealSuggestionsModal
         visible={suggestModalVisible}
@@ -673,6 +686,18 @@ export default function MealPlanHomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  pageTitle: {
+    paddingHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  // Covers the status bar so content scrolling under it never sits behind
+  // the clock.
+  statusBarScrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
   },
   topActionsScroll: {
     flexGrow: 0,

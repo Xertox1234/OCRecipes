@@ -106,9 +106,8 @@ export default function MealPlanStackNavigator() {
       <Stack.Screen
         name="MealPlanHome"
         component={MealPlanHomeScreen}
-        options={{
-          headerTitle: () => <HeaderTitle title="Plan" />,
-        }}
+        // The screen draws its own "Meal Planner" title, which scrolls away.
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="MealPlanDay"

@@ -344,6 +344,15 @@ describe("MealPlanHomeScreen — the week grid", () => {
     RN.Platform.OS = originalPlatformOS;
   });
 
+  it("titles the page Meal Planner inside the scroll, so it scrolls away", () => {
+    renderComponent(<MealPlanHomeScreen />);
+    const title = screen.getByText("Meal Planner");
+    expect(title.getAttribute("role")).toBe("header");
+    expect(screen.getByTestId("meal-plan-home-scroll").contains(title)).toBe(
+      true,
+    );
+  });
+
   it("requests the visible Sunday-to-Saturday week", () => {
     renderComponent(<MealPlanHomeScreen />);
     expect(lastWindow()).toEqual(["2026-11-15", "2026-11-21"]);
