@@ -17,7 +17,7 @@ vi.mock("@/components/PressableScale", async () => {
     PressableScale: ({
       style,
       ...rest
-    }: { style?: unknown } & Record<string, unknown>) => (
+    }: { style?: RN.StyleProp<RN.ViewStyle> } & Record<string, unknown>) => (
       <div data-pill-style={JSON.stringify(RNMock.StyleSheet.flatten(style))}>
         <RNMock.Pressable {...rest} />
       </div>
