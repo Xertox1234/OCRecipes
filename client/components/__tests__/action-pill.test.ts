@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_PILL, ACTION_PILL_TEXT, actionPillTint } from "../action-pill";
+import {
+  ACTION_PILL,
+  ACTION_PILL_COMPACT,
+  ACTION_PILL_COMPACT_TEXT,
+  ACTION_PILL_TEXT,
+  actionPillTint,
+} from "../action-pill";
 import {
   BorderRadius,
   Spacing,
@@ -20,6 +26,14 @@ describe("action pill", () => {
   it("sets its label in 15pt medium, with 16pt either side", () => {
     expect(ACTION_PILL_TEXT.fontSize).toBe(15);
     expect(ACTION_PILL.paddingHorizontal).toBe(Spacing.lg);
+  });
+
+  // Owner 2026-12-14: the chat's reply pills are a size down from a page's.
+  it("has a compact size for replies in a chat, same shape and fill", () => {
+    expect(ACTION_PILL_COMPACT.borderRadius).toBe(BorderRadius.full);
+    expect(ACTION_PILL_COMPACT.borderWidth).toBeUndefined();
+    expect(ACTION_PILL_COMPACT.minHeight).toBe(36);
+    expect(ACTION_PILL_COMPACT_TEXT.fontSize).toBe(13);
   });
 
   it.each(["light", "dark"] as const)(

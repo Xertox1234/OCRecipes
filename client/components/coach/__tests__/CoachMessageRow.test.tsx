@@ -119,7 +119,9 @@ it("reads the saved tiles to a screen reader as one group", () => {
 
 it("draws no tiles for a brief saved without them", () => {
   renderRow({ metadata: { ...OPENING_BRIEF_METADATA } });
-  expect(screen.getByText(/Good afternoon, Will\./)).toBeTruthy();
+  // The saved text starts at the recap: no greeting (owner 2026-12-14).
+  expect(screen.getByText(brief.recap, { exact: false })).toBeTruthy();
+  expect(screen.queryByText(/Good afternoon/)).toBeNull();
   expect(screen.queryByText("Remaining")).toBeNull();
 });
 

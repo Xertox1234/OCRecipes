@@ -2110,6 +2110,8 @@ export default function CoachChat({
         navigation.navigate("QuickLog");
       }}
       onDismiss={onDismissReminder}
+      // The greeting only opens an empty chat; it goes with the first send.
+      showGreeting={chatItems.length === 0}
       onDrop={(id, message) => {
         // "Drop it": archive the commitment so it stops coming up, then tell
         // the coach. A failed archive still sends — the coach can follow up.
@@ -2193,11 +2195,15 @@ export default function CoachChat({
         ListFooterComponent={streamingFooter ?? undefined}
         ListEmptyComponent={historyErrorEmpty ?? suggestedPrompts ?? undefined}
         style={styles.messageList}
-        // A new chat's brief sits mid-screen, its starters by the composer.
+        // A new chat's brief fills the empty thread: the greeting mid-screen,
+        // its message at the bottom, the starters by the composer.
         contentContainerStyle={[
           styles.messageContent,
-          showBrief && chatItems.length === 0 && styles.centeredContent,
+          showBrief && chatItems.length === 0 && styles.fillContent,
         ]}
+        ListHeaderComponentStyle={
+          showBrief && chatItems.length === 0 ? styles.fillContent : undefined
+        }
         keyboardShouldPersistTaps="handled"
         // Follow a streaming reply only while the user is at the bottom;
         // scrolling up to reread stops it and offers the jump button.
@@ -2289,7 +2295,7 @@ const styles = StyleSheet.create({
     paddingTop: LIST_TOP_FADE,
     paddingBottom: Spacing.lg,
   },
-  centeredContent: { flexGrow: 1, justifyContent: "center" },
+  fillContent: { flexGrow: 1 },
   historyError: {
     alignItems: "center",
     gap: Spacing.sm,

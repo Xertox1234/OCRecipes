@@ -55,7 +55,11 @@ export interface RenderedBrief {
   pointer: string | null;
   reminder: BriefReminder | null;
   suggestions: string[];
-  /** The plain brief as it is saved to the conversation — no button labels. */
+  /**
+   * The plain brief as it is saved to the conversation — no button labels,
+   * and no greeting: the greeting only opens an empty chat and goes once it
+   * starts (owner 2026-12-14).
+   */
   text: string;
 }
 
@@ -247,7 +251,7 @@ export function renderOpeningBrief(
       pointer: null,
       reminder,
       suggestions: input.suggestions.slice(0, MAX_CHIPS),
-      text: [greeting, reminder.lead, recap].join("\n\n"),
+      text: [reminder.lead, recap].join("\n\n"),
     };
   }
   if (form === "short") {
@@ -261,7 +265,7 @@ export function renderOpeningBrief(
       // overriding the 2026-11-08 spec): an empty chat should never leave the
       // person facing a blank composer with nothing to tap.
       suggestions: input.suggestions.slice(0, MAX_CHIPS),
-      text: [greeting, recap].join("\n\n"),
+      text: recap,
     };
   }
   const pointer = pointerFor(input);
@@ -272,6 +276,6 @@ export function renderOpeningBrief(
     pointer,
     reminder: null,
     suggestions: input.suggestions.slice(0, MAX_CHIPS),
-    text: [greeting, recap, pointer].filter(Boolean).join("\n\n"),
+    text: [recap, pointer].filter(Boolean).join("\n\n"),
   };
 }

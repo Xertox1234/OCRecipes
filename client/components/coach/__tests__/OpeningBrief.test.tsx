@@ -87,6 +87,33 @@ it("reads as one coach message to a screen reader", () => {
   ).toBeTruthy();
 });
 
+// Owner 2026-12-14: only the greeting sits mid-screen; the rest is an
+// ordinary coach message at the bottom of the chat.
+it("sets the greeting apart as a heading, outside the coach message", () => {
+  setup();
+  const greeting = screen.getByText("Good afternoon, Will.");
+  expect(greeting.getAttribute("role")).toBe("header");
+  expect(screen.getByTestId("brief-message").contains(greeting)).toBe(false);
+  expect(
+    screen
+      .getByTestId("brief-message")
+      .contains(screen.getByText("Tonight's plan is Lentil stew.")),
+  ).toBe(true);
+});
+
+it("drops the greeting once the chat has a message", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(input, "full")}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
+  expect(screen.queryByText("Good afternoon, Will.")).toBeNull();
+  expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
+});
+
 it("sends a chip when tapped", () => {
   const { props } = setup();
   fireEvent.click(screen.getByLabelText("High-protein snack?"));
@@ -274,5 +301,7 @@ it("draws every answer and starter as the same outline-free tinted pill", () => 
   for (const s of styles) {
     expect(s.borderWidth).toBeUndefined();
     expect(s.borderRadius).toBe(9999);
+    // Owner 2026-12-14: smaller pills under the message than the page's.
+    expect(s.minHeight).toBe(36);
   }
 });
