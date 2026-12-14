@@ -4,8 +4,13 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { PressableScale } from "@/components/PressableScale";
+import {
+  ACTION_PILL,
+  ACTION_PILL_TEXT,
+  actionPillTint,
+} from "@/components/action-pill";
 import { ThemedText } from "@/components/ThemedText";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import { FontFamily, Spacing } from "@/constants/theme";
 import { chatReplyTextFadeMs } from "@/constants/animations";
 import { hasUsedFeature } from "@/lib/feature-tips-storage";
 import { withFeatureChip } from "./coach-feature-chip";
@@ -133,25 +138,19 @@ export default function OpeningBrief({
           {reminder && (
             <>
               <View style={styles.actions}>
-                {reminder.actions.map((action, i) => (
+                {reminder.actions.map((action) => (
                   <PressableScale
                     key={action.label}
                     onPress={() => runAction(action)}
                     accessibilityRole="button"
                     accessibilityLabel={`${action.label}, ${reminder.lead}`}
                     style={[
-                      styles.action,
-                      i === 0
-                        ? { backgroundColor: theme.accentSolid }
-                        : { borderColor: theme.link, borderWidth: 1 },
+                      ACTION_PILL,
+                      { backgroundColor: actionPillTint(theme.link) },
                     ]}
                   >
                     <ThemedText
-                      type="small"
-                      style={{
-                        color: i === 0 ? theme.buttonText : theme.link,
-                        fontFamily: FontFamily.medium,
-                      }}
+                      style={[ACTION_PILL_TEXT, { color: theme.link }]}
                     >
                       {action.label}
                     </ThemedText>
@@ -180,9 +179,12 @@ export default function OpeningBrief({
               onPress={() => onSend(chip)}
               accessibilityRole="button"
               accessibilityLabel={chip}
-              style={[styles.chip, { borderColor: theme.border }]}
+              style={[
+                ACTION_PILL,
+                { backgroundColor: actionPillTint(theme.link) },
+              ]}
             >
-              <ThemedText type="small" style={{ color: theme.link }}>
+              <ThemedText style={[ACTION_PILL_TEXT, { color: theme.link }]}>
                 {chip}
               </ThemedText>
             </PressableScale>
@@ -207,13 +209,8 @@ const styles = StyleSheet.create({
   // The first line of a new chat reads as its heading, a step above the body.
   greeting: { fontFamily: FontFamily.semiBold, fontSize: 24, lineHeight: 32 },
   reminder: { borderLeftWidth: 3, paddingLeft: Spacing.sm, marginTop: 2 },
+  // Answers and starters are the Plan tab's action pills (`action-pill.ts`).
   actions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
-  action: {
-    minHeight: 44,
-    justifyContent: "center",
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.lg,
-  },
   afterActions: { marginTop: Spacing.xs },
   // Indented to the text column (row padding + coach mark + row gap).
   chips: {
@@ -223,12 +220,5 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     paddingLeft: Spacing.lg + COACH_MARK_SIZE + COACH_MARK_GAP,
     paddingRight: Spacing.lg,
-  },
-  chip: {
-    minHeight: 44,
-    justifyContent: "center",
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    paddingHorizontal: Spacing.md,
   },
 });
