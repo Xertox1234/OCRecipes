@@ -40,7 +40,14 @@ function TagPill({ tag, fill }: { tag: string; fill?: string }) {
         },
       ]}
     >
-      <ThemedText style={[styles.tagText, { color: theme.textSecondary }]}>
+      {/* A caller's own fill (the Coach chat card) keeps the link-coloured
+          label it had; the detail screen's neutral tag gets grey text. */}
+      <ThemedText
+        style={[
+          styles.tagText,
+          { color: fill ? theme.link : theme.textSecondary },
+        ]}
+      >
         {tag}
       </ThemedText>
     </View>

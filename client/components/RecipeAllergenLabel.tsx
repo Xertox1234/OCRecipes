@@ -161,8 +161,9 @@ function ChipRun({
       >
         {children}
       </ScrollView>
-      {/* The last chip fades out at the edge, so a cut chip reads as
-          "scroll for more", not as clipped. */}
+      {/* A chip cut at the edge fades out, so it reads as "scroll for
+          more", not as clipped. The fade is as wide as the end padding, so
+          a row that fits is never faded. */}
       <LinearGradient
         pointerEvents="none"
         start={{ x: 0, y: 0.5 }}
@@ -196,7 +197,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     right: 0,
-    width: Spacing.xl,
+    width: Spacing.lg,
   },
   scrollerContent: {
     alignItems: "center",

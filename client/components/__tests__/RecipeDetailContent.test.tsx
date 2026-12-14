@@ -181,6 +181,32 @@ describe("RecipeDetailContent — canonical gallery", () => {
     // The photo that loaded is left alone.
     expect(screen.getByLabelText("Photo 2 of 2 of Soup")).toBeTruthy();
   });
+
+  it("drops the dark photo scrim once every gallery photo has failed", () => {
+    // The expo-linear-gradient mock passes testID through as a plain attribute.
+    const scrim = () => document.querySelector('[testid="hero-scrim"]');
+    renderComponent(
+      <RecipeDetailContent
+        recipeId={1}
+        recipeType="community"
+        title="Soup"
+        instructions={["Chop"]}
+        isCanonical
+        canonicalImages={[
+          "https://cdn.example.com/a.jpg",
+          "https://cdn.example.com/b.jpg",
+        ]}
+      />,
+    );
+    expect(scrim()).not.toBeNull();
+
+    fireEvent.error(screen.getByLabelText("Photo 1 of 2 of Soup"));
+    // One photo still shows: the scrim stays.
+    expect(scrim()).not.toBeNull();
+
+    fireEvent.error(screen.getByLabelText("Photo 2 of 2 of Soup"));
+    expect(scrim()).toBeNull();
+  });
 });
 
 describe("RecipeDetailContent — description", () => {

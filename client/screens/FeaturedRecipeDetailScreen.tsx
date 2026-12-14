@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import {
   AccessibilityInfo,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -282,6 +283,20 @@ export default function FeaturedRecipeDetailScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
       accessibilityViewIsModal
     >
+      {/* Android's sheet runs under the status bar: once the photo has
+          scrolled away, back the bar so its icons never sit on text. No
+          title — only the bar's own height (iOS sheets start below it). */}
+      {isScrolled && sheetTop > 0 ? (
+        <View
+          testID="status-bar-backing"
+          pointerEvents="none"
+          style={[
+            styles.statusBarBacking,
+            { height: sheetTop, backgroundColor: theme.backgroundRoot },
+          ]}
+        />
+      ) : null}
+
       {/* Drag handle */}
       <View
         style={[styles.handleContainer, { top: sheetTop + Spacing.xs }]}
@@ -316,8 +331,9 @@ export default function FeaturedRecipeDetailScreen() {
             backgroundColor: withOpacity(theme.backgroundRoot, 0.9),
           },
           // It floats over the content with no band behind it: a soft
-          // shadow keeps its edge on a white card.
-          Shadows.small,
+          // shadow keeps its edge on a white card. iOS only: Android's
+          // elevation shows through the button's 90% fill as a grey ring.
+          Platform.OS === "ios" ? Shadows.small : null,
         ]}
         accessibilityRole="button"
         accessibilityLabel="Close recipe"
@@ -375,6 +391,13 @@ export default function FeaturedRecipeDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  statusBarBacking: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 9,
   },
   handleContainer: {
     position: "absolute",

@@ -143,6 +143,8 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   // Gallery photos that failed to load, by url, so each shows a placeholder
   // instead of an empty gap.
   const [failedGalleryUrls, setFailedGalleryUrls] = useState<string[]>([]);
+  // Keyed by URL like the gallery's, so another recipe's photo starts fresh.
+  const [failedHeroUrl, setFailedHeroUrl] = useState<string | null>(null);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
@@ -202,9 +204,12 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const canRemix = isCommunityRecipe && props.recipeId > 0;
   const showCookBar = canCook || canRemix;
   const longDescription = isLongDescription(props.description, screenWidth);
+  // The scrim darkens a photo; over the pale placeholder of a photo that
+  // failed it is only a muddy band, so it goes once nothing loaded.
   const hasHeroPhoto =
-    (props.isCanonical && (props.canonicalImages?.length ?? 0) > 0) ||
-    !!props.imageUrl;
+    props.isCanonical && (props.canonicalImages?.length ?? 0) > 0
+      ? props.canonicalImages!.some((url) => !failedGalleryUrls.includes(url))
+      : !!props.imageUrl && props.imageUrl !== failedHeroUrl;
 
   const handleRemixPress = useCallback(() => {
     // Status unknown (loading or failed): re-check instead of walling a user
@@ -298,7 +303,9 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           paddingBottom:
             (props.contentPaddingBottom ?? Spacing.xl) +
             (showCookBar
-              ? cookBarScrollPadding(cookBarHeight, props.bottomInset ?? 0)
+              ? // The fade above the bar covers content too: clear it.
+                cookBarScrollPadding(cookBarHeight, props.bottomInset ?? 0) +
+                COOK_BAR_FADE_HEIGHT
               : 0),
         }}
         showsVerticalScrollIndicator={false}
@@ -369,7 +376,10 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               fallbackIcon="image"
               fallbackIconSize={48}
               resizeMode="cover"
-              onError={props.onHeroImageError}
+              onError={() => {
+                setFailedHeroUrl(props.imageUrl ?? null);
+                props.onHeroImageError?.();
+              }}
               // Decorative: the recipe title is announced by the <h3> just
               // below, so labelling the hero image only repeats it.
             />
@@ -378,6 +388,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               buttons, so both read on a bright photo. */}
           {hasHeroPhoto && (
             <LinearGradient
+              testID="hero-scrim"
               pointerEvents="none"
               colors={[
                 withOpacity("#000000", 0.32), // hardcoded: a photo scrim is black in both themes
@@ -674,7 +685,6 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
             {
               paddingBottom: (props.bottomInset ?? 0) + Spacing.sm,
               backgroundColor: theme.backgroundRoot,
-              borderTopColor: theme.border,
             },
           ]}
         >
@@ -858,7 +868,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   cookButton: {
     flex: 1,

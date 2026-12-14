@@ -8,6 +8,7 @@ import {
   FontFamily,
   Shadows,
   withOpacity,
+  MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
 
 export interface NutritionData {
@@ -40,7 +41,15 @@ function NutritionStat({
       accessible
       accessibilityLabel={`${label}, ${amount} ${unit === "g" ? "grams" : unit}`}
     >
-      <ThemedText style={styles.statValue}>
+      {/* Four columns share one row: cap the scale and keep each value on
+          one line, shrinking it rather than wrapping the unit. */}
+      <ThemedText
+        testID={`nutrition-value-${label}`}
+        style={styles.statValue}
+        maxScale={MAX_FONT_SCALE_CONSTRAINED}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
         {amount}
         <ThemedText style={[styles.statUnit, { color: theme.textSecondary }]}>
           {unit === "g" ? "g" : ` ${unit}`}

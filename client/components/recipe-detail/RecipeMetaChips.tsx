@@ -35,8 +35,6 @@ export function RecipeMetaChips({
   caloriesPerServing,
   style,
 }: RecipeMetaChipsProps) {
-  const { theme } = useTheme();
-
   const hasStepperProps =
     servingCount != null &&
     onIncrement != null &&
