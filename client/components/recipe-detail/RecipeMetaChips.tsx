@@ -1,6 +1,5 @@
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { ServingStepperChip } from "./ServingStepperChip";
 import { hasCaloriesFact } from "./recipe-detail-utils";
@@ -56,48 +55,15 @@ export function RecipeMetaChips({
 
   return (
     <View style={[styles.metaRow, style]} testID="recipe-facts">
-      {timeDisplay && (
-        <View style={styles.metaFact}>
-          <Feather
-            name="clock"
-            size={15}
-            color={theme.textSecondary}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-          <ThemedText style={[styles.metaText, { color: theme.text }]}>
-            {timeDisplay}
-          </ThemedText>
-        </View>
-      )}
-      {difficulty && (
-        <View style={styles.metaFact}>
-          <Feather
-            name="bar-chart-2"
-            size={15}
-            color={theme.textSecondary}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-          <ThemedText style={[styles.metaText, { color: theme.text }]}>
-            {difficulty}
-          </ThemedText>
-        </View>
-      )}
-      {hasCaloriesFact(caloriesPerServing) && (
-        <View style={styles.metaFact}>
-          <Ionicons
-            name="flame-outline"
-            size={15}
-            color={theme.textSecondary}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-          <ThemedText style={[styles.metaText, { color: theme.text }]}>
-            {Math.round(caloriesPerServing)} kcal per serving
-          </ThemedText>
-        </View>
-      )}
+      {timeDisplay ? <StatFact label="Time" value={timeDisplay} /> : null}
+      {hasCalories ? (
+        <StatFact
+          label="Calories"
+          value={`${Math.round(caloriesPerServing)} kcal`}
+          spokenValue={`${Math.round(caloriesPerServing)} kcal per serving`}
+        />
+      ) : null}
+      {difficulty ? <StatFact label="Difficulty" value={difficulty} /> : null}
       {hasStepperProps ? (
         <ServingStepperChip
           servingCount={servingCount}
@@ -106,22 +72,36 @@ export function RecipeMetaChips({
           onDecrement={onDecrement}
           onSetServings={onSetServings}
         />
-      ) : (
-        servings != null && (
-          <View style={styles.metaFact}>
-            <Feather
-              name="users"
-              size={15}
-              color={theme.textSecondary}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
-            <ThemedText style={[styles.metaText, { color: theme.text }]}>
-              {servings} servings
-            </ThemedText>
-          </View>
-        )
-      )}
+      ) : servings != null ? (
+        <StatFact label="Servings" value={String(servings)} />
+      ) : null}
+    </View>
+  );
+}
+
+/** One labelled stat: a small label over its value, read as one stop. */
+function StatFact({
+  label,
+  value,
+  spokenValue,
+}: {
+  label: string;
+  value: string;
+  spokenValue?: string;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View
+      style={styles.statFact}
+      accessible
+      accessibilityLabel={`${label}, ${spokenValue ?? value}`}
+    >
+      <ThemedText style={[styles.statLabel, { color: theme.textSecondary }]}>
+        {label}
+      </ThemedText>
+      <ThemedText style={[styles.statValue, { color: theme.text }]}>
+        {value}
+      </ThemedText>
     </View>
   );
 }
@@ -130,19 +110,23 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: Spacing.md,
-    rowGap: Spacing.sm,
+    alignItems: "flex-start",
+    columnGap: Spacing.xl,
+    rowGap: Spacing.md,
   },
-  // Time and difficulty are plain facts, not controls: no pill around them,
-  // so the servings stepper is the only thing here that looks tappable.
-  metaFact: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
+  // A plain fact, not a control: label over value, no pill, so the servings
+  // stepper is the only thing here that looks tappable.
+  statFact: {
+    gap: 2,
   },
-  metaText: {
-    fontSize: 14,
-    fontFamily: FontFamily.medium,
+  statLabel: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: FontFamily.regular,
+  },
+  statValue: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: FontFamily.semiBold,
   },
 });

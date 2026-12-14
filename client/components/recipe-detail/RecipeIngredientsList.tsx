@@ -259,7 +259,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 18,
+    lineHeight: 24,
     fontFamily: FontFamily.semiBold,
   },
   allergenErrorBanner: {

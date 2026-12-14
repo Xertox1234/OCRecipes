@@ -4,32 +4,36 @@ import { screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { RecipeMetaChips } from "../RecipeMetaChips";
 
-// Each pill's icon sits beside text that already says what it is, so the icon
-// is decorative: left in the tree it is a VoiceOver/TalkBack stop with no label.
-describe("RecipeMetaChips — decorative icons", () => {
-  it("hides the time, difficulty and servings icons from screen readers", () => {
-    const { container } = renderComponent(
-      <RecipeMetaChips timeDisplay="30 min" difficulty="Easy" servings={4} />,
-    );
-    const icons = container.querySelectorAll("[data-icon]");
-    expect(icons).toHaveLength(3);
-    icons.forEach((icon) =>
-      expect(icon.getAttribute("aria-hidden")).toBe("true"),
-    );
-  });
-
-  it("keeps the pill text readable", () => {
+// The facts are a labelled stat row: a small label over each value.
+describe("RecipeMetaChips — labelled stats", () => {
+  it("shows a label over each value", () => {
     renderComponent(
       <RecipeMetaChips timeDisplay="30 min" difficulty="Easy" servings={4} />,
     );
+    expect(screen.getByText("Time")).toBeDefined();
     expect(screen.getByText("30 min")).toBeDefined();
+    expect(screen.getByText("Difficulty")).toBeDefined();
     expect(screen.getByText("Easy")).toBeDefined();
-    expect(screen.getByText("4 servings")).toBeDefined();
+    expect(screen.getByText("Servings")).toBeDefined();
+    expect(screen.getByText("4")).toBeDefined();
+  });
+
+  it("reads each stat as one stop: label, then value", () => {
+    renderComponent(<RecipeMetaChips timeDisplay="30 min" difficulty="Easy" />);
+    expect(screen.getByLabelText("Time, 30 min")).toBeDefined();
+    expect(screen.getByLabelText("Difficulty, Easy")).toBeDefined();
+  });
+
+  it("draws no icons", () => {
+    const { container } = renderComponent(
+      <RecipeMetaChips timeDisplay="30 min" difficulty="Easy" servings={4} />,
+    );
+    expect(container.querySelectorAll("[data-icon]")).toHaveLength(0);
   });
 });
 
 describe("RecipeMetaChips — calories", () => {
-  it("shows whole calories per serving beside time and difficulty", () => {
+  it("shows whole calories per serving", () => {
     renderComponent(
       <RecipeMetaChips
         timeDisplay="30 min"
@@ -37,7 +41,11 @@ describe("RecipeMetaChips — calories", () => {
         caloriesPerServing={669.6}
       />,
     );
-    expect(screen.getByText("670 kcal per serving")).toBeDefined();
+    expect(screen.getByText("Calories")).toBeDefined();
+    expect(screen.getByText("670 kcal")).toBeDefined();
+    expect(
+      screen.getByLabelText("Calories, 670 kcal per serving"),
+    ).toBeDefined();
   });
 
   it("shows no calories fact when the recipe has none", () => {
