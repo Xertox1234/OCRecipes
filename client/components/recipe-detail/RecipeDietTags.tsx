@@ -7,7 +7,6 @@ import {
   BorderRadius,
   FontFamily,
   withOpacity,
-  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 
 interface RecipeDietTagsProps {
@@ -36,11 +35,12 @@ function TagPill({ tag, fill }: { tag: string; fill?: string }) {
         styles.tag,
         {
           backgroundColor:
-            fill ?? withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            // Neutral: the allergen chips above carry the colour.
+            fill ?? withOpacity(theme.text, 0.06),
         },
       ]}
     >
-      <ThemedText style={[styles.tagText, { color: theme.link }]}>
+      <ThemedText style={[styles.tagText, { color: theme.textSecondary }]}>
         {tag}
       </ThemedText>
     </View>

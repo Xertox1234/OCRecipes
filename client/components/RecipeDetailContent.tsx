@@ -64,7 +64,7 @@ const HERO_PLACEHOLDER_HEIGHT = 200;
 /** Scrim depth below the sheet's top inset: covers the on-photo buttons. */
 const HERO_SCRIM_HEIGHT = 88;
 /** Fade height above the pinned cook bar. */
-const COOK_BAR_FADE_HEIGHT = 24;
+const COOK_BAR_FADE_HEIGHT = 40;
 
 export interface RecipeDetailContentProps {
   /** Called with the outer scroll offset (JS thread, throttled). Lets a host that

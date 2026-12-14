@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import type { RouteProp } from "@react-navigation/native";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -63,6 +64,8 @@ import { ThemedText } from "@/components/ThemedText";
 const HEADER_BAND_CONTENT = 56;
 /** Scroll offset past which the band shows. */
 const HEADER_BAND_SCROLL_THRESHOLD = 24;
+/** Fade under the band, so content does not meet it in a hard line. */
+const HEADER_BAND_FADE_HEIGHT = 20;
 const HANDLE_WIDTH = 36;
 const HANDLE_HEIGHT = 5;
 
@@ -316,6 +319,17 @@ export default function FeaturedRecipeDetailScreen() {
           ) : null}
         </View>
       ) : null}
+      {isScrolled ? (
+        // Content fades in under the band instead of a hard cut.
+        <LinearGradient
+          pointerEvents="none"
+          colors={[theme.backgroundRoot, withOpacity(theme.backgroundRoot, 0)]}
+          style={[
+            styles.headerBandFade,
+            { top: sheetTop + HEADER_BAND_CONTENT },
+          ]}
+        />
+      ) : null}
 
       {/* Drag handle */}
       <View
@@ -419,6 +433,13 @@ const styles = StyleSheet.create({
     // Clear of the close button on the right.
     paddingRight: Spacing.md + 36 + Spacing.md,
     justifyContent: "center",
+  },
+  headerBandFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: HEADER_BAND_FADE_HEIGHT,
+    zIndex: 9,
   },
   headerBandTitle: {
     fontFamily: FontFamily.semiBold,

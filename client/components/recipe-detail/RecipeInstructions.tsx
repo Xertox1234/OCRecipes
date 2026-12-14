@@ -46,7 +46,7 @@ export function RecipeInstructions({
     <View
       style={[
         styles.stepCircle,
-        { backgroundColor: withOpacity(theme.text, 0.08) },
+        { backgroundColor: withOpacity(theme.accentSolid, 0.16) },
       ]}
       accessible={false}
     >
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     fontFamily: FontFamily.semiBold,
-    marginBottom: Spacing.xs,
+    marginBottom: Spacing.sm,
   },
   stepCard: {
     flexDirection: "row",

@@ -24,11 +24,17 @@ describe("RecipeMetaChips — labelled stats", () => {
     expect(screen.getByLabelText("Difficulty, Easy")).toBeDefined();
   });
 
-  it("draws no icons", () => {
+  // Each value's icon sits beside text that already says what it is, so the
+  // icon is decorative: left in the tree it is a screen-reader stop with no label.
+  it("draws one decorative icon per stat, hidden from screen readers", () => {
     const { container } = renderComponent(
       <RecipeMetaChips timeDisplay="30 min" difficulty="Easy" servings={4} />,
     );
-    expect(container.querySelectorAll("[data-icon]")).toHaveLength(0);
+    const icons = container.querySelectorAll("[data-icon]");
+    expect(icons).toHaveLength(3);
+    icons.forEach((icon) =>
+      expect(icon.getAttribute("aria-hidden")).toBe("true"),
+    );
   });
 });
 

@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { ServingStepperChip } from "./ServingStepperChip";
 import { hasCaloriesFact } from "./recipe-detail-utils";
@@ -55,15 +56,20 @@ export function RecipeMetaChips({
 
   return (
     <View style={[styles.metaRow, style]} testID="recipe-facts">
-      {timeDisplay ? <StatFact label="Time" value={timeDisplay} /> : null}
+      {timeDisplay ? (
+        <StatFact label="Time" value={timeDisplay} icon="clock" />
+      ) : null}
       {hasCalories ? (
         <StatFact
           label="Calories"
           value={`${Math.round(caloriesPerServing)} kcal`}
           spokenValue={`${Math.round(caloriesPerServing)} kcal per serving`}
+          icon="flame"
         />
       ) : null}
-      {difficulty ? <StatFact label="Difficulty" value={difficulty} /> : null}
+      {difficulty ? (
+        <StatFact label="Difficulty" value={difficulty} icon="bar-chart-2" />
+      ) : null}
       {hasStepperProps ? (
         <ServingStepperChip
           servingCount={servingCount}
@@ -73,7 +79,7 @@ export function RecipeMetaChips({
           onSetServings={onSetServings}
         />
       ) : servings != null ? (
-        <StatFact label="Servings" value={String(servings)} />
+        <StatFact label="Servings" value={String(servings)} icon="users" />
       ) : null}
     </View>
   );
@@ -84,12 +90,20 @@ function StatFact({
   label,
   value,
   spokenValue,
+  icon,
 }: {
   label: string;
   value: string;
   spokenValue?: string;
+  icon: "clock" | "flame" | "bar-chart-2" | "users";
 }) {
   const { theme } = useTheme();
+  const iconProps = {
+    size: 15,
+    color: theme.textSecondary,
+    accessibilityElementsHidden: true,
+    importantForAccessibility: "no-hide-descendants" as const,
+  };
   return (
     <View
       style={styles.statFact}
@@ -99,9 +113,16 @@ function StatFact({
       <ThemedText style={[styles.statLabel, { color: theme.textSecondary }]}>
         {label}
       </ThemedText>
-      <ThemedText style={[styles.statValue, { color: theme.text }]}>
-        {value}
-      </ThemedText>
+      <View style={styles.statValueRow}>
+        {icon === "flame" ? (
+          <Ionicons name="flame-outline" {...iconProps} />
+        ) : (
+          <Feather name={icon} {...iconProps} />
+        )}
+        <ThemedText style={[styles.statValue, { color: theme.text }]}>
+          {value}
+        </ThemedText>
+      </View>
     </View>
   );
 }
@@ -118,6 +139,11 @@ const styles = StyleSheet.create({
   // stepper is the only thing here that looks tappable.
   statFact: {
     gap: 2,
+  },
+  statValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
   },
   statLabel: {
     fontSize: 13,
