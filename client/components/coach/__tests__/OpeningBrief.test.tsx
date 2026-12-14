@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import * as RN from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
+import { Spacing } from "@/constants/theme";
 import OpeningBrief from "../OpeningBrief";
 import { renderOpeningBrief, type BriefInput } from "@shared/lib/opening-brief";
 
@@ -253,6 +255,69 @@ it("colours the coach bubble apart from the user's", () => {
   const bubble = screen.getByTestId("brief-message");
   expect(bubble.style.backgroundColor).toBe("rgb(255, 255, 255)");
   expect(bubble.style.borderColor).not.toBe("");
+});
+
+// Owner 2026-12-14 (Batch 1): the lockup centres on the whole chat, not on
+// the space the bubble leaves, so it pads its top by the bubble's height.
+it("centres the greeting on the whole chat, not the space above the bubble", async () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const lockup = screen.getByTestId("brief-lockup");
+  const top = () =>
+    (RN.StyleSheet.flatten(reactProps(lockup).style as RN.ViewStyle) ?? {})
+      .paddingTop;
+  expect(top()).toBe(Spacing.xl);
+  const group = screen.getByTestId("brief-group");
+  await act(async () => {
+    (reactProps(group).onLayout as (e: unknown) => void)({
+      nativeEvent: { layout: { height: 140 } },
+    });
+  });
+  expect(top()).toBe(Spacing.xl + 140);
+});
+
+it("sets the greeting at 24pt", () => {
+  setup();
+  const greeting = screen.getByText("Good afternoon, Will.");
+  expect(
+    RN.StyleSheet.flatten(reactProps(greeting).style as RN.TextStyle).fontSize,
+  ).toBe(24);
+});
+
+// The list already pads 12pt; the empty chat's bubble and chips add nothing,
+// so their edge is the composer's. In a thread they keep the bubbles' inset.
+it("lines the empty chat's bubble up with the composer", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  const pad = () =>
+    RN.StyleSheet.flatten(
+      reactProps(screen.getByTestId("brief-group")).style as RN.ViewStyle,
+    ).paddingHorizontal;
+  expect(pad()).toBe(0);
+});
+
+it("keeps the bubbles' inset once the greeting has gone", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(
+        {
+          ...input,
+          reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+        },
+        "full",
+      )}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
+  expect(
+    RN.StyleSheet.flatten(
+      reactProps(screen.getByTestId("brief-group")).style as RN.ViewStyle,
+    ).paddingHorizontal,
+  ).toBe(Spacing.lg);
 });
 
 // The bubble and its chips sit on the composer as one group.

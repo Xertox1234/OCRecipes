@@ -476,7 +476,7 @@ export default function CoachProScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Conversations"
               >
-                <Feather name="message-square" size={18} color={theme.link} />
+                <Feather name="message-square" size={18} color={theme.text} />
               </Pressable>
             ) : null}
             {isCoachPro ? (
@@ -492,7 +492,7 @@ export default function CoachProScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Notebook"
                 >
-                  <Feather name="book-open" size={18} color={theme.link} />
+                  <Feather name="book-open" size={18} color={theme.text} />
                 </Pressable>
               </Animated.View>
             ) : null}

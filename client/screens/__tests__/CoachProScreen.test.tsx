@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { Colors } from "@/constants/theme";
 import { screen, fireEvent, act } from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
 import { REFRESH_ON_FOCUS_SETTLE_MS } from "@/hooks/useRefreshOnFocus";
@@ -976,6 +977,17 @@ describe("CoachProScreen — empty-chat header", () => {
       screen.getByLabelText("Open coach conversation What should I eat"),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Conversations" })).toBeNull();
+  });
+
+  // Owner Batch 1 (2026-12-14): the header icons are the text colour, like
+  // the Plan tab's week arrows, so the orange stays for the mic and chips.
+  it("draws the header icons in the text colour, not the link orange", () => {
+    briefState.lastSeen = "2000-01-01";
+    const { container } = renderComponent(<CoachProScreen />);
+    for (const name of ["message-square", "book-open"]) {
+      const icon = container.querySelector(`[data-icon="${name}"]`);
+      expect(icon?.getAttribute("color")).toBe(Colors.light.text);
+    }
   });
 
   it("shows the Conversations icon to a free user too", () => {

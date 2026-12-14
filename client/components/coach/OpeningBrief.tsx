@@ -67,6 +67,9 @@ export default function OpeningBrief({
   }, [onShown]);
 
   const [dismissed, setDismissed] = useState(false);
+  // The message group's height: the lockup pads its top by it to centre on
+  // the whole chat (0 until the first layout).
+  const [groupHeight, setGroupHeight] = useState(0);
   const runAction = (action: BriefAction) => {
     switch (action.kind) {
       case "quick-log":
@@ -123,7 +126,15 @@ export default function OpeningBrief({
           ordinary coach message at the bottom. The greeting goes once the
           chat has a message (and is not part of the saved text). */}
       {showGreeting && (
-        <View testID="brief-lockup" style={styles.greetingArea}>
+        <View
+          testID="brief-lockup"
+          // Padded by the message's height so the lockup centres on the
+          // whole chat, not on the space the message leaves (owner Batch 1).
+          style={[
+            styles.greetingArea,
+            { paddingTop: Spacing.xl + groupHeight },
+          ]}
+        >
           <CoachMark size={LOCKUP_MARK_SIZE} />
           <ThemedText accessibilityRole="header" style={styles.greeting}>
             {brief.greeting}
@@ -136,7 +147,14 @@ export default function OpeningBrief({
           </ThemedText>
         </View>
       )}
-      <View style={styles.message}>
+      <View
+        testID="brief-group"
+        onLayout={(e) => setGroupHeight(e.nativeEvent.layout.height)}
+        // The list already pads 12pt: on the empty chat the message adds
+        // nothing, so its edge is the composer's. In a thread it keeps the
+        // chat bubbles' inset.
+        style={[styles.message, showGreeting && styles.messageFlush]}
+      >
         {hasBubble && (
           <View
             testID="brief-message"
@@ -223,6 +241,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   message: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
+  messageFlush: { paddingHorizontal: 0 },
   // The user bubble's shape (`ChatBubble`), mirrored to the coach's side.
   bubble: {
     alignSelf: "flex-start",
@@ -238,8 +257,8 @@ const styles = StyleSheet.create({
   // The empty chat's one centred line.
   greeting: {
     fontFamily: FontFamily.semiBold,
-    fontSize: 28,
-    lineHeight: 36,
+    fontSize: 24,
+    lineHeight: 32,
     textAlign: "center",
   },
   // The answers are the app's compact action pills (`action-pill.ts`).
