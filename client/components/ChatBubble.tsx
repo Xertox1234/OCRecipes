@@ -4,6 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/ThemedText";
+import CoachMark, { COACH_MARK_GAP } from "@/components/coach/CoachMark";
 import { MarkdownText } from "@/components/MarkdownText";
 import { spokenMarkdown } from "@/components/markdown-text-utils";
 import { useTheme } from "@/hooks/useTheme";
@@ -69,12 +70,18 @@ export const ChatBubble = React.memo(function ChatBubble({
         accessibilityRole="text"
         accessibilityLabel={`You: ${content}`}
       >
+        {/* A soft surface, not the accent (owner 2026-12-14): the person's
+            words read as theirs without shouting over the coach's. */}
         <View
-          style={[styles.userBubble, { backgroundColor: theme.accentSolid }]}
+          testID="user-bubble"
+          style={[
+            styles.userBubble,
+            { backgroundColor: theme.backgroundTertiary },
+          ]}
         >
           <ThemedText
             type="body"
-            style={[styles.userBubbleText, { color: theme.buttonText }]}
+            style={[styles.userBubbleText, { color: theme.text }]}
           >
             {content}
           </ThemedText>
@@ -100,9 +107,9 @@ export const ChatBubble = React.memo(function ChatBubble({
         handleSpeakAccessibilityAction(e.nativeEvent.actionName, onSpeak)
       }
     >
-      <View
-        style={[styles.avatarDot, { backgroundColor: theme.accentSolid }]}
-      />
+      <View style={styles.markSlot}>
+        <CoachMark />
+      </View>
       <Animated.View
         entering={animate ? FadeIn.duration(chatReplyTextFadeMs) : undefined}
         style={styles.assistantContent}
@@ -150,7 +157,7 @@ const styles = StyleSheet.create({
   bubbleRowAssistant: {
     justifyContent: "flex-start",
     alignItems: "flex-start",
-    gap: 9, // avatar dot width 22px; gap keeps text column aligned across layouts
+    gap: COACH_MARK_GAP, // keeps the text column aligned across layouts
   },
   // User bubble
   userBubble: {
@@ -166,10 +173,7 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
   },
   // Assistant canvas
-  avatarDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  markSlot: {
     marginTop: 2,
     flexShrink: 0,
   },

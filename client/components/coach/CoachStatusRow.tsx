@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { StyleSheet, View, Text, AccessibilityInfo } from "react-native";
 import { FontFamily, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
-import { PulsingDot } from "@/components/TypingDots";
+import CoachMark, { COACH_MARK_GAP } from "./CoachMark";
 
 interface CoachStatusRowProps {
   statusText: string;
@@ -40,7 +40,7 @@ export function CoachStatusRow({
 
   return (
     <View style={styles.row}>
-      <PulsingDot size={22} color={theme.accentSolid} />
+      <CoachMark pulsing />
       <Text
         style={[styles.text, { color: theme.textSecondary }]}
         accessibilityLabel={statusText}
@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9, // matches ChatBubble avatar dot column (22px dot + 9px gap)
+    gap: COACH_MARK_GAP, // the reply's mark takes over in the same place
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.xs,
   },
