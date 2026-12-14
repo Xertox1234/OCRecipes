@@ -246,6 +246,7 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     streamingError,
     inlineBanner,
     inputAdornment,
+    fieldAdornment,
     multilineInput,
     submitOnReturn,
   }: {
@@ -256,6 +257,7 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     streamingError?: string | null;
     inlineBanner?: React.ReactNode;
     inputAdornment?: React.ReactNode;
+    fieldAdornment?: React.ReactNode;
     multilineInput?: boolean;
     submitOnReturn?: boolean;
   }) => (
@@ -275,6 +277,7 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
       {streamingError ? (
         <div data-testid="streaming-error">{streamingError}</div>
       ) : null}
+      <div data-testid="field-adornment">{fieldAdornment}</div>
       <div data-testid="adornment">{inputAdornment}</div>
       <div data-testid="banner">{inlineBanner}</div>
       {children}
