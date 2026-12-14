@@ -50,7 +50,7 @@ interface FocusFieldProps {
 
 /**
  * The focus look shared by every text field: on focus a warm fill
- * (`theme.focusFill`) fades in under the input and a 2px ring
+ * (`theme.focusFill`) fades in under the input and a 1.5px ring
  * (`theme.focusRing`) over it, both following the visible field's corner
  * radius. Wrap the element that draws the field — never put a ring on the
  * inner input as well.
