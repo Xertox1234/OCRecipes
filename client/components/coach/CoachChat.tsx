@@ -2253,7 +2253,12 @@ function FreeComposerMic({
 const styles = StyleSheet.create({
   adornments: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
   messageList: { flex: 1 },
-  messageContent: { padding: Spacing.md, paddingBottom: Spacing.lg },
+  messageContent: {
+    padding: Spacing.md,
+    // Clears CoachChatBase's top fade, so the first message is never washed.
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.lg,
+  },
   historyError: {
     alignItems: "center",
     gap: Spacing.sm,

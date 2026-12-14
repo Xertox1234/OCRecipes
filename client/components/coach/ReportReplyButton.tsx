@@ -38,8 +38,12 @@ const OPEN_TEXT = "What is wrong with this reply? Choose a reason.";
  */
 export default function ReportReplyButton({
   messageId,
+  inline = false,
 }: {
   messageId: number;
+  /** Sits in a reply's action row (ReplyActions): no own indent, and an
+   *  opened menu takes a full line below the row. */
+  inline?: boolean;
 }) {
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -52,6 +56,7 @@ export default function ReportReplyButton({
   // Read synchronously: two fast taps land before `sending` re-renders.
   const isSending = useRef(false);
 
+  const wrap = inline ? styles.inlineWrap : styles.wrap;
   const entering = reducedMotion
     ? undefined
     : FadeIn.duration(chatReplyTextFadeMs);
@@ -82,7 +87,7 @@ export default function ReportReplyButton({
 
   if (done) {
     return (
-      <Animated.View entering={entering} style={[styles.wrap, styles.doneRow]}>
+      <Animated.View entering={entering} style={[wrap, styles.doneRow]}>
         <Feather
           name="flag"
           size={14}
@@ -98,14 +103,18 @@ export default function ReportReplyButton({
 
   if (!open) {
     return (
-      <View style={styles.wrap}>
+      <View style={wrap}>
         <Pressable
           onPress={() => {
             setOpen(true);
             // The flag unmounts as the menu opens, so say where focus went.
             AccessibilityInfo.announceForAccessibility(OPEN_TEXT);
           }}
-          style={({ pressed }) => [styles.flag, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.flag,
+            inline && styles.inlineFlag,
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Report this reply"
         >
@@ -116,7 +125,10 @@ export default function ReportReplyButton({
   }
 
   return (
-    <Animated.View entering={entering} style={[styles.wrap, styles.menu]}>
+    <Animated.View
+      entering={entering}
+      style={[wrap, styles.menu, inline && styles.inlineMenu]}
+    >
       <ThemedText type="small" style={{ color: theme.text }}>
         What is wrong with this reply?
       </ThemedText>
@@ -179,6 +191,12 @@ const styles = StyleSheet.create({
     paddingRight: Spacing.lg,
     marginTop: -Spacing.xs,
   },
+  inlineWrap: {},
+  // In a wrapping action row, the menu drops to its own full line.
+  // paddingLeft: the action row starts 14pt left of the text (its icons sit
+  // centred in 44pt boxes), so the menu steps back onto the text edge.
+  inlineMenu: { flexBasis: "100%", paddingLeft: 14 },
+  inlineFlag: { alignItems: "center" },
   // A real 44pt box, not hitSlop (Android clips hitSlop to the parent).
   flag: {
     minWidth: 44,

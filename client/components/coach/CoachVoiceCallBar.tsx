@@ -77,8 +77,6 @@ export function CoachVoiceCallButton({
       style={[
         styles.button,
         {
-          backgroundColor: theme.backgroundDefault,
-          borderColor: theme.border,
           opacity: disabled ? 0.5 : 1,
         },
       ]}
@@ -95,11 +93,12 @@ export function CoachVoiceCallButton({
 }
 
 const styles = StyleSheet.create({
+  // Bare icon in a 44pt box: the solid mic (or send) beside it is the one
+  // filled control in the message box.
   button: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },
