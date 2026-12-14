@@ -69,6 +69,14 @@ it("sends a chip when tapped", () => {
   expect(props.onSend).toHaveBeenCalledWith("High-protein snack?");
 });
 
+it("lists every starter prompt together, so none hides off the edge", () => {
+  setup();
+  const group = screen.getByTestId("brief-starters");
+  for (const label of ["High-protein snack?", "Log lunch", "Swap dinner"]) {
+    expect(group.contains(screen.getByLabelText(label))).toBe(true);
+  }
+});
+
 it("shows at most three chips, keeping room for a feature not yet used", () => {
   setup();
   expect(screen.queryByLabelText("Extra")).toBeNull();
