@@ -28,7 +28,7 @@ export function RecipeInstructions({
   /** Rendered inside the list after the steps (e.g. Tools Required). */
   children?: React.ReactNode;
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   if (!instructions || instructions.length === 0) return null;
 
@@ -46,7 +46,9 @@ export function RecipeInstructions({
     <View
       style={[
         styles.stepCircle,
-        { backgroundColor: withOpacity(theme.accentSolid, 0.16) },
+        {
+          backgroundColor: withOpacity(theme.accentSolid, isDark ? 0.32 : 0.16),
+        },
       ]}
       accessible={false}
     >

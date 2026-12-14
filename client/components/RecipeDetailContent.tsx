@@ -427,6 +427,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               profile-independent, distinct from the personalized
               AllergenWarningBanner further down. */}
           <RecipeAttributeRow
+            singleLineAllergens
             facts={{
               dietTags: props.dietTags,
               allergens: props.allergens,
