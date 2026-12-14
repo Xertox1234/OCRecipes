@@ -153,7 +153,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
         // Light mode lifts the card with a shadow; dark mode, where a shadow
         // does not show, draws its edge.
         isDark
-          ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }
+          ? { borderWidth: 1, borderColor: theme.border }
           : styles.cardShadow,
       ]}
     >
@@ -204,10 +204,11 @@ export const MealSlotSection = React.memo(function MealSlotSection({
             accessibilityRole="button"
             accessibilityLabel={addLabel}
           >
-            <Feather name="plus" size={14} color={theme.link} />
-            <ThemedText style={[styles.actionText, { color: theme.link }]}>
-              Add
-            </ThemedText>
+            <View
+              style={[styles.addDisc, { backgroundColor: theme.accentSolid }]}
+            >
+              <Feather name="plus" size={18} color={theme.buttonText} />
+            </View>
           </Pressable>
         ) : null}
         <Feather
@@ -334,14 +335,19 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
     fontVariant: ["tabular-nums"],
   },
+  // A closed, empty meal's one action: a filled disc in a 44pt target.
   compactAdd: {
-    flexDirection: "row",
+    width: 44,
+    height: 44,
     alignItems: "center",
-    gap: 4,
-    minHeight: 44,
-    minWidth: 44,
     justifyContent: "center",
-    paddingHorizontal: Spacing.xs,
+  },
+  addDisc: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
   },
   rowDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
