@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
   listFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 16 },
-  listTopFade: { position: "absolute", left: 0, right: 0, top: 0, height: 12 },
+  listTopFade: { position: "absolute", left: 0, right: 0, top: 0, height: 28 },
   inputBar: {
     flexDirection: "row",
     gap: Spacing.xs,
