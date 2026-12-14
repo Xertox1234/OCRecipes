@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -13,6 +13,8 @@ import BriefStatTiles from "./BriefStatTiles";
 import type { BriefAction, RenderedBrief } from "@shared/lib/opening-brief";
 
 const MAX_CHIPS = 3;
+const AVATAR_DOT = 22;
+const ROW_GAP = 9;
 
 interface OpeningBriefProps {
   brief: RenderedBrief;
@@ -169,12 +171,9 @@ export default function OpeningBrief({
       </View>
 
       {chips.length > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chips}
-          contentContainerStyle={styles.chipsContent}
-        >
+        // Starter prompts wrap onto a second line rather than scroll sideways:
+        // a long first prompt used to push the others off the edge unseen.
+        <View testID="brief-starters" style={styles.chips}>
           {chips.map((chip) => (
             <PressableScale
               key={chip}
@@ -189,7 +188,7 @@ export default function OpeningBrief({
               </ThemedText>
             </PressableScale>
           ))}
-        </ScrollView>
+        </View>
       )}
     </Animated.View>
   );
@@ -200,13 +199,13 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 9,
+    gap: ROW_GAP,
     paddingHorizontal: Spacing.lg,
   },
   avatarDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: AVATAR_DOT,
+    height: AVATAR_DOT,
+    borderRadius: AVATAR_DOT / 2,
     marginTop: 2,
     flexShrink: 0,
   },
@@ -223,8 +222,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   afterActions: { marginTop: Spacing.xs },
-  chips: { flexGrow: 0, flexShrink: 0, marginTop: Spacing.md },
-  chipsContent: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
+  // Indented to the text column (row padding + avatar dot + row gap).
+  chips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+    paddingLeft: Spacing.lg + AVATAR_DOT + ROW_GAP,
+    paddingRight: Spacing.lg,
+  },
   chip: {
     minHeight: 44,
     justifyContent: "center",

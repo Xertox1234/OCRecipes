@@ -257,7 +257,10 @@ export function renderOpeningBrief(
       stats: [],
       pointer: null,
       reminder: null,
-      suggestions: [],
+      // Starter prompts stay in the short form too (owner ruling 2026-12-14,
+      // overriding the 2026-11-08 spec): an empty chat should never leave the
+      // person facing a blank composer with nothing to tap.
+      suggestions: input.suggestions.slice(0, MAX_CHIPS),
       text: [greeting, recap].join("\n\n"),
     };
   }
