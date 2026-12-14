@@ -47,12 +47,21 @@ export function RecipeInstructions({
       style={[
         styles.stepCircle,
         {
-          backgroundColor: withOpacity(theme.accentSolid, isDark ? 0.32 : 0.16),
+          // Dark: a tint vanishes on the page, so the badge is solid accent
+          // with white numerals (accentSolid is kept dark for AA on white).
+          backgroundColor: isDark
+            ? theme.accentSolid
+            : withOpacity(theme.accentSolid, 0.16),
         },
       ]}
       accessible={false}
     >
-      <ThemedText style={[styles.stepNumber, { color: theme.text }]}>
+      <ThemedText
+        style={[
+          styles.stepNumber,
+          { color: isDark ? theme.buttonText : theme.text },
+        ]}
+      >
         {i + 1}
       </ThemedText>
     </View>

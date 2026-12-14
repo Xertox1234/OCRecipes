@@ -3,7 +3,13 @@ import { StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, BorderRadius, FontFamily, Shadows } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  FontFamily,
+  Shadows,
+  withOpacity,
+} from "@/constants/theme";
 import foodFactsData from "@/data/food-facts.json";
 
 interface FoodFact {
@@ -67,7 +73,8 @@ export function FoodFacts({ ingredientNames }: { ingredientNames: string[] }) {
           styles.factList,
           { backgroundColor: theme.surface },
           isDark
-            ? { borderWidth: 1, borderColor: theme.border }
+            ? // Dark: surface sits close to the page; a brighter edge lifts it.
+              { borderWidth: 1, borderColor: withOpacity(theme.text, 0.16) }
             : Shadows.small,
         ]}
       >

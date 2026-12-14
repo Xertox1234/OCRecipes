@@ -27,7 +27,7 @@ export function RecipeDietTags({ tags, fill }: RecipeDietTagsProps) {
 }
 
 function TagPill({ tag, fill }: { tag: string; fill?: string }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   return (
     <View
@@ -36,7 +36,7 @@ function TagPill({ tag, fill }: { tag: string; fill?: string }) {
         {
           backgroundColor:
             // Neutral: the allergen chips above carry the colour.
-            fill ?? withOpacity(theme.text, 0.06),
+            fill ?? withOpacity(theme.text, isDark ? 0.12 : 0.06),
         },
       ]}
     >

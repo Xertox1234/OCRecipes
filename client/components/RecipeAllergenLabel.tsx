@@ -1,5 +1,6 @@
 import React from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 import { ThemedText } from "@/components/ThemedText";
 import { AttributeChip } from "@/components/AttributeChip";
@@ -8,6 +9,7 @@ import {
   FontFamily,
   Spacing,
   MAX_FONT_SCALE_CONSTRAINED,
+  withOpacity,
 } from "@/constants/theme";
 import {
   composeRecipeAllergenText,
@@ -147,17 +149,28 @@ function ChipRun({
   testID: string;
   children: React.ReactNode;
 }) {
+  const { theme } = useTheme();
   if (!singleLine) return <>{children}</>;
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.scroller}
-      contentContainerStyle={styles.scrollerContent}
-      testID={testID}
-    >
-      {children}
-    </ScrollView>
+    <View style={styles.scroller}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollerContent}
+        testID={testID}
+      >
+        {children}
+      </ScrollView>
+      {/* The last chip fades out at the edge, so a cut chip reads as
+          "scroll for more", not as clipped. */}
+      <LinearGradient
+        pointerEvents="none"
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        colors={[withOpacity(theme.backgroundRoot, 0), theme.backgroundRoot]}
+        style={styles.scrollerFade}
+      />
+    </View>
   );
 }
 
@@ -177,6 +190,13 @@ const styles = StyleSheet.create({
     flex: 1,
     // Bleed into the host's right padding so chips run to the screen edge.
     marginRight: -Spacing.lg,
+  },
+  scrollerFade: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: Spacing.xl,
   },
   scrollerContent: {
     alignItems: "center",
