@@ -1,4 +1,4 @@
-import React, { ReactNode, useState } from "react";
+import React, { ReactNode } from "react";
 import {
   StyleSheet,
   View,
@@ -8,6 +8,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { FocusTextInput } from "@/components/FocusTextInput";
+import { FocusField } from "@/components/FocusField";
+import { useFieldFocus } from "@/components/useFieldFocus";
 import {
   FieldCounter,
   CHAT_MESSAGE_MAX_LENGTH,
@@ -49,6 +51,9 @@ interface CoachChatBaseProps {
   /** Node rendered inside the input bar to the right of the TextInput when
    *  the send button is hidden (e.g. a mic button). */
   inputAdornment?: ReactNode;
+  /** Node drawn inside the composer field, after the text, whether or not
+   *  the send button shows (e.g. the camera and voice buttons). */
+  fieldAdornment?: ReactNode;
   /** Node rendered beside the TextInput whether or not the send button
    *  shows (e.g. a dictation mic that fills the box and must stay reachable
    *  to stop once the words land). */
@@ -101,6 +106,7 @@ export function CoachChatBase({
   inputAccessibilityLabel = "Message your nutrition coach",
   inputAdornment,
   persistentAdornment,
+  fieldAdornment,
   multilineInput = false,
   submitOnReturn = !multilineInput,
   keyboardVerticalOffset = 0,
@@ -137,7 +143,9 @@ export function CoachChatBase({
       : inputText.trim().length > 0 && !isStreaming;
 
   const showSendButton = inputText.trim().length > 0;
-  const [inputFocused, setInputFocused] = useState(false);
+  // The capsule, not the bare input, draws the focus ring and fill.
+  const fieldFocus = useFieldFocus();
+  const inputFocused = fieldFocus.focused;
 
   return (
     <KeyboardAvoidingView
@@ -197,25 +205,38 @@ export function CoachChatBase({
             barBleedStyle,
           ]}
         >
-          <FocusTextInput
+          {/* One capsule (owner 2026-12-14): the text and the field
+              adornment (camera, voice) share one field and one focus ring. */}
+          <FocusField
+            testID="coach-composer-field"
+            focus={fieldFocus}
             style={[
-              styles.input,
-              { backgroundColor: theme.backgroundSecondary, color: theme.text },
+              styles.field,
+              {
+                backgroundColor: theme.backgroundSecondary,
+                alignItems: inputBarAlign,
+              },
             ]}
-            placeholder={placeholder}
-            placeholderTextColor={theme.textSecondary}
-            value={inputText}
-            onChangeText={onChangeText}
-            onSubmitEditing={onSend}
-            returnKeyType="send"
-            multiline={multilineInput}
-            blurOnSubmit={submitOnReturn}
-            editable={!isStreaming}
-            accessibilityLabel={inputAccessibilityLabel}
-            maxLength={CHAT_MESSAGE_MAX_LENGTH}
-            onFocus={() => setInputFocused(true)}
-            onBlur={() => setInputFocused(false)}
-          />
+          >
+            <FocusTextInput
+              focusRing={false}
+              style={[styles.input, { color: theme.text }]}
+              placeholder={placeholder}
+              placeholderTextColor={theme.textSecondary}
+              value={inputText}
+              onChangeText={onChangeText}
+              onSubmitEditing={onSend}
+              returnKeyType="send"
+              multiline={multilineInput}
+              blurOnSubmit={submitOnReturn}
+              editable={!isStreaming}
+              accessibilityLabel={inputAccessibilityLabel}
+              maxLength={CHAT_MESSAGE_MAX_LENGTH}
+              onFocus={fieldFocus.onFocus}
+              onBlur={fieldFocus.onBlur}
+            />
+            {fieldAdornment ?? null}
+          </FocusField>
           {persistentAdornment ?? null}
           {showSendButton ? (
             // Pops in as it replaces the input adornment (mic) on first keystroke.
@@ -267,11 +288,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: Spacing.xs,
   },
+  field: {
+    flex: 1,
+    flexDirection: "row",
+    borderRadius: BorderRadius.full,
+    paddingRight: Spacing.xs,
+  },
   input: {
     flex: 1,
-    borderRadius: BorderRadius.full,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    // A single line centres on the capsule's 44pt icon buttons.
+    paddingVertical: Spacing.md,
     fontSize: 14,
     fontFamily: FontFamily.regular,
   },

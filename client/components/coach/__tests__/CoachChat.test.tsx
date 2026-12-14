@@ -954,6 +954,19 @@ describe("CoachChat — camera button", () => {
     renderCoachChat();
     expect(screen.queryByLabelText("Log with the camera")).toBeNull();
   });
+
+  // One composer capsule (owner 2026-12-14): the camera lives inside the
+  // field, so typing no longer swaps it out for the send button.
+  it("stays inside the message field while the person types", () => {
+    renderCoachChat({ isCoachPro: true });
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "lunch was a wrap" },
+    });
+    const field = screen.getByTestId("coach-composer-field");
+    expect(field.contains(screen.getByLabelText("Log with the camera"))).toBe(
+      true,
+    );
+  });
 });
 
 // The photo path has no stream, so it announces its own start, after a delay

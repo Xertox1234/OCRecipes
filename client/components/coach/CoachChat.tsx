@@ -1981,7 +1981,9 @@ export default function CoachChat({
 
   // Shown while the input is empty; the send button takes their place on
   // the first keystroke. The camera is Coach Pro's: its reply is a write card.
-  const micAdornment = useMemo(
+  // Inside the composer capsule (owner 2026-12-14): camera, call and
+  // hands-free stay put while the person types.
+  const fieldAdornment = useMemo(
     () =>
       hasVoice || isCoachPro ? (
         <View style={styles.adornments}>
@@ -2006,21 +2008,12 @@ export default function CoachChat({
               disabled={isStreaming || isSendingPhoto || isListening}
             />
           ) : null}
-          {hasVoice && !voiceActive ? (
-            <CoachMicButton
-              isListening={isListening}
-              volume={volume}
-              onPress={handleMicPress}
-            />
-          ) : null}
         </View>
       ) : null,
     [
       hasVoice,
       isCoachPro,
       isListening,
-      volume,
-      handleMicPress,
       handleHandsFreePress,
       handsFreePhase,
       screenReaderEnabled,
@@ -2031,6 +2024,20 @@ export default function CoachChat({
       isStreaming,
       isSendingPhoto,
     ],
+  );
+
+  // Outside the capsule, on the right: the send button takes its place once
+  // the person types.
+  const micAdornment = useMemo(
+    () =>
+      hasVoice && !voiceActive ? (
+        <CoachMicButton
+          isListening={isListening}
+          volume={volume}
+          onPress={handleMicPress}
+        />
+      ) : null,
+    [hasVoice, voiceActive, isListening, volume, handleMicPress],
   );
 
   const prevIsAtDailyLimitRef = useRef(false);
@@ -2132,6 +2139,7 @@ export default function CoachChat({
       onSend={handleSend}
       isStreaming={isStreaming || isSendingPhoto}
       inputAdornment={micAdornment}
+      fieldAdornment={fieldAdornment}
       persistentAdornment={
         hasVoice ? null : (
           <FreeComposerMic
@@ -2251,7 +2259,9 @@ function FreeComposerMic({
 }
 
 const styles = StyleSheet.create({
-  adornments: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  // Inside the composer capsule: the 44pt targets sit edge to edge, so the
+  // icons read as one group without shrinking a tap area.
+  adornments: { flexDirection: "row", alignItems: "center" },
   messageList: { flex: 1 },
   messageContent: {
     padding: Spacing.md,

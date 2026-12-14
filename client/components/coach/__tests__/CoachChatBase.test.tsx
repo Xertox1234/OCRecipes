@@ -88,3 +88,47 @@ describe("CoachChatBase — notices sit above the input bar", () => {
     expect(text.indexOf("SEND-ERROR")).toBeLessThan(bar);
   });
 });
+
+// One capsule (owner 2026-12-14): the camera and voice buttons sit inside the
+// composer field with the text, and the field draws the focus ring, not the
+// bare input. The mic/send button stays outside, on the right.
+describe("CoachChatBase — composer capsule", () => {
+  it("draws the field adornment inside the composer field", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase
+        {...base}
+        fieldAdornment={<span data-testid="cam">CAM</span>}
+        inputAdornment={<span data-testid="mic">MIC</span>}
+      >
+        {null}
+      </CoachChatBase>,
+    );
+    const field = getByTestId("coach-composer-field");
+    expect(field.contains(getByTestId("cam"))).toBe(true);
+    expect(field.contains(getByTestId("mic"))).toBe(false);
+  });
+
+  it("keeps the field adornment while the person types", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase
+        {...base}
+        inputText="hi"
+        fieldAdornment={<span data-testid="cam">CAM</span>}
+      >
+        {null}
+      </CoachChatBase>,
+    );
+    expect(
+      getByTestId("coach-composer-field").contains(getByTestId("cam")),
+    ).toBe(true);
+  });
+
+  it("draws one focus ring, on the capsule", () => {
+    const { getAllByTestId, getByTestId } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    const rings = getAllByTestId("focus-field-ring");
+    expect(rings).toHaveLength(1);
+    expect(getByTestId("coach-composer-field").contains(rings[0])).toBe(true);
+  });
+});
