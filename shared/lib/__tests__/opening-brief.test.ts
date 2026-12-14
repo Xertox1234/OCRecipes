@@ -128,17 +128,26 @@ describe("pointer", () => {
 });
 
 describe("short form", () => {
-  it("keeps only the greeting and recap", () => {
+  it("keeps the greeting, recap and starter chips, without stats or pointer", () => {
     const b = renderOpeningBrief(
       { ...base, tonightPlan: "Lentil stew", suggestions: ["a"] },
       "short",
     );
     expect(b.stats).toEqual([]);
     expect(b.pointer).toBeNull();
-    expect(b.suggestions).toEqual([]);
+    // Owner ruling 2026-12-14: an empty chat always offers starter prompts.
+    expect(b.suggestions).toEqual(["a"]);
     expect(b.text).toBe(
       "Good afternoon, Will.\n\nYou're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.",
     );
+  });
+
+  it("caps starter chips at three, like the full form", () => {
+    const b = renderOpeningBrief(
+      { ...base, suggestions: ["a", "b", "c", "d"] },
+      "short",
+    );
+    expect(b.suggestions).toEqual(["a", "b", "c"]);
   });
 
   it("equals the full reminder form when a reminder is pending", () => {
