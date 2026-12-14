@@ -167,7 +167,8 @@ vi.mock("@/hooks/useMealPlan", () => ({
   useMealPlanItems: (...args: unknown[]) => {
     hookCalls.mealPlanItems.push(args);
     return {
-      data: mealPlanItemsData.value,
+      // TanStack v5: a query that is loading has no data yet.
+      data: mealPlanQueryState.isLoading ? undefined : mealPlanItemsData.value,
       isLoading: mealPlanQueryState.isLoading,
       isRefetching: false,
       isLoadingError: mealPlanQueryState.isLoadingError,
@@ -832,6 +833,28 @@ describe("MealPlanDayScreen — planned_date is keyed to the local calendar day"
       ).toBeDefined();
     });
 
+    it("opens a closed meal when its Add button is used, so the new item shows", () => {
+      mealPlanItemsData.value = [planned("dinner", 1)];
+      renderComponent(<MealPlanDayScreen />);
+      // The header's "add" action: what the Add chip and VoiceOver both call.
+      // The latest render's header: the capture list spans every test.
+      const header = capturedPressables.findLast(
+        (p) => p.accessibilityLabel === "Lunch, collapsed",
+      )!;
+      act(() =>
+        (
+          header.onAccessibilityAction as (e: {
+            nativeEvent: { actionName: string };
+          }) => void
+        )({ nativeEvent: { actionName: "add" } }),
+      );
+      // The add sheet is open, which hides the screen behind it from screen
+      // readers; the section underneath has opened all the same.
+      expect(
+        screen.getByRole("button", { name: /^Lunch, expanded$/, hidden: true }),
+      ).toBeDefined();
+    });
+
     it("gives an empty closed meal its own Add button", () => {
       mealPlanItemsData.value = [planned("dinner", 1)];
       renderComponent(<MealPlanDayScreen />);
@@ -868,12 +891,33 @@ describe("MealPlanDayScreen — planned_date is keyed to the local calendar day"
       expect(screen.getByText("Yesterday")).toBeDefined();
     });
 
-    it("offers the upgrade instead of stepping past a free plan's 7 days", () => {
+    // Today is Wednesday 2 Sep; a free plan's grid reaches the week of 9 Sep,
+    // Sunday 6 to Saturday 12, so the day arrows reach the same days.
+    it("steps through every day the week grid can show", () => {
       routeParams.current = { date: "2026-09-09" };
       renderComponent(<MealPlanDayScreen />);
       fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+      expect(screen.queryByTestId("upgrade-modal")).toBeNull();
+      expect(screen.getByText("Thursday, Sep 10")).toBeDefined();
+    });
+
+    it("offers the upgrade instead of stepping past the furthest week a free plan shows", () => {
+      routeParams.current = { date: "2026-09-12" };
+      renderComponent(<MealPlanDayScreen />);
+      fireEvent.click(screen.getByRole("button", { name: "Next day" }));
       expect(screen.getByTestId("upgrade-modal")).toBeDefined();
-      expect(screen.getByText("Wednesday, Sep 9")).toBeDefined();
+      expect(screen.getByText("Saturday, Sep 12")).toBeDefined();
+    });
+
+    it("keeps the day and its arrows on screen while another week loads", () => {
+      const { rerender } = renderComponent(<MealPlanDayScreen />);
+      mealPlanQueryState.isLoading = true;
+      try {
+        rerender(<MealPlanDayScreen />);
+        expect(screen.getByRole("button", { name: "Next day" })).toBeDefined();
+      } finally {
+        mealPlanQueryState.isLoading = false;
+      }
     });
   });
 

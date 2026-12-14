@@ -123,9 +123,11 @@ function announceWeek(anchor: Date): void {
 export default function MealPlanHomeScreen() {
   const navigation = useNavigation<MealPlanHomeScreenNavigationProp>();
   // No navigation bar on this screen (owner, 2026-12-13): the page title is
-  // part of the content and scrolls away with it.
+  // part of the content and scrolls away with it. The scroll view starts
+  // below the status bar, so content never runs under the clock and the iOS
+  // pull-to-refresh spinner (drawn at the scroll view's top) stays in view.
   const insets = useSafeAreaInsets();
-  const contentInset = insets.top + Spacing.lg;
+  const contentInset = Spacing.lg;
   const tabBarHeight = useBottomTabBarHeight();
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -413,6 +415,7 @@ export default function MealPlanHomeScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
         testID="meal-plan-home-scroll"
+        style={{ marginTop: insets.top }}
         contentContainerStyle={{
           paddingTop: contentInset,
           paddingBottom: tabBarHeight + Spacing.xl,
@@ -432,7 +435,7 @@ export default function MealPlanHomeScreen() {
           isAnySheetOpen ? "no-hide-descendants" : "auto"
         }
       >
-        <ThemedText type="h2" style={styles.pageTitle} numberOfLines={1}>
+        <ThemedText type="h2" style={styles.pageTitle}>
           Meal Planner
         </ThemedText>
         {/* Top action chips: one scrolling row, so a fourth chip never wraps
@@ -608,13 +611,6 @@ export default function MealPlanHomeScreen() {
           </>
         )}
       </ScrollView>
-      <View
-        style={[
-          styles.statusBarScrim,
-          { height: insets.top, backgroundColor: theme.backgroundRoot },
-        ]}
-        pointerEvents="none"
-      />
 
       <MealSuggestionsModal
         visible={suggestModalVisible}
@@ -690,14 +686,6 @@ const styles = StyleSheet.create({
   pageTitle: {
     paddingHorizontal: Spacing.lg,
     marginBottom: Spacing.md,
-  },
-  // Covers the status bar so content scrolling under it never sits behind
-  // the clock.
-  statusBarScrim: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
   },
   topActionsScroll: {
     flexGrow: 0,

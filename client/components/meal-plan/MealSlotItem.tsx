@@ -291,6 +291,7 @@ const styles = StyleSheet.create({
   },
   mealSlotName: {
     fontSize: 15,
+    lineHeight: TITLE_LINE,
     fontFamily: FontFamily.semiBold,
   },
   mealSlotTitleRow: {

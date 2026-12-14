@@ -83,7 +83,7 @@ import {
   GRID_MEAL_TYPES,
   addDays,
   getWeekDates,
-  isBeyondForwardLimit,
+  isDayBeyondForwardLimit,
   parseLocalDateString,
 } from "@/components/meal-plan/week-grid-utils";
 import { MealSlotSection } from "@/components/meal-plan/MealSlotSection";
@@ -401,7 +401,13 @@ export default function MealPlanDayScreen() {
   // must-delay-past-modal-present-focus-shift-2026-06-25.md) even though
   // this route isn't a modal — harmless here, and keeps the announce shape
   // identical across every skeleton screen fixed alongside this one.
-  useDelayedLoadingAnnouncement(isLoading);
+  // The skeleton is for the first load only. Stepping into another week loads
+  // that week too, and the day header with its arrows must stay on screen.
+  // React's "adjust state during render" pattern: set once, guarded, no effect.
+  const [hasLoaded, setHasLoaded] = useState(false);
+  if (mealPlanItems !== undefined && !hasLoaded) setHasLoaded(true);
+  const showSkeleton = isLoading && !hasLoaded;
+  useDelayedLoadingAnnouncement(showSkeleton);
 
   const dailyTotals = useMemo(() => {
     let calories = 0;
@@ -557,6 +563,10 @@ export default function MealPlanDayScreen() {
   const handleAddItem = useCallback(
     (mealType: MealType) => {
       haptics.selection();
+      // A closed meal opens, so what the user adds is in view when they return.
+      setExpandedSections((prev) =>
+        prev.has(mealType) ? prev : new Set(prev).add(mealType),
+      );
       openSheet("addItemMenu", mealType);
     },
     [haptics, openSheet],
@@ -601,7 +611,7 @@ export default function MealPlanDayScreen() {
     const maxDaysForward = isPremium
       ? PREMIUM_MAX_DAYS_FORWARD
       : FREE_MAX_DAYS_FORWARD;
-    if (isBeyondForwardLimit(next, today, maxDaysForward)) {
+    if (isDayBeyondForwardLimit(next, today, maxDaysForward)) {
       if (planUnknown) {
         recheckPlan();
         return;
@@ -656,7 +666,7 @@ export default function MealPlanDayScreen() {
     haptics.impact();
   }, [queryClient, haptics]);
 
-  if (isLoading) {
+  if (showSkeleton) {
     return (
       <View
         style={[

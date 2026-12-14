@@ -222,6 +222,20 @@ export function isBeyondForwardLimit(
   return daysForward > maxDaysForward;
 }
 
+/**
+ * Whether stepping one day at a time to `day` goes past the plan's forward
+ * limit. The grid's limit moves whole weeks, so it shows every day of the
+ * week holding today + `maxDaysForward`; the day arrows reach the same days.
+ */
+export function isDayBeyondForwardLimit(
+  day: Date,
+  today: Date,
+  maxDaysForward: number,
+): boolean {
+  const lastWeekStart = getWeekDates(addDays(today, maxDaysForward))[0];
+  return getWeekDates(day)[0].getTime() > lastWeekStart.getTime();
+}
+
 /** The column the grid opens on: today's when it is in the week, else the first. */
 export function getInitialColumnIndex(days: GridDay[]): number {
   const index = days.findIndex((day) => day.isToday);
