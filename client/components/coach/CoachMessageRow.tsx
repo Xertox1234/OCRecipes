@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
@@ -10,13 +10,12 @@ import {
   type CardSurfacesContext,
 } from "@/components/coach/card-surface-utils";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
-import ReportReplyButton from "@/components/coach/ReportReplyButton";
+import ReplyActions from "@/components/coach/ReplyActions";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import type { MessageView } from "@/components/coach/coach-chat-utils";
 import type { ChatMessage, StreamingRecipe } from "@/hooks/useChat";
-import { useTheme } from "@/hooks/useTheme";
-import { Spacing, FontFamily } from "@/constants/theme";
+import { Spacing } from "@/constants/theme";
 import { savedBriefStats } from "@shared/lib/opening-brief";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
@@ -81,7 +80,6 @@ function CoachMessageRowImpl({
   surfaces,
   pinnedBlockIndex = null,
 }: CoachMessageRowProps) {
-  const { theme } = useTheme();
   const {
     isAssistant,
     hasFinderBlock,
@@ -104,6 +102,7 @@ function CoachMessageRowImpl({
               : undefined
           }
           isSpeaking={isSpeaking}
+          showSpeakButton={false}
         />
       )}
       {briefStats.length > 0 && (
@@ -176,23 +175,23 @@ function CoachMessageRowImpl({
       ) : null}
       {/* Privacy audit G7: every saved AI reply can be reported, cards
           and block-only replies included. Not while the footer still
-          shows the rest of this reply. */}
-      {isAssistant && !isHeld ? <ReportReplyButton messageId={msg.id} /> : null}
-      {isRetryTarget && (
-        <Pressable
-          onPress={onRetry}
-          style={({ pressed }) => [
-            styles.retryButton,
-            pressed && { opacity: 0.7 },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Regenerate response"
-        >
-          <Text style={[styles.retryText, { color: theme.textSecondary }]}>
-            ↺ Regenerate
-          </Text>
-        </Pressable>
-      )}
+          shows the rest of this reply. One row with read aloud and
+          Regenerate, so each reply ends the same short way. Read aloud only
+          where a ChatBubble is drawn: the row's speak button is hidden from
+          screen readers because the bubble carries it as an action. */}
+      {isAssistant ? (
+        <ReplyActions
+          messageId={msg.id}
+          onSpeak={
+            !hasFinderBlock && onSpeak && msg.content
+              ? () => onSpeak(msg.id, msg.content)
+              : undefined
+          }
+          isSpeaking={isSpeaking}
+          onRetry={isRetryTarget ? onRetry : undefined}
+          showReport={isAssistant && !isHeld}
+        />
+      ) : null}
     </View>
   );
 }
@@ -253,15 +252,4 @@ const styles = StyleSheet.create({
     paddingRight: Spacing.lg,
     marginBottom: Spacing.sm,
   },
-  retryButton: {
-    alignSelf: "flex-start",
-    paddingVertical: 12,
-    paddingHorizontal: Spacing.sm,
-    marginTop: 2,
-    // WCAG 2.5.5 AAA: lift the tap target to ≥44pt. alignSelf: flex-start keeps
-    // the width hugging the label; minHeight raises height only.
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  retryText: { fontFamily: FontFamily.regular, fontSize: 12 },
 });

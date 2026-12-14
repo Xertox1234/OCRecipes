@@ -581,15 +581,16 @@ describe("CoachProScreen — thread bar refetch on refocus", () => {
 });
 
 describe("CoachProScreen — typing makes room for the input", () => {
-  it("keyboard down: the input clears the tab bar", () => {
+  it("keyboard down: the input clears the tab bar with a gap", () => {
     renderComponent(<CoachProScreen />);
-    expect(screen.getByText("input-pad:83")).toBeTruthy();
+    // 83 (tab bar) + 8 (Spacing.sm): the field never sits on the bar's edge.
+    expect(screen.getByText("input-pad:91")).toBeTruthy();
   });
 
   it("keyboard up: the input drops the tab-bar padding", () => {
     keyboardState.visible = true;
     renderComponent(<CoachProScreen />);
-    expect(screen.queryByText("input-pad:83")).toBeNull();
+    expect(screen.queryByText("input-pad:91")).toBeNull();
     expect(screen.getByText("input-pad:8")).toBeTruthy();
   });
 });
