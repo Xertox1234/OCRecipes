@@ -9,6 +9,21 @@ const mockHasUsed = vi.hoisted(() => ({ value: true }));
 vi.mock("@/lib/feature-tips-storage", () => ({
   hasUsedFeature: () => mockHasUsed.value,
 }));
+// The Pressable mock drops `style`; this stand-in keeps the press behaviour
+// and records the pill's flattened style on a wrapper the tests can read.
+vi.mock("@/components/PressableScale", async () => {
+  const RNMock = await import("react-native");
+  return {
+    PressableScale: ({
+      style,
+      ...rest
+    }: { style?: unknown } & Record<string, unknown>) => (
+      <div data-pill-style={JSON.stringify(RNMock.StyleSheet.flatten(style))}>
+        <RNMock.Pressable {...rest} />
+      </div>
+    ),
+  };
+});
 
 const input: BriefInput = {
   localHour: 14,
@@ -167,4 +182,36 @@ it("Drop it hands over the commitment and its message", () => {
     ),
   );
   expect(props.onDrop).toHaveBeenCalledWith(3, "I want to drop it");
+});
+
+// Owner 2026-12-14: one pill style, the Plan tab's action pills. The answers
+// used to mix a filled first button with outlined ones, and the starters had
+// a third, beige outline.
+it("draws every answer and starter as the same outline-free tinted pill", () => {
+  setup({
+    reminder: {
+      type: "commitment",
+      notebookEntryId: 3,
+      label: "overnight oats",
+    },
+  });
+  const lead = "You were going to try overnight oats. How's that going?";
+  const pills = [
+    ...["Going well", "Sort of", "Not yet", "Drop it"].map((a) =>
+      screen.getByLabelText(`${a}, ${lead}`),
+    ),
+    screen.getByLabelText("High-protein snack?"),
+  ];
+  const styles = pills.map(
+    (p) =>
+      JSON.parse(
+        p.closest("[data-pill-style]")!.getAttribute("data-pill-style")!,
+      ) as Record<string, unknown>,
+  );
+  expect(new Set(styles.map((s) => s.backgroundColor)).size).toBe(1);
+  expect(styles[0].backgroundColor).toEqual(expect.any(String));
+  for (const s of styles) {
+    expect(s.borderWidth).toBeUndefined();
+    expect(s.borderRadius).toBe(9999);
+  }
 });

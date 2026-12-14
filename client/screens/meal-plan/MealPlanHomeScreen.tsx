@@ -38,6 +38,11 @@ import { IMPORT_RECIPE_SNAP_POINTS } from "@/components/meal-plan/ImportRecipeSh
 import { QUICK_ADD_SNAP_POINTS } from "@/components/meal-plan/QuickAddSheet";
 import { SIMPLE_ENTRY_SNAP_POINTS } from "@/components/meal-plan/SimpleEntrySheet";
 import { AudienceFilterChips } from "@/components/meal-plan/AudienceFilterChips";
+import {
+  ACTION_PILL,
+  ACTION_PILL_TEXT,
+  actionPillTint,
+} from "@/components/action-pill";
 import { WeekGrid } from "@/components/meal-plan/WeekGrid";
 import {
   type AudienceFilter,
@@ -67,8 +72,6 @@ import {
   FontFamily,
   MAX_FONT_SCALE_CONSTRAINED,
   Spacing,
-  withOpacity,
-  LINK_TEXT_TINT_OPACITY,
 } from "@/constants/theme";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
@@ -452,13 +455,8 @@ export default function MealPlanHomeScreen() {
               key={action.id}
               onPress={action.onPress}
               style={[
-                styles.chip,
-                {
-                  backgroundColor: withOpacity(
-                    theme.link,
-                    LINK_TEXT_TINT_OPACITY,
-                  ),
-                },
+                ACTION_PILL,
+                { backgroundColor: actionPillTint(theme.link) },
               ]}
               accessibilityRole="button"
               accessibilityLabel={action.accessibilityLabel}
@@ -470,7 +468,7 @@ export default function MealPlanHomeScreen() {
                 accessibilityElementsHidden
                 importantForAccessibility="no"
               />
-              <ThemedText style={[styles.chipText, { color: theme.link }]}>
+              <ThemedText style={[ACTION_PILL_TEXT, { color: theme.link }]}>
                 {action.label}
               </ThemedText>
               {!!action.badgeCount && (
@@ -696,19 +694,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: Spacing.lg,
     gap: Spacing.sm,
-  },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    minHeight: 44,
-  },
-  chipText: {
-    fontSize: 13,
-    fontFamily: FontFamily.medium,
   },
   expiringBadge: {
     minWidth: 18,
