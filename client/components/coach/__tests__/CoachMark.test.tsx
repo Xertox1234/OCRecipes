@@ -8,6 +8,22 @@ vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => ({ reducedMotion: true }),
 }));
 
+// PulsingDot stand-in that marks itself, so a test can tell the pulsing
+// branch from the still one (both draw the same glyph).
+vi.mock("@/components/TypingDots", () => ({
+  PulsingDot: ({
+    testID,
+    children,
+  }: {
+    testID?: string;
+    children?: React.ReactNode;
+  }) => (
+    <div data-testid={testID} data-pulsing="true">
+      {children}
+    </div>
+  ),
+}));
+
 // The coach's mark beside its messages (owner 2026-12-14): a small tinted
 // badge with a glyph, in place of the plain orange dot. It is decoration —
 // the row around it already says "NutriCoach" — so assistive tech skips it.
@@ -25,8 +41,16 @@ describe("CoachMark", () => {
     );
   });
 
-  it("can pulse while the coach is thinking", () => {
-    renderComponent(<CoachMark pulsing />);
-    expect(screen.getByTestId("coach-mark-glyph")).toBeTruthy();
+  it("pulses only while the coach is thinking", () => {
+    const { unmount } = renderComponent(<CoachMark pulsing />);
+    const pulsing = screen.getByTestId("coach-mark");
+    expect(pulsing.getAttribute("data-pulsing")).toBe("true");
+    expect(pulsing.contains(screen.getByTestId("coach-mark-glyph"))).toBe(true);
+    unmount();
+
+    renderComponent(<CoachMark />);
+    expect(
+      screen.getByTestId("coach-mark").getAttribute("data-pulsing"),
+    ).toBeNull();
   });
 });
