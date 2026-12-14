@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import type { RouteProp } from "@react-navigation/native";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -45,7 +44,7 @@ import {
   handleSitsOnPhoto,
   resolveFeaturedRecipeType,
 } from "@/screens/featured-recipe-detail-utils";
-import { FontFamily, Spacing, withOpacity } from "@/constants/theme";
+import { Shadows, Spacing, withOpacity } from "@/constants/theme";
 import { safeGoBack } from "@/navigation/safeGoBack";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { FeaturedRecipeDetailScreenNavigationProp } from "@/types/navigation";
@@ -57,15 +56,9 @@ import type {
 import { ErrorCode } from "@shared/constants/error-codes";
 import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
 import { pageSheetTopInset } from "@/components/page-sheet-utils";
-import { ThemedText } from "@/components/ThemedText";
 
-/** Content height of the backing band below the status-bar inset (close button
- *  bottom = Spacing.sm + 36, plus breathing room). */
-const HEADER_BAND_CONTENT = 56;
-/** Scroll offset past which the band shows. */
-const HEADER_BAND_SCROLL_THRESHOLD = 24;
-/** Fade under the band, so content does not meet it in a hard line. */
-const HEADER_BAND_FADE_HEIGHT = 20;
+/** Scroll offset past which the handle sits on content, not the photo. */
+const SCROLLED_THRESHOLD = 24;
 const HANDLE_WIDTH = 36;
 const HANDLE_HEIGHT = 5;
 
@@ -97,7 +90,7 @@ export default function FeaturedRecipeDetailScreen() {
   const handleScrollOffset = useCallback((y: number) => {
     // setState bails out when the boolean is unchanged, so this only re-renders
     // on a threshold crossing.
-    setIsScrolled(y > HEADER_BAND_SCROLL_THRESHOLD);
+    setIsScrolled(y > SCROLLED_THRESHOLD);
   }, []);
   const { theme } = useTheme();
 
@@ -289,48 +282,6 @@ export default function FeaturedRecipeDetailScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
       accessibilityViewIsModal
     >
-      {/* Header band: once the content scrolls under the floating grabber and
-          close button, give them an opaque backing so they never sit on text. */}
-      {isScrolled ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.headerBand,
-            {
-              height: sheetTop + HEADER_BAND_CONTENT,
-              backgroundColor: theme.backgroundRoot,
-              borderBottomColor: theme.border,
-              paddingTop: sheetTop + Spacing.md,
-            },
-          ]}
-          // The title is already a heading in the content below.
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {normalized ? (
-            <ThemedText
-              type="body"
-              numberOfLines={1}
-              style={styles.headerBandTitle}
-            >
-              {normalized.title}
-            </ThemedText>
-          ) : null}
-        </View>
-      ) : null}
-      {isScrolled ? (
-        // Content fades in under the band instead of a hard cut.
-        <LinearGradient
-          pointerEvents="none"
-          colors={[theme.backgroundRoot, withOpacity(theme.backgroundRoot, 0)]}
-          style={[
-            styles.headerBandFade,
-            { top: sheetTop + HEADER_BAND_CONTENT },
-          ]}
-        />
-      ) : null}
-
       {/* Drag handle */}
       <View
         style={[styles.handleContainer, { top: sheetTop + Spacing.xs }]}
@@ -364,6 +315,9 @@ export default function FeaturedRecipeDetailScreen() {
             top: sheetTop + Spacing.sm,
             backgroundColor: withOpacity(theme.backgroundRoot, 0.9),
           },
+          // It floats over the content with no band behind it: a soft
+          // shadow keeps its edge on a white card.
+          Shadows.small,
         ]}
         accessibilityRole="button"
         accessibilityLabel="Close recipe"
@@ -421,28 +375,6 @@ export default function FeaturedRecipeDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  headerBand: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingLeft: Spacing.lg,
-    // Clear of the close button on the right.
-    paddingRight: Spacing.md + 36 + Spacing.md,
-    justifyContent: "center",
-  },
-  headerBandFade: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: HEADER_BAND_FADE_HEIGHT,
-    zIndex: 9,
-  },
-  headerBandTitle: {
-    fontFamily: FontFamily.semiBold,
   },
   handleContainer: {
     position: "absolute",

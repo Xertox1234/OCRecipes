@@ -17,6 +17,7 @@
 // the fix, not a narrowed one.
 import React from "react";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -299,6 +300,24 @@ describe("FeaturedRecipeDetailScreen — happy path is unaffected", () => {
     expect(await screen.findByText("Pancakes")).toBeDefined();
     expect(screen.queryByText("Recipe not found")).toBeNull();
     expect(screen.queryByText("Couldn't load this recipe")).toBeNull();
+  });
+
+  // Owner 2026-12-14: no sticky title band. Only the close button floats.
+  it("shows no title band over the content after scrolling", async () => {
+    mockApiRequest.mockResolvedValue({
+      json: async () => ({ id: 42, title: "Pancakes", ingredients: [] }),
+    });
+
+    renderComponent(<FeaturedRecipeDetailScreen />);
+    expect(await screen.findByText("Pancakes")).toBeDefined();
+
+    const onScrollOffset = mockDetailProps.current?.onScrollOffset as
+      | ((y: number) => void)
+      | undefined;
+    act(() => onScrollOffset?.(400));
+
+    expect(screen.getAllByText("Pancakes")).toHaveLength(1);
+    expect(screen.getByLabelText("Close recipe")).toBeDefined();
   });
 
   it("forwards every normalized field to RecipeDetailContent", async () => {
