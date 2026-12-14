@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   },
   assistantBubbleText: {
     fontSize: 15,
-    lineHeight: 25,
+    lineHeight: 23,
     fontFamily: FontFamily.regular,
   },
   // Shared

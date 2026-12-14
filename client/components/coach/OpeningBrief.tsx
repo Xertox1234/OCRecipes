@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   column: { flex: 1, gap: Spacing.sm },
-  text: { fontSize: 15, lineHeight: 25, fontFamily: FontFamily.regular },
+  text: { fontSize: 15, lineHeight: 23, fontFamily: FontFamily.regular },
   // The first line of a new chat reads as its heading, a step above the body.
   greeting: { fontFamily: FontFamily.semiBold, fontSize: 20, lineHeight: 28 },
   reminder: { borderLeftWidth: 3, paddingLeft: Spacing.sm, marginTop: 2 },

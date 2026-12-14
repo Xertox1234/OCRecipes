@@ -14,7 +14,13 @@ import {
   counterTone,
 } from "@/components/FieldCounter";
 import Animated, { ZoomIn } from "react-native-reanimated";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  FontFamily,
+  Spacing,
+  withOpacity,
+} from "@/constants/theme";
+import { LinearGradient } from "expo-linear-gradient";
 import { sendButtonEntrySpring } from "@/constants/animations";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -142,8 +148,21 @@ export function CoachChatBase({
     >
       {header}
 
-      {/* Message list — fills remaining space */}
-      <View style={styles.listContainer}>{children}</View>
+      {/* Message list — fills remaining space. Its last lines fade into the
+          composer instead of being cut flat at the bar's edge. */}
+      <View style={styles.listContainer}>
+        {children}
+        {showInputBar ? (
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              withOpacity(theme.backgroundDefault, 0),
+              theme.backgroundDefault,
+            ]}
+            style={styles.listFade}
+          />
+        ) : null}
+      </View>
 
       {/* Above the input bar, not below it: on the Coach tab the bar is padded
           by the tab bar's height, so anything after it is drawn under the tab
@@ -159,7 +178,8 @@ export function CoachChatBase({
           style={[
             styles.inputBar,
             {
-              backgroundColor: theme.backgroundSecondary,
+              // The page itself: the pill floats on it, no slab of its own.
+              backgroundColor: theme.backgroundDefault,
               alignItems: inputBarAlign,
               padding: Spacing.sm,
             },
@@ -170,7 +190,7 @@ export function CoachChatBase({
           <FocusTextInput
             style={[
               styles.input,
-              { backgroundColor: theme.backgroundDefault, color: theme.text },
+              { backgroundColor: theme.backgroundSecondary, color: theme.text },
             ]}
             placeholder={placeholder}
             placeholderTextColor={theme.textSecondary}
@@ -223,6 +243,7 @@ export function CoachChatBase({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
+  listFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 16 },
   inputBar: {
     flexDirection: "row",
     gap: Spacing.xs,

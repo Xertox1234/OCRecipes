@@ -705,7 +705,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   threadTarget: { minHeight: 44, justifyContent: "center" },
-  threadWide: { width: 148 },
+  // Content-width up to a cap, so a short title is not a wide box with its
+  // text adrift in the middle.
+  threadWide: { maxWidth: 148 },
   newThreadButton: {
     minHeight: 36,
     paddingHorizontal: Spacing.md,
