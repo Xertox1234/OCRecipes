@@ -83,7 +83,8 @@ Concrete copy:
 | Brief commitment buttons  | **Going well / Sort of / Not yet / Drop it**                       |
 | Messages the buttons send | "It's going well" / "Sort of" / "Not yet" / "I want to drop it"    |
 | Missed-meal brief lead    | "Want to log {meal}?", with buttons **Log {meal}** / **Not today** |
-| Chip                      | "How's {label} going?"                                             |
+| Chip                      | "How's it going with {label}?"                                     |
+| Reminder push             | "How are you getting on with {label}?"                             |
 
 - **Missed-meal "Not today":** acknowledges the reminder and sends nothing.
 - **Replies to "Not yet":** the coach's own reply should go along the lines of "No problem. Want to
