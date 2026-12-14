@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachMessageRow } from "../CoachMessageRow";
 import OpeningBrief from "../OpeningBrief";
@@ -56,6 +56,7 @@ const view: MessageView = {
 function renderRow(
   message: Partial<ChatMessage>,
   viewOverride: Partial<MessageView> = {},
+  onSpeak?: (id: number, text: string) => void,
 ) {
   const msg = {
     id: 1,
@@ -86,6 +87,7 @@ function renderRow(
       onSaveRecipe={vi.fn()}
       onFavouriteRecipe={vi.fn()}
       onRetry={vi.fn()}
+      onSpeak={onSpeak}
     />,
   );
 }
@@ -270,6 +272,26 @@ describe("the action row under a reply", () => {
     renderRow({ content: "Try a lentil stew." });
     expect(screen.getByTestId("reply-actions-1")).toBeTruthy();
     expect(screen.queryByText("Regenerate")).toBeNull();
+  });
+
+  it("offers read aloud under an ordinary reply", () => {
+    renderRow({ content: "Try a lentil stew." }, {}, vi.fn());
+    const row = screen.getByTestId("reply-actions-1");
+    expect(within(row).queryByLabelText("Read aloud")).not.toBeNull();
+  });
+
+  // The row's speak button is hidden from screen readers because the
+  // ChatBubble carries read aloud as an accessibility action. A finder
+  // reply draws no ChatBubble, so a speak button there would be touch-only.
+  it("offers no read aloud under a finder reply, which has no bubble", () => {
+    renderRow(
+      { content: "Here are three dinners." },
+      { hasFinderBlock: true },
+      vi.fn(),
+    );
+    // The row is still drawn (report stays); only read aloud is left out.
+    const row = screen.getByTestId("reply-actions-1");
+    expect(within(row).queryByLabelText("Read aloud")).toBeNull();
   });
 
   it("is not drawn under the user's own message", () => {

@@ -176,12 +176,14 @@ function CoachMessageRowImpl({
       {/* Privacy audit G7: every saved AI reply can be reported, cards
           and block-only replies included. Not while the footer still
           shows the rest of this reply. One row with read aloud and
-          Regenerate, so each reply ends the same short way. */}
-      {isAssistant || isRetryTarget ? (
+          Regenerate, so each reply ends the same short way. Read aloud only
+          where a ChatBubble is drawn: the row's speak button is hidden from
+          screen readers because the bubble carries it as an action. */}
+      {isAssistant ? (
         <ReplyActions
           messageId={msg.id}
           onSpeak={
-            isAssistant && onSpeak && msg.content
+            !hasFinderBlock && onSpeak && msg.content
               ? () => onSpeak(msg.id, msg.content)
               : undefined
           }

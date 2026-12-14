@@ -193,7 +193,9 @@ const styles = StyleSheet.create({
   },
   inlineWrap: {},
   // In a wrapping action row, the menu drops to its own full line.
-  inlineMenu: { flexBasis: "100%" },
+  // paddingLeft: the action row starts 14pt left of the text (its icons sit
+  // centred in 44pt boxes), so the menu steps back onto the text edge.
+  inlineMenu: { flexBasis: "100%", paddingLeft: 14 },
   inlineFlag: { alignItems: "center" },
   // A real 44pt box, not hitSlop (Android clips hitSlop to the parent).
   flag: {

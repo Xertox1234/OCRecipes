@@ -564,6 +564,7 @@ export default function CoachProScreen() {
                       type="caption"
                       numberOfLines={1}
                       style={{
+                        flexShrink: 1,
                         color: isSelected ? theme.text : theme.textSecondary,
                       }}
                     >
@@ -725,7 +726,8 @@ const styles = StyleSheet.create({
   bold: { fontFamily: FontFamily.semiBold },
   threadList: {
     gap: Spacing.sm,
-    paddingRight: Spacing.md,
+    // At least the end fade's width, so the last chip clears it at scroll end.
+    paddingRight: Spacing["3xl"],
   },
   threadChip: {
     flexDirection: "row",
