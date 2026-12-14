@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -7,14 +7,17 @@ import {
   ScrollView,
   Pressable,
 } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import {
+  ONBOARDING_FOOTER_FADE_HEIGHT,
   OnboardingFooterFade,
   onboardingSelectedFill,
 } from "@/components/OnboardingChrome";
+import { scrollToReveal } from "@/components/onboarding-scroll-utils";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
@@ -49,6 +52,12 @@ export default function AllergiesScreen() {
   const insets = useSafeAreaInsets();
   const { data, updateData, nextStep, prevStep } = useOnboarding();
   const [selectedAllergen, setSelectedAllergen] = useState<string | null>(null);
+  // Enough of the scroll state to bring the severity question into view when
+  // it opens under one of the last allergens.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollOffset = useRef(0);
+  const viewportHeight = useRef(0);
+  const gridTop = useRef(0);
 
   useEffect(() => {
     if (Platform.OS === "ios" && selectedAllergen) {
@@ -68,7 +77,8 @@ export default function AllergiesScreen() {
         allergies: data.allergies.filter((a) => a.name !== allergenId),
       });
     } else {
-      setSelectedAllergen(allergenId);
+      // A second tap on the same allergen closes its question.
+      setSelectedAllergen((open) => (open === allergenId ? null : allergenId));
     }
   };
 
@@ -95,6 +105,14 @@ export default function AllergiesScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
+        ref={scrollRef}
+        onScroll={(e) => {
+          scrollOffset.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+        onLayout={(e) => {
+          viewportHeight.current = e.nativeEvent.layout.height;
+        }}
         style={styles.scrollView}
         contentContainerStyle={[styles.content, { paddingTop: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
@@ -112,7 +130,12 @@ export default function AllergiesScreen() {
           </ThemedText>
         </View>
 
-        <View style={styles.allergensGrid}>
+        <View
+          style={styles.allergensGrid}
+          onLayout={(e) => {
+            gridTop.current = e.nativeEvent.layout.y;
+          }}
+        >
           {COMMON_ALLERGENS.map((allergen) => {
             const selected = isAllergenSelected(allergen.id);
             const severity = getAllergenSeverity(allergen.id);
@@ -188,6 +211,25 @@ export default function AllergiesScreen() {
                 {selectedAllergen === allergen.id ? (
                   <View
                     accessibilityLiveRegion="polite"
+                    onLayout={(e) => {
+                      const { y, height } = e.nativeEvent.layout;
+                      const top = gridTop.current + y;
+                      const target = scrollToReveal(
+                        { top, bottom: top + height },
+                        {
+                          offset: scrollOffset.current,
+                          viewport: viewportHeight.current,
+                          bottomInset: ONBOARDING_FOOTER_FADE_HEIGHT,
+                        },
+                        Spacing.md,
+                      );
+                      if (target !== null) {
+                        scrollRef.current?.scrollTo({
+                          y: target,
+                          animated: true,
+                        });
+                      }
+                    }}
                     style={[
                       styles.severityModal,
                       { backgroundColor: theme.backgroundDefault },

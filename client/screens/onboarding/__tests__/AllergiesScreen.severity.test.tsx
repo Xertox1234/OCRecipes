@@ -31,4 +31,14 @@ describe("AllergiesScreen — severity question", () => {
     expect(tapped.compareDocumentPosition(question) & 4).toBe(4);
     expect(question.compareDocumentPosition(next) & 4).toBe(4);
   });
+
+  it("closes when the same allergen is tapped again", () => {
+    renderComponent(<AllergiesScreen />);
+    const eggs = screen.getByRole("checkbox", { name: "Eggs" });
+    fireEvent.click(eggs);
+    expect(screen.getByText(/How severe is your Eggs allergy/)).toBeTruthy();
+
+    fireEvent.click(eggs);
+    expect(screen.queryByText(/How severe is your Eggs allergy/)).toBeNull();
+  });
 });

@@ -13,7 +13,10 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
-import { OnboardingFooterFade } from "@/components/OnboardingChrome";
+import {
+  ONBOARDING_FOOTER_FADE_HEIGHT,
+  OnboardingFooterFade,
+} from "@/components/OnboardingChrome";
 import { useTheme } from "@/hooks/useTheme";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { QUESTION_STEP_COUNT } from "@/context/onboarding-steps";
@@ -52,7 +55,7 @@ export default function WelcomeScreen() {
         contentContainerStyle={{
           paddingTop: 0,
           paddingHorizontal: Spacing.xl,
-          paddingBottom: Spacing.xl,
+          paddingBottom: Spacing.xl + ONBOARDING_FOOTER_FADE_HEIGHT,
         }}
         showsVerticalScrollIndicator
       >

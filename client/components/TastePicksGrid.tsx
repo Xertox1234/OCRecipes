@@ -5,6 +5,7 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/ThemedText";
 import { resolveImageUrl } from "@/lib/query-client";
 import { SelectableTile } from "@/components/SelectableTile";
+import { ONBOARDING_FOOTER_FADE_HEIGHT } from "@/components/OnboardingChrome";
 import { useTheme } from "@/hooks/useTheme";
 import {
   AbsoluteFill,
@@ -167,7 +168,8 @@ const styles = StyleSheet.create({
   list: {
     // The same side margin as the screen's header and footer.
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing["2xl"],
+    // Clears the onboarding footer fade at the end of the list.
+    paddingBottom: Math.max(Spacing["2xl"], ONBOARDING_FOOTER_FADE_HEIGHT),
   },
   row: {
     gap: Spacing.md,
@@ -179,8 +181,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
   },
+  // Inset -1 so the ring lies over the card's 1pt hairline, not inside it:
+  // a 2pt outline whose outer edge (and radius) matches the card's.
   selectedRing: {
-    ...AbsoluteFill,
+    position: "absolute",
+    top: -1,
+    left: -1,
+    right: -1,
+    bottom: -1,
     borderRadius: BorderRadius.card,
     borderWidth: 2,
   },
