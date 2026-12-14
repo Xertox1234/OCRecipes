@@ -11,6 +11,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  Shadows,
   withOpacity,
 } from "@/constants/theme";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
@@ -57,13 +58,13 @@ const RecipeCard = React.memo(function RecipeCard({
       <View
         style={[
           styles.imageContainer,
-          { backgroundColor: withOpacity(theme.link, 0.08) },
+          { backgroundColor: withOpacity(theme.link, 0.12) },
         ]}
       >
         <Ionicons
           name="restaurant-outline"
-          size={26}
-          color={withOpacity(theme.link, 0.45)}
+          size={32}
+          color={withOpacity(theme.link, 0.6)}
           style={styles.placeholderGlyph}
         />
         <Image
@@ -78,9 +79,10 @@ const RecipeCard = React.memo(function RecipeCard({
             selected
               ? { backgroundColor: theme.accentSolid }
               : {
-                  backgroundColor: withOpacity(theme.surface, 0.9),
+                  backgroundColor: theme.surface,
                   borderColor: theme.textSecondary,
                   borderWidth: 2,
+                  ...Shadows.small,
                 },
           ]}
         >

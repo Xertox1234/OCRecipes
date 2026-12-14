@@ -185,24 +185,26 @@ export default function TasteProfileScreen() {
           },
         ]}
       >
-        {!isDirty ? (
-          <ThemedText
-            type="small"
-            style={[styles.hint, { color: theme.textSecondary }]}
+        {/* Save shows once there is a change to save. A disabled button
+            here read as a broken one; the hint says what to do instead. */}
+        {isDirty ? (
+          <Button
+            onPress={handleSave}
+            disabled={isSubmitting}
+            accessibilityLabel={isSubmitting ? "Saving..." : "Save Changes"}
           >
-            Tap a recipe to add or remove it.
-          </ThemedText>
-        ) : null}
-        <Button
-          // Neutral until there is something to save: a dimmed primary read
-          // as a broken button rather than a waiting one.
-          variant={isDirty ? "primary" : "secondary"}
-          onPress={handleSave}
-          disabled={isSubmitting || !isDirty}
-          accessibilityLabel={isSubmitting ? "Saving..." : "Save Changes"}
-        >
-          {isSubmitting ? "Saving..." : "Save Changes"}
-        </Button>
+            {isSubmitting ? "Saving..." : "Save Changes"}
+          </Button>
+        ) : (
+          <View style={styles.hint}>
+            <ThemedText
+              type="small"
+              style={{ color: theme.textSecondary, textAlign: "center" }}
+            >
+              Tap a recipe to add or remove it.
+            </ThemedText>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -245,9 +247,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: Spacing.sm,
   },
+  // Same height as the button, so the footer does not jump when it appears.
   hint: {
-    textAlign: "center",
-    marginBottom: Spacing.sm,
+    minHeight: Spacing.buttonHeight,
+    justifyContent: "center",
   },
   footer: {
     paddingHorizontal: Spacing.lg,

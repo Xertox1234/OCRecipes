@@ -93,3 +93,16 @@ describe("TasteProfileScreen — save feedback", () => {
     alertSpy.mockRestore();
   });
 });
+
+describe("TasteProfileScreen — Save appears with a change", () => {
+  it("shows a hint and no Save button until a recipe is toggled", async () => {
+    mockRequests("ok");
+    renderComponent(<TasteProfileScreen />);
+    const toggle = await screen.findByLabelText("Toggle recipe 1");
+    expect(screen.getByText("Tap a recipe to add or remove it.")).toBeTruthy();
+    expect(screen.queryByLabelText("Save Changes")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Save Changes")).toBeTruthy();
+    expect(screen.queryByText("Tap a recipe to add or remove it.")).toBeNull();
+  });
+});
