@@ -24,6 +24,9 @@ interface PulsingDotProps {
   color: string;
   /** Milliseconds before this dot's first pulse (staggers a row of dots). */
   delay?: number;
+  /** Drawn centred on the dot (the coach mark's glyph). */
+  children?: React.ReactNode;
+  testID?: string;
 }
 
 /**
@@ -31,7 +34,13 @@ interface PulsingDotProps {
  * Decorative: the surrounding row carries the label and live region.
  * Under reduced motion it holds still at full opacity.
  */
-export function PulsingDot({ size, color, delay = 0 }: PulsingDotProps) {
+export function PulsingDot({
+  size,
+  color,
+  delay = 0,
+  children,
+  testID,
+}: PulsingDotProps) {
   const { reducedMotion } = useAccessibility();
   const opacity = useSharedValue(1);
 
@@ -67,9 +76,11 @@ export function PulsingDot({ size, color, delay = 0 }: PulsingDotProps) {
 
   return (
     <Animated.View
+      testID={testID}
       accessible={false}
-      importantForAccessibility="no"
+      importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
+      aria-hidden
       style={[
         styles.dot,
         {
@@ -80,7 +91,9 @@ export function PulsingDot({ size, color, delay = 0 }: PulsingDotProps) {
         },
         animatedStyle,
       ]}
-    />
+    >
+      {children}
+    </Animated.View>
   );
 }
 
@@ -118,5 +131,7 @@ const styles = StyleSheet.create({
   },
   dot: {
     flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

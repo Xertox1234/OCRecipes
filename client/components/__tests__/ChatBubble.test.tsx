@@ -10,12 +10,34 @@ import {
 } from "react-native-reanimated";
 import { chatReplyTextFadeMs, chatSentEntrance } from "@/constants/animations";
 import { ChatBubble } from "../ChatBubble";
+import { Colors } from "@/constants/theme";
+
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+};
 
 const { a11y } = vi.hoisted(() => ({ a11y: { reducedMotion: false } }));
 
 vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => a11y,
 }));
+
+// Owner 2026-12-14: a softer user bubble and a real coach mark.
+describe("ChatBubble — look", () => {
+  it("draws the user bubble on the soft surface, not the accent", () => {
+    renderComponent(<ChatBubble role="user" content="Hi" />);
+    const bubble = screen.getByTestId("user-bubble");
+    expect(bubble.style.backgroundColor).toBe(
+      rgb(Colors.light.backgroundTertiary),
+    );
+  });
+
+  it("marks the coach's reply with the coach mark", () => {
+    renderComponent(<ChatBubble role="assistant" content="Sure." />);
+    expect(screen.getByTestId("coach-mark")).toBeTruthy();
+  });
+});
 
 describe("ChatBubble", () => {
   it("renders user message with correct accessibility label", () => {
