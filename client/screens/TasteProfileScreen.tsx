@@ -114,30 +114,38 @@ export default function TasteProfileScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <View style={[styles.header, { paddingTop: headerInset }]}>
-        <ThemedText type="body" style={{ color: theme.textSecondary }}>
-          Recipes you love — used to personalize your feed.
-        </ThemedText>
-        <View
-          style={[
-            styles.chip,
-            {
-              backgroundColor:
-                selectedIds.size > 0
-                  ? theme.accentSolid
-                  : withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
-            },
-          ]}
-        >
+        <View style={styles.titleRow}>
           <ThemedText
-            type="small"
-            style={{
-              color: selectedIds.size > 0 ? theme.buttonText : theme.link,
-              fontFamily: FontFamily.semiBold,
-            }}
+            accessibilityRole="header"
+            style={[styles.title, { color: theme.text }]}
           >
-            {selectedIds.size} selected
+            Recipes you love
           </ThemedText>
+          <View
+            style={[
+              styles.chip,
+              {
+                backgroundColor:
+                  selectedIds.size > 0
+                    ? theme.accentSolid
+                    : withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+              },
+            ]}
+          >
+            <ThemedText
+              type="small"
+              style={{
+                color: selectedIds.size > 0 ? theme.buttonText : theme.link,
+                fontFamily: FontFamily.semiBold,
+              }}
+            >
+              {selectedIds.size} selected
+            </ThemedText>
+          </View>
         </View>
+        <ThemedText type="small" style={{ color: theme.textSecondary }}>
+          We use them to personalize your feed.
+        </ThemedText>
       </View>
 
       <View style={styles.grid}>
@@ -168,15 +176,35 @@ export default function TasteProfileScreen() {
       </View>
 
       <View
-        style={[styles.footer, { paddingBottom: bottomBudget + Spacing.xl }]}
+        style={[
+          styles.footer,
+          {
+            paddingBottom: bottomBudget + Spacing.lg,
+            backgroundColor: theme.backgroundRoot,
+            borderTopColor: theme.border,
+          },
+        ]}
       >
-        <Button
-          onPress={handleSave}
-          disabled={isSubmitting || !isDirty}
-          accessibilityLabel={isSubmitting ? "Saving..." : "Save Changes"}
-        >
-          {isSubmitting ? "Saving..." : "Save Changes"}
-        </Button>
+        {/* Save shows once there is a change to save. A disabled button
+            here read as a broken one; the hint says what to do instead. */}
+        {isDirty ? (
+          <Button
+            onPress={handleSave}
+            disabled={isSubmitting}
+            accessibilityLabel={isSubmitting ? "Saving..." : "Save Changes"}
+          >
+            {isSubmitting ? "Saving..." : "Save Changes"}
+          </Button>
+        ) : (
+          <View style={styles.hint}>
+            <ThemedText
+              type="small"
+              style={{ color: theme.textSecondary, textAlign: "center" }}
+            >
+              Tap a recipe to add or remove it.
+            </ThemedText>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -192,12 +220,22 @@ const styles = StyleSheet.create({
   },
   container: { flex: 1 },
   header: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
-    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.xs,
+  },
+  title: {
+    fontSize: 24,
+    lineHeight: 32,
+    fontFamily: FontFamily.bold,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.md,
   },
   chip: {
-    alignSelf: "flex-start",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.full,
@@ -209,8 +247,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: Spacing.sm,
   },
+  // Same height as the button, so the footer does not jump when it appears.
+  hint: {
+    minHeight: Spacing.buttonHeight,
+    justifyContent: "center",
+  },
   footer: {
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

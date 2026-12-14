@@ -15,7 +15,10 @@ import { ThemedText } from "@/components/ThemedText";
 import { SkeletonBox, SkeletonProvider } from "@/components/SkeletonLoader";
 import { EmptyState } from "@/components/EmptyState";
 import { UpgradeModal } from "@/components/UpgradeModal";
-import { ProfileCard } from "@/components/profile/ProfileCard";
+import {
+  ProfileCard,
+  PROFILE_CARD_BODY_HEIGHT,
+} from "@/components/profile/ProfileCard";
 import { MiniWidgetRow } from "@/components/profile/MiniWidgetRow";
 import { LibraryGrid } from "@/components/profile/LibraryGrid";
 import { ProfileWeekCard } from "@/components/weekly-report/YourWeekCard";
@@ -29,7 +32,6 @@ import { Colors, Spacing, FontFamily, withOpacity } from "@/constants/theme";
 
 type Theme = (typeof Colors)["light"] | (typeof Colors)["dark"];
 
-const PROFILE_HEADER_EXPANDED = 120;
 const PROFILE_HEADER_COLLAPSED = 52;
 const PROFILE_COLLAPSE_THRESHOLD = 80;
 
@@ -64,6 +66,9 @@ export default function ProfileScreen() {
 
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
+  // The card draws under the status bar, so its full height includes the
+  // inset; a fixed height clipped the avatar on notched phones.
+  const headerExpandedHeight = insets.top + PROFILE_CARD_BODY_HEIGHT;
   const bleed = useColumnBleed();
   // State, not a ref: it is read during render (getEntering). Flipping it after
   // mount re-renders once, which is inert — Reanimated reads `entering` only
@@ -72,7 +77,7 @@ export default function ProfileScreen() {
 
   const { scrollHandler, scrollY, headerAnimatedStyle, isBarVisible } =
     useScrollLinkedHeader({
-      expandedHeight: PROFILE_HEADER_EXPANDED,
+      expandedHeight: headerExpandedHeight,
       collapsedHeight: PROFILE_HEADER_COLLAPSED,
       collapseThreshold: PROFILE_COLLAPSE_THRESHOLD,
       reducedMotion,
@@ -172,7 +177,9 @@ export default function ProfileScreen() {
           collapsedBarSlideStyle,
           {
             paddingTop: insets.top,
-            backgroundColor: theme.backgroundSecondary,
+            // The page colour: content slides under one continuous surface
+            // instead of a darker band with a seam.
+            backgroundColor: theme.backgroundRoot,
             borderBottomColor: theme.border,
             // Tablet: the bar's tint runs edge to edge, its content stays in the column.
             left: -bleed,
@@ -268,7 +275,7 @@ export default function ProfileScreen() {
         </Animated.View>
 
         {/* 1b. Coach weekly report — newest week, while it's fresh */}
-        <ProfileWeekCard style={styles.widgetSection} />
+        <ProfileWeekCard style={styles.weekSection} />
 
         {/* 2. Mini Widget Row */}
         {widgetData && (
@@ -295,6 +302,14 @@ export default function ProfileScreen() {
 
         {/* 4. Inline Settings */}
         <Animated.View entering={getEntering(3)} style={styles.settingsSection}>
+          {/* "Preferences", not "Settings": the gear already carries that
+              name, and two "Settings" stops confuse a screen reader. */}
+          <ThemedText
+            accessibilityRole="header"
+            style={[styles.sectionHeader, { color: theme.text }]}
+          >
+            Preferences
+          </ThemedText>
           <InlineSettings
             themePreference={themePreference}
             onThemeToggle={handleThemeToggle}
@@ -318,41 +333,23 @@ function ProfileSkeleton({ theme }: { theme: Theme }) {
   return (
     <SkeletonProvider>
       <View style={[styles.root, { backgroundColor: theme.backgroundRoot }]}>
-        {/* Profile card skeleton */}
+        {/* Profile card skeleton: same size as the loaded identity row */}
         <View
-          style={[
-            styles.skeletonCard,
-            {
-              backgroundColor: theme.backgroundSecondary,
-              paddingTop: insets.top + Spacing.lg,
-            },
-          ]}
+          style={[styles.skeletonCard, { paddingTop: insets.top + Spacing.md }]}
         >
           <View style={styles.skeletonRow}>
-            <SkeletonBox width={48} height={48} borderRadius={24} />
+            <SkeletonBox width={64} height={64} borderRadius={32} />
             <View style={styles.skeletonInfo}>
-              <SkeletonBox width={120} height={18} borderRadius={4} />
-              <SkeletonBox width={80} height={28} borderRadius={14} />
+              <SkeletonBox width={140} height={22} borderRadius={4} />
+              <SkeletonBox width={80} height={14} borderRadius={4} />
             </View>
           </View>
         </View>
-        {/* Widget row skeleton */}
+        {/* Today row skeleton */}
         <View style={styles.skeletonWidgetRow}>
           <SkeletonBox
             width="100%"
-            height={88}
-            borderRadius={15}
-            style={{ flex: 1 }}
-          />
-          <SkeletonBox
-            width="100%"
-            height={88}
-            borderRadius={15}
-            style={{ flex: 1 }}
-          />
-          <SkeletonBox
-            width="100%"
-            height={88}
+            height={80}
             borderRadius={15}
             style={{ flex: 1 }}
           />
@@ -362,13 +359,13 @@ function ProfileSkeleton({ theme }: { theme: Theme }) {
           <View style={styles.skeletonGridRow}>
             <SkeletonBox
               width="100%"
-              height={72}
+              height={80}
               borderRadius={15}
               style={{ flex: 1 }}
             />
             <SkeletonBox
               width="100%"
-              height={72}
+              height={80}
               borderRadius={15}
               style={{ flex: 1 }}
             />
@@ -376,13 +373,13 @@ function ProfileSkeleton({ theme }: { theme: Theme }) {
           <View style={styles.skeletonGridRow}>
             <SkeletonBox
               width="100%"
-              height={72}
+              height={80}
               borderRadius={15}
               style={{ flex: 1 }}
             />
             <SkeletonBox
               width="100%"
-              height={72}
+              height={80}
               borderRadius={15}
               style={{ flex: 1 }}
             />
@@ -447,23 +444,36 @@ const styles = StyleSheet.create({
   expandableHeader: {
     overflow: "hidden",
   },
+  weekSection: {
+    marginTop: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+  },
   widgetSection: {
-    marginTop: Spacing.xl,
+    marginTop: Spacing.md,
   },
   librarySection: {
-    marginTop: Spacing["3xl"],
+    marginTop: Spacing["2xl"],
   },
   settingsSection: {
-    marginTop: Spacing["3xl"],
+    marginTop: Spacing["2xl"],
+  },
+  // Matches LibraryGrid's "Your Library" heading.
+  sectionHeader: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: FontFamily.semiBold,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.lg,
   },
   // Skeleton styles
   skeletonCard: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.lg,
   },
   skeletonRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.md,
+    gap: Spacing.lg,
   },
   skeletonInfo: {
     gap: Spacing.sm,
@@ -472,12 +482,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
-    marginTop: Spacing.xl,
+    marginTop: Spacing.sm,
   },
   skeletonGrid: {
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
-    marginTop: Spacing["3xl"],
+    marginTop: Spacing["2xl"],
   },
   skeletonGridRow: {
     flexDirection: "row",

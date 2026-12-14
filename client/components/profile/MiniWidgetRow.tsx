@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, View, Pressable } from "react-native";
+import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { ProgressRing } from "@/components/ProgressRing";
@@ -8,6 +9,7 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
+  Shadows,
   withOpacity,
 } from "@/constants/theme";
 import type { ProfileWidgetsResponse } from "@shared/schemas/profile-hub";
@@ -21,7 +23,7 @@ export const MiniWidgetRow = React.memo(function MiniWidgetRow({
   widgets,
   onCaloriePress,
 }: MiniWidgetRowProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const { dailyBudget } = widgets;
 
   const calorieProgress =
@@ -39,31 +41,43 @@ export const MiniWidgetRow = React.memo(function MiniWidgetRow({
         accessibilityRole="button"
         accessibilityLabel={`Today's calories: ${dailyBudget.foodCalories} of ${dailyBudget.calorieGoal} goal, ${caloriePercent} percent complete`}
         accessibilityHint="Opens calorie details"
-        style={[
+        style={({ pressed }) => [
           styles.widget,
-          { backgroundColor: withOpacity(theme.calorieAccent, 0.06) },
+          { backgroundColor: theme.surface },
+          isDark
+            ? { borderWidth: 1, borderColor: theme.border }
+            : Shadows.small,
+          pressed && { opacity: 0.7 },
         ]}
       >
         <View
           importantForAccessibility="no-hide-descendants"
           accessible={false}
+          style={styles.inner}
         >
           <ProgressRing
-            size={44}
-            strokeWidth={4}
+            size={48}
+            strokeWidth={5}
             progress={calorieProgress}
             trackColor={withOpacity(theme.calorieAccent, 0.15)}
             strokeColor={theme.calorieAccent}
           >
             <ThemedText style={[styles.ringValue, { color: theme.text }]}>
-              {dailyBudget.foodCalories}
+              {caloriePercent}%
             </ThemedText>
           </ProgressRing>
-          <ThemedText
-            style={[styles.widgetLabel, { color: theme.textSecondary }]}
-          >
-            of {dailyBudget.calorieGoal} kcal
-          </ThemedText>
+          <View style={styles.text}>
+            <ThemedText style={[styles.title, { color: theme.text }]}>
+              Today
+            </ThemedText>
+            <ThemedText
+              style={[styles.widgetLabel, { color: theme.textSecondary }]}
+            >
+              {dailyBudget.foodCalories.toLocaleString()} of{" "}
+              {dailyBudget.calorieGoal.toLocaleString()} kcal
+            </ThemedText>
+          </View>
+          <Feather name="chevron-right" size={18} color={theme.textSecondary} />
         </View>
       </Pressable>
     </View>
@@ -74,24 +88,35 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     paddingHorizontal: Spacing.lg,
-    gap: Spacing.md,
   },
   widget: {
     flex: 1,
     borderRadius: BorderRadius.card,
     paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    alignItems: "center",
-    minHeight: 88,
-    justifyContent: "center",
+    paddingHorizontal: Spacing.lg,
   },
-  ringValue: {
-    fontSize: 13,
+  inner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  text: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    fontSize: 16,
+    lineHeight: 22,
     fontFamily: FontFamily.semiBold,
   },
+  ringValue: {
+    fontSize: 12,
+    fontFamily: FontFamily.semiBold,
+    fontVariant: ["tabular-nums"],
+  },
   widgetLabel: {
-    fontSize: 11,
-    marginTop: 2,
-    textAlign: "center",
+    fontSize: 14,
+    lineHeight: 20,
+    fontVariant: ["tabular-nums"],
   },
 });

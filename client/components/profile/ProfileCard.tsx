@@ -48,10 +48,8 @@ export const ProfileCard = React.memo(function ProfileCard({
       style={[
         styles.container,
         {
-          backgroundColor: theme.backgroundSecondary,
           paddingTop: insets.top + Spacing.md,
           paddingHorizontal: Spacing.lg + bleed,
-          borderColor: withOpacity(theme.border, 0.5),
         },
       ]}
     >
@@ -63,7 +61,8 @@ export const ProfileCard = React.memo(function ProfileCard({
         style={({ pressed }) => [
           styles.gearButton,
           {
-            top: insets.top + Spacing.sm,
+            // Centred on the avatar row.
+            top: insets.top + Spacing.md + (AVATAR_SIZE - 44) / 2,
             right: Spacing.lg + bleed,
             backgroundColor: withOpacity(theme.textSecondary, 0.08),
           },
@@ -90,7 +89,7 @@ export const ProfileCard = React.memo(function ProfileCard({
               contentFit="cover"
             />
           ) : (
-            <Feather name="user" size={24} color={theme.textSecondary} />
+            <Feather name="user" size={28} color={theme.textSecondary} />
           )}
           {isUploadingAvatar && (
             <View
@@ -104,7 +103,7 @@ export const ProfileCard = React.memo(function ProfileCard({
           )}
         </PressableScale>
 
-        {/* Name + badge */}
+        {/* Name, badge and handle */}
         <View style={styles.info}>
           <ThemedText
             numberOfLines={1}
@@ -116,26 +115,37 @@ export const ProfileCard = React.memo(function ProfileCard({
             }
           >
             {displayName || username}
-            {compositeScore > 0 && (
-              <ThemedText style={[styles.badge, { color: theme.link }]}>
-                {" "}
-                {tierLabel}
-              </ThemedText>
-            )}
           </ThemedText>
+          {displayName || compositeScore > 0 ? (
+            <ThemedText
+              numberOfLines={1}
+              style={[styles.handle, { color: theme.textSecondary }]}
+            >
+              {displayName ? `@${username}` : null}
+              {displayName && compositeScore > 0 ? " · " : null}
+              {compositeScore > 0 ? (
+                <ThemedText style={[styles.handle, { color: theme.link }]}>
+                  {tierLabel}
+                </ThemedText>
+              ) : null}
+            </ThemedText>
+          ) : null}
         </View>
       </View>
     </View>
   );
 });
 
-const AVATAR_SIZE = 48;
+const AVATAR_SIZE = 64;
+
+/** The card's height below the safe-area inset: top padding, avatar, bottom
+ *  padding. ProfileScreen adds the inset to size its collapsing header. */
+export const PROFILE_CARD_BODY_HEIGHT = Spacing.md + AVATAR_SIZE + Spacing.lg;
 
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   gearButton: {
     position: "absolute",
@@ -150,7 +160,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.md,
+    gap: Spacing.lg,
     marginRight: 48, // Clear gear button
   },
   avatar: {
@@ -173,14 +183,16 @@ const styles = StyleSheet.create({
   },
   info: {
     flex: 1,
-    gap: Spacing.sm,
+    gap: 2,
   },
   name: {
-    fontSize: 17,
-    fontFamily: FontFamily.semiBold,
+    fontSize: 22,
+    lineHeight: 28,
+    fontFamily: FontFamily.bold,
   },
-  badge: {
-    fontSize: 13,
-    fontFamily: FontFamily.regular,
+  handle: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: FontFamily.medium,
   },
 });

@@ -8,12 +8,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { usePremiumContext } from "@/context/PremiumContext";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily, Shadows } from "@/constants/theme";
 import {
   LIBRARY_ITEMS,
   visibleLibraryItems,
@@ -40,7 +35,7 @@ const LibraryCard = React.memo(function LibraryCard({
   locked: boolean;
   onItemPress: (item: LibraryItem) => void;
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const handlePress = useCallback(() => onItemPress(item), [onItemPress, item]);
 
   return (
@@ -55,15 +50,15 @@ const LibraryCard = React.memo(function LibraryCard({
       }
       style={({ pressed }) => [
         styles.card,
-        {
-          backgroundColor: theme.backgroundSecondary,
-          borderColor: withOpacity(theme.border, 0.5),
-        },
+        { backgroundColor: theme.surface },
+        // Light: a soft lift off the parchment. Dark: shadows vanish, so a
+        // hairline border carries the edge.
+        isDark ? { borderWidth: 1, borderColor: theme.border } : Shadows.small,
         pressed && { opacity: 0.7 },
       ]}
     >
       <View style={styles.cardTop}>
-        <Feather name={item.icon} size={22} color={theme.textSecondary} />
+        <Feather name={item.icon} size={20} color={theme.link} />
         {locked && (
           <View
             importantForAccessibility="no-hide-descendants"
@@ -74,7 +69,10 @@ const LibraryCard = React.memo(function LibraryCard({
         )}
       </View>
       <View style={styles.cardBottom}>
-        <ThemedText style={[styles.cardLabel, { color: theme.textSecondary }]}>
+        <ThemedText
+          numberOfLines={2}
+          style={[styles.cardLabel, { color: theme.text }]}
+        >
           {item.label}
         </ThemedText>
         <ThemedText style={[styles.cardCount, { color: theme.text }]}>
@@ -122,9 +120,7 @@ export const LibraryGrid = React.memo(function LibraryGrid({
   return (
     <View style={styles.container}>
       <View accessibilityRole="header">
-        <ThemedText
-          style={[styles.sectionHeader, { color: theme.textSecondary }]}
-        >
+        <ThemedText style={[styles.sectionHeader, { color: theme.text }]}>
           Your Library
         </ThemedText>
       </View>
@@ -160,10 +156,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   sectionHeader: {
-    fontSize: 13,
+    fontSize: 18,
+    lineHeight: 24,
     fontFamily: FontFamily.semiBold,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
     marginBottom: Spacing.md,
   },
   grid: {
@@ -175,11 +170,11 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    height: 72,
+    minHeight: 80,
+    gap: Spacing.sm,
     borderRadius: BorderRadius.card,
-    borderWidth: 1,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.md,
     justifyContent: "space-between",
   },
   cardTop: {
@@ -191,10 +186,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-end",
+    gap: Spacing.sm,
   },
   cardLabel: {
-    fontSize: 13,
-    fontFamily: FontFamily.regular,
+    flexShrink: 1,
+    fontSize: 14,
+    fontFamily: FontFamily.medium,
   },
   cardCount: {
     fontSize: 20,

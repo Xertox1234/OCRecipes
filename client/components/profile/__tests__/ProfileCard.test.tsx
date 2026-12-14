@@ -32,3 +32,27 @@ describe("ProfileCard avatar", () => {
     expect(screen.getByLabelText("Settings")).toBeTruthy();
   });
 });
+
+describe("ProfileCard identity", () => {
+  const props = {
+    avatarUrl: null,
+    compositeScore: 0,
+    isUploadingAvatar: false,
+    onAvatarPress: vi.fn(),
+    onGearPress: vi.fn(),
+  };
+
+  it("shows the @username under a display name", () => {
+    renderComponent(
+      <ProfileCard {...props} displayName="Sam" username="sam" />,
+    );
+    expect(screen.getByText("Sam")).toBeTruthy();
+    expect(screen.getByText("@sam")).toBeTruthy();
+  });
+
+  it("shows no @username line when the username is the only name", () => {
+    renderComponent(<ProfileCard {...props} displayName="" username="sam" />);
+    expect(screen.getByText("sam")).toBeTruthy();
+    expect(screen.queryByText("@sam")).toBeNull();
+  });
+});
