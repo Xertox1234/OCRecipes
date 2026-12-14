@@ -6,12 +6,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { RecipeAllergenLabel } from "@/components/RecipeAllergenLabel";
 import { toRecipeAllergenA11ySuffix } from "@/components/recipe-allergen-label-utils";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import {
   type ItemFamilyInfo,
   countsTowardUser,
@@ -19,6 +14,7 @@ import {
 import {
   computeItemMacros,
   formatMacroLine,
+  getPlanItemName,
 } from "@/components/meal-plan/meal-plan-utils";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 
@@ -54,6 +50,7 @@ export const MealSlotItem = React.memo(function MealSlotItem({
   canConfirm: canConfirmProp,
   family,
   onChangeAudience,
+  dividerColor,
 }: {
   item: MealPlanItemWithRelations;
   isConfirmed: boolean;
@@ -65,15 +62,15 @@ export const MealSlotItem = React.memo(function MealSlotItem({
   family?: ItemFamilyInfo;
   /** Opens "Who's it for?" for this row. */
   onChangeAudience?: (item: MealPlanItemWithRelations) => void;
+  /** A hairline above the row, in this colour; none for the meal's first row. */
+  dividerColor?: string;
 }) {
   const { theme } = useTheme();
   // A profile's own meal can never be confirmed as eaten.
   const canConfirm = canConfirmProp && countsTowardUser(item);
   const isOrphaned =
     !item.recipe && !item.scannedItem && !item.recipeId && !item.scannedItemId;
-  const name = isOrphaned
-    ? "Item removed"
-    : item.recipe?.title || item.scannedItem?.productName || "Unknown item";
+  const name = getPlanItemName(item);
   const macros = isOrphaned ? null : computeItemMacros(item);
   const macroLine = macros ? formatMacroLine(macros) : null;
 
@@ -142,12 +139,13 @@ export const MealSlotItem = React.memo(function MealSlotItem({
       onPress={() => !isOrphaned && onPress(item)}
       style={({ pressed }) => [
         styles.mealSlotItem,
-        {
-          backgroundColor: isOrphaned
-            ? withOpacity(theme.text, 0.02)
-            : isConfirmed
-              ? withOpacity(theme.success, 0.08)
-              : withOpacity(theme.text, 0.04),
+        // A row on its meal's surface. Opaque, so a swipe's Remove action
+        // stays hidden behind it until the row slides.
+        // The green check marks a confirmed row.
+        { backgroundColor: theme.surface },
+        dividerColor !== undefined && {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: dividerColor,
         },
         pressed && { opacity: 0.7 },
       ]}
@@ -165,10 +163,11 @@ export const MealSlotItem = React.memo(function MealSlotItem({
               height: 44,
               justifyContent: "center",
               alignItems: "center",
-              // The 44pt target reaches into the card's padding, so the
-              // circle sits beside the title, not across the card from it.
+              // The circle sits in the meal header's icon column and the
+              // title starts under the meal's name (see CONTENT_INSET).
               marginTop: CONTROL_TOP_OFFSET,
-              marginLeft: -Spacing.sm,
+              marginLeft: CHECK_OFFSET,
+              marginRight: CONTENT_INSET - Spacing.lg - CHECK_OFFSET - 44,
             },
             pressed && { opacity: 0.7 },
           ]}
@@ -185,7 +184,12 @@ export const MealSlotItem = React.memo(function MealSlotItem({
           />
         </Pressable>
       )}
-      <View style={styles.mealSlotContent}>
+      <View
+        style={[
+          styles.mealSlotContent,
+          !canConfirm && { marginLeft: CONTENT_INSET - Spacing.lg },
+        ]}
+      >
         <View style={styles.mealSlotTitleRow}>
           <ThemedText
             style={[
@@ -206,6 +210,14 @@ export const MealSlotItem = React.memo(function MealSlotItem({
             </ThemedText>
           ) : null}
         </View>
+        {/* Name, then its numbers, then what it contains: one rhythm. */}
+        {macroLine !== null && (
+          <ThemedText
+            style={[styles.mealSlotCalories, { color: theme.textSecondary }]}
+          >
+            {macroLine}
+          </ThemedText>
+        )}
         <RecipeAllergenLabel allergens={item.recipe?.allergens} />
         {family?.clashLines.map((line) => (
           <ThemedText
@@ -223,13 +235,6 @@ export const MealSlotItem = React.memo(function MealSlotItem({
             {line}
           </ThemedText>
         ))}
-        {macroLine !== null && (
-          <ThemedText
-            style={[styles.mealSlotCalories, { color: theme.textSecondary }]}
-          >
-            {macroLine}
-          </ThemedText>
-        )}
         {canChangeAudience ? (
           <Pressable
             onPress={() => onChangeAudience?.(item)}
@@ -276,14 +281,20 @@ export const MealSlotItem = React.memo(function MealSlotItem({
 // of a card that may run to four lines: a 44pt target centred on that line.
 const TITLE_LINE = 22;
 const CONTROL_TOP_OFFSET = (TITLE_LINE - 44) / 2;
+// The meal header's icon column is 24pt from the card's 16pt edge, then a
+// 12pt gap: the dish title starts at 52pt, under the meal's name, and the
+// check circle centres on the icon's column (16 + 12 = 28pt).
+const ICON_COLUMN = 24;
+const CONTENT_INSET = Spacing.lg + ICON_COLUMN + Spacing.md;
+const CHECK_OFFSET = ICON_COLUMN / 2 - 22;
 
 const styles = StyleSheet.create({
   mealSlotItem: {
     flexDirection: "row",
     alignItems: "flex-start",
-    padding: Spacing.md,
-    borderRadius: BorderRadius.card,
-    marginBottom: Spacing.xs,
+    paddingVertical: Spacing.md,
+    paddingLeft: Spacing.lg,
+    paddingRight: Spacing.md,
   },
   mealSlotContent: {
     flex: 1,
@@ -317,6 +328,8 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     minHeight: 44,
     alignSelf: "flex-start",
+    // The 44pt target brings its own air; take the row's bottom padding back.
+    marginBottom: -Spacing.sm,
   },
   audienceButtonText: {
     fontSize: 13,

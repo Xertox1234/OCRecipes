@@ -12,7 +12,7 @@ import { useTheme } from "@/hooks/useTheme";
 
 import { getCalorieProgress, getCalorieSummaryNote } from "./day-summary-utils";
 
-const BAR_HEIGHT = 6;
+const BAR_HEIGHT = 8;
 
 /**
  * The day's calories and macros in one short strip, so the meals lead the
@@ -67,11 +67,7 @@ export const DayCalorieSummary = React.memo(function DayCalorieSummary({
             {` of ${goal.toLocaleString("en-US")} kcal`}
           </ThemedText>
         </ThemedText>
-        {note ? (
-          <ThemedText style={[styles.note, { color: theme.textSecondary }]}>
-            {note}
-          </ThemedText>
-        ) : null}
+        {note ? <ThemedText style={styles.note}>{note}</ThemedText> : null}
       </View>
       <View
         style={[
@@ -108,7 +104,7 @@ export const DayCalorieSummary = React.memo(function DayCalorieSummary({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: Spacing.lg,
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
     gap: Spacing.sm,
   },
   topRow: {
@@ -127,9 +123,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: FontFamily.medium,
   },
+  // What's left is the figure the day is planned around.
   note: {
-    fontSize: 13,
-    fontFamily: FontFamily.medium,
+    fontSize: 14,
+    fontFamily: FontFamily.semiBold,
   },
   track: {
     height: BAR_HEIGHT,

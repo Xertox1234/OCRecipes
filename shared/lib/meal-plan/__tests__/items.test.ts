@@ -5,6 +5,7 @@ import {
   computeItemMacros,
   computeMealSectionSummary,
   formatMacroLine,
+  formatDishList,
   suggestionToPlanItem,
 } from "../items";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
@@ -335,6 +336,28 @@ describe("formatMacroLine", () => {
     expect(formatMacroLine({ calories: 0, protein: 0, carbs: 0, fat: 0 })).toBe(
       "0 cal \u00B7 0g P \u00B7 0g C \u00B7 0g F",
     );
+  });
+});
+
+describe("formatDishList", () => {
+  it("is empty for a meal with nothing planned", () => {
+    expect(formatDishList([])).toBe("");
+  });
+
+  it("names recipes and scanned items in order, joined by commas", () => {
+    expect(
+      formatDishList([
+        makeItem({ recipe: makeRecipe({ title: "Lemon Chicken" }) }),
+        makeItem({
+          id: 2,
+          scannedItem: makeScannedItem({ productName: "Greek Yogurt" }),
+        }),
+      ]),
+    ).toBe("Lemon Chicken, Greek Yogurt");
+  });
+
+  it("names an item whose recipe and scan are both gone as removed", () => {
+    expect(formatDishList([makeItem()])).toBe("Item removed");
   });
 });
 
