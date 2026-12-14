@@ -222,7 +222,9 @@ describe("Coach Context Routes", () => {
 
       expect(res.status).toBe(200);
       // A confirmed, labelled commitment gets a curiosity chip
-      expect(res.body.suggestions).toContain("How's more greens going?");
+      expect(res.body.suggestions).toContain(
+        "How's it going with more greens?",
+      );
       // Should include protein deficit suggestion (150 - 10 = 140 > 30)
       expect(
         res.body.suggestions.some((s: string) => s.includes("protein")),

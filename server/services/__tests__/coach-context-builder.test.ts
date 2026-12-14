@@ -1,4 +1,7 @@
-import { buildCoachContext } from "../coach-context-builder";
+import {
+  buildCoachContext,
+  buildCoachSuggestions,
+} from "../coach-context-builder";
 
 import { storage } from "../../storage";
 import { TIER_FEATURES } from "@shared/types/premium";
@@ -337,7 +340,9 @@ describe("buildCoachContext", () => {
     const result = await buildCoachContext("user-1", TIER_FEATURES.premium);
 
     expect(result.dueCommitments).toHaveLength(1);
-    expect(result.suggestions[0]).toBe("How's a high-protein breakfast going?");
+    expect(result.suggestions[0]).toBe(
+      "How's it going with a high-protein breakfast?",
+    );
   });
 
   it("adds a protein-deficit suggestion when remaining protein > 30g", async () => {
@@ -438,7 +443,7 @@ describe("buildCoachContext", () => {
     const result = await buildCoachContext("user-1", TIER_FEATURES.free, "UTC");
 
     expect(result.suggestions).toEqual([
-      "How's drinking more water going?",
+      "How's it going with drinking more water?",
       "I need 100g more protein today",
       "Quick breakfast ideas",
     ]);
@@ -532,5 +537,33 @@ describe("buildCoachContext — time-of-day chips use the USER's hour", () => {
     // (Measured on Node 24.9.0 / ICU 77.1: `hour12: false` and `h23` both give
     // "00"; only `h24` gives "24".)
     expect(ctx.suggestions).toContain("Quick breakfast ideas");
+  });
+});
+
+describe("buildCoachSuggestions — the check-in chip reads right for any label", () => {
+  it.each([
+    [
+      "dinners for the next three days",
+      "How's it going with dinners for the next three days?",
+    ],
+    [
+      "pumpkin seeds on your salad",
+      "How's it going with pumpkin seeds on your salad?",
+    ],
+    [
+      "a high-protein breakfast",
+      "How's it going with a high-protein breakfast?",
+    ],
+  ])("names %s without a singular verb", (label, chip) => {
+    const suggestions = buildCoachSuggestions({
+      dueCommitments: [
+        { label, confirmedAt: new Date("2026-05-01T00:00:00Z") },
+      ],
+      totalProtein: null,
+      proteinGoal: null,
+      now: new Date("2026-05-02T13:00:00Z"),
+      tz: "UTC",
+    });
+    expect(suggestions[0]).toBe(chip);
   });
 });

@@ -218,7 +218,7 @@ describe("sendDueCommitmentReminders", () => {
     );
     expect(bodies).toEqual({
       "42": "Coach has a quick check-in for you.",
-      "43": "How's pumpkin seeds on your salad going?",
+      "43": "How are you getting on with pumpkin seeds on your salad?",
     });
   });
 
@@ -248,7 +248,7 @@ describe("sendDueCommitmentReminders", () => {
         "42",
         "commitment",
         expect.objectContaining({
-          body: "How's pumpkin seeds on your salad going? You have 1 more check-in.",
+          body: "How are you getting on with pumpkin seeds on your salad? You have 1 more check-in.",
           data: { entryId: 4, url: "ocrecipes://notebook-entry/4" },
           context: expect.objectContaining({ notebookEntryId: 4 }),
         }),
@@ -358,7 +358,7 @@ describe("sendDueCommitmentReminders", () => {
     await sendDueCommitmentReminders();
 
     const body = vi.mocked(notify).mock.calls[0][2]?.body;
-    expect(body).toBe(`How's ${"A".repeat(80)} going?`);
+    expect(body).toBe(`How are you getting on with ${"A".repeat(80)}?`);
   });
 
   it("processes multiple entries independently — failure on one does not block others", async () => {
