@@ -193,7 +193,8 @@ New endpoint `GET /api/coach/brief?form=full|short` (requires auth, rate-limited
 `/api/coach/context`, and available on every plan). It returns the rendered `text` and the
 structured data the client needs to draw the stats row, chips and reminder buttons:
 
-- `text`: the full plain brief, as it will be saved
+- `text`: the plain brief as it will be saved, without the greeting (owner 2026-12-14: the
+  greeting only opens an empty chat and goes with the first send)
 - `greeting`, `recap`, `pointer`: the rendered lines, so the client lays them out without
   re-rendering
 - `stats`: up to three tiles

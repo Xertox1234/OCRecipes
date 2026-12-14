@@ -2119,6 +2119,42 @@ describe("CoachChat — opening brief", () => {
     );
   });
 
+  // Owner 2026-12-14: the greeting goes as soon as the chat starts, not
+  // when the server's saved copy of the brief arrives.
+  it("drops the greeting once the first message is sent", async () => {
+    renderCoachChat({
+      conversationId: null,
+      onCreateConversation: vi.fn().mockResolvedValue(99),
+      openingBrief: { brief, form: "full" },
+    });
+    expect(screen.getByText("Good afternoon.")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("text-input"), {
+      target: { value: "hello" },
+    });
+    fireEvent.click(screen.getByTestId("send"));
+    await waitFor(() => expect(state.startStream).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByText("Good afternoon.")).toBeNull(),
+    );
+  });
+
+  // Owner 2026-12-14: the starters sat under the brief, far from the
+  // composer; they dock just above it, outside the scrolling thread.
+  it("docks the brief's starters above the composer, outside the thread", () => {
+    renderCoachChat({
+      conversationId: null,
+      openingBrief: {
+        brief: { ...brief, suggestions: ["Plan my dinner"] },
+        form: "full",
+      },
+    });
+    const starters = screen.getByTestId("brief-starters");
+    expect(starters.contains(screen.getByLabelText("Plan my dinner"))).toBe(
+      true,
+    );
+    expect(screen.getByTestId("coach-thread").contains(starters)).toBe(false);
+  });
+
   it("leaves clearing reminders to the server on a brief send, then refreshes the dot", async () => {
     const { QueryClient } = await import("@tanstack/react-query");
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");

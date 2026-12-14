@@ -137,8 +137,10 @@ describe("short form", () => {
     expect(b.pointer).toBeNull();
     // Owner ruling 2026-12-14: an empty chat always offers starter prompts.
     expect(b.suggestions).toEqual(["a"]);
+    // Owner 2026-12-14: the greeting goes once the chat starts; the saved
+    // message is everything after it.
     expect(b.text).toBe(
-      "Good afternoon, Will.\n\nYou're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.",
+      "You're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.",
     );
   });
 
@@ -213,17 +215,17 @@ describe("reminder form", () => {
     });
   });
 
-  it("orders the plain text greeting, lead, recap", () => {
+  it("orders the plain text lead, recap, without the greeting", () => {
     expect(full({ reminder: { type: "daily-checkin" } }).text).toBe(
-      "Good afternoon, Will.\n\nTime for your check-in.\n\nYou're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.",
+      "Time for your check-in.\n\nYou're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.",
     );
   });
 });
 
 describe("full text and chips", () => {
-  it("joins greeting, recap and pointer with blank lines", () => {
+  it("joins recap and pointer with blank lines, without the greeting", () => {
     expect(full().text).toBe(
-      "Good afternoon, Will.\n\nYou're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.\n\n78 g protein left today.",
+      "You're at 820 of 1,949 calories. Protein is behind at 42 of 120 g.\n\n78 g protein left today.",
     );
   });
 

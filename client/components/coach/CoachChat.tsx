@@ -37,7 +37,7 @@ import { SuggestedPrompts } from "@/components/coach/SuggestedPrompts";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/components/FieldCounter";
 import { useAppendVoiceInput } from "@/hooks/useAppendVoiceInput";
-import OpeningBrief from "@/components/coach/OpeningBrief";
+import OpeningBrief, { BriefStarters } from "@/components/coach/OpeningBrief";
 import { QUERY_KEY as PENDING_REMINDERS_KEY } from "@/hooks/usePendingReminders";
 import { COACH_BRIEF_KEY } from "@/hooks/useCoachBrief";
 import { UpgradeModal } from "@/components/UpgradeModal";
@@ -2110,6 +2110,8 @@ export default function CoachChat({
         navigation.navigate("QuickLog");
       }}
       onDismiss={onDismissReminder}
+      // The greeting only opens an empty chat; it goes with the first send.
+      showGreeting={chatItems.length === 0}
       onDrop={(id, message) => {
         // "Drop it": archive the commitment so it stops coming up, then tell
         // the coach. A failed archive still sends — the coach can follow up.
@@ -2120,6 +2122,14 @@ export default function CoachChat({
         ).catch(() => undefined);
         void handleSend(message);
       }}
+    />
+  ) : null;
+
+  // The brief's starters dock just above the composer, outside the thread.
+  const dockedStarters = showBrief ? (
+    <BriefStarters
+      suggestions={openingBrief.brief.suggestions}
+      onSend={(text) => void handleSend(text)}
     />
   ) : null;
 
@@ -2158,18 +2168,17 @@ export default function CoachChat({
       inputBarAlign="flex-end"
       streamingError={streamingError}
       inlineBanner={
-        cardSurfaces.pinned ? (
-          <>
+        <>
+          {dockedStarters}
+          {cardSurfaces.pinned ? (
             <PinnedCardStrip
               block={cardSurfaces.pinned.block}
               onOpen={cardSurfaces.openPinned}
               onUnpin={cardSurfaces.unpin}
             />
-            {inlineBanner}
-          </>
-        ) : (
-          inlineBanner
-        )
+          ) : null}
+          {inlineBanner}
+        </>
       }
       inputBarStyle={inputBarStyle}
     >
@@ -2177,6 +2186,7 @@ export default function CoachChat({
         {...FLATLIST_DEFAULTS}
         {...behindContentA11yProps}
         ref={listRef}
+        testID="coach-thread"
         data={chatItems}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
@@ -2185,7 +2195,15 @@ export default function CoachChat({
         ListFooterComponent={streamingFooter ?? undefined}
         ListEmptyComponent={historyErrorEmpty ?? suggestedPrompts ?? undefined}
         style={styles.messageList}
-        contentContainerStyle={styles.messageContent}
+        // A new chat's brief fills the empty thread: the greeting mid-screen,
+        // its message at the bottom, the starters by the composer.
+        contentContainerStyle={[
+          styles.messageContent,
+          showBrief && chatItems.length === 0 && styles.fillContent,
+        ]}
+        ListHeaderComponentStyle={
+          showBrief && chatItems.length === 0 ? styles.fillContent : undefined
+        }
         keyboardShouldPersistTaps="handled"
         // Follow a streaming reply only while the user is at the bottom;
         // scrolling up to reread stops it and offers the jump button.
@@ -2277,6 +2295,7 @@ const styles = StyleSheet.create({
     paddingTop: LIST_TOP_FADE,
     paddingBottom: Spacing.lg,
   },
+  fillContent: { flexGrow: 1 },
   historyError: {
     alignItems: "center",
     gap: Spacing.sm,

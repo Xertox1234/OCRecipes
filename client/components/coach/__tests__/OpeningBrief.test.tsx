@@ -2,7 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import * as RN from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
-import OpeningBrief from "../OpeningBrief";
+import OpeningBrief, { BriefStarters } from "../OpeningBrief";
 import { renderOpeningBrief, type BriefInput } from "@shared/lib/opening-brief";
 
 const mockHasUsed = vi.hoisted(() => ({ value: true }));
@@ -47,7 +47,16 @@ function setup(over: Partial<BriefInput> = {}) {
     onDismiss: vi.fn(),
     onDrop: vi.fn(),
   };
-  const utils = renderComponent(<OpeningBrief {...props} />);
+  // The chat docks the starters above the composer, apart from the brief.
+  const utils = renderComponent(
+    <>
+      <OpeningBrief {...props} />
+      <BriefStarters
+        suggestions={props.brief.suggestions}
+        onSend={props.onSend}
+      />
+    </>,
+  );
   return { ...utils, props };
 }
 
@@ -78,6 +87,33 @@ it("reads as one coach message to a screen reader", () => {
   ).toBeTruthy();
 });
 
+// Owner 2026-12-14: only the greeting sits mid-screen; the rest is an
+// ordinary coach message at the bottom of the chat.
+it("sets the greeting apart as a heading, outside the coach message", () => {
+  setup();
+  const greeting = screen.getByText("Good afternoon, Will.");
+  expect(greeting.getAttribute("role")).toBe("header");
+  expect(screen.getByTestId("brief-message").contains(greeting)).toBe(false);
+  expect(
+    screen
+      .getByTestId("brief-message")
+      .contains(screen.getByText("Tonight's plan is Lentil stew.")),
+  ).toBe(true);
+});
+
+it("drops the greeting once the chat has a message", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(input, "full")}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+      showGreeting={false}
+    />,
+  );
+  expect(screen.queryByText("Good afternoon, Will.")).toBeNull();
+  expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
+});
+
 it("sends a chip when tapped", () => {
   const { props } = setup();
   fireEvent.click(screen.getByLabelText("High-protein snack?"));
@@ -90,6 +126,68 @@ it("lists every starter prompt together, so none hides off the edge", () => {
   for (const label of ["High-protein snack?", "Log lunch", "Swap dinner"]) {
     expect(group.contains(screen.getByLabelText(label))).toBe(true);
   }
+});
+
+it("keeps the starters out of the brief itself", () => {
+  renderComponent(
+    <OpeningBrief
+      brief={renderOpeningBrief(input, "full")}
+      onSend={vi.fn()}
+      onQuickLog={vi.fn()}
+    />,
+  );
+  expect(screen.queryByTestId("brief-starters")).toBeNull();
+  expect(screen.queryByLabelText("High-protein snack?")).toBeNull();
+});
+
+it("lays four answers out two by two, so none is left alone on a row", () => {
+  setup({
+    reminder: {
+      type: "commitment",
+      notebookEntryId: 3,
+      label: "overnight oats",
+    },
+  });
+  const lead = "You were going to try overnight oats. How's that going?";
+  for (const a of ["Going well", "Sort of", "Not yet", "Drop it"]) {
+    const style = JSON.parse(
+      screen
+        .getByLabelText(`${a}, ${lead}`)
+        .closest("[data-pill-style]")!
+        .getAttribute("data-pill-style")!,
+    ) as Record<string, unknown>;
+    expect(style.flexBasis).toBe("40%");
+    expect(style.flexGrow).toBe(1);
+  }
+});
+
+// A sideways ScrollView grows to fill its column unless told not to: the row
+// once took the whole empty chat as one giant pill.
+it("keeps the starter row its pills' height", () => {
+  setup();
+  expect(screen.getByTestId("brief-starters").style.flexGrow).toBe("0");
+});
+
+// One long prompt once filled the whole row and hid the rest off the edge.
+it("caps each starter's width, so the next one peeks in", () => {
+  setup();
+  const style = JSON.parse(
+    screen
+      .getByLabelText("High-protein snack?")
+      .closest("[data-pill-style]")!
+      .getAttribute("data-pill-style")!,
+  ) as Record<string, unknown>;
+  expect(style.maxWidth).toBe(260);
+});
+
+// The 36pt answers reach 44pt through a 4pt hitSlop, which RN clips to the
+// parent: the row needs that much room above and below.
+it("gives the answers' hitSlop room inside their row", () => {
+  setup({
+    reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+  });
+  expect(screen.getByTestId("brief-answers").style.paddingTop).toBe("4px");
+  expect(screen.getByTestId("brief-answers").style.paddingBottom).toBe("4px");
 });
 
 it("opens with the coach mark, the same one the chat's replies carry", () => {
@@ -213,5 +311,7 @@ it("draws every answer and starter as the same outline-free tinted pill", () => 
   for (const s of styles) {
     expect(s.borderWidth).toBeUndefined();
     expect(s.borderRadius).toBe(9999);
+    // Owner 2026-12-14: smaller pills under the message than the page's.
+    expect(s.minHeight).toBe(36);
   }
 });
