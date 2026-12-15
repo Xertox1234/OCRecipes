@@ -52,6 +52,9 @@ export function GroceryUndoBar({
   );
 }
 
+/** The bar's height: the 44pt Undo target sets it. Lists pad for it. */
+export const GROCERY_UNDO_BAR_HEIGHT = 44;
+
 const styles = StyleSheet.create({
   bar: {
     position: "absolute",

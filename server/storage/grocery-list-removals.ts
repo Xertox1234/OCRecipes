@@ -70,7 +70,8 @@ const sequenceRow = z.object({ handedOut: z.coerce.number() });
  * (`server/lib/grocery-undo-receipt.ts`). As a second guard, an id is taken
  * only if the id sequence has already handed it out: a planted future id
  * would make someone else's next insert collide. An id already in use is
- * skipped (the row is already back). Same lock and cap as every other insert.
+ * left alone (the row is already back). Same lock and cap as every other
+ * insert; `skipped` counts the rows the cap left out.
  */
 export async function restoreGroceryListItemsForUser(
   listId: number,
@@ -84,21 +85,19 @@ export async function restoreGroceryListItemsForUser(
       sql`SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END AS "handedOut" FROM grocery_list_items_id_seq`,
     );
     const { handedOut } = sequenceRow.parse(result.rows[0]);
-    const fitting = items
-      .filter((item) => item.id <= handedOut)
-      .slice(0, room)
-      .map((item) => ({
-        id: item.id,
-        groceryListId: listId,
-        name: item.name,
-        quantity: item.quantity,
-        unit: item.unit,
-        category: item.category,
-        isChecked: item.isChecked,
-        isManual: item.isManual,
-        addedToPantry: item.addedToPantry,
-        checkedAt: item.checkedAt,
-      }));
+    const issued = items.filter((item) => item.id <= handedOut);
+    const fitting = issued.slice(0, room).map((item) => ({
+      id: item.id,
+      groceryListId: listId,
+      name: item.name,
+      quantity: item.quantity,
+      unit: item.unit,
+      category: item.category,
+      isChecked: item.isChecked,
+      isManual: item.isManual,
+      addedToPantry: item.addedToPantry,
+      checkedAt: item.checkedAt,
+    }));
     const restored =
       fitting.length > 0
         ? await tx
@@ -107,6 +106,8 @@ export async function restoreGroceryListItemsForUser(
             .onConflictDoNothing({ target: groceryListItems.id })
             .returning()
         : [];
-    return { restored, skipped: items.length - restored.length };
+    // Only rows the full list had no room for: the phone shows `skipped`
+    // as "list full". A row already back (id conflict) isn't counted.
+    return { restored, skipped: issued.length - fitting.length };
   });
 }

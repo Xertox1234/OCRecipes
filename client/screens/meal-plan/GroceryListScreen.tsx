@@ -49,7 +49,10 @@ import { formatGroceryAmount } from "@shared/lib/grocery-amount";
 import { buildGroceryAdd } from "./grocery-add-utils";
 import { groceryMenuOptions } from "./grocery-remove-utils";
 import { useGroceryRemoval } from "@/hooks/useGroceryRemoval";
-import { GroceryUndoBar } from "@/components/GroceryUndoBar";
+import {
+  GROCERY_UNDO_BAR_HEIGHT,
+  GroceryUndoBar,
+} from "@/components/GroceryUndoBar";
 import { usePremiumContext } from "@/context/PremiumContext";
 import {
   Spacing,
@@ -341,6 +344,9 @@ export default function GroceryListScreen() {
   const handleRemoveItem = useCallback(
     (item: GroceryListItem) => {
       haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
+      // The Undo bar takes the prompt's place; a hidden prompt would time
+      // out unseen or come back after Undo.
+      setPantryPromptItem(null);
       removeItem(item);
     },
     [haptics, removeItem],
@@ -359,13 +365,24 @@ export default function GroceryListScreen() {
           {
             text: "Clear all",
             style: "destructive",
-            onPress: () => clearItems("all"),
+            onPress: () => {
+              setPantryPromptItem(null);
+              clearItems("all");
+            },
           },
         ],
       );
     Alert.alert("List options", undefined, [
       ...(canClearChecked
-        ? [{ text: "Clear ticked items", onPress: () => clearItems("checked") }]
+        ? [
+            {
+              text: "Clear ticked items",
+              onPress: () => {
+                setPantryPromptItem(null);
+                clearItems("checked");
+              },
+            },
+          ]
         : []),
       ...(canClearAll
         ? [
@@ -599,7 +616,12 @@ export default function GroceryListScreen() {
         contentContainerStyle={{
           paddingTop: headerHeight + Spacing.md,
           paddingHorizontal: Spacing.lg,
-          paddingBottom: bottomBudget + Spacing.xl,
+          // The untimed Undo bar floats over the list's end: room for it, so
+          // the last row stays reachable while it shows.
+          paddingBottom:
+            bottomBudget +
+            Spacing.xl +
+            (undo ? GROCERY_UNDO_BAR_HEIGHT + Spacing.md : 0),
         }}
         keyboardDismissMode="on-drag"
         refreshControl={
@@ -624,14 +646,20 @@ export default function GroceryListScreen() {
               >
                 <Feather name="clipboard" size={20} color={theme.link} />
               </Pressable>
-              <Pressable
-                onPress={handleOptionsMenu}
-                style={styles.optionsButton}
-                accessibilityRole="button"
-                accessibilityLabel="List options"
-              >
-                <Feather name="more-horizontal" size={20} color={theme.link} />
-              </Pressable>
+              {list.items.length > 0 && (
+                <Pressable
+                  onPress={handleOptionsMenu}
+                  style={styles.optionsButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="List options"
+                >
+                  <Feather
+                    name="more-horizontal"
+                    size={20}
+                    color={theme.link}
+                  />
+                </Pressable>
+              )}
             </View>
             <ThemedText
               style={[styles.itemCountText, { color: theme.textSecondary }]}

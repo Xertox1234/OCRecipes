@@ -15,6 +15,7 @@ import {
   getTestTx,
 } from "../../../test/db-test-utils";
 import type * as schema from "@shared/schema";
+import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
 
 vi.mock("../../db", () => ({
   get db() {
@@ -203,14 +204,16 @@ describe("grocery-list-removals storage", () => {
       expect(restored).toEqual([eggs]);
     });
 
-    it("skips a row that is already back", async () => {
+    // `skipped` counts only rows the full list had no room for: the phone
+    // shows it as "list full", so a row already back is not counted.
+    it("leaves a row that is already back alone, and doesn't call it skipped", async () => {
       const { restored, skipped } = await restoreGroceryListItemsForUser(
         listId,
         owner.id,
         [milk],
       );
       expect(restored).toEqual([]);
-      expect(skipped).toBe(1);
+      expect(skipped).toBe(0);
     });
 
     it("refuses an id the database has never handed out", async () => {
@@ -218,6 +221,28 @@ describe("grocery-list-removals storage", () => {
         listId,
         owner.id,
         [{ ...milk, id: milk.id + 1_000_000 }],
+      );
+      expect(restored).toEqual([]);
+      expect(skipped).toBe(0);
+    });
+
+    it("counts the rows a full list has no room for as skipped", async () => {
+      const removed = await removeGroceryListItemForUser(
+        eggs.id,
+        listId,
+        owner.id,
+      );
+      await insertGroceryListItemsUnderCap(
+        listId,
+        owner.id,
+        Array.from({ length: MAX_GROCERY_LIST_ITEMS - 2 }, (_, i) => ({
+          name: `Filler ${i}`,
+        })),
+      );
+      const { restored, skipped } = await restoreGroceryListItemsForUser(
+        listId,
+        owner.id,
+        [removed!],
       );
       expect(restored).toEqual([]);
       expect(skipped).toBe(1);

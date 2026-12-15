@@ -12,7 +12,7 @@ type Row = {
   category: string;
 };
 
-const { mocks, listItems } = vi.hoisted(() => ({
+const { mocks, listItems, pantry } = vi.hoisted(() => ({
   mocks: {
     toggle: vi.fn(),
     add: vi.fn(),
@@ -23,6 +23,7 @@ const { mocks, listItems } = vi.hoisted(() => ({
     toastInfo: vi.fn(),
   },
   listItems: { value: [] as Row[] },
+  pantry: { on: false },
 }));
 
 vi.mock("@/hooks/useGroceryList", () => ({
@@ -62,7 +63,7 @@ vi.mock("@/hooks/useHaptics", () => ({
 }));
 
 vi.mock("@/context/PremiumContext", () => ({
-  usePremiumContext: () => ({ features: { pantryTracking: false } }),
+  usePremiumContext: () => ({ features: { pantryTracking: pantry.on } }),
 }));
 
 vi.mock("@react-navigation/native", () => ({
@@ -121,6 +122,7 @@ function nextCall(mock: ReturnType<typeof vi.fn>) {
 beforeEach(() => {
   vi.clearAllMocks();
   listItems.value = [milk, eggs];
+  pantry.on = false;
 });
 
 describe("GroceryListScreen — swipe to remove", () => {
@@ -211,6 +213,48 @@ describe("GroceryListScreen — swipe to remove", () => {
     expect(screen.getByText("Removed Eggs")).toBeTruthy();
   });
 
+  it("a slow Undo doesn't close the bar of a removal made after it", async () => {
+    renderComponent(<GroceryListScreen />);
+    const removeMilk = nextCall(mocks.remove);
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await removeMilk.resolve({ items: [milk], receipt });
+
+    const restore = nextCall(mocks.restore);
+    fireEvent.click(screen.getByLabelText("Undo: Removed Milk"));
+    const removeEggs = nextCall(mocks.remove);
+    fireEvent.click(screen.getAllByText("Remove")[1]);
+    await removeEggs.resolve({ items: [eggs], receipt });
+    await restore.resolve({ items: [milk], skipped: 0 });
+
+    expect(screen.getByText("Removed Eggs")).toBeTruthy();
+  });
+
+  it("a remove that answers after the next action opens no Undo bar", async () => {
+    renderComponent(<GroceryListScreen />);
+    const remove = nextCall(mocks.remove);
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    fireEvent.click(screen.getByLabelText("Eggs"));
+    await remove.resolve({ items: [milk], receipt });
+    expect(screen.queryByText("Removed Milk")).toBeNull();
+  });
+
+  it("a removal closes the pantry prompt, so Undo doesn't bring it back", async () => {
+    pantry.on = true;
+    renderComponent(<GroceryListScreen />);
+    fireEvent.click(screen.getByLabelText("Milk"));
+    act(() => mocks.toggle.mock.calls.at(-1)?.[1]?.onSuccess?.());
+    expect(screen.getByText(/Add Milk to pantry\?/)).toBeTruthy();
+
+    const remove = nextCall(mocks.remove);
+    fireEvent.click(screen.getAllByText("Remove")[1]);
+    await remove.resolve({ items: [eggs], receipt });
+    const restore = nextCall(mocks.restore);
+    fireEvent.click(screen.getByLabelText("Undo: Removed Eggs"));
+    await restore.resolve({ items: [eggs], skipped: 0 });
+
+    expect(screen.queryByText(/Add Milk to pantry\?/)).toBeNull();
+  });
+
   it("says so when Undo fails, and keeps the bar", async () => {
     renderComponent(<GroceryListScreen />);
     const remove = nextCall(mocks.remove);
@@ -272,6 +316,12 @@ describe("GroceryListScreen — ⋯ menu", () => {
     await clear.resolve({ items: [milk, eggs], receipt });
     expect(screen.queryByText(/Undo/)).toBeNull();
     alertSpy.mockRestore();
+  });
+
+  it("has no options button on an empty list", () => {
+    listItems.value = [];
+    renderComponent(<GroceryListScreen />);
+    expect(screen.queryByLabelText("List options")).toBeNull();
   });
 
   it("leaves out Clear ticked items when nothing is ticked", () => {

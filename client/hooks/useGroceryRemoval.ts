@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 
 import {
@@ -47,14 +47,25 @@ export function useGroceryRemoval(listId: number) {
   const { mutateAsync: restoreAsync, isPending: isUndoing } =
     useRestoreGroceryItems();
   const [undo, setUndo] = useState<GroceryUndo | null>(null);
+  // Bumped by every list action: an answer that arrives after a newer
+  // action leaves the Undo bar to that action (no stale bar, and a slow
+  // Undo can't close a newer removal's bar). Failure toasts still show.
+  const generation = useRef(0);
+  const nextGeneration = () => ++generation.current;
+  const isCurrent = (g: number) => g === generation.current;
 
-  const dismissUndo = useCallback(() => setUndo(null), []);
+  const dismissUndo = useCallback(() => {
+    nextGeneration();
+    setUndo(null);
+  }, []);
 
   const removeItem = useCallback(
     (item: Pick<GroceryListItem, "id" | "name">) => {
+      const g = nextGeneration();
       setUndo(null);
       removeAsync({ listId, itemId: item.id }).then(
         ({ items, receipt }) => {
+          if (!isCurrent(g)) return;
           const { message, announcement } = describeRemoval(items, "remove");
           setUndo({ message, items, receipt });
           announceBesideUndoBar(announcement);
@@ -67,10 +78,11 @@ export function useGroceryRemoval(listId: number) {
 
   const clearItems = useCallback(
     (which: "checked" | "all") => {
+      const g = nextGeneration();
       setUndo(null);
       clearAsync({ listId, which }).then(
         ({ items, receipt }) => {
-          if (items.length === 0) return;
+          if (items.length === 0 || !isCurrent(g)) return;
           const { message, announcement } = describeRemoval(items, which);
           if (which === "checked") {
             setUndo({ message, items, receipt });
@@ -89,9 +101,10 @@ export function useGroceryRemoval(listId: number) {
 
   const undoRemoval = useCallback(() => {
     if (!undo) return;
+    const g = generation.current;
     restoreAsync({ listId, items: undo.items, receipt: undo.receipt }).then(
       ({ items, skipped }) => {
-        setUndo(null);
+        if (isCurrent(g)) setUndo(null);
         const { announcement, skippedMessage } = describeRestore(
           items,
           skipped,

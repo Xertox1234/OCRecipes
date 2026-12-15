@@ -5,6 +5,7 @@ import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
+import { isGroceryCategory } from "@shared/lib/grocery-categories";
 import {
   groceryUndoReceiptMatches,
   signGroceryUndoReceipt,
@@ -156,7 +157,16 @@ export function register(app: Express): void {
         }
         const listId = await ownedListId(req, res);
         if (!listId) return;
-        const { items, receipt } = parsed.data;
+        const { receipt } = parsed.data;
+        // The rows come from the phone: a category the app doesn't know is
+        // filed under "other", as the add route does.
+        const items = parsed.data.items.map((item) => ({
+          ...item,
+          category:
+            item.category && !isGroceryCategory(item.category)
+              ? "other"
+              : item.category,
+        }));
         if (
           !groceryUndoReceiptMatches(
             receipt,

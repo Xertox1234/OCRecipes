@@ -243,6 +243,13 @@ const WHOLE_NAMES: Record<string, GroceryCategory> = {
 };
 
 /**
+ * Lead-ins that make a last-word match meat-free ("fruit mince", "soy
+ * mince"); those names fall through to the keyword categories.
+ */
+const MEAT_FREE_LEAD_INS =
+  /\b(fruit|soy|soya|veggie|vegan|vegetarian|vegetable|plant|plant-based|quorn|meat-free|meatless)\b/;
+
+/**
  * Guess a grocery store category for an ingredient name.
  */
 export function categorizeIngredient(name: string): GroceryCategory {
@@ -251,8 +258,11 @@ export function categorizeIngredient(name: string): GroceryCategory {
   // ("lean mince"), never as part of a word ("mincemeat") or a lead-in
   // ("minced mint").
   const words = lower.trim().split(/\s+/);
-  const exact =
-    WHOLE_NAMES[words.join(" ")] ?? WHOLE_NAMES[words[words.length - 1]];
+  const lastWord =
+    words.length > 1 && !MEAT_FREE_LEAD_INS.test(lower)
+      ? WHOLE_NAMES[words[words.length - 1]]
+      : undefined;
+  const exact = WHOLE_NAMES[words.join(" ")] ?? lastWord;
   if (exact) return exact;
 
   // Check categories with longer keywords first to avoid false matches

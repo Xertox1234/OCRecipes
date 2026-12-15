@@ -210,6 +210,23 @@ describe("Grocery item removal routes", () => {
       expect(storage.restoreGroceryListItemsForUser).not.toHaveBeenCalled();
     });
 
+    it("files a category the app doesn't know under other", async () => {
+      vi.mocked(storage.restoreGroceryListItemsForUser).mockResolvedValue({
+        restored: [milk],
+        skipped: 0,
+      });
+      await request(app)
+        .post("/api/meal-plan/grocery-lists/1/items/restore")
+        .set("Authorization", "Bearer token")
+        .send({
+          items: [{ ...milkJson, category: "zzz" }],
+          receipt: milkReceipt,
+        });
+      const [, , items] = vi.mocked(storage.restoreGroceryListItemsForUser).mock
+        .calls[0];
+      expect(items[0].category).toBe("other");
+    });
+
     it("answers 404 when the list goes away under the lock", async () => {
       vi.mocked(storage.restoreGroceryListItemsForUser).mockRejectedValue(
         new GroceryListNotFoundError(),
