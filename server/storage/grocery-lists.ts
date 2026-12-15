@@ -182,6 +182,37 @@ export async function deleteGroceryList(
 
 export { MAX_GROCERY_LIST_ITEMS };
 
+type GroceryTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * First step of every insert onto a list: take the per-list lock, check the
+ * list is the user's, and say how many more items fit under the cap.
+ * Per-list lock (released at commit) before the count: READ COMMITTED
+ * alone lets two parallel adds both see room and both insert. A
+ * feature-scoped key, so it never queues behind the per-user list lock.
+ */
+export async function lockGroceryListAndGetRoom(
+  tx: GroceryTx,
+  groceryListId: number,
+  userId: string,
+): Promise<number> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${"grocery-list-items:" + groceryListId}, 0))`,
+  );
+  const [owned] = await tx
+    .select({ id: groceryLists.id })
+    .from(groceryLists)
+    .where(
+      and(eq(groceryLists.id, groceryListId), eq(groceryLists.userId, userId)),
+    );
+  if (!owned) throw new GroceryListNotFoundError();
+  const [countRow] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(groceryListItems)
+    .where(eq(groceryListItems.groceryListId, groceryListId));
+  return Math.max(0, MAX_GROCERY_LIST_ITEMS - (countRow?.count ?? 0));
+}
+
 /**
  * Insert items onto one list under the cap. Adds as many as fit (in order)
  * and reports how many were left out. The single cap check behind every
@@ -198,27 +229,7 @@ export async function insertGroceryListItemsUnderCap(
 ): Promise<{ created: GroceryListItem[]; skipped: number }> {
   if (items.length === 0) return { created: [], skipped: 0 };
   return executor.transaction(async (tx) => {
-    // Per-list lock (released at commit) before the count: READ COMMITTED
-    // alone lets two parallel adds both see room and both insert. A
-    // feature-scoped key, so it never queues behind the per-user list lock.
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${"grocery-list-items:" + groceryListId}, 0))`,
-    );
-    const [owned] = await tx
-      .select({ id: groceryLists.id })
-      .from(groceryLists)
-      .where(
-        and(
-          eq(groceryLists.id, groceryListId),
-          eq(groceryLists.userId, userId),
-        ),
-      );
-    if (!owned) throw new GroceryListNotFoundError();
-    const [countRow] = await tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(groceryListItems)
-      .where(eq(groceryListItems.groceryListId, groceryListId));
-    const room = Math.max(0, MAX_GROCERY_LIST_ITEMS - (countRow?.count ?? 0));
+    const room = await lockGroceryListAndGetRoom(tx, groceryListId, userId);
     const fitting = items.slice(0, room);
     const created =
       fitting.length > 0

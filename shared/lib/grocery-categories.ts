@@ -235,7 +235,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 };
 
 /**
- * Names filed only when they are the whole name. "mince" as a substring
+ * Names filed only when they are the whole name or its last word. "mince" as a substring
  * keyword would pull "minced mint" and "minced fish" into meat.
  */
 const WHOLE_NAMES: Record<string, GroceryCategory> = {
@@ -247,7 +247,12 @@ const WHOLE_NAMES: Record<string, GroceryCategory> = {
  */
 export function categorizeIngredient(name: string): GroceryCategory {
   const lower = name.toLowerCase();
-  const exact = WHOLE_NAMES[lower.trim()];
+  // A whole-name word counts as the whole name or as the last word
+  // ("lean mince"), never as part of a word ("mincemeat") or a lead-in
+  // ("minced mint").
+  const words = lower.trim().split(/\s+/);
+  const exact =
+    WHOLE_NAMES[words.join(" ")] ?? WHOLE_NAMES[words[words.length - 1]];
   if (exact) return exact;
 
   // Check categories with longer keywords first to avoid false matches

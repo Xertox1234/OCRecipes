@@ -20,6 +20,7 @@ import { register as registerRecipeImport } from "./routes/recipe-import";
 import { register as registerMealPlan } from "./routes/meal-plan";
 import { register as registerRecipeGenerate } from "./routes/recipe-generate";
 import { register as registerGrocery } from "./routes/grocery";
+import { register as registerGroceryItems } from "./routes/grocery-items";
 import { register as registerFamily } from "./routes/family";
 import { register as registerPantry } from "./routes/pantry";
 import { register as registerSubscription } from "./routes/subscription";
@@ -95,6 +96,7 @@ export function registerRoutes(app: Express): Server {
   registerMealPlan(app);
   registerRecipeGenerate(app);
   registerGrocery(app);
+  registerGroceryItems(app);
   registerPantry(app);
   registerFamily(app);
   registerSubscription(app);
