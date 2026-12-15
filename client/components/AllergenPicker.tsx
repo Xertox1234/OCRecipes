@@ -4,6 +4,7 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
+import { getSeveritySolidBadgeColors } from "@/components/allergen-badge-utils";
 import {
   Spacing,
   BorderRadius,
@@ -115,12 +116,23 @@ export function AllergenGrid({
                   importantForAccessibility="no-hide-descendants"
                   style={[
                     styles.severityBadge,
-                    { backgroundColor: severityColor(allergy.severity) },
+                    {
+                      backgroundColor: getSeveritySolidBadgeColors(
+                        allergy.severity,
+                        theme,
+                      ).fill,
+                    },
                   ]}
                 >
                   <ThemedText
                     type="caption"
-                    style={{ color: theme.buttonText, fontSize: 10 }}
+                    style={{
+                      color: getSeveritySolidBadgeColors(
+                        allergy.severity,
+                        theme,
+                      ).text,
+                      fontSize: 10,
+                    }}
                   >
                     {allergy.severity.charAt(0).toUpperCase()}
                   </ThemedText>
