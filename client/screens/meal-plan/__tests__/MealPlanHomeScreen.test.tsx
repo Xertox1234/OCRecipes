@@ -56,7 +56,10 @@ const {
   addMealPlanItem,
   toast,
   family,
+  homeRouteParams,
 } = vi.hoisted(() => ({
+  // The MealPlanHome route's params; the day screen sets weekOf.
+  homeRouteParams: { current: undefined as undefined | { weekOf?: string } },
   family: {
     value: null as null | {
       profiles: { id: number; name: string; allergies: unknown[] }[];
@@ -157,6 +160,7 @@ vi.mock("@/components/FallbackImage", () => ({
 
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate }),
+  useRoute: () => ({ params: homeRouteParams.current }),
   // Runs the focus callback once on mount, like a first focus.
   useFocusEffect: (callback: () => void) => {
     React.useEffect(() => callback(), [callback]);
@@ -327,6 +331,7 @@ describe("MealPlanHomeScreen — the week grid", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     hookCalls.mealPlanItems.length = 0;
+    homeRouteParams.current = undefined;
     itemsData.value = WEEK_ITEMS;
     queryState.isLoading = false;
     queryState.isLoadingError = false;
@@ -362,6 +367,14 @@ describe("MealPlanHomeScreen — the week grid", () => {
   it("requests the visible Sunday-to-Saturday week", () => {
     renderComponent(<MealPlanHomeScreen />);
     expect(lastWindow()).toEqual(["2026-11-15", "2026-11-21"]);
+  });
+
+  it("moves to the week of the day the day screen stepped to", () => {
+    const { rerender } = renderComponent(<MealPlanHomeScreen />);
+    // The day screen stepped from Saturday 21 into the next week.
+    homeRouteParams.current = { weekOf: "2026-11-23" };
+    rerender(<MealPlanHomeScreen />);
+    expect(lastWindow()).toEqual(["2026-11-22", "2026-11-28"]);
   });
 
   it("names the month of the week and counts the planned slots", () => {

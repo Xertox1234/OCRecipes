@@ -15,7 +15,12 @@ import {
 } from "react-native";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import {
+  type RouteProp,
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -66,6 +71,7 @@ import {
   getWeekTitle,
   getWeekTitleLabel,
   isBeyondForwardLimit,
+  parseLocalDateString,
 } from "@/components/meal-plan/week-grid-utils";
 import {
   BorderRadius,
@@ -83,7 +89,10 @@ import { useExpiringPantryItems } from "@/hooks/usePantry";
 import { usePlanCheck } from "@/hooks/usePlanCheck";
 import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { useTheme } from "@/hooks/useTheme";
-import type { MealPlanHomeScreenNavigationProp } from "@/types/navigation";
+import type {
+  MealPlanHomeScreenNavigationProp,
+  MealPlanStackParamList,
+} from "@/types/navigation";
 // Device-LOCAL basis: `planned_date` is the day of the cell the user tapped.
 import { toLocalDateString } from "@shared/lib/date";
 
@@ -168,6 +177,16 @@ export default function MealPlanHomeScreen() {
 
   // Any day in the visible week.
   const [weekAnchor, setWeekAnchor] = useState(today);
+  // The day screen names the day it ended on; show that day's week. Applied
+  // during render each time it changes, so the grid is there when Back lands.
+  const route = useRoute<RouteProp<MealPlanStackParamList, "MealPlanHome">>();
+  const weekOf = route.params?.weekOf;
+  const [appliedWeekOf, setAppliedWeekOf] = useState<string | undefined>();
+  if (weekOf !== appliedWeekOf) {
+    setAppliedWeekOf(weekOf);
+    const day = parseLocalDateString(weekOf);
+    if (day) setWeekAnchor(day);
+  }
   // The day of the cell whose "+" was tapped last; the four sheets plan onto it.
   const [sheetDateStr, setSheetDateStr] = useState(() =>
     toLocalDateString(today),

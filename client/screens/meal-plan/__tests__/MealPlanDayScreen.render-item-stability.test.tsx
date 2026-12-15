@@ -74,7 +74,11 @@ const {
     // ALSO a MealSlotSection prop (onItemPress) — a fresh-per-call mock here
     // would defeat MealSlotSection's memo for a reason unrelated to this
     // test's actual subject (the mutation deps).
-    navigation: { navigate: vi.fn() },
+    navigation: {
+      navigate: vi.fn(),
+      dispatch: vi.fn(),
+      getState: () => ({ routes: [] }),
+    },
     // useToast() is a useMemo'd context value in production
     // (ToastContext.tsx) — genuinely stable across re-renders.
     stableToast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
