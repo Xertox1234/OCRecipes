@@ -622,9 +622,10 @@ describe("CoachProScreen — typing makes room for the input", () => {
     expect(screen.queryByText("input-pad:91")).toBeNull();
     expect(screen.getByText("input-pad:8")).toBeTruthy();
   });
-  // iOS measures the keyboard wrapper from its parent, which starts below
-  // the sheet's top space: without the offset the field stays under the
-  // keyboard by that much. Android resizes the window instead (#1694).
+  // The keyboard wrapper is measured from its parent, which starts below the
+  // sheet's top space: without the offset the field stays under the keyboard
+  // by that much. Same arithmetic on both platforms; Android 15+ draws edge to
+  // edge and no longer resizes the window (seen on the Samsung, slice 4).
   it("iOS: the keyboard offset is the sheet's top space", () => {
     insetsState.top = 47;
     try {
@@ -635,13 +636,13 @@ describe("CoachProScreen — typing makes room for the input", () => {
     }
   });
 
-  it("Android: no keyboard offset", () => {
+  it("Android: the keyboard offset is the sheet's top space too", () => {
     const os = RN.Platform.OS;
     RN.Platform.OS = "android";
     insetsState.top = 47;
     try {
       renderComponent(<CoachProScreen />);
-      expect(screen.getByText("kbd-offset:0")).toBeTruthy();
+      expect(screen.getByText("kbd-offset:47")).toBeTruthy();
     } finally {
       RN.Platform.OS = os;
       insetsState.top = 0;
