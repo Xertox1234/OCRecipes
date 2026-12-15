@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import * as RN from "react-native";
 import React from "react";
 import { Colors } from "@/constants/theme";
 import { screen, fireEvent, act, within } from "@testing-library/react";
@@ -195,6 +196,17 @@ vi.mock("@/hooks/useAcknowledgeReminders", () => ({
 // Thin CoachChat double — isolates CoachProScreen's onMessageSent wiring from
 // CoachChat's own internals (already covered by CoachChat.test.tsx). Renders
 // the isCoachPro prop so the gate tests can observe the downgrade plumbing.
+const insetsState = vi.hoisted(() => ({ top: 0 }));
+vi.mock("react-native-safe-area-context", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSafeAreaInsets: () => ({
+    top: insetsState.top,
+    bottom: 0,
+    left: 0,
+    right: 0,
+  }),
+}));
+
 vi.mock("@/components/coach/CoachChat", () => ({
   default: ({
     onMessageSent,
@@ -202,6 +214,7 @@ vi.mock("@/components/coach/CoachChat", () => ({
     conversationId,
     onCreateConversation,
     inputBarStyle,
+    keyboardVerticalOffset,
     openingBrief,
     onReminderHandled,
     onReplyDone,
@@ -224,6 +237,7 @@ vi.mock("@/components/coach/CoachChat", () => ({
     conversationId?: number | null;
     onCreateConversation?: () => Promise<number>;
     inputBarStyle?: { paddingBottom?: number };
+    keyboardVerticalOffset?: number;
   }) => (
     <>
       <button onClick={() => onMessageSent?.()}>mock-send</button>
@@ -234,6 +248,7 @@ vi.mock("@/components/coach/CoachChat", () => ({
       <div>{`coach-pro:${String(isCoachPro)}`}</div>
       <div>{`conversation:${String(conversationId)}`}</div>
       <div>{`input-pad:${String(inputBarStyle?.paddingBottom)}`}</div>
+      <div>{`kbd-offset:${String(keyboardVerticalOffset)}`}</div>
       <div>{`brief:${openingBrief ? openingBrief.form : "none"}`}</div>
       <div>{`initial:${String(initialMessage ?? null)}`}</div>
       <button onClick={() => onInitialMessageSent?.()}>
@@ -606,6 +621,31 @@ describe("CoachProScreen — typing makes room for the input", () => {
     renderComponent(<CoachProScreen />);
     expect(screen.queryByText("input-pad:91")).toBeNull();
     expect(screen.getByText("input-pad:8")).toBeTruthy();
+  });
+  // iOS measures the keyboard wrapper from its parent, which starts below
+  // the sheet's top space: without the offset the field stays under the
+  // keyboard by that much. Android resizes the window instead (#1694).
+  it("iOS: the keyboard offset is the sheet's top space", () => {
+    insetsState.top = 47;
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(screen.getByText("kbd-offset:47")).toBeTruthy();
+    } finally {
+      insetsState.top = 0;
+    }
+  });
+
+  it("Android: no keyboard offset", () => {
+    const os = RN.Platform.OS;
+    RN.Platform.OS = "android";
+    insetsState.top = 47;
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(screen.getByText("kbd-offset:0")).toBeTruthy();
+    } finally {
+      RN.Platform.OS = os;
+      insetsState.top = 0;
+    }
   });
 });
 

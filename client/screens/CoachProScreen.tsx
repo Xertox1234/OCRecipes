@@ -10,6 +10,7 @@ import {
   Pressable,
   StyleSheet,
   AppState,
+  Platform,
   type ViewInstance,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -607,6 +608,9 @@ export default function CoachProScreen() {
             isCoachPro={isCoachPro}
             warmUpHook={warmUpHook}
             onMessageSent={handleSend}
+            // iOS measures the keyboard wrapper from its parent, which starts
+            // below this screen's top space; Android resizes instead (#1694).
+            keyboardVerticalOffset={Platform.OS === "ios" ? topInset : 0}
             inputBarStyle={{
               // Same side margin as the thread, and a gap above the tab bar
               // so the field never sits on its top edge.

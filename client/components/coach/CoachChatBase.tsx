@@ -232,6 +232,9 @@ export function CoachChatBase({
                 borderColor: theme.border,
                 alignItems: inputBarAlign,
               },
+              // The Coach's buttons are round: a small inset keeps them off
+              // the capsule's edge.
+              sendInField && styles.fieldInset,
             ]}
           >
             {leadingAdornment ?? null}
@@ -288,6 +291,7 @@ const styles = StyleSheet.create({
     paddingRight: Spacing.xs,
     ...Shadows.small,
   },
+  fieldInset: { padding: Spacing.xs },
   input: {
     flex: 1,
     paddingHorizontal: Spacing.md,

@@ -163,6 +163,8 @@ interface CoachChatProps {
   /** Called once a message send has actually committed (after startStream). */
   onMessageSent?: () => void;
   inputBarStyle?: StyleProp<ViewStyle>;
+  /** Forwarded to the base's KeyboardAvoidingView. */
+  keyboardVerticalOffset?: number;
   /**
    * The coach's opening brief for a new chat. Shown above an empty chat; the
    * conversation-creating send tells the server which form was shown, and
@@ -238,6 +240,7 @@ export default function CoachChat({
   onInitialMessageSent,
   onMessageSent,
   inputBarStyle,
+  keyboardVerticalOffset,
   openingBrief,
   onReminderHandled,
   onReplyDone,
@@ -2180,6 +2183,7 @@ export default function CoachChat({
         </>
       }
       inputBarStyle={inputBarStyle}
+      keyboardVerticalOffset={keyboardVerticalOffset}
     >
       <FlatList
         {...FLATLIST_DEFAULTS}
