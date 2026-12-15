@@ -18,6 +18,7 @@ import CookbookListScreen from "@/screens/meal-plan/CookbookListScreen";
 import CookbookDetailScreen from "@/screens/meal-plan/CookbookDetailScreen";
 import CookbookCreateScreen from "@/screens/meal-plan/CookbookCreateScreen";
 import RecipeBrowserScreen from "@/screens/meal-plan/RecipeBrowserScreen";
+import CoachRemindersScreen from "@/screens/CoachRemindersScreen";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import {
   LIBRARY_SCREEN_OPTIONS,
@@ -53,6 +54,9 @@ export type ChatStackParamList = LibraryRoutes & {
   CoachPro:
     | { selectedConversationId?: number; initialMessage?: string }
     | undefined;
+  /** Also in the Profile stack; opened here from the Coach menu so back
+   * returns to the chat with the sheet still up. */
+  CoachReminders: undefined;
 };
 
 const Stack = createNativeStackNavigator<ChatStackParamList>();
@@ -174,6 +178,15 @@ export default function ChatStackNavigator() {
         options={{
           headerTitle: () => (
             <HeaderTitle title="Favourites" showIcon={false} />
+          ),
+        }}
+      />
+      <Stack.Screen
+        name="CoachReminders"
+        component={CoachRemindersScreen}
+        options={{
+          headerTitle: () => (
+            <HeaderTitle title="Coach Reminders" showIcon={false} />
           ),
         }}
       />

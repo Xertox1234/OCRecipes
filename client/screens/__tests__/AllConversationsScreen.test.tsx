@@ -14,7 +14,9 @@ const {
   mockRefetch,
   focusEffectCb,
   premiumState,
+  routeState,
 } = vi.hoisted(() => ({
+  routeState: { params: undefined as { focusSearch?: boolean } | undefined },
   premiumState: { coachPro: true, isPremiumResolved: true },
   mockGoBack: vi.fn(),
   mockCanGoBack: vi.fn(),
@@ -37,6 +39,7 @@ vi.mock("@react-navigation/native", () => ({
     navigate: mockNavigate,
     reset: mockReset,
   }),
+  useRoute: () => ({ params: routeState.params }),
   useFocusEffect: (cb: () => void) => {
     focusEffectCb.current = cb;
   },
@@ -384,6 +387,26 @@ describe("AllConversationsScreen — search field label", () => {
     expect(input.getAttribute("placeholder")).toBeNull();
     fireEvent.focus(input);
     expect(input.getAttribute("placeholder")).toBe("e.g. meal prep");
+  });
+
+  // The Coach menu's "Search chats" (Coach sheet plan, slice 2).
+  it("focuses the search field when opened to search", () => {
+    routeState.params = { focusSearch: true };
+    try {
+      renderComponent(<AllConversationsScreen />);
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Search conversations"),
+      );
+    } finally {
+      routeState.params = undefined;
+    }
+  });
+
+  it("leaves the search field alone otherwise", () => {
+    renderComponent(<AllConversationsScreen />);
+    expect(document.activeElement).not.toBe(
+      screen.getByLabelText("Search conversations"),
+    );
   });
 });
 
