@@ -7,6 +7,7 @@ module: server
 applies_to: ["server/**/__tests__/**/*.ts"]
 symptoms: ["A real-DB test passes in CI and fails on one laptop with an extra row in a deep-equal (`expected [ …(3) ] to deeply equal [ 'a', 'b' ]`)", "A cleanup/purge test's `rowsDeleted` is higher than the rows the test inserted", "The failure goes away after deleting a row that some earlier manual use of the local server created"]
 created: 2026-10-17
+last_updated: 2026-12-15
 severity: low
 ---
 
@@ -39,9 +40,13 @@ Transaction isolation works one way only. Inside the test transaction, the test 
    The before/after difference is not a check on its own. The checks on each user's remaining rows are what catch a wrong cutoff.
 3. **Prove it in the setup:** insert a second user with one expired row and one live row. They stand in for leftover dev data, and the test asserts they follow the same rule. Without these rows the scoped version cannot be told apart from the old one. With them, the old assertions fail (red) and the scoped ones pass.
 
+### Second case: a query that reads across users by design (2026-12-15)
+
+`getPopularPicksByMealType` (`server/storage/meal-plan-analytics.ts`) counts other users' AI-suggested meal-plan recipes. That is its purpose, so the query cannot be scoped. Its tests asserted exact results ("returns empty when no ai_suggestion items exist", `toHaveLength(1)`), and they failed on a laptop holding 5 such recipes left by meal-planner work 10 days earlier. The failure blocked an unrelated push at the pre-push gate. Here the **assertions** must be scoped: give each fixture a title unique to the run and filter the results to it, or take a before-count. Never add a test-only parameter to the production query. Tracked in `todos/P3-2026-12-15-popular-picks-tests-assume-empty-database.md`.
+
 ## Prevention
 
-- In a real-DB test, treat any `select().from(table)` without a `where` as a finding. The same goes for an exact count taken from a job that runs across the whole table.
+- In a real-DB test, treat any `select().from(table)` without a `where` as a finding. The same goes for an exact count taken from a job that runs across the whole table, and for an exact-result assertion on any query that reads other users' rows by design.
 - Do not solve it with `tx.delete(table)` at the start of the test. That works, but it hides the problem instead of proving the assertions are scoped.
 
 ## Related Files

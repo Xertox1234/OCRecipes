@@ -96,7 +96,10 @@ automatically. A length-1 list key (`["/api/scanned-items"]`) and a length-2
 detail key (`["/api/scanned-items", id]`) coexist as distinct cache entries that
 share invalidation and persistence — that is the intended shape, and
 `setQueryData(QUERY_KEYS.scannedItems, …)` optimistic writes target only the
-exact length-1 list key, never the length-2 detail.
+exact length-1 list key, never the length-2 detail. So a screen that reads the
+detail key (Item Details) does not see a list-only optimistic toggle until the
+refetch lands: an optimistic mutation shown on both must patch and roll back
+the detail entry too, as `useToggleFavourite` does since PR #2348.
 
 **6. A durable enqueue must report a failed write, and drops must be loud — including
 ones that happen before anything is listening.** `persist()` swallowed AsyncStorage
