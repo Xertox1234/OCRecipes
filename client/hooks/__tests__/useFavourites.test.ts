@@ -76,6 +76,43 @@ describe("useToggleFavourite", () => {
     });
   });
 
+  it("flips the item detail page's heart at tap and rolls it back on error", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    const detailKey = ["/api/scanned-items", 3];
+    queryClient.setQueryData(detailKey, {
+      id: 3,
+      productName: "Oats",
+      isFavourited: false,
+    });
+    let reject: (e: Error) => void = () => {};
+    mockApiRequest.mockReturnValue(
+      new Promise((_, r) => {
+        reject = r;
+      }),
+    );
+
+    const { result } = renderHook(() => useToggleFavourite(), { wrapper });
+    act(() => {
+      result.current.mutate(3);
+    });
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryData<{ isFavourited: boolean }>(detailKey)
+          ?.isFavourited,
+      ).toBe(true);
+    });
+
+    await act(async () => {
+      reject(new Error("Server error"));
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(
+      queryClient.getQueryData<{ isFavourited: boolean }>(detailKey)
+        ?.isFavourited,
+    ).toBe(false);
+  });
+
   it("rolls back on API error", async () => {
     const { wrapper, queryClient } = createQueryWrapper();
 

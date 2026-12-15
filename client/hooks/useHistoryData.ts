@@ -1,17 +1,13 @@
 import { useCallback, useMemo, useState } from "react";
-import { Alert, Share } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import { useToast } from "@/context/ToastContext";
 import { useAuthContext } from "@/context/AuthContext";
-import { usePremiumContext } from "@/context/PremiumContext";
 import { useToggleFavourite } from "@/hooks/useFavourites";
-import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
-import { useDiscardItem } from "@/hooks/useDiscardItem";
+import { useScannedItemActions } from "@/hooks/useScannedItemActions";
 import { getApiUrl } from "@/lib/query-client";
 import { QUERY_KEYS } from "@/lib/query-keys";
 import { tokenStorage } from "@/lib/token-storage";
@@ -25,24 +21,29 @@ export function useHistoryData() {
   const { user } = useAuthContext();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
-  const toast = useToast();
   const queryClient = useQueryClient();
-  const { isPremium, isPremiumResolved, refreshSubscription } =
-    usePremiumContext();
-  // The Recipe action shows its Premium lock only for a user known to be free.
-  const isRecipeLocked = isPremiumResolved && !isPremium;
-  // Quick Log is Premium. A free user's + would only open the upgrade
-  // screen, so the screen hides it; same rule as Home's Quick Log lock.
-  const canQuickLog = usePremiumFeature("textFoodParsing");
-  const isQuickLogLocked = isPremiumResolved && !canQuickLog;
   const toggleFavourite = useToggleFavourite();
-  const discardItem = useDiscardItem();
 
   // Expanded accordion state
   const [expandedItemId, setExpandedItemId] = useState<number | null>(null);
-  const [upgradeModalVisible, setUpgradeModalVisible] = useState(false);
-  const [groceryPickerVisible, setGroceryPickerVisible] = useState(false);
-  const [groceryItemName, setGroceryItemName] = useState("");
+  // Log again, Grocery, Recipe, Share and Discard are shared with the item
+  // detail page. A confirmed discard closes the row's actions.
+  const collapseRow = useCallback(() => setExpandedItemId(null), []);
+  const {
+    isRecipeLocked,
+    isQuickLogLocked,
+    discardPendingItemId,
+    upgradeModalVisible,
+    setUpgradeModalVisible,
+    groceryPickerVisible,
+    setGroceryPickerVisible,
+    groceryItemName,
+    handleQuickLog,
+    handleGroceryList,
+    handleGenerateRecipe,
+    handleShare,
+    handleDiscard,
+  } = useScannedItemActions({ onDiscardConfirmed: collapseRow });
   // All scans, or only favourites. Each view is its own paged list, filtered
   // on the server, so paging never hides a favourite past the loaded pages.
   const [favouritesOnly, setFavouritesOnly] = useState(false);
@@ -157,99 +158,6 @@ export function useHistoryData() {
     setFavouritesOnly(value);
   }, []);
 
-  // The + on a row: Quick Log opens with the name filled in, so the amount
-  // can change before anything is logged.
-  const handleQuickLog = useCallback(
-    (item: ScannedItemResponse) => {
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
-      navigation.navigate("QuickLog", { initialText: item.productName });
-    },
-    [navigation, haptics],
-  );
-
-  const handleGroceryList = useCallback(
-    (item: ScannedItemResponse) => {
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
-      setGroceryItemName(item.productName);
-      setGroceryPickerVisible(true);
-    },
-    [haptics],
-  );
-
-  const handleGenerateRecipe = useCallback(
-    (item: ScannedItemResponse) => {
-      // Status unknown (loading or failed): re-check instead of walling a
-      // user who may be paying (audit 2026-10-29 M-crel-6).
-      if (!isPremiumResolved) {
-        void refreshSubscription();
-        toast.info("Checking your plan. Try again in a moment.");
-        return;
-      }
-      if (!isPremium) {
-        haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
-        setUpgradeModalVisible(true);
-        return;
-      }
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
-      navigation.navigate("MealPlanTab");
-    },
-    [
-      isPremium,
-      isPremiumResolved,
-      refreshSubscription,
-      toast,
-      haptics,
-      navigation,
-    ],
-  );
-
-  const handleShare = useCallback(
-    async (item: ScannedItemResponse) => {
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
-      const calories = item.calories
-        ? `${Math.round(parseFloat(item.calories))} kcal`
-        : "";
-      const brand =
-        item.brandName && item.brandName !== "null" ? item.brandName : "";
-      const content = [item.productName, brand, calories]
-        .filter(Boolean)
-        .join(" - ");
-
-      try {
-        await Share.share({ message: content, title: item.productName });
-      } catch {
-        // User cancelled
-      }
-    },
-    [haptics],
-  );
-
-  const handleDiscard = useCallback(
-    (item: ScannedItemResponse) => {
-      haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
-      Alert.alert(
-        "Discard Item",
-        `Remove "${item.productName}" from your history?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Discard",
-            style: "destructive",
-            onPress: () => {
-              setExpandedItemId(null);
-              discardItem.mutate(item.id, {
-                onSuccess: () => {
-                  toast.success("Item removed");
-                },
-              });
-            },
-          },
-        ],
-      );
-    },
-    [haptics, discardItem, toast],
-  );
-
   const handleScanPress = useCallback(() => {
     haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
     navigation.navigate("Scan", { intent: "log" });
@@ -259,9 +167,6 @@ export function useHistoryData() {
   // HistoryItem can compute its own loading booleans internally.
   const favouritePendingItemId = toggleFavourite.isPending
     ? toggleFavourite.variables
-    : undefined;
-  const discardPendingItemId = discardItem.isPending
-    ? discardItem.variables
     : undefined;
 
   const handleScrollBeginDrag = useCallback(() => {

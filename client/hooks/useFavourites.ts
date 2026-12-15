@@ -9,10 +9,12 @@ import {
   toggleFavouriteItemFn,
   settleFavouriteItemToggle,
 } from "@/lib/mutation-defaults";
+import type { ScannedItemResponse } from "@/types/api";
 
 /**
  * Hook to toggle favourite status on a scanned item.
- * Uses optimistic update on the infinite scanned-items query.
+ * Optimistic: flips the heart in both History lists and on the item's
+ * detail page, and rolls all three back on error.
  */
 export function useToggleFavourite() {
   const queryClient = useQueryClient();
@@ -37,15 +39,34 @@ export function useToggleFavourite() {
         })),
       }));
 
-      return { previousData };
+      // The item detail page reads the item on its own key; flip its heart
+      // at tap too.
+      const detailKey = ["/api/scanned-items", itemId];
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+      const previousDetail =
+        queryClient.getQueryData<ScannedItemResponse>(detailKey);
+      if (previousDetail) {
+        queryClient.setQueryData<ScannedItemResponse>(detailKey, {
+          ...previousDetail,
+          isFavourited: !previousDetail.isFavourited,
+        });
+      }
+
+      return { previousData, previousDetail };
     },
-    onError: (_err, _itemId, context) => {
+    onError: (_err, itemId, context) => {
       restoreHistoryLists(queryClient, context?.previousData);
+      if (context?.previousDetail) {
+        queryClient.setQueryData(
+          ["/api/scanned-items", itemId],
+          context.previousDetail,
+        );
+      }
     },
     onSettled: () => settleFavouriteItemToggle(queryClient),
     // Reviewed for the global mutation net (2026-09-25): no opt-out — its
-    // one call site (useHistoryData.handleFavourite, via HistoryScreen)
-    // shows no visible failure feedback beyond this rollback, so the global
+    // call sites (useHistoryData.handleFavourite and ItemDetailScreen)
+    // show no visible failure feedback beyond this rollback, so the global
     // toast is a genuine improvement here.
   });
 }
