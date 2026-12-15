@@ -4,7 +4,13 @@
 // real useMealPlanSheets state machine; data hooks, navigation and the sheet
 // contents are doubles (same footprint as MealPlanDayScreen.test.tsx).
 import React from "react";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react";
 import * as RN from "react-native";
 
 import { TIER_FEATURES } from "@shared/types/premium";
@@ -487,6 +493,17 @@ describe("MealPlanHomeScreen — the week grid", () => {
       expect(navigate).toHaveBeenLastCalledWith("GroceryLists");
       fireEvent.click(screen.getByLabelText("Cookbooks"));
       expect(navigate).toHaveBeenLastCalledWith("CookbookList");
+    });
+
+    // At 15pt with 16pt padding the first three pills filled the row, and
+    // Cookbooks sat wholly past the edge: nothing hinted the row scrolls. A
+    // shorter visible label lets the fourth pill peek in; a screen reader
+    // still hears the full name.
+    it("shows the grocery pill as Grocery, read aloud as Grocery Lists", () => {
+      renderComponent(<MealPlanHomeScreen />);
+      const pill = screen.getByLabelText("Grocery Lists");
+      expect(within(pill).getByText("Grocery")).toBeTruthy();
+      expect(screen.queryByText("Grocery Lists")).toBeNull();
     });
   });
 
