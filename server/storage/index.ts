@@ -20,6 +20,7 @@ import * as dishImagesStorage from "./dish-images";
 import * as nutrition from "./nutrition";
 import * as mealPlans from "./meal-plans";
 import * as groceryLists from "./grocery-lists";
+import * as groceryListRemovals from "./grocery-list-removals";
 import * as pantry from "./pantry";
 import * as familyProfiles from "./family-profiles";
 import * as chat from "./chat";
@@ -225,6 +226,12 @@ export const storage = {
   insertGroceryListItemsUnderCap: groceryLists.insertGroceryListItemsUnderCap,
   updateGroceryListItemChecked: groceryLists.updateGroceryListItemChecked,
   deleteGroceryListItem: groceryLists.deleteGroceryListItem,
+  removeGroceryListItemForUser:
+    groceryListRemovals.removeGroceryListItemForUser,
+  clearGroceryListItemsForUser:
+    groceryListRemovals.clearGroceryListItemsForUser,
+  restoreGroceryListItemsForUser:
+    groceryListRemovals.restoreGroceryListItemsForUser,
   updateGroceryListItemPantryFlag: groceryLists.updateGroceryListItemPantryFlag,
 
   // Family profiles

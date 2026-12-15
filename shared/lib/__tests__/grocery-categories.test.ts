@@ -28,6 +28,29 @@ describe("categorizeIngredient", () => {
     expect(categorizeIngredient("minced beef")).toBe("meat");
   });
 
+  it("files a name ending in the word 'mince' as meat", () => {
+    expect(categorizeIngredient("Lean mince")).toBe("meat");
+    expect(categorizeIngredient("extra lean  mince ")).toBe("meat");
+    expect(categorizeIngredient("Turkey mince")).toBe("meat");
+    // A whole word only: "mincemeat" stays out of meat.
+    expect(categorizeIngredient("Jar of mincemeat")).not.toBe("meat");
+  });
+
+  it("keeps meat-free mince out of meat", () => {
+    for (const name of [
+      "fruit mince",
+      "soy mince",
+      "veggie mince",
+      "Vegan mince",
+      "vegetarian mince",
+      "plant-based mince",
+      "Quorn mince",
+      "meat-free mince",
+    ]) {
+      expect(categorizeIngredient(name), name).not.toBe("meat");
+    }
+  });
+
   it("does not file household items under a food aisle", () => {
     // Each of these contains a food keyword ("ham" in shampoo, "roll").
     for (const name of [

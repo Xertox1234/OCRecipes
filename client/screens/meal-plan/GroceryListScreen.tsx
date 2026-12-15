@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  Alert,
   Platform,
   StyleSheet,
   View,
@@ -46,6 +47,12 @@ import {
 import { formatGroceryListTitle } from "@/lib/format";
 import { formatGroceryAmount } from "@shared/lib/grocery-amount";
 import { buildGroceryAdd } from "./grocery-add-utils";
+import { groceryMenuOptions } from "./grocery-remove-utils";
+import { useGroceryRemoval } from "@/hooks/useGroceryRemoval";
+import {
+  GROCERY_UNDO_BAR_HEIGHT,
+  GroceryUndoBar,
+} from "@/components/GroceryUndoBar";
 import { usePremiumContext } from "@/context/PremiumContext";
 import {
   Spacing,
@@ -70,11 +77,14 @@ function GroceryItemRow({
   item,
   listId,
   onChecked,
+  onToggle,
   completesList = false,
 }: {
   item: GroceryListItem;
   listId: number;
   onChecked?: (item: GroceryListItem) => void;
+  /** Any tap on the row; the screen closes its Undo bar on it. */
+  onToggle?: () => void;
   /** True when this is the only unchecked item: checking it finishes the list. */
   completesList?: boolean;
 }) {
@@ -90,6 +100,7 @@ function GroceryItemRow({
   const [nameWidth, setNameWidth] = useState(0);
 
   const handleToggle = useCallback(() => {
+    onToggle?.();
     const willBeChecked = !item.isChecked;
     // The toggle is optimistic, so the "All done!" footer appears at tap —
     // finishing the list is a Success moment there, instead of the tick.
@@ -128,6 +139,7 @@ function GroceryItemRow({
     listId,
     item,
     onChecked,
+    onToggle,
     strikeProgress,
     reducedMotion,
   ]);
@@ -250,8 +262,11 @@ export default function GroceryListScreen() {
   const addItemMutation = useAddManualGroceryItem();
   const addToPantryMutation = useAddGroceryItemToPantry();
   const toast = useToast();
+  const { undo, dismissUndo, removeItem, clearItems, undoRemoval, isUndoing } =
+    useGroceryRemoval(listId);
   const addToPantry = useCallback(
     (itemId: number) => {
+      dismissUndo();
       addToPantryMutation.mutate(
         { listId, itemId },
         {
@@ -263,7 +278,7 @@ export default function GroceryListScreen() {
         },
       );
     },
-    [addToPantryMutation, listId, toast],
+    [addToPantryMutation, dismissUndo, listId, toast],
   );
 
   const [newItemName, setNewItemName] = useState("");
@@ -303,6 +318,7 @@ export default function GroceryListScreen() {
     if (!add) return;
     haptics.impact(Haptics.ImpactFeedbackStyle.Light);
     releaseVoice();
+    dismissUndo();
     addItemMutation.mutate(
       { listId, ...add.fields },
       {
@@ -315,7 +331,71 @@ export default function GroceryListScreen() {
         },
       },
     );
-  }, [haptics, addItemMutation, listId, newItemName, releaseVoice, toast]);
+  }, [
+    haptics,
+    addItemMutation,
+    listId,
+    newItemName,
+    releaseVoice,
+    dismissUndo,
+    toast,
+  ]);
+
+  const handleRemoveItem = useCallback(
+    (item: GroceryListItem) => {
+      haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
+      // The Undo bar takes the prompt's place; a hidden prompt would time
+      // out unseen or come back after Undo.
+      setPantryPromptItem(null);
+      removeItem(item);
+    },
+    [haptics, removeItem],
+  );
+
+  const handleOptionsMenu = useCallback(() => {
+    if (!list) return;
+    haptics.impact(Haptics.ImpactFeedbackStyle.Light);
+    const { canClearChecked, canClearAll } = groceryMenuOptions(list.items);
+    const confirmClearAll = () =>
+      Alert.alert(
+        "Clear all items?",
+        "Every item comes off this list. This can't be undone.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Clear all",
+            style: "destructive",
+            onPress: () => {
+              setPantryPromptItem(null);
+              clearItems("all");
+            },
+          },
+        ],
+      );
+    Alert.alert("List options", undefined, [
+      ...(canClearChecked
+        ? [
+            {
+              text: "Clear ticked items",
+              onPress: () => {
+                setPantryPromptItem(null);
+                clearItems("checked");
+              },
+            },
+          ]
+        : []),
+      ...(canClearAll
+        ? [
+            {
+              text: "Clear all items…",
+              style: "destructive" as const,
+              onPress: confirmClearAll,
+            },
+          ]
+        : []),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  }, [clearItems, haptics, list]);
 
   const handleItemChecked = useCallback(
     (item: GroceryListItem) => {
@@ -494,11 +574,19 @@ export default function GroceryListScreen() {
                   }
                 : undefined
             }
+            // The other side is always Remove, with or without Pantry.
+            rightAction={{
+              icon: "trash-2",
+              label: "Remove",
+              backgroundColor: theme.errorSolid,
+              onAction: () => handleRemoveItem(item),
+            }}
           >
             <GroceryItemRow
               item={item}
               listId={listId}
               onChecked={handleItemChecked}
+              onToggle={dismissUndo}
               completesList={!item.isChecked && uncheckedCount === 1}
             />
           </SwipeableRow>
@@ -528,7 +616,12 @@ export default function GroceryListScreen() {
         contentContainerStyle={{
           paddingTop: headerHeight + Spacing.md,
           paddingHorizontal: Spacing.lg,
-          paddingBottom: bottomBudget + Spacing.xl,
+          // The untimed Undo bar floats over the list's end: room for it, so
+          // the last row stays reachable while it shows.
+          paddingBottom:
+            bottomBudget +
+            Spacing.xl +
+            (undo ? GROCERY_UNDO_BAR_HEIGHT + Spacing.md : 0),
         }}
         keyboardDismissMode="on-drag"
         refreshControl={
@@ -553,6 +646,20 @@ export default function GroceryListScreen() {
               >
                 <Feather name="clipboard" size={20} color={theme.link} />
               </Pressable>
+              {list.items.length > 0 && (
+                <Pressable
+                  onPress={handleOptionsMenu}
+                  style={styles.optionsButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="List options"
+                >
+                  <Feather
+                    name="more-horizontal"
+                    size={20}
+                    color={theme.link}
+                  />
+                </Pressable>
+              )}
             </View>
             <ThemedText
               style={[styles.itemCountText, { color: theme.textSecondary }]}
@@ -645,7 +752,17 @@ export default function GroceryListScreen() {
         }
         stickySectionHeadersEnabled
       />
-      {pantryPromptItem && (
+      {undo && (
+        <GroceryUndoBar
+          message={undo.message}
+          onUndo={undoRemoval}
+          disabled={isUndoing}
+          bottom={bottomBudget + Spacing.md}
+        />
+      )}
+      {/* One bar at a time at the bottom: an Undo hides the pantry prompt
+          (a tick, which brings the prompt, closes the Undo). */}
+      {pantryPromptItem && !undo && (
         <View
           accessibilityLiveRegion="polite"
           style={[
@@ -716,6 +833,16 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     flex: 1,
     marginRight: Spacing.sm,
+  },
+  // A 44pt box; the negative margin keeps the title row's height.
+  optionsButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginVertical: -Spacing.sm,
+    marginLeft: Spacing.xs,
+    marginRight: -Spacing.sm,
   },
   itemCountText: {
     fontSize: 13,

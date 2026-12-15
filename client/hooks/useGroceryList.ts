@@ -201,3 +201,142 @@ export function useAddGroceryItemToPantry() {
     },
   });
 }
+
+/**
+ * Take items off a list in the cache at once (swipe-to-remove, clear), and
+ * hand back the list as it was, for the rollback.
+ */
+async function removeFromCachedList(
+  queryClient: ReturnType<typeof useQueryClient>,
+  listId: number,
+  keep: (item: GroceryListItem) => boolean,
+) {
+  const key = ["/api/meal-plan/grocery-lists", listId];
+  await queryClient.cancelQueries({ queryKey: key });
+  const prev = queryClient.getQueryData<GroceryListWithItems>(key);
+  if (prev) {
+    queryClient.setQueryData<GroceryListWithItems>(key, {
+      ...prev,
+      items: prev.items.filter(keep),
+    });
+  }
+  return { prev };
+}
+
+/**
+ * What a remove or clear answers: the removed rows whole, and the server's
+ * signed receipt for their ids. Undo sends both back unchanged.
+ */
+export interface GroceryRemoval {
+  items: GroceryListItem[];
+  receipt: string;
+}
+
+/**
+ * Swipe-to-remove. Optimistic; the server answers with the removed row
+ * whole and its Undo receipt, which the screen keeps for Undo. Failure copy is the caller's
+ * (silentError), so the global net doesn't toast twice.
+ */
+export function useRemoveGroceryItem() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      listId,
+      itemId,
+    }: {
+      listId: number;
+      itemId: number;
+    }): Promise<GroceryRemoval> => {
+      const res = await apiRequest(
+        "DELETE",
+        `/api/meal-plan/grocery-lists/${listId}/items/${itemId}`,
+      );
+      return res.json();
+    },
+    onMutate: ({ listId, itemId }) =>
+      removeFromCachedList(queryClient, listId, (i) => i.id !== itemId),
+    onError: (_err, { listId }, context) => {
+      if (context?.prev) {
+        queryClient.setQueryData(
+          ["/api/meal-plan/grocery-lists", listId],
+          context.prev,
+        );
+      }
+    },
+    onSettled: (_data, _err, { listId }) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["/api/meal-plan/grocery-lists", listId],
+      });
+    },
+    meta: { silentError: true },
+  });
+}
+
+/** The ⋯ menu's Clear ticked items / Clear all items. Optimistic. */
+export function useClearGroceryItems() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      listId,
+      which,
+    }: {
+      listId: number;
+      which: "checked" | "all";
+    }): Promise<GroceryRemoval> => {
+      const res = await apiRequest(
+        "POST",
+        `/api/meal-plan/grocery-lists/${listId}/items/clear`,
+        { which },
+      );
+      return res.json();
+    },
+    onMutate: ({ listId, which }) =>
+      removeFromCachedList(queryClient, listId, (i) =>
+        which === "checked" ? !i.isChecked : false,
+      ),
+    onError: (_err, { listId }, context) => {
+      if (context?.prev) {
+        queryClient.setQueryData(
+          ["/api/meal-plan/grocery-lists", listId],
+          context.prev,
+        );
+      }
+    },
+    onSettled: (_data, _err, { listId }) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["/api/meal-plan/grocery-lists", listId],
+      });
+    },
+    meta: { silentError: true },
+  });
+}
+
+/** Undo a removal: send the removed rows back as the server gave them. */
+export function useRestoreGroceryItems() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      listId,
+      items,
+      receipt,
+    }: GroceryRemoval & {
+      listId: number;
+    }): Promise<{ items: GroceryListItem[]; skipped: number }> => {
+      const res = await apiRequest(
+        "POST",
+        `/api/meal-plan/grocery-lists/${listId}/items/restore`,
+        { items, receipt },
+      );
+      return res.json();
+    },
+    onSettled: (_data, _err, { listId }) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["/api/meal-plan/grocery-lists", listId],
+      });
+    },
+    meta: { silentError: true },
+  });
+}
