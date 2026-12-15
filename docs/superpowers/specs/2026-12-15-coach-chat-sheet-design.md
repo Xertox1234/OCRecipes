@@ -34,7 +34,8 @@ So the Coach **stays a tab underneath** and is only dressed as a sheet:
 - **What works:** a small tab navigator on the same `TabRouter` (`useNavigationBuilder`) that draws the scenes itself and reuses the stock `BottomTabBar`. Routes, deep links, `openCoachConversation` and the unread logic stay as they are. Seen: Plan shows under the Coach mid-drag; tap-close and flick-close both land on the tab the Coach came from, with the tab bar back. Hidden tabs are out of the accessibility tree. The Coach reports a tab-bar height of 0, so the gap under the composer goes.
 - **Cost:** we own the tab scene container. The tab cross-fade (owner ruling 2026-10-19) is not rebuilt yet; slice 1 restores it or asks.
 - **Found:** the grab handle must sit below the status bar (iOS takes touches there for scroll-to-top); a drag during the 320 ms opening slide is ignored (slice 1: let the drag take over the animation); the sheet needs a visible top edge (radius or shadow) where it meets the tab behind.
-- **Not yet checked:** a reply streaming through a close (needs one paid Coach message); a pushed screen having no drag; Android, including the back button.
+- **A reply survives a close** (two paid messages, owner OK 2026-12-15): sent, closed within a second; the full reply was saved, the unread dot lit, and the "Coach replied — tap to open" toast showed over Plan.
+- **Not yet checked:** a pushed screen having no drag; Android, including the back button; whether the tab buttons are still in the accessibility tree (the simulator's reader didn't list them; compare with the stock bar in slice 1).
 
 ## Slices (one PR each, in order)
 
