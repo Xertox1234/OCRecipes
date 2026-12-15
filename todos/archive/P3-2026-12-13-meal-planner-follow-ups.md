@@ -3,10 +3,10 @@
 ---
 
 title: "Meal planner follow-ups from the 2026-12-13 critique and review"
-status: backlog
+status: done
 priority: low
 created: 2026-12-13
-updated: 2026-12-13
+updated: 2026-12-15
 assignee:
 labels: [deferred, client]
 github_issue:
@@ -25,12 +25,12 @@ The 2026-12-13 impeccable critique of the Plan tab scored 26/40; the owner scope
 
 ## Acceptance Criteria
 
-- [ ] Back from the day screen shows the week of the day the user stepped to, not the week they came from (`MealPlanDayScreen` keeps `selectedDate` in local state only; `MealPlanHomeScreen` keeps its own `weekAnchor`).
-- [ ] The day screen opens with its planned meals already expanded on the first paint, with no one-frame collapsed flash on mount or on a day step within the same week (`expandedSections` is seeded in an effect).
-- [ ] On a grid row whose cells have pictures, the row label lines up with the titles (picture cells draw the title in the bottom overlay; text-only cells and the row label start at the top).
-- [ ] The duplicate `testID="meal-plan-home-scroll"` on the day screen's ScrollView gets its own ID (critique F10), with its tests updated.
-- [ ] Decide with the owner whether empty grid cells get quieter than planned ones (critique F8) and whether a day header needs a tap cue (F9); dead space under the day list (F11).
-- [ ] Check that the last day column's kcal cell (`marginRight: -GRID_COLUMN_GAP` in `WeekGrid.tsx`) stays within the grid's end padding.
+- [x] Back from the day screen shows the week of the day the user stepped to, not the week they came from (`MealPlanDayScreen` keeps `selectedDate` in local state only; `MealPlanHomeScreen` keeps its own `weekAnchor`).
+- [x] The day screen opens with its planned meals already expanded on the first paint, with no one-frame collapsed flash on mount or on a day step within the same week (`expandedSections` is seeded in an effect).
+- [x] ~~On a grid row whose cells have pictures, the row label lines up with the titles~~ — owner 2026-12-15: leave as is. The overlay's height follows the title, so picture titles in one row start at different heights; no single label position matches them.
+- [x] The duplicate `testID="meal-plan-home-scroll"` on the day screen's ScrollView gets its own ID (critique F10), with its tests updated.
+- [x] Decided with the owner (2026-12-13): F8 empty cells stay as they are; F9 yes, a small chevron after the date in each day header (done); F11 closed, resolved by F1 and the calorie strip.
+- [x] Check that the last day column's kcal cell (`marginRight: -GRID_COLUMN_GAP` in `WeekGrid.tsx`) stays within the grid's end padding.
 
 ## Implementation Notes
 
@@ -58,3 +58,8 @@ The 2026-12-13 impeccable critique of the Plan tab scored 26/40; the owner scope
 ### 2026-12-13
 
 - Initial creation (deferred from the meal planner cook PR review).
+
+### 2026-12-15
+
+- Done on `fix/meal-planner-follow-ups`: the day screen sets `weekOf` on the MealPlanHome route as the day changes (Back, swipe and Android back all land on that week); open meals are seeded during render, not in an effect; the day ScrollView is `meal-plan-day-scroll`; day headers carry a chevron.
+- kcal cell check: `getGridLayout`'s end padding is the gap plus the peek plus the rounding, never under 16pt (existing test "sizes the content so its scroll end is a whole number of columns"), so the last kcal cell's 6pt reach stays inside it.
