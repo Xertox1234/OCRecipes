@@ -1,6 +1,6 @@
 ---
 title: "Popular-picks storage tests fail on a dev database that has leftover rows"
-status: backlog
+status: done
 priority: low
 created: 2026-12-15
 updated: 2026-12-15
@@ -23,11 +23,19 @@ The owner OK'd deleting the leftovers to unblock that push. CI starts from an em
 
 ## Acceptance Criteria
 
-- [ ] The popular-picks tests pass with unrelated `ai_suggestion` meal-plan rows already committed in the database. Prove it: commit 2–3 such rows owned by another user, run `npx vitest run server/storage/__tests__/meal-plan-analytics.test.ts`, then delete them.
-- [ ] The production query keeps counting across all users: no behaviour change to `getPopularPicksByMealType`.
+- [x] The popular-picks tests pass with unrelated `ai_suggestion` meal-plan rows already committed in the database. Prove it: commit 2–3 such rows owned by another user, run `npx vitest run server/storage/__tests__/meal-plan-analytics.test.ts`, then delete them.
+- [x] The production query keeps counting across all users: no behaviour change to `getPopularPicksByMealType`.
 
 ## Implementation Notes
 
 - File in scope: `server/storage/__tests__/meal-plan-analytics.test.ts` (the `describe("getPopularPicksByMealType")` block, about lines 521–700).
 - Preferred approach: make the fixtures unique and assert relative to them. For example, give each test recipe a title unique to the run, and assert on rows filtered to those titles, or compare against a count taken before the inserts. Do not add a test-only parameter to the production query.
 - Do not delete dev data from inside a test.
+
+## Updates
+
+### 2026-12-15
+
+- Done on `fix/popular-picks-tests`. Every fixture title carries a per-run id; the tests read with `limit` 10,000 (the query's own parameter; its default top 5 let committed rows push fixtures out) and assert only on this run's picks. "Returns empty when no ai_suggestion items exist" became "leaves out planned recipes that are not AI suggestions", and the bare-pick test now checks there is exactly one pick before reading it.
+- Proof: committed 6 `ai_suggestion` dinner picks owned by the local dev account (titles Bowl, Popular Bowl, Crowded Bowl, Leftover A–C): before the change 6 of 7 popular-picks tests failed; after it all 28 tests in the file passed. The 6 rows and their 6 meal-plan items were then deleted and the file passed again (28/28).
+- `server/storage/meal-plan-analytics.ts` is unchanged.
