@@ -45,6 +45,12 @@ interface CardProps {
   onPress?: () => void;
   /** Custom styles */
   style?: StyleProp<ViewStyle>;
+  /**
+   * Styles for the inner content wrapper, which pads by `Spacing.xl` (or
+   * `Spacing.lg` under an image). Pass `{ padding: ... }` here to change the
+   * inner padding: padding on `style` stacks on top of it instead.
+   */
+  contentStyle?: StyleProp<ViewStyle>;
   /** Accessibility label */
   accessibilityLabel?: string;
   /** Accessibility hint */
@@ -76,6 +82,7 @@ export function Card({
   children,
   onPress,
   style,
+  contentStyle,
   accessibilityLabel,
   accessibilityHint,
   accessibilityElementsHidden,
@@ -136,7 +143,13 @@ export function Card({
           ) : null}
         </View>
       ) : null}
-      <View style={[styles.contentContainer, !image && styles.contentOnly]}>
+      <View
+        style={[
+          styles.contentContainer,
+          !image && styles.contentOnly,
+          contentStyle,
+        ]}
+      >
         {title ? (
           <ThemedText type="h4" style={styles.cardTitle}>
             {title}

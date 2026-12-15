@@ -144,6 +144,11 @@ const HistoryItem = React.memo(function HistoryItem({
     ? `${Math.round(parseFloat(item.calories))} calories`
     : "calories unknown";
 
+  // Brand and serving share one line so the row stays two lines tall.
+  const metaLine = [item.brandName, item.servingSize]
+    .filter((part): part is string => !!part && part !== "null")
+    .join(" · ");
+
   const enteringAnimation = reducedMotion
     ? undefined
     : FadeInDown.delay(Math.min(index, MAX_ANIMATED_INDEX) * 50).duration(300);
@@ -165,7 +170,7 @@ const HistoryItem = React.memo(function HistoryItem({
             onAction: () => onFavourite(item.id),
           }}
         >
-          <Card elevation={1} style={styles.itemCard}>
+          <Card elevation={1} contentStyle={styles.itemCard}>
             <View style={styles.itemContent}>
               <Pressable
                 onPress={handlePress}
@@ -195,27 +200,16 @@ const HistoryItem = React.memo(function HistoryItem({
                   >
                     {item.productName}
                   </ThemedText>
-                  {item.brandName && item.brandName !== "null" ? (
+                  {metaLine ? (
                     <ThemedText
                       type="small"
                       style={{ color: theme.textSecondary }}
                       numberOfLines={1}
                     >
-                      {item.brandName}
+                      {metaLine}
                     </ThemedText>
                   ) : null}
-                  {item.servingSize && item.servingSize !== "null" ? (
-                    <ThemedText
-                      type="caption"
-                      style={{
-                        color: theme.textSecondary,
-                        marginTop: Spacing.xs,
-                      }}
-                    >
-                      Serving: {item.servingSize}
-                    </ThemedText>
-                  ) : null}
-                  {item.protein || item.carbs || item.fat ? (
+                  <View style={styles.bottomRow}>
                     <View style={styles.macroRow}>
                       {item.protein && !isNaN(parseFloat(item.protein)) ? (
                         <ThemedText
@@ -242,21 +236,18 @@ const HistoryItem = React.memo(function HistoryItem({
                         </ThemedText>
                       ) : null}
                     </View>
-                  ) : null}
-                </View>
-
-                <View style={styles.itemCalories}>
-                  <ThemedText type="h4" style={{ color: theme.calorieAccent }}>
-                    {item.calories
-                      ? Math.round(parseFloat(item.calories))
-                      : "—"}
-                  </ThemedText>
-                  <ThemedText
-                    type="caption"
-                    style={{ color: theme.textSecondary }}
-                  >
-                    kcal
-                  </ThemedText>
+                    <ThemedText type="small" style={styles.itemCaloriesValue}>
+                      {item.calories
+                        ? Math.round(parseFloat(item.calories))
+                        : "—"}
+                      <ThemedText
+                        type="caption"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        {" kcal"}
+                      </ThemedText>
+                    </ThemedText>
+                  </View>
                 </View>
               </Pressable>
 
@@ -572,7 +563,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   itemCard: {
-    padding: Spacing.lg,
+    padding: Spacing.md,
   },
   itemContent: {
     flexDirection: "row",
@@ -593,14 +584,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   itemImage: {
-    width: 56,
-    height: 56,
+    width: 48,
+    height: 48,
     borderRadius: BorderRadius.xs,
     alignSelf: "center",
   },
   itemPlaceholder: {
-    width: 56,
-    height: 56,
+    width: 48,
+    height: 48,
     borderRadius: BorderRadius.xs,
     justifyContent: "center",
     alignItems: "center",
@@ -612,15 +603,21 @@ const styles = StyleSheet.create({
   itemName: {
     fontFamily: FontFamily.semiBold,
   },
-  macroRow: {
+  bottomRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: Spacing.sm,
     marginTop: Spacing.xs,
   },
-  itemCalories: {
-    alignItems: "flex-end",
-    marginRight: Spacing.xs,
+  itemCaloriesValue: {
+    fontFamily: FontFamily.semiBold,
+  },
+  macroRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
   },
   errorContainer: {
     flex: 1,

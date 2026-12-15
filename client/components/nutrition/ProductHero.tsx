@@ -35,7 +35,10 @@ export function ProductHero({
         entering={reducedMotion ? undefined : FadeIn.duration(400)}
         style={[
           styles.imageCard,
-          { backgroundColor: theme.backgroundSecondary },
+          // The card surface, not the tinted one: most product shots are on
+          // white, so a white frame hides the photo's edges instead of
+          // letterboxing it between two beige bands.
+          { backgroundColor: theme.surface },
         ]}
       >
         <FallbackImage
@@ -96,18 +99,18 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 150,
   },
+  // Left-aligned like every section heading below it ("For you", "Heads
+  // up", the panel), so the alignment no longer flips mid-screen.
   productName: {
     fontSize: 22,
     lineHeight: 28,
-    textAlign: "center",
     marginBottom: Spacing.xs,
   },
   brandName: {
-    textAlign: "center",
-    marginBottom: Spacing.xs,
+    marginBottom: Spacing.lg,
   },
   servingSize: {
-    textAlign: "center",
+    marginTop: -Spacing.md,
     marginBottom: Spacing.lg,
   },
 });

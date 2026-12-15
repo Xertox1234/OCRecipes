@@ -183,6 +183,40 @@ export default function ItemDetailScreen() {
     );
   }
 
+  const imageUri = resolveImageUrl(item.imageUrl) ?? undefined;
+  const toGrams = (v?: string | null) => {
+    const n = v ? parseFloat(v) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const macros = [
+    {
+      label: "Protein",
+      value: item.protein,
+      grams: toGrams(item.protein),
+      color: theme.proteinAccent,
+    },
+    {
+      label: "Carbs",
+      value: item.carbs,
+      grams: toGrams(item.carbs),
+      color: theme.carbsAccent,
+    },
+    {
+      label: "Fat",
+      value: item.fat,
+      grams: toGrams(item.fat),
+      color: theme.fatAccent,
+    },
+  ];
+  const macroTotal = macros.reduce((sum, m) => sum + m.grams, 0);
+  // Protein, carbs and fat already lead the summary card above; the facts
+  // list carries the rest instead of repeating them.
+  const otherNutrients = [
+    { label: "Fiber", value: item.fiber, unit: "g" },
+    { label: "Sugar", value: item.sugar, unit: "g" },
+    { label: "Sodium", value: item.sodium, unit: "mg" },
+  ].filter((n) => !!n.value);
+
   return (
     <ScreenScrollView
       headerInsetExtra={Spacing.lg}
@@ -197,39 +231,41 @@ export default function ItemDetailScreen() {
       <Animated.View
         entering={reducedMotion ? undefined : FadeIn.duration(300)}
       >
-        <Card elevation={2} style={styles.headerCard}>
-          <View style={styles.headerContent}>
+        <View style={styles.header}>
+          {imageUri ? (
             <FallbackImage
-              source={{ uri: resolveImageUrl(item.imageUrl) ?? undefined }}
+              source={{ uri: imageUri }}
               style={styles.productImage}
               fallbackStyle={{
                 ...styles.imagePlaceholder,
                 backgroundColor: theme.backgroundSecondary,
               }}
               fallbackIcon="package"
-              fallbackIconSize={40}
-              // Decorative: the product name is announced by the <h3>
-              // immediately below, so labelling the image only repeats it.
+              fallbackIconSize={28}
+              // Decorative: the product name is announced by the <h2>
+              // beside it, so labelling the image only repeats it.
             />
-            <View style={styles.headerInfo}>
-              <ThemedText type="h3">{item.productName}</ThemedText>
-              {item.brandName ? (
-                <ThemedText
-                  type="body"
-                  style={{ color: theme.textSecondary, marginTop: Spacing.xs }}
-                >
-                  {item.brandName}
-                </ThemedText>
-              ) : null}
+          ) : null}
+          <View style={styles.headerInfo}>
+            <ThemedText type="h2" accessibilityRole="header">
+              {item.productName}
+            </ThemedText>
+            {item.brandName ? (
               <ThemedText
-                type="caption"
-                style={{ color: theme.textSecondary, marginTop: Spacing.sm }}
+                type="body"
+                style={{ color: theme.textSecondary, marginTop: Spacing.xs }}
               >
-                Scanned {formatDate(item.scannedAt)}
+                {item.brandName}
               </ThemedText>
-            </View>
+            ) : null}
+            <ThemedText
+              type="caption"
+              style={{ color: theme.textSecondary, marginTop: Spacing.xs }}
+            >
+              Scanned {formatDate(item.scannedAt)}
+            </ThemedText>
           </View>
-        </Card>
+        </View>
       </Animated.View>
 
       <Animated.View
@@ -237,55 +273,86 @@ export default function ItemDetailScreen() {
           reducedMotion ? undefined : FadeInDown.delay(100).duration(300)
         }
       >
-        <ThemedText type="h4" style={styles.sectionTitle}>
-          Nutrition Facts
-        </ThemedText>
-        <Card elevation={1} style={styles.nutritionCard}>
+        <Card
+          elevation={1}
+          style={styles.cardGap}
+          contentStyle={styles.summaryCard}
+        >
+          <View style={styles.caloriesRow}>
+            <ThemedText type="h1" style={styles.caloriesValue}>
+              {item.calories ? Math.round(parseFloat(item.calories)) : "—"}
+            </ThemedText>
+            <ThemedText type="body" style={{ color: theme.textSecondary }}>
+              kcal
+            </ThemedText>
+          </View>
           {item.servingSize ? (
-            <ThemedText
-              type="caption"
-              style={[styles.servingSize, { color: theme.textSecondary }]}
-            >
+            <ThemedText type="caption" style={{ color: theme.textSecondary }}>
               Per serving: {item.servingSize}
             </ThemedText>
           ) : null}
-          <View style={styles.caloriesRow}>
-            <ThemedText type="body">Calories</ThemedText>
-            <ThemedText type="h2" style={{ color: theme.calorieAccent }}>
-              {item.calories ? Math.round(parseFloat(item.calories)) : "—"}
-            </ThemedText>
+          {macroTotal > 0 ? (
+            <View
+              style={[
+                styles.macroBar,
+                { backgroundColor: theme.backgroundSecondary },
+              ]}
+              accessible={false}
+            >
+              {macros.map((m) =>
+                m.grams > 0 ? (
+                  <View
+                    key={m.label}
+                    style={{ flex: m.grams, backgroundColor: m.color }}
+                  />
+                ) : null,
+              )}
+            </View>
+          ) : null}
+          <View style={styles.macroLegend}>
+            {macros.map((m) => (
+              <View key={m.label} style={styles.macroLegendItem}>
+                <View style={styles.macroLegendLabel}>
+                  <View
+                    style={[styles.macroDot, { backgroundColor: m.color }]}
+                    accessible={false}
+                  />
+                  <ThemedText
+                    type="caption"
+                    style={{ color: theme.textSecondary }}
+                  >
+                    {m.label}
+                  </ThemedText>
+                </View>
+                <ThemedText type="h4">
+                  {m.value ? `${Math.round(m.grams)} g` : "—"}
+                </ThemedText>
+              </View>
+            ))}
           </View>
-          <View
-            style={[styles.nutritionDivider, { backgroundColor: theme.border }]}
-          />
-          <NutritionRow
-            label="Protein"
-            value={item.protein}
-            unit="g"
-            color={theme.proteinAccent}
-          />
-          <NutritionRow
-            label="Carbohydrates"
-            value={item.carbs}
-            unit="g"
-            color={theme.carbsAccent}
-          />
-          <NutritionRow
-            label="Fat"
-            value={item.fat}
-            unit="g"
-            color={theme.fatAccent}
-          />
-          {item.fiber ? (
-            <NutritionRow label="Fiber" value={item.fiber} unit="g" />
-          ) : null}
-          {item.sugar ? (
-            <NutritionRow label="Sugar" value={item.sugar} unit="g" />
-          ) : null}
-          {item.sodium ? (
-            <NutritionRow label="Sodium" value={item.sodium} unit="mg" />
-          ) : null}
         </Card>
+
+        {otherNutrients.length > 0 ? (
+          <>
+            <ThemedText type="h4" style={styles.sectionTitle}>
+              Nutrition facts
+            </ThemedText>
+            <Card elevation={1} contentStyle={styles.nutritionCard}>
+              {otherNutrients.map((n, i) => (
+                <View
+                  key={n.label}
+                  style={
+                    i > 0
+                      ? [styles.rowDivider, { borderTopColor: theme.border }]
+                      : undefined
+                  }
+                >
+                  <NutritionRow label={n.label} value={n.value} unit={n.unit} />
+                </View>
+              ))}
+            </Card>
+          </>
+        ) : null}
       </Animated.View>
     </ScreenScrollView>
   );
@@ -301,55 +368,83 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.md,
   },
-  headerCard: {
-    padding: Spacing.lg,
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
     marginBottom: Spacing.xl,
   },
-  headerContent: {
-    flexDirection: "row",
-    gap: Spacing.lg,
-  },
   productImage: {
-    width: 100,
-    height: 100,
-    borderRadius: BorderRadius.lg,
+    width: 64,
+    height: 64,
+    borderRadius: BorderRadius.sm,
   },
   imagePlaceholder: {
-    width: 100,
-    height: 100,
-    borderRadius: BorderRadius.lg,
+    width: 64,
+    height: 64,
+    borderRadius: BorderRadius.sm,
     justifyContent: "center",
     alignItems: "center",
   },
   headerInfo: {
     flex: 1,
-    justifyContent: "center",
+  },
+  summaryCard: {
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  caloriesValue: {
+    fontFamily: FontFamily.bold,
+  },
+  macroBar: {
+    flexDirection: "row",
+    height: 10,
+    borderRadius: BorderRadius.full,
+    overflow: "hidden",
+    gap: 2,
+    marginTop: Spacing.sm,
+  },
+  macroLegend: {
+    flexDirection: "row",
+    marginTop: Spacing.sm,
+  },
+  macroLegendItem: {
+    flex: 1,
+    gap: 2,
+  },
+  macroLegendLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  macroDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   sectionTitle: {
     marginBottom: Spacing.md,
   },
   nutritionCard: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs,
+  },
+  cardGap: {
     marginBottom: Spacing.xl,
   },
-  servingSize: {
-    marginBottom: Spacing.md,
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   caloriesRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: Spacing.sm,
-  },
-  nutritionDivider: {
-    height: 1,
-    marginVertical: Spacing.md,
+    alignItems: "baseline",
+    gap: Spacing.xs,
   },
   nutritionRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: Spacing.xs,
+    paddingVertical: Spacing.sm,
   },
   nutritionValue: {
     fontFamily: FontFamily.semiBold,

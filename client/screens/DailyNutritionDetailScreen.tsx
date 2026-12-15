@@ -28,13 +28,7 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { useDailyBudget } from "@/hooks/useDailyBudget";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import type { GoalsResponse } from "@/types/api";
-import {
-  Colors,
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Colors, Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 
 type AppTheme = (typeof Colors)["light"];
 
@@ -105,7 +99,7 @@ function MacroProgressBar({
       <View
         style={[
           styles.progressTrack,
-          { backgroundColor: withOpacity(theme.border, 0.3) },
+          { backgroundColor: theme.backgroundSecondary },
         ]}
       >
         <Animated.View
@@ -282,32 +276,25 @@ export default function DailyNutritionDetailScreen() {
     >
       {/* CalorieRing hero section */}
       <View style={styles.ringSection}>
-        <CalorieRing
-          consumed={consumed}
-          goal={calorieGoal}
-          protein={protein}
-          carbs={carbs}
-          fat={fat}
-        />
+        <CalorieRing consumed={consumed} goal={calorieGoal} />
       </View>
 
-      {/* Remaining calories card */}
-      <Animated.View entering={entering}>
-        <Card style={styles.remainingCard}>
-          <ThemedText
-            type="h4"
-            accessibilityLabel={`${remaining} calories remaining`}
-          >
-            {remaining.toLocaleString()} calories remaining
-          </ThemedText>
-          <ThemedText
-            type="caption"
-            style={{ color: theme.textSecondary }}
-            accessibilityLabel={`${itemCount} ${itemCount === 1 ? "item" : "items"} logged today`}
-          >
-            {itemCount} {itemCount === 1 ? "item" : "items"} logged today
-          </ThemedText>
-        </Card>
+      {/* Remaining calories: the ring's subtitle, not a card of its own */}
+      <Animated.View entering={entering} style={styles.remainingBlock}>
+        <ThemedText
+          type="h4"
+          style={styles.remainingText}
+          accessibilityLabel={`${remaining} calories remaining`}
+        >
+          {remaining.toLocaleString()} calories remaining
+        </ThemedText>
+        <ThemedText
+          type="caption"
+          style={[styles.remainingText, { color: theme.textSecondary }]}
+          accessibilityLabel={`${itemCount} ${itemCount === 1 ? "item" : "items"} logged today`}
+        >
+          {itemCount} {itemCount === 1 ? "item" : "items"} logged today
+        </ThemedText>
       </Animated.View>
 
       {/* Macro detail section */}
@@ -317,17 +304,19 @@ export default function DailyNutritionDetailScreen() {
         }
         style={styles.macroSection}
       >
-        <ThemedText type="h4" style={styles.macroSectionTitle}>
-          Macro Breakdown
-        </ThemedText>
-        {macros.map((macro) => (
-          <MacroProgressBar
-            key={macro.label}
-            macro={macro}
-            theme={theme}
-            reducedMotion={reducedMotion}
-          />
-        ))}
+        <Card contentStyle={styles.macroCard}>
+          <ThemedText type="h4" style={styles.macroSectionTitle}>
+            Macro breakdown
+          </ThemedText>
+          {macros.map((macro) => (
+            <MacroProgressBar
+              key={macro.label}
+              macro={macro}
+              theme={theme}
+              reducedMotion={reducedMotion}
+            />
+          ))}
+        </Card>
       </Animated.View>
     </ScrollView>
   );
@@ -380,20 +369,27 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     alignItems: "center",
   },
-  remainingCard: {
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.lg,
+  remainingBlock: {
+    alignItems: "center",
+    gap: 2,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xl,
+  },
+  remainingText: {
+    textAlign: "center",
+  },
+  macroCard: {
+    padding: Spacing.lg,
+    gap: Spacing.md,
   },
   macroSection: {
     paddingHorizontal: Spacing.lg,
     marginBottom: Spacing.lg,
   },
   macroSectionTitle: {
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.xs,
   },
-  macroRow: {
-    marginBottom: Spacing.md,
-  },
+  macroRow: {},
   macroHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -409,12 +405,12 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
   },
   progressTrack: {
-    height: 8,
-    borderRadius: BorderRadius.xs / 2,
+    height: 10,
+    borderRadius: BorderRadius.full,
     overflow: "hidden",
   },
   progressFill: {
-    height: 8,
-    borderRadius: BorderRadius.xs / 2,
+    height: 10,
+    borderRadius: BorderRadius.full,
   },
 });

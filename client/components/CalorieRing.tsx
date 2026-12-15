@@ -27,17 +27,11 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 interface CalorieRingProps {
   consumed: number;
   goal: number;
-  protein: number;
-  carbs: number;
-  fat: number;
 }
 
 export const CalorieRing = React.memo(function CalorieRing({
   consumed,
   goal,
-  protein,
-  carbs,
-  fat,
 }: CalorieRingProps) {
   const { theme } = useTheme();
   const progress = useSharedValue(0);
@@ -65,7 +59,8 @@ export const CalorieRing = React.memo(function CalorieRing({
         now: consumed,
         text: `${consumed} of ${goal} calories`,
       }}
-      accessibilityLabel={`${consumed} of ${goal} calories consumed. ${protein} grams protein, ${carbs} grams carbs, ${fat} grams fat`}
+      // Macros are announced by the macro bars below the ring.
+      accessibilityLabel={`${consumed} of ${goal} calories consumed`}
     >
       <View style={styles.ringWrapper}>
         <Svg width={RING_SIZE} height={RING_SIZE}>
@@ -125,40 +120,6 @@ export const CalorieRing = React.memo(function CalorieRing({
         </View>
       </View>
       {/* Macro breakdown below ring */}
-      <View style={styles.macrosRow}>
-        <View style={styles.macroItem}>
-          <ThemedText
-            style={[styles.macroValue, { color: theme.proteinAccent }]}
-          >
-            {protein}g
-          </ThemedText>
-          <ThemedText
-            style={[styles.macroLabel, { color: theme.textSecondary }]}
-          >
-            Protein
-          </ThemedText>
-        </View>
-        <View style={styles.macroItem}>
-          <ThemedText style={[styles.macroValue, { color: theme.carbsAccent }]}>
-            {carbs}g
-          </ThemedText>
-          <ThemedText
-            style={[styles.macroLabel, { color: theme.textSecondary }]}
-          >
-            Carbs
-          </ThemedText>
-        </View>
-        <View style={styles.macroItem}>
-          <ThemedText style={[styles.macroValue, { color: theme.fatAccent }]}>
-            {fat}g
-          </ThemedText>
-          <ThemedText
-            style={[styles.macroLabel, { color: theme.textSecondary }]}
-          >
-            Fat
-          </ThemedText>
-        </View>
-      </View>
     </View>
   );
 });
@@ -187,22 +148,5 @@ const styles = StyleSheet.create({
   goalLabel: {
     fontSize: 13,
     fontFamily: FontFamily.medium,
-  },
-  macrosRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: Spacing["4xl"],
-    marginTop: Spacing.md,
-  },
-  macroItem: {
-    alignItems: "center",
-  },
-  macroValue: {
-    fontSize: 17,
-    fontFamily: FontFamily.bold,
-  },
-  macroLabel: {
-    fontSize: 11,
-    marginTop: 2,
   },
 });
