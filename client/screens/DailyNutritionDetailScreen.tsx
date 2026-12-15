@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import Animated, {
   FadeInDown,
@@ -20,6 +22,7 @@ import Animated, {
   Easing,
 } from "react-native-reanimated";
 
+import { Button } from "@/components/Button";
 import { CalorieRing } from "@/components/CalorieRing";
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
@@ -28,6 +31,7 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { useDailyBudget } from "@/hooks/useDailyBudget";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import type { GoalsResponse } from "@/types/api";
+import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { Colors, Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 
 import {
@@ -36,6 +40,11 @@ import {
 } from "./DailyNutritionDetailScreen-utils";
 
 type AppTheme = (typeof Colors)["light"];
+
+type DailyNutritionNavProp = NativeStackNavigationProp<
+  RootStackParamList,
+  "DailyNutritionDetail"
+>;
 
 interface MacroInfo {
   label: string;
@@ -117,6 +126,7 @@ function MacroProgressBar({
 
 export default function DailyNutritionDetailScreen() {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<DailyNutritionNavProp>();
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
 
@@ -315,6 +325,16 @@ export default function DailyNutritionDetailScreen() {
           ))}
         </Card>
       </Animated.View>
+
+      <View style={styles.logAnotherSection}>
+        <Button
+          variant="outline"
+          onPress={() => navigation.navigate("QuickLog")}
+          accessibilityHint="Opens Quick Log"
+        >
+          Log another
+        </Button>
+      </View>
     </ScrollView>
   );
 }
@@ -382,6 +402,9 @@ const styles = StyleSheet.create({
   macroSection: {
     paddingHorizontal: Spacing.lg,
     marginBottom: Spacing.lg,
+  },
+  logAnotherSection: {
+    paddingHorizontal: Spacing.lg,
   },
   macroSectionTitle: {
     marginBottom: Spacing.xs,
