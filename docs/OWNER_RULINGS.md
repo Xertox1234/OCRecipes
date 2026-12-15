@@ -94,6 +94,14 @@ user data.
   above the centred greeting, the day's recap as a grey line under it; the bubble holds only the
   check-in question, white with a hairline (never the user's tan), right on the composer with its
   chips; the header's thread chips hide on the empty chat behind a Conversations icon.
+- **Coach chat as a full-height sheet** (2026-12-15, after ChatGPT/Mobbin research and mockups;
+  owner: "Ok I like C"). Replaces the header parts of the two lines above. The Coach opens as a
+  full-height sheet over the current tab and closes with a swipe down (or a Close button, or back)
+  to that tab; the Coach button stays in the tab bar. Header: menu left, new chat right, small
+  thread title; no "Coach" title, no thread chips, no Conversations icon (they move to the menu).
+  Composer: "+" (photo, barcode), mic in the field, one orange button. The check-in bubble keeps
+  only its question; its answer buttons show only while the text field is focused (owner: "they
+  can appear when I click the text area"). Plan: `docs/superpowers/specs/2026-12-15-coach-chat-sheet-design.md`.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at
   sign-in, ever; two-step is optional and by emailed code only. Don't re-propose authenticator
   apps, recovery codes or a 15-character policy. A wrong identity-token key keeps the server running

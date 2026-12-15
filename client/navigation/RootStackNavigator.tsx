@@ -251,7 +251,9 @@ export type RootStackParamList = {
     remixSourceRecipeId?: number;
     remixSourceRecipeTitle?: string;
   };
-  AllConversations: undefined;
+  /** focusSearch: the Coach menu's "Search chats" opens with the search
+   * field focused. */
+  AllConversations: { focusSearch?: boolean } | undefined;
   NotebookScreen: undefined;
   NotebookEntry: { entryId?: number };
 };

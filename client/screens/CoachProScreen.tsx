@@ -8,11 +8,12 @@ import React, {
 import {
   View,
   Pressable,
-  ScrollView,
   StyleSheet,
   AppState,
+  Platform,
+  type ViewInstance,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -50,18 +51,21 @@ import { useCoachWarmUp } from "@/hooks/useCoachWarmUp";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { ThemedText } from "@/components/ThemedText";
 import CoachChat from "@/components/coach/CoachChat";
+import { CoachMenu } from "@/components/coach/CoachMenu";
 import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
-import { LinearGradient } from "expo-linear-gradient";
+  coachHeaderTitle,
+  recentConversations,
+} from "@/components/coach/coach-menu-utils";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { useAcknowledgeReminders } from "@/hooks/useAcknowledgeReminders";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { logger } from "@/lib/logger";
 import type { CoachChatNavigationProp } from "@/types/navigation";
 import type { ChatStackParamList } from "@/navigation/ChatStackNavigator";
+import {
+  useCoachSheetDrag,
+  useCoachSheetTopInset,
+} from "@/navigation/CoachSheetFrame";
 import {
   getCachedLastBriefSeenDate,
   markBriefSeen,
@@ -75,7 +79,10 @@ import type { BriefForm } from "@shared/lib/opening-brief";
 
 export default function CoachProScreen() {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  // The status bar, plus room for the Coach sheet's grab handle above the
+  // header; dragging the header down closes the sheet like the handle does.
+  const topInset = useCoachSheetTopInset();
+  const headerDrag = useCoachSheetDrag();
   const tabBarHeight = useBottomTabBarHeight();
   // While typing, the input drops the tab-bar padding — the keyboard covers
   // the tab bar then.
@@ -98,10 +105,14 @@ export default function CoachProScreen() {
   // The open conversation, once the list has shown it: lets "it left the
   // list" mean "it was deleted", not "the list has not caught up yet".
   const [listedId, setListedId] = useState<number | null>(null);
-  // Bottom edge of the page header (title row + thread bar), measured: the
-  // save popup hangs just under it (absolute children ignore the container's
-  // safe-area padding).
-  const [threadBarBottom, setThreadBarBottom] = useState<number | null>(null);
+  // Bottom edge of the header, measured: the save popup hangs just under it
+  // (absolute children ignore the container's safe-area padding).
+  const [headerBottom, setHeaderBottom] = useState<number | null>(null);
+  // The slide-in menu. The Coach stays mounted when the sheet closes, so it
+  // also closes whenever this screen loses focus (below).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const menuButtonRef = useRef<ViewInstance>(null);
   // Which conversation is on screen, so a reply that finishes while the user
   // is elsewhere is flagged unread (the tab dot and the "Coach replied"
   // toast). FOCUS is the signal: this tab screen stays mounted when its tab
@@ -174,25 +185,25 @@ export default function CoachProScreen() {
     confirmSaves();
     handleMessageSent();
   }, [confirmSaves, handleMessageSent]);
+  // Leaving also closes the menu (the sheet closing, or a screen opening
+  // over the Coach): it must not still be open when the Coach comes back.
   useEffect(
-    () => navigation.addListener("blur", confirmSaves),
+    () =>
+      navigation.addListener("blur", () => {
+        confirmSaves();
+        setMenuOpen(false);
+      }),
     [navigation, confirmSaves],
   );
 
-  const pinnedConversations = useMemo(
-    () => coachConversations.filter((c) => c.isPinned),
-    [coachConversations],
-  );
-  const unpinnedConversations = useMemo(
-    () => coachConversations.filter((c) => !c.isPinned).slice(0, 6),
-    [coachConversations],
-  );
+  // The menu's Recent list (pinned first): also where the first load picks
+  // the thread to open.
   const threadBarConversations = useMemo(
-    () => [...pinnedConversations, ...unpinnedConversations],
-    [pinnedConversations, unpinnedConversations],
+    () => recentConversations(coachConversations),
+    [coachConversations],
   );
 
-  // Set by the New chip: the user asked for an empty draft, so the first-load
+  // Set by New (the pencil): the user asked for an empty draft, so the first-load
   // auto-select below must not put a thread back (it re-runs whenever the id
   // returns to null, and the thread list can also arrive after New is tapped).
   // Cleared when a thread is picked or the draft's first message creates one.
@@ -264,9 +275,6 @@ export default function CoachProScreen() {
     : briefThread?.id === conversationId
       ? briefThread.brief
       : null;
-  // Owner 2026-12-14: the empty chat is the greeting alone, so its header
-  // trades the thread chips for one Conversations icon beside the Notebook.
-  const isEmptyChat = isDraft && shownBrief != null;
   const onBriefShown = useCallback(() => {
     if (draftForm === "full") markBriefSeen(localDateString(new Date()));
   }, [draftForm]);
@@ -424,8 +432,8 @@ export default function CoachProScreen() {
     [deleteConversation],
   );
 
-  // One pulse of the Notebook icon per new batch of saves (reduced motion:
-  // a colour change on the button instead).
+  // One pulse of the menu button (the Notebook is in the menu) per new batch
+  // of saves (reduced motion: a colour change on the button instead).
   const { reducedMotion } = useAccessibility();
   const hasSaves = notebookSaves.saves.length > 0;
   const pulse = useSharedValue(1);
@@ -438,289 +446,205 @@ export default function CoachProScreen() {
       ),
     );
   }, [hasSaves, reducedMotion, pulse]);
-  const notebookPulseStyle = useAnimatedStyle(() => ({
+  const menuPulseStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulse.get() }],
   }));
+
+  const headerTitle = coachHeaderTitle({
+    isDraft,
+    title: coachConversations.find((c) => c.id === conversationId)?.title,
+  });
 
   return (
     <View
       style={[
         styles.container,
-        { backgroundColor: theme.backgroundDefault, paddingTop: insets.top },
+        { backgroundColor: theme.backgroundDefault, paddingTop: topInset },
       ]}
     >
-      {/* The page header, like Plan, Home and Profile: a title to anchor the
-          tab, the thread chips under it, and a hairline its scrolled-up
-          messages pass beneath. Fixed, not collapsing: a chat scrolls all the
-          time, and the keyboard already takes half the screen. */}
-      <View
-        testID="coach-header"
-        style={[styles.header, { borderBottomColor: theme.border }]}
-        onLayout={(e) => {
-          const { y, height } = e.nativeEvent.layout;
-          setThreadBarBottom(y + height);
+      <CoachMenu
+        open={menuOpen}
+        onClose={closeMenu}
+        menuButtonRef={menuButtonRef}
+        reducedMotion={reducedMotion}
+        bottomInset={tabBarHeight}
+        conversations={threadBarConversations}
+        selectedId={conversationId}
+        turnBusy={turnBusy}
+        heldHint={HELD_HINT}
+        conversationsError={Boolean(conversationsError)}
+        hasPendingReminder={hasPendingReminder}
+        onSearch={() => {
+          closeMenu();
+          navigation.navigate("AllConversations", { focusSearch: true });
         }}
+        onNewChat={() => {
+          if (turnBusy) return;
+          closeMenu();
+          startDraft();
+        }}
+        onNotebook={
+          isCoachPro
+            ? () => {
+                closeMenu();
+                navigation.navigate("NotebookScreen");
+              }
+            : null
+        }
+        onReminders={() => {
+          closeMenu();
+          navigation.navigate("CoachReminders");
+        }}
+        onOpenConversation={(id) => {
+          // Same hold as startDraft: no switching threads mid-reply.
+          if (turnBusy && id !== conversationId) return;
+          closeMenu();
+          setNotFound(false);
+          setIsNewDraft(false);
+          setConversationId(id);
+        }}
+        onAllConversations={() => {
+          closeMenu();
+          navigation.navigate("AllConversations");
+        }}
+        onRetry={() => refetchConversations()}
       >
-        <View style={styles.titleRow}>
-          <ThemedText type="h2" accessibilityRole="header">
-            Coach
-          </ThemedText>
-          <View style={styles.titleActions}>
-            {isEmptyChat ? (
+        {/* The header (Coach sheet plan, slice 2): the menu button, the open
+          thread's name small in the middle, and the new-chat pencil. Dragging
+          it down closes the sheet like the handle does. */}
+        <GestureDetector gesture={headerDrag}>
+          <View
+            testID="coach-header"
+            style={[styles.header, { borderBottomColor: theme.border }]}
+            onLayout={(e) => {
+              const { y, height } = e.nativeEvent.layout;
+              setHeaderBottom(y + height);
+            }}
+          >
+            {/* New notebook saves pulse the menu button: the Notebook is
+              inside the menu now. */}
+            <Animated.View style={menuPulseStyle}>
               <Pressable
-                onPress={() => navigation.navigate("AllConversations")}
+                ref={menuButtonRef}
+                onPress={() => setMenuOpen(true)}
                 style={({ pressed }) => [
-                  styles.notebookButton,
-                  pressed && { backgroundColor: theme.backgroundSecondary },
+                  styles.roundButton,
+                  {
+                    borderColor: theme.border,
+                    backgroundColor:
+                      pressed || (hasSaves && reducedMotion)
+                        ? theme.backgroundSecondary
+                        : theme.surface,
+                  },
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel="Conversations"
+                accessibilityLabel="Open menu"
+                accessibilityState={{ expanded: menuOpen }}
               >
-                <Feather name="message-square" size={18} color={theme.text} />
+                <MenuGlyph color={theme.text} />
               </Pressable>
-            ) : null}
-            {isCoachPro ? (
-              <Animated.View style={notebookPulseStyle}>
-                <Pressable
-                  onPress={() => navigation.navigate("NotebookScreen")}
-                  style={({ pressed }) => [
-                    styles.notebookButton,
-                    (pressed || (hasSaves && reducedMotion)) && {
-                      backgroundColor: theme.backgroundSecondary,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Notebook"
-                >
-                  <Feather name="book-open" size={18} color={theme.text} />
-                </Pressable>
-              </Animated.View>
-            ) : null}
-          </View>
-        </View>
-        {isEmptyChat ? null : (
-          <View style={styles.threadBar}>
-            {/* Each thread-bar control is a real 44pt Pressable around the unchanged
-            36pt pill: hitSlop cannot reach past the bar's own bounds. */}
+            </Animated.View>
+            <ThemedText
+              numberOfLines={1}
+              style={styles.headerTitle}
+              accessibilityRole="header"
+            >
+              {headerTitle}
+            </ThemedText>
             <Pressable
               onPress={startDraft}
-              style={styles.threadTarget}
+              style={({ pressed }) => [
+                styles.roundButton,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: pressed
+                    ? theme.backgroundSecondary
+                    : theme.surface,
+                },
+                turnBusy && { opacity: 0.5 },
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Start a new coach conversation"
               accessibilityState={{ disabled: turnBusy }}
               accessibilityHint={turnBusy ? HELD_HINT : undefined}
             >
-              {({ pressed }) => (
-                <View
-                  style={[
-                    styles.newThreadButton,
-                    turnBusy && { opacity: 0.5 },
-                    {
-                      borderColor: theme.border,
-                      backgroundColor: pressed
-                        ? theme.backgroundSecondary
-                        : theme.backgroundDefault,
-                    },
-                  ]}
-                >
-                  <ThemedText
-                    type="caption"
-                    style={[styles.bold, { color: theme.link }]}
-                  >
-                    New
-                  </ThemedText>
-                </View>
-              )}
+              <Feather name="edit" size={20} color={theme.text} />
             </Pressable>
-            {conversationsError && threadBarConversations.length === 0 ? (
-              <Pressable
-                onPress={() => refetchConversations()}
-                style={[styles.threadTarget, styles.threadWide]}
-                accessibilityRole="button"
-                accessibilityLabel="Couldn't load conversations. Retry."
-              >
-                <View
-                  style={[styles.threadChip, { borderColor: theme.border }]}
-                >
-                  <Feather
-                    name="alert-circle"
-                    size={12}
-                    color={theme.textSecondary}
-                    style={styles.pinIcon}
-                    accessible={false}
-                  />
-                  <ThemedText
-                    type="caption"
-                    style={{ color: theme.textSecondary }}
-                    numberOfLines={1}
-                  >
-                    Couldn&apos;t load · Retry
-                  </ThemedText>
-                </View>
-              </Pressable>
-            ) : null}
-            <View style={styles.threadScrollWrap}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.threadList}
-              >
-                {threadBarConversations.map((conversation) => {
-                  const isSelected = conversation.id === conversationId;
-                  return (
-                    <Pressable
-                      key={conversation.id}
-                      onPress={() => {
-                        if (turnBusy) return;
-                        setNotFound(false);
-                        setIsNewDraft(false);
-                        setConversationId(conversation.id);
-                      }}
-                      style={[styles.threadTarget, styles.threadWide]}
-                      accessibilityRole="button"
-                      accessibilityState={{
-                        selected: isSelected,
-                        disabled: turnBusy && !isSelected,
-                      }}
-                      accessibilityHint={
-                        turnBusy && !isSelected ? HELD_HINT : undefined
-                      }
-                      accessibilityLabel={`${conversation.isPinned ? "Pinned. " : ""}Open coach conversation ${conversation.title}`}
-                    >
-                      <View
-                        style={[
-                          styles.threadChip,
-                          turnBusy && !isSelected && { opacity: 0.5 },
-                          {
-                            // Selected: a tinted fill with an accent edge.
-                            // Others: a quiet fill, no outline.
-                            borderColor: isSelected
-                              ? theme.link
-                              : "transparent",
-                            backgroundColor: isSelected
-                              ? withOpacity(theme.link, 0.12)
-                              : theme.backgroundSecondary,
-                          },
-                        ]}
-                      >
-                        {conversation.isPinned && (
-                          <Feather
-                            name="bookmark"
-                            size={10}
-                            color={theme.link}
-                            style={styles.pinIcon}
-                            accessible={false}
-                          />
-                        )}
-                        <ThemedText
-                          type="caption"
-                          numberOfLines={1}
-                          style={{
-                            flexShrink: 1,
-                            color: isSelected
-                              ? theme.text
-                              : theme.textSecondary,
-                          }}
-                        >
-                          {conversation.title || "Coach conversation"}
-                        </ThemedText>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-                <Pressable
-                  onPress={() => navigation.navigate("AllConversations")}
-                  style={[styles.threadTarget, styles.seeAllTarget]}
-                  accessibilityRole="button"
-                  accessibilityLabel="See all conversations"
-                >
-                  <View
-                    style={[styles.threadChip, { borderColor: theme.border }]}
-                  >
-                    <ThemedText
-                      type="caption"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      See all ›
-                    </ThemedText>
-                  </View>
-                </Pressable>
-              </ScrollView>
-              {/* The strip scrolls: fade its end into the header so a chip cut at
-            the edge reads as "more this way", not as a clipped label. */}
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  withOpacity(theme.backgroundDefault, 0),
-                  theme.backgroundDefault,
-                ]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.threadFade}
-              />
-            </View>
           </View>
-        )}
-      </View>
-      {isCoachPro ? (
-        <SavedToNotebookPopup
-          saves={notebookSaves.saves}
-          onUndo={notebookSaves.undo}
-          top={(threadBarBottom ?? insets.top + THREAD_BAR_FALLBACK_HEIGHT) + 4}
-        />
-      ) : null}
-      {notFound ? (
-        <View style={styles.notFound}>
-          <ThemedText
-            style={[styles.notFoundText, { color: theme.textSecondary }]}
-          >
-            {"This chat couldn't be found."}
-          </ThemedText>
-          <Pressable
-            onPress={startDraft}
-            hitSlop={12}
-            style={styles.notFoundButton}
-            accessibilityRole="button"
-            accessibilityLabel="Start a new chat"
-          >
-            <ThemedText style={{ color: theme.link }}>
-              Start a new chat
+        </GestureDetector>
+        {isCoachPro ? (
+          <SavedToNotebookPopup
+            saves={notebookSaves.saves}
+            onUndo={notebookSaves.undo}
+            top={(headerBottom ?? HEADER_FALLBACK_HEIGHT) + 4}
+          />
+        ) : null}
+        {notFound ? (
+          <View style={styles.notFound}>
+            <ThemedText
+              style={[styles.notFoundText, { color: theme.textSecondary }]}
+            >
+              {"This chat couldn't be found."}
             </ThemedText>
-          </Pressable>
-        </View>
-      ) : (
-        <CoachChat
-          conversationId={conversationId}
-          initialMessage={pendingInitialMessage}
-          onInitialMessageSent={handleInitialMessageSent}
-          onCreateConversation={handleCreateConversation}
-          onRefusedNewConversation={handleRefusedNewConversation}
-          isCoachPro={isCoachPro}
-          warmUpHook={warmUpHook}
-          onMessageSent={handleSend}
-          inputBarStyle={{
-            // Same side margin as the thread, and a gap above the tab bar
-            // so the field never sits on its top edge.
-            paddingHorizontal: Spacing.md,
-            paddingBottom: keyboardVisible
-              ? Spacing.sm
-              : tabBarHeight + Spacing.sm,
-          }}
-          onReminderHandled={handleMessageSent}
-          onReplyDone={checkForSaves}
-          onTurnBusyChange={setTurnBusy}
-          onDismissReminder={(type) => {
-            acknowledgeType(type).catch((err) =>
-              logger.warn("[CoachProScreen] acknowledgeType failed", err),
-            );
-          }}
-          openingBrief={
-            shownBrief
-              ? { brief: shownBrief, form: draftForm, onShown: onBriefShown }
-              : null
-          }
-        />
-      )}
+            <Pressable
+              onPress={startDraft}
+              hitSlop={12}
+              style={styles.notFoundButton}
+              accessibilityRole="button"
+              accessibilityLabel="Start a new chat"
+            >
+              <ThemedText style={{ color: theme.link }}>
+                Start a new chat
+              </ThemedText>
+            </Pressable>
+          </View>
+        ) : (
+          <CoachChat
+            conversationId={conversationId}
+            initialMessage={pendingInitialMessage}
+            onInitialMessageSent={handleInitialMessageSent}
+            onCreateConversation={handleCreateConversation}
+            onRefusedNewConversation={handleRefusedNewConversation}
+            isCoachPro={isCoachPro}
+            warmUpHook={warmUpHook}
+            onMessageSent={handleSend}
+            // iOS measures the keyboard wrapper from its parent, which starts
+            // below this screen's top space; Android resizes instead (#1694).
+            keyboardVerticalOffset={Platform.OS === "ios" ? topInset : 0}
+            inputBarStyle={{
+              // Same side margin as the thread, and a gap above the tab bar
+              // so the field never sits on its top edge.
+              paddingHorizontal: Spacing.md,
+              paddingBottom: keyboardVisible
+                ? Spacing.sm
+                : tabBarHeight + Spacing.sm,
+            }}
+            onReminderHandled={handleMessageSent}
+            onReplyDone={checkForSaves}
+            onTurnBusyChange={setTurnBusy}
+            onDismissReminder={(type) => {
+              acknowledgeType(type).catch((err) =>
+                logger.warn("[CoachProScreen] acknowledgeType failed", err),
+              );
+            }}
+            openingBrief={
+              shownBrief
+                ? { brief: shownBrief, form: draftForm, onShown: onBriefShown }
+                : null
+            }
+          />
+        )}
+      </CoachMenu>
+    </View>
+  );
+}
+
+/** The menu button's two lines, the lower one shorter (mockup board C). */
+function MenuGlyph({ color }: { color: string }) {
+  return (
+    <View style={styles.glyph} accessible={false}>
+      <View style={[styles.glyphLine, { backgroundColor: color, width: 16 }]} />
+      <View style={[styles.glyphLine, { backgroundColor: color, width: 10 }]} />
     </View>
   );
 }
@@ -733,67 +657,38 @@ function isConversationIdParam(id: unknown): id is number {
 /** Spoken on a thread control that is held while a reply is on its way. */
 const HELD_HINT = "Unavailable while Coach is replying";
 
-/** Title row and thread bar (44pt each) plus the bar's bottom padding — used
- * until the header is measured. */
-const THREAD_BAR_FALLBACK_HEIGHT = 44 + 44 + Spacing.sm;
+/** The header's height (its 44pt buttons plus padding) — used until the
+ * header is measured. */
+const HEADER_FALLBACK_HEIGHT = 44 + Spacing.md;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  notebookButton: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: BorderRadius.sm,
-  },
-  header: { borderBottomWidth: StyleSheet.hairlineWidth },
-  // The header icons (Conversations on the empty chat, Notebook), side by side.
-  titleActions: { flexDirection: "row", alignItems: "center" },
-  // Title at the Plan tab's inset; the Notebook's 44pt box keeps its glyph in
-  // line with the thread bar's end.
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 44,
-    paddingLeft: Spacing.lg,
-    paddingRight: Spacing.md,
-  },
-  threadBar: {
+  // The mockup's header row: 44pt round buttons at each end, the thread's
+  // name centred between them, and a hairline the messages pass beneath.
+  header: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  threadTarget: { minHeight: 44, justifyContent: "center" },
-  // Content-width up to a cap, so a short title is not a wide box with its
-  // text adrift in the middle.
-  threadWide: { maxWidth: 148 },
-  newThreadButton: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.sm,
+  roundButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  bold: { fontFamily: FontFamily.semiBold },
-  threadList: {
-    gap: Spacing.sm,
-    // At least the end fade's width, so the last chip clears it at scroll end.
-    paddingRight: Spacing["3xl"],
+  headerTitle: {
+    flex: 1,
+    minWidth: 0,
+    textAlign: "center",
+    fontFamily: FontFamily.semiBold,
   },
-  threadChip: {
-    flexDirection: "row",
-    minHeight: 36,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    paddingHorizontal: Spacing.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pinIcon: { marginRight: 3 },
+  glyph: { width: 16, gap: 5 },
+  glyphLine: { height: 2, borderRadius: 1 },
   notFound: {
     flex: 1,
     alignItems: "center",
@@ -806,7 +701,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: Spacing.md,
   },
-  seeAllTarget: { width: 72 },
-  threadScrollWrap: { flex: 1 },
-  threadFade: { position: "absolute", top: 0, bottom: 0, right: 0, width: 32 },
 });

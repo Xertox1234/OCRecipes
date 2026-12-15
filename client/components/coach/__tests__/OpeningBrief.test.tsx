@@ -434,3 +434,28 @@ it("draws every answer as the same outline-free tinted pill", () => {
     expect(s.minHeight).toBe(36);
   }
 });
+
+// Coach sheet slice 3 (owner 2026-12-15): the check-in answers show only
+// while the text field is focused; the chat decides, the brief obeys.
+it("hides the check-in answers when told to, keeping the question", () => {
+  const props = {
+    brief: renderOpeningBrief(
+      {
+        ...input,
+        reminder: { type: "commitment", notebookEntryId: 3, label: "oats" },
+      },
+      "full",
+    ),
+    onSend: vi.fn(),
+    onQuickLog: vi.fn(),
+  };
+  const { rerender } = renderComponent(
+    <OpeningBrief {...props} answersVisible={false} />,
+  );
+  expect(screen.queryByTestId("brief-answers")).toBeNull();
+  expect(screen.getByTestId("brief-message").textContent).toBe(
+    props.brief.reminder!.lead,
+  );
+  rerender(<OpeningBrief {...props} answersVisible />);
+  expect(screen.getByTestId("brief-answers")).toBeTruthy();
+});

@@ -17,7 +17,11 @@ import {
   shouldFloatLabel,
 } from "@/components/text-input-utils";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import {
+  useNavigation,
+  useRoute,
+  type RouteProp,
+} from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/context/ToastContext";
@@ -42,7 +46,10 @@ import {
   FontFamily,
   withOpacity,
 } from "@/constants/theme";
-import type { AllConversationsNavigationProp } from "@/types/navigation";
+import type {
+  AllConversationsNavigationProp,
+  RootStackParamList,
+} from "@/types/navigation";
 import { safeGoBack } from "@/navigation/safeGoBack";
 
 const MAX_PINNED = 3;
@@ -68,6 +75,7 @@ export default function AllConversationsScreen() {
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<AllConversationsNavigationProp>();
+  const route = useRoute<RouteProp<RootStackParamList, "AllConversations">>();
 
   const [activeSegment, setActiveSegment] = useState<ChatSegment>("coach");
   const [search, setSearch] = useState("");
@@ -355,6 +363,8 @@ export default function AllConversationsScreen() {
           onChangeText={setSearch}
           returnKeyType="search"
           accessibilityLabel={SEARCH_LABEL}
+          // The Coach menu's "Search chats" lands here ready to type.
+          autoFocus={route.params?.focusSearch === true}
         />
       </FocusField>
 

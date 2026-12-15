@@ -91,9 +91,10 @@ export default function CoachMicButton({
           style={[
             styles.button,
             {
-              backgroundColor: isListening
-                ? theme.errorSolid
-                : theme.accentSolid,
+              // Quiet inside the field at rest (coach sheet slice 3): the
+              // orange button beside it is the one filled control. Solid
+              // red while listening, so the stop is never missed.
+              backgroundColor: isListening ? theme.errorSolid : "transparent",
             },
           ]}
           onPress={onPress}
@@ -103,8 +104,8 @@ export default function CoachMicButton({
         >
           <Feather
             name={isListening ? "square" : "mic"}
-            size={18}
-            color={theme.buttonText}
+            size={isListening ? 18 : 20}
+            color={isListening ? theme.buttonText : theme.textSecondary}
             accessible={false}
           />
         </PressableScale>

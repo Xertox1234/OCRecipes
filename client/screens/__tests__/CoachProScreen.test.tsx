@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import * as RN from "react-native";
 import React from "react";
 import { Colors } from "@/constants/theme";
-import { screen, fireEvent, act } from "@testing-library/react";
+import { screen, fireEvent, act, within } from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
 import { REFRESH_ON_FOCUS_SETTLE_MS } from "@/hooks/useRefreshOnFocus";
 import CoachProScreen from "../CoachProScreen";
@@ -195,6 +196,17 @@ vi.mock("@/hooks/useAcknowledgeReminders", () => ({
 // Thin CoachChat double — isolates CoachProScreen's onMessageSent wiring from
 // CoachChat's own internals (already covered by CoachChat.test.tsx). Renders
 // the isCoachPro prop so the gate tests can observe the downgrade plumbing.
+const insetsState = vi.hoisted(() => ({ top: 0 }));
+vi.mock("react-native-safe-area-context", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSafeAreaInsets: () => ({
+    top: insetsState.top,
+    bottom: 0,
+    left: 0,
+    right: 0,
+  }),
+}));
+
 vi.mock("@/components/coach/CoachChat", () => ({
   default: ({
     onMessageSent,
@@ -202,6 +214,7 @@ vi.mock("@/components/coach/CoachChat", () => ({
     conversationId,
     onCreateConversation,
     inputBarStyle,
+    keyboardVerticalOffset,
     openingBrief,
     onReminderHandled,
     onReplyDone,
@@ -224,6 +237,7 @@ vi.mock("@/components/coach/CoachChat", () => ({
     conversationId?: number | null;
     onCreateConversation?: () => Promise<number>;
     inputBarStyle?: { paddingBottom?: number };
+    keyboardVerticalOffset?: number;
   }) => (
     <>
       <button onClick={() => onMessageSent?.()}>mock-send</button>
@@ -234,6 +248,7 @@ vi.mock("@/components/coach/CoachChat", () => ({
       <div>{`coach-pro:${String(isCoachPro)}`}</div>
       <div>{`conversation:${String(conversationId)}`}</div>
       <div>{`input-pad:${String(inputBarStyle?.paddingBottom)}`}</div>
+      <div>{`kbd-offset:${String(keyboardVerticalOffset)}`}</div>
       <div>{`brief:${openingBrief ? openingBrief.form : "none"}`}</div>
       <div>{`initial:${String(initialMessage ?? null)}`}</div>
       <button onClick={() => onInitialMessageSent?.()}>
@@ -326,10 +341,17 @@ describe("CoachProScreen — New thread", () => {
     fireEvent.click(screen.getByLabelText("Start a new coach conversation"));
 
     expect(screen.getByText("conversation:null")).toBeDefined();
-    // The draft's header drops the chips, so no thread reads as selected.
+    // The header names the draft, and the old thread no longer reads as
+    // the open one in the menu.
+    expect(screen.getByText("New chat")).toBeTruthy();
+    openMenu();
     expect(
-      screen.queryByLabelText("Open coach conversation What should I eat"),
-    ).toBeNull();
+      screen
+        .getByRole("button", {
+          name: "Open coach conversation What should I eat",
+        })
+        .getAttribute("aria-selected"),
+    ).not.toBe("true");
   });
 
   it("tapping New before the thread list loads does not re-select a thread when it arrives", () => {
@@ -537,6 +559,9 @@ describe("CoachProScreen — premium gate (coachPro)", () => {
       { id: 4, type: "preference", content: "You avoid dairy", label: null },
     ];
     renderComponent(<CoachProScreen />);
+    openMenu();
+    // The menu is open (Reminders shows), and it has no Notebook row.
+    expect(screen.getByRole("button", { name: "Reminders" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Notebook" })).toBeNull();
     expect(screen.queryByText("Saved to your notebook")).toBeNull();
     fireEvent.click(screen.getByText("mock-reply-done"));
@@ -597,14 +622,40 @@ describe("CoachProScreen — typing makes room for the input", () => {
     expect(screen.queryByText("input-pad:91")).toBeNull();
     expect(screen.getByText("input-pad:8")).toBeTruthy();
   });
+  // iOS measures the keyboard wrapper from its parent, which starts below
+  // the sheet's top space: without the offset the field stays under the
+  // keyboard by that much. Android resizes the window instead (#1694).
+  it("iOS: the keyboard offset is the sheet's top space", () => {
+    insetsState.top = 47;
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(screen.getByText("kbd-offset:47")).toBeTruthy();
+    } finally {
+      insetsState.top = 0;
+    }
+  });
+
+  it("Android: no keyboard offset", () => {
+    const os = RN.Platform.OS;
+    RN.Platform.OS = "android";
+    insetsState.top = 47;
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(screen.getByText("kbd-offset:0")).toBeTruthy();
+    } finally {
+      RN.Platform.OS = os;
+      insetsState.top = 0;
+    }
+  });
 });
 
 describe("CoachProScreen — opening brief", () => {
   const thread = { id: 4, title: "Earlier", isPinned: false };
 
-  it("has no dashboard; the Notebook sits in the thread bar", () => {
+  it("has no dashboard; the Notebook sits in the menu", () => {
     renderComponent(<CoachProScreen />);
     expect(screen.queryByRole("button", { name: /dashboard/i })).toBeNull();
+    openMenu();
     fireEvent.click(screen.getByRole("button", { name: "Notebook" }));
     expect(mockNavigate).toHaveBeenCalledWith("NotebookScreen");
   });
@@ -686,6 +737,7 @@ describe("CoachProScreen — opening brief", () => {
     await act(async () => {
       fireEvent.click(screen.getByText("mock-create"));
     });
+    openMenu();
     fireEvent.click(
       screen.getByRole("button", { name: "Open coach conversation Earlier" }),
     );
@@ -892,14 +944,20 @@ describe("CoachProScreen — a malformed conversation id", () => {
   });
 });
 
-// Accessibility audit 2026-11-21: the thread-bar pills were 36pt with a 4pt
-// hitSlop that the bar's own bounds clip. Each is a real 44pt Pressable around
-// the unchanged pill.
-describe("CoachProScreen — thread bar touch targets", () => {
+/** Opens the Coach menu from the header's menu button. */
+function openMenu() {
+  fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+}
+
+// Accessibility audit 2026-11-21: every header and menu control is a real
+// 44pt box, not hitSlop around a smaller one.
+describe("CoachProScreen — header and menu touch targets", () => {
   it.each([
+    "Open menu",
     "Start a new coach conversation",
     "Open coach conversation What should I eat",
-    "See all conversations",
+    "All conversations",
+    "Search chats",
   ])("%s is a real 44pt box", (label) => {
     conversationsState.data = [
       { id: 7, title: "What should I eat", isPinned: false },
@@ -909,91 +967,224 @@ describe("CoachProScreen — thread bar touch targets", () => {
   });
 });
 
-// Owner 2026-12-14: the Coach tab gets a page title like Plan, Home and
-// Profile, in a fixed header that the thread chips sit inside.
-describe("CoachProScreen — page header", () => {
-  it.each([
-    ["Coach Pro", true],
-    ["free", false],
-  ])("%s: opens with a Coach heading", (_tier, pro) => {
-    mockUsePremiumFeature.mockReturnValue(pro);
+// Coach sheet plan 2026-12-15, slice 2: menu button left, new-chat pencil
+// right, the open thread's name small in the middle. No "Coach" title, no
+// thread chips, no Conversations icon.
+describe("CoachProScreen — header", () => {
+  it("names the open thread in the middle", () => {
+    conversationsState.data = [
+      { id: 7, title: "What should I eat", isPinned: false },
+    ];
     renderComponent(<CoachProScreen />);
-    const title = screen.getByText("Coach");
+    const header = screen.getByTestId("coach-header");
+    const title = within(header).getByText("What should I eat");
     expect(title.getAttribute("role")).toBe("header");
   });
 
-  it("holds the title, the thread chips and the Notebook in one header", () => {
-    // An open thread: the empty chat swaps the chips for an icon.
-    conversationsState.data = [
-      { id: 7, title: "What should I eat", isPinned: false },
-    ];
-    renderComponent(<CoachProScreen />);
-    const header = screen.getByTestId("coach-header");
-    expect(header.contains(screen.getByText("Coach"))).toBe(true);
-    expect(
-      header.contains(
-        screen.getByRole("button", {
-          name: "Start a new coach conversation",
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      header.contains(screen.getByRole("button", { name: "Notebook" })),
-    ).toBe(true);
-  });
-});
-
-// Owner 2026-12-14 (research round): the empty chat is the greeting alone.
-// Its header drops the thread chips for one Conversations icon beside the
-// Notebook; an open thread keeps the chips.
-describe("CoachProScreen — empty-chat header", () => {
-  it("hides the thread chips on a brief draft, behind a Conversations icon", () => {
-    conversationsState.data = [
-      { id: 7, title: "What should I eat", isPinned: false },
-    ];
+  it("names a fresh chat 'New chat'", () => {
     briefState.lastSeen = "2000-01-01";
     renderComponent(<CoachProScreen />);
     expect(screen.getByText("conversation:null")).toBeDefined();
-    expect(
-      screen.queryByLabelText("Open coach conversation What should I eat"),
-    ).toBeNull();
-    expect(
-      screen.queryByLabelText("Start a new coach conversation"),
-    ).toBeNull();
-    const header = screen.getByTestId("coach-header");
-    const icon = screen.getByRole("button", { name: "Conversations" });
-    expect(header.contains(icon)).toBe(true);
-    fireEvent.click(icon);
-    expect(mockNavigate).toHaveBeenCalledWith("AllConversations");
+    expect(screen.getByText("New chat").getAttribute("role")).toBe("header");
   });
 
-  it("keeps the thread chips, and no Conversations icon, on an open thread", () => {
-    conversationsState.data = [
-      { id: 7, title: "What should I eat", isPinned: false },
-    ];
-    renderComponent(<CoachProScreen />);
-    expect(screen.getByText("conversation:7")).toBeDefined();
-    expect(
-      screen.getByLabelText("Open coach conversation What should I eat"),
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Conversations" })).toBeNull();
-  });
+  it.each([
+    ["Coach Pro", true],
+    ["free", false],
+  ])(
+    "%s: the menu button and the pencil, nothing else, in the header",
+    (_tier, pro) => {
+      mockUsePremiumFeature.mockReturnValue(pro);
+      conversationsState.data = [
+        { id: 7, title: "What should I eat", isPinned: false },
+      ];
+      renderComponent(<CoachProScreen />);
+      const header = screen.getByTestId("coach-header");
+      const buttons = Array.from(
+        header.querySelectorAll('[role="button"]'),
+      ).map((b) => b.getAttribute("aria-label"));
+      expect(buttons).toEqual(["Open menu", "Start a new coach conversation"]);
+      expect(
+        screen.queryByRole("button", { name: "Conversations" }),
+      ).toBeNull();
+      expect(screen.queryByText("Coach")).toBeNull();
+    },
+  );
 
-  // Owner Batch 1 (2026-12-14): the header icons are the text colour, like
-  // the Plan tab's week arrows, so the orange stays for the mic and chips.
-  it("draws the header icons in the text colour, not the link orange", () => {
-    briefState.lastSeen = "2000-01-01";
+  // Owner Batch 1 (2026-12-14): header icons are the text colour, so the
+  // orange stays for the composer.
+  it("draws the pencil in the text colour, not the link orange", () => {
     const { container } = renderComponent(<CoachProScreen />);
-    for (const name of ["message-square", "book-open"]) {
-      const icon = container.querySelector(`[data-icon="${name}"]`);
-      expect(icon?.getAttribute("color")).toBe(Colors.light.text);
+    const header = screen.getByTestId("coach-header");
+    const icon = header.querySelector('[data-icon="edit"]');
+    expect(icon?.getAttribute("color")).toBe(Colors.light.text);
+    expect(container).toBeTruthy();
+  });
+});
+
+describe("CoachProScreen — menu", () => {
+  const threads = [
+    { id: 7, title: "What should I eat", isPinned: false },
+    { id: 8, title: "Sesame swaps", isPinned: true },
+  ];
+
+  it("is hidden from screen readers until the menu button opens it", () => {
+    conversationsState.data = threads;
+    renderComponent(<CoachProScreen />);
+    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+    openMenu();
+    expect(screen.getByRole("button", { name: "Reminders" })).toBeTruthy();
+    // The chat behind it is hidden from screen readers while it is open.
+    expect(
+      screen.queryByRole("button", { name: "Start a new coach conversation" }),
+    ).toBeNull();
+  });
+
+  it("lists pinned threads first, the open one selected", () => {
+    conversationsState.data = threads;
+    renderComponent(<CoachProScreen />);
+    openMenu();
+    const rows = screen
+      .getAllByRole("button", { name: /Open coach conversation/ })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(rows).toEqual([
+      "Pinned. Open coach conversation Sesame swaps",
+      "Open coach conversation What should I eat",
+    ]);
+    // The first load opens the first listed thread: the pinned one.
+    expect(
+      screen
+        .getByRole("button", {
+          name: "Pinned. Open coach conversation Sesame swaps",
+        })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("opens a picked thread and closes", () => {
+    conversationsState.data = threads;
+    renderComponent(<CoachProScreen />);
+    openMenu();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open coach conversation What should I eat",
+      }),
+    );
+    expect(screen.getByText("conversation:7")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+  });
+
+  it.each([
+    ["Search chats", ["AllConversations", { focusSearch: true }]],
+    ["All conversations", ["AllConversations"]],
+    ["Reminders", ["CoachReminders"]],
+    ["Notebook", ["NotebookScreen"]],
+  ] as const)("%s opens its screen and closes the menu", (name, call) => {
+    renderComponent(<CoachProScreen />);
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(mockNavigate).toHaveBeenCalledWith(...call);
+    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+  });
+
+  it("New chat in the menu starts a draft and closes", () => {
+    conversationsState.data = threads;
+    renderComponent(<CoachProScreen />);
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    expect(screen.getByText("conversation:null")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+  });
+
+  it("closes when the Coach loses focus, so it is shut the next time", () => {
+    renderComponent(<CoachProScreen />);
+    openMenu();
+    const blur = mockAddListener.mock.calls.findLast(([e]) => e === "blur");
+    act(() => blur![1]());
+    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+  });
+
+  it("closes from a tap on the dimmed chat beside it", () => {
+    renderComponent(<CoachProScreen />);
+    openMenu();
+    fireEvent.click(screen.getByTestId("coach-menu-scrim"));
+    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+  });
+
+  it("Android back closes the menu, and only while it is open", async () => {
+    const RN = await import("react-native");
+    const live: (() => boolean)[] = [];
+    const spy = vi
+      .spyOn(RN.BackHandler, "addEventListener")
+      .mockImplementation((_e, cb) => {
+        live.unshift(cb as () => boolean);
+        return {
+          remove: () => {
+            live.splice(live.indexOf(cb as () => boolean), 1);
+          },
+        };
+      });
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(live).toHaveLength(0);
+      openMenu();
+      expect(live).toHaveLength(1);
+      let handled = false;
+      act(() => {
+        handled = live[0]();
+      });
+      expect(handled).toBe(true);
+      expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+      expect(live).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
     }
   });
 
-  it("shows the Conversations icon to a free user too", () => {
-    mockUsePremiumFeature.mockReturnValue(false);
-    briefState.lastSeen = "2000-01-01";
+  it("puts the keyboard away when it opens", async () => {
+    const RN = await import("react-native");
+    const dismiss = vi.spyOn(RN.Keyboard, "dismiss");
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(dismiss).not.toHaveBeenCalled();
+      openMenu();
+      expect(dismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      dismiss.mockRestore();
+    }
+  });
+
+  // Focus returns to the menu button only when the user stays on the chat;
+  // a screen opened from the menu keeps the screen reader's focus.
+  it.each([
+    [
+      "a tap on the dimmed chat",
+      1,
+      () => screen.getByTestId("coach-menu-scrim"),
+    ],
+    ["Reminders", 0, () => screen.getByRole("button", { name: "Reminders" })],
+  ] as const)(
+    "after %s, moves focus to the menu button %i time(s)",
+    async (_name, times, target) => {
+      const RN = await import("react-native");
+      const focus = vi.spyOn(RN.AccessibilityInfo, "setAccessibilityFocus");
+      try {
+        renderComponent(<CoachProScreen />);
+        openMenu();
+        fireEvent.click(target());
+        expect(focus).toHaveBeenCalledTimes(times);
+      } finally {
+        focus.mockRestore();
+      }
+    },
+  );
+
+  it("shows a waiting reminder as a dot on Reminders", () => {
+    briefState.hasPending = true;
     renderComponent(<CoachProScreen />);
-    expect(screen.getByRole("button", { name: "Conversations" })).toBeTruthy();
+    openMenu();
+    expect(
+      screen.getByRole("button", { name: "Reminders. Reminder waiting" }),
+    ).toBeTruthy();
   });
 });

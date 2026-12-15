@@ -11,8 +11,9 @@ interface Props {
 }
 
 /**
- * Starts hands-free turn-taking (Coach roadmap V2). Outlined like the camera
- * button, so the solid mic beside it stays the primary action.
+ * Starts hands-free turn-taking (Coach roadmap V2). The message box's one
+ * orange button at rest (coach sheet slice 3, owner pick C); Send takes its
+ * place once the person types.
  */
 export default function CoachHandsFreeButton({ onPress, disabled }: Props) {
   const { theme } = useTheme();
@@ -22,6 +23,7 @@ export default function CoachHandsFreeButton({ onPress, disabled }: Props) {
       style={[
         styles.button,
         {
+          backgroundColor: theme.accentSolid,
           opacity: disabled ? 0.5 : 1,
         },
       ]}
@@ -34,8 +36,8 @@ export default function CoachHandsFreeButton({ onPress, disabled }: Props) {
     >
       <Feather
         name="headphones"
-        size={20}
-        color={theme.link}
+        size={18}
+        color={theme.buttonText}
         accessible={false}
       />
     </PressableScale>
@@ -43,8 +45,6 @@ export default function CoachHandsFreeButton({ onPress, disabled }: Props) {
 }
 
 const styles = StyleSheet.create({
-  // Bare icon in a 44pt box: the solid mic (or send) beside it is the one
-  // filled control in the message box.
   button: {
     width: 44,
     height: 44,

@@ -48,6 +48,7 @@ const {
 // The args CoachChat last passed to the photo hook, so a test can drive its
 // callbacks (onStart, onSettled) the way the real hook would.
 const mockNavigate = vi.hoisted(() => vi.fn());
+const photoSendFrom = vi.hoisted(() => vi.fn());
 const photoHook = vi.hoisted(() => ({
   args: null as null | {
     onStart: (kind?: "photo" | "barcode") => void;
@@ -69,6 +70,7 @@ vi.mock("@/hooks/useCoachPhotoSend", () => {
   // One object for every render: the real hook's callbacks are stable.
   const value = {
     openPhotoChooser: vi.fn(),
+    sendFrom: photoSendFrom,
     isSendingPhoto: false,
     isPhotoBusy: () => false,
   };
@@ -575,9 +577,20 @@ describe("CoachChat — voice input errors", () => {
 
   // A denied mic permission used to leave the tap with no response at all.
   it("tells the user when voice input fails", () => {
+    const { rerender } = renderCoachChat();
+    fireEvent.click(screen.getByLabelText("Start voice input"));
     speechState.error =
       "Microphone or speech recognition permission not granted.";
-    renderCoachChat();
+    act(() =>
+      rerender(
+        <CoachChat
+          conversationId={1}
+          onCreateConversation={vi.fn().mockResolvedValue(1)}
+          isCoachPro={false}
+          warmUpHook={warmUpHook}
+        />,
+      ),
+    );
 
     expect(mockToastError).toHaveBeenCalledWith(
       "Microphone or speech recognition permission not granted.",
@@ -944,36 +957,48 @@ describe("CoachChat — 'Coach responded' announcement", () => {
 });
 
 // Coach roadmap S1: the reply to a photo is a write card, which is Coach Pro's.
-describe("CoachChat — camera button", () => {
-  it("is in the message box for Coach Pro", () => {
-    renderCoachChat({ isCoachPro: true });
-    expect(screen.getByLabelText("Log with the camera")).toBeDefined();
+// Coach sheet slice 3 (owner pick C, 2026-12-15): the camera's sources sit
+// behind a "+" at the left of the field; the mic is in the field, and one
+// orange button is hands-free at rest and Send while typing.
+describe("CoachChat — the message box", () => {
+  const originalOS = RN.Platform.OS;
+  afterEach(() => {
+    RN.Platform.OS = originalOS;
   });
 
-  it("is absent on the free tier", () => {
-    renderCoachChat();
-    expect(screen.queryByLabelText("Log with the camera")).toBeNull();
-  });
-
-  // One composer capsule (owner 2026-12-14): the camera lives inside the
-  // field.
-  it("sits inside the message field", () => {
+  it("puts the + inside the field for Coach Pro", () => {
     renderCoachChat({ isCoachPro: true });
     const field = screen.getByTestId("coach-composer-field");
-    expect(field.contains(screen.getByLabelText("Log with the camera"))).toBe(
+    expect(field.contains(screen.getByLabelText("Add a photo or scan"))).toBe(
       true,
     );
   });
 
-  // Batch 2 (owner 2026-12-14): while the person types, the capsule is the
-  // text alone; the buttons come back once the field is empty again.
-  it("steps aside while the person types and returns when the field empties", () => {
+  it("has no + on the free tier", () => {
+    renderCoachChat();
+    expect(screen.queryByLabelText("Add a photo or scan")).toBeNull();
+  });
+
+  it("sends from the source picked in the + menu", () => {
+    // Android hands the pick over at once; iOS waits for the menu to close.
+    RN.Platform.OS = "android";
+    photoSendFrom.mockClear();
     renderCoachChat({ isCoachPro: true });
-    const box = screen.getByRole("textbox");
-    fireEvent.change(box, { target: { value: "lunch was a wrap" } });
-    expect(screen.queryByLabelText("Log with the camera")).toBeNull();
-    fireEvent.change(box, { target: { value: "   " } });
-    expect(screen.getByLabelText("Log with the camera")).toBeDefined();
+    fireEvent.click(screen.getByLabelText("Add a photo or scan"));
+    fireEvent.click(screen.getByLabelText("Scan a barcode"));
+    expect(photoSendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+  });
+
+  it("while typing: the + stays and Send sits inside the field", () => {
+    renderCoachChat({ isCoachPro: true });
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "lunch was a wrap" },
+    });
+    const field = screen.getByTestId("coach-composer-field");
+    expect(field.contains(screen.getByLabelText("Add a photo or scan"))).toBe(
+      true,
+    );
+    expect(field.contains(screen.getByTestId("coach-send-slot"))).toBe(true);
   });
 });
 

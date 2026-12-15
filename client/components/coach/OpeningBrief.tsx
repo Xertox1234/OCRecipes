@@ -31,6 +31,9 @@ interface OpeningBriefProps {
   onDrop?: (notebookEntryId: number, message: string) => void;
   /** False once the chat has a message: the greeting only opens it. */
   showGreeting?: boolean;
+  /** The check-in answers show only while the chat's text field is focused
+   *  (coach sheet slice 3); the chat decides. Defaults to shown. */
+  answersVisible?: boolean;
 }
 
 /**
@@ -56,6 +59,7 @@ export default function OpeningBrief({
   onDismiss,
   onDrop,
   showGreeting = true,
+  answersVisible = true,
 }: OpeningBriefProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -189,7 +193,7 @@ export default function OpeningBrief({
           </View>
         )}
 
-        {reminder && (
+        {reminder && answersVisible && (
           <View testID="brief-answers" style={styles.actions}>
             {reminder.actions.map((action) => (
               <PressableScale
