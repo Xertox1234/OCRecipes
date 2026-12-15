@@ -30,6 +30,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useDailyBudget } from "@/hooks/useDailyBudget";
 import { useDailySummary } from "@/hooks/useDailySummary";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
+import { usePremiumContext } from "@/context/PremiumContext";
 import type { GoalsResponse } from "@/types/api";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { Colors, Spacing, BorderRadius, FontFamily } from "@/constants/theme";
@@ -129,6 +131,11 @@ export default function DailyNutritionDetailScreen() {
   const navigation = useNavigation<DailyNutritionNavProp>();
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
+  // Quick Log is Premium: a free user's "Log another" would only open the
+  // upgrade screen, so it is hidden for them (same rule as Home's lock).
+  const { isPremiumResolved } = usePremiumContext();
+  const canQuickLog = usePremiumFeature("textFoodParsing");
+  const isQuickLogLocked = isPremiumResolved && !canQuickLog;
 
   const {
     data: budget,
@@ -326,15 +333,17 @@ export default function DailyNutritionDetailScreen() {
         </Card>
       </Animated.View>
 
-      <View style={styles.logAnotherSection}>
-        <Button
-          variant="outline"
-          onPress={() => navigation.navigate("QuickLog")}
-          accessibilityHint="Opens Quick Log"
-        >
-          Log another
-        </Button>
-      </View>
+      {isQuickLogLocked ? null : (
+        <View style={styles.logAnotherSection}>
+          <Button
+            variant="outline"
+            onPress={() => navigation.navigate("QuickLog")}
+            accessibilityHint="Opens Quick Log"
+          >
+            Log another
+          </Button>
+        </View>
+      )}
     </ScrollView>
   );
 }

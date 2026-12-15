@@ -10,6 +10,7 @@ import { useToast } from "@/context/ToastContext";
 import { useAuthContext } from "@/context/AuthContext";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useToggleFavourite } from "@/hooks/useFavourites";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useDiscardItem } from "@/hooks/useDiscardItem";
 import { getApiUrl } from "@/lib/query-client";
 import { QUERY_KEYS } from "@/lib/query-keys";
@@ -30,6 +31,10 @@ export function useHistoryData() {
     usePremiumContext();
   // The Recipe action shows its Premium lock only for a user known to be free.
   const isRecipeLocked = isPremiumResolved && !isPremium;
+  // Quick Log is Premium. A free user's + would only open the upgrade
+  // screen, so the screen hides it; same rule as Home's Quick Log lock.
+  const canQuickLog = usePremiumFeature("textFoodParsing");
+  const isQuickLogLocked = isPremiumResolved && !canQuickLog;
   const toggleFavourite = useToggleFavourite();
   const discardItem = useDiscardItem();
 
@@ -38,6 +43,12 @@ export function useHistoryData() {
   const [upgradeModalVisible, setUpgradeModalVisible] = useState(false);
   const [groceryPickerVisible, setGroceryPickerVisible] = useState(false);
   const [groceryItemName, setGroceryItemName] = useState("");
+  // All scans, or only favourites. Each view is its own paged list, filtered
+  // on the server, so paging never hides a favourite past the loaded pages.
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
+  const historyKey = favouritesOnly
+    ? QUERY_KEYS.scannedItemsFavourites
+    : QUERY_KEYS.scannedItems;
 
   // Full history with infinite scroll
   const {
@@ -50,7 +61,7 @@ export function useHistoryData() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: QUERY_KEYS.scannedItems,
+    queryKey: historyKey,
     initialPageParam: 0,
     queryFn: async ({
       pageParam,
@@ -59,6 +70,7 @@ export function useHistoryData() {
       const url = new URL("/api/scanned-items", baseUrl);
       url.searchParams.set("limit", PAGE_SIZE.toString());
       url.searchParams.set("offset", String(pageParam));
+      if (favouritesOnly) url.searchParams.set("favourites", "true");
 
       const headers: Record<string, string> = {};
       const token = await tokenStorage.get();
@@ -125,7 +137,7 @@ export function useHistoryData() {
       // tap time so this callback stays stable for the memoised rows.
       const wasFavourited = queryClient
         .getQueryData<{ pages: PaginatedResponse<ScannedItemResponse>[] }>(
-          QUERY_KEYS.scannedItems,
+          historyKey,
         )
         ?.pages.flatMap((page) => page.items)
         .find((item) => item.id === itemId)?.isFavourited;
@@ -136,7 +148,23 @@ export function useHistoryData() {
       }
       toggleFavourite.mutate(itemId);
     },
-    [queryClient, haptics, toggleFavourite],
+    [queryClient, haptics, toggleFavourite, historyKey],
+  );
+
+  // Switching views closes any open actions row, as a refresh does.
+  const handleSetFavouritesOnly = useCallback((value: boolean) => {
+    setExpandedItemId(null);
+    setFavouritesOnly(value);
+  }, []);
+
+  // The + on a row: Quick Log opens with the name filled in, so the amount
+  // can change before anything is logged.
+  const handleQuickLog = useCallback(
+    (item: ScannedItemResponse) => {
+      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
+      navigation.navigate("QuickLog", { initialText: item.productName });
+    },
+    [navigation, haptics],
   );
 
   const handleGroceryList = useCallback(
@@ -256,6 +284,9 @@ export function useHistoryData() {
     groceryItemName,
     reducedMotion,
     isRecipeLocked,
+    isQuickLogLocked,
+    favouritesOnly,
+    setFavouritesOnly: handleSetFavouritesOnly,
 
     // Data
     displayItems: allItems,
@@ -271,6 +302,7 @@ export function useHistoryData() {
     handleToggleExpand,
     handleNavigateToDetail,
     handleFavourite,
+    handleQuickLog,
     handleGroceryList,
     handleGenerateRecipe,
     handleShare,

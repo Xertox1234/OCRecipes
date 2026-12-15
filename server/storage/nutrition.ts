@@ -19,6 +19,7 @@ import {
   lte,
   sql,
   isNull,
+  isNotNull,
   inArray,
   type SQL,
 } from "drizzle-orm";
@@ -34,13 +35,17 @@ export async function getScannedItems(
   userId: string,
   limit = 50,
   offset = 0,
+  options: { favouritesOnly?: boolean } = {},
 ): Promise<{
   items: (ScannedItem & { isFavourited: boolean })[];
   total: number;
 }> {
+  // The favourite join is scoped to this user, so a non-null favourite id
+  // means "this user favourited it", never someone else's favourite.
   const activeFilter = and(
     eq(scannedItems.userId, userId),
     isNull(scannedItems.discardedAt),
+    options.favouritesOnly ? isNotNull(favouriteScannedItems.id) : undefined,
   );
 
   const rows = await db

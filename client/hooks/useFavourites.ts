@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { QUERY_KEYS } from "@/lib/query-keys";
+import {
+  cancelHistoryLists,
+  restoreHistoryLists,
+  updateHistoryLists,
+} from "@/lib/history-list-cache";
 import {
   TOGGLE_FAVOURITE_ITEM_KEY,
   toggleFavouriteItemFn,
   settleFavouriteItemToggle,
 } from "@/lib/mutation-defaults";
-import type { ScannedItemResponse, PaginatedResponse } from "@/types/api";
 
 /**
  * Hook to toggle favourite status on a scanned item.
@@ -20,41 +23,24 @@ export function useToggleFavourite() {
     mutationKey: TOGGLE_FAVOURITE_ITEM_KEY,
     mutationFn: toggleFavouriteItemFn,
     onMutate: async (itemId: number) => {
-      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.scannedItems });
+      await cancelHistoryLists(queryClient);
 
-      const previousData = queryClient.getQueryData(QUERY_KEYS.scannedItems);
-
-      queryClient.setQueryData(
-        QUERY_KEYS.scannedItems,
-        (
-          old:
-            | {
-                pages: PaginatedResponse<ScannedItemResponse>[];
-                pageParams: unknown[];
-              }
-            | undefined,
-        ) => {
-          if (!old) return old;
-          return {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              items: page.items.map((item) =>
-                item.id === itemId
-                  ? { ...item, isFavourited: !item.isFavourited }
-                  : item,
-              ),
-            })),
-          };
-        },
-      );
+      const previousData = updateHistoryLists(queryClient, (old) => ({
+        ...old,
+        pages: old.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) =>
+            item.id === itemId
+              ? { ...item, isFavourited: !item.isFavourited }
+              : item,
+          ),
+        })),
+      }));
 
       return { previousData };
     },
     onError: (_err, _itemId, context) => {
-      if (context?.previousData) {
-        queryClient.setQueryData(QUERY_KEYS.scannedItems, context.previousData);
-      }
+      restoreHistoryLists(queryClient, context?.previousData);
     },
     onSettled: () => settleFavouriteItemToggle(queryClient),
     // Reviewed for the global mutation net (2026-09-25): no opt-out — its

@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useEffect, useRef } from "react";
 import {
   StyleSheet,
   View,
-  FlatList,
+  SectionList,
   Pressable,
   RefreshControl,
   ActivityIndicator,
@@ -22,6 +22,7 @@ import Animated, {
 
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
+import { Chip } from "@/components/Chip";
 import { SwipeableRow } from "@/components/SwipeableRow";
 import { EmptyState } from "@/components/EmptyState";
 import { SkeletonList } from "@/components/SkeletonLoader";
@@ -38,21 +39,14 @@ import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { ScannedItemResponse } from "@/types/api";
 import { resolveImageUrl } from "@/lib/query-client";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
-import { getHistoryMetaLine } from "./HistoryScreen-utils";
+import {
+  getHistoryMetaLine,
+  groupHistoryByDay,
+  type HistoryDaySection,
+} from "./HistoryScreen-utils";
 
 /** Height of the expanded action row */
 const ACTION_ROW_HEIGHT = 90;
-
-/**
- * Estimated height (px) of a collapsed history item card.
- * Used by getItemLayout to speed up FlatList scroll calculations.
- * Since only one item is expanded at a time, the vast majority use this height.
- * Breakdown: Card padding (16*2) + content-area padding (20*2) + image row (~56) = ~128
- */
-const ESTIMATED_COLLAPSED_ITEM_HEIGHT = 128;
-
-/** Height of the separator between items (Spacing.md) */
-const ITEM_SEPARATOR_HEIGHT = Spacing.md;
 
 /** Cap staggered animation index to avoid slow entrance on long lists */
 const MAX_ANIMATED_INDEX = 10;
@@ -63,6 +57,7 @@ const HistoryItem = React.memo(function HistoryItem({
   expandedItemId,
   onToggleExpand,
   onNavigateToDetail,
+  onQuickLog,
   isRecipeLocked,
   onFavourite,
   onGroceryList,
@@ -78,6 +73,8 @@ const HistoryItem = React.memo(function HistoryItem({
   expandedItemId: number | null;
   onToggleExpand: (itemId: number) => void;
   onNavigateToDetail: (itemId: number) => void;
+  /** Absent when Quick Log is locked: the row then has no + button. */
+  onQuickLog?: (item: ScannedItemResponse) => void;
   isRecipeLocked: boolean;
   onFavourite: (itemId: number) => void;
   onGroceryList: (item: ScannedItemResponse) => void;
@@ -89,7 +86,7 @@ const HistoryItem = React.memo(function HistoryItem({
   reducedMotion: boolean;
 }) {
   // Compute derived state internally so renderItem doesn't depend on expandedItemId
-  // or mutation state. FlatList's extraData triggers re-render; memo compares props.
+  // or mutation state. SectionList's extraData triggers re-render; memo compares props.
   const isExpanded = expandedItemId === item.id;
   const isFavouriteLoading = favouritePendingItemId === item.id;
   const isDiscardLoading = discardPendingItemId === item.id;
@@ -252,6 +249,30 @@ const HistoryItem = React.memo(function HistoryItem({
                 </View>
               </Pressable>
 
+              {onQuickLog ? (
+                <Pressable
+                  onPress={() => onQuickLog(item)}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  style={({ pressed }) => [
+                    styles.quickLogButton,
+                    {
+                      backgroundColor: theme.backgroundSecondary,
+                      opacity: pressed ? 0.7 : 1,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Log ${item.productName} again`}
+                  accessibilityHint="Opens Quick Log with the name filled in"
+                >
+                  <Feather
+                    name="plus"
+                    size={18}
+                    color={theme.link}
+                    accessible={false}
+                  />
+                </Pressable>
+              ) : null}
+
               <Pressable
                 onPress={() => onToggleExpand(item.id)}
                 hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
@@ -310,6 +331,59 @@ function HistoryEmptyState({ onScan }: { onScan?: () => void }) {
   );
 }
 
+function FavouritesEmptyState() {
+  return (
+    <EmptyState
+      variant="firstTime"
+      icon="heart"
+      title="No favourites yet"
+      description="Swipe right on a scan, or open its actions and tap the heart, to keep it here."
+    />
+  );
+}
+
+function HistoryFilter({
+  favouritesOnly,
+  onChange,
+}: {
+  favouritesOnly: boolean;
+  onChange: (favouritesOnly: boolean) => void;
+}) {
+  return (
+    <View style={styles.filterRow} accessibilityRole="tablist">
+      <Chip
+        label="All"
+        variant="filter"
+        selected={!favouritesOnly}
+        onPress={() => onChange(false)}
+        accessibilityRole="tab"
+      />
+      <Chip
+        label="Favourites"
+        variant="filter"
+        selected={favouritesOnly}
+        onPress={() => onChange(true)}
+        accessibilityRole="tab"
+      />
+    </View>
+  );
+}
+
+function DayHeading({ title }: { title: string }) {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.dayHeading}>
+      <ThemedText
+        type="small"
+        style={[styles.dayHeadingText, { color: theme.textSecondary }]}
+        accessibilityRole="header"
+      >
+        {title}
+      </ThemedText>
+    </View>
+  );
+}
+
 function LoadingFooter() {
   const { theme } = useTheme();
   return (
@@ -342,6 +416,9 @@ export default function HistoryScreen() {
     groceryItemName,
     reducedMotion,
     isRecipeLocked,
+    isQuickLogLocked,
+    favouritesOnly,
+    setFavouritesOnly,
 
     // Data
     displayItems,
@@ -356,6 +433,7 @@ export default function HistoryScreen() {
     handleRefresh,
     handleToggleExpand,
     handleNavigateToDetail,
+    handleQuickLog,
     handleFavourite,
     handleGroceryList,
     handleGenerateRecipe,
@@ -389,7 +467,7 @@ export default function HistoryScreen() {
   // harmless on this non-modal route, kept for consistency with the other
   // skeleton screens fixed alongside this one
   // (todos/archive/P2-2026-09-23-skeleton-loaders-screen-reader-busy-state.md).
-  // Covers the FlatList's ListEmptyComponent skeleton.
+  // Covers the SectionList's ListEmptyComponent skeleton.
   //
   // Gated on !isError too: without this guard, a fast error could announce
   // "Couldn't load..." and then, once this timer elapses, "Loading" — a
@@ -401,7 +479,13 @@ export default function HistoryScreen() {
   // Android via its assertive live-region alert. A per-screen announce here would
   // double-announce, so none is added.
 
-  // Memoised extraData so FlatList re-renders items when expand or mutation
+  // One section per day, newest first; rebuilt from every loaded page.
+  const sections = useMemo(
+    () => groupHistoryByDay(displayItems ?? []),
+    [displayItems],
+  );
+
+  // Memoised extraData so SectionList re-renders items when expand or mutation
   // state changes, even though renderItem itself is not recreated.
   const extraData = useMemo(
     () => ({ expandedItemId, favouritePendingItemId, discardPendingItemId }),
@@ -416,6 +500,7 @@ export default function HistoryScreen() {
         expandedItemId={expandedItemId}
         onToggleExpand={handleToggleExpand}
         onNavigateToDetail={handleNavigateToDetail}
+        onQuickLog={isQuickLogLocked ? undefined : handleQuickLog}
         isRecipeLocked={isRecipeLocked}
         onFavourite={handleFavourite}
         onGroceryList={handleGroceryList}
@@ -429,13 +514,15 @@ export default function HistoryScreen() {
     ),
     // expandedItemId and mutation pending state are intentionally excluded —
     // they change frequently and would force renderItem to be recreated for
-    // every expand/collapse or mutation start/end. Instead, FlatList's
+    // every expand/collapse or mutation start/end. Instead, SectionList's
     // extraData triggers re-renders and React.memo on HistoryItem ensures
     // only affected items update.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: renderItem stability optimisation
     [
       handleToggleExpand,
       handleNavigateToDetail,
+      handleQuickLog,
+      isQuickLogLocked,
       isRecipeLocked,
       handleFavourite,
       handleGroceryList,
@@ -446,16 +533,10 @@ export default function HistoryScreen() {
     ],
   );
 
-  // Estimated layout using collapsed height — accurate for all but 1 expanded item
-  const getItemLayout = useCallback(
-    (
-      _data: ArrayLike<ScannedItemResponse> | null | undefined,
-      index: number,
-    ) => ({
-      length: ESTIMATED_COLLAPSED_ITEM_HEIGHT,
-      offset: (ESTIMATED_COLLAPSED_ITEM_HEIGHT + ITEM_SEPARATOR_HEIGHT) * index,
-      index,
-    }),
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: HistoryDaySection<ScannedItemResponse> }) => (
+      <DayHeading title={section.title} />
+    ),
     [],
   );
 
@@ -500,7 +581,7 @@ export default function HistoryScreen() {
           You&apos;re offline. Deletions will sync when you reconnect.
         </ThemedText>
       )}
-      <FlatList
+      <SectionList
         {...FLATLIST_DEFAULTS}
         style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
         contentContainerStyle={[
@@ -512,8 +593,18 @@ export default function HistoryScreen() {
           displayItems.length === 0 && !isLoading && styles.emptyListContent,
         ]}
         scrollIndicatorInsets={{ bottom: insets.bottom }}
-        data={isLoading ? [] : displayItems}
+        sections={isLoading ? [] : sections}
         renderItem={renderItem}
+        renderSectionHeader={renderSectionHeader}
+        // Not sticky: the list starts below a see-through header by padding,
+        // so a pinned day heading would slide up under it.
+        stickySectionHeadersEnabled={false}
+        ListHeaderComponent={
+          <HistoryFilter
+            favouritesOnly={favouritesOnly}
+            onChange={setFavouritesOnly}
+          />
+        }
         keyExtractor={(item) => item.id.toString()}
         extraData={extraData}
         onScrollBeginDrag={handleScrollBeginDrag}
@@ -523,6 +614,8 @@ export default function HistoryScreen() {
             // wrapper needed (see client/components/SkeletonLoader.tsx's
             // SkeletonLoadingRegion).
             <SkeletonList count={5} />
+          ) : favouritesOnly ? (
+            <FavouritesEmptyState />
           ) : (
             <HistoryEmptyState onScan={handleScanPress} />
           )
@@ -536,7 +629,6 @@ export default function HistoryScreen() {
           />
         }
         ItemSeparatorComponent={ItemSeparator}
-        getItemLayout={getItemLayout}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
         accessibilityLabel="Full scan history list"
@@ -576,6 +668,26 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: Spacing.md,
+  },
+  quickLogButton: {
+    alignSelf: "center",
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  dayHeading: {
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+  },
+  dayHeadingText: {
+    fontFamily: FontFamily.semiBold,
   },
   expandButton: {
     alignSelf: "center",

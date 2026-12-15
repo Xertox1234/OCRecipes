@@ -11,6 +11,15 @@ import DailyNutritionDetailScreen from "../DailyNutritionDetailScreen";
 const h = vi.hoisted(() => ({
   navigate: vi.fn(),
   isError: false,
+  isPremiumResolved: true,
+  canQuickLog: true,
+}));
+
+vi.mock("@/context/PremiumContext", () => ({
+  usePremiumContext: () => ({ isPremiumResolved: h.isPremiumResolved }),
+}));
+vi.mock("@/hooks/usePremiumFeatures", () => ({
+  usePremiumFeature: () => h.canQuickLog,
 }));
 
 vi.mock("@react-navigation/native", () => ({
@@ -57,6 +66,8 @@ vi.mock("@/components/CalorieRing", () => ({ CalorieRing: () => null }));
 beforeEach(() => {
   h.navigate.mockReset();
   h.isError = false;
+  h.isPremiumResolved = true;
+  h.canQuickLog = true;
 });
 
 describe("DailyNutritionDetailScreen — Log another", () => {
@@ -64,6 +75,21 @@ describe("DailyNutritionDetailScreen — Log another", () => {
     renderComponent(<DailyNutritionDetailScreen />);
     fireEvent.click(screen.getByText("Log another"));
     expect(h.navigate).toHaveBeenCalledWith("QuickLog");
+  });
+
+  // Quick Log is Premium: a free user would only meet the upgrade screen
+  // (owner, 2026-12-15).
+  it("is hidden for a free user", () => {
+    h.canQuickLog = false;
+    renderComponent(<DailyNutritionDetailScreen />);
+    expect(screen.queryByText("Log another")).toBeNull();
+  });
+
+  it("stays while the plan is still loading", () => {
+    h.canQuickLog = false;
+    h.isPremiumResolved = false;
+    renderComponent(<DailyNutritionDetailScreen />);
+    expect(screen.getByText("Log another")).toBeTruthy();
   });
 
   it("is not offered on the error screen", () => {

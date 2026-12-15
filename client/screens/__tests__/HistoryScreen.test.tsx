@@ -214,3 +214,71 @@ describe("HistoryScreen — row tap and back affordance", () => {
     expect(screen.queryByText("All History")).toBeNull();
   });
 });
+
+describe("HistoryScreen — day headings, Favourites filter and quick-add", () => {
+  const today = new Date().toISOString();
+  const item = {
+    id: 7,
+    productName: "Oat Bar",
+    brandName: null,
+    calories: "190",
+    imageUrl: null,
+    isFavourited: false,
+    scannedAt: today,
+  };
+  const handlers = {
+    setFavouritesOnly: vi.fn(),
+    handleQuickLog: vi.fn(),
+    handleScanPress: vi.fn(),
+  };
+
+  function render(overrides: Partial<HistoryData> = {}) {
+    mockUseHistoryData.mockReturnValue(
+      historyState({
+        isLoading: false,
+        displayItems: [item],
+        expandedItemId: null,
+        reducedMotion: true,
+        isRecipeLocked: true,
+        favouritesOnly: false,
+        isQuickLogLocked: false,
+        ...handlers,
+        ...overrides,
+      }),
+    );
+    renderComponent(<HistoryScreen />);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("puts today's scans under a Today heading", () => {
+    render();
+    expect(screen.getByText("Today")).toBeTruthy();
+  });
+
+  it("switches to Favourites from the filter", () => {
+    render();
+    fireEvent.click(screen.getByLabelText("Favourites"));
+    expect(handlers.setFavouritesOnly).toHaveBeenCalledWith(true);
+  });
+
+  it("opens Quick Log pre-filled from a row's + button", () => {
+    render();
+    fireEvent.click(screen.getByLabelText("Log Oat Bar again"));
+    expect(handlers.handleQuickLog).toHaveBeenCalledWith(item);
+  });
+
+  it("hides the + when Quick Log is locked", () => {
+    render({ isQuickLogLocked: true });
+    expect(screen.queryByLabelText("Log Oat Bar again")).toBeNull();
+    expect(screen.getByLabelText(/^Oat Bar, 190 calories/)).toBeTruthy();
+  });
+
+  it("explains an empty Favourites view instead of asking for a first scan", () => {
+    render({ displayItems: [], favouritesOnly: true });
+    expect(screen.getByText("No favourites yet")).toBeTruthy();
+    expect(screen.queryByText("No scans yet")).toBeNull();
+  });
+});

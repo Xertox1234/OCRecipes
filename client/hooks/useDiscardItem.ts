@@ -5,8 +5,11 @@ import {
 } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
 import { enqueue } from "@/lib/offline-queue";
-import { QUERY_KEYS } from "@/lib/query-keys";
-import type { ScannedItemResponse, PaginatedResponse } from "@/types/api";
+import {
+  cancelHistoryLists,
+  restoreHistoryLists,
+  updateHistoryLists,
+} from "@/lib/history-list-cache";
 import { invalidateFoodLogQueries } from "@/lib/food-log-invalidation";
 
 /**
@@ -40,44 +43,25 @@ export function useDiscardItem() {
       return { queued: false };
     },
     onMutate: async (itemId: number) => {
-      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.scannedItems });
+      await cancelHistoryLists(queryClient);
 
-      const previousData = queryClient.getQueryData(QUERY_KEYS.scannedItems);
-
-      queryClient.setQueryData(
-        QUERY_KEYS.scannedItems,
-        (
-          old:
-            | {
-                pages: PaginatedResponse<ScannedItemResponse>[];
-                pageParams: unknown[];
-              }
-            | undefined,
-        ) => {
-          if (!old) return old;
+      const previousData = updateHistoryLists(queryClient, (old) => ({
+        ...old,
+        pages: old.pages.map((page) => {
+          const filtered = page.items.filter((item) => item.id !== itemId);
           return {
-            ...old,
-            pages: old.pages.map((page) => {
-              const filtered = page.items.filter((item) => item.id !== itemId);
-              return {
-                ...page,
-                items: filtered,
-                total:
-                  filtered.length < page.items.length
-                    ? page.total - 1
-                    : page.total,
-              };
-            }),
+            ...page,
+            items: filtered,
+            total:
+              filtered.length < page.items.length ? page.total - 1 : page.total,
           };
-        },
-      );
+        }),
+      }));
 
       return { previousData };
     },
     onError: (_err, _itemId, context) => {
-      if (context?.previousData) {
-        queryClient.setQueryData(QUERY_KEYS.scannedItems, context.previousData);
-      }
+      restoreHistoryLists(queryClient, context?.previousData);
     },
     onSettled: (data) => {
       // Offline-queued deletes (data.queued === true) defer invalidation to the
