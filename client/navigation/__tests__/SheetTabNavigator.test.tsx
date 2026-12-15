@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import React from "react";
+import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
 import { act, fireEvent, screen } from "@testing-library/react";
 import {
   BaseNavigationContainer,
@@ -17,6 +19,11 @@ import { createSheetTabNavigator } from "../SheetTabNavigator";
  * navigator draws what they decide. The bottom-tabs package is a global stub
  * in this harness; the bar here is a plain list of buttons.
  */
+
+// A phone with a home indicator, so "room below the content" is not 0.
+vi.mock("react-native-safe-area-context", async () => ({
+  useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+}));
 
 vi.mock("@react-navigation/bottom-tabs", async () => {
   const ReactMod = await import("react");
@@ -59,7 +66,14 @@ vi.mock("@/hooks/useTheme", () => ({
 
 const page = (label: string) =>
   function Page() {
-    return <div>{`${label} page`}</div>;
+    // The room the screen leaves below its content (useBottomTabBarHeight).
+    const room = React.useContext(BottomTabBarHeightContext);
+    return (
+      <div>
+        <div>{`${label} page`}</div>
+        <div data-testid={`room-${label}`}>{String(room)}</div>
+      </div>
+    );
   };
 
 type Tabs = {
@@ -217,6 +231,15 @@ describe("SheetTabNavigator", () => {
     expect(backListeners).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
     expect(backListeners).toHaveLength(0);
+  });
+
+  it("leaves room for the home indicator under the Coach, where there is no tab bar", () => {
+    renderComponent(<App />);
+    fireEvent.click(screen.getByText("go-CoachTab"));
+    expect(screen.getByTestId("room-Coach").textContent).toBe("34");
+
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    expect(screen.getByTestId("room-Grocery list").textContent).toBe("34");
   });
 
   it("a link straight into the Coach still loads a tab to show under it", () => {

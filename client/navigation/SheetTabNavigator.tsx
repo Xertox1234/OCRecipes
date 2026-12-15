@@ -194,8 +194,10 @@ function SheetTabNavigator({
           if (!loaded.includes(route.key)) return null;
           const role = roleOf(route.name);
           const scene = (
+            // Screens pad their bottom by this. The sheet has no tab bar, but
+            // the home indicator (or Android's nav bar) still sits there.
             <BottomTabBarHeightContext.Provider
-              value={route.name === SHEET_ROUTE ? 0 : barHeight}
+              value={route.name === SHEET_ROUTE ? insets.bottom : barHeight}
             >
               {descriptors[route.key].render()}
             </BottomTabBarHeightContext.Provider>
@@ -297,9 +299,10 @@ function Scene({
 // that this view ignores the `tabBar` prop and the `lazy` (tabs always load on
 // first show), `popToTopOnBlur`, `freezeOnBlur` and `sceneStyle` options, none
 // of which MainTabNavigator uses. Add them here before relying on them.
-export const createSheetTabNavigator = createNavigatorFactory(
-  SheetTabNavigator,
-) as unknown as typeof createBottomTabNavigator;
+// createNavigatorFactory is typed as returning `any`, so an annotation, not a
+// cast, gives it the stock signature.
+export const createSheetTabNavigator: typeof createBottomTabNavigator =
+  createNavigatorFactory(SheetTabNavigator);
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
