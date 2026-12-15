@@ -30,6 +30,11 @@ import { useDailySummary } from "@/hooks/useDailySummary";
 import type { GoalsResponse } from "@/types/api";
 import { Colors, Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 
+import {
+  getMacroBarState,
+  getRemainingCaloriesText,
+} from "./DailyNutritionDetailScreen-utils";
+
 type AppTheme = (typeof Colors)["light"];
 
 interface MacroInfo {
@@ -48,10 +53,11 @@ function MacroProgressBar({
   theme: AppTheme;
   reducedMotion: boolean;
 }) {
-  const hasGoal = macro.goal > 0;
-  const progress = hasGoal
-    ? Math.min(Math.max(macro.current / macro.goal, 0), 1)
-    : 0;
+  const { progress, valueText, a11yLabel } = getMacroBarState(
+    macro.label,
+    macro.current,
+    macro.goal,
+  );
   const accentColor = theme[macro.colorKey];
 
   const animatedWidth = useSharedValue(0);
@@ -71,18 +77,12 @@ function MacroProgressBar({
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityLabel={
-        hasGoal
-          ? `${macro.label}: ${macro.current} grams of ${macro.goal} gram goal`
-          : `${macro.label}: ${macro.current} grams, no goal set`
-      }
+      accessibilityLabel={a11yLabel}
       accessibilityValue={{
         min: 0,
         max: macro.goal,
         now: macro.current,
-        text: hasGoal
-          ? `${macro.current}g of ${macro.goal}g`
-          : `${macro.current}g, no goal set`,
+        text: valueText,
       }}
     >
       <View style={styles.macroHeader}>
@@ -92,7 +92,7 @@ function MacroProgressBar({
         <ThemedText
           style={[styles.macroValues, { color: theme.textSecondary }]}
         >
-          {hasGoal ? `${macro.current}g / ${macro.goal}g` : "No goal set"}
+          {valueText}
         </ThemedText>
       </View>
       <View
@@ -282,12 +282,8 @@ export default function DailyNutritionDetailScreen() {
 
       {/* Remaining calories: the ring's subtitle, not a card of its own */}
       <Animated.View entering={entering} style={styles.remainingBlock}>
-        <ThemedText
-          type="h4"
-          style={styles.remainingText}
-          accessibilityLabel={`${remaining} calories remaining`}
-        >
-          {remaining.toLocaleString()} calories remaining
+        <ThemedText type="h4" style={styles.remainingText}>
+          {getRemainingCaloriesText(remaining)}
         </ThemedText>
         <ThemedText
           type="caption"
