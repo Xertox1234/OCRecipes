@@ -70,7 +70,6 @@ function MacroProgressBar({
 
   return (
     <View
-      style={styles.macroRow}
       accessibilityRole="progressbar"
       accessibilityLabel={
         hasGoal
@@ -99,7 +98,9 @@ function MacroProgressBar({
       <View
         style={[
           styles.progressTrack,
-          { backgroundColor: theme.backgroundSecondary },
+          // backgroundTertiary, not Secondary: in dark mode Secondary is the
+          // card colour itself and the empty track disappears.
+          { backgroundColor: theme.backgroundTertiary },
         ]}
       >
         <Animated.View
@@ -389,7 +390,6 @@ const styles = StyleSheet.create({
   macroSectionTitle: {
     marginBottom: Spacing.xs,
   },
-  macroRow: {},
   macroHeader: {
     flexDirection: "row",
     justifyContent: "space-between",

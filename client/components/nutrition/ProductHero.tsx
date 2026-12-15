@@ -61,23 +61,18 @@ export function ProductHero({
 
       <Animated.View
         entering={reducedMotion ? undefined : FadeInUp.delay(100).duration(400)}
+        style={styles.titleBlock}
       >
         <ThemedText type="h2" style={styles.productName}>
           {nutrition?.productName || "Unknown Product"}
         </ThemedText>
         {nutrition?.brandName ? (
-          <ThemedText
-            type="small"
-            style={[styles.brandName, { color: theme.textSecondary }]}
-          >
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
             {nutrition.brandName}
           </ThemedText>
         ) : null}
         {nutrition?.servingSize && !showServingControls ? (
-          <ThemedText
-            type="small"
-            style={[styles.servingSize, { color: theme.textSecondary }]}
-          >
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
             Serving size: {nutrition.servingSize}
           </ThemedText>
         ) : null}
@@ -104,13 +99,11 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 22,
     lineHeight: 28,
-    marginBottom: Spacing.xs,
   },
-  brandName: {
-    marginBottom: Spacing.lg,
-  },
-  servingSize: {
-    marginTop: -Spacing.md,
+  // The block owns its spacing: the brand and the serving line are each
+  // optional, so per-line margins would leave the wrong gap when one is missing.
+  titleBlock: {
+    gap: Spacing.xs,
     marginBottom: Spacing.lg,
   },
 });

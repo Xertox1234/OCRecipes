@@ -19,6 +19,7 @@ import { formatDateLong as formatDate } from "@/lib/format";
 import type { ScannedItemResponse } from "@/types/api";
 import { resolveImageUrl } from "@/lib/query-client";
 import type { ProfileStackParamList } from "@/navigation/ProfileStackNavigator";
+import { getMacroSplit, getOtherNutrients } from "./ItemDetailScreen-utils";
 
 type ItemDetailRouteProp = RouteProp<ProfileStackParamList, "ItemDetail">;
 
@@ -184,38 +185,16 @@ export default function ItemDetailScreen() {
   }
 
   const imageUri = resolveImageUrl(item.imageUrl) ?? undefined;
-  const toGrams = (v?: string | null) => {
-    const n = v ? parseFloat(v) : NaN;
-    return Number.isFinite(n) && n > 0 ? n : 0;
+  const macroColors = {
+    Protein: theme.proteinAccent,
+    Carbs: theme.carbsAccent,
+    Fat: theme.fatAccent,
   };
-  const macros = [
-    {
-      label: "Protein",
-      value: item.protein,
-      grams: toGrams(item.protein),
-      color: theme.proteinAccent,
-    },
-    {
-      label: "Carbs",
-      value: item.carbs,
-      grams: toGrams(item.carbs),
-      color: theme.carbsAccent,
-    },
-    {
-      label: "Fat",
-      value: item.fat,
-      grams: toGrams(item.fat),
-      color: theme.fatAccent,
-    },
-  ];
-  const macroTotal = macros.reduce((sum, m) => sum + m.grams, 0);
-  // Protein, carbs and fat already lead the summary card above; the facts
-  // list carries the rest instead of repeating them.
-  const otherNutrients = [
-    { label: "Fiber", value: item.fiber, unit: "g" },
-    { label: "Sugar", value: item.sugar, unit: "g" },
-    { label: "Sodium", value: item.sodium, unit: "mg" },
-  ].filter((n) => !!n.value);
+  const { macros, total: macroTotal } = getMacroSplit(item);
+  const otherNutrients = getOtherNutrients(item);
+  const caloriesValue = item.calories
+    ? Math.round(parseFloat(item.calories))
+    : null;
 
   return (
     <ScreenScrollView
@@ -278,9 +257,17 @@ export default function ItemDetailScreen() {
           style={styles.cardGap}
           contentStyle={styles.summaryCard}
         >
-          <View style={styles.caloriesRow}>
+          <View
+            style={styles.caloriesRow}
+            accessible
+            accessibilityLabel={
+              caloriesValue !== null
+                ? `${caloriesValue} calories`
+                : "Calories unknown"
+            }
+          >
             <ThemedText type="h1" style={styles.caloriesValue}>
-              {item.calories ? Math.round(parseFloat(item.calories)) : "—"}
+              {caloriesValue ?? "—"}
             </ThemedText>
             <ThemedText type="body" style={{ color: theme.textSecondary }}>
               kcal
@@ -303,7 +290,10 @@ export default function ItemDetailScreen() {
                 m.grams > 0 ? (
                   <View
                     key={m.label}
-                    style={{ flex: m.grams, backgroundColor: m.color }}
+                    style={{
+                      flex: m.grams,
+                      backgroundColor: macroColors[m.label],
+                    }}
                   />
                 ) : null,
               )}
@@ -311,10 +301,18 @@ export default function ItemDetailScreen() {
           ) : null}
           <View style={styles.macroLegend}>
             {macros.map((m) => (
-              <View key={m.label} style={styles.macroLegendItem}>
+              <View
+                key={m.label}
+                style={styles.macroLegendItem}
+                accessible
+                accessibilityLabel={m.a11yLabel}
+              >
                 <View style={styles.macroLegendLabel}>
                   <View
-                    style={[styles.macroDot, { backgroundColor: m.color }]}
+                    style={[
+                      styles.macroDot,
+                      { backgroundColor: macroColors[m.label] },
+                    ]}
                     accessible={false}
                   />
                   <ThemedText
@@ -325,7 +323,7 @@ export default function ItemDetailScreen() {
                   </ThemedText>
                 </View>
                 <ThemedText type="h4">
-                  {m.value ? `${Math.round(m.grams)} g` : "—"}
+                  {m.known ? `${Math.round(m.grams)} g` : "—"}
                 </ThemedText>
               </View>
             ))}

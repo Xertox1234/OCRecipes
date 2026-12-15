@@ -38,6 +38,7 @@ import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import type { ScannedItemResponse } from "@/types/api";
 import { resolveImageUrl } from "@/lib/query-client";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
+import { getHistoryMetaLine } from "./HistoryScreen-utils";
 
 /** Height of the expanded action row */
 const ACTION_ROW_HEIGHT = 90;
@@ -145,9 +146,7 @@ const HistoryItem = React.memo(function HistoryItem({
     : "calories unknown";
 
   // Brand and serving share one line so the row stays two lines tall.
-  const metaLine = [item.brandName, item.servingSize]
-    .filter((part): part is string => !!part && part !== "null")
-    .join(" · ");
+  const metaLine = getHistoryMetaLine(item.brandName, item.servingSize);
 
   const enteringAnimation = reducedMotion
     ? undefined
@@ -240,12 +239,14 @@ const HistoryItem = React.memo(function HistoryItem({
                       {item.calories
                         ? Math.round(parseFloat(item.calories))
                         : "—"}
-                      <ThemedText
-                        type="caption"
-                        style={{ color: theme.textSecondary }}
-                      >
-                        {" kcal"}
-                      </ThemedText>
+                      {item.calories ? (
+                        <ThemedText
+                          type="caption"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          {" kcal"}
+                        </ThemedText>
+                      ) : null}
                     </ThemedText>
                   </View>
                 </View>

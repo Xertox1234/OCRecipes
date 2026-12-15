@@ -119,7 +119,6 @@ export const CalorieRing = React.memo(function CalorieRing({
           </ThemedText>
         </View>
       </View>
-      {/* Macro breakdown below ring */}
     </View>
   );
 });
