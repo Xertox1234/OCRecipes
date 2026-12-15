@@ -3,6 +3,7 @@ import { StyleSheet, View, AccessibilityInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/Button";
+import { OnboardingFooterFade } from "@/components/OnboardingChrome";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
@@ -95,10 +96,12 @@ export function LogActionBar({
         {
           paddingBottom: insets.bottom + Spacing.md,
           backgroundColor: theme.backgroundRoot,
-          borderTopColor: theme.border,
         },
       ]}
     >
+      {/* Scrolled content fades out above the bar instead of being cut by a
+          hard rule, so a half-visible card reads as "more below". */}
+      <OnboardingFooterFade />
       {state.mode === "acknowledge" ? (
         <Button
           onPress={() => {
@@ -148,10 +151,11 @@ const styles = StyleSheet.create({
   // Absolutely positioned so it sits over the ScrollView's tail rather than
   // scrolling with it — the bar owns `insets.bottom` (added at render, above)
   // so the ScrollView must NOT also pad for it (Task 8's half of that
-  // contract). `borderTopWidth`/`backgroundColor` (set alongside
-  // `paddingBottom` above, since they're theme-dependent) exist so scrolled
-  // content doesn't show through behind the bar — not decorative, load-bearing
-  // for the "sticky" behaviour this component exists to provide.
+  // contract). `backgroundColor` (set alongside `paddingBottom` above, since
+  // it is theme-dependent) exists so scrolled content doesn't show through
+  // behind the bar — not decorative, load-bearing for the "sticky" behaviour
+  // this component exists to provide. The fade above it replaced the old
+  // top border.
   container: {
     position: "absolute",
     left: 0,
@@ -159,7 +163,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
-    borderTopWidth: 1,
   },
   // Moved from NutritionDetailScreen.tsx:878-880, unchanged.
   addButton: {

@@ -35,7 +35,10 @@ export function ProductHero({
         entering={reducedMotion ? undefined : FadeIn.duration(400)}
         style={[
           styles.imageCard,
-          { backgroundColor: theme.backgroundSecondary },
+          // The card surface, not the tinted one: most product shots are on
+          // white, so a white frame hides the photo's edges instead of
+          // letterboxing it between two beige bands.
+          { backgroundColor: theme.surface },
         ]}
       >
         <FallbackImage
@@ -58,23 +61,18 @@ export function ProductHero({
 
       <Animated.View
         entering={reducedMotion ? undefined : FadeInUp.delay(100).duration(400)}
+        style={styles.titleBlock}
       >
         <ThemedText type="h2" style={styles.productName}>
           {nutrition?.productName || "Unknown Product"}
         </ThemedText>
         {nutrition?.brandName ? (
-          <ThemedText
-            type="small"
-            style={[styles.brandName, { color: theme.textSecondary }]}
-          >
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
             {nutrition.brandName}
           </ThemedText>
         ) : null}
         {nutrition?.servingSize && !showServingControls ? (
-          <ThemedText
-            type="small"
-            style={[styles.servingSize, { color: theme.textSecondary }]}
-          >
+          <ThemedText type="small" style={{ color: theme.textSecondary }}>
             Serving size: {nutrition.servingSize}
           </ThemedText>
         ) : null}
@@ -96,18 +94,16 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 150,
   },
+  // Left-aligned like every section heading below it ("For you", "Heads
+  // up", the panel), so the alignment no longer flips mid-screen.
   productName: {
     fontSize: 22,
     lineHeight: 28,
-    textAlign: "center",
-    marginBottom: Spacing.xs,
   },
-  brandName: {
-    textAlign: "center",
-    marginBottom: Spacing.xs,
-  },
-  servingSize: {
-    textAlign: "center",
+  // The block owns its spacing: the brand and the serving line are each
+  // optional, so per-line margins would leave the wrong gap when one is missing.
+  titleBlock: {
+    gap: Spacing.xs,
     marginBottom: Spacing.lg,
   },
 });

@@ -68,7 +68,9 @@ function StepperButton({
     <AnimatedPressable
       style={[
         styles.stepperButton,
-        { backgroundColor: theme.backgroundSecondary },
+        // Raised surface + outline: the old tint sat a shade off the
+        // page and read as disabled.
+        { backgroundColor: theme.surface, borderColor: theme.border },
         animatedStyle,
       ]}
       onPressIn={() => {
@@ -290,6 +292,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
