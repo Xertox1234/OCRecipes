@@ -9,9 +9,13 @@ import {
   useAddManualGroceryItem,
   useDeleteGroceryList,
   useAddGroceryItemToPantry,
+  useRemoveGroceryItem,
+  useClearGroceryItems,
+  useRestoreGroceryItems,
 } from "../useGroceryList";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "@/lib/api-error";
+import { createMockGroceryListItem } from "../../../server/__tests__/factories";
 
 const { mockApiRequest } = vi.hoisted(() => ({
   mockApiRequest: vi.fn(),
@@ -445,6 +449,144 @@ describe("useToggleGroceryItem", () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ["/api/meal-plan/grocery-lists", 1],
+    });
+  });
+});
+
+describe("useRemoveGroceryItem", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const listKey = ["/api/meal-plan/grocery-lists", 1];
+  const listItems = () => [
+    { id: 10, name: "Milk", isChecked: false },
+    { id: 20, name: "Eggs", isChecked: true },
+  ];
+  const itemsInCache = (
+    queryClient: ReturnType<typeof createQueryWrapper>["queryClient"],
+  ) =>
+    queryClient
+      .getQueryData<ReturnType<typeof makeListData>>(listKey)
+      ?.items.map((i) => i.id);
+
+  it("takes the item off the list at once and calls DELETE", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(listKey, makeListData(listItems()));
+    mockApiRequest.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useRemoveGroceryItem(), { wrapper });
+    act(() => {
+      result.current.mutate({ listId: 1, itemId: 10 });
+    });
+
+    await waitFor(() => expect(itemsInCache(queryClient)).toEqual([20]));
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      "DELETE",
+      "/api/meal-plan/grocery-lists/1/items/10",
+    );
+  });
+
+  it("puts the item back when the server refuses", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(listKey, makeListData(listItems()));
+    mockApiRequest.mockRejectedValue(new Error("Server error"));
+
+    const { result } = renderHook(() => useRemoveGroceryItem(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ listId: 1, itemId: 10 });
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(itemsInCache(queryClient)).toEqual([10, 20]);
+  });
+});
+
+describe("useClearGroceryItems", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const listKey = ["/api/meal-plan/grocery-lists", 1];
+
+  it("takes the ticked items off at once and posts which", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(
+      listKey,
+      makeListData([
+        { id: 10, name: "Milk", isChecked: false },
+        { id: 20, name: "Eggs", isChecked: true },
+      ]),
+    );
+    mockApiRequest.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useClearGroceryItems(), { wrapper });
+    act(() => {
+      result.current.mutate({ listId: 1, which: "checked" });
+    });
+
+    await waitFor(() =>
+      expect(
+        queryClient
+          .getQueryData<ReturnType<typeof makeListData>>(listKey)
+          ?.items.map((i) => i.id),
+      ).toEqual([10]),
+    );
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      "POST",
+      "/api/meal-plan/grocery-lists/1/items/clear",
+      { which: "checked" },
+    );
+  });
+
+  it("rolls back on failure", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    const before = makeListData([{ id: 20, name: "Eggs", isChecked: true }]);
+    queryClient.setQueryData(listKey, before);
+    mockApiRequest.mockRejectedValue(new Error("Server error"));
+
+    const { result } = renderHook(() => useClearGroceryItems(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ listId: 1, which: "all" });
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(queryClient.getQueryData(listKey)).toEqual(before);
+  });
+});
+
+describe("useRestoreGroceryItems", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("posts the removed rows back and refetches the list", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const row = createMockGroceryListItem({
+      id: 10,
+      groceryListId: 1,
+      name: "Milk",
+    });
+    mockApiRequest.mockResolvedValue({
+      json: () => Promise.resolve({ items: [row], skipped: 0 }),
+    });
+
+    const { result } = renderHook(() => useRestoreGroceryItems(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({
+        listId: 1,
+        items: [row],
+      });
+    });
+
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      "POST",
+      "/api/meal-plan/grocery-lists/1/items/restore",
+      { items: [row] },
+    );
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/meal-plan/grocery-lists", 1],
     });
