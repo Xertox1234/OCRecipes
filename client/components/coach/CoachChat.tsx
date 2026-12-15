@@ -445,7 +445,6 @@ export default function CoachChat({
     isFinal,
     volume,
     startListening,
-    stopListening,
     cancelListening,
     error: speechError,
     errorKind: speechErrorKind,
@@ -468,9 +467,9 @@ export default function CoachChat({
       quietSpeechErrorRef.current = false;
       return;
     }
-    // Without Coach Pro the only mic is the dictation mic, which toasts its
+    // Outside hands-free the only mic is the dictation mic, which toasts its
     // own errors; the recognizer is shared, so this copy would double it.
-    if (!hasVoice) return;
+    if (!hasVoice || handsFreeRef.current?.phaseRef.current === "off") return;
     if (
       speechErrorKind === "no-speech" &&
       handsFreeRef.current?.phaseRef.current === "listening"
@@ -1009,19 +1008,32 @@ export default function CoachChat({
     setStreamBlocks([]);
   }
 
-  // Show interim transcript in input field while listening. Coach Pro's mic
-  // only: the recognizer is shared, so without Coach Pro this would copy the
-  // dictation mic's words (or another screen's field) into the box.
+  // Show the interim transcript in the field while hands-free listens. Only
+  // hands-free: the recognizer is shared, and the field mic dictates through
+  // its own hook (owner 2026-12-15: like Apple's dictation), so outside the
+  // loop this would copy its words over what was typed.
   useEffect(() => {
-    if (hasVoice && isListening && transcript) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs the speech recognizer's interim transcript into the field and its ref mirror, alongside the warm-up network call; this file is already compiler-exempt (try/finally)
+    if (
+      hasVoice &&
+      handsFreePhaseRef.current !== "off" &&
+      isListening &&
+      transcript
+    ) {
       setInputText(transcript);
       // Send warm-up for interim transcript
       if (isCoachPro) {
         warmUpHook.sendWarmUp(transcript);
       }
     }
-  }, [hasVoice, isListening, transcript, isCoachPro, warmUpHook, setInputText]);
+  }, [
+    hasVoice,
+    handsFreePhaseRef,
+    isListening,
+    transcript,
+    isCoachPro,
+    warmUpHook,
+    setInputText,
+  ]);
 
   // A meal photo sent from the message box (Coach roadmap S1). The server
   // stores the turn and its reply (a food card) in one request, so there is
@@ -1380,14 +1392,18 @@ export default function CoachChat({
     void handleSend(next.content, next.regenerateOf, next);
   }, [handoffTick, turnBlocked, isStartingTurn, handleSend]);
 
-  // Auto-send when speech finalizes — Coach Pro's mic only (see the interim
-  // effect above); the free dictation mic never sends.
+  // Auto-send when speech finalizes — hands-free only (see the interim
+  // effect above); the field mic dictates and never sends.
   useEffect(() => {
-    if (hasVoice && isFinal && transcript) {
+    if (
+      hasVoice &&
+      handsFreePhaseRef.current !== "off" &&
+      isFinal &&
+      transcript
+    ) {
       // The loop's effect runs before this one and has already moved to
       // "thinking" for a turn it heard.
       heardSendRef.current = handsFreePhaseRef.current === "thinking";
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the send is the effect's job (a final transcript is an event, not derived state); the rule began flagging this call with the V3 handleSend changes; this file is compiler-exempt (try/finally)
       void handleSend(transcript);
     }
   }, [isFinal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1907,25 +1923,6 @@ export default function CoachChat({
     };
   }, [abortStream, queryClient]);
 
-  const handleMicPress = useCallback(() => {
-    // While hands-free runs, the mic button ends it.
-    if (handsFreePhaseRef.current !== "off") {
-      stopHandsFree();
-      return;
-    }
-    if (isListening) {
-      stopListening();
-    } else {
-      void startListening();
-    }
-  }, [
-    isListening,
-    startListening,
-    stopListening,
-    handsFreePhaseRef,
-    stopHandsFree,
-  ]);
-
   const handleHandsFreePress = useCallback(() => {
     if (turnBlocked()) return;
     // A reply being read at a tap would be heard by the microphone.
@@ -2025,13 +2022,22 @@ export default function CoachChat({
       disabled={composerBusy || !isFocused}
     />
   ) : null;
-  const fieldAdornment = controls.showMic ? (
+  // While hands-free runs the mic is its stop; otherwise it dictates. The
+  // dictation hook exists only outside the loop, so it never reports the
+  // loop's speech errors (the chat does, quietly for silence).
+  const fieldAdornment = !controls.showMic ? null : handsFreePhase !== "off" ? (
     <CoachMicButton
       isListening={isListening}
       volume={volume}
-      onPress={handleMicPress}
+      onPress={stopHandsFree}
     />
-  ) : null;
+  ) : (
+    <ProComposerMic
+      text={inputText}
+      setText={setInputText}
+      stopWhen={isStreaming || isSendingPhoto || isStartingTurn}
+    />
+  );
   const orangeAdornment =
     controls.orange === "hands-free" ? (
       <CoachHandsFreeButton
@@ -2278,6 +2284,34 @@ function FreeComposerMic({
       volume={volume}
       onPress={onPress}
       disabled={stopWhen}
+    />
+  );
+}
+
+/**
+ * Coach Pro's mic in the field: dictation like Apple's (owner 2026-12-15) —
+ * the words are added to what was typed and the user sends.
+ */
+function ProComposerMic({
+  text,
+  setText,
+  stopWhen,
+}: {
+  text: string;
+  setText: (next: string) => void;
+  stopWhen: boolean;
+}) {
+  const { isListening, volume, onPress } = useAppendVoiceInput({
+    text,
+    setText,
+    maxLength: CHAT_MESSAGE_MAX_LENGTH,
+    stopWhen,
+  });
+  return (
+    <CoachMicButton
+      isListening={isListening}
+      volume={volume}
+      onPress={onPress}
     />
   );
 }

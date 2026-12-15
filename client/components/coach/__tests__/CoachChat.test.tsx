@@ -577,9 +577,20 @@ describe("CoachChat — voice input errors", () => {
 
   // A denied mic permission used to leave the tap with no response at all.
   it("tells the user when voice input fails", () => {
+    const { rerender } = renderCoachChat();
+    fireEvent.click(screen.getByLabelText("Start voice input"));
     speechState.error =
       "Microphone or speech recognition permission not granted.";
-    renderCoachChat();
+    act(() =>
+      rerender(
+        <CoachChat
+          conversationId={1}
+          onCreateConversation={vi.fn().mockResolvedValue(1)}
+          isCoachPro={false}
+          warmUpHook={warmUpHook}
+        />,
+      ),
+    );
 
     expect(mockToastError).toHaveBeenCalledWith(
       "Microphone or speech recognition permission not granted.",

@@ -452,7 +452,9 @@ vi.mock("@/hooks/useFavouriteRecipes", () => ({
 }));
 
 vi.mock("@/components/coach/CoachMicButton", () => ({
-  default: () => <div data-testid="mic-button" />,
+  default: ({ onPress }: { onPress?: () => void }) => (
+    <button data-testid="mic-button" onClick={onPress} />
+  ),
 }));
 
 // Coach realtime voice (V3): the call hook (WebRTC in the real one) and the
@@ -1302,9 +1304,10 @@ describe("CoachChat — mic adornment", () => {
 
 // ── speech-driven effects ────────────────────────────────────────────────────
 describe("CoachChat — speech effects", () => {
-  // Coach Pro's mic: without it the composer mic only dictates
-  // (CoachChat.free.test.tsx).
-  it("auto-sends when speech finalizes", () => {
+  // The field mic dictates like Apple's dictation (owner 2026-12-15): the
+  // words land in the field and the user sends. Only hands-free sends by
+  // itself (its tests below).
+  it("does not send when speech finalizes with hands-free off", () => {
     state.hasVoice = true;
     state.speech = {
       ...state.speech,
@@ -1312,14 +1315,10 @@ describe("CoachChat — speech effects", () => {
       transcript: "spoken text",
     };
     renderCoachChat({ conversationId: 7 });
-    expect(state.startStream).toHaveBeenCalledWith(
-      7,
-      "spoken text",
-      expect.anything(),
-    );
+    expect(state.startStream).not.toHaveBeenCalled();
   });
 
-  it("sends interim transcript as a warm-up while listening when isCoachPro", () => {
+  it("with hands-free off, the chat does not copy the transcript over the field", () => {
     state.hasVoice = true;
     state.speech = {
       ...state.speech,
@@ -1327,7 +1326,14 @@ describe("CoachChat — speech effects", () => {
       transcript: "interim",
     };
     renderCoachChat({ conversationId: 7, isCoachPro: true });
-    expect(warmUpHook.sendWarmUp).toHaveBeenCalledWith("interim");
+    expect(warmUpHook.sendWarmUp).not.toHaveBeenCalled();
+  });
+
+  it("the Coach Pro mic starts dictation", () => {
+    state.hasVoice = true;
+    renderCoachChat({ conversationId: 7, isCoachPro: true });
+    fireEvent.click(screen.getByTestId("mic-button"));
+    expect(state.speech.startListening).toHaveBeenCalledOnce();
   });
 });
 
@@ -1487,6 +1493,7 @@ describe("CoachChat — hands-free", () => {
   it("still shows the no-speech error for a plain tap on the mic", () => {
     state.hasVoice = true;
     const view = renderComponent(ui());
+    fireEvent.click(screen.getByTestId("mic-button"));
     speech(view, {
       error: "No speech detected. Please try again.",
       errorKind: "no-speech",

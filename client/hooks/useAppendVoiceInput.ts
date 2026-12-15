@@ -40,9 +40,20 @@ export function useAppendVoiceInput({
     },
   });
 
+  // Only this mic's own capture reports its error: the recognizer is
+  // shared, so an error already set (another field's, or hands-free's quiet
+  // stop) is not this mic's to show.
+  const startedRef = useRef(false);
+  const wasListeningRef = useRef(false);
   useEffect(() => {
-    if (error) toast.error(error);
-  }, [error, toast]);
+    if (error && startedRef.current) {
+      startedRef.current = false;
+      toast.error(error);
+    } else if (wasListeningRef.current && !isListening) {
+      startedRef.current = false;
+    }
+    wasListeningRef.current = isListening;
+  }, [error, isListening, toast]);
 
   useEffect(() => {
     if (stopWhen) release();
@@ -50,7 +61,10 @@ export function useAppendVoiceInput({
 
   const onPress = useCallback(() => {
     haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
-    if (!isListening) baseRef.current = text.trim();
+    if (!isListening) {
+      baseRef.current = text.trim();
+      startedRef.current = true;
+    }
     toggle();
   }, [haptics, isListening, text, toggle]);
 

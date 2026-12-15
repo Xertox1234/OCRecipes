@@ -106,10 +106,35 @@ describe("useAppendVoiceInput", () => {
     expect(mockImpact).toHaveBeenCalledWith("medium");
   });
 
-  it("shows a speech error as a toast", () => {
+  it("shows a speech error from its own capture as a toast", () => {
+    const { result, rerender } = setup({ text: "" });
+    act(() => result.current.onPress());
     field.error = "Microphone unavailable";
-    setup({ text: "" });
-    expect(mockToastError).toHaveBeenCalledWith("Microphone unavailable");
+    rerender({ text: "" });
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      "Microphone unavailable",
+    );
+  });
+
+  // The recognizer is shared: an error already set when the mic appears
+  // (another field's, or hands-free's quiet stop) is not this mic's to show.
+  it("does not show an error it did not start", () => {
+    field.error = "No speech detected. Please try again.";
+    const { rerender } = setup({ text: "" });
+    rerender({ text: "" });
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it("does not show an error after its own capture ended cleanly", () => {
+    const { result, rerender } = setup({ text: "" });
+    act(() => result.current.onPress());
+    field.isListening = true;
+    rerender({ text: "" });
+    field.isListening = false;
+    rerender({ text: "" });
+    field.error = "Microphone unavailable";
+    rerender({ text: "" });
+    expect(mockToastError).not.toHaveBeenCalled();
   });
 
   it("ends the capture once stopWhen turns true", () => {

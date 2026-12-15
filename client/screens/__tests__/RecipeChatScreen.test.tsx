@@ -1534,6 +1534,8 @@ describe("RecipeChatScreen — voice input", () => {
     fireEvent.change(screen.getByLabelText("Recipe request"), {
       target: { value: "keep me" },
     });
+    // The mic reports only its own capture's error.
+    fireEvent.click(screen.getByLabelText("Start voice input"));
     mockSpeech.value = {
       ...mockSpeech.value,
       error: "No speech detected. Please try again.",
