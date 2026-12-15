@@ -26,7 +26,7 @@ function buildExport() {
     mealPlans: { recipes: [], deletedRecipes: [], items: [] },
     recipes: [],
     chatHistory: { conversations: [], messages: [] },
-    groceryLists: { lists: [], items: [] },
+    groceryLists: { lists: [], items: [], defaults: [] },
     cookbooks: { cookbooks: [], recipes: [] },
     pantryItems: [],
     familyProfiles: [],

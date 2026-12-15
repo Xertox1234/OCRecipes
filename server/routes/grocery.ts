@@ -373,8 +373,11 @@ export function register(app: Express): void {
           return;
         }
 
-        if ("quantity" in parsed.data) {
-          const { remember, ...amount } = parsed.data;
+        // The union has passed; an amount body is the one the amount schema
+        // takes (the flags schema refuses every amount field).
+        const amountBody = groceryItemAmountSchema.safeParse(req.body);
+        if (amountBody.success) {
+          const { remember, ...amount } = amountBody.data;
           const updated = await storage.updateGroceryListItemAmountForUser(
             itemId,
             listId,
@@ -390,14 +393,17 @@ export function register(app: Express): void {
           return;
         }
 
+        // Not an amount, and the union passed: a flags body.
+        const flags = groceryItemFlagsSchema.parse(req.body);
+
         // Handle isChecked toggle (and addedToPantry with it, in one write)
-        if (parsed.data.isChecked !== undefined) {
+        if (flags.isChecked !== undefined) {
           const updated = await storage.updateGroceryListItemChecked(
             itemId,
             listId,
-            parsed.data.isChecked,
+            flags.isChecked,
             req.userId,
-            { addedToPantry: parsed.data.addedToPantry },
+            { addedToPantry: flags.addedToPantry },
           );
           if (!updated) {
             sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
@@ -408,11 +414,11 @@ export function register(app: Express): void {
         }
 
         // Handle addedToPantry flag only
-        if (parsed.data.addedToPantry !== undefined) {
+        if (flags.addedToPantry !== undefined) {
           const updated = await storage.updateGroceryListItemPantryFlag(
             itemId,
             listId,
-            parsed.data.addedToPantry,
+            flags.addedToPantry,
             req.userId,
           );
           if (!updated) {
