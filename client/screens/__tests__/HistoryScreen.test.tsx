@@ -276,6 +276,14 @@ describe("HistoryScreen — day headings, Favourites filter and quick-add", () =
     expect(screen.getByLabelText(/^Oat Bar, 190 calories/)).toBeTruthy();
   });
 
+  // The Favourites list is its own query: if only it fails, the error view
+  // must still offer the way back to All (review finding, 2026-12-15).
+  it("keeps the filter on the error view, so a failed Favourites load can go back to All", () => {
+    render({ displayItems: [], favouritesOnly: true, isError: true });
+    fireEvent.click(screen.getByLabelText("All"));
+    expect(handlers.setFavouritesOnly).toHaveBeenCalledWith(false);
+  });
+
   it("explains an empty Favourites view instead of asking for a first scan", () => {
     render({ displayItems: [], favouritesOnly: true });
     expect(screen.getByText("No favourites yet")).toBeTruthy();

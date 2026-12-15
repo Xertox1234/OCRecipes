@@ -540,12 +540,14 @@ export default function HistoryScreen() {
     [],
   );
 
-  // Error gate — only fires when there is no cached data to show.
+  // Error gate — only fires when there is no cached data to show. The filter
+  // stays on top: All and Favourites are separate queries, so a failed
+  // Favourites load must still leave the way back to All.
   if (isError) {
     return (
       <View
         style={[
-          styles.errorContainer,
+          styles.errorScreen,
           {
             backgroundColor: theme.backgroundRoot,
             paddingTop: headerHeight + Spacing.xl,
@@ -553,16 +555,22 @@ export default function HistoryScreen() {
           },
         ]}
       >
-        <EmptyState
-          variant="temporary"
-          icon="alert-circle"
-          title="Couldn't load your history"
-          description="Something went wrong loading your scan history. Check your connection and try again."
-          actionLabel="Try Again"
-          onAction={() => {
-            void handleRefresh();
-          }}
+        <HistoryFilter
+          favouritesOnly={favouritesOnly}
+          onChange={setFavouritesOnly}
         />
+        <View style={styles.errorContainer}>
+          <EmptyState
+            variant="temporary"
+            icon="alert-circle"
+            title="Couldn't load your history"
+            description="Something went wrong loading your scan history. Check your connection and try again."
+            actionLabel="Try Again"
+            onAction={() => {
+              void handleRefresh();
+            }}
+          />
+        </View>
       </View>
     );
   }
@@ -732,10 +740,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.sm,
   },
+  errorScreen: {
+    flex: 1,
+    paddingHorizontal: Spacing.lg,
+  },
   errorContainer: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: Spacing.lg,
   },
   emptyContainer: {
     alignItems: "center",
