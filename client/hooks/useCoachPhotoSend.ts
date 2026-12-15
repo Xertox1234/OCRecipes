@@ -331,5 +331,7 @@ export function useCoachPhotoSend(args: Args) {
   /** True from the tap on a source until the send settles (picker included). */
   const isPhotoBusy = useCallback(() => sendingRef.current, []);
 
-  return { openPhotoChooser, isSendingPhoto, isPhotoBusy };
+  // The composer's "+" menu names the source itself (coach sheet slice 3);
+  // `send` already refuses while the chat is busy.
+  return { openPhotoChooser, sendFrom: send, isSendingPhoto, isPhotoBusy };
 }

@@ -405,6 +405,30 @@ describe("useCoachPhotoSend", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  describe("sendFrom (the composer's + menu picks the source itself)", () => {
+    it("opens that source straight away, with no chooser", async () => {
+      vi.mocked(pickCoachPhoto).mockResolvedValue(null);
+      const { result } = setup();
+      const alertSpy = vi.spyOn(Alert, "alert");
+      await act(async () => {
+        await result.current.sendFrom("library");
+      });
+      expect(alertSpy).not.toHaveBeenCalled();
+      expect(pickCoachPhoto).toHaveBeenCalledWith(
+        "library",
+        expect.any(Function),
+      );
+    });
+
+    it("opens nothing while the chat is busy", async () => {
+      const { result } = setup({ disabled: true });
+      await act(async () => {
+        await result.current.sendFrom("camera");
+      });
+      expect(pickCoachPhoto).not.toHaveBeenCalled();
+    });
+  });
+
   describe("with a barcode scanner", () => {
     const original = Platform.OS;
     afterEach(() => {
