@@ -15,9 +15,8 @@ const pro = {
 };
 
 describe("composerControls", () => {
-  it("at rest on Coach Pro: plus, the mic, and hands-free on the orange button", () => {
+  it("at rest on Coach Pro: the mic, and hands-free on the orange button", () => {
     expect(composerControls(pro)).toEqual({
-      showPlus: true,
       showMic: true,
       orange: "hands-free",
     });
@@ -25,7 +24,6 @@ describe("composerControls", () => {
 
   it("while typing: the mic steps aside and the orange button sends", () => {
     expect(composerControls({ ...pro, hasDraft: true })).toEqual({
-      showPlus: true,
       showMic: false,
       orange: "send",
     });
@@ -59,9 +57,8 @@ describe("composerControls", () => {
     expect(c.orange).toBe("send");
   });
 
-  it("on the free plan: no plus, no Coach Pro mic, and the orange button is Send", () => {
+  it("on the free plan: no Coach Pro mic, and the orange button is Send", () => {
     expect(composerControls({ ...pro, isCoachPro: false })).toEqual({
-      showPlus: false,
       showMic: false,
       orange: "send",
     });

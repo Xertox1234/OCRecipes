@@ -5,7 +5,7 @@
  */
 
 export interface ComposerState {
-  /** Coach Pro: camera, mic and hands-free are its features. */
+  /** Coach Pro's voice: the mic and hands-free are its features. */
   isCoachPro: boolean;
   /** The field holds text (typed, or the mic's live transcript). */
   hasDraft: boolean;
@@ -19,16 +19,15 @@ export interface ComposerState {
 }
 
 export interface ComposerControls {
-  showPlus: boolean;
   showMic: boolean;
   orange: "hands-free" | "send";
 }
 
 export function composerControls(s: ComposerState): ComposerControls {
-  // The free plan keeps today's box: its own dictation mic and Send.
-  if (!s.isCoachPro) return { showPlus: false, showMic: false, orange: "send" };
+  // The free plan keeps today's box: its own dictation mic and Send. (The
+  // "+" follows the camera's own Coach Pro gate, in the chat.)
+  if (!s.isCoachPro) return { showMic: false, orange: "send" };
   return {
-    showPlus: true,
     // Steps aside while typing, but not while it is the way to stop: the
     // live transcript fills the field, and the mic also ends hands-free.
     showMic:

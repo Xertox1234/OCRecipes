@@ -54,6 +54,7 @@ const {
 vi.mock("@/hooks/useCoachPhotoSend", () => {
   const value = {
     openPhotoChooser: vi.fn(),
+    sendFrom: vi.fn(),
     isSendingPhoto: false,
     isPhotoBusy: () => false,
   };
@@ -265,14 +266,15 @@ beforeEach(() => {
 });
 
 describe("CoachChat (free) — Pro tools stay hidden", () => {
-  it("shows no camera, hands-free, Pro mic or read-aloud", () => {
+  it("shows no +, hands-free, Pro mic or read-aloud", () => {
     messagesState.data = [
       message({ id: 1, role: "user", content: "hi" }),
       message({ id: 2, role: "assistant", content: "Hello there." }),
     ];
     renderChat();
     expect(screen.getByText("Hello there.")).toBeTruthy();
-    expect(screen.queryByLabelText("Log with the camera")).toBeNull();
+    // The camera is behind the "+" now (coach sheet slice 3).
+    expect(screen.queryByLabelText("Add a photo or scan")).toBeNull();
     expect(screen.queryByLabelText("Start hands-free conversation")).toBeNull();
     expect(screen.queryByLabelText("Voice input")).toBeNull();
     expect(screen.queryByLabelText("Read aloud")).toBeNull();
@@ -285,7 +287,7 @@ describe("CoachChat (free) — Pro tools stay hidden", () => {
       message({ id: 2, role: "assistant", content: "Hello there." }),
     ];
     renderChat({ isCoachPro: true });
-    expect(screen.getByLabelText("Log with the camera")).toBeTruthy();
+    expect(screen.getByLabelText("Add a photo or scan")).toBeTruthy();
     expect(screen.getByLabelText("Start hands-free conversation")).toBeTruthy();
     expect(screen.getByLabelText("Voice input")).toBeTruthy();
     expect(screen.getByLabelText("Read aloud")).toBeTruthy();

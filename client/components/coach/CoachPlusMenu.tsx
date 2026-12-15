@@ -27,10 +27,9 @@ const ITEMS: Record<
 interface Props {
   items: PlusMenuItem[];
   onSelect: (item: PlusMenuItem) => void;
-  /** A turn is on its way or the mic is open: the menu stays shut. */
+  /** A turn is on its way, the mic is open or the chat is not in front:
+   *  the menu stays shut, and closes if it was open. */
   disabled?: boolean;
-  /** Changing it closes an open menu (the sheet closed under it). */
-  closeSignal?: number;
 }
 
 /**
@@ -39,12 +38,7 @@ interface Props {
  * switch is on, in a small menu over the box. A four-item list does not fit
  * Android's three-button alert, so it is a menu of its own.
  */
-export default function CoachPlusMenu({
-  items,
-  onSelect,
-  disabled,
-  closeSignal,
-}: Props) {
+export default function CoachPlusMenu({ items, onSelect, disabled }: Props) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   // Where the "+" sits in the window, and the window's height, so the menu
@@ -74,13 +68,15 @@ export default function CoachPlusMenu({
     return () => subs.forEach((s) => s.remove());
   }, [open, measure]);
 
-  const lastCloseSignal = useRef(closeSignal);
-  useEffect(() => {
-    if (lastCloseSignal.current === closeSignal) return;
-    lastCloseSignal.current = closeSignal;
-    pendingRef.current = null;
-    setOpen(false);
-  }, [closeSignal]);
+  // Disabled while open (the sheet closed under it, a turn began): close.
+  // Adjusted while rendering, React's pattern for state that follows a
+  // prop. A pick already made still goes to the chat, whose send refuses
+  // while it is busy.
+  const [wasDisabled, setWasDisabled] = useState(!!disabled);
+  if (!!disabled !== wasDisabled) {
+    setWasDisabled(!!disabled);
+    if (disabled) setOpen(false);
+  }
 
   const firePending = () => {
     const item = pendingRef.current;

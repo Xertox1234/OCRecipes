@@ -76,15 +76,13 @@ describe("CoachPlusMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("closes when the chat asks it to (the sheet closed under it)", () => {
+  it("closes when it becomes disabled (the sheet closed under it)", () => {
     const { rerender } = renderComponent(
       <CoachPlusMenu items={["camera"]} onSelect={vi.fn()} />,
     );
     fireEvent.click(screen.getByLabelText("Add a photo or scan"));
     expect(screen.getByRole("menu")).toBeTruthy();
-    rerender(
-      <CoachPlusMenu items={["camera"]} onSelect={vi.fn()} closeSignal={1} />,
-    );
+    rerender(<CoachPlusMenu items={["camera"]} onSelect={vi.fn()} disabled />);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });

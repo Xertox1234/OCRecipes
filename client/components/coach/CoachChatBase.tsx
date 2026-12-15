@@ -1,4 +1,4 @@
-import React, { ReactNode } from "react";
+import React, { ReactNode, useEffect } from "react";
 import {
   StyleSheet,
   View,
@@ -52,6 +52,16 @@ interface CoachChatBaseProps {
    *  shows (e.g. a dictation mic that fills the box and must stay reachable
    *  to stop once the words land). */
   persistentAdornment?: ReactNode;
+  /** Node drawn inside the composer field, before the text (the Coach's
+   *  "+", coach sheet slice 3). */
+  leadingAdornment?: ReactNode;
+  /** Draw the send button (or the input adornment in its place) inside the
+   *  field, after the field adornment, instead of beside it. */
+  sendInField?: boolean;
+  /** Overrides when the send button shows. Defaults to while there is text. */
+  showSend?: boolean;
+  /** Told when the text field gains or loses focus. */
+  onFieldFocusChange?: (focused: boolean) => void;
   /** Whether the TextInput should support multiple lines. Defaults to false. */
   multilineInput?: boolean;
   /** Return sends even when the input is multiline. Defaults to sending only
@@ -101,6 +111,10 @@ export function CoachChatBase({
   inputAdornment,
   persistentAdornment,
   fieldAdornment,
+  leadingAdornment,
+  sendInField = false,
+  showSend,
+  onFieldFocusChange,
   multilineInput = false,
   submitOnReturn = !multilineInput,
   keyboardVerticalOffset = 0,
@@ -136,10 +150,32 @@ export function CoachChatBase({
       ? canSendProp
       : inputText.trim().length > 0 && !isStreaming;
 
-  const showSendButton = inputText.trim().length > 0;
+  const showSendButton = showSend ?? inputText.trim().length > 0;
   // The capsule, not the bare input, draws the focus ring and fill.
   const fieldFocus = useFieldFocus();
   const inputFocused = fieldFocus.focused;
+  useEffect(() => {
+    onFieldFocusChange?.(inputFocused);
+  }, [inputFocused, onFieldFocusChange]);
+
+  const sendSlot = showSendButton ? (
+    // Pops in as it replaces the input adornment (mic) on first keystroke.
+    <Animated.View
+      testID="coach-send-slot"
+      entering={
+        reducedMotion
+          ? undefined
+          : ZoomIn.springify()
+              .damping(sendButtonEntrySpring.damping)
+              .mass(sendButtonEntrySpring.mass)
+              .stiffness(sendButtonEntrySpring.stiffness)
+      }
+    >
+      <SendButton onPress={onSend} canSend={canSend} iconSize={16} />
+    </Animated.View>
+  ) : (
+    (inputAdornment ?? null)
+  );
 
   return (
     <KeyboardAvoidingView
@@ -198,6 +234,7 @@ export function CoachChatBase({
               },
             ]}
           >
+            {leadingAdornment ?? null}
             <FocusTextInput
               focusRing={false}
               style={[styles.input, { color: theme.text }]}
@@ -216,26 +253,10 @@ export function CoachChatBase({
               onBlur={fieldFocus.onBlur}
             />
             {fieldAdornment ?? null}
+            {sendInField ? sendSlot : null}
           </FocusField>
           {persistentAdornment ?? null}
-          {showSendButton ? (
-            // Pops in as it replaces the input adornment (mic) on first keystroke.
-            <Animated.View
-              testID="coach-send-slot"
-              entering={
-                reducedMotion
-                  ? undefined
-                  : ZoomIn.springify()
-                      .damping(sendButtonEntrySpring.damping)
-                      .mass(sendButtonEntrySpring.mass)
-                      .stiffness(sendButtonEntrySpring.stiffness)
-              }
-            >
-              <SendButton onPress={onSend} canSend={canSend} iconSize={16} />
-            </Animated.View>
-          ) : (
-            (inputAdornment ?? null)
-          )}
+          {sendInField ? null : sendSlot}
           <FieldCounter
             overlay
             length={inputText.length}

@@ -5,6 +5,7 @@
 // Paste — user report 2026-09-30). jsdom drops RN's boolean props, so the
 // TextInput double records what it receives.
 import React from "react";
+import { act } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachChatBase } from "../CoachChatBase";
 
@@ -184,5 +185,63 @@ describe("CoachChatBase — composer lift", () => {
     const style = getByTestId("coach-composer-field").getAttribute("style");
     expect(style).toContain("background-color: rgb(255, 255, 255)");
     expect(style).toContain("border-color: rgb(217, 207, 195)");
+  });
+});
+
+describe("CoachChatBase — the Coach's field slots (coach sheet slice 3)", () => {
+  it("draws the leading adornment and the send slot inside the capsule", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase
+        {...base}
+        inputText="hi"
+        sendInField
+        leadingAdornment={<span data-testid="plus" />}
+      >
+        {null}
+      </CoachChatBase>,
+    );
+    const field = getByTestId("coach-composer-field");
+    expect(field.contains(getByTestId("plus"))).toBe(true);
+    expect(field.contains(getByTestId("coach-send-slot"))).toBe(true);
+  });
+
+  it("keeps the send slot beside the capsule by default", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase {...base} inputText="hi">
+        {null}
+      </CoachChatBase>,
+    );
+    expect(
+      getByTestId("coach-composer-field").contains(
+        getByTestId("coach-send-slot"),
+      ),
+    ).toBe(false);
+  });
+
+  it("shows Send with an empty field when asked (the orange button is Send)", () => {
+    const { getByTestId, queryByTestId } = renderComponent(
+      <CoachChatBase
+        {...base}
+        showSend
+        inputAdornment={<span data-testid="hands-free" />}
+      >
+        {null}
+      </CoachChatBase>,
+    );
+    expect(getByTestId("coach-send-slot")).toBeTruthy();
+    expect(queryByTestId("hands-free")).toBeNull();
+  });
+
+  it("reports the field's focus", () => {
+    const onFieldFocusChange = vi.fn();
+    renderComponent(
+      <CoachChatBase {...base} onFieldFocusChange={onFieldFocusChange}>
+        {null}
+      </CoachChatBase>,
+    );
+    act(() => (lastInput().onFocus as () => void)());
+    expect(onFieldFocusChange).toHaveBeenLastCalledWith(true);
+    act(() => (lastInput().onBlur as () => void)());
+    expect(onFieldFocusChange).toHaveBeenLastCalledWith(false);
   });
 });

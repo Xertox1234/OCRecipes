@@ -26,7 +26,13 @@ import { ChatBubble } from "@/components/ChatBubble";
 import { InlineError } from "@/components/InlineError";
 import { useTTS } from "@/hooks/useTTS";
 import CoachMicButton from "@/components/coach/CoachMicButton";
-import CoachCameraButton from "@/components/coach/CoachCameraButton";
+import CoachPlusMenu from "@/components/coach/CoachPlusMenu";
+import {
+  briefAnswersVisible,
+  composerControls,
+  plusMenuItems,
+  type PlusMenuItem,
+} from "@/components/coach/coach-composer-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
 import {
   COACH_BARCODE_USER_TEXT,
@@ -64,9 +70,7 @@ import { useSpeechToText } from "@/hooks/useSpeechToText";
 import { useHandsFree } from "@/hooks/useHandsFree";
 import CoachHandsFreeButton from "@/components/coach/CoachHandsFreeButton";
 import CoachHandsFreeBar from "@/components/coach/CoachHandsFreeBar";
-import CoachVoiceCallBar, {
-  CoachVoiceCallButton,
-} from "@/components/coach/CoachVoiceCallBar";
+import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import { fetchVoiceStatus, useCoachVoiceCall } from "@/hooks/useCoachVoiceCall";
 import {
   COACH_VOICE_STATUS_KEY,
@@ -1077,7 +1081,7 @@ export default function CoachChat({
   useEffect(() => cancelPhotoAnnouncement, [cancelPhotoAnnouncement]);
   // Whether the turn on its way is a scanned barcode (else a photo).
   const [sendingBarcode, setSendingBarcode] = useState(false);
-  const { openPhotoChooser, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
+  const { sendFrom, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
     disabled: isStreaming || isListening,
     canStart: () => !startingTurnRef.current,
     openingBriefForm:
@@ -1979,69 +1983,63 @@ export default function CoachChat({
     [isCoachPro, warmUpHook, setInputText, stopHandsFree],
   );
 
-  // The camera is Coach Pro's: its reply is a write card. Inside the composer
-  // capsule (owner 2026-12-14). Camera, call and hands-free step aside while
-  // the person types, so the capsule is the text alone (Batch 2, owner
-  // 2026-12-14); they come back once the field is empty. A boolean, so the
-  // memo below changes only when the field empties or fills.
+  // The message box (coach sheet slice 3, owner pick C 2026-12-15): "+" on
+  // the left (the camera's three sources, and the voice call), the mic in
+  // the field, and one orange button: hands-free at rest, Send while typing.
+  // Coach Pro only; the free plan keeps its dictation mic and Send.
   const hasDraft = inputText.trim().length > 0;
-  const fieldAdornment = useMemo(
+  const controls = composerControls({
+    isCoachPro: hasVoice,
+    hasDraft,
+    isListening,
+    screenReaderEnabled,
+    handsFreeOff: handsFreePhase === "off",
+    voiceActive,
+  });
+  const composerBusy = isStreaming || isSendingPhoto || isListening;
+  const plusItems = useMemo(
     () =>
-      !hasDraft && (hasVoice || isCoachPro) ? (
-        <View style={styles.adornments}>
-          {isCoachPro ? (
-            <CoachCameraButton
-              onPress={openPhotoChooser}
-              disabled={isStreaming || isSendingPhoto || isListening}
-            />
-          ) : null}
-          {showVoiceButton && !voiceActive && handsFreePhase === "off" ? (
-            <CoachVoiceCallButton
-              onPress={handleVoiceCallPress}
-              disabled={isStreaming || isSendingPhoto || isListening}
-            />
-          ) : null}
-          {hasVoice &&
-          !screenReaderEnabled &&
-          !voiceActive &&
-          handsFreePhase === "off" ? (
-            <CoachHandsFreeButton
-              onPress={handleHandsFreePress}
-              disabled={isStreaming || isSendingPhoto || isListening}
-            />
-          ) : null}
-        </View>
-      ) : null,
-    [
-      hasDraft,
-      hasVoice,
-      isCoachPro,
-      isListening,
-      handleHandsFreePress,
-      handsFreePhase,
-      screenReaderEnabled,
-      showVoiceButton,
-      voiceActive,
-      handleVoiceCallPress,
-      openPhotoChooser,
-      isStreaming,
-      isSendingPhoto,
-    ],
+      plusMenuItems({
+        canScan: true,
+        showVoiceCall:
+          showVoiceButton && !voiceActive && handsFreePhase === "off",
+      }),
+    [showVoiceButton, voiceActive, handsFreePhase],
   );
+  const handlePlusSelect = useCallback(
+    (item: PlusMenuItem) => {
+      if (item === "voice-call") handleVoiceCallPress();
+      else void sendFrom(item);
+    },
+    [handleVoiceCallPress, sendFrom],
+  );
+  // The camera is Coach Pro's: its reply is a write card.
+  const leadingAdornment = isCoachPro ? (
+    <CoachPlusMenu
+      items={plusItems}
+      onSelect={handlePlusSelect}
+      // Not in front (the sheet closed, a screen pushed over it): shut.
+      disabled={composerBusy || !isFocused}
+    />
+  ) : null;
+  const fieldAdornment = controls.showMic ? (
+    <CoachMicButton
+      isListening={isListening}
+      volume={volume}
+      onPress={handleMicPress}
+    />
+  ) : null;
+  const orangeAdornment =
+    controls.orange === "hands-free" ? (
+      <CoachHandsFreeButton
+        onPress={handleHandsFreePress}
+        disabled={composerBusy}
+      />
+    ) : null;
 
-  // Outside the capsule, on the right: the send button takes its place once
-  // the person types.
-  const micAdornment = useMemo(
-    () =>
-      hasVoice && !voiceActive ? (
-        <CoachMicButton
-          isListening={isListening}
-          volume={volume}
-          onPress={handleMicPress}
-        />
-      ) : null,
-    [hasVoice, voiceActive, isListening, volume, handleMicPress],
-  );
+  // The check-in answers show only while the field is focused (owner:
+  // "they can appear when I click the text area").
+  const [composerFocused, setComposerFocused] = useState(false);
 
   const prevIsAtDailyLimitRef = useRef(false);
   useEffect(() => {
@@ -2115,6 +2113,10 @@ export default function CoachChat({
       onDismiss={onDismissReminder}
       // The greeting only opens an empty chat; it goes with the first send.
       showGreeting={chatItems.length === 0}
+      answersVisible={briefAnswersVisible({
+        fieldFocused: composerFocused,
+        screenReaderEnabled,
+      })}
       onDrop={(id, message) => {
         // "Drop it": archive the commitment so it stops coming up, then tell
         // the coach. A failed archive still sends — the coach can follow up.
@@ -2143,8 +2145,12 @@ export default function CoachChat({
       onChangeText={handleChangeText}
       onSend={handleSend}
       isStreaming={isStreaming || isSendingPhoto}
-      inputAdornment={micAdornment}
-      fieldAdornment={fieldAdornment}
+      inputAdornment={hasVoice ? orangeAdornment : null}
+      fieldAdornment={hasVoice ? fieldAdornment : null}
+      leadingAdornment={leadingAdornment}
+      sendInField={isCoachPro || hasVoice}
+      showSend={hasVoice ? controls.orange === "send" : undefined}
+      onFieldFocusChange={setComposerFocused}
       persistentAdornment={
         hasVoice ? null : (
           <FreeComposerMic
@@ -2273,9 +2279,6 @@ function FreeComposerMic({
 }
 
 const styles = StyleSheet.create({
-  // Inside the composer capsule: the 44pt targets sit edge to edge, so the
-  // icons read as one group without shrinking a tap area.
-  adornments: { flexDirection: "row", alignItems: "center" },
   messageList: { flex: 1 },
   messageContent: {
     padding: Spacing.md,

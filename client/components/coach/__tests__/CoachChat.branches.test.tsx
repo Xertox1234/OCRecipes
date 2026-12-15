@@ -15,7 +15,8 @@
  * needs before render.
  */
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import * as RN from "react-native";
 import { act, screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import CoachChat from "../CoachChat";
@@ -115,6 +116,7 @@ vi.mock("@/hooks/useCoachPhotoSend", () => {
   // One object for every render: the real hook's callbacks are stable.
   const value = {
     openPhotoChooser: vi.fn(),
+    sendFrom: vi.fn(),
     isSendingPhoto: false,
     isPhotoBusy: () => photo.busy,
   };
@@ -247,6 +249,8 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     inlineBanner,
     inputAdornment,
     fieldAdornment,
+    leadingAdornment,
+    onFieldFocusChange,
     multilineInput,
     submitOnReturn,
   }: {
@@ -258,6 +262,8 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     inlineBanner?: React.ReactNode;
     inputAdornment?: React.ReactNode;
     fieldAdornment?: React.ReactNode;
+    leadingAdornment?: React.ReactNode;
+    onFieldFocusChange?: (focused: boolean) => void;
     multilineInput?: boolean;
     submitOnReturn?: boolean;
   }) => (
@@ -272,7 +278,10 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
       <input
         data-testid="text-input"
         onChange={(e) => onChangeText(e.target.value)}
+        onFocus={() => onFieldFocusChange?.(true)}
+        onBlur={() => onFieldFocusChange?.(false)}
       />
+      <div data-testid="leading-adornment">{leadingAdornment}</div>
       <div data-testid="input-text">{inputText}</div>
       {streamingError ? (
         <div data-testid="streaming-error">{streamingError}</div>
@@ -2207,6 +2216,9 @@ describe("CoachChat — opening brief", () => {
       openingBrief: { brief, form: "full" },
       onReminderHandled,
     });
+    // Coach sheet slice 3: the answers show only while the field is focused.
+    expect(screen.queryByLabelText("Log lunch, Want to log lunch?")).toBeNull();
+    fireEvent.focus(screen.getByTestId("text-input"));
     fireEvent.click(screen.getByLabelText("Log lunch, Want to log lunch?"));
     expect(state.navigate).toHaveBeenCalledWith("QuickLog");
     expect(onReminderHandled).toHaveBeenCalledTimes(1);
@@ -2270,6 +2282,7 @@ describe("CoachChat — brief Not today / Drop it", () => {
       openingBrief: { brief, form: "full" },
       onDismissReminder,
     });
+    fireEvent.focus(screen.getByTestId("text-input"));
     fireEvent.click(screen.getByLabelText("Not today, Want to log lunch?"));
     expect(onDismissReminder).toHaveBeenCalledWith("meal-log");
     expect(state.startStream).not.toHaveBeenCalled();
@@ -2295,6 +2308,7 @@ describe("CoachChat — brief Not today / Drop it", () => {
       conversationId: 1,
       openingBrief: { brief, form: "full" },
     });
+    fireEvent.focus(screen.getByTestId("text-input"));
     fireEvent.click(
       screen.getByLabelText(
         "Drop it, You were going to try oats. How's that going?",
@@ -2499,8 +2513,67 @@ describe("CoachChat — write cards (spec 2026-11-09)", () => {
 });
 
 // ── Coach realtime voice (roadmap V3) ────────────────────────────────────────
+// Coach sheet slice 3 (owner pick C): one orange button, hands-free at
+// rest and Send while typing; the mic sits in the field.
+describe("CoachChat — the message box with Coach Pro voice", () => {
+  beforeEach(() => {
+    resetState();
+    state.hasVoice = true;
+  });
+
+  it("at rest: the mic in the field and hands-free as the orange button", () => {
+    renderCoachChat({ isCoachPro: true });
+    expect(
+      screen
+        .getByTestId("field-adornment")
+        .querySelector('[data-testid="mic-button"]'),
+    ).not.toBeNull();
+    expect(
+      screen.getByLabelText("Start hands-free conversation"),
+    ).toBeDefined();
+  });
+
+  it("while typing: the mic and hands-free step aside", () => {
+    renderCoachChat({ isCoachPro: true });
+    fireEvent.change(screen.getByTestId("text-input"), {
+      target: { value: "lunch" },
+    });
+    expect(screen.queryByTestId("mic-button")).toBeNull();
+    expect(screen.queryByLabelText("Start hands-free conversation")).toBeNull();
+  });
+
+  it("with a screen reader on, there is no hands-free button", () => {
+    state.screenReaderEnabled = true;
+    renderCoachChat({ isCoachPro: true });
+    expect(screen.queryByLabelText("Start hands-free conversation")).toBeNull();
+  });
+});
+
 describe("CoachChat — voice call", () => {
-  const START = "Start voice call";
+  // The call lives in the message box's "+" menu (coach sheet slice 3).
+  const START = "Start a voice call";
+  const PLUS = "Add a photo or scan";
+  // Android hands a menu pick over at once; iOS waits for the menu's close.
+  const originalOS = RN.Platform.OS;
+  beforeEach(() => {
+    RN.Platform.OS = "android";
+  });
+  afterEach(() => {
+    RN.Platform.OS = originalOS;
+  });
+  const openPlus = () => {
+    if (!screen.queryByRole("menu"))
+      fireEvent.click(screen.getByLabelText(PLUS));
+  };
+  const findCallItem = () =>
+    waitFor(() => {
+      openPlus();
+      return screen.getByLabelText(START);
+    });
+  const queryCallItem = () => {
+    openPlus();
+    return screen.queryByLabelText(START);
+  };
   const ui = (conversationId: number | null = 7) => (
     <CoachChat
       conversationId={conversationId}
@@ -2517,18 +2590,18 @@ describe("CoachChat — voice call", () => {
   it("offers the call when the status says it is available", async () => {
     ready();
     renderComponent(ui());
-    expect(await screen.findByLabelText(START)).toBeDefined();
+    expect(await findCallItem()).toBeDefined();
   });
 
   it("is not offered while a screen reader is on", async () => {
     ready();
     const first = renderComponent(ui());
-    expect(await screen.findByLabelText(START)).toBeDefined();
+    expect(await findCallItem()).toBeDefined();
     first.unmount();
     state.screenReaderEnabled = true;
     renderComponent(ui());
     await act(async () => {});
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(queryCallItem()).toBeNull();
   });
 
   it("is not offered when unavailable, without WebRTC, or with no chat yet", async () => {
@@ -2536,18 +2609,18 @@ describe("CoachChat — voice call", () => {
     voice.status = { available: false, minutesLeftToday: 0 };
     const off = renderComponent(ui());
     await act(async () => {});
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(queryCallItem()).toBeNull();
     off.unmount();
     voice.status = { available: true, minutesLeftToday: 20 };
     voice.nativeReady = false;
     const noNative = renderComponent(ui());
     await act(async () => {});
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(queryCallItem()).toBeNull();
     noNative.unmount();
     voice.nativeReady = true;
     renderComponent(ui(null));
     await act(async () => {});
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(queryCallItem()).toBeNull();
   });
 
   // An open sheet that unmounts without its own dismissal leaves the chat
@@ -2556,11 +2629,11 @@ describe("CoachChat — voice call", () => {
   it("keeps the notice host mounted when the call could not show", async () => {
     ready();
     const view = renderComponent(ui());
-    expect(await screen.findByLabelText(START)).toBeDefined();
+    expect(await findCallItem()).toBeDefined();
     expect(screen.getByTestId("voice-notice-host")).toBeDefined();
     state.screenReaderEnabled = true;
     view.rerender(ui());
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(queryCallItem()).toBeNull();
     expect(screen.getByTestId("voice-notice-host")).toBeDefined();
     state.hasVoice = false;
     view.rerender(ui());
@@ -2570,7 +2643,7 @@ describe("CoachChat — voice call", () => {
   it("shows the notice before the first call and starts on Start call", async () => {
     ready();
     renderComponent(ui());
-    fireEvent.click(await screen.findByLabelText(START));
+    fireEvent.click(await findCallItem());
     await waitFor(() => expect(voice.confirm).toHaveBeenCalledOnce());
     const opts = voice.confirm.mock.calls[0][0] as {
       title: string;
@@ -2592,7 +2665,7 @@ describe("CoachChat — voice call", () => {
     ready();
     voice.noticeSeen = "1";
     renderComponent(ui());
-    fireEvent.click(await screen.findByLabelText(START));
+    fireEvent.click(await findCallItem());
     await waitFor(() => expect(voice.start).toHaveBeenCalledOnce());
     expect(voice.confirm).not.toHaveBeenCalled();
   });
@@ -2603,7 +2676,7 @@ describe("CoachChat — voice call", () => {
     renderComponent(ui());
     expect(screen.getByText("Live")).toBeDefined();
     expect(screen.getByText("7 min left")).toBeDefined();
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(queryCallItem()).toBeNull();
     fireEvent.click(screen.getByLabelText("End voice call"));
     expect(voice.stop).toHaveBeenCalled();
   });
