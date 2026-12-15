@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Chip } from "@/components/Chip";
+import { InlineError } from "@/components/InlineError";
 import { PickerCreateFooter, PickerSheet } from "@/components/PickerSheet";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
@@ -41,6 +42,8 @@ export function GroceryAmountPicker({
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [unreadable, setUnreadable] = useState(false);
+  // Bumped on each unreadable submit, so the message shakes each time.
+  const [rejects, setRejects] = useState(0);
 
   // Start fresh each time the sheet opens for an item.
   const [prevItem, setPrevItem] = useState(itemName);
@@ -51,12 +54,15 @@ export function GroceryAmountPicker({
     setUnreadable(false);
   }
 
-  const currentLabel = current ? formatGroceryAmount(current) : null;
+  const currentLabel = current
+    ? formatGroceryAmount({ ...current, count: current.count ?? 1 })
+    : null;
 
   const submitTyped = () => {
     const amount = parseGroceryAmountText(text);
     if (!amount) {
       setUnreadable(true);
+      setRejects((n) => n + 1);
       return;
     }
     onPick(amount);
@@ -72,14 +78,11 @@ export function GroceryAmountPicker({
       accentColor={theme.link}
       footer={
         <>
-          {unreadable && (
-            <ThemedText
-              style={[styles.unreadable, { color: theme.error }]}
-              accessibilityLiveRegion="polite"
-            >
-              Try an amount like 500 g or 2 jars
-            </ThemedText>
-          )}
+          <InlineError
+            message={unreadable ? "Try an amount like 500 g or 2 jars" : null}
+            shakeKey={rejects}
+            style={styles.unreadable}
+          />
           <PickerCreateFooter
             showInput={typing}
             onShowInput={() => setTyping(true)}
@@ -150,8 +153,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   unreadable: {
-    fontSize: 13,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+    marginTop: Spacing.sm,
   },
 });
