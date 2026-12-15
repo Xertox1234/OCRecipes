@@ -6,7 +6,7 @@
 /** The tab drawn as a sheet instead of a plain tab. */
 export const SHEET_ROUTE = "CoachTab";
 
-/** Dragged more than this share of the screen, the sheet closes on release. */
+/** Released below this progress (dragged past a quarter of the screen), it closes. */
 const CLOSE_PROGRESS = 0.75;
 /** A downward flick this fast (pt/s) closes it, however short. */
 const CLOSE_VELOCITY = 900;

@@ -122,14 +122,19 @@ function SheetTabNavigator({
   if (needed.length > 0) setLoaded([...loaded, ...needed]);
 
   // The tab cross-fade (owner ruling 2026-10-19), between ordinary tabs only.
-  const fade = useSharedValue(1);
+  // Rests at 0 (only a fading pair reads it), so a tab fading in starts
+  // transparent on its first frame rather than flashing in fully opaque.
+  const fade = useSharedValue(0);
   const endFade = useCallback(
     () => setTrack((t) => ({ ...t, fadingOut: null })),
     [],
   );
   useLayoutEffect(() => {
-    if (!track.fadingOut) return;
-    fade.set(0);
+    if (!track.fadingOut) {
+      fade.set(0);
+      return;
+    }
+    if (fade.get() !== 0) fade.set(0);
     fade.set(
       withTiming(
         1,
@@ -205,6 +210,7 @@ function SheetTabNavigator({
             >
               {route.name === SHEET_ROUTE ? (
                 <CoachSheetFrame
+                  open={sheetOpen}
                   progress={progress}
                   height={height}
                   atChatRoot={atChatRoot}
@@ -287,7 +293,10 @@ function Scene({
   );
 }
 
-// Same props and options as the stock navigator, so the same type.
+// Same props and options as the stock navigator, so the same type — except
+// that this view ignores the `tabBar` prop and the `lazy` (tabs always load on
+// first show), `popToTopOnBlur`, `freezeOnBlur` and `sceneStyle` options, none
+// of which MainTabNavigator uses. Add them here before relying on them.
 export const createSheetTabNavigator = createNavigatorFactory(
   SheetTabNavigator,
 ) as unknown as typeof createBottomTabNavigator;

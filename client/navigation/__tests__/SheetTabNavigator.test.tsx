@@ -7,6 +7,7 @@ import {
   createNavigatorFactory,
   useNavigationBuilder,
 } from "@react-navigation/native";
+import * as RN from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import { createSheetTabNavigator } from "../SheetTabNavigator";
 
@@ -64,7 +65,7 @@ const page = (label: string) =>
 type Tabs = {
   HomeTab: undefined;
   MealPlanTab: undefined;
-  CoachTab: { screen: "Chat" | "Pushed" } | undefined;
+  CoachTab: { screen: "Pushed" } | undefined;
   ProfileTab: undefined;
 };
 
@@ -107,8 +108,30 @@ const isShown = (el: HTMLElement) => el.style.display !== "none";
 const isHiddenFromReaders = (el: HTMLElement) =>
   el.getAttribute("aria-hidden") === "true";
 
+// Android back: a live list of listeners, newest first, like the real one.
+let backListeners: (() => boolean)[] = [];
+const pressBack = () => {
+  let handled = false;
+  act(() => {
+    handled = backListeners.some((listener) => listener());
+  });
+  return handled;
+};
+
 beforeEach(() => {
   mockAccessibility.reducedMotion = false;
+  backListeners = [];
+  vi.spyOn(RN.BackHandler, "addEventListener").mockImplementation(
+    (_event, listener) => {
+      const handler = listener as () => boolean;
+      backListeners.unshift(handler);
+      return {
+        remove: () => {
+          backListeners = backListeners.filter((l) => l !== handler);
+        },
+      };
+    },
+  );
 });
 
 describe("SheetTabNavigator", () => {
@@ -173,6 +196,27 @@ describe("SheetTabNavigator", () => {
     renderComponent(<App />);
     const slot = screen.getByTestId("sheet-tab-bar-slot");
     expect(parseFloat(slot.style.height)).toBeGreaterThan(0);
+  });
+
+  it("Android back on the Coach chat closes it to the tab it came from", () => {
+    renderComponent(<App />);
+    fireEvent.click(screen.getByText("go-MealPlanTab"));
+    fireEvent.click(screen.getByText("go-CoachTab"));
+
+    expect(pressBack()).toBe(true);
+    expect(navRef.getCurrentRoute()?.name).toBe("MealPlanTab");
+  });
+
+  it("leaves Android back alone once the Coach is closed, and on a screen pushed inside it", () => {
+    renderComponent(<App />);
+    fireEvent.click(screen.getByText("go-CoachTab"));
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    expect(backListeners).toHaveLength(0);
+
+    act(() => navRef.goBack());
+    expect(backListeners).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
+    expect(backListeners).toHaveLength(0);
   });
 
   it("a link straight into the Coach still loads a tab to show under it", () => {

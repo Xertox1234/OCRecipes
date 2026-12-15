@@ -3,7 +3,14 @@
 // reply still streaming when the sheet closes finishes in the background:
 // `useCoachStream` aborts only on unmount. SheetTabNavigator owns the open /
 // close state; this file draws the sheet, its grab handle and the drag.
-import React, { createContext, useContext } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
@@ -17,7 +24,6 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect } from "@react-navigation/native";
 
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -133,36 +139,46 @@ export function useCoachSheetTopInset(): number {
 }
 
 export function CoachSheetFrame({
+  open,
   progress,
   height,
   atChatRoot,
   reducedMotion,
   onClosed,
   children,
-}: CoachSheetContextValue & { children: React.ReactNode }) {
+}: CoachSheetContextValue & {
+  /** The Coach tab has focus. Closed, it stays mounted and hidden. */
+  open: boolean;
+  children: React.ReactNode;
+}) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const sheet: CoachSheetContextValue = {
-    progress,
-    height,
-    atChatRoot,
-    reducedMotion,
-    onClosed,
-  };
+  // Stable, so the chat under it does not re-render with every navigator one.
+  const sheet = useMemo<CoachSheetContextValue>(
+    () => ({ progress, height, atChatRoot, reducedMotion, onClosed }),
+    [progress, height, atChatRoot, reducedMotion, onClosed],
+  );
   const handlePan = useSheetPan(sheet);
   const close = () => animateClose(sheet);
 
   // Android back on the chat itself closes the sheet, to the tab it covered
-  // (not the first tab); on a pushed screen the stack pops as usual. Re-bound
-  // on every render so the handler never closes with a stale `onClosed`.
-  useFocusEffect(() => {
-    if (!atChatRoot) return undefined;
+  // (not the first tab); on a pushed screen the stack pops as usual. Only
+  // while the sheet is open — it stays mounted when closed — and registered
+  // once per opening, so a modal opened inside the chat later registers after
+  // it and gets back first. The listener reads the latest close from a ref.
+  const closeRef = useRef(close);
+  useLayoutEffect(() => {
+    closeRef.current = close;
+  });
+  const backCloses = open && atChatRoot;
+  useEffect(() => {
+    if (!backCloses) return undefined;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
+      closeRef.current();
       return true;
     });
     return () => sub.remove();
-  });
+  }, [backCloses]);
 
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - progress.get()) * height }],
