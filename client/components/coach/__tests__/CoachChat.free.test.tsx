@@ -639,3 +639,20 @@ describe("CoachChat (free) — Regenerate at the daily limit", () => {
     expect(screen.getByLabelText("Regenerate response")).toBeTruthy();
   });
 });
+
+// r18: a reply's last line hid whole under the header while its speaker/flag
+// row stayed sharp just below, an icon row with nothing above it. The Coach
+// tab's top fade runs 56pt, so a line is gone before the solid edge and the
+// row beneath it is still half faded, reading as content sliding under.
+describe("CoachChat (free) — fade under the header", () => {
+  it("is 56pt in a conversation", () => {
+    messagesState.data = [
+      message({ id: 1, role: "user", content: "hi" }),
+      message({ id: 2, role: "assistant", content: "Hello there." }),
+    ];
+    renderChat();
+    expect(
+      document.querySelector('[testid="list-top-fade"]')!.getAttribute("style"),
+    ).toContain("height: 56px");
+  });
+});

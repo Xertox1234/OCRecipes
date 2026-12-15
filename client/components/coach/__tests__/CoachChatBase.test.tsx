@@ -170,12 +170,12 @@ describe("CoachChatBase — edge fades", () => {
     (container.querySelector(`[testid="${id}"]`) ??
       container.querySelector(`[data-testid="${id}"]`))!;
 
-  it("holds the top fade solid for its first 30%", () => {
+  it("holds the top fade solid for its first 20%", () => {
     const { container } = renderComponent(
       <CoachChatBase {...base}>{null}</CoachChatBase>,
     );
     expect(reactProps(fade(container, "list-top-fade")).locations).toEqual([
-      0, 0.3, 1,
+      0, 0.2, 1,
     ]);
   });
 
