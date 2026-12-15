@@ -530,6 +530,9 @@ export const SectionList = React.forwardRef<unknown, Record<string, unknown>>(
       renderItem,
       renderSectionHeader,
       keyExtractor,
+      ListEmptyComponent,
+      ListHeaderComponent,
+      ListFooterComponent,
       testID,
       // Same two-prop carve-out as createFlatListMock — no `...rest`.
       accessibilityElementsHidden,
@@ -538,6 +541,15 @@ export const SectionList = React.forwardRef<unknown, Record<string, unknown>>(
     ref,
   ) => {
     const sectionArr = Array.isArray(sections) ? sections : [];
+    // RN counts each section header as a row, so the empty component shows
+    // only when there are no sections at all.
+    const empty = sectionArr.length === 0 && ListEmptyComponent;
+    const slot = (component: unknown) =>
+      component
+        ? typeof component === "function"
+          ? React.createElement(component as React.FunctionComponent)
+          : (component as React.ReactNode)
+        : null;
     return React.createElement(
       "div",
       {
@@ -548,6 +560,8 @@ export const SectionList = React.forwardRef<unknown, Record<string, unknown>>(
           importantForAccessibility,
         ),
       },
+      slot(ListHeaderComponent),
+      empty ? slot(ListEmptyComponent) : null,
       sectionArr.map(
         (section: { title?: string; data: unknown[] }, sIdx: number) =>
           React.createElement(
@@ -581,6 +595,7 @@ export const SectionList = React.forwardRef<unknown, Record<string, unknown>>(
             ),
           ),
       ),
+      slot(ListFooterComponent),
     );
   },
 );

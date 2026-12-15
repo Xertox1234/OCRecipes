@@ -1,5 +1,7 @@
 export const QUERY_KEYS = {
   scannedItems: ["/api/scanned-items"] as const,
+  // Under the scannedItems prefix, so every scannedItems invalidation refreshes it.
+  scannedItemsFavourites: ["/api/scanned-items", "favourites"] as const,
   dailySummary: ["/api/daily-summary"] as const,
   frequentItems: ["/api/scanned-items/frequent"] as const,
   // Bare prefix: matches the undated (Home) and every dated (Plan) variant.

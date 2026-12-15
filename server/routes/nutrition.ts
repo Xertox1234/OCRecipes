@@ -553,7 +553,16 @@ export function register(app: Express): void {
         });
         const offset = parseQueryInt(req.query.offset, { default: 0, min: 0 });
 
-        const result = await storage.getScannedItems(req.userId, limit, offset);
+        const favouritesOnly = req.query.favourites === "true";
+
+        const result = await storage.getScannedItems(
+          req.userId,
+          limit,
+          offset,
+          {
+            favouritesOnly,
+          },
+        );
         res.json(result);
       } catch (error) {
         handleRouteError(res, error, "fetch items");

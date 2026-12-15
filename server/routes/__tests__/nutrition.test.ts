@@ -734,7 +734,21 @@ describe("Nutrition Routes", () => {
         .get("/api/scanned-items?limit=10&offset=5")
         .set("Authorization", "Bearer token");
 
-      expect(storage.getScannedItems).toHaveBeenCalledWith("1", 10, 5);
+      expect(storage.getScannedItems).toHaveBeenCalledWith("1", 10, 5, {
+        favouritesOnly: false,
+      });
+    });
+
+    it("passes favourites=true through as favouritesOnly", async () => {
+      (storage.getScannedItems as Mock).mockResolvedValue([]);
+
+      await request(app)
+        .get("/api/scanned-items?favourites=true")
+        .set("Authorization", "Bearer token");
+
+      expect(storage.getScannedItems).toHaveBeenCalledWith("1", 50, 0, {
+        favouritesOnly: true,
+      });
     });
   });
 

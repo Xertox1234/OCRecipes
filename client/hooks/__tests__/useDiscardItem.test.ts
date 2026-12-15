@@ -58,6 +58,31 @@ describe("useDiscardItem", () => {
     });
   });
 
+  it("also removes the item from the Favourites-only list", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(
+      QUERY_KEYS.scannedItemsFavourites,
+      makePaginatedData([
+        { id: 2, productName: "Banana" },
+        { id: 4, productName: "Date" },
+      ]),
+    );
+    mockApiRequest.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useDiscardItem(), { wrapper });
+    act(() => {
+      result.current.mutate(2);
+    });
+
+    await waitFor(() => {
+      const data = queryClient.getQueryData<
+        ReturnType<typeof makePaginatedData>
+      >(QUERY_KEYS.scannedItemsFavourites);
+      expect(data?.pages[0].items.map((i) => i.id)).toEqual([4]);
+      expect(data?.pages[0].total).toBe(1);
+    });
+  });
+
   it("rolls back cache on API error", async () => {
     const { wrapper, queryClient } = createQueryWrapper();
 

@@ -222,6 +222,25 @@ describe("nutrition storage", () => {
       expect(items[0].isFavourited).toBe(true);
     });
 
+    it("returns only favourites, with a favourites-only total, when asked", async () => {
+      const fav = await insertScannedItem(testUser.id, {
+        productName: "Fav",
+        scannedAt: new Date("2024-01-01T10:00:00Z"),
+      });
+      await insertScannedItem(testUser.id, {
+        productName: "Plain",
+        scannedAt: new Date("2024-01-01T11:00:00Z"),
+      });
+      await toggleFavouriteScannedItem(fav.id, testUser.id);
+
+      const { items, total } = await getScannedItems(testUser.id, 50, 0, {
+        favouritesOnly: true,
+      });
+      expect(total).toBe(1);
+      expect(items.map((i) => i.productName)).toEqual(["Fav"]);
+      expect(items[0].isFavourited).toBe(true);
+    });
+
     it("excludes soft-deleted items from results and total", async () => {
       const item1 = await insertScannedItem(testUser.id, {
         productName: "Keep",
