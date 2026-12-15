@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
   describe,
@@ -519,15 +520,39 @@ describe("meal-plan-analytics storage", () => {
   });
 
   describe("getPopularPicksByMealType", () => {
-    it("returns empty when no ai_suggestion items exist", async () => {
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+    // Popular picks count every user's rows by design, and each test's
+    // transaction still sees rows a dev session has committed. So every
+    // fixture title carries this run's id, the query reads past its default
+    // top 5, and the assertions look only at this run's picks.
+    const RUN_ID = randomUUID().slice(0, 8);
+    const run = (title: string) => `${title} ${RUN_ID}`;
+    async function picksOfThisRun() {
+      const picks = await getPopularPicksByMealType(
+        testUser.id,
+        "dinner",
+        10_000,
+      );
+      return picks.filter((p) => p.title.endsWith(` ${RUN_ID}`));
+    }
+    it("leaves out planned recipes that are not AI suggestions", async () => {
+      const otherUser = await createTestUser(tx);
+      const recipe = await createRecipe(otherUser.id, {
+        title: run("Home Cooked"),
+      });
+      await tx.insert(mealPlanItems).values({
+        userId: otherUser.id,
+        recipeId: recipe.id,
+        plannedDate: "2026-05-15",
+        mealType: "dinner",
+      });
+      const picks = await picksOfThisRun();
       expect(picks).toEqual([]);
     });
 
     it("returns ai_suggestion recipes used by other users, grouped by recipe contents", async () => {
       const otherUser = await createTestUser(tx);
       const recipe = await createRecipe(otherUser.id, {
-        title: "Popular Bowl",
+        title: run("Popular Bowl"),
         sourceType: "ai_suggestion",
         caloriesPerServing: "500",
       });
@@ -538,9 +563,9 @@ describe("meal-plan-analytics storage", () => {
         mealType: "dinner",
       });
 
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      const picks = await picksOfThisRun();
       expect(picks).toHaveLength(1);
-      expect(picks[0].title).toBe("Popular Bowl");
+      expect(picks[0].title).toBe(run("Popular Bowl"));
       expect(picks[0].pickCount).toBe(1);
     });
 
@@ -548,12 +573,12 @@ describe("meal-plan-analytics storage", () => {
       const userA = await createTestUser(tx);
       const userB = await createTestUser(tx);
       const older = await createRecipe(userA.id, {
-        title: "Popular Bowl",
+        title: run("Popular Bowl"),
         sourceType: "ai_suggestion",
         instructions: ["Old step"],
       });
       const newer = await createRecipe(userB.id, {
-        title: "Popular Bowl",
+        title: run("Popular Bowl"),
         sourceType: "ai_suggestion",
         instructions: ["Cook rice", "Add toppings"],
       });
@@ -577,7 +602,7 @@ describe("meal-plan-analytics storage", () => {
         });
       }
 
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      const picks = await picksOfThisRun();
       expect(picks).toHaveLength(1);
       expect(picks[0].instructions).toEqual(["Cook rice", "Add toppings"]);
       expect(picks[0].ingredients).toEqual([
@@ -592,13 +617,13 @@ describe("meal-plan-analytics storage", () => {
       const userA = await createTestUser(tx);
       const userB = await createTestUser(tx);
       const light = await createRecipe(userA.id, {
-        title: "Bowl",
+        title: run("Bowl"),
         sourceType: "ai_suggestion",
         caloriesPerServing: "400",
         instructions: ["Light step"],
       });
       const hearty = await createRecipe(userB.id, {
-        title: "Bowl",
+        title: run("Bowl"),
         sourceType: "ai_suggestion",
         caloriesPerServing: "800",
         instructions: ["Hearty step"],
@@ -612,7 +637,7 @@ describe("meal-plan-analytics storage", () => {
         });
       }
 
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      const picks = await picksOfThisRun();
       expect(picks).toHaveLength(2);
       const byCalories = Object.fromEntries(
         picks.map((p) => [Number(p.calories), p.instructions]),
@@ -625,7 +650,7 @@ describe("meal-plan-analytics storage", () => {
       const users = [];
       for (let i = 0; i < 7; i++) users.push(await createTestUser(tx));
       const usable = await createRecipe(users[0].id, {
-        title: "Crowded Bowl",
+        title: run("Crowded Bowl"),
         sourceType: "ai_suggestion",
         instructions: ["The real step"],
       });
@@ -637,13 +662,13 @@ describe("meal-plan-analytics storage", () => {
       });
       for (const u of users.slice(1)) {
         await createRecipe(u.id, {
-          title: "Crowded Bowl",
+          title: run("Crowded Bowl"),
           sourceType: "ai_suggestion",
           instructions: [],
         });
       }
 
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      const picks = await picksOfThisRun();
       expect(picks).toHaveLength(1);
       expect(picks[0].instructions).toEqual(["The real step"]);
     });
@@ -651,7 +676,7 @@ describe("meal-plan-analytics storage", () => {
     it("returns empty ingredients and steps when no saved copy has any", async () => {
       const otherUser = await createTestUser(tx);
       const recipe = await createRecipe(otherUser.id, {
-        title: "Bare Pick",
+        title: run("Bare Pick"),
         sourceType: "ai_suggestion",
         instructions: [],
       });
@@ -661,14 +686,15 @@ describe("meal-plan-analytics storage", () => {
         plannedDate: "2026-05-15",
         mealType: "dinner",
       });
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      const picks = await picksOfThisRun();
+      expect(picks).toHaveLength(1);
       expect(picks[0].ingredients).toEqual([]);
       expect(picks[0].instructions).toEqual([]);
     });
 
     it("excludes the requesting user's own ai_suggestion picks", async () => {
       const recipe = await createRecipe(testUser.id, {
-        title: "Own AI Recipe",
+        title: run("Own AI Recipe"),
         sourceType: "ai_suggestion",
       });
       await tx.insert(mealPlanItems).values({
@@ -677,7 +703,7 @@ describe("meal-plan-analytics storage", () => {
         plannedDate: "2026-05-15",
         mealType: "dinner",
       });
-      const picks = await getPopularPicksByMealType(testUser.id, "dinner");
+      const picks = await picksOfThisRun();
       expect(picks).toEqual([]);
     });
   });

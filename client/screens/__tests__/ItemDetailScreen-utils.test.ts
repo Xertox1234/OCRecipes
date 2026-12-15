@@ -3,6 +3,7 @@ import {
   toGrams,
   getMacroSplit,
   getOtherNutrients,
+  getDailyGoalShare,
 } from "../ItemDetailScreen-utils";
 
 describe("toGrams", () => {
@@ -50,5 +51,34 @@ describe("getOtherNutrients", () => {
       { label: "Fiber", value: "3", unit: "g" },
       { label: "Sodium", value: "1150", unit: "mg" },
     ]);
+  });
+});
+
+describe("getDailyGoalShare", () => {
+  it("states the item's share of the daily calorie goal", () => {
+    expect(getDailyGoalShare("320", 2000)).toEqual({
+      percent: 16,
+      text: "16% of your 2,000 kcal daily goal",
+    });
+  });
+
+  it("rounds, and never says 0% for a small item", () => {
+    expect(getDailyGoalShare("149.6", 2000)?.percent).toBe(7);
+    expect(getDailyGoalShare("4", 2000)?.text).toBe(
+      "Under 1% of your 2,000 kcal daily goal",
+    );
+  });
+
+  it("states more than the whole goal plainly, without a warning", () => {
+    expect(getDailyGoalShare("2600", 2000)?.text).toBe(
+      "130% of your 2,000 kcal daily goal",
+    );
+  });
+
+  it("is omitted with no calories or no goal", () => {
+    expect(getDailyGoalShare(null, 2000)).toBeNull();
+    expect(getDailyGoalShare("0", 2000)).toBeNull();
+    expect(getDailyGoalShare("320", 0)).toBeNull();
+    expect(getDailyGoalShare("320", undefined)).toBeNull();
   });
 });

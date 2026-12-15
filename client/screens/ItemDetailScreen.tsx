@@ -1,6 +1,6 @@
 import React from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import { useRoute, RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -10,16 +10,27 @@ import { Card } from "@/components/Card";
 import { ScreenScrollView } from "@/components/ScreenScrollView";
 import { SkeletonBox, SkeletonProvider } from "@/components/SkeletonLoader";
 import { FallbackImage } from "@/components/FallbackImage";
+import { Button } from "@/components/Button";
+import { HistoryItemActions } from "@/components/HistoryItemActions";
+import { UpgradeModal } from "@/components/UpgradeModal";
+import { GroceryListPickerModal } from "@/components/GroceryListPickerModal";
 import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useDailyBudget } from "@/hooks/useDailyBudget";
+import { useToggleFavourite } from "@/hooks/useFavourites";
+import { useScannedItemActions } from "@/hooks/useScannedItemActions";
 import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import { formatDateLong as formatDate } from "@/lib/format";
 import type { ScannedItemResponse } from "@/types/api";
 import { resolveImageUrl } from "@/lib/query-client";
 import type { ProfileStackParamList } from "@/navigation/ProfileStackNavigator";
-import { getMacroSplit, getOtherNutrients } from "./ItemDetailScreen-utils";
+import {
+  getDailyGoalShare,
+  getMacroSplit,
+  getOtherNutrients,
+} from "./ItemDetailScreen-utils";
 
 type ItemDetailRouteProp = RouteProp<ProfileStackParamList, "ItemDetail">;
 
@@ -134,7 +145,27 @@ export default function ItemDetailScreen() {
   const route = useRoute<ItemDetailRouteProp>();
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
+  const navigation = useNavigation();
   const { itemId } = route.params;
+  const { data: budget } = useDailyBudget();
+  const { mutate: toggleFavourite, isPending: isFavouritePending } =
+    useToggleFavourite();
+  // The item is gone once discarded, so the page closes with it.
+  const {
+    isRecipeLocked,
+    isQuickLogLocked,
+    discardPendingItemId,
+    upgradeModalVisible,
+    setUpgradeModalVisible,
+    groceryPickerVisible,
+    setGroceryPickerVisible,
+    groceryItemName,
+    handleQuickLog,
+    handleGroceryList,
+    handleGenerateRecipe,
+    handleShare,
+    handleDiscard,
+  } = useScannedItemActions({ onDiscardConfirmed: () => navigation.goBack() });
 
   const {
     data: item,
@@ -195,6 +226,7 @@ export default function ItemDetailScreen() {
   const caloriesValue = item.calories
     ? Math.round(parseFloat(item.calories))
     : null;
+  const goalShare = getDailyGoalShare(item.calories, budget?.calorieGoal);
 
   return (
     <ScreenScrollView
@@ -352,6 +384,54 @@ export default function ItemDetailScreen() {
           </>
         ) : null}
       </Animated.View>
+
+      <Animated.View
+        entering={
+          reducedMotion ? undefined : FadeInDown.delay(200).duration(300)
+        }
+        style={styles.lowerSection}
+      >
+        {goalShare ? (
+          <ThemedText
+            type="body"
+            style={[styles.goalShare, { color: theme.textSecondary }]}
+          >
+            {goalShare.text}
+          </ThemedText>
+        ) : null}
+        {/* Quick Log is Premium; a free user would only meet the upgrade
+            screen, so the button is hidden (same rule as History's +). */}
+        {isQuickLogLocked ? null : (
+          <Button
+            variant="outline"
+            onPress={() => handleQuickLog(item)}
+            accessibilityHint="Opens Quick Log with the name filled in"
+          >
+            Log again
+          </Button>
+        )}
+        <HistoryItemActions
+          isFavourited={item.isFavourited}
+          isRecipeLocked={isRecipeLocked}
+          isFavouriteLoading={isFavouritePending}
+          isDiscardLoading={discardPendingItemId === item.id}
+          onFavourite={() => toggleFavourite(item.id)}
+          onGroceryList={() => handleGroceryList(item)}
+          onGenerateRecipe={() => handleGenerateRecipe(item)}
+          onShare={() => void handleShare(item)}
+          onDiscard={() => handleDiscard(item)}
+        />
+      </Animated.View>
+
+      <UpgradeModal
+        visible={upgradeModalVisible}
+        onClose={() => setUpgradeModalVisible(false)}
+      />
+      <GroceryListPickerModal
+        visible={groceryPickerVisible}
+        onClose={() => setGroceryPickerVisible(false)}
+        itemName={groceryItemName}
+      />
     </ScreenScrollView>
   );
 }
@@ -446,5 +526,12 @@ const styles = StyleSheet.create({
   },
   nutritionValue: {
     fontFamily: FontFamily.semiBold,
+  },
+  lowerSection: {
+    marginTop: Spacing.xl,
+    gap: Spacing.md,
+  },
+  goalShare: {
+    textAlign: "center",
   },
 });

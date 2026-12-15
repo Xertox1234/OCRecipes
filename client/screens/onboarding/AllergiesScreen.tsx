@@ -21,6 +21,7 @@ import { scrollToReveal } from "@/components/onboarding-scroll-utils";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
+import { getSeveritySolidBadgeColors } from "@/components/allergen-badge-utils";
 import { useOnboarding } from "@/context/OnboardingContext";
 import {
   Spacing,
@@ -176,19 +177,18 @@ export default function AllergiesScreen() {
                         style={[
                           styles.severityBadge,
                           {
-                            backgroundColor:
-                              severity === "severe"
-                                ? theme.error
-                                : severity === "moderate"
-                                  ? theme.warning
-                                  : theme.success,
+                            backgroundColor: getSeveritySolidBadgeColors(
+                              severity,
+                              theme,
+                            ).fill,
                           },
                         ]}
                       >
                         <ThemedText
                           type="caption"
                           style={{
-                            color: theme.buttonText,
+                            color: getSeveritySolidBadgeColors(severity, theme)
+                              .text,
                             fontFamily: FontFamily.semiBold,
                           }}
                         >

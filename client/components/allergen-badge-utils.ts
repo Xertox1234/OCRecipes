@@ -1,4 +1,5 @@
 import type { AllergySeverity } from "@shared/constants/allergens";
+import { Colors } from "@/constants/theme";
 import {
   BADGE_SEVERITY_FILL_OPACITY,
   HIGH_SEVERITY_VISUALS,
@@ -29,6 +30,28 @@ export function getAllergenBadgeVisuals(
   severity: AllergySeverity,
 ): BadgeSeverityVisuals {
   return VISUALS[severity];
+}
+
+/**
+ * Fill and label colours for a solid severity badge: a filled pill with its
+ * label on top (onboarding Allergies, AllergenPicker). Mild and Severe use the
+ * solid green and red under white text; Moderate keeps the amber fill under
+ * dark text, since white on amber fails contrast in both themes (owner
+ * 2026-12-15). Every pair passes 4.5:1; see `badge-contrast.test.ts`.
+ */
+export function getSeveritySolidBadgeColors(
+  severity: AllergySeverity,
+  theme: typeof Colors.light | typeof Colors.dark,
+): { fill: string; text: string } {
+  switch (severity) {
+    case "severe":
+      return { fill: theme.errorSolid, text: theme.buttonText };
+    case "moderate":
+      // The app's dark ink in both themes: dark mode's `text` is off-white.
+      return { fill: theme.warning, text: Colors.light.text };
+    case "mild":
+      return { fill: theme.successSolid, text: theme.buttonText };
+  }
 }
 
 /**

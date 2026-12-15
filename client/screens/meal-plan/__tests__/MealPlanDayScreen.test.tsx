@@ -77,7 +77,20 @@ const {
   updateAudienceMock,
   familyState,
   toastMock,
+  navigationMock,
 } = vi.hoisted(() => ({
+  // Stable like the real navigation object. The week screen sits under the
+  // day screen, as when a day header opens it.
+  navigationMock: {
+    navigate: vi.fn(),
+    dispatch: vi.fn(),
+    getState: () => ({
+      routes: [
+        { name: "MealPlanHome", key: "home-key" },
+        { name: "MealPlanDay", key: "day-key" },
+      ],
+    }),
+  },
   updateAudienceMock: vi.fn(),
   toastMock: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   familyState: {
@@ -247,8 +260,14 @@ vi.mock("@/lib/query-client", () => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: vi.fn() }),
+  useNavigation: () => navigationMock,
   useRoute: () => ({ params: routeParams.current }),
+  CommonActions: {
+    setParams: (params: object) => ({
+      type: "SET_PARAMS",
+      payload: { params },
+    }),
+  },
   useFocusEffect: () => {},
   useIsFocused: () => true,
 }));
@@ -624,7 +643,7 @@ describe("MealPlanDayScreen — unified activeSheet back-handler wiring", () => 
     // The Android background focus-trap stays engaged — quick-add is still
     // the active sheet.
     expect(
-      screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
+      screen.getByTestId("meal-plan-day-scroll").getAttribute("aria-hidden"),
     ).toBe("true");
 
     clearDismissSpies();
@@ -833,6 +852,19 @@ describe("MealPlanDayScreen — planned_date is keyed to the local calendar day"
       ).toBeDefined();
     });
 
+    it("draws the planned meals open on the first paint, never collapsed first", () => {
+      mealPlanItemsData.value = [planned("dinner", 1)];
+      capturedPressables.length = 0;
+      renderComponent(<MealPlanDayScreen />);
+      const dinnerLabels = capturedPressables
+        .map((p) => p.accessibilityLabel)
+        .filter((l): l is string => typeof l === "string")
+        .filter((l) => /^Dinner\b.*, (expanded|collapsed)$/.test(l));
+      // A collapsed header carries a summary ("Dinner · 1 item · 0 cal").
+      expect(dinnerLabels.length).toBeGreaterThan(0);
+      expect(dinnerLabels.filter((l) => l.endsWith(", collapsed"))).toEqual([]);
+    });
+
     it("opens a closed meal when its Add button is used, so the new item shows", () => {
       mealPlanItemsData.value = [planned("dinner", 1)];
       renderComponent(<MealPlanDayScreen />);
@@ -889,6 +921,19 @@ describe("MealPlanDayScreen — planned_date is keyed to the local calendar day"
       fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
       fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
       expect(screen.getByText("Yesterday")).toBeDefined();
+    });
+
+    it("tells the week grid behind it the day it ends on, so Back shows that week", () => {
+      renderComponent(<MealPlanDayScreen />);
+      // Saturday 5 Sep is the last day of this week; Sunday 6 starts the next.
+      for (let i = 0; i < 4; i++) {
+        fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+      }
+      expect(navigationMock.dispatch).toHaveBeenLastCalledWith({
+        type: "SET_PARAMS",
+        payload: { params: { weekOf: "2026-09-06" } },
+        source: "home-key",
+      });
     });
 
     // Today is Wednesday 2 Sep; a free plan's grid reaches the week of 9 Sep,
@@ -1036,7 +1081,7 @@ describe("MealPlanDayScreen — Android TalkBack background trap", () => {
   it("does not hide the background content before any sheet opens", () => {
     renderComponent(<MealPlanDayScreen />);
     expect(
-      screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
+      screen.getByTestId("meal-plan-day-scroll").getAttribute("aria-hidden"),
     ).toBeNull();
   });
 
@@ -1066,7 +1111,7 @@ describe("MealPlanDayScreen — Android TalkBack background trap", () => {
       screen.getAllByRole("button", { name: /^Add \w+ item$/ })[0],
     );
     expect(
-      screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
+      screen.getByTestId("meal-plan-day-scroll").getAttribute("aria-hidden"),
     ).toBe("true");
   });
 
@@ -1076,13 +1121,13 @@ describe("MealPlanDayScreen — Android TalkBack background trap", () => {
       screen.getAllByRole("button", { name: /^Add \w+ item$/ })[0],
     );
     expect(
-      screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
+      screen.getByTestId("meal-plan-day-scroll").getAttribute("aria-hidden"),
     ).toBe("true");
     act(() => {
       capturedSheets.get("add-item-menu")!.onDismiss?.();
     });
     expect(
-      screen.getByTestId("meal-plan-home-scroll").getAttribute("aria-hidden"),
+      screen.getByTestId("meal-plan-day-scroll").getAttribute("aria-hidden"),
     ).toBeNull();
   });
 });

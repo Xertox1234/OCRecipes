@@ -279,6 +279,14 @@ describe("WeekGrid", () => {
     expect(onDayPress).toHaveBeenCalledWith("2026-11-17");
   });
 
+  it("marks each day header with a chevron after the date, as a tap cue", () => {
+    renderGrid();
+    const header = screen.getByLabelText(
+      "Tuesday November 17, 1,150 calories planned",
+    );
+    expect(header.textContent).toBe("TUE17chevron-right");
+  });
+
   it("opens scrolled to today's column", () => {
     renderGrid();
     // Today is the second column (Monday); one column plus its gap.
@@ -348,7 +356,7 @@ describe("WeekGrid", () => {
       // The icon double also renders a span (its glyph name); icons are a
       // fixed size and are not text.
       const texts = Array.from(container.querySelectorAll("span")).filter(
-        (el) => el.textContent !== "plus",
+        (el) => el.textContent !== "plus" && el.textContent !== "chevron-right",
       );
       // Row labels, day headers, cell text and day totals (29 in this
       // fixture; the floor only proves the filter did not empty the list).

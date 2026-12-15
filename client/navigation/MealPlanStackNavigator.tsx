@@ -32,7 +32,11 @@ import type { ImportedRecipeData } from "@shared/types/recipe-import";
 import type { MealPlanDay } from "@shared/types/meal-plan";
 
 export type MealPlanStackParamList = {
-  MealPlanHome: undefined;
+  /**
+   * `weekOf` (YYYY-MM-DD, local) is set by the day screen as the user steps
+   * days, so Back lands on the week of the day they ended on.
+   */
+  MealPlanHome: { weekOf?: string } | undefined;
   /** One day of the plan. `date` is YYYY-MM-DD in device-local time. */
   MealPlanDay: { date: string };
   RecipeBrowser: {

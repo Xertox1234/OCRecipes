@@ -116,7 +116,11 @@ vi.mock("@/lib/query-client", () => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: vi.fn() }),
+  useNavigation: () => ({
+    navigate: vi.fn(),
+    dispatch: vi.fn(),
+    getState: () => ({ routes: [] }),
+  }),
   useRoute: () => ({ params: undefined }),
   useFocusEffect: () => {},
   useIsFocused: () => true,
