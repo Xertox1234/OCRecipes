@@ -157,6 +157,11 @@ specifically need CodeQL to trace it so the alert self-clears (e.g. a
 deploy-critical public endpoint like `/api/health`); the factory + dismiss-FP is
 the default. See
 `docs/solutions/conventions/codeql-missing-rate-limiting-untraceable-factory-2026-06-26.md`.
+An inline limiter placed **after** `requireAuth` is still flagged, on the
+`requireAuth` line. The owner picks per route: dismiss it (per-user keying) or
+move the direct `rateLimit` ahead of `requireAuth` with `ipKeyGenerator` (per IP,
+as in `grocery-items.ts`). See
+`docs/solutions/conventions/codeql-missing-rate-limiting-flags-auth-that-runs-before-the-limiter-2026-11-16.md`.
 
 ### 4. JWT Security
 
@@ -280,6 +285,7 @@ When auditing a route file or service, check every item:
 - [ ] IDOR: storage mutations include userId in WHERE
 - [ ] IDOR: junction table reads join through parent
 - [ ] IDOR: polymorphic FK **inserts** verify the _target_'s ownership/visibility (not only the junction parent); read-side consumers (toggle, resolve, share, count) each verify target ownership independently — junction `userId`/parent-ownership is not sufficient. Resolve path hides non-visible-but-existing targets without orphan-deleting them (Ref: audit #9 H1/H2; audit 2026-05-16 H1)
+- [ ] IDOR: a restore/undo/replay that inserts rows under ids taken from the request body must prove the server issued those ids to this user, through a signed receipt over user + parent + sorted ids or a server-side record. List ownership plus `onConflictDoNothing` alone lets another user claim freed sequential ids. (Ref: `docs/solutions/logic-errors/restore-of-client-held-ids-needs-a-signed-receipt-2026-12-15.md`)
 - [ ] Premium features gated via `checkPremiumFeature()`
 - [ ] Expired-premium downgrade: every `TIER_FEATURES[tier]` indexer for a USER subscription either calls `storage.getEffectiveTierForUser(userId)` (primary path, `server/storage/users.ts`) or applies `resolveEffectiveTier(tier, expiresAt)` inline (acceptable when a subscription record is already in hand from a non-helper read). The raw `users.subscriptionTier` is not reset on expiry → lapsed subscribers keep paid features/limits. Check gates AND storage limit counts (`maxSavedItems`, `maxFavouriteRecipes`) AND inline feature reads (`extendedPlanRange`, `pantryTracking`). Flag new inline `select tier + expiresAt + resolveEffectiveTier` blocks that could use the helper instead. B2B `ApiTier` (api-key) sites are exempt — no expiry. (Ref: `docs/rules/security.md`, audit 2026-05-25 H3/H4)
 - [ ] `checkAiConfigured()` before AI calls
