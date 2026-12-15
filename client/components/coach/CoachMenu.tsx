@@ -193,6 +193,7 @@ export function CoachMenu({
             </Pressable>
             <Pressable
               onPress={() => {
+                if (turnBusy) return;
                 restoreFocus.current = true;
                 onNewChat();
               }}
