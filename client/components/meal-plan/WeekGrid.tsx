@@ -6,6 +6,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useContentWidth } from "@/hooks/useContentWidth";
 
 import { PressableScale } from "@/components/PressableScale";
@@ -76,15 +77,25 @@ const DayHeader = React.memo(function DayHeader({
       >
         {dayName}
       </ThemedText>
-      <ThemedText
-        maxScale={GRID_MAX_FONT_SCALE}
-        style={[
-          styles.dayNum,
-          { color: day.isToday ? theme.buttonText : theme.text },
-        ]}
-      >
-        {day.date.getDate()}
-      </ThemedText>
+      {/* The chevron says the header opens the day; the label says it too. */}
+      <View style={styles.dayNumRow}>
+        <ThemedText
+          maxScale={GRID_MAX_FONT_SCALE}
+          style={[
+            styles.dayNum,
+            { color: day.isToday ? theme.buttonText : theme.text },
+          ]}
+        >
+          {day.date.getDate()}
+        </ThemedText>
+        <Feather
+          name="chevron-right"
+          size={12}
+          color={day.isToday ? theme.buttonText : theme.textSecondary}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+      </View>
     </PressableScale>
   );
 });
@@ -275,6 +286,11 @@ const styles = StyleSheet.create({
   dayName: {
     fontSize: 11,
     fontFamily: FontFamily.medium,
+  },
+  dayNumRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 1,
   },
   dayNum: {
     fontSize: 16,

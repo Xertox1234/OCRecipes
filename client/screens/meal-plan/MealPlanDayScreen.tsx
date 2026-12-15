@@ -19,6 +19,7 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import {
+  CommonActions,
   type RouteProp,
   useFocusEffect,
   useNavigation,
@@ -204,11 +205,32 @@ export default function MealPlanDayScreen() {
   const [selectedDate, setSelectedDate] = useState(
     () => parseLocalDateString(route.params?.date) ?? today,
   );
-  // Seeded per day once that day's items have loaded (see the effect below).
-  const [expandedSections, setExpandedSections] = useState<Set<MealType>>(
-    () => new Set(),
+  // The open meals, and the day they were opened for. Seeded per day once that
+  // day's items have loaded (see below).
+  const [expanded, setExpanded] = useState<{
+    date: string | null;
+    sections: Set<MealType>;
+  }>(() => ({ date: null, sections: new Set() }));
+  const expandedSections = expanded.sections;
+  const setExpandedSections = useCallback(
+    (update: (prev: Set<MealType>) => Set<MealType>) =>
+      setExpanded((prev) => ({ ...prev, sections: update(prev.sections) })),
+    [],
   );
   const selectedDateStr = toLocalDateString(selectedDate);
+
+  // Keep the week grid under this screen on the week of the day shown, so any
+  // way back (the Back button, a swipe, Android's back) lands on that week.
+  useEffect(() => {
+    const home = navigation
+      .getState()
+      ?.routes.find((r) => r.name === "MealPlanHome");
+    if (!home) return;
+    navigation.dispatch({
+      ...CommonActions.setParams({ weekOf: selectedDateStr }),
+      source: home.key,
+    });
+  }, [navigation, selectedDateStr]);
 
   // BottomSheetModal must be declared directly in this screen component —
   // declaring it inside an imported child component silently breaks
@@ -314,18 +336,18 @@ export default function MealPlanDayScreen() {
 
   // Open the day's planned meals (and, on today, the meal for this hour) once
   // its items have loaded, and again each time the day changes. A section the
-  // user toggles afterwards stays as they left it until then.
-  const seededDateRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!mealPlanItems || seededDateRef.current === selectedDateStr) return;
-    seededDateRef.current = selectedDateStr;
-    setExpandedSections(
-      getInitialExpandedMealTypes(
+  // user toggles afterwards stays as they left it until then. Set during
+  // render, not in an effect: React redraws before painting, so the day never
+  // shows a frame with its meals closed.
+  if (mealPlanItems && expanded.date !== selectedDateStr) {
+    setExpanded({
+      date: selectedDateStr,
+      sections: getInitialExpandedMealTypes(
         MEAL_TYPES.filter((m) => itemsByMealType[m].length > 0),
         selectedDate.getTime() === today.getTime(),
       ),
-    );
-  }, [mealPlanItems, selectedDateStr, itemsByMealType, selectedDate, today]);
+    });
+  }
 
   const sectionSummaries = useMemo(() => {
     const result: Record<string, { itemCount: number; totalCalories: number }> =
@@ -561,7 +583,7 @@ export default function MealPlanDayScreen() {
         return next;
       });
     },
-    [haptics],
+    [haptics, setExpandedSections],
   );
 
   const handleAddItem = useCallback(
@@ -573,7 +595,7 @@ export default function MealPlanDayScreen() {
       );
       openSheet("addItemMenu", mealType);
     },
-    [haptics, openSheet],
+    [haptics, openSheet, setExpandedSections],
   );
 
   const {
@@ -721,7 +743,7 @@ export default function MealPlanDayScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundRoot }]}>
       <ScrollView
-        testID="meal-plan-home-scroll"
+        testID="meal-plan-day-scroll"
         style={{ marginTop: insets.top }}
         contentContainerStyle={{
           paddingTop: contentInset,
