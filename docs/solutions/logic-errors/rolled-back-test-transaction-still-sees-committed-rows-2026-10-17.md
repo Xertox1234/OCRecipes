@@ -42,11 +42,14 @@ Transaction isolation works one way only. Inside the test transaction, the test 
 
 ### Second case: a query that reads across users by design (2026-12-15)
 
-`getPopularPicksByMealType` (`server/storage/meal-plan-analytics.ts`) counts other users' AI-suggested meal-plan recipes. That is its purpose, so the query cannot be scoped. Its tests asserted exact results ("returns empty when no ai_suggestion items exist", `toHaveLength(1)`), and they failed on a laptop holding 5 such recipes left by meal-planner work 10 days earlier. The failure blocked an unrelated push at the pre-push gate. Here the **assertions** must be scoped: give each fixture a title unique to the run and filter the results to it, or take a before-count. Never add a test-only parameter to the production query. Tracked in `todos/P3-2026-12-15-popular-picks-tests-assume-empty-database.md`.
+`getPopularPicksByMealType` (`server/storage/meal-plan-analytics.ts`) counts other users' AI-suggested meal-plan recipes. That is its purpose, so the query cannot be scoped. Its tests asserted exact results ("returns empty when no ai_suggestion items exist", `toHaveLength(1)`), and they failed on a laptop holding 5 such recipes left by meal-planner work 10 days earlier. The failure blocked an unrelated push at the pre-push gate. Here the **assertions** must be scoped: give each fixture a title unique to the run and filter the results to it, or take a before-count. Never add a test-only parameter to the production query.
+
+Scoping the titles was not enough on its own. The query keeps only the top 5 picks (`limit = 5`, ordered by pick count), so committed rows from other users can push the test's own fixtures out of the result before the filter ever sees them. The fix (#2351) gives each fixture a title with a per-run id, calls the query with its existing `limit` parameter set to 10,000, and asserts only on picks whose title carries that id. Proved by committing 6 leftover picks: 6 of 7 tests failed before, all 28 in the file passed after, and again once the rows were deleted. The exclusion test also needs a positive fixture: "returns empty when nothing exists" became "leaves out planned recipes that are not AI suggestions", which fails if the `sourceType` filter is removed. A filtered empty result with no fixture behind it proves nothing.
 
 ## Prevention
 
 - In a real-DB test, treat any `select().from(table)` without a `where` as a finding. The same goes for an exact count taken from a job that runs across the whole table, and for an exact-result assertion on any query that reads other users' rows by design.
+- When the query under test has a row limit (top N), read with a limit larger than any committed data can fill, and only then filter to the test's own rows; a scoped filter after a small limit still fails when leftovers outrank the fixtures.
 - Do not solve it with `tx.delete(table)` at the start of the test. That works, but it hides the problem instead of proving the assertions are scoped.
 
 ## Related Files
@@ -54,6 +57,7 @@ Transaction isolation works one way only. Inside the test transaction, the test 
 - `server/scripts/__tests__/cleanup-retention-mfa.test.ts` — the fixed test (PR #1477)
 - `server/scripts/cleanup-retention.ts` — `purgeExpiredMfaRows` / `purgeDomain`, whole-table deletes
 - `test/db-test-utils.ts` — the transaction helpers
+- `server/storage/__tests__/meal-plan-analytics.test.ts` — popular-picks tests scoped by a per-run title id and a large `limit` (PR #2351)
 
 ## See Also
 
