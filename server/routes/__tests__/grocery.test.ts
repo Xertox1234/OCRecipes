@@ -547,6 +547,10 @@ describe("Grocery Routes", () => {
 
       it.each([
         ["a zero quantity", { quantity: 0, unit: null, count: 1 }],
+        [
+          "a quantity that would round to 0",
+          { quantity: 0.004, unit: "kg", count: 1 },
+        ],
         ["a quantity past the cap", { quantity: 10000, unit: null, count: 1 }],
         ["a zero count", { quantity: 1, unit: "L", count: 0 }],
         ["a fractional count", { quantity: 1, unit: "L", count: 1.5 }],

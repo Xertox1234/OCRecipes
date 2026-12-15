@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   type GroceryListItem,
   groceryLists,
@@ -6,6 +6,8 @@ import {
   userGroceryDefaults,
 } from "@shared/schema";
 import { decideGroceryBump } from "@shared/lib/grocery-bump";
+import { groceryTotalQuantity } from "@shared/lib/grocery-amount";
+import { isMeasuredUnit } from "@shared/lib/grocery-parser";
 import { matchKey } from "@shared/lib/grocery-match";
 import { MAX_GROCERY_AMOUNT } from "@shared/constants/grocery";
 import { db } from "../db";
@@ -31,6 +33,14 @@ export type AddGroceryItemResult =
   | { kind: "inserted" | "bumped"; item: GroceryListItem; usedDefault: boolean }
   /** No row matched and the list is at its 500-item cap. */
   | { kind: "full" };
+
+/**
+ * Packs only mean something for a measured size: "3 cans" is quantity 3, and
+ * a count stored beside it would be shown nowhere and counted by nothing.
+ */
+function packsFor(unit: string | null, count: number): number {
+  return isMeasuredUnit(unit) ? count : 1;
+}
 
 /**
  * Add one typed (or spoken) item to the user's list. Under the per-list lock
@@ -76,7 +86,7 @@ export async function addGroceryItemWithBump(
             : {
                 quantity: String(bump.quantity),
                 unit: bump.unit,
-                count: bump.count,
+                count: packsFor(bump.unit, bump.count),
               };
       const [updated] = await tx
         .update(groceryListItems)
@@ -100,7 +110,9 @@ export async function addGroceryItemWithBump(
 
     let { quantity, unit, count } = item;
     let usedDefault = false;
-    if (quantity === null) {
+    // Only an add with no amount at all takes the remembered one: a unit
+    // that was sent ("milk, a carton") stays.
+    if (quantity === null && unit === null) {
       const [saved] = await tx
         .select()
         .from(userGroceryDefaults)
@@ -124,7 +136,7 @@ export async function addGroceryItemWithBump(
         name: item.name,
         quantity: quantity === null ? null : String(quantity),
         unit,
-        count,
+        count: packsFor(unit, count),
         category: item.category,
         isManual: true,
       })
@@ -153,40 +165,65 @@ export async function updateGroceryListItemAmountForUser(
   amount: GroceryAmount,
   opts: { remember?: boolean } = {},
 ): Promise<GroceryListItem | null> {
+  const next = { ...amount, count: packsFor(amount.unit, amount.count) };
   return db.transaction(async (tx) => {
+    // The row as it stands, locked, and only on the user's own list.
+    const [current] = await tx
+      .select({
+        quantity: groceryListItems.quantity,
+        unit: groceryListItems.unit,
+        count: groceryListItems.count,
+      })
+      .from(groceryListItems)
+      .innerJoin(
+        groceryLists,
+        eq(groceryLists.id, groceryListItems.groceryListId),
+      )
+      .where(
+        and(
+          eq(groceryListItems.id, itemId),
+          eq(groceryListItems.groceryListId, listId),
+          eq(groceryLists.userId, userId),
+        ),
+      )
+      .for("update", { of: groceryListItems });
+    if (!current) return null;
+
+    // A bigger amount is still to buy, as with a re-add bump (owner ruling
+    // A): the row unticks and can go to the pantry again. A new unit can't
+    // be compared, so it counts as bigger.
+    const before = groceryTotalQuantity(current);
+    const after = groceryTotalQuantity(next);
+    const grows =
+      (current.unit ?? "") !== (next.unit ?? "") ||
+      before === null ||
+      (after !== null && after > before);
+
     const [updated] = await tx
       .update(groceryListItems)
       .set({
-        quantity: String(amount.quantity),
-        unit: amount.unit,
-        count: amount.count,
+        quantity: String(next.quantity),
+        unit: next.unit,
+        count: next.count,
+        ...(grows && {
+          isChecked: false,
+          checkedAt: null,
+          addedToPantry: false,
+        }),
       })
       .where(
         and(
           eq(groceryListItems.id, itemId),
           eq(groceryListItems.groceryListId, listId),
-          inArray(
-            groceryListItems.groceryListId,
-            tx
-              .select({ id: groceryLists.id })
-              .from(groceryLists)
-              .where(
-                and(
-                  eq(groceryLists.id, listId),
-                  eq(groceryLists.userId, userId),
-                ),
-              ),
-          ),
         ),
       )
       .returning();
-    if (!updated) return null;
 
     if (opts.remember) {
       const saved = {
-        quantity: String(amount.quantity),
-        unit: amount.unit,
-        count: amount.count,
+        quantity: String(next.quantity),
+        unit: next.unit,
+        count: next.count,
         updatedAt: new Date(),
       };
       await tx

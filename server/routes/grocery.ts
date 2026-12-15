@@ -79,7 +79,8 @@ const groceryItemFlagsSchema = z
 
 const groceryItemAmountSchema = z
   .object({
-    quantity: z.number().positive().max(MAX_GROCERY_AMOUNT),
+    // The column keeps 2 decimals: anything smaller would be stored as 0.
+    quantity: z.number().min(0.01).max(MAX_GROCERY_AMOUNT),
     unit: z.string().trim().max(50).nullable(),
     count: countField,
     remember: z.boolean().optional(),

@@ -208,6 +208,27 @@ describe("addGroceryItemWithBump", () => {
     expect(all[0].count).toBe(2);
   });
 
+  it("keeps the unit an add sent rather than a remembered amount", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await db.insert(userGroceryDefaults).values({
+      userId,
+      nameKey: "milk",
+      quantity: "2",
+      unit: "L",
+    });
+    const result = await addGroceryItemWithBump(listId, userId, {
+      ...milk2L,
+      quantity: null,
+      unit: "carton",
+    });
+    expect(result).toMatchObject({ kind: "inserted", usedDefault: false });
+    expect((await rows(listId))[0]).toMatchObject({
+      quantity: null,
+      unit: "carton",
+    });
+  });
+
   it("never reads another user's remembered amount", async () => {
     const other = await createUser();
     await db.insert(userGroceryDefaults).values({
@@ -279,6 +300,85 @@ describe("updateGroceryListItemAmountForUser", () => {
         .from(userGroceryDefaults)
         .where(eq(userGroceryDefaults.userId, userId)),
     ).toHaveLength(0);
+  });
+
+  it("a bigger amount on a ticked row unticks it and clears its pantry flag", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await addGroceryItemWithBump(listId, userId, {
+      ...milk2L,
+      name: "Mince",
+      quantity: 500,
+      unit: "g",
+    });
+    const [row] = await rows(listId);
+    await db
+      .update(groceryListItems)
+      .set({ isChecked: true, checkedAt: new Date(), addedToPantry: true })
+      .where(eq(groceryListItems.id, row.id));
+    const updated = await updateGroceryListItemAmountForUser(
+      row.id,
+      listId,
+      userId,
+      { quantity: 500, unit: "g", count: 2 },
+    );
+    expect(updated).toMatchObject({
+      count: 2,
+      isChecked: false,
+      checkedAt: null,
+      addedToPantry: false,
+    });
+  });
+
+  it("a smaller or equal amount leaves a ticked row ticked", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await addGroceryItemWithBump(listId, userId, {
+      ...milk2L,
+      name: "Mince",
+      quantity: 500,
+      unit: "g",
+      count: 3,
+    });
+    const [row] = await rows(listId);
+    await db
+      .update(groceryListItems)
+      .set({ isChecked: true, addedToPantry: true })
+      .where(eq(groceryListItems.id, row.id));
+    const updated = await updateGroceryListItemAmountForUser(
+      row.id,
+      listId,
+      userId,
+      { quantity: 500, unit: "g", count: 2 },
+    );
+    expect(updated).toMatchObject({ isChecked: true, addedToPantry: true });
+  });
+
+  it("keeps count 1 on amounts that aren't measured", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await addGroceryItemWithBump(listId, userId, {
+      ...milk2L,
+      name: "Beans",
+      quantity: 3,
+      unit: "can",
+      count: 4,
+    });
+    const [row] = await rows(listId);
+    expect(row.count).toBe(1);
+    const updated = await updateGroceryListItemAmountForUser(
+      row.id,
+      listId,
+      userId,
+      { quantity: 3, unit: "can", count: 4 },
+      { remember: true },
+    );
+    expect(updated?.count).toBe(1);
+    const [saved] = await db
+      .select()
+      .from(userGroceryDefaults)
+      .where(eq(userGroceryDefaults.userId, userId));
+    expect(saved.count).toBe(1);
   });
 
   it("remembers a picked amount under the item's match key, overwriting", async () => {
