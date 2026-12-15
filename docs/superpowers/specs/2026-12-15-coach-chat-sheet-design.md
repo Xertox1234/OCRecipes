@@ -28,6 +28,14 @@ So the Coach **stays a tab underneath** and is only dressed as a sheet:
 
 **Acceptance scenario for Step 0 and slice 1:** start a Coach reply, swipe the sheet closed while it is still streaming, and the reply completes, is saved, and the "Coach replied — tap to open" toast fires. Android back from the Coach returns to the tab you came from, not the first tab.
 
+## Step 0 result (2026-12-15, iOS simulator; spike branch `spike/coach-sheet-step0`, local only)
+
+- **Stock bottom-tabs can't do it.** Its scene view sets every unfocused tab to `display: none` (react-native-screens, with or without `detachInactiveScreens`), so the tab underneath was blank.
+- **What works:** a small tab navigator on the same `TabRouter` (`useNavigationBuilder`) that draws the scenes itself and reuses the stock `BottomTabBar`. Routes, deep links, `openCoachConversation` and the unread logic stay as they are. Seen: Plan shows under the Coach mid-drag; tap-close and flick-close both land on the tab the Coach came from, with the tab bar back. Hidden tabs are out of the accessibility tree. The Coach reports a tab-bar height of 0, so the gap under the composer goes.
+- **Cost:** we own the tab scene container. The tab cross-fade (owner ruling 2026-10-19) is not rebuilt yet; slice 1 restores it or asks.
+- **Found:** the grab handle must sit below the status bar (iOS takes touches there for scroll-to-top); a drag during the 320 ms opening slide is ignored (slice 1: let the drag take over the animation); the sheet needs a visible top edge (radius or shadow) where it meets the tab behind.
+- **Not yet checked:** a reply streaming through a close (needs one paid Coach message); a pushed screen having no drag; Android, including the back button.
+
 ## Slices (one PR each, in order)
 
 1. **Sheet shell.** Hidden tab bar on Coach, slide up and down, grab handle, drag-to-close from the handle and header only (dragging the chat still scrolls), Android back closes, remembers the previous tab. Pure logic (close threshold from distance and speed, previous-tab tracking) goes in a `*-utils.ts` with Vitest tests written first.
