@@ -20,7 +20,8 @@ export interface ComposerState {
 
 export interface ComposerControls {
   showMic: boolean;
-  orange: "hands-free" | "send";
+  /** "none": an empty field where hands-free is not offered. */
+  orange: "hands-free" | "send" | "none";
 }
 
 export function composerControls(s: ComposerState): ComposerControls {
@@ -33,10 +34,13 @@ export function composerControls(s: ComposerState): ComposerControls {
     showMic:
       !s.voiceActive && (!s.hasDraft || s.isListening || !s.handsFreeOff),
     // Hands-free is hidden from screen readers (the loop talks over them).
-    orange:
-      !s.hasDraft && !s.screenReaderEnabled && s.handsFreeOff && !s.voiceActive
+    // Where it is not offered, an empty field shows no button rather than a
+    // dimmed Send.
+    orange: s.hasDraft
+      ? "send"
+      : !s.screenReaderEnabled && s.handsFreeOff && !s.voiceActive
         ? "hands-free"
-        : "send",
+        : "none",
   };
 }
 

@@ -104,12 +104,27 @@ export default function CoachPlusMenu({ items, onSelect, disabled }: Props) {
             },
           ]}
           onPress={() => {
-            if (!disabled) setOpen(true);
+            if (disabled) return;
+            // Measure first, so the menu never draws at last time's spot
+            // (the keyboard may have moved the box since).
+            const node = buttonRef.current;
+            if (node?.measureInWindow) {
+              node.measureInWindow((x: number, y: number) => {
+                setAnchor({ x, y });
+                setOpen(true);
+              });
+            } else {
+              setOpen(true);
+            }
           }}
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel="Add a photo or scan"
-          accessibilityHint="Take or choose a photo, or scan a barcode, for the Coach"
+          accessibilityHint={
+            items.includes("voice-call")
+              ? "Take or choose a photo, scan a barcode, or start a voice call"
+              : "Take or choose a photo, or scan a barcode, for the Coach"
+          }
           accessibilityState={{ disabled: !!disabled, expanded: open }}
         >
           <Feather

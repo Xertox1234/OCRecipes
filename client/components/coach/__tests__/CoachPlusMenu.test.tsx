@@ -29,6 +29,20 @@ describe("CoachPlusMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("the + hint names the voice call only when the call is in the menu", () => {
+    setup({ items: ["camera", "library", "scan", "voice-call"] });
+    expect(
+      screen.getByLabelText("Add a photo or scan").getAttribute("aria-hint"),
+    ).toMatch(/voice call/);
+  });
+
+  it("the + hint leaves the call out when it is not in the menu", () => {
+    setup();
+    expect(
+      screen.getByLabelText("Add a photo or scan").getAttribute("aria-hint"),
+    ).not.toMatch(/voice call/);
+  });
+
   it("opens a menu with the given items, in order", () => {
     setup({ items: ["camera", "library", "scan", "voice-call"] });
     fireEvent.click(screen.getByLabelText("Add a photo or scan"));

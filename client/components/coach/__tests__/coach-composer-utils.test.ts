@@ -45,16 +45,29 @@ describe("composerControls", () => {
     expect(c.orange).toBe("send");
   });
 
-  it("with a screen reader on, the orange button is Send (hands-free is hidden there)", () => {
+  it("with a screen reader on and an empty field: no orange button (hands-free is hidden there, and a dimmed Send says nothing)", () => {
     expect(composerControls({ ...pro, screenReaderEnabled: true }).orange).toBe(
-      "send",
+      "none",
+    );
+    expect(
+      composerControls({ ...pro, screenReaderEnabled: true, hasDraft: true })
+        .orange,
+    ).toBe("send");
+  });
+
+  it("while hands-free runs with an empty field: no orange button", () => {
+    expect(composerControls({ ...pro, handsFreeOff: false }).orange).toBe(
+      "none",
     );
   });
 
-  it("during a voice call: no mic, and the orange button is Send", () => {
+  it("during a voice call: no mic; Send only once something is typed", () => {
     const c = composerControls({ ...pro, voiceActive: true });
     expect(c.showMic).toBe(false);
-    expect(c.orange).toBe("send");
+    expect(c.orange).toBe("none");
+    expect(
+      composerControls({ ...pro, voiceActive: true, hasDraft: true }).orange,
+    ).toBe("send");
   });
 
   it("on the free plan: no Coach Pro mic, and the orange button is Send", () => {
