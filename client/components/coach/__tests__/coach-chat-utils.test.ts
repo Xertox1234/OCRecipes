@@ -542,6 +542,27 @@ describe("deriveMessageView", () => {
     expect(v.isRetryTarget).toBe(false);
   });
 
+  // Only the newest reply draws its action row; older replies show theirs
+  // on a long-press (owner 2026-12-15).
+  it("marks the last assistant message as the latest reply", () => {
+    expect(deriveMessageView(msg(), ctx()).isLatestReply).toBe(true);
+    expect(
+      deriveMessageView(msg(), ctx({ lastAssistantMessageId: 9 }))
+        .isLatestReply,
+    ).toBe(false);
+    expect(deriveMessageView(msg({ role: "user" }), ctx()).isLatestReply).toBe(
+      false,
+    );
+  });
+
+  // Unlike Regenerate, the row stays on the newest reply while a new one
+  // streams below it, a finder reply or a photo turn.
+  it("keeps the latest reply while a live reply shows", () => {
+    expect(
+      deriveMessageView(msg(), ctx({ showLiveReply: true })).isLatestReply,
+    ).toBe(true);
+  });
+
   it("no retry while a live reply shows", () => {
     expect(
       deriveMessageView(msg(), ctx({ showLiveReply: true })).isRetryTarget,

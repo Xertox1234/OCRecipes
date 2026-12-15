@@ -346,34 +346,6 @@ describe("CoachChat (free) — dictation mic", () => {
   });
 });
 
-// Batch 2 (owner 2026-12-14): the fade above the composer is solid at its
-// edge. The empty chat docks its starters on the composer and doesn't scroll,
-// so it draws none; a conversation gets the 40pt fade its padding matches.
-describe("CoachChat (free) — fade above the composer", () => {
-  // The gradient mock renders a bare element: testID stays a raw attribute.
-  const fadeStyle = () =>
-    document
-      .querySelector('[testid="list-bottom-fade"]')!
-      .getAttribute("style") ?? "";
-
-  it("is 40pt in a conversation", () => {
-    messagesState.data = [
-      message({ id: 1, role: "user", content: "hi" }),
-      message({ id: 2, role: "assistant", content: "Hello there." }),
-    ];
-    renderChat();
-    expect(fadeStyle()).toContain("height: 40px");
-  });
-
-  it("is gone on the empty chat, so it never covers the starters", () => {
-    renderChat({
-      conversationId: null,
-      openingBrief: { brief: BRIEF, form: "full" },
-    });
-    expect(fadeStyle()).toContain("height: 0px");
-  });
-});
-
 describe("CoachChat (free) — suggested prompts", () => {
   it("an empty draft without a brief shows all four prompts", () => {
     renderChat({ conversationId: null });
@@ -637,22 +609,5 @@ describe("CoachChat (free) — Regenerate at the daily limit", () => {
       coachStreamRef.onError?.("429: …", "DAILY_LIMIT_REACHED");
     });
     expect(screen.getByLabelText("Regenerate response")).toBeTruthy();
-  });
-});
-
-// r18: a reply's last line hid whole under the header while its speaker/flag
-// row stayed sharp just below, an icon row with nothing above it. The Coach
-// tab's top fade runs 56pt, so a line is gone before the solid edge and the
-// row beneath it is still half faded, reading as content sliding under.
-describe("CoachChat (free) — fade under the header", () => {
-  it("is 56pt in a conversation", () => {
-    messagesState.data = [
-      message({ id: 1, role: "user", content: "hi" }),
-      message({ id: 2, role: "assistant", content: "Hello there." }),
-    ];
-    renderChat();
-    expect(
-      document.querySelector('[testid="list-top-fade"]')!.getAttribute("style"),
-    ).toContain("height: 56px");
   });
 });

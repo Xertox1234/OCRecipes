@@ -2139,12 +2139,6 @@ export default function CoachChat({
 
   return (
     <CoachChatBase
-      topFadeHeight={LIST_TOP_FADE}
-      // The empty chat docks its starters on the composer and doesn't
-      // scroll: a fade there would only cover them.
-      bottomFadeHeight={
-        showBrief && chatItems.length === 0 ? 0 : LIST_BOTTOM_FADE
-      }
       inputText={inputText}
       onChangeText={handleChangeText}
       onSend={handleSend}
@@ -2278,23 +2272,6 @@ function FreeComposerMic({
   );
 }
 
-/**
- * The list's top fade under the Coach tab's header. One Coach line is 23pt, so
- * the base's 20pt fade showed a line sliced under the header's hairline. At
- * 40pt a reply's last line could hide whole while its speaker/flag row sat
- * sharp below it, orphaned (r18); at 56pt that row is still half faded, so it
- * reads as content sliding under. The list's top padding matches it.
- */
-const LIST_TOP_FADE = 56;
-
-/**
- * The fade above the composer: the last lines thin out instead of crowding the
- * capsule (Batch 2, owner 2026-12-14). At 40pt its 28pt gradient outlasts a
- * 23pt line before the solid band; the list's bottom
- * padding matches it, so the last message at rest is unfaded.
- */
-const LIST_BOTTOM_FADE = 40;
-
 const styles = StyleSheet.create({
   // Inside the composer capsule: the 44pt targets sit edge to edge, so the
   // icons read as one group without shrinking a tap area.
@@ -2302,9 +2279,7 @@ const styles = StyleSheet.create({
   messageList: { flex: 1 },
   messageContent: {
     padding: Spacing.md,
-    // Clears CoachChatBase's top fade, so the first message is never washed.
-    paddingTop: LIST_TOP_FADE,
-    paddingBottom: LIST_BOTTOM_FADE,
+    paddingBottom: Spacing.lg,
   },
   fillContent: { flexGrow: 1 },
   briefContent: { flexGrow: 1, paddingBottom: Spacing.sm },

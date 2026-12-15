@@ -6,7 +6,6 @@
 // TextInput double records what it receives.
 import React from "react";
 import { renderComponent } from "../../../../test/utils/render-component";
-import { reactProps } from "../../../../test/utils/react-props";
 import { CoachChatBase } from "../CoachChatBase";
 
 const { textInputProps } = vi.hoisted(() => ({
@@ -134,76 +133,16 @@ describe("CoachChatBase — composer capsule", () => {
   });
 });
 
-// Owner 2026-12-14: messages showed sliced under the Coach tab's header. A
-// fade shorter than one 23pt line cannot hide a line, so the tab passes a
-// taller one; the overlay keeps the 20pt default its padding was set for.
-describe("CoachChatBase — top fade", () => {
-  const fadeHeight = (container: HTMLElement) =>
-    (container.querySelector('[testid="list-top-fade"]') ??
-      container.querySelector('[data-testid="list-top-fade"]'))!.getAttribute(
-      "style",
-    );
-
-  it("defaults to 20pt", () => {
+// Owner 2026-12-15: no edge fades. Messages scroll straight under the header
+// and down to the composer; a fade always left a half-hidden line or an
+// orphaned action row at some scroll position.
+describe("CoachChatBase — list edges", () => {
+  it("draws no fade at either edge of the list", () => {
     const { container } = renderComponent(
       <CoachChatBase {...base}>{null}</CoachChatBase>,
     );
-    expect(fadeHeight(container)).toContain("height: 20px");
-  });
-
-  it("takes the height it is given", () => {
-    const { container } = renderComponent(
-      <CoachChatBase {...base} topFadeHeight={40}>
-        {null}
-      </CoachChatBase>,
-    );
-    expect(fadeHeight(container)).toContain("height: 40px");
-  });
-});
-
-// Batch 2 (owner 2026-12-14): a gradient is see-through until its far end, so
-// a line resting inside it showed as a half-cut line. Each edge fade ends in a
-// solid band at its edge; the gradient part stays longer than one 23pt line
-// (28 of a 40pt fade), so a line has faded out before the band cuts it.
-describe("CoachChatBase — edge fades", () => {
-  const fade = (container: HTMLElement, id: string) =>
-    (container.querySelector(`[testid="${id}"]`) ??
-      container.querySelector(`[data-testid="${id}"]`))!;
-
-  it("holds the top fade solid for its first 20%", () => {
-    const { container } = renderComponent(
-      <CoachChatBase {...base}>{null}</CoachChatBase>,
-    );
-    expect(reactProps(fade(container, "list-top-fade")).locations).toEqual([
-      0, 0.2, 1,
-    ]);
-  });
-
-  it("holds the bottom fade solid for the 30% next to the composer", () => {
-    const { container } = renderComponent(
-      <CoachChatBase {...base}>{null}</CoachChatBase>,
-    );
-    expect(reactProps(fade(container, "list-bottom-fade")).locations).toEqual([
-      0, 0.7, 1,
-    ]);
-  });
-
-  it("defaults the bottom fade to 16pt and takes the height it is given", () => {
-    const { container, unmount } = renderComponent(
-      <CoachChatBase {...base}>{null}</CoachChatBase>,
-    );
-    expect(fade(container, "list-bottom-fade").getAttribute("style")).toContain(
-      "height: 16px",
-    );
-    unmount();
-    const second = renderComponent(
-      <CoachChatBase {...base} bottomFadeHeight={32}>
-        {null}
-      </CoachChatBase>,
-    );
-    expect(
-      fade(second.container, "list-bottom-fade").getAttribute("style"),
-    ).toContain("height: 32px");
+    expect(container.querySelector('[testid="list-top-fade"]')).toBeNull();
+    expect(container.querySelector('[testid="list-bottom-fade"]')).toBeNull();
   });
 });
 

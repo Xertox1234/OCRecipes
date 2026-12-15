@@ -322,6 +322,9 @@ export interface MessageView {
   blocksForMsg: readonly CoachBlock[] | undefined;
   /** No Regenerate under a finder message or a held reply. */
   isRetryTarget: boolean;
+  /** The newest assistant reply: the one that draws its action row unasked
+   *  (older replies show theirs on a long-press). */
+  isLatestReply: boolean;
   /** Visible memory R1: the server already kept only confirmed ids. */
   memoryRefIds: number[] | null;
   savedRecipeId: number | null;
@@ -351,6 +354,7 @@ export function deriveMessageView(
     !isHeld &&
     !isPhotoTurnText(ctx.lastUserText) &&
     msg.id === ctx.lastAssistantMessageId;
+  const isLatestReply = isAssistant && msg.id === ctx.lastAssistantMessageId;
   const memoryRefBlock = savedBlocks?.find((b) => b.type === "memory_refs");
   const memoryRefIds =
     memoryRefBlock?.type === "memory_refs" ? memoryRefBlock.ids : null;
@@ -362,6 +366,7 @@ export function deriveMessageView(
     isHeld,
     blocksForMsg,
     isRetryTarget,
+    isLatestReply,
     memoryRefIds,
     savedRecipeId,
   };
