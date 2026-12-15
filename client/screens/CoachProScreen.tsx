@@ -55,12 +55,7 @@ import {
   coachHeaderTitle,
   recentConversations,
 } from "@/components/coach/coach-menu-utils";
-import {
-  Spacing,
-  BorderRadius,
-  FontFamily,
-  withOpacity,
-} from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { useAcknowledgeReminders } from "@/hooks/useAcknowledgeReminders";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { logger } from "@/lib/logger";
@@ -471,6 +466,7 @@ export default function CoachProScreen() {
         onClose={closeMenu}
         menuButtonRef={menuButtonRef}
         reducedMotion={reducedMotion}
+        bottomInset={tabBarHeight}
         conversations={threadBarConversations}
         selectedId={conversationId}
         turnBusy={turnBusy}
@@ -499,6 +495,8 @@ export default function CoachProScreen() {
           navigation.navigate("CoachReminders");
         }}
         onOpenConversation={(id) => {
+          // Same hold as startDraft: no switching threads mid-reply.
+          if (turnBusy && id !== conversationId) return;
           closeMenu();
           setNotFound(false);
           setIsNewDraft(false);

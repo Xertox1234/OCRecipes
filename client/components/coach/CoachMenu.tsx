@@ -11,6 +11,7 @@ import React, { useEffect, useRef, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   BackHandler,
+  Keyboard,
   findNodeHandle,
   Pressable,
   ScrollView,
@@ -50,6 +51,8 @@ interface CoachMenuProps {
   /** The header's menu button: focus goes back to it when the menu closes. */
   menuButtonRef: React.RefObject<ViewInstance | null>;
   reducedMotion: boolean;
+  /** Room under the list (the home indicator; the sheet hides the tab bar). */
+  bottomInset: number;
   conversations: CoachMenuConversation[];
   selectedId: number | null;
   /** A reply is on its way: other threads and New wait (HELD_HINT). */
@@ -74,6 +77,7 @@ export function CoachMenu({
   onClose,
   menuButtonRef,
   reducedMotion,
+  bottomInset,
   conversations,
   selectedId,
   turnBusy,
@@ -102,22 +106,40 @@ export function CoachMenu({
     );
   }, [open, reducedMotion, progress]);
 
+  // The keyboard would cover the panel, and keys would still go to the
+  // hidden composer.
+  useEffect(() => {
+    if (open) Keyboard.dismiss();
+  }, [open]);
+
+  // Set by a close that keeps the user on the chat (the dimmed strip, the
+  // escape gesture, Android back, a thread or New picked). A close because
+  // another screen opened, or the sheet closed, leaves focus to that screen.
+  const restoreFocus = useRef(false);
+  const closeInPlace = () => {
+    restoreFocus.current = true;
+    onClose();
+  };
+
   // Android back closes the menu before it closes the sheet: listeners run
   // newest first, and this one exists only while the menu is open.
   useEffect(() => {
     if (!open) return undefined;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      restoreFocus.current = true;
       onClose();
       return true;
     });
     return () => sub.remove();
   }, [open, onClose]);
 
-  // Focus goes back to the menu button after a close, so a screen-reader
-  // user is not left on a control that just slid away.
+  // Focus goes back to the menu button after an in-place close, so a
+  // screen-reader user is not left on a control that just slid away.
   const wasOpen = useRef(open);
   useEffect(() => {
-    if (wasOpen.current && !open) {
+    const restore = restoreFocus.current;
+    restoreFocus.current = false;
+    if (wasOpen.current && !open && restore) {
       const node = menuButtonRef.current
         ? findNodeHandle(menuButtonRef.current)
         : null;
@@ -146,9 +168,14 @@ export function CoachMenu({
         accessibilityViewIsModal={open}
         accessibilityElementsHidden={!open}
         importantForAccessibility={open ? "yes" : "no-hide-descendants"}
-        onAccessibilityEscape={onClose}
+        onAccessibilityEscape={closeInPlace}
       >
-        <ScrollView contentContainerStyle={styles.panelContent}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.panelContent,
+            { paddingBottom: bottomInset + Spacing.xl },
+          ]}
+        >
           <View style={styles.searchRow}>
             <Pressable
               onPress={onSearch}
@@ -165,7 +192,10 @@ export function CoachMenu({
               </ThemedText>
             </Pressable>
             <Pressable
-              onPress={onNewChat}
+              onPress={() => {
+                restoreFocus.current = true;
+                onNewChat();
+              }}
               style={({ pressed }) => [
                 styles.roundButton,
                 {
@@ -227,6 +257,7 @@ export function CoachMenu({
                 key={c.id}
                 onPress={() => {
                   if (held(c.id)) return;
+                  restoreFocus.current = true;
                   onOpenConversation(c.id);
                 }}
                 style={({ pressed }) => [
@@ -293,7 +324,7 @@ export function CoachMenu({
           <Pressable
             testID="coach-menu-scrim"
             style={StyleSheet.absoluteFill}
-            onPress={onClose}
+            onPress={closeInPlace}
             // Hidden with the chat while the menu is open; screen readers
             // close the menu with the escape gesture or Android back.
             accessibilityRole="button"
@@ -347,7 +378,6 @@ const styles = StyleSheet.create({
   panelContent: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
   },
   searchRow: {
     flexDirection: "row",

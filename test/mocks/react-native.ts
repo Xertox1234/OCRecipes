@@ -442,6 +442,11 @@ export const AccessibilityInfo = {
   addEventListener: () => ({ remove: () => {} }),
 };
 
+export const Keyboard = {
+  dismiss: () => {},
+  addListener: () => ({ remove: () => {} }),
+};
+
 /** Any mounted ref has a node handle; the number itself is never inspected. */
 export const findNodeHandle = (ref: unknown): number | null => (ref ? 1 : null);
 

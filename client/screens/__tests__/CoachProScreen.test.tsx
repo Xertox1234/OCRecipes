@@ -1101,6 +1101,44 @@ describe("CoachProScreen — menu", () => {
     }
   });
 
+  it("puts the keyboard away when it opens", async () => {
+    const RN = await import("react-native");
+    const dismiss = vi.spyOn(RN.Keyboard, "dismiss");
+    try {
+      renderComponent(<CoachProScreen />);
+      expect(dismiss).not.toHaveBeenCalled();
+      openMenu();
+      expect(dismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      dismiss.mockRestore();
+    }
+  });
+
+  // Focus returns to the menu button only when the user stays on the chat;
+  // a screen opened from the menu keeps the screen reader's focus.
+  it.each([
+    [
+      "a tap on the dimmed chat",
+      1,
+      () => screen.getByTestId("coach-menu-scrim"),
+    ],
+    ["Reminders", 0, () => screen.getByRole("button", { name: "Reminders" })],
+  ] as const)(
+    "after %s, moves focus to the menu button %i time(s)",
+    async (_name, times, target) => {
+      const RN = await import("react-native");
+      const focus = vi.spyOn(RN.AccessibilityInfo, "setAccessibilityFocus");
+      try {
+        renderComponent(<CoachProScreen />);
+        openMenu();
+        fireEvent.click(target());
+        expect(focus).toHaveBeenCalledTimes(times);
+      } finally {
+        focus.mockRestore();
+      }
+    },
+  );
+
   it("shows a waiting reminder as a dot on Reminders", () => {
     briefState.hasPending = true;
     renderComponent(<CoachProScreen />);
