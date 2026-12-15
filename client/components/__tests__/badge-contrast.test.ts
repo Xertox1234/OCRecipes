@@ -7,6 +7,7 @@ import {
 } from "../../../test/utils/wcag-contrast";
 import {
   getAllergenBadgeVisuals,
+  getSeveritySolidBadgeColors,
   ALLERGEN_BADGE_FILL_OPACITY,
 } from "../allergen-badge-utils";
 import {
@@ -220,4 +221,48 @@ describe("NutritionPanel band indicator (WCAG 1.4.11 graphical object)", () => {
       }
     }
   }
+});
+
+/**
+ * The solid severity badges (onboarding Allergies, AllergenPicker): a filled
+ * pill with its label on top. Owner 2026-12-15: Mild and Severe use the solid
+ * green and red under white text; Moderate keeps the amber fill under dark
+ * text. Each label must pass 4.5:1 in both themes.
+ */
+describe("solid severity badges", () => {
+  for (const scheme of ["light", "dark"] as const) {
+    for (const severity of allergySeverities) {
+      it(`${severity} label passes AA on its fill in ${scheme} mode`, () => {
+        const { fill, text } = getSeveritySolidBadgeColors(
+          severity,
+          Colors[scheme],
+        );
+        expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  // The severity question's option tiles: a light tint of each colour
+  // (withOpacity 0.08) on the page, with the label in `text` and the
+  // description in `textSecondary`.
+  for (const scheme of ["light", "dark"] as const) {
+    const t = Colors[scheme];
+    for (const tint of [t.success, t.warning, t.error]) {
+      it(`option tile text passes AA on a ${tint} tint in ${scheme} mode`, () => {
+        const bg = compositeOver(tint, 0.08, t.backgroundRoot);
+        expect(contrastRatio(t.text, bg)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(t.textSecondary, bg)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  it("keeps three distinct fills, green / amber / red", () => {
+    const fills = allergySeverities.map(
+      (s) => getSeveritySolidBadgeColors(s, Colors.dark).fill,
+    );
+    expect(new Set(fills).size).toBe(3);
+    expect(getSeveritySolidBadgeColors("moderate", Colors.dark).fill).toBe(
+      Colors.dark.warning,
+    );
+  });
 });
