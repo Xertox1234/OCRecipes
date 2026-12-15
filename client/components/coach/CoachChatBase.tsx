@@ -16,7 +16,7 @@ import {
   counterTone,
 } from "@/components/FieldCounter";
 import Animated, { ZoomIn } from "react-native-reanimated";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
 import { sendButtonEntrySpring } from "@/constants/animations";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -189,7 +189,11 @@ export function CoachChatBase({
             style={[
               styles.field,
               {
-                backgroundColor: theme.backgroundSecondary,
+                // Lifted off the page (owner 2026-12-15): the card surface
+                // with a hairline edge and a soft shadow, not a recessed
+                // beige well that read as a form field (cook r20).
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
                 alignItems: inputBarAlign,
               },
             ]}
@@ -259,7 +263,9 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     borderRadius: BorderRadius.full,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingRight: Spacing.xs,
+    ...Shadows.small,
   },
   input: {
     flex: 1,

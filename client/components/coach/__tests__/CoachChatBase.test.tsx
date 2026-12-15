@@ -172,3 +172,17 @@ describe("CoachChatBase — send button alignment", () => {
     expect(bar.contains(getByTestId("coach-send-slot"))).toBe(true);
   });
 });
+
+// The capsule is lifted off the page (owner 2026-12-15, composer lift): the
+// card surface with a hairline edge, not a recessed beige well that read as
+// a form field (cook r20 critics).
+describe("CoachChatBase — composer lift", () => {
+  it("draws the capsule on the card surface with a hairline border", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    const style = getByTestId("coach-composer-field").getAttribute("style");
+    expect(style).toContain("background-color: rgb(255, 255, 255)");
+    expect(style).toContain("border-color: rgb(217, 207, 195)");
+  });
+});
