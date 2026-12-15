@@ -81,6 +81,9 @@ interface CoachChatBaseProps {
   /** Height of the fade at the list's top edge. Defaults to 20pt; the caller's
    *  list top padding must match it, so the first message at rest is unfaded. */
   topFadeHeight?: number;
+  /** Height of the fade above the composer. Defaults to 16pt; as with the top
+   *  fade, the caller's list bottom padding should match it. */
+  bottomFadeHeight?: number;
   /** Pass true when this component is rendered inside a modal to enable
    *  proper focus trapping for screen readers. */
   accessibilityViewIsModal?: boolean;
@@ -121,6 +124,7 @@ export function CoachChatBase({
   showInputBar = true,
   accessibilityViewIsModal,
   topFadeHeight = Spacing.xl,
+  bottomFadeHeight = Spacing.lg,
 }: CoachChatBaseProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -165,13 +169,19 @@ export function CoachChatBase({
       <View style={styles.listContainer}>
         {children}
         {/* The top edge fades too: a line scrolled half out of view under the
-            header dissolves instead of showing sliced glyph tops. */}
+            header dissolves instead of showing sliced glyph tops. Each fade
+            ends in a solid band at its edge: a plain gradient is see-through
+            until its very end, which left a half-cut line showing (Batch 2,
+            owner 2026-12-14). The gradient part must stay longer than a line,
+            or the band cuts a line before it has faded. */}
         <LinearGradient
           pointerEvents="none"
           colors={[
             theme.backgroundDefault,
+            theme.backgroundDefault,
             withOpacity(theme.backgroundDefault, 0),
           ]}
+          locations={TOP_FADE_LOCATIONS}
           testID="list-top-fade"
           style={[styles.listTopFade, { height: topFadeHeight }]}
         />
@@ -181,8 +191,11 @@ export function CoachChatBase({
             colors={[
               withOpacity(theme.backgroundDefault, 0),
               theme.backgroundDefault,
+              theme.backgroundDefault,
             ]}
-            style={styles.listFade}
+            locations={BOTTOM_FADE_LOCATIONS}
+            testID="list-bottom-fade"
+            style={[styles.listFade, { height: bottomFadeHeight }]}
           />
         ) : null}
       </View>
@@ -215,6 +228,9 @@ export function CoachChatBase({
           <FocusField
             testID="coach-composer-field"
             focus={fieldFocus}
+            // Lighter than the shared 1.5pt: the capsule is the screen's
+            // biggest field, and the full ring read heavy (Batch 2).
+            ringWidth={1}
             style={[
               styles.field,
               {
@@ -246,6 +262,7 @@ export function CoachChatBase({
           {showSendButton ? (
             // Pops in as it replaces the input adornment (mic) on first keystroke.
             <Animated.View
+              testID="coach-send-slot"
               entering={
                 reducedMotion
                   ? undefined
@@ -276,10 +293,16 @@ export function CoachChatBase({
   );
 }
 
+/** Solid for the 30% at the list's edge, then thinning to clear: in a 40pt
+ *  fade that leaves 28pt of gradient, more than one 23pt Coach line. */
+const TOP_FADE_LOCATIONS = [0, 0.3, 1] as const;
+const BOTTOM_FADE_LOCATIONS = [0, 0.7, 1] as const;
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
-  listFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 16 },
+  // Height comes from `bottomFadeHeight`.
+  listFade: { position: "absolute", left: 0, right: 0, bottom: 0 },
   // Height comes from `topFadeHeight`, matched by the caller's list padding.
   listTopFade: { position: "absolute", left: 0, right: 0, top: 0 },
   inputBar: {

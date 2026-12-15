@@ -51,6 +51,7 @@ function Field(props: {
   error?: boolean;
   labelLeft?: number;
   paddingLeft?: number;
+  ringWidth?: number;
   onFocus?: () => void;
   onBlur?: () => void;
 }) {
@@ -63,6 +64,7 @@ function Field(props: {
       labelLeft={props.labelLeft}
       hasValue={props.hasValue}
       error={props.error}
+      ringWidth={props.ringWidth}
     >
       <RNTextInput
         placeholder="Type here"
@@ -84,6 +86,18 @@ describe("FocusField", () => {
     vi.mocked(Reanimated.useSharedValue).mockClear();
     vi.mocked(Reanimated.useAnimatedStyle).mockClear();
     viewProps.clear();
+  });
+
+  it("draws the shared 1.5pt ring by default and a caller's width when given", () => {
+    const { unmount } = renderComponent(<Field />);
+    expect(
+      screen.getByTestId("focus-field-ring").getAttribute("style"),
+    ).toContain("border-width: 1.5px");
+    unmount();
+    renderComponent(<Field ringWidth={1} />);
+    expect(
+      screen.getByTestId("focus-field-ring").getAttribute("style"),
+    ).toContain("border-width: 1px");
   });
 
   it("renders its children", () => {

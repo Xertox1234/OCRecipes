@@ -1979,13 +1979,15 @@ export default function CoachChat({
     [isCoachPro, warmUpHook, setInputText, stopHandsFree],
   );
 
-  // Shown while the input is empty; the send button takes their place on
-  // the first keystroke. The camera is Coach Pro's: its reply is a write card.
-  // Inside the composer capsule (owner 2026-12-14): camera, call and
-  // hands-free stay put while the person types.
+  // The camera is Coach Pro's: its reply is a write card. Inside the composer
+  // capsule (owner 2026-12-14). Camera, call and hands-free step aside while
+  // the person types, so the capsule is the text alone (Batch 2, owner
+  // 2026-12-14); they come back once the field is empty. A boolean, so the
+  // memo below changes only when the field empties or fills.
+  const hasDraft = inputText.trim().length > 0;
   const fieldAdornment = useMemo(
     () =>
-      hasVoice || isCoachPro ? (
+      !hasDraft && (hasVoice || isCoachPro) ? (
         <View style={styles.adornments}>
           {isCoachPro ? (
             <CoachCameraButton
@@ -2011,6 +2013,7 @@ export default function CoachChat({
         </View>
       ) : null,
     [
+      hasDraft,
       hasVoice,
       isCoachPro,
       isListening,
@@ -2137,6 +2140,11 @@ export default function CoachChat({
   return (
     <CoachChatBase
       topFadeHeight={LIST_TOP_FADE}
+      // The empty chat docks its starters on the composer and doesn't
+      // scroll: a fade there would only cover them.
+      bottomFadeHeight={
+        showBrief && chatItems.length === 0 ? 0 : LIST_BOTTOM_FADE
+      }
       inputText={inputText}
       onChangeText={handleChangeText}
       onSend={handleSend}
@@ -2277,6 +2285,14 @@ function FreeComposerMic({
  */
 const LIST_TOP_FADE = 40;
 
+/**
+ * The fade above the composer: the last lines thin out instead of crowding the
+ * capsule (Batch 2, owner 2026-12-14). As tall as the top fade, so its 28pt
+ * gradient outlasts a 23pt line before the solid band; the list's bottom
+ * padding matches it, so the last message at rest is unfaded.
+ */
+const LIST_BOTTOM_FADE = 40;
+
 const styles = StyleSheet.create({
   // Inside the composer capsule: the 44pt targets sit edge to edge, so the
   // icons read as one group without shrinking a tap area.
@@ -2286,7 +2302,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     // Clears CoachChatBase's top fade, so the first message is never washed.
     paddingTop: LIST_TOP_FADE,
-    paddingBottom: Spacing.lg,
+    paddingBottom: LIST_BOTTOM_FADE,
   },
   fillContent: { flexGrow: 1 },
   briefContent: { flexGrow: 1, paddingBottom: Spacing.sm },

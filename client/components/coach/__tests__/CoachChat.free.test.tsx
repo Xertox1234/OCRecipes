@@ -346,6 +346,34 @@ describe("CoachChat (free) — dictation mic", () => {
   });
 });
 
+// Batch 2 (owner 2026-12-14): the fade above the composer is solid at its
+// edge. The empty chat docks its starters on the composer and doesn't scroll,
+// so it draws none; a conversation gets the 40pt fade its padding matches.
+describe("CoachChat (free) — fade above the composer", () => {
+  // The gradient mock renders a bare element: testID stays a raw attribute.
+  const fadeStyle = () =>
+    document
+      .querySelector('[testid="list-bottom-fade"]')!
+      .getAttribute("style") ?? "";
+
+  it("is 40pt in a conversation", () => {
+    messagesState.data = [
+      message({ id: 1, role: "user", content: "hi" }),
+      message({ id: 2, role: "assistant", content: "Hello there." }),
+    ];
+    renderChat();
+    expect(fadeStyle()).toContain("height: 40px");
+  });
+
+  it("is gone on the empty chat, so it never covers the starters", () => {
+    renderChat({
+      conversationId: null,
+      openingBrief: { brief: BRIEF, form: "full" },
+    });
+    expect(fadeStyle()).toContain("height: 0px");
+  });
+});
+
 describe("CoachChat (free) — suggested prompts", () => {
   it("an empty draft without a brief shows all four prompts", () => {
     renderChat({ conversationId: null });
