@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   formatGroceryAmount,
+  groceryAmountGrows,
   groceryTotalAsString,
   groceryTotalQuantity,
   stepGroceryAmount,
@@ -231,5 +232,26 @@ describe("groceryTotalAsString", () => {
     expect(groceryTotalAsString({ quantity: "0", unit: "g", count: 2 })).toBe(
       "0",
     );
+  });
+});
+
+describe("groceryAmountGrows", () => {
+  const amt = (quantity: string | null, unit: string | null, count = 1) => ({
+    quantity,
+    unit,
+    count,
+  });
+
+  it("grows with a bigger total, a changed unit, or no amount before", () => {
+    expect(groceryAmountGrows(amt("500", "g"), amt("500", "g", 2))).toBe(true);
+    expect(groceryAmountGrows(amt("2", "can"), amt("3", "can"))).toBe(true);
+    expect(groceryAmountGrows(amt("1", "L"), amt("1", "box"))).toBe(true);
+    expect(groceryAmountGrows(amt(null, null), amt("1", "jar"))).toBe(true);
+  });
+
+  it("doesn't grow when the total stays or shrinks", () => {
+    expect(groceryAmountGrows(amt("500", "g", 2), amt("500", "g"))).toBe(false);
+    expect(groceryAmountGrows(amt("3", "can"), amt("3", "can"))).toBe(false);
+    expect(groceryAmountGrows(amt("3", null), amt("2", null))).toBe(false);
   });
 });

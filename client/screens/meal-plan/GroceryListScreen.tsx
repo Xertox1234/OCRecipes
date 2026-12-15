@@ -11,6 +11,7 @@ import {
   Share,
   type TextInputInstance,
 } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { FocusTextInput } from "@/components/FocusTextInput";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
@@ -79,6 +80,14 @@ import {
 } from "@/hooks/useGroceryList";
 import type { MealPlanStackParamList } from "@/navigation/MealPlanStackNavigator";
 import type { GroceryListItem } from "@shared/schema";
+import { MAX_GROCERY_AMOUNT } from "@shared/constants/grocery";
+
+/** Whether a step lands within what the list can hold. */
+function withinGroceryCap(amount: { quantity: number; count: number }) {
+  return (
+    amount.quantity <= MAX_GROCERY_AMOUNT && amount.count <= MAX_GROCERY_AMOUNT
+  );
+}
 
 type GroceryListScreenRoute = RouteProp<MealPlanStackParamList, "GroceryList">;
 
@@ -210,8 +219,11 @@ function GroceryItemRow({
     !!quantityStr &&
     (less.count !== (item.count ?? 1) ||
       less.quantity !== parseFloat(item.quantity ?? ""));
+  // + stops at the largest amount the server accepts.
+  const canMore = !!quantityStr && withinGroceryCap(stepGroceryAmount(item, 1));
   const step = (direction: 1 | -1) => {
     if (direction === -1 && !canLess) return;
+    if (direction === 1 && !canMore) return;
     onStep(item, direction);
   };
 
@@ -227,7 +239,7 @@ function GroceryItemRow({
       accessibilityActions={
         quantityStr
           ? [
-              { name: "more", label: "More" },
+              ...(canMore ? [{ name: "more", label: "More" }] : []),
               ...(canLess ? [{ name: "less", label: "Less" }] : []),
               { name: "amount", label: "Change amount" },
             ]
@@ -309,7 +321,7 @@ function GroceryItemRow({
             <AmountStepButton
               icon="plus"
               label={`More ${item.name}`}
-              disabled={false}
+              disabled={!canMore}
               onPress={() => step(1)}
             />
           </View>
@@ -378,6 +390,7 @@ export default function GroceryListScreen() {
   const addItemMutation = useAddManualGroceryItem();
   const addToPantryMutation = useAddGroceryItemToPantry();
   const toast = useToast();
+  const queryClient = useQueryClient();
   const { mutate: updateAmount } = useUpdateGroceryItemAmount({
     onFailed: () => toast.error("Couldn't change the amount. Try again."),
   });
@@ -476,15 +489,24 @@ export default function GroceryListScreen() {
 
   const handleStep = useCallback(
     (item: GroceryListItem, direction: 1 | -1) => {
+      // Step from the cache, which holds every earlier tap's amount, not
+      // from the row as last drawn: quick taps can land before a re-render.
+      const latest =
+        queryClient
+          .getQueryData<{
+            items: GroceryListItem[];
+          }>(["/api/meal-plan/grocery-lists", listId])
+          ?.items.find((i) => i.id === item.id) ?? item;
+      const next = stepGroceryAmount(latest, direction);
+      if (!withinGroceryCap(next)) return;
       dismissUndo();
       haptics.selection();
-      const next = stepGroceryAmount(item, direction);
       updateAmount({ listId, itemId: item.id, ...next });
       AccessibilityInfo.announceForAccessibility(
         `${item.name}, ${spokenGroceryAmount(next) ?? ""}`,
       );
     },
-    [dismissUndo, haptics, listId, updateAmount],
+    [dismissUndo, haptics, listId, queryClient, updateAmount],
   );
 
   const handleOpenAmount = useCallback(

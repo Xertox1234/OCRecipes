@@ -93,6 +93,25 @@ describe("buildGroceryAdd", () => {
       ).toBe("Adds to Bob's red sauce: makes it 2");
     });
 
+    it("previews the row the server bumps: the lowest id, not list order", () => {
+      // The list arrives sorted by aisle and name; the server reads by id.
+      expect(
+        buildGroceryAdd("milk 2l", [
+          row(9, "Milk", "2.00", "L", 3),
+          row(4, "milk", "2.00", "L"),
+        ])?.hint,
+      ).toBe("Adds to milk: makes it 2 × 2 L");
+    });
+
+    it("stops at the amount the server caps at", () => {
+      expect(
+        buildGroceryAdd("milk 2l", [row(5, "Milk", "2.00", "L", 9999)])?.hint,
+      ).toBe("Adds to Milk: makes it 9999 × 2 L");
+      expect(
+        buildGroceryAdd("eggs 6", [row(5, "Eggs", "9998.00", null)])?.hint,
+      ).toBe("Adds to Eggs: makes it 9999");
+    });
+
     it("a size that can't combine makes a new line", () => {
       expect(
         buildGroceryAdd("milk 1l", [row(5, "Milk", "2.00", "L")])?.hint,

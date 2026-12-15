@@ -10,6 +10,7 @@ import {
   toggleGroceryItemFn,
   settleGroceryToggle,
 } from "@/lib/mutation-defaults";
+import { groceryAmountGrows } from "@shared/lib/grocery-amount";
 import type { GroceryList, GroceryListItem } from "@shared/schema";
 
 type GroceryListWithItems = GroceryList & { items: GroceryListItem[] };
@@ -199,25 +200,28 @@ export function useUpdateGroceryItemAmount(options?: {
     onMutate: async ({ listId, itemId, quantity, unit, count }) => {
       const key = ["/api/meal-plan/grocery-lists", listId];
       await queryClient.cancelQueries({ queryKey: key });
-      const prev = queryClient.getQueryData<GroceryListWithItems>(key);
-      if (prev) {
-        queryClient.setQueryData<GroceryListWithItems>(key, {
-          ...prev,
-          items: prev.items.map((item) =>
-            item.id === itemId
-              ? { ...item, quantity: String(quantity), unit, count }
-              : item,
-          ),
+      const prevItem = queryClient
+        .getQueryData<GroceryListWithItems>(key)
+        ?.items.find((item) => item.id === itemId);
+      if (prevItem) {
+        const next = { quantity: String(quantity), unit, count };
+        // A bigger amount is still needed: the server unticks it too.
+        const flags = groceryAmountGrows(prevItem, next)
+          ? { isChecked: false, checkedAt: null, addedToPantry: false }
+          : {};
+        replaceCachedItem(queryClient, listId, {
+          ...prevItem,
+          ...next,
+          ...flags,
         });
       }
-      return { prev };
+      return { prevItem };
     },
+    // Put back this row only: a whole-list snapshot would also undo ticks
+    // and taps made on other rows while the request was out.
     onError: (_err, vars, context) => {
-      if (context?.prev) {
-        queryClient.setQueryData(
-          ["/api/meal-plan/grocery-lists", vars.listId],
-          context.prev,
-        );
+      if (context?.prevItem) {
+        replaceCachedItem(queryClient, vars.listId, context.prevItem);
       }
       options?.onFailed?.(vars);
     },
@@ -225,6 +229,23 @@ export function useUpdateGroceryItemAmount(options?: {
       settleAfterLastAmountTap(queryClient, listId),
     meta: { silentError: true },
   });
+}
+
+function replaceCachedItem(
+  queryClient: QueryClient,
+  listId: number,
+  replacement: GroceryListItem,
+) {
+  queryClient.setQueryData<GroceryListWithItems>(
+    ["/api/meal-plan/grocery-lists", listId],
+    (list) =>
+      list && {
+        ...list,
+        items: list.items.map((item) =>
+          item.id === replacement.id ? replacement : item,
+        ),
+      },
+  );
 }
 
 /**

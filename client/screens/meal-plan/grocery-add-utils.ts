@@ -1,3 +1,4 @@
+import { MAX_GROCERY_AMOUNT } from "@shared/constants/grocery";
 import { formatGroceryAmount } from "@shared/lib/grocery-amount";
 import {
   decideGroceryBump,
@@ -26,18 +27,23 @@ export function aisleTitle(category: string): string {
   return category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-/** The row's amount once `bump` is applied, the way the server writes it. */
+const cap = (n: number) => Math.min(n, MAX_GROCERY_AMOUNT);
+
+/**
+ * The row's amount once `bump` is applied, the way the server writes it,
+ * including its cap.
+ */
 function bumpedAmount(row: GroceryBumpRow, bump: GroceryBump) {
   switch (bump.kind) {
     case "add-count":
       return {
         quantity: row.quantity,
         unit: row.unit,
-        count: row.count + bump.by,
+        count: cap(row.count + bump.by),
       };
     case "add-quantity":
       return {
-        quantity: (parseFloat(row.quantity ?? "") || 1) + bump.by,
+        quantity: cap((parseFloat(row.quantity ?? "") || 1) + bump.by),
         unit: row.unit,
         count: row.count,
       };
@@ -77,7 +83,10 @@ export function buildGroceryAdd(
           bump: true,
         };
 
-  const bump = decideGroceryBump(rows, {
+  // The server takes the first match in id order; the list arrives sorted
+  // by aisle and name.
+  const byId = [...rows].sort((a, b) => a.id - b.id);
+  const bump = decideGroceryBump(byId, {
     name: fields.name,
     quantity: parsed.quantity,
     unit: fields.unit,

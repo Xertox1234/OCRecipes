@@ -156,6 +156,15 @@ describe("GroceryListScreen — − / + and the Amount picker", () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
+  it("+ stops at the largest amount the list can hold", () => {
+    listItems.value = [{ ...milk, count: 9999 }];
+    renderComponent(<GroceryListScreen />);
+    const more = screen.getByLabelText("More Milk");
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(more);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
   it("an item with no amount offers the picker, and a pick is remembered", () => {
     listItems.value = [
       {
