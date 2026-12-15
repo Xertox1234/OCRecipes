@@ -63,3 +63,20 @@ export function getOtherNutrients(item: OtherNutrientInput) {
     (n): n is { label: string; value: string; unit: string } => !!n.value,
   );
 }
+
+/**
+ * The item's share of the user's daily calorie goal, as one neutral line:
+ * "16% of your 2,000 kcal daily goal". Over 100% is stated plainly, never as
+ * a warning. Null when either number is missing, so the line is left out.
+ */
+export function getDailyGoalShare(
+  calories: string | null | undefined,
+  calorieGoal: number | undefined,
+): { percent: number; text: string } | null {
+  const kcal = calories ? parseFloat(calories) : NaN;
+  if (!(kcal > 0) || !calorieGoal || !(calorieGoal > 0)) return null;
+  const percent = Math.round((kcal / calorieGoal) * 100);
+  const goal = Math.round(calorieGoal).toLocaleString("en-US");
+  const share = percent < 1 ? "Under 1%" : `${percent}%`;
+  return { percent, text: `${share} of your ${goal} kcal daily goal` };
+}
