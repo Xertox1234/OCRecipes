@@ -6,6 +6,7 @@
 // TextInput double records what it receives.
 import React from "react";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
 import { CoachChatBase } from "../CoachChatBase";
 
 const { textInputProps } = vi.hoisted(() => ({
@@ -157,5 +158,77 @@ describe("CoachChatBase — top fade", () => {
       </CoachChatBase>,
     );
     expect(fadeHeight(container)).toContain("height: 40px");
+  });
+});
+
+// Batch 2 (owner 2026-12-14): a gradient is see-through until its far end, so
+// a line resting inside it showed as a half-cut line. Each edge fade is solid
+// page colour for its first half and only then thins out.
+describe("CoachChatBase — edge fades", () => {
+  const fade = (container: HTMLElement, id: string) =>
+    (container.querySelector(`[testid="${id}"]`) ??
+      container.querySelector(`[data-testid="${id}"]`))!;
+
+  it("holds the top fade solid for its first half", () => {
+    const { container } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    expect(reactProps(fade(container, "list-top-fade")).locations).toEqual([
+      0, 0.5, 1,
+    ]);
+  });
+
+  it("holds the bottom fade solid for the half next to the composer", () => {
+    const { container } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    expect(reactProps(fade(container, "list-bottom-fade")).locations).toEqual([
+      0, 0.5, 1,
+    ]);
+  });
+
+  it("defaults the bottom fade to 16pt and takes the height it is given", () => {
+    const { container, unmount } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    expect(fade(container, "list-bottom-fade").getAttribute("style")).toContain(
+      "height: 16px",
+    );
+    unmount();
+    const second = renderComponent(
+      <CoachChatBase {...base} bottomFadeHeight={32}>
+        {null}
+      </CoachChatBase>,
+    );
+    expect(
+      fade(second.container, "list-bottom-fade").getAttribute("style"),
+    ).toContain("height: 32px");
+  });
+});
+
+// Batch 2 (owner 2026-12-14): the focused composer read heavy.
+describe("CoachChatBase — composer focus ring", () => {
+  it("draws a 1pt ring, lighter than the shared 1.5pt", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase {...base}>{null}</CoachChatBase>,
+    );
+    expect(getByTestId("focus-field-ring").getAttribute("style")).toContain(
+      "border-width: 1px",
+    );
+  });
+});
+
+// The send button sits on the bar's bottom edge, level with the capsule's
+// bottom, so it stays under the thumb as a long message grows the field.
+describe("CoachChatBase — send button alignment", () => {
+  it("bottom-aligns the bar's row when asked", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase {...base} inputText="hi" inputBarAlign="flex-end">
+        {null}
+      </CoachChatBase>,
+    );
+    const bar = getByTestId("coach-composer-field").parentElement!;
+    expect(bar.getAttribute("style")).toContain("align-items: flex-end");
+    expect(bar.contains(getByTestId("coach-send-slot"))).toBe(true);
   });
 });

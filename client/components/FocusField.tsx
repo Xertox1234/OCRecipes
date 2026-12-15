@@ -43,6 +43,8 @@ interface FocusFieldProps {
    * field's numeric left padding.
    */
   labelLeft?: number;
+  /** Ring width; defaults to the shared FOCUS_RING_WIDTH (1.5px). */
+  ringWidth?: number;
   /** Test id for the field container (the element that draws the field). */
   testID?: string;
   children: React.ReactNode;
@@ -62,6 +64,7 @@ export function FocusField({
   hasValue,
   error,
   labelLeft,
+  ringWidth = FOCUS_RING_WIDTH,
   testID,
   children,
 }: FocusFieldProps) {
@@ -176,7 +179,7 @@ export function FocusField({
         importantForAccessibility="no-hide-descendants"
         style={[
           AbsoluteFill,
-          { borderRadius: radius, borderWidth: FOCUS_RING_WIDTH },
+          { borderRadius: radius, borderWidth: ringWidth },
           ringStyle,
         ]}
       />

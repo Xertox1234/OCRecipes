@@ -956,16 +956,24 @@ describe("CoachChat — camera button", () => {
   });
 
   // One composer capsule (owner 2026-12-14): the camera lives inside the
-  // field, so typing no longer swaps it out for the send button.
-  it("stays inside the message field while the person types", () => {
+  // field.
+  it("sits inside the message field", () => {
     renderCoachChat({ isCoachPro: true });
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "lunch was a wrap" },
-    });
     const field = screen.getByTestId("coach-composer-field");
     expect(field.contains(screen.getByLabelText("Log with the camera"))).toBe(
       true,
     );
+  });
+
+  // Batch 2 (owner 2026-12-14): while the person types, the capsule is the
+  // text alone; the buttons come back once the field is empty again.
+  it("steps aside while the person types and returns when the field empties", () => {
+    renderCoachChat({ isCoachPro: true });
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "lunch was a wrap" } });
+    expect(screen.queryByLabelText("Log with the camera")).toBeNull();
+    fireEvent.change(box, { target: { value: "   " } });
+    expect(screen.getByLabelText("Log with the camera")).toBeDefined();
   });
 });
 
