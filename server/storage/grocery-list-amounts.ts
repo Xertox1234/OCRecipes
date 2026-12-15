@@ -6,7 +6,7 @@ import {
   userGroceryDefaults,
 } from "@shared/schema";
 import { decideGroceryBump } from "@shared/lib/grocery-bump";
-import { groceryTotalQuantity } from "@shared/lib/grocery-amount";
+import { groceryAmountGrows } from "@shared/lib/grocery-amount";
 import { isMeasuredUnit } from "@shared/lib/grocery-parser";
 import { matchKey } from "@shared/lib/grocery-match";
 import { MAX_GROCERY_AMOUNT } from "@shared/constants/grocery";
@@ -192,12 +192,7 @@ export async function updateGroceryListItemAmountForUser(
     // A bigger amount is still to buy, as with a re-add bump (owner ruling
     // A): the row unticks and can go to the pantry again. A new unit can't
     // be compared, so it counts as bigger.
-    const before = groceryTotalQuantity(current);
-    const after = groceryTotalQuantity(next);
-    const grows =
-      (current.unit ?? "") !== (next.unit ?? "") ||
-      before === null ||
-      (after !== null && after > before);
+    const grows = groceryAmountGrows(current, next);
 
     const [updated] = await tx
       .update(groceryListItems)

@@ -89,6 +89,25 @@ export function groceryTotalAsString(
 }
 
 /**
+ * Whether a new amount asks for more than the row did: a bigger total, a
+ * different unit, or an amount where there was none. A row that grows is
+ * still needed, so it unticks (owner ruling A). The server applies it on
+ * write and the app mirrors it at once.
+ */
+export function groceryAmountGrows(
+  current: GroceryAmountFields,
+  next: GroceryAmountFields,
+): boolean {
+  const before = groceryTotalQuantity(current);
+  const after = groceryTotalQuantity(next);
+  return (
+    (current.unit ?? "") !== (next.unit ?? "") ||
+    before === null ||
+    (after !== null && after > before)
+  );
+}
+
+/**
  * The amount after one tap of + (1) or − (-1). A measured size changes its
  * count of packs; anything else changes its quantity by 1. − stops at 1, or
  * at the current value when that is already below 1. A missing amount counts

@@ -12,6 +12,7 @@ import {
   useRemoveGroceryItem,
   useClearGroceryItems,
   useRestoreGroceryItems,
+  useUpdateGroceryItemAmount,
 } from "../useGroceryList";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "@/lib/api-error";
@@ -254,6 +255,336 @@ describe("useAddManualGroceryItem", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/meal-plan/grocery-lists", 3],
     });
+  });
+
+  it("sends a typed add's pack count and asks the server to bump", async () => {
+    const { wrapper } = createQueryWrapper();
+    mockApiRequest.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 1, name: "Milk", bumped: true }),
+    });
+    const { result } = renderHook(() => useAddManualGroceryItem(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        listId: 3,
+        name: "Milk",
+        quantity: "2",
+        unit: "L",
+        count: 2,
+        bump: true,
+      });
+    });
+
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      "POST",
+      "/api/meal-plan/grocery-lists/3/items",
+      {
+        name: "Milk",
+        quantity: "2",
+        unit: "L",
+        count: 2,
+        bump: true,
+        category: undefined,
+      },
+    );
+  });
+});
+
+describe("useUpdateGroceryItemAmount", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const listKey = ["/api/meal-plan/grocery-lists", 1];
+  const seed = (
+    queryClient: ReturnType<typeof createQueryWrapper>["queryClient"],
+  ) =>
+    queryClient.setQueryData(listKey, {
+      ...makeListData([]),
+      items: [
+        {
+          id: 10,
+          name: "Milk",
+          isChecked: false,
+          quantity: "2.00",
+          unit: "L",
+          count: 1,
+        },
+        {
+          id: 20,
+          name: "Eggs",
+          isChecked: false,
+          quantity: "12.00",
+          unit: null,
+          count: 1,
+        },
+      ],
+    });
+  const milk = (
+    queryClient: ReturnType<typeof createQueryWrapper>["queryClient"],
+  ) =>
+    queryClient
+      .getQueryData<{
+        items: {
+          id: number;
+          quantity: string | null;
+          unit: string | null;
+          count: number;
+        }[];
+      }>(listKey)
+      ?.items.find((i) => i.id === 10);
+
+  it("shows the new amount at once and PUTs the absolute value", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    seed(queryClient);
+    mockApiRequest.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useUpdateGroceryItemAmount(), {
+      wrapper,
+    });
+    act(() => {
+      result.current.mutate({
+        listId: 1,
+        itemId: 10,
+        quantity: 2,
+        unit: "L",
+        count: 3,
+      });
+    });
+
+    await waitFor(() =>
+      expect(milk(queryClient)).toMatchObject({
+        quantity: "2",
+        unit: "L",
+        count: 3,
+      }),
+    );
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      "PUT",
+      "/api/meal-plan/grocery-lists/1/items/10",
+      { quantity: 2, unit: "L", count: 3 },
+    );
+  });
+
+  it("sends remember only for an Amount picker choice", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    seed(queryClient);
+    mockApiRequest.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useUpdateGroceryItemAmount(), {
+      wrapper,
+    });
+    act(() => {
+      result.current.mutate({
+        listId: 1,
+        itemId: 20,
+        quantity: 1,
+        unit: "box",
+        count: 1,
+        remember: true,
+      });
+    });
+
+    await waitFor(() =>
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        "PUT",
+        "/api/meal-plan/grocery-lists/1/items/20",
+        { quantity: 1, unit: "box", count: 1, remember: true },
+      ),
+    );
+  });
+
+  it("puts the old amount back and says so when the server refuses", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    seed(queryClient);
+    mockApiRequest.mockRejectedValue(new Error("Server error"));
+    const onFailed = vi.fn();
+
+    const { result } = renderHook(
+      () => useUpdateGroceryItemAmount({ onFailed }),
+      { wrapper },
+    );
+    await act(async () => {
+      result.current.mutate({
+        listId: 1,
+        itemId: 10,
+        quantity: 2,
+        unit: "L",
+        count: 3,
+      });
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(milk(queryClient)).toMatchObject({
+      quantity: "2.00",
+      unit: "L",
+      count: 1,
+    });
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("unticks a ticked row at once when its amount grows, as the server does", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(listKey, {
+      ...makeListData([]),
+      items: [
+        {
+          id: 10,
+          name: "Eggs",
+          isChecked: true,
+          addedToPantry: true,
+          quantity: "6.00",
+          unit: null,
+          count: 1,
+        },
+        {
+          id: 20,
+          name: "Milk",
+          isChecked: true,
+          addedToPantry: true,
+          quantity: "2.00",
+          unit: "L",
+          count: 2,
+        },
+      ],
+    });
+    mockApiRequest.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useUpdateGroceryItemAmount(), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.mutate({
+        listId: 1,
+        itemId: 10,
+        quantity: 7,
+        unit: null,
+        count: 1,
+      });
+      // Smaller: stays ticked.
+      result.current.mutate({
+        listId: 1,
+        itemId: 20,
+        quantity: 2,
+        unit: "L",
+        count: 1,
+      });
+    });
+
+    await waitFor(() => {
+      const items = queryClient.getQueryData<{
+        items: {
+          id: number;
+          isChecked: boolean;
+          addedToPantry: boolean;
+          count: number;
+        }[];
+      }>(listKey)?.items;
+      expect(items?.find((i) => i.id === 10)).toMatchObject({
+        isChecked: false,
+        addedToPantry: false,
+      });
+      expect(items?.find((i) => i.id === 20)).toMatchObject({
+        isChecked: true,
+        addedToPantry: true,
+        count: 1,
+      });
+    });
+  });
+
+  it("a failure puts back only its own row, not changes made since", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    seed(queryClient);
+    let fail: (e: Error) => void = () => {};
+    mockApiRequest.mockReturnValue(
+      new Promise((_r, reject) => (fail = reject)),
+    );
+    const { result } = renderHook(() => useUpdateGroceryItemAmount(), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.mutate({
+        listId: 1,
+        itemId: 10,
+        quantity: 2,
+        unit: "L",
+        count: 3,
+      });
+    });
+    await waitFor(() => expect(milk(queryClient)?.count).toBe(3));
+    // Something else changes on the list while the request is out.
+    queryClient.setQueryData(
+      listKey,
+      (old: { items: { id: number; isChecked: boolean }[] }) => ({
+        ...old,
+        items: old.items.map((i) =>
+          i.id === 20 ? { ...i, isChecked: true } : i,
+        ),
+      }),
+    );
+
+    await act(async () => {
+      fail(new Error("offline"));
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    const items = queryClient.getQueryData<{
+      items: { id: number; isChecked: boolean; count: number }[];
+    }>(listKey)?.items;
+    expect(items?.find((i) => i.id === 10)?.count).toBe(1);
+    expect(items?.find((i) => i.id === 20)?.isChecked).toBe(true);
+  });
+
+  it("refetches the list only once the last of several taps settles", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    seed(queryClient);
+    const pending: ((v: unknown) => void)[] = [];
+    mockApiRequest.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          pending.push(() =>
+            resolve({ ok: true, json: () => Promise.resolve({}) }),
+          ),
+        ),
+    );
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { result } = renderHook(() => useUpdateGroceryItemAmount(), {
+      wrapper,
+    });
+    act(() => {
+      result.current.mutate({
+        listId: 1,
+        itemId: 10,
+        quantity: 2,
+        unit: "L",
+        count: 2,
+      });
+      result.current.mutate({
+        listId: 1,
+        itemId: 10,
+        quantity: 2,
+        unit: "L",
+        count: 3,
+      });
+    });
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    await act(async () => {
+      pending[0]!(undefined);
+    });
+    // A refetch now would bring back count 2 under the second tap's 3.
+    expect(invalidateSpy).not.toHaveBeenCalled();
+    expect(milk(queryClient)?.count).toBe(3);
+
+    await act(async () => {
+      pending[1]!(undefined);
+    });
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: listKey }),
+    );
   });
 });
 

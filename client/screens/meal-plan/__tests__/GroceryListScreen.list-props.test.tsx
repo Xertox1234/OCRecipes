@@ -50,9 +50,11 @@ vi.mock("@/hooks/useGroceryList", () => ({
   useAddGroceryItemToPantry: () => ({ mutate: vi.fn() }),
   useRemoveGroceryItem: () => ({ mutateAsync: vi.fn() }),
   useClearGroceryItems: () => ({ mutateAsync: vi.fn() }),
+  useUpdateGroceryItemAmount: () => ({ mutate: vi.fn() }),
   useRestoreGroceryItems: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/context/ToastContext", () => ({
+  ModalToastHost: () => null,
   useToast: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),
 }));
 vi.mock("@/hooks/useHaptics", () => ({
