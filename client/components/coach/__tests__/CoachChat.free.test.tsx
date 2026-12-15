@@ -348,7 +348,7 @@ describe("CoachChat (free) — dictation mic", () => {
 
 // Batch 2 (owner 2026-12-14): the fade above the composer is solid at its
 // edge. The empty chat docks its starters on the composer and doesn't scroll,
-// so it draws none; a conversation gets the 32pt fade its padding matches.
+// so it draws none; a conversation gets the 40pt fade its padding matches.
 describe("CoachChat (free) — fade above the composer", () => {
   // The gradient mock renders a bare element: testID stays a raw attribute.
   const fadeStyle = () =>
@@ -356,13 +356,13 @@ describe("CoachChat (free) — fade above the composer", () => {
       .querySelector('[testid="list-bottom-fade"]')!
       .getAttribute("style") ?? "";
 
-  it("is 32pt in a conversation", () => {
+  it("is 40pt in a conversation", () => {
     messagesState.data = [
       message({ id: 1, role: "user", content: "hi" }),
       message({ id: 2, role: "assistant", content: "Hello there." }),
     ];
     renderChat();
-    expect(fadeStyle()).toContain("height: 32px");
+    expect(fadeStyle()).toContain("height: 40px");
   });
 
   it("is gone on the empty chat, so it never covers the starters", () => {

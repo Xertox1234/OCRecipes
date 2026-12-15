@@ -2287,10 +2287,11 @@ const LIST_TOP_FADE = 40;
 
 /**
  * The fade above the composer: the last lines thin out instead of crowding the
- * capsule (Batch 2, owner 2026-12-14). Its lower half is solid, so the list's
- * bottom padding matches it and the last message at rest is unfaded.
+ * capsule (Batch 2, owner 2026-12-14). As tall as the top fade, so its 28pt
+ * gradient outlasts a 23pt line before the solid band; the list's bottom
+ * padding matches it, so the last message at rest is unfaded.
  */
-const LIST_BOTTOM_FADE = 32;
+const LIST_BOTTOM_FADE = 40;
 
 const styles = StyleSheet.create({
   // Inside the composer capsule: the 44pt targets sit edge to edge, so the

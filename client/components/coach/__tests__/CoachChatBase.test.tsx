@@ -162,28 +162,29 @@ describe("CoachChatBase — top fade", () => {
 });
 
 // Batch 2 (owner 2026-12-14): a gradient is see-through until its far end, so
-// a line resting inside it showed as a half-cut line. Each edge fade is solid
-// page colour for its first half and only then thins out.
+// a line resting inside it showed as a half-cut line. Each edge fade ends in a
+// solid band at its edge; the gradient part stays longer than one 23pt line
+// (28 of a 40pt fade), so a line has faded out before the band cuts it.
 describe("CoachChatBase — edge fades", () => {
   const fade = (container: HTMLElement, id: string) =>
     (container.querySelector(`[testid="${id}"]`) ??
       container.querySelector(`[data-testid="${id}"]`))!;
 
-  it("holds the top fade solid for its first half", () => {
+  it("holds the top fade solid for its first 30%", () => {
     const { container } = renderComponent(
       <CoachChatBase {...base}>{null}</CoachChatBase>,
     );
     expect(reactProps(fade(container, "list-top-fade")).locations).toEqual([
-      0, 0.5, 1,
+      0, 0.3, 1,
     ]);
   });
 
-  it("holds the bottom fade solid for the half next to the composer", () => {
+  it("holds the bottom fade solid for the 30% next to the composer", () => {
     const { container } = renderComponent(
       <CoachChatBase {...base}>{null}</CoachChatBase>,
     );
     expect(reactProps(fade(container, "list-bottom-fade")).locations).toEqual([
-      0, 0.5, 1,
+      0, 0.7, 1,
     ]);
   });
 

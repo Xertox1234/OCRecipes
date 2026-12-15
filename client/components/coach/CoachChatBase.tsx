@@ -169,10 +169,11 @@ export function CoachChatBase({
       <View style={styles.listContainer}>
         {children}
         {/* The top edge fades too: a line scrolled half out of view under the
-            header dissolves instead of showing sliced glyph tops. Each fade is
-            solid page colour for the half at its edge: a plain gradient is
-            see-through until its very end, which left a half-cut line showing
-            (Batch 2, owner 2026-12-14). */}
+            header dissolves instead of showing sliced glyph tops. Each fade
+            ends in a solid band at its edge: a plain gradient is see-through
+            until its very end, which left a half-cut line showing (Batch 2,
+            owner 2026-12-14). The gradient part must stay longer than a line,
+            or the band cuts a line before it has faded. */}
         <LinearGradient
           pointerEvents="none"
           colors={[
@@ -180,7 +181,7 @@ export function CoachChatBase({
             theme.backgroundDefault,
             withOpacity(theme.backgroundDefault, 0),
           ]}
-          locations={EDGE_FADE_LOCATIONS}
+          locations={TOP_FADE_LOCATIONS}
           testID="list-top-fade"
           style={[styles.listTopFade, { height: topFadeHeight }]}
         />
@@ -192,7 +193,7 @@ export function CoachChatBase({
               theme.backgroundDefault,
               theme.backgroundDefault,
             ]}
-            locations={EDGE_FADE_LOCATIONS}
+            locations={BOTTOM_FADE_LOCATIONS}
             testID="list-bottom-fade"
             style={[styles.listFade, { height: bottomFadeHeight }]}
           />
@@ -292,8 +293,10 @@ export function CoachChatBase({
   );
 }
 
-/** Solid for the half at the edge, then thinning to clear. */
-const EDGE_FADE_LOCATIONS = [0, 0.5, 1] as const;
+/** Solid for the 30% at the list's edge, then thinning to clear: in a 40pt
+ *  fade that leaves 28pt of gradient, more than one 23pt Coach line. */
+const TOP_FADE_LOCATIONS = [0, 0.3, 1] as const;
+const BOTTOM_FADE_LOCATIONS = [0, 0.7, 1] as const;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
