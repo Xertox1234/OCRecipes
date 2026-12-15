@@ -47,7 +47,7 @@ The test renders the error state with the filter on, presses "All", and expects 
 ## Related Files
 
 - `client/screens/HistoryScreen.tsx` — `HistoryFilter` in both the list header and the error view
-- `client/screens/__tests__/HistoryScreen.test.tsx` — "error view keeps the filter"
+- `client/screens/__tests__/HistoryScreen.test.tsx` — "keeps the filter on the error view, so a failed Favourites load can go back to All"
 
 ## See Also
 
