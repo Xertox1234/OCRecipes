@@ -293,9 +293,11 @@ export function CoachChatBase({
   );
 }
 
-/** Solid for the 30% at the list's edge, then thinning to clear: in a 40pt
- *  fade that leaves 28pt of gradient, more than one 23pt Coach line. */
-const TOP_FADE_LOCATIONS = [0, 0.3, 1] as const;
+/** Each fade is solid at its edge, so no line reads sliced there, then thins to
+ *  clear over more than one 23pt Coach line. Top: solid for 20% (11pt of the
+ *  Coach tab's 56pt fade, 45pt of gradient). Bottom: solid for the 30% next to
+ *  the composer (28pt of gradient in 40pt). */
+const TOP_FADE_LOCATIONS = [0, 0.2, 1] as const;
 const BOTTOM_FADE_LOCATIONS = [0, 0.7, 1] as const;
 
 const styles = StyleSheet.create({

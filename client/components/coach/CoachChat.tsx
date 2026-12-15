@@ -2280,15 +2280,17 @@ function FreeComposerMic({
 
 /**
  * The list's top fade under the Coach tab's header. One Coach line is 23pt, so
- * the base's 20pt fade showed a line sliced under the header's hairline; this
- * covers about a line and three quarters. The list's top padding matches it.
+ * the base's 20pt fade showed a line sliced under the header's hairline. At
+ * 40pt a reply's last line could hide whole while its speaker/flag row sat
+ * sharp below it, orphaned (r18); at 56pt that row is still half faded, so it
+ * reads as content sliding under. The list's top padding matches it.
  */
-const LIST_TOP_FADE = 40;
+const LIST_TOP_FADE = 56;
 
 /**
  * The fade above the composer: the last lines thin out instead of crowding the
- * capsule (Batch 2, owner 2026-12-14). As tall as the top fade, so its 28pt
- * gradient outlasts a 23pt line before the solid band; the list's bottom
+ * capsule (Batch 2, owner 2026-12-14). At 40pt its 28pt gradient outlasts a
+ * 23pt line before the solid band; the list's bottom
  * padding matches it, so the last message at rest is unfaded.
  */
 const LIST_BOTTOM_FADE = 40;
