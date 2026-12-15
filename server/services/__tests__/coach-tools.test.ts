@@ -933,10 +933,36 @@ describe("Coach Tools Service", () => {
       name: "Oats",
       quantity: null,
       unit: null,
+      amount: null,
       category: "other",
     });
     // No row ids, user ids or flags: the model only needs what to buy.
     expect(JSON.stringify(out)).not.toMatch(/userId|groceryListId|isManual/);
+  });
+
+  it("get_grocery_lists gives each item's whole amount: 2 × 500 g is 1000 g", async () => {
+    vi.mocked(storage.getGroceryListsWithOpenItems).mockResolvedValueOnce([
+      openList({
+        items: [
+          createMockGroceryListItem({
+            id: 1,
+            name: "Beef mince",
+            quantity: "500.00",
+            unit: "g",
+            count: 2,
+          }),
+        ],
+      }),
+    ]);
+    const out = (await executeToolCall("get_grocery_lists", {}, "user-1")) as {
+      lists: { items: Record<string, unknown>[] }[];
+    };
+    expect(out.lists[0].items[0]).toMatchObject({
+      name: "Beef mince",
+      quantity: "1000",
+      unit: "g",
+      amount: "2 × 500 g",
+    });
   });
 
   it("get_grocery_lists passes the list name on and caps long lists", async () => {

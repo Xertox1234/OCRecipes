@@ -5,6 +5,10 @@ import { storage } from "../../storage";
 import { addGroceryCardArgsSchema } from "../write-cards/tool-args";
 import { groceryCardResult } from "../write-cards/results";
 import { defineTool, type CoachToolEntry } from "./types";
+import {
+  formatGroceryAmount,
+  groceryTotalAsString,
+} from "@shared/lib/grocery-amount";
 
 const getGroceryListsSchema = z.object({
   listName: z.string().trim().max(100).optional(),
@@ -27,6 +31,14 @@ const addToGroceryListSchema = z.object({
     .optional(),
 });
 
+/** "2 × 500 g" as the list shows it; the unit is user text, so sanitized. */
+function formatGroceryAmountForModel(
+  item: Parameters<typeof formatGroceryAmount>[0],
+): string | null {
+  const amount = formatGroceryAmount(item);
+  return amount === null ? null : sanitizeUserInput(amount);
+}
+
 /**
  * A list as the model sees it: titles and item text are the user's own words,
  * so each passes the prompt sanitizer; row ids and flags are left out.
@@ -46,8 +58,10 @@ function compactGroceryList(
     boughtCount: list.boughtCount,
     items: shown.map((item) => ({
       name: sanitizeUserInput(item.name),
-      quantity: item.quantity,
+      // The whole amount (2 × 500 g is 1000 g), and how the list shows it.
+      quantity: groceryTotalAsString(item),
       unit: item.unit === null ? null : sanitizeUserInput(item.unit),
+      amount: formatGroceryAmountForModel(item),
       category:
         item.category === null ? null : sanitizeUserInput(item.category),
     })),

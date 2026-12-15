@@ -5,3 +5,10 @@
  * every read of a whole list (security audit 2026-11-18, C2).
  */
 export const MAX_GROCERY_LIST_ITEMS = 500;
+
+/**
+ * Highest amount (quantity or count) a grocery row takes: the routes refuse
+ * more, and a re-add bump stops growing a row here (smarter grocery list,
+ * slice 3).
+ */
+export const MAX_GROCERY_AMOUNT = 9999;

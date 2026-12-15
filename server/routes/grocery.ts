@@ -5,11 +5,15 @@ import { storage } from "../storage";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
-import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
+import {
+  MAX_GROCERY_AMOUNT,
+  MAX_GROCERY_LIST_ITEMS,
+} from "@shared/constants/grocery";
 import {
   categorizeIngredient,
   isGroceryCategory,
 } from "@shared/lib/grocery-categories";
+import { groceryTotalAsString } from "@shared/lib/grocery-amount";
 import { TIER_FEATURES, applyStreakUnlocks } from "@shared/types/premium";
 import { resolveVerificationStreak } from "../services/verification-streak-cache";
 import { isValidCalendarDate } from "../utils/date-validation";
@@ -42,11 +46,30 @@ const generateGroceryListSchema = z.object({
   deductPantry: z.boolean().optional(),
 });
 
-const groceryItemUpdateSchema = z
+/** Packs of a measured size ("2 × 500 g" is 2). */
+const countField = z.number().int().min(1).max(MAX_GROCERY_AMOUNT);
+
+/**
+ * Either the tick and pantry flags (the tick's offline replay sends these),
+ * or a whole amount from − / + or the Amount ▾ picker, never both: each is
+ * its own write. The amount is absolute, so a retried request can't
+ * double-apply. `remember` (the picker only) saves it as the user's default.
+ */
+const groceryItemFlagsSchema = z
   .object({
     isChecked: z.boolean().optional(),
     addedToPantry: z.boolean().optional(),
   })
+  // Kept so the refine below can see the amount's fields (z.object strips
+  // unknown keys first). The route reads only the two flags.
+  .passthrough()
+  // Not .strict(): other unknown fields stay tolerated, as before. Only the
+  // amount's own fields are refused here, so an amount sent with the tick is
+  // a 400 rather than a tick that silently drops the amount.
+  .refine(
+    (data) => !["quantity", "unit", "count", "remember"].some((k) => k in data),
+    { message: "Send an amount or the item's flags, not both" },
+  )
   .refine(
     (data) => data.isChecked !== undefined || data.addedToPantry !== undefined,
     {
@@ -54,11 +77,37 @@ const groceryItemUpdateSchema = z
     },
   );
 
+const groceryItemAmountSchema = z
+  .object({
+    // The column keeps 2 decimals: anything smaller would be stored as 0.
+    quantity: z.number().min(0.01).max(MAX_GROCERY_AMOUNT),
+    unit: z.string().trim().max(50).nullable(),
+    count: countField,
+    remember: z.boolean().optional(),
+  })
+  .strict();
+
+const groceryItemUpdateSchema = z.union([
+  groceryItemAmountSchema,
+  groceryItemFlagsSchema,
+]);
+
 const addManualGroceryItemSchema = z.object({
   name: z.string().min(1).max(200),
-  quantity: nullableNumericStringField,
+  quantity: nullableNumericStringField.refine(
+    (q) => q == null || parseFloat(q) <= MAX_GROCERY_AMOUNT,
+    { message: `Quantity must be at most ${MAX_GROCERY_AMOUNT}` },
+  ),
   unit: z.string().max(50).optional().nullable(),
   category: z.string().max(50).optional(),
+  count: countField.optional(),
+  /**
+   * Typed (and, from the voice slice, spoken) adds send true: re-adding an
+   * item already on the list then bumps it rather than adding a line, and a
+   * remembered amount fills in. Every other caller keeps its own line (owner
+   * ruling D, 2026-11-22), older app versions included.
+   */
+  bump: z.boolean().optional(),
 });
 
 export function register(app: Express): void {
@@ -325,14 +374,37 @@ export function register(app: Express): void {
           return;
         }
 
+        // The union has passed; an amount body is the one the amount schema
+        // takes (the flags schema refuses every amount field).
+        const amountBody = groceryItemAmountSchema.safeParse(req.body);
+        if (amountBody.success) {
+          const { remember, ...amount } = amountBody.data;
+          const updated = await storage.updateGroceryListItemAmountForUser(
+            itemId,
+            listId,
+            req.userId,
+            { ...amount, unit: amount.unit || null },
+            { remember: remember ?? false },
+          );
+          if (!updated) {
+            sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
+            return;
+          }
+          res.json(updated);
+          return;
+        }
+
+        // Not an amount, and the union passed: a flags body.
+        const flags = groceryItemFlagsSchema.parse(req.body);
+
         // Handle isChecked toggle (and addedToPantry with it, in one write)
-        if (parsed.data.isChecked !== undefined) {
+        if (flags.isChecked !== undefined) {
           const updated = await storage.updateGroceryListItemChecked(
             itemId,
             listId,
-            parsed.data.isChecked,
+            flags.isChecked,
             req.userId,
-            { addedToPantry: parsed.data.addedToPantry },
+            { addedToPantry: flags.addedToPantry },
           );
           if (!updated) {
             sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
@@ -343,11 +415,11 @@ export function register(app: Express): void {
         }
 
         // Handle addedToPantry flag only
-        if (parsed.data.addedToPantry !== undefined) {
+        if (flags.addedToPantry !== undefined) {
           const updated = await storage.updateGroceryListItemPantryFlag(
             itemId,
             listId,
-            parsed.data.addedToPantry,
+            flags.addedToPantry,
             req.userId,
           );
           if (!updated) {
@@ -402,7 +474,8 @@ export function register(app: Express): void {
           {
             userId: req.userId,
             name: groceryItem.name,
-            quantity: groceryItem.quantity,
+            // The whole amount: a 2 × 500 g row is 1000 g in the pantry.
+            quantity: groceryTotalAsString(groceryItem),
             unit: groceryItem.unit || null,
             category: groceryItem.category || "other",
             expiresAt: null,
@@ -465,28 +538,58 @@ export function register(app: Express): void {
           return;
         }
 
-        const {
-          created: [item],
-        } = await storage.insertGroceryListItemsUnderCap(listId, req.userId, [
-          {
-            name: parsed.data.name,
-            quantity: parsed.data.quantity,
-            unit: parsed.data.unit || null,
-            // A manual item goes under its aisle. A client may name one; any
-            // other value (older app versions send "food") is guessed here.
-            category: isGroceryCategory(parsed.data.category)
-              ? parsed.data.category
-              : categorizeIngredient(parsed.data.name),
-            isManual: true,
-          },
-        ]);
-        if (!item) {
+        const { name, quantity, unit, count, bump } = parsed.data;
+        // A manual item goes under its aisle. A client may name one; any
+        // other value (older app versions send "food") is guessed here.
+        const category = isGroceryCategory(parsed.data.category)
+          ? parsed.data.category
+          : categorizeIngredient(name);
+        const listFull = () =>
           sendError(
             res,
             400,
             `This list is full (${MAX_GROCERY_LIST_ITEMS} items)`,
             ErrorCode.LIMIT_REACHED,
           );
+
+        if (bump) {
+          const result = await storage.addGroceryItemWithBump(
+            listId,
+            req.userId,
+            {
+              name,
+              quantity: quantity == null ? null : parseFloat(quantity),
+              unit: unit || null,
+              count: count ?? 1,
+              category,
+            },
+          );
+          if (result.kind === "full") {
+            listFull();
+            return;
+          }
+          res.status(result.kind === "bumped" ? 200 : 201).json({
+            ...result.item,
+            bumped: result.kind === "bumped",
+            usedDefault: result.usedDefault,
+          });
+          return;
+        }
+
+        const {
+          created: [item],
+        } = await storage.insertGroceryListItemsUnderCap(listId, req.userId, [
+          {
+            name,
+            quantity,
+            unit: unit || null,
+            category,
+            isManual: true,
+            ...(count !== undefined && { count }),
+          },
+        ]);
+        if (!item) {
+          listFull();
           return;
         }
 

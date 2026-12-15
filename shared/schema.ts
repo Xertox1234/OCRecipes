@@ -2028,12 +2028,48 @@ export const groceryListItems = pgTable(
     isManual: boolean("is_manual").default(false),
     addedToPantry: boolean("added_to_pantry").default(false),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
+    // Packs of a measured size (L, ml, g, kg, lb, oz): "2 × 500 g" is count 2,
+    // quantity 500. 1 for everything else, whose number is in `quantity`.
+    // Migration 0055.
+    count: integer("count").notNull().default(1),
   },
   (table) => [
     index("grocery_list_items_list_id_idx").on(table.groceryListId),
     check("grocery_list_items_quantity_gte0", sql`${table.quantity} >= 0`),
+    check("grocery_list_items_count_gte1", sql`${table.count} >= 1`),
   ],
 );
+
+/**
+ * The amount a user picked for an item from the grocery list's Amount ▾
+ * picker, filled in the next time they add that item with no amount. Written
+ * only by the picker (owner ruling E). One row per user and item match key
+ * (`matchKey` in shared/lib/grocery-match.ts). Migration 0055.
+ */
+export const userGroceryDefaults = pgTable(
+  "user_grocery_defaults",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    nameKey: text("name_key").notNull(),
+    quantity: decimal("quantity", { precision: 10, scale: 2 }).notNull(),
+    unit: text("unit"),
+    count: integer("count").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("user_grocery_defaults_user_name_idx").on(
+      table.userId,
+      table.nameKey,
+    ),
+  ],
+);
+
+export type UserGroceryDefault = typeof userGroceryDefaults.$inferSelect;
 
 export const groceryListsRelations = relations(
   groceryLists,

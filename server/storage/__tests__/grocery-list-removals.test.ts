@@ -58,6 +58,8 @@ describe("grocery-list-removals storage", () => {
         name: "Milk",
         quantity: "2",
         unit: "L",
+        // 2 × 2 L: Undo must bring the packs back too.
+        count: 2,
         category: "dairy",
         isManual: true,
       },

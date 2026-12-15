@@ -28,6 +28,7 @@ import {
   recipeFinderClaims,
   scannedItems,
   suggestionCache,
+  userGroceryDefaults,
   userIdentities,
 } from "@shared/schema";
 
@@ -110,6 +111,12 @@ async function seed(owner: schema.User, tag: string) {
     category: "weekly_report",
     sentAt: new Date(),
   });
+  await tx.insert(userGroceryDefaults).values({
+    userId: owner.id,
+    nameKey: `sauce ${tag}`,
+    quantity: "1",
+    unit: "jar",
+  });
 }
 
 describe("data export — user-linked tables added for privacy audit M6", () => {
@@ -153,6 +160,13 @@ describe("data export — user-linked tables added for privacy audit M6", () => 
     expect(data.notificationsSent).toHaveLength(1);
     expect(data.notificationsSent[0]).toMatchObject({
       category: "weekly_report",
+    });
+
+    expect(data.groceryLists.defaults).toHaveLength(1);
+    expect(data.groceryLists.defaults[0]).toMatchObject({
+      nameKey: "sauce mine",
+      quantity: "1.00",
+      unit: "jar",
     });
 
     expect(JSON.stringify(data)).not.toContain("theirs");

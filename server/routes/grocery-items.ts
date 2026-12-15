@@ -5,7 +5,10 @@ import { storage } from "../storage";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
-import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
+import {
+  MAX_GROCERY_AMOUNT,
+  MAX_GROCERY_LIST_ITEMS,
+} from "@shared/constants/grocery";
 import { isGroceryCategory } from "@shared/lib/grocery-categories";
 import {
   groceryUndoReceiptMatches,
@@ -56,6 +59,9 @@ const restoredItemSchema = z.object({
   name: z.string().min(1).max(200),
   quantity: nullableNumericStringField,
   unit: z.string().max(50).nullable(),
+  // Packs of a measured size. A row held by an app from before the amounts
+  // slice has none, and its count was 1.
+  count: z.number().int().min(1).max(MAX_GROCERY_AMOUNT).default(1),
   category: z.string().max(50).nullable(),
   isChecked: z.boolean().nullable(),
   isManual: z.boolean().nullable(),

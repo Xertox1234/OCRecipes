@@ -1,3 +1,4 @@
+import { groceryTotalQuantity } from "@shared/lib/grocery-amount";
 import { categorizeIngredient } from "@shared/lib/grocery-categories";
 import type { CoachWriteCard, CoachWriteCardSavedRefs } from "@shared/schema";
 import {
@@ -153,8 +154,14 @@ export function lineKey(row: {
   name: string;
   quantity: string | null;
   unit: string | null;
+  /** A list row's packs: 2 × 250 g reads as 500 g. A card line has none. */
+  count?: number;
 }): string {
-  const qty = parseQuantityForSum(row.quantity);
+  const qty = groceryTotalQuantity({
+    quantity: parseQuantityForSum(row.quantity),
+    unit: row.unit,
+    count: row.count,
+  });
   return `${matchKey(row.name)}|${unitKey(row.unit)}|${qty ?? ""}`;
 }
 

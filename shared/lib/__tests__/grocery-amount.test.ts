@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { formatGroceryAmount } from "../grocery-amount";
+import {
+  formatGroceryAmount,
+  groceryTotalAsString,
+  groceryTotalQuantity,
+  stepGroceryAmount,
+} from "../grocery-amount";
 
 describe("formatGroceryAmount", () => {
   it("formats the spec's examples", () => {
@@ -73,6 +78,158 @@ describe("formatGroceryAmount", () => {
     );
     expect(formatGroceryAmount({ quantity: "2", unit: "can", count: 3 })).toBe(
       "2 cans",
+    );
+  });
+});
+
+describe("groceryTotalQuantity", () => {
+  it("multiplies a measured size by its count", () => {
+    expect(
+      groceryTotalQuantity({ quantity: "500.00", unit: "g", count: 2 }),
+    ).toBe(1000);
+    expect(groceryTotalQuantity({ quantity: "2", unit: "L", count: 1 })).toBe(
+      2,
+    );
+  });
+
+  it("leaves non-measured amounts alone, whatever the count", () => {
+    expect(groceryTotalQuantity({ quantity: "3", unit: "can", count: 2 })).toBe(
+      3,
+    );
+    expect(
+      groceryTotalQuantity({ quantity: "1.5", unit: "cup", count: 1 }),
+    ).toBe(1.5);
+    expect(groceryTotalQuantity({ quantity: "12", unit: null, count: 4 })).toBe(
+      12,
+    );
+  });
+
+  it("is null without a readable amount", () => {
+    expect(
+      groceryTotalQuantity({ quantity: null, unit: "g", count: 2 }),
+    ).toBeNull();
+    expect(
+      groceryTotalQuantity({ quantity: "0", unit: "g", count: 2 }),
+    ).toBeNull();
+  });
+
+  it("rounds float sums to 2 decimals", () => {
+    expect(
+      groceryTotalQuantity({ quantity: "0.1", unit: "kg", count: 3 }),
+    ).toBe(0.3);
+  });
+});
+
+describe("stepGroceryAmount", () => {
+  it("+ on a measured size adds a pack", () => {
+    expect(
+      stepGroceryAmount({ quantity: "500", unit: "g", count: 1 }, 1),
+    ).toEqual({
+      quantity: 500,
+      unit: "g",
+      count: 2,
+    });
+  });
+
+  it("− on a measured size takes a pack away, stopping at 1", () => {
+    expect(
+      stepGroceryAmount({ quantity: "500", unit: "g", count: 3 }, -1),
+    ).toEqual({
+      quantity: 500,
+      unit: "g",
+      count: 2,
+    });
+    expect(
+      stepGroceryAmount({ quantity: "500", unit: "g", count: 1 }, -1),
+    ).toEqual({
+      quantity: 500,
+      unit: "g",
+      count: 1,
+    });
+  });
+
+  it("+ / − on anything else change the quantity by 1", () => {
+    expect(
+      stepGroceryAmount({ quantity: "2", unit: "can", count: 1 }, 1),
+    ).toEqual({
+      quantity: 3,
+      unit: "can",
+      count: 1,
+    });
+    expect(
+      stepGroceryAmount({ quantity: "1.5", unit: "cup", count: 1 }, 1),
+    ).toEqual({
+      quantity: 2.5,
+      unit: "cup",
+      count: 1,
+    });
+    expect(
+      stepGroceryAmount({ quantity: "3", unit: null, count: 1 }, -1),
+    ).toEqual({
+      quantity: 2,
+      unit: null,
+      count: 1,
+    });
+  });
+
+  it("− stops at 1, or at the current value when it is already below 1", () => {
+    expect(
+      stepGroceryAmount({ quantity: "1.5", unit: "cup", count: 1 }, -1),
+    ).toEqual({
+      quantity: 1,
+      unit: "cup",
+      count: 1,
+    });
+    expect(
+      stepGroceryAmount({ quantity: "1", unit: "can", count: 1 }, -1),
+    ).toEqual({
+      quantity: 1,
+      unit: "can",
+      count: 1,
+    });
+    expect(
+      stepGroceryAmount({ quantity: "0.5", unit: "cup", count: 1 }, -1),
+    ).toEqual({
+      quantity: 0.5,
+      unit: "cup",
+      count: 1,
+    });
+  });
+
+  it("a missing amount counts as 1", () => {
+    expect(
+      stepGroceryAmount({ quantity: null, unit: null, count: 1 }, 1),
+    ).toEqual({
+      quantity: 2,
+      unit: null,
+      count: 1,
+    });
+    expect(
+      stepGroceryAmount({ quantity: null, unit: null, count: 1 }, -1),
+    ).toEqual({
+      quantity: 1,
+      unit: null,
+      count: 1,
+    });
+  });
+});
+
+describe("groceryTotalAsString", () => {
+  it("writes the whole amount as the database stores a quantity", () => {
+    expect(
+      groceryTotalAsString({ quantity: "500.00", unit: "g", count: 2 }),
+    ).toBe("1000");
+    expect(groceryTotalAsString({ quantity: "3", unit: "can", count: 1 })).toBe(
+      "3",
+    );
+  });
+
+  it("passes an unreadable or missing amount through unchanged", () => {
+    expect(groceryTotalAsString({ quantity: null, unit: null, count: 1 })).toBe(
+      null,
+    );
+    expect(groceryTotalAsString({ quantity: "0", unit: "g", count: 2 })).toBe(
+      "0",
     );
   });
 });
