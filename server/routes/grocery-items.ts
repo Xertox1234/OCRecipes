@@ -1,4 +1,5 @@
-import type { Express, Response } from "express";
+import type { Express, Request, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { storage } from "../storage";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
@@ -10,7 +11,7 @@ import {
   groceryUndoReceiptMatches,
   signGroceryUndoReceipt,
 } from "../lib/grocery-undo-receipt";
-import { crudRateLimit } from "./_rate-limiters";
+import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 import { nullableNumericStringField } from "./_schemas";
 import {
   formatZodError,
@@ -26,6 +27,26 @@ import {
  * which takes only the ids the receipt covers, so nobody can claim ids
  * another user freed.
  */
+
+/*
+ * The limiter is a direct rateLimit() call ahead of requireAuth on each
+ * route, so CodeQL's js/missing-rate-limiting can see it (it can't trace the
+ * _rate-limiters factory, and it wants the limiter before authorization).
+ * Owner's choice (2026-12-15) over dismissing the alerts: the cost is that
+ * requests are counted per IP address, not per user, since req.userId isn't
+ * set yet. Same budget as crudRateLimit.
+ */
+const groceryItemLimit = {
+  windowMs: 60 * 1000,
+  max: resolveRateLimitMax(30, process.env),
+  message: {
+    error: "Too many requests. Please wait.",
+    code: ErrorCode.RATE_LIMITED,
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => ipKeyGenerator(req),
+};
 
 const clearSchema = z.object({ which: z.enum(["checked", "all"]) });
 
@@ -68,8 +89,8 @@ export function register(app: Express): void {
   // DELETE /api/meal-plan/grocery-lists/:id/items/:itemId — Swipe-to-remove
   app.delete(
     "/api/meal-plan/grocery-lists/:id/items/:itemId",
+    rateLimit(groceryItemLimit),
     requireAuth,
-    crudRateLimit,
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const itemId = parsePositiveIntParam(req.params.itemId);
@@ -102,8 +123,8 @@ export function register(app: Express): void {
   // POST /api/meal-plan/grocery-lists/:id/items/clear — Clear ticked / all
   app.post(
     "/api/meal-plan/grocery-lists/:id/items/clear",
+    rateLimit(groceryItemLimit),
     requireAuth,
-    crudRateLimit,
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const parsed = clearSchema.safeParse(req.body);
@@ -141,8 +162,8 @@ export function register(app: Express): void {
   // POST /api/meal-plan/grocery-lists/:id/items/restore — Undo a removal
   app.post(
     "/api/meal-plan/grocery-lists/:id/items/restore",
+    rateLimit(groceryItemLimit),
     requireAuth,
-    crudRateLimit,
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const parsed = restoreSchema.safeParse(req.body);
