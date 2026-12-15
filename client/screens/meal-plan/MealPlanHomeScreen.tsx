@@ -393,7 +393,9 @@ export default function MealPlanHomeScreen() {
       {
         id: "grocery",
         icon: "shopping-cart",
-        label: "Grocery Lists",
+        // Shorter on screen so the fourth pill (Cookbooks) peeks in at the
+        // edge and the row reads as scrollable; read aloud in full.
+        label: "Grocery",
         accessibilityLabel: "Grocery Lists",
         onPress: handleGroceryLists,
       },
