@@ -242,7 +242,9 @@ describe("GroceryListScreen — swipe to remove", () => {
     pantry.on = true;
     renderComponent(<GroceryListScreen />);
     fireEvent.click(screen.getByLabelText("Milk"));
-    act(() => mocks.toggle.mock.calls.at(-1)?.[1]?.onSuccess?.());
+    act(() => {
+      mocks.toggle.mock.calls.at(-1)?.[1]?.onSuccess?.();
+    });
     expect(screen.getByText(/Add Milk to pantry\?/)).toBeTruthy();
 
     const remove = nextCall(mocks.remove);
