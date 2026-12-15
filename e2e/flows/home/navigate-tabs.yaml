@@ -49,13 +49,16 @@ env:
 # (CoachPro, owner decision 2026-11-30); its new-chat button is always shown
 # (a text-free spinner shows until the premium status resolves, hence the
 # margin).
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-coach"
+# The Coach opens as a sheet and its tab bar leaves the accessibility tree,
+# so tap-tab.yaml's "selected" wait can't see it: tap, then wait on the chat.
+- tapOn:
+    id: "tab-coach"
 - extendedWaitUntil:
     visible: "Start a new coach conversation"
     timeout: 15000
+
+# The Coach opens as a sheet with no tab bar; its grab handle closes it.
+- tapOn: "Close Coach"
 
 # Navigate to Profile tab
 - runFlow:

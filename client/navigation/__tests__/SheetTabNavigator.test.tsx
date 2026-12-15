@@ -2,7 +2,10 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import {
   BaseNavigationContainer,
+  StackRouter,
   createNavigationContainerRef,
+  createNavigatorFactory,
+  useNavigationBuilder,
 } from "@react-navigation/native";
 import { renderComponent } from "../../../test/utils/render-component";
 import { createSheetTabNavigator } from "../SheetTabNavigator";
@@ -53,19 +56,38 @@ vi.mock("@/hooks/useTheme", () => ({
   }),
 }));
 
-type Tabs = {
-  HomeTab: undefined;
-  MealPlanTab: undefined;
-  CoachTab: undefined;
-  ProfileTab: undefined;
-};
-const Tab = createSheetTabNavigator<Tabs>();
-const navRef = createNavigationContainerRef<Tabs>();
-
 const page = (label: string) =>
   function Page() {
     return <div>{`${label} page`}</div>;
   };
+
+type Tabs = {
+  HomeTab: undefined;
+  MealPlanTab: undefined;
+  CoachTab: { screen: "Chat" | "Pushed" } | undefined;
+  ProfileTab: undefined;
+};
+
+// A bare stack on the real StackRouter, standing in for the Coach's own stack
+// so a pushed screen can be told from the chat itself.
+function BareStack(props: Parameters<typeof useNavigationBuilder>[1]) {
+  const { state, descriptors, render } = useNavigationBuilder(
+    StackRouter,
+    props,
+  );
+  return render(descriptors[state.routes[state.index].key].render());
+}
+const Stack = createNavigatorFactory(BareStack)();
+function CoachStack() {
+  return (
+    <Stack.Navigator>
+      <Stack.Screen name="Chat" component={page("Coach")} />
+      <Stack.Screen name="Pushed" component={page("Grocery list")} />
+    </Stack.Navigator>
+  );
+}
+const Tab = createSheetTabNavigator<Tabs>();
+const navRef = createNavigationContainerRef<Tabs>();
 
 function App() {
   return (
@@ -73,7 +95,7 @@ function App() {
       <Tab.Navigator initialRouteName="HomeTab">
         <Tab.Screen name="HomeTab" component={page("Home")} />
         <Tab.Screen name="MealPlanTab" component={page("Plan")} />
-        <Tab.Screen name="CoachTab" component={page("Coach")} />
+        <Tab.Screen name="CoachTab" component={CoachStack} />
         <Tab.Screen name="ProfileTab" component={page("Profile")} />
       </Tab.Navigator>
     </BaseNavigationContainer>
@@ -135,6 +157,22 @@ describe("SheetTabNavigator", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
 
     expect(screen.getByText("Coach page")).toBeTruthy();
+  });
+
+  it("has no handle or drag on a screen pushed inside the Coach, only on the chat", () => {
+    renderComponent(<App />);
+    fireEvent.click(screen.getByText("go-CoachTab"));
+    expect(screen.getByRole("button", { name: "Close Coach" })).toBeTruthy();
+
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    expect(screen.getByText("Grocery list page")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
+  });
+
+  it("gives the tab bar's slot a real height, so iOS keeps its buttons in the accessibility tree", () => {
+    renderComponent(<App />);
+    const slot = screen.getByTestId("sheet-tab-bar-slot");
+    expect(parseFloat(slot.style.height)).toBeGreaterThan(0);
   });
 
   it("a link straight into the Coach still loads a tab to show under it", () => {

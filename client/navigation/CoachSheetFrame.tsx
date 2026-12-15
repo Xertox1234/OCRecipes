@@ -186,8 +186,14 @@ export function CoachSheetFrame({
       >
         <View style={styles.clip}>{children}</View>
         {atChatRoot ? (
-          <GestureDetector gesture={handlePan}>
-            <View style={[styles.handleZone, { top: insets.top }]}>
+          // The strip passes touches through: it overlaps the top of the
+          // header, whose buttons must stay tappable. Only the handle itself
+          // takes a tap or a drag.
+          <View
+            style={[styles.handleZone, { top: insets.top }]}
+            pointerEvents="box-none"
+          >
+            <GestureDetector gesture={handlePan}>
               <Pressable
                 onPress={close}
                 accessibilityRole="button"
@@ -202,8 +208,8 @@ export function CoachSheetFrame({
                   ]}
                 />
               </Pressable>
-            </View>
-          </GestureDetector>
+            </GestureDetector>
+          </View>
         ) : null}
       </Animated.View>
     </CoachSheetContext.Provider>

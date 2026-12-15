@@ -22,10 +22,10 @@ env:
 # hidden. Its new-chat button (a11y label "Start a new coach conversation")
 # is always in the thread bar. A text-free spinner shows until the premium
 # status resolves, hence the margin.
-- runFlow:
-    file: ../../helpers/tap-tab.yaml
-    env:
-      TAB: "tab-coach"
+# The Coach opens as a sheet and its tab bar leaves the accessibility tree,
+# so tap-tab.yaml's "selected" wait can't see it: tap, then wait on the chat.
+- tapOn:
+    id: "tab-coach"
 - extendedWaitUntil:
     visible: "Start a new coach conversation"
     timeout: 15000

@@ -223,7 +223,10 @@ function SheetTabNavigator({
       {/* The tab bar slides away while the Coach is open, and leaves the
           accessibility tree with it. */}
       <Animated.View
-        style={[styles.tabBarSlot, tabBarStyle]}
+        // A real height, not 0: the bar inside is absolutely positioned, and
+        // iOS leaves out of the accessibility tree what lies outside its
+        // parent's bounds.
+        style={[styles.tabBarSlot, { height: barHeight }, tabBarStyle]}
         pointerEvents={sheetOpen ? "none" : "box-none"}
         accessibilityElementsHidden={sheetOpen}
         importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
