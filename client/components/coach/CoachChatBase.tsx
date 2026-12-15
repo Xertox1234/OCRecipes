@@ -16,13 +16,7 @@ import {
   counterTone,
 } from "@/components/FieldCounter";
 import Animated, { ZoomIn } from "react-native-reanimated";
-import {
-  BorderRadius,
-  FontFamily,
-  Spacing,
-  withOpacity,
-} from "@/constants/theme";
-import { LinearGradient } from "expo-linear-gradient";
+import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { sendButtonEntrySpring } from "@/constants/animations";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -78,12 +72,6 @@ interface CoachChatBaseProps {
   containerStyle?: StyleProp<ViewStyle>;
   /** When false the entire input bar is hidden. Defaults to true. */
   showInputBar?: boolean;
-  /** Height of the fade at the list's top edge. Defaults to 20pt; the caller's
-   *  list top padding must match it, so the first message at rest is unfaded. */
-  topFadeHeight?: number;
-  /** Height of the fade above the composer. Defaults to 16pt; as with the top
-   *  fade, the caller's list bottom padding should match it. */
-  bottomFadeHeight?: number;
   /** Pass true when this component is rendered inside a modal to enable
    *  proper focus trapping for screen readers. */
   accessibilityViewIsModal?: boolean;
@@ -123,8 +111,6 @@ export function CoachChatBase({
   containerStyle,
   showInputBar = true,
   accessibilityViewIsModal,
-  topFadeHeight = Spacing.xl,
-  bottomFadeHeight = Spacing.lg,
 }: CoachChatBaseProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -164,41 +150,10 @@ export function CoachChatBase({
     >
       {header}
 
-      {/* Message list — fills remaining space. Its last lines fade into the
-          composer instead of being cut flat at the bar's edge. */}
-      <View style={styles.listContainer}>
-        {children}
-        {/* The top edge fades too: a line scrolled half out of view under the
-            header dissolves instead of showing sliced glyph tops. Each fade
-            ends in a solid band at its edge: a plain gradient is see-through
-            until its very end, which left a half-cut line showing (Batch 2,
-            owner 2026-12-14). The gradient part must stay longer than a line,
-            or the band cuts a line before it has faded. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={[
-            theme.backgroundDefault,
-            theme.backgroundDefault,
-            withOpacity(theme.backgroundDefault, 0),
-          ]}
-          locations={TOP_FADE_LOCATIONS}
-          testID="list-top-fade"
-          style={[styles.listTopFade, { height: topFadeHeight }]}
-        />
-        {showInputBar ? (
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              withOpacity(theme.backgroundDefault, 0),
-              theme.backgroundDefault,
-              theme.backgroundDefault,
-            ]}
-            locations={BOTTOM_FADE_LOCATIONS}
-            testID="list-bottom-fade"
-            style={[styles.listFade, { height: bottomFadeHeight }]}
-          />
-        ) : null}
-      </View>
+      {/* Message list — fills remaining space. No edge fades (owner
+          2026-12-15): a fade always left a half-hidden line or an orphaned
+          action row at some scroll position. */}
+      <View style={styles.listContainer}>{children}</View>
 
       {/* Above the input bar, not below it: on the Coach tab the bar is padded
           by the tab bar's height, so anything after it is drawn under the tab
@@ -293,20 +248,9 @@ export function CoachChatBase({
   );
 }
 
-/** Each fade is solid at its edge, so no line reads sliced there, then thins to
- *  clear over more than one 23pt Coach line. Top: solid for 20% (11pt of the
- *  Coach tab's 56pt fade, 45pt of gradient). Bottom: solid for the 30% next to
- *  the composer (28pt of gradient in 40pt). */
-const TOP_FADE_LOCATIONS = [0, 0.2, 1] as const;
-const BOTTOM_FADE_LOCATIONS = [0, 0.7, 1] as const;
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
-  // Height comes from `bottomFadeHeight`.
-  listFade: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  // Height comes from `topFadeHeight`, matched by the caller's list padding.
-  listTopFade: { position: "absolute", left: 0, right: 0, top: 0 },
   inputBar: {
     flexDirection: "row",
     gap: Spacing.xs,

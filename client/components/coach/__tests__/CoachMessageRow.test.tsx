@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
 import { CoachMessageRow } from "../CoachMessageRow";
 import OpeningBrief from "../OpeningBrief";
 import type { MessageView } from "../coach-chat-utils";
@@ -28,6 +29,17 @@ vi.mock("@/components/recipe-chat/RecipeCard", () => ({
   RecipeCard: () => null,
 }));
 vi.mock("@/lib/feature-tips-storage", () => ({ hasUsedFeature: () => true }));
+const a11y = vi.hoisted(() => ({
+  screenReaderEnabled: false,
+  reducedMotion: true,
+}));
+vi.mock("@/hooks/useAccessibility", () => ({ useAccessibility: () => a11y }));
+const haptics = vi.hoisted(() => ({ selection: vi.fn() }));
+vi.mock("@/hooks/useHaptics", () => ({ useHaptics: () => haptics }));
+beforeEach(() => {
+  a11y.screenReaderEnabled = false;
+  haptics.selection.mockClear();
+});
 
 const input: BriefInput = {
   localHour: 14,
@@ -49,6 +61,7 @@ const view: MessageView = {
   isHeld: false,
   blocksForMsg: undefined,
   isRetryTarget: false,
+  isLatestReply: false,
   memoryRefIds: null,
   savedRecipeId: null,
 };
@@ -264,20 +277,62 @@ describe("the pinned card's row (Coach roadmap M1)", () => {
 
 describe("the action row under a reply", () => {
   it("holds Regenerate on the reply that can be retried", () => {
-    renderRow({ content: "Try a lentil stew." }, { isRetryTarget: true });
+    renderRow(
+      { content: "Try a lentil stew." },
+      { isRetryTarget: true, isLatestReply: true },
+    );
     expect(screen.getByTestId("reply-actions-1").textContent).toContain(
       "Regenerate",
     );
   });
 
-  it("is drawn under an ordinary assistant reply", () => {
-    renderRow({ content: "Try a lentil stew." });
+  it("is drawn under the newest reply", () => {
+    renderRow({ content: "Try a lentil stew." }, { isLatestReply: true });
     expect(screen.getByTestId("reply-actions-1")).toBeTruthy();
     expect(screen.queryByText("Regenerate")).toBeNull();
   });
 
+  // Owner 2026-12-15: an older reply's speaker/flag row sat orphaned under the
+  // header whenever its text scrolled away. Only the newest reply draws it;
+  // an older one shows it on a long-press, and hides it on the next.
+  it("waits for a long-press under an older reply", () => {
+    renderRow({ content: "Try a lentil stew." });
+    expect(screen.queryByTestId("reply-actions-1")).toBeNull();
+    const longPress = () =>
+      act(() =>
+        (
+          reactProps(screen.getByTestId("reply-press-1"))
+            .onLongPress as () => void
+        )(),
+      );
+    longPress();
+    expect(screen.getByTestId("reply-actions-1")).toBeTruthy();
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
+    longPress();
+    expect(screen.queryByTestId("reply-actions-1")).toBeNull();
+  });
+
+  // Privacy audit G7: every saved reply can be reported. A screen reader has
+  // no dependable long-press, so there every reply keeps its row.
+  it("is drawn under every reply while a screen reader runs", () => {
+    a11y.screenReaderEnabled = true;
+    renderRow({ content: "Try a lentil stew." });
+    expect(screen.getByTestId("reply-actions-1")).toBeTruthy();
+  });
+
+  it("keeps the row's press area out of the screen reader's way", () => {
+    renderRow({ content: "Try a lentil stew." });
+    expect(reactProps(screen.getByTestId("reply-press-1")).accessible).toBe(
+      false,
+    );
+  });
+
   it("offers read aloud under an ordinary reply", () => {
-    renderRow({ content: "Try a lentil stew." }, {}, vi.fn());
+    renderRow(
+      { content: "Try a lentil stew." },
+      { isLatestReply: true },
+      vi.fn(),
+    );
     const row = screen.getByTestId("reply-actions-1");
     expect(within(row).queryByLabelText("Read aloud")).not.toBeNull();
   });
@@ -288,7 +343,7 @@ describe("the action row under a reply", () => {
   it("offers no read aloud under a finder reply, which has no bubble", () => {
     renderRow(
       { content: "Here are three dinners." },
-      { hasFinderBlock: true },
+      { hasFinderBlock: true, isLatestReply: true },
       vi.fn(),
     );
     // The row is still drawn (report stays); only read aloud is left out.

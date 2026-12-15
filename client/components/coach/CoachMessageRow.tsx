@@ -1,5 +1,6 @@
-import React from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
@@ -15,6 +16,9 @@ import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/Reci
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import type { MessageView } from "@/components/coach/coach-chat-utils";
 import type { ChatMessage, StreamingRecipe } from "@/hooks/useChat";
+import { useAccessibility } from "@/hooks/useAccessibility";
+import { useHaptics } from "@/hooks/useHaptics";
+import { chatReplyTextFadeMs } from "@/constants/animations";
 import { Spacing } from "@/constants/theme";
 import { savedBriefStats } from "@shared/lib/opening-brief";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -86,12 +90,34 @@ function CoachMessageRowImpl({
     isHeld,
     blocksForMsg,
     isRetryTarget,
+    isLatestReply,
     memoryRefIds,
     savedRecipeId,
   } = view;
   const briefStats = savedBriefStats(msg);
+  const { screenReaderEnabled, reducedMotion } = useAccessibility();
+  const haptics = useHaptics();
+  // Owner 2026-12-15: only the newest reply draws its action row. An older
+  // reply's row sat orphaned under the header once its text scrolled away,
+  // so there a long-press shows it and the next one hides it. A screen
+  // reader has no dependable long-press, and every reply must stay reportable
+  // (privacy audit G7), so there every reply keeps its row.
+  const [revealed, setRevealed] = useState(false);
+  const canReveal = isAssistant && !isLatestReply && !screenReaderEnabled;
+  const showActions =
+    isAssistant && (isLatestReply || screenReaderEnabled || revealed);
+  const toggleActions = () => {
+    haptics.selection();
+    setRevealed((r) => !r);
+  };
   return (
-    <View>
+    // Always a Pressable, so a reply turning old keeps its children mounted.
+    // Not accessible: a grouped row would hide its cards' own buttons.
+    <Pressable
+      testID={`reply-press-${msg.id}`}
+      accessible={false}
+      onLongPress={canReveal ? toggleActions : undefined}
+    >
       {!hasFinderBlock && (
         <ChatBubble
           role={msg.role as "user" | "assistant"}
@@ -174,25 +200,34 @@ function CoachMessageRowImpl({
         />
       ) : null}
       {/* Privacy audit G7: every saved AI reply can be reported, cards
-          and block-only replies included. Not while the footer still
+          and block-only replies included (an older reply after a
+          long-press, or always with a screen reader). Not while the footer still
           shows the rest of this reply. One row with read aloud and
           Regenerate, so each reply ends the same short way. Read aloud only
           where a ChatBubble is drawn: the row's speak button is hidden from
           screen readers because the bubble carries it as an action. */}
-      {isAssistant ? (
-        <ReplyActions
-          messageId={msg.id}
-          onSpeak={
-            !hasFinderBlock && onSpeak && msg.content
-              ? () => onSpeak(msg.id, msg.content)
-              : undefined
+      {showActions ? (
+        <Animated.View
+          entering={
+            isLatestReply || reducedMotion
+              ? undefined
+              : FadeIn.duration(chatReplyTextFadeMs)
           }
-          isSpeaking={isSpeaking}
-          onRetry={isRetryTarget ? onRetry : undefined}
-          showReport={isAssistant && !isHeld}
-        />
+        >
+          <ReplyActions
+            messageId={msg.id}
+            onSpeak={
+              !hasFinderBlock && onSpeak && msg.content
+                ? () => onSpeak(msg.id, msg.content)
+                : undefined
+            }
+            isSpeaking={isSpeaking}
+            onRetry={isRetryTarget ? onRetry : undefined}
+            showReport={isAssistant && !isHeld}
+          />
+        </Animated.View>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
