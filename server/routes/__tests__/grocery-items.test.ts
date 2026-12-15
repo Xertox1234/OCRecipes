@@ -34,6 +34,7 @@ const milk = createMockGroceryListItem({
   name: "Milk",
   quantity: "2.00",
   unit: "L",
+  count: 2,
   category: "dairy",
   isChecked: true,
   isManual: true,
@@ -169,6 +170,7 @@ describe("Grocery item removal routes", () => {
           name: "Milk",
           quantity: "2", // the numeric field normalises "2.00"
           unit: "L",
+          count: 2,
           category: "dairy",
           isChecked: true,
           isManual: true,
@@ -176,6 +178,22 @@ describe("Grocery item removal routes", () => {
           checkedAt: new Date("2026-12-15T10:00:00Z"),
         },
       ]);
+    });
+
+    it("restores a row from an app that predates count with a count of 1", async () => {
+      vi.mocked(storage.restoreGroceryListItemsForUser).mockResolvedValue({
+        restored: [milk],
+        skipped: 0,
+      });
+      const { count: _count, ...olderRow } = milkJson;
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists/1/items/restore")
+        .set("Authorization", "Bearer token")
+        .send({ items: [olderRow], receipt: milkReceipt });
+      expect(res.status).toBe(200);
+      const [, , items] = vi.mocked(storage.restoreGroceryListItemsForUser).mock
+        .calls[0];
+      expect(items[0].count).toBe(1);
     });
 
     it.each([

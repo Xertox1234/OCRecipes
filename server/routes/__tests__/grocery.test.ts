@@ -34,6 +34,8 @@ vi.mock("../../storage", () => ({
     verifyGroceryListOwnership: vi.fn(),
     updateGroceryListItemChecked: vi.fn(),
     updateGroceryListItemPantryFlag: vi.fn(),
+    updateGroceryListItemAmountForUser: vi.fn(),
+    addGroceryItemWithBump: vi.fn(),
     deleteGroceryList: vi.fn(),
     getPantryItems: vi.fn(),
     addGroceryItemToPantryAtomically: vi.fn(),
@@ -469,6 +471,106 @@ describe("Grocery Routes", () => {
       );
       expect(storage.updateGroceryListItemPantryFlag).not.toHaveBeenCalled();
     });
+
+    describe("amounts (− / + and the Amount picker)", () => {
+      it("sets the absolute amount without remembering it", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.updateGroceryListItemAmountForUser).mockResolvedValue(
+          createMockGroceryListItem({ quantity: "2.00", unit: "L", count: 3 }),
+        );
+
+        const res = await request(app)
+          .put("/api/meal-plan/grocery-lists/1/items/1")
+          .set("Authorization", "Bearer token")
+          .send({ quantity: 2, unit: "L", count: 3 });
+
+        expect(res.status).toBe(200);
+        expect(res.body.count).toBe(3);
+        expect(storage.updateGroceryListItemAmountForUser).toHaveBeenCalledWith(
+          1,
+          1,
+          "1",
+          { quantity: 2, unit: "L", count: 3 },
+          { remember: false },
+        );
+        expect(storage.updateGroceryListItemChecked).not.toHaveBeenCalled();
+      });
+
+      it("remembers an amount picked from the Amount picker", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.updateGroceryListItemAmountForUser).mockResolvedValue(
+          createMockGroceryListItem({ quantity: "1.00", unit: "jar" }),
+        );
+
+        const res = await request(app)
+          .put("/api/meal-plan/grocery-lists/1/items/1")
+          .set("Authorization", "Bearer token")
+          .send({ quantity: 1, unit: "jar", count: 1, remember: true });
+
+        expect(res.status).toBe(200);
+        expect(storage.updateGroceryListItemAmountForUser).toHaveBeenCalledWith(
+          1,
+          1,
+          "1",
+          { quantity: 1, unit: "jar", count: 1 },
+          { remember: true },
+        );
+      });
+
+      it("answers 404 when the item isn't on the user's list", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.updateGroceryListItemAmountForUser).mockResolvedValue(
+          null,
+        );
+
+        const res = await request(app)
+          .put("/api/meal-plan/grocery-lists/1/items/1")
+          .set("Authorization", "Bearer token")
+          .send({ quantity: 2, unit: null, count: 1 });
+
+        expect(res.status).toBe(404);
+      });
+
+      it("answers 404 for another user's list before writing", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(false);
+
+        const res = await request(app)
+          .put("/api/meal-plan/grocery-lists/1/items/1")
+          .set("Authorization", "Bearer token")
+          .send({ quantity: 2, unit: null, count: 1 });
+
+        expect(res.status).toBe(404);
+        expect(
+          storage.updateGroceryListItemAmountForUser,
+        ).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["a zero quantity", { quantity: 0, unit: null, count: 1 }],
+        ["a quantity past the cap", { quantity: 10000, unit: null, count: 1 }],
+        ["a zero count", { quantity: 1, unit: "L", count: 0 }],
+        ["a fractional count", { quantity: 1, unit: "L", count: 1.5 }],
+        ["a count past the cap", { quantity: 1, unit: "L", count: 10000 }],
+        ["a long unit", { quantity: 1, unit: "x".repeat(51), count: 1 }],
+        ["an amount without its count", { quantity: 1, unit: "L" }],
+        [
+          "an amount with the tick",
+          { quantity: 1, unit: "L", count: 1, isChecked: true },
+        ],
+      ])("refuses %s", async (_label, body) => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+
+        const res = await request(app)
+          .put("/api/meal-plan/grocery-lists/1/items/1")
+          .set("Authorization", "Bearer token")
+          .send(body);
+
+        expect(res.status).toBe(400);
+        expect(
+          storage.updateGroceryListItemAmountForUser,
+        ).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("POST /api/meal-plan/grocery-lists/:id/items", () => {
@@ -567,6 +669,136 @@ describe("Grocery Routes", () => {
         .send({ name: "Bread" });
 
       expect(res.status).toBe(404);
+    });
+
+    describe("typed adds that bump (bump: true)", () => {
+      it("sends the parsed amount through the bump and answers 201 for a new line", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.addGroceryItemWithBump).mockResolvedValue({
+          kind: "inserted",
+          item: createMockGroceryListItem({ id: 2, name: "Milk" }),
+          usedDefault: false,
+        });
+
+        const res = await request(app)
+          .post("/api/meal-plan/grocery-lists/1/items")
+          .set("Authorization", "Bearer token")
+          .send({
+            name: "Milk",
+            quantity: "2",
+            unit: "L",
+            count: 2,
+            bump: true,
+          });
+
+        expect(res.status).toBe(201);
+        expect(res.body).toMatchObject({
+          id: 2,
+          bumped: false,
+          usedDefault: false,
+        });
+        expect(storage.addGroceryItemWithBump).toHaveBeenCalledWith(1, "1", {
+          name: "Milk",
+          quantity: 2,
+          unit: "L",
+          count: 2,
+          category: "dairy",
+        });
+        expect(storage.insertGroceryListItemsUnderCap).not.toHaveBeenCalled();
+      });
+
+      it("answers 200 with bumped: true when a row was bumped", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.addGroceryItemWithBump).mockResolvedValue({
+          kind: "bumped",
+          item: createMockGroceryListItem({ id: 4, name: "Milk", count: 2 }),
+          usedDefault: false,
+        });
+
+        const res = await request(app)
+          .post("/api/meal-plan/grocery-lists/1/items")
+          .set("Authorization", "Bearer token")
+          .send({ name: "milk", bump: true });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ id: 4, count: 2, bumped: true });
+        expect(storage.addGroceryItemWithBump).toHaveBeenCalledWith(
+          1,
+          "1",
+          expect.objectContaining({ quantity: null, unit: null, count: 1 }),
+        );
+      });
+
+      it("refuses a new line on a full list", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.addGroceryItemWithBump).mockResolvedValue({
+          kind: "full",
+        });
+
+        const res = await request(app)
+          .post("/api/meal-plan/grocery-lists/1/items")
+          .set("Authorization", "Bearer token")
+          .send({ name: "Bread", bump: true });
+
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe("LIMIT_REACHED");
+      });
+
+      it("answers 404 when the list is gone under the lock", async () => {
+        vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+        vi.mocked(storage.addGroceryItemWithBump).mockRejectedValue(
+          new GroceryListNotFoundError(),
+        );
+
+        const res = await request(app)
+          .post("/api/meal-plan/grocery-lists/1/items")
+          .set("Authorization", "Bearer token")
+          .send({ name: "Bread", bump: true });
+
+        expect(res.status).toBe(404);
+      });
+    });
+
+    it("keeps its own line without bump: true, passing the count through", async () => {
+      vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+      vi.mocked(storage.insertGroceryListItemsUnderCap).mockResolvedValue({
+        created: [createMockGroceryListItem({ id: 2, name: "Milk" })],
+        skipped: 0,
+      });
+
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists/1/items")
+        .set("Authorization", "Bearer token")
+        .send({ name: "Milk", quantity: "500", unit: "g", count: 2 });
+
+      expect(res.status).toBe(201);
+      expect(storage.addGroceryItemWithBump).not.toHaveBeenCalled();
+      expect(storage.insertGroceryListItemsUnderCap).toHaveBeenCalledWith(
+        1,
+        "1",
+        [expect.objectContaining({ name: "Milk", quantity: "500", count: 2 })],
+      );
+    });
+
+    it.each([
+      ["a zero count", { name: "Milk", count: 0 }],
+      ["a fractional count", { name: "Milk", count: 1.5 }],
+      ["a count past the cap", { name: "Milk", count: 10000 }],
+      [
+        "a quantity past the cap",
+        { name: "Milk", quantity: "10000", bump: true },
+      ],
+    ])("refuses %s", async (_label, body) => {
+      vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(true);
+
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists/1/items")
+        .set("Authorization", "Bearer token")
+        .send(body);
+
+      expect(res.status).toBe(400);
+      expect(storage.addGroceryItemWithBump).not.toHaveBeenCalled();
+      expect(storage.insertGroceryListItemsUnderCap).not.toHaveBeenCalled();
     });
 
     it("returns 400 for missing name", async () => {
@@ -846,6 +1078,37 @@ describe("Grocery Routes", () => {
         .set("Authorization", "Bearer token");
 
       expect(res.status).toBe(201);
+    });
+
+    it("sends the row's total to the pantry: 2 × 500 g is 1000 g", async () => {
+      vi.mocked(storage.getSubscriptionStatus).mockResolvedValue({
+        tier: "premium",
+        expiresAt: null,
+      });
+      vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("premium");
+      vi.mocked(storage.getGroceryListItemForUser).mockResolvedValue(
+        createMockGroceryListItem({
+          name: "Beef mince",
+          quantity: "500.00",
+          unit: "g",
+          count: 2,
+          category: "meat",
+        }),
+      );
+      vi.mocked(storage.addGroceryItemToPantryAtomically).mockResolvedValue(
+        createMockPantryItem({ name: "Beef mince" }),
+      );
+
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists/1/items/1/add-to-pantry")
+        .set("Authorization", "Bearer token");
+
+      expect(res.status).toBe(201);
+      expect(storage.addGroceryItemToPantryAtomically).toHaveBeenCalledWith(
+        expect.objectContaining({ quantity: "1000", unit: "g" }),
+        1,
+        1,
+      );
     });
 
     it("returns 409 when the item was already added to the pantry", async () => {

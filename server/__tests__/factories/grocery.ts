@@ -27,6 +27,7 @@ const groceryListItemDefaults: GroceryListItem = {
   isManual: false,
   addedToPantry: false,
   checkedAt: null,
+  count: 1,
 };
 
 export function createMockGroceryListItem(

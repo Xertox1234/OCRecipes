@@ -400,6 +400,25 @@ describe("grocery write card", () => {
     );
   });
 
+  it("reads a row's packs: 2 × 250 g of lentils already holds the card's 500 g", async () => {
+    const list = await makeList("Weekly shop", new Date("2026-11-08"));
+    await tx.insert(schema.groceryListItems).values({
+      groceryListId: list.id,
+      name: "Red lentils",
+      quantity: "250",
+      unit: "g",
+      count: 2,
+    });
+    const p = await buildGroceryPayload(args, user.id);
+    const refs = await performGrocerySave(tx, card(p), {}, ctx());
+    const lentils = (await itemsOf(list.id)).filter(
+      (r) => r.name === "Red lentils",
+    );
+    expect(lentils).toHaveLength(1);
+    // Onions and Ginger are added; the lentils are already there.
+    expect(refs.groceryItemIds).toHaveLength(2);
+  });
+
   it("saving only items already on the list adds nothing and says so", async () => {
     const list = await makeList("Weekly shop", new Date("2026-11-08"));
     const p = await buildGroceryPayload(

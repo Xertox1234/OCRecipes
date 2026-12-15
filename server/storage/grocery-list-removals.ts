@@ -92,6 +92,7 @@ export async function restoreGroceryListItemsForUser(
       name: item.name,
       quantity: item.quantity,
       unit: item.unit,
+      count: item.count,
       category: item.category,
       isChecked: item.isChecked,
       isManual: item.isManual,

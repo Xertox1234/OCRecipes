@@ -24,6 +24,7 @@ import {
   chatMessages,
   groceryLists,
   groceryListItems,
+  userGroceryDefaults,
   cookbooks,
   cookbookRecipes,
   pantryItems,
@@ -122,6 +123,7 @@ export const EXPORTED_USER_TABLES: readonly string[] = [
   "community_recipes",
   "chat_conversations",
   "grocery_lists",
+  "user_grocery_defaults",
   "cookbooks",
   "pantry_items",
   "family_profiles",
@@ -190,6 +192,8 @@ export interface UserDataExport {
   groceryLists: {
     lists: Record<string, unknown>[];
     items: Record<string, unknown>[];
+    /** Amounts remembered from the Amount picker, one per item. */
+    defaults: Record<string, unknown>[];
   };
   cookbooks: {
     cookbooks: Record<string, unknown>[];
@@ -286,6 +290,7 @@ export async function getUserDataExport(
     chatMessageRows,
     groceryListRows,
     groceryListItemRows,
+    groceryDefaultRows,
     cookbookRows,
     cookbookRecipeRows,
     pantryRows,
@@ -377,6 +382,12 @@ export async function getUserDataExport(
         eq(groceryListItems.groceryListId, groceryLists.id),
       )
       .where(eq(groceryLists.userId, userId)),
+    // Amounts remembered from the grocery list's Amount picker.
+    db
+      .select()
+      .from(userGroceryDefaults)
+      .where(eq(userGroceryDefaults.userId, userId))
+      .orderBy(asc(userGroceryDefaults.nameKey)),
     db
       .select()
       .from(cookbooks)
@@ -592,6 +603,7 @@ export async function getUserDataExport(
     groceryLists: {
       lists: groceryListRows,
       items: groceryListItemRows.map((r) => r.item),
+      defaults: groceryDefaultRows,
     },
     cookbooks: {
       cookbooks: cookbookRows,
