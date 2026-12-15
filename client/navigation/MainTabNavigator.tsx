@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { createSheetTabNavigator } from "@/navigation/SheetTabNavigator";
 import { Feather } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -56,7 +56,9 @@ export type MainTabParamList = {
   ProfileTab: NavigatorScreenParams<ProfileStackParamList> | undefined;
 };
 
-const Tab = createBottomTabNavigator<MainTabParamList>();
+// The stock bottom tabs with their own scene container, so the Coach tab can
+// open as a sheet over the tab it came from (see SheetTabNavigator.tsx).
+const Tab = createSheetTabNavigator<MainTabParamList>();
 
 /** Animated wrapper for tab bar icons — pulses on focus change */
 function AnimatedTabIcon({

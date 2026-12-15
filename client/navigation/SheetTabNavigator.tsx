@@ -1,0 +1,296 @@
+// The bottom-tab navigator with its own scene container, so the Coach tab can
+// open as a full-height sheet over the tab it came from (docs/superpowers/
+// specs/2026-12-15-coach-chat-sheet-design.md, Step 0). The stock
+// BottomTabView sets every unfocused tab to `display: none`, which leaves
+// nothing behind the sheet while it is dragged. Same TabRouter, routes,
+// options and BottomTabBar as stock; only the scenes are drawn here.
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, {
+  Easing,
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import {
+  type ParamListBase,
+  type TabActionHelpers,
+  TabActions,
+  type TabNavigationState,
+  TabRouter,
+  type TabRouterOptions,
+  createNavigatorFactory,
+  useNavigationBuilder,
+} from "@react-navigation/native";
+import {
+  BottomTabBar,
+  BottomTabBarHeightContext,
+  type BottomTabNavigationEventMap,
+  type BottomTabNavigationOptions,
+  type BottomTabNavigatorProps,
+  type createBottomTabNavigator,
+} from "@react-navigation/bottom-tabs";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { tabBarHeight } from "@/constants/theme";
+import { useAccessibility } from "@/hooks/useAccessibility";
+import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
+import {
+  SHEET_ROUTE,
+  type SceneRole,
+  fadeOutFrom,
+  nextUnderTab,
+  sceneRole,
+} from "@/navigation/coach-sheet-utils";
+
+/** The stock "fade" tab transition: 150 ms, linear (bottom-tabs FadeSpec). */
+const FADE_MS = 150;
+
+type Track = { focused: string; under: string; fadingOut: string | null };
+
+function SheetTabNavigator({
+  id,
+  initialRouteName,
+  backBehavior,
+  children,
+  layout,
+  screenListeners,
+  screenOptions,
+  screenLayout,
+}: BottomTabNavigatorProps) {
+  const { state, descriptors, navigation, render } = useNavigationBuilder<
+    TabNavigationState<ParamListBase>,
+    TabRouterOptions,
+    TabActionHelpers<ParamListBase>,
+    BottomTabNavigationOptions,
+    BottomTabNavigationEventMap
+  >(TabRouter, {
+    id,
+    initialRouteName,
+    backBehavior,
+    children,
+    layout,
+    screenListeners,
+    screenOptions,
+    screenLayout,
+  });
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { reducedMotion } = useAccessibility();
+
+  const focusedRoute = state.routes[state.index];
+  const focusedName = focusedRoute.name;
+  const sheetOpen = focusedName === SHEET_ROUTE;
+  const firstTab = state.routes[0].name;
+
+  // Which tab sits under the sheet, and which is fading out. Derived from
+  // focus changes during render: the router's default back behaviour keeps no
+  // visit order to read it back from.
+  const [track, setTrack] = useState<Track>({
+    focused: focusedName,
+    under: sheetOpen ? firstTab : focusedName,
+    fadingOut: null,
+  });
+  if (track.focused !== focusedName) {
+    setTrack({
+      focused: focusedName,
+      under: nextUnderTab(track.under, focusedName),
+      fadingOut: fadeOutFrom(
+        track.focused,
+        focusedName,
+        descriptors[focusedRoute.key].options.animation,
+      ),
+    });
+  }
+  const roleOf = (name: string): SceneRole =>
+    sceneRole(name, {
+      focused: focusedName,
+      under: track.under,
+      fadingOut: track.fadingOut,
+    });
+
+  // Tabs load when first shown, as with the stock navigator's `lazy` — the
+  // tab under the sheet too, so a deep link straight into the Coach still has
+  // something behind it to drag down to.
+  const [loaded, setLoaded] = useState<string[]>([]);
+  const needed = state.routes
+    .filter((route) => roleOf(route.name) !== "hidden")
+    .map((route) => route.key)
+    .filter((key) => !loaded.includes(key));
+  if (needed.length > 0) setLoaded([...loaded, ...needed]);
+
+  // The tab cross-fade (owner ruling 2026-10-19), between ordinary tabs only.
+  const fade = useSharedValue(1);
+  const endFade = useCallback(
+    () => setTrack((t) => ({ ...t, fadingOut: null })),
+    [],
+  );
+  useLayoutEffect(() => {
+    if (!track.fadingOut) return;
+    fade.set(0);
+    fade.set(
+      withTiming(
+        1,
+        { duration: FADE_MS, easing: Easing.linear },
+        (finished) => {
+          if (finished) scheduleOnRN(endFade);
+        },
+      ),
+    );
+  }, [track.fadingOut, track.focused, fade, endFade]);
+
+  // The sheet: 0 = shut (the tab under it shows), 1 = open.
+  const progress = useSharedValue(sheetOpen ? 1 : 0);
+  useLayoutEffect(() => {
+    if (!sheetOpen) {
+      progress.set(0);
+    } else if (reducedMotion) {
+      progress.set(1);
+    } else {
+      progress.set(0);
+      progress.set(
+        withTiming(1, {
+          duration: SHEET_OPEN_MS,
+          easing: Easing.out(Easing.cubic),
+        }),
+      );
+    }
+  }, [sheetOpen, reducedMotion, progress]);
+
+  // Closing hands back to the tab under the sheet, read when the slide ends.
+  const underRef = useRef(track.under);
+  const stateKeyRef = useRef(state.key);
+  useLayoutEffect(() => {
+    underRef.current = track.under;
+    stateKeyRef.current = state.key;
+  });
+  const onClosed = useCallback(() => {
+    navigation.dispatch({
+      ...TabActions.jumpTo(underRef.current),
+      target: stateKeyRef.current,
+    });
+  }, [navigation]);
+
+  // The Coach stack's own index: drag-to-close only on the chat itself.
+  const sheetRoute = state.routes.find((route) => route.name === SHEET_ROUTE);
+  const atChatRoot = (sheetRoute?.state?.index ?? 0) === 0;
+
+  const barHeight = tabBarHeight(insets.bottom);
+  const tabBarStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: progress.get() * (barHeight + 24) }],
+  }));
+
+  return render(
+    <View style={styles.root}>
+      <View style={styles.scenes}>
+        {state.routes.map((route) => {
+          if (!loaded.includes(route.key)) return null;
+          const role = roleOf(route.name);
+          const scene = (
+            <BottomTabBarHeightContext.Provider
+              value={route.name === SHEET_ROUTE ? 0 : barHeight}
+            >
+              {descriptors[route.key].render()}
+            </BottomTabBarHeightContext.Provider>
+          );
+          return (
+            <Scene
+              key={route.key}
+              role={role}
+              fadingIn={role === "focused" && track.fadingOut !== null}
+              fade={fade}
+              testID={`tab-scene-${route.name}`}
+            >
+              {route.name === SHEET_ROUTE ? (
+                <CoachSheetFrame
+                  progress={progress}
+                  height={height}
+                  atChatRoot={atChatRoot}
+                  reducedMotion={reducedMotion}
+                  onClosed={onClosed}
+                >
+                  {scene}
+                </CoachSheetFrame>
+              ) : (
+                scene
+              )}
+            </Scene>
+          );
+        })}
+      </View>
+      {/* The tab bar slides away while the Coach is open, and leaves the
+          accessibility tree with it. */}
+      <Animated.View
+        style={[styles.tabBarSlot, tabBarStyle]}
+        pointerEvents={sheetOpen ? "none" : "box-none"}
+        accessibilityElementsHidden={sheetOpen}
+        importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
+        testID="sheet-tab-bar-slot"
+      >
+        <BottomTabBar
+          state={state}
+          navigation={navigation}
+          descriptors={descriptors}
+          insets={insets}
+        />
+      </Animated.View>
+    </View>,
+  );
+}
+
+const Z_INDEX: Record<SceneRole, number> = {
+  focused: 2,
+  fading: 1,
+  under: 0,
+  hidden: 0,
+};
+
+/** One tab's scene. Only the focused one takes touches or screen-reader focus. */
+function Scene({
+  role,
+  fadingIn,
+  fade,
+  testID,
+  children,
+}: {
+  role: SceneRole;
+  fadingIn: boolean;
+  fade: SharedValue<number>;
+  testID: string;
+  children: React.ReactNode;
+}) {
+  const focused = role === "focused";
+  const fadeStyle = useAnimatedStyle(() => {
+    if (role === "fading") return { opacity: 1 - fade.get() };
+    if (fadingIn) return { opacity: fade.get() };
+    return { opacity: 1 };
+  });
+  return (
+    <Animated.View
+      style={[
+        StyleSheet.absoluteFill,
+        { display: role === "hidden" ? "none" : "flex", zIndex: Z_INDEX[role] },
+        fadeStyle,
+      ]}
+      pointerEvents={focused ? "box-none" : "none"}
+      accessibilityElementsHidden={!focused}
+      importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
+      testID={testID}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+// Same props and options as the stock navigator, so the same type.
+export const createSheetTabNavigator = createNavigatorFactory(
+  SheetTabNavigator,
+) as unknown as typeof createBottomTabNavigator;
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  scenes: { flex: 1, overflow: "hidden" },
+  tabBarSlot: { position: "absolute", left: 0, right: 0, bottom: 0 },
+});

@@ -40,7 +40,7 @@ import { loadLastBriefSeenDate } from "@/lib/coach-brief-seen";
  * in isolation. See docs/solutions/conventions/
  * pure-utils-extraction-tests-dont-prove-wiring-2026-07-14.md.
  *
- * `@react-navigation/bottom-tabs` and the four tab-stack navigators are
+ * The tab navigator factory (`SheetTabNavigator`) and the four tab-stack navigators are
  * mocked to thin doubles (same pattern as ChatStackNavigator.test.tsx) so
  * this asserts the actual wiring, not the navigators' own behavior — each
  * already has its own coverage.
@@ -63,8 +63,8 @@ vi.mock("@/lib/coach-brief-seen", () => ({
   loadLastBriefSeenDate: vi.fn(() => Promise.resolve(null)),
 }));
 
-vi.mock("@react-navigation/bottom-tabs", () => ({
-  createBottomTabNavigator: () => ({
+vi.mock("@/navigation/SheetTabNavigator", () => ({
+  createSheetTabNavigator: () => ({
     Navigator: ({
       children,
       screenOptions,
