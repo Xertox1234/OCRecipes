@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import React from "react";
-import { screen } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import GroceryListScreen from "../GroceryListScreen";
 
-const { mockToggle, mockSelection, mockNotification, listItems } = vi.hoisted(
-  () => ({
+const { mockToggle, mockUpdate, mockSelection, mockNotification, listItems } =
+  vi.hoisted(() => ({
     mockToggle: vi.fn(),
+    mockUpdate: vi.fn(),
     mockSelection: vi.fn(),
     mockNotification: vi.fn(),
     listItems: {
@@ -17,10 +19,10 @@ const { mockToggle, mockSelection, mockNotification, listItems } = vi.hoisted(
         category: string;
         quantity?: string | null;
         unit?: string | null;
+        count?: number;
       }[],
     },
-  }),
-);
+  }));
 
 vi.mock("@/hooks/useGroceryList", () => ({
   useGroceryListDetail: () => ({
@@ -32,6 +34,7 @@ vi.mock("@/hooks/useGroceryList", () => ({
     refetch: vi.fn(),
   }),
   useToggleGroceryItem: () => ({ mutate: mockToggle }),
+  useUpdateGroceryItemAmount: () => ({ mutate: mockUpdate }),
   useAddManualGroceryItem: () => ({ mutate: vi.fn(), isPending: false }),
   useAddGroceryItemToPantry: () => ({ mutate: vi.fn() }),
   useRemoveGroceryItem: () => ({ mutateAsync: vi.fn() }),
@@ -40,6 +43,7 @@ vi.mock("@/hooks/useGroceryList", () => ({
 }));
 
 vi.mock("@/context/ToastContext", () => ({
+  ModalToastHost: () => null,
   useToast: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),
 }));
 
@@ -92,5 +96,116 @@ describe("GroceryListScreen — amounts", () => {
     renderComponent(<GroceryListScreen />);
     expect(screen.getByText("3 cans")).toBeTruthy();
     expect(screen.getByLabelText("Tomatoes, 3 cans")).toBeTruthy();
+  });
+});
+
+describe("GroceryListScreen — − / + and the Amount picker", () => {
+  const milk = {
+    id: 1,
+    name: "Milk",
+    isChecked: false,
+    category: "dairy",
+    quantity: "2.00",
+    unit: "L",
+    count: 1,
+  };
+
+  it("+ on a measured size adds a pack and says the new amount", () => {
+    listItems.value = [milk];
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    renderComponent(<GroceryListScreen />);
+
+    fireEvent.click(screen.getByLabelText("More Milk"));
+
+    expect(mockUpdate).toHaveBeenCalledWith({
+      listId: 1,
+      itemId: 1,
+      quantity: 2,
+      unit: "L",
+      count: 2,
+    });
+    expect(announce).toHaveBeenCalledWith("Milk, 2 times 2 L");
+    // (Whether the tap also ticks the row can't be seen here: the test
+    // mock's click bubbles to the row, where RN gives the touch to the
+    // innermost Pressable only.)
+  });
+
+  it("− on a counted unit takes one off, and stops at 1", () => {
+    listItems.value = [
+      { ...milk, id: 2, name: "Tomatoes", quantity: "3.00", unit: "can" },
+      { ...milk, id: 3 },
+    ];
+    renderComponent(<GroceryListScreen />);
+
+    fireEvent.click(screen.getByLabelText("Less Tomatoes"));
+    expect(mockUpdate).toHaveBeenCalledWith({
+      listId: 1,
+      itemId: 2,
+      quantity: 2,
+      unit: "can",
+      count: 1,
+    });
+
+    mockUpdate.mockClear();
+    const lessMilk = screen.getByLabelText("Less Milk");
+    // Reported disabled, but still takes the touch so it can't fall through
+    // to the row and tick it.
+    expect(lessMilk.getAttribute("aria-disabled")).toBe("true");
+    expect(lessMilk.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(lessMilk);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("an item with no amount offers the picker, and a pick is remembered", () => {
+    listItems.value = [
+      {
+        id: 4,
+        name: "Bob's Red Sauce",
+        isChecked: false,
+        category: "other",
+        quantity: null,
+        unit: null,
+        count: 1,
+      },
+    ];
+    renderComponent(<GroceryListScreen />);
+    expect(screen.queryByLabelText("More Bob's Red Sauce")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Set amount for Bob's Red Sauce"));
+    fireEvent.click(screen.getByText("1 jar"));
+
+    expect(mockUpdate).toHaveBeenCalledWith({
+      listId: 1,
+      itemId: 4,
+      quantity: 1,
+      unit: "jar",
+      count: 1,
+      remember: true,
+    });
+  });
+
+  it("tapping an amount opens the same picker, which reads a typed amount", () => {
+    listItems.value = [milk];
+    renderComponent(<GroceryListScreen />);
+
+    fireEvent.click(screen.getByLabelText("Change amount for Milk, 2 L"));
+    fireEvent.click(screen.getByText("Type an amount…"));
+    const input = screen.getByLabelText("Amount");
+
+    fireEvent.change(input, { target: { value: "banana" } });
+    fireEvent.click(screen.getByLabelText("Use this amount"));
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText("Try an amount like 500 g or 2 jars")).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "500g x2" } });
+    fireEvent.click(screen.getByLabelText("Use this amount"));
+    expect(mockUpdate).toHaveBeenCalledWith({
+      listId: 1,
+      itemId: 1,
+      quantity: 500,
+      unit: "g",
+      count: 2,
+      remember: true,
+    });
   });
 });

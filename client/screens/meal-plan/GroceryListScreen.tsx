@@ -45,7 +45,15 @@ import {
   formatPantryFullSkipped,
 } from "@/lib/log-success";
 import { formatGroceryListTitle } from "@/lib/format";
-import { formatGroceryAmount } from "@shared/lib/grocery-amount";
+import {
+  formatGroceryAmount,
+  stepGroceryAmount,
+} from "@shared/lib/grocery-amount";
+import { GroceryAmountPicker } from "@/components/GroceryAmountPicker";
+import {
+  spokenGroceryAmount,
+  type GroceryAmountChoice,
+} from "@/components/grocery-amount-utils";
 import { buildGroceryAdd } from "./grocery-add-utils";
 import { groceryMenuOptions } from "./grocery-remove-utils";
 import { useGroceryRemoval } from "@/hooks/useGroceryRemoval";
@@ -67,17 +75,59 @@ import {
   useToggleGroceryItem,
   useAddManualGroceryItem,
   useAddGroceryItemToPantry,
+  useUpdateGroceryItemAmount,
 } from "@/hooks/useGroceryList";
 import type { MealPlanStackParamList } from "@/navigation/MealPlanStackNavigator";
 import type { GroceryListItem } from "@shared/schema";
 
 type GroceryListScreenRoute = RouteProp<MealPlanStackParamList, "GroceryList">;
 
+/** − or +: a 44 pt target around a small round button. */
+function AmountStepButton({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: "minus" | "plus";
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    // Not `disabled`: a disabled Pressable refuses the touch, which then
+    // falls through to the row and ticks the item. The caller ignores it.
+    <Pressable
+      onPress={onPress}
+      style={styles.stepButton}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+    >
+      <View
+        style={[
+          styles.stepCircle,
+          { borderColor: withOpacity(theme.text, disabled ? 0.12 : 0.3) },
+        ]}
+      >
+        <Feather
+          name={icon}
+          size={14}
+          color={disabled ? withOpacity(theme.text, 0.3) : theme.text}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
 function GroceryItemRow({
   item,
   listId,
   onChecked,
   onToggle,
+  onStep,
+  onOpenAmount,
   completesList = false,
 }: {
   item: GroceryListItem;
@@ -85,6 +135,10 @@ function GroceryItemRow({
   onChecked?: (item: GroceryListItem) => void;
   /** Any tap on the row; the screen closes its Undo bar on it. */
   onToggle?: () => void;
+  /** − (-1) or + (1) on the row's amount. */
+  onStep: (item: GroceryListItem, step: 1 | -1) => void;
+  /** The Amount ▾ picker for this row. */
+  onOpenAmount: (item: GroceryListItem) => void;
   /** True when this is the only unchecked item: checking it finishes the list. */
   completesList?: boolean;
 }) {
@@ -149,6 +203,17 @@ function GroceryItemRow({
   }));
 
   const quantityStr = formatGroceryAmount(item) ?? "";
+  const spokenAmount = spokenGroceryAmount(item);
+  // − stops at 1 (or at a smaller generated amount): nothing to take off.
+  const less = stepGroceryAmount(item, -1);
+  const canLess =
+    !!quantityStr &&
+    (less.count !== (item.count ?? 1) ||
+      less.quantity !== parseFloat(item.quantity ?? ""));
+  const step = (direction: 1 | -1) => {
+    if (direction === -1 && !canLess) return;
+    onStep(item, direction);
+  };
 
   return (
     <Pressable
@@ -156,7 +221,24 @@ function GroceryItemRow({
       style={styles.itemRow}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: item.isChecked ?? false }}
-      accessibilityLabel={`${item.name}${quantityStr ? `, ${quantityStr}` : ""}${item.addedToPantry ? ", added to pantry" : ""}`}
+      accessibilityLabel={`${item.name}${spokenAmount ? `, ${spokenAmount}` : ""}${item.addedToPantry ? ", added to pantry" : ""}`}
+      // The row is one focusable element, so the buttons inside it are
+      // reached as actions by VoiceOver and TalkBack.
+      accessibilityActions={
+        quantityStr
+          ? [
+              { name: "more", label: "More" },
+              ...(canLess ? [{ name: "less", label: "Less" }] : []),
+              { name: "amount", label: "Change amount" },
+            ]
+          : [{ name: "amount", label: "Set amount" }]
+      }
+      onAccessibilityAction={(event) => {
+        const action = event.nativeEvent.actionName;
+        if (action === "more") step(1);
+        else if (action === "less") step(-1);
+        else if (action === "amount") onOpenAmount(item);
+      }}
     >
       <View
         style={[
@@ -203,13 +285,47 @@ function GroceryItemRow({
             testID={`grocery-item-strike-${item.id}`}
           />
         </View>
+        {/* Under the name, so at large text sizes it wraps, never clips. */}
         {quantityStr ? (
-          <ThemedText
-            style={[styles.itemQuantity, { color: theme.textSecondary }]}
+          <View style={styles.amountRow}>
+            <AmountStepButton
+              icon="minus"
+              label={`Less ${item.name}`}
+              disabled={!canLess}
+              onPress={() => step(-1)}
+            />
+            <Pressable
+              onPress={() => onOpenAmount(item)}
+              style={styles.amountButton}
+              accessibilityRole="button"
+              accessibilityLabel={`Change amount for ${item.name}, ${quantityStr}`}
+            >
+              <ThemedText
+                style={[styles.itemQuantity, { color: theme.textSecondary }]}
+              >
+                {quantityStr}
+              </ThemedText>
+            </Pressable>
+            <AmountStepButton
+              icon="plus"
+              label={`More ${item.name}`}
+              disabled={false}
+              onPress={() => step(1)}
+            />
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => onOpenAmount(item)}
+            style={[styles.amountButton, styles.setAmountButton]}
+            accessibilityRole="button"
+            accessibilityLabel={`Set amount for ${item.name}`}
           >
-            {quantityStr}
-          </ThemedText>
-        ) : null}
+            <ThemedText style={[styles.setAmountText, { color: theme.link }]}>
+              Amount
+            </ThemedText>
+            <Feather name="chevron-down" size={14} color={theme.link} />
+          </Pressable>
+        )}
       </View>
       {item.addedToPantry && (
         <Feather name="home" size={14} color={theme.success} />
@@ -262,6 +378,11 @@ export default function GroceryListScreen() {
   const addItemMutation = useAddManualGroceryItem();
   const addToPantryMutation = useAddGroceryItemToPantry();
   const toast = useToast();
+  const { mutate: updateAmount } = useUpdateGroceryItemAmount({
+    onFailed: () => toast.error("Couldn't change the amount. Try again."),
+  });
+  // The row whose Amount picker is open.
+  const [amountItem, setAmountItem] = useState<GroceryListItem | null>(null);
   const { undo, dismissUndo, removeItem, clearItems, undoRemoval, isUndoing } =
     useGroceryRemoval(listId);
   const addToPantry = useCallback(
@@ -310,11 +431,13 @@ export default function GroceryListScreen() {
     }
   }, [pantryPromptItem]);
 
-  // What the typed text will become: the fields to send and the hint line.
-  const addPreview = buildGroceryAdd(newItemName);
+  // What the typed text will become: the fields to send and the hint line,
+  // including when it joins a row already on the list.
+  const rows = list?.items;
+  const addPreview = buildGroceryAdd(newItemName, rows);
 
   const handleAddItem = useCallback(() => {
-    const add = buildGroceryAdd(newItemName);
+    const add = buildGroceryAdd(newItemName, rows);
     if (!add) return;
     haptics.impact(Haptics.ImpactFeedbackStyle.Light);
     releaseVoice();
@@ -322,7 +445,16 @@ export default function GroceryListScreen() {
     addItemMutation.mutate(
       { listId, ...add.fields },
       {
-        onSuccess: () => setNewItemName(""),
+        onSuccess: (item) => {
+          setNewItemName("");
+          // A bump changes a row out of sight of the add box: say so.
+          if (item.bumped) {
+            const amount = spokenGroceryAmount(item);
+            AccessibilityInfo.announceForAccessibility(
+              `${item.name}${amount ? `, now ${amount}` : ""}`,
+            );
+          }
+        },
         // A 4xx skips the global error toast, so a full list says so here.
         onError: (err) => {
           if (err instanceof ApiError && err.code === "LIMIT_REACHED") {
@@ -336,10 +468,52 @@ export default function GroceryListScreen() {
     addItemMutation,
     listId,
     newItemName,
+    rows,
     releaseVoice,
     dismissUndo,
     toast,
   ]);
+
+  const handleStep = useCallback(
+    (item: GroceryListItem, direction: 1 | -1) => {
+      dismissUndo();
+      haptics.selection();
+      const next = stepGroceryAmount(item, direction);
+      updateAmount({ listId, itemId: item.id, ...next });
+      AccessibilityInfo.announceForAccessibility(
+        `${item.name}, ${spokenGroceryAmount(next) ?? ""}`,
+      );
+    },
+    [dismissUndo, haptics, listId, updateAmount],
+  );
+
+  const handleOpenAmount = useCallback(
+    (item: GroceryListItem) => {
+      dismissUndo();
+      setPantryPromptItem(null);
+      setAmountItem(item);
+    },
+    [dismissUndo],
+  );
+
+  // A pick from the Amount picker is also the item's usual amount (ruling E).
+  const handlePickAmount = useCallback(
+    (amount: GroceryAmountChoice) => {
+      if (!amountItem) return;
+      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
+      updateAmount({
+        listId,
+        itemId: amountItem.id,
+        ...amount,
+        remember: true,
+      });
+      AccessibilityInfo.announceForAccessibility(
+        `${amountItem.name}, ${spokenGroceryAmount(amount) ?? ""}`,
+      );
+      setAmountItem(null);
+    },
+    [amountItem, haptics, listId, updateAmount],
+  );
 
   const handleRemoveItem = useCallback(
     (item: GroceryListItem) => {
@@ -587,6 +761,8 @@ export default function GroceryListScreen() {
               listId={listId}
               onChecked={handleItemChecked}
               onToggle={dismissUndo}
+              onStep={handleStep}
+              onOpenAmount={handleOpenAmount}
               completesList={!item.isChecked && uncheckedCount === 1}
             />
           </SwipeableRow>
@@ -752,6 +928,14 @@ export default function GroceryListScreen() {
         }
         stickySectionHeadersEnabled
       />
+      <GroceryAmountPicker
+        itemName={amountItem?.name ?? null}
+        current={
+          amountItem && formatGroceryAmount(amountItem) ? amountItem : null
+        }
+        onPick={handlePickAmount}
+        onClose={() => setAmountItem(null)}
+      />
       {undo && (
         <GroceryUndoBar
           message={undo.message}
@@ -897,7 +1081,46 @@ const styles = StyleSheet.create({
   },
   itemQuantity: {
     fontSize: 12,
-    marginTop: 1,
+  },
+  amountRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    // The 44 pt targets overhang the row's padding, not its height.
+    marginVertical: -Spacing.xs,
+    marginLeft: -Spacing.sm,
+  },
+  // 44 pt boxes, not hitSlop: the three sit side by side and would overlap.
+  stepButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  amountButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xs,
+  },
+  setAmountButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 2,
+    marginVertical: -Spacing.xs,
+    marginLeft: -Spacing.xs,
+  },
+  setAmountText: {
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
   },
   manualBadge: {
     paddingHorizontal: 6,

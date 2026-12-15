@@ -1,4 +1,9 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { apiRequest, type MutationErrorMeta } from "@/lib/query-client";
 import {
   TOGGLE_GROCERY_ITEM_KEY,
@@ -123,18 +128,24 @@ export function useAddManualGroceryItem(meta?: MutationErrorMeta) {
       name,
       quantity,
       unit,
+      count,
+      bump,
       category,
     }: {
       listId: number;
       name: string;
       quantity?: string | null;
       unit?: string | null;
+      /** Packs of a measured size ("Milk 2L x2" is 2). */
+      count?: number;
+      /** Typed and spoken adds only (owner ruling D): add to a matching row. */
+      bump?: boolean;
       category?: string;
-    }): Promise<GroceryListItem> => {
+    }): Promise<GroceryListItem & { bumped?: boolean }> => {
       const res = await apiRequest(
         "POST",
         `/api/meal-plan/grocery-lists/${listId}/items`,
-        { name, quantity, unit, category },
+        { name, quantity, unit, count, bump, category },
       );
       return res.json();
     },
@@ -144,6 +155,89 @@ export function useAddManualGroceryItem(meta?: MutationErrorMeta) {
       });
     },
     meta,
+  });
+}
+
+const UPDATE_GROCERY_AMOUNT_KEY = ["update-grocery-amount"] as const;
+
+export interface GroceryAmountUpdate {
+  listId: number;
+  itemId: number;
+  quantity: number;
+  unit: string | null;
+  count: number;
+  /** Save as the user's usual amount: the Amount picker only (ruling E). */
+  remember?: boolean;
+}
+
+/**
+ * − / + and the Amount picker. Sends the absolute new amount, so a retry
+ * can't apply twice; the cache shows it at once and goes back on failure.
+ * `onFailed` is hook-level because per-call mutate callbacks fire for the
+ * latest call only, and taps overlap.
+ */
+export function useUpdateGroceryItemAmount(options?: {
+  onFailed?: (vars: GroceryAmountUpdate) => void;
+}) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationKey: UPDATE_GROCERY_AMOUNT_KEY,
+    mutationFn: async ({
+      listId,
+      itemId,
+      remember,
+      ...amount
+    }: GroceryAmountUpdate): Promise<GroceryListItem> => {
+      const res = await apiRequest(
+        "PUT",
+        `/api/meal-plan/grocery-lists/${listId}/items/${itemId}`,
+        remember ? { ...amount, remember } : amount,
+      );
+      return res.json();
+    },
+    onMutate: async ({ listId, itemId, quantity, unit, count }) => {
+      const key = ["/api/meal-plan/grocery-lists", listId];
+      await queryClient.cancelQueries({ queryKey: key });
+      const prev = queryClient.getQueryData<GroceryListWithItems>(key);
+      if (prev) {
+        queryClient.setQueryData<GroceryListWithItems>(key, {
+          ...prev,
+          items: prev.items.map((item) =>
+            item.id === itemId
+              ? { ...item, quantity: String(quantity), unit, count }
+              : item,
+          ),
+        });
+      }
+      return { prev };
+    },
+    onError: (_err, vars, context) => {
+      if (context?.prev) {
+        queryClient.setQueryData(
+          ["/api/meal-plan/grocery-lists", vars.listId],
+          context.prev,
+        );
+      }
+      options?.onFailed?.(vars);
+    },
+    onSettled: (_data, _err, { listId }) =>
+      settleAfterLastAmountTap(queryClient, listId),
+    meta: { silentError: true },
+  });
+}
+
+/**
+ * Refetch once the last overlapping amount change settles. A refetch while a
+ * later tap is still in flight brings back the earlier amount under it.
+ */
+function settleAfterLastAmountTap(queryClient: QueryClient, listId: number) {
+  // The settling mutation still counts itself while onSettled runs.
+  if (queryClient.isMutating({ mutationKey: UPDATE_GROCERY_AMOUNT_KEY }) > 1) {
+    return;
+  }
+  void queryClient.invalidateQueries({
+    queryKey: ["/api/meal-plan/grocery-lists", listId],
   });
 }
 
