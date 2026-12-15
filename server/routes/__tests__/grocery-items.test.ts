@@ -7,6 +7,7 @@ import { GroceryListNotFoundError } from "../../storage/grocery-list-errors";
 import { register } from "../grocery-items";
 import { createMockGroceryListItem } from "../../__tests__/factories";
 import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
+import { signGroceryUndoReceipt } from "../../lib/grocery-undo-receipt";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -43,6 +44,9 @@ const milk = createMockGroceryListItem({
 /** The row as the phone holds it: dates arrive as JSON strings. */
 const milkJson = JSON.parse(JSON.stringify(milk));
 
+/** What remove/clear hand the user with id "1" for Milk on list 1. */
+const milkReceipt = signGroceryUndoReceipt("1", 1, [7]);
+
 describe("Grocery item removal routes", () => {
   let app: express.Express;
 
@@ -53,13 +57,13 @@ describe("Grocery item removal routes", () => {
   });
 
   describe("DELETE /api/meal-plan/grocery-lists/:id/items/:itemId", () => {
-    it("removes the item and returns it whole, for Undo", async () => {
+    it("removes the item and returns it whole with an Undo receipt", async () => {
       vi.mocked(storage.removeGroceryListItemForUser).mockResolvedValue(milk);
       const res = await request(app)
         .delete("/api/meal-plan/grocery-lists/1/items/7")
         .set("Authorization", "Bearer token");
       expect(res.status).toBe(200);
-      expect(res.body).toEqual(milkJson);
+      expect(res.body).toEqual({ items: [milkJson], receipt: milkReceipt });
       expect(storage.removeGroceryListItemForUser).toHaveBeenCalledWith(
         7,
         1,
@@ -93,14 +97,14 @@ describe("Grocery item removal routes", () => {
   });
 
   describe("POST /api/meal-plan/grocery-lists/:id/items/clear", () => {
-    it("clears the ticked items and returns them", async () => {
+    it("clears the ticked items and returns them with an Undo receipt", async () => {
       vi.mocked(storage.clearGroceryListItemsForUser).mockResolvedValue([milk]);
       const res = await request(app)
         .post("/api/meal-plan/grocery-lists/1/items/clear")
         .set("Authorization", "Bearer token")
         .send({ which: "checked" });
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ items: [milkJson] });
+      expect(res.body).toEqual({ items: [milkJson], receipt: milkReceipt });
       expect(storage.clearGroceryListItemsForUser).toHaveBeenCalledWith(
         1,
         "1",
@@ -151,7 +155,7 @@ describe("Grocery item removal routes", () => {
       const res = await request(app)
         .post("/api/meal-plan/grocery-lists/1/items/restore")
         .set("Authorization", "Bearer token")
-        .send({ items: [milkJson] });
+        .send({ items: [milkJson], receipt: milkReceipt });
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ items: [milkJson], skipped: 0 });
       const [listId, userId, items] = vi.mocked(
@@ -174,12 +178,34 @@ describe("Grocery item removal routes", () => {
       ]);
     });
 
+    it.each([
+      ["no receipt", { items: [milkJson] }],
+      [
+        "another user's receipt",
+        { items: [milkJson], receipt: signGroceryUndoReceipt("2", 1, [7]) },
+      ],
+      [
+        "a receipt for other ids",
+        {
+          items: [milkJson, { ...milkJson, id: 8 }],
+          receipt: milkReceipt,
+        },
+      ],
+    ])("refuses rows sent back with %s", async (_label, body) => {
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists/1/items/restore")
+        .set("Authorization", "Bearer token")
+        .send(body);
+      expect(res.status).toBe(_label === "no receipt" ? 400 : 403);
+      expect(storage.restoreGroceryListItemsForUser).not.toHaveBeenCalled();
+    });
+
     it("answers 404 for another user's list", async () => {
       vi.mocked(storage.verifyGroceryListOwnership).mockResolvedValue(false);
       const res = await request(app)
         .post("/api/meal-plan/grocery-lists/1/items/restore")
         .set("Authorization", "Bearer token")
-        .send({ items: [milkJson] });
+        .send({ items: [milkJson], receipt: milkReceipt });
       expect(res.status).toBe(404);
       expect(storage.restoreGroceryListItemsForUser).not.toHaveBeenCalled();
     });
@@ -191,15 +217,27 @@ describe("Grocery item removal routes", () => {
       const res = await request(app)
         .post("/api/meal-plan/grocery-lists/1/items/restore")
         .set("Authorization", "Bearer token")
-        .send({ items: [milkJson] });
+        .send({ items: [milkJson], receipt: milkReceipt });
       expect(res.status).toBe(404);
     });
 
     it.each([
-      ["no items", { items: [] }],
-      ["a name over 200", { items: [{ ...milkJson, name: "x".repeat(201) }] }],
-      ["a unit over 50", { items: [{ ...milkJson, unit: "x".repeat(51) }] }],
-      ["a bad id", { items: [{ ...milkJson, id: -1 }] }],
+      ["no items", { items: [], receipt: milkReceipt }],
+      [
+        "a name over 200",
+        {
+          items: [{ ...milkJson, name: "x".repeat(201) }],
+          receipt: milkReceipt,
+        },
+      ],
+      [
+        "a unit over 50",
+        {
+          items: [{ ...milkJson, unit: "x".repeat(51) }],
+          receipt: milkReceipt,
+        },
+      ],
+      ["a bad id", { items: [{ ...milkJson, id: -1 }], receipt: milkReceipt }],
       [
         "more items than a list holds",
         {
@@ -207,6 +245,7 @@ describe("Grocery item removal routes", () => {
             ...milkJson,
             id: i + 1,
           })),
+          receipt: milkReceipt,
         },
       ],
     ])("answers 400 for %s", async (_label, body) => {

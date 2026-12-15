@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { AccessibilityInfo, Alert } from "react-native";
+import { AccessibilityInfo, Alert, Platform } from "react-native";
 import { screen, fireEvent, act } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import GroceryListScreen from "../GroceryListScreen";
@@ -37,9 +37,12 @@ vi.mock("@/hooks/useGroceryList", () => ({
   useToggleGroceryItem: () => ({ mutate: mocks.toggle }),
   useAddManualGroceryItem: () => ({ mutate: mocks.add }),
   useAddGroceryItemToPantry: () => ({ mutate: vi.fn() }),
-  useRemoveGroceryItem: () => ({ mutate: mocks.remove }),
-  useClearGroceryItems: () => ({ mutate: mocks.clear }),
-  useRestoreGroceryItems: () => ({ mutate: mocks.restore, isPending: false }),
+  useRemoveGroceryItem: () => ({ mutateAsync: mocks.remove }),
+  useClearGroceryItems: () => ({ mutateAsync: mocks.clear }),
+  useRestoreGroceryItems: () => ({
+    mutateAsync: mocks.restore,
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/context/ToastContext", () => ({
@@ -92,12 +95,26 @@ vi.mock("@/components/SwipeableRow", () => ({
 
 const milk = { id: 1, name: "Milk", isChecked: false, category: "dairy" };
 const eggs = { id: 2, name: "Eggs", isChecked: true, category: "dairy" };
+const receipt = "r".repeat(64);
 
-/** Options passed with the last call to a mutate mock. */
-function lastOptions(mock: ReturnType<typeof vi.fn>) {
-  return mock.mock.calls.at(-1)?.[1] as {
-    onSuccess?: (data: unknown) => void;
-    onError?: (err: unknown) => void;
+/** A promise the test settles by hand, returned from a mutateAsync mock. */
+function deferred<T = unknown>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Make the next call to a mutateAsync mock return a promise the test settles. */
+function nextCall(mock: ReturnType<typeof vi.fn>) {
+  const d = deferred();
+  mock.mockReturnValueOnce(d.promise);
+  return {
+    resolve: (v: unknown) => act(async () => d.resolve(v)),
+    reject: (e: unknown) => act(async () => d.reject(e)),
   };
 }
 
@@ -107,17 +124,15 @@ beforeEach(() => {
 });
 
 describe("GroceryListScreen — swipe to remove", () => {
-  it("removes the item and offers an untimed Undo", () => {
+  it("removes the item and offers an untimed Undo", async () => {
     const announceSpy = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     renderComponent(<GroceryListScreen />);
 
+    const remove = nextCall(mocks.remove);
     fireEvent.click(screen.getAllByText("Remove")[0]);
-    expect(mocks.remove).toHaveBeenCalledWith(
-      { listId: 1, itemId: 1 },
-      expect.any(Object),
-    );
+    expect(mocks.remove).toHaveBeenCalledWith({ listId: 1, itemId: 1 });
 
-    act(() => lastOptions(mocks.remove).onSuccess?.(milk));
+    await remove.resolve({ items: [milk], receipt });
     expect(screen.getByText("Removed Milk")).toBeTruthy();
     expect(announceSpy).toHaveBeenCalledWith(
       "Milk removed. Undo is available.",
@@ -125,48 +140,86 @@ describe("GroceryListScreen — swipe to remove", () => {
     announceSpy.mockRestore();
   });
 
-  it("Undo sends the removed row back and closes the bar", () => {
+  it("on Android leaves the announcement to the Undo bar's live region", async () => {
+    const announceSpy = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const os = Platform.OS;
+    Platform.OS = "android";
+    try {
+      renderComponent(<GroceryListScreen />);
+      const remove = nextCall(mocks.remove);
+      fireEvent.click(screen.getAllByText("Remove")[0]);
+      await remove.resolve({ items: [milk], receipt });
+      expect(screen.getByText("Removed Milk")).toBeTruthy();
+      expect(announceSpy).not.toHaveBeenCalled();
+    } finally {
+      Platform.OS = os;
+      announceSpy.mockRestore();
+    }
+  });
+
+  it("Undo sends the removed row back and closes the bar", async () => {
     renderComponent(<GroceryListScreen />);
+    const remove = nextCall(mocks.remove);
     fireEvent.click(screen.getAllByText("Remove")[0]);
-    act(() => lastOptions(mocks.remove).onSuccess?.(milk));
+    await remove.resolve({ items: [milk], receipt });
 
+    const restore = nextCall(mocks.restore);
     fireEvent.click(screen.getByLabelText("Undo: Removed Milk"));
-    expect(mocks.restore).toHaveBeenCalledWith(
-      { listId: 1, items: [milk] },
-      expect.any(Object),
-    );
+    expect(mocks.restore).toHaveBeenCalledWith({
+      listId: 1,
+      items: [milk],
+      receipt,
+    });
 
-    act(() =>
-      lastOptions(mocks.restore).onSuccess?.({ items: [milk], skipped: 0 }),
-    );
+    await restore.resolve({ items: [milk], skipped: 0 });
     expect(screen.queryByText("Removed Milk")).toBeNull();
   });
 
-  it("the next action on the list closes the Undo bar", () => {
+  it("the next action on the list closes the Undo bar", async () => {
     renderComponent(<GroceryListScreen />);
+    const remove = nextCall(mocks.remove);
     fireEvent.click(screen.getAllByText("Remove")[0]);
-    act(() => lastOptions(mocks.remove).onSuccess?.(milk));
+    await remove.resolve({ items: [milk], receipt });
 
     fireEvent.click(screen.getByLabelText("Eggs"));
     expect(screen.queryByText("Removed Milk")).toBeNull();
   });
 
-  it("says so when the remove fails", () => {
+  it("says so when the remove fails", async () => {
     renderComponent(<GroceryListScreen />);
+    const remove = nextCall(mocks.remove);
     fireEvent.click(screen.getAllByText("Remove")[0]);
-    act(() => lastOptions(mocks.remove).onError?.(new Error("offline")));
+    await remove.reject(new Error("offline"));
     expect(mocks.toastError).toHaveBeenCalledWith(
       "Couldn't remove Milk. Please try again.",
     );
     expect(screen.queryByText("Removed Milk")).toBeNull();
   });
 
-  it("says so when Undo fails, and keeps the bar", () => {
+  it("a failed remove still says so when a second remove started after it", async () => {
     renderComponent(<GroceryListScreen />);
+    const first = nextCall(mocks.remove);
+    const second = nextCall(mocks.remove);
     fireEvent.click(screen.getAllByText("Remove")[0]);
-    act(() => lastOptions(mocks.remove).onSuccess?.(milk));
+    fireEvent.click(screen.getAllByText("Remove")[1]);
+
+    await first.reject(new Error("offline"));
+    await second.resolve({ items: [eggs], receipt });
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Couldn't remove Milk. Please try again.",
+    );
+    expect(screen.getByText("Removed Eggs")).toBeTruthy();
+  });
+
+  it("says so when Undo fails, and keeps the bar", async () => {
+    renderComponent(<GroceryListScreen />);
+    const remove = nextCall(mocks.remove);
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await remove.resolve({ items: [milk], receipt });
+
+    const restore = nextCall(mocks.restore);
     fireEvent.click(screen.getByLabelText("Undo: Removed Milk"));
-    act(() => lastOptions(mocks.restore).onError?.(new Error("offline")));
+    await restore.reject(new Error("offline"));
     expect(mocks.toastError).toHaveBeenCalledWith(
       "Couldn't put it back. Please try again.",
     );
@@ -179,7 +232,7 @@ describe("GroceryListScreen — ⋯ menu", () => {
   const buttons = (spy: ReturnType<typeof vi.spyOn>, call = -1) =>
     (spy.mock.calls.at(call)?.[2] ?? []) as AlertButton[];
 
-  it("Clear ticked items clears at once and offers Undo", () => {
+  it("Clear ticked items clears at once and offers Undo", async () => {
     const alertSpy = vi.spyOn(Alert, "alert").mockImplementation(() => {});
     renderComponent(<GroceryListScreen />);
 
@@ -187,18 +240,16 @@ describe("GroceryListScreen — ⋯ menu", () => {
     const clearTicked = buttons(alertSpy).find(
       (b) => b.text === "Clear ticked items",
     );
+    const clear = nextCall(mocks.clear);
     act(() => clearTicked?.onPress?.());
-    expect(mocks.clear).toHaveBeenCalledWith(
-      { listId: 1, which: "checked" },
-      expect.any(Object),
-    );
+    expect(mocks.clear).toHaveBeenCalledWith({ listId: 1, which: "checked" });
 
-    act(() => lastOptions(mocks.clear).onSuccess?.({ items: [eggs] }));
+    await clear.resolve({ items: [eggs], receipt });
     expect(screen.getByText("Cleared 1 ticked item")).toBeTruthy();
     alertSpy.mockRestore();
   });
 
-  it("Clear all items asks first, then clears with no Undo", () => {
+  it("Clear all items asks first, then clears with no Undo", async () => {
     const alertSpy = vi.spyOn(Alert, "alert").mockImplementation(() => {});
     renderComponent(<GroceryListScreen />);
 
@@ -211,16 +262,14 @@ describe("GroceryListScreen — ⋯ menu", () => {
     expect(mocks.clear).not.toHaveBeenCalled();
     expect(alertSpy.mock.calls.at(-1)?.[0]).toBe("Clear all items?");
 
+    const clear = nextCall(mocks.clear);
     act(() =>
       buttons(alertSpy)
         .find((b) => b.text === "Clear all")
         ?.onPress?.(),
     );
-    expect(mocks.clear).toHaveBeenCalledWith(
-      { listId: 1, which: "all" },
-      expect.any(Object),
-    );
-    act(() => lastOptions(mocks.clear).onSuccess?.({ items: [milk, eggs] }));
+    expect(mocks.clear).toHaveBeenCalledWith({ listId: 1, which: "all" });
+    await clear.resolve({ items: [milk, eggs], receipt });
     expect(screen.queryByText(/Undo/)).toBeNull();
     alertSpy.mockRestore();
   });

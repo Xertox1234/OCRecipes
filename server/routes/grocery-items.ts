@@ -5,6 +5,10 @@ import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
+import {
+  groceryUndoReceiptMatches,
+  signGroceryUndoReceipt,
+} from "../lib/grocery-undo-receipt";
 import { crudRateLimit } from "./_rate-limiters";
 import { nullableNumericStringField } from "./_schemas";
 import {
@@ -16,8 +20,10 @@ import {
 /**
  * Removing items from a grocery list (smarter grocery list, slice 2):
  * swipe-to-remove, the ⋯ menu's clear, and the Undo that puts removed rows
- * back. Each removal answers with the removed rows whole; Undo sends them
- * back to `…/items/restore`.
+ * back. Each removal answers `{ items, receipt }`: the removed rows whole and
+ * a signed receipt for their ids. Undo sends both back to `…/items/restore`,
+ * which takes only the ids the receipt covers, so nobody can claim ids
+ * another user freed.
  */
 
 const clearSchema = z.object({ which: z.enum(["checked", "all"]) });
@@ -37,6 +43,7 @@ const restoredItemSchema = z.object({
 
 const restoreSchema = z.object({
   items: z.array(restoredItemSchema).min(1).max(MAX_GROCERY_LIST_ITEMS),
+  receipt: z.string().length(64),
 });
 
 /** Parse the list id and answer 404 unless the list is the user's. */
@@ -81,7 +88,10 @@ export function register(app: Express): void {
           sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
           return;
         }
-        res.json(removed);
+        res.json({
+          items: [removed],
+          receipt: signGroceryUndoReceipt(req.userId, listId, [removed.id]),
+        });
       } catch (error) {
         handleRouteError(res, error, "remove grocery item");
       }
@@ -113,7 +123,14 @@ export function register(app: Express): void {
           req.userId,
           parsed.data.which,
         );
-        res.json({ items });
+        res.json({
+          items,
+          receipt: signGroceryUndoReceipt(
+            req.userId,
+            listId,
+            items.map((i) => i.id),
+          ),
+        });
       } catch (error) {
         handleRouteError(res, error, "clear grocery list");
       }
@@ -139,12 +156,29 @@ export function register(app: Express): void {
         }
         const listId = await ownedListId(req, res);
         if (!listId) return;
+        const { items, receipt } = parsed.data;
+        if (
+          !groceryUndoReceiptMatches(
+            receipt,
+            req.userId,
+            listId,
+            items.map((i) => i.id),
+          )
+        ) {
+          sendError(
+            res,
+            403,
+            "These items can't be put back",
+            ErrorCode.UNDO_EXPIRED,
+          );
+          return;
+        }
 
         const { restored, skipped } =
           await storage.restoreGroceryListItemsForUser(
             listId,
             req.userId,
-            parsed.data.items,
+            items,
           );
         res.json({ items: restored, skipped });
       } catch (error) {

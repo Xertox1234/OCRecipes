@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 
 import {
+  type GroceryRemoval,
   useClearGroceryItems,
   useRemoveGroceryItem,
   useRestoreGroceryItems,
@@ -13,10 +14,9 @@ import {
 } from "@/screens/meal-plan/grocery-remove-utils";
 import type { GroceryListItem } from "@shared/schema";
 
-export interface GroceryUndo {
+export interface GroceryUndo extends GroceryRemoval {
+  /** The Undo bar's text. `items` and `receipt` go back to the server as returned. */
   message: string;
-  /** The removed rows as the server returned them, sent back on Undo. */
-  items: GroceryListItem[];
 }
 
 /**
@@ -25,11 +25,26 @@ export interface GroceryUndo {
  * returned. The Undo stays until `dismissUndo` (the screen calls it on the
  * next action on the list) or the screen unmounts: no timer.
  */
+/**
+ * While the Undo bar shows, its polite live region reads the change out on
+ * Android, so an announcement there would be heard twice; iOS has no live
+ * regions and needs the announcement.
+ */
+function announceBesideUndoBar(text: string) {
+  if (Platform.OS !== "android")
+    AccessibilityInfo.announceForAccessibility(text);
+}
+
+/*
+ * The calls use mutateAsync, not mutate with per-call callbacks: TanStack
+ * runs mutate's per-call callbacks for the latest call only, so a second
+ * swipe before the first answer would drop the first one's failure toast.
+ */
 export function useGroceryRemoval(listId: number) {
   const toast = useToast();
-  const { mutate: removeMutate } = useRemoveGroceryItem();
-  const { mutate: clearMutate } = useClearGroceryItems();
-  const { mutate: restoreMutate, isPending: isUndoing } =
+  const { mutateAsync: removeAsync } = useRemoveGroceryItem();
+  const { mutateAsync: clearAsync } = useClearGroceryItems();
+  const { mutateAsync: restoreAsync, isPending: isUndoing } =
     useRestoreGroceryItems();
   const [undo, setUndo] = useState<GroceryUndo | null>(null);
 
@@ -38,65 +53,57 @@ export function useGroceryRemoval(listId: number) {
   const removeItem = useCallback(
     (item: Pick<GroceryListItem, "id" | "name">) => {
       setUndo(null);
-      removeMutate(
-        { listId, itemId: item.id },
-        {
-          onSuccess: (removed) => {
-            const { message, announcement } = describeRemoval(
-              [removed],
-              "remove",
-            );
-            setUndo({ message, items: [removed] });
-            AccessibilityInfo.announceForAccessibility(announcement);
-          },
-          onError: () =>
-            toast.error(`Couldn't remove ${item.name}. Please try again.`),
+      removeAsync({ listId, itemId: item.id }).then(
+        ({ items, receipt }) => {
+          const { message, announcement } = describeRemoval(items, "remove");
+          setUndo({ message, items, receipt });
+          announceBesideUndoBar(announcement);
         },
+        () => toast.error(`Couldn't remove ${item.name}. Please try again.`),
       );
     },
-    [listId, removeMutate, toast],
+    [listId, removeAsync, toast],
   );
 
   const clearItems = useCallback(
     (which: "checked" | "all") => {
       setUndo(null);
-      clearMutate(
-        { listId, which },
-        {
-          onSuccess: ({ items }) => {
-            if (items.length === 0) return;
-            const { message, announcement } = describeRemoval(items, which);
-            // Clear all asked first and has no Undo.
-            if (which === "checked") setUndo({ message, items });
+      clearAsync({ listId, which }).then(
+        ({ items, receipt }) => {
+          if (items.length === 0) return;
+          const { message, announcement } = describeRemoval(items, which);
+          if (which === "checked") {
+            setUndo({ message, items, receipt });
+            announceBesideUndoBar(announcement);
+          } else {
+            // Clear all asked first and has no Undo bar: the announcement
+            // is the only signal, on both platforms.
             AccessibilityInfo.announceForAccessibility(announcement);
-          },
-          onError: () =>
-            toast.error("Couldn't clear the list. Please try again."),
+          }
         },
+        () => toast.error("Couldn't clear the list. Please try again."),
       );
     },
-    [listId, clearMutate, toast],
+    [listId, clearAsync, toast],
   );
 
   const undoRemoval = useCallback(() => {
     if (!undo) return;
-    restoreMutate(
-      { listId, items: undo.items },
-      {
-        onSuccess: ({ items, skipped }) => {
-          setUndo(null);
-          const { announcement, skippedMessage } = describeRestore(
-            items,
-            skipped,
-          );
-          if (announcement)
-            AccessibilityInfo.announceForAccessibility(announcement);
-          if (skippedMessage) toast.info(skippedMessage);
-        },
-        onError: () => toast.error("Couldn't put it back. Please try again."),
+    restoreAsync({ listId, items: undo.items, receipt: undo.receipt }).then(
+      ({ items, skipped }) => {
+        setUndo(null);
+        const { announcement, skippedMessage } = describeRestore(
+          items,
+          skipped,
+        );
+        // The bar is gone, so no live region speaks for this one.
+        if (announcement)
+          AccessibilityInfo.announceForAccessibility(announcement);
+        if (skippedMessage) toast.info(skippedMessage);
       },
+      () => toast.error("Couldn't put it back. Please try again."),
     );
-  }, [listId, restoreMutate, toast, undo]);
+  }, [listId, restoreAsync, toast, undo]);
 
   return {
     undo,

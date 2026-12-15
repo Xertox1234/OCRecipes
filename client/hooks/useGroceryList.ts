@@ -224,8 +224,17 @@ async function removeFromCachedList(
 }
 
 /**
+ * What a remove or clear answers: the removed rows whole, and the server's
+ * signed receipt for their ids. Undo sends both back unchanged.
+ */
+export interface GroceryRemoval {
+  items: GroceryListItem[];
+  receipt: string;
+}
+
+/**
  * Swipe-to-remove. Optimistic; the server answers with the removed row
- * whole, which the screen keeps for Undo. Failure copy is the caller's
+ * whole and its Undo receipt, which the screen keeps for Undo. Failure copy is the caller's
  * (silentError), so the global net doesn't toast twice.
  */
 export function useRemoveGroceryItem() {
@@ -238,7 +247,7 @@ export function useRemoveGroceryItem() {
     }: {
       listId: number;
       itemId: number;
-    }): Promise<GroceryListItem> => {
+    }): Promise<GroceryRemoval> => {
       const res = await apiRequest(
         "DELETE",
         `/api/meal-plan/grocery-lists/${listId}/items/${itemId}`,
@@ -275,7 +284,7 @@ export function useClearGroceryItems() {
     }: {
       listId: number;
       which: "checked" | "all";
-    }): Promise<{ items: GroceryListItem[] }> => {
+    }): Promise<GroceryRemoval> => {
       const res = await apiRequest(
         "POST",
         `/api/meal-plan/grocery-lists/${listId}/items/clear`,
@@ -312,14 +321,14 @@ export function useRestoreGroceryItems() {
     mutationFn: async ({
       listId,
       items,
-    }: {
+      receipt,
+    }: GroceryRemoval & {
       listId: number;
-      items: GroceryListItem[];
     }): Promise<{ items: GroceryListItem[]; skipped: number }> => {
       const res = await apiRequest(
         "POST",
         `/api/meal-plan/grocery-lists/${listId}/items/restore`,
-        { items },
+        { items, receipt },
       );
       return res.json();
     },

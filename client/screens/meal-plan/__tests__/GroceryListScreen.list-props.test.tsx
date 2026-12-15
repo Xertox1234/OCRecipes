@@ -48,9 +48,9 @@ vi.mock("@/hooks/useGroceryList", () => ({
   useToggleGroceryItem: () => ({ mutate: vi.fn() }),
   useAddManualGroceryItem: () => ({ mutate: vi.fn() }),
   useAddGroceryItemToPantry: () => ({ mutate: vi.fn() }),
-  useRemoveGroceryItem: () => ({ mutate: vi.fn() }),
-  useClearGroceryItems: () => ({ mutate: vi.fn() }),
-  useRestoreGroceryItems: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveGroceryItem: () => ({ mutateAsync: vi.fn() }),
+  useClearGroceryItems: () => ({ mutateAsync: vi.fn() }),
+  useRestoreGroceryItems: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/context/ToastContext", () => ({
   useToast: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),

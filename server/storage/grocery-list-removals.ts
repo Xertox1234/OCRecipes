@@ -66,10 +66,11 @@ const sequenceRow = z.object({ handedOut: z.coerce.number() });
  * Undo: put removed rows back on the user's list under their ORIGINAL ids,
  * because a Coach card remembers the ids it created and its own Undo deletes
  * by them (`docs/solutions/logic-errors/undo-reinserting-under-new-ids-…`).
- * The rows come from the phone, so an id is taken only if the id sequence
- * has already handed it out: a planted future id would make someone else's
- * next insert collide. An id already in use is skipped (the row is back, or
- * it was never this user's). Same lock and cap as every other insert.
+ * The route takes only ids the user's signed Undo receipt covers
+ * (`server/lib/grocery-undo-receipt.ts`). As a second guard, an id is taken
+ * only if the id sequence has already handed it out: a planted future id
+ * would make someone else's next insert collide. An id already in use is
+ * skipped (the row is already back). Same lock and cap as every other insert.
  */
 export async function restoreGroceryListItemsForUser(
   listId: number,

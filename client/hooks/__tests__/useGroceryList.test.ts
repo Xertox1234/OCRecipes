@@ -562,7 +562,7 @@ describe("useRestoreGroceryItems", () => {
     vi.clearAllMocks();
   });
 
-  it("posts the removed rows back and refetches the list", async () => {
+  it("posts the removed rows and their receipt back and refetches the list", async () => {
     const { wrapper, queryClient } = createQueryWrapper();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
     const row = createMockGroceryListItem({
@@ -579,13 +579,14 @@ describe("useRestoreGroceryItems", () => {
       await result.current.mutateAsync({
         listId: 1,
         items: [row],
+        receipt: "r".repeat(64),
       });
     });
 
     expect(mockApiRequest).toHaveBeenCalledWith(
       "POST",
       "/api/meal-plan/grocery-lists/1/items/restore",
-      { items: [row] },
+      { items: [row], receipt: "r".repeat(64) },
     );
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/meal-plan/grocery-lists", 1],
