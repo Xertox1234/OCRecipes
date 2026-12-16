@@ -18,7 +18,12 @@ import { BorderRadius, Spacing } from "@/constants/theme";
 import type { KitHaptic, KitSpringName } from "@/constants/kit-motion";
 import {
   Chip,
+  ChoiceChips,
   KitText,
+  PortionRuler,
+  Slider,
+  Stepper,
+  Toggle,
   MacroBar,
   Ring,
   Row,
@@ -99,6 +104,66 @@ function MotionLab() {
           <GalleryButton key={h} label={h} onPress={() => haptic(h)} />
         ))}
       </Row>
+    </Section>
+  );
+}
+
+type Oil = "none" | "light" | "lots";
+
+function InputsLab() {
+  const [protein, setProtein] = useState(110);
+  const [cups, setCups] = useState(1.5);
+  const [servings, setServings] = useState(2);
+  const [oil, setOil] = useState<Oil | null>("light");
+  const [remind, setRemind] = useState(true);
+  return (
+    <Section title="Inputs">
+      <Slider
+        label="Daily protein target"
+        value={protein}
+        min={50}
+        max={200}
+        step={5}
+        format={(v) => `${v} g`}
+        onChange={setProtein}
+      />
+      <PortionRuler
+        label="How much did you have?"
+        value={cups}
+        min={0}
+        max={4}
+        step={0.25}
+        majorEvery={4}
+        format={(v) => `${v} ${v === 1 ? "cup" : "cups"}`}
+        onChange={setCups}
+      />
+      <Row spread>
+        <KitText variant="secondary">Servings</KitText>
+        <Stepper
+          label="Servings"
+          value={servings}
+          min={1}
+          max={12}
+          onChange={setServings}
+        />
+      </Row>
+      <KitText variant="secondary">Cooked in oil?</KitText>
+      <ChoiceChips
+        label="Cooked in oil?"
+        choices={[
+          { value: "none", label: "No oil" },
+          { value: "light", label: "Lightly" },
+          { value: "lots", label: "A lot" },
+        ]}
+        selected={oil}
+        onChange={setOil}
+      />
+      <Toggle
+        label="Remind me at dinner"
+        hint="A nudge at 6 pm if dinner isn't logged"
+        value={remind}
+        onChange={setRemind}
+      />
     </Section>
   );
 }
@@ -224,6 +289,8 @@ export default function KitGalleryScreen() {
           <Chip label="Filled" variant="filled" onPress={() => {}} />
         </Row>
       </Section>
+
+      <InputsLab />
 
       <MotionLab />
 
