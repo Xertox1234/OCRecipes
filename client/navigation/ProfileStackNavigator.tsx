@@ -27,6 +27,7 @@ import WeeklyReportScreen from "@/screens/WeeklyReportScreen";
 import WeeklyReportsScreen from "@/screens/WeeklyReportsScreen";
 import RealtimeVoiceTestScreen from "@/screens/RealtimeVoiceTestScreen";
 import CoachV2SpikeScreen from "@/screens/CoachV2SpikeScreen";
+import { SHOW_COACH_V2_SPIKE } from "@/screens/coach-v2-spike-flag";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import {
   LIBRARY_SCREEN_OPTIONS,
@@ -280,7 +281,7 @@ export default function ProfileStackNavigator() {
           }}
         />
       ) : null}
-      {__DEV__ ? (
+      {SHOW_COACH_V2_SPIKE ? (
         <Stack.Screen
           name="CoachV2Spike"
           component={CoachV2SpikeScreen}

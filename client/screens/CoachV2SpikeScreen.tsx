@@ -9,8 +9,8 @@
  *     (measure the card, then animate a clip from its rect to the screen),
  *     with drag-down to close. Reduce Motion swaps it for a cross-fade.
  *
- * Reached from Settings in a development build only. Numbers mean little in
- * a debug build; build with `--variant release` for the real test.
+ * Reached from Settings in dev builds, or with EXPO_PUBLIC_COACH_V2_SPIKE=1.
+ * Measure with `--no-dev --minify`: dev-mode numbers mean little.
  */
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
