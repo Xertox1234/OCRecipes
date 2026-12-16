@@ -13,6 +13,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
 import type { PlusMenuItem } from "./coach-composer-utils";
+import { followFor } from "./plus-menu-utils";
 
 const ITEMS: Record<
   PlusMenuItem,
@@ -58,14 +59,21 @@ export default function CoachPlusMenu({ items, onSelect, disabled }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    measure();
     // The keyboard moves the box while the menu is open (Android drops it
-    // when the menu takes focus): follow it.
+    // when the menu takes focus): follow it until it settles.
+    let cancel = followFor(measure);
+    const refollow = () => {
+      cancel();
+      cancel = followFor(measure);
+    };
     const subs = [
-      Keyboard.addListener("keyboardDidShow", measure),
-      Keyboard.addListener("keyboardDidHide", measure),
+      Keyboard.addListener("keyboardDidShow", refollow),
+      Keyboard.addListener("keyboardDidHide", refollow),
     ];
-    return () => subs.forEach((s) => s.remove());
+    return () => {
+      cancel();
+      subs.forEach((s) => s.remove());
+    };
   }, [open, measure]);
 
   // Disabled while open (the sheet closed under it, a turn began): close.
