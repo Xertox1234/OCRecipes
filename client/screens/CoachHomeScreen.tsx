@@ -26,6 +26,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
+import { CoachCardHost } from "@/components/coach/CoachCardHost";
+import { latestAssistantId } from "@/components/coach/card-host-utils";
+import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { KitText, SkeletonCard } from "@/components/kit";
@@ -164,9 +167,10 @@ export default function CoachHomeScreen() {
     setPendingReply(null);
   }
 
-  const send = async () => {
-    const text = inputText.trim();
-    if (!text || isStreaming) return;
+  const send = async (typed?: string) => {
+    const fromComposer = typed === undefined;
+    const text = (typed ?? inputText).trim();
+    if (!text || isStreaming || sentText !== null) return;
     setError(null);
     let id = conversationId;
     if (id === null) {
@@ -176,7 +180,7 @@ export default function CoachHomeScreen() {
         return;
       }
     }
-    setInputText("");
+    if (fromComposer) setInputText("");
     setIdAtSend(newestId);
     setSentText(text);
     startStream(id, text);
@@ -202,12 +206,53 @@ export default function CoachHomeScreen() {
     }
   };
 
+  // Cards act only on the newest Coach reply, and not while a reply is on
+  // its way; older replies' cards fold to receipts.
+  const liveReplyId = sentText === null ? latestAssistantId(rows) : null;
+  const onCardAction = useCallback(
+    (action: Record<string, unknown>) =>
+      runCoachBlockAction(action, navigation, {}),
+    [navigation],
+  );
+  const sendRef = useRef(send);
+  useEffect(() => {
+    sendRef.current = send;
+  });
+  const onQuickReply = useCallback((message: string) => {
+    void sendRef.current(message);
+  }, []);
+
   const renderMessage = useCallback(
-    (row: { message: { role: string; content: string } }) =>
-      row.message.role === "user" || row.message.role === "assistant" ? (
-        <ChatBubble role={row.message.role} content={row.message.content} />
-      ) : null,
-    [],
+    (row: {
+      message: {
+        id: number;
+        role: string;
+        content: string;
+        metadata?: unknown;
+      };
+    }) => {
+      const m = row.message;
+      if (m.role === "user")
+        return <ChatBubble role="user" content={m.content} />;
+      if (m.role !== "assistant") return null;
+      return (
+        <View>
+          {m.content.trim().length > 0 ? (
+            <ChatBubble role="assistant" content={m.content} />
+          ) : null}
+          <CoachCardHost
+            messageId={m.id}
+            metadata={m.metadata}
+            content={m.content}
+            live={m.id === liveReplyId}
+            replyInFlight={sentText !== null}
+            onAction={onCardAction}
+            onQuickReply={onQuickReply}
+          />
+        </View>
+      );
+    },
+    [liveReplyId, sentText, onCardAction, onQuickReply],
   );
 
   // The exchange in flight: the question at once, then the streaming reply,
