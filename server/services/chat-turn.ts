@@ -25,6 +25,7 @@ import {
 import { remixConversationMetadataSchema } from "@shared/schemas/recipe-chat";
 import { logger, toError } from "../lib/logger";
 import { handleCoachChat, STANDARD_SAFETY_MESSAGE } from "./coach-pro-chat";
+import { isMainCoachConversation } from "@shared/lib/main-coach-conversation";
 import {
   cardTurnFlags,
   readFamilyPlanningEnabled,
@@ -469,6 +470,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     userId: req.userId,
     content: sanitizedContent,
     safetyText: ctx.body.content,
+    mainConversation: isMainCoachConversation(ctx.conversation),
     screenContext: ctx.body.screenContext,
     warmUpId: ctx.body.warmUpId,
     ...cardTurnFlags(ctx.body, features, familyPlanningEnabled),
