@@ -122,6 +122,13 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     subtitle: "Development builds only",
     devOnly: true,
   },
+  {
+    id: "coachV2Spike",
+    icon: "activity",
+    label: "Coach v2 phone test",
+    subtitle: "Development builds only",
+    devOnly: true,
+  },
 ];
 
 export default function SettingsScreen() {
@@ -309,6 +316,9 @@ export default function SettingsScreen() {
           break;
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
+          break;
+        case "coachV2Spike":
+          navigation.navigate("CoachV2Spike");
           break;
         case "subscription":
           if (isPremium) {

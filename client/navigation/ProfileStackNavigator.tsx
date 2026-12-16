@@ -26,6 +26,7 @@ import FamilyProfileEditScreen from "@/screens/FamilyProfileEditScreen";
 import WeeklyReportScreen from "@/screens/WeeklyReportScreen";
 import WeeklyReportsScreen from "@/screens/WeeklyReportsScreen";
 import RealtimeVoiceTestScreen from "@/screens/RealtimeVoiceTestScreen";
+import CoachV2SpikeScreen from "@/screens/CoachV2SpikeScreen";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import {
   LIBRARY_SCREEN_OPTIONS,
@@ -79,6 +80,7 @@ export type ProfileStackParamList = LibraryRoutes & {
   WeeklyReports: undefined;
   /** Dev-only realtime voice test (Coach roadmap V3, step 1). */
   RealtimeVoiceTest: undefined;
+  CoachV2Spike: undefined;
 };
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
@@ -276,6 +278,13 @@ export default function ProfileStackNavigator() {
               <HeaderTitle title="Realtime voice test" showIcon={false} />
             ),
           }}
+        />
+      ) : null}
+      {__DEV__ ? (
+        <Stack.Screen
+          name="CoachV2Spike"
+          component={CoachV2SpikeScreen}
+          options={{ headerShown: false }}
         />
       ) : null}
     </Stack.Navigator>
