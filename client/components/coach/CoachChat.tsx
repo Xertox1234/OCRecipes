@@ -26,7 +26,10 @@ import { ChatBubble } from "@/components/ChatBubble";
 import { InlineError } from "@/components/InlineError";
 import { useTTS } from "@/hooks/useTTS";
 import CoachMicButton from "@/components/coach/CoachMicButton";
-import CoachPlusMenu from "@/components/coach/CoachPlusMenu";
+import CoachPlusMenu, {
+  CoachPlusButton,
+  usePlusMenu,
+} from "@/components/coach/CoachPlusMenu";
 import {
   briefAnswersVisible,
   composerControls,
@@ -2013,12 +2016,15 @@ export default function CoachChat({
     },
     [handleVoiceCallPress, sendFrom],
   );
+  // Not in front (the sheet closed, a screen pushed over it): shut.
+  const plusMenu = usePlusMenu(composerBusy || !isFocused);
   // The camera is Coach Pro's: its reply is a write card.
   const leadingAdornment = isCoachPro ? (
-    <CoachPlusMenu
+    <CoachPlusButton
       items={plusItems}
-      onSelect={handlePlusSelect}
-      // Not in front (the sheet closed, a screen pushed over it): shut.
+      open={plusMenu.open}
+      onToggle={plusMenu.toggle}
+      buttonRef={plusMenu.buttonRef}
       disabled={composerBusy || !isFocused}
     />
   ) : null;
@@ -2241,6 +2247,16 @@ export default function CoachChat({
         visible={stickToBottom.showJumpToLatest}
         onPress={stickToBottom.jumpToLatest}
       />
+      {/* Over the messages, pinned to the box's top edge: drawn in the chat,
+          not a Modal, so the keyboard stays up (owner 2026-12-15). */}
+      {isCoachPro ? (
+        <CoachPlusMenu
+          open={plusMenu.open}
+          items={plusItems}
+          onSelect={handlePlusSelect}
+          onClose={plusMenu.close}
+        />
+      ) : null}
       <CoachCardSheet
         sheetRef={cardSurfaces.sheetRef}
         target={cardSurfaces.sheetTarget}
