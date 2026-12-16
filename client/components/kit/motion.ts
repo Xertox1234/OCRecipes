@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import {
   useReducedMotion,
   withSpring,
@@ -26,17 +25,11 @@ export function kitAnimate(
 }
 
 /**
- * The kit's one place that reads Reduce Motion. Parts call
- * `animate(target, "settle")` and never pick spring numbers themselves.
+ * The kit's one place that reads Reduce Motion. Parts pass the result to
+ * `kitAnimate(target, "settle", reducedMotion)` and never pick spring
+ * numbers themselves. (A plain value, not a worklet closure, so it is safe
+ * to capture in useAnimatedStyle and gesture callbacks.)
  */
-export function useKitMotion() {
-  const reducedMotion = useReducedMotion() ?? false;
-  const animate = useCallback(
-    (target: number, name: KitSpringName, done?: AnimationCallback) => {
-      "worklet";
-      return kitAnimate(target, name, reducedMotion, done);
-    },
-    [reducedMotion],
-  );
-  return { reducedMotion, animate };
+export function useKitMotion(): { reducedMotion: boolean } {
+  return { reducedMotion: useReducedMotion() ?? false };
 }

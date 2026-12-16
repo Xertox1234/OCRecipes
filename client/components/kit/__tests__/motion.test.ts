@@ -27,12 +27,17 @@ describe("kitAnimate", () => {
 describe("useKitMotion", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("reads Reduce Motion once and applies it to every animation", () => {
+  it("reports Reduce Motion as a plain boolean", () => {
     vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
-    const timing = vi.spyOn(Reanimated, "withTiming");
     const { result } = renderHook(() => useKitMotion());
     expect(result.current.reducedMotion).toBe(true);
-    result.current.animate(1, "snappy");
-    expect(timing).toHaveBeenCalledWith(1, { duration: 0 }, undefined);
+  });
+
+  it("treats an unknown setting as motion allowed", () => {
+    vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(
+      null as unknown as boolean,
+    );
+    const { result } = renderHook(() => useKitMotion());
+    expect(result.current.reducedMotion).toBe(false);
   });
 });

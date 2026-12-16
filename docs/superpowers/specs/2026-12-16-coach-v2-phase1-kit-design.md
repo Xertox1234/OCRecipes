@@ -31,8 +31,8 @@ how it looks and feels.
   Motion. `REDUCED_FADE_MS` (200) for parts that cross-fade instead.
 - Named haptics: `tap`, `detent`, `confirm`, `success`, `warning`, `error`, mapped onto
   `useHaptics` by `useKitHaptics()`.
-- `useKitMotion()` / `kitAnimate()` in `client/components/kit/motion.ts`: the only place a
-  kit part reads Reduce Motion.
+- `useKitMotion()` (reads Reduce Motion once) and `kitAnimate(target, name, reducedMotion)`
+  in `client/components/kit/motion.ts`.
 
 Rule: a kit part never imports `withSpring`, `expo-haptics` or `useReducedMotion` directly.
 

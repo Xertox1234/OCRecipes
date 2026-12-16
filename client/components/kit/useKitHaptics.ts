@@ -27,13 +27,14 @@ const NOTIFICATION = {
  */
 export function useKitHaptics(): (name: KitHaptic) => void {
   const { impact, notification, selection } = useHaptics();
-  const gate = useRef(detentGate(40));
+  const gate = useRef<((nowMs: number) => boolean) | null>(null);
 
   return useCallback(
     (name: KitHaptic) => {
       const feedback = KIT_HAPTIC_MAP[name];
       switch (feedback.kind) {
         case "selection":
+          gate.current ??= detentGate(40);
           if (gate.current(Date.now())) selection();
           return;
         case "impact":
