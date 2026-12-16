@@ -63,6 +63,23 @@ it("shows the greeting, recap, three stat tiles and the pointer", () => {
   expect(screen.getByText("Tonight's plan is Lentil stew.")).toBeTruthy();
 });
 
+// Owner's Samsung, 2026-12-15 evening: a lone calories tile with no
+// sentence beside it. The bubble shrinks to its content, so a tile that
+// starts from zero width (flex: 1) drew as an empty pill.
+it("sizes a lone stat tile by its text, not from zero", () => {
+  setup({
+    localHour: 19,
+    consumedCalories: 0,
+    consumedProtein: 0,
+    proteinGoal: null,
+    tonightPlan: null,
+  });
+  expect(screen.queryByText(/protein left today/)).toBeNull();
+  const tile = screen.getByText("1,949").parentElement!;
+  expect(["", "auto"]).toContain(tile.style.flexBasis);
+  expect(tile.style.flexGrow).toBe("1");
+});
+
 it("reads as one coach message to a screen reader once the chat has started", () => {
   const brief = renderOpeningBrief(input, "full");
   renderComponent(

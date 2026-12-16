@@ -39,7 +39,11 @@ export default function BriefStatTiles({
 const styles = StyleSheet.create({
   stats: { flexDirection: "row", gap: Spacing.sm, marginVertical: 2 },
   stat: {
-    flex: 1,
+    // Start from the text's width, then share any spare room. `flex: 1`
+    // starts from zero, and in the brief's bubble (which shrinks to its
+    // content) a lone tile then collapsed to an empty pill.
+    flexGrow: 1,
+    flexShrink: 1,
     borderRadius: BorderRadius.xs,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.sm,
