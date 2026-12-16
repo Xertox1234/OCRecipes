@@ -21,6 +21,8 @@ export interface WriteCardSession {
   undoVisible: boolean;
   /** Undo on a log applied at once (T2) was used, refused or closed. */
   atOnceClosed: boolean;
+  /** Coach v2 meal estimate: "Just curious" folded it without logging. */
+  curious: boolean;
 }
 
 const EMPTY: WriteCardSession = {
@@ -33,6 +35,7 @@ const EMPTY: WriteCardSession = {
   undoError: null,
   undoVisible: false,
   atOnceClosed: false,
+  curious: false,
 };
 
 const sessions = new Map<string, WriteCardSession>();

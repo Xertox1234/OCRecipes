@@ -78,6 +78,7 @@ export function CoachCardHost({
         onWriteCardEdit={
           active && block.type === "write_card" ? onWriteCardEdit : undefined
         }
+        heroCards
       />
     );
   };

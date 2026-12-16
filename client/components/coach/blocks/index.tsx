@@ -66,6 +66,8 @@ interface BlockRendererProps {
   /** Coach write card: the user's edits (owned by the chat) and the setter. */
   writeCardEdits?: WriteCardEdits;
   onWriteCardEdit?: (cardId: string, edits: WriteCardEdits) => void;
+  /** Coach v2 home: draw the hero forms of cards (the meal estimate). */
+  heroCards?: boolean;
   /** A chat reply is on its way (the user sent the next message). */
   replyInFlight?: boolean;
   /**
@@ -139,6 +141,7 @@ function renderBlock(
     onWriteCardEdit,
     replyInFlight,
     presentation,
+    heroCards,
   }: Omit<
     BlockRendererProps,
     "animateEntry" | "entryDelayMs" | "onCardTap" | "messageId" | "blockIndex"
@@ -208,6 +211,7 @@ function renderBlock(
           onEdit={(e) => onWriteCardEdit?.(block.cardId, e)}
           replyInFlight={replyInFlight}
           isActive={isActive}
+          mealEstimate={heroCards}
         />
       );
     case "checked_trail":

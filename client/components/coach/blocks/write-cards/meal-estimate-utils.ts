@@ -1,0 +1,64 @@
+/**
+ * Coach v2 meal estimate card (Phase 3, PR 4): the words and edits behind a
+ * meal photo's food card shown as an estimate.
+ * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
+ */
+import type { ReceiptParts } from "@/components/kit/receipt-utils";
+import { foodCounts } from "@shared/lib/coach-write-card-math";
+import type {
+  FoodCardEdits,
+  FoodCardPayload,
+  WriteCardBlock,
+} from "@shared/schemas/coach-write-cards";
+
+/** A food card read from a meal photo: drawn as an estimate in the new home. */
+export function isMealEstimateCard(block: WriteCardBlock): boolean {
+  return (
+    block.kind === "food" &&
+    (block.payload as FoodCardPayload).fromPhoto === true
+  );
+}
+
+/** "680–930 kcal" on screen, "680 to 930 calories" aloud. */
+export function rangeText(r: { low: number; high: number }): {
+  text: string;
+  spoken: string;
+} {
+  return {
+    text: `${r.low}–${r.high} kcal`,
+    spoken: `${r.low} to ${r.high} calories`,
+  };
+}
+
+/** Tapping a food's chip: out of the meal, or back in at its own count. */
+export function toggleFood(
+  p: FoodCardPayload,
+  e: FoodCardEdits,
+  index: number,
+): number[] {
+  const counts = foodCounts(p, e);
+  return counts.map((c, i) =>
+    i !== index ? c : c > 0 ? 0 : Math.max(1, p.items[i].count),
+  );
+}
+
+const PORTION_WORDS: Record<number, string> = {
+  0.5: "Half",
+  1: "As shown",
+  2: "Double",
+};
+
+/** The portion ruler's reading. */
+export function portionText(portion: number): string {
+  return PORTION_WORDS[portion] ?? `${portion}×`;
+}
+
+/** The line a "Just curious" card folds into. */
+export function curiousReceipt(r: { low: number; high: number }): ReceiptParts {
+  const { text, spoken } = rangeText(r);
+  return {
+    action: "Estimated, not logged",
+    detail: text,
+    spokenDetail: spoken,
+  };
+}
