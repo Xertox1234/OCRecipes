@@ -122,6 +122,13 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     subtitle: "Development builds only",
     devOnly: true,
   },
+  {
+    id: "kitGallery",
+    icon: "grid",
+    label: "Kit gallery",
+    subtitle: "Development builds only",
+    devOnly: true,
+  },
 ];
 
 export default function SettingsScreen() {
@@ -309,6 +316,9 @@ export default function SettingsScreen() {
           break;
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
+          break;
+        case "kitGallery":
+          navigation.navigate("KitGallery");
           break;
         case "subscription":
           if (isPremium) {

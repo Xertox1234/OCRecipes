@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import React from "react";
+import { screen } from "@testing-library/react";
+import { renderComponent } from "../../../../test/utils/render-component";
+import { MacroBar } from "../MacroBar";
+import { Stat } from "../Stat";
+import { Ring } from "../Ring";
+import { Section } from "../Layout";
+import { KitText } from "../KitText";
+
+describe("kit display parts", () => {
+  it("Stat reads its label, value and spoken unit as one", () => {
+    renderComponent(
+      <Stat label="Protein" value={38} unit="g" spokenUnit="grams" />,
+    );
+    expect(screen.getByLabelText("Protein, 38 grams")).toBeDefined();
+  });
+
+  it("MacroBar reads every macro by name, not by colour", () => {
+    renderComponent(<MacroBar protein={38} carbs={72} fat={21} />);
+    expect(
+      screen.getByLabelText("Protein 38 grams, carbs 72 grams, fat 21 grams"),
+    ).toBeDefined();
+    expect(screen.getByText("Fat 21 g")).toBeDefined();
+  });
+
+  it("Ring shows what is left, or how far over the goal", () => {
+    const { unmount } = renderComponent(
+      <Ring label="Calories" value={1350} goal={2000} unit="kcal" />,
+    );
+    expect(screen.getByText("650")).toBeDefined();
+    expect(screen.getByText("kcal left")).toBeDefined();
+    unmount();
+    renderComponent(
+      <Ring label="Calories" value={2300} goal={2000} unit="kcal" />,
+    );
+    expect(screen.getByText("300")).toBeDefined();
+    expect(screen.getByText("kcal over")).toBeDefined();
+  });
+
+  it("Section titles and KitText titles are headers", () => {
+    renderComponent(
+      <Section title="Stats">
+        <KitText variant="title">Smoothie</KitText>
+      </Section>,
+    );
+    expect(screen.getAllByRole("header")).toHaveLength(2);
+  });
+});

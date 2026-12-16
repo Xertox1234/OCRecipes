@@ -1,0 +1,16 @@
+/**
+ * The Coach v2 parts kit. Cards are built from these parts only; each part
+ * takes its colours from today's theme and its motion and haptics from
+ * `@/constants/kit-motion`. Spec:
+ * docs/superpowers/specs/2026-12-16-coach-v2-phase1-kit-design.md
+ */
+export { Stack, Row, Section } from "./Layout";
+export { KitText, type KitTextVariant } from "./KitText";
+export { Stat, type StatAccent } from "./Stat";
+export { Ring } from "./Ring";
+export { MacroBar } from "./MacroBar";
+// Today's Chip already has the kit's press, select fade, haptic and
+// Reduce Motion behaviour, so the kit reuses it rather than redraws it.
+export { Chip } from "@/components/Chip";
+export { useKitHaptics } from "./useKitHaptics";
+export { kitAnimate, useKitMotion } from "./motion";
