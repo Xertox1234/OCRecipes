@@ -28,6 +28,11 @@ import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import { latestAssistantId } from "@/components/coach/card-host-utils";
+import {
+  filterValidBlocks,
+  readOnlyWriteCards,
+} from "@/components/coach/coach-chat-utils";
+import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
@@ -85,6 +90,8 @@ function HeaderButton({
     </Pressable>
   );
 }
+
+const NO_BLOCKS: readonly CoachBlock[] = [];
 
 export default function CoachHomeScreen() {
   const { theme } = useTheme();
@@ -167,17 +174,17 @@ export default function CoachHomeScreen() {
     setPendingReply(null);
   }
 
-  const send = async (typed?: string) => {
+  const send = async (typed?: string): Promise<boolean> => {
     const fromComposer = typed === undefined;
     const text = (typed ?? inputText).trim();
-    if (!text || isStreaming || sentText !== null) return;
+    if (!text || isStreaming || sentText !== null) return false;
     setError(null);
     let id = conversationId;
     if (id === null) {
       id = (await refetchMain()).data?.id ?? null;
       if (id === null) {
         setError("Couldn't start the chat. Check your connection.");
-        return;
+        return false;
       }
     }
     if (fromComposer) setInputText("");
@@ -185,6 +192,7 @@ export default function CoachHomeScreen() {
     setSentText(text);
     startStream(id, text);
     listRef.current?.scrollToEnd();
+    return true;
   };
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
@@ -206,9 +214,26 @@ export default function CoachHomeScreen() {
     }
   };
 
-  // Cards act only on the newest Coach reply, and not while a reply is on
-  // its way; older replies' cards fold to receipts.
-  const liveReplyId = sentText === null ? latestAssistantId(rows) : null;
+  // The cards saved with each Coach reply. Write cards are read-only here:
+  // the home does not offer write cards to the Coach yet (it sends no card
+  // capabilities), so an old card from today's chat must not offer Save.
+  const blocksByMessage = useMemo(() => {
+    const map = new Map<number, CoachBlock[]>();
+    for (const page of pages) {
+      for (const m of page) {
+        const raw = (m.metadata as { blocks?: unknown } | null | undefined)
+          ?.blocks;
+        if (!Array.isArray(raw)) continue;
+        const valid = filterValidBlocks(raw);
+        if (valid.length > 0) map.set(m.id, readOnlyWriteCards([valid])[0]);
+      }
+    }
+    return map;
+  }, [pages]);
+
+  // Cards act only on the newest Coach reply; older ones fold to receipts.
+  const liveReplyId = latestAssistantId(rows);
+  const replyInFlight = sentText !== null;
   const onCardAction = useCallback(
     (action: Record<string, unknown>) =>
       runCoachBlockAction(action, navigation, {}),
@@ -218,22 +243,23 @@ export default function CoachHomeScreen() {
   useEffect(() => {
     sendRef.current = send;
   });
-  const onQuickReply = useCallback((message: string) => {
-    void sendRef.current(message);
+  // Kept here, not in the row: the list unmounts rows it scrolls past.
+  const [usedKeys, setUsedKeys] = useState<ReadonlySet<string>>(new Set());
+  const onQuickReply = useCallback((message: string, blockKey: string) => {
+    void (async () => {
+      // Marked used only once it sent: a tap that could not send stays.
+      if (await sendRef.current(message)) {
+        setUsedKeys((prev) => new Set(prev).add(blockKey));
+      }
+    })();
   }, []);
 
   const renderMessage = useCallback(
-    (row: {
-      message: {
-        id: number;
-        role: string;
-        content: string;
-        metadata?: unknown;
-      };
-    }) => {
+    (row: { message: { id: number; role: string; content: string } }) => {
       const m = row.message;
-      if (m.role === "user")
+      if (m.role === "user") {
         return <ChatBubble role="user" content={m.content} />;
+      }
       if (m.role !== "assistant") return null;
       return (
         <View>
@@ -242,17 +268,30 @@ export default function CoachHomeScreen() {
           ) : null}
           <CoachCardHost
             messageId={m.id}
-            metadata={m.metadata}
+            blocks={blocksByMessage.get(m.id) ?? NO_BLOCKS}
             content={m.content}
             live={m.id === liveReplyId}
-            replyInFlight={sentText !== null}
+            replyInFlight={replyInFlight}
+            usedKeys={usedKeys}
             onAction={onCardAction}
             onQuickReply={onQuickReply}
           />
         </View>
       );
     },
-    [liveReplyId, sentText, onCardAction, onQuickReply],
+    [
+      blocksByMessage,
+      liveReplyId,
+      replyInFlight,
+      usedKeys,
+      onCardAction,
+      onQuickReply,
+    ],
+  );
+  // The list redraws a row only when its data or this changes.
+  const rowContext = useMemo(
+    () => ({ liveReplyId, replyInFlight, usedKeys, blocksByMessage }),
+    [liveReplyId, replyInFlight, usedKeys, blocksByMessage],
   );
 
   // The exchange in flight: the question at once, then the streaming reply,
@@ -342,6 +381,7 @@ export default function CoachHomeScreen() {
                 ref={listRef}
                 rows={rows}
                 renderMessage={renderMessage}
+                extraData={rowContext}
                 footer={liveFooter}
                 onLoadOlder={loadOlder}
                 onAwayFromEndChange={setAwayFromEnd}

@@ -99,3 +99,17 @@ export function latestAssistantId(rows: readonly TimelineRow[]): number | null {
   }
   return null;
 }
+
+// Finder cards need the recipe finder's handlers, which the new home does
+// not have yet: they show as receipts even on the newest reply.
+const NEEDS_FINDER = new Set([
+  "recipe_results",
+  "recipe_questions",
+  "recipe_offer",
+  "recipe_adjust",
+]);
+
+/** Drawn in full on the newest reply (else a receipt there too). */
+export function openWhenLive(block: CoachBlock): boolean {
+  return !NEEDS_FINDER.has(block.type);
+}

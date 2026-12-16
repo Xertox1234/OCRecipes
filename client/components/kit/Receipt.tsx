@@ -19,6 +19,8 @@ interface ReceiptProps extends ReceiptParts {
   onUndo?: () => void;
   /** After Undo: the line is struck through and says so. */
   undone?: boolean;
+  /** Inside a control that carries the label itself: not its own stop. */
+  nested?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export function Receipt({
   tone = "done",
   onUndo,
   undone,
+  nested,
   ...parts
 }: ReceiptProps) {
   const { theme } = useTheme();
@@ -61,8 +64,9 @@ export function Receipt({
     <Animated.View style={[styles.row, style]}>
       <View
         style={styles.textWrap}
-        accessible
-        accessibilityLabel={receiptSpoken(parts, undone)}
+        accessible={!nested}
+        importantForAccessibility={nested ? "no-hide-descendants" : "auto"}
+        accessibilityLabel={nested ? undefined : receiptSpoken(parts, undone)}
       >
         <Feather name={icon} size={14} color={iconColour} />
         <ThemedText

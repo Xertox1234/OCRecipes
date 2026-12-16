@@ -4,6 +4,7 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import {
   blockReceipt,
   latestAssistantId,
+  openWhenLive,
   shownWhenFolded,
 } from "../card-host-utils";
 
@@ -87,5 +88,14 @@ describe("latestAssistantId", () => {
       ]),
     ).toBe(3);
     expect(latestAssistantId([m(1, "user")])).toBeNull();
+  });
+});
+
+describe("openWhenLive", () => {
+  it("keeps recipe finder cards folded until the home has the finder", () => {
+    expect(
+      openWhenLive({ type: "recipe_results" } as unknown as CoachBlock),
+    ).toBe(false);
+    expect(openWhenLive(recipe)).toBe(true);
   });
 });

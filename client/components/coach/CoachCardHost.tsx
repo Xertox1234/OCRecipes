@@ -2,46 +2,44 @@
  * Coach v2 card host (Phase 2, PR 5). Draws a Coach reply's cards in the
  * timeline with today's card bodies: in full on the newest reply, folded to
  * a one-line receipt on older ones (tap to open it again, read-only).
+ *
+ * The screen owns what must outlive a row (the list unmounts rows it
+ * scrolls past): which quick replies were used. Write cards arrive
+ * read-only (the home does not offer write cards to the Coach yet), so no
+ * edits live here.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useState } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 
 import BlockRenderer from "@/components/coach/blocks";
 import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
-import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
 import { Spacing } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
-import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
-import { blockReceipt, shownWhenFolded } from "./card-host-utils";
-
-function blocksOf(metadata: unknown): CoachBlock[] {
-  const raw = (metadata as { blocks?: unknown } | null | undefined)?.blocks;
-  return Array.isArray(raw) ? filterValidBlocks(raw) : [];
-}
+import { blockReceipt, openWhenLive, shownWhenFolded } from "./card-host-utils";
 
 export function CoachCardHost({
   messageId,
-  metadata,
+  blocks,
   content,
   live,
   replyInFlight,
+  usedKeys,
   onAction,
   onQuickReply,
 }: {
   messageId: number;
-  metadata: unknown;
+  blocks: readonly CoachBlock[];
   content: string;
   /** The newest Coach reply: its cards are open and act. */
   live: boolean;
   replyInFlight: boolean;
+  usedKeys: ReadonlySet<string>;
   onAction: (action: Record<string, unknown>) => void;
-  onQuickReply: (message: string) => void;
+  /** Sends the chip's message; the screen marks it used once it went. */
+  onQuickReply: (message: string, blockKey: string) => void;
 }) {
-  const blocks = useMemo(() => blocksOf(metadata), [metadata]);
-  const [edits, setEdits] = useState<Record<string, WriteCardEdits>>({});
-  const [used, setUsed] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
 
   if (blocks.length === 0) return null;
@@ -57,59 +55,55 @@ export function CoachCardHost({
         blockIndex={index}
         messageContent={content}
         isActive={active}
-        isUsed={used.has(key)}
+        isUsed={usedKeys.has(key)}
         replyInFlight={replyInFlight}
         onAction={active ? onAction : undefined}
         onQuickReply={
-          active
-            ? (message, blockKey) => {
-                if (blockKey) setUsed((prev) => new Set(prev).add(blockKey));
-                onQuickReply(message);
-              }
-            : undefined
-        }
-        writeCardEdits={
-          block.type === "write_card" ? edits[block.cardId] : undefined
-        }
-        onWriteCardEdit={
-          active
-            ? (cardId, e) => setEdits((prev) => ({ ...prev, [cardId]: e }))
-            : undefined
+          active ? (message) => onQuickReply(message, key) : undefined
         }
       />
     );
   };
 
-  if (live) {
+  const receipt = (block: CoachBlock, index: number) => {
+    const parts = blockReceipt(block);
+    const canOpen = openWhenLive(block);
     return (
-      <View style={styles.cards}>{blocks.map((b, i) => card(b, i, true))}</View>
+      <Pressable
+        key={`${messageId}-${index}`}
+        disabled={!canOpen}
+        onPress={() => {
+          setOpened((prev) => new Set(prev).add(index));
+          AccessibilityInfo.announceForAccessibility("Card opened");
+        }}
+        accessibilityRole={canOpen ? "button" : "text"}
+        accessibilityLabel={receiptSpoken(parts)}
+        accessibilityHint={canOpen ? "Opens the card, read-only" : undefined}
+        accessibilityState={canOpen ? { expanded: false } : undefined}
+        style={styles.receipt}
+      >
+        <Receipt
+          {...parts}
+          nested
+          tone={
+            block.type === "write_card" && block.status === "saved"
+              ? "done"
+              : "info"
+          }
+        />
+      </Pressable>
     );
-  }
+  };
 
   return (
     <View style={styles.cards}>
       {blocks.map((block, index) => {
-        if (!shownWhenFolded(block)) return null;
-        if (opened.has(index)) return card(block, index, false);
-        return (
-          <Pressable
-            key={`${messageId}-${index}`}
-            onPress={() => setOpened((prev) => new Set(prev).add(index))}
-            accessibilityRole="button"
-            accessibilityLabel={receiptSpoken(blockReceipt(block))}
-            accessibilityHint="Opens the card"
-            style={styles.receipt}
-          >
-            <Receipt
-              {...blockReceipt(block)}
-              tone={
-                block.type === "write_card" && block.status === "saved"
-                  ? "done"
-                  : "info"
-              }
-            />
-          </Pressable>
-        );
+        if (live && openWhenLive(block)) return card(block, index, true);
+        if (!live && !shownWhenFolded(block)) return null;
+        if (opened.has(index) && openWhenLive(block)) {
+          return card(block, index, false);
+        }
+        return receipt(block, index);
       })}
     </View>
   );

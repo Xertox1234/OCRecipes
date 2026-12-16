@@ -43,8 +43,11 @@ export function TimelineList({
   onLoadOlder,
   onAwayFromEndChange,
   onTopDayChange,
+  extraData,
 }: {
   ref?: React.Ref<TimelineListHandle>;
+  /** Anything outside `rows` that rows draw from: a change redraws them. */
+  extraData?: unknown;
   rows: TimelineRow[];
   renderMessage: (row: MessageRow) => React.ReactElement | null;
   /** The live exchange (a question just sent, the reply streaming in). */
@@ -97,9 +100,10 @@ export function TimelineList({
       keyExtractor={(row) => row.key}
       getItemType={(row) => row.kind}
       renderItem={renderItem}
+      extraData={extraData}
       estimatedItemSize={90}
-      // Off until the cards (PR 5) are checked for local state: a recycled
-      // card would carry its edits into another message.
+      // Off: a card host keeps which receipts are open, and a recycled row
+      // would carry that into another message.
       recycleItems={false}
       alignItemsAtEnd
       maintainScrollAtEnd
