@@ -63,12 +63,22 @@ export const foodCardPayloadSchema = z.object({
         }),
         count: z.number().int().min(0).max(MAX_FOOD_COUNT),
         source: z.enum(["lookup", "estimate"]),
+        /**
+         * Coach v2 meal estimate: how sure the photo model was of this food
+         * (0 to 1), which sets how wide its calorie range is.
+         */
+        confidence: z.number().min(0).max(1).optional(),
       }),
     )
     .min(1)
     .max(8),
   mealType: writeCardMealTypeSchema,
   day: writeCardDaySchema,
+  /**
+   * Coach v2 meal estimate: read from a meal photo, so the card offers the
+   * portion and cooking-oil edits. Older apps ignore it.
+   */
+  fromPhoto: z.literal(true).optional(),
 });
 export type FoodCardPayload = z.infer<typeof foodCardPayloadSchema>;
 
@@ -282,6 +292,10 @@ export const foodEditsSchema = z
     counts: z.array(z.number().int().min(0).max(MAX_FOOD_COUNT)).max(8),
     mealType: writeCardMealTypeSchema,
     day: writeCardDaySchema,
+    /** Meal photo only: the whole meal, from half to double, in quarters. */
+    portion: z.number().min(0.5).max(2).multipleOf(0.25),
+    /** Meal photo only: oil or butter it was cooked in, a fixed amount. */
+    cookingOil: z.enum(["none", "little", "lot"]),
   })
   .partial()
   .strict();

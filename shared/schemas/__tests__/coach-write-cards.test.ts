@@ -42,6 +42,22 @@ describe("write-card edit schemas", () => {
     expect(foodEditsSchema.safeParse({ counts: [1.5] }).success).toBe(false);
   });
 
+  it("a meal photo's portion is half to double, in quarters", () => {
+    for (const portion of [0.5, 1.25, 2]) {
+      expect(foodEditsSchema.safeParse({ portion }).success).toBe(true);
+    }
+    for (const portion of [0.25, 0.6, 2.25]) {
+      expect(foodEditsSchema.safeParse({ portion }).success).toBe(false);
+    }
+  });
+
+  it("cooking oil is none, a little or a lot", () => {
+    expect(foodEditsSchema.safeParse({ cookingOil: "lot" }).success).toBe(true);
+    expect(foodEditsSchema.safeParse({ cookingOil: "cup" }).success).toBe(
+      false,
+    );
+  });
+
   it("food edits never carry nutrition", () => {
     expect(foodEditsSchema.safeParse({ calories: 10 }).success).toBe(false);
   });

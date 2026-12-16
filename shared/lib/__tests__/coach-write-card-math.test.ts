@@ -113,6 +113,16 @@ describe("foodTotal", () => {
     expect(foodTotal(food, {})).toBe(226);
   });
 
+  it("scales by a meal photo's portion and adds its cooking oil", () => {
+    // 226 for the meal, halved, plus one teaspoon of oil (40 kcal).
+    expect(foodTotal(food, { portion: 0.5, cookingOil: "little" })).toBe(153);
+  });
+
+  it("is zero with every food at zero, whatever the oil", () => {
+    // Nothing to log, so no "Log 40 cal" for the oil alone.
+    expect(foodTotal(food, { counts: [0, 0], cookingOil: "lot" })).toBe(0);
+  });
+
   it("uses edited counts", () => {
     expect(foodTotal(food, { counts: [3, 1] })).toBe(298);
     expect(foodTotal(food, { counts: [0, 0] })).toBe(0);

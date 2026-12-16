@@ -90,6 +90,7 @@ describe("photoFoodsToCardItems", () => {
         perUnit: { calories: 330, protein: 62, carbs: 0, fat: 7.2 },
         count: 1,
         source: "lookup",
+        confidence: 0.9,
       },
     ]);
   });
@@ -188,6 +189,8 @@ describe("buildPhotoFoodCard", () => {
     expect(result.payload?.items).toHaveLength(2);
     expect(result.payload?.mealType).toBe("breakfast");
     expect(result.payload?.day).toBe("today");
+    // Marked as a meal photo, so the app can show it as an estimate.
+    expect(result.payload?.fromPhoto).toBe(true);
     expect(result.skipped).toBe(0);
   });
 

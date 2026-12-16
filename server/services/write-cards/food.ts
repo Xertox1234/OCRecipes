@@ -5,6 +5,7 @@ import {
   type FoodCardPayload,
 } from "@shared/schemas/coach-write-cards";
 import { foodCounts } from "@shared/lib/coach-write-card-math";
+import { COOKING_OIL, oilTeaspoons } from "@shared/lib/meal-estimate";
 import { lookupNutrition as defaultLookupNutrition } from "../nutrition-lookup";
 import { parseServingGrams } from "../barcode-lookup";
 import { scaleToGrams } from "../portion-nutrition";
@@ -200,6 +201,12 @@ function parseFoodEdits(p: FoodCardPayload, raw: unknown): FoodCardEdits {
   if (parsed.data.counts && parsed.data.counts.length !== p.items.length) {
     throw new WriteCardEditError("These changes can't be saved.");
   }
+  // Portion and cooking oil belong to a meal photo's estimate only.
+  const photoOnly =
+    parsed.data.portion !== undefined || parsed.data.cookingOil !== undefined;
+  if (photoOnly && !p.fromPhoto) {
+    throw new WriteCardEditError("These changes can't be saved.");
+  }
   return parsed.data;
 }
 
@@ -244,11 +251,30 @@ export async function performFoodSave(
       ? sameElapsedTimeOnPreviousDay(ctx.now, ctx.tz)
       : undefined;
 
+  // A meal photo's whole-meal portion and cooking oil (Coach v2 estimate).
+  const portion = edits.portion ?? 1;
+  const oilTsp = oilTeaspoons(edits.cookingOil);
+  const rows = payload.items.map((item, i) => ({
+    item,
+    servings: counts[i] * portion,
+  }));
+  if (oilTsp > 0) {
+    rows.push({
+      item: {
+        name: "Cooking oil",
+        unitLabel: "1 tsp",
+        perUnit: COOKING_OIL.perTeaspoon,
+        count: oilTsp,
+        source: "estimate",
+      },
+      servings: oilTsp,
+    });
+  }
+
   const scannedItemIds: number[] = [];
   // Sequential on one tx client (database rules: never Promise.all on a tx).
-  for (let i = 0; i < payload.items.length; i++) {
-    if (counts[i] === 0) continue;
-    const item = payload.items[i];
+  for (const { item, servings } of rows) {
+    if (servings === 0) continue;
     const scanned = await createScannedItemWithLog(
       {
         userId: ctx.userId,
@@ -263,7 +289,7 @@ export async function performFoodSave(
       {
         mealType,
         source: "coach",
-        servings: String(counts[i]),
+        servings: String(servings),
         ...(occurredAt && { occurredAt }),
       },
       tx,
