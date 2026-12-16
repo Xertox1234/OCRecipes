@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { writeCardRefreshKeys } from "@/lib/write-card-refresh";
+import { COACH_TIMELINE_KEY } from "@/hooks/useCoachTimeline";
 import type {
   WriteCardKind,
   WriteCardStatus,
@@ -23,6 +24,8 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
     for (const queryKey of writeCardRefreshKeys(kind)) {
       void queryClient.invalidateQueries({ queryKey });
     }
+    // The new Coach home (coachV2) reads cards from the timeline.
+    void queryClient.invalidateQueries({ queryKey: [...COACH_TIMELINE_KEY] });
     return queryClient.invalidateQueries({
       predicate: (q) =>
         typeof q.queryKey[0] === "string" &&

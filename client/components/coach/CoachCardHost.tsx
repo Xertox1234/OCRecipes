@@ -4,9 +4,8 @@
  * a one-line receipt on older ones (tap to open it again, read-only).
  *
  * The screen owns what must outlive a row (the list unmounts rows it
- * scrolls past): which quick replies were used. Write cards arrive
- * read-only (the home does not offer write cards to the Coach yet), so no
- * edits live here.
+ * scrolls past): which quick replies were used and the edits to write
+ * cards. Write cards on older replies arrive locked (`timelineCards`).
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import React, { useState } from "react";
@@ -17,6 +16,7 @@ import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { blockReceipt, openWhenLive, shownWhenFolded } from "./card-host-utils";
 
 export function CoachCardHost({
@@ -24,21 +24,29 @@ export function CoachCardHost({
   blocks,
   content,
   live,
+  liveCardId,
   replyInFlight,
   usedKeys,
   onAction,
   onQuickReply,
+  cardEdits,
+  onWriteCardEdit,
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
   content: string;
   /** The newest Coach reply: its cards are open and act. */
   live: boolean;
+  /** The live write card, wherever it is: it acts even on an older reply. */
+  liveCardId: string | null;
   replyInFlight: boolean;
   usedKeys: ReadonlySet<string>;
   onAction: (action: Record<string, unknown>) => void;
   /** Sends the chip's message; the screen marks it used once it went. */
   onQuickReply: (message: string, blockKey: string) => void;
+  /** The user's edits to write cards, by card id. */
+  cardEdits: Readonly<Record<string, WriteCardEdits>>;
+  onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
 
@@ -60,6 +68,15 @@ export function CoachCardHost({
         onAction={active ? onAction : undefined}
         onQuickReply={
           active ? (message) => onQuickReply(message, key) : undefined
+        }
+        // Only a live card's local edits: a saved card shows what was saved.
+        writeCardEdits={
+          block.type === "write_card" && block.status === "live"
+            ? cardEdits[block.cardId]
+            : undefined
+        }
+        onWriteCardEdit={
+          active && block.type === "write_card" ? onWriteCardEdit : undefined
         }
       />
     );
@@ -98,6 +115,9 @@ export function CoachCardHost({
   return (
     <View style={styles.cards}>
       {blocks.map((block, index) => {
+        if (block.type === "write_card" && block.cardId === liveCardId) {
+          return card(block, index, true);
+        }
         if (live && openWhenLive(block)) return card(block, index, true);
         if (!live && !shownWhenFolded(block)) return null;
         if (opened.has(index) && openWhenLive(block)) {

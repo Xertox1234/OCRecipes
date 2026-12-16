@@ -7,7 +7,13 @@
  */
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { ReceiptParts } from "@/components/kit/receipt-utils";
+import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import type { TimelineRow } from "./timeline-utils";
+import {
+  latestLiveWriteCard,
+  lockOlderWriteCards,
+  readOnlyWriteCards,
+} from "./coach-chat-utils";
 
 const WRITE_CARD_NAMES: Record<string, string> = {
   food: "Food",
@@ -112,4 +118,43 @@ const NEEDS_FINDER = new Set([
 /** Drawn in full on the newest reply (else a receipt there too). */
 export function openWhenLive(block: CoachBlock): boolean {
   return !NEEDS_FINDER.has(block.type);
+}
+
+/**
+ * Phase 3, PR 1: the cards each reply shows in the timeline, with write cards
+ * locked the way today's Coach locks them: a live card stays live until a
+ * newer write card replaces it, whatever replies come between
+ * (`lockOlderWriteCards`). Without Coach Pro every write card is read-only
+ * (owner ruling 2026-11-30). `raw` is in timeline order, oldest first.
+ */
+export function timelineCards(
+  raw: ReadonlyMap<number, CoachBlock[]>,
+  isCoachPro: boolean,
+): Map<number, CoachBlock[]> {
+  const ids = [...raw.keys()];
+  const lists = ids.map((id) => raw.get(id)!);
+  const locked = isCoachPro
+    ? lockOlderWriteCards(lists)
+    : readOnlyWriteCards(lists);
+  return new Map(ids.map((id, i) => [id, locked[i]]));
+}
+
+/**
+ * The live write card across the timeline (null: none) and the user's edits
+ * to it, sent with the next message so the Coach answers about the card as
+ * it stands.
+ */
+export function liveCard(
+  cards: ReadonlyMap<number, CoachBlock[]>,
+  edits: Readonly<Record<string, WriteCardEdits>>,
+): {
+  cardId: string;
+  edits?: WriteCardEdits;
+} | null {
+  const live = latestLiveWriteCard([...cards.values()]);
+  if (!live) return null;
+  const cardEdits = edits[live.cardId];
+  return cardEdits
+    ? { cardId: live.cardId, edits: cardEdits }
+    : { cardId: live.cardId };
 }

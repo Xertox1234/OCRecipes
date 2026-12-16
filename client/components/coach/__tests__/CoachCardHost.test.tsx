@@ -8,8 +8,17 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 // Today's card bodies are tested on their own; here a stand-in shows which
 // card was drawn and whether it acts.
 vi.mock("@/components/coach/blocks", () => ({
-  default: (p: { block: { type: string }; isActive?: boolean }) => (
-    <span>{`card ${p.block.type} ${p.isActive ? "active" : "read-only"}`}</span>
+  default: (p: {
+    block: { type: string };
+    isActive?: boolean;
+    writeCardEdits?: { counts?: number[] };
+    onWriteCardEdit?: (id: string, e: object) => void;
+  }) => (
+    <span>
+      {`card ${p.block.type} ${p.isActive ? "active" : "read-only"}`}
+      {p.writeCardEdits ? ` edits ${p.writeCardEdits.counts?.join(",")}` : ""}
+      {p.onWriteCardEdit ? " editable" : ""}
+    </span>
   ),
 }));
 vi.mock("@/hooks/useHaptics", () => ({
@@ -43,10 +52,13 @@ const host = (live: boolean) => (
     blocks={blocks}
     content="Here you go"
     live={live}
+    liveCardId={null}
     replyInFlight={false}
     usedKeys={new Set()}
     onAction={vi.fn()}
     onQuickReply={vi.fn()}
+    cardEdits={{}}
+    onWriteCardEdit={vi.fn()}
   />
 );
 
@@ -83,12 +95,71 @@ describe("CoachCardHost", () => {
         blocks={[]}
         content="Just text"
         live
+        liveCardId={null}
         replyInFlight={false}
         usedKeys={new Set()}
         onAction={vi.fn()}
         onQuickReply={vi.fn()}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
       />,
     );
     expect(container.textContent).toBe("");
+  });
+
+  it("hands a live write card its edits and lets it change them", () => {
+    const card = {
+      type: "write_card",
+      kind: "food",
+      status: "live",
+      cardId: "c1",
+      payload: {},
+    } as unknown as CoachBlock;
+    renderComponent(
+      <CoachCardHost
+        messageId={7}
+        blocks={[card]}
+        content=""
+        live
+        liveCardId={null}
+        replyInFlight={false}
+        usedKeys={new Set()}
+        onAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        cardEdits={{ c1: { counts: [2] } }}
+        onWriteCardEdit={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("card write_card active edits 2 editable"),
+    ).toBeTruthy();
+  });
+
+  it("keeps the live write card acting on an older reply", () => {
+    const card = {
+      type: "write_card",
+      kind: "food",
+      status: "live",
+      cardId: "c1",
+      payload: {},
+    } as unknown as CoachBlock;
+    renderComponent(
+      <CoachCardHost
+        messageId={7}
+        blocks={[card, blocks[1]]}
+        content=""
+        live={false}
+        liveCardId="c1"
+        replyInFlight={false}
+        usedKeys={new Set()}
+        onAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("card write_card active editable")).toBeTruthy();
+    // The reply's one-time controls still fold away.
+    expect(screen.queryByText(/quick_replies/)).toBeNull();
   });
 });

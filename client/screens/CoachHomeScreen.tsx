@@ -27,17 +27,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
-import { latestAssistantId } from "@/components/coach/card-host-utils";
 import {
-  filterValidBlocks,
-  readOnlyWriteCards,
-} from "@/components/coach/coach-chat-utils";
+  latestAssistantId,
+  liveCard,
+  timelineCards,
+} from "@/components/coach/card-host-utils";
+import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { KitText, SkeletonCard } from "@/components/kit";
 import { useTheme } from "@/hooks/useTheme";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachStream } from "@/hooks/useCoachStream";
 import {
@@ -106,6 +109,16 @@ export default function CoachHomeScreen() {
   const [error, setError] = useState<string | null>(null);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
+  // The user's edits to write cards (counts, ticks), by card id. Kept here:
+  // the list unmounts rows it scrolls past.
+  const [cardEdits, setCardEdits] = useState<
+    Readonly<Record<string, WriteCardEdits>>
+  >({});
+  const onWriteCardEdit = useCallback(
+    (cardId: string, edits: WriteCardEdits) =>
+      setCardEdits((prev) => ({ ...prev, [cardId]: edits })),
+    [],
+  );
 
   const { data: main, refetch: refetchMain } = useMainCoachConversation();
   const conversationId = main?.id ?? null;
@@ -141,6 +154,33 @@ export default function CoachHomeScreen() {
   // is drawn by the screen until something newer reaches the timeline.
   const [idAtSend, setIdAtSend] = useState<number | null>(null);
   const newestId = newestMessageId(pages);
+
+  // The cards saved with each Coach reply, oldest first. A write card stays
+  // live until a newer one replaces it; without Coach Pro all are read-only
+  // (card-host-utils, as today's Coach).
+  const isCoachPro = usePremiumFeature("coachPro");
+  const blocksByMessage = useMemo(() => {
+    const map = new Map<number, CoachBlock[]>();
+    for (const row of rows) {
+      if (row.kind !== "message") continue;
+      const raw = (
+        row.message.metadata as { blocks?: unknown } | null | undefined
+      )?.blocks;
+      if (!Array.isArray(raw)) continue;
+      const valid = filterValidBlocks(raw);
+      if (valid.length > 0) map.set(row.message.id, valid);
+    }
+    return timelineCards(map, isCoachPro);
+  }, [rows, isCoachPro]);
+
+  // The newest Coach reply's cards are open and act; so does the live write
+  // card wherever it is. Older cards fold to receipts.
+  const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
+  const openCard = useMemo(
+    () => liveCard(blocksByMessage, cardEdits),
+    [blocksByMessage, cardEdits],
+  );
+  const liveCardId = openCard?.cardId ?? null;
 
   const finishReply = (fullText: string) => {
     setPendingReply(fullText);
@@ -190,7 +230,15 @@ export default function CoachHomeScreen() {
     if (fromComposer) setInputText("");
     setIdAtSend(newestId);
     setSentText(text);
-    startStream(id, text);
+    // Offer write cards, and tell the Coach how the live card stands now.
+    const liveCardEdits = openCard?.edits && {
+      cardId: openCard.cardId,
+      edits: openCard.edits,
+    };
+    startStream(id, text, {
+      writeCards: true,
+      ...(liveCardEdits && { liveCard: liveCardEdits }),
+    });
     listRef.current?.scrollToEnd();
     return true;
   };
@@ -214,25 +262,6 @@ export default function CoachHomeScreen() {
     }
   };
 
-  // The cards saved with each Coach reply. Write cards are read-only here:
-  // the home does not offer write cards to the Coach yet (it sends no card
-  // capabilities), so an old card from today's chat must not offer Save.
-  const blocksByMessage = useMemo(() => {
-    const map = new Map<number, CoachBlock[]>();
-    for (const page of pages) {
-      for (const m of page) {
-        const raw = (m.metadata as { blocks?: unknown } | null | undefined)
-          ?.blocks;
-        if (!Array.isArray(raw)) continue;
-        const valid = filterValidBlocks(raw);
-        if (valid.length > 0) map.set(m.id, readOnlyWriteCards([valid])[0]);
-      }
-    }
-    return map;
-  }, [pages]);
-
-  // Cards act only on the newest Coach reply; older ones fold to receipts.
-  const liveReplyId = latestAssistantId(rows);
   const replyInFlight = sentText !== null;
   const onCardAction = useCallback(
     (action: Record<string, unknown>) =>
@@ -271,10 +300,13 @@ export default function CoachHomeScreen() {
             blocks={blocksByMessage.get(m.id) ?? NO_BLOCKS}
             content={m.content}
             live={m.id === liveReplyId}
+            liveCardId={liveCardId}
             replyInFlight={replyInFlight}
             usedKeys={usedKeys}
             onAction={onCardAction}
             onQuickReply={onQuickReply}
+            cardEdits={cardEdits}
+            onWriteCardEdit={onWriteCardEdit}
           />
         </View>
       );
@@ -282,16 +314,33 @@ export default function CoachHomeScreen() {
     [
       blocksByMessage,
       liveReplyId,
+      liveCardId,
       replyInFlight,
       usedKeys,
       onCardAction,
       onQuickReply,
+      cardEdits,
+      onWriteCardEdit,
     ],
   );
   // The list redraws a row only when its data or this changes.
   const rowContext = useMemo(
-    () => ({ liveReplyId, replyInFlight, usedKeys, blocksByMessage }),
-    [liveReplyId, replyInFlight, usedKeys, blocksByMessage],
+    () => ({
+      liveReplyId,
+      liveCardId,
+      replyInFlight,
+      usedKeys,
+      blocksByMessage,
+      cardEdits,
+    }),
+    [
+      liveReplyId,
+      liveCardId,
+      replyInFlight,
+      usedKeys,
+      blocksByMessage,
+      cardEdits,
+    ],
   );
 
   // The exchange in flight: the question at once, then the streaming reply,
