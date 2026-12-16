@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import React from "react";
+import { screen } from "@testing-library/react";
+import { renderComponent } from "../../../../test/utils/render-component";
+import { TimelineList } from "../TimelineList";
+import type { TimelineRow } from "../timeline-utils";
+
+// A plain stand-in for the list: renders every row in order, plus the footer.
+const listProps = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+}));
+vi.mock("@legendapp/list/react-native", () => ({
+  LegendList: (props: {
+    data: TimelineRow[];
+    renderItem: (i: { item: TimelineRow; index: number }) => React.ReactNode;
+    ListFooterComponent?: React.ReactNode;
+  }) => {
+    listProps.current = props;
+    return (
+      <div>
+        {props.data.map((item, index) => (
+          <div key={item.key}>{props.renderItem({ item, index })}</div>
+        ))}
+        {props.ListFooterComponent}
+      </div>
+    );
+  },
+}));
+
+const rows: TimelineRow[] = [
+  { kind: "day", key: "day-2026-12-15", day: "2026-12-15", label: "Yesterday" },
+  {
+    kind: "message",
+    key: "msg-1",
+    day: "2026-12-15",
+    message: { id: 1, role: "user", content: "hello", createdAt: "x" },
+  },
+];
+
+describe("TimelineList", () => {
+  it("draws day dividers as headers and messages through the screen", () => {
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={(row) => <span>{`message ${row.message.content}`}</span>}
+        footer={<span>live exchange</span>}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Yesterday")).toBeTruthy();
+    expect(screen.getByText("message hello")).toBeTruthy();
+    expect(screen.getByText("live exchange")).toBeTruthy();
+  });
+
+  it("is a bottom-aligned chat list that pages older messages from the top", () => {
+    const onLoadOlder = vi.fn();
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={onLoadOlder}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    expect(listProps.current).toMatchObject({
+      alignItemsAtEnd: true,
+      maintainScrollAtEnd: true,
+      initialScrollAtEnd: true,
+      onStartReached: onLoadOlder,
+    });
+  });
+
+  it("reports leaving and returning to the newest message once each", () => {
+    const onAway = vi.fn();
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={onAway}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    const onScroll = listProps.current.onScroll as (e: unknown) => void;
+    const at = (y: number) => ({
+      nativeEvent: {
+        contentOffset: { y },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 800 },
+      },
+    });
+    onScroll(at(100));
+    onScroll(at(50));
+    onScroll(at(1200));
+    expect(onAway.mock.calls).toEqual([[true], [false]]);
+  });
+});

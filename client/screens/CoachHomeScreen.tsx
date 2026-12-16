@@ -5,14 +5,8 @@
  * and today's composer. The side menu, timeline and cards follow.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { useCallback, useState } from "react";
-import {
-  AccessibilityInfo,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
@@ -27,14 +21,19 @@ import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/context/ToastContext";
 import { useCoachStream } from "@/hooks/useCoachStream";
 import {
-  useChatConversations,
-  useChatMessages,
-  useCreateConversation,
-} from "@/hooks/useChat";
-import { chatMessagesKey } from "@/lib/query-keys";
+  COACH_TIMELINE_KEY,
+  useCoachTimeline,
+  useMainCoachConversation,
+} from "@/hooks/useCoachTimeline";
+import { ChatBubble } from "@/components/ChatBubble";
+import {
+  TimelineList,
+  type TimelineListHandle,
+} from "@/components/coach/TimelineList";
+import { buildTimelineRows, dayLabel } from "@/components/coach/timeline-utils";
+import { getDeviceTimezone } from "@/lib/timezone";
 import type { CoachChatNavigationProp } from "@/types/navigation";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
-import { latestExchange, newestConversationId } from "./coach-home-utils";
+import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
 
 function HeaderButton({
   icon,
@@ -81,26 +80,34 @@ export default function CoachHomeScreen() {
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
 
-  const { data: conversations } = useChatConversations("coach");
-  const [createdId, setCreatedId] = useState<number | null>(null);
-  const conversationId = createdId ?? newestConversationId(conversations);
-  const { data: messages } = useChatMessages(conversationId);
-  const createConversation = useCreateConversation({ silentError: true });
+  const { data: main, refetch: refetchMain } = useMainCoachConversation();
+  const conversationId = main?.id ?? null;
+  const timeline = useCoachTimeline();
+  const tz = getDeviceTimezone();
+  const rows = useMemo(
+    () =>
+      buildTimelineRows(
+        timeline.data?.pages.map((p) => p.messages) ?? [],
+        new Date(),
+        tz,
+      ),
+    [timeline.data, tz],
+  );
+  const listRef = useRef<TimelineListHandle>(null);
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
+  const [topDay, setTopDay] = useState<string | null>(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = timeline;
+  const loadOlder = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const finishReply = async (fullText: string) => {
     setPendingReply(fullText);
     // Keep the question on the stage until the saved reply has landed,
     // so the old exchange or the empty state never flashes in between.
-    if (conversationId !== null) {
-      await queryClient.invalidateQueries({
-        queryKey: chatMessagesKey(conversationId),
-      });
-    }
+    await queryClient.invalidateQueries({ queryKey: COACH_TIMELINE_KEY });
     setSentText(null);
     setPendingReply(null);
-    void queryClient.invalidateQueries({
-      queryKey: ["/api/chat/conversations"],
-    });
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
     if (fullText.trim().length > 0) {
@@ -120,19 +127,14 @@ export default function CoachHomeScreen() {
       },
     });
 
-  const exchange = latestExchange(messages);
-  const question = sentText ?? exchange.question?.content ?? null;
-
   const send = async () => {
     const text = inputText.trim();
     if (!text || isStreaming) return;
     setError(null);
     let id = conversationId;
     if (id === null) {
-      try {
-        id = (await createConversation.mutateAsync({ type: "coach" })).id;
-        setCreatedId(id);
-      } catch {
+      id = (await refetchMain()).data?.id ?? null;
+      if (id === null) {
         setError("Couldn't start the chat. Check your connection.");
         return;
       }
@@ -140,6 +142,7 @@ export default function CoachHomeScreen() {
     setInputText("");
     setSentText(text);
     startStream(id, text);
+    listRef.current?.scrollToEnd();
   };
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
@@ -161,6 +164,36 @@ export default function CoachHomeScreen() {
     }
   };
 
+  const renderMessage = useCallback(
+    (row: { message: { role: string; content: string } }) =>
+      row.message.role === "user" || row.message.role === "assistant" ? (
+        <ChatBubble role={row.message.role} content={row.message.content} />
+      ) : null,
+    [],
+  );
+
+  // The exchange in flight: the question at once, then the streaming reply,
+  // held until the saved copy arrives in the timeline.
+  const liveFooter =
+    sentText === null ? null : (
+      <View style={styles.live}>
+        <ChatBubble role="user" content={sentText} animateEntry />
+        {isStreaming ? (
+          streamingContent.trim().length > 0 ? (
+            <ChatBubble
+              role="assistant"
+              content={streamingContent}
+              animateEntry
+            />
+          ) : (
+            <SkeletonCard label={statusText || "Your Coach is thinking"} />
+          )
+        ) : pendingReply !== null ? (
+          <ChatBubble role="assistant" content={pendingReply} />
+        ) : null}
+      </View>
+    );
+
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + Spacing.xs }]}>
       <HeaderButton
@@ -173,7 +206,7 @@ export default function CoachHomeScreen() {
         style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
       >
         <ThemedText type="small" style={styles.dayText}>
-          Today
+          {topDay && awayFromEnd ? dayLabel(topDay, new Date(), tz) : "Today"}
         </ThemedText>
       </View>
       <HeaderButton
@@ -213,48 +246,46 @@ export default function CoachHomeScreen() {
             backgroundColor: theme.backgroundRoot,
           }}
         >
-          <ScrollView
-            contentContainerStyle={styles.stage}
-            keyboardShouldPersistTaps="handled"
-          >
-            {question === null &&
-            exchange.replies.length === 0 &&
-            !isStreaming ? (
+          <View style={styles.root}>
+            {rows.length === 0 && sentText === null && !timeline.isPending ? (
               <View style={styles.empty}>
                 <KitText variant="title">What are we cooking today?</KitText>
                 <KitText variant="secondary">
                   Snap a meal, ask for a recipe, or plan the week.
                 </KitText>
               </View>
+            ) : (
+              <TimelineList
+                ref={listRef}
+                rows={rows}
+                renderMessage={renderMessage}
+                footer={liveFooter}
+                onLoadOlder={loadOlder}
+                onAwayFromEndChange={setAwayFromEnd}
+                onTopDayChange={setTopDay}
+              />
+            )}
+            {awayFromEnd ? (
+              <Pressable
+                onPress={() => listRef.current?.scrollToEnd()}
+                accessibilityRole="button"
+                accessibilityLabel="Back to the newest message"
+                style={[
+                  styles.toNow,
+                  Shadows.medium,
+                  { backgroundColor: theme.surface },
+                ]}
+              >
+                <Feather
+                  name="chevron-down"
+                  size={22}
+                  color={theme.text}
+                  accessible={false}
+                  importantForAccessibility="no-hide-descendants"
+                />
+              </Pressable>
             ) : null}
-            {question !== null ? (
-              <View style={styles.userRow}>
-                <View
-                  style={[
-                    styles.userBubble,
-                    { backgroundColor: theme.backgroundTertiary },
-                  ]}
-                >
-                  <ThemedText type="body">{question}</ThemedText>
-                </View>
-              </View>
-            ) : null}
-            {isStreaming ? (
-              streamingContent.trim().length > 0 ? (
-                <ThemedText type="body">{streamingContent}</ThemedText>
-              ) : (
-                <SkeletonCard label={statusText || "Your Coach is thinking"} />
-              )
-            ) : pendingReply !== null ? (
-              <ThemedText type="body">{pendingReply}</ThemedText>
-            ) : sentText === null ? (
-              exchange.replies.map((r) => (
-                <ThemedText key={r.id} type="body">
-                  {r.content}
-                </ThemedText>
-              ))
-            ) : null}
-          </ScrollView>
+          </View>
         </CoachChatBase>
       </View>
       <CoachDrawer open={menuOpen} onClose={closeMenu} onSelect={openArea} />
@@ -283,19 +314,22 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.chip,
   },
   dayText: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
-  stage: {
-    flexGrow: 1,
+  empty: {
+    flex: 1,
     justifyContent: "flex-end",
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.lg,
-    gap: Spacing.md,
+    paddingBottom: Spacing.xl,
   },
-  empty: { gap: Spacing.xs, paddingBottom: Spacing.xl },
-  userRow: { alignItems: "flex-end" },
-  userBubble: {
-    maxWidth: "82%",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.md,
+  live: { gap: Spacing.sm },
+  toNow: {
+    position: "absolute",
+    right: Spacing.lg,
+    bottom: Spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

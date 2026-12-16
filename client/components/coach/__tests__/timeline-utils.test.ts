@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type TimelineMessage,
+  buildTimelineRows,
+  dayKey,
+  dayLabel,
+  isAwayFromEnd,
+  olderPageCursor,
+  topVisibleDay,
+} from "../timeline-utils";
+
+const msg = (
+  id: number,
+  createdAt: string,
+  role: "user" | "assistant" = "user",
+): TimelineMessage => ({ id, role, content: `m${id}`, createdAt });
+
+// Noon in Edmonton (UTC-7 in December) on Wed 16 Dec 2026.
+const now = new Date("2026-12-16T19:00:00Z");
+const tz = "America/Edmonton";
+
+describe("dayKey", () => {
+  it("is the calendar day in the user's zone", () => {
+    expect(dayKey("2026-12-16T05:00:00Z", tz)).toBe("2026-12-15");
+    expect(dayKey("2026-12-16T08:00:00Z", tz)).toBe("2026-12-16");
+  });
+});
+
+describe("dayLabel", () => {
+  it("says Today and Yesterday", () => {
+    expect(dayLabel("2026-12-16", now, tz)).toBe("Today");
+    expect(dayLabel("2026-12-15", now, tz)).toBe("Yesterday");
+  });
+
+  it("names the weekday within the last week", () => {
+    expect(dayLabel("2026-12-12", now, tz)).toBe("Saturday");
+  });
+
+  it("gives a short date further back, with the year only when it differs", () => {
+    expect(dayLabel("2026-12-01", now, tz)).toBe("Tue, Dec 1");
+    expect(dayLabel("2025-11-30", now, tz)).toBe("Sun, Nov 30, 2025");
+  });
+});
+
+describe("buildTimelineRows", () => {
+  it("turns newest-first pages into oldest-first rows with a divider per day", () => {
+    const pages = [
+      [
+        msg(4, "2026-12-16T18:00:00Z", "assistant"),
+        msg(3, "2026-12-16T17:59:00Z"),
+      ],
+      [
+        msg(2, "2026-12-15T20:00:00Z", "assistant"),
+        msg(1, "2026-12-15T19:00:00Z"),
+      ],
+    ];
+    const rows = buildTimelineRows(pages, now, tz);
+    expect(rows.map((r) => r.key)).toEqual([
+      "day-2026-12-15",
+      "msg-1",
+      "msg-2",
+      "day-2026-12-16",
+      "msg-3",
+      "msg-4",
+    ]);
+    expect(rows[0]).toMatchObject({ kind: "day", label: "Yesterday" });
+    expect(rows[3]).toMatchObject({ kind: "day", label: "Today" });
+  });
+
+  it("drops a message repeated across pages", () => {
+    const pages = [
+      [msg(2, "2026-12-16T18:00:00Z"), msg(1, "2026-12-16T17:00:00Z")],
+      [msg(1, "2026-12-16T17:00:00Z")],
+    ];
+    expect(buildTimelineRows(pages, now, tz).map((r) => r.key)).toEqual([
+      "day-2026-12-16",
+      "msg-1",
+      "msg-2",
+    ]);
+  });
+
+  it("is empty with no messages", () => {
+    expect(buildTimelineRows([], now, tz)).toEqual([]);
+  });
+});
+
+describe("olderPageCursor", () => {
+  it("is the oldest message's id while more wait", () => {
+    expect(
+      olderPageCursor({
+        messages: [
+          msg(9, "2026-12-16T10:00:00Z"),
+          msg(5, "2026-12-16T09:00:00Z"),
+        ],
+        hasMore: true,
+      }),
+    ).toBe(5);
+  });
+
+  it("is undefined at the start of the history", () => {
+    expect(
+      olderPageCursor({
+        messages: [msg(1, "2026-12-16T09:00:00Z")],
+        hasMore: false,
+      }),
+    ).toBeUndefined();
+    expect(olderPageCursor({ messages: [], hasMore: true })).toBeUndefined();
+  });
+});
+
+describe("isAwayFromEnd", () => {
+  const ev = (offset: number) => ({
+    contentOffset: { y: offset },
+    contentSize: { height: 2000 },
+    layoutMeasurement: { height: 800 },
+  });
+  it("is false at or near the newest message", () => {
+    expect(isAwayFromEnd(ev(1200))).toBe(false);
+    expect(isAwayFromEnd(ev(1000))).toBe(false);
+  });
+  it("is true once scrolled back more than a screen's third", () => {
+    expect(isAwayFromEnd(ev(800))).toBe(true);
+  });
+});
+
+describe("topVisibleDay", () => {
+  const day = (d: string) => ({
+    kind: "day" as const,
+    key: `day-${d}`,
+    day: d,
+    label: d,
+  });
+  it("is the day of the first visible row, whatever its kind", () => {
+    expect(
+      topVisibleDay([
+        { index: 4, item: day("2026-12-15") },
+        { index: 2, item: day("2026-12-14") },
+      ]),
+    ).toBe("2026-12-14");
+  });
+  it("is null with nothing visible", () => {
+    expect(topVisibleDay([])).toBeNull();
+  });
+});
