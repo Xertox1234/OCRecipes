@@ -6,7 +6,13 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -56,6 +62,8 @@ export default function CoachHomeScreen() {
   const [inputText, setInputText] = useState("");
   const [sentText, setSentText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The streamed reply, held on screen until the saved copy is fetched.
+  const [pendingReply, setPendingReply] = useState<string | null>(null);
 
   const { data: conversations } = useChatConversations("coach");
   const [createdId, setCreatedId] = useState<number | null>(null);
@@ -63,20 +71,34 @@ export default function CoachHomeScreen() {
   const { data: messages } = useChatMessages(conversationId);
   const createConversation = useCreateConversation({ silentError: true });
 
+  const finishReply = async (fullText: string) => {
+    setPendingReply(fullText);
+    // Keep the question on the stage until the saved reply has landed,
+    // so the old exchange or the empty state never flashes in between.
+    if (conversationId !== null) {
+      await queryClient.invalidateQueries({
+        queryKey: chatMessagesKey(conversationId),
+      });
+    }
+    setSentText(null);
+    setPendingReply(null);
+    void queryClient.invalidateQueries({
+      queryKey: ["/api/chat/conversations"],
+    });
+    // One announcement for the finished reply instead of a live region
+    // that would re-read the text as it streams.
+    if (fullText.trim().length > 0) {
+      AccessibilityInfo.announceForAccessibility(fullText);
+    }
+  };
+
   const { startStream, isStreaming, streamingContent, statusText } =
     useCoachStream({
-      onDone: () => {
-        setSentText(null);
-        if (conversationId !== null) {
-          void queryClient.invalidateQueries({
-            queryKey: chatMessagesKey(conversationId),
-          });
-        }
-        void queryClient.invalidateQueries({
-          queryKey: ["/api/chat/conversations"],
-        });
-      },
+      onDone: (fullText) => void finishReply(fullText),
       onError: () => {
+        // Give the question back so the user can retry without retyping.
+        const lost = sentText;
+        if (lost !== null) setInputText((prev) => (prev.trim() ? prev : lost));
         setSentText(null);
         setError("The Coach couldn't answer just now. Try again.");
       },
@@ -171,12 +193,12 @@ export default function CoachHomeScreen() {
         ) : null}
         {isStreaming ? (
           streamingContent.trim().length > 0 ? (
-            <ThemedText type="body" accessibilityLiveRegion="polite">
-              {streamingContent}
-            </ThemedText>
+            <ThemedText type="body">{streamingContent}</ThemedText>
           ) : (
             <SkeletonCard label={statusText || "Your Coach is thinking"} />
           )
+        ) : pendingReply !== null ? (
+          <ThemedText type="body">{pendingReply}</ThemedText>
         ) : sentText === null ? (
           exchange.replies.map((r) => (
             <ThemedText key={r.id} type="body">
