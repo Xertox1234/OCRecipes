@@ -34,7 +34,14 @@ Draw the popover inside the screen, not in a Modal (#2369, `client/components/co
 - Add a full-size backdrop `Pressable` ("Close menu") for taps outside the menu. Add a `BackHandler` listener while open that closes the menu and returns `true`.
 - The panel cannot be a child of the "+" button or the composer row. Android draws children outside a parent's bounds but sends them no touches.
 
-A Modal also gave a screen-reader focus trap on both platforms for free; the in-screen panel does not. Its `accessibilityViewIsModal` covers iOS only. #2369 shipped without the Android half, and TalkBack could still reach the messages behind the open menu. The fix (`behindPlusMenuA11y` in `client/components/coach/coach-composer-utils.ts`) sets `importantForAccessibility="no-hide-descendants"` on the message list while the menu is open. It keeps whatever the voice-call sheet already set.
+A Modal also gave a screen-reader focus trap on both platforms for free; the in-screen panel does not. Its `accessibilityViewIsModal` covers iOS only. #2369 shipped without the Android half, and TalkBack could still reach the messages behind the open menu. The fix (#2375) hides every surface behind the open menu, each one directly with no wrapper:
+
+- **The message list:** `behindPlusMenuA11y` in `client/components/coach/coach-composer-utils.ts` sets `importantForAccessibility="no-hide-descendants"`. It keeps whatever the voice-call sheet already set.
+- **The hands-free and voice-call bars:** they take an `importantForAccessibility` prop for this.
+- **"Jump to latest":** it is not shown while the menu is open.
+- **Still reachable on purpose:** the message box and its "+", which closes the menu.
+
+Check every element behind the overlay, not just the largest. A reviewer found the jump button and the bars only after the first commit.
 
 ## Prevention
 
