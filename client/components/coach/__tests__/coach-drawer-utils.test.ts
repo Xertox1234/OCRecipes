@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  DRAWER_AREAS,
+  drawerOffset,
+  shouldCloseDrawer,
+} from "../coach-drawer-utils";
+
+describe("DRAWER_AREAS", () => {
+  it("lists the app's areas in order, with Settings last", () => {
+    expect(DRAWER_AREAS.map((a) => a.label)).toEqual([
+      "Today",
+      "Recipes",
+      "Plan",
+      "Grocery",
+      "Pantry",
+      "Family",
+      "Progress",
+      "Settings",
+    ]);
+  });
+
+  it("opens library screens inside the Coach so back returns to the chat", () => {
+    const inChat = DRAWER_AREAS.filter((a) => a.target.kind === "chat").map(
+      (a) => a.key,
+    );
+    expect(inChat).toEqual(["recipes", "grocery", "pantry"]);
+  });
+
+  it("gives every area a unique key", () => {
+    const keys = DRAWER_AREAS.map((a) => a.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("drawerOffset", () => {
+  it("only follows a drag toward closing", () => {
+    expect(drawerOffset(-40, 300)).toBe(-40);
+    expect(drawerOffset(30, 300)).toBe(0);
+    expect(drawerOffset(-500, 300)).toBe(-300);
+  });
+});
+
+describe("shouldCloseDrawer", () => {
+  it("closes past a third of the width", () => {
+    expect(shouldCloseDrawer(-110, 0, 300)).toBe(true);
+    expect(shouldCloseDrawer(-60, 0, 300)).toBe(false);
+  });
+
+  it("closes on a quick fling even when short", () => {
+    expect(shouldCloseDrawer(-30, -900, 300)).toBe(true);
+    expect(shouldCloseDrawer(-30, 900, 300)).toBe(false);
+  });
+});

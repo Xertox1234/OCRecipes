@@ -1,0 +1,97 @@
+/**
+ * The Coach v2 side menu (Phase 2, PR 2): the app's areas, reached from the
+ * chat now that the tab bar is gone. Library screens open inside the Coach
+ * stack, so back returns to the chat; whole tabs (Today, Plan) and the
+ * Profile-stack screens open in their own tab, with a Coach button to return.
+ */
+import type { ComponentProps } from "react";
+import type { Feather } from "@expo/vector-icons";
+
+type FeatherName = ComponentProps<typeof Feather>["name"];
+
+export type DrawerTarget =
+  | {
+      kind: "chat";
+      screen: "RecipeBrowser" | "GroceryLists" | "Pantry";
+    }
+  | { kind: "tab"; tab: "HomeTab"; screen: "Home" }
+  | {
+      kind: "tab";
+      tab: "MealPlanTab";
+      screen: "MealPlanHome" | "FamilyProfiles";
+    }
+  | { kind: "tab"; tab: "ProfileTab"; screen: "WeeklyReports" | "Settings" };
+
+export type DrawerArea = {
+  key: string;
+  label: string;
+  icon: FeatherName;
+  target: DrawerTarget;
+};
+
+export const DRAWER_AREAS: readonly DrawerArea[] = [
+  {
+    key: "today",
+    label: "Today",
+    icon: "sun",
+    target: { kind: "tab", tab: "HomeTab", screen: "Home" },
+  },
+  {
+    key: "recipes",
+    label: "Recipes",
+    icon: "book-open",
+    target: { kind: "chat", screen: "RecipeBrowser" },
+  },
+  {
+    key: "plan",
+    label: "Plan",
+    icon: "calendar",
+    target: { kind: "tab", tab: "MealPlanTab", screen: "MealPlanHome" },
+  },
+  {
+    key: "grocery",
+    label: "Grocery",
+    icon: "shopping-cart",
+    target: { kind: "chat", screen: "GroceryLists" },
+  },
+  {
+    key: "pantry",
+    label: "Pantry",
+    icon: "archive",
+    target: { kind: "chat", screen: "Pantry" },
+  },
+  {
+    key: "family",
+    label: "Family",
+    icon: "users",
+    target: { kind: "tab", tab: "MealPlanTab", screen: "FamilyProfiles" },
+  },
+  {
+    key: "progress",
+    label: "Progress",
+    icon: "trending-up",
+    target: { kind: "tab", tab: "ProfileTab", screen: "WeeklyReports" },
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    icon: "settings",
+    target: { kind: "tab", tab: "ProfileTab", screen: "Settings" },
+  },
+];
+
+/** Where the panel sits while dragged: only toward closing, never past shut. */
+export function drawerOffset(translationX: number, width: number): number {
+  "worklet";
+  return Math.max(Math.min(translationX, 0), -width);
+}
+
+/** A drag closes the menu past a third of its width, or on a quick fling. */
+export function shouldCloseDrawer(
+  translationX: number,
+  velocityX: number,
+  width: number,
+): boolean {
+  "worklet";
+  return translationX < -width / 3 || velocityX < -600;
+}

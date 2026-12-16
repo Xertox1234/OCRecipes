@@ -11,7 +11,14 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import {
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { Feather } from "@expo/vector-icons";
 import Animated, {
   Easing,
   type SharedValue,
@@ -40,7 +47,15 @@ import {
 } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { tabBarHeight } from "@/constants/theme";
+import {
+  BorderRadius,
+  FontFamily,
+  Shadows,
+  Spacing,
+  tabBarHeight,
+} from "@/constants/theme";
+import { ThemedText } from "@/components/ThemedText";
+import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
 import { useCoachV2 } from "@/hooks/useCoachV2";
@@ -52,6 +67,9 @@ import {
   nextUnderTab,
   sceneRole,
 } from "@/navigation/coach-sheet-utils";
+
+/** Room left under the other areas for the Coach v2 "Coach" button. */
+export const COACH_BUTTON_ROOM = 64;
 
 /** The stock "fade" tab transition: 150 ms, linear (bottom-tabs FadeSpec). */
 const FADE_MS = 150;
@@ -207,8 +225,28 @@ function SheetTabNavigator({
   // Locked open under Coach v2: no handle, drag, back or escape closes it.
   const atChatRoot = (sheetRoute?.state?.index ?? 0) === 0 && !v2.sheetLocked;
 
+  // Coach v2 Android back: on the chat it leaves the app (there is no tab
+  // under it to close to); on another area's first screen it returns to the
+  // Coach. Deeper screens are left to their own stack.
+  const focusedAtRoot = (focusedRoute.state?.index ?? 0) === 0;
+  const backToCoach = useCallback(() => {
+    navigation.dispatch({
+      ...TabActions.jumpTo(SHEET_ROUTE),
+      target: stateKeyRef.current,
+    });
+  }, [navigation]);
+  useEffect(() => {
+    if (!v2.sheetLocked || !focusedAtRoot) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (sheetOpen) BackHandler.exitApp();
+      else backToCoach();
+      return true;
+    });
+    return () => sub.remove();
+  }, [v2.sheetLocked, focusedAtRoot, sheetOpen, backToCoach]);
+
   const barHeight = v2.tabBarHidden
-    ? insets.bottom
+    ? insets.bottom + COACH_BUTTON_ROOM
     : tabBarHeight(insets.bottom);
   const tabBarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: progress.get() * (barHeight + 24) }],
@@ -257,6 +295,9 @@ function SheetTabNavigator({
       </View>
       {/* The tab bar slides away while the Coach is open, and leaves the
           accessibility tree with it. Under Coach v2 there is none. */}
+      {v2.tabBarHidden && !sheetOpen ? (
+        <CoachButton bottom={insets.bottom} onPress={backToCoach} />
+      ) : null}
       {v2.tabBarHidden ? null : (
         <Animated.View
           // A real height, not 0: the bar inside is absolutely positioned, and
@@ -277,6 +318,42 @@ function SheetTabNavigator({
         </Animated.View>
       )}
     </View>,
+  );
+}
+
+/** Coach v2: the way back to the chat from the other areas. */
+function CoachButton({
+  bottom,
+  onPress,
+}: {
+  bottom: number;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View
+      style={[styles.coachButtonSlot, { bottom: bottom + Spacing.sm }]}
+      pointerEvents="box-none"
+    >
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="Back to your Coach"
+        style={({ pressed }) => [
+          styles.coachButton,
+          Shadows.medium,
+          { backgroundColor: theme.accentSolid, opacity: pressed ? 0.85 : 1 },
+        ]}
+      >
+        <Feather name="message-circle" size={18} color={theme.buttonText} />
+        <ThemedText
+          type="body"
+          style={[styles.coachButtonText, { color: theme.buttonText }]}
+        >
+          Coach
+        </ThemedText>
+      </Pressable>
+    </View>
   );
 }
 
@@ -337,4 +414,20 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   scenes: { flex: 1, overflow: "hidden" },
   tabBarSlot: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  coachButtonSlot: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 3,
+  },
+  coachButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    minHeight: 48,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.chip,
+  },
+  coachButtonText: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
 });

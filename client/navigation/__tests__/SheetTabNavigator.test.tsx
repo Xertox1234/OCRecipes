@@ -270,17 +270,48 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     expect(screen.queryByTestId("sheet-tab-bar-slot")).toBeNull();
   });
 
-  it("locks the Coach open: no handle, and Android back is left to the app", () => {
+  it("locks the Coach open: no handle, and Android back on the chat leaves the app", () => {
+    // The test double of react-native has no exitApp; give it one.
+    const exitApp = vi.fn();
+    Object.assign(RN.BackHandler, { exitApp });
     renderComponent(<App />);
     expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
+
+    expect(pressBack()).toBe(true);
+    expect(exitApp).toHaveBeenCalledTimes(1);
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("leaves Android back to the Coach's own stack on a screen pushed inside it", () => {
+    renderComponent(<App />);
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
     expect(backListeners).toHaveLength(0);
   });
 
-  it("leaves only the home indicator's room under the other areas", () => {
+  it("offers a Coach button on the other areas that returns to the chat", () => {
+    renderComponent(<App />);
+    expect(
+      screen.queryByRole("button", { name: "Back to your Coach" }),
+    ).toBeNull();
+
+    act(() => navRef.navigate("MealPlanTab"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to your Coach" }));
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("Android back on another area returns to the Coach", () => {
+    renderComponent(<App />);
+    act(() => navRef.navigate("ProfileTab"));
+
+    expect(pressBack()).toBe(true);
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("leaves room for the Coach button under the other areas", () => {
     renderComponent(<App />);
     act(() => navRef.navigate("HomeTab"));
-    expect(screen.getByTestId("room-Home").textContent).toBe(
-      screen.getByTestId("room-Coach").textContent,
+    expect(Number(screen.getByTestId("room-Home").textContent)).toBeGreaterThan(
+      Number(screen.getByTestId("room-Coach").textContent),
     );
   });
 });
