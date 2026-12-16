@@ -16,7 +16,7 @@ import {
   counterTone,
 } from "@/components/FieldCounter";
 import Animated, { ZoomIn } from "react-native-reanimated";
-import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
+import { FontFamily, Shadows, Spacing } from "@/constants/theme";
 import { sendButtonEntrySpring } from "@/constants/animations";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -276,6 +276,9 @@ export function CoachChatBase({
   );
 }
 
+/** The round buttons in the capsule (44pt) and their inset, as one corner. */
+const CAPSULE_RADIUS = 44 / 2 + Spacing.xs;
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContainer: { flex: 1 },
@@ -286,7 +289,11 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
     flexDirection: "row",
-    borderRadius: BorderRadius.full,
+    // A one-line pill's radius, not a full one: a full radius grew with the
+    // box as a message wrapped, and its curve cut across the round "+" and
+    // Send in the bottom corners (owner's Samsung, 2026-12-15). This one
+    // follows the 44pt buttons 4pt in, and a one-line box stays a pill.
+    borderRadius: CAPSULE_RADIUS,
     borderWidth: StyleSheet.hairlineWidth,
     paddingRight: Spacing.xs,
     ...Shadows.small,
