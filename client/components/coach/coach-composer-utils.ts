@@ -29,10 +29,10 @@ export function composerControls(s: ComposerState): ComposerControls {
   // "+" follows the camera's own Coach Pro gate, in the chat.)
   if (!s.isCoachPro) return { showMic: false, orange: "send" };
   return {
-    // Steps aside while typing, but not while it is the way to stop: the
-    // live transcript fills the field, and the mic also ends hands-free.
-    showMic:
-      !s.voiceActive && (!s.hasDraft || s.isListening || !s.handsFreeOff),
+    // Stays while typing: it is dictation like Apple's and adds to what is
+    // typed (owner ruling 2026-12-15). It is also the way to stop listening
+    // and to end hands-free. Only a voice call takes it away.
+    showMic: !s.voiceActive,
     // Hands-free is hidden from screen readers (the loop talks over them).
     // Where it is not offered, an empty field shows no button rather than a
     // dimmed Send.
