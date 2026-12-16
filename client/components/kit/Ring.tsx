@@ -39,12 +39,16 @@ export function Ring({
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
-      accessibilityValue={{
-        min: 0,
-        max: Math.max(goal, 0),
-        now: Math.min(Math.max(value, 0), Math.max(goal, 0)),
-        text: `${formatStat(value)} of ${formatStat(goal)} ${spoken}, ${centre} ${spoken} ${caption}`,
-      }}
+      accessibilityValue={
+        goal > 0
+          ? {
+              min: 0,
+              max: goal,
+              now: Math.min(Math.max(value, 0), goal),
+              text: `${formatStat(value)} of ${formatStat(goal)} ${spoken}, ${centre} ${spoken} ${caption}`,
+            }
+          : { text: `${formatStat(value)} ${spoken}, no goal set` }
+      }
       style={styles.wrap}
     >
       <ProgressRing
@@ -52,7 +56,7 @@ export function Ring({
         strokeWidth={Math.max(6, Math.round(size / 12))}
         progress={s.fraction}
         trackColor={theme.backgroundTertiary}
-        strokeColor={s.over ? theme.warning : theme.link}
+        strokeColor={s.over ? theme.badgeWarningText : theme.link}
       >
         <View style={styles.centre}>
           <ThemedText type="body" style={styles.value}>

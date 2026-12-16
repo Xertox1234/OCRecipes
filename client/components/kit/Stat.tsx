@@ -44,9 +44,11 @@ export function Stat({
   return (
     <View
       accessible
-      accessibilityLabel={`${label}, ${shown}${
-        unit ? ` ${spokenUnit ?? unit}` : ""
-      }`}
+      accessibilityLabel={
+        Number.isFinite(value)
+          ? `${label}, ${shown}${unit ? ` ${spokenUnit ?? unit}` : ""}`
+          : `${label}, no value`
+      }
       style={[
         styles.stat,
         tile && [styles.tile, { backgroundColor: theme.surface }],

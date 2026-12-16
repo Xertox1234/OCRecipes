@@ -16,6 +16,11 @@ describe("kit display parts", () => {
     expect(screen.getByLabelText("Protein, 38 grams")).toBeDefined();
   });
 
+  it("Stat says 'no value' instead of reading a dash", () => {
+    renderComponent(<Stat label="Calories" value={Number.NaN} unit="kcal" />);
+    expect(screen.getByLabelText("Calories, no value")).toBeDefined();
+  });
+
   it("MacroBar reads every macro by name, not by colour", () => {
     renderComponent(<MacroBar protein={38} carbs={72} fat={21} />);
     expect(

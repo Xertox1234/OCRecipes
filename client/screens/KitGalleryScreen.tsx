@@ -203,17 +203,22 @@ export default function KitGalleryScreen() {
 
       <Section title="Chips">
         <KitText variant="secondary">Cooked in oil?</KitText>
-        <Row wrap>
-          {["No oil", "Lightly", "A lot"].map((c) => (
-            <Chip
-              key={c}
-              label={c}
-              selected={picked === c}
-              onPress={() => setPicked(c)}
-              accessibilityRole="radio"
-            />
-          ))}
-        </Row>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Cooked in oil?"
+        >
+          <Row wrap>
+            {["No oil", "Lightly", "A lot"].map((c) => (
+              <Chip
+                key={c}
+                label={c}
+                selected={picked === c}
+                onPress={() => setPicked(c)}
+                accessibilityRole="radio"
+              />
+            ))}
+          </Row>
+        </View>
         <Row wrap>
           <Chip label="Disabled" onPress={() => {}} disabled />
           <Chip label="Filled" variant="filled" onPress={() => {}} />
