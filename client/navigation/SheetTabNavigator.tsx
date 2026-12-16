@@ -4,7 +4,13 @@
 // BottomTabView sets every unfocused tab to `display: none`, which leaves
 // nothing behind the sheet while it is dragged. Same TabRouter, routes,
 // options and BottomTabBar as stock; only the scenes are drawn here.
-import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing,
@@ -37,6 +43,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tabBarHeight } from "@/constants/theme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
+import { useCoachV2 } from "@/hooks/useCoachV2";
+import { mainTabsLayout } from "@/lib/coach-v2-storage";
 import {
   SHEET_ROUTE,
   type SceneRole,
@@ -79,6 +87,8 @@ function SheetTabNavigator({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { reducedMotion } = useAccessibility();
+  // Coach v2 (Phase 2): the Coach is the home; no tab bar, no closing it.
+  const v2 = mainTabsLayout(useCoachV2().enabled);
 
   const focusedRoute = state.routes[state.index];
   const focusedName = focusedRoute.name;
@@ -180,9 +190,26 @@ function SheetTabNavigator({
 
   // The Coach stack's own index: drag-to-close only on the chat itself.
   const sheetRoute = state.routes.find((route) => route.name === SHEET_ROUTE);
-  const atChatRoot = (sheetRoute?.state?.index ?? 0) === 0;
+  // Coach v2 opens on the Coach. The switch is read after mount, so jump
+  // once when it turns out to be on rather than delay today's first frame.
+  const startedOnCoachRef = useRef(false);
+  useEffect(() => {
+    if (!v2.startOnCoach || startedOnCoachRef.current) return;
+    startedOnCoachRef.current = true;
+    if (!sheetOpen) {
+      navigation.dispatch({
+        ...TabActions.jumpTo(SHEET_ROUTE),
+        target: state.key,
+      });
+    }
+  }, [v2.startOnCoach, sheetOpen, navigation, state.key]);
 
-  const barHeight = tabBarHeight(insets.bottom);
+  // Locked open under Coach v2: no handle, drag, back or escape closes it.
+  const atChatRoot = (sheetRoute?.state?.index ?? 0) === 0 && !v2.sheetLocked;
+
+  const barHeight = v2.tabBarHidden
+    ? insets.bottom
+    : tabBarHeight(insets.bottom);
   const tabBarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: progress.get() * (barHeight + 24) }],
   }));
@@ -229,24 +256,26 @@ function SheetTabNavigator({
         })}
       </View>
       {/* The tab bar slides away while the Coach is open, and leaves the
-          accessibility tree with it. */}
-      <Animated.View
-        // A real height, not 0: the bar inside is absolutely positioned, and
-        // iOS leaves out of the accessibility tree what lies outside its
-        // parent's bounds.
-        style={[styles.tabBarSlot, { height: barHeight }, tabBarStyle]}
-        pointerEvents={sheetOpen ? "none" : "box-none"}
-        accessibilityElementsHidden={sheetOpen}
-        importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
-        testID="sheet-tab-bar-slot"
-      >
-        <BottomTabBar
-          state={state}
-          navigation={navigation}
-          descriptors={descriptors}
-          insets={insets}
-        />
-      </Animated.View>
+          accessibility tree with it. Under Coach v2 there is none. */}
+      {v2.tabBarHidden ? null : (
+        <Animated.View
+          // A real height, not 0: the bar inside is absolutely positioned, and
+          // iOS leaves out of the accessibility tree what lies outside its
+          // parent's bounds.
+          style={[styles.tabBarSlot, { height: barHeight }, tabBarStyle]}
+          pointerEvents={sheetOpen ? "none" : "box-none"}
+          accessibilityElementsHidden={sheetOpen}
+          importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
+          testID="sheet-tab-bar-slot"
+        >
+          <BottomTabBar
+            state={state}
+            navigation={navigation}
+            descriptors={descriptors}
+            insets={insets}
+          />
+        </Animated.View>
+      )}
     </View>,
   );
 }

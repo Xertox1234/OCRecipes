@@ -60,6 +60,7 @@ import { formatBuildInfo, toCreatedAtIso } from "./settings-version-utils";
 import { clearImportBrowserData } from "../../modules/webview-site-data";
 import type { MeasurementUnit } from "@shared/lib/units";
 import type { ProfileScreenNavigationProp } from "@/types/navigation";
+import { useCoachV2 } from "@/hooks/useCoachV2";
 
 const MEASUREMENT_UNIT_OPTIONS: { value: MeasurementUnit; label: string }[] = [
   { value: "metric", label: "Metric (kg)" },
@@ -123,6 +124,13 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     devOnly: true,
   },
   {
+    id: "coachV2",
+    icon: "message-circle",
+    label: "New Coach home (preview)",
+    subtitle: "Development builds only: tap to turn on or off",
+    devOnly: true,
+  },
+  {
     id: "kitGallery",
     icon: "grid",
     label: "Kit gallery",
@@ -135,6 +143,7 @@ export default function SettingsScreen() {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const toast = useToast();
+  const coachV2 = useCoachV2();
   const tabBarHeight = useBottomTabBarHeight();
   const navigation = useNavigation<ProfileScreenNavigationProp>();
   const { logout, deleteAccount, changeEmail, user, updateUser, checkAuth } =
@@ -317,6 +326,19 @@ export default function SettingsScreen() {
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
           break;
+        case "coachV2": {
+          const next = !coachV2.enabled;
+          void coachV2
+            .setEnabled(next)
+            .then(() =>
+              toast.success(
+                next
+                  ? "New Coach home on. Reopen the app to start there."
+                  : "New Coach home off",
+              ),
+            );
+          break;
+        }
         case "kitGallery":
           navigation.navigate("KitGallery");
           break;
@@ -443,6 +465,7 @@ export default function SettingsScreen() {
       hasNoCoachNotes,
       aiSharingStatus,
       answerAiSharing,
+      coachV2,
     ],
   );
 
