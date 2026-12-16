@@ -5,13 +5,7 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import React, { useEffect, useRef, useState } from "react";
-import {
-  BackHandler,
-  Pressable,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -25,6 +19,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { kitAnimate, useKitMotion } from "@/components/kit/motion";
 import { useKitHaptics } from "@/components/kit/useKitHaptics";
 import { useTheme } from "@/hooks/useTheme";
+import { useContentWidth } from "@/hooks/useContentWidth";
 import {
   BorderRadius,
   CameraColors,
@@ -51,8 +46,9 @@ export function CoachDrawer({
 }) {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
-  const width = Math.min(MAX_WIDTH, Math.round(screenWidth * 0.82));
+  // From the content column, not the window (tablets cap the column).
+  const columnWidth = useContentWidth();
+  const width = Math.min(MAX_WIDTH, Math.round(columnWidth * 0.82));
   const { reducedMotion } = useKitMotion();
   const haptic = useKitHaptics();
 
