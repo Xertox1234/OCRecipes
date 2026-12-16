@@ -592,6 +592,22 @@ describe("handleCoachChat", () => {
       expect(passed).toEqual([{ role: "user", content: "What about dinner?" }]);
     });
 
+    it("keeps the main conversation's title on its first turn", async () => {
+      vi.mocked(storage.getChatMessages).mockResolvedValue([
+        createMockChatMessage({ role: "user", content: "Hi Coach" }),
+      ]);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "Hi Coach",
+            isCoachPro: true,
+            mainConversation: true,
+          }),
+        ),
+      );
+      expect(storage.updateChatConversationTitle).not.toHaveBeenCalled();
+    });
+
     it("keeps the whole history in any other conversation", async () => {
       vi.mocked(storage.getChatMessages).mockResolvedValue(sitting());
       await collectEvents(

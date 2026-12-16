@@ -8,7 +8,7 @@ import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
 import { parseTimezone } from "../lib/civil-date";
-import { chatRateLimit, chatReadRateLimit } from "./_rate-limiters";
+import { chatReadRateLimit } from "./_rate-limiters";
 import { PG_INTEGER_MAX, formatZodError, handleRouteError } from "./_helpers";
 
 const DEFAULT_PAGE = 50;
@@ -36,7 +36,9 @@ export function register(app: Express): void {
   app.post(
     "/api/chat/main",
     requireAuth,
-    chatRateLimit,
+    // Idempotent and unpaid, and the app opens it on every Coach visit: the
+    // read budget, so it never eats into sends.
+    chatReadRateLimit,
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         res.json(await storage.getOrCreateMainCoachConversation(req.userId));

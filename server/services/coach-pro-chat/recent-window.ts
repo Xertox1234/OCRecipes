@@ -3,6 +3,8 @@
  * so the model reads only the current sitting. A sitting starts after a
  * quiet gap of three hours or more; older context comes from the notebook
  * (and, in Phase 5, the history search tool).
+ * The history passed in is already capped (20 rows), so a gap older than
+ * that is not seen and the model reads all 20, as before.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 export const RECENT_WINDOW_GAP_MS = 3 * 60 * 60 * 1000;
