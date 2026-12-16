@@ -186,6 +186,21 @@ describe("CoachChatBase — composer lift", () => {
     expect(style).toContain("background-color: rgb(255, 255, 255)");
     expect(style).toContain("border-color: rgb(217, 207, 195)");
   });
+
+  // Owner's Samsung, 2026-12-15: a fully round capsule grew rounder ends as
+  // a message wrapped, and its curve cut across the "+" and Send at the
+  // bottom corners. A one-line pill's radius keeps one line a pill and a
+  // taller box a rounded rectangle whose corners follow the round buttons.
+  it("keeps a one-line pill's corners however tall the message grows", () => {
+    const { getByTestId } = renderComponent(
+      <CoachChatBase {...base} sendInField>
+        {null}
+      </CoachChatBase>,
+    );
+    const style = getByTestId("coach-composer-field").getAttribute("style");
+    // The 44pt round buttons sit 4pt in: 22 + 4.
+    expect(style).toContain("border-radius: 26px");
+  });
 });
 
 describe("CoachChatBase — the Coach's field slots (coach sheet slice 3)", () => {
