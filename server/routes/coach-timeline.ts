@@ -1,5 +1,6 @@
 // server/routes/coach-timeline.ts
-import type { Express, Response } from "express";
+import type { Express, Request, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
@@ -8,7 +9,7 @@ import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
 import { parseTimezone } from "../lib/civil-date";
-import { chatReadRateLimit } from "./_rate-limiters";
+import { ipKeyGenerator } from "./_rate-limiters";
 import { PG_INTEGER_MAX, formatZodError, handleRouteError } from "./_helpers";
 
 const DEFAULT_PAGE = 50;
@@ -38,7 +39,20 @@ export function register(app: Express): void {
     requireAuth,
     // Idempotent and unpaid, and the app opens it on every Coach visit: the
     // read budget, so it never eats into sends.
-    chatReadRateLimit,
+    // Inline (not the chatReadRateLimit const) so CodeQL's
+    // js/missing-rate-limiting query can trace it (see coach-context.ts).
+    // Same as chatReadRateLimit: 60/min, user-keyed with the IP fallback.
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 60,
+      message: {
+        error: "Too many chat requests. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         res.json(await storage.getOrCreateMainCoachConversation(req.userId));
@@ -59,7 +73,20 @@ export function register(app: Express): void {
   app.get(
     "/api/chat/timeline",
     requireAuth,
-    chatReadRateLimit,
+    // Inline (not the chatReadRateLimit const) so CodeQL's
+    // js/missing-rate-limiting query can trace it (see coach-context.ts).
+    // Same as chatReadRateLimit: 60/min, user-keyed with the IP fallback.
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 60,
+      message: {
+        error: "Too many chat requests. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         const parsed = timelineQuery.safeParse(req.query);
