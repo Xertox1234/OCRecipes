@@ -135,20 +135,28 @@ describe("navigation route reachability", () => {
   });
 
   it("every screen the Coach's links open can reach all of its own links", () => {
-    // CoachChat renders only inside CoachPro (Coach tab stack). Its "*Modal"
-    // switch cases are the AI's screen names, not route names — they used to
-    // open root-modal copies whose list/cookbook taps were dropped.
-    const file = "client/components/coach/CoachChat.tsx";
-    // Denominator: all 14 distinct targets (the 13 switch targets plus the
-    // live barcode scanner), incl. root routes (NutritionDetail,
-    // EditDietaryProfile — the add_allergy card; CoachBarcodeScan; CookMode)
-    // that resolve only through the ancestor walk.
-    expect(new Set(navigationTargets(file)).size).toBe(14);
-    expect(navigationTargets(file)).toContain("CoachBarcodeScan");
-    expect(navigationTargets(file)).toContain("CookMode");
-    expect(navigationTargets(file)).toContain("NutritionDetail");
-    expect(navigationTargets(file)).toContain("EditDietaryProfile");
-    expect(launcherProblems(file, "ChatStackNavigator")).toEqual([]);
+    // The Coach's links live in two files: CoachChat (scanner, recipe and
+    // quick-log taps) and coach-block-actions (the card/block action switch
+    // shared by CoachChat and the new Coach home). Both render only inside
+    // the Coach tab stack. The "*Modal" switch cases are the AI's screen
+    // names, not route names — they used to open root-modal copies whose
+    // list/cookbook taps were dropped.
+    const files = [
+      "client/components/coach/CoachChat.tsx",
+      "client/components/coach/coach-block-actions.ts",
+    ];
+    const targets = new Set(files.flatMap(navigationTargets));
+    // Denominator: all 14 distinct targets, incl. root routes
+    // (NutritionDetail, EditDietaryProfile — the add_allergy card;
+    // CoachBarcodeScan; CookMode) that resolve only through the ancestor walk.
+    expect(targets.size).toBe(14);
+    expect(targets).toContain("CoachBarcodeScan");
+    expect(targets).toContain("CookMode");
+    expect(targets).toContain("NutritionDetail");
+    expect(targets).toContain("EditDietaryProfile");
+    for (const file of files) {
+      expect(launcherProblems(file, "ChatStackNavigator")).toEqual([]);
+    }
   });
 
   it("app-wide, no registered screen links to a route it cannot reach", () => {
