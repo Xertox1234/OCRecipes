@@ -69,6 +69,7 @@ vi.mock("@react-navigation/native-stack", () => ({
 // hosts (each already has its own coverage). Mocking them avoids pulling in
 // their full hook/context trees just to satisfy a module import.
 vi.mock("@/screens/CoachProScreen", () => ({ default: () => null }));
+vi.mock("@/screens/CoachHomeScreen", () => ({ default: () => null }));
 // Library screens the Coach's links open inside this stack.
 vi.mock("@/screens/FavouriteRecipesScreen", () => ({ default: () => null }));
 vi.mock("@/screens/meal-plan/GroceryListsScreen", () => ({

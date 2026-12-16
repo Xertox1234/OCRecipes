@@ -21,7 +21,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
@@ -49,6 +49,19 @@ import {
   useMainCoachConversation,
 } from "@/hooks/useCoachTimeline";
 import { ChatBubble } from "@/components/ChatBubble";
+import CoachPlusMenu, {
+  CoachPlusButton,
+  usePlusMenu,
+} from "@/components/coach/CoachPlusMenu";
+import { PhotoThinking } from "@/components/coach/PhotoThinking";
+import { plusMenuItems } from "@/components/coach/coach-composer-utils";
+import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
+import { photoThinkingStep } from "@/components/coach/coach-thinking-utils";
+import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
+import {
+  COACH_BARCODE_USER_TEXT,
+  COACH_PHOTO_USER_TEXT,
+} from "@shared/lib/coach-photo";
 import {
   TimelineList,
   type TimelineListHandle,
@@ -58,6 +71,7 @@ import {
   dayLabel,
   liveExchangeSaved,
   newestMessageId,
+  type TimelinePage,
 } from "@/components/coach/timeline-utils";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type { CoachChatNavigationProp } from "@/types/navigation";
@@ -95,6 +109,8 @@ function HeaderButton({
 }
 
 const NO_BLOCKS: readonly CoachBlock[] = [];
+// When to look again for a photo's answer the first refetch missed.
+const LATE_REFRESH_MS = [3000, 8000, 15000];
 
 export default function CoachHomeScreen() {
   const { theme } = useTheme();
@@ -214,14 +230,134 @@ export default function CoachHomeScreen() {
     setPendingReply(null);
   }
 
+  // Set while a send waits for the main conversation, so a photo or a
+  // second send cannot start under it.
+  const startingTurn = useRef(false);
+
+  // A photo or a scanned barcode: the same live exchange as a typed
+  // message (the user's turn at once, handed to the timeline once saved),
+  // with the photo's named steps in place of the stream.
+  const [photoKind, setPhotoKind] = useState<CoachSendKind | null>(null);
+  const photoAnnounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPhotoAnnounce = () => {
+    if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
+    photoAnnounce.current = null;
+  };
+  // Later refreshes for an answer that was not in the first refetch (an
+  // upload with no reply, a refetch that failed).
+  const refreshTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const timers = refreshTimers.current;
+    return () => {
+      if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
+      timers.forEach(clearTimeout);
+    };
+  }, []);
+  const refreshSoon = () => {
+    for (const ms of LATE_REFRESH_MS) {
+      refreshTimers.current.push(
+        setTimeout(
+          () =>
+            void queryClient.invalidateQueries({
+              queryKey: COACH_TIMELINE_KEY,
+            }),
+          ms,
+        ),
+      );
+    }
+  };
+  const { sendFrom, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
+    disabled: isStreaming || sentText !== null,
+    canStart: () => !startingTurn.current,
+    onPickFailure: (message) => toast.error(message),
+    openScanner: () => navigation.navigate("CoachBarcodeScan"),
+    ensureConversation: async () => {
+      const id = conversationId ?? (await refetchMain()).data?.id ?? null;
+      if (id === null) {
+        setSentText(null);
+        setPhotoKind(null);
+        cancelPhotoAnnounce();
+        setError("Couldn't start the chat. Check your connection.");
+      }
+      return id;
+    },
+    onStart: (kind) => {
+      setError(null);
+      setPhotoKind(kind);
+      setIdAtSend(newestId);
+      setSentText(
+        kind === "barcode" ? COACH_BARCODE_USER_TEXT : COACH_PHOTO_USER_TEXT,
+      );
+      listRef.current?.scrollToEnd();
+      // Delayed so it is not lost under the camera or picker closing.
+      cancelPhotoAnnounce();
+      photoAnnounce.current = setTimeout(
+        () =>
+          AccessibilityInfo.announceForAccessibility(
+            photoThinkingStep(kind, 0),
+          ),
+        500,
+      );
+    },
+    onSettled: async (_id, failure, _sentBrief, replyText) => {
+      cancelPhotoAnnounce();
+      // Refetch on failure too: the server may have stored the turn.
+      await queryClient
+        .invalidateQueries({ queryKey: COACH_TIMELINE_KEY })
+        .catch(() => undefined);
+      setPhotoKind(null);
+      const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
+        COACH_TIMELINE_KEY,
+      );
+      const arrived = liveExchangeSaved({
+        newestId: newestMessageId(fresh?.pages.map((p) => p.messages) ?? []),
+        idAtSend,
+        streaming: false,
+      });
+      if (!arrived) {
+        // Not in the timeline yet: let go of the turn so the composer
+        // works, and look again shortly.
+        setSentText(null);
+        refreshSoon();
+      }
+      if (failure) {
+        setSentText(null);
+        setError(
+          failure.atDailyLimit
+            ? "You've reached today's Coach limit."
+            : failure.message,
+        );
+      } else if (!arrived) {
+        setError("Your photo went through. The answer will show here shortly.");
+      } else if (replyText) {
+        AccessibilityInfo.announceForAccessibility(replyText);
+      }
+    },
+  });
+
   const send = async (typed?: string): Promise<boolean> => {
     const fromComposer = typed === undefined;
     const text = (typed ?? inputText).trim();
-    if (!text || isStreaming || sentText !== null) return false;
+    // Not while a photo is being picked or sent, or another send is
+    // still finding the conversation.
+    if (
+      !text ||
+      isStreaming ||
+      sentText !== null ||
+      isSendingPhoto ||
+      isPhotoBusy() ||
+      startingTurn.current
+    ) {
+      return false;
+    }
     setError(null);
     let id = conversationId;
     if (id === null) {
-      id = (await refetchMain()).data?.id ?? null;
+      startingTurn.current = true;
+      // No try/finally: React Compiler 1.0 can't compile it.
+      const found = await refetchMain().catch(() => null);
+      startingTurn.current = false;
+      id = found?.data?.id ?? null;
       if (id === null) {
         setError("Couldn't start the chat. Check your connection.");
         return false;
@@ -242,6 +378,25 @@ export default function CoachHomeScreen() {
     listRef.current?.scrollToEnd();
     return true;
   };
+
+  // The "+" in the message box: camera, photo library, barcode scanner.
+  // Coach Pro's, as in today's Coach: its reply is a write card.
+  const composerBusy = isStreaming || sentText !== null || isSendingPhoto;
+  const plusItems = useMemo(
+    () => plusMenuItems({ canScan: true, showVoiceCall: false }),
+    [],
+  );
+  const isFocused = useIsFocused();
+  const plusMenu = usePlusMenu(composerBusy || menuOpen || !isFocused);
+  const plusButton = isCoachPro ? (
+    <CoachPlusButton
+      items={plusItems}
+      open={plusMenu.open}
+      onToggle={plusMenu.toggle}
+      buttonRef={plusMenu.buttonRef}
+      disabled={composerBusy || menuOpen || !isFocused}
+    />
+  ) : null;
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
 
@@ -349,7 +504,9 @@ export default function CoachHomeScreen() {
     sentText === null ? null : (
       <View style={styles.live}>
         <ChatBubble role="user" content={sentText} animateEntry />
-        {isStreaming ? (
+        {photoKind !== null ? (
+          <PhotoThinking kind={photoKind} />
+        ) : isStreaming ? (
           streamingContent.trim().length > 0 ? (
             <ChatBubble
               role="assistant"
@@ -403,7 +560,8 @@ export default function CoachHomeScreen() {
           inputText={inputText}
           onChangeText={setInputText}
           onSend={() => void send()}
-          isStreaming={isStreaming}
+          isStreaming={isStreaming || isSendingPhoto}
+          leadingAdornment={plusButton}
           placeholder="Ask your Coach"
           inputAccessibilityLabel="Message your Coach"
           multilineInput
@@ -456,6 +614,16 @@ export default function CoachHomeScreen() {
                   importantForAccessibility="no-hide-descendants"
                 />
               </Pressable>
+            ) : null}
+            {isCoachPro ? (
+              <CoachPlusMenu
+                open={plusMenu.open}
+                items={plusItems}
+                onSelect={(item) => {
+                  if (item !== "voice-call") void sendFrom(item);
+                }}
+                onClose={plusMenu.close}
+              />
             ) : null}
           </View>
         </CoachChatBase>
