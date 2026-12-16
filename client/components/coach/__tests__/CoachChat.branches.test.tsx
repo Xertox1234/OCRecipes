@@ -2540,12 +2540,14 @@ describe("CoachChat — the message box with Coach Pro voice", () => {
     ).toBeDefined();
   });
 
-  it("while typing: the mic and hands-free step aside", () => {
+  // The mic is dictation like Apple's and adds to the typed text (owner
+  // ruling 2026-12-15), so it stays; hands-free gives way to Send.
+  it("while typing: the mic stays and hands-free steps aside", () => {
     renderCoachChat({ isCoachPro: true });
     fireEvent.change(screen.getByTestId("text-input"), {
       target: { value: "lunch" },
     });
-    expect(screen.queryByTestId("mic-button")).toBeNull();
+    expect(screen.getByTestId("mic-button")).toBeTruthy();
     expect(screen.queryByLabelText("Start hands-free conversation")).toBeNull();
   });
 

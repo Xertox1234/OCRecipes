@@ -22,9 +22,11 @@ describe("composerControls", () => {
     });
   });
 
-  it("while typing: the mic steps aside and the orange button sends", () => {
+  // Owner ruling 2026-12-15: the mic is dictation like Apple's, adding to
+  // what is typed. It found the mic gone once text was in the field.
+  it("while typing: the mic stays beside Send, so dictation can add to the text", () => {
     expect(composerControls({ ...pro, hasDraft: true })).toEqual({
-      showMic: false,
+      showMic: true,
       orange: "send",
     });
   });
