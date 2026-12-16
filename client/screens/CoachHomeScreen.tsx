@@ -5,8 +5,20 @@
  * and today's composer. The side menu, timeline and cards follow.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { useCallback, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  AccessibilityInfo,
+  AppState,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
@@ -30,7 +42,12 @@ import {
   TimelineList,
   type TimelineListHandle,
 } from "@/components/coach/TimelineList";
-import { buildTimelineRows, dayLabel } from "@/components/coach/timeline-utils";
+import {
+  buildTimelineRows,
+  dayLabel,
+  liveExchangeSaved,
+  newestMessageId,
+} from "@/components/coach/timeline-utils";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type { CoachChatNavigationProp } from "@/types/navigation";
 import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
@@ -84,30 +101,40 @@ export default function CoachHomeScreen() {
   const conversationId = main?.id ?? null;
   const timeline = useCoachTimeline();
   const tz = getDeviceTimezone();
+  // "Now" for the day labels, refreshed when the app comes back, so Today
+  // and Yesterday stay right across midnight.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") setNow(new Date());
+    });
+    return () => sub.remove();
+  }, []);
+  const pages = useMemo(
+    () => timeline.data?.pages.map((p) => p.messages) ?? [],
+    [timeline.data],
+  );
   const rows = useMemo(
-    () =>
-      buildTimelineRows(
-        timeline.data?.pages.map((p) => p.messages) ?? [],
-        new Date(),
-        tz,
-      ),
-    [timeline.data, tz],
+    () => buildTimelineRows(pages, now, tz),
+    [pages, now, tz],
   );
   const listRef = useRef<TimelineListHandle>(null);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
   const [topDay, setTopDay] = useState<string | null>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = timeline;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, isError } = timeline;
   const loadOlder = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    // Not after a failed page: the list would ask again on every scroll.
+    if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
 
-  const finishReply = async (fullText: string) => {
+  // The newest saved message when the question went out; the live exchange
+  // is drawn by the screen until something newer reaches the timeline.
+  const [idAtSend, setIdAtSend] = useState<number | null>(null);
+  const newestId = newestMessageId(pages);
+
+  const finishReply = (fullText: string) => {
     setPendingReply(fullText);
-    // Keep the question on the stage until the saved reply has landed,
-    // so the old exchange or the empty state never flashes in between.
-    await queryClient.invalidateQueries({ queryKey: COACH_TIMELINE_KEY });
-    setSentText(null);
-    setPendingReply(null);
+    void queryClient.invalidateQueries({ queryKey: COACH_TIMELINE_KEY });
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
     if (fullText.trim().length > 0) {
@@ -117,7 +144,7 @@ export default function CoachHomeScreen() {
 
   const { startStream, isStreaming, streamingContent, statusText } =
     useCoachStream({
-      onDone: (fullText) => void finishReply(fullText),
+      onDone: finishReply,
       onError: () => {
         // Give the question back so the user can retry without retyping.
         const lost = sentText;
@@ -126,6 +153,16 @@ export default function CoachHomeScreen() {
         setError("The Coach couldn't answer just now. Try again.");
       },
     });
+
+  // Saved: hand the exchange to the timeline (set during render, so the
+  // same frame never draws it twice).
+  if (
+    sentText !== null &&
+    liveExchangeSaved({ newestId, idAtSend, streaming: isStreaming })
+  ) {
+    setSentText(null);
+    setPendingReply(null);
+  }
 
   const send = async () => {
     const text = inputText.trim();
@@ -140,6 +177,7 @@ export default function CoachHomeScreen() {
       }
     }
     setInputText("");
+    setIdAtSend(newestId);
     setSentText(text);
     startStream(id, text);
     listRef.current?.scrollToEnd();
@@ -206,7 +244,7 @@ export default function CoachHomeScreen() {
         style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
       >
         <ThemedText type="small" style={styles.dayText}>
-          {topDay && awayFromEnd ? dayLabel(topDay, new Date(), tz) : "Today"}
+          {topDay && awayFromEnd ? dayLabel(topDay, now, tz) : "Today"}
         </ThemedText>
       </View>
       <HeaderButton

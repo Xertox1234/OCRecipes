@@ -126,3 +126,24 @@ export function topVisibleDay(
   for (const v of visible) if (!top || v.index < top.index) top = v;
   return top ? top.item.day : null;
 }
+
+/** The newest message id in the loaded timeline, or null when empty. */
+export function newestMessageId(
+  pages: readonly (readonly TimelineMessage[])[],
+): number | null {
+  return pages[0]?.[0]?.id ?? null;
+}
+
+/**
+ * The exchange just sent is in the timeline: the stream is over and a
+ * message newer than the newest one at send time has arrived. Until then
+ * the screen keeps drawing it itself, so it never flashes away or twice.
+ */
+export function liveExchangeSaved(a: {
+  newestId: number | null;
+  idAtSend: number | null;
+  streaming: boolean;
+}): boolean {
+  if (a.streaming || a.newestId === null) return false;
+  return a.idAtSend === null || a.newestId > a.idAtSend;
+}

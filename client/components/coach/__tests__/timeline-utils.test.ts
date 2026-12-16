@@ -6,6 +6,8 @@ import {
   dayKey,
   dayLabel,
   isAwayFromEnd,
+  liveExchangeSaved,
+  newestMessageId,
   olderPageCursor,
   topVisibleDay,
 } from "../timeline-utils";
@@ -141,5 +143,38 @@ describe("topVisibleDay", () => {
   });
   it("is null with nothing visible", () => {
     expect(topVisibleDay([])).toBeNull();
+  });
+});
+
+describe("newestMessageId", () => {
+  it("is the first message of the first page, or null", () => {
+    expect(newestMessageId([[msg(9, "x"), msg(3, "x")], [msg(2, "x")]])).toBe(
+      9,
+    );
+    expect(newestMessageId([])).toBeNull();
+    expect(newestMessageId([[]])).toBeNull();
+  });
+});
+
+describe("liveExchangeSaved", () => {
+  it("waits for the stream to end and a newer message to arrive", () => {
+    expect(
+      liveExchangeSaved({ newestId: 12, idAtSend: 10, streaming: true }),
+    ).toBe(false);
+    expect(
+      liveExchangeSaved({ newestId: 10, idAtSend: 10, streaming: false }),
+    ).toBe(false);
+    expect(
+      liveExchangeSaved({ newestId: 12, idAtSend: 10, streaming: false }),
+    ).toBe(true);
+  });
+
+  it("counts the first ever message, sent to an empty timeline", () => {
+    expect(
+      liveExchangeSaved({ newestId: 1, idAtSend: null, streaming: false }),
+    ).toBe(true);
+    expect(
+      liveExchangeSaved({ newestId: null, idAtSend: null, streaming: false }),
+    ).toBe(false);
   });
 });
