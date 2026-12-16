@@ -681,6 +681,7 @@ function SmoothieFull({
               key={n}
               onPress={() => setServings(n)}
               accessibilityRole="button"
+              accessibilityLabel={`${n} ${n === 1 ? "serving" : "servings"}`}
               accessibilityState={{ selected: servings === n }}
               style={[
                 styles.segmentItem,
@@ -731,6 +732,7 @@ function SmallButton({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected: !!selected }}
       style={[
         styles.smallButton,
