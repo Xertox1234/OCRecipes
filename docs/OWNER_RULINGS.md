@@ -102,6 +102,21 @@ user data.
   Composer: "+" (photo, barcode), mic in the field, one orange button. The check-in bubble keeps
   only its question; its answer buttons show only while the text field is focused (owner: "they
   can appear when I click the text area"). Plan: `docs/superpowers/specs/2026-12-15-coach-chat-sheet-design.md`.
+- **The Coach becomes the app** (2026-12-15, after research, mockups and a build plan; owner:
+  "ok, ready", then on the mockups "I like it"). Replaces the header, "new chat" button and thread
+  list of the line above once the new home ships. The Coach is one continuous chat (day dividers, a
+  day pill with jump-to-date, search; recipe chat and remix stay as side chats; old conversations
+  merge into the timeline by date; chat is kept forever by default, with a setting). The tab bar
+  goes away; other areas open from a side drawer (Today, Recipes, Plan, Grocery, Pantry, Family,
+  Progress, then Search, Side chats, Settings). The newest rich card shows large on a "stage" and
+  older cards shrink to one-line receipts with Undo. Mini apps are hand-built hero cards plus cards
+  the Coach composes from a fixed kit of parts (no AI-written code; buttons only from a fixed action
+  list; the server fills every number). **Not a redesign:** the owner said "we are not redesigning
+  the app. please base mockups on the current look and feel", so the "Keep the current design" line
+  above stands; the new layouts, controls (sliders, steppers, chips), motion and haptics use today's
+  tokens. No animated Coach character for now (owner: needs more practice making them). Built
+  beside today's Coach behind a `coachV2` switch, in phases. Mockups:
+  https://claude.ai/artifact/5joqVHP3Fd5SdBh4rV9ATj; plan: https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at
   sign-in, ever; two-step is optional and by emailed code only. Don't re-propose authenticator
   apps, recovery codes or a 15-character policy. A wrong identity-token key keeps the server running
