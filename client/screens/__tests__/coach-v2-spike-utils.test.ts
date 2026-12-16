@@ -8,6 +8,7 @@ import {
   snapRefreshRate,
   summarizeFrames,
   type FrameStats,
+  type SpikeRowKind,
 } from "../coach-v2-spike-utils";
 
 describe("seedChatRows", () => {
@@ -35,7 +36,7 @@ describe("seedChatRows", () => {
   it("mixes every rich row kind the new chat will show", () => {
     const kinds = new Set(seedChatRows(500).map((r) => r.kind));
     for (const k of ["day", "user", "coach", "receipt", "card"]) {
-      expect(kinds.has(k as never)).toBe(true);
+      expect(kinds.has(k as SpikeRowKind)).toBe(true);
     }
   });
 
@@ -97,7 +98,10 @@ describe("frame stats", () => {
     const budget = 1000 / 60;
     const few = feed([...Array(97).fill(budget), 40, 40, 40], budget);
     expect(summarizeFrames(few).verdict).toBe("ok");
-    const many = feed([...Array(80).fill(budget), ...Array(20).fill(50)], budget);
+    const many = feed(
+      [...Array(80).fill(budget), ...Array(20).fill(50)],
+      budget,
+    );
     expect(summarizeFrames(many).verdict).toBe("janky");
   });
 

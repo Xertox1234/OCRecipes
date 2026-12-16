@@ -149,7 +149,10 @@ const ChatRow = memo(function ChatRow({
       return (
         <View style={styles.dayWrap}>
           <View
-            style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
+            style={[
+              styles.dayPill,
+              { backgroundColor: theme.backgroundSecondary },
+            ]}
           >
             <ThemedText type="caption" style={{ color: theme.textSecondary }}>
               {dayLabel(row.day)}
@@ -161,7 +164,10 @@ const ChatRow = memo(function ChatRow({
       return (
         <View style={styles.userWrap}>
           <View
-            style={[styles.userBubble, { backgroundColor: theme.backgroundTertiary }]}
+            style={[
+              styles.userBubble,
+              { backgroundColor: theme.backgroundTertiary },
+            ]}
           >
             <ThemedText type="body">{row.text}</ThemedText>
           </View>
@@ -280,7 +286,7 @@ function ListTest({
   const getItemType = useCallback((r: SpikeRow) => r.kind, []);
 
   const jumpTop = () => {
-    if (which === "flash") flashRef.current?.scrollToIndex({ index: 0 });
+    if (which === "flash") void flashRef.current?.scrollToIndex({ index: 0 });
     else void legendRef.current?.scrollToIndex({ index: 0, animated: false });
   };
   const jumpNow = () => {
@@ -655,14 +661,20 @@ function SmoothieFull({
           {["5 min", "290 kcal", "14 g protein"].map((c) => (
             <View
               key={c}
-              style={[styles.chip, { backgroundColor: theme.backgroundSecondary }]}
+              style={[
+                styles.chip,
+                { backgroundColor: theme.backgroundSecondary },
+              ]}
             >
               <ThemedText type="small">{c}</ThemedText>
             </View>
           ))}
         </View>
         <View
-          style={[styles.segment, { backgroundColor: theme.backgroundSecondary }]}
+          style={[
+            styles.segment,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
         >
           {[1, 2, 4].map((n) => (
             <Pressable
@@ -723,7 +735,9 @@ function SmallButton({
       style={[
         styles.smallButton,
         {
-          backgroundColor: selected ? theme.accentSolid : theme.backgroundSecondary,
+          backgroundColor: selected
+            ? theme.accentSolid
+            : theme.backgroundSecondary,
         },
       ]}
     >
@@ -883,7 +897,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
   },
-  preview: { borderRadius: 12, padding: Spacing.lg, marginVertical: Spacing.sm },
+  preview: {
+    borderRadius: 12,
+    padding: Spacing.lg,
+    marginVertical: Spacing.sm,
+  },
   previewRow: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
   thumb: {
     width: 56,
