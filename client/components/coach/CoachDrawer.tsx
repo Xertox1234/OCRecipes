@@ -4,7 +4,7 @@
  * left, Android back, or the screen reader's escape gesture.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Pressable,
@@ -49,7 +49,7 @@ export function CoachDrawer({
   onClose: () => void;
   onSelect: (area: DrawerArea) => void;
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const width = Math.min(MAX_WIDTH, Math.round(screenWidth * 0.82));
@@ -64,10 +64,20 @@ export function CoachDrawer({
   const progress = useSharedValue(0);
   const drag = useSharedValue(0);
 
+  // The slide-out's unmount checks this, so a quick reopen isn't torn down.
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+
   useEffect(() => {
     if (!mounted) return;
-    drag.set(0);
-    const unmount = () => setMounted(false);
+    // Reset a finished drag only on opening: zeroing it while closing would
+    // snap the panel back open for a frame before it slides out.
+    if (open) drag.set(0);
+    const unmount = () => {
+      if (!openRef.current) setMounted(false);
+    };
     progress.set(
       kitAnimate(open ? 1 : 0, "settle", reducedMotion, (finished) => {
         "worklet";
@@ -127,7 +137,11 @@ export function CoachDrawer({
         <Pressable
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: CameraColors.overlayMedium },
+            {
+              backgroundColor: isDark
+                ? CameraColors.overlayDark
+                : CameraColors.overlayMedium,
+            },
           ]}
           onPress={onClose}
           accessibilityRole="button"
@@ -183,7 +197,13 @@ function DrawerRow({
         pressed ? { backgroundColor: theme.backgroundSecondary } : null,
       ]}
     >
-      <Feather name={area.icon} size={20} color={theme.text} />
+      <Feather
+        name={area.icon}
+        size={20}
+        color={theme.text}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      />
       <ThemedText type="body" style={styles.rowLabel}>
         {area.label}
       </ThemedText>

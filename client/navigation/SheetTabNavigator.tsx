@@ -238,12 +238,14 @@ function SheetTabNavigator({
   useEffect(() => {
     if (!v2.sheetLocked || !focusedAtRoot) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      // A root-stack modal (Scan, a detail sheet) over the tabs owns back.
+      if (!navigation.isFocused()) return false;
       if (sheetOpen) BackHandler.exitApp();
       else backToCoach();
       return true;
     });
     return () => sub.remove();
-  }, [v2.sheetLocked, focusedAtRoot, sheetOpen, backToCoach]);
+  }, [v2.sheetLocked, focusedAtRoot, sheetOpen, backToCoach, navigation]);
 
   const barHeight = v2.tabBarHidden
     ? insets.bottom + COACH_BUTTON_ROOM
@@ -345,7 +347,13 @@ function CoachButton({
           { backgroundColor: theme.accentSolid, opacity: pressed ? 0.85 : 1 },
         ]}
       >
-        <Feather name="message-circle" size={18} color={theme.buttonText} />
+        <Feather
+          name="message-circle"
+          size={18}
+          color={theme.buttonText}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        />
         <ThemedText
           type="body"
           style={[styles.coachButtonText, { color: theme.buttonText }]}

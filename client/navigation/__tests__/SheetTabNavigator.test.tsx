@@ -122,6 +122,51 @@ function App() {
   );
 }
 
+// A root stack that keeps every screen mounted, as the native stack keeps
+// the tabs mounted under a modal.
+function KeepStack(props: Parameters<typeof useNavigationBuilder>[1]) {
+  const { state, descriptors, render } = useNavigationBuilder(
+    StackRouter,
+    props,
+  );
+  return render(
+    <>
+      {state.routes.map((route) => (
+        <React.Fragment key={route.key}>
+          {descriptors[route.key].render()}
+        </React.Fragment>
+      ))}
+    </>,
+  );
+}
+const RootStack = createNavigatorFactory(KeepStack)();
+
+// The tabs under a root stack, so a modal can sit over them.
+const rootRef = createNavigationContainerRef<{
+  Main: undefined;
+  Modal: undefined;
+}>();
+function Tabs() {
+  return (
+    <Tab.Navigator initialRouteName="HomeTab">
+      <Tab.Screen name="HomeTab" component={page("Home")} />
+      <Tab.Screen name="MealPlanTab" component={page("Plan")} />
+      <Tab.Screen name="CoachTab" component={CoachStack} />
+      <Tab.Screen name="ProfileTab" component={page("Profile")} />
+    </Tab.Navigator>
+  );
+}
+function AppWithModal() {
+  return (
+    <BaseNavigationContainer ref={rootRef}>
+      <RootStack.Navigator>
+        <RootStack.Screen name="Main" component={Tabs} />
+        <RootStack.Screen name="Modal" component={page("Scan")} />
+      </RootStack.Navigator>
+    </BaseNavigationContainer>
+  );
+}
+
 const scene = (name: keyof Tabs) => screen.getByTestId(`tab-scene-${name}`);
 const isShown = (el: HTMLElement) => el.style.display !== "none";
 const isHiddenFromReaders = (el: HTMLElement) =>
@@ -313,5 +358,15 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     expect(Number(screen.getByTestId("room-Home").textContent)).toBeGreaterThan(
       Number(screen.getByTestId("room-Coach").textContent),
     );
+  });
+
+  it("leaves Android back to a modal opened over the Coach", () => {
+    const exitApp = vi.fn();
+    Object.assign(RN.BackHandler, { exitApp });
+    renderComponent(<AppWithModal />);
+    act(() => rootRef.navigate("Modal"));
+
+    expect(pressBack()).toBe(false);
+    expect(exitApp).not.toHaveBeenCalled();
   });
 });
