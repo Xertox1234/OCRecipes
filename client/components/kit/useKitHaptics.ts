@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useState } from "react";
 import * as Haptics from "expo-haptics";
 
 import { useHaptics } from "@/hooks/useHaptics";
@@ -27,15 +27,14 @@ const NOTIFICATION = {
  */
 export function useKitHaptics(): (name: KitHaptic) => void {
   const { impact, notification, selection } = useHaptics();
-  const gate = useRef<((nowMs: number) => boolean) | null>(null);
+  const [gate] = useState(() => detentGate(40));
 
   return useCallback(
     (name: KitHaptic) => {
       const feedback = KIT_HAPTIC_MAP[name];
       switch (feedback.kind) {
         case "selection":
-          gate.current ??= detentGate(40);
-          if (gate.current(Date.now())) selection();
+          if (gate(Date.now())) selection();
           return;
         case "impact":
           impact(IMPACT[feedback.style]);
@@ -45,6 +44,6 @@ export function useKitHaptics(): (name: KitHaptic) => void {
           return;
       }
     },
-    [impact, notification, selection],
+    [gate, impact, notification, selection],
   );
 }
