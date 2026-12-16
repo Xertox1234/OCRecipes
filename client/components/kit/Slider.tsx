@@ -52,8 +52,10 @@ export function Slider({
   const dragging = useSharedValue(false);
 
   useEffect(() => {
-    last.set(value);
+    // While dragging, the gesture owns `last`: a late render with an older
+    // value must not make the next step report twice.
     if (dragging.get()) return;
+    last.set(value);
     pos.set(
       kitAnimate(
         positionFromValue(value, width, min, max),
@@ -99,6 +101,8 @@ export function Slider({
   const onLayout = (e: LayoutChangeEvent) => {
     const w = Math.max(e.nativeEvent.layout.width - THUMB, 0);
     trackWidth.set(w);
+    // Place the thumb at once on first layout instead of sliding in from 0.
+    if (!dragging.get()) pos.set(positionFromValue(value, w, min, max));
     setWidth(w);
   };
 
@@ -114,7 +118,11 @@ export function Slider({
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.header}>
+      <View
+        style={styles.header}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <ThemedText type="small" style={{ color: theme.textSecondary }}>
           {label}
         </ThemedText>

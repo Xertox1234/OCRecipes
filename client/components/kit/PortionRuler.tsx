@@ -61,14 +61,16 @@ export function PortionRuler({
   // Continuous value under the needle (unsnapped while dragging).
   const shown = useSharedValue(value);
   const start = useSharedValue(value);
+  // translationX already includes the activation slop; measure from here.
+  const startX = useSharedValue(0);
   const last = useSharedValue(value);
   const dragging = useSharedValue(false);
 
   useEffect(() => {
+    // While dragging, the gesture owns `last` and `shown`.
+    if (dragging.get()) return;
     last.set(value);
-    if (!dragging.get()) {
-      shown.set(kitAnimate(value, "settle", reducedMotion));
-    }
+    shown.set(kitAnimate(value, "settle", reducedMotion));
   }, [value, reducedMotion, shown, last, dragging]);
 
   const report = (next: number) => {
@@ -79,12 +81,14 @@ export function PortionRuler({
   const pan = usePanGesture({
     activeOffsetX: [-4, 4],
     failOffsetY: [-12, 12],
-    onActivate: () => {
+    onActivate: (e) => {
       dragging.set(true);
       start.set(shown.get());
+      startX.set(e.translationX);
     },
     onUpdate: (e) => {
-      const raw = start.get() - (e.translationX / tickGap) * step;
+      const dx = e.translationX - startX.get();
+      const raw = start.get() - (dx / tickGap) * step;
       shown.set(Math.min(Math.max(raw, min), max));
       const next = snapToStep(raw, min, max, step);
       if (next !== last.get()) {
@@ -114,7 +118,11 @@ export function PortionRuler({
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.header}>
+      <View
+        style={styles.header}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <ThemedText type="small" style={{ color: theme.textSecondary }}>
           {label}
         </ThemedText>
