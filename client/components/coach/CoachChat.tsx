@@ -31,6 +31,7 @@ import CoachPlusMenu, {
   usePlusMenu,
 } from "@/components/coach/CoachPlusMenu";
 import {
+  behindPlusMenuA11y,
   briefAnswersVisible,
   composerControls,
   plusMenuItems,
@@ -2199,7 +2200,7 @@ export default function CoachChat({
     >
       <FlatList
         {...FLATLIST_DEFAULTS}
-        {...behindContentA11yProps}
+        {...behindPlusMenuA11y(behindContentA11yProps, plusMenu.open)}
         ref={listRef}
         testID="coach-thread"
         data={chatItems}

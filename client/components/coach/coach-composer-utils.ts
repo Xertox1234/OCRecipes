@@ -69,3 +69,18 @@ export function briefAnswersVisible(s: {
 }): boolean {
   return s.fieldFocused || s.screenReaderEnabled;
 }
+
+/**
+ * Hides the messages from TalkBack while the "+" menu is open. The menu is
+ * drawn in the chat, not a Modal (a Modal took the keyboard on the owner's
+ * Samsung, 2026-12-15), so Android gets no focus trap for free. iOS needs
+ * nothing here: the menu's accessibilityViewIsModal hides its siblings.
+ * Whatever already hides the messages (the voice-call sheet) is kept.
+ */
+export function behindPlusMenuA11y<
+  T extends { importantForAccessibility?: string },
+>(props: T, menuOpen: boolean): T {
+  return menuOpen
+    ? { ...props, importantForAccessibility: "no-hide-descendants" }
+    : props;
+}

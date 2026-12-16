@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  behindPlusMenuA11y,
   briefAnswersVisible,
   composerControls,
   plusMenuItems,
@@ -123,5 +124,30 @@ describe("briefAnswersVisible", () => {
     expect(
       briefAnswersVisible({ fieldFocused: false, screenReaderEnabled: true }),
     ).toBe(true);
+  });
+});
+
+describe("behindPlusMenuA11y", () => {
+  const shown = {
+    accessibilityElementsHidden: false,
+    importantForAccessibility: "auto" as const,
+  };
+
+  it("hides the messages from TalkBack while the + menu is open", () => {
+    // The menu is drawn in the chat, not a Modal, so Android gets no
+    // focus trap for free (iOS has the menu's accessibilityViewIsModal).
+    expect(behindPlusMenuA11y(shown, true)).toEqual({
+      accessibilityElementsHidden: false,
+      importantForAccessibility: "no-hide-descendants",
+    });
+  });
+
+  it("leaves the messages as they were while the menu is closed", () => {
+    expect(behindPlusMenuA11y(shown, false)).toEqual(shown);
+    const hiddenBySheet = {
+      accessibilityElementsHidden: true,
+      importantForAccessibility: "no-hide-descendants" as const,
+    };
+    expect(behindPlusMenuA11y(hiddenBySheet, false)).toEqual(hiddenBySheet);
   });
 });
