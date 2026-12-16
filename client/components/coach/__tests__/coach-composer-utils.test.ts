@@ -128,26 +128,16 @@ describe("briefAnswersVisible", () => {
 });
 
 describe("behindPlusMenuA11y", () => {
-  const shown = {
-    accessibilityElementsHidden: false,
-    importantForAccessibility: "auto" as const,
-  };
-
   it("hides the messages from TalkBack while the + menu is open", () => {
     // The menu is drawn in the chat, not a Modal, so Android gets no
     // focus trap for free (iOS has the menu's accessibilityViewIsModal).
-    expect(behindPlusMenuA11y(shown, true)).toEqual({
-      accessibilityElementsHidden: false,
-      importantForAccessibility: "no-hide-descendants",
-    });
+    expect(behindPlusMenuA11y("auto", true)).toBe("no-hide-descendants");
   });
 
-  it("leaves the messages as they were while the menu is closed", () => {
-    expect(behindPlusMenuA11y(shown, false)).toEqual(shown);
-    const hiddenBySheet = {
-      accessibilityElementsHidden: true,
-      importantForAccessibility: "no-hide-descendants" as const,
-    };
-    expect(behindPlusMenuA11y(hiddenBySheet, false)).toEqual(hiddenBySheet);
+  it("keeps what the voice-call sheet set while the menu is closed", () => {
+    expect(behindPlusMenuA11y("auto", false)).toBe("auto");
+    expect(behindPlusMenuA11y("no-hide-descendants", false)).toBe(
+      "no-hide-descendants",
+    );
   });
 });

@@ -2204,7 +2204,11 @@ export default function CoachChat({
     >
       <FlatList
         {...FLATLIST_DEFAULTS}
-        {...behindPlusMenuA11y(behindContentA11yProps, plusMenu.open)}
+        {...behindContentA11yProps}
+        importantForAccessibility={behindPlusMenuA11y(
+          behindContentA11yProps.importantForAccessibility,
+          plusMenu.open,
+        )}
         ref={listRef}
         testID="coach-thread"
         data={chatItems}
