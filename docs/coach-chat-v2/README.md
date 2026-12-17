@@ -1,6 +1,6 @@
 # OCRecipes Coach Chat v2 — Spec
 
-Dec 17, 2026. Built from four Mobbin/Refero inspiration batches (files/chat-inspiration-batch-1..4.md), the on-device map (~/workspace/ocrecipes-ondevice/on-device-map.md), and the free-tier strategy. Target: early 2027 release.
+Dec 17, 2026. Built from four Mobbin/Refero inspiration batches ([batch 1](chat-inspiration-batch-1.md), [batch 2](chat-inspiration-batch-2.md), [batch 3](chat-inspiration-batch-3.md), [batch 4](chat-inspiration-batch-4.md)), the [on-device map](on-device-map.md), and the [free-tier strategy](free-tier-strategy.md) in this folder. Target: early 2027 release.
 
 ## Principles
 
