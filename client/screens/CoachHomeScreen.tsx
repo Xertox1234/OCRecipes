@@ -25,6 +25,11 @@ import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
+import {
+  HoldToTalkMic,
+  VoicePanel,
+  useHoldToTalk,
+} from "@/components/coach/HoldToTalk";
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import {
@@ -398,6 +403,18 @@ export default function CoachHomeScreen() {
     />
   ) : null;
 
+  // Hold the mic to talk (Phase 3): the words show live, letting go sends.
+  const micDisabled = composerBusy || menuOpen || !isFocused;
+  const talk = useHoldToTalk({
+    onSend: (text) => void send(text),
+    onError: (message) => toast.error(message),
+    disabled: micDisabled,
+  });
+  const micButton =
+    inputText.trim() && talk.mode === "off" ? null : (
+      <HoldToTalkMic talk={talk} disabled={micDisabled} />
+    );
+
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
 
   const openArea = (area: DrawerArea) => {
@@ -562,6 +579,7 @@ export default function CoachHomeScreen() {
           onSend={() => void send()}
           isStreaming={isStreaming || isSendingPhoto}
           leadingAdornment={plusButton}
+          fieldAdornment={micButton}
           placeholder="Ask your Coach"
           inputAccessibilityLabel="Message your Coach"
           multilineInput
@@ -625,6 +643,7 @@ export default function CoachHomeScreen() {
                 onClose={plusMenu.close}
               />
             ) : null}
+            <VoicePanel talk={talk} />
           </View>
         </CoachChatBase>
       </View>
