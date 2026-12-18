@@ -122,6 +122,51 @@ function App() {
   );
 }
 
+// A root stack that keeps every screen mounted, as the native stack keeps
+// the tabs mounted under a modal.
+function KeepStack(props: Parameters<typeof useNavigationBuilder>[1]) {
+  const { state, descriptors, render } = useNavigationBuilder(
+    StackRouter,
+    props,
+  );
+  return render(
+    <>
+      {state.routes.map((route) => (
+        <React.Fragment key={route.key}>
+          {descriptors[route.key].render()}
+        </React.Fragment>
+      ))}
+    </>,
+  );
+}
+const RootStack = createNavigatorFactory(KeepStack)();
+
+// The tabs under a root stack, so a modal can sit over them.
+const rootRef = createNavigationContainerRef<{
+  Main: undefined;
+  Modal: undefined;
+}>();
+function Tabs() {
+  return (
+    <Tab.Navigator initialRouteName="HomeTab">
+      <Tab.Screen name="HomeTab" component={page("Home")} />
+      <Tab.Screen name="MealPlanTab" component={page("Plan")} />
+      <Tab.Screen name="CoachTab" component={CoachStack} />
+      <Tab.Screen name="ProfileTab" component={page("Profile")} />
+    </Tab.Navigator>
+  );
+}
+function AppWithModal() {
+  return (
+    <BaseNavigationContainer ref={rootRef}>
+      <RootStack.Navigator>
+        <RootStack.Screen name="Main" component={Tabs} />
+        <RootStack.Screen name="Modal" component={page("Scan")} />
+      </RootStack.Navigator>
+    </BaseNavigationContainer>
+  );
+}
+
 const scene = (name: keyof Tabs) => screen.getByTestId(`tab-scene-${name}`);
 const isShown = (el: HTMLElement) => el.style.display !== "none";
 const isHiddenFromReaders = (el: HTMLElement) =>
@@ -270,17 +315,58 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     expect(screen.queryByTestId("sheet-tab-bar-slot")).toBeNull();
   });
 
-  it("locks the Coach open: no handle, and Android back is left to the app", () => {
+  it("locks the Coach open: no handle, and Android back on the chat leaves the app", () => {
+    // The test double of react-native has no exitApp; give it one.
+    const exitApp = vi.fn();
+    Object.assign(RN.BackHandler, { exitApp });
     renderComponent(<App />);
     expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
+
+    expect(pressBack()).toBe(true);
+    expect(exitApp).toHaveBeenCalledTimes(1);
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("leaves Android back to the Coach's own stack on a screen pushed inside it", () => {
+    renderComponent(<App />);
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
     expect(backListeners).toHaveLength(0);
   });
 
-  it("leaves only the home indicator's room under the other areas", () => {
+  it("offers a Coach button on the other areas that returns to the chat", () => {
+    renderComponent(<App />);
+    expect(
+      screen.queryByRole("button", { name: "Back to your Coach" }),
+    ).toBeNull();
+
+    act(() => navRef.navigate("MealPlanTab"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to your Coach" }));
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("Android back on another area returns to the Coach", () => {
+    renderComponent(<App />);
+    act(() => navRef.navigate("ProfileTab"));
+
+    expect(pressBack()).toBe(true);
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("leaves room for the Coach button under the other areas", () => {
     renderComponent(<App />);
     act(() => navRef.navigate("HomeTab"));
-    expect(screen.getByTestId("room-Home").textContent).toBe(
-      screen.getByTestId("room-Coach").textContent,
+    expect(Number(screen.getByTestId("room-Home").textContent)).toBeGreaterThan(
+      Number(screen.getByTestId("room-Coach").textContent),
     );
+  });
+
+  it("leaves Android back to a modal opened over the Coach", () => {
+    const exitApp = vi.fn();
+    Object.assign(RN.BackHandler, { exitApp });
+    renderComponent(<AppWithModal />);
+    act(() => rootRef.navigate("Modal"));
+
+    expect(pressBack()).toBe(false);
+    expect(exitApp).not.toHaveBeenCalled();
   });
 });
