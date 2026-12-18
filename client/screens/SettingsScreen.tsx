@@ -60,6 +60,7 @@ import { formatBuildInfo, toCreatedAtIso } from "./settings-version-utils";
 import { clearImportBrowserData } from "../../modules/webview-site-data";
 import type { MeasurementUnit } from "@shared/lib/units";
 import type { ProfileScreenNavigationProp } from "@/types/navigation";
+import { SHOW_COACH_V2_SPIKE } from "./coach-v2-spike-flag";
 
 const MEASUREMENT_UNIT_OPTIONS: { value: MeasurementUnit; label: string }[] = [
   { value: "metric", label: "Metric (kg)" },
@@ -122,6 +123,16 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     subtitle: "Development builds only",
     devOnly: true,
   },
+  ...(SHOW_COACH_V2_SPIKE
+    ? [
+        {
+          id: "coachV2Spike",
+          icon: "activity",
+          label: "Coach v2 phone test",
+          subtitle: "Test builds only",
+        } satisfies SettingsItemConfig,
+      ]
+    : []),
 ];
 
 export default function SettingsScreen() {
@@ -309,6 +320,9 @@ export default function SettingsScreen() {
           break;
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
+          break;
+        case "coachV2Spike":
+          navigation.navigate("CoachV2Spike");
           break;
         case "subscription":
           if (isPremium) {
