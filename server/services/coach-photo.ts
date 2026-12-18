@@ -63,7 +63,10 @@ const MAX_LOOKUP_FOODS = 12;
 const MAX_NAME = 200;
 export const MAX_UNIT_LABEL = 60;
 
-type PhotoFood = Pick<FoodItem, "name" | "quantity" | "lookupName" | "grams">;
+type PhotoFood = Pick<
+  FoodItem,
+  "name" | "quantity" | "lookupName" | "grams" | "confidence"
+>;
 export type CardItem = FoodCardPayload["items"][number];
 
 const lookupKey = (f: PhotoFood) => f.lookupName ?? f.name;
@@ -100,7 +103,14 @@ export function photoFoodsToCardItems(
     };
     const row = { name, unitLabel, count: 1, estimate: perUnit };
     if (!cardRowSchema.safeParse(row).success) continue;
-    items.push({ name, unitLabel, perUnit, count: 1, source: "lookup" });
+    items.push({
+      name,
+      unitLabel,
+      perUnit,
+      count: 1,
+      source: "lookup",
+      confidence: food.confidence,
+    });
   }
   return { items, skipped: foods.length - items.length };
 }
@@ -159,6 +169,7 @@ export async function buildPhotoFoodCard(
       items,
       mealType: inferMealTimeHint(civilHourInTz(ctx.now, ctx.tz)),
       day: "today",
+      fromPhoto: true,
     },
     skipped,
   };

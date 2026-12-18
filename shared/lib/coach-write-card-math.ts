@@ -1,3 +1,4 @@
+import { COOKING_OIL, oilTeaspoons } from "./meal-estimate";
 import {
   allergenWord,
   type AllergyCardEdits,
@@ -50,7 +51,11 @@ export function foodTotal(p: FoodCardPayload, e: FoodCardEdits): number {
     (sum, item, i) => sum + item.perUnit.calories * counts[i],
     0,
   );
-  return Math.round(raw);
+  // A meal photo's portion and cooking oil (Coach v2 meal estimate). Oil
+  // alone is nothing to log (the save refuses it).
+  if (counts.every((c) => c === 0)) return 0;
+  const oil = oilTeaspoons(e.cookingOil) * COOKING_OIL.perTeaspoon.calories;
+  return Math.round(raw * (e.portion ?? 1) + oil);
 }
 
 export function groceryKept(

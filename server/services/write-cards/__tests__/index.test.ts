@@ -90,6 +90,17 @@ describe("describeLiveCard", () => {
     expect(describeLiveCard(edited)).toContain("; yesterday.");
   });
 
+  it("names a meal photo's portion and cooking oil", () => {
+    const photo = {
+      ...foodCard,
+      payload: { ...(foodCard.payload as object), fromPhoto: true },
+      edits: { portion: 1.5, cookingOil: "little" },
+    };
+    const line = describeLiveCard(photo);
+    expect(line).toContain("; 1.5 × the whole meal");
+    expect(line).toContain("; plus 1 tsp cooking oil (40 cal each)");
+  });
+
   it("describes the grocery card's ticked items and list", () => {
     expect(describeLiveCard(groceryCard)).toBe(
       "Card on screen (grocery list, not saved): Spinach (1 bag) — ticked; Ginger — unticked; list: Weekly shop. To change it, call add_to_grocery_list again with the full updated contents.",

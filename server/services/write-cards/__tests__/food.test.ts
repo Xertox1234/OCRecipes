@@ -386,6 +386,49 @@ describe("performFoodSave / revertFoodSave", () => {
     });
   });
 
+  it("a meal photo's portion scales every item, and its oil is logged as a row", async () => {
+    const refs = await performFoodSave(
+      tx,
+      card({ ...payload, fromPhoto: true }),
+      { portion: 1.5, cookingOil: "lot" },
+      { userId: user.id, tz: "UTC", now: new Date() },
+    );
+    expect(refs.scannedItemIds).toHaveLength(3);
+    const logs = await logsFor();
+    const by = (name: string) => logs.find((l) => l.productName === name);
+    expect(by("Large eggs")?.servings).toBe("3.00");
+    expect(by("Whole-wheat toast")?.servings).toBe("1.50");
+    expect(by("Cooking oil")).toMatchObject({
+      servingSize: "1 tsp",
+      calories: "40.00",
+      servings: "3.00",
+    });
+  });
+
+  it("undo removes the cooking oil row with the foods", async () => {
+    const saved = card({ ...payload, fromPhoto: true });
+    const refs = await performFoodSave(
+      tx,
+      saved,
+      { cookingOil: "little" },
+      { userId: user.id, tz: "UTC", now: new Date() },
+    );
+    await revertFoodSave(tx, { ...saved, savedRefs: refs });
+    expect(await logsFor()).toHaveLength(0);
+  });
+
+  it("refuses portion or oil edits on a card that is not from a photo", async () => {
+    await expect(
+      performFoodSave(
+        tx,
+        card(),
+        { portion: 2 },
+        { userId: user.id, tz: "UTC", now: new Date() },
+      ),
+    ).rejects.toThrow(/can't be saved/);
+    expect(await logsFor()).toHaveLength(0);
+  });
+
   it("yesterday stamps occurredAt 24h earlier", async () => {
     const now = new Date("2026-11-09T18:00:00Z");
     await performFoodSave(

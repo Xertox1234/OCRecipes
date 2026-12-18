@@ -1,4 +1,5 @@
 import type { CoachWriteCard, CoachWriteCardSavedRefs } from "@shared/schema";
+import { COOKING_OIL, oilTeaspoons } from "@shared/lib/meal-estimate";
 import {
   WRITE_CARD_EDITS_SCHEMAS,
   type FoodCardPayload,
@@ -109,7 +110,17 @@ export function describeFood(p: FoodCardPayload, e: EditsFor<"food">): string {
         `${counts[i]} × ${it.name} (${fmt(it.perUnit.calories)} cal each)`,
     )
     .join(", ");
-  return `${items}; ${mealLabel(e.mealType ?? p.mealType)}; ${e.day ?? p.day}`;
+  // A meal photo's whole-meal portion and cooking oil (Coach v2 estimate).
+  const portion =
+    e.portion !== undefined && e.portion !== 1
+      ? `; ${e.portion} × the whole meal`
+      : "";
+  const tsp = oilTeaspoons(e.cookingOil);
+  const oil =
+    tsp > 0
+      ? `; plus ${tsp} tsp cooking oil (${fmt(COOKING_OIL.perTeaspoon.calories)} cal each)`
+      : "";
+  return `${items}${portion}${oil}; ${mealLabel(e.mealType ?? p.mealType)}; ${e.day ?? p.day}`;
 }
 
 function describeGrocery(
