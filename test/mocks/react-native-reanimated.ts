@@ -107,12 +107,19 @@ function createLayoutAnimation(name: string): Record<string, unknown> {
     "withInitialValues",
     "withCallback",
     "easing",
+    "reduceMotion",
   ];
   for (const method of methods) {
     anim[method] = () => anim;
   }
   return anim;
 }
+
+export const ReduceMotion = {
+  System: "system",
+  Always: "always",
+  Never: "never",
+} as const;
 
 // Layout animations — return chainable mocks
 export const FadeIn = createLayoutAnimation("FadeIn");
