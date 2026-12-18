@@ -1,0 +1,216 @@
+// @vitest-environment jsdom
+import React from "react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { renderComponent } from "../../../../test/utils/render-component";
+import { HoldToTalkMic, VoicePanel, useHoldToTalk } from "../HoldToTalk";
+
+const { speech } = vi.hoisted(() => ({
+  speech: {
+    current: {
+      isListening: false,
+      isFinal: false,
+      transcript: "",
+      volume: -2,
+      startListening: vi.fn(async () => {}),
+      stopListening: vi.fn(),
+      cancelListening: vi.fn(),
+    },
+  },
+}));
+vi.mock("@/hooks/useSpeechToText", () => ({
+  useSpeechToText: () => speech.current,
+}));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({
+    selection: vi.fn(),
+    impact: vi.fn(),
+    notification: vi.fn(),
+  }),
+}));
+
+// The gesture's own callbacks, as buttons (the gesture mock fires none).
+function Harness({
+  onSend,
+  onError,
+  disabled = false,
+}: {
+  onSend: (t: string) => void;
+  onError?: (m: string) => void;
+  disabled?: boolean;
+}) {
+  const talk = useHoldToTalk({ onSend, onError, disabled });
+  return (
+    <>
+      <HoldToTalkMic talk={talk} disabled={disabled} />
+      <VoicePanel talk={talk} />
+      <button onClick={talk.begin}>gesture: hold</button>
+      <button onClick={() => talk.move("lock")}>gesture: slide up</button>
+      <button onClick={() => talk.move("cancel")}>gesture: slide left</button>
+      <button onClick={() => talk.release()}>gesture: let go</button>
+      <button
+        onClick={() => {
+          talk.move("lock");
+          talk.release();
+        }}
+      >
+        gesture: flick up and let go
+      </button>
+    </>
+  );
+}
+
+const gesture = (name: string) =>
+  fireEvent.click(screen.getByText(`gesture: ${name}`));
+
+function hear(words: string, more: Partial<typeof speech.current> = {}) {
+  speech.current = { ...speech.current, transcript: words, ...more };
+}
+
+beforeEach(() => {
+  speech.current = {
+    isListening: false,
+    isFinal: false,
+    transcript: "",
+    volume: -2,
+    startListening: vi.fn(async () => {}),
+    stopListening: vi.fn(),
+    cancelListening: vi.fn(),
+  };
+});
+
+describe("hold to talk", () => {
+  it("holding listens and shows the words live; letting go sends them", () => {
+    const onSend = vi.fn();
+    const { rerender } = renderComponent(<Harness onSend={onSend} />);
+    gesture("hold");
+    expect(speech.current.startListening).toHaveBeenCalled();
+    hear("a smoothie", { isListening: true });
+    rerender(<Harness onSend={onSend} />);
+    expect(screen.getByText("a smoothie")).toBeDefined();
+    expect(
+      screen.getByText("Slide up to lock · slide left to cancel"),
+    ).toBeDefined();
+    gesture("let go");
+    // Waits for the recognizer's last words before sending.
+    expect(speech.current.stopListening).toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    hear("a smoothie recipe please", { isListening: false, isFinal: true });
+    rerender(<Harness onSend={onSend} />);
+    expect(onSend).toHaveBeenCalledWith("a smoothie recipe please");
+    expect(screen.queryByText("a smoothie recipe please")).toBeNull();
+  });
+
+  it("sliding left and letting go throws the words away", () => {
+    const onSend = vi.fn();
+    renderComponent(<Harness onSend={onSend} />);
+    gesture("hold");
+    hear("never mind", { isListening: true });
+    gesture("slide left");
+    expect(screen.getByText("Let go to cancel")).toBeDefined();
+    gesture("let go");
+    expect(speech.current.cancelListening).toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("sliding up locks it on: letting go keeps listening until Send", () => {
+    const onSend = vi.fn();
+    const { rerender } = renderComponent(<Harness onSend={onSend} />);
+    speech.current.isListening = true;
+    gesture("hold");
+    gesture("slide up");
+    gesture("let go");
+    expect(screen.getByText("Listening hands-free")).toBeDefined();
+    hear("give me a smoothie", { isListening: false, isFinal: true });
+    rerender(<Harness onSend={onSend} />);
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Send"));
+    expect(onSend).toHaveBeenCalledWith("give me a smoothie");
+  });
+
+  it("a tap (or a screen reader's double tap) listens hands-free", () => {
+    const onSend = vi.fn();
+    renderComponent(<Harness onSend={onSend} />);
+    speech.current.isListening = true;
+    fireEvent.click(screen.getByLabelText("Talk to the Coach"));
+    expect(speech.current.startListening).toHaveBeenCalled();
+    expect(screen.getByText("Listening hands-free")).toBeDefined();
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(speech.current.cancelListening).toHaveBeenCalled();
+    expect(screen.queryByText("Listening hands-free")).toBeNull();
+  });
+
+  it("letting go before any words sends nothing", () => {
+    const onSend = vi.fn();
+    renderComponent(<Harness onSend={onSend} />);
+    gesture("hold");
+    gesture("let go");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(speech.current.cancelListening).toHaveBeenCalled();
+  });
+
+  it("a quick flick up and let go locks, even before a render", () => {
+    const onSend = vi.fn();
+    renderComponent(<Harness onSend={onSend} />);
+    speech.current.isListening = true;
+    gesture("hold");
+    hear("a smoothie", { isListening: true });
+    gesture("flick up and let go");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText("Listening hands-free")).toBeDefined();
+  });
+
+  it("a cancel while the permission prompt is up stops the mic once it starts", async () => {
+    let started: () => void = () => {};
+    speech.current.startListening = vi.fn(
+      () => new Promise<void>((r) => (started = r)),
+    );
+    renderComponent(<Harness onSend={vi.fn()} />);
+    gesture("hold");
+    gesture("let go");
+    const cancels = speech.current.cancelListening.mock.calls.length;
+    await act(async () => started());
+    expect(speech.current.cancelListening.mock.calls.length).toBe(cancels + 1);
+  });
+
+  it("a refused mic ends the turn and says why", () => {
+    const onError = vi.fn();
+    const { rerender } = renderComponent(
+      <Harness onSend={vi.fn()} onError={onError} />,
+    );
+    speech.current.isListening = true;
+    fireEvent.click(screen.getByLabelText("Talk to the Coach"));
+    speech.current = {
+      ...speech.current,
+      isListening: false,
+      errorKind: "not-allowed",
+    } as typeof speech.current;
+    rerender(<Harness onSend={vi.fn()} onError={onError} />);
+    expect(onError).toHaveBeenCalledWith(
+      "Allow the microphone in Settings to talk to the Coach.",
+    );
+    expect(screen.queryByText("Listening hands-free")).toBeNull();
+  });
+
+  it("stops listening when the mic is turned off mid-turn", () => {
+    const { rerender } = renderComponent(<Harness onSend={vi.fn()} />);
+    speech.current.isListening = true;
+    fireEvent.click(screen.getByLabelText("Talk to the Coach"));
+    rerender(<Harness onSend={vi.fn()} disabled />);
+    expect(speech.current.cancelListening).toHaveBeenCalled();
+    expect(screen.queryByText("Listening hands-free")).toBeNull();
+  });
+
+  it("sends once, however many times Send is tapped", () => {
+    const onSend = vi.fn();
+    const { rerender } = renderComponent(<Harness onSend={onSend} />);
+    speech.current.isListening = true;
+    fireEvent.click(screen.getByLabelText("Talk to the Coach"));
+    hear("a smoothie", { isListening: true });
+    rerender(<Harness onSend={onSend} />);
+    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByLabelText("Send what you said"));
+    hear("a smoothie", { isListening: false, isFinal: true });
+    rerender(<Harness onSend={onSend} />);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});
