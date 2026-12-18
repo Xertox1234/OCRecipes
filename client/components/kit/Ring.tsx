@@ -1,0 +1,81 @@
+import React from "react";
+import { StyleSheet, View } from "react-native";
+
+import { ProgressRing } from "@/components/ProgressRing";
+import { ThemedText } from "@/components/ThemedText";
+import { useTheme } from "@/hooks/useTheme";
+import { FontFamily } from "@/constants/theme";
+import { formatStat, ringState } from "./display-utils";
+
+interface RingProps {
+  label: string;
+  value: number;
+  goal: number;
+  unit: string;
+  spokenUnit?: string;
+  size?: number;
+}
+
+/**
+ * Progress toward a goal, with what's left in the middle. Over the goal the
+ * ring stays full and the centre says how far over. Reuses `ProgressRing`
+ * (which already snaps under Reduce Motion).
+ */
+export function Ring({
+  label,
+  value,
+  goal,
+  unit,
+  spokenUnit,
+  size = 96,
+}: RingProps) {
+  const { theme } = useTheme();
+  const s = ringState(value, goal);
+  const spoken = spokenUnit ?? unit;
+  const centre = s.over ? formatStat(value - goal) : formatStat(s.remaining);
+  const caption = s.over ? "over" : "left";
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={
+        goal > 0
+          ? {
+              min: 0,
+              max: goal,
+              now: Math.min(Math.max(value, 0), goal),
+              text: `${formatStat(value)} of ${formatStat(goal)} ${spoken}, ${centre} ${spoken} ${caption}`,
+            }
+          : { text: `${formatStat(value)} ${spoken}, no goal set` }
+      }
+      style={styles.wrap}
+    >
+      <ProgressRing
+        size={size}
+        strokeWidth={Math.max(6, Math.round(size / 12))}
+        progress={s.fraction}
+        trackColor={theme.backgroundTertiary}
+        strokeColor={s.over ? theme.badgeWarningText : theme.link}
+      >
+        <View style={styles.centre}>
+          <ThemedText type="body" style={styles.value}>
+            {centre}
+          </ThemedText>
+          <ThemedText type="caption" style={{ color: theme.textSecondary }}>
+            {unit} {caption}
+          </ThemedText>
+        </View>
+      </ProgressRing>
+      <ThemedText type="caption" style={{ color: theme.textSecondary }}>
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { alignItems: "center", gap: 4 },
+  centre: { alignItems: "center" },
+  value: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+});
