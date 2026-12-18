@@ -1,5 +1,11 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewProps,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, Typography, FontFamily } from "@/constants/theme";
@@ -9,6 +15,11 @@ import { handsFreeStatus } from "@/components/coach/hands-free-utils";
 interface Props {
   phase: HandsFreePhase;
   onStop: () => void;
+  /**
+   * Hides the bar from TalkBack while the in-chat "+" menu is open over it
+   * (no-op on iOS, where the menu's accessibilityViewIsModal covers it).
+   */
+  importantForAccessibility?: ViewProps["importantForAccessibility"];
 }
 
 /**
@@ -16,12 +27,17 @@ interface Props {
  * a Stop button that is always there (the mic button is not, once a
  * transcript fills the box).
  */
-export default function CoachHandsFreeBar({ phase, onStop }: Props) {
+export default function CoachHandsFreeBar({
+  phase,
+  onStop,
+  importantForAccessibility,
+}: Props) {
   const { theme } = useTheme();
   const status = handsFreeStatus(phase);
   if (!status) return null;
   return (
     <View
+      importantForAccessibility={importantForAccessibility}
       style={[
         styles.bar,
         {
