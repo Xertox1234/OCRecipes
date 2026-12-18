@@ -41,9 +41,11 @@ Rule: a kit part never imports `withSpring`, `expo-haptics` or `useReducedMotion
 Built in batches, each its own PR with `-utils.ts` logic under Vitest:
 
 1. Kit Gallery (dev only, Settings in development builds) and display parts: Stack, Row,
-   Section, Text, Stat, Chip, MacroBar, Ring.
-2. Input parts: Slider, Stepper, PortionRuler, ChoiceChips, Toggle.
-3. Feedback parts: Receipt, Skeleton, Button; then ListRow, Image, Chart, DatePicker.
+   Section, KitText, Stat, MacroBar, Ring (wraps today's ProgressRing), Chip (today's).
+2. Input parts: Slider and PortionRuler (Gesture Handler, no native module), Stepper
+   (today's CardStepper), ChoiceChips, Toggle.
+3. Feedback parts: Receipt, SkeletonCard, Button (today's, reused). ListRow, Image,
+   Chart and DatePicker follow with the hero mini apps that first need them.
 
 Every part ships with:
 

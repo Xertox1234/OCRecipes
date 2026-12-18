@@ -17,10 +17,13 @@ import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import type { KitHaptic, KitSpringName } from "@/constants/kit-motion";
 import {
+  Button,
   Chip,
   ChoiceChips,
   KitText,
   PortionRuler,
+  Receipt,
+  SkeletonCard,
   Slider,
   Stepper,
   Toggle,
@@ -103,6 +106,48 @@ function MotionLab() {
         {HAPTICS.map((h) => (
           <GalleryButton key={h} label={h} onPress={() => haptic(h)} />
         ))}
+      </Row>
+    </Section>
+  );
+}
+
+function FeedbackLab() {
+  const [undone, setUndone] = useState(false);
+  const [loading, setLoading] = useState(false);
+  return (
+    <Section title="Receipts, loading and buttons">
+      <Receipt
+        action="Logged lunch"
+        subject="Chicken wrap"
+        detail="540 kcal"
+        spokenDetail="540 calories"
+        onUndo={() => setUndone(true)}
+        undone={undone}
+      />
+      <Receipt
+        tone="info"
+        action="Added to groceries"
+        subject="Eggs, spinach"
+      />
+      <SkeletonCard label="Working out your lunch" tiles />
+      <Row>
+        <Button
+          size="compact"
+          variant="secondary"
+          onPress={() => setUndone(false)}
+        >
+          Reset receipt
+        </Button>
+        <Button
+          size="compact"
+          loading={loading}
+          onPress={() => {
+            setLoading(true);
+            setTimeout(() => setLoading(false), 1500);
+          }}
+        >
+          Log it
+        </Button>
       </Row>
     </Section>
   );
@@ -291,6 +336,8 @@ export default function KitGalleryScreen() {
       </Section>
 
       <InputsLab />
+
+      <FeedbackLab />
 
       <MotionLab />
 

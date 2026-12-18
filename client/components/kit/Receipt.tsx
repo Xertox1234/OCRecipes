@@ -1,0 +1,116 @@
+import React, { useEffect } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+
+import { ThemedText } from "@/components/ThemedText";
+import { useTheme } from "@/hooks/useTheme";
+import { Spacing } from "@/constants/theme";
+import { kitAnimate, useKitMotion } from "./motion";
+import { useKitHaptics } from "./useKitHaptics";
+import { receiptSpoken, receiptText, type ReceiptParts } from "./receipt-utils";
+
+interface ReceiptProps extends ReceiptParts {
+  tone?: "done" | "info";
+  /** Shown as a quiet "Undo" link when given. */
+  onUndo?: () => void;
+  /** After Undo: the line is struck through and says so. */
+  undone?: boolean;
+}
+
+/**
+ * The one line a finished card folds into: "Logged lunch · Chicken wrap ·
+ * 540 kcal  Undo". It settles in when it appears (instant under Reduce
+ * Motion). The text is one stop for screen readers; Undo is its own button.
+ */
+export function Receipt({
+  tone = "done",
+  onUndo,
+  undone,
+  ...parts
+}: ReceiptProps) {
+  const { theme } = useTheme();
+  const { reducedMotion } = useKitMotion();
+  const haptic = useKitHaptics();
+  const enter = useSharedValue(0);
+
+  useEffect(() => {
+    enter.set(kitAnimate(1, "settle", reducedMotion));
+  }, [enter, reducedMotion]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: enter.get(),
+    transform: [{ translateY: (1 - enter.get()) * 6 }],
+  }));
+
+  const icon = undone
+    ? "rotate-ccw"
+    : tone === "done"
+      ? "check-circle"
+      : "info";
+  const iconColour = undone
+    ? theme.textSecondary
+    : tone === "done"
+      ? theme.success
+      : theme.link;
+
+  return (
+    <Animated.View style={[styles.row, style]}>
+      <View
+        style={styles.textWrap}
+        accessible
+        accessibilityLabel={receiptSpoken(parts, undone)}
+      >
+        <Feather name={icon} size={14} color={iconColour} />
+        <ThemedText
+          type="small"
+          numberOfLines={1}
+          style={[
+            styles.text,
+            { color: theme.textSecondary },
+            undone && styles.struck,
+          ]}
+        >
+          {receiptText(parts)}
+        </ThemedText>
+      </View>
+      {onUndo && !undone ? (
+        <Pressable
+          onPress={() => {
+            haptic("tap");
+            onUndo();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Undo ${parts.action}`}
+          style={styles.undo}
+        >
+          <ThemedText type="small" style={{ color: theme.link }}>
+            Undo
+          </ThemedText>
+        </Pressable>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", minHeight: 44 },
+  textWrap: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  text: { flex: 1 },
+  struck: { textDecorationLine: "line-through" },
+  undo: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: Spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
