@@ -14,3 +14,8 @@ export { MacroBar } from "./MacroBar";
 export { Chip } from "@/components/Chip";
 export { useKitHaptics } from "./useKitHaptics";
 export { kitAnimate, useKitMotion } from "./motion";
+export { Slider } from "./Slider";
+export { Stepper } from "./Stepper";
+export { PortionRuler } from "./PortionRuler";
+export { ChoiceChips, type Choice } from "./ChoiceChips";
+export { Toggle } from "./Toggle";
