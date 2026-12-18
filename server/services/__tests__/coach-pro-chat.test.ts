@@ -54,9 +54,29 @@ import type {
   RecipeResultsBlock,
 } from "@shared/schemas/recipe-finder";
 import { runCoachFinderTurn } from "../recipe-finder/coach-turn";
+import {
+  getAiCallContext,
+  openTurnAiCallContext,
+  withAiCallContext,
+  type AiCallContext,
+  type AiCallRecord,
+} from "../../lib/ai-call-context";
 import { OFFER_TEXT } from "../recipe-finder/fallback-text";
 
 // ── Mocks ───────────────────────────────────────────────────
+
+// metadata.ai (Coach v2 step 1) is off by default so the saved metadata stays
+// as each test reads it; the "metadata.ai" tests switch the real one on.
+const aiMeta = vi.hoisted(() => ({ real: false }));
+vi.mock("../../lib/ai-call-metadata", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("../../lib/ai-call-metadata")>();
+  return {
+    ...real,
+    withAiMetadata: (...a: Parameters<typeof real.withAiMetadata>) =>
+      aiMeta.real ? real.withAiMetadata(...a) : a[0],
+  };
+});
 
 vi.mock("../../middleware/auth");
 
@@ -3106,6 +3126,41 @@ describe("handleCoachChat — recipe finder (Coach Pro, flag on)", () => {
     );
   });
 
+  it("metadata.ai: a finder reply carries the turn's calls beside its block", async () => {
+    aiMeta.real = true;
+    try {
+      vi.mocked(storage.getChatMessages).mockResolvedValue([
+        createMockChatMessage({
+          role: "user",
+          content: "Find me a chicken recipe",
+        }),
+      ]);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "Find me a chicken recipe",
+            finder,
+            turnKey: "11111111-2222-4333-8444-555555555555",
+            aiCallContext: openTurnAiCallContext("req-finder"),
+          }),
+        ),
+      );
+      expect(storage.createChatMessage).toHaveBeenCalledWith(
+        1,
+        "user-42",
+        "assistant",
+        expect.any(String),
+        {
+          blocks: [expect.objectContaining({ type: "recipe_results" })],
+          ai: { requestId: "req-finder", calls: [], totalCostUsd: 0 },
+        },
+        "11111111-2222-4333-8444-555555555555",
+      );
+    } finally {
+      aiMeta.real = false;
+    }
+  });
+
   // L133: the opening brief saved before the turn is not an earlier turn.
   it("auto-titles a new chat whose first message goes to the finder after the brief", async () => {
     vi.mocked(storage.getChatMessages).mockResolvedValue([
@@ -4110,5 +4165,150 @@ describe("handleCoachChat — recipe offer (Coach Pro, RECIPE_OFFER_ENABLED on)"
         blocks: [{ type: "recipe_adjust" }],
       });
     });
+  });
+});
+
+// ── Coach v2 step 1: metadata.ai ───────────────────────────────
+
+describe("handleCoachChat — metadata.ai", () => {
+  /** What aiChat pushes when a model call ends (ai-client.ts `record`). */
+  const fakeRecord = (): AiCallRecord => ({
+    feature: "coach-pro-chat",
+    requestedModel: "openai/gpt-6-luna",
+    answeredModel: "openai/gpt-6-luna",
+    answeredProvider: "Azure",
+    fellBack: false,
+    finishReason: "stop",
+    usage: { prompt_tokens: 900, completion_tokens: 40 },
+    route: "openrouter",
+    costUsd: 0.002,
+    latencyMs: 1200,
+    timeToFirstTokenMs: 350,
+    toolNames: ["log_food"],
+    error: undefined,
+  });
+
+  /**
+   * A model stream that records its call AFTER its first yield, as a real
+   * aiChat stream does at its end: only a context that survives the route's
+   * later next() calls sees it.
+   */
+  async function* recordingProStream(): AsyncGenerator<CoachProChunk> {
+    yield { type: "content", content: "Hello " };
+    await new Promise((r) => setTimeout(r, 1));
+    getAiCallContext()?.calls.push(fakeRecord());
+    yield { type: "content", content: "world!" };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    coachProInternals.lastArchivedAt.clear();
+    setupDefaultStorage();
+    vi.mocked(parseBlocksFromContent).mockReturnValue({
+      text: "Hello world!",
+      blocks: [],
+    });
+    vi.mocked(consumeWarmUp).mockReturnValue(null);
+    aiMeta.real = true;
+  });
+  afterEach(() => {
+    aiMeta.real = false;
+  });
+
+  it("saves the turn's calls on the reply, consumed from outside any context", async () => {
+    vi.mocked(generateCoachProResponse).mockReturnValue(recordingProStream());
+    const ctx = openTurnAiCallContext("req-7");
+    // The route iterates with no context of its own open.
+    expect(getAiCallContext()).toBeUndefined();
+    await collectEvents(handleCoachChat(makeParams({ aiCallContext: ctx })));
+
+    const saved = vi.mocked(storage.createChatMessage).mock.calls[0][4];
+    expect(saved).toEqual({
+      ai: {
+        requestId: "req-7",
+        totalCostUsd: 0.002,
+        calls: [
+          {
+            feature: "coach-pro-chat",
+            requestedModel: "openai/gpt-6-luna",
+            answeredModel: "openai/gpt-6-luna",
+            answeredProvider: "Azure",
+            route: "openrouter",
+            fellBack: false,
+            finishReason: "stop",
+            costUsd: 0.002,
+            latencyMs: 1200,
+            timeToFirstTokenMs: 350,
+            toolNames: ["log_food"],
+            inputTokens: 900,
+            outputTokens: 40,
+          },
+        ],
+      },
+    });
+    // Never the user's words or the reply.
+    const json = JSON.stringify(saved);
+    expect(json).not.toContain("What should I eat");
+    expect(json).not.toContain("Hello");
+  });
+
+  it("the free Coach (not Pro) saves metadata.ai through the same path", async () => {
+    async function* recordingFreeStream(): AsyncGenerator<string> {
+      yield "Standard ";
+      getAiCallContext()?.calls.push({
+        ...fakeRecord(),
+        feature: "coach-chat" as AiCallRecord["feature"],
+      });
+      yield "response.";
+    }
+    vi.mocked(generateCoachResponse).mockReturnValue(recordingFreeStream());
+    vi.mocked(parseBlocksFromContent).mockReturnValue({
+      text: "Standard response.",
+      blocks: [],
+    });
+    await collectEvents(
+      handleCoachChat(
+        makeParams({
+          isCoachPro: false,
+          aiCallContext: openTurnAiCallContext("req-free"),
+        }),
+      ),
+    );
+    const saved = vi.mocked(storage.createChatMessage).mock.calls[0][4] as {
+      ai: { requestId: string; calls: unknown[] };
+    };
+    expect(saved.ai.requestId).toBe("req-free");
+    expect(saved.ai.calls).toHaveLength(1);
+  });
+
+  it("the crisis reply (no model call) carries requestId and no calls", async () => {
+    await collectEvents(
+      handleCoachChat(
+        makeParams({
+          content: "I want to kill myself",
+          aiCallContext: openTurnAiCallContext("req-crisis"),
+        }),
+      ),
+    );
+    expect(vi.mocked(storage.createChatMessage).mock.calls[0][4]).toEqual({
+      ai: { requestId: "req-crisis", calls: [], totalCostUsd: 0 },
+    });
+  });
+
+  it("never shadows a context already open (eval/smoke overrides stay in force)", async () => {
+    vi.mocked(generateCoachProResponse).mockReturnValue(recordingProStream());
+    const evalCtx: AiCallContext = {
+      overrides: {},
+      fallback: "off",
+      calls: [],
+    };
+    await withAiCallContext(evalCtx, () =>
+      collectEvents(
+        handleCoachChat(
+          makeParams({ aiCallContext: openTurnAiCallContext("ignored") }),
+        ),
+      ),
+    );
+    expect(evalCtx.calls).toHaveLength(1);
   });
 });

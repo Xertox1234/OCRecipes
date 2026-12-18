@@ -18,6 +18,12 @@ import { SseSink, openSse } from "../lib/sse";
 import type { PremiumFeatures } from "@shared/types/premium";
 import { fireAndForget } from "../lib/fire-and-forget";
 import {
+  getAiCallContext,
+  openTurnAiCallContext,
+  type AiCallContext,
+} from "../lib/ai-call-context";
+import { withAiMetadata } from "../lib/ai-call-metadata";
+import {
   generateRecipeChatResponse,
   buildRecipeContext,
   buildRemixSystemPrompt,
@@ -102,6 +108,12 @@ interface TurnContext extends TurnInput {
   abortController: AbortController;
   /** Lets the settle phase tell whether the service already saved the reply. */
   coachTurnKey: string;
+  /**
+   * Coach v2 step 1: the coach turn's record-only AI call context. Made here,
+   * not in handleCoachChat, because the stopped-turn save runs after the
+   * generator and must still read the turn's calls.
+   */
+  aiCallContext: AiCallContext;
 }
 
 /** What differs per conversation type — the single dispatch table. */
@@ -172,19 +184,26 @@ export async function runTurn(input: TurnInput): Promise<void> {
   });
 
   const sink = new SseSink(res, id, state, abortController);
+  // pino-http's genReqId always returns a UUID string (request-context.ts).
+  const requestId = String(input.req.id);
   const ctx: TurnContext = {
     ...input,
     state,
     sink,
     abortController,
     coachTurnKey: input.body.turnKey ?? randomUUID(),
+    // An eval or smoke run's open context is the one the service records
+    // into, so the stopped-turn save must read that same object.
+    aiCallContext: getAiCallContext() ?? openTurnAiCallContext(requestId),
   };
 
   try {
     await CONVERSATION_CONFIG[input.conversationType].stream(ctx);
 
     if (!state.aborted) {
-      sink.send({ done: true });
+      // Coach v2 step 1: the id the reply's metadata.ai is saved under, so a
+      // bug report can name the turn.
+      sink.send(isCoachPath ? { done: true, requestId } : { done: true });
     }
   } catch (error) {
     // A client disconnect aborts the model stream, which throws —
@@ -466,6 +485,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
   );
 
   for await (const event of handleCoachChat({
+    aiCallContext: ctx.aiCallContext,
     conversationId: id,
     userId: req.userId,
     content: sanitizedContent,
@@ -588,13 +608,17 @@ async function settleAbortedCoachTurn(ctx: TurnContext): Promise<void> {
       // row stay, so this refund never hands a paid slot back (#1151).
       await storage.refundUndeliveredMessage(userMessage.id, req.userId);
     } else {
-      // Never cached, titled, or notebook-extracted — a partial.
+      // Never cached, titled, or notebook-extracted — a partial. It still
+      // carries the calls that made it (Coach v2 step 1).
       await storage.createChatMessage(
         id,
         req.userId,
         "assistant",
         partialText,
-        blocks.length > 0 ? { blocks } : null,
+        withAiMetadata(
+          blocks.length > 0 ? { blocks } : null,
+          ctx.aiCallContext,
+        ),
         coachTurnKey,
       );
     }

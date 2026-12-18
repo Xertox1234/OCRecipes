@@ -1,3 +1,5 @@
+import { getAiCallContext } from "../../lib/ai-call-context";
+import { withAiMetadata } from "../../lib/ai-call-metadata";
 import { randomUUID } from "crypto";
 import { storage } from "../../storage";
 import { createServiceLogger } from "../../lib/logger";
@@ -24,8 +26,10 @@ export async function persistCoachReply(
   userId: string,
   turnKey: string | undefined,
   text: string,
-  metadata: Record<string, unknown> | null,
+  rawMetadata: Record<string, unknown> | null,
 ): Promise<ChatMessage | undefined> {
+  // Coach v2 step 1: the turn's AI calls so far ride on every saved reply.
+  const metadata = withAiMetadata(rawMetadata, getAiCallContext());
   if (turnKey) {
     const existing = await storage.getChatMessageByTurnKey(
       conversationId,

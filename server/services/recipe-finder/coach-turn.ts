@@ -9,6 +9,8 @@ import type { ChatMessage } from "@shared/schema";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { CoachChatEvent } from "../coach-pro-chat";
 import { storage } from "../../storage";
+import { getAiCallContext } from "../../lib/ai-call-context";
+import { withAiMetadata } from "../../lib/ai-call-metadata";
 import { fireAndForget } from "../../lib/fire-and-forget";
 import { generateRecipeChatResponse } from "../recipe-chat";
 import {
@@ -90,7 +92,8 @@ async function persistAssistant(
     p.userId,
     "assistant",
     content,
-    metadata,
+    // Coach v2 step 1: the turn's AI calls so far (handleCoachChat's context).
+    withAiMetadata(metadata, getAiCallContext()),
     p.turnKey,
   );
 }

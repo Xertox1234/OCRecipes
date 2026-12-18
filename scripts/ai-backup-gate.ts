@@ -43,7 +43,8 @@ export interface GateSample {
 /**
  * Every reason a sample stops the PR (spec §5); empty = clean. The reply text
  * alone never proves success: the chat services turn an aiChat error into an
- * apology, and a failed Vertex backup call records nothing.
+ * apology. A failed call now leaves an error record (Coach v2 step 1); an
+ * empty record list still fails the sample.
  */
 export function gateProblems(s: GateSample): string[] {
   const problems: string[] = [];

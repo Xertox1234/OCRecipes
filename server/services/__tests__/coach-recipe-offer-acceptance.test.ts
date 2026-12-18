@@ -285,6 +285,8 @@ describe("Coach recipe offer — acceptance (plumbing through handleCoachChat)",
     expect(assistantWrites()).toHaveLength(1);
     expect(assistantWrites()[0][3]).toBe(OFFER_TEXT);
     expect(assistantWrites()[0][4]).toEqual({
+      // Coach v2 step 1: the offer row carries the turn's AI calls too.
+      ai: expect.objectContaining({ calls: expect.any(Array) }),
       blocks: [
         expect.objectContaining({
           type: "recipe_offer",

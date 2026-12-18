@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { storage } from "../storage";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import {
@@ -289,7 +290,8 @@ export function register(app: Express): void {
           "coach-notebook-archival",
           tryArchiveNotebook(req.userId),
         );
-        res.json(messages);
+        // metadata.ai is for us, never the app (Coach v2 step 1).
+        res.json(messages.map(toClientChatMessage));
       } catch (error) {
         handleRouteError(res, error, "fetch messages");
       }

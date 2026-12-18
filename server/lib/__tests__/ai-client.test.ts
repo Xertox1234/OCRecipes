@@ -421,6 +421,10 @@ describe("aiChat inside a call context", () => {
         fellBack: false,
         finishReason: "stop",
         usage: expect.objectContaining({ prompt_tokens: 1 }),
+        route: "openrouter",
+        costUsd: 0.0001,
+        toolNames: [],
+        latencyMs: expect.any(Number),
       },
     ]);
   });
@@ -469,6 +473,8 @@ describe("aiChat inside a call context", () => {
         answeredModel: null,
         answeredProvider: null,
         fellBack: false,
+        route: "openrouter",
+        latencyMs: expect.any(Number),
         error: {
           kind: "request",
           moderated: true,
@@ -945,6 +951,11 @@ describe("aiChat (streaming)", () => {
         fellBack: false,
         finishReason: null,
         usage: expect.objectContaining({ completion_tokens: 1 }),
+        route: "openrouter",
+        costUsd: 0.002,
+        toolNames: [],
+        latencyMs: expect.any(Number),
+        timeToFirstTokenMs: expect.any(Number),
       },
     ]);
     expect(deps.log.info).toHaveBeenCalledWith(
@@ -2095,5 +2106,362 @@ describe("the OpenRouter breaker opening is reported", () => {
     for (let i = 0; i < 5; i++) await expect(aiChat(V, ask)).rejects.toThrow();
     expect(deps.breaker.isOpen()).toBe(true);
     expect(openReports()).toHaveLength(1);
+  });
+});
+
+/**
+ * Coach v2 step 1: production turns open a context (fallback on, no
+ * overrides) and save these fields on the reply, so every record carries its
+ * route, timing, cost and tool names — error paths included.
+ */
+describe("call records carry route, timing, cost and tool names", () => {
+  const B = "test-backup-row" as unknown as AiFeature;
+  const VF = "test-vertex-row" as unknown as AiFeature;
+  const prodCtx = (): AiCallContext => ({
+    overrides: {},
+    fallback: "on",
+    calls: [],
+  });
+  /** A clock the fakes move forward; aiChat reads it through deps.now. */
+  const makeClock = () => {
+    const clock = { t: 1000 };
+    return { clock, now: () => clock.t };
+  };
+  const toolCompletion = (names: string[]) => ({
+    ...completion("openai/gpt-4o-mini", "Azure"),
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: names.map((name, i) => ({
+            id: `t${i}`,
+            type: "function",
+            function: { name, arguments: '{"secret":"never saved"}' },
+          })),
+        },
+        finish_reason: "tool_calls",
+      },
+    ],
+  });
+  /** A stream whose items each move the clock by `step` ms before arriving. */
+  const timedStream = (
+    clock: { t: number },
+    step: number,
+    items: (object | Error)[],
+  ) => ({
+    [Symbol.asyncIterator]() {
+      let i = 0;
+      return {
+        async next() {
+          if (i >= items.length) return { done: true, value: undefined };
+          clock.t += step;
+          const item = items[i++];
+          if (item instanceof Error) throw item;
+          return { done: false, value: item };
+        },
+        async return() {
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  });
+
+  it("an OpenRouter answer records route, latency, cost and no tools", async () => {
+    const { clock, now } = makeClock();
+    const deps = makeDeps({ now });
+    vi.mocked(deps.openrouter!.chat.completions.create).mockImplementation(
+      async () => {
+        clock.t += 250;
+        return completion("openai/gpt-4o-mini", "Azure");
+      },
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(F, params));
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      route: "openrouter",
+      fellBack: false,
+      latencyMs: 250,
+      costUsd: 0.0001,
+      toolNames: [],
+    });
+    expect(c.calls[0].fallbackReason).toBeUndefined();
+    expect(c.calls[0].timeToFirstTokenMs).toBeUndefined();
+  });
+
+  it("records the tool names the model called, never their arguments", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      toolCompletion(["log_food", "search_recipes"]),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(F, params));
+    expect(c.calls[0].toolNames).toEqual(["log_food", "search_recipes"]);
+    expect(JSON.stringify(c.calls)).not.toContain("never saved");
+  });
+
+  it("an OpenRouter failure answered by the Vertex backup is ONE record with its reason", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.openrouter!.chat.completions.create).mockRejectedValue(
+      apiError(503),
+    );
+    const { cost: _cost, ...vertexUsage } = completion("x").usage;
+    vi.mocked(deps.vertex!.chat.completions.create).mockResolvedValue({
+      ...completion("google/gemini-3.8-flash"),
+      usage: vertexUsage,
+    });
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(B, params));
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      route: "vertex",
+      answeredProvider: "vertex",
+      fellBack: true,
+      fallbackReason: "transport",
+    });
+    // Vertex reports no price: left unset, never guessed.
+    expect(c.calls[0].costUsd).toBeUndefined();
+  });
+
+  it("an open breaker is the fallback reason", async () => {
+    const deps = makeDeps();
+    for (let i = 0; i < 10; i++) deps.breaker.recordFailure();
+    expect(deps.breaker.isOpen()).toBe(true);
+    vi.mocked(deps.vertex!.chat.completions.create).mockResolvedValue(
+      completion("google/gemini-3.8-flash"),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(B, params));
+    expect(c.calls[0]).toMatchObject({
+      route: "vertex",
+      fallbackReason: "circuit-open",
+    });
+  });
+
+  it("both routes failing with the fallback on records one error and still throws", async () => {
+    const { clock, now } = makeClock();
+    const deps = makeDeps({ now });
+    vi.mocked(deps.openrouter!.chat.completions.create).mockRejectedValue(
+      apiError(503),
+    );
+    vi.mocked(deps.vertex!.chat.completions.create).mockImplementation(
+      async () => {
+        clock.t += 40;
+        throw apiError(500, "vertex down");
+      },
+    );
+    const c = prodCtx();
+    await expect(
+      withAiCallContext(c, () => createAiChat(deps)(B, params)),
+    ).rejects.toThrow();
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      answeredModel: null,
+      fellBack: true,
+      fallbackReason: "transport",
+      route: "vertex",
+      error: { kind: "transport", moderated: false },
+    });
+    expect(c.calls[0].latencyMs).toBeGreaterThanOrEqual(40);
+  });
+
+  it("a config throw before any request is recorded too", async () => {
+    const deps = makeDeps({ openrouter: null, vertex: null });
+    const c = prodCtx();
+    await expect(
+      withAiCallContext(c, () => createAiChat(deps)(F, params)),
+    ).rejects.toThrow();
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0].error).toBeDefined();
+  });
+
+  it("a stream records time to first token (not the role-only chunk), tool names and cost", async () => {
+    const { clock, now } = makeClock();
+    const deps = makeDeps({ now });
+    const toolDelta = (index: number, name?: string) => ({
+      ...chunk(null),
+      choices: [
+        {
+          index: 0,
+          delta: {
+            tool_calls: [
+              {
+                index,
+                ...(name ? { id: `t${index}`, type: "function" } : {}),
+                function: name
+                  ? { name, arguments: "" }
+                  : { arguments: '{"a":1}' },
+              },
+            ],
+          },
+          finish_reason: null,
+        },
+      ],
+    });
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      timedStream(clock, 100, [
+        chunk(null), // role only: +100
+        chunk("Hi"), // first token: +200
+        toolDelta(0, "log_food"),
+        toolDelta(0), // argument fragment of the same call
+        toolDelta(1, "get_day"),
+        {
+          ...chunk(null),
+          choices: [],
+          usage: { prompt_tokens: 3, completion_tokens: 4, cost: 0.003 },
+        },
+      ]),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, async () =>
+      collect(
+        await createAiChat(deps)(F, { ...params, stream: true as const }),
+      ),
+    );
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      route: "openrouter",
+      timeToFirstTokenMs: 200,
+      latencyMs: 600,
+      costUsd: 0.003,
+      toolNames: ["log_food", "get_day"],
+    });
+  });
+
+  it("a stream that fails after the first event records the error", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      fakeStream([chunk("a"), apiError(502, "mid-stream")]).iterable,
+    );
+    const c = prodCtx();
+    await expect(
+      withAiCallContext(c, async () =>
+        collect(
+          await createAiChat(deps)(F, { ...params, stream: true as const }),
+        ),
+      ),
+    ).rejects.toThrow();
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0].error).toMatchObject({ kind: "transport" });
+  });
+
+  it("a stopped stream (consumer left) records no error", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      fakeStream([chunk("a"), chunk("b")]).iterable,
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, async () => {
+      for await (const _ of await createAiChat(deps)(F, {
+        ...params,
+        stream: true as const,
+      }))
+        break;
+    });
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0].error).toBeUndefined();
+  });
+
+  it("a Vertex-first row answered by OpenRouter after a Vertex failure says why", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.vertex!.chat.completions.create).mockRejectedValue(
+      apiError(503),
+    );
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      completion("google/gemini-3.8-flash", "Google"),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(VF, params));
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      route: "openrouter",
+      fellBack: true,
+      fallbackReason: "transport",
+    });
+  });
+
+  it("a Vertex-first row answered by Vertex records the vertex route", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.vertex!.chat.completions.create).mockResolvedValue(
+      completion("google/gemini-3.8-flash"),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(VF, params));
+    expect(c.calls[0]).toMatchObject({ route: "vertex", fellBack: false });
+  });
+
+  it("an OpenRouter failure with no Vertex backup to try records the openrouter route, not a fallback", async () => {
+    const deps = makeDeps({ vertex: null });
+    vi.mocked(deps.openrouter!.chat.completions.create).mockRejectedValue(
+      apiError(503),
+    );
+    const c = prodCtx();
+    await expect(
+      withAiCallContext(c, () => createAiChat(deps)(B, params)),
+    ).rejects.toThrow();
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      route: "openrouter",
+      fellBack: false,
+      error: { kind: "transport" },
+    });
+    expect(c.calls[0].fallbackReason).toBeUndefined();
+  });
+
+  it("a Vertex-first row whose two routes both fail records the OpenRouter leg and why it was taken", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.vertex!.chat.completions.create).mockRejectedValue(
+      apiError(503),
+    );
+    vi.mocked(deps.openrouter!.chat.completions.create).mockRejectedValue(
+      apiError(502),
+    );
+    const c = prodCtx();
+    await expect(
+      withAiCallContext(c, () => createAiChat(deps)(VF, params)),
+    ).rejects.toThrow();
+    expect(c.calls).toHaveLength(1);
+    expect(c.calls[0]).toMatchObject({
+      route: "openrouter",
+      fellBack: true,
+      fallbackReason: "transport",
+      error: { kind: "transport" },
+    });
+  });
+
+  it("a Vertex-first row whose Vertex breaker is open says it fell back", async () => {
+    const deps = makeDeps();
+    for (let i = 0; i < 10; i++) deps.vertexBreaker.recordFailure();
+    expect(deps.vertexBreaker.isOpen()).toBe(true);
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      completion("google/gemini-3.8-flash", "Google"),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, () => createAiChat(deps)(VF, params));
+    expect(c.calls[0]).toMatchObject({
+      route: "openrouter",
+      fellBack: true,
+      fallbackReason: "circuit-open",
+    });
+  });
+
+  it("time to first token is when the first token arrived, not when the caller began reading", async () => {
+    const { clock, now } = makeClock();
+    const deps = makeDeps({ now });
+    vi.mocked(deps.openrouter!.chat.completions.create).mockResolvedValue(
+      timedStream(clock, 100, [chunk("Hi"), chunk(" there")]),
+    );
+    const c = prodCtx();
+    await withAiCallContext(c, async () => {
+      const stream = await createAiChat(deps)(F, {
+        ...params,
+        stream: true as const,
+      });
+      clock.t += 400; // the caller does other work before reading
+      await collect(stream);
+    });
+    expect(c.calls[0].timeToFirstTokenMs).toBe(100);
   });
 });
