@@ -44,6 +44,7 @@ import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { KitText, SkeletonCard } from "@/components/kit";
+import { EmptyState } from "@/components/EmptyState";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
@@ -76,6 +77,7 @@ import {
   dayLabel,
   liveExchangeSaved,
   newestMessageId,
+  timelineBody,
   type TimelinePage,
 } from "@/components/coach/timeline-utils";
 import { getDeviceTimezone } from "@/lib/timezone";
@@ -170,6 +172,12 @@ export default function CoachHomeScreen() {
     // Not after a failed page: the list would ask again on every scroll.
     if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
+  const body = timelineBody({
+    rowCount: rows.length,
+    sending: sentText !== null,
+    isPending: timeline.isPending,
+    isError,
+  });
 
   // The newest saved message when the question went out; the live exchange
   // is drawn by the screen until something newer reaches the timeline.
@@ -594,7 +602,16 @@ export default function CoachHomeScreen() {
           }}
         >
           <View style={styles.root}>
-            {rows.length === 0 && sentText === null && !timeline.isPending ? (
+            {body === "error" ? (
+              <EmptyState
+                variant="temporary"
+                icon="alert-circle"
+                title="Your chat didn't load"
+                description="Check your connection and try again."
+                actionLabel="Try again"
+                onAction={() => void timeline.refetch()}
+              />
+            ) : body === "empty" ? (
               <View style={styles.empty}>
                 <KitText variant="title">What are we cooking today?</KitText>
                 <KitText variant="secondary">

@@ -9,6 +9,7 @@ import {
   liveExchangeSaved,
   newestMessageId,
   olderPageCursor,
+  timelineBody,
   topVisibleDay,
 } from "../timeline-utils";
 
@@ -176,5 +177,36 @@ describe("liveExchangeSaved", () => {
     expect(
       liveExchangeSaved({ newestId: null, idAtSend: null, streaming: false }),
     ).toBe(false);
+  });
+});
+
+describe("timelineBody", () => {
+  const base = {
+    rowCount: 0,
+    sending: false,
+    isPending: false,
+    isError: false,
+  };
+
+  it("shows the greeting only for a loaded, empty timeline", () => {
+    expect(timelineBody(base)).toBe("empty");
+  });
+
+  it("shows the error, not the greeting, when the first page failed", () => {
+    expect(timelineBody({ ...base, isError: true })).toBe("error");
+  });
+
+  it("keeps showing rows when a later page failed", () => {
+    expect(timelineBody({ ...base, rowCount: 3, isError: true })).toBe("list");
+  });
+
+  it("shows the list while a message is being sent", () => {
+    expect(timelineBody({ ...base, sending: true, isError: true })).toBe(
+      "list",
+    );
+  });
+
+  it("shows the list while the first page loads", () => {
+    expect(timelineBody({ ...base, isPending: true })).toBe("list");
   });
 });
