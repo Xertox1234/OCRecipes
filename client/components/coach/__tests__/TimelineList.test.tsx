@@ -56,6 +56,7 @@ describe("TimelineList", () => {
 
   it("is a bottom-aligned chat list that pages older messages from the top", () => {
     const onLoadOlder = vi.fn();
+    const ctx = { liveReplyId: 1 };
     renderComponent(
       <TimelineList
         rows={rows}
@@ -63,9 +64,12 @@ describe("TimelineList", () => {
         onLoadOlder={onLoadOlder}
         onAwayFromEndChange={vi.fn()}
         onTopDayChange={vi.fn()}
+        extraData={ctx}
       />,
     );
     expect(listProps.current).toMatchObject({
+      // Rows redraw when the screen's row context changes (newest reply).
+      extraData: ctx,
       alignItemsAtEnd: true,
       maintainScrollAtEnd: true,
       initialScrollAtEnd: true,
