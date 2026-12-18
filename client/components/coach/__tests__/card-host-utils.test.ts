@@ -33,6 +33,16 @@ const writeCard = (kind: string, status: string) =>
   }) as unknown as CoachBlock;
 
 describe("blockReceipt", () => {
+  it("names a meal photo's card as a food estimate", () => {
+    const photo = {
+      ...(writeCard("food", "live") as object),
+      payload: { fromPhoto: true },
+    } as CoachBlock;
+    expect(blockReceipt(photo)).toEqual({
+      action: "Food estimate card, not saved",
+    });
+  });
+
   it("names a recipe with its calories", () => {
     expect(blockReceipt(recipe)).toEqual({
       action: "Recipe",

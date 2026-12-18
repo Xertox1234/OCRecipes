@@ -36,6 +36,10 @@ import {
   WriteCardStatus,
 } from "@shared/schemas/coach-write-cards";
 import { WriteCardShell } from "./WriteCardShell";
+import { Button, Receipt, Stack } from "@/components/kit";
+import { mealEstimateRange } from "@shared/lib/meal-estimate";
+import { MealEstimateBody } from "./MealEstimateBody";
+import { curiousReceipt, isMealEstimateCard } from "./meal-estimate-utils";
 import {
   effectiveCardStatus,
   getWriteCardSession,
@@ -71,6 +75,11 @@ interface Props {
    * reply still coming in). Undo on a log applied at once shows only there.
    */
   isActive?: boolean;
+  /**
+   * Coach v2 home: a meal photo's food card is drawn as an estimate (range,
+   * portion ruler, oil question, "Just curious"). Today's Coach leaves it off.
+   */
+  mealEstimate?: boolean;
 }
 
 function canSave(block: WriteCardBlock, edits: WriteCardEdits): boolean {
@@ -255,6 +264,7 @@ export default function WriteCard({
   onEdit,
   replyInFlight = false,
   isActive,
+  mealEstimate = false,
 }: Props) {
   const haptics = useHaptics();
   const { save, undo } = useWriteCard(block.cardId, block.kind);
@@ -353,6 +363,49 @@ export default function WriteCard({
       replyInFlight,
       closed: atOnceClosed,
     });
+  const asEstimate = mealEstimate && isMealEstimateCard(block);
+  const estimate = asEstimate
+    ? mealEstimateRange(
+        block.payload as FoodCardPayload,
+        edits as FoodCardEdits,
+      )
+    : null;
+  // "Just curious": folded without logging; it can still be logged while
+  // the card is live.
+  if (estimate && session.curious && status === "live") {
+    const parts = curiousReceipt(estimate);
+    return (
+      <Stack gap="xs">
+        <Receipt {...parts} tone="info" />
+        <Button
+          variant="ghost"
+          size="compact"
+          onPress={() => {
+            update({ curious: false });
+            AccessibilityInfo.announceForAccessibility("Card reopened");
+          }}
+        >
+          Log it after all
+        </Button>
+      </Stack>
+    );
+  }
+  const body =
+    estimate !== null ? (
+      <MealEstimateBody
+        payload={block.payload as FoodCardPayload}
+        edits={edits as FoodCardEdits}
+        onEdit={onEdit}
+        onCurious={() => {
+          update({ curious: true });
+          AccessibilityInfo.announceForAccessibility(
+            "Estimated, not logged. Log it after all is below.",
+          );
+        }}
+      />
+    ) : (
+      cardBody(block, edits, onEdit)
+    );
   return (
     <WriteCardShell
       state={state}
@@ -367,7 +420,7 @@ export default function WriteCard({
       onUndo={handleUndo}
       lockedSummary={lockedSummary(block)}
     >
-      {cardBody(block, edits, onEdit)}
+      {body}
     </WriteCardShell>
   );
 }

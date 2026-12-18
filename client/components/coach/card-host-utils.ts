@@ -70,7 +70,12 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
   }
   if (b.type === "write_card") {
     const kind = String(b.kind);
-    const name = WRITE_CARD_NAMES[kind] ?? "Card";
+    // A meal photo's card is an estimate (Coach v2 meal estimate).
+    const fromPhoto =
+      (b.payload as { fromPhoto?: boolean } | undefined)?.fromPhoto === true;
+    const name = fromPhoto
+      ? "Food estimate"
+      : (WRITE_CARD_NAMES[kind] ?? "Card");
     switch (b.status) {
       case "saved":
         return { action: WRITE_CARD_SAVED[kind] ?? `${name} saved` };
