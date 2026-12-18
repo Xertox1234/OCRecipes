@@ -40,3 +40,14 @@ npm run expo:dev
 - [docs/DEV_SETUP.md](docs/DEV_SETUP.md) — environment setup, iOS/Android, and troubleshooting
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — feature walkthrough from a user's perspective
 - [docs/ROADMAP.md](docs/ROADMAP.md) — planned work and direction
+
+## How this repo is built
+
+Most of the code is written with [Claude Code](https://claude.com/claude-code) working inside a set of guardrails that live in the repo. If you are here for the app, `client/`, `server/` and `shared/` are what matter, and the folders below can be skipped.
+
+- [.claude/](.claude) — hooks, agents and skills that guard git, gate merges and run reviews
+- [docs/rules/](docs/rules) — binding coding rules per domain
+- [docs/solutions/](docs/solutions) — short write-ups of past bugs and fixes; a hook feeds the relevant ones to the agent when it edits matching files, and CI checks their format
+- [todos/](todos) — open work items; `todos/archive/` keeps the recently finished ones
+- [docs/superpowers/](docs/superpowers) — recent design specs and plans; history, not instructions
+- [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) — how the review and merge gates fit together
