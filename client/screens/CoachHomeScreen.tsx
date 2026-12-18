@@ -178,6 +178,16 @@ export default function CoachHomeScreen() {
     isPending: timeline.isPending,
     isError,
   });
+  // The error view appears on a mounted screen, so say it out loud too.
+  const lastBody = useRef(body);
+  useEffect(() => {
+    if (body === "error" && lastBody.current !== "error") {
+      AccessibilityInfo.announceForAccessibility(
+        "Your chat didn't load. Try again.",
+      );
+    }
+    lastBody.current = body;
+  }, [body]);
 
   // The newest saved message when the question went out; the live exchange
   // is drawn by the screen until something newer reaches the timeline.
@@ -603,14 +613,16 @@ export default function CoachHomeScreen() {
         >
           <View style={styles.root}>
             {body === "error" ? (
-              <EmptyState
-                variant="temporary"
-                icon="alert-circle"
-                title="Your chat didn't load"
-                description="Check your connection and try again."
-                actionLabel="Try again"
-                onAction={() => void timeline.refetch()}
-              />
+              <View style={styles.empty}>
+                <EmptyState
+                  variant="temporary"
+                  icon="alert-circle"
+                  title="Your chat didn't load"
+                  description="Check your connection and try again."
+                  actionLabel="Try again"
+                  onAction={() => void timeline.refetch()}
+                />
+              </View>
             ) : body === "empty" ? (
               <View style={styles.empty}>
                 <KitText variant="title">What are we cooking today?</KitText>
