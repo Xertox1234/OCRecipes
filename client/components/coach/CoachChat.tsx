@@ -30,6 +30,7 @@ import CoachPlusMenu, {
   usePlusMenu,
 } from "@/components/coach/CoachPlusMenu";
 import {
+  behindPlusMenuA11y,
   briefAnswersVisible,
   composerControls,
   plusMenuItems,
@@ -1916,6 +1917,10 @@ export default function CoachChat({
   );
   // Not in front (the sheet closed, a screen pushed over it): shut.
   const plusMenu = usePlusMenu(composerBusy || !isFocused);
+  // The in-chat "+" menu has no Modal window: on Android the bars behind it
+  // hide themselves from TalkBack while it is open (the list uses
+  // behindPlusMenuA11y, which keeps the voice-call sheet's hiding too).
+  const plusMenuBehind = plusMenu.open ? "no-hide-descendants" : "auto";
   // The camera is Coach Pro's: its reply is a write card.
   const leadingAdornment = isCoachPro ? (
     <CoachPlusButton
@@ -2098,6 +2103,10 @@ export default function CoachChat({
       <FlatList
         {...FLATLIST_DEFAULTS}
         {...behindContentA11yProps}
+        importantForAccessibility={behindPlusMenuA11y(
+          behindContentA11yProps.importantForAccessibility,
+          plusMenu.open,
+        )}
         ref={listRef}
         testID="coach-thread"
         data={chatItems}
@@ -2131,18 +2140,24 @@ export default function CoachChat({
         onLayout={stickToBottom.onLayout}
         scrollEventThrottle={32}
       />
-      <CoachHandsFreeBar phase={handsFreePhase} onStop={stopHandsFree} />
+      <CoachHandsFreeBar
+        phase={handsFreePhase}
+        onStop={stopHandsFree}
+        importantForAccessibility={plusMenuBehind}
+      />
       <CoachVoiceCallBar
         status={voiceState.status}
         minutesLeft={voiceState.minutesLeft}
         onStop={stopVoice}
+        importantForAccessibility={plusMenuBehind}
       />
       {/* Always mounted, as every confirmation host: an open sheet that
           unmounted would never report its dismissal, and the chat would
           stay hidden from screen readers. */}
       <VoiceNoticeModal />
+      {/* Under the open "+" menu it would be reachable by TalkBack. */}
       <JumpToLatestButton
-        visible={stickToBottom.showJumpToLatest}
+        visible={stickToBottom.showJumpToLatest && !plusMenu.open}
         onPress={stickToBottom.jumpToLatest}
       />
       {/* Over the messages, pinned to the box's top edge: drawn in the chat,

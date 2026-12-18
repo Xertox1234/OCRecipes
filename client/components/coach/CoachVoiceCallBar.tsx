@@ -1,5 +1,11 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewProps,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
@@ -11,6 +17,11 @@ interface Props {
   /** Minutes left in this call (the phone's estimate). */
   minutesLeft: number;
   onStop: () => void;
+  /**
+   * Hides the bar from TalkBack while the in-chat "+" menu is open over it
+   * (no-op on iOS, where the menu's accessibilityViewIsModal covers it).
+   */
+  importantForAccessibility?: ViewProps["importantForAccessibility"];
 }
 
 /**
@@ -22,6 +33,7 @@ export default function CoachVoiceCallBar({
   status,
   minutesLeft,
   onStop,
+  importantForAccessibility,
 }: Props) {
   const { theme } = useTheme();
   if (status !== "connecting" && status !== "live") return null;
@@ -29,6 +41,7 @@ export default function CoachVoiceCallBar({
   const detail = live ? `${minutesLeft} min left` : "Connecting…";
   return (
     <View
+      importantForAccessibility={importantForAccessibility}
       style={[
         styles.bar,
         {
