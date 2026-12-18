@@ -3,8 +3,9 @@
  * it, by which route, how fast and at what cost. Built from an explicit field
  * list — never a spread of AiCallRecord — so provider error text (which can
  * echo the prompt), tool arguments and any future record field stay out of
- * the database. No prompt or reply text, ever. The app never sees it: the
- * read routes pass messages through `toClientChatMessage`.
+ * the database. No prompt or reply text, ever. The chat read routes strip it
+ * through `toClientChatMessage`; the user's data export (GET /api/users/me/export) keeps
+ * it, as a record of which providers handled their messages.
  */
 import type { AiCallContext, AiCallRecord } from "./ai-call-context";
 
