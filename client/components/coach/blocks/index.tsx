@@ -14,6 +14,7 @@ import CommitmentCard from "./CommitmentCard";
 import QuickReplies from "./QuickReplies";
 import FormBlock from "./FormBlock";
 import RecipeCard from "./RecipeCard";
+import RecipeHero from "./RecipeHero";
 import MealPlanCard from "./MealPlanCard";
 import CheckedTrail from "./CheckedTrail";
 import WriteCard from "./write-cards/WriteCard";
@@ -193,7 +194,17 @@ function renderBlock(
         />
       );
     case "recipe_card":
-      return <RecipeCard block={block} onAction={onAction} onTap={onTap} />;
+      // The new Coach home draws the recipe hero; today's Coach keeps its card.
+      return heroCards ? (
+        <RecipeHero
+          block={block}
+          onAction={onAction}
+          onAsk={onQuickReply ? (m) => onQuickReply(m) : undefined}
+          busy={replyInFlight}
+        />
+      ) : (
+        <RecipeCard block={block} onAction={onAction} onTap={onTap} />
+      );
     case "meal_plan_card":
       return (
         <MealPlanCard

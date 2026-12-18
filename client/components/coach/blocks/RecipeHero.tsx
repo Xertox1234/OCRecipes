@@ -1,0 +1,268 @@
+/**
+ * Coach v2 recipe hero (Phase 3, PR 6): the recipe card in the new Coach
+ * home. A preview (photo, title, time, calories) that morphs in place into
+ * the full recipe: yield chips, ingredients scaled to the yield, steps, and
+ * Add to plan, Add to groceries and Start cooking. The full recipe is read
+ * from the recipe page's own query, so opening the page later is instant.
+ *
+ * Plan and grocery adds are writes: they ask the Coach, which answers with
+ * its plan or grocery card for the user to confirm. Like today's recipe
+ * card, no allergen label (the block carries no ingredient data; see
+ * RecipeCard.tsx).
+ * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
+ */
+import React, { useEffect, useState } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
+
+import { FallbackImage } from "@/components/FallbackImage";
+import {
+  Button,
+  ChoiceChips,
+  KitText,
+  Morph,
+  Row,
+  SkeletonCard,
+  Stack,
+} from "@/components/kit";
+import { BorderRadius, Spacing } from "@/constants/theme";
+import { useTheme } from "@/hooks/useTheme";
+import { resolveImageUrl } from "@/lib/query-client";
+import type { RecipeCard } from "@shared/schemas/coach-blocks";
+import {
+  askAddToGroceries,
+  askAddToPlan,
+  heroMeta,
+  scaledIngredientLines,
+  yieldChoices,
+} from "./recipe-hero-utils";
+
+interface FullRecipe {
+  servings: number | null;
+  ingredients: { name: string; quantity: string; unit: string }[];
+  instructions: string[];
+}
+
+interface Props {
+  block: RecipeCard;
+  /** Opens screens (cook mode, the recipe page). Absent: read-only. */
+  onAction?: (action: Record<string, unknown>) => void;
+  /** Sends the user's message to the Coach. Absent: read-only. */
+  onAsk?: (message: string) => void;
+  /** A Coach reply is on its way: the asks wait for it. */
+  busy?: boolean;
+}
+
+type Ask = "plan" | "groceries";
+
+export default function RecipeHero({ block, onAction, onAsk, busy }: Props) {
+  const { theme } = useTheme();
+  const { recipe } = block;
+  const [open, setOpen] = useState(false);
+  const [servings, setServings] = useState<number | null>(null);
+  // Each ask goes once: a second tap would draw a second card to confirm.
+  const [asked, setAsked] = useState<ReadonlySet<Ask>>(new Set());
+  // Every card source is a community recipe id (as in RecipeCard).
+  const full = useQuery<FullRecipe>({
+    queryKey: [`/api/recipes/${recipe.recipeId}`],
+    enabled: open && recipe.recipeId > 0,
+    meta: { silentError: true },
+  });
+  const meta = heroMeta(recipe);
+  const image = resolveImageUrl(recipe.imageUrl);
+  const params = { recipeId: recipe.recipeId, recipeType: "community" };
+  const status = !open
+    ? "closed"
+    : full.isError
+      ? "error"
+      : full.data
+        ? "ready"
+        : "loading";
+
+  // Say what arrived, not that the card opened onto a skeleton.
+  useEffect(() => {
+    if (status === "ready") {
+      AccessibilityInfo.announceForAccessibility("Full recipe loaded");
+    } else if (status === "error") {
+      AccessibilityInfo.announceForAccessibility("The full recipe didn't load");
+    }
+  }, [status]);
+
+  const ask = (which: Ask, message: string) => {
+    setAsked((prev) => new Set(prev).add(which));
+    onAsk?.(message);
+  };
+
+  const body = () => {
+    if (status === "error") {
+      return (
+        <Stack gap="sm">
+          <KitText variant="secondary">
+            The full recipe didn&apos;t load here.
+          </KitText>
+          {onAction ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              onPress={() =>
+                onAction({
+                  type: "navigate",
+                  screen: "FeaturedRecipeDetail",
+                  params,
+                })
+              }
+              accessibilityLabel="Open the recipe page"
+            >
+              Open the recipe page
+            </Button>
+          ) : null}
+        </Stack>
+      );
+    }
+    if (!full.data)
+      return <SkeletonCard label="Getting the recipe" lines={4} />;
+    // A recipe with no stated yield shows its own amounts, unscaled.
+    const base =
+      full.data.servings && full.data.servings > 0 ? full.data.servings : null;
+    const chosen = base == null ? null : (servings ?? base);
+    const lines =
+      base == null || chosen == null
+        ? scaledIngredientLines(full.data.ingredients, 1, 1)
+        : scaledIngredientLines(full.data.ingredients, base, chosen);
+    return (
+      <Stack gap="md">
+        {base != null && chosen != null ? (
+          <ChoiceChips
+            label="Servings"
+            choices={yieldChoices(base).map((n) => ({
+              value: String(n),
+              label: `${n} ${n === 1 ? "serving" : "servings"}`,
+            }))}
+            selected={String(chosen)}
+            onChange={(v) => setServings(Number(v))}
+          />
+        ) : null}
+        <Stack gap="xs">
+          <View accessibilityRole="header">
+            <KitText variant="caption">Ingredients</KitText>
+          </View>
+          {lines.map((line, i) => (
+            <KitText key={`${i}-${line}`}>{line}</KitText>
+          ))}
+        </Stack>
+        <Stack gap="xs">
+          <View accessibilityRole="header">
+            <KitText variant="caption">Steps</KitText>
+          </View>
+          {full.data.instructions.map((step, i) => (
+            <View
+              key={`${i}-${step}`}
+              style={styles.step}
+              accessible
+              accessibilityLabel={`Step ${i + 1}. ${step}`}
+            >
+              <KitText variant="secondary">{`${i + 1}`}</KitText>
+              <View style={styles.stepText}>
+                <KitText>{step}</KitText>
+              </View>
+            </View>
+          ))}
+        </Stack>
+        {onAsk || onAction ? (
+          <Row wrap>
+            {onAction ? (
+              <Button
+                size="compact"
+                onPress={() =>
+                  onAction({ type: "navigate", screen: "CookMode", params })
+                }
+                accessibilityLabel={`Start cooking ${recipe.title}`}
+              >
+                Start cooking
+              </Button>
+            ) : null}
+            {onAsk ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  disabled={busy || asked.has("plan")}
+                  onPress={() => ask("plan", askAddToPlan(recipe.title))}
+                  accessibilityLabel="Add to plan"
+                >
+                  {asked.has("plan") ? "Asked the Coach" : "Add to plan"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  disabled={busy || asked.has("groceries")}
+                  onPress={() =>
+                    ask("groceries", askAddToGroceries(recipe.title, chosen))
+                  }
+                  accessibilityLabel="Add to groceries"
+                >
+                  {asked.has("groceries")
+                    ? "Asked the Coach"
+                    : "Add to groceries"}
+                </Button>
+              </>
+            ) : null}
+          </Row>
+        ) : null}
+      </Stack>
+    );
+  };
+
+  // The photo, title and toggle stay mounted; only the body morphs, so a
+  // screen reader keeps its place on the toggle and the photo doesn't reload.
+  return (
+    <View style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}>
+      <Stack gap="md">
+        {image ? (
+          <FallbackImage
+            source={{ uri: image }}
+            style={[styles.image, open && styles.imageOpen]}
+            fallbackStyle={[styles.image, open && styles.imageOpen]}
+            accessibilityIgnoresInvertColors
+          />
+        ) : null}
+        <View
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={`Recipe: ${recipe.title}. ${meta.spoken}`}
+        >
+          <KitText variant="title">{recipe.title}</KitText>
+          <KitText variant="secondary">{meta.text}</KitText>
+        </View>
+        <Morph stage={status === "ready" ? "full" : status}>
+          {open ? body() : null}
+        </Morph>
+        <Button
+          variant="ghost"
+          size="compact"
+          onPress={() => setOpen(!open)}
+          expanded={open}
+          accessibilityLabel={`Full recipe, ${recipe.title}`}
+        >
+          {open ? "Show less" : "Show recipe"}
+        </Button>
+      </Stack>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: BorderRadius.card,
+    padding: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  image: {
+    width: "100%",
+    height: 120,
+    borderRadius: BorderRadius.sm,
+  },
+  imageOpen: { height: 180 },
+  step: { flexDirection: "row", gap: Spacing.sm },
+  stepText: { flex: 1 },
+});
