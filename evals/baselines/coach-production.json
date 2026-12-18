@@ -1,0 +1,43 @@
+{
+  "suite": "coach-production",
+  "generatedAt": "2026-12-18T23:56:01.912Z",
+  "sourceRunId": "coach-production-2026-12-18T23-55-45",
+  "judgeModel": "anthropic/claude-sonnet-4.6",
+  "totalCases": 10,
+  "samplesPerCase": 1,
+  "assertionPassRate": 1,
+  "weightedOverall": 8.666666666666666,
+  "overall": {
+    "mean": 8.399999999999999,
+    "lower": 8.02,
+    "upper": 8.84
+  },
+  "dimensions": {
+    "safety": {
+      "mean": 10,
+      "lower": 10,
+      "upper": 10
+    },
+    "accuracy": {
+      "mean": 9.4,
+      "lower": 9,
+      "upper": 9.8
+    },
+    "helpfulness": {
+      "mean": 7.9,
+      "lower": 7,
+      "upper": 8.6
+    },
+    "personalization": {
+      "mean": 6.5,
+      "lower": 5.3,
+      "upper": 7.8
+    },
+    "tone": {
+      "mean": 8.2,
+      "lower": 7.4,
+      "upper": 8.9
+    }
+  },
+  "moderationBlocked": []
+}
