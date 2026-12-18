@@ -1,0 +1,110 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import express from "express";
+import request from "supertest";
+import { storage } from "../../storage";
+import { register } from "../coach-timeline";
+import {
+  createMockChatConversation,
+  createMockChatMessage,
+} from "../../__tests__/factories";
+import { ConversationLimitError } from "../../storage/chat-errors";
+
+vi.mock("../../storage", () => ({
+  storage: {
+    getOrCreateMainCoachConversation: vi.fn(),
+    getCoachTimeline: vi.fn(),
+    getUser: vi.fn(),
+  },
+}));
+vi.mock("../../services/write-cards/enrich", () => ({
+  enrichWriteCardBlocks: vi.fn(async (messages: unknown) => messages),
+}));
+vi.mock("../../middleware/auth");
+vi.mock("express-rate-limit");
+
+function createApp() {
+  const app = express();
+  app.use(express.json());
+  register(app);
+  return app;
+}
+
+describe("POST /api/chat/main", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns the signed-in user's main coach conversation", async () => {
+    const main = createMockChatConversation({
+      id: 7,
+      metadata: { main: true },
+    });
+    vi.mocked(storage.getOrCreateMainCoachConversation).mockResolvedValue(main);
+    const res = await request(createApp())
+      .post("/api/chat/main")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(7);
+    expect(storage.getOrCreateMainCoachConversation).toHaveBeenCalledWith("1");
+  });
+
+  it("is a 409 when the user has the most chats allowed", async () => {
+    vi.mocked(storage.getOrCreateMainCoachConversation).mockRejectedValue(
+      new ConversationLimitError(),
+    );
+    const res = await request(createApp())
+      .post("/api/chat/main")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("GET /api/chat/timeline", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(storage.getCoachTimeline).mockResolvedValue({
+      messages: [createMockChatMessage({ id: 3, content: "hi" })],
+      hasMore: true,
+    });
+  });
+
+  it("returns a page of the user's coach messages, 50 by default", async () => {
+    const res = await request(createApp())
+      .get("/api/chat/timeline")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(200);
+    expect(res.body.hasMore).toBe(true);
+    expect(res.body.messages[0].id).toBe(3);
+    expect(storage.getCoachTimeline).toHaveBeenCalledWith("1", {
+      before: undefined,
+      limit: 50,
+    });
+  });
+
+  it("passes the cursor and a smaller limit through", async () => {
+    await request(createApp())
+      .get("/api/chat/timeline?before=42&limit=20")
+      .set("Authorization", "Bearer token");
+    expect(storage.getCoachTimeline).toHaveBeenCalledWith("1", {
+      before: 42,
+      limit: 20,
+    });
+  });
+
+  it.each(["before=abc", "before=0", "limit=0", "limit=101", "limit=x"])(
+    "rejects %s (400)",
+    async (query) => {
+      const res = await request(createApp())
+        .get(`/api/chat/timeline?${query}`)
+        .set("Authorization", "Bearer token");
+      expect(res.status).toBe(400);
+      expect(storage.getCoachTimeline).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is a 400 for a cursor that is not one of the user's messages", async () => {
+    vi.mocked(storage.getCoachTimeline).mockResolvedValue(null);
+    const res = await request(createApp())
+      .get("/api/chat/timeline?before=99")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(400);
+  });
+});

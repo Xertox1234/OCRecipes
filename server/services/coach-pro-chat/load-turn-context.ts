@@ -27,6 +27,7 @@ import {
 import { proOnly } from "./pro-only";
 import type { CoachChatParams } from "./types";
 import { createServiceLogger, toError } from "../../lib/logger";
+import { recentWindow } from "./recent-window";
 
 const log = createServiceLogger("coach-pro-chat");
 
@@ -175,7 +176,10 @@ export async function loadTurnContext(
   // `keptRows[i]` is the row behind `messageHistory[i]`, so the card records
   // below land on the reply that showed the cards.
   const keptRows: ChatMessage[] = [];
-  let messageHistory: PromptMessage[] = history.flatMap((m) => {
+  // Coach v2 main conversation: only the current sitting goes to the model.
+  // `history` itself stays whole (turn count, cache rules, auto-title).
+  const promptRows = params.mainConversation ? recentWindow(history) : history;
+  let messageHistory: PromptMessage[] = promptRows.flatMap((m) => {
     if (!isPromptRole(m.role)) {
       log.warn(
         { messageId: m.id, role: m.role },

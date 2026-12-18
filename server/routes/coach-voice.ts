@@ -8,6 +8,7 @@
  * Switch off: the status route says "off" and the call routes answer 404.
  */
 import type { Express, NextFunction, Request, Response } from "express";
+import { isMainCoachConversation } from "@shared/lib/main-coach-conversation";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { ErrorCode } from "@shared/constants/error-codes";
@@ -217,6 +218,7 @@ async function startVoiceSession(
     conversationId: body.conversationId,
     userId: req.userId,
     content: "",
+    mainConversation: isMainCoachConversation(conversation),
     // Writes are always cards in voice, so the prompt and tools agree.
     ...cardTurnFlags(
       { ...body, writeCards: true },

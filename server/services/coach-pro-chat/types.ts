@@ -23,6 +23,12 @@ export interface CoachChatParams {
    * the classifier looks for (audit 2026-11-24, L102). Never sent to a model.
    */
   safetyText?: string;
+  /**
+   * Coach v2: this is the user's one main coach conversation, which never
+   * ends. The model then reads only the current sitting (recent-window.ts).
+   * Absent → today's behavior exactly.
+   */
+  mainConversation?: boolean;
   screenContext?: string;
   warmUpId?: string;
   isCoachPro: boolean;

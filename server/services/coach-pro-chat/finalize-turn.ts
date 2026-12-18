@@ -285,7 +285,8 @@ export async function* finalizeTurn(
     : freeReplyBlocks(reply);
 
   const maybeAutoTitle = () => {
-    if (!isAborted() && turn.turnCount <= 1) {
+    // The main conversation keeps its own title (Coach v2).
+    if (!isAborted() && turn.turnCount <= 1 && !params.mainConversation) {
       const shortTitle =
         content.slice(0, 50) + (content.length > 50 ? "..." : "");
       fireAndForget(

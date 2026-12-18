@@ -125,6 +125,26 @@ describe("runTurn (coach path)", () => {
     );
   });
 
+  it.each([
+    [{ type: "coach", metadata: { main: true } }, true],
+    [{ type: "coach", metadata: null }, false],
+  ])(
+    "tells the coach whether this is the main conversation (%o)",
+    async (conversation, main) => {
+      vi.mocked(handleCoachChat).mockImplementation(async function* () {
+        yield { type: "content", content: "ok" };
+      } as unknown as typeof handleCoachChat);
+      const input = makeInput(makeRes());
+      input.conversation = conversation as unknown as TurnInput["conversation"];
+
+      await runTurn(input);
+
+      expect(handleCoachChat).toHaveBeenCalledWith(
+        expect.objectContaining({ mainConversation: main }),
+      );
+    },
+  );
+
   it("a step event is written as { step }", async () => {
     vi.mocked(handleCoachChat).mockImplementation(async function* () {
       yield { type: "step", label: "Looking up beef burger…" };

@@ -556,6 +556,70 @@ describe("handleCoachChat", () => {
     });
   });
 
+  // Coach v2 one continuous chat: the main conversation never ends, so the
+  // model reads only the current sitting (after the last 3 h gap).
+  describe("main conversation recent window", () => {
+    const sitting = () => [
+      createMockChatMessage({
+        role: "user",
+        content: "breakfast question",
+        createdAt: new Date("2026-12-16T08:00:00Z"),
+      }),
+      createMockChatMessage({
+        role: "assistant",
+        content: "breakfast answer",
+        createdAt: new Date("2026-12-16T08:01:00Z"),
+      }),
+      createMockChatMessage({
+        role: "user",
+        content: "What about dinner?",
+        createdAt: new Date("2026-12-16T18:00:00Z"),
+      }),
+    ];
+
+    it("sends the model only the messages since the last long gap", async () => {
+      vi.mocked(storage.getChatMessages).mockResolvedValue(sitting());
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "What about dinner?",
+            isCoachPro: true,
+            mainConversation: true,
+          }),
+        ),
+      );
+      const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+      expect(passed).toEqual([{ role: "user", content: "What about dinner?" }]);
+    });
+
+    it("keeps the main conversation's title on its first turn", async () => {
+      vi.mocked(storage.getChatMessages).mockResolvedValue([
+        createMockChatMessage({ role: "user", content: "Hi Coach" }),
+      ]);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "Hi Coach",
+            isCoachPro: true,
+            mainConversation: true,
+          }),
+        ),
+      );
+      expect(storage.updateChatConversationTitle).not.toHaveBeenCalled();
+    });
+
+    it("keeps the whole history in any other conversation", async () => {
+      vi.mocked(storage.getChatMessages).mockResolvedValue(sitting());
+      await collectEvents(
+        handleCoachChat(
+          makeParams({ content: "What about dinner?", isCoachPro: true }),
+        ),
+      );
+      const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+      expect(passed).toHaveLength(3);
+    });
+  });
+
   // ── Coach roadmap C1: the reply's model call reads the card records ──
 
   describe("card records in the history", () => {
