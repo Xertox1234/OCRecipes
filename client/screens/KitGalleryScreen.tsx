@@ -28,6 +28,7 @@ import {
   Stepper,
   Toggle,
   MacroBar,
+  Morph,
   Ring,
   Row,
   Section,
@@ -107,6 +108,50 @@ function MotionLab() {
           <GalleryButton key={h} label={h} onPress={() => haptic(h)} />
         ))}
       </Row>
+    </Section>
+  );
+}
+
+function MorphLab() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Section title="Morph">
+      <KitText variant="secondary">
+        Tap the receipt to grow it into its card, and the card to fold it.
+      </KitText>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={
+          open ? "Lunch card, tap to fold" : "Logged lunch, tap to open"
+        }
+      >
+        <Morph stage={open ? "full" : "preview"}>
+          {open ? (
+            <Stack>
+              <KitText variant="title">Chicken wrap</KitText>
+              <Row>
+                <Stat
+                  label="Calories"
+                  value={540}
+                  unit="kcal"
+                  spokenUnit="calories"
+                />
+                <Stat label="Protein" value={38} unit="g" spokenUnit="grams" />
+              </Row>
+              <MacroBar protein={38} carbs={52} fat={18} />
+              <SkeletonCard label="More of the card" />
+            </Stack>
+          ) : (
+            <Receipt
+              action="Logged lunch"
+              subject="Chicken wrap"
+              detail="540 kcal"
+            />
+          )}
+        </Morph>
+      </Pressable>
     </Section>
   );
 }
@@ -338,6 +383,7 @@ export default function KitGalleryScreen() {
       <InputsLab />
 
       <FeedbackLab />
+      <MorphLab />
 
       <MotionLab />
 

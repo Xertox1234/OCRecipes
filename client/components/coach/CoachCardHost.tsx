@@ -6,12 +6,16 @@
  * The screen owns what must outlive a row (the list unmounts rows it
  * scrolls past): which quick replies were used and the edits to write
  * cards. Write cards on older replies arrive locked (`timelineCards`).
+ * Folding and opening morph in place (`Morph`, Phase 3).
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import React, { useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet } from "react-native";
+import Animated from "react-native-reanimated";
 
 import BlockRenderer from "@/components/coach/blocks";
+import { Morph } from "@/components/kit/Morph";
+import { morphTransitions, useKitMotion } from "@/components/kit/motion";
 import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
@@ -49,6 +53,7 @@ export function CoachCardHost({
   onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const { reducedMotion } = useKitMotion();
 
   if (blocks.length === 0) return null;
 
@@ -114,19 +119,32 @@ export function CoachCardHost({
   };
 
   return (
-    <View style={styles.cards}>
+    // The column moves too, so cards below a morphing one travel with it.
+    <Animated.View
+      layout={morphTransitions(reducedMotion).layout}
+      style={styles.cards}
+    >
       {blocks.map((block, index) => {
+        const slot = (stage: "card" | "receipt", node: React.ReactNode) => (
+          // One slot per block: when it folds to a receipt or opens again,
+          // it morphs in place instead of jumping.
+          <Morph key={`${messageId}-${index}`} stage={stage}>
+            {node}
+          </Morph>
+        );
         if (block.type === "write_card" && block.cardId === liveCardId) {
-          return card(block, index, true);
+          return slot("card", card(block, index, true));
         }
-        if (live && openWhenLive(block)) return card(block, index, true);
+        if (live && openWhenLive(block)) {
+          return slot("card", card(block, index, true));
+        }
         if (!live && !shownWhenFolded(block)) return null;
         if (opened.has(index) && openWhenLive(block)) {
-          return card(block, index, false);
+          return slot("card", card(block, index, false));
         }
-        return receipt(block, index);
+        return slot("receipt", receipt(block, index));
       })}
-    </View>
+    </Animated.View>
   );
 }
 

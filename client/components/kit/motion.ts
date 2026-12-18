@@ -1,11 +1,21 @@
 import {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  ReduceMotion,
   useReducedMotion,
   withSpring,
   withTiming,
   type AnimationCallback,
+  type WithSpringConfig,
 } from "react-native-reanimated";
 
-import { resolveKitMotion, type KitSpringName } from "@/constants/kit-motion";
+import {
+  KIT_SPRINGS,
+  REDUCED_FADE_MS,
+  resolveKitMotion,
+  type KitSpringName,
+} from "@/constants/kit-motion";
 
 /**
  * Animates toward `target` with a named kit spring, or jumps there under
@@ -32,4 +42,45 @@ export function kitAnimate(
  */
 export function useKitMotion(): { reducedMotion: boolean } {
   return { reducedMotion: useReducedMotion() ?? false };
+}
+
+/** How long the outgoing stage fades and how long the incoming one waits. */
+const MORPH_FADE_OUT_MS = 120;
+const MORPH_FADE_IN_MS = 180;
+
+function buildMorphTransitions(reducedMotion: boolean) {
+  const { damping, stiffness, mass } = KIT_SPRINGS.morph as Required<
+    Pick<WithSpringConfig, "damping" | "stiffness" | "mass">
+  >;
+  const fadeIn = reducedMotion ? REDUCED_FADE_MS : MORPH_FADE_IN_MS;
+  const fadeOut = reducedMotion ? REDUCED_FADE_MS : MORPH_FADE_OUT_MS;
+  return {
+    layout: reducedMotion
+      ? undefined
+      : LinearTransition.springify()
+          .damping(damping)
+          .stiffness(stiffness)
+          .mass(mass),
+    entering: FadeIn.duration(fadeIn)
+      .delay(reducedMotion ? 0 : MORPH_FADE_OUT_MS / 2)
+      .reduceMotion(ReduceMotion.Never),
+    exiting: FadeOut.duration(fadeOut).reduceMotion(ReduceMotion.Never),
+  };
+}
+
+// Built once so Reanimated gets stable builders on every render.
+const MORPH_FULL = buildMorphTransitions(false);
+const MORPH_REDUCED = buildMorphTransitions(true);
+
+/**
+ * The layout animations for a preview growing into its full view (`Morph`):
+ * the box grows with the `morph` spring while the old content fades out and
+ * the new one fades in. Under Reduce Motion the box jumps to its new size
+ * and the content only cross-fades. The fades opt out of Reanimated's own
+ * Reduce Motion skip (`ReduceMotion.Never`) because a cross-fade is the
+ * reduced version. Put `layout` on the container too, so the views below a
+ * morph travel with it instead of jumping.
+ */
+export function morphTransitions(reducedMotion: boolean) {
+  return reducedMotion ? MORPH_REDUCED : MORPH_FULL;
 }
