@@ -1,0 +1,149 @@
+/**
+ * Coach v2 one continuous chat (Phase 2, PR 4): turning the server's
+ * timeline pages into list rows with a divider for each day.
+ * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
+ */
+export interface TimelineMessage {
+  id: number;
+  role: "user" | "assistant" | "system";
+  content: string;
+  createdAt: string;
+  metadata?: unknown;
+}
+
+export type TimelineRow =
+  | { kind: "day"; key: string; day: string; label: string }
+  | { kind: "message"; key: string; day: string; message: TimelineMessage };
+
+/** "yyyy-mm-dd" of an instant in the given zone. */
+export function dayKey(instant: string | Date, tz: string): string {
+  // en-CA formats a date as yyyy-mm-dd.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(instant));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whole days from `a` to `b`, both "yyyy-mm-dd". */
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(b) - Date.parse(a)) / DAY_MS);
+}
+
+/** Today, Yesterday, a weekday within the week, else a short date. */
+export function dayLabel(day: string, now: Date, tz: string): string {
+  const today = dayKey(now, tz);
+  const ago = daysBetween(day, today);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  // Noon UTC on that calendar day: formatted in UTC it is the same day.
+  const noon = new Date(`${day}T12:00:00Z`);
+  if (ago > 1 && ago < 7) {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      weekday: "long",
+    }).format(noon);
+  }
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(noon);
+}
+
+/**
+ * Newest-first pages (as the server sends them, newest page first) to
+ * oldest-first rows, a day divider before each day's first message.
+ */
+export function buildTimelineRows(
+  pages: readonly (readonly TimelineMessage[])[],
+  now: Date,
+  tz: string,
+): TimelineRow[] {
+  const seen = new Set<number>();
+  const messages: TimelineMessage[] = [];
+  for (const page of pages) {
+    for (const m of page) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      messages.push(m);
+    }
+  }
+  messages.reverse();
+
+  const rows: TimelineRow[] = [];
+  let lastDay: string | null = null;
+  for (const message of messages) {
+    const day = dayKey(message.createdAt, tz);
+    if (day !== lastDay) {
+      rows.push({
+        kind: "day",
+        key: `day-${day}`,
+        day,
+        label: dayLabel(day, now, tz),
+      });
+      lastDay = day;
+    }
+    rows.push({ kind: "message", key: `msg-${message.id}`, day, message });
+  }
+  return rows;
+}
+
+export interface TimelinePage {
+  /** Newest first. */
+  messages: TimelineMessage[];
+  hasMore: boolean;
+}
+
+/** The `before` cursor for the next older page, or undefined at the start. */
+export function olderPageCursor(page: TimelinePage): number | undefined {
+  if (!page.hasMore || page.messages.length === 0) return undefined;
+  return page.messages[page.messages.length - 1].id;
+}
+
+/** Scrolled back from the newest message by more than a third of a screen. */
+export function isAwayFromEnd(e: {
+  contentOffset: { y: number };
+  contentSize: { height: number };
+  layoutMeasurement: { height: number };
+}): boolean {
+  const fromEnd =
+    e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y;
+  return fromEnd > e.layoutMeasurement.height / 3;
+}
+
+/** The calendar day of the topmost visible row, for the day pill. */
+export function topVisibleDay(
+  visible: readonly { index: number; item: TimelineRow }[],
+): string | null {
+  let top: { index: number; item: TimelineRow } | null = null;
+  for (const v of visible) if (!top || v.index < top.index) top = v;
+  return top ? top.item.day : null;
+}
+
+/** The newest message id in the loaded timeline, or null when empty. */
+export function newestMessageId(
+  pages: readonly (readonly TimelineMessage[])[],
+): number | null {
+  return pages[0]?.[0]?.id ?? null;
+}
+
+/**
+ * The exchange just sent is in the timeline: the stream is over and a
+ * message newer than the newest one at send time has arrived. Until then
+ * the screen keeps drawing it itself, so it never flashes away or twice.
+ */
+export function liveExchangeSaved(a: {
+  newestId: number | null;
+  idAtSend: number | null;
+  streaming: boolean;
+}): boolean {
+  if (a.streaming || a.newestId === null) return false;
+  return a.idAtSend === null || a.newestId > a.idAtSend;
+}
