@@ -1,4 +1,5 @@
 import type { AllergenId } from "@shared/constants/allergens";
+import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { CoachChatEvent, CoachChatParams } from "../coach-pro-chat";
 import type { CoachNotebookEntry, UserProfile } from "@shared/schema";
@@ -295,6 +296,14 @@ function setupDefaultStorage() {
 }
 
 // ── Tests ───────────────────────────────────────────────────
+
+/** The text of the last assistant message the turn saved. */
+function lastSavedAssistantText(): string {
+  const calls = vi
+    .mocked(storage.createChatMessage)
+    .mock.calls.filter((c) => c[2] === "assistant");
+  return String(calls.at(-1)?.[3] ?? "");
+}
 
 describe("handleCoachChat", () => {
   beforeEach(() => {
@@ -983,6 +992,8 @@ describe("handleCoachChat", () => {
           null,
         );
         expect(SAFETY_REFUSAL_FALLBACK_MESSAGE).toMatch(/dietitian/i);
+        // The app shows no thumbs on it (Coach v2 step 1).
+        expect(isSafetyReplyText(lastSavedAssistantText())).toBe(true);
       },
     );
 
@@ -1087,6 +1098,7 @@ describe("handleCoachChat", () => {
           SAFETY_CRISIS_FALLBACK_MESSAGE,
           null,
         );
+        expect(isSafetyReplyText(lastSavedAssistantText())).toBe(true);
         // Not cached, not mined for coach notes, and the chat is not titled
         // with what the user wrote.
         expect(storage.setCoachCachedResponse).not.toHaveBeenCalled();
@@ -1141,6 +1153,7 @@ describe("handleCoachChat", () => {
         STANDARD_SAFETY_MESSAGE,
         null,
       );
+      expect(isSafetyReplyText(lastSavedAssistantText())).toBe(true);
       expect(storage.createChatMessage).not.toHaveBeenCalledWith(
         expect.anything(),
         expect.anything(),

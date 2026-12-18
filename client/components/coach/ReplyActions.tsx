@@ -2,6 +2,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import ReportReplyButton from "@/components/coach/ReportReplyButton";
+import ThumbsButtons from "@/components/coach/ThumbsButtons";
+import type { ReplyRating } from "@/hooks/useReplyRating";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, FontFamily } from "@/constants/theme";
 
@@ -14,10 +16,13 @@ interface ReplyActionsProps {
   onRetry?: () => void;
   /** Off while the footer still holds the rest of this reply. */
   showReport?: boolean;
+  /** Thumbs (Coach v2 step 1); left out on a reply that cannot be rated —
+   *  held, still streaming, or a fixed safety reply. */
+  rating?: ReplyRating;
 }
 
 /**
- * The quiet row under a saved AI reply: read aloud, report and regenerate,
+ * The quiet row under a saved AI reply: read aloud, thumbs, report and regenerate,
  * side by side and lined up with the reply's text, so every reply ends the
  * same short way instead of a speaker on the right and a flag a line lower.
  */
@@ -27,9 +32,10 @@ export default function ReplyActions({
   isSpeaking,
   onRetry,
   showReport = true,
+  rating,
 }: ReplyActionsProps) {
   const { theme } = useTheme();
-  if (!onSpeak && !onRetry && !showReport) return null;
+  if (!onSpeak && !onRetry && !showReport && !rating) return null;
   return (
     <View style={styles.row} testID={`reply-actions-${messageId}`}>
       {onSpeak ? (
@@ -51,6 +57,7 @@ export default function ReplyActions({
           />
         </Pressable>
       ) : null}
+      {rating ? <ThumbsButtons state={rating} /> : null}
       {showReport ? <ReportReplyButton messageId={messageId} inline /> : null}
       {onRetry ? (
         <Pressable

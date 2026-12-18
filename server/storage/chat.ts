@@ -8,6 +8,10 @@ import {
   pendingReminders,
 } from "@shared/schema";
 import type { ChatMessageReportReason } from "@shared/constants/chat-message-report";
+import type {
+  ChatMessageFeedback,
+  ChatMessageFeedbackReason,
+} from "@shared/constants/chat-message-feedback";
 import { db } from "../db";
 import { eq, desc, and, gte, sql, inArray, ilike, isNull } from "drizzle-orm";
 import { escapeLike } from "./helpers";
@@ -400,6 +404,69 @@ export async function reportChatMessage(
       target: [chatMessageReports.userId, chatMessageReports.messageId],
     });
   return true;
+}
+
+/** An assistant message in one of this person's own conversations (IDOR). */
+function ownAssistantMessage(messageId: number, userId: string) {
+  return and(
+    eq(chatMessages.id, messageId),
+    eq(chatMessages.role, "assistant"),
+    inArray(
+      chatMessages.conversationId,
+      db
+        .select({ id: chatConversations.id })
+        .from(chatConversations)
+        .where(eq(chatConversations.userId, userId)),
+    ),
+  );
+}
+
+/**
+ * Save a person's thumbs on a Coach reply (Coach v2 step 1) as
+ * `metadata.feedback`, replacing any earlier rating and keeping every other
+ * metadata key. The ownership check is part of the UPDATE; null when the
+ * reply is not an assistant message in one of this person's conversations.
+ */
+export async function setChatMessageFeedback(
+  messageId: number,
+  userId: string,
+  input:
+    | { rating: "up" }
+    | { rating: "down"; reason?: ChatMessageFeedbackReason },
+): Promise<ChatMessageFeedback | null> {
+  const feedback: ChatMessageFeedback = {
+    rating: input.rating,
+    ...(input.rating === "down" && input.reason && { reason: input.reason }),
+    at: new Date().toISOString(),
+  };
+  const [row] = await db
+    .update(chatMessages)
+    .set({
+      // coalesce: older rows hold null metadata, and jsonb_set on null is null.
+      metadata: sql`jsonb_set(coalesce(${chatMessages.metadata}, '{}'::jsonb), '{feedback}', ${JSON.stringify(feedback)}::jsonb)`,
+    })
+    .where(ownAssistantMessage(messageId, userId))
+    .returning({ id: chatMessages.id });
+  return row ? feedback : null;
+}
+
+/**
+ * Remove a person's thumbs from a Coach reply, keeping every other metadata
+ * key; metadata that held only the rating goes back to null. True when the
+ * reply is theirs, rated or not.
+ */
+export async function clearChatMessageFeedback(
+  messageId: number,
+  userId: string,
+): Promise<boolean> {
+  const result = await db
+    .update(chatMessages)
+    .set({
+      metadata: sql`case when ${chatMessages.metadata} -> 'feedback' is null then ${chatMessages.metadata} else nullif(${chatMessages.metadata} - 'feedback', '{}'::jsonb) end`,
+    })
+    .where(ownAssistantMessage(messageId, userId))
+    .returning({ id: chatMessages.id });
+  return result.length > 0;
 }
 
 export async function updateChatConversationTitle(

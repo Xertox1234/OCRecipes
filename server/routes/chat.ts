@@ -20,6 +20,7 @@ import {
   resolveRateLimitMax,
 } from "./_rate-limiters";
 import { CHAT_MESSAGE_REPORT_REASON_IDS } from "@shared/constants/chat-message-report";
+import { CHAT_MESSAGE_FEEDBACK_REASON_IDS } from "@shared/constants/chat-message-feedback";
 import { fireAndForget } from "../lib/fire-and-forget";
 import { sendError } from "../lib/api-errors";
 import { rejectOverlappingChatTurn } from "../lib/in-flight";
@@ -597,6 +598,101 @@ export function register(app: Express): void {
         res.status(204).send();
       } catch (error) {
         handleRouteError(res, error, "report chat message");
+      }
+    },
+  );
+
+  // PUT/DELETE /api/chat/messages/:id/feedback - thumbs on a Coach reply
+  // (Coach v2 step 1). Saved on the reply as `metadata.feedback` (rating, an
+  // optional thumbs-down reason from a fixed list, and the server's time),
+  // never free text: `.strict()` refuses any other field, `at` included. As
+  // with reports, no premium or AI-sharing gate, and limiters of their own,
+  // inline so CodeQL's js/missing-rate-limiting can see them.
+  const feedbackSchema = z.discriminatedUnion("rating", [
+    z.object({ rating: z.literal("up") }).strict(),
+    z
+      .object({
+        rating: z.literal("down"),
+        reason: z.enum(CHAT_MESSAGE_FEEDBACK_REASON_IDS).optional(),
+      })
+      .strict(),
+  ]);
+  app.put(
+    "/api/chat/messages/:id/feedback",
+    requireAuth,
+    rateLimit({
+      windowMs: 60_000,
+      max: resolveRateLimitMax(30, process.env),
+      message: {
+        error: "Too many ratings. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id)
+          return sendError(
+            res,
+            400,
+            "Invalid message ID",
+            ErrorCode.VALIDATION_ERROR,
+          );
+        const parsed = feedbackSchema.safeParse(req.body);
+        if (!parsed.success)
+          return sendError(
+            res,
+            400,
+            formatZodError(parsed.error),
+            ErrorCode.VALIDATION_ERROR,
+          );
+        const feedback = await storage.setChatMessageFeedback(
+          id,
+          req.userId,
+          parsed.data,
+        );
+        if (!feedback)
+          return sendError(res, 404, "Message not found", ErrorCode.NOT_FOUND);
+        res.json({ feedback });
+      } catch (error) {
+        handleRouteError(res, error, "rate chat message");
+      }
+    },
+  );
+
+  app.delete(
+    "/api/chat/messages/:id/feedback",
+    requireAuth,
+    rateLimit({
+      windowMs: 60_000,
+      max: resolveRateLimitMax(30, process.env),
+      message: {
+        error: "Too many ratings. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id)
+          return sendError(
+            res,
+            400,
+            "Invalid message ID",
+            ErrorCode.VALIDATION_ERROR,
+          );
+        const cleared = await storage.clearChatMessageFeedback(id, req.userId);
+        if (!cleared)
+          return sendError(res, 404, "Message not found", ErrorCode.NOT_FOUND);
+        res.status(204).send();
+      } catch (error) {
+        handleRouteError(res, error, "clear chat message rating");
       }
     },
   );

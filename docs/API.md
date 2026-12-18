@@ -2514,6 +2514,26 @@ Content-Type: application/json
 
 ---
 
+#### Rate a Coach Reply
+
+```
+PUT /api/chat/messages/:id/feedback
+DELETE /api/chat/messages/:id/feedback
+```
+
+Thumbs on one of the person's own saved AI replies (Coach v2 step 1). `PUT` saves the rating on the reply as `metadata.feedback`, replacing any earlier one; `DELETE` takes it back. Other `metadata` keys are kept. No free text is accepted: any other field is a 400, and the server sets `at`.
+
+**Request body (PUT)**
+
+| Field  | Type   | Required | Description                                                                              |
+| ------ | ------ | -------- | ---------------------------------------------------------------------------------------- |
+| rating | string | Yes      | `up` or `down`                                                                           |
+| reason | string | No       | Thumbs down only: `wrong_info`, `not_helpful`, `ignored_my_profile`, `unsafe` or `other` |
+
+**Response** — `PUT`: 200 `{ feedback: { rating, reason?, at } }`. `DELETE`: 204. 404 when the message is not an AI reply in one of the person's conversations; 400 for a bad id or body; 429 past 30 a minute each. The read routes return `metadata.feedback` with the message.
+
+---
+
 #### Delete Conversation
 
 ```http

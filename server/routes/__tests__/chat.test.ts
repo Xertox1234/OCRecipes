@@ -82,6 +82,8 @@ vi.mock("../../storage", () => ({
     deleteChatMessage: vi.fn(),
     refundUndeliveredMessage: vi.fn(),
     reportChatMessage: vi.fn(),
+    setChatMessageFeedback: vi.fn(),
+    clearChatMessageFeedback: vi.fn(),
     getCoachCachedResponse: vi.fn().mockResolvedValue(null),
     setCoachCachedResponse: vi.fn().mockResolvedValue(undefined),
     getCommunityRecipe: vi.fn(),
@@ -3160,6 +3162,131 @@ describe("Chat Routes", () => {
       const res = await request(app)
         .post("/api/chat/messages/5/report")
         .send({ reason: "other" });
+      expect(res.status).toBe(401);
+    });
+  });
+
+  describe("PUT /api/chat/messages/:id/feedback (Coach v2 step 1)", () => {
+    const at = "2026-12-18T22:00:00.000Z";
+
+    it("saves a thumbs up and returns the saved rating", async () => {
+      vi.mocked(storage.setChatMessageFeedback).mockResolvedValue({
+        rating: "up",
+        at,
+      });
+      const res = await request(app)
+        .put("/api/chat/messages/5/feedback")
+        .set("Authorization", "Bearer valid-token")
+        .send({ rating: "up" });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ feedback: { rating: "up", at } });
+      expect(storage.setChatMessageFeedback).toHaveBeenCalledWith(5, "1", {
+        rating: "up",
+      });
+    });
+
+    it("saves a thumbs down with a reason, and without one", async () => {
+      vi.mocked(storage.setChatMessageFeedback).mockResolvedValue({
+        rating: "down",
+        reason: "ignored_my_profile",
+        at,
+      });
+      for (const body of [
+        { rating: "down", reason: "ignored_my_profile" },
+        { rating: "down" },
+      ]) {
+        const res = await request(app)
+          .put("/api/chat/messages/5/feedback")
+          .set("Authorization", "Bearer valid-token")
+          .send(body);
+        expect(res.status).toBe(200);
+        expect(storage.setChatMessageFeedback).toHaveBeenLastCalledWith(
+          5,
+          "1",
+          body,
+        );
+      }
+    });
+
+    it("returns 404 when the reply is not found, not the person's, or not an AI reply", async () => {
+      vi.mocked(storage.setChatMessageFeedback).mockResolvedValue(null);
+      const res = await request(app)
+        .put("/api/chat/messages/999/feedback")
+        .set("Authorization", "Bearer valid-token")
+        .send({ rating: "up" });
+      expect(res.status).toBe(404);
+    });
+
+    it.each([
+      ["a rating off the list", { rating: "meh" }],
+      ["no rating", {}],
+      ["a reason off the list", { rating: "down", reason: "spam" }],
+      ["a reason on a thumbs up", { rating: "up", reason: "other" }],
+      ["free text", { rating: "down", reason: "other", comment: "my meds…" }],
+      ["a client-set time", { rating: "up", at }],
+    ])("returns 400 for %s and saves nothing", async (_name, body) => {
+      const res = await request(app)
+        .put("/api/chat/messages/5/feedback")
+        .set("Authorization", "Bearer valid-token")
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(storage.setChatMessageFeedback).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 for an invalid message id", async () => {
+      const res = await request(app)
+        .put("/api/chat/messages/abc/feedback")
+        .set("Authorization", "Bearer valid-token")
+        .send({ rating: "up" });
+      expect(res.status).toBe(400);
+    });
+
+    it("returns 401 without auth", async () => {
+      vi.mocked(requireAuth).mockImplementationOnce(
+        async (_req, res, _next) => {
+          sendError(res, 401, "Unauthorized");
+        },
+      );
+      const res = await request(app)
+        .put("/api/chat/messages/5/feedback")
+        .send({ rating: "up" });
+      expect(res.status).toBe(401);
+    });
+  });
+
+  describe("DELETE /api/chat/messages/:id/feedback (Coach v2 step 1)", () => {
+    it("removes the rating and returns 204", async () => {
+      vi.mocked(storage.clearChatMessageFeedback).mockResolvedValue(true);
+      const res = await request(app)
+        .delete("/api/chat/messages/5/feedback")
+        .set("Authorization", "Bearer valid-token");
+      expect(res.status).toBe(204);
+      expect(storage.clearChatMessageFeedback).toHaveBeenCalledWith(5, "1");
+    });
+
+    it("returns 404 when the reply is not the person's AI reply", async () => {
+      vi.mocked(storage.clearChatMessageFeedback).mockResolvedValue(false);
+      const res = await request(app)
+        .delete("/api/chat/messages/999/feedback")
+        .set("Authorization", "Bearer valid-token");
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 400 for an invalid message id", async () => {
+      const res = await request(app)
+        .delete("/api/chat/messages/abc/feedback")
+        .set("Authorization", "Bearer valid-token");
+      expect(res.status).toBe(400);
+      expect(storage.clearChatMessageFeedback).not.toHaveBeenCalled();
+    });
+
+    it("returns 401 without auth", async () => {
+      vi.mocked(requireAuth).mockImplementationOnce(
+        async (_req, res, _next) => {
+          sendError(res, 401, "Unauthorized");
+        },
+      );
+      const res = await request(app).delete("/api/chat/messages/5/feedback");
       expect(res.status).toBe(401);
     });
   });
