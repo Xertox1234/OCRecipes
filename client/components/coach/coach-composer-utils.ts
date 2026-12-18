@@ -69,3 +69,19 @@ export function briefAnswersVisible(s: {
 }): boolean {
   return s.fieldFocused || s.screenReaderEnabled;
 }
+
+/**
+ * The message list's Android importantForAccessibility while the "+" menu
+ * may be open. The menu is drawn in the chat, not a Modal (a Modal took the
+ * keyboard on the owner's Samsung, 2026-12-15), so Android gets no focus
+ * trap for free. iOS needs nothing here: the menu's accessibilityViewIsModal
+ * hides its siblings. With the menu closed, the voice-call sheet's value
+ * stands. Set as a prop after {...behindContentA11yProps}, which the
+ * confirmation-host guard test looks for verbatim.
+ */
+export function behindPlusMenuA11y<T extends string | undefined>(
+  sheetValue: T,
+  menuOpen: boolean,
+): T | "no-hide-descendants" {
+  return menuOpen ? "no-hide-descendants" : sheetValue;
+}
