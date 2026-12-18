@@ -70,7 +70,9 @@ jobs:
     # Same service and schema setup as ci.yml's test jobs.
     services:
       postgres:
-        image: postgres:16
+        # Docker's official image via AWS's public mirror: anonymous Docker Hub
+        # pulls from shared runners get rate limited (429) and fail the job.
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: ocrecipes
           POSTGRES_PASSWORD: ocrecipes

@@ -83,3 +83,11 @@ automatically once the rerun is green — no re-push, no re-review.
 - `.github/workflows/ci.yml` — the `Tests` job and its `postgres` service container.
 - `scripts/ci-failed-logs.sh` — backs `npm run ci:failed-logs` (scoped failed-step log
   extraction).
+
+## Prevention (2026-12-17)
+
+On 2026-12-16 every test, coverage and real-DB job on five stacked PRs died at this
+step with `429 Too Many Requests` from `auth.docker.io` (anonymous Docker Hub rate
+limit). The workflows now pull the same official image from AWS's public mirror,
+`public.ecr.aws/docker/library/postgres:16`, so the service container no longer
+depends on Docker Hub. If a pull still fails there, the rerun advice above still holds.
