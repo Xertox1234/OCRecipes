@@ -9,6 +9,8 @@ import {
 } from "react-native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import CoachHomeScreen from "@/screens/CoachHomeScreen";
+import { useCoachV2 } from "@/hooks/useCoachV2";
 import CoachProScreen from "@/screens/CoachProScreen";
 import FavouriteRecipesScreen from "@/screens/FavouriteRecipesScreen";
 import GroceryListsScreen from "@/screens/meal-plan/GroceryListsScreen";
@@ -67,6 +69,7 @@ export default function ChatStackNavigator() {
     usePremiumContext();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const { enabled: coachV2 } = useCoachV2();
 
   // The error replaces the whole screen with no live region, so say it
   // (both platforms), once each time the error state is entered.
@@ -139,7 +142,9 @@ export default function ChatStackNavigator() {
     >
       <Stack.Screen
         name="CoachPro"
-        component={CoachProScreen}
+        // Coach v2 (Phase 2): the new home takes the same route and params,
+        // so every link that opens the Coach still lands here.
+        component={coachV2 ? CoachHomeScreen : CoachProScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

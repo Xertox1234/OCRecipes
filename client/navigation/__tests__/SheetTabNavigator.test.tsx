@@ -57,6 +57,11 @@ vi.mock("@/hooks/useAccessibility", () => ({
   useAccessibility: () => mockAccessibility,
 }));
 
+const mockCoachV2 = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/hooks/useCoachV2", () => ({
+  useCoachV2: () => ({ enabled: mockCoachV2.enabled, setEnabled: vi.fn() }),
+}));
+
 vi.mock("@/hooks/useTheme", () => ({
   useTheme: () => ({
     theme: { backgroundDefault: "#fff", textSecondary: "#666" },
@@ -134,6 +139,7 @@ const pressBack = () => {
 
 beforeEach(() => {
   mockAccessibility.reducedMotion = false;
+  mockCoachV2.enabled = false;
   backListeners = [];
   vi.spyOn(RN.BackHandler, "addEventListener").mockImplementation(
     (_event, listener) => {
@@ -250,5 +256,31 @@ describe("SheetTabNavigator", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close Coach" }));
     expect(navRef.getCurrentRoute()?.name).toBe("ProfileTab");
+  });
+});
+
+describe("SheetTabNavigator with the Coach v2 switch on", () => {
+  beforeEach(() => {
+    mockCoachV2.enabled = true;
+  });
+
+  it("opens on the Coach and draws no tab bar", () => {
+    renderComponent(<App />);
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+    expect(screen.queryByTestId("sheet-tab-bar-slot")).toBeNull();
+  });
+
+  it("locks the Coach open: no handle, and Android back is left to the app", () => {
+    renderComponent(<App />);
+    expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
+    expect(backListeners).toHaveLength(0);
+  });
+
+  it("leaves only the home indicator's room under the other areas", () => {
+    renderComponent(<App />);
+    act(() => navRef.navigate("HomeTab"));
+    expect(screen.getByTestId("room-Home").textContent).toBe(
+      screen.getByTestId("room-Coach").textContent,
+    );
   });
 });
