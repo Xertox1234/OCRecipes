@@ -113,3 +113,44 @@ it("a failed send puts the old rating back and says so", async () => {
   expect(result.current.rating).toBeNull();
   expect(result.current.error).toMatch(/couldn't save/i);
 });
+
+it("a second tap while the first is still saving changes nothing", async () => {
+  let finish: (v: unknown) => void = () => {};
+  mockApiRequest.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const { result } = setup();
+
+  let first: Promise<void> = Promise.resolve();
+  act(() => {
+    first = result.current.rate("up");
+  });
+  await act(async () => {
+    await result.current.rate("down");
+  });
+  expect(result.current.rating).toBe("up");
+  expect(result.current.reasonsOpen).toBe(false);
+  expect(mockApiRequest).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    finish(saved({ rating: "up" }));
+    await first;
+  });
+  expect(result.current.rating).toBe("up");
+});
+
+it("follows a rating that reaches the reply from elsewhere", () => {
+  const { wrapper } = createQueryWrapper();
+  const { result, rerender } = renderHook(
+    ({ metadata }: { metadata: unknown }) =>
+      useReplyRating({ conversationId: 3, messageId: 9, metadata }),
+    { wrapper, initialProps: { metadata: null as unknown } },
+  );
+  expect(result.current.rating).toBeNull();
+  rerender({ metadata: { feedback: { rating: "up", at } } });
+  expect(result.current.rating).toBe("up");
+  rerender({ metadata: null });
+  expect(result.current.rating).toBeNull();
+});

@@ -44,9 +44,18 @@ export function useReplyRating({
   metadata: unknown;
 }): ReplyRating {
   const queryClient = useQueryClient();
+  const savedRating = readChatMessageFeedback(metadata)?.rating ?? null;
   const [rating, setRating] = useState<ChatMessageFeedbackRating | null>(
-    () => readChatMessageFeedback(metadata)?.rating ?? null,
+    savedRating,
   );
+  // A rating that reaches the reply from elsewhere (a refetch, the other
+  // message list) replaces the one shown. Adjusted during render, not in an
+  // effect, so there is no frame with the old thumb.
+  const [lastSaved, setLastSaved] = useState(savedRating);
+  if (lastSaved !== savedRating) {
+    setLastSaved(savedRating);
+    setRating(savedRating);
+  }
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +116,10 @@ export function useReplyRating({
     setError(ERROR_TEXT);
   };
 
+  // A tap while a rating is still saving is ignored before it touches the
+  // reasons menu, so the menu always matches the rating being saved.
   const rate = async (tapped: ChatMessageFeedbackRating) => {
+    if (inFlight.current) return;
     if (nextRatingStep(rating, tapped) === "clear") {
       setReasonsOpen(false);
       await run(null, null, "Rating removed.");
@@ -127,6 +139,7 @@ export function useReplyRating({
   };
 
   const chooseReason = async (reason: ChatMessageFeedbackReason) => {
+    if (inFlight.current) return;
     setReasonsOpen(false);
     await run("down", { rating: "down", reason }, "Thanks. Reason saved.");
   };

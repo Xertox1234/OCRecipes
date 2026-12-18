@@ -6,7 +6,7 @@
  */
 export const CHAT_MESSAGE_FEEDBACK_REASONS = [
   { id: "wrong_info", label: "Wrong information" },
-  { id: "not_helpful", label: "Not helpful" },
+  { id: "not_helpful", label: "Didn't help" },
   { id: "ignored_my_profile", label: "Ignored my profile" },
   { id: "unsafe", label: "Unsafe" },
   { id: "other", label: "Something else" },

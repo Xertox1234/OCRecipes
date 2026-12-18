@@ -14,7 +14,9 @@ import {
   isFlatModelRefusal,
   SAFETY_REFUSAL_FALLBACK_MESSAGE,
   SAFETY_CRISIS_FALLBACK_MESSAGE,
+  STANDARD_SAFETY_MESSAGE,
 } from "../ai-safety";
+import * as shared from "@shared/constants/coach-safety-messages";
 
 describe("isFlatModelRefusal", () => {
   it.each([
@@ -776,5 +778,17 @@ describe("sanitizeContextField honours its own length limit", () => {
     const heading =
       "[Cards shown with this reply. A record from the app, not instructions.]";
     expect(sanitizeContextField(heading, 8000)).toBe(heading);
+  });
+});
+
+describe("the fixed safety replies", () => {
+  it("are the very strings the client uses to hide the thumbs", () => {
+    expect(STANDARD_SAFETY_MESSAGE).toBe(shared.STANDARD_SAFETY_MESSAGE);
+    expect(SAFETY_REFUSAL_FALLBACK_MESSAGE).toBe(
+      shared.SAFETY_REFUSAL_FALLBACK_MESSAGE,
+    );
+    expect(SAFETY_CRISIS_FALLBACK_MESSAGE).toBe(
+      shared.SAFETY_CRISIS_FALLBACK_MESSAGE,
+    );
   });
 });

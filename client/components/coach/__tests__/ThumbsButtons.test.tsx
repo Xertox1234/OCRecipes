@@ -46,15 +46,17 @@ it("after a thumbs down, offers the five reasons and a way to skip", () => {
   renderComponent(<ThumbsButtons state={state} />);
   for (const label of [
     "Wrong information",
-    "Not helpful",
+    "Didn't help",
     "Ignored my profile",
     "Unsafe",
     "Something else",
   ]) {
-    expect(
-      screen.getAllByRole("button", { name: label }).length,
-    ).toBeGreaterThan(0);
+    // One button per name: a screen reader can't tell two alike apart.
+    expect(screen.getAllByRole("button", { name: label })).toHaveLength(1);
   }
+  expect(screen.getAllByRole("button", { name: "Not helpful" })).toHaveLength(
+    1,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Ignored my profile" }));
   expect(state.chooseReason).toHaveBeenCalledWith("ignored_my_profile");
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));

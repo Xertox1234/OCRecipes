@@ -5,7 +5,6 @@ import {
   STANDARD_SAFETY_MESSAGE,
   isSafetyReplyText,
 } from "../coach-safety-messages";
-import * as aiSafety from "../../../server/lib/ai-safety";
 
 describe("isSafetyReplyText", () => {
   it.each([
@@ -23,15 +22,5 @@ describe("isSafetyReplyText", () => {
     expect(
       isSafetyReplyText(`${STANDARD_SAFETY_MESSAGE} Also, eat fibre.`),
     ).toBe(false);
-  });
-
-  it("the server's safety module hands out these very strings", () => {
-    expect(aiSafety.STANDARD_SAFETY_MESSAGE).toBe(STANDARD_SAFETY_MESSAGE);
-    expect(aiSafety.SAFETY_REFUSAL_FALLBACK_MESSAGE).toBe(
-      SAFETY_REFUSAL_FALLBACK_MESSAGE,
-    );
-    expect(aiSafety.SAFETY_CRISIS_FALLBACK_MESSAGE).toBe(
-      SAFETY_CRISIS_FALLBACK_MESSAGE,
-    );
   });
 });
