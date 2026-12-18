@@ -665,3 +665,39 @@ describe("SettingsScreen legal links", () => {
     );
   });
 });
+
+describe("SettingsScreen — New Coach home switch in a release build", () => {
+  const g = globalThis as Record<string, unknown>;
+  let wasDev: unknown;
+  beforeEach(() => {
+    wasDev = g.__DEV__;
+    g.__DEV__ = false;
+  });
+  afterEach(() => {
+    g.__DEV__ = wasDev;
+  });
+
+  it("shows the switch, and still hides the development-only rows", () => {
+    renderComponent(<SettingsScreen />);
+
+    expect(
+      screen.getByRole("button", { name: "New Coach home (preview)" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kit gallery" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Realtime voice test" }),
+    ).toBeNull();
+  });
+
+  it("says the new home is on now, not after a reopen", async () => {
+    renderComponent(<SettingsScreen />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "New Coach home (preview)" }),
+    );
+
+    await waitFor(() =>
+      expect(mockToast.success).toHaveBeenCalledWith("New Coach home on"),
+    );
+  });
+});
