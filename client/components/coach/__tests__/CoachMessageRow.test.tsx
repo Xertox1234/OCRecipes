@@ -9,6 +9,7 @@ import type { MessageView } from "../coach-chat-utils";
 import type { ChatMessage } from "@/hooks/useChat";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import type { FinderContext } from "@/components/coach/blocks";
+import { STANDARD_SAFETY_MESSAGE } from "@shared/constants/coach-safety-messages";
 import {
   OPENING_BRIEF_METADATA,
   openingBriefMetadata,
@@ -18,7 +19,19 @@ import {
 
 // The row's children are covered by their own tests.
 vi.mock("@/components/ChatBubble", () => ({
-  ChatBubble: ({ content }: { content: string }) => <div>{content}</div>,
+  ChatBubble: ({
+    content,
+    rating,
+    onRate,
+  }: {
+    content: string;
+    rating?: string | null;
+    onRate?: unknown;
+  }) => (
+    <div data-testid="bubble" data-rating={onRate ? String(rating) : "none"}>
+      {content}
+    </div>
+  ),
 }));
 vi.mock("@/components/coach/blocks", () => ({ default: () => null }));
 vi.mock("@/components/coach/ReportReplyButton", () => ({
@@ -357,5 +370,49 @@ describe("the action row under a reply", () => {
       { isAssistant: false },
     );
     expect(screen.queryByTestId("reply-actions-1")).toBeNull();
+  });
+});
+
+// Coach v2 step 1: thumbs on a saved Coach reply, under it and as row actions.
+describe("the thumbs on a reply", () => {
+  const latest = { isLatestReply: true };
+
+  it("are drawn under an ordinary reply, starting from its saved rating", () => {
+    renderRow(
+      {
+        content: "Try a lentil stew.",
+        metadata: { feedback: { rating: "up", at: "2026-12-18T22:00:00Z" } },
+      },
+      latest,
+    );
+    const row = screen.getByTestId("reply-actions-1");
+    expect(within(row).getByRole("button", { name: "Helpful" })).toBeTruthy();
+    expect(screen.getByTestId("bubble").getAttribute("data-rating")).toBe("up");
+  });
+
+  it("are not offered on a held reply, still finishing in the footer", () => {
+    renderRow({ content: "Try a lentil stew." }, { ...latest, isHeld: true });
+    expect(screen.queryByRole("button", { name: "Helpful" })).toBeNull();
+    expect(screen.getByTestId("bubble").getAttribute("data-rating")).toBe(
+      "none",
+    );
+  });
+
+  it("are not offered on a fixed safety reply", () => {
+    renderRow({ content: STANDARD_SAFETY_MESSAGE }, latest);
+    expect(screen.queryByRole("button", { name: "Helpful" })).toBeNull();
+    expect(screen.getByTestId("bubble").getAttribute("data-rating")).toBe(
+      "none",
+    );
+  });
+
+  it("are not offered on the user's own message", () => {
+    renderRow(
+      { role: "user", content: "What's for dinner?" },
+      { isAssistant: false },
+    );
+    expect(screen.getByTestId("bubble").getAttribute("data-rating")).toBe(
+      "none",
+    );
   });
 });

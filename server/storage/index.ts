@@ -281,6 +281,8 @@ export const storage = {
   deleteChatConversation: chat.deleteChatConversation,
   deleteChatMessage: chat.deleteChatMessage,
   reportChatMessage: chat.reportChatMessage,
+  setChatMessageFeedback: chat.setChatMessageFeedback,
+  clearChatMessageFeedback: chat.clearChatMessageFeedback,
   updateChatConversationTitle: chat.updateChatConversationTitle,
   pinChatConversation: chat.pinChatConversation,
   getChatMessageCount: chat.getChatMessageCount,

@@ -12,7 +12,8 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";
 import { chatReplyTextFadeMs, chatSentEntrance } from "@/constants/animations";
 import {
-  getSpeakAccessibilityActions,
+  getReplyAccessibilityActions,
+  handleRateAccessibilityAction,
   handleSpeakAccessibilityAction,
 } from "./chat-bubble-utils";
 
@@ -30,6 +31,10 @@ interface ChatBubbleProps {
    *  a reply streaming in); saved messages (history, scroll-back, the swap
    *  once a reply is saved) appear in place instead of replaying it. */
   animateEntry?: boolean;
+  /** The reply's thumbs (Coach v2 step 1), offered as actions on the row:
+   *  the chosen one, or null. Left out, the reply cannot be rated. */
+  rating?: "up" | "down" | null;
+  onRate?: (rating: "up" | "down") => void;
 }
 
 /**
@@ -44,6 +49,8 @@ export const ChatBubble = React.memo(function ChatBubble({
   isSpeaking,
   showSpeakButton = true,
   animateEntry = false,
+  rating,
+  onRate,
 }: ChatBubbleProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
@@ -99,13 +106,15 @@ export const ChatBubble = React.memo(function ChatBubble({
       accessible
       accessibilityRole="text"
       accessibilityLabel={`NutriCoach: ${spokenMarkdown(content)}`}
-      accessibilityActions={getSpeakAccessibilityActions(
+      accessibilityActions={getReplyAccessibilityActions(
         !!onSpeak,
         !!isSpeaking,
+        onRate ? rating : undefined,
       )}
-      onAccessibilityAction={(e) =>
-        handleSpeakAccessibilityAction(e.nativeEvent.actionName, onSpeak)
-      }
+      onAccessibilityAction={(e) => {
+        handleSpeakAccessibilityAction(e.nativeEvent.actionName, onSpeak);
+        handleRateAccessibilityAction(e.nativeEvent.actionName, onRate);
+      }}
     >
       <View style={styles.markSlot}>
         <CoachMark />

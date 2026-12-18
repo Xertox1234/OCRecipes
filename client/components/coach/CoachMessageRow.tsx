@@ -12,6 +12,8 @@ import {
 } from "@/components/coach/card-surface-utils";
 import MemoryRefsTag from "@/components/coach/MemoryRefsTag";
 import ReplyActions from "@/components/coach/ReplyActions";
+import { useReplyRating } from "@/hooks/useReplyRating";
+import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { RecipeCard as GeneratedRecipeCard } from "@/components/recipe-chat/RecipeCard";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import type { MessageView } from "@/components/coach/coach-chat-utils";
@@ -95,6 +97,15 @@ function CoachMessageRowImpl({
     savedRecipeId,
   } = view;
   const briefStats = savedBriefStats(msg);
+  // Coach v2 step 1: thumbs on a saved reply. Not on a held one (the footer
+  // still holds the rest of it) nor on a fixed safety reply, which is not
+  // the Coach's answer to rate.
+  const canRate = isAssistant && !isHeld && !isSafetyReplyText(msg.content);
+  const rating = useReplyRating({
+    conversationId: msg.conversationId,
+    messageId: msg.id,
+    metadata: msg.metadata,
+  });
   const { screenReaderEnabled, reducedMotion } = useAccessibility();
   const haptics = useHaptics();
   // Owner 2026-12-15: only the newest reply draws its action row. An older
@@ -129,6 +140,8 @@ function CoachMessageRowImpl({
           }
           isSpeaking={isSpeaking}
           showSpeakButton={false}
+          rating={canRate ? rating.rating : undefined}
+          onRate={canRate ? (r) => void rating.rate(r) : undefined}
         />
       )}
       {briefStats.length > 0 && (
@@ -224,6 +237,7 @@ function CoachMessageRowImpl({
             isSpeaking={isSpeaking}
             onRetry={isRetryTarget ? onRetry : undefined}
             showReport={isAssistant && !isHeld}
+            rating={canRate ? rating : undefined}
           />
         </Animated.View>
       ) : null}

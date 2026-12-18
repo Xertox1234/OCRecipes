@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 
 import {
+  getRateAccessibilityActions,
+  getReplyAccessibilityActions,
   getSpeakAccessibilityActions,
+  handleRateAccessibilityAction,
   handleSpeakAccessibilityAction,
 } from "../chat-bubble-utils";
 
@@ -29,5 +32,53 @@ describe("chat bubble speak action", () => {
     expect(onSpeak).not.toHaveBeenCalled();
     handleSpeakAccessibilityAction("speak", onSpeak);
     expect(onSpeak).toHaveBeenCalledOnce();
+  });
+});
+
+// Coach v2 step 1: the thumbs, as actions on the same row, since a screen
+// reader on the reply itself should not need to find the buttons below it.
+describe("chat bubble rate actions", () => {
+  it("offers both thumbs, and says which one would take a rating back", () => {
+    expect(getRateAccessibilityActions(null)).toEqual([
+      { name: "rateUp", label: "Rate helpful" },
+      { name: "rateDown", label: "Rate not helpful" },
+    ]);
+    expect(getRateAccessibilityActions("up")).toEqual([
+      { name: "rateUp", label: "Remove helpful rating" },
+      { name: "rateDown", label: "Rate not helpful" },
+    ]);
+    expect(getRateAccessibilityActions("down")).toEqual([
+      { name: "rateUp", label: "Rate helpful" },
+      { name: "rateDown", label: "Remove not helpful rating" },
+    ]);
+  });
+
+  it("offers none when the reply cannot be rated", () => {
+    expect(getRateAccessibilityActions(undefined)).toEqual([]);
+  });
+
+  it("runs onRate with the thumb for its own actions only", () => {
+    const onRate = vi.fn();
+    handleRateAccessibilityAction("speak", onRate);
+    expect(onRate).not.toHaveBeenCalled();
+    handleRateAccessibilityAction("rateUp", onRate);
+    handleRateAccessibilityAction("rateDown", onRate);
+    expect(onRate.mock.calls).toEqual([["up"], ["down"]]);
+  });
+});
+
+describe("reply row actions, speak and rate together", () => {
+  it("lists speak first, then the thumbs", () => {
+    expect(
+      getReplyAccessibilityActions(true, false, "up")?.map((a) => a.name),
+    ).toEqual(["speak", "rateUp", "rateDown"]);
+  });
+  it("thumbs alone when it cannot speak, nothing when it can do neither", () => {
+    expect(
+      getReplyAccessibilityActions(false, false, null)?.map((a) => a.name),
+    ).toEqual(["rateUp", "rateDown"]);
+    expect(
+      getReplyAccessibilityActions(false, false, undefined),
+    ).toBeUndefined();
   });
 });

@@ -84,3 +84,50 @@ it("shows Stop while the reply is being read", () => {
   renderComponent(<ReplyActions messageId={7} onSpeak={vi.fn()} isSpeaking />);
   expect(screen.getByLabelText("Stop reading aloud")).toBeTruthy();
 });
+
+const rating = {
+  rating: null,
+  reasonsOpen: false,
+  sending: false,
+  error: null,
+  rate: vi.fn(async () => {}),
+  chooseReason: vi.fn(async () => {}),
+  closeReasons: vi.fn(),
+};
+
+it("puts the thumbs between read aloud and report (Coach v2 step 1)", () => {
+  renderComponent(
+    <ReplyActions
+      messageId={7}
+      onSpeak={vi.fn()}
+      isSpeaking={false}
+      rating={rating}
+    />,
+  );
+  const labels = Array.from(
+    screen.getByTestId("reply-actions-7").querySelectorAll("[aria-label]"),
+  ).map((n) => n.getAttribute("aria-label"));
+  expect(labels).toEqual([
+    "Read aloud",
+    "Helpful",
+    "Not helpful",
+    "Report this reply",
+  ]);
+});
+
+it("draws no thumbs on a reply that cannot be rated", () => {
+  renderComponent(<ReplyActions messageId={7} isSpeaking={false} showReport />);
+  expect(screen.queryByRole("button", { name: "Helpful" })).toBeNull();
+});
+
+it("draws the row for the thumbs alone", () => {
+  renderComponent(
+    <ReplyActions
+      messageId={7}
+      isSpeaking={false}
+      showReport={false}
+      rating={rating}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Helpful" })).toBeTruthy();
+});
