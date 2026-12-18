@@ -127,8 +127,9 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     id: "coachV2",
     icon: "message-circle",
     label: "New Coach home (preview)",
-    subtitle: "Development builds only: tap to turn on or off",
-    devOnly: true,
+    // Shown in every build so the owner can try it on TestFlight; the app has
+    // no users yet. Revisit before launch.
+    subtitle: "Preview: tap to turn on or off",
   },
   {
     id: "kitGallery",
@@ -331,11 +332,7 @@ export default function SettingsScreen() {
           void coachV2
             .setEnabled(next)
             .then(() =>
-              toast.success(
-                next
-                  ? "New Coach home on. Reopen the app to start there."
-                  : "New Coach home off",
-              ),
+              toast.success(next ? "New Coach home on" : "New Coach home off"),
             );
           break;
         }
