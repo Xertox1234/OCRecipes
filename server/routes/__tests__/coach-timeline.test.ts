@@ -100,6 +100,30 @@ describe("GET /api/chat/timeline", () => {
     },
   );
 
+  it("never sends metadata.ai to the app (Coach v2 step 1)", async () => {
+    vi.mocked(storage.getCoachTimeline).mockResolvedValue({
+      messages: [
+        createMockChatMessage({
+          id: 4,
+          role: "assistant",
+          metadata: { blocks: [], ai: { requestId: "r", calls: [] } },
+        }),
+        createMockChatMessage({
+          id: 5,
+          role: "assistant",
+          metadata: { ai: { requestId: "r", calls: [] } },
+        }),
+      ],
+      hasMore: false,
+    });
+    const res = await request(createApp())
+      .get("/api/chat/timeline")
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(200);
+    expect(res.body.messages[0].metadata).toEqual({ blocks: [] });
+    expect(res.body.messages[1].metadata).toBeNull();
+  });
+
   it("is a 400 for a cursor that is not one of the user's messages", async () => {
     vi.mocked(storage.getCoachTimeline).mockResolvedValue(null);
     const res = await request(createApp())

@@ -2510,7 +2510,7 @@ Content-Type: application/json
 | content       | string | Yes      | Message text (1-2000 chars)             |
 | screenContext | string | No       | Current screen context (max 1500 chars) |
 
-**Response** — SSE stream of `data:` events. For coach chat: `{ content: "..." }` chunks. For recipe chat: may include `{ recipe: {...} }`, `{ imageUrl: "..." }`, and `{ content: "..." }` events. Terminates with `{ done: true }`.
+**Response** — SSE stream of `data:` events. For coach chat: `{ content: "..." }` chunks. For recipe chat: may include `{ recipe: {...} }`, `{ imageUrl: "..." }`, and `{ content: "..." }` events. Terminates with `{ done: true }`; a coach turn's also carries `requestId`, the id its saved reply's server-only `metadata.ai` (AI call route, timing, cost, tool names) is filed under. `metadata.ai` is never returned by the read routes.
 
 ---
 

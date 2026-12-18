@@ -9,6 +9,19 @@ import { SSE_TIMEOUT_MS } from "@shared/constants/sse";
 import { createMockCoachNotebookEntry } from "../../__tests__/factories/chat";
 import { createMockUserProfile } from "../../__tests__/factories/user";
 
+// metadata.ai (Coach v2 step 1) is off by default so the saved metadata stays
+// as each test reads it; the "metadata.ai" tests switch the real one on.
+const aiMeta = vi.hoisted(() => ({ real: false }));
+vi.mock("../../lib/ai-call-metadata", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("../../lib/ai-call-metadata")>();
+  return {
+    ...real,
+    withAiMetadata: (...a: Parameters<typeof real.withAiMetadata>) =>
+      aiMeta.real ? real.withAiMetadata(...a) : a[0],
+  };
+});
+
 vi.mock("../../storage", () => ({
   storage: {
     getChatMessageByTurnKey: vi.fn(),
@@ -59,7 +72,7 @@ function makeRes() {
 
 function makeInput(res: ReturnType<typeof makeRes>): TurnInput {
   return {
-    req: { userId: "u1", headers: {} },
+    req: { userId: "u1", headers: {}, id: "req-1" },
     res: res as unknown as Response,
     conversationId: 7,
     conversation: {},
@@ -96,7 +109,8 @@ describe("runTurn (coach path)", () => {
     expect(res.flushHeaders).toHaveBeenCalled();
     expect(frames(res)).toEqual([
       'data: {"content":"hello"}\n\n',
-      'data: {"done":true}\n\n',
+      // The coach done event names the request its metadata.ai is saved under.
+      'data: {"done":true,"requestId":"req-1"}\n\n',
     ]);
     expect(res.end).toHaveBeenCalled();
     expect(storage.refundUndeliveredMessage).not.toHaveBeenCalled();
@@ -291,6 +305,50 @@ describe("runTurn (coach path)", () => {
       null,
       "turn-1",
     );
+  });
+
+  it("metadata.ai: the stopped-turn partial carries the calls the route's context saw", async () => {
+    aiMeta.real = true;
+    try {
+      const res = makeRes();
+      vi.mocked(handleCoachChat).mockImplementation(async function* (params: {
+        aiCallContext: { calls: unknown[] };
+      }) {
+        // The service records into the context the route passed in.
+        params.aiCallContext.calls.push({
+          feature: "coach-pro-chat",
+          requestedModel: "m",
+          answeredModel: "m",
+          answeredProvider: "Azure",
+          fellBack: false,
+          route: "openrouter",
+          costUsd: 0.001,
+        });
+        yield { type: "content", content: "partial answer" };
+        res.emit("close");
+        throw new Error("aborted");
+      } as unknown as typeof handleCoachChat);
+      vi.mocked(storage.getChatMessageByTurnKey).mockResolvedValue(undefined);
+
+      await runTurn(makeInput(res));
+
+      expect(storage.createChatMessage).toHaveBeenCalledWith(
+        7,
+        "u1",
+        "assistant",
+        "partial answer",
+        {
+          ai: {
+            requestId: "req-1",
+            totalCostUsd: 0.001,
+            calls: [expect.objectContaining({ costUsd: 0.001 })],
+          },
+        },
+        "turn-1",
+      );
+    } finally {
+      aiMeta.real = false;
+    }
   });
 
   // L43: the SSE timeout and the size cap end the response themselves, so the

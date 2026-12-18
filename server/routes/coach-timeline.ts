@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
+import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
@@ -92,7 +93,11 @@ export function register(app: Express): void {
             return savedTz ? parseTimezone(savedTz) : null;
           },
         );
-        res.json({ messages, hasMore: page.hasMore });
+        // metadata.ai is for us, never the app (Coach v2 step 1).
+        res.json({
+          messages: messages.map(toClientChatMessage),
+          hasMore: page.hasMore,
+        });
       } catch (error) {
         handleRouteError(res, error, "fetch coach timeline");
       }

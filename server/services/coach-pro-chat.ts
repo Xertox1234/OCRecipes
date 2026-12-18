@@ -42,6 +42,12 @@ import {
   shouldRunArchive,
 } from "./coach-pro-chat/notebook";
 import type { CoachChatEvent, CoachChatParams } from "./coach-pro-chat/types";
+import {
+  getAiCallContext,
+  openTurnAiCallContext,
+  runGeneratorInAiCallContext,
+} from "../lib/ai-call-context";
+import { getRequestContext } from "../lib/request-context";
 
 // Re-exported so existing importers (tests) keep their import path.
 export {
@@ -74,10 +80,25 @@ export async function tryArchiveNotebook(userId: string): Promise<void> {
 /**
  * Orchestrates the coach chat response — yields SSE events for the route
  * handler to write, handles persistence and side-effects internally.
+ *
+ * Coach v2 step 1: every step runs inside a record-only AI call context
+ * (no overrides, fallback on), so each aiChat call of the turn is recorded
+ * and saved on the reply as `metadata.ai`. A context already open (an eval
+ * or smoke script) is used as it is, never shadowed.
  */
-export async function* handleCoachChat(
+export function handleCoachChat(
   params: CoachChatParams,
 ): AsyncGenerator<CoachChatEvent> {
+  const ctx =
+    getAiCallContext() ??
+    params.aiCallContext ??
+    openTurnAiCallContext(getRequestContext()?.requestId ?? "unknown");
+  return runGeneratorInAiCallContext(ctx, coachTurn(params));
+}
+
+async function* coachTurn(
+  params: CoachChatParams,
+): AsyncGenerator<CoachChatEvent, void, undefined> {
   const { conversationId, userId, content, turnKey } = params;
   const cards = deriveCardCapability(params);
 

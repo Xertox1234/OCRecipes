@@ -37,6 +37,19 @@ import {
 } from "../../__tests__/factories";
 import { ConversationLimitError } from "../../storage/chat-errors";
 
+// metadata.ai (Coach v2 step 1) is off by default so the saved metadata stays
+// as each test reads it; the "metadata.ai" tests switch the real one on.
+const aiMeta = vi.hoisted(() => ({ real: false }));
+vi.mock("../../lib/ai-call-metadata", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("../../lib/ai-call-metadata")>();
+  return {
+    ...real,
+    withAiMetadata: (...a: Parameters<typeof real.withAiMetadata>) =>
+      aiMeta.real ? real.withAiMetadata(...a) : a[0],
+  };
+});
+
 vi.mock("../../services/coach-brief", () => ({
   buildCoachBrief: vi.fn(async () => ({
     greeting: "Good afternoon.",
@@ -403,6 +416,34 @@ describe("Chat Routes", () => {
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual(messages);
+    });
+
+    it("never sends metadata.ai to the app; other keys stay (Coach v2 step 1)", async () => {
+      vi.mocked(storage.getChatConversation).mockResolvedValue(
+        createMockChatConversation(),
+      );
+      vi.mocked(storage.getChatMessages).mockResolvedValue([
+        createMockChatMessage({
+          id: 9,
+          role: "assistant",
+          metadata: {
+            feedback: { rating: "up" },
+            ai: { requestId: "r", calls: [], totalCostUsd: 0 },
+          },
+        }),
+        createMockChatMessage({
+          id: 10,
+          role: "assistant",
+          metadata: { ai: { requestId: "r", calls: [], totalCostUsd: 0 } },
+        }),
+      ]);
+      const res = await request(app)
+        .get("/api/chat/conversations/1/messages")
+        .set("Authorization", "Bearer token");
+      expect(res.status).toBe(200);
+      expect(res.body[0].metadata).toEqual({ feedback: { rating: "up" } });
+      expect(res.body[1].metadata).toBeNull();
+      expect(JSON.stringify(res.body)).not.toContain("requestId");
     });
 
     it("GET messages reports the saved status and receipt", async () => {

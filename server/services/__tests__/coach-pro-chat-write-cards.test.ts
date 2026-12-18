@@ -34,6 +34,19 @@ import {
   createMockUserProfile,
 } from "../../__tests__/factories";
 
+// metadata.ai (Coach v2 step 1) is off by default so the saved metadata stays
+// as each test reads it; the "metadata.ai" tests switch the real one on.
+const aiMeta = vi.hoisted(() => ({ real: false }));
+vi.mock("../../lib/ai-call-metadata", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("../../lib/ai-call-metadata")>();
+  return {
+    ...real,
+    withAiMetadata: (...a: Parameters<typeof real.withAiMetadata>) =>
+      aiMeta.real ? real.withAiMetadata(...a) : a[0],
+  };
+});
+
 vi.mock("../../storage", () => ({
   storage: {
     getUserProfile: vi.fn(),

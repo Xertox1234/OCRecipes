@@ -1,7 +1,10 @@
 /**
- * Eval-only call context (spec §3.6/§3.7). Overrides and the fallback switch
- * exist ONLY inside withAiCallContext — never read from env — so production
- * (which never opens a context) can't apply them and NODE_ENV can't void them.
+ * Per-turn AI call context (spec §3.6/§3.7). Overrides, `fallback: "off"` and
+ * `forceBackup` exist ONLY inside withAiCallContext — never read from env — so
+ * NODE_ENV can't void them. Evals and smoke scripts open one to steer and
+ * record calls; production opens one only to RECORD them (Coach v2 step 1:
+ * each Coach turn, `openTurnAiCallContext`), with no overrides and the
+ * fallback on, so production routing is exactly what it is without one.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AiFeature } from "./ai-models";
@@ -33,11 +36,29 @@ export interface AiCallRecord {
   finishReason?: string | null;
   /** On success: token usage, when the provider reported it. */
   usage?: AiCallUsage;
-  /** Set when the call failed and (fallback off) the error was re-thrown. */
+  /**
+   * Set when the call failed and the error was re-thrown (any context), or a
+   * stream failed after its first event. `message` is provider text: kept for
+   * eval output, NEVER saved on a chat message (ai-call-metadata.ts).
+   */
   error?: { kind: AiFailureKind; moderated: boolean; message: string };
+  /** The leg that answered (or, on an error, the last leg tried, if known). */
+  route?: "openrouter" | "vertex";
+  /** Why the call left its first route; set only when `fellBack`. */
+  fallbackReason?: AiFailureKind | "circuit-open" | "forced";
+  /** OpenRouter's `usage.cost`; unset when the provider sent none (Vertex). */
+  costUsd?: number;
+  /** Call start → response (or stream end), from the client's clock. */
+  latencyMs?: number;
+  /** Streams only: call start → the first content or tool-call delta. */
+  timeToFirstTokenMs?: number;
+  /** Names of the tools the model called in this response (never arguments). */
+  toolNames?: string[];
 }
 
 export interface AiCallContext {
+  /** Production turns: the HTTP request id, saved with the reply's calls. */
+  requestId?: string;
   overrides: Partial<Record<AiFeature, AiModelOverride>>;
   fallback: "on" | "off";
   calls: AiCallRecord[];
@@ -61,4 +82,38 @@ export function withAiCallContext<T>(
 
 export function getAiCallContext(): AiCallContext | undefined {
   return storage.getStore();
+}
+
+/**
+ * A production Coach turn's context: record only. No overrides, the fallback
+ * on and no forceBackup, so aiChat routes exactly as with no context.
+ */
+export function openTurnAiCallContext(requestId: string): AiCallContext {
+  return { requestId, overrides: {}, fallback: "on", calls: [] };
+}
+
+/**
+ * Drive an async generator with every step inside `ctx`. An async generator's
+ * body runs in the context of whoever calls `next()`, so wrapping only its
+ * creation records nothing after the first `yield`. An early exit by the
+ * consumer still closes `gen` inside the context, so a stream it was reading
+ * lands its record.
+ */
+export async function* runGeneratorInAiCallContext<T>(
+  ctx: AiCallContext,
+  gen: AsyncGenerator<T, void, undefined>,
+): AsyncGenerator<T, void, undefined> {
+  let finished = false;
+  try {
+    for (;;) {
+      const step = await storage.run(ctx, () => gen.next());
+      if (step.done) {
+        finished = true;
+        return;
+      }
+      yield step.value;
+    }
+  } finally {
+    if (!finished) await storage.run(ctx, () => gen.return(undefined));
+  }
 }

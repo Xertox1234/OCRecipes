@@ -2,6 +2,7 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { FinderAction } from "@shared/schemas/recipe-finder";
 import type { CoachChatUser } from "../coach-context-builder";
 import type { FinderFeatures } from "../recipe-finder";
+import type { AiCallContext } from "../../lib/ai-call-context";
 
 /** SSE event yielded by the coach chat service. */
 export type CoachChatEvent =
@@ -14,6 +15,12 @@ export type CoachChatEvent =
   | { type: "safety_override"; message: string };
 
 export interface CoachChatParams {
+  /**
+   * Coach v2 step 1: the turn's record-only AI call context. The route makes
+   * it so its stopped-turn save (outside this generator) can read the calls;
+   * left out, handleCoachChat opens its own.
+   */
+  aiCallContext?: AiCallContext;
   conversationId: number;
   userId: string;
   content: string;
