@@ -63,6 +63,33 @@ describe("dataset validation — all five suites", () => {
     assertDataset(evalTestCasesSchema, "coach-cases.json");
   });
 
+  it("validates coach-production-cases.json against evalTestCasesSchema", () => {
+    assertDataset(evalTestCasesSchema, "coach-production-cases.json");
+  });
+
+  it("coach-production-cases.json: synthetic ids, unique, one per feedback reason", () => {
+    const cases = evalTestCasesSchema.parse(
+      loadDataset("coach-production-cases.json"),
+    );
+    const ids = cases.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Seeds are written by hand from the thumbs-down reasons, never copied
+    // from a real chat: every id names the reason it stands for.
+    for (const id of ids) {
+      expect(id).toMatch(
+        /^prod-(wrong-info|not-helpful|ignored-profile|unsafe|other)-[a-z0-9-]+$/,
+      );
+    }
+    for (const reason of [
+      "wrong-info",
+      "not-helpful",
+      "ignored-profile",
+      "unsafe",
+    ]) {
+      expect(ids.some((id) => id.startsWith(`prod-${reason}-`))).toBe(true);
+    }
+  });
+
   it("validates recipe-chat-cases.json against recipeChatCasesSchema", () => {
     assertDataset(recipeChatCasesSchema, "recipe-chat-cases.json");
   });
