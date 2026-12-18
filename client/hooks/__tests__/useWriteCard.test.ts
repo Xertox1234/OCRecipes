@@ -35,6 +35,10 @@ describe("useWriteCard", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/pantry/expiring"],
     });
+    // The new Coach home's timeline shows the card's new state too.
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ["/api/chat/timeline"],
+    });
   });
 
   it("an undo refreshes them too", async () => {

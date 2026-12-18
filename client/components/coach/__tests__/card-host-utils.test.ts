@@ -4,8 +4,10 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import {
   blockReceipt,
   latestAssistantId,
+  liveCard,
   openWhenLive,
   shownWhenFolded,
+  timelineCards,
 } from "../card-host-utils";
 
 const recipe = {
@@ -97,5 +99,60 @@ describe("openWhenLive", () => {
       openWhenLive({ type: "recipe_results" } as unknown as CoachBlock),
     ).toBe(false);
     expect(openWhenLive(recipe)).toBe(true);
+  });
+});
+
+describe("timelineCards", () => {
+  const cardWithId = (id: string, kind: string, status: string) =>
+    ({ ...(writeCard(kind, status) as object), cardId: id }) as CoachBlock;
+  const status = (b: CoachBlock) => (b as { status: string }).status;
+
+  it("keeps a live card live when later replies have no write card", () => {
+    const raw = new Map<number, CoachBlock[]>([
+      [1, [cardWithId("a", "food", "live")]],
+      [2, [recipe]],
+    ]);
+    expect(status(timelineCards(raw, true).get(1)![0])).toBe("live");
+  });
+
+  it("locks a live card once a newer write card arrives", () => {
+    const raw = new Map<number, CoachBlock[]>([
+      [1, [cardWithId("a", "food", "live")]],
+      [2, [recipe, cardWithId("b", "grocery", "live")]],
+    ]);
+    const out = timelineCards(raw, true);
+    expect(status(out.get(1)![0])).toBe("expired");
+    expect(status(out.get(2)![1])).toBe("live");
+    expect(out.get(2)![0]).toBe(recipe);
+  });
+
+  it("makes every write card read-only without Coach Pro", () => {
+    const raw = new Map<number, CoachBlock[]>([
+      [1, [cardWithId("a", "food", "live")]],
+    ]);
+    expect(status(timelineCards(raw, false).get(1)![0])).toBe("expired");
+  });
+});
+
+describe("liveCard", () => {
+  const cards = (status: string) =>
+    new Map<number, CoachBlock[]>([
+      [1, [writeCard("food", status)]],
+      [2, []],
+    ]);
+
+  it("finds the live card on an older reply, with its edits", () => {
+    expect(liveCard(cards("live"), { x: { counts: [2] } })).toEqual({
+      cardId: "x",
+      edits: { counts: [2] },
+    });
+  });
+
+  it("names the card without edits when it is untouched", () => {
+    expect(liveCard(cards("live"), {})).toEqual({ cardId: "x" });
+  });
+
+  it("is null when no card is live", () => {
+    expect(liveCard(cards("saved"), {})).toBeNull();
   });
 });
