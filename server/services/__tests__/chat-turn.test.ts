@@ -351,6 +351,22 @@ describe("runTurn (coach path)", () => {
     }
   });
 
+  it("metadata.ai: inside an already-open context the route and the service share it", async () => {
+    const { withAiCallContext } = await import("../../lib/ai-call-context");
+    const outer = { overrides: {}, fallback: "off" as const, calls: [] };
+    let passed: unknown;
+    vi.mocked(handleCoachChat).mockImplementation(async function* (params: {
+      aiCallContext: unknown;
+    }) {
+      passed = params.aiCallContext;
+      yield { type: "content", content: "hi" };
+    } as unknown as typeof handleCoachChat);
+
+    await withAiCallContext(outer, () => runTurn(makeInput(makeRes())));
+
+    expect(passed).toBe(outer);
+  });
+
   // L43: the SSE timeout and the size cap end the response themselves, so the
   // close handler never marks a disconnect. The answer the user already saw
   // must still be kept (or the message refunded), as for a disconnect.

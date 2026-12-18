@@ -18,6 +18,7 @@ import { SseSink, openSse } from "../lib/sse";
 import type { PremiumFeatures } from "@shared/types/premium";
 import { fireAndForget } from "../lib/fire-and-forget";
 import {
+  getAiCallContext,
   openTurnAiCallContext,
   type AiCallContext,
 } from "../lib/ai-call-context";
@@ -191,7 +192,9 @@ export async function runTurn(input: TurnInput): Promise<void> {
     sink,
     abortController,
     coachTurnKey: input.body.turnKey ?? randomUUID(),
-    aiCallContext: openTurnAiCallContext(requestId),
+    // An eval or smoke run's open context is the one the service records
+    // into, so the stopped-turn save must read that same object.
+    aiCallContext: getAiCallContext() ?? openTurnAiCallContext(requestId),
   };
 
   try {

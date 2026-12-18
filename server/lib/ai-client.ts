@@ -265,6 +265,8 @@ async function* wrapStream(
   first: IteratorResult<ChatCompletionChunk>,
   onEnd: (summary: StreamSummary) => void,
   now: () => number,
+  /** When `first` arrived — the caller may start reading later. */
+  firstArrivedAt: number = now(),
 ): AsyncGenerator<ChatCompletionChunk> {
   const summary: StreamSummary = {
     answeredModel: null,
@@ -300,6 +302,7 @@ async function* wrapStream(
   };
   try {
     if (!first.done) {
+      if (isTokenChunk(first.value)) summary.firstTokenAt = firstArrivedAt;
       note(first.value);
       yield first.value;
     }
@@ -703,10 +706,18 @@ export function createAiChat(deps: AiChatDeps): AiChat {
       reportUnavailable(
         `AI unavailable: ${feature} — OpenRouter ${openrouterErr !== undefined ? "failed" : `not tried (${reason})`} and the Vertex backup is ${skip}`,
       );
-      if (openrouterErr !== undefined) throw openrouterErr;
-      throw new Error(
-        `aiChat(${feature}): both routes unavailable (openrouter: ${reason}; vertex backup: ${skip})`,
-      );
+      const err =
+        openrouterErr !== undefined
+          ? openrouterErr
+          : new Error(
+              `aiChat(${feature}): both routes unavailable (openrouter: ${reason}; vertex backup: ${skip})`,
+            );
+      // Vertex was never called: the record names the route that was.
+      record(null, null, false, {
+        ...(openrouterErr !== undefined && { route: "openrouter" }),
+        error: callError(err),
+      });
+      throw err;
     }
 
     deps.log.warn(
@@ -820,14 +831,18 @@ export function createAiChat(deps: AiChatDeps): AiChat {
     };
 
     let lastErr: unknown;
-    let vertexFailure: AiFailureKind | undefined;
+    // Why the call left Vertex, when it did (a missing Vertex config is the
+    // deployment's choice, not a fallback).
+    let vertexFailure: AiFailureKind | "circuit-open" | undefined;
+    let openrouterFailed = false;
 
     // 1. Vertex
     let vertexSkip: string | null = null;
     if (!deps.vertex) vertexSkip = "not configured (GOOGLE_VERTEX_*)";
-    else if (!evalMode && deps.vertexBreaker.isOpen())
+    else if (!evalMode && deps.vertexBreaker.isOpen()) {
       vertexSkip = "circuit open";
-    else {
+      vertexFailure = "circuit-open";
+    } else {
       try {
         const res = await deps.vertex.chat.completions.create(adapted, options);
         deps.vertexBreaker.recordSuccess();
@@ -904,7 +919,7 @@ export function createAiChat(deps: AiChatDeps): AiChat {
         deps.breaker.recordSuccess();
         const model = answeredModel(res);
         const provider = answeredProvider(res);
-        record(model, provider, lastErr !== undefined, {
+        record(model, provider, vertexFailure !== undefined, {
           route: "openrouter",
           ...(vertexFailure !== undefined && {
             fallbackReason: vertexFailure,
@@ -947,11 +962,18 @@ export function createAiChat(deps: AiChatDeps): AiChat {
           throw err;
         }
         lastErr = err;
+        openrouterFailed = true;
       }
     }
 
     // 3. Neither route answered — never OpenAI.
     if (lastErr !== undefined) {
+      record(null, null, openrouterFailed && vertexFailure !== undefined, {
+        route: openrouterFailed ? "openrouter" : "vertex",
+        ...(openrouterFailed &&
+          vertexFailure !== undefined && { fallbackReason: vertexFailure }),
+        error: callError(lastErr),
+      });
       throttledReport(
         `unavailable:${feature}`,
         new Error(
@@ -989,6 +1011,7 @@ export function createAiChat(deps: AiChatDeps): AiChat {
     // Peek: any SSE event — role-only or tool-call deltas included — counts as
     // "the caller has received something" once we return (spec §3.5).
     const first = await iterator.next();
+    const firstArrivedAt = now();
     if (!first.done && isErrorChunk(first.value)) {
       await closeQuietly(iterator);
       throw new InStreamError(first.value);
@@ -1018,6 +1041,7 @@ export function createAiChat(deps: AiChatDeps): AiChat {
         );
       },
       now,
+      firstArrivedAt,
     );
   }
 
