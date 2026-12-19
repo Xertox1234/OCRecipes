@@ -56,8 +56,8 @@ describe("coach-prompt template fingerprint contexts", () => {
 describe("coach-prompt template version", () => {
   // The hash feeds coach cache keys. A pure module move must not change it;
   // an intentional prompt edit updates this pin on purpose.
-  it("matches the pinned value (last intended edit: today's food names, advice examples built on profile facts, best guess for a vague message, 2026-12-19)", () => {
-    expect(getSystemPromptTemplateVersion()).toBe("0089384ed4a20139");
+  it("matches the pinned value (last intended edit: plain answers to general food questions, profile facts kept out of factual answers, no over-claimed gap cover, 2026-12-19)", () => {
+    expect(getSystemPromptTemplateVersion()).toBe("7892dabfe59bfeb2");
   });
 });
 
@@ -486,6 +486,27 @@ describe("coach prompt: specific, personal advice", () => {
   ])("the new example %s is routed to the advice block", (message) => {
     expect(advice).toContain(`User: '${message}'`);
     expect(classifyIntent(message).intent).toBe("personalized_advice");
+  });
+
+  // Paired eval 2026-12-19: "Is brown rice healthier than white rice?" came
+  // back with the user's favorite cuisines and a portion bolted on.
+  it("answers a general food question plainly, without a pick or profile facts", () => {
+    expect(advice).toMatch(/general question about a food/i);
+    expect(advice).toMatch(/no meal suggestion and no portion/i);
+    const message = "Is sourdough better for you than regular bread?";
+    expect(advice).toContain(`User: '${message}'`);
+    expect(classifyIntent(message).intent).toBe("personalized_advice");
+  });
+
+  it("does not let a suggestion claim to cover a gap it does not cover", () => {
+    expect(advice).toMatch(/covers or nearly closes/i);
+  });
+
+  it("keeps cuisine, cooking and logged-food facts out of factual answers", () => {
+    const fact = buildSystemPrompt(ctx, "general_fact");
+    expect(fact).toMatch(/only when it changes the answer/i);
+    expect(fact).toMatch(/favorite cuisines/i);
+    expect(fact).not.toMatch(/one sentence on what it means for this user/);
   });
 
   it("answers a vague message with a best guess before asking", () => {
