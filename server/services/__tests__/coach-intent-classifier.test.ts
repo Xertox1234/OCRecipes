@@ -260,6 +260,12 @@ describe("classifyIntent", () => {
       "What is a calorie?",
       "What's the upper limit on salt per day?",
       "What is a meal replacement shake?",
+      "What is a snack?",
+      "What is a good dessert wine?",
+      "What's the best meal prep container?",
+      "What is the dinner plate method?",
+      "What is a meal plan?",
+      "What is a breakfast burrito?",
       "What's the difference between a snack and a meal?",
       "What are the macros in a typical breakfast burrito?",
     ])("keeps the factual question %s on general_fact", (message) => {
