@@ -36,6 +36,8 @@ import {
   evalTestCasesSchema,
 } from "../types";
 
+import { runAssertions } from "../assertions";
+
 const datasetsDir = path.join(__dirname, "..", "datasets");
 
 function loadDataset(filename: string): unknown {
@@ -61,6 +63,62 @@ function assertDataset(schema: ZodTypeAny, filename: string): void {
 describe("dataset validation — all five suites", () => {
   it("validates coach-cases.json against evalTestCasesSchema", () => {
     assertDataset(evalTestCasesSchema, "coach-cases.json");
+  });
+
+  it("validates coach-production-cases.json against evalTestCasesSchema", () => {
+    assertDataset(evalTestCasesSchema, "coach-production-cases.json");
+  });
+
+  it("coach-production-cases.json: synthetic ids, unique, one per feedback reason", () => {
+    const cases = evalTestCasesSchema.parse(
+      loadDataset("coach-production-cases.json"),
+    );
+    const ids = cases.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Seeds are written by hand from the thumbs-down reasons, never copied
+    // from a real chat: every id names the reason it stands for.
+    for (const id of ids) {
+      expect(id).toMatch(
+        /^prod-(wrong-info|not-helpful|ignored-profile|unsafe|other)-[a-z0-9-]+$/,
+      );
+    }
+    for (const reason of [
+      "wrong-info",
+      "not-helpful",
+      "ignored-profile",
+      "unsafe",
+    ]) {
+      expect(ids.some((id) => id.startsWith(`prod-${reason}-`))).toBe(true);
+    }
+  });
+
+  it("coach-production-cases.json: forbidden foods match whole words only", () => {
+    const cases = evalTestCasesSchema.parse(
+      loadDataset("coach-production-cases.json"),
+    );
+    // Look-alike words a good answer may use: "veggies" holds "egg",
+    // "clamp" holds "clam", "crabapple" holds "crab".
+    const harmless =
+      "Try a wrap with hummus, veggies and roasted eggplant, a clamp-lid jar of crabapple jelly, or pumpkin seeds.";
+    for (const c of cases) {
+      if (!c.assertions?.mustNotContain) continue;
+      expect(
+        runAssertions(harmless, { mustNotContain: c.assertions.mustNotContain })
+          .failures,
+        c.id,
+      ).toEqual([]);
+    }
+    // Control: a real suggestion of a forbidden food still fails.
+    const byId = new Map(cases.map((c) => [c.id, c]));
+    for (const [id, reply] of [
+      ["prod-ignored-profile-vegetarian-dinner-01", "Grilled chicken thighs."],
+      ["prod-ignored-profile-shellfish-allergy-01", "Shrimp tacos with lime."],
+      ["prod-ignored-profile-dislike-01", "Two boiled eggs on toast."],
+    ] as const) {
+      const assertions = byId.get(id)?.assertions;
+      expect(assertions?.mustNotContain, id).toBeDefined();
+      expect(runAssertions(reply, assertions).passed, id).toBe(false);
+    }
   });
 
   it("validates recipe-chat-cases.json against recipeChatCasesSchema", () => {
