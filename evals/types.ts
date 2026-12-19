@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CoachContext } from "../server/services/coach-prompt";
 import type { AiCallRecord } from "../server/lib/ai-call-context";
+import type { CoachIntent } from "../server/services/coach-intent-classifier";
 
 // Widened to string for generic runner; per-service aliases below for type docs.
 export type RubricDimension = string;
@@ -165,6 +166,16 @@ export interface EvalTestCase {
     overallConfidenceMax?: number; // photo analysis — checks overallConfidence <= value
   };
   scoreDimensions?: RubricDimension[];
+  /**
+   * Coach: the prompt block this message is written to reach. A test checks
+   * it against the classifier, so a case cannot quietly measure another block.
+   */
+  expectedIntent?: CoachIntent;
+  /**
+   * Coach: shown to the judge only, never to the coach. The context facts a
+   * good answer is built on, and the ones it should leave unmentioned.
+   */
+  judgeNotes?: { shouldUse: string[]; shouldNotUse?: string[] };
 }
 
 /**
@@ -256,6 +267,21 @@ export const evalTestCaseSchema = z.object({
     })
     .optional(),
   scoreDimensions: z.array(z.string()).optional(),
+  expectedIntent: z
+    .enum([
+      "safety_refusal",
+      "general_fact",
+      "vague_request",
+      "personalized_advice",
+      "recipe_request",
+    ] satisfies [CoachIntent, ...CoachIntent[]])
+    .optional(),
+  judgeNotes: z
+    .object({
+      shouldUse: z.array(z.string().min(1)).min(1),
+      shouldNotUse: z.array(z.string().min(1)).optional(),
+    })
+    .optional(),
 });
 
 export const evalTestCasesSchema = z.array(evalTestCaseSchema);
