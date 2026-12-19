@@ -12,7 +12,58 @@ vi.mock("@/hooks/useHaptics", () => ({
   }),
 }));
 
+const { focus } = vi.hoisted(() => ({ focus: vi.fn() }));
+vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: focus }));
+// The test animation never finishes on its own; here it finishes at once,
+// so the slide-out's unmount (when focus goes back) can be seen.
+vi.mock("@/components/kit/motion", async (orig) => ({
+  ...(await orig<typeof import("@/components/kit/motion")>()),
+  kitAnimate: (
+    target: number,
+    _name: string,
+    _reduced: boolean,
+    done?: (finished: boolean) => void,
+  ) => {
+    done?.(true);
+    return target;
+  },
+}));
+
 describe("CoachDrawer", () => {
+  beforeEach(() => focus.mockClear());
+
+  it("moves the screen reader into the menu on opening, and back on closing", () => {
+    const back = { current: null };
+    const { rerender } = renderComponent(
+      <CoachDrawer
+        open={false}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+        returnFocusRef={back}
+      />,
+    );
+    expect(focus).not.toHaveBeenCalled();
+    rerender(
+      <CoachDrawer
+        open
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+        returnFocusRef={back}
+      />,
+    );
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls[0][0]).not.toBe(back);
+    rerender(
+      <CoachDrawer
+        open={false}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+        returnFocusRef={back}
+      />,
+    );
+    expect(focus).toHaveBeenLastCalledWith(back);
+  });
+
   it("draws nothing while shut", () => {
     renderComponent(
       <CoachDrawer open={false} onClose={vi.fn()} onSelect={vi.fn()} />,

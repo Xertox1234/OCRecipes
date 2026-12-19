@@ -1382,6 +1382,23 @@ describe("useDeleteConversation", () => {
     expect(getUnreadCoachReplyIds(queryClient)).toEqual([8]);
   });
 
+  // The new Coach home keeps the main chat's id for the whole session
+  // (staleTime Infinity): once that chat is deleted, every send would 404.
+  it("drops the cached main Coach chat, so the home finds a live one", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    mockApiRequest.mockResolvedValue({ json: async () => ({}) });
+    queryClient.setQueryData(["/api/chat/main"], { id: 5 });
+    const { result } = renderHook(() => useDeleteConversation(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(5);
+    });
+
+    expect(queryClient.getQueryState(["/api/chat/main"])?.isInvalidated).toBe(
+      true,
+    );
+  });
+
   // The empty chat a refused first send leaves behind is deleted with no one
   // watching, so a server hiccup used to leave it in the list (todo
   // 2026-11-30, other refused sends). Offline needs nothing here: a mutation

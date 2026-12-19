@@ -8,6 +8,7 @@ import {
   openWhenLive,
   shownWhenFolded,
   timelineCards,
+  sameCardState,
 } from "../card-host-utils";
 
 const recipe = {
@@ -164,5 +165,57 @@ describe("liveCard", () => {
 
   it("is null when no card is live", () => {
     expect(liveCard(cards("saved"), {})).toBeNull();
+  });
+});
+
+describe("sameCardState", () => {
+  const live = {
+    type: "write_card",
+    cardId: "c1",
+    status: "live",
+  } as unknown as CoachBlock;
+  const base = {
+    messageId: 7,
+    blocks: [live],
+    usedKeys: new Set<string>(),
+    cardEdits: {},
+  };
+
+  it("is the same when another reply's chip was used", () => {
+    expect(
+      sameCardState(base, { ...base, usedKeys: new Set(["8-0", "70-1"]) }),
+    ).toBe(true);
+  });
+
+  it("differs when one of this reply's chips or asks was used", () => {
+    expect(sameCardState(base, { ...base, usedKeys: new Set(["7-0"]) })).toBe(
+      false,
+    );
+    expect(
+      sameCardState(
+        { ...base, usedKeys: new Set(["7-1:plan"]) },
+        { ...base, usedKeys: new Set(["7-1:groceries"]) },
+      ),
+    ).toBe(false);
+  });
+
+  it("is the same when another card was edited", () => {
+    expect(
+      sameCardState(base, { ...base, cardEdits: { other: { counts: [2] } } }),
+    ).toBe(true);
+  });
+
+  it("differs when this reply's live card was edited", () => {
+    expect(
+      sameCardState(base, { ...base, cardEdits: { c1: { counts: [2] } } }),
+    ).toBe(false);
+  });
+
+  it("ignores edits kept for a card that is no longer live", () => {
+    const saved = { ...live, status: "confirmed" } as unknown as CoachBlock;
+    const row = { ...base, blocks: [saved] };
+    expect(
+      sameCardState(row, { ...row, cardEdits: { c1: { counts: [2] } } }),
+    ).toBe(true);
   });
 });

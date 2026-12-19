@@ -89,4 +89,31 @@ describe("photoSettleOutcome", () => {
   ])("%s", (_name, input, expected) => {
     expect(photoSettleOutcome(input)).toEqual(expected);
   });
+
+  it("treats a lost answer as sent once the turn is in the timeline", () => {
+    // The upload got no answer, but the refetch found the stored turn: no
+    // error beside the Coach's reply (it would invite a second paid send).
+    const lost = {
+      atDailyLimit: false,
+      message: "That photo may not have gone through.",
+      maybeSaved: true,
+    };
+    expect(
+      photoSettleOutcome({ arrived: true, failure: lost, replyText: null }),
+    ).toEqual({
+      releaseTurn: false,
+      refreshSoon: false,
+      error: null,
+      announce: null,
+    });
+    // Not there yet: keep the warning and look again.
+    expect(
+      photoSettleOutcome({ arrived: false, failure: lost, replyText: null }),
+    ).toEqual({
+      releaseTurn: true,
+      refreshSoon: true,
+      error: "That photo may not have gone through.",
+      announce: null,
+    });
+  });
 });

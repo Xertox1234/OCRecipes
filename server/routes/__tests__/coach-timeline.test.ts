@@ -123,12 +123,4 @@ describe("GET /api/chat/timeline", () => {
     expect(res.body.messages[0].metadata).toEqual({ blocks: [] });
     expect(res.body.messages[1].metadata).toBeNull();
   });
-
-  it("is a 400 for a cursor that is not one of the user's messages", async () => {
-    vi.mocked(storage.getCoachTimeline).mockResolvedValue(null);
-    const res = await request(createApp())
-      .get("/api/chat/timeline?before=99")
-      .set("Authorization", "Bearer token");
-    expect(res.status).toBe(400);
-  });
 });

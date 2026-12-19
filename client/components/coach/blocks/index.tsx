@@ -15,6 +15,7 @@ import QuickReplies from "./QuickReplies";
 import FormBlock from "./FormBlock";
 import RecipeCard from "./RecipeCard";
 import RecipeHero from "./RecipeHero";
+import { recipeAskKey, sentRecipeAsks } from "./recipe-hero-utils";
 import MealPlanCard from "./MealPlanCard";
 import CheckedTrail from "./CheckedTrail";
 import WriteCard from "./write-cards/WriteCard";
@@ -45,8 +46,14 @@ export interface FinderContext {
 interface BlockRendererProps {
   block: CoachBlock;
   onAction?: (action: Record<string, unknown>) => void;
-  onQuickReply?: (message: string, blockKey?: string) => void;
+  /** A promise that resolves false means the message did not go. */
+  onQuickReply?: (
+    message: string,
+    blockKey?: string,
+  ) => void | Promise<boolean>;
   isUsed?: boolean;
+  /** Every used key the screen holds: the recipe card's asks read theirs. */
+  usedKeys?: ReadonlySet<string>;
   blockKey?: string;
   /** Recipe finder: only the latest assistant message's block is active. */
   isActive?: boolean;
@@ -133,6 +140,7 @@ function renderBlock(
     onAction,
     onQuickReply,
     isUsed,
+    usedKeys,
     blockKey,
     isActive,
     finder,
@@ -199,7 +207,13 @@ function renderBlock(
         <RecipeHero
           block={block}
           onAction={onAction}
-          onAsk={onQuickReply ? (m) => onQuickReply(m) : undefined}
+          onAsk={
+            onQuickReply
+              ? (m, which) =>
+                  onQuickReply(m, recipeAskKey(blockKey ?? "", which))
+              : undefined
+          }
+          asked={sentRecipeAsks(usedKeys, blockKey ?? "")}
           busy={replyInFlight}
         />
       ) : (

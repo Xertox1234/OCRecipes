@@ -163,3 +163,46 @@ export function liveCard(
     ? { cardId: live.cardId, edits: cardEdits }
     : { cardId: live.cardId };
 }
+
+/** What a reply's cards read from the screen's shared card state. */
+interface CardState {
+  messageId: number;
+  blocks: readonly CoachBlock[];
+  usedKeys: ReadonlySet<string>;
+  cardEdits: Readonly<Record<string, WriteCardEdits>>;
+}
+
+/**
+ * Whether one reply's cards would draw the same from two versions of the
+ * screen's card state. Both objects are replaced whole on any tap, so the
+ * host compares only its own part: its chips and asks (keys that start with
+ * its message id) and the edits of its live write card (audit 2026-12-19,
+ * M11).
+ */
+export function sameCardState(prev: CardState, next: CardState): boolean {
+  if (prev.messageId !== next.messageId || prev.blocks !== next.blocks) {
+    return false;
+  }
+  if (prev.usedKeys !== next.usedKeys) {
+    const own = `${next.messageId}-`;
+    const mine = (keys: ReadonlySet<string>) =>
+      [...keys].filter((k) => k.startsWith(own));
+    const before = mine(prev.usedKeys);
+    const after = mine(next.usedKeys);
+    if (
+      before.length !== after.length ||
+      after.some((k) => !prev.usedKeys.has(k))
+    ) {
+      return false;
+    }
+  }
+  if (prev.cardEdits !== next.cardEdits) {
+    for (const block of next.blocks) {
+      if (block.type !== "write_card" || block.status !== "live") continue;
+      if (prev.cardEdits[block.cardId] !== next.cardEdits[block.cardId]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}

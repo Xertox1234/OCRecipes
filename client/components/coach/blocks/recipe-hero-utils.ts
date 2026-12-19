@@ -60,3 +60,22 @@ export function askAddToGroceries(
       : ` (${servings} ${servings === 1 ? "serving" : "servings"})`;
   return `Add the ingredients for "${title}"${yieldText} to my grocery list`;
 }
+
+/** The two things the recipe card can ask the Coach to do. */
+export type RecipeAsk = "plan" | "groceries";
+const RECIPE_ASKS: readonly RecipeAsk[] = ["plan", "groceries"];
+
+/** The screen's "used" key for one ask of one card. */
+export function recipeAskKey(blockKey: string, which: RecipeAsk): string {
+  return `${blockKey}:${which}`;
+}
+
+/** Which asks of this card the screen has recorded as sent. */
+export function sentRecipeAsks(
+  usedKeys: ReadonlySet<string> | undefined,
+  blockKey: string,
+): ReadonlySet<RecipeAsk> {
+  return new Set(
+    RECIPE_ASKS.filter((which) => usedKeys?.has(recipeAskKey(blockKey, which))),
+  );
+}

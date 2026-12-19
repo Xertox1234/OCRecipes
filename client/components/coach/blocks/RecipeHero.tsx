@@ -35,6 +35,7 @@ import {
   heroMeta,
   scaledIngredientLines,
   yieldChoices,
+  type RecipeAsk,
 } from "./recipe-hero-utils";
 
 interface FullRecipe {
@@ -47,21 +48,32 @@ interface Props {
   block: RecipeCard;
   /** Opens screens (cook mode, the recipe page). Absent: read-only. */
   onAction?: (action: Record<string, unknown>) => void;
-  /** Sends the user's message to the Coach. Absent: read-only. */
-  onAsk?: (message: string) => void;
+  /**
+   * Sends the user's message to the Coach. Absent: read-only. A promise
+   * that resolves false means it did not go, so the ask is offered again.
+   */
+  onAsk?: (message: string, which: RecipeAsk) => void | Promise<boolean>;
+  /** Asks already sent, kept by the screen: the list unmounts rows. */
+  asked?: ReadonlySet<RecipeAsk>;
   /** A Coach reply is on its way: the asks wait for it. */
   busy?: boolean;
 }
 
-type Ask = "plan" | "groceries";
-
-export default function RecipeHero({ block, onAction, onAsk, busy }: Props) {
+export default function RecipeHero({
+  block,
+  onAction,
+  onAsk,
+  asked: sentAsks,
+  busy,
+}: Props) {
   const { theme } = useTheme();
   const { recipe } = block;
   const [open, setOpen] = useState(false);
   const [servings, setServings] = useState<number | null>(null);
   // Each ask goes once: a second tap would draw a second card to confirm.
-  const [asked, setAsked] = useState<ReadonlySet<Ask>>(new Set());
+  const [tapped, setTapped] = useState<ReadonlySet<RecipeAsk>>(new Set());
+  const asked = (which: RecipeAsk) =>
+    tapped.has(which) || (sentAsks?.has(which) ?? false);
   // Every card source is a community recipe id (as in RecipeCard).
   const full = useQuery<FullRecipe>({
     queryKey: [`/api/recipes/${recipe.recipeId}`],
@@ -88,9 +100,20 @@ export default function RecipeHero({ block, onAction, onAsk, busy }: Props) {
     }
   }, [status]);
 
-  const ask = (which: Ask, message: string) => {
-    setAsked((prev) => new Set(prev).add(which));
-    onAsk?.(message);
+  const ask = (which: RecipeAsk, message: string) => {
+    setTapped((prev) => new Set(prev).add(which));
+    AccessibilityInfo.announceForAccessibility("Asking the Coach");
+    const giveBack = () =>
+      setTapped((prev) => {
+        const next = new Set(prev);
+        next.delete(which);
+        return next;
+      });
+    // It did not go (no chat, another send under way, or it threw): offer
+    // it again.
+    void Promise.resolve(onAsk?.(message, which)).then((sent) => {
+      if (sent === false) giveBack();
+    }, giveBack);
   };
 
   const body = () => {
@@ -186,24 +209,20 @@ export default function RecipeHero({ block, onAction, onAsk, busy }: Props) {
                 <Button
                   variant="secondary"
                   size="compact"
-                  disabled={busy || asked.has("plan")}
+                  disabled={busy || asked("plan")}
                   onPress={() => ask("plan", askAddToPlan(recipe.title))}
-                  accessibilityLabel="Add to plan"
                 >
-                  {asked.has("plan") ? "Asked the Coach" : "Add to plan"}
+                  {asked("plan") ? "Asked the Coach" : "Add to plan"}
                 </Button>
                 <Button
                   variant="secondary"
                   size="compact"
-                  disabled={busy || asked.has("groceries")}
+                  disabled={busy || asked("groceries")}
                   onPress={() =>
                     ask("groceries", askAddToGroceries(recipe.title, chosen))
                   }
-                  accessibilityLabel="Add to groceries"
                 >
-                  {asked.has("groceries")
-                    ? "Asked the Coach"
-                    : "Add to groceries"}
+                  {asked("groceries") ? "Asked the Coach" : "Add to groceries"}
                 </Button>
               </>
             ) : null}

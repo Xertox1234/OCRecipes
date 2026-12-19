@@ -11,6 +11,7 @@ import {
   type QueryErrorMeta,
   type MutationErrorMeta,
 } from "@/lib/query-client";
+import { MAIN_COACH_KEY } from "@/hooks/useCoachTimeline";
 import { chatMessagesKey } from "@/lib/query-keys";
 import {
   PIN_CONVERSATION_KEY,
@@ -335,6 +336,9 @@ export function useDeleteConversation(
       void queryClient.invalidateQueries({
         queryKey: ["/api/chat/conversations"],
       });
+      // The new Coach home keeps the main chat's id for the whole session:
+      // if this was it, the next visit must find (or make) a live one.
+      void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
     },
     // The call site (AllConversationsScreen) already shows a visible toast
     // via a per-call onError — the global net would double it.

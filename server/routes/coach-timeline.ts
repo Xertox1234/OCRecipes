@@ -76,14 +76,6 @@ export function register(app: Express): void {
           before: parsed.data.before,
           limit: parsed.data.limit ?? DEFAULT_PAGE,
         });
-        if (!page) {
-          return sendError(
-            res,
-            400,
-            "Unknown timeline cursor",
-            ErrorCode.VALIDATION_ERROR,
-          );
-        }
         // Same card status and receipts as the messages route.
         const messages = await enrichWriteCardBlocks(
           page.messages,

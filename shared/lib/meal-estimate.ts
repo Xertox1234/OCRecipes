@@ -49,10 +49,15 @@ export function mealEstimateRange(
   edits: FoodCardEdits,
 ): { low: number; high: number } {
   const portion = edits.portion ?? 1;
+  const counts = payload.items.map(
+    (item, i) => edits.counts?.[i] ?? item.count,
+  );
+  // Oil alone is nothing to log, as in foodTotal (the save refuses it).
+  if (counts.every((c) => c === 0)) return { low: 0, high: 0 };
   let low = 0;
   let high = 0;
   payload.items.forEach((item, i) => {
-    const count = edits.counts?.[i] ?? item.count;
+    const count = counts[i];
     const kcal = item.perUnit.calories * count * portion;
     const spread = itemSpread(item.confidence);
     low += kcal * (1 - spread);

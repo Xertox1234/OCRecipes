@@ -5,7 +5,14 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, View } from "react-native";
+import {
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
+import type { RefObject } from "react";
 import { Feather } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -16,6 +23,7 @@ import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { kitAnimate, useKitMotion } from "@/components/kit/motion";
 import { useKitHaptics } from "@/components/kit/useKitHaptics";
 import { useTheme } from "@/hooks/useTheme";
@@ -39,10 +47,13 @@ export function CoachDrawer({
   open,
   onClose,
   onSelect,
+  returnFocusRef,
 }: {
   open: boolean;
   onClose: () => void;
   onSelect: (area: DrawerArea) => void;
+  /** The control that opened the menu: a screen reader returns to it. */
+  returnFocusRef?: RefObject<ViewInstance | null>;
 }) {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -81,6 +92,22 @@ export function CoachDrawer({
       }),
     );
   }, [open, mounted, reducedMotion, progress, drag]);
+
+  // A screen reader follows the menu: onto its title when it opens, back to
+  // the button that opened it when it shuts.
+  const titleRef = useRef<ViewInstance>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && mounted && !wasOpen.current) {
+      wasOpen.current = true;
+      focusForScreenReader(titleRef);
+    } else if (!open && !mounted && wasOpen.current) {
+      // Only once the panel is gone: while it slides out it is still a
+      // modal view, and VoiceOver would not leave it.
+      wasOpen.current = false;
+      if (returnFocusRef) focusForScreenReader(returnFocusRef);
+    }
+  }, [open, mounted, returnFocusRef]);
 
   // Android back closes the menu before anything else sees it.
   useEffect(() => {
@@ -159,9 +186,11 @@ export function CoachDrawer({
             panelStyle,
           ]}
         >
-          <ThemedText type="h4" accessibilityRole="header" style={styles.title}>
-            OCRecipes
-          </ThemedText>
+          <View ref={titleRef} accessible accessibilityRole="header">
+            <ThemedText type="h4" style={styles.title}>
+              OCRecipes
+            </ThemedText>
+          </View>
           {main.map((area) => (
             <DrawerRow key={area.key} area={area} onPress={pick} />
           ))}

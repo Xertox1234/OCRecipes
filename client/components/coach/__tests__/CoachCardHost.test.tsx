@@ -13,14 +13,28 @@ vi.mock("@/components/coach/blocks", () => ({
     isActive?: boolean;
     writeCardEdits?: { counts?: number[] };
     onWriteCardEdit?: (id: string, e: object) => void;
+    onQuickReply?: (m: string, k?: string) => void;
+    blockKey?: string;
   }) => (
     <span>
+      {p.onQuickReply ? (
+        <>
+          <button onClick={() => p.onQuickReply?.("hi")}>
+            {`reply ${p.blockKey}`}
+          </button>
+          <button onClick={() => p.onQuickReply?.("hi", `${p.blockKey}:plan`)}>
+            {`ask ${p.blockKey}`}
+          </button>
+        </>
+      ) : null}
       {`card ${p.block.type} ${p.isActive ? "active" : "read-only"}`}
       {p.writeCardEdits ? ` edits ${p.writeCardEdits.counts?.join(",")}` : ""}
       {p.onWriteCardEdit ? " editable" : ""}
     </span>
   ),
 }));
+const { focus } = vi.hoisted(() => ({ focus: vi.fn() }));
+vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: focus }));
 vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({
     selection: vi.fn(),
@@ -161,5 +175,36 @@ describe("CoachCardHost", () => {
     expect(screen.getByText("card write_card active editable")).toBeTruthy();
     // The reply's one-time controls still fold away.
     expect(screen.queryByText(/quick_replies/)).toBeNull();
+  });
+
+  it("sends a chip under the card's key, and a card's own ask under its own", () => {
+    const onQuickReply = vi.fn();
+    renderComponent(
+      <CoachCardHost
+        messageId={5}
+        blocks={blocks}
+        content="Here you go"
+        live
+        liveCardId={null}
+        replyInFlight={false}
+        usedKeys={new Set()}
+        onAction={vi.fn()}
+        onQuickReply={onQuickReply}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getAllByText(/^reply 5-/)[0]);
+    expect(onQuickReply).toHaveBeenLastCalledWith("hi", "5-0");
+    fireEvent.click(screen.getAllByText(/^ask 5-/)[0]);
+    expect(onQuickReply).toHaveBeenLastCalledWith("hi", "5-0:plan");
+  });
+
+  it("moves the screen reader to a card opened from its receipt", () => {
+    focus.mockClear();
+    renderComponent(host(false));
+    expect(focus).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { expanded: false })[0]);
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });

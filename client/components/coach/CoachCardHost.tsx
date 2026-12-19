@@ -9,8 +9,15 @@
  * Folding and opening morph in place (`Morph`, Phase 3).
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet } from "react-native";
+import React, { memo, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
 import Animated from "react-native-reanimated";
 
 import BlockRenderer from "@/components/coach/blocks";
@@ -19,11 +26,17 @@ import { morphTransitions, useKitMotion } from "@/components/kit/motion";
 import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
-import { blockReceipt, openWhenLive, shownWhenFolded } from "./card-host-utils";
+import {
+  blockReceipt,
+  openWhenLive,
+  sameCardState,
+  shownWhenFolded,
+} from "./card-host-utils";
 
-export function CoachCardHost({
+function CoachCardHostInner({
   messageId,
   blocks,
   content,
@@ -47,13 +60,19 @@ export function CoachCardHost({
   usedKeys: ReadonlySet<string>;
   onAction: (action: Record<string, unknown>) => void;
   /** Sends the chip's message; the screen marks it used once it went. */
-  onQuickReply: (message: string, blockKey: string) => void;
+  onQuickReply: (message: string, blockKey: string) => void | Promise<boolean>;
   /** The user's edits to write cards, by card id. */
   cardEdits: Readonly<Record<string, WriteCardEdits>>;
   onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const { reducedMotion } = useKitMotion();
+  // The receipt a screen reader was on is replaced by the card: follow it.
+  const [justOpened, setJustOpened] = useState<number | null>(null);
+  const openedRef = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (justOpened !== null) focusForScreenReader(openedRef);
+  }, [justOpened]);
 
   if (blocks.length === 0) return null;
 
@@ -69,10 +88,12 @@ export function CoachCardHost({
         messageContent={content}
         isActive={active}
         isUsed={usedKeys.has(key)}
+        usedKeys={usedKeys}
         replyInFlight={replyInFlight}
         onAction={active ? onAction : undefined}
         onQuickReply={
-          active ? (message) => onQuickReply(message, key) : undefined
+          // A card with several asks (the recipe card) names its own key.
+          active ? (message, k) => onQuickReply(message, k ?? key) : undefined
         }
         // Only a live card's local edits: a saved card shows what was saved.
         writeCardEdits={
@@ -97,7 +118,12 @@ export function CoachCardHost({
         disabled={!canOpen}
         onPress={() => {
           setOpened((prev) => new Set(prev).add(index));
-          AccessibilityInfo.announceForAccessibility("Card opened");
+          setJustOpened(index);
+          // iOS reads the card as focus lands on it (below); said aloud as
+          // well, the two would cut each other off.
+          if (Platform.OS !== "ios") {
+            AccessibilityInfo.announceForAccessibility("Card opened");
+          }
         }}
         accessibilityRole={canOpen ? "button" : "text"}
         accessibilityLabel={receiptSpoken(parts)}
@@ -140,13 +166,40 @@ export function CoachCardHost({
         }
         if (!live && !shownWhenFolded(block)) return null;
         if (opened.has(index) && openWhenLive(block)) {
-          return slot("card", card(block, index, false));
+          return slot(
+            "card",
+            // collapsable={false}: Android would flatten a bare View away
+            // and leave the ref with no native view to focus.
+            <View
+              ref={index === justOpened ? openedRef : undefined}
+              collapsable={false}
+            >
+              {card(block, index, false)}
+            </View>,
+          );
         }
         return slot("receipt", receipt(block, index));
       })}
     </Animated.View>
   );
 }
+
+/**
+ * Redrawn only for a change that reaches this reply: the screen's card
+ * state is one object for every row, and a tap on any card replaces it.
+ */
+export const CoachCardHost = memo(
+  CoachCardHostInner,
+  (prev, next) =>
+    prev.content === next.content &&
+    prev.live === next.live &&
+    prev.liveCardId === next.liveCardId &&
+    prev.replyInFlight === next.replyInFlight &&
+    prev.onAction === next.onAction &&
+    prev.onQuickReply === next.onQuickReply &&
+    prev.onWriteCardEdit === next.onWriteCardEdit &&
+    sameCardState(prev, next),
+);
 
 const styles = StyleSheet.create({
   cards: { gap: Spacing.sm, marginTop: Spacing.xs },
