@@ -1,6 +1,7 @@
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
+import { isInternalBuild } from "@/lib/internal-build";
 import ProfileScreen from "@/screens/ProfileScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import SignInMethodsScreen from "@/screens/SignInMethodsScreen";
@@ -280,7 +281,7 @@ export default function ProfileStackNavigator() {
           }}
         />
       ) : null}
-      {__DEV__ ? (
+      {isInternalBuild() ? (
         <Stack.Screen
           name="KitGallery"
           component={KitGalleryScreen}

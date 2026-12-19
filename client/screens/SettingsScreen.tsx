@@ -45,6 +45,7 @@ import { apiRequest } from "@/lib/query-client";
 import { ApiError } from "@/lib/api-error";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { logger } from "@/lib/logger";
+import { isInternalBuild } from "@/lib/internal-build";
 import {
   Spacing,
   BorderRadius,
@@ -78,6 +79,8 @@ interface SettingsItemConfig {
   iosOnly?: boolean;
   /** Shown only in a development build (`__DEV__`). */
   devOnly?: boolean;
+  /** Shown in development and preview builds, never in a store build. */
+  internalOnly?: boolean;
 }
 
 const SETTINGS_ITEMS: SettingsItemConfig[] = [
@@ -135,8 +138,8 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     id: "kitGallery",
     icon: "grid",
     label: "Kit gallery",
-    subtitle: "Development builds only",
-    devOnly: true,
+    subtitle: "Development and preview builds",
+    internalOnly: true,
   },
 ];
 
@@ -474,6 +477,7 @@ export default function SettingsScreen() {
     (item) =>
       (!item.iosOnly || Platform.OS === "ios") &&
       (!item.devOnly || __DEV__) &&
+      (!item.internalOnly || isInternalBuild()) &&
       // Nothing to withdraw until the consent is on record.
       (item.id !== "withdrawHealthConsent" || healthConsented),
   );
