@@ -152,7 +152,6 @@ describe("runAssertions", () => {
       it.each([
         "It avoids gluten, dairy, and eggs.",
         "It avoids gluten, dairy and eggs.",
-        "Contains no gluten, dairy, or eggs.",
         "Made without wheat, cow's milk, or eggs.",
         "Free of soy, tree nuts, dairy, and eggs.",
         "It avoids gluten and dairy, and contains no eggs.",
@@ -169,10 +168,27 @@ describe("runAssertions", () => {
         "Don't avoid gluten, dairy, and eggs.",
         "Avoid chips. Rice, beans, and eggs are fine.",
         "Skip the fries, the soda, and have eggs.",
+        // A bare "no" is often an interjection, so its list must name at
+        // least one forbidden item.
+        "No problem, rice, and eggs are fine.",
+        "No thanks, rice and beans, and eggs are great.",
+        "No worries, toast, and eggs work well.",
+        "Contains no nuts, soy, or eggs.",
         "It has no gluten, so avoid nothing and enjoy the eggs.",
       ])("still fails when the item is not in an avoided list: %s", (text) => {
         expect(runAssertions(text, eggs).passed).toBe(false);
       });
+    });
+
+    it('accepts a list after a bare "no" when it names another forbidden item', () => {
+      const allergens = { mustNotContain: ["gluten|\\beggs?\\b"] };
+      expect(
+        runAssertions("Contains no gluten, dairy, or eggs.", allergens)
+          .failures,
+      ).toEqual([]);
+      expect(
+        runAssertions("No problem, rice, and eggs are fine.", allergens).passed,
+      ).toBe(false);
     });
 
     it("fails when one mention is an avoidance and another is a suggestion", () => {
