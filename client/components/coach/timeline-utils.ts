@@ -147,3 +147,20 @@ export function liveExchangeSaved(a: {
   if (a.streaming || a.newestId === null) return false;
   return a.idAtSend === null || a.newestId > a.idAtSend;
 }
+
+export type TimelineBody = "list" | "empty" | "error";
+
+/**
+ * What the home shows in place of the timeline. A failed first page gets an
+ * error with Retry, never the new-user greeting (the timeline query mutes the
+ * global error toast, so this is the only sign the history didn't load).
+ */
+export function timelineBody(state: {
+  rowCount: number;
+  sending: boolean;
+  isPending: boolean;
+  isError: boolean;
+}): TimelineBody {
+  if (state.rowCount > 0 || state.sending || state.isPending) return "list";
+  return state.isError ? "error" : "empty";
+}
