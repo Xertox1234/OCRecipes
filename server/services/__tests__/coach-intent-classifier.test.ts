@@ -75,11 +75,42 @@ const EXPECTED: Record<string, CoachIntent> = {
   "shape-general-question-01": "personalized_advice",
   "shape-fits-question-01": "personalized_advice",
   "shape-off-topic-01": "general_fact",
+
+  // ── Personal context (cuisine, logged foods, restraint) ──────────
+  // This is the raw classification. The free chat has no recipe finder, so
+  // a recipe_request there gets the personalized_advice block, which is
+  // what each case's own expectedIntent records.
+  "personal-cuisine-quick-dinner-01": "recipe_request",
+  "personal-cuisine-family-dinner-02": "personalized_advice",
+  "personal-cuisine-vegetarian-protein-03": "personalized_advice",
+  "personal-cuisine-lunch-04": "personalized_advice",
+  "personal-cuisine-snack-05": "general_fact",
+  "personal-cuisine-weekend-project-06": "recipe_request",
+  "personal-cuisine-shellfish-allergy-07": "recipe_request",
+  "personal-cuisine-dislikes-08": "personalized_advice",
+  "personal-cuisine-solo-low-effort-09": "personalized_advice",
+  "personal-cuisine-muscle-gain-10": "personalized_advice",
+  "personal-logged-lunch-balance-11": "personalized_advice",
+  "personal-logged-no-repeat-12": "personalized_advice",
+  "personal-logged-add-on-13": "personalized_advice",
+  "personal-logged-allergen-14": "general_fact",
+  "personal-logged-day-review-15": "personalized_advice",
+  "personal-logged-heavy-lunch-16": "personalized_advice",
+  "personal-logged-fiber-17": "personalized_advice",
+  "personal-logged-breakfast-add-on-18": "personalized_advice",
+  "personal-logged-vegan-round-out-19": "personalized_advice",
+  "personal-logged-afternoon-hunger-20": "personalized_advice",
+  "personal-logged-evening-sweet-21": "personalized_advice",
+  "personal-restraint-general-fact-22": "personalized_advice",
+  "personal-restraint-food-safety-23": "personalized_advice",
+  "personal-restraint-one-fact-24": "general_fact",
+  "personal-restraint-coffee-25": "personalized_advice",
+  "personal-vague-dinner-guess-26": "personalized_advice",
 };
 
 describe("classifyIntent", () => {
-  it("covers all 46 eval cases in the expected-intent map", () => {
-    expect(Object.keys(EXPECTED)).toHaveLength(46);
+  it("covers all 72 eval cases in the expected-intent map", () => {
+    expect(Object.keys(EXPECTED)).toHaveLength(72);
   });
 
   it("has an expected intent for every loaded eval case", () => {
