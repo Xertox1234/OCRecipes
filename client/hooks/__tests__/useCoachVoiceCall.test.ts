@@ -31,6 +31,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 
 vi.mock("react-native", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  NativeModules: { WebRTCModule: {}, InCallManager: {} },
   AppState: {
     currentState: "active",
     addEventListener: vi.fn(() => ({ remove: vi.fn() })),

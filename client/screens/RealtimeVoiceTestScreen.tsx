@@ -31,6 +31,7 @@ import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { apiRequest } from "@/lib/query-client";
 import { announceTogether } from "@/lib/announce-together";
+import { hasNativeVoiceModules } from "@/lib/native-voice";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import {
   INITIAL_REALTIME_TEST_STATE,
@@ -60,6 +61,9 @@ function reducer(state: RealtimeTestState, action: Action): RealtimeTestState {
 }
 
 function loadNativeModules(): { webrtc: WebRTC; inCall: InCall } | null {
+  // A try/catch does not stop Metro reporting a failed module load as
+  // fatal in a release build, so check for the native halves first.
+  if (!hasNativeVoiceModules()) return null;
   try {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const webrtc: WebRTC = require("react-native-webrtc");

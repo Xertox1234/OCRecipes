@@ -24,6 +24,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
 import { chatMessagesKey } from "@/lib/query-keys";
 import { getDeviceTimezone } from "@/lib/timezone";
+import { hasNativeVoiceModules } from "@/lib/native-voice";
 import type { ChatMessage } from "@/hooks/useChat";
 import {
   CLEAR_AUDIO_FRAME,
@@ -64,6 +65,9 @@ interface NativeModules {
 const MINUTE_MS = 60_000;
 
 function loadNativeModules(): NativeModules | null {
+  // A try/catch does not stop Metro reporting a failed module load as
+  // fatal in a release build, so check for the native halves first.
+  if (!hasNativeVoiceModules()) return null;
   try {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const webrtc: WebRTC = require("react-native-webrtc");
