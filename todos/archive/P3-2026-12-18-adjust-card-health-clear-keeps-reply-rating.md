@@ -1,6 +1,6 @@
 ---
 title: "Health-data withdrawal should not overwrite a reply rating saved at the same moment"
-status: backlog
+status: done
 priority: low
 created: 2026-12-18
 updated: 2026-12-18
@@ -21,11 +21,15 @@ Found by `/code-review medium` on PR #2397 (Coach reply thumbs). The read-then-w
 
 ## Acceptance Criteria
 
-- [ ] `clearAdjustCardHealthData` writes only the keys it changes (`finder`, `blocks`), for example `metadata || jsonb_build_object(...)` built from the cleaned values, so other keys such as `feedback` and `ai` are kept as they are in the row at write time.
-- [ ] A DB test: a row with `feedback` and a recipe-adjust card, where `feedback` changes after the read and before the write (or a test of the SQL showing other keys come from the row, not the read), keeps its `feedback`.
-- [ ] Existing health-withdrawal tests still pass.
+- [x] `clearAdjustCardHealthData` writes only the keys it changes (`finder`, `blocks`), for example `metadata || jsonb_build_object(...)` built from the cleaned values, so other keys such as `feedback` and `ai` are kept as they are in the row at write time.
+- [x] A DB test: a row with `feedback` and a recipe-adjust card, where `feedback` changes after the read and before the write (or a test of the SQL showing other keys come from the row, not the read), keeps its `feedback`.
+- [x] Existing health-withdrawal tests still pass.
 
 ## Implementation Notes
 
 - File: `server/storage/chat.ts`, `clearAdjustCardHealthData` (one `update` per row on the withdrawal transaction; keep it on the passed `executor`).
 - Pattern to follow: `setChatMessageFeedback` in the same file, which uses `jsonb_set(coalesce(metadata, '{}'::jsonb), …)` so only its own key changes.
+
+## Updates
+
+- 2026-12-18: Fixed. `clearAdjustCardHealthData` now writes `coalesce(metadata, '{}') || {finder, blocks}`, so keys written after its read are kept. Tests in `server/storage/__tests__/chat-message-feedback.test.ts` (a stale read plus a rating saved after it; no key added that a row lacked).
