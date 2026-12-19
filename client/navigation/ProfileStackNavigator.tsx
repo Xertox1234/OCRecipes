@@ -1,7 +1,6 @@
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
-import { isInternalBuild } from "@/lib/internal-build";
 import ProfileScreen from "@/screens/ProfileScreen";
 import SettingsScreen from "@/screens/SettingsScreen";
 import SignInMethodsScreen from "@/screens/SignInMethodsScreen";
@@ -281,18 +280,18 @@ export default function ProfileStackNavigator() {
           }}
         />
       ) : null}
-      {isInternalBuild() ? (
-        <Stack.Screen
-          name="KitGallery"
-          component={KitGalleryScreen}
-          options={{
-            title: "Kit gallery",
-            headerTitle: () => (
-              <HeaderTitle title="Kit gallery" showIcon={false} />
-            ),
-          }}
-        />
-      ) : null}
+      {/* Always registered: Settings decides who sees the row (internal
+          builds, or the hidden unlock on a store build). No deep link. */}
+      <Stack.Screen
+        name="KitGallery"
+        component={KitGalleryScreen}
+        options={{
+          title: "Kit gallery",
+          headerTitle: () => (
+            <HeaderTitle title="Kit gallery" showIcon={false} />
+          ),
+        }}
+      />
     </Stack.Navigator>
   );
 }
