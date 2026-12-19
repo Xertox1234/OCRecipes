@@ -104,6 +104,22 @@ describe("Stepper", () => {
   });
 });
 
+describe("Stepper with a tiny step", () => {
+  it("renders a step written in exponent form", () => {
+    renderComponent(
+      <Stepper
+        label="Dose"
+        value={0}
+        min={0}
+        max={1}
+        step={1e-7}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("0.0000000")).toBeDefined();
+  });
+});
+
 describe("ChoiceChips", () => {
   it("is a named radio group that reports the picked answer", () => {
     const onChange = vi.fn();

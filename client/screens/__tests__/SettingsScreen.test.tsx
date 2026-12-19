@@ -700,4 +700,26 @@ describe("SettingsScreen — New Coach home switch in a release build", () => {
       expect(mockToast.success).toHaveBeenCalledWith("New Coach home on"),
     );
   });
+
+  it("says so when the switch could not be saved", async () => {
+    const AsyncStorage = (
+      await import("@react-native-async-storage/async-storage")
+    ).default;
+    const setItem = vi
+      .spyOn(AsyncStorage, "setItem")
+      .mockRejectedValueOnce(new Error("disk full"));
+    renderComponent(<SettingsScreen />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "New Coach home (preview)" }),
+    );
+
+    await waitFor(() =>
+      expect(mockToast.error).toHaveBeenCalledWith(
+        "Couldn't save that. Try again.",
+      ),
+    );
+    expect(mockToast.success).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
 });

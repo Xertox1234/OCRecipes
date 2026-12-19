@@ -12,7 +12,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { FontFamily, Spacing } from "@/constants/theme";
 import { kitAnimate, useKitMotion } from "./motion";
 import { useKitHaptics } from "./useKitHaptics";
-import { rulerTicks, snapToStep, stepBy } from "./input-utils";
+import { rulerTicks, stepBy, valueFromRulerDrag } from "./input-utils";
 
 const MAJOR_LABEL_WIDTH = 48;
 
@@ -88,9 +88,10 @@ export function PortionRuler({
     },
     onUpdate: (e) => {
       const dx = e.translationX - startX.get();
+      // `raw` follows the finger; the value reported is snapped to a mark.
       const raw = start.get() - (dx / tickGap) * step;
       shown.set(Math.min(Math.max(raw, min), max));
-      const next = snapToStep(raw, min, max, step);
+      const next = valueFromRulerDrag(start.get(), dx, tickGap, min, max, step);
       if (next !== last.get()) {
         last.set(next);
         scheduleOnRN(report, next);

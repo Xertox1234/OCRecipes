@@ -5,6 +5,7 @@ import {
   rulerTicks,
   snapToStep,
   stepBy,
+  stepDecimals,
   valueFromPosition,
   valueFromRulerDrag,
 } from "../input-utils";
@@ -72,5 +73,20 @@ describe("valueFromRulerDrag", () => {
 
   it("clamps at the ruler's ends", () => {
     expect(valueFromRulerDrag(1, -1000, 12, 0, 3, 0.25)).toBe(3);
+  });
+});
+
+describe("stepDecimals", () => {
+  it("counts the decimal places a step needs", () => {
+    expect(stepDecimals(1)).toBe(0);
+    expect(stepDecimals(10)).toBe(0);
+    expect(stepDecimals(0.5)).toBe(1);
+    expect(stepDecimals(0.25)).toBe(2);
+  });
+
+  it("reads steps written in exponent form", () => {
+    // String(1e-7) is "1e-7": there is no "." to split on.
+    expect(stepDecimals(1e-7)).toBe(7);
+    expect(stepDecimals(2.5e-7)).toBe(8);
   });
 });

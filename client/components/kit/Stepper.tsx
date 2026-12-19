@@ -2,7 +2,7 @@ import React from "react";
 
 import { CardStepper } from "@/components/coach/blocks/write-cards/CardStepper";
 import { formatStat } from "./display-utils";
-import { stepBy } from "./input-utils";
+import { stepBy, stepDecimals } from "./input-utils";
 
 interface StepperProps {
   /** What is counted, for screen readers ("Servings"). */
@@ -30,7 +30,7 @@ export function Stepper({
   unit,
   onChange,
 }: StepperProps) {
-  const decimals = step % 1 === 0 ? 0 : String(step).split(".")[1].length;
+  const decimals = stepDecimals(step);
   const shown = formatStat(value, decimals);
   return (
     <CardStepper

@@ -32,20 +32,26 @@ export function Ring({
   const { theme } = useTheme();
   const s = ringState(value, goal);
   const spoken = spokenUnit ?? unit;
-  const centre = s.over ? formatStat(value - goal) : formatStat(s.remaining);
-  const caption = s.over ? "over" : "left";
+  const hasGoal = goal > 0;
+  // With no goal there is nothing "left": a dash, not a false "0 left".
+  const centre = !hasGoal
+    ? "–"
+    : s.over
+      ? formatStat(value - goal)
+      : formatStat(s.remaining);
+  const caption = !hasGoal ? "no goal" : `${unit} ${s.over ? "over" : "left"}`;
   return (
     <View
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
       accessibilityValue={
-        goal > 0
+        hasGoal
           ? {
               min: 0,
               max: goal,
               now: Math.min(Math.max(value, 0), goal),
-              text: `${formatStat(value)} of ${formatStat(goal)} ${spoken}, ${centre} ${spoken} ${caption}`,
+              text: `${formatStat(value)} of ${formatStat(goal)} ${spoken}, ${centre} ${spoken} ${s.over ? "over" : "left"}`,
             }
           : { text: `${formatStat(value)} ${spoken}, no goal set` }
       }
@@ -63,7 +69,7 @@ export function Ring({
             {centre}
           </ThemedText>
           <ThemedText type="caption" style={{ color: theme.textSecondary }}>
-            {unit} {caption}
+            {caption}
           </ThemedText>
         </View>
       </ProgressRing>

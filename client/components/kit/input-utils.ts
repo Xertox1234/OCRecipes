@@ -61,6 +61,17 @@ export function stepBy(
   return snapToStep(value + steps * step, min, max, step);
 }
 
+/**
+ * Decimal places a step needs, e.g. 0.25 → 2. Reads exponent form too:
+ * String(1e-7) is "1e-7", with no "." to split on.
+ */
+export function stepDecimals(step: number): number {
+  if (!Number.isFinite(step) || step % 1 === 0) return 0;
+  const [mantissa, exponent = "0"] = String(step).split("e");
+  const fraction = mantissa.split(".")[1]?.length ?? 0;
+  return Math.max(fraction - Number(exponent), 0);
+}
+
 export interface RulerTick {
   value: number;
   major: boolean;

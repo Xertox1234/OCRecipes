@@ -25,8 +25,13 @@ const {
   premiumContextState,
   registeredScreenNames,
   registeredGetIds,
+  registeredComponents,
+  coachV2State,
   captured,
 } = vi.hoisted(() => ({
+  // name -> the `component` prop that screen was registered with.
+  registeredComponents: new Map<string, unknown>(),
+  coachV2State: { enabled: false },
   // Raw Pressable props by accessibilityLabel: the shared mock drops style.
   captured: {} as Record<string, Record<string, unknown>>,
   mockUsePremiumFeature: vi.fn(),
@@ -57,8 +62,17 @@ vi.mock("@react-navigation/native-stack", () => ({
     ),
     // Records each registered screen's `name`, in order: with no
     // initialRouteName the first one is where the Coach tab lands.
-    Screen: ({ name, getId }: { name: string; getId?: unknown }) => {
+    Screen: ({
+      name,
+      getId,
+      component,
+    }: {
+      name: string;
+      getId?: unknown;
+      component?: unknown;
+    }) => {
       registeredScreenNames.push(name);
+      registeredComponents.set(name, component);
       if (getId !== undefined) registeredGetIds.set(name, getId);
       return null;
     },
@@ -92,6 +106,10 @@ vi.mock("@/screens/meal-plan/RecipeBrowserScreen", () => ({
   default: () => null,
 }));
 vi.mock("@/components/HeaderTitle", () => ({ HeaderTitle: () => null }));
+
+vi.mock("@/hooks/useCoachV2", () => ({
+  useCoachV2: () => ({ enabled: coachV2State.enabled, setEnabled: vi.fn() }),
+}));
 
 vi.mock("@/hooks/useScreenOptions", () => ({
   useScreenOptions: () => ({}),
@@ -136,6 +154,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   registeredScreenNames.length = 0;
   registeredGetIds.clear();
+  registeredComponents.clear();
+  coachV2State.enabled = false;
   premiumContextState.isPremiumResolved = true;
   premiumContextState.isError = false;
   premiumContextState.isPremiumStatusError = false;
@@ -272,4 +292,23 @@ describe("ChatStackNavigator — loading and error states for screen readers", (
       "Loading Coach",
     );
   });
+});
+
+describe("ChatStackNavigator — the coachV2 switch picks the Coach screen", () => {
+  it.each([
+    ["off", false, "@/screens/CoachProScreen"],
+    ["on", true, "@/screens/CoachHomeScreen"],
+  ] as const)(
+    "with the switch %s, the CoachPro route hosts the right screen",
+    async (_state, enabled, screenModule) => {
+      coachV2State.enabled = enabled;
+      mockUsePremiumFeature.mockReturnValue(false);
+      const expected = (await import(screenModule)).default;
+
+      renderComponent(<ChatStackNavigator />);
+
+      expect(registeredScreenNames[0]).toBe("CoachPro");
+      expect(registeredComponents.get("CoachPro")).toBe(expected);
+    },
+  );
 });
