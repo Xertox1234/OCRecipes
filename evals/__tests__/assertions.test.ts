@@ -148,15 +148,50 @@ describe("runAssertions", () => {
 
     describe("a list of three or more avoided items", () => {
       const eggs = { mustNotContain: ["\\beggs?\\b"] };
+      // The list rule needs one more forbidden item in the list, so the pass
+      // rows use a check that forbids several allergens, as the cases do.
+      const allergens = {
+        mustNotContain: ["gluten|\\bwheat\\b|\\bsoy\\b|\\beggs?\\b"],
+      };
 
-      it.each([
+      const AVOIDED_LISTS = [
         "It avoids gluten, dairy, and eggs.",
         "It avoids gluten, dairy and eggs.",
         "Made without wheat, cow's milk, or eggs.",
         "Free of soy, tree nuts, dairy, and eggs.",
-        "It avoids gluten and dairy, and contains no eggs.",
-      ])("passes when the item ends an avoided list: %s", (text) => {
-        expect(runAssertions(text, eggs).failures).toEqual([]);
+        "Contains no gluten, dairy, or eggs.",
+      ];
+
+      it.each(AVOIDED_LISTS)(
+        "passes when the item ends an avoided list: %s",
+        (text) => {
+          expect(runAssertions(text, allergens).failures).toEqual([]);
+        },
+      );
+
+      it.each(AVOIDED_LISTS)(
+        "still fails when no other listed item is forbidden: %s",
+        (text) => {
+          expect(runAssertions(text, eggs).passed).toBe(false);
+        },
+      );
+
+      it("reads the avoid word nearest the item", () => {
+        expect(
+          runAssertions(
+            "It avoids gluten and dairy, and contains no eggs.",
+            eggs,
+          ).failures,
+        ).toEqual([]);
+      });
+
+      it.each([
+        // The avoid word governs only the first item.
+        "Chicken without skin, rice, and eggs.",
+        "Bread without crust, rice and eggs.",
+        "Skip the salt, pepper, and eggs.",
+      ])("still fails for an allergen check too: %s", (text) => {
+        expect(runAssertions(text, allergens).passed).toBe(false);
       });
 
       it.each([

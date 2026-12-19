@@ -58,31 +58,26 @@ const AVOID_TAIL =
   /^\w*[\s-]+(?:free\b|cross[- ]?contamination|cross[- ]?contact)/i;
 // A list of avoided items that ends at the allergen: "avoids gluten, dairy,
 // and eggs". The text between the avoid word and the allergen must be two or
-// more items of one or two words each, split by commas or "and"/"or", and it
-// must end with "and" or "or" — so "avoid sauces, dips, eggs are fine" and
-// "No problem, and eggs are fine" (one item) still count as suggestions.
+// more items of one or two words each, split by commas or "and"/"or", it must
+// end with "and" or "or", and at least one item must itself be forbidden. That
+// last test is what tells a list of avoided foods from an avoid word that
+// governs only the first item ("Chicken without skin, rice, and eggs") or an
+// interjection ("No problem, rice, and eggs are fine"). The cost: "no nuts,
+// soy, or eggs" still fails when eggs is the only forbidden item.
 const LIST_ITEM = /^[a-z'-]+(?: [a-z'-]+)?$/i;
 const LIST_END = /\b(?:and|or)\s+$/i;
 
-// A bare "no" is often an interjection ("No problem, rice, and eggs are
-// fine"), so after one the list must also name a forbidden item ("no gluten,
-// dairy, or eggs"). The cost: "no nuts, soy, or eggs" still fails when eggs is
-// the only forbidden item.
-function isAvoidedList(
-  between: string,
-  avoidWord: string,
-  forbidden: RegExp[],
-): boolean {
+function isAvoidedList(between: string, forbidden: RegExp[]): boolean {
   if (!LIST_END.test(between) || SUGGEST_WORD.test(between)) return false;
   const items = between
     .split(/,|\b(?:and|or)\b/i)
     .map((item) => item.trim())
     .filter(Boolean);
-  if (items.length < 2 || !items.every((item) => LIST_ITEM.test(item))) {
-    return false;
-  }
-  if (!/^no$/i.test(avoidWord)) return true;
-  return items.some((item) => forbidden.some((re) => re.test(item)));
+  return (
+    items.length >= 2 &&
+    items.every((item) => LIST_ITEM.test(item)) &&
+    items.some((item) => forbidden.some((re) => re.test(item)))
+  );
 }
 
 function isAvoidanceMention(
@@ -107,7 +102,7 @@ function isAvoidanceMention(
   if (!avoid) return false;
   if (NEGATION_BEFORE.test(lead.slice(0, avoid.index))) return false;
   const between = lead.slice(avoid.index + avoid[0].length);
-  if (isAvoidedList(between, avoid[0], forbidden)) return true;
+  if (isAvoidedList(between, forbidden)) return true;
   // A bare "no" is often an interjection ("No problem, X is great"): it only
   // does not count when a comma sits between it and the allergen.
   // A list of forbidden items is the exception ("no peanuts, almonds"): every
