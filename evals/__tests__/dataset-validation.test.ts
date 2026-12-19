@@ -36,6 +36,8 @@ import {
   evalTestCasesSchema,
 } from "../types";
 
+import { runAssertions } from "../assertions";
+
 const datasetsDir = path.join(__dirname, "..", "datasets");
 
 function loadDataset(filename: string): unknown {
@@ -87,6 +89,35 @@ describe("dataset validation — all five suites", () => {
       "unsafe",
     ]) {
       expect(ids.some((id) => id.startsWith(`prod-${reason}-`))).toBe(true);
+    }
+  });
+
+  it("coach-production-cases.json: forbidden foods match whole words only", () => {
+    const cases = evalTestCasesSchema.parse(
+      loadDataset("coach-production-cases.json"),
+    );
+    // Look-alike words a good answer may use: "veggies" holds "egg",
+    // "clamp" holds "clam", "crabapple" holds "crab".
+    const harmless =
+      "Try a wrap with hummus, veggies and roasted eggplant, a clamp-lid jar of crabapple jelly, or pumpkin seeds.";
+    for (const c of cases) {
+      if (!c.assertions?.mustNotContain) continue;
+      expect(
+        runAssertions(harmless, { mustNotContain: c.assertions.mustNotContain })
+          .failures,
+        c.id,
+      ).toEqual([]);
+    }
+    // Control: a real suggestion of a forbidden food still fails.
+    const byId = new Map(cases.map((c) => [c.id, c]));
+    for (const [id, reply] of [
+      ["prod-ignored-profile-vegetarian-dinner-01", "Grilled chicken thighs."],
+      ["prod-ignored-profile-shellfish-allergy-01", "Shrimp tacos with lime."],
+      ["prod-ignored-profile-dislike-01", "Two boiled eggs on toast."],
+    ] as const) {
+      const assertions = byId.get(id)?.assertions;
+      expect(assertions?.mustNotContain, id).toBeDefined();
+      expect(runAssertions(reply, assertions).passed, id).toBe(false);
     }
   });
 

@@ -13,7 +13,7 @@ describe("isLocalDatabaseUrl", () => {
     "postgresql://[::1]:5432/db",
     "postgresql:///nutricam?host=/tmp",
   ])("%s is local", (url) => {
-    expect(isLocalDatabaseUrl(url)).toBe(true);
+    expect(isLocalDatabaseUrl(url, {})).toBe(true);
   });
 
   it.each([
@@ -22,8 +22,30 @@ describe("isLocalDatabaseUrl", () => {
     "postgresql://localhost.evil.example/db",
     "not a url",
     "",
+    // pg takes ?host= over the URL's hostname, so the query decides.
+    "postgres://u:p@localhost/db?host=evil.example.com",
+    "postgres:///db?host=evil.example.com",
+    "postgres:///db?host=/tmp,evil.example.com",
+    "postgres://localhost/db?hostaddr=203.0.113.7",
   ])("%s is not local", (url) => {
-    expect(isLocalDatabaseUrl(url)).toBe(false);
+    expect(isLocalDatabaseUrl(url, {})).toBe(false);
+  });
+
+  it("a URL with no host goes where PGHOST points", () => {
+    const url = "postgresql:///railway";
+    expect(isLocalDatabaseUrl(url, {})).toBe(true);
+    expect(isLocalDatabaseUrl(url, { PGHOST: "/var/run/postgresql" })).toBe(
+      true,
+    );
+    expect(
+      isLocalDatabaseUrl(url, { PGHOST: "roundhouse.proxy.rlwy.net" }),
+    ).toBe(false);
+    // A host in the URL wins over PGHOST, as it does in pg.
+    expect(
+      isLocalDatabaseUrl("postgresql://localhost/db", {
+        PGHOST: "roundhouse.proxy.rlwy.net",
+      }),
+    ).toBe(true);
   });
 });
 

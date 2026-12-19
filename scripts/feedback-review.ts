@@ -35,6 +35,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)) {
   }
 
   const since = new Date(Date.now() - args.days * 24 * 60 * 60 * 1000);
+  // The rating's time, cast only when it looks like an ISO date: Postgres
+  // may test this before the rating filter, so one malformed row would
+  // otherwise abort the whole report. A row that is skipped compares as null.
+  const ratedAt = sql`(case when ${chatMessages.metadata} -> 'feedback' ->> 'at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (${chatMessages.metadata} -> 'feedback' ->> 'at')::timestamptz end)`;
   const rated = await db
     .select({
       id: chatMessages.id,
@@ -48,10 +52,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)) {
       and(
         eq(chatMessages.role, "assistant"),
         sql`${chatMessages.metadata} -> 'feedback' ->> 'rating' = 'down'`,
-        sql`(${chatMessages.metadata} -> 'feedback' ->> 'at')::timestamptz >= ${since.toISOString()}::timestamptz`,
+        sql`${ratedAt} >= ${since.toISOString()}::timestamptz`,
       ),
     )
-    .orderBy(desc(chatMessages.id))
+    .orderBy(sql`${ratedAt} desc`, desc(chatMessages.id))
     .limit(args.limit);
 
   const rows = [];

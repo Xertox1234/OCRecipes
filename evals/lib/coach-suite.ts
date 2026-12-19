@@ -27,7 +27,8 @@ function caseClock(testCase: EvalTestCase): { now: Date; tz: string } {
  * Reads and checks a Coach dataset (the `evalTestCasesSchema` shape). A
  * server-written safety reply fails every case that does not expect one.
  * `only` is the `EVAL_CASES` value: a comma list of case ids to run alone.
- * Throws on bad JSON, a schema failure or an unknown id.
+ * Throws on bad JSON, a schema failure, an unknown id, or an `only` that
+ * names no id at all.
  */
 export function loadCoachCases(
   datasetPath: string,
@@ -57,11 +58,16 @@ export function loadCoachCases(
     },
   }));
 
+  if (only === undefined) return allCases;
+  // A set-but-empty EVAL_CASES stops the run: running every case instead
+  // would spend the whole suite on what was meant as a small re-check.
   const ids = only
-    ?.split(",")
+    .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!ids || ids.length === 0) return allCases;
+  if (ids.length === 0) {
+    throw new Error("EVAL_CASES names no case: unset it to run them all");
+  }
   const unknown = ids.filter((id) => !allCases.some((c) => c.id === id));
   if (unknown.length > 0) {
     throw new Error(`EVAL_CASES names unknown case(s): ${unknown.join(", ")}`);

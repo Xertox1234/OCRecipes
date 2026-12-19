@@ -32,6 +32,15 @@ describe("loadCoachCases", () => {
     );
   });
 
+  it.each(["", " ", ",", " , "])(
+    "stops on an EVAL_CASES that names no case (%j) instead of running them all",
+    (only) => {
+      expect(() => loadCoachCases(production, only)).toThrow(
+        /EVAL_CASES names no case/,
+      );
+    },
+  );
+
   it("names the file when it fails the schema", () => {
     expect(() =>
       loadCoachCases(path.join(datasets, "recipe-chat-cases.json")),

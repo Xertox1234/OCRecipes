@@ -19,12 +19,18 @@ export interface FeedbackReviewArgs {
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 /**
- * True only for a database on this machine: a localhost/loopback host, or no
- * host at all (a Unix socket). Anything else — Railway's proxy or internal
- * host included — counts as production. It reads the URL, not NODE_ENV:
- * `railway run` does not set NODE_ENV.
+ * True only for a database on this machine: every host the connection could
+ * use is a loopback name or a Unix socket path. The host is resolved the way
+ * pg resolves it — a `?host=` value wins over the URL's hostname, and with no
+ * host at all `PGHOST` decides (unset: the local socket) — so a URL cannot
+ * read "localhost" while connecting elsewhere. `hostaddr` is refused outright.
+ * Anything else, Railway's proxy or internal host included, counts as
+ * production. It reads the URL, not NODE_ENV: `railway run` does not set it.
  */
-export function isLocalDatabaseUrl(url: string): boolean {
+export function isLocalDatabaseUrl(
+  url: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -33,7 +39,12 @@ export function isLocalDatabaseUrl(url: string): boolean {
   }
   if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:")
     return false;
-  return parsed.hostname === "" || LOCAL_HOSTS.has(parsed.hostname);
+  if (parsed.searchParams.has("hostaddr")) return false;
+  const host =
+    parsed.searchParams.get("host") || parsed.hostname || env.PGHOST || "";
+  return host
+    .split(",")
+    .every((h) => h === "" || h.startsWith("/") || LOCAL_HOSTS.has(h));
 }
 
 function intFlag(
