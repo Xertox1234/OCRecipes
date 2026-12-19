@@ -221,6 +221,7 @@ export const coachContextSchema = z.object({
   aboutUser: coachAboutUserSchema.optional(),
   dueCommitmentsSummary: z.string().optional(),
   frequentFoodsSummary: z.string().optional(),
+  todayFoodsSummary: z.string().optional(),
 });
 
 export const evalTestCaseSchema = z.object({

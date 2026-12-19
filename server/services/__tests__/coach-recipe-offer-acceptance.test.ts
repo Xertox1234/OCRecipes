@@ -33,6 +33,7 @@ vi.mock("../../storage", () => ({
     getChatMessages: vi.fn(),
     getDailyLogsInRange: vi.fn(),
     getMostEatenFoods: vi.fn(),
+    getDailyLogItems: vi.fn(),
     getActiveNotebookEntries: vi.fn(),
     getCommitmentsWithDueFollowUp: vi.fn(),
     getCoachCachedResponse: vi.fn(),
@@ -192,6 +193,7 @@ function setupDefaultStorage() {
   });
   vi.mocked(storage.getDailyLogsInRange).mockResolvedValue([]);
   vi.mocked(storage.getMostEatenFoods).mockResolvedValue([]);
+  vi.mocked(storage.getDailyLogItems).mockResolvedValue([]);
   vi.mocked(storage.getActiveNotebookEntries).mockResolvedValue([]);
   vi.mocked(storage.getCommitmentsWithDueFollowUp).mockResolvedValue([]);
   vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(null);

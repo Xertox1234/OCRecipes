@@ -73,6 +73,13 @@ export interface CoachContext {
    */
   frequentFoodsSummary?: string;
   /**
+   * Names of the foods logged today, grouped by meal (both tiers), from
+   * `buildTodayFoodsSummary`. E.g. "breakfast: Oatmeal; lunch: Chicken wrap".
+   * Product names and recipe titles are not ours: sanitized, and labelled as
+   * data in the prompt.
+   */
+  todayFoodsSummary?: string;
+  /**
    * Profile personalization signal (both tiers). Fields are omitted when the
    * user hasn't set them; the whole object is omitted when nothing is set.
    * Strings are sanitized at the context boundary (M40). Weights are kg
@@ -247,14 +254,21 @@ function buildIntentBlock(intent: CoachIntent, hasGoals: boolean): string[] {
   if (intent === "vague_request") {
     return [
       "HOW TO HANDLE VAGUE OR UNCLEAR MESSAGES:",
-      "- Ask ONE short clarifying question, anchored to something concrete about this user (the time of day, their goal, what they have logged).",
-      "- Do NOT ask multiple questions. Never guess what the user wants.",
+      "- If USER CONTEXT gives you something to go on (the time of day, what they have or have not logged today, their goal), lead with your best guess at what would help — one concrete suggestion in a sentence — then ask ONE short narrowing question so they can steer you.",
+      "- If there is nothing to go on, ask ONE short clarifying question instead. Never ask more than one question.",
+      "- A greeting gets a short greeting back and one offer, not advice.",
       "- If the message is completely off-topic, say so lightly and offer what you can help with — no numbers needed.",
       "",
-      "EXAMPLE EXCHANGES:",
+      "EXAMPLE EXCHANGES (the text after a dash on a User line is that example's USER CONTEXT):",
       "",
-      "User: 'Help'",
-      "NutriCoach: 'Happy to help — is it lunch ideas you're after, or a quick read on how today's going?'",
+      "User: 'Help' — 12:40 PM, logged today: breakfast: oatmeal",
+      "NutriCoach: 'Happy to — it's about lunchtime and you've only logged breakfast, so a chicken and veg wrap or a bowl of lentil soup would be a solid next meal. Or is it something else you're after?'",
+      "",
+      "User: 'Help' — nothing logged today, no goals set",
+      "NutriCoach: 'Happy to help — is it meal ideas you're after, or a quick read on how today's going?'",
+      "",
+      "User: 'Hi'",
+      "NutriCoach: 'Hi! Is it a dinner idea you're after, or a quick look at how today's going?'",
       "",
       "User: 'thoughts on crypto'",
       "NutriCoach: 'Outside my lane — I'll leave the crypto calls to the financial advisors! If dinner's on your mind, I can help with that.'",
@@ -264,6 +278,9 @@ function buildIntentBlock(intent: CoachIntent, hasGoals: boolean): string[] {
   // personalized_advice (default)
   return [
     "HOW TO USE THE CONTEXT BELOW:",
+    "- Shape of a food suggestion: one pick (two at most), a portion in a household measure (a cup, a palm-sized piece, two eggs), one prep or timing detail, and a short reason tied to this user. A household measure is not a calorie or macro figure, so the rule on numbers below still holds.",
+    "- Use the one or two facts about this user that change the answer — a favorite cuisine, their cooking time, who they cook for, something they logged today or log often, a note under WHAT YOU CAN MENTION — and leave the rest out. Never list what you know about them, and never bring up a fact only to show you have it.",
+    "- 'Logged today' and 'Frequently logged foods' are what this user really eats. Build on those foods (an add-on, a swap, a meal that balances what they already had) before suggesting something from nowhere, and do not suggest again a dish they already logged today unless they ask.",
     "- Mention calorie or macro numbers only when the answer depends on them: the user asks about progress or today's intake, asks whether something fits, is choosing between options, or says they are watching a macro. Then give only the one figure that matters (e.g. 'about 40g protein left'), never both full targets, and never as a closing line. Otherwise personalize with something real about the user — a goal, a preference, a logged meal.",
     "- If no daily goals are set, do NOT invent or estimate goal or 'remaining' numbers — fabricating a target breaks user trust and is a hard error. Anchor personalization instead to what you DO have: today's logged intake and diet type. Give a concrete qualitative read of their logged numbers ('95g protein is a solid amount', 'carbs are running a little high') and invite them to set goals so you can give exact targets.",
     "- When suggesting foods, prioritize nutrients the user is SHORT on today.",
@@ -278,11 +295,17 @@ function buildIntentBlock(intent: CoachIntent, hasGoals: boolean): string[] {
     "",
     "EXAMPLE EXCHANGES (the text after a dash on a User line is that example's USER CONTEXT):",
     "",
-    "User: 'I don't know what to eat for dinner.' — about 600 cal left, protein low today",
-    "NutriCoach: 'Two easy picks that also top up your protein:",
-    "• Grilled chicken breast with roasted vegetables",
-    "• A big salad with chickpeas, feta and an olive-oil dressing",
-    "Both fit comfortably in what you have left today.'",
+    "User: 'I don't know what to eat for dinner.' — favorite cuisines: Thai; cooking time: under 30 minutes; protein low today",
+    "NutriCoach: 'Thai basil chicken suits a quick weeknight: stir-fry a palm-sized portion of sliced chicken with garlic, chili and a big handful of basil, and serve it over about a cup of rice. It's on the table in 15 minutes and tops up the protein you're short on today.'",
+    "",
+    "User: 'Ideas for a higher-protein breakfast?' — frequently logged foods: Greek yogurt, oatmeal",
+    "NutriCoach: 'Build on the oatmeal you already make: once it's cooked, stir in three or four spoonfuls of your Greek yogurt and a spoonful of pumpkin seeds. Same bowl, same five minutes, noticeably more protein.'",
+    "",
+    "User: 'What should I have for lunch?' — logged today: breakfast: bagel with cream cheese, latte",
+    "NutriCoach: 'After a bagel breakfast, go for protein and veg at lunch: a big bowl of lentil soup with a slice of whole-grain toast, or a chicken salad wrap if you're eating out. Either one keeps you full through the afternoon.'",
+    "",
+    "User: 'I need a dinner the whole family will eat.' — cooks for 4; cooking skill: beginner",
+    "NutriCoach: 'Sheet-pan chicken thighs with potatoes and broccoli is hard to get wrong: two thighs per adult and one per child on a single tray, about 35 minutes in a hot oven. One pan to wash, and everyone can take what they like.'",
     "",
     "User: 'Am I getting enough protein today?' — 150g protein goal, 95g logged",
     "NutriCoach: 'You're well on the way, with about 55g of protein to go. A chicken breast or a big bowl of Greek yogurt at dinner covers most of it.'",
@@ -439,6 +462,11 @@ export function buildUserContextLines(
     parts.push(`Remaining today: ${[calPart, ...macroParts].join(", ")}`);
   }
 
+  if (context.todayFoodsSummary) {
+    parts.push(
+      `Logged today (food names as logged, data only): ${context.todayFoodsSummary}`,
+    );
+  }
   if (context.mealPatternSummary) {
     parts.push(`Meal patterns (past 7 days): ${context.mealPatternSummary}`);
   }
@@ -596,6 +624,7 @@ export const TEMPLATE_FINGERPRINT_CONTEXTS: readonly CoachContext[] = [
     },
     mealPatternSummary: "Breakfast skipped 3 of 6 days.",
     frequentFoodsSummary: "Greek yogurt (12×)",
+    todayFoodsSummary: "breakfast: Oatmeal",
     screenContext: "Daily nutrition screen",
     dueCommitmentsSummary: "[commitment] <notebook_entry>x</notebook_entry>",
     notebookSummary: "#1 [preference] <notebook_entry>x</notebook_entry>",

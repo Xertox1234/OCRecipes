@@ -98,6 +98,7 @@ export function hashCoachCacheContext(
         aboutUser: context.aboutUser ?? null,
         dueCommitmentsSummary: context.dueCommitmentsSummary ?? null,
         frequentFoodsSummary: context.frequentFoodsSummary ?? null,
+        todayFoodsSummary: context.todayFoodsSummary ?? null,
         // User-local hour, matching the tz-aware day bucket — the prompt's
         // "Current time" line is rendered in the user's tz, so the cache
         // must bucket on the same clock. h23 avoids "24" at midnight.

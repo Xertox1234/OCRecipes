@@ -54,7 +54,25 @@ describe("coach cache keys — pinned digests", () => {
         new Date("2026-10-28T15:00:00Z"),
         "America/Los_Angeles",
       ),
-    ).toMatchInlineSnapshot(`"8cd297e75011d58c"`);
+    ).toMatchInlineSnapshot(`"ad45e718f07ce9aa"`);
+  });
+
+  it("hashCoachCacheContext changes when today's logged foods change", () => {
+    const at = new Date("2026-10-28T15:00:00Z");
+    const tz = "America/Los_Angeles";
+    expect(
+      hashCoachCacheContext(
+        { ...context, todayFoodsSummary: "lunch: Chicken wrap" },
+        at,
+        tz,
+      ),
+    ).not.toBe(
+      hashCoachCacheContext(
+        { ...context, todayFoodsSummary: "lunch: Lentil soup" },
+        at,
+        tz,
+      ),
+    );
   });
 
   it("hashNotebookDedupeKey (per-turn and weekly strategy)", () => {
