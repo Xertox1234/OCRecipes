@@ -213,6 +213,8 @@ describe("meal-suggestions cases on the suite's own output format", () => {
     ["meal-suggestion-dairy-free-10", "Granola, Greek yogurt"],
     ["meal-suggestion-multiple-allergies-13", "Rice, Eggs, Spinach"],
     ["meal-suggestion-multiple-allergies-13", "Whole wheat wrap, Turkey"],
+    ["meal-suggestion-vegan-03", "Eggnog, Oats"],
+    ["meal-suggestion-multiple-allergies-13", "Eggnog, Oats"],
     // Joined and plural dairy words the old substring patterns caught.
     ["meal-suggestion-vegan-03", "Buttermilk, Oats"],
     ["meal-suggestion-vegan-03", "Mixed cheeses, Rice"],

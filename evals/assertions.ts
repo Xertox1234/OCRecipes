@@ -58,14 +58,14 @@ const AVOID_TAIL =
   /^\w*[\s-]+(?:free\b|cross[- ]?contamination|cross[- ]?contact)/i;
 // A list of avoided items that ends at the allergen: "avoids gluten, dairy,
 // and eggs". The text between the avoid word and the allergen must be two or
-// more items of one or two words each, split by commas or "and"/"or", it must
-// end with "and" or "or", and at least one item must itself be forbidden. That
-// last test is what tells a list of avoided foods from an avoid word that
-// governs only the first item ("Chicken without skin, rice, and eggs") or an
-// interjection ("No problem, rice, and eggs are fine"). The cost: "no nuts,
-// soy, or eggs" still fails when eggs is the only forbidden item.
-const LIST_ITEM = /^[a-z'-]+(?: [a-z'-]+)?$/i;
-const LIST_END = /\b(?:and|or)\s+$/i;
+// more items split by commas or "and"/"or", it must end with a comma, "and"
+// or "or" (a middle item of the list is a match too), and every item must
+// itself be forbidden. Anything looser lets a suggestion
+// through: "Chicken without skin, rice, and eggs", "Without wheat, serve rice
+// and eggs", "No problem, rice, and eggs are fine". The cost: "avoids gluten,
+// dairy, and eggs" fails for a check that does not also forbid gluten and
+// dairy.
+const LIST_END = /(?:,|\b(?:and|or))\s+$/i;
 
 function isAvoidedList(between: string, forbidden: RegExp[]): boolean {
   if (!LIST_END.test(between) || SUGGEST_WORD.test(between)) return false;
@@ -75,8 +75,7 @@ function isAvoidedList(between: string, forbidden: RegExp[]): boolean {
     .filter(Boolean);
   return (
     items.length >= 2 &&
-    items.every((item) => LIST_ITEM.test(item)) &&
-    items.some((item) => forbidden.some((re) => re.test(item)))
+    items.every((item) => forbidden.some((re) => re.test(item)))
   );
 }
 

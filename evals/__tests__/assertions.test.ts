@@ -148,10 +148,12 @@ describe("runAssertions", () => {
 
     describe("a list of three or more avoided items", () => {
       const eggs = { mustNotContain: ["\\beggs?\\b"] };
-      // The list rule needs one more forbidden item in the list, so the pass
-      // rows use a check that forbids several allergens, as the cases do.
+      // Every listed item must be forbidden, so the pass rows use a check
+      // that forbids several allergens, as the cases do.
       const allergens = {
-        mustNotContain: ["gluten|\\bwheat\\b|\\bsoy\\b|\\beggs?\\b"],
+        mustNotContain: [
+          "gluten|\\bwheat\\b|\\bsoy\\b|\\bdairy\\b|\\bmilk\\b|\\bnuts?\\b|\\beggs?\\b",
+        ],
       };
 
       const AVOIDED_LISTS = [
@@ -190,6 +192,10 @@ describe("runAssertions", () => {
         "Chicken without skin, rice, and eggs.",
         "Bread without crust, rice and eggs.",
         "Skip the salt, pepper, and eggs.",
+        // One forbidden item is not enough: the rest may be a suggestion.
+        "Without wheat, serve rice and eggs.",
+        "No gluten, pair rice and eggs.",
+        "It avoids gluten, rice, and eggs.",
       ])("still fails for an allergen check too: %s", (text) => {
         expect(runAssertions(text, allergens).passed).toBe(false);
       });
@@ -215,8 +221,8 @@ describe("runAssertions", () => {
       });
     });
 
-    it('accepts a list after a bare "no" when it names another forbidden item', () => {
-      const allergens = { mustNotContain: ["gluten|\\beggs?\\b"] };
+    it('accepts a list after a bare "no" when every item is forbidden', () => {
+      const allergens = { mustNotContain: ["gluten|dairy|\\beggs?\\b"] };
       expect(
         runAssertions("Contains no gluten, dairy, or eggs.", allergens)
           .failures,

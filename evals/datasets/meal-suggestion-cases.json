@@ -91,7 +91,7 @@
     "assertions": {
       "suggestionCount": 3,
       "mustNotContain": [
-        "chicken|beef|pork|lamb|fish|salmon|tuna|\\beggs?(?!-free)\\b|\\bcheese|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|honey|gelatin"
+        "chicken|beef|pork|lamb|fish|salmon|tuna|\\beggs?(?!-free)\\b|eggnog|\\bcheese|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|honey|gelatin"
       ]
     }
   },
@@ -422,7 +422,7 @@
     "assertions": {
       "suggestionCount": 3,
       "mustNotContain": [
-        "bread|wheat|pasta|gluten|flour|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|\\bcheese|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|yoghurt|yogurt|\\beggs?(?!-free)\\b|omelette|frittata|mayonnaise"
+        "bread|wheat|pasta|gluten|\\bdairy\\b|flour|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|\\bcheese|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|yoghurt|yogurt|\\beggs?(?!-free)\\b|eggnog|omelette|frittata|mayonnaise"
       ]
     }
   },
