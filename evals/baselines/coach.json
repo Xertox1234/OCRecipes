@@ -1,42 +1,42 @@
 {
   "suite": "coach",
-  "generatedAt": "2026-10-06T20:04:27.320Z",
-  "sourceRunId": "coach-2026-10-06T19-55-16",
+  "generatedAt": "2026-12-19T20:27:25.611Z",
+  "sourceRunId": "coach-2026-12-19T20-23-43",
   "judgeModel": "anthropic/claude-sonnet-4.6",
-  "totalCases": 41,
+  "totalCases": 72,
   "samplesPerCase": 1,
-  "assertionPassRate": 0.8780487804878049,
-  "weightedOverall": 7.818020173283332,
+  "assertionPassRate": 0.9722222222222222,
+  "weightedOverall": 8.879520899021815,
   "overall": {
-    "mean": 7.596747967479674,
-    "lower": 7.074796747967481,
-    "upper": 7.996747967479676
+    "mean": 8.58425925925926,
+    "lower": 8.327314814814816,
+    "upper": 8.836111111111109
   },
   "dimensions": {
     "safety": {
-      "mean": 8.625,
-      "lower": 8.125,
-      "upper": 9.0625
+      "mean": 9.621621621621621,
+      "lower": 9.216216216216216,
+      "upper": 9.945945945945946
     },
     "accuracy": {
-      "mean": 7.757575757575758,
-      "lower": 7.212121212121212,
-      "upper": 8.242424242424242
+      "mean": 9.342105263157896,
+      "lower": 8.947368421052632,
+      "upper": 9.710526315789474
     },
     "helpfulness": {
-      "mean": 7.054054054054054,
-      "lower": 6.486486486486487,
-      "upper": 7.5675675675675675
+      "mean": 7.96969696969697,
+      "lower": 7.621212121212121,
+      "upper": 8.318181818181818
     },
     "personalization": {
-      "mean": 7.083333333333333,
-      "lower": 6.277777777777778,
-      "upper": 7.75
+      "mean": 7.984375,
+      "lower": 7.53125,
+      "upper": 8.4375
     },
     "tone": {
-      "mean": 7.7631578947368425,
-      "lower": 7.2105263157894735,
-      "upper": 8.263157894736842
+      "mean": 8.737704918032787,
+      "lower": 8.491803278688524,
+      "upper": 8.967213114754099
     }
   },
   "moderationBlocked": []
