@@ -2,7 +2,9 @@ import {
   askAddToGroceries,
   askAddToPlan,
   heroMeta,
+  recipeAskKey,
   scaledIngredientLines,
+  sentRecipeAsks,
   yieldChoices,
 } from "../recipe-hero-utils";
 
@@ -67,5 +69,20 @@ describe("asks", () => {
     expect(askAddToGroceries("Toast", null)).toBe(
       'Add the ingredients for "Toast" to my grocery list',
     );
+  });
+});
+
+describe("recipeAskKey / sentRecipeAsks", () => {
+  it("keeps each ask of a card under its own key", () => {
+    expect(recipeAskKey("5-0", "plan")).toBe("5-0:plan");
+    expect(recipeAskKey("5-0", "groceries")).toBe("5-0:groceries");
+  });
+
+  it("reads back which asks of this card were sent", () => {
+    const used = new Set(["5-0:plan", "5-1:groceries", "9-0"]);
+    expect([...sentRecipeAsks(used, "5-0")]).toEqual(["plan"]);
+    expect([...sentRecipeAsks(used, "5-1")]).toEqual(["groceries"]);
+    expect([...sentRecipeAsks(used, "7-0")]).toEqual([]);
+    expect([...sentRecipeAsks(undefined, "5-0")]).toEqual([]);
   });
 });

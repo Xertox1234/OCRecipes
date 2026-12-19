@@ -92,10 +92,14 @@ describe("RecipeHero", () => {
     fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
     fireEvent.click(screen.getByLabelText("4 servings"));
     fireEvent.click(screen.getByLabelText("Add to plan"));
-    expect(onAsk).toHaveBeenCalledWith('Add "Berry smoothie" to my meal plan');
+    expect(onAsk).toHaveBeenCalledWith(
+      'Add "Berry smoothie" to my meal plan',
+      "plan",
+    );
     fireEvent.click(screen.getByLabelText("Add to groceries"));
     expect(onAsk).toHaveBeenCalledWith(
       'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list',
+      "groceries",
     );
   });
 
@@ -159,6 +163,7 @@ describe("RecipeHero", () => {
     fireEvent.click(screen.getByLabelText("Add to groceries"));
     expect(onAsk).toHaveBeenCalledWith(
       'Add the ingredients for "Berry smoothie" to my grocery list',
+      "groceries",
     );
   });
 
@@ -172,7 +177,35 @@ describe("RecipeHero", () => {
     expect(onAsk).not.toHaveBeenCalled();
     rerender(<RecipeHero block={block} onAsk={onAsk} />);
     fireEvent.click(screen.getByLabelText("Add to plan"));
-    fireEvent.click(screen.getByLabelText("Add to plan"));
+    // The button now reads (and is named) "Asked the Coach", and is off.
+    fireEvent.click(screen.getByLabelText("Asked the Coach"));
     expect(onAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the ask back when the message could not be sent", async () => {
+    const onAsk = vi.fn().mockResolvedValue(false);
+    renderComponent(<RecipeHero block={block} onAsk={onAsk} />);
+    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Add to plan"));
+    // Not marked as asked: nothing went to the Coach.
+    expect(await screen.findByLabelText("Add to plan")).toBeDefined();
+    fireEvent.click(screen.getByLabelText("Add to plan"));
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    expect(onAsk).toHaveBeenLastCalledWith(
+      'Add "Berry smoothie" to my meal plan',
+      "plan",
+    );
+  });
+
+  it("stays asked after the list has redrawn the card", () => {
+    // The screen remembers what was sent; the list unmounts rows.
+    renderComponent(
+      <RecipeHero block={block} onAsk={vi.fn()} asked={new Set(["plan"])} />,
+    );
+    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    // The spoken name is the visible text, not a fixed "Add to plan".
+    expect(screen.getByLabelText("Asked the Coach")).toBeDefined();
+    expect(screen.queryByLabelText("Add to plan")).toBeNull();
+    expect(screen.getByLabelText("Add to groceries")).toBeDefined();
   });
 });

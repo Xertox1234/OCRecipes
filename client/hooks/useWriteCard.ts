@@ -25,6 +25,8 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
       void queryClient.invalidateQueries({ queryKey });
     }
     // The new Coach home (coachV2) reads cards from the timeline.
+    // Every page, not just the newest: the live card can sit on a reply far
+    // back in the timeline.
     void queryClient.invalidateQueries({ queryKey: [...COACH_TIMELINE_KEY] });
     return queryClient.invalidateQueries({
       predicate: (q) =>

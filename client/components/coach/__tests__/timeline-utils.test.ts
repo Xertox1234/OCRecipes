@@ -7,8 +7,10 @@ import {
   dayLabel,
   isAwayFromEnd,
   liveExchangeSaved,
+  mergeNewestPage,
   newestMessageId,
   olderPageCursor,
+  replySavedAfter,
   timelineBody,
   topVisibleDay,
 } from "../timeline-utils";
@@ -208,5 +210,72 @@ describe("timelineBody", () => {
 
   it("shows the list while the first page loads", () => {
     expect(timelineBody({ ...base, isPending: true })).toBe("list");
+  });
+});
+
+describe("replySavedAfter", () => {
+  const user = (id: number) => msg(id, "x", "user");
+  const reply = (id: number) => msg(id, "x", "assistant");
+
+  it("needs a Coach reply newer than the id, not just the question", () => {
+    // A photo's question is saved before its answer.
+    expect(replySavedAfter([[user(12), reply(10)]], 10)).toBe(false);
+    expect(replySavedAfter([[reply(13), user(12), reply(10)]], 10)).toBe(true);
+  });
+
+  it("looks past the first page", () => {
+    expect(replySavedAfter([[user(12)], [reply(11)]], 10)).toBe(true);
+  });
+
+  it("takes any reply when there was nothing at send time", () => {
+    expect(replySavedAfter([[reply(1)]], null)).toBe(true);
+    expect(replySavedAfter([[user(1)]], null)).toBe(false);
+    expect(replySavedAfter([], null)).toBe(false);
+  });
+});
+
+describe("mergeNewestPage", () => {
+  const at = (id: number) => msg(id, `2026-12-16T19:00:${10 + id}.000Z`);
+  const page = (ids: number[], hasMore: boolean) => ({
+    messages: ids.map(at),
+    hasMore,
+  });
+
+  it("puts new messages in front and keeps the older pages", () => {
+    const pages = [page([4, 3], true), page([2, 1], false)];
+    const merged = mergeNewestPage(pages, page([6, 5, 4, 3], true));
+    expect(merged.map((p) => p.messages.map((m) => m.id))).toEqual([
+      [6, 5, 4, 3],
+      [2, 1],
+    ]);
+    expect(merged[1]).toBe(pages[1]);
+  });
+
+  it("keeps what the first page held beyond the fresh one, and its cursor", () => {
+    const merged = mergeNewestPage(
+      [page([5, 4, 3, 2], false)],
+      page([6, 5, 4], true),
+    );
+    expect(merged).toEqual([page([6, 5, 4, 3, 2], false)]);
+  });
+
+  it("takes the fresh copy of a message both hold", () => {
+    const fresh = page([2, 1], false);
+    fresh.messages[0] = { ...fresh.messages[0], content: "edited" };
+    const merged = mergeNewestPage([page([2, 1], false)], fresh);
+    expect(merged[0].messages[0].content).toBe("edited");
+  });
+
+  it("starts over when the fresh page does not reach the loaded ones", () => {
+    const fresh = page([9, 8], true);
+    expect(
+      mergeNewestPage([page([3, 2], true), page([1], false)], fresh),
+    ).toEqual([fresh]);
+  });
+
+  it("starts from the fresh page when nothing was loaded", () => {
+    const fresh = page([1], false);
+    expect(mergeNewestPage([], fresh)).toEqual([fresh]);
+    expect(mergeNewestPage([page([], false)], fresh)).toEqual([fresh]);
   });
 });

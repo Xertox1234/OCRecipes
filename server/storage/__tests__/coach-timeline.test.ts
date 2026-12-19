@@ -169,13 +169,33 @@ describe("coach timeline storage", () => {
       expect(next?.messages.map((m) => m.id)).toEqual([older.id]);
     });
 
-    it("returns null for a cursor that is not one of the user's coach messages", async () => {
+    it("keeps paging when the cursor's message has been deleted", async () => {
+      const c = await conversation(user.id);
+      const m1 = await message(c.id, "user", "one", "2026-12-16T09:00:00Z");
+      const m2 = await message(
+        c.id,
+        "assistant",
+        "two",
+        "2026-12-16T10:00:00Z",
+      );
+      const m3 = await message(c.id, "user", "three", "2026-12-16T11:00:00Z");
+      await tx.delete(chatMessages).where(sql`id = ${m2.id}`);
+
+      // The app still holds m2 as its cursor: older rows come, not an error.
+      const next = await getCoachTimeline(user.id, { before: m2.id, limit: 5 });
+      expect(next.messages.map((m) => m.id)).toEqual([m1.id]);
+      expect(next.messages.map((m) => m.id)).not.toContain(m3.id);
+    });
+
+    it("never reads past a cursor that is another user's message", async () => {
+      const c = await conversation(user.id);
+      const mine = await message(c.id, "user", "mine", "2026-12-16T09:00:00Z");
       const other = await createTestUser(tx);
       const theirs = await conversation(other.id);
       const m = await message(theirs.id, "user", "x", "2026-12-16T10:00:00Z");
-      expect(await getCoachTimeline(user.id, { before: m.id, limit: 5 })).toBe(
-        null,
-      );
+
+      const page = await getCoachTimeline(user.id, { before: m.id, limit: 5 });
+      expect(page.messages.map((row) => row.id)).toEqual([mine.id]);
     });
   });
 });

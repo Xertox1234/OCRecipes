@@ -107,6 +107,28 @@ export function olderPageCursor(page: TimelinePage): number | undefined {
   return page.messages[page.messages.length - 1].id;
 }
 
+/**
+ * The loaded pages with a freshly fetched newest page folded in, so a new
+ * reply costs one request however far back the user has scrolled. New
+ * messages go in front and the fresh copy of a message wins. When the fresh
+ * page does not reach the newest message already loaded (a gap, or that
+ * message is gone), the list starts over from the fresh page.
+ */
+export function mergeNewestPage(
+  pages: readonly TimelinePage[],
+  fresh: TimelinePage,
+): TimelinePage[] {
+  const first = pages[0];
+  const freshIds = new Set(fresh.messages.map((m) => m.id));
+  if (!first || first.messages.length === 0) return [fresh];
+  if (!freshIds.has(first.messages[0].id)) return [fresh];
+  const kept = first.messages.filter((m) => !freshIds.has(m.id));
+  return [
+    { messages: [...fresh.messages, ...kept], hasMore: first.hasMore },
+    ...pages.slice(1),
+  ];
+}
+
 /** Scrolled back from the newest message by more than a third of a screen. */
 export function isAwayFromEnd(e: {
   contentOffset: { y: number };
@@ -146,6 +168,24 @@ export function liveExchangeSaved(a: {
 }): boolean {
   if (a.streaming || a.newestId === null) return false;
   return a.idAtSend === null || a.newestId > a.idAtSend;
+}
+
+/**
+ * A Coach reply newer than `after` is in the loaded timeline (`after` null:
+ * any reply). A photo's question is saved before its answer, so the newest
+ * message alone does not say the answer is there.
+ */
+export function replySavedAfter(
+  pages: readonly (readonly TimelineMessage[])[],
+  after: number | null,
+): boolean {
+  for (const page of pages) {
+    for (const m of page) {
+      // Newest first: the first reply met is the newest one.
+      if (m.role === "assistant") return after === null || m.id > after;
+    }
+  }
+  return false;
 }
 
 export type TimelineBody = "list" | "empty" | "error";

@@ -1,0 +1,305 @@
+/**
+ * Coach v2 home: one turn's life, from the send to its saved copy in the
+ * timeline. Typed, spoken and quick-reply sends stream; a photo or barcode
+ * goes up whole. The screen draws what this returns and owns nothing of the
+ * turn itself (audit 2026-12-19, M2).
+ */
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
+
+import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
+import {
+  photoSettleOutcome,
+  photoThinkingStep,
+} from "@/components/coach/coach-thinking-utils";
+import {
+  type TimelineMessage,
+  type TimelinePage,
+  liveExchangeSaved,
+  newestMessageId,
+  replySavedAfter,
+} from "@/components/coach/timeline-utils";
+import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
+import { useCoachStream } from "@/hooks/useCoachStream";
+import {
+  COACH_TIMELINE_KEY,
+  MAIN_COACH_KEY,
+  refreshCoachTimeline,
+  useMainCoachConversation,
+} from "@/hooks/useCoachTimeline";
+import {
+  coachStreamFailure,
+  keepUnsent,
+  mainChatFailureCopy,
+  mainChatIsGone,
+} from "@/screens/coach-home-utils";
+import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
+import {
+  COACH_BARCODE_USER_TEXT,
+  COACH_PHOTO_USER_TEXT,
+} from "@shared/lib/coach-photo";
+
+// When to look again for a photo's answer the first refetch missed.
+const LATE_REFRESH_MS = [3000, 8000, 15000];
+
+export function useCoachHomeTurn({
+  pages,
+  openCard,
+  scrollToEnd,
+  openScanner,
+  onPickFailure,
+}: {
+  /** The loaded timeline, newest page and newest message first. */
+  pages: readonly (readonly TimelineMessage[])[];
+  /** The live write card, sent along so the Coach knows how it stands. */
+  openCard: { cardId: string; edits?: WriteCardEdits } | null;
+  scrollToEnd: () => void;
+  openScanner: () => void;
+  onPickFailure: (message: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const { data: main, refetch: refetchMain } = useMainCoachConversation();
+  const conversationId = main?.id ?? null;
+  const [inputText, setInputText] = useState("");
+  const [sentText, setSentText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // At today's limit a retry cannot work: a banner with the way to more
+  // messages replaces the error line.
+  const [atDailyLimit, setAtDailyLimit] = useState(false);
+  const reachedDailyLimit = () => {
+    setAtDailyLimit(true);
+    setError(null);
+    // The banner is a live region on Android only.
+    if (Platform.OS === "ios") {
+      AccessibilityInfo.announceForAccessibility("Daily Coach limit reached");
+    }
+  };
+  // The streamed reply, held on screen until the saved copy is fetched.
+  const [pendingReply, setPendingReply] = useState<string | null>(null);
+  // The newest saved message when the question went out; the live exchange
+  // is drawn by the screen until something newer reaches the timeline.
+  const [idAtSend, setIdAtSend] = useState<number | null>(null);
+  const newestId = newestMessageId(pages);
+
+  const finishReply = (fullText: string) => {
+    setPendingReply(fullText);
+    void refreshCoachTimeline(queryClient);
+    // One announcement for the finished reply instead of a live region
+    // that would re-read the text as it streams.
+    if (fullText.trim().length > 0) {
+      AccessibilityInfo.announceForAccessibility(fullText);
+    }
+  };
+
+  const { startStream, isStreaming, textStore } = useCoachStream({
+    // The footer subscribes to the text itself, so a token redraws only
+    // the bubble, not the screen and its list (audit M10).
+    trackText: false,
+    onDone: finishReply,
+    onError: (_message, code) => {
+      // Give the question back so the user can retry without retyping.
+      setInputText((prev) => keepUnsent(prev, sentText));
+      setSentText(null);
+      // The remembered main chat was deleted: find a live one for the
+      // retry.
+      if (mainChatIsGone(code)) {
+        void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
+      }
+      const failure = coachStreamFailure(code);
+      if (failure.atDailyLimit) reachedDailyLimit();
+      else setError(failure.message);
+    },
+  });
+
+  // Saved: hand the exchange to the timeline (set during render, so the
+  // same frame never draws it twice).
+  if (
+    sentText !== null &&
+    liveExchangeSaved({ newestId, idAtSend, streaming: isStreaming })
+  ) {
+    setSentText(null);
+    setPendingReply(null);
+  }
+
+  // A photo's answer that the first refetch missed: the message id the
+  // late answer must be newer than (undefined: not waiting for one).
+  const [lateAfter, setLateAfter] = useState<number | null | undefined>(
+    undefined,
+  );
+  // It has landed: "the answer will show here shortly" is no longer true.
+  if (lateAfter !== undefined && replySavedAfter(pages, lateAfter)) {
+    setLateAfter(undefined);
+    setError(null);
+  }
+
+  // Set while a send waits for the main conversation, so a photo or a
+  // second send cannot start under it.
+  const startingTurn = useRef(false);
+
+  // A photo or a scanned barcode: the same live exchange as a typed
+  // message (the user's turn at once, handed to the timeline once saved),
+  // with the photo's named steps in place of the stream.
+  const [photoKind, setPhotoKind] = useState<CoachSendKind | null>(null);
+  const photoAnnounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPhotoAnnounce = () => {
+    if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
+    photoAnnounce.current = null;
+  };
+  // Later refreshes for an answer that was not in the first refetch (an
+  // upload with no reply, a refetch that failed).
+  const refreshTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const timers = refreshTimers.current;
+    return () => {
+      if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
+      timers.forEach(clearTimeout);
+    };
+  }, []);
+  // Stop looking once the late answer is in, or a new send has started: a
+  // refresh from the last send must not end the next one's live exchange.
+  useEffect(() => {
+    if (lateAfter !== undefined) return;
+    refreshTimers.current.forEach(clearTimeout);
+    // Emptied in place: the unmount cleanup holds this same array.
+    refreshTimers.current.length = 0;
+  }, [lateAfter]);
+  const refreshSoon = () => {
+    for (const ms of LATE_REFRESH_MS) {
+      refreshTimers.current.push(
+        setTimeout(() => void refreshCoachTimeline(queryClient), ms),
+      );
+    }
+  };
+  const { sendFrom, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
+    disabled: isStreaming || sentText !== null,
+    canStart: () => !startingTurn.current,
+    onPickFailure,
+    openScanner,
+    ensureConversation: async () => {
+      if (conversationId !== null) return conversationId;
+      const found = await refetchMain();
+      const id = found.data?.id ?? null;
+      if (id === null) {
+        setSentText(null);
+        setPhotoKind(null);
+        cancelPhotoAnnounce();
+        setError(mainChatFailureCopy(found.error));
+      }
+      return id;
+    },
+    onStart: (kind) => {
+      setError(null);
+      setAtDailyLimit(false);
+      setLateAfter(undefined);
+      setPhotoKind(kind);
+      setIdAtSend(newestId);
+      setSentText(
+        kind === "barcode" ? COACH_BARCODE_USER_TEXT : COACH_PHOTO_USER_TEXT,
+      );
+      scrollToEnd();
+      // Delayed so it is not lost under the camera or picker closing.
+      cancelPhotoAnnounce();
+      photoAnnounce.current = setTimeout(
+        () =>
+          AccessibilityInfo.announceForAccessibility(
+            photoThinkingStep(kind, 0),
+          ),
+        500,
+      );
+    },
+    onSettled: async (_id, failure, _sentBrief, replyText) => {
+      cancelPhotoAnnounce();
+      // Refetch on failure too: the server may have stored the turn.
+      await refreshCoachTimeline(queryClient);
+      setPhotoKind(null);
+      const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
+        COACH_TIMELINE_KEY,
+      );
+      // The answer itself: the question is saved before it.
+      const arrived = replySavedAfter(
+        fresh?.pages.map((p) => p.messages) ?? [],
+        idAtSend,
+      );
+      const outcome = photoSettleOutcome({ arrived, failure, replyText });
+      // Not in the timeline yet, or failed: let go of the turn so the
+      // composer works (and look again shortly if it may still arrive).
+      if (outcome.releaseTurn) {
+        setSentText(null);
+        if (failure?.atDailyLimit) reachedDailyLimit();
+        else setError(outcome.error);
+      }
+      if (outcome.refreshSoon) {
+        setLateAfter(idAtSend);
+        refreshSoon();
+      }
+      if (outcome.announce) {
+        AccessibilityInfo.announceForAccessibility(outcome.announce);
+      }
+    },
+  });
+
+  const send = async (typed?: string): Promise<boolean> => {
+    const fromComposer = typed === undefined;
+    const text = (typed ?? inputText).trim();
+    // Not while a photo is being picked or sent, or another send is
+    // still finding the conversation.
+    if (
+      !text ||
+      isStreaming ||
+      sentText !== null ||
+      isSendingPhoto ||
+      isPhotoBusy() ||
+      startingTurn.current
+    ) {
+      return false;
+    }
+    setError(null);
+    setAtDailyLimit(false);
+    setLateAfter(undefined);
+    let id = conversationId;
+    if (id === null) {
+      startingTurn.current = true;
+      // No try/finally: React Compiler 1.0 can't compile it.
+      const found = await refetchMain().catch(() => null);
+      startingTurn.current = false;
+      id = found?.data?.id ?? null;
+      if (id === null) {
+        setError(mainChatFailureCopy(found?.error));
+        return false;
+      }
+    }
+    if (fromComposer) setInputText("");
+    setIdAtSend(newestId);
+    setSentText(text);
+    // Offer write cards, and tell the Coach how the live card stands now.
+    const liveCardEdits = openCard?.edits && {
+      cardId: openCard.cardId,
+      edits: openCard.edits,
+    };
+    startStream(id, text, {
+      writeCards: true,
+      ...(liveCardEdits && { liveCard: liveCardEdits }),
+    });
+    scrollToEnd();
+    return true;
+  };
+
+  return {
+    inputText,
+    setInputText,
+    error,
+    atDailyLimit,
+    clearDailyLimit: () => setAtDailyLimit(false),
+    /** The question in flight; null when no turn is. */
+    sentText,
+    pendingReply,
+    photoKind,
+    isStreaming,
+    /** The live reply's text, for a component that subscribes to it. */
+    textStore,
+    send,
+    sendFrom,
+    isSendingPhoto,
+  };
+}

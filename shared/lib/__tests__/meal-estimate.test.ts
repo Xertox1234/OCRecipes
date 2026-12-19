@@ -44,6 +44,15 @@ describe("itemSpread", () => {
 });
 
 describe("mealEstimateRange", () => {
+  it("is zero when every food is switched off, whatever the oil answer", () => {
+    // foodTotal is 0 here and the save refuses: the range must agree.
+    const counts = payload.items.map(() => 0);
+    expect(mealEstimateRange(payload, { counts, cookingOil: "lot" })).toEqual({
+      low: 0,
+      high: 0,
+    });
+  });
+
   it("adds each item's own spread around its calories", () => {
     // Burger 450-550, fries 225-375.
     expect(mealEstimateRange(payload, {})).toEqual({ low: 680, high: 930 });

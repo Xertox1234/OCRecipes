@@ -77,20 +77,18 @@ const TIMELINE_ROLES = ["user", "assistant"];
 
 /**
  * The user's coach messages across all their coach conversations, newest
- * first by (createdAt, id). `before` is a message id from an earlier page;
- * null when it is not one of this user's coach messages.
+ * first by (createdAt, id). `before` is a message id from an earlier page.
+ * When that message is gone (deleted since, or never this user's), paging
+ * carries on from its id instead of failing: ids rise with time, and only
+ * this user's rows are ever read.
  */
 export async function getCoachTimeline(
   userId: string,
   opts: { before?: number; limit: number },
-): Promise<TimelinePage | null> {
-  const mine = and(
-    eq(chatConversations.userId, userId),
-    eq(chatConversations.type, "coach"),
-    inArray(chatMessages.role, TIMELINE_ROLES),
-  );
+): Promise<TimelinePage> {
+  const take = opts.limit + 1;
 
-  let cursor;
+  let cursor = sql``;
   if (opts.before !== undefined) {
     const [anchor] = await db
       .select({ id: chatMessages.id })
@@ -99,26 +97,53 @@ export async function getCoachTimeline(
         chatConversations,
         eq(chatMessages.conversationId, chatConversations.id),
       )
-      .where(and(mine, eq(chatMessages.id, opts.before)));
-    if (!anchor) return null;
+      .where(
+        and(
+          eq(chatConversations.userId, userId),
+          eq(chatConversations.type, "coach"),
+          inArray(chatMessages.role, TIMELINE_ROLES),
+          eq(chatMessages.id, opts.before),
+        ),
+      );
     // Compared in SQL: the column keeps microseconds that a JS Date drops,
     // so a round-tripped timestamp could skip rows in the same millisecond.
-    cursor = sql`(${chatMessages.createdAt}, ${chatMessages.id}) < (SELECT m.created_at, m.id FROM chat_messages m WHERE m.id = ${anchor.id})`;
+    cursor = anchor
+      ? sql`AND (m.created_at, m.id) < (SELECT a.created_at, a.id FROM chat_messages a WHERE a.id = ${anchor.id})`
+      : sql`AND m.id < ${opts.before}`;
   }
 
+  // The newest rows of each of the user's coach conversations, then the
+  // newest of those. chat_messages has no user column, so one ORDER BY over
+  // the join would sort every coach message the user has on each page; per
+  // conversation, chat_messages_conv_created_id_idx hands back the top rows
+  // already in order (audit 2026-12-19, M8).
+  const top = await db.execute<{ id: number }>(sql`
+    SELECT m.id
+    FROM chat_conversations c
+    CROSS JOIN LATERAL (
+      SELECT m.id, m.created_at
+      FROM chat_messages m
+      WHERE m.conversation_id = c.id
+        AND m.role IN ('user', 'assistant')
+        ${cursor}
+      ORDER BY m.created_at DESC, m.id DESC
+      LIMIT ${take}
+    ) m
+    WHERE c.user_id = ${userId} AND c.type = 'coach'
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT ${take}
+  `);
+  const ids = top.rows.map((r) => r.id);
+  if (ids.length === 0) return { messages: [], hasMore: false };
+
   const rows = await db
-    .select({ message: chatMessages })
+    .select()
     .from(chatMessages)
-    .innerJoin(
-      chatConversations,
-      eq(chatMessages.conversationId, chatConversations.id),
-    )
-    .where(cursor ? and(mine, cursor) : mine)
-    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
-    .limit(opts.limit + 1);
+    .where(inArray(chatMessages.id, ids))
+    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id));
 
   return {
-    messages: rows.slice(0, opts.limit).map((r) => r.message),
+    messages: rows.slice(0, opts.limit),
     hasMore: rows.length > opts.limit,
   };
 }

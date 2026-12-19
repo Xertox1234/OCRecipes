@@ -51,6 +51,16 @@ export function photoSettleOutcome({
   failure: CoachPhotoFailure | null;
   replyText: string | null;
 }): PhotoSettleOutcome {
+  // The upload got no answer but the turn is in the timeline: it was sent.
+  // An error beside the Coach's reply would invite a second paid send.
+  if (failure?.maybeSaved && arrived) {
+    return {
+      releaseTurn: false,
+      refreshSoon: false,
+      error: null,
+      announce: replyText || null,
+    };
+  }
   if (failure) {
     return {
       releaseTurn: true,
