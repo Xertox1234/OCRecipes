@@ -41,6 +41,7 @@ function assemble(over: Partial<Parameters<typeof assembleCoachContext>[0]>) {
     notebookEntries: [],
     dueCommitments: [],
     frequentFoods: [],
+    todayLogItems: [],
     now: NOW,
     ...over,
   });

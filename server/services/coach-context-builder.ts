@@ -398,6 +398,50 @@ function buildAboutUser(
   return Object.keys(aboutUser).length > 0 ? aboutUser : undefined;
 }
 
+/** Food names sent per turn; a long day is cut here and the rest counted. */
+const TODAY_FOODS_MAX = 12;
+const TODAY_FOOD_NAME_CHARS = 60;
+
+/**
+ * Today's logged food names grouped by meal, in the order logged:
+ * "breakfast: Oatmeal, Banana; lunch: Chicken wrap". The Coach was given the
+ * day's totals but not what was eaten, so it had no meal to anchor on.
+ * Product names and recipe titles are text we did not write, so each passes
+ * the single-line sanitizer. Returns undefined when nothing nameable was
+ * logged. Exported for unit testing.
+ */
+export function buildTodayFoodsSummary(
+  items: { name: string | null; mealType: string | null }[],
+): string | undefined {
+  const meals = new Map<string, string[]>();
+  const seen = new Set<string>();
+  let kept = 0;
+  let leftOut = 0;
+  for (const item of items) {
+    const name = sanitizeSingleLineField(
+      item.name ?? "",
+      TODAY_FOOD_NAME_CHARS,
+    );
+    if (!name) continue;
+    const meal =
+      sanitizeSingleLineField(item.mealType ?? "", 20).toLowerCase() || "other";
+    const key = `${meal}\u0000${name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (kept >= TODAY_FOODS_MAX) {
+      leftOut += 1;
+      continue;
+    }
+    kept += 1;
+    meals.set(meal, [...(meals.get(meal) ?? []), name]);
+  }
+  if (kept === 0) return undefined;
+  const summary = [...meals]
+    .map(([meal, names]) => `${meal}: ${names.join(", ")}`)
+    .join("; ");
+  return leftOut > 0 ? `${summary} (+${leftOut} more)` : summary;
+}
+
 /**
  * Pure assembly of the `CoachContext` for one chat turn from already-fetched
  * rows. Extracted verbatim from `handleCoachChat`; `isCoachPro` gates the
@@ -416,6 +460,8 @@ export function assembleCoachContext(a: {
     ReturnType<typeof storage.getCommitmentsWithDueFollowUp>
   >;
   frequentFoods: Awaited<ReturnType<typeof storage.getMostEatenFoods>>;
+  /** Today's log rows, for the food names (both tiers). */
+  todayLogItems: { name: string | null; mealType: string | null }[];
   /** For mood decay; defaults to now. */
   now?: Date;
 }): CoachContext {
@@ -430,6 +476,7 @@ export function assembleCoachContext(a: {
     notebookEntries,
     dueCommitments,
     frequentFoods,
+    todayLogItems,
     now = new Date(),
   } = a;
   const context: CoachContext = {
@@ -477,6 +524,12 @@ export function assembleCoachContext(a: {
   const aboutUser = buildAboutUser(profile, user);
   if (aboutUser) {
     context.aboutUser = aboutUser;
+  }
+
+  // Both tiers: what was eaten today, by name.
+  const todayFoodsSummary = buildTodayFoodsSummary(todayLogItems);
+  if (todayFoodsSummary) {
+    context.todayFoodsSummary = todayFoodsSummary;
   }
 
   // ── Coach Pro: meal pattern summary ────────────────

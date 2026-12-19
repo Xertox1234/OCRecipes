@@ -91,6 +91,7 @@ vi.mock("../../storage", () => ({
     getDailyLogsInRange: vi.fn().mockResolvedValue([]),
     getCommitmentsWithDueFollowUp: vi.fn().mockResolvedValue([]),
     getMostEatenFoods: vi.fn().mockResolvedValue([]),
+    getDailyLogItems: vi.fn().mockResolvedValue([]),
     createNotebookEntries: vi.fn().mockResolvedValue([]),
     archiveOldEntries: vi.fn().mockResolvedValue(0),
     pinChatConversation: vi.fn(),

@@ -88,6 +88,7 @@ vi.mock("../../storage", () => ({
     getChatMessages: vi.fn(),
     getDailyLogsInRange: vi.fn(),
     getMostEatenFoods: vi.fn(),
+    getDailyLogItems: vi.fn(),
     getActiveNotebookEntries: vi.fn(),
     getCommitmentsWithDueFollowUp: vi.fn(),
     getCoachCachedResponse: vi.fn(),
@@ -281,6 +282,7 @@ function setupDefaultStorage() {
   vi.mocked(storage.getChatMessages).mockResolvedValue([]);
   vi.mocked(storage.getDailyLogsInRange).mockResolvedValue([]);
   vi.mocked(storage.getMostEatenFoods).mockResolvedValue([]);
+  vi.mocked(storage.getDailyLogItems).mockResolvedValue([]);
   vi.mocked(storage.getActiveNotebookEntries).mockResolvedValue([]);
   vi.mocked(storage.getCommitmentsWithDueFollowUp).mockResolvedValue([]);
   vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(null);
@@ -1303,6 +1305,57 @@ describe("handleCoachChat", () => {
 
       const context = vi.mocked(generateCoachResponse).mock.calls[0][1];
       expect(context.aboutUser).toEqual({ primaryGoal: "gain_muscle" });
+    });
+  });
+
+  // ── Today's food names (both tiers) ─────────────────────────
+
+  describe("today's logged foods", () => {
+    const logged = [
+      {
+        name: "Oatmeal",
+        mealType: "breakfast",
+        servings: "1",
+        calories: 300,
+        protein: 10,
+        carbs: 50,
+        fat: 6,
+        loggedAt: new Date("2026-12-19T14:00:00Z"),
+      },
+      {
+        name: "Chicken wrap",
+        mealType: "lunch",
+        servings: "1",
+        calories: 500,
+        protein: 30,
+        carbs: 50,
+        fat: 24,
+        loggedAt: new Date("2026-12-19T18:00:00Z"),
+      },
+    ];
+
+    it.each([
+      ["free", false, generateCoachResponse],
+      ["Pro", true, generateCoachProResponse],
+    ] as const)(
+      "gives the %s tier the names of what was logged today",
+      async (_label, isCoachPro, generate) => {
+        vi.mocked(storage.getDailyLogItems).mockResolvedValue(logged);
+
+        await collectEvents(handleCoachChat(makeParams({ isCoachPro })));
+
+        const context = vi.mocked(generate).mock.calls[0][1];
+        expect(context.todayFoodsSummary).toBe(
+          "breakfast: Oatmeal; lunch: Chicken wrap",
+        );
+      },
+    );
+
+    it("omits the summary when nothing was logged", async () => {
+      await collectEvents(handleCoachChat(makeParams({ isCoachPro: false })));
+
+      const context = vi.mocked(generateCoachResponse).mock.calls[0][1];
+      expect(context.todayFoodsSummary).toBeUndefined();
     });
   });
 

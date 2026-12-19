@@ -98,7 +98,7 @@ const getDailyLogDetailsTool = defineTool({
     function: {
       name: "get_daily_log_details",
       description:
-        "List the foods the user logged on a day (name, meal, servings, calories and macros, local time) with that day's totals. Use it to see WHAT they ate, or for a day other than today. Today's totals are already in USER CONTEXT, so do not call it only to read them.",
+        "List the foods the user logged on a day (name, meal, servings, calories and macros, local time) with that day's totals. Use it for a day other than today, or when you need today's servings, times or per-food numbers. Today's totals and food names are already in USER CONTEXT, so do not call it only to read them.",
       parameters: {
         type: "object",
         properties: {

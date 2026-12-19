@@ -121,6 +121,7 @@ export async function loadTurnContext(
     notebookEntries,
     dueCommitments,
     frequentFoods,
+    todayLogItems,
   ] = await Promise.all([
     storage.getUserProfile(userId),
     storage.getDailySummary(userId, today, tz),
@@ -141,6 +142,8 @@ export async function loadTurnContext(
       () => storage.getMostEatenFoods(userId, thirtyDaysAgo, today),
       [],
     ),
+    // Both tiers: the names behind today's totals.
+    storage.getDailyLogItems(userId, today, tz),
   ]);
 
   const context = assembleCoachContext({
@@ -154,6 +157,7 @@ export async function loadTurnContext(
     notebookEntries,
     dueCommitments,
     frequentFoods,
+    todayLogItems,
   });
 
   if (a.writeCards) {

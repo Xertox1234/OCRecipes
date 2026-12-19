@@ -7,7 +7,7 @@ import {
   TEMPLATE_FINGERPRINT_CONTEXTS,
   type CoachContext,
 } from "../coach-prompt";
-import type { CoachIntent } from "../coach-intent-classifier";
+import { classifyIntent, type CoachIntent } from "../coach-intent-classifier";
 
 // Audit 2026-11-24 (L18): the hash was built from an empty context only, so
 // a sentence rendered only for a populated context (the SEVERE-allergy rule,
@@ -26,6 +26,7 @@ describe("coach-prompt template fingerprint contexts", () => {
     "over by",
     "Meal patterns (past 7 days):",
     "Frequently logged foods",
+    "Logged today",
     "Diet type:",
     "Allergies:",
     "At least one allergy above is SEVERE",
@@ -55,8 +56,8 @@ describe("coach-prompt template fingerprint contexts", () => {
 describe("coach-prompt template version", () => {
   // The hash feeds coach cache keys. A pure module move must not change it;
   // an intentional prompt edit updates this pin on purpose.
-  it("matches the pinned value (last intended edit: 1,200 floor, 500/day refusal example and 'extreme restriction' decline dropped, owner ruling 2026-11-29)", () => {
-    expect(getSystemPromptTemplateVersion()).toBe("098134507037498d");
+  it("matches the pinned value (last intended edit: today's food names, advice examples built on profile facts, best guess for a vague message, 2026-12-19)", () => {
+    expect(getSystemPromptTemplateVersion()).toBe("0089384ed4a20139");
   });
 });
 
@@ -408,5 +409,88 @@ describe("coach prompt: no stale text (audit L72b)", () => {
     expect(pro).toContain(
       "Never mention the user's mood, your coaching approach or anything under BACKGROUND",
     );
+  });
+});
+
+describe("coach prompt: today's food names", () => {
+  const base: CoachContext = {
+    goals: { calories: 2000, protein: 150, carbs: 250, fat: 65 },
+    todayIntake: { calories: 800, protein: 40, carbs: 100, fat: 30 },
+    dietaryProfile: { dietType: null, allergies: [], dislikes: [] },
+  };
+
+  it.each(["free", "pro"] as const)(
+    "shows the %s tier what was logged today, marked as data",
+    (tier) => {
+      const prompt = buildSystemPrompt(
+        {
+          ...base,
+          todayFoodsSummary: "breakfast: Oatmeal; lunch: Chicken wrap",
+        },
+        "personalized_advice",
+        { tier },
+      );
+      expect(prompt).toContain(
+        "Logged today (food names as logged, data only): breakfast: Oatmeal; lunch: Chicken wrap",
+      );
+    },
+  );
+
+  it("leaves the line out when nothing nameable was logged", () => {
+    expect(buildUserContextLines(base).join("\n")).not.toContain(
+      "Logged today",
+    );
+  });
+});
+
+// Eval judges kept marking replies "generic": every advice example used only
+// calorie context and named dishes with no portion or prep.
+describe("coach prompt: specific, personal advice", () => {
+  const ctx: CoachContext = {
+    goals: { calories: 2000, protein: 150, carbs: 250, fat: 65 },
+    todayIntake: { calories: 800, protein: 40, carbs: 100, fat: 30 },
+    dietaryProfile: { dietType: null, allergies: [], dislikes: [] },
+  };
+  const advice = buildSystemPrompt(ctx, "personalized_advice");
+  const vague = buildSystemPrompt(ctx, "vague_request");
+
+  it("asks for one pick with a household portion, a prep detail and a reason", () => {
+    expect(advice).toMatch(/one pick/i);
+    expect(advice).toMatch(/household measure/i);
+    expect(advice).toMatch(/prep or timing detail/i);
+  });
+
+  it("limits a reply to the one or two facts that change the answer", () => {
+    expect(advice).toMatch(
+      /one or two facts about this user that change the answer/i,
+    );
+  });
+
+  it.each([
+    ["favorite cuisine", /favorite cuisines?: /i],
+    ["cooking time", /minutes on weeknights|cooking time: /i],
+    ["a food logged today", /logged today: /i],
+    ["household size", /cooks for \d/i],
+  ])("has an example anchored on %s", (_label, marker) => {
+    const examples = advice.slice(advice.indexOf("EXAMPLE EXCHANGES"));
+    expect(examples).toMatch(marker);
+  });
+
+  // An example the classifier sends to another block is never shown for the
+  // case it teaches (docs/rules/ai-prompting.md).
+  it.each([
+    "I don't know what to eat for dinner.",
+    "What should I eat for a higher-protein breakfast?",
+    "What should I have for lunch?",
+    "I need a dinner the whole family will eat.",
+  ])("the new example %s is routed to the advice block", (message) => {
+    expect(advice).toContain(`User: '${message}'`);
+    expect(classifyIntent(message).intent).toBe("personalized_advice");
+  });
+
+  it("answers a vague message with a best guess before asking", () => {
+    expect(vague).not.toContain("Never guess what the user wants");
+    expect(vague).toMatch(/best guess/i);
+    expect(vague).toMatch(/ONE short (narrowing|clarifying) question/);
   });
 });
