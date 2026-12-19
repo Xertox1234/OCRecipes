@@ -1,4 +1,10 @@
-import React, { ComponentProps, useCallback, useEffect, useState } from "react";
+import React, {
+  ComponentProps,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   StyleSheet,
   View,
@@ -47,6 +53,12 @@ import { ErrorCode } from "@shared/constants/error-codes";
 import { logger } from "@/lib/logger";
 import { isInternalBuild } from "@/lib/internal-build";
 import {
+  INITIAL_TAP_STATE,
+  countUnlockTap,
+  isKitGalleryUnlocked,
+  setKitGalleryUnlocked,
+} from "@/lib/kit-gallery-unlock";
+import {
   Spacing,
   BorderRadius,
   withOpacity,
@@ -79,7 +91,10 @@ interface SettingsItemConfig {
   iosOnly?: boolean;
   /** Shown only in a development build (`__DEV__`). */
   devOnly?: boolean;
-  /** Shown in development and preview builds, never in a store build. */
+  /**
+   * Shown in development and preview builds. A store build shows it only
+   * after the hidden unlock (seven taps on the version block).
+   */
   internalOnly?: boolean;
 }
 
@@ -138,7 +153,7 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     id: "kitGallery",
     icon: "grid",
     label: "Kit gallery",
-    subtitle: "Development and preview builds",
+    subtitle: "Design kit preview",
     internalOnly: true,
   },
 ];
@@ -147,6 +162,18 @@ export default function SettingsScreen() {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const toast = useToast();
+  const [kitUnlocked, setKitUnlocked] = useState(false);
+  const unlockTaps = useRef(INITIAL_TAP_STATE);
+
+  useEffect(() => {
+    let live = true;
+    void isKitGalleryUnlocked().then((on) => {
+      if (live) setKitUnlocked(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const coachV2 = useCoachV2();
   const tabBarHeight = useBottomTabBarHeight();
   const navigation = useNavigation<ProfileScreenNavigationProp>();
@@ -477,7 +504,7 @@ export default function SettingsScreen() {
     (item) =>
       (!item.iosOnly || Platform.OS === "ios") &&
       (!item.devOnly || __DEV__) &&
-      (!item.internalOnly || isInternalBuild()) &&
+      (!item.internalOnly || isInternalBuild() || kitUnlocked) &&
       // Nothing to withdraw until the consent is on record.
       (item.id !== "withdrawHealthConsent" || healthConsented),
   );
@@ -524,7 +551,27 @@ export default function SettingsScreen() {
     emergencyLaunchReason: Updates.emergencyLaunchReason,
   });
 
+  // Hidden unlock: seven taps in a row on this block flip the Kit gallery
+  // row for this device. The other taps still copy the build details; the
+  // one that flips it does not, so its toast is the one that shows.
+  const countKitUnlockTap = useCallback((): boolean => {
+    const result = countUnlockTap(unlockTaps.current, Date.now());
+    unlockTaps.current = result.state;
+    if (!result.fired) return false;
+    const next = !kitUnlocked;
+    void setKitGalleryUnlocked(next).then((saved) => {
+      if (!saved) {
+        toast.error("Couldn't save that. Try again.");
+        return;
+      }
+      setKitUnlocked(next);
+      toast.success(next ? "Kit gallery unlocked" : "Kit gallery hidden");
+    });
+    return true;
+  }, [kitUnlocked, toast]);
+
   const handleCopyBuildInfo = useCallback(async () => {
+    if (countKitUnlockTap()) return;
     try {
       // Resolves false when the write did not happen. Announcing "copied"
       // regardless would hand the user an empty paste — the same class of
@@ -539,7 +586,7 @@ export default function SettingsScreen() {
       logger.warn("Failed to copy build details", { error });
       toast.error("Couldn't copy build details");
     }
-  }, [buildInfo.clipboardText, toast]);
+  }, [buildInfo.clipboardText, countKitUnlockTap, toast]);
 
   return (
     <ScreenScrollView

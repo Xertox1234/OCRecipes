@@ -723,3 +723,85 @@ describe("SettingsScreen — New Coach home switch in a release build", () => {
     setItem.mockRestore();
   });
 });
+
+describe("SettingsScreen — Kit gallery hidden tap in a store build", () => {
+  const g = globalThis as Record<string, unknown>;
+  let wasDev: unknown;
+  beforeEach(async () => {
+    wasDev = g.__DEV__;
+    g.__DEV__ = false;
+    const AsyncStorage = (
+      await import("@react-native-async-storage/async-storage")
+    ).default;
+    await AsyncStorage.removeItem("@ocrecipes/kit_gallery_unlocked");
+  });
+  afterEach(() => {
+    g.__DEV__ = wasDev;
+  });
+
+  const versionBlock = () =>
+    screen.getByRole("button", { name: /^App version/ });
+
+  it("is hidden until the version is tapped seven times in a row", async () => {
+    renderComponent(<SettingsScreen />);
+    expect(screen.queryByRole("button", { name: "Kit gallery" })).toBeNull();
+
+    for (let i = 0; i < 6; i++) fireEvent.click(versionBlock());
+    expect(screen.queryByRole("button", { name: "Kit gallery" })).toBeNull();
+
+    fireEvent.click(versionBlock());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Kit gallery" })).toBeTruthy(),
+    );
+    expect(mockToast.success).toHaveBeenCalledWith("Kit gallery unlocked");
+  });
+
+  it("stays unlocked on the next visit", async () => {
+    const AsyncStorage = (
+      await import("@react-native-async-storage/async-storage")
+    ).default;
+    await AsyncStorage.setItem("@ocrecipes/kit_gallery_unlocked", "true");
+    renderComponent(<SettingsScreen />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Kit gallery" })).toBeTruthy(),
+    );
+  });
+
+  it("seven more taps hide it again", async () => {
+    const AsyncStorage = (
+      await import("@react-native-async-storage/async-storage")
+    ).default;
+    await AsyncStorage.setItem("@ocrecipes/kit_gallery_unlocked", "true");
+    renderComponent(<SettingsScreen />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Kit gallery" })).toBeTruthy(),
+    );
+
+    for (let i = 0; i < 7; i++) fireEvent.click(versionBlock());
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Kit gallery" })).toBeNull(),
+    );
+    expect(mockToast.success).toHaveBeenCalledWith("Kit gallery hidden");
+  });
+});
+
+describe("SettingsScreen — the unlocking tap does not also copy", () => {
+  it("copies on six taps, not on the seventh", async () => {
+    const Clipboard = await import("expo-clipboard");
+    const AsyncStorage = (
+      await import("@react-native-async-storage/async-storage")
+    ).default;
+    await AsyncStorage.removeItem("@ocrecipes/kit_gallery_unlocked");
+    renderComponent(<SettingsScreen />);
+    const block = screen.getByRole("button", { name: /^App version/ });
+
+    for (let i = 0; i < 7; i++) fireEvent.click(block);
+
+    await waitFor(() =>
+      expect(mockToast.success).toHaveBeenCalledWith("Kit gallery unlocked"),
+    );
+    expect(Clipboard.setStringAsync).toHaveBeenCalledTimes(6);
+  });
+});

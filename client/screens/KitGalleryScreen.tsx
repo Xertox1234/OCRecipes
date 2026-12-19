@@ -1,7 +1,8 @@
 /**
- * Dev-only Kit Gallery (Coach v2, Phase 1). Every kit part in every state,
+ * Internal Kit Gallery (Coach v2, Phase 1). Every kit part in every state,
  * plus the named springs and haptics, so they can be judged on a real phone.
- * Reached from Settings in development builds only.
+ * Reached from Settings in development and preview builds, or on a store
+ * build after seven taps on the version block.
  */
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
