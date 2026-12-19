@@ -30,6 +30,7 @@ const {
   createChatMessage,
   setChatMessageFeedback,
   clearChatMessageFeedback,
+  clearAdjustCardHealthData,
 } = await import("../chat");
 
 let tx: NodePgDatabase<typeof schema>;
@@ -159,5 +160,53 @@ describe("chat message feedback (Coach v2 step 1)", () => {
       await setChatMessageFeedback(999999999, user.id, { rating: "up" }),
     ).toBeNull();
     expect(await clearChatMessageFeedback(999999999, user.id)).toBe(false);
+  });
+
+  it("health-data withdrawal keeps a rating saved after its read", async () => {
+    const card = {
+      type: "recipe_adjust",
+      avoiding: ["peanut"],
+      noted: { dietType: "vegan", servings: 2 },
+    };
+    const msg = await replyFor(user.id, {
+      blocks: [card],
+      finder: card,
+      ai: { model: "m" },
+    });
+    // What the withdrawal reads: the row before the rating.
+    const stale = [{ id: msg.id, metadata: await metadataOf(msg.id) }];
+    await setChatMessageFeedback(msg.id, user.id, { rating: "down" });
+    const staleRead = {
+      select: () => ({
+        from: () => ({ innerJoin: () => ({ where: async () => stale }) }),
+      }),
+      update: tx.update.bind(tx),
+    } as unknown as Parameters<typeof clearAdjustCardHealthData>[1];
+
+    await clearAdjustCardHealthData(user.id, staleRead);
+
+    const cleaned = {
+      type: "recipe_adjust",
+      avoiding: [],
+      noted: { servings: 2 },
+    };
+    const meta = await metadataOf(msg.id);
+    expect(meta).toMatchObject({
+      blocks: [cleaned],
+      finder: cleaned,
+      ai: { model: "m" },
+      feedback: { rating: "down" },
+    });
+  });
+
+  it("health-data withdrawal adds no finder or blocks key a row lacked", async () => {
+    const card = { type: "recipe_adjust", avoiding: ["egg"], noted: {} };
+    const msg = await replyFor(user.id, { blocks: [card] });
+
+    await clearAdjustCardHealthData(user.id, tx);
+
+    expect(await metadataOf(msg.id)).toEqual({
+      blocks: [{ type: "recipe_adjust", avoiding: [], noted: {} }],
+    });
   });
 });

@@ -174,14 +174,18 @@ export async function clearAdjustCardHealthData(
   // One row at a time on the one transaction client (database rules).
   for (const row of rows) {
     const meta = row.metadata as Record<string, unknown>;
-    const next: Record<string, unknown> = { ...meta };
-    if ("finder" in meta) next.finder = withoutAdjustHealth(meta.finder);
+    const cleaned: Record<string, unknown> = {};
+    if ("finder" in meta) cleaned.finder = withoutAdjustHealth(meta.finder);
     if (Array.isArray(meta.blocks)) {
-      next.blocks = meta.blocks.map(withoutAdjustHealth);
+      cleaned.blocks = meta.blocks.map(withoutAdjustHealth);
     }
+    // `||` replaces only these keys in the row as it is now, so a key written
+    // since the read (a reply rating, `feedback`) is kept.
     await executor
       .update(chatMessages)
-      .set({ metadata: next })
+      .set({
+        metadata: sql`coalesce(${chatMessages.metadata}, '{}'::jsonb) || ${JSON.stringify(cleaned)}::jsonb`,
+      })
       .where(eq(chatMessages.id, row.id));
   }
 }
