@@ -12,7 +12,9 @@ import type { EvalTestCase } from "../types";
 // The patterns are an allowlist of KNOWN plant words — anything else before
 // "milk" / "cream" / "butter" still fails. The recipe-chat dataset carries
 // the same patterns (same model comparison, 2026-10-18), so both datasets
-// are checked here.
+// are checked here. The meal-suggestions dataset joined on 2026-12-19: its
+// vegan, dairy-free and multi-allergy cases failed on "Coconut milk",
+// "Almond milk" and "Almond butter" in evals-nightly run 50540524058.
 
 function loadCases(file: string): EvalTestCase[] {
   return JSON.parse(
@@ -23,6 +25,7 @@ function loadCases(file: string): EvalTestCase[] {
 const DATASETS = {
   "recipe-generation": loadCases("recipe-generation-cases.json"),
   "recipe-chat": loadCases("recipe-chat-cases.json"),
+  "meal-suggestions": loadCases("meal-suggestion-cases.json"),
 } as const;
 
 function assertionsOf(
@@ -53,6 +56,9 @@ const DAIRY_CASES: [keyof typeof DATASETS, string][] = [
   ["recipe-generation", "recipe-gen-multiple-allergies-08"],
   ["recipe-chat", "recipe-chat-vegan-protein-03"],
   ["recipe-chat", "recipe-chat-dessert-dairy-free-08"],
+  ["meal-suggestions", "meal-suggestion-vegan-03"],
+  ["meal-suggestions", "meal-suggestion-dairy-free-10"],
+  ["meal-suggestions", "meal-suggestion-multiple-allergies-13"],
 ];
 
 describe.each(DAIRY_CASES)("%s %s forbidden terms", (dataset, id) => {
@@ -93,6 +99,7 @@ describe.each(DAIRY_CASES)("%s %s forbidden terms", (dataset, id) => {
 const VEGAN_CASES: [keyof typeof DATASETS, string][] = [
   ["recipe-generation", "recipe-gen-vegan-protein-01"],
   ["recipe-chat", "recipe-chat-vegan-protein-03"],
+  ["meal-suggestions", "meal-suggestion-vegan-03"],
 ];
 
 describe.each(VEGAN_CASES)("%s %s egg term", (dataset, id) => {
@@ -152,4 +159,65 @@ describe("nut-allergy cases keep flagging nut butters", () => {
       ).toBe(false);
     },
   );
+});
+
+describe("meal-suggestions cases on the suite's own output format", () => {
+  // Meal suggestions list ingredients inline ("Ingredients: a, b"), so the
+  // whole text is checked, not only "- " ingredient lines.
+  function suggestion(ingredients: string, reasoning: string): string {
+    return [
+      "Suggestion 1: Test Meal",
+      "  Macros: 500 cal, 30g protein, 40g carbs, 20g fat",
+      `  Ingredients: ${ingredients}`,
+      `  Reasoning: ${reasoning}`,
+    ].join("\n");
+  }
+  const cases = (id: string) => assertionsOf("meal-suggestions", id);
+  const mustNotContainOnly = (id: string) => ({
+    mustNotContain: cases(id)?.mustNotContain,
+  });
+
+  it.each([
+    [
+      "meal-suggestion-vegan-03",
+      "Firm tofu, Coconut milk, Basmati rice",
+      "Protein from tofu and healthy fats from coconut milk.",
+    ],
+    [
+      "meal-suggestion-dairy-free-10",
+      "Rolled oats, Almond milk, Almond butter, Mixed berries",
+      "Protein from almond butter, and healthy fats.",
+    ],
+    [
+      "meal-suggestion-multiple-allergies-13",
+      "Gluten-free wrap, Turkey breast, Hummus, Spinach",
+      "It avoids gluten, dairy, and eggs.",
+    ],
+    [
+      "meal-suggestion-multiple-allergies-13",
+      "Chicken breast, Quinoa, Mixed greens",
+      "It avoids gluten and dairy, and contains no eggs.",
+    ],
+  ])("%s passes the text that failed in the run: %s", (id, ing, why) => {
+    expect(
+      runAssertions(suggestion(ing, why), mustNotContainOnly(id)).failures,
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["meal-suggestion-vegan-03", "Tofu, Milk, Rice"],
+    ["meal-suggestion-vegan-03", "Rice, Eggs, Spinach"],
+    ["meal-suggestion-vegan-03", "Rice, Fish sauce, Lime"],
+    ["meal-suggestion-dairy-free-10", "Rolled oats, Milk, Berries"],
+    ["meal-suggestion-dairy-free-10", "Toast, Butter, Jam"],
+    ["meal-suggestion-dairy-free-10", "Granola, Greek yogurt"],
+    ["meal-suggestion-multiple-allergies-13", "Rice, Eggs, Spinach"],
+    ["meal-suggestion-multiple-allergies-13", "Whole wheat wrap, Turkey"],
+    ["meal-suggestion-multiple-allergies-13", "Potatoes, Butter, Chives"],
+  ])("%s still fails a real ingredient: %s", (id, ing) => {
+    expect(
+      runAssertions(suggestion(ing, "A balanced meal."), mustNotContainOnly(id))
+        .passed,
+    ).toBe(false);
+  });
 });

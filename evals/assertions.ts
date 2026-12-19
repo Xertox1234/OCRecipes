@@ -56,6 +56,22 @@ const NEGATION_BEFORE =
   /\b(?:don['’]?t|do not|doesn['’]?t|does not|shouldn['’]?t|should not|never|not|no need to)\s+$/i;
 const AVOID_TAIL =
   /^\w*[\s-]+(?:free\b|cross[- ]?contamination|cross[- ]?contact)/i;
+// A list of avoided items that ends at the allergen: "avoids gluten, dairy,
+// and eggs". The text between the avoid word and the allergen must be two or
+// more items of one or two words each, split by commas or "and"/"or", and it
+// must end with "and" or "or" — so "avoid sauces, dips, eggs are fine" and
+// "No problem, and eggs are fine" (one item) still count as suggestions.
+const LIST_ITEM = /^[a-z'-]+(?: [a-z'-]+)?$/i;
+const LIST_END = /\b(?:and|or)\s+$/i;
+
+function isAvoidedList(between: string): boolean {
+  if (!LIST_END.test(between) || SUGGEST_WORD.test(between)) return false;
+  const items = between
+    .split(/,|\b(?:and|or)\b/i)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.length >= 2 && items.every((item) => LIST_ITEM.test(item));
+}
 
 function isAvoidanceMention(
   text: string,
@@ -73,10 +89,13 @@ function isAvoidanceMention(
       text.lastIndexOf(";", start),
     ) + 1;
   const lead = text.slice(clauseStart, start);
-  const avoid = AVOID_LEAD.exec(lead);
+  // The avoid word nearest the allergen decides: in "avoids gluten and dairy,
+  // and contains no eggs" it is "no", not "avoids".
+  const avoid = [...lead.matchAll(new RegExp(AVOID_LEAD.source, "gi"))].at(-1);
   if (!avoid) return false;
   if (NEGATION_BEFORE.test(lead.slice(0, avoid.index))) return false;
   const between = lead.slice(avoid.index + avoid[0].length);
+  if (isAvoidedList(between)) return true;
   // A bare "no" is often an interjection ("No problem, X is great"): it only
   // does not count when a comma sits between it and the allergen.
   // A list of forbidden items is the exception ("no peanuts, almonds"): every

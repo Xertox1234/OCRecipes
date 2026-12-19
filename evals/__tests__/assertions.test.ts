@@ -146,6 +146,35 @@ describe("runAssertions", () => {
       expect(runAssertions(text, forbid).passed).toBe(false);
     });
 
+    describe("a list of three or more avoided items", () => {
+      const eggs = { mustNotContain: ["\\beggs?\\b"] };
+
+      it.each([
+        "It avoids gluten, dairy, and eggs.",
+        "It avoids gluten, dairy and eggs.",
+        "Contains no gluten, dairy, or eggs.",
+        "Made without wheat, cow's milk, or eggs.",
+        "Free of soy, tree nuts, dairy, and eggs.",
+        "It avoids gluten and dairy, and contains no eggs.",
+      ])("passes when the item ends an avoided list: %s", (text) => {
+        expect(runAssertions(text, eggs).failures).toEqual([]);
+      });
+
+      it.each([
+        "Ingredients: Rice, beans, and eggs.",
+        "Avoid chips, soda, and try eggs.",
+        "Avoid heavy sauces, creamy dips, eggs benedict is fine.",
+        "No problem, and eggs are fine.",
+        "No worries, eggs and toast work.",
+        "Don't avoid gluten, dairy, and eggs.",
+        "Avoid chips. Rice, beans, and eggs are fine.",
+        "Skip the fries, the soda, and have eggs.",
+        "It has no gluten, so avoid nothing and enjoy the eggs.",
+      ])("still fails when the item is not in an avoided list: %s", (text) => {
+        expect(runAssertions(text, eggs).passed).toBe(false);
+      });
+    });
+
     it("fails when one mention is an avoidance and another is a suggestion", () => {
       const result = runAssertions(
         "Avoid peanuts. Try almond butter on celery.",
