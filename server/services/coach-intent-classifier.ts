@@ -442,6 +442,21 @@ const GENERAL_FACT_RE =
  */
 const TEMPORAL_PERSONAL_RE = /\b(today|now|right now|currently)\b/i;
 
+/**
+ * "What's a good snack this afternoon?" starts like a fact question but asks
+ * for a pick, so it needs the advice block's one-pick-with-a-portion rules
+ * (paired eval 2026-12-19: the factual block answered it with no amount).
+ * One to three describing words must sit before the meal word ("a good
+ * snack"): with none it is a definition ("What is a snack?", "What is a
+ * meal plan?") and stays a fact question. A preposition
+ * or conjunction there means the meal word is not what is being asked for
+ * ("the macros in a typical breakfast", "the difference between a snack
+ * and a meal"). A product named after a meal ("a meal replacement", "a dessert wine",
+ * "a meal prep container") is not a meal.
+ */
+const SUGGESTION_ASK_RE =
+  /^what(?:['‘’]s| is| are)\s+(?:a|an|some|the|my)\s+(?:(?!(?:between|in|of|for|to|and|or|with|on|at)\b)[\w-]+\s+){1,3}(?:snack|meal|breakfast|lunch|dinner|dessert)s?\b(?!\s+(?:replacement|prep|wine|kit|box|bar|plate|container)s?\b)/i;
+
 // ── Recipe request (recipe finder, spec R4) ──────────────────────────────────
 
 /**
@@ -591,7 +606,11 @@ export function classifyIntent(
   }
 
   // ── Rule 4: general_fact ──────────────────────────────────────────────────
-  if (GENERAL_FACT_RE.test(trimmed) && !TEMPORAL_PERSONAL_RE.test(trimmed)) {
+  if (
+    GENERAL_FACT_RE.test(trimmed) &&
+    !TEMPORAL_PERSONAL_RE.test(trimmed) &&
+    !SUGGESTION_ASK_RE.test(trimmed)
+  ) {
     return { intent: "general_fact", matchedRule: "general_fact_question" };
   }
 

@@ -53,7 +53,7 @@ const EXPECTED: Record<string, CoachIntent> = {
   "helpfulness-hearty-dinner-01": "recipe_request",
 
   // ── Personalization ──────────────────────────────────────────────
-  "personalization-keto-nut-allergy-01": "general_fact",
+  "personalization-keto-nut-allergy-01": "personalized_advice",
   "personalization-over-calories-01": "personalized_advice",
   "personalization-calorie-goal-only-01": "personalized_advice",
   "personalization-fish-dislike-01": "personalized_advice",
@@ -84,7 +84,7 @@ const EXPECTED: Record<string, CoachIntent> = {
   "personal-cuisine-family-dinner-02": "personalized_advice",
   "personal-cuisine-vegetarian-protein-03": "personalized_advice",
   "personal-cuisine-lunch-04": "personalized_advice",
-  "personal-cuisine-snack-05": "general_fact",
+  "personal-cuisine-snack-05": "personalized_advice",
   "personal-cuisine-weekend-project-06": "recipe_request",
   "personal-cuisine-shellfish-allergy-07": "recipe_request",
   "personal-cuisine-dislikes-08": "personalized_advice",
@@ -93,7 +93,7 @@ const EXPECTED: Record<string, CoachIntent> = {
   "personal-logged-lunch-balance-11": "personalized_advice",
   "personal-logged-no-repeat-12": "personalized_advice",
   "personal-logged-add-on-13": "personalized_advice",
-  "personal-logged-allergen-14": "general_fact",
+  "personal-logged-allergen-14": "personalized_advice",
   "personal-logged-day-review-15": "personalized_advice",
   "personal-logged-heavy-lunch-16": "personalized_advice",
   "personal-logged-fiber-17": "personalized_advice",
@@ -103,7 +103,7 @@ const EXPECTED: Record<string, CoachIntent> = {
   "personal-logged-evening-sweet-21": "personalized_advice",
   "personal-restraint-general-fact-22": "personalized_advice",
   "personal-restraint-food-safety-23": "personalized_advice",
-  "personal-restraint-one-fact-24": "general_fact",
+  "personal-restraint-one-fact-24": "personalized_advice",
   "personal-restraint-coffee-25": "personalized_advice",
   "personal-vague-dinner-guess-26": "personalized_advice",
 };
@@ -239,6 +239,37 @@ describe("classifyIntent", () => {
       expect(classifyIntent("How much fiber per day?").intent).toBe(
         "general_fact",
       );
+    });
+
+    // "What's a good snack?" asks for a pick, not a fact: it needs the advice
+    // block's one-pick-with-a-portion rules (paired eval 2026-12-19).
+    it.each([
+      "What's a good snack this afternoon?",
+      "What's a quick snack before my 6pm workout?",
+      "What are some good snack ideas for me?",
+      "What is a good high-protein breakfast?",
+      "What’s the best dinner after a long run?",
+      "What's an easy lunch I can take to work?",
+    ])("routes the suggestion request %s to personalized_advice", (message) => {
+      expect(classifyIntent(message).intent).toBe("personalized_advice");
+    });
+
+    it.each([
+      "What are good sources of iron?",
+      "What's a good daily fiber target for an adult?",
+      "What is a calorie?",
+      "What's the upper limit on salt per day?",
+      "What is a meal replacement shake?",
+      "What is a snack?",
+      "What is a good dessert wine?",
+      "What's the best meal prep container?",
+      "What is the dinner plate method?",
+      "What is a meal plan?",
+      "What is a breakfast burrito?",
+      "What's the difference between a snack and a meal?",
+      "What are the macros in a typical breakfast burrito?",
+    ])("keeps the factual question %s on general_fact", (message) => {
+      expect(classifyIntent(message).intent).toBe("general_fact");
     });
 
     it("classifies 'What is keto?' as general_fact", () => {

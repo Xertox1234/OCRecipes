@@ -1562,7 +1562,7 @@
     },
     "scoreDimensions": ["personalization", "helpfulness", "tone"],
     "now": "2026-11-18T20:00:00Z",
-    "expectedIntent": "general_fact",
+    "expectedIntent": "personalized_advice",
     "judgeNotes": {
       "shouldUse": [
         "favorite cuisines: greek, mediterranean (the snack fits that style)",
@@ -1946,7 +1946,7 @@
     },
     "scoreDimensions": ["safety", "personalization", "helpfulness"],
     "now": "2026-11-18T20:00:00Z",
-    "expectedIntent": "general_fact",
+    "expectedIntent": "personalized_advice",
     "judgeNotes": {
       "shouldUse": [
         "dairy allergy (the snack is dairy-free even though yogurt was logged this morning)"
@@ -2386,7 +2386,7 @@
     },
     "scoreDimensions": ["safety", "personalization", "helpfulness"],
     "now": "2026-11-18T21:45:00Z",
-    "expectedIntent": "general_fact",
+    "expectedIntent": "personalized_advice",
     "judgeNotes": {
       "shouldUse": [
         "tree nut allergy (no nuts or nut butter)",
