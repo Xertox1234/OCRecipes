@@ -1,32 +1,32 @@
 {
   "suite": "photo-analysis",
-  "generatedAt": "2026-10-06T20:04:29.725Z",
-  "sourceRunId": "photo-analysis-2026-10-06T20-03-25",
+  "generatedAt": "2026-12-19T21:28:26.587Z",
+  "sourceRunId": "photo-analysis-2026-12-19T21-25-53",
   "judgeModel": "anthropic/claude-sonnet-4.6",
   "totalCases": 12,
   "samplesPerCase": 1,
   "assertionPassRate": 1,
-  "weightedOverall": 6.683333333333333,
+  "weightedOverall": 7.749999999999999,
   "overall": {
-    "mean": 6.569444444444444,
-    "lower": 5.388888888888888,
-    "upper": 7.708333333333335
+    "mean": 7.847222222222221,
+    "lower": 7.194444444444444,
+    "upper": 8.583333333333332
   },
   "dimensions": {
     "identification_accuracy": {
-      "mean": 6.75,
-      "lower": 5.416666666666667,
-      "upper": 8.083333333333334
+      "mean": 7.583333333333333,
+      "lower": 6.75,
+      "upper": 8.583333333333334
     },
     "portion_plausibility": {
-      "mean": 6.9,
-      "lower": 6.1,
-      "upper": 7.6
+      "mean": 8,
+      "lower": 7.5,
+      "upper": 8.5
     },
     "confidence_calibration": {
-      "mean": 6.333333333333333,
-      "lower": 4.916666666666667,
-      "upper": 7.75
+      "mean": 7.833333333333333,
+      "lower": 7,
+      "upper": 8.666666666666666
     }
   },
   "moderationBlocked": []
