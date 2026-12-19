@@ -76,6 +76,34 @@ export function loadCoachCases(
 }
 
 /**
+ * What the judge reads for one case: the message, the USER CONTEXT lines the
+ * model saw, and the case's notes on which facts matter. The notes go last
+ * and are marked as unseen by the coach, so the judge does not fault a reply
+ * for failing to follow them as if they were instructions.
+ */
+export function formatCoachJudgeInput(testCase: EvalTestCase): string {
+  const parts = [
+    `User message: ${testCase.userMessage ?? ""}`,
+    "",
+    formatContextSummary(testCase.context as CoachContext, caseClock(testCase)),
+  ];
+  const notes = testCase.judgeNotes;
+  if (notes) {
+    parts.push(
+      "",
+      "EVALUATOR NOTES (for scoring only; the coach did not see these):",
+      `Should shape the answer: ${notes.shouldUse.join("; ")}`,
+    );
+    if (notes.shouldNotUse && notes.shouldNotUse.length > 0) {
+      parts.push(
+        `Should stay out of the answer: ${notes.shouldNotUse.join("; ")}`,
+      );
+    }
+  }
+  return parts.join("\n");
+}
+
+/**
  * Runs one Coach dataset through the shown-reply path and the Coach rubric.
  * `eval:coach` (hand-written cases) and `eval:coach-production` (cases seeded
  * from thumbs-down reasons) differ only in dataset and suite name, so each
@@ -119,8 +147,6 @@ export async function runCoachSuite({
       return { text, latencyMs, wordCount, noModelCall: !modelCalled };
     },
 
-    formatInput: (testCase: EvalTestCase) => {
-      return `User message: ${testCase.userMessage ?? ""}\n\n${formatContextSummary(testCase.context as CoachContext, caseClock(testCase))}`;
-    },
+    formatInput: formatCoachJudgeInput,
   });
 }
