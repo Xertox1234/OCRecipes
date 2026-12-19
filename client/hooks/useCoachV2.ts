@@ -11,7 +11,8 @@ const KEY = ["local", "coach-v2-enabled"] as const;
  */
 export function useCoachV2(): {
   enabled: boolean;
-  setEnabled: (on: boolean) => Promise<void>;
+  /** Resolves false when the save failed; the switch is then put back. */
+  setEnabled: (on: boolean) => Promise<boolean>;
 } {
   const queryClient = useQueryClient();
   const { data } = useQuery({
@@ -22,8 +23,11 @@ export function useCoachV2(): {
   });
   const setEnabled = useCallback(
     async (on: boolean) => {
+      const previous = queryClient.getQueryData<boolean>(KEY) ?? false;
       queryClient.setQueryData(KEY, on);
-      await setCoachV2Enabled(on);
+      const saved = await setCoachV2Enabled(on);
+      if (!saved) queryClient.setQueryData(KEY, previous);
+      return saved;
     },
     [queryClient],
   );

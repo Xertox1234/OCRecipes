@@ -43,6 +43,14 @@ describe("kit display parts", () => {
     expect(screen.getByText("kcal over")).toBeDefined();
   });
 
+  it("Ring with no goal shows a dash and 'no goal', not '0 left'", () => {
+    renderComponent(<Ring label="Calories" value={500} goal={0} unit="kcal" />);
+    expect(screen.getByText("–")).toBeDefined();
+    expect(screen.getByText("no goal")).toBeDefined();
+    expect(screen.queryByText("0")).toBeNull();
+    expect(screen.queryByText("kcal left")).toBeNull();
+  });
+
   it("Section titles and KitText titles are headers", () => {
     renderComponent(
       <Section title="Stats">

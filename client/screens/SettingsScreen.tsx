@@ -331,8 +331,12 @@ export default function SettingsScreen() {
           const next = !coachV2.enabled;
           void coachV2
             .setEnabled(next)
-            .then(() =>
-              toast.success(next ? "New Coach home on" : "New Coach home off"),
+            .then((saved) =>
+              saved
+                ? toast.success(
+                    next ? "New Coach home on" : "New Coach home off",
+                  )
+                : toast.error("Couldn't save that. Try again."),
             );
           break;
         }

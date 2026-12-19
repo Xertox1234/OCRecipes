@@ -62,7 +62,10 @@ import CoachPlusMenu, {
 import { PhotoThinking } from "@/components/coach/PhotoThinking";
 import { plusMenuItems } from "@/components/coach/coach-composer-utils";
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
-import { photoThinkingStep } from "@/components/coach/coach-thinking-utils";
+import {
+  photoSettleOutcome,
+  photoThinkingStep,
+} from "@/components/coach/coach-thinking-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
 import {
   COACH_BARCODE_USER_TEXT,
@@ -337,23 +340,16 @@ export default function CoachHomeScreen() {
         idAtSend,
         streaming: false,
       });
-      if (!arrived) {
-        // Not in the timeline yet: let go of the turn so the composer
-        // works, and look again shortly.
+      const outcome = photoSettleOutcome({ arrived, failure, replyText });
+      // Not in the timeline yet, or failed: let go of the turn so the
+      // composer works (and look again shortly if it may still arrive).
+      if (outcome.releaseTurn) {
         setSentText(null);
-        refreshSoon();
+        setError(outcome.error);
       }
-      if (failure) {
-        setSentText(null);
-        setError(
-          failure.atDailyLimit
-            ? "You've reached today's Coach limit."
-            : failure.message,
-        );
-      } else if (!arrived) {
-        setError("Your photo went through. The answer will show here shortly.");
-      } else if (replyText) {
-        AccessibilityInfo.announceForAccessibility(replyText);
+      if (outcome.refreshSoon) refreshSoon();
+      if (outcome.announce) {
+        AccessibilityInfo.announceForAccessibility(outcome.announce);
       }
     },
   });
