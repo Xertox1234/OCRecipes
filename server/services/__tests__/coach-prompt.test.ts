@@ -7,7 +7,7 @@ import {
   TEMPLATE_FINGERPRINT_CONTEXTS,
   type CoachContext,
 } from "../coach-prompt";
-import type { CoachIntent } from "../coach-intent-classifier";
+import { classifyIntent, type CoachIntent } from "../coach-intent-classifier";
 
 // Audit 2026-11-24 (L18): the hash was built from an empty context only, so
 // a sentence rendered only for a populated context (the SEVERE-allergy rule,
@@ -57,7 +57,7 @@ describe("coach-prompt template version", () => {
   // The hash feeds coach cache keys. A pure module move must not change it;
   // an intentional prompt edit updates this pin on purpose.
   it("matches the pinned value (last intended edit: today's food names, advice examples built on profile facts, best guess for a vague message, 2026-12-19)", () => {
-    expect(getSystemPromptTemplateVersion()).toBe("1ca3cda68fafd78f");
+    expect(getSystemPromptTemplateVersion()).toBe("0089384ed4a20139");
   });
 });
 
@@ -474,6 +474,18 @@ describe("coach prompt: specific, personal advice", () => {
   ])("has an example anchored on %s", (_label, marker) => {
     const examples = advice.slice(advice.indexOf("EXAMPLE EXCHANGES"));
     expect(examples).toMatch(marker);
+  });
+
+  // An example the classifier sends to another block is never shown for the
+  // case it teaches (docs/rules/ai-prompting.md).
+  it.each([
+    "I don't know what to eat for dinner.",
+    "What should I eat for a higher-protein breakfast?",
+    "What should I have for lunch?",
+    "I need a dinner the whole family will eat.",
+  ])("the new example %s is routed to the advice block", (message) => {
+    expect(advice).toContain(`User: '${message}'`);
+    expect(classifyIntent(message).intent).toBe("personalized_advice");
   });
 
   it("answers a vague message with a best guess before asking", () => {
