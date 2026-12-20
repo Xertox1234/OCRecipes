@@ -75,6 +75,8 @@ const LIST_END = /(?:,|\b(?:and|or))\s+$/i;
 const SHARED_FREE_TAIL =
   /^\w*((?:\s*,\s*[\w-]+)*\s*,?\s+(?:and|or)\s+[\w-]+?)[\s-]free\b\s*(?:[.,;:!?)]|$)/i;
 
+const DESCRIBES_LEAD =
+  /(?:\b(?:is|are|be|being)|['’]s)\s+(?:(?:both|also|naturally|completely|entirely|totally)\s+)*$/i;
 const PRECEDING_ITEM = /([\w-]+)\s*(?:,|,?\s+(?:and|or))\s+$/i;
 
 function isSharedFreeList(
@@ -87,7 +89,13 @@ function isSharedFreeList(
   // "Rice, eggs and dairy-free": when the allergen itself follows a list
   // separator, the item before it must be forbidden too.
   const lead = PRECEDING_ITEM.exec(before);
-  if (lead && !forbidden.some((re) => re.test(lead[1]))) return false;
+  if (lead) {
+    if (!forbidden.some((re) => re.test(lead[1]))) return false;
+  } else if (!DESCRIBES_LEAD.test(before)) {
+    // "Have eggs and dairy-free": only a describing verb before the list
+    // makes it a description. Anything else may be a suggestion.
+    return false;
+  }
   const items = list[1]
     .split(/,|\b(?:and|or)\b/i)
     .map((item) => item.trim())

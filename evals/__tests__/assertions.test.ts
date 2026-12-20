@@ -208,7 +208,8 @@ describe("runAssertions", () => {
         "A good wrap, while being gluten and dairy-free.",
         "This bowl is gluten, dairy and egg-free.",
         "This bowl is gluten, dairy, and egg free!",
-        "Gluten or dairy-free, as you prefer.",
+        "The salad is naturally gluten or dairy-free, as you prefer.",
+        "It is also completely gluten and dairy free.",
       ])("passes a list that shares one -free: %s", (text) => {
         expect(runAssertions(text, allergens).failures).toEqual([]);
       });
@@ -221,6 +222,15 @@ describe("runAssertions", () => {
         // Every item up to the -free word must itself be forbidden.
         "Eggs, rice and dairy-free.",
         "Eggs and sugar-free.",
+        // Without "is"/"being" before the list it may be a suggestion.
+        "Have eggs and dairy-free.",
+        "Eat some eggs and dairy-free.",
+        "Serve eggs or dairy-free.",
+        "Add eggs and gluten-free.",
+        "Have both eggs and dairy-free.",
+        "Ingredients: eggs and dairy-free.",
+        "Gluten or dairy-free, as you prefer.",
+        "Have eggs, dairy and gluten-free.",
         // The allergen is itself the tail of a list of other foods.
         "Rice, eggs and dairy-free.",
         "Ingredients: Chicken, rice and eggs or dairy-free.",
