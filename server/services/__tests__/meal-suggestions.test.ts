@@ -636,19 +636,52 @@ describe("meal-suggestions", () => {
 
     // Measured 2026-12-20: without this line the model put soy sauce in a
     // suggestion for a gluten-allergic user in 3 of 6 real calls.
-    it("warns the model about hidden allergen sources such as soy sauce", async () => {
+    const HIDDEN_NOTE =
+      "soy sauce and most teriyaki sauces contain wheat/gluten (use tamari";
+    const systemPromptFor = async (allergies: string[] | null) => {
       mockCreate.mockResolvedValue(
         createMockChatCompletion(JSON.stringify(validAIResponse)),
       );
+      await generateMealSuggestions({
+        ...baseInput,
+        userProfile: allergies
+          ? ({
+              allergies: allergies.map((name) => ({
+                name,
+                severity: "moderate",
+              })),
+            } as unknown as MealSuggestionInput["userProfile"])
+          : null,
+      });
+      return mockCreate.mock.calls[0][1].messages[0].content as string;
+    };
 
-      await generateMealSuggestions(baseInput);
+    it.each([
+      [["wheat"]],
+      [["gluten"]],
+      [["Gluten"]],
+      [["milk", "wheat"]],
+      [["celiac disease"]],
+    ])(
+      "warns about hidden gluten sources such as soy sauce for allergies %j",
+      async (allergies) => {
+        expect(await systemPromptFor(allergies)).toContain(HIDDEN_NOTE);
+      },
+    );
 
-      const systemMessage = mockCreate.mock.calls[0][1].messages[0]
-        .content as string;
-      expect(systemMessage).toContain(
-        "soy sauce and most teriyaki sauces contain wheat/gluten (use tamari",
-      );
-    });
+    // Measured 2026-12-20 (eval run 50588101036): with the note sent to
+    // everyone, the model wrote tamari for users with no gluten allergy.
+    it.each([[null], [[]], [["milk"]], [["soy", "eggs"]]])(
+      "leaves the hidden gluten note out for allergies %j",
+      async (allergies) => {
+        const prompt = await systemPromptFor(allergies);
+        expect(prompt).not.toContain(HIDDEN_NOTE);
+        expect(prompt).not.toContain("tamari");
+        expect(prompt).toContain(
+          "treat them as absolute exclusions.\nNever recommend extreme",
+        );
+      },
+    );
 
     // The route floors the remaining budget at 0, so a user at or over their
     // calorie target reaches the model as "REMAINING BUDGET: 0 cal". Without

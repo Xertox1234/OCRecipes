@@ -10,6 +10,22 @@ import { sanitizeUserInput } from "./ai-safety";
 export const HIDDEN_ALLERGEN_SOURCES_NOTE =
   "Hidden allergen sources to watch for: soy sauce and most teriyaki sauces contain wheat/gluten (use tamari for gluten-free dishes); Parmesan and some aged cheeses may contain trace gluten; store-bought broths often contain allergens — specify allergen-free versions or use fresh alternatives when relevant.";
 
+/**
+ * True when the profile lists a wheat or gluten allergy: the `wheat` id the
+ * app stores, or a typed name such as "gluten" or "celiac disease".
+ */
+export function hasWheatOrGlutenAllergy(
+  userProfile: UserProfile | null | undefined,
+): boolean {
+  const allergies = userProfile?.allergies;
+  if (!Array.isArray(allergies)) return false;
+  return (allergies as { name?: unknown }[]).some(
+    (allergy) =>
+      typeof allergy?.name === "string" &&
+      /wheat|gluten|c[oe]?eliac/i.test(allergy.name),
+  );
+}
+
 export interface DietaryContextOptions {
   /**
    * Controls allergen detail level:

@@ -7,6 +7,7 @@ import { OPENAI_TIMEOUT_HEAVY_MS } from "../lib/openai";
 import { SYSTEM_PROMPT_BOUNDARY, sanitizeUserInput } from "../lib/ai-safety";
 import {
   buildDietaryContext,
+  hasWheatOrGlutenAllergy,
   HIDDEN_ALLERGEN_SOURCES_NOTE,
 } from "../lib/dietary-context";
 import { buildDismissalContext } from "../lib/dismissal-context";
@@ -153,11 +154,16 @@ export async function generateMealSuggestions(
           .join("\n")
       : "No meals planned yet today.";
 
+  // Sent only to users with a wheat or gluten allergy. Sent to everyone, it
+  // made the model write tamari for users with no such allergy.
+  const hiddenGlutenNote = hasWheatOrGlutenAllergy(input.userProfile)
+    ? `${HIDDEN_ALLERGEN_SOURCES_NOTE}\n`
+    : "";
+
   const systemPrompt = `You are a professional nutritionist and meal planner. Generate exactly 3 meal suggestions that are practical, balanced, and tailored to the user's needs.
 Be encouraging and practical. Suggest meals that feel achievable, not aspirational.
 ALLERGY SAFETY: If the user has listed allergens, NEVER suggest meals containing those allergens. Allergies are safety-critical — treat them as absolute exclusions.
-${HIDDEN_ALLERGEN_SOURCES_NOTE}
-Never recommend extreme calorie restriction or any advice that could promote disordered eating.
+${hiddenGlutenNote}Never recommend extreme calorie restriction or any advice that could promote disordered eating.
 Return JSON only.
 
 ${SYSTEM_PROMPT_BOUNDARY}`;
