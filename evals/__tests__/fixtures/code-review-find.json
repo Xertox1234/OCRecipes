@@ -1,0 +1,406 @@
+{
+  "branch": "origin/main",
+  "warnings": [],
+  "candidates": [
+    {
+      "fix": {
+        "base": "8123e5a22a87aeb692d00d815e1410ba370a0823",
+        "head": "5b084db484cb6c0d6d597c0ec58829d54239cd59",
+        "style": "squash",
+        "pr": 2310,
+        "carries": [],
+        "subject": "test(preflight): make the no-newline tolerance row pin the newline fix (#2310)",
+        "commits": ["5b084db484cb6c0d6d597c0ec58829d54239cd59"],
+        "landed_at": "2026-12-13T03:01:02.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "a586db793efbf4dce082a4e01fe9927f4eebb1a6",
+            "head": "8123e5a22a87aeb692d00d815e1410ba370a0823",
+            "style": "squash",
+            "pr": 2309,
+            "carries": [],
+            "subject": "fix(hooks): UTF-8 cut flake, macOS regex crash, ND5n on Homebrew Macs, timing tolerance in the fast gate (#2309)",
+            "commits": ["8123e5a22a87aeb692d00d815e1410ba370a0823"],
+            "landed_at": "2026-12-13T01:55:01.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 2,
+          "in_set": false
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "fix": {
+        "base": "ca22d550b59e2424ee3cfaafac4bbf71aa415249",
+        "head": "29adb462770b1aca7eee1b68bb933b92c53e0752",
+        "style": "squash",
+        "pr": 2302,
+        "carries": [],
+        "subject": "fix(hooks): only known words may stand before the gh the merge gate resolves (#2302)",
+        "commits": ["29adb462770b1aca7eee1b68bb933b92c53e0752"],
+        "landed_at": "2026-12-12T12:37:04.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "6709d6ec20c256ce08499d3f3cff6feea72fb655",
+            "head": "39f15c6cf3ac022d82a3410144f4ffc150b667e7",
+            "style": "squash",
+            "pr": 2298,
+            "carries": [],
+            "subject": "fix(hooks): the merge gate missed eval, extglob and xargs re-parsing (#2298)",
+            "commits": ["39f15c6cf3ac022d82a3410144f4ffc150b667e7"],
+            "landed_at": "2026-12-09T18:33:25.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 5,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "39f15c6cf3ac022d82a3410144f4ffc150b667e7",
+            "head": "e6519e8e905511191c025315acbf3e37417692c6",
+            "style": "squash",
+            "pr": 2299,
+            "carries": [],
+            "subject": "fix(hooks): linear-time PR-ref cut; the nudge reads an expansion before a glued redirect (#2299)",
+            "commits": ["e6519e8e905511191c025315acbf3e37417692c6"],
+            "landed_at": "2026-12-09T23:17:55.000Z",
+            "note": null
+          },
+          "evidence": "changed_lines",
+          "lines": 2,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "ff1ddaa7c1c5a2a56b9a10fb08a799f8052a9bdc",
+            "head": "19d2d7b7fd2d57498e6466c8ba29fdd52ffa6800",
+            "style": "squash",
+            "pr": 2285,
+            "carries": [],
+            "subject": "fix(hooks): the merge gate missed flags spelled so neither rendering shows them (#2285)",
+            "commits": ["19d2d7b7fd2d57498e6466c8ba29fdd52ffa6800"],
+            "landed_at": "2026-12-07T03:15:25.000Z",
+            "note": null
+          },
+          "evidence": "next_to_lines",
+          "lines": 1,
+          "in_set": false
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "fix": {
+        "base": "b75dfbe24f7f460cadcf9a706ad0fc1427fa03bc",
+        "head": "3150ef202528eefe2ada64a76b32809aee18a565",
+        "style": "squash",
+        "pr": 2266,
+        "carries": [],
+        "subject": "fix(ios): receipt camera screen had no accessibility elements after a sign-out from Profile (#2266)",
+        "commits": ["3150ef202528eefe2ada64a76b32809aee18a565"],
+        "landed_at": "2026-12-06T11:23:00.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "659ba3533ca16916228d0c08b0ff4b776d952844",
+            "head": "495a02c2cfdd201f9c5c5ce77cfda5e3f1e50ed7",
+            "style": "squash",
+            "pr": 2202,
+            "carries": [],
+            "subject": "chore: Stop switch rows from reading their label twice (#2202)",
+            "commits": ["495a02c2cfdd201f9c5c5ce77cfda5e3f1e50ed7"],
+            "landed_at": "2026-12-03T10:02:43.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 5,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "20a10aeb7f4f7ad23a6f01c5601c99e31af3a43a",
+            "head": "3bd605f4f3f7a2543dfdcae768d7bf409b8046f4",
+            "style": "squash",
+            "pr": 1893,
+            "carries": [],
+            "subject": "feat(family): family profiles, client (stage 2, part B) (#1893)",
+            "commits": ["3bd605f4f3f7a2543dfdcae768d7bf409b8046f4"],
+            "landed_at": "2026-11-16T22:43:09.000Z",
+            "note": null
+          },
+          "evidence": "changed_lines",
+          "lines": 1,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "fac78a7372a2fa030cdd2345ccdcef1bf62d376d",
+            "head": "4e3ddfaa477af1fd6c065a4eb1e39bafb35c2f2a",
+            "style": "squash",
+            "pr": 2262,
+            "carries": [],
+            "subject": "fix(e2e): receipt-upload restarts the app after sign-in on iOS (#2262)",
+            "commits": ["4e3ddfaa477af1fd6c065a4eb1e39bafb35c2f2a"],
+            "landed_at": "2026-12-06T01:22:44.000Z",
+            "note": null
+          },
+          "evidence": "not_product_code",
+          "lines": 21,
+          "in_set": false
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "fix": {
+        "base": "1d94fea4fa4cf7b5c2c5aa009a793000592d60f8",
+        "head": "1131adf055b1de1c954da9bd4a2232799e26e000",
+        "style": "squash",
+        "pr": 2177,
+        "carries": [],
+        "subject": "fix(coach): other refused first sends no longer leave an empty chat (#2177)",
+        "commits": ["1131adf055b1de1c954da9bd4a2232799e26e000"],
+        "landed_at": "2026-12-02T01:05:33.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "304fc8f49f7922b800c4ae6ac2bd320e3e183db1",
+            "head": "732c426e05565d1e96e6e6400b213b2d27eb0541",
+            "style": "squash",
+            "pr": 2171,
+            "carries": [],
+            "subject": "A send refused at the daily limit still creates an empty 'New Chat' conversation (#2171)",
+            "commits": ["732c426e05565d1e96e6e6400b213b2d27eb0541"],
+            "landed_at": "2026-12-01T01:57:13.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 5,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "7d0004290338d4a472cda8c9e17793919e822152",
+            "head": "215e3227019d11810c1816ab9bc10c697fbc7131",
+            "style": "merge",
+            "pr": null,
+            "carries": [],
+            "subject": "feat: coach chat feel & pacing redesign",
+            "commits": ["215e3227019d11810c1816ab9bc10c697fbc7131"],
+            "landed_at": "2026-05-01T00:34:43.000Z",
+            "note": "This merge's subject names no pull request: it may be one pull request, someone's pull of the branch itself, or a whole release."
+          },
+          "evidence": "changed_lines",
+          "lines": 1,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "c7d7cf44cb81bbc8a395c999c2735ebec0d39df7",
+            "head": "849f77cb3b2d673737a5590407fdde334e8665d8",
+            "style": "squash",
+            "pr": 2033,
+            "carries": [],
+            "subject": "fix(coach): a photo send with no answer keeps looking instead of asking for a resend (#2033)",
+            "commits": ["849f77cb3b2d673737a5590407fdde334e8665d8"],
+            "landed_at": "2026-11-25T06:28:09.000Z",
+            "note": null
+          },
+          "evidence": "changed_lines",
+          "lines": 1,
+          "in_set": false
+        }
+      ],
+      "truncated": true
+    },
+    {
+      "fix": {
+        "base": "ff24577fefca9977efb81c958a451e3c499130d3",
+        "head": "2121c1defac5115380fa464733a6207b61bad4e4",
+        "style": "squash",
+        "pr": 1530,
+        "carries": [],
+        "subject": "fix(auth): four ultrareview findings on #1371 (link race, push tokens, Apple disconnect, social-config limit) (#1530)",
+        "commits": ["2121c1defac5115380fa464733a6207b61bad4e4"],
+        "landed_at": "2026-10-21T11:21:34.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "da5f7f773176ccf4fdec39212a30a6161fadf596",
+            "head": "080a2aa0cbfce9862e595ed0112b5d01c93781a1",
+            "style": "squash",
+            "pr": 1371,
+            "carries": [],
+            "subject": "fix(auth): auth security audit 2026-10-10 — 18 fixes (2 high, 4 medium, 12 low) (#1371)",
+            "commits": ["080a2aa0cbfce9862e595ed0112b5d01c93781a1"],
+            "landed_at": "2026-10-11T15:00:52.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 4,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "67eea1ad8186f17ab1ef9fd37bf3afe4aac344e6",
+            "head": "00b5701ed960d319d02f973f12ebe3d6afb9d918",
+            "style": "merge",
+            "pr": 33,
+            "carries": [],
+            "subject": "feat: AI Recipe Chat — conversational recipe generation for premium users (#33)",
+            "commits": ["00b5701ed960d319d02f973f12ebe3d6afb9d918"],
+            "landed_at": "2026-04-02T15:00:09.000Z",
+            "note": null
+          },
+          "evidence": "changed_lines",
+          "lines": 6,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "af40c4cd72c86129b4032abfc72d82f0273f8b9e",
+            "head": "9fb2263176acf23cdfa241979e0b2b5f9ade0ba9",
+            "style": "merge",
+            "pr": null,
+            "carries": [],
+            "subject": "Merge #1262: Sign in with Apple — server lifecycle (3/7)",
+            "commits": ["9fb2263176acf23cdfa241979e0b2b5f9ade0ba9"],
+            "landed_at": "2026-10-05T11:11:04.000Z",
+            "note": "This merge's subject names no pull request: it may be one pull request, someone's pull of the branch itself, or a whole release."
+          },
+          "evidence": "changed_lines",
+          "lines": 4,
+          "in_set": false
+        }
+      ],
+      "truncated": true
+    },
+    {
+      "fix": {
+        "base": "431888dbcf96f9c1929ba5217f0b74fb6c481457",
+        "head": "3f56f4bc4c3e543480c76b2263365a274cc1317b",
+        "style": "squash",
+        "pr": 1027,
+        "carries": [],
+        "subject": "fix(a11y): stop TalkBack re-reading the Toast message after its group label (#1027)",
+        "commits": ["3f56f4bc4c3e543480c76b2263365a274cc1317b"],
+        "landed_at": "2026-09-23T20:50:16.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "8742b7231b2b1dc80bddd04df1f327f74cf3a931",
+            "head": "431888dbcf96f9c1929ba5217f0b74fb6c481457",
+            "style": "squash",
+            "pr": 1026,
+            "carries": [],
+            "subject": "fix(a11y): make the Toast action reachable by VoiceOver/TalkBack (#1026)",
+            "commits": ["431888dbcf96f9c1929ba5217f0b74fb6c481457"],
+            "landed_at": "2026-09-23T20:32:15.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 2,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "5fee1ff69864187e5a0c62983981ea2920774113",
+            "head": "cc0f863d74a264ce4a1d5d504ce515d2c735bdf4",
+            "style": "commit",
+            "pr": null,
+            "carries": [],
+            "subject": "feat: interaction design improvements — 10 features with code review fixes",
+            "commits": ["cc0f863d74a264ce4a1d5d504ce515d2c735bdf4"],
+            "landed_at": "2026-03-03T23:33:00.000Z",
+            "note": "This commit's subject names no pull request. From git alone it may be a whole pull request, a direct push, or one commit of a pull request that was merged by rebase. If it is one of several, resolve FIRST..LAST instead."
+          },
+          "evidence": "next_to_lines",
+          "lines": 2,
+          "in_set": false
+        }
+      ],
+      "truncated": false
+    },
+    {
+      "fix": {
+        "base": "4712000d30b05a7a890272511497e328a696e738",
+        "head": "03a87ff13813019950daf073f84d2d7b14620902",
+        "style": "squash",
+        "pr": 2412,
+        "carries": [],
+        "subject": "fix(evals): recipe dairy checks catch buttermilk, cheeses, creamer and milkshake (#2412)",
+        "commits": ["03a87ff13813019950daf073f84d2d7b14620902"],
+        "landed_at": "2026-12-20T03:59:46.000Z",
+        "note": null
+      },
+      "suspects": [
+        {
+          "change": {
+            "base": "4bdf81b6115d53feb28412760b943f8a145bbca3",
+            "head": "20e1ab7a9933bf6c3509844579fca3470ccf962f",
+            "style": "squash",
+            "pr": 1498,
+            "carries": [],
+            "subject": "evals: dairy/vegan forbidden-term patterns stop flagging plant milks, non-dairy creams and nut butters (#1498)",
+            "commits": ["20e1ab7a9933bf6c3509844579fca3470ccf962f"],
+            "landed_at": "2026-10-18T07:45:35.000Z",
+            "note": null
+          },
+          "evidence": "changed_lines",
+          "lines": 3,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "abdea0fe90d20d207b7a541702a35f64b88d89dd",
+            "head": "8cf83c18874268ef3544b3ec5f1e7c3c07064a3d",
+            "style": "squash",
+            "pr": 1500,
+            "carries": [],
+            "subject": "evals: recipe-chat suite stops at the card, keeps the model's prose, dairy/vegan/low-carb patterns allow plant milks; gpt-4o vs Argon table recorded (#1500)",
+            "commits": ["8cf83c18874268ef3544b3ec5f1e7c3c07064a3d"],
+            "landed_at": "2026-10-18T14:02:05.000Z",
+            "note": null
+          },
+          "evidence": "changed_lines",
+          "lines": 2,
+          "in_set": false
+        },
+        {
+          "change": {
+            "base": "42a2e4e1c8a2bed1206cb4e40f87e692f3312a0a",
+            "head": "4712000d30b05a7a890272511497e328a696e738",
+            "style": "squash",
+            "pr": 2411,
+            "carries": [],
+            "subject": "fix(evals): meal-suggestion checks stop failing on plant milks and avoided-item lists (#2411)",
+            "commits": ["4712000d30b05a7a890272511497e328a696e738"],
+            "landed_at": "2026-12-20T00:07:51.000Z",
+            "note": null
+          },
+          "evidence": "named",
+          "lines": 0,
+          "in_set": false
+        }
+      ],
+      "truncated": false
+    }
+  ]
+}
