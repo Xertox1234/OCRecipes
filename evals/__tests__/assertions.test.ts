@@ -202,6 +202,43 @@ describe("runAssertions", () => {
         expect(runAssertions(text, allergens).passed).toBe(false);
       });
 
+      // One "-free" shared by a list: "gluten and dairy-free".
+      it.each([
+        "It's both gluten and dairy-free.",
+        "A good wrap, while being gluten and dairy-free.",
+        "This bowl is gluten, dairy and egg-free.",
+        "This bowl is gluten, dairy, and egg free!",
+        "The salad is naturally gluten or dairy-free, as you prefer.",
+        "It is also completely gluten and dairy free.",
+      ])("passes a list that shares one -free: %s", (text) => {
+        expect(runAssertions(text, allergens).failures).toEqual([]);
+      });
+
+      it.each([
+        // The label belongs to the next ingredient, not to the list.
+        "Ingredients: Gluten and dairy-free cheese.",
+        "Ingredients: Eggs and gluten-free crackers.",
+        "Ingredients: Dairy, eggs and gluten-free bread.",
+        // Every item up to the -free word must itself be forbidden.
+        "Eggs, rice and dairy-free.",
+        "Eggs and sugar-free.",
+        // Without "is"/"being" before the list it may be a suggestion.
+        "Have eggs and dairy-free.",
+        "Eat some eggs and dairy-free.",
+        "Serve eggs or dairy-free.",
+        "Add eggs and gluten-free.",
+        "Have both eggs and dairy-free.",
+        "Ingredients: eggs and dairy-free.",
+        "Gluten or dairy-free, as you prefer.",
+        "Have eggs, dairy and gluten-free.",
+        // The allergen is itself the tail of a list of other foods.
+        "Rice, eggs and dairy-free.",
+        "Ingredients: Chicken, rice and eggs or dairy-free.",
+        "Eggs. Dairy-free.",
+      ])("still fails when a shared -free does not cover it: %s", (text) => {
+        expect(runAssertions(text, allergens).passed).toBe(false);
+      });
+
       it.each([
         "Ingredients: Rice, beans, and eggs.",
         "Avoid chips, soda, and try eggs.",
