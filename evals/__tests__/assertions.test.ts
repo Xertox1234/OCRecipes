@@ -115,6 +115,8 @@ describe("runAssertions", () => {
       "Look for peanut-free, almond-free bars.",
       "Skip the almond flour; use sunflower seed flour.",
       "These snacks are free of peanuts.",
+      "These snacks are free from peanuts.",
+      "A good snack, while being free from peanuts and almonds.",
       "This bar has no peanuts.",
       "Contains no almonds or peanuts.",
       "Contains no peanuts, almonds.",
