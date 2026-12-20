@@ -1,0 +1,33 @@
+{
+  "suite": "front-label",
+  "generatedAt": "2026-12-20T06:12:13.511Z",
+  "sourceRunId": "front-label-2026-12-20T05-52-46",
+  "judgeModel": "anthropic/claude-sonnet-4.6",
+  "totalCases": 8,
+  "samplesPerCase": 1,
+  "assertionPassRate": 1,
+  "weightedOverall": 8.65,
+  "overall": {
+    "mean": 8.5,
+    "lower": 7.124999999999999,
+    "upper": 9.666666666666666
+  },
+  "dimensions": {
+    "field_accuracy": {
+      "mean": 10,
+      "lower": 10,
+      "upper": 10
+    },
+    "claims_fidelity": {
+      "mean": 7.75,
+      "lower": 6,
+      "upper": 9.375
+    },
+    "confidence_calibration": {
+      "mean": 7.75,
+      "lower": 5.25,
+      "upper": 10
+    }
+  },
+  "moderationBlocked": []
+}
