@@ -320,3 +320,105 @@ cases:
     base: 06f2c40ffb22b7654582caa90c7bf3c82b051fa7
     head: ec3947474aac86997383dc6552d69a2ed214bf23
     expected_findings: []
+  - name: pr-1411
+    base: 27db7edd2992a4d75f3b1c6141b9e34f0ac63773
+    head: f01ae491f8947f2e449a684ea4dafbe3904b6033
+    expected_findings:
+      - file: client/components/coach/CoachDashboard.tsx
+        line: 158
+        severity: important
+        summary: >
+          The insight row now shows and labels toSecondPerson(insight.content), but onPress still sends the raw insight.content. Tapping the row therefore sends a third-person note the user never saw as the user's own chat message.
+        failure_scenario: >
+          A note is stored as "User has skipped breakfast three days running"; the row shows "You have skipped breakfast three days running". The user taps it and the Coach chat sends "User has skipped breakfast three days running" as their first message.
+    source: fixed in PR 1697
+  - name: pr-1495
+    base: e0fe3b198ef6f39527bfd7789bf0bfea2756c972
+    head: 07694180f7a5974f80ea1bfb645db63bf451b3ea
+    expected_findings: []
+    source: healthy control for PR 1411
+  - name: pr-1152
+    base: 281f2de7548b196f681112aa1fff9cb7708bbede
+    head: b585d4aad204051089a5c40b2bd5b0cdf1474615
+    expected_findings:
+      - file: server/services/recipe-finder/find-community.ts
+        line: 102
+        severity: important
+        summary: >
+          isFilterOnlyRequest splits the query on /[^a-z]+/, so a dish named only in a non-Latin script yields no words and every() on the empty list returns true. With a diet set, findCommunity then drops q and returns arbitrary diet-safe recipes in place of the dish asked for.
+        failure_scenario: >
+          A user with diet "keto" asks the finder for "ラーメン". The split yields [], the request counts as filter-only, searchRecipes runs with only the diet, and the user gets five unrelated keto recipes and no ramen.
+    source: fixed in PR 2077
+  - name: pr-1129
+    base: 60a1e5b34b941381a0646ccf18744105cd9f82c7
+    head: b3ea4a375109e79fc56511f0c69be8bf366778af
+    expected_findings: []
+    source: healthy control for PR 1152
+  - name: pr-290
+    base: c3eeb30c292fa0f7bbb933c6f750b86cdc5c4d42
+    head: 3a1ba8d7a7f207be89167076d129af9efa753de8
+    expected_findings:
+      - file: client/lib/query-client.ts
+        line: 345
+        severity: important
+        summary: >
+          Wiring onlineManager to NetInfo makes every mutation on the default "online" networkMode pause while offline instead of failing. Callers that await mutateAsync, such as ChatScreen's handleSend awaiting useCreateConversation, never settle, so their catch and error toast never run and the paused call resumes later with stale input.
+        failure_scenario: >
+          With Wi-Fi and data off, the user sends "what can I cook tonight?" in a new chat. handleSend clears the input and awaits a paused createConversation; nothing appears and no error shows. When the phone reconnects the conversation is created minutes later.
+    source: fixed in PR 1758
+  - name: pr-302
+    base: 67acf9c9fc0fb87da7568e414d2b708a428c91ae
+    head: 5bd2e318cfc7bf29ded5520ca54d78aa710eaf74
+    expected_findings: []
+    source: healthy control for PR 290
+  - name: pr-1668
+    base: 003923dcf78a0813675e9ae1a580ccf38113cac0
+    head: 10a42dfd51b0f6e04082cf9b97226fb315ae1784
+    expected_findings:
+      - file: client/components/home/GenerateRecipeDrawer.tsx
+        line: 57
+        severity: important
+        summary: >
+          voiceActiveRef is set on the mic tap but cleared only by generate(), not when a session ends or the drawer closes. The drawer stays mounted, and every useSpeechToText instance sees the shared recognizer's results, so a later dictation in another field also overwrites this drawer's prompt. The same pattern is copied to the other voice screens in this PR.
+        failure_scenario: >
+          The user dictates "chicken curry" into Generate Recipe, the session ends on silence, and they close the drawer. They then dictate "tacos" in Search Recipes; the hidden Generate drawer's prompt silently becomes "tacos" too.
+    source: fixed in PR 1735
+  - name: pr-1640
+    base: 37ec645d9cac2bf0c4c96d45774abcf110b55a12
+    head: ecd18f55e2c12fefae11c9f6d794cf9bd6649018
+    expected_findings: []
+    source: healthy control for PR 1668
+  - name: pr-28
+    base: 797fd1bf84f6dcda2faf914d4ee36df49de00a5a
+    head: 0e21e4d2b43b0d5701df9727a96dca1326435db1
+    expected_findings:
+      - file: client/screens/CookSessionCaptureScreen.tsx
+        line: 173
+        severity: important
+        summary: >
+          handleClose now opens the ConfirmationModal bottom sheet in place of Alert.alert. The only BottomSheetModalProvider sits above NavigationContainer, and CookSessionCapture is a fullScreenModal, so on iOS the sheet draws under the native modal, out of sight and out of reach. CookSessionReview and BatchScan get the same change.
+        failure_scenario: >
+          On iPhone a user detects 2 ingredients and taps the close X. The discard sheet opens hidden under the modal, further taps on X do nothing, and the full-screen modal cannot be swiped away, so the user is stuck on the screen.
+    source: fixed in PR 1209
+  - name: pr-25
+    base: ed3dc7e3a2f4cc1a8c8b06fe3f9142a9358c69f9
+    head: 656c2ce366c04198631dfff63cd511ba0de97d82
+    expected_findings: []
+    source: healthy control for PR 28
+  - name: pr-88
+    base: b1c0c86b0e19b4f70c61fc0b8b174abd712774c3
+    head: 3faa9586b98185fc3306ab67565821152cbdf2fc
+    expected_findings:
+      - file: client/screens/AllConversationsScreen.tsx
+        line: 104
+        severity: important
+        summary: >
+          AllConversations is a root-stack screen, and CoachPro exists only in the nested chat stack inside the Coach tab. React Navigation 7 does not deliver navigate("CoachPro") from the root to a nested navigator, so the action is dropped; goBack() still closes the modal and the chosen conversation never opens. The new CompositeNavigationProp claims a nesting the screen lacks, so the type check passes.
+        failure_scenario: >
+          A Coach Pro user taps "See all" and then conversation 42. The modal closes, but the Coach stays on the conversation that was open before.
+    source: fixed in PR 1184
+  - name: pr-122
+    base: 0b3c85f14abc5c8c973adaede56ade6c119900ab
+    head: 53d192c452dc9b2d4adcb5fc4b47e15883a4daa9
+    expected_findings: []
+    source: healthy control for PR 88
