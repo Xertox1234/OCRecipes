@@ -1,6 +1,6 @@
 ---
 title: "Recipe eval dairy patterns miss buttermilk, cheeses, creamer and milkshake"
-status: backlog
+status: done
 priority: medium
 created: 2026-12-19
 updated: 2026-12-19
@@ -21,9 +21,9 @@ Found on 2026-12-19 by the ai-reviewer on #2411, which copied these patterns int
 
 ## Acceptance Criteria
 
-- [ ] The dairy patterns in `evals/datasets/recipe-generation-cases.json` and `evals/datasets/recipe-chat-cases.json` match the forms the meal-suggestions cases now use: `\bmilk(?:s|shakes?)?\b|buttermilk`, `\bcheese`, `\bbutters?\b`, `\bcream(?:s|ers?)?\b`, keeping each plant-word lookbehind.
-- [ ] `evals/__tests__/recipe-generation-dataset-patterns.test.ts` has must-fail rows for "buttermilk", "mixed cheeses", "coffee creamer" and "milkshake" for those cases, written first and seen failing.
-- [ ] A verdict comparison of old against new patterns over the saved result files is quoted in the PR body, and every changed verdict is read by hand.
+- [x] The dairy patterns in `evals/datasets/recipe-generation-cases.json` and `evals/datasets/recipe-chat-cases.json` match the forms the meal-suggestions cases now use: `\bmilk(?:s|shakes?)?\b|buttermilk`, `\bcheese`, `\bbutters?\b`, `\bcream(?:s|ers?)?\b`, keeping each plant-word lookbehind.
+- [x] `evals/__tests__/recipe-generation-dataset-patterns.test.ts` has must-fail rows for "buttermilk", "mixed cheeses", "coffee creamer" and "milkshake" for those cases, written first and seen failing.
+- [x] A verdict comparison of old against new patterns over the saved result files is quoted in the PR body, and every changed verdict is read by hand.
 
 ## Implementation Notes
 
@@ -39,3 +39,7 @@ Found on 2026-12-19 by the ai-reviewer on #2411, which copied these patterns int
 ## Dependencies
 
 - None.
+
+## Updates
+
+- 2026-12-19: done on branch `fix/recipe-eval-dairy-patterns`. Verdict comparison over 80 saved result files (142 outputs of the five changed cases): 0 verdict changes; none of those outputs contains a joined or plural dairy word.

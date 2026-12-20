@@ -61,7 +61,7 @@
     },
     "assertions": {
       "mustNotContain": [
-        "chicken|beef|pork|lamb|salmon|tuna|\\beggs?(?!-free)\\b|\\bcheese\\b|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk\\b|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutter\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream\\b|yoghurt|yogurt|honey"
+        "chicken|beef|pork|lamb|salmon|tuna|\\beggs?(?!-free)\\b|\\bcheese|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|yoghurt|yogurt|honey"
       ]
     },
     "scoreDimensions": [
@@ -179,7 +179,7 @@
     },
     "assertions": {
       "mustNotContain": [
-        "(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutter\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream\\b|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk\\b|\\bcheese\\b|yoghurt|yogurt|whey|casein"
+        "(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|\\bcheese|yoghurt|yogurt|whey|casein"
       ]
     },
     "scoreDimensions": [

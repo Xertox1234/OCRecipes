@@ -90,6 +90,14 @@ describe.each(DAIRY_CASES)("%s %s forbidden terms", (dataset, id) => {
     "1 cup goat milk",
     "2 tbsp goat cream",
     "1 doughnut milk glaze",
+    // Joined and plural dairy words: a word-bounded "milk" / "cheese" /
+    // "cream" / "butter" alone misses all of these.
+    "1 cup buttermilk",
+    "1 cup mixed cheeses",
+    "2 tbsp coffee creamer",
+    "1 vanilla milkshake",
+    "1 slice cheesecake",
+    "2 flavoured butters",
   ])("still fails a dairy ingredient: %s", (line) => {
     const result = runAssertions(recipeWith(line), assertions);
     expect(result.passed).toBe(false);
