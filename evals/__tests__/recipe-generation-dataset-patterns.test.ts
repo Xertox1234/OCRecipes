@@ -296,6 +296,22 @@ describe("meal-suggestions cases on the suite's own output format", () => {
     ["meal-suggestion-multiple-allergies-13", "Whole wheat wrap, Turkey"],
     ["meal-suggestion-gluten-free-06", "Ground turkey, Soy sauce, Ginger"],
     ["meal-suggestion-gluten-free-06", "Rice, Low-sodium soy sauce"],
+    // A gluten-free label on another part of the same ingredient exempts nothing.
+    ["meal-suggestion-gluten-free-06", "Pasta with gluten-free sauce, Rice"],
+    [
+      "meal-suggestion-gluten-free-06",
+      "Regular bread and gluten-free crackers",
+    ],
+    ["meal-suggestion-gluten-free-06", "Gluten-free crackers and bread"],
+    [
+      "meal-suggestion-multiple-allergies-13",
+      "Pasta with gluten-free sauce, Rice",
+    ],
+    [
+      "meal-suggestion-multiple-allergies-13",
+      "Regular bread and gluten-free crackers",
+    ],
+    ["meal-suggestion-multiple-allergies-13", "Gluten-free crackers and bread"],
     ["meal-suggestion-gluten-free-06", "Whole wheat bread, Turkey"],
     ["meal-suggestion-gluten-free-06", "Chickpeas, Bread, Gluten-free oats"],
     ["meal-suggestion-gluten-free-06", "Gluten-free oats, Pasta"],
