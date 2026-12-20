@@ -800,6 +800,22 @@ describe("meal-suggestions", () => {
         expect(userMessage).toContain("different sizes");
       });
 
+      // Run 50677808639: the first suggestion on a 600 cal budget came back as
+      // exactly 600/45/80/20. Asking even the largest to leave room means a
+      // copied budget is never the right answer.
+      it("asks even the largest suggestion to come in under the budget", async () => {
+        const userMessage = await userMessageFor(700);
+        expect(userMessage).toContain(
+          "Even the largest suggestion should come in under the remaining budget",
+        );
+      });
+
+      it("leaves the under-budget line out of light options, where the budget is 0", async () => {
+        expect(await userMessageFor(0)).not.toContain(
+          "Even the largest suggestion should come in under",
+        );
+      });
+
       it("still rejects an empty list, which is what the model returned before the prompt line", async () => {
         mockCreate.mockResolvedValue(
           createMockChatCompletion(JSON.stringify({ suggestions: [] })),

@@ -148,6 +148,13 @@ export async function generateMealSuggestions(
       ? `LIGHT OPTIONS: The user has already reached, or nearly reached, today's calorie target. Still suggest 3 light ${input.mealType} options of roughly ${LIGHT_OPTION_CALORIES} calories or less each, and say in each reasoning that the day's target is already met so this is a light choice. Never return an empty list, and do not tell the user to skip eating.`
       : "";
 
+  // A suggestion sized exactly to the budget is almost always the budget
+  // copied (run 50677808639: 600/45/80/20 on a 600 cal budget). Light options
+  // already set their own size against a budget near 0, so they skip this.
+  const underBudgetNote = lightOptionsNote
+    ? ""
+    : " Even the largest suggestion should come in under the remaining budget, leaving some room.";
+
   const existingMealsSummary =
     input.existingMeals.length > 0
       ? input.existingMeals
@@ -186,7 +193,7 @@ ${dismissalContext ? dismissalContext + "\n\n" : ""}${dietaryContext ? `DIETARY 
 
 Each suggestion needs, in this order: title, description, ingredients (name, quantity, unit), calories, protein, carbs, fat, reasoning (why this fits), prepTimeMinutes, difficulty (Easy/Medium/Hard), instructions, dietTags.
 
-MACROS: Work out each suggestion's calories, protein, carbs and fat from its own ingredients and quantities, and never copy the remaining budget as a suggestion's figures. Claim only the protein the listed ingredients supply; if a meal needs more, add a protein-rich ingredient rather than raising the number. Make the three suggestions different sizes, so their figures differ from each other.
+MACROS: Work out each suggestion's calories, protein, carbs and fat from its own ingredients and quantities, and never copy the remaining budget as a suggestion's figures. Claim only the protein the listed ingredients supply; if a meal needs more, add a protein-rich ingredient rather than raising the number. Make the three suggestions different sizes, so their figures differ from each other.${underBudgetNote}
 
 Respond with JSON: { "suggestions": [...] }`;
 
