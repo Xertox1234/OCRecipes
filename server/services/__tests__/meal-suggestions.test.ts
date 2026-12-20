@@ -266,6 +266,51 @@ describe("meal-suggestions", () => {
       expect(mealSuggestionSchema.parse(valid)).toEqual(valid);
     });
 
+    // Since #2423 the model works macros out from ingredient amounts, which
+    // can give decimals (7.5 g fat on a small snack). Run 50668960676's
+    // 200-calorie snack case errored with "invalid meal suggestions".
+    it("rounds decimal calories and macros instead of rejecting them", () => {
+      const parsed = mealSuggestionSchema.parse({
+        title: "Apple with Peanut Butter",
+        description: "A light snack",
+        reasoning: "Fits the small budget",
+        calories: 187.5,
+        protein: 4.4,
+        carbs: 24.6,
+        fat: 7.5,
+        prepTimeMinutes: 2,
+        difficulty: "Easy",
+        ingredients: [{ name: "apple" }],
+        instructions: ["Slice"],
+        dietTags: [],
+      });
+      expect(parsed).toMatchObject({
+        calories: 188,
+        protein: 4,
+        carbs: 25,
+        fat: 8,
+      });
+    });
+
+    it("still rejects a negative macro", () => {
+      expect(() =>
+        mealSuggestionSchema.parse({
+          title: "Test",
+          description: "desc",
+          reasoning: "reason",
+          calories: 100,
+          protein: -1.2,
+          carbs: 10,
+          fat: 5,
+          prepTimeMinutes: 10,
+          difficulty: "Easy",
+          ingredients: [{ name: "rice" }],
+          instructions: ["cook"],
+          dietTags: [],
+        }),
+      ).toThrow();
+    });
+
     it("should reject suggestion without title", () => {
       expect(() =>
         mealSuggestionSchema.parse({

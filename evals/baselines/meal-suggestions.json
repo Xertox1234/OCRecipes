@@ -1,37 +1,37 @@
 {
   "suite": "meal-suggestions",
-  "generatedAt": "2026-12-20T05:57:09.405Z",
-  "sourceRunId": "meal-suggestions-2026-12-20T05-55-05",
+  "generatedAt": "2026-12-20T19:31:21.443Z",
+  "sourceRunId": "meal-suggestions-2026-12-20T19-23-42",
   "judgeModel": "anthropic/claude-sonnet-4.6",
   "totalCases": 19,
   "samplesPerCase": 1,
-  "assertionPassRate": 1,
-  "weightedOverall": 8.421052631578947,
+  "assertionPassRate": 0.9473684210526315,
+  "weightedOverall": 8.962962962962962,
   "overall": {
-    "mean": 8.355263157894736,
-    "lower": 7.921052631578948,
-    "upper": 8.697368421052632
+    "mean": 8.958333333333334,
+    "lower": 8.73611111111111,
+    "upper": 9.180555555555555
   },
   "dimensions": {
     "macro_accuracy": {
-      "mean": 7.157894736842105,
-      "lower": 6.315789473684211,
-      "upper": 7.7894736842105265
+      "mean": 8,
+      "lower": 7.333333333333333,
+      "upper": 8.61111111111111
     },
     "dietary_compliance": {
-      "mean": 9.947368421052632,
-      "lower": 9.842105263157896,
+      "mean": 9.944444444444445,
+      "lower": 9.833333333333334,
       "upper": 10
     },
     "variety": {
-      "mean": 8.052631578947368,
-      "lower": 7.578947368421052,
-      "upper": 8.473684210526315
+      "mean": 8.88888888888889,
+      "lower": 8.666666666666666,
+      "upper": 9
     },
     "helpfulness": {
-      "mean": 8.263157894736842,
-      "lower": 7.473684210526316,
-      "upper": 8.842105263157896
+      "mean": 9,
+      "lower": 8.833333333333334,
+      "upper": 9.166666666666666
     }
   },
   "moderationBlocked": []
