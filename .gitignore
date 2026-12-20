@@ -161,3 +161,6 @@ e2e/maestro-output/
 # maestro-runner's takeScreenshot also drops a copy beside the flow file.
 # Device flows run on the owner's real account — never commit those.
 e2e/device/**/*.png
+
+# Photos the scan evals downloaded (EVAL_IMAGE_CACHE_DIR)
+.eval-image-cache/

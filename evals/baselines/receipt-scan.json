@@ -1,0 +1,33 @@
+{
+  "suite": "receipt-scan",
+  "generatedAt": "2026-12-20T05:21:09.920Z",
+  "sourceRunId": "receipt-scan-2026-12-20T05-10-02",
+  "judgeModel": "anthropic/claude-sonnet-4.6",
+  "totalCases": 6,
+  "samplesPerCase": 1,
+  "assertionPassRate": 0.8333333333333334,
+  "weightedOverall": 8.299999999999999,
+  "overall": {
+    "mean": 7.944444444444444,
+    "lower": 6.5,
+    "upper": 9.222222222222223
+  },
+  "dimensions": {
+    "item_decoding": {
+      "mean": 8.5,
+      "lower": 6.833333333333333,
+      "upper": 9.833333333333334
+    },
+    "food_classification": {
+      "mean": 9.166666666666666,
+      "lower": 8.166666666666666,
+      "upper": 10
+    },
+    "confidence_calibration": {
+      "mean": 6.166666666666667,
+      "lower": 3.6666666666666665,
+      "upper": 8.666666666666666
+    }
+  },
+  "moderationBlocked": []
+}

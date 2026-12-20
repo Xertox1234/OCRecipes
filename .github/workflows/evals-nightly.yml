@@ -1,7 +1,7 @@
 name: Evals nightly
 
-# Advisory: NOT a required check. Runs the five LLM eval suites and compares
-# each against evals/baselines/<suite>.json with three regression rules
+# Advisory: NOT a required check. Runs the eleven LLM eval suites (four text
+# suites and seven that read a photo) and compares each against evals/baselines/<suite>.json with three regression rules
 # (scripts/ci/eval-compare.ts). A failing scheduled run, or a regression on any
 # run, files or updates an Issue (see notify-on-failure). It never blocks a
 # merge. Baselines change only through the rebaseline=true dispatch below,
@@ -18,7 +18,21 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, coach, recipe-chat, meal-suggestions, recipe-generation, photo-analysis]
+        # "scans" = the six photo suites after photo-analysis in this list.
+        options:
+          - all
+          - scans
+          - coach
+          - recipe-chat
+          - meal-suggestions
+          - recipe-generation
+          - photo-analysis
+          - label-extraction
+          - front-label
+          - receipt-scan
+          - recipe-photo
+          - ingredient-photo
+          - photo-classify
       rebaseline:
         description: "Write fresh baselines and open a PR instead of comparing"
         required: true
@@ -54,6 +68,11 @@ env:
   # touches them never hits a real endpoint.
   USDA_API_KEY: stub
   API_NINJAS_KEY: stub
+  # The scan suites fetch their photos from Wikimedia, which throttles hard:
+  # 40 photos take about 25 minutes at the pace it allows. evals/lib/fetch-image.ts
+  # keeps the downloaded bytes here and the cache steps below carry them
+  # between runs.
+  EVAL_IMAGE_CACHE_DIR: ${{ github.workspace }}/.eval-image-cache
   # npm ci runs the prepare script, which installs the husky hooks; the
   # rebaseline commit and push below must not run lint-staged or preflight.
   HUSKY: "0"
@@ -116,25 +135,58 @@ jobs:
           SUITE: ${{ inputs.suite }}
         run: |
           set -euo pipefail
+          scans="label-extraction front-label receipt-scan recipe-photo ingredient-photo photo-classify"
           if [ "$SUITE" = "all" ]; then
-            echo "list=coach recipe-chat meal-suggestions recipe-generation photo-analysis" >> "$GITHUB_OUTPUT"
+            echo "list=coach recipe-chat meal-suggestions recipe-generation photo-analysis $scans" >> "$GITHUB_OUTPUT"
+          elif [ "$SUITE" = "scans" ]; then
+            echo "list=$scans" >> "$GITHUB_OUTPUT"
           else
             echo "list=$SUITE" >> "$GITHUB_OUTPUT"
           fi
 
+      # A cache key cannot be overwritten, so each run that fetched something
+      # new saves under its own run id and the newest one is restored here.
+      - name: Restore eval photo cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .eval-image-cache
+          key: eval-images-${{ github.run_id }}
+          restore-keys: eval-images-
+
+      - name: Count restored photos
+        id: photos-before
+        run: echo "count=$(find .eval-image-cache -type f 2>/dev/null | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
       # Each suite writes evals/results/<suite>-<timestamp>.json (runner-core.ts).
       # eval:all omits eval:photo, so the suites are invoked individually.
+      # A suite's name is not always its script's: label-extraction is
+      # eval:label and receipt-scan is eval:receipt.
       - name: Run eval suites
         env:
           SUITES: ${{ steps.suites.outputs.list }}
         run: |
           set -euo pipefail
-          declare -A SCRIPT=( [coach]=eval:coach [recipe-chat]=eval:recipe-chat [meal-suggestions]=eval:meal-suggestions [recipe-generation]=eval:recipe-generation [photo-analysis]=eval:photo )
+          declare -A SCRIPT=( [coach]=eval:coach [recipe-chat]=eval:recipe-chat [meal-suggestions]=eval:meal-suggestions [recipe-generation]=eval:recipe-generation [photo-analysis]=eval:photo [label-extraction]=eval:label [front-label]=eval:front-label [receipt-scan]=eval:receipt [recipe-photo]=eval:recipe-photo [ingredient-photo]=eval:ingredient-photo [photo-classify]=eval:photo-classify )
           for s in $SUITES; do
             echo "::group::npm run ${SCRIPT[$s]}"
             npm run "${SCRIPT[$s]}"
             echo "::endgroup::"
           done
+
+      # Saved even when a suite fails, so the photos one run did fetch are not
+      # fetched again; skipped when the run fetched nothing new.
+      - name: Count photos after the run
+        id: photos-after
+        if: always()
+        run: echo "count=$(find .eval-image-cache -type f 2>/dev/null | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: Save eval photo cache
+        if: always() && steps.photos-after.outputs.count != '0' && steps.photos-after.outputs.count != steps.photos-before.outputs.count
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: .eval-image-cache
+          key: eval-images-${{ github.run_id }}
 
       - name: Upload results
         if: always()
