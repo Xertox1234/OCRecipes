@@ -24,14 +24,19 @@ const ingredientSchema = z.object({
   unit: z.string().optional(),
 });
 
+// The model works figures out from ingredient amounts (#2423), which can give
+// decimals on a small portion (7.5 g fat). Round them rather than reject the
+// whole reply: an error here reached the user as "invalid meal suggestions".
+const wholeAmount = z.number().min(0).transform(Math.round);
+
 const mealSuggestionSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().min(1).max(500),
   reasoning: z.string().min(1).max(500),
-  calories: z.number().int().min(0),
-  protein: z.number().int().min(0),
-  carbs: z.number().int().min(0),
-  fat: z.number().int().min(0),
+  calories: wholeAmount,
+  protein: wholeAmount,
+  carbs: wholeAmount,
+  fat: wholeAmount,
   prepTimeMinutes: z.number().int().min(0),
   difficulty: z.enum(["Easy", "Medium", "Hard"]),
   ingredients: z.array(ingredientSchema).min(1),
