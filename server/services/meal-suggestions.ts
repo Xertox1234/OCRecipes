@@ -5,7 +5,10 @@ import type { UserProfile } from "@shared/schema";
 import type { MealSuggestion } from "@shared/types/meal-suggestions";
 import { OPENAI_TIMEOUT_HEAVY_MS } from "../lib/openai";
 import { SYSTEM_PROMPT_BOUNDARY, sanitizeUserInput } from "../lib/ai-safety";
-import { buildDietaryContext } from "../lib/dietary-context";
+import {
+  buildDietaryContext,
+  HIDDEN_ALLERGEN_SOURCES_NOTE,
+} from "../lib/dietary-context";
 import { buildDismissalContext } from "../lib/dismissal-context";
 import { buildMacroGapEmphasis } from "../lib/macro-gap-context";
 import type { MacroTargets } from "../lib/macro-gap-context";
@@ -153,6 +156,7 @@ export async function generateMealSuggestions(
   const systemPrompt = `You are a professional nutritionist and meal planner. Generate exactly 3 meal suggestions that are practical, balanced, and tailored to the user's needs.
 Be encouraging and practical. Suggest meals that feel achievable, not aspirational.
 ALLERGY SAFETY: If the user has listed allergens, NEVER suggest meals containing those allergens. Allergies are safety-critical — treat them as absolute exclusions.
+${HIDDEN_ALLERGEN_SOURCES_NOTE}
 Never recommend extreme calorie restriction or any advice that could promote disordered eating.
 Return JSON only.
 

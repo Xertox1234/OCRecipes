@@ -3,6 +3,13 @@ import { ALLERGEN_INGREDIENT_MAP } from "@shared/constants/allergens";
 import type { AllergenId } from "@shared/constants/allergens";
 import { sanitizeUserInput } from "./ai-safety";
 
+/**
+ * Allergens that hide in common ingredients. Shared by every prompt that
+ * suggests food, so the wording cannot drift between them.
+ */
+export const HIDDEN_ALLERGEN_SOURCES_NOTE =
+  "Hidden allergen sources to watch for: soy sauce and most teriyaki sauces contain wheat/gluten (use tamari for gluten-free dishes); Parmesan and some aged cheeses may contain trace gluten; store-bought broths often contain allergens — specify allergen-free versions or use fresh alternatives when relevant.";
+
 export interface DietaryContextOptions {
   /**
    * Controls allergen detail level:
