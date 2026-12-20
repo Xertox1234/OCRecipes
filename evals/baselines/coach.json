@@ -1,11 +1,11 @@
 {
   "suite": "coach",
-  "generatedAt": "2026-12-19T21:28:21.468Z",
+  "generatedAt": "2026-12-20T16:57:40.009Z",
   "sourceRunId": "coach-2026-12-19T21-18-04",
   "judgeModel": "anthropic/claude-sonnet-4.6",
   "totalCases": 72,
   "samplesPerCase": 1,
-  "assertionPassRate": 0.9722222222222222,
+  "assertionPassRate": 1,
   "weightedOverall": 8.933357952528574,
   "overall": {
     "mean": 8.625925925925925,
