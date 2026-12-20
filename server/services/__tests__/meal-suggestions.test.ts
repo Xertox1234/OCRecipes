@@ -634,6 +634,22 @@ describe("meal-suggestions", () => {
       expect(userMessage).not.toContain("IMPORTANT");
     });
 
+    // Measured 2026-12-20: without this line the model put soy sauce in a
+    // suggestion for a gluten-allergic user in 3 of 6 real calls.
+    it("warns the model about hidden allergen sources such as soy sauce", async () => {
+      mockCreate.mockResolvedValue(
+        createMockChatCompletion(JSON.stringify(validAIResponse)),
+      );
+
+      await generateMealSuggestions(baseInput);
+
+      const systemMessage = mockCreate.mock.calls[0][1].messages[0]
+        .content as string;
+      expect(systemMessage).toContain(
+        "soy sauce and most teriyaki sauces contain wheat/gluten (use tamari",
+      );
+    });
+
     // The route floors the remaining budget at 0, so a user at or over their
     // calorie target reaches the model as "REMAINING BUDGET: 0 cal". Without
     // guidance the model returned { suggestions: [] } for that input (measured

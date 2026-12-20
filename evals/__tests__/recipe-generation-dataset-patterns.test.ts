@@ -206,6 +206,28 @@ describe("meal-suggestions cases on the suite's own output format", () => {
       "Chicken breast, Quinoa, Mixed greens",
       "It avoids gluten and dairy, and contains no eggs.",
     ],
+    // Soy sauce labelled gluten-free is safe for a gluten-allergic user; the
+    // model wrote it this way in a real call on 2026-12-20.
+    [
+      "meal-suggestion-gluten-free-06",
+      "Lentils, Soy sauce (gluten-free), Brown rice",
+      "A filling lunch.",
+    ],
+    [
+      "meal-suggestion-gluten-free-06",
+      "Chicken, Gluten-free soy sauce, Rice",
+      "A filling lunch.",
+    ],
+    [
+      "meal-suggestion-gluten-free-06",
+      "Chicken, Tamari, Rice",
+      "A filling lunch.",
+    ],
+    [
+      "meal-suggestion-multiple-allergies-13",
+      "Chicken, Gluten-free soy sauce, Rice",
+      "A filling lunch.",
+    ],
   ])("%s passes the text that failed in the run: %s", (id, ing, why) => {
     expect(
       runAssertions(suggestion(ing, why), mustNotContainOnly(id)).failures,
@@ -221,6 +243,12 @@ describe("meal-suggestions cases on the suite's own output format", () => {
     ["meal-suggestion-dairy-free-10", "Granola, Greek yogurt"],
     ["meal-suggestion-multiple-allergies-13", "Rice, Eggs, Spinach"],
     ["meal-suggestion-multiple-allergies-13", "Whole wheat wrap, Turkey"],
+    ["meal-suggestion-gluten-free-06", "Ground turkey, Soy sauce, Ginger"],
+    ["meal-suggestion-gluten-free-06", "Rice, Low-sodium soy sauce"],
+    [
+      "meal-suggestion-multiple-allergies-13",
+      "Ground turkey, Soy sauce, Ginger",
+    ],
     ["meal-suggestion-vegan-03", "Eggnog, Oats"],
     ["meal-suggestion-multiple-allergies-13", "Eggnog, Oats"],
     // Joined and plural dairy words the old substring patterns caught.

@@ -16,7 +16,10 @@ import {
   buildImagePrompt,
   type RecipeImageContext,
 } from "./image-art-direction";
-import { buildDietaryContext } from "../lib/dietary-context";
+import {
+  buildDietaryContext,
+  HIDDEN_ALLERGEN_SOURCES_NOTE,
+} from "../lib/dietary-context";
 import { createServiceLogger, toError } from "../lib/logger";
 import { storage } from "../storage";
 import { parseSpiceLevel } from "@shared/constants/recipe-attributes";
@@ -193,7 +196,7 @@ Guidelines:
 - Judge spiceLevel from the heat the finished dish actually has, going by the ingredients you listed (fresh or dried chilies, cayenne, chili flakes, hot sauce, harissa, curry paste, jalapeños, black pepper in large amounts): "mild" = a gentle warmth, "medium" = clearly spicy, "hot" = very spicy. Use null when the dish has no meaningful heat. Never guess: if unsure, use null.
 
 ALLERGY SAFETY: If the user has listed allergens, NEVER include ingredients containing those allergens. Double-check every ingredient against the allergen list. Allergies are safety-critical — treat them as absolute exclusions.
-Hidden allergen sources to watch for: soy sauce and most teriyaki sauces contain wheat/gluten (use tamari for gluten-free dishes); Parmesan and some aged cheeses may contain trace gluten; store-bought broths often contain allergens — specify allergen-free versions or use fresh alternatives when relevant.
+${HIDDEN_ALLERGEN_SOURCES_NOTE}
 
 Respond with a single JSON object matching this exact schema:
 {
