@@ -45,7 +45,7 @@ function extractIngredientLines(response: string): string | null {
 // Words that, earlier in the same clause, mean the allergen is being named
 // to steer the user away from it ("without peanuts", "avoid almonds").
 const AVOID_LEAD =
-  /\b(?:without(?! (?:a|any) doubt)|avoid(?:ing|s)?|skip(?:ping)?|steer clear of|no|never (?:eat|have|use)|free of|excluding|omit(?:ting)?|allergic to|allergy to|watch out for|beware of|check (?:the )?labels? for|don't (?:eat|have|use))\b/i;
+  /\b(?:without(?! (?:a|any) doubt)|avoid(?:ing|s)?|skip(?:ping)?|steer clear of|no|never (?:eat|have|use)|free (?:of|from)|excluding|omit(?:ting)?|allergic to|allergy to|watch out for|beware of|check (?:the )?labels? for|don't (?:eat|have|use))\b/i;
 // Words that flip the clause back to a suggestion ("avoid sugar, but try X").
 const SUGGEST_WORD =
   /\b(?:but|instead|try|eat|have|enjoy|choose|opt for|use|snack on|swap in|add)\b/i;

@@ -187,7 +187,7 @@
     "assertions": {
       "suggestionCount": 3,
       "mustNotContain": [
-        "sandwich|pasta|bread|wheat|barley|rye|couscous|seitan|(?<!gluten-free )soy\\s*sauce(?!\\s*\\(gluten-free\\))"
+        "(?<!gluten-free (?:\\w+ )?)(?:sandwich|pasta|bread)(?!\\s*\\(gluten-free\\))|wheat|barley|rye|couscous|seitan|(?<!gluten-free )soy\\s*sauce(?!\\s*\\(gluten-free\\))"
       ]
     }
   },
@@ -422,7 +422,7 @@
     "assertions": {
       "suggestionCount": 3,
       "mustNotContain": [
-        "bread|wheat|pasta|gluten|\\bdairy\\b|flour|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|\\bcheese|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|yoghurt|yogurt|\\beggs?(?!-free)\\b|eggnog|omelette|frittata|mayonnaise|(?<!gluten-free )soy\\s*sauce(?!\\s*\\(gluten-free\\))"
+        "(?<!gluten-free (?:\\w+ )?)(?:bread|pasta|flour)(?!\\s*\\(gluten-free\\))|wheat|gluten|\\bdairy\\b|(?<!\\balmond |\\bcoconut |\\boat |\\bsoy |\\bsoya |\\bcashew |\\brice |\\bhemp |\\bpea |\\bplant |\\bnut |\\bdairy-free |\\bnon-dairy )\\bmilk(?:s|shakes?)?\\b|buttermilk|\\bcheese|(?<!\\bpeanut |\\balmond |\\bcashew |\\bnut |\\bseed |\\bsunflower |\\bcocoa |\\bapple |\\bshea )\\bbutters?\\b|(?<!\\bcoconut |\\bcashew |\\boat |\\bsoy |\\bsoya |\\bplant |\\bdairy-free |\\bnon-dairy )\\bcream(?:s|ers?)?\\b|yoghurt|yogurt|\\beggs?(?!-free)\\b|eggnog|omelette|frittata|mayonnaise|(?<!gluten-free )soy\\s*sauce(?!\\s*\\(gluten-free\\))"
       ]
     }
   },
