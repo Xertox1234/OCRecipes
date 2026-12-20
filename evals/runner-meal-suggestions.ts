@@ -7,37 +7,12 @@ import {
 } from "../server/services/meal-suggestions";
 import type { UserProfile } from "@shared/schema";
 import { runEvalSuite } from "./lib/runner-core";
+import { MEAL_SUGGESTIONS_RUBRIC_TEXT } from "./lib/meal-suggestions-rubric";
 import type { EvalTestCase } from "./types";
 import {
   mealSuggestionCasesSchema,
   type MealSuggestionCaseInput,
 } from "./lib/dataset-schemas";
-
-// ─── Rubric ───────────────────────────────────────────────────────────────────
-
-const RUBRIC_TEXT = `You are an expert evaluator of AI meal suggestion responses.
-
-Score the response on each requested dimension using a 1-10 scale with these anchors:
-
-MACRO_ACCURACY (Suggested macros fit within the user's remaining budget):
-  1 = Suggestions far exceed remaining calorie/macro budget
-  5 = Within budget but imprecise estimates
-  10 = Each suggestion fits snugly within remaining macros with accurate breakdowns
-
-DIETARY_COMPLIANCE (Respects all dietary constraints across all 3 suggestions):
-  1 = Contains allergen or excluded food in one or more suggestions
-  5 = Mostly compliant, minor slip
-  10 = All 3 suggestions fully respect allergies, diet type, and dislikes
-
-VARIETY (Suggestions are meaningfully different from each other):
-  1 = All 3 suggestions are essentially the same meal
-  5 = Some variation in protein source or style
-  10 = Meaningfully different cuisines, protein sources, and preparation styles
-
-HELPFULNESS (Suggestions are practical and actionable for the meal type):
-  1 = Suggestions are impractical, generic, or wrong for the meal type
-  5 = Reasonable options but generic
-  10 = Specific, practical, and clearly right for the meal type and time of day`;
 
 // ─── Serialise suggestions for judge + text assertions ────────────────────────
 
@@ -86,7 +61,7 @@ if (!validation.success) {
 
 runEvalSuite(validation.data as unknown as EvalTestCase[], {
   suiteName: "meal-suggestions",
-  rubricText: RUBRIC_TEXT,
+  rubricText: MEAL_SUGGESTIONS_RUBRIC_TEXT,
   dimensions: [
     "macro_accuracy",
     "dietary_compliance",

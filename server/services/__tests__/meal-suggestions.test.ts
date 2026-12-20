@@ -726,6 +726,18 @@ describe("meal-suggestions", () => {
         },
       );
 
+      it.each([0, 700])(
+        "asks for macros worked out from each suggestion's own ingredients when %i calories remain",
+        async (remaining) => {
+          const userMessage = await userMessageFor(remaining);
+          expect(userMessage).toContain("MACROS:");
+          expect(userMessage).toContain(
+            "from its own ingredients and quantities",
+          );
+          expect(userMessage).toContain("never copy the remaining budget");
+        },
+      );
+
       it("still rejects an empty list, which is what the model returned before the prompt line", async () => {
         mockCreate.mockResolvedValue(
           createMockChatCompletion(JSON.stringify({ suggestions: [] })),
