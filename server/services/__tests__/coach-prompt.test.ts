@@ -257,8 +257,6 @@ describe("coach prompt care rules", () => {
   });
 });
 
-// Owner ruling 2026-11-25: Coach is told the conditions the user picked at
-// onboarding, so its food advice fits them without the user repeating it.
 describe("coach prompt: cooking time", () => {
   // The stored id alone ("quick") left the model to guess what quick means.
   it("gives the real time for a stored cooking-time id", () => {
@@ -274,6 +272,8 @@ describe("coach prompt: cooking time", () => {
   });
 });
 
+// Owner ruling 2026-11-25: Coach is told the conditions the user picked at
+// onboarding, so its food advice fits them without the user repeating it.
 describe("coach prompt: profile health conditions", () => {
   const CONTEXT: CoachContext = {
     goals: { calories: 2000, protein: 150, carbs: 250, fat: 65 },
