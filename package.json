@@ -80,6 +80,7 @@
     "eval:receipt": "npx tsx evals/runner-receipt-scan.ts",
     "eval:ingredient-photo": "npx tsx evals/runner-ingredient-photo.ts",
     "eval:photo-classify": "npx tsx evals/runner-photo-classify.ts",
+    "eval:code-review": "npx tsx evals/runner-code-review.ts",
     "eval:compare": "npx tsx scripts/ci/eval-compare.ts",
     "eval:paired": "npx tsx scripts/ci/eval-compare.ts --paired",
     "eval:all": "npm run eval:coach && npm run eval:recipe-chat && npm run eval:meal-suggestions && npm run eval:recipe-generation && npm run eval:inspired",
@@ -231,7 +232,8 @@
     "ts-morph": "^28.0.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "yaml": "^2.9.1"
   },
   "overrides": {
     "body-parser": "^2.4.0",
