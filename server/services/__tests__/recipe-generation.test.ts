@@ -440,6 +440,36 @@ describe("Recipe Generation", () => {
       expect(prompt).toContain("gluten-free");
     });
 
+    it("gives the real time for a stored cooking-time id", async () => {
+      mockCreate.mockResolvedValue({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                title: "Bowl",
+                description: "A bowl.",
+                difficulty: "Easy",
+                timeEstimate: "15 min",
+                ingredients: [{ name: "rice", quantity: "1", unit: "cup" }],
+                instructions: ["Cook the rice"],
+                dietTags: [],
+              }),
+            },
+          },
+        ],
+      } as any);
+
+      await generateRecipeContent({
+        productName: "Rice",
+        userProfile: { cookingTimeAvailable: "quick" } as any,
+      });
+
+      const prompt = mockCreate.mock.calls[0][1].messages[1].content as string;
+      expect(prompt).toContain(
+        "Preferred cooking time: Quick (under 30 minutes)",
+      );
+    });
+
     // Same rule as meal suggestions (#2416): sent to everyone, the note made
     // the model write tamari for users with no gluten allergy (eval run
     // 50588101036). Recipe generation also takes a gluten-free request with no
