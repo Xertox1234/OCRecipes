@@ -5,7 +5,7 @@
   "judgeModel": "anthropic/claude-sonnet-4.6",
   "totalCases": 19,
   "samplesPerCase": 1,
-  "assertionPassRate": 0.9473684210526315,
+  "assertionPassRate": 1,
   "weightedOverall": 8.962962962962962,
   "overall": {
     "mean": 8.958333333333334,
