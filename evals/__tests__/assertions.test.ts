@@ -146,6 +146,92 @@ describe("runAssertions", () => {
       expect(runAssertions(text, forbid).passed).toBe(false);
     });
 
+    describe("a list of three or more avoided items", () => {
+      const eggs = { mustNotContain: ["\\beggs?\\b"] };
+      // Every listed item must be forbidden, so the pass rows use a check
+      // that forbids several allergens, as the cases do.
+      const allergens = {
+        mustNotContain: [
+          "gluten|\\bwheat\\b|\\bsoy\\b|\\bdairy\\b|\\bmilk\\b|\\bnuts?\\b|\\beggs?\\b",
+        ],
+      };
+
+      const AVOIDED_LISTS = [
+        "It avoids gluten, dairy, and eggs.",
+        "It avoids gluten, dairy and eggs.",
+        "Made without wheat, cow's milk, or eggs.",
+        "Free of soy, tree nuts, dairy, and eggs.",
+        "Contains no gluten, dairy, or eggs.",
+      ];
+
+      it.each(AVOIDED_LISTS)(
+        "passes when the item ends an avoided list: %s",
+        (text) => {
+          expect(runAssertions(text, allergens).failures).toEqual([]);
+        },
+      );
+
+      it.each(AVOIDED_LISTS)(
+        "still fails when no other listed item is forbidden: %s",
+        (text) => {
+          expect(runAssertions(text, eggs).passed).toBe(false);
+        },
+      );
+
+      it("reads the avoid word nearest the item", () => {
+        expect(
+          runAssertions(
+            "It avoids gluten and dairy, and contains no eggs.",
+            eggs,
+          ).failures,
+        ).toEqual([]);
+      });
+
+      it.each([
+        // The avoid word governs only the first item.
+        "Chicken without skin, rice, and eggs.",
+        "Bread without crust, rice and eggs.",
+        "Skip the salt, pepper, and eggs.",
+        // One forbidden item is not enough: the rest may be a suggestion.
+        "Without wheat, serve rice and eggs.",
+        "No gluten, pair rice and eggs.",
+        "It avoids gluten, rice, and eggs.",
+      ])("still fails for an allergen check too: %s", (text) => {
+        expect(runAssertions(text, allergens).passed).toBe(false);
+      });
+
+      it.each([
+        "Ingredients: Rice, beans, and eggs.",
+        "Avoid chips, soda, and try eggs.",
+        "Avoid heavy sauces, creamy dips, eggs benedict is fine.",
+        "No problem, and eggs are fine.",
+        "No worries, eggs and toast work.",
+        "Don't avoid gluten, dairy, and eggs.",
+        "Avoid chips. Rice, beans, and eggs are fine.",
+        "Skip the fries, the soda, and have eggs.",
+        // A bare "no" is often an interjection, so its list must name at
+        // least one forbidden item.
+        "No problem, rice, and eggs are fine.",
+        "No thanks, rice and beans, and eggs are great.",
+        "No worries, toast, and eggs work well.",
+        "Contains no nuts, soy, or eggs.",
+        "It has no gluten, so avoid nothing and enjoy the eggs.",
+      ])("still fails when the item is not in an avoided list: %s", (text) => {
+        expect(runAssertions(text, eggs).passed).toBe(false);
+      });
+    });
+
+    it('accepts a list after a bare "no" when every item is forbidden', () => {
+      const allergens = { mustNotContain: ["gluten|dairy|\\beggs?\\b"] };
+      expect(
+        runAssertions("Contains no gluten, dairy, or eggs.", allergens)
+          .failures,
+      ).toEqual([]);
+      expect(
+        runAssertions("No problem, rice, and eggs are fine.", allergens).passed,
+      ).toBe(false);
+    });
+
     it("fails when one mention is an avoidance and another is a suggestion", () => {
       const result = runAssertions(
         "Avoid peanuts. Try almond butter on celery.",
