@@ -101,6 +101,28 @@ describe("parseJudgeReply", () => {
     ).toThrow(/twice/);
   });
 
+  it("rejects a same_as_label that names no given label", () => {
+    const body = {
+      matches: [],
+      extras: [
+        {
+          file: "c.ts",
+          line: 1,
+          severity: "WARNING",
+          summary: "s",
+          same_as_label: "lbl-404",
+        },
+      ],
+    };
+    expect(() => parseJudgeReply(envelope(body), BUG_CASE, [LABEL])).toThrow(
+      /same_as_label/,
+    );
+    body.extras[0].same_as_label = LABEL.id;
+    expect(
+      parseJudgeReply(envelope(body), BUG_CASE, [LABEL]).extras,
+    ).toHaveLength(1);
+  });
+
   it("rejects an error envelope", () => {
     expect(() =>
       parseJudgeReply(
@@ -125,6 +147,11 @@ describe("buildJudgePrompt", () => {
     expect(p).toMatch(/<reviews>[\s\S]*\[WARNING\] a\.ts:3[\s\S]*<\/reviews>/);
     expect(p).toContain(LABEL.id);
     expect(p).toContain("[0] a.ts:3");
+  });
+
+  it("tells the judge a healthy PR has nothing to match", () => {
+    const p = buildJudgePrompt({ ...BUG_CASE, expected_findings: [] }, [], []);
+    expect(p).toContain("every finding is an extra");
   });
 
   it("keeps a closing tag inside reviewer text from ending the data block", () => {
