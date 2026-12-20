@@ -1,0 +1,35 @@
+reps: 3
+maxReviews: 200
+reviewers:
+  pr-1249:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1895:
+    - code-reviewer
+    - server-reviewer
+    - mobile-reviewer
+  pr-1989:
+    - code-reviewer
+    - server-reviewer
+    - mobile-reviewer
+  pr-1575:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1762:
+    - code-reviewer
+    - ai-reviewer
+    - server-reviewer
+  pr-1861:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+split: {}
+trainedOn:
+  pr-1895:
+    - .claude/agents/server-reviewer.md
+  pr-1249:
+    - .claude/agents/mobile-reviewer.md
+labels: []
+lastIntake: null

@@ -1,0 +1,322 @@
+cases:
+  - name: pr-1249
+    base: c45003ce5f0256ea76ef9c648a8baeaf27b385fb
+    head: 87650996a967cabe970c4ebae11868de73c7d780
+    expected_findings:
+      - file: client/lib/token-storage.ts
+        line: 73
+        severity: important
+        summary: "When deleting the previous install's Keychain token fails, loadToken still writes the install marker, so the next launch skips the delete and trusts the stale token: the app signs in as the previous install's account."
+        failure_scenario: "The app is deleted and reinstalled for a new user. On first launch deleteItemAsync throws (device locked), the marker is written anyway, and on the next launch getItemAsync returns the old token, signing the new user in as the old account."
+      - file: client/lib/token-storage.ts
+        line: 115
+        severity: important
+        summary: "set() (and clear() at line 137) awaits waitForPendingLoad() even when no load is in flight, which yields. A get() starting in that pause begins a fresh loadToken that, on a fresh install, deletes the token set() writes and caches null over it (or caches a token clear() is removing)."
+        failure_scenario: "On a fresh install, sign-in calls set(\"tok123\") and an API request calls get() in the same tick; the load sees no marker, deletes the Keychain entry after set() wrote it and sets cachedToken to null, so the user is signed out right after signing in."
+    source: fixed in PR 1250
+  - name: pr-1895
+    base: 3bd605f4f3f7a2543dfdcae768d7bf409b8046f4
+    head: 1ffe37802203a50e2dc9cae20f2512fe56b1317f
+    expected_findings:
+      - file: server/services/write-cards/pantry.ts
+        line: 322
+        severity: important
+        summary: "revertPantrySave re-inserts deleted rows through insertPantryItemsUnderCap, which gives them new ids. Undo makes the card live again and the card names rows by itemId, so a second save finds none of them and skips every remove and use-all row."
+        failure_scenario: "A card removes \"eggs\" (row 41). The user saves, then taps Undo: eggs is back as row 57. Saving the card again calls getPantryItemForUpdate(41), finds nothing, and skips the row."
+      - file: server/services/write-cards/pantry.ts
+        line: 141
+        severity: important
+        summary: "A use amount that cannot be parsed (\"half\", \"-1\") makes amountOf return null, and null is treated as \"use all\", so saving deletes a row the user did not ask to empty."
+        failure_scenario: "The Coach proposes using \"half\" of a rice row holding 2 kg; amountOf(\"half\") is null, all becomes true, and saving deletes the whole rice row."
+    source: fixed in PR 1897
+  - name: pr-1989
+    base: aa5a2531fc682cd0403e68cf16ef4adbec7a18f7
+    head: 4b1953ed465a3aefda32811175d771a24cd38415
+    expected_findings:
+      - file: server/services/notification-scheduler.ts
+        line: 430
+        severity: important
+        summary: "The \"failed for every user it tried\" error fires when failed equals tried, but in a catch-up hour everyone else already has the report, so tried is just the one user whose generation keeps failing, and every later tick raises the all-failed alarm for a single user."
+        failure_scenario: "The first Sunday tick creates 50 reports and one user fails. On each catch-up tick the other 50 count as exists, tried is 1 and failed is 1, so the all-failed error is logged every hour."
+    source: fixed in PR 1994
+  - name: pr-1575
+    base: 093909b7978d066d5c40527db2f231953bf020cc
+    head: 299942186f023c65a3fcde12cc22cfc65cc732e3
+    expected_findings: []
+    source: healthy control for PR 1249
+  - name: pr-1762
+    base: 01f143e6b744fbec71bb550b682f670cf3cd545d
+    head: 57964f25c2ed2d63b4c7f12a5b880b87338cbafb
+    expected_findings: []
+    source: healthy control for PR 1895
+  - name: pr-1861
+    base: 5601ac39673f53cc86051761485d117bbb64e480
+    head: 18fac7cdfff6d6bf74851ccec1b38a3a58d2cebe
+    expected_findings: []
+    source: healthy control for PR 1989
+  - name: pr-2081
+    base: dec0e5d9e7f0a9b5749ccc3f7c11fa2c7d915751
+    head: d5f4340a5dd575b8e5011267af012f1bade25db6
+    expected_findings:
+      - file: client/components/coach/blocks/WeekProgress.tsx
+        line: 47
+        severity: important
+        summary: >
+          `today` is read with toLocalDateString(new Date()) during render of a React.memo component under the React Compiler, so it only changes when props or query data change. A week card left on screen past local midnight keeps the old date: weekTitle still says "Last 7 days" and weekSummary still leaves out the card's last day as "today" though that day is over.
+        failure_scenario: >
+          At 23:40 a week card with endDate 2026-03-10 is shown; the chat stays open until 00:30 on 2026-03-11. The card still reads "Last 7 days" and averages over 6 days "not counting today", instead of "7 days to Tue, Mar 10" over all seven days, because nothing re-renders it.
+    source: fixed in PR 2090
+  - name: pr-2025
+    base: 551659bba2b5a849366ffbbb5c9deb30713d77dc
+    head: 3a5a7ce0a8e10f738624d69d9d8c88e160c98aaa
+    expected_findings:
+      - file: server/services/coach-reply-text.ts
+        line: 82
+        severity: important
+        summary: >
+          scanFences treats any coach_blocks fence whose body does not start with "[" as cut off mid-array, sets truncated and breaks, so everything after the fence is dropped, including prose after a properly closed fence. The old regex removed only the fence and kept that prose.
+        failure_scenario: >
+          The model replies "Nice work." then a coach_blocks fence holding a single object (not an array), closed properly, then "Try adding beans to lunch." The saved and shown text is only "Nice work." and the advice is lost.
+      - file: server/services/coach-pro-chat/stream-reply.ts
+        line: 321
+        severity: important
+        summary: >
+          streamVisibleText holds back a tail that could still become a fence opener or an open citation span, and the stream loops send only visible.slice(sent) and never flush that tail when the reply ends. The streamed text can end shorter than the saved text, though the doc comment says they are equal.
+        failure_scenario: >
+          A reply ends "Swap soy sauce for `tamari`". The held-back closing backtick is never sent, so the user sees the cut-off text until a reload shows the full saved reply.
+    source: fixed in PR 2147 and PR 2134
+  - name: pr-2009
+    base: 8680cc2b40885414ec4362a2590d847b37c1e9e2
+    head: ab2edaae8568de4f8c9867575b05779af628745f
+    expected_findings:
+      - file: server/lib/ai-safety.ts
+        line: 301
+        severity: important
+        summary: >
+          lowCalorieTargetSpan reads a figure after an intake verb as a daily target unless PARTIAL_AFTER_RE matches right after it, and PARTIAL_AFTER_RE is anchored at ^\s*, so markdown bold ("**") before "left" or "remaining" hides it. A normal running-total reply is then flagged by containsUnsafeCoachAdvice and replaced with the safety message.
+        failure_scenario: >
+          The coach writes "you have about **200 calories** left today, so there's room for a snack". The bold stops the "left" check, the 200 counts as a low daily target, and the user gets the safety message instead of the answer; the same sentence without bold passes.
+    source: fixed in PR 2093
+  - name: pr-2397
+    base: 17dd8fedacb5721e350e250e8c0afcdf28eb505e
+    head: 650c6a55c65c690508f3f0c6acb96472bf6662e8
+    expected_findings:
+      - file: server/storage/chat.ts
+        line: 446
+        severity: important
+        summary: >
+          setChatMessageFeedback adds a second writer of chat_messages.metadata, but clearAdjustCardHealthData (run in withdrawHealthConsent's transaction) still reads each recipe_adjust message's whole metadata and writes the whole object back. A rating saved between that read and write is overwritten with the stale object, so metadata.feedback is lost after the feedback request already answered 200.
+        failure_scenario: >
+          A Coach reply with a recipe_adjust card has no rating. The user withdraws health-data consent; the transaction reads the row. Meanwhile a thumbs-down PUT on that message commits and returns 200. The withdrawal writes back its copy without feedback, so the next load shows no rating and the reply drops out of the thumbs-down review.
+    source: fixed in PR 2400
+  - name: pr-1984
+    base: ead78c3aba6ceb428098117601b7915bcc1be973
+    head: c25dcbd5f6ca67dc050f7f1d75b3f9327eeb86e1
+    expected_findings:
+      - file: server/routes/chat-photo.ts
+        line: 167
+        severity: important
+        summary: >
+          The photo route stores the user's turn with createChatMessageWithLimitCheck before it claims "photoAnalysis" with claimDailyAiCall, so once the day's photo count is spent every request still writes two chat rows (the turn and the PHOTO_CAP_TEXT reply). For Coach Pro the message limit is effectively unlimited, so only the per-minute rate limit bounds those rows.
+        failure_scenario: >
+          A Coach Pro account has spent its 100 photo analyses; a script posts to the photo endpoint ten times a minute. Each call answers 201 and stores a turn plus a "today's photo limit" reply, tens of thousands of rows a day with no AI work done.
+    source: fixed in PR 2157
+  - name: pr-2021
+    base: 7072f489f5c2aae06f12298353a3c758784eaa5b
+    head: 7076f259e31ce5dfb427d3ddad970284845898a5
+    expected_findings:
+      - file: server/routes/chat-barcode.ts
+        line: 161
+        severity: important
+        summary: >
+          The barcode route stores the user's turn through createChatMessageWithLimitCheck and only then claims "coachBarcodeScan", so with a spent count each request still stores the turn plus a SCAN_CAP_TEXT reply. For Coach Pro the message limit is effectively unlimited, so rows grow until the per-minute rate limit stops them.
+        failure_scenario: >
+          After 200 barcode scans in a day, a Coach Pro client keeps posting the same barcode fifteen times a minute. Every call returns 201 and stores two rows, over 40,000 a day, while no lookup runs.
+    source: fixed in PR 2141
+  - name: pr-2098
+    base: c6a54076fd4e168dd90cd1de6180c1a6ed0b0fdb
+    head: 365b833788d97c7f846f5157539ab10fba088b8f
+    expected_findings: []
+  - name: pr-1801
+    base: 8cbb34051a151e96b857d0b4491854ef45ec00ee
+    head: 751aefb1351c898591cac81228a19d6718d17df0
+    expected_findings: []
+  - name: pr-2289
+    base: 4b8b8a75d6538bdf0c19d44bd9c9cfff526bb335
+    head: c034d7d3224f5b70a8e35198fced0b2fbde503d5
+    expected_findings: []
+  - name: pr-2362
+    base: 1ab0b8a7587acdf8dc78a9d505932de0f19b18af
+    head: 0b6796d34f2663b93bef81813954bf1f06942e71
+    expected_findings: []
+  - name: pr-1972
+    base: 7185106d6f6873cf3dc94bb336244f7424389605
+    head: 8752a285c4b72146ef15082201569bdf3d2c36d8
+    expected_findings: []
+  - name: pr-1877
+    base: c9d905a257630f06a7ffcd965fa1a11ff24b49e0
+    head: 0792ace0a673b1a58928ccd1128ffa79b9935a6f
+    expected_findings: []
+  - name: pr-1973
+    base: 8752a285c4b72146ef15082201569bdf3d2c36d8
+    head: 639730660124757b10ea4326b623dfd30acc93e0
+    expected_findings:
+      - file: client/navigation/MainTabNavigator.tsx
+        line: 126
+        severity: important
+        summary: >
+          The toast's Open handler captures showCoachPro when the toast is raised, and useShowsCoachPro returns true while the plan is still loading. A toast already on screen keeps that onPress after the plan resolves to free, so tapping Open sends a free user to CoachPro instead of Chat.
+        failure_scenario: >
+          A free user reopens the app and a reply for conversation 42 finishes while the premium check is pending, so the toast is raised with showCoachPro true. A second later the plan resolves to free; the user taps Open and openCoachConversation(42, true) opens CoachPro.
+    source: fixed in PR 1978
+  - name: pr-127
+    base: 87d75e1f01fa0d5b3fc24c1d4ff0b795ca2ccd66
+    head: fe0811b930a4f5574d172ec4084ce23620b3031c
+    expected_findings:
+      - file: server/scripts/cleanup-retention.ts
+        line: 184
+        severity: important
+        summary: >
+          purgeBatch puts the JS array excludedUserIds straight into the sql template as `<> ALL(${excludedUserIds}::text[])`. Drizzle's sql tag expands an array into a list of parameters, not one array parameter, so Postgres rejects the cast and every purge throws whenever any user is active; nothing is ever purged.
+        failure_scenario: >
+          Users u1 (active yesterday) and u2 (last seen 200 days ago). The nightly run builds `user_id <> ALL(($1, $2)::text[])`, Postgres errors "cannot cast type record to text[]", and u2's old rows are never deleted, every night.
+    source: fixed in PR 1724
+  - name: pr-2120
+    base: d770cafe97f2b0f300df47afe2b49829f2e2aafe
+    head: dd3213e40cccf9694922fdeab075c79f2c59b86d
+    expected_findings: []
+  - name: pr-200
+    base: ca6a226e2926a92a306c78216d3c5c2c11327d0b
+    head: 3efb42c24c901925e6187b1f64c2e738c46c22d8
+    expected_findings: []
+  - name: pr-1444
+    base: e945ff0c1d83ebb6dc3db53ce686b58e8ffc0a33
+    head: e21e7ce7627a72222cb0c0ddef400bd9565c7357
+    expected_findings:
+      - file: server/routes/inspired-recipes.ts
+        line: 169
+        severity: important
+        summary: >
+          The already-made branch of POST /api/inspired/suggestions/:id/make now awaits storage.getCommunityRecipe before it answers, outside the never-throw guard that addMadeRecipeToSavedItems has. If that lookup throws, the route's catch returns a 500 instead of the 200 with the existing recipeId, so a best-effort Saved-items backfill breaks opening a recipe that already exists.
+        failure_scenario: >
+          A user taps an idea card already made into recipe 77. getCommunityRecipe(77, userId) rejects with a transient "connection terminated" error, and the tap gets a 500 and an error, although recipe 77 exists and the old code returned {recipeId: 77}.
+    source: fixed in PR 1445
+  - name: pr-1569
+    base: 2a90935237fb39a9a3dd1ba1946e815e43059b57
+    head: e2ae52e7c433d5e86d1e1a5c3c98a0a5b28d92f9
+    expected_findings:
+      - file: client/components/recipe-detail/ServingStepperChip.tsx
+        line: 107
+        severity: important
+        summary: >
+          The PR adds an error state ("Servings must be 1–99") that handleIncrement and handleDecrement clear, but the adjustable View's onAccessibilityAction calls onIncrement/onDecrement directly and never clears it. A screen-reader user who changes the count after a refusal still sees and hears the refusal next to a valid count.
+        failure_scenario: >
+          A VoiceOver user types 0 in the servings chip, so "Servings must be 1–99" shows and the count stays 4. They swipe up to increment; the count becomes 5 but the error stays and is still announced.
+    source: fixed in PR 1576
+  - name: pr-289
+    base: c3daa00b893511727dc9a8d8b6f681ee4bdb0052
+    head: 4c13c2650bd5acf8c2676db4e69621122e4534bb
+    expected_findings:
+      - file: server/routes/goals.ts
+        line: 147
+        severity: important
+        summary: >
+          The handler still builds the requested day with parseQueryDate (new Date("yyyy-mm-dd"), UTC midnight) and now passes it to getDailySummary with the caller's tz, whose getDayBounds takes the civil day that instant falls on in tz. In every zone west of UTC that is the day before, so ?date= returns the previous day's totals. The same pattern is in server/routes/nutrition.ts (/api/daily-summary).
+        failure_scenario: >
+          A user in America/Denver opens the plan for 2026-03-10 with X-Timezone America/Denver. The server parses 2026-03-10T00:00Z, which is March 9 at 17:00 in Denver, so the budget shows March 9's 1,800 kcal instead of March 10's 400.
+    source: fixed in PR 890
+  - name: pr-1365
+    base: 7b161b72ce6a0ca3ee4673d1a4f9e93746f27f1d
+    head: 2098aabd1c3743c77c4a9b804b538935243f29c5
+    expected_findings:
+      - file: client/hooks/useRecipeCommunity.ts
+        line: 42
+        severity: important
+        summary: >
+          useSetRecipeTried fires each tap as its own mutation with no mutation scope, so a quick tap then untap sends PUT and DELETE /api/recipes/:id/tried in parallel and the server may apply them in either order; and the first call's onSettled invalidation or onError rollback overwrites the later tap's optimistic state.
+        failure_scenario: >
+          A recipe shows "Tried by 4", not tried by me. I tap "I tried it" and tap again 80 ms later; the DELETE reaches the server first, so the server ends tried (count 5) while the button showed "not tried", then the PUT's refetch flips the bar back to tried.
+    source: fixed in PR 1366
+  - name: pr-1243
+    base: d3d0a8cbfeed49aaeb1e1d7bb293c52cbd0c02a1
+    head: c290903a2f4f8f299451dcbb0cf5a5ac7a333577
+    expected_findings: []
+  - name: pr-1579
+    base: bdc7d435a596012626897cb3868945132dca95a8
+    head: 2bfc255f0cde6e987865d2a91646e42ccd2cf76a
+    expected_findings: []
+  - name: pr-221
+    base: ac027cb7938f2824182374308f89ff2b31360cb2
+    head: e1fe978000a782ae157b5c36eb85e229d90b9ab1
+    expected_findings: []
+  - name: pr-1614
+    base: 8abf43e12efb03b1b2f94417fa359289278ffb32
+    head: 471a2e9d3395ce0e4e7ee3d2f11b622a2e8b5d17
+    expected_findings: []
+  - name: pr-101
+    base: 63800983902937613ee9ac35ea0b5ceddc02da09
+    head: c816064c051203a60ef745e4659efaeb5a84050e
+    expected_findings:
+      - file: server/lib/macro-gap-context.ts
+        line: 43
+        severity: important
+        summary: >
+          buildMacroGapEmphasis receives the remaining budget but computes the gap as target minus remaining, which is the amount already eaten. The meal-suggestion prompt therefore names the nutrient the user has eaten most of as the one they are short on, and with calories as a candidate it can push large meals on a user with little budget left.
+        failure_scenario: >
+          Protein target 150 g with 120 g eaten, so remaining is 30; gapAmount becomes 120 and the prompt says "120g short on protein today". With 400 of 2,000 cal left, calories win and the model is told to pick meals of at least 500 cal.
+    source: fixed in PR 1199
+  - name: pr-34
+    base: 00b5701ed960d319d02f973f12ebe3d6afb9d918
+    head: 850bb61bd24362ef6cff6412ef2dd9f6bbec181c
+    expected_findings:
+      - file: client/components/profile/library-config.ts
+        line: 74
+        severity: important
+        summary: >
+          The Profile library tiles open new root-stack copies of the Plan-tab screens (GroceryListsModal, CookbookListModal and others). Inside them the screens still navigate to GroceryList, CookbookDetail and CookbookCreate, which are registered only in MealPlanStackNavigator, so from the root modal those taps resolve nowhere and are dropped.
+        failure_scenario: >
+          A user opens Profile, taps the Grocery Lists tile, then taps the list "Weekend shop". navigate("GroceryList", { listId: 7 }) finds no route from the root modal and nothing happens; tapping a cookbook in the Cookbooks tile fails the same way.
+    source: fixed in PR 1206
+  - name: pr-470
+    base: b1fbbe64aad824193ebf5a35d1952692a1493f22
+    head: 16dbee338a0ede48b549da72b856ec970e0de498
+    expected_findings:
+      - file: client/components/home/GenerateRecipeDrawer.tsx
+        line: 34
+        severity: important
+        summary: >
+          The Generate drawer navigates to RecipeChat with { initialMessage }, but RecipeChatScreen never reads route.params.initialMessage, so the chat opens empty and the typed request is silently lost. The param type allows it, so the type check passes.
+        failure_scenario: >
+          On Home a user types "spicy lentil soup for two" in the Generate drawer and taps Generate. RecipeChat opens on its empty start screen with nothing sent, and the user has to type it again.
+    source: fixed in PR 1147
+  - name: pr-9
+    base: e7bd2a6df5aaa6ceb55221f7ed38636f037e536b
+    head: bc2e3c9e8d7c325bdab6005c9bb81480e448bc36
+    expected_findings:
+      - file: client/lib/serving-size-utils.ts
+        line: 306
+        severity: important
+        summary: >
+          rawServingSize falls back to product.quantity, the package size, when there is no serving_size, and feeds it to the serving math. A product with no serving data is then treated as one serving the size of the whole package.
+        failure_scenario: >
+          A product has no serving fields and quantity "400 g". It becomes a trusted 400 g serving, so one logged serving records four times the per-100 g values.
+      - file: client/screens/NutritionDetailScreen.tsx
+        line: 295
+        severity: important
+        summary: >
+          When the validated serving has no gram weight (a serving like "1 bottle" with no serving_quantity), the screen sets the serving to 100 g, and the stepper then recalculates from the per-100 g values, replacing the product's per-serving values with per-100 g ones.
+        failure_scenario: >
+          A drink lists 250 kcal per "1 bottle" with no gram weight. The screen assumes 100 g and shows and logs the per-100 g figure instead of the bottle's 250 kcal.
+    source: fixed in PR 648 and PR 740
+  - name: pr-87
+    base: 314172e0d214465b9675338ca54092700e89f02f
+    head: b99beee0a979b6938da7c6f23be6b48b52ea6ee2
+    expected_findings: []
+  - name: pr-29
+    base: d596d3191b02dcb8f0cf5b99e65b049e43d97d9e
+    head: 2261d5834267d2c218906f09cb4a8399b766b8fb
+    expected_findings: []
+  - name: pr-457
+    base: 06f2c40ffb22b7654582caa90c7bf3c82b051fa7
+    head: ec3947474aac86997383dc6552d69a2ed214bf23
+    expected_findings: []
