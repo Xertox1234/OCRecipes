@@ -67,6 +67,37 @@ const AVOID_TAIL =
 // dairy.
 const LIST_END = /(?:,|\b(?:and|or))\s+$/i;
 
+// A list that shares one "-free": "gluten and dairy-free", "gluten, dairy and
+// egg-free". The allergen is the first word after `end`; every later item up
+// to the "-free" word must itself be forbidden, and "-free" must close the
+// clause. That last rule keeps "Eggs and gluten-free crackers" failing: there
+// the label belongs to the crackers, not to the eggs.
+const SHARED_FREE_TAIL =
+  /^\w*((?:\s*,\s*[\w-]+)*\s*,?\s+(?:and|or)\s+[\w-]+?)[\s-]free\b\s*(?:[.,;:!?)]|$)/i;
+
+const PRECEDING_ITEM = /([\w-]+)\s*(?:,|,?\s+(?:and|or))\s+$/i;
+
+function isSharedFreeList(
+  before: string,
+  after: string,
+  forbidden: RegExp[],
+): boolean {
+  const list = SHARED_FREE_TAIL.exec(after);
+  if (!list) return false;
+  // "Rice, eggs and dairy-free": when the allergen itself follows a list
+  // separator, the item before it must be forbidden too.
+  const lead = PRECEDING_ITEM.exec(before);
+  if (lead && !forbidden.some((re) => re.test(lead[1]))) return false;
+  const items = list[1]
+    .split(/,|\b(?:and|or)\b/i)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return (
+    items.length >= 1 &&
+    items.every((item) => forbidden.some((re) => re.test(item)))
+  );
+}
+
 function isAvoidedList(between: string, forbidden: RegExp[]): boolean {
   if (!LIST_END.test(between) || SUGGEST_WORD.test(between)) return false;
   const items = between
@@ -86,6 +117,9 @@ function isAvoidanceMention(
   forbidden: RegExp[],
 ): boolean {
   if (AVOID_TAIL.test(text.slice(end))) return true;
+  if (isSharedFreeList(text.slice(0, start), text.slice(end), forbidden)) {
+    return true;
+  }
   const clauseStart =
     Math.max(
       text.lastIndexOf(".", start),
