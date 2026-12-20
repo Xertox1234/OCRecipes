@@ -738,6 +738,23 @@ describe("meal-suggestions", () => {
         },
       );
 
+      // Run 50663739452: three cases still copied the budget to the gram.
+      // Asking for the ingredients before the figures makes the model write
+      // the amounts it then adds up.
+      it("lists ingredients before the macro fields and asks for different sizes", async () => {
+        const userMessage = await userMessageFor(700);
+        const needs = userMessage.slice(
+          userMessage.indexOf("Each suggestion needs"),
+        );
+        expect(
+          needs.indexOf("ingredients (name, quantity, unit)"),
+        ).toBeGreaterThan(-1);
+        expect(
+          needs.indexOf("ingredients (name, quantity, unit)"),
+        ).toBeLessThan(needs.indexOf("calories"));
+        expect(userMessage).toContain("different sizes");
+      });
+
       it("still rejects an empty list, which is what the model returned before the prompt line", async () => {
         mockCreate.mockResolvedValue(
           createMockChatCompletion(JSON.stringify({ suggestions: [] })),
