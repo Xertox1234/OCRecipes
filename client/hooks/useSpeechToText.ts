@@ -5,6 +5,22 @@ import {
 } from "expo-speech-recognition";
 import { VOLUME_SILENT } from "@/lib/volume-scale";
 
+// Set once an on-device session fails for a reason other than silence or our
+// own cancel (on Android the English pack may not be downloaded; on iOS a
+// missing model shows up as "not-allowed"). From then on, for the rest of the
+// app session, dictation uses the phone's normal speech service.
+let onDeviceFailed = false;
+
+/** Ask for on-device recognition when the phone has it and it has not failed. */
+function wantsOnDevice(): boolean {
+  if (onDeviceFailed) return false;
+  try {
+    return ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+  } catch {
+    return false;
+  }
+}
+
 /** Nothing was heard, the microphone was refused, or recognition failed. */
 export type SpeechErrorKind = "no-speech" | "not-allowed" | "failed";
 
@@ -24,6 +40,8 @@ export function useSpeechToText() {
   // window before the async "start" event sets activeRef, so unmount cleanup
   // still aborts a recognizer that is spinning up.
   const startedRef = useRef(false);
+  // Whether the running session asked for on-device recognition.
+  const onDeviceRef = useRef(false);
 
   useSpeechRecognitionEvent("start", () => {
     activeRef.current = true;
@@ -52,7 +70,23 @@ export function useSpeechToText() {
     setIsListening(false);
     setVolume(VOLUME_SILENT);
 
-    switch (event.error) {
+    const wasOnDevice = onDeviceRef.current;
+    onDeviceRef.current = false;
+    if (
+      wasOnDevice &&
+      event.error !== "aborted" &&
+      event.error !== "no-speech" &&
+      event.error !== "speech-timeout"
+    ) {
+      onDeviceFailed = true;
+    }
+
+    // Permission was granted just before start(), so an on-device
+    // "not-allowed" is iOS saying the on-device model is missing: a retry
+    // (now on the speech service) works, so say so rather than blame the mic.
+    const kind =
+      wasOnDevice && event.error === "not-allowed" ? "failed" : event.error;
+    switch (kind) {
       case "aborted":
         // Our own abort() (cancelListening, unmount), not a failure.
         break;
@@ -93,11 +127,15 @@ export function useSpeechToText() {
     }
 
     startedRef.current = true;
+    onDeviceRef.current = wantsOnDevice();
     ExpoSpeechRecognitionModule.start({
       lang: "en-US",
       interimResults: true,
       continuous: false,
       addsPunctuation: true,
+      // Keeps the audio on the phone where it can (owner 2026-12-20);
+      // Android's punctuation also only works on-device.
+      requiresOnDeviceRecognition: onDeviceRef.current,
       volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
     });
   }, []);

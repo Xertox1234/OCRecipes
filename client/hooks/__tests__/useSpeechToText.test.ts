@@ -3,13 +3,19 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useSpeechToText } from "../useSpeechToText";
 
-const { mockRequestPermissionsAsync, mockStart, mockStop, mockAbort } =
-  vi.hoisted(() => ({
-    mockRequestPermissionsAsync: vi.fn(),
-    mockStart: vi.fn(),
-    mockStop: vi.fn(),
-    mockAbort: vi.fn(),
-  }));
+const {
+  mockRequestPermissionsAsync,
+  mockStart,
+  mockStop,
+  mockAbort,
+  mockSupportsOnDevice,
+} = vi.hoisted(() => ({
+  mockRequestPermissionsAsync: vi.fn(),
+  mockStart: vi.fn(),
+  mockStop: vi.fn(),
+  mockAbort: vi.fn(),
+  mockSupportsOnDevice: vi.fn(),
+}));
 
 // Collect event listeners registered by useSpeechRecognitionEvent
 const eventListeners: Record<string, (event: unknown) => void> = {};
@@ -20,6 +26,7 @@ vi.mock("expo-speech-recognition", () => ({
     start: (opts: unknown) => mockStart(opts),
     stop: () => mockStop(),
     abort: () => mockAbort(),
+    supportsOnDeviceRecognition: () => mockSupportsOnDevice(),
   },
   useSpeechRecognitionEvent: (
     eventName: string,
@@ -32,6 +39,7 @@ vi.mock("expo-speech-recognition", () => ({
 describe("useSpeechToText", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSupportsOnDevice.mockReturnValue(false);
     // Clear listeners between tests
     for (const key of Object.keys(eventListeners)) {
       delete eventListeners[key];
@@ -274,5 +282,105 @@ describe("useSpeechToText", () => {
     const { unmount } = renderHook(() => useSpeechToText());
     unmount();
     expect(mockAbort).not.toHaveBeenCalled();
+  });
+});
+
+// The fallback flag lives at module level, so each test here loads a fresh
+// copy of the hook (vi.resetModules) and never leaks it into the tests above.
+describe("useSpeechToText on-device recognition", () => {
+  async function freshHook() {
+    vi.resetModules();
+    const mod = await import("../useSpeechToText");
+    return renderHook(() => mod.useSpeechToText());
+  }
+
+  async function startOnce(result: {
+    current: { startListening: () => Promise<void> };
+  }) {
+    await act(async () => {
+      await result.current.startListening();
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    for (const key of Object.keys(eventListeners)) {
+      delete eventListeners[key];
+    }
+    mockRequestPermissionsAsync.mockResolvedValue({ granted: true });
+  });
+
+  it("keeps audio on the phone when the phone can recognise speech itself", async () => {
+    mockSupportsOnDevice.mockReturnValue(true);
+    const { result } = await freshHook();
+    await startOnce(result);
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: true }),
+    );
+  });
+
+  it("uses the phone's speech service when on-device recognition is missing", async () => {
+    mockSupportsOnDevice.mockReturnValue(false);
+    const { result } = await freshHook();
+    await startOnce(result);
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: false }),
+    );
+  });
+
+  it("falls back to the speech service after an on-device session fails", async () => {
+    mockSupportsOnDevice.mockReturnValue(true);
+    const { result } = await freshHook();
+    await startOnce(result);
+    // e.g. the English on-device pack is not downloaded.
+    act(() => {
+      eventListeners["error"]?.({ error: "language-not-supported" });
+    });
+    await startOnce(result);
+    expect(mockStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: false }),
+    );
+  });
+
+  it("stays on-device after silence or the user's own cancel", async () => {
+    mockSupportsOnDevice.mockReturnValue(true);
+    const { result } = await freshHook();
+    await startOnce(result);
+    act(() => {
+      eventListeners["error"]?.({ error: "no-speech" });
+    });
+    await startOnce(result);
+    act(() => {
+      eventListeners["error"]?.({ error: "aborted" });
+    });
+    await startOnce(result);
+    expect(mockStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: true }),
+    );
+  });
+
+  it("reads iOS's on-device not-allowed as a failure, not a refused mic", async () => {
+    mockSupportsOnDevice.mockReturnValue(true);
+    const { result } = await freshHook();
+    await startOnce(result);
+    act(() => {
+      eventListeners["error"]?.({ error: "not-allowed" });
+    });
+    expect(result.current.errorKind).toBe("failed");
+    await startOnce(result);
+    expect(mockStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: false }),
+    );
+  });
+
+  it("does not ask the phone when the check itself throws", async () => {
+    mockSupportsOnDevice.mockImplementation(() => {
+      throw new Error("native module missing");
+    });
+    const { result } = await freshHook();
+    await startOnce(result);
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: false }),
+    );
   });
 });
