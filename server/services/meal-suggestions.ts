@@ -181,6 +181,8 @@ ${dismissalContext ? dismissalContext + "\n\n" : ""}${dietaryContext ? `DIETARY 
 
 Each suggestion needs: title, description, reasoning (why this fits), calories, protein, carbs, fat, prepTimeMinutes, difficulty (Easy/Medium/Hard), ingredients (name, quantity, unit), instructions, dietTags.
 
+MACROS: Work out each suggestion's calories, protein, carbs and fat from its own ingredients and quantities, and never copy the remaining budget as a suggestion's figures. Claim only the protein the listed ingredients supply; if a meal needs more, add a protein-rich ingredient rather than raising the number.
+
 Respond with JSON: { "suggestions": [...] }`;
 
   let response;
