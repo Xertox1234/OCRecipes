@@ -1,6 +1,6 @@
 ---
 title: "Meal suggestions throw an error when the remaining budget is zero"
-status: backlog
+status: done
 priority: medium
 created: 2026-12-19
 updated: 2026-12-19
@@ -29,9 +29,9 @@ Not known: which field fails. Likely candidates are an empty `suggestions` array
 
 ## Acceptance Criteria
 
-- [ ] The failing schema field for the zero-budget input is identified and recorded in the PR body (run the case once with logging on; quote the Zod error).
-- [ ] A request with a zero remaining budget returns at least one suggestion or a deliberate, user-readable response; it does not surface "AI returned invalid meal suggestions".
-- [ ] A unit test covers the zero-budget input with a mocked model response that reproduces the failure.
+- [x] The failing schema field for the zero-budget input is identified and recorded in the PR body (run the case once with logging on; quote the Zod error).
+- [x] A request with a zero remaining budget returns at least one suggestion or a deliberate, user-readable response; it does not surface "AI returned invalid meal suggestions".
+- [x] A unit test covers the zero-budget input with a mocked model response that reproduces the failure.
 - [ ] `meal-suggestion-over-budget-edge-15` passes in an eval run of the meal-suggestions suite (owner approves the run's cost first).
 
 ## Implementation Notes
@@ -49,3 +49,8 @@ Not known: which field fails. Likely candidates are an empty `suggestions` array
 ## Dependencies
 
 - None.
+
+## Updates
+
+- 2026-12-19: cause measured with one call and logging on: the model returned `{ "suggestions": [] }` (Zod: "Too small: expected array to have >=1 items"). Owner chose light options. Done on branch `fix/meal-suggestions-zero-budget`: below 150 remaining calories the prompt asks for 3 light options and forbids an empty list. Three real calls with the zero-budget input each returned 3 suggestions of 50 to 150 calories.
+- Criterion 4 needs a person: the meal-suggestions eval suite has not been run with this change; the owner approves that run's cost first.

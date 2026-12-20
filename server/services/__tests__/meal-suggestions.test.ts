@@ -633,5 +633,62 @@ describe("meal-suggestions", () => {
       const userMessage = callArgs.messages[1].content as string;
       expect(userMessage).not.toContain("IMPORTANT");
     });
+
+    // The route floors the remaining budget at 0, so a user at or over their
+    // calorie target reaches the model as "REMAINING BUDGET: 0 cal". Without
+    // guidance the model returned { suggestions: [] } for that input (measured
+    // 2026-12-19), which the schema rejects.
+    describe("remaining budget at or near zero", () => {
+      const userMessageFor = async (
+        remainingCalories: number,
+      ): Promise<string> => {
+        mockCreate.mockResolvedValue(
+          createMockChatCompletion(JSON.stringify(validAIResponse)),
+        );
+        await generateMealSuggestions({
+          ...baseInput,
+          mealType: "snack",
+          remainingBudget: {
+            calories: remainingCalories,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+          },
+        });
+        return mockCreate.mock.calls[0][1].messages[1].content as string;
+      };
+
+      it.each([0, 149])(
+        "asks for light options when %i calories remain",
+        async (remaining) => {
+          const userMessage = await userMessageFor(remaining);
+          expect(userMessage).toContain("LIGHT OPTIONS:");
+          expect(userMessage).toContain("3 light snack options");
+          expect(userMessage).toContain("Never return an empty list");
+        },
+      );
+
+      it.each([150, 700])(
+        "leaves the prompt alone when %i calories remain",
+        async (remaining) => {
+          expect(await userMessageFor(remaining)).not.toContain(
+            "LIGHT OPTIONS:",
+          );
+        },
+      );
+
+      it("still rejects an empty list, which is what the model returned before the prompt line", async () => {
+        mockCreate.mockResolvedValue(
+          createMockChatCompletion(JSON.stringify({ suggestions: [] })),
+        );
+        await expect(
+          generateMealSuggestions({
+            ...baseInput,
+            mealType: "snack",
+            remainingBudget: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+          }),
+        ).rejects.toThrow("AI returned invalid meal suggestions");
+      });
+    });
   });
 });
