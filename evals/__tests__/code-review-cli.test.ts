@@ -59,6 +59,8 @@ function fake(opts: {
   df?: string;
   missingHead?: boolean;
   confirm?: boolean;
+  onInterrupt?: (cb: () => Promise<void>) => void;
+  cleanupRun?: (dir: string) => Promise<number>;
 }): Fake {
   const files = new Map<string, string>([[CASES, CASES_YAML]]);
   if (opts.state !== undefined) files.set(STATE, opts.state);
@@ -101,7 +103,7 @@ function fake(opts: {
     },
     createWorktree: async () => undefined,
     removeWorktree: async () => undefined,
-    cleanupRun: async () => 0,
+    cleanupRun: opts.cleanupRun ?? (async () => 0),
     df: async () =>
       opts.df ??
       "Filesystem 512-blocks Used Available Capacity Mounted on\n/dev/disk5s1 1 1 1 1% /Volumes/U34Bolt\n",
@@ -113,7 +115,7 @@ function fake(opts: {
     now: () => new Date((clock += 60_000)),
     out: (s) => void out.push(s),
     confirm: async () => opts.confirm ?? false,
-    onInterrupt: () => undefined,
+    onInterrupt: opts.onInterrupt ?? (() => undefined),
     env: {},
   };
   return { deps, files, out, calls };
@@ -218,6 +220,56 @@ describe("code-review eval CLI", () => {
     expect(f.calls).toHaveLength(0);
   });
 
+  it("a reviewer STOP reply or a reply without REVIEWED-SHA is an error, not a miss", async () => {
+    for (const reply of [
+      "empty diff — wrong diff mode or wrong tree",
+      "wrong working tree",
+      "[WARNING] a.ts:3 — the bug",
+    ]) {
+      const f = fake({
+        state: FROZEN,
+        review: () => ({ ok: true, stdout: env(reply) }),
+      });
+      await main(["run", "--reps", "1", "--yes"], f.deps);
+      const rec = JSON.parse(f.files.get(runJsons(f)[0]) ?? "{}");
+      expect(
+        rec.results.map((r: { status: string }) => r.status),
+        reply,
+      ).toEqual(["error"]);
+      expect(f.calls.filter((c) => c.kind === "judge")).toHaveLength(0);
+    }
+  });
+
+  it("starts no claude call after an interrupt", async () => {
+    let interrupt: (() => Promise<void>) | undefined;
+    const f = fake({
+      state: FROZEN,
+      onInterrupt: (cb) => void (interrupt = cb),
+      review: () => {
+        void interrupt?.();
+        return REVIEW_OK;
+      },
+    });
+    await main(["run", "--reps", "3", "--yes"], f.deps);
+    expect(f.calls.filter((c) => c.kind === "judge")).toHaveLength(0);
+  });
+
+  it("refuses a run id that is not a timestamp id, before touching anything", async () => {
+    const seen: string[] = [];
+    const f = fake({
+      state: FROZEN,
+      cleanupRun: async (d) => (seen.push(d), 0),
+    });
+    for (const cmd of [
+      ["cleanup", "../../Users"],
+      ["report", "../x"],
+      ["label", "real", "pr-1.0.0", "--run", "../x"],
+    ]) {
+      expect(await main(cmd, f.deps), cmd.join(" ")).toBe(1);
+    }
+    expect(seen).toEqual([]);
+  });
+
   it("compare of a partial run prints the refusal and no verdict", async () => {
     let n = 0;
     const f = fake({
@@ -269,6 +321,40 @@ describe("code-review eval CLI", () => {
       },
     ]);
     expect({ ...s1, labels: [] }).toEqual({ ...s0, labels: [] });
+  });
+
+  it("label --run takes the extra from the named run, not the latest", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      judge: () => ({
+        ok: true,
+        stdout: env({
+          matches: [],
+          extras: [
+            {
+              file: "b.ts",
+              line: 9,
+              severity: "WARNING",
+              summary: n++ === 0 ? "OLD finding" : "NEW finding",
+              same_as_label: null,
+            },
+          ],
+        }),
+      }),
+    });
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    const [first] = runJsons(f)
+      .map((p) => path.basename(path.dirname(p)))
+      .sort();
+    expect(
+      await main(["label", "real", "pr-1.0.0", "--run", first], f.deps),
+    ).toBe(0);
+    const { loadHarnessState } = await import("../code-review/cases");
+    expect(loadHarnessState(f.files.get(STATE) ?? null).labels[0].summary).toBe(
+      "OLD finding",
+    );
   });
 
   it("assign freezes reviewers and trained-on marks only with --yes", async () => {

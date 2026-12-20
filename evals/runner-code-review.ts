@@ -225,6 +225,14 @@ function reviewText(r: ClaudeResult): { text: string } | { error: string } {
     if (typeof e.result !== "string" || !e.result.trim()) {
       return { error: "reviewer returned no text" };
     }
+    // The dispatch template opens every real review with this line; a reply
+    // without it is a STOP ("wrong working tree", "empty diff ...") or a
+    // broken session, and scoring it would count a miss that never ran.
+    if (!/^REVIEWED-SHA: [0-9a-f]{7,40}\s*$/m.test(e.result)) {
+      return {
+        error: `reviewer did not review: ${e.result.trim().slice(0, 120)}`,
+      };
+    }
     return { text: e.result };
   } catch {
     return { error: "reviewer output is not a JSON envelope" };
@@ -306,7 +314,11 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
     for (const d of made.splice(0))
       await deps.removeWorktree(d).catch(() => undefined);
   };
-  deps.onInterrupt(removeAll);
+  const stop = { aborted: false };
+  deps.onInterrupt(async () => {
+    stop.aborted = true; // before any await: no unit may start a child after this
+    await removeAll();
+  });
 
   try {
     const template = await deps.loadTemplate();
@@ -332,7 +344,15 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
 
     const units = prepared.flatMap((p) =>
       Array.from({ length: reps }, (_, rep) => async () => {
-        const result = await runUnit(deps, template, state, p, rep, resultsDir);
+        const result = await runUnit(
+          deps,
+          template,
+          state,
+          p,
+          rep,
+          resultsDir,
+          stop,
+        );
         record.results.push(result);
         save();
         deps.out(
@@ -360,6 +380,7 @@ async function runUnit(
   p: { c: EvalCase; dir: string; files: string[]; shortHead: string },
   rep: number,
   resultsDir: string,
+  stop: { aborted: boolean },
 ): Promise<RepResult> {
   const fail = (error: string): RepResult => ({
     case: p.c.name,
@@ -369,6 +390,7 @@ async function runUnit(
   });
   const replies: { reviewer: ReviewerName; text: string }[] = [];
   for (const reviewer of state.reviewers[p.c.name]) {
+    if (stop.aborted) return fail("interrupted");
     const prompt = buildReviewPrompt(template, {
       worktree: p.dir,
       base: p.c.base,
@@ -393,6 +415,7 @@ async function runUnit(
   const prompt = buildJudgePrompt(p.c, replies, state.labels);
   let lastError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (stop.aborted) return fail("interrupted");
     const r = await deps.runClaude(judgeArgs(prompt, JUDGE_SCHEMA), {
       cwd: deps.root,
       timeoutMs: JUDGE_TIMEOUT_MS,
@@ -413,6 +436,13 @@ async function runUnit(
 
 // ---------------------------------------------------------------- report
 
+/** Run ids are ISO timestamps with ":" and "." made "-"; nothing else may reach a path. */
+const RUN_ID = /^\d{4}-\d{2}-\d{2}T[\d-]+Z$/;
+function checkRunId(id: string): string {
+  if (!RUN_ID.test(id)) throw new Refusal(`not a run id: ${id}`);
+  return id;
+}
+
 function runIds(deps: CliDeps): string[] {
   return deps
     .listDir(paths(deps.root).results)
@@ -423,7 +453,7 @@ function runIds(deps: CliDeps): string[] {
 }
 function readRun(deps: CliDeps, id: string | undefined): RunRecord {
   const ids = runIds(deps);
-  const pick = id ?? ids.at(-1);
+  const pick = id === undefined ? ids.at(-1) : checkRunId(id);
   if (!pick) throw new Refusal("no runs yet");
   const text = deps.readFile(
     path.join(paths(deps.root).results, pick, "run.json"),
@@ -442,7 +472,7 @@ function report(argv: string[], deps: CliDeps): number {
   deps.out(`Run ${run.id} (candidate ${run.candidateSha.slice(0, 9)})`);
   deps.out(
     s.partial
-      ? `Status: partial — ${s.errors} errored reps; not comparable`
+      ? `Status: partial — ${s.errors} errored reps, ${s.missing} never ran; not comparable`
       : "Status: complete",
   );
   deps.out(`Tuning: ${caughtLine(s.tuning)}`);
@@ -487,7 +517,7 @@ function report(argv: string[], deps: CliDeps): number {
   }
   if (lines.length) {
     deps.out(
-      "Extras on healthy cases (label with: label <real|not_worth_raising> <id>):",
+      `Extras on healthy cases (label with: label <real|not_worth_raising> <id>... --run ${run.id}):`,
     );
     for (const l of lines) deps.out(l);
   }
@@ -543,7 +573,7 @@ function label(argv: string[], deps: CliDeps): number {
     throw new Refusal("usage: label <real|not_worth_raising> <extra-id>...");
   }
   const { state } = load(deps);
-  const run = readRun(deps, undefined);
+  const run = readRun(deps, flag(argv, "--run"));
   const labels = [...state.labels];
   for (const id of ids) {
     const [caseName, rep, idx] = id.split(".");
@@ -626,7 +656,7 @@ export async function main(argv: string[], deps: CliDeps): Promise<number> {
       case "cleanup": {
         const id = positionals(argv)[0];
         const n = await deps.cleanupRun(
-          id ? path.join(RUNS_ROOT, id) : RUNS_ROOT,
+          id ? path.join(RUNS_ROOT, checkRunId(id)) : RUNS_ROOT,
         );
         deps.out(`removed ${n} worktrees`);
         return 0;
@@ -687,6 +717,9 @@ function realDeps(): CliDeps {
       const stop = async () => {
         for (const c of liveChildren) c.kill("SIGTERM");
         await cb();
+        // A unit that was between calls when the signal came is caught by the
+        // abort flag; this catches one that started a child during cb().
+        for (const c of liveChildren) c.kill("SIGTERM");
         process.exit(130);
       };
       process.once("SIGINT", () => void stop());

@@ -89,6 +89,13 @@ describe("code-review eval cases", () => {
     expect(() => loadCases(BAD_SHA_YAML)).toThrow(/pr-1.*base/);
   });
 
+  it("rejects a case name that is not a plain lowercase slug", () => {
+    for (const bad of ["../../x", "pr/1", "pr.1", "PR-1", ""]) {
+      const yaml = FIXTURE_CASES_YAML.replace("name: pr-1", `name: "${bad}"`);
+      expect(() => loadCases(yaml), bad).toThrow(/invalid/);
+    }
+  });
+
   it("defaults harness state when the file is missing", () => {
     expect(loadHarnessState(null)).toMatchObject({
       reps: 3,

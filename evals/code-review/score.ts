@@ -23,6 +23,8 @@ export type RunSummary = {
   runId: string;
   partial: boolean;
   errors: number;
+  /** Planned case × rep pairs with no record: the run stopped early. */
+  missing: number;
   tuning: GroupStats;
   test: GroupStats | null;
   perCase: { name: string; caught: number[]; extras: number }[];
@@ -110,10 +112,18 @@ export function summarize(
 
   const errors = run.results.filter((r) => r.status === "error").length;
   const skipped = run.sample === null && cases.some((c) => !inRun.has(c.name));
+  const recorded = new Set(run.results.map((r) => `${r.case}\u0000${r.rep}`));
+  let missing = 0;
+  for (const name of run.cases) {
+    for (let rep = 0; rep < run.reps; rep++) {
+      if (!recorded.has(`${name}\u0000${rep}`)) missing += 1;
+    }
+  }
   return {
     runId: run.id,
-    partial: errors > 0 || skipped,
+    partial: errors > 0 || missing > 0 || skipped,
     errors,
+    missing,
     tuning,
     test,
     perCase,

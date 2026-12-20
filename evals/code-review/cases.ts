@@ -17,7 +17,10 @@ const findingSchema = z.object({
 });
 
 const caseSchema = z.object({
-  name: z.string().min(1),
+  // Used as a path segment and split on "." in extra ids: keep it a plain slug.
+  name: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]*$/, "must be a lowercase slug like pr-1234"),
   base: sha,
   head: sha,
   expected_findings: z.array(findingSchema),

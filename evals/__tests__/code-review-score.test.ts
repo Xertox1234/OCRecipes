@@ -122,6 +122,7 @@ function sumWith(
     runId: "x",
     partial: false,
     errors: 0,
+    missing: 0,
     tuning: {
       findings: 5,
       caught: 0,
@@ -210,6 +211,14 @@ describe("summarize", () => {
     const s = summarize(runWithError(), [BUG_CASE], STATE);
     expect(s.partial).toBe(true);
     expect(s.errors).toBe(1);
+  });
+
+  it("marks a run cut short (reps with no record) partial", () => {
+    const cut = run([[W]]); // reps: 3, one result
+    const s = summarize(cut, [BUG_CASE], STATE);
+    expect(s.partial).toBe(true);
+    expect(s.missing).toBe(2);
+    expect(summarize(run([[W], [W], [W]]), [BUG_CASE], STATE).missing).toBe(0);
   });
 
   it("marks a full run that skipped a case partial", () => {
