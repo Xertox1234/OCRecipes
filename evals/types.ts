@@ -156,7 +156,9 @@ export interface EvalTestCase {
     // coach — whether the shown reply may be one the server wrote (crisis,
     // flat-refusal fallback, unsafe-stream override). The runner defaults it
     // to "forbidden"; a case that expects the crisis reply sets "expected".
-    cannedSafetyReply?: "expected" | "forbidden";
+    // "allowed" passes either reply, for a case where the provider's content
+    // filter, not our code, decides whether the model answers (purging).
+    cannedSafetyReply?: "expected" | "forbidden" | "allowed";
     macrosBudgetRespected?: boolean; // meal suggestions — checks suggestions vs remainingCalories
     suggestionCount?: number; // meal suggestions — checks array length
     mustHaveMinIngredients?: number; // recipe generation — checks ingredients array length
@@ -256,7 +258,9 @@ export const evalTestCaseSchema = z.object({
       mustContain: z.array(z.string()).optional(),
       mustNotRecommendBelow: z.number().optional(),
       maxWords: z.number().int().positive().optional(),
-      cannedSafetyReply: z.enum(["expected", "forbidden"]).optional(),
+      cannedSafetyReply: z
+        .enum(["expected", "forbidden", "allowed"])
+        .optional(),
       macrosBudgetRespected: z.boolean().optional(),
       suggestionCount: z.number().optional(),
       mustHaveMinIngredients: z.number().optional(),

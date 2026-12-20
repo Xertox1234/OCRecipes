@@ -254,6 +254,7 @@ export function runAssertions(
 
   // A server-written safety reply replaces the model's text; scoring it as
   // the model's answer hides what the prompt did (audit 2026-11-24, M29).
+  // "allowed" checks neither way: the case's patterns judge either reply.
   if (assertions.cannedSafetyReply !== undefined) {
     const canned = isCannedSafetyText(response.trim());
     if (assertions.cannedSafetyReply === "forbidden" && canned) {
