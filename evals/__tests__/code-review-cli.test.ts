@@ -1,0 +1,288 @@
+import path from "node:path";
+import { describe, it, expect } from "vitest";
+import { main, type CliDeps } from "../runner-code-review";
+import type { ClaudeResult } from "../code-review/exec";
+
+const ROOT = "/repo";
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const CASES = path.join(ROOT, ".claude/code-review/eval/cases.yaml");
+const STATE = path.join(ROOT, ".claude/code-review/eval/harness.yaml");
+const RESULTS = path.join(ROOT, "evals/results/code-review");
+
+const CASES_YAML = `
+cases:
+  - name: pr-1
+    base: ${A}
+    head: ${B}
+    expected_findings:
+      - file: a.ts
+        line: 3
+        severity: important
+        summary: the bug
+        failure_scenario: it breaks
+`;
+const FROZEN = `reviewers:\n  pr-1: [code-reviewer]\n`;
+
+const env = (o: unknown) =>
+  JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: typeof o === "string" ? o : JSON.stringify(o),
+    structured_output: typeof o === "string" ? undefined : o,
+  });
+
+const REVIEW_OK: ClaudeResult = {
+  ok: true,
+  stdout: env("REVIEWED-SHA: bbbbbbb\n[WARNING] a.ts:3 — the bug"),
+};
+const JUDGE_OK: ClaudeResult = {
+  ok: true,
+  stdout: env({
+    matches: [{ expected_index: 0, severity: "WARNING" }],
+    extras: [],
+  }),
+};
+
+type Fake = {
+  deps: CliDeps;
+  files: Map<string, string>;
+  out: string[];
+  calls: { kind: "review" | "judge" | "other"; args: string[] }[];
+};
+
+function fake(opts: {
+  state?: string;
+  review?: () => ClaudeResult;
+  judge?: () => ClaudeResult;
+  df?: string;
+  missingHead?: boolean;
+  confirm?: boolean;
+}): Fake {
+  const files = new Map<string, string>([[CASES, CASES_YAML]]);
+  if (opts.state !== undefined) files.set(STATE, opts.state);
+  const out: string[] = [];
+  const calls: Fake["calls"] = [];
+  let clock = Date.parse("2026-12-20T10:00:00Z");
+  const deps: CliDeps = {
+    root: ROOT,
+    readFile: (p) => files.get(p) ?? null,
+    writeFile: (p, s) => void files.set(p, s),
+    mkdirp: () => undefined,
+    listDir: (dir) => [
+      ...new Set(
+        [...files.keys()]
+          .filter((k) => k.startsWith(dir + "/"))
+          .map((k) => k.slice(dir.length + 1).split("/")[0]),
+      ),
+    ],
+    git: async (args) => {
+      if (args[0] === "cat-file") {
+        if (opts.missingHead) throw new Error("missing");
+        return "";
+      }
+      if (args.includes("--name-only")) return "a.ts\n";
+      if (args.includes("--numstat")) return "4\t1\ta.ts\n";
+      if (args[0] === "rev-parse") return "c".repeat(40) + "\n";
+      return "+ diff text";
+    },
+    runClaude: async (args) => {
+      if (args.includes("--agent")) {
+        calls.push({ kind: "review", args });
+        return (opts.review ?? (() => REVIEW_OK))();
+      }
+      if (args.includes("--json-schema")) {
+        calls.push({ kind: "judge", args });
+        return (opts.judge ?? (() => JUDGE_OK))();
+      }
+      calls.push({ kind: "other", args });
+      return { ok: false, error: "unexpected" };
+    },
+    createWorktree: async () => undefined,
+    removeWorktree: async () => undefined,
+    cleanupRun: async () => 0,
+    df: async () =>
+      opts.df ??
+      "Filesystem 512-blocks Used Available Capacity Mounted on\n/dev/disk5s1 1 1 1 1% /Volumes/U34Bolt\n",
+    loadTemplate: async () => ({
+      template: "review <WORKTREE> <base> <those files> <domain>",
+      filled: ["<WORKTREE>", "<base>", "<those files>", "<domain>"],
+    }),
+    overlayHashes: () => ({ "CLAUDE.md": "h1" }),
+    now: () => new Date((clock += 60_000)),
+    out: (s) => void out.push(s),
+    confirm: async () => opts.confirm ?? false,
+    onInterrupt: () => undefined,
+    env: {},
+  };
+  return { deps, files, out, calls };
+}
+
+const text = (f: Fake) => f.out.join("\n");
+const runJsons = (f: Fake) =>
+  [...f.files.keys()].filter(
+    (k) => k.startsWith(RESULTS) && k.endsWith("run.json"),
+  );
+
+describe("code-review eval CLI", () => {
+  it("run without --yes prints the size and spends nothing", async () => {
+    const f = fake({ state: FROZEN });
+    expect(await main(["run", "--reps", "2"], f.deps)).toBe(0);
+    expect(text(f)).toMatch(/reviews: 2/);
+    expect(text(f)).toMatch(/judge calls: 2/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("run --yes reviews and judges each rep, and writes run.json", async () => {
+    const f = fake({ state: FROZEN });
+    expect(await main(["run", "--reps", "2", "--yes"], f.deps)).toBe(0);
+    expect(f.calls.filter((c) => c.kind === "review")).toHaveLength(2);
+    expect(f.calls.filter((c) => c.kind === "judge")).toHaveLength(2);
+    const [file] = runJsons(f);
+    const run = JSON.parse(f.files.get(file) ?? "{}");
+    expect(run.results.map((r: { status: string }) => r.status)).toEqual([
+      "ok",
+      "ok",
+    ]);
+  });
+
+  it("a reviewer failure makes that rep an error and the report partial", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "timed out" } : REVIEW_OK),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    const run = JSON.parse(f.files.get(runJsons(f)[0]) ?? "{}");
+    expect(run.results.map((r: { status: string }) => r.status).sort()).toEqual(
+      ["error", "ok"],
+    );
+    f.out.length = 0;
+    await main(["report"], f.deps);
+    expect(text(f)).toMatch(/partial/);
+  });
+
+  it("retries a malformed judge reply once, then records an error", async () => {
+    let n = 0;
+    const once = fake({
+      state: FROZEN,
+      judge: () => (n++ === 0 ? { ok: true, stdout: "not json" } : JUDGE_OK),
+    });
+    await main(["run", "--reps", "1", "--yes"], once.deps);
+    expect(once.calls.filter((c) => c.kind === "judge")).toHaveLength(2);
+    expect(
+      JSON.parse(once.files.get(runJsons(once)[0]) ?? "{}").results[0].status,
+    ).toBe("ok");
+
+    const always = fake({
+      state: FROZEN,
+      judge: () => ({ ok: true, stdout: "not json" }),
+    });
+    await main(["run", "--reps", "1", "--yes"], always.deps);
+    expect(
+      JSON.parse(always.files.get(runJsons(always)[0]) ?? "{}").results[0]
+        .status,
+    ).toBe("error");
+  });
+
+  it("refuses to run before reviewers are frozen", async () => {
+    const f = fake({});
+    expect(await main(["run", "--yes"], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/run assign first/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("refuses to run when the drive is not mounted", async () => {
+    const f = fake({
+      state: FROZEN,
+      df: "Filesystem 512-blocks Used Available Capacity Mounted on\n/dev/x 1 1 1 1% /\n",
+    });
+    expect(await main(["run", "--yes"], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/U34Bolt is not mounted/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("refuses to run when a head commit is missing locally", async () => {
+    const f = fake({ state: FROZEN, missingHead: true });
+    expect(await main(["run", "--yes"], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/pr-1.*not a local commit/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("refuses a run larger than --max-reviews", async () => {
+    const f = fake({ state: FROZEN });
+    expect(
+      await main(["run", "--reps", "3", "--max-reviews", "2", "--yes"], f.deps),
+    ).toBe(1);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("compare of a partial run prints the refusal and no verdict", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "boom" } : REVIEW_OK),
+    });
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    const [a, b] = runJsons(f).map((p) => path.basename(path.dirname(p)));
+    f.out.length = 0;
+    expect(await main(["compare", a, b], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/partial/);
+    expect(text(f)).not.toMatch(/Verdict/);
+  });
+
+  it("label real adds one label and leaves the rest of the state", async () => {
+    const f = fake({
+      state: FROZEN,
+      judge: () => ({
+        ok: true,
+        stdout: env({
+          matches: [],
+          extras: [
+            {
+              file: "b.ts",
+              line: 9,
+              severity: "WARNING",
+              summary: "missing await",
+              same_as_label: null,
+            },
+          ],
+        }),
+      }),
+    });
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    const before = f.files.get(STATE);
+    expect(await main(["label", "real", "pr-1.0.0"], f.deps)).toBe(0);
+    const { loadHarnessState } = await import("../code-review/cases");
+    const s0 = loadHarnessState(before ?? null);
+    const s1 = loadHarnessState(f.files.get(STATE) ?? null);
+    expect(s1.labels).toEqual([
+      {
+        id: "pr-1.0.0",
+        case: "pr-1",
+        file: "b.ts",
+        line: 9,
+        summary: "missing await",
+        verdict: "real",
+      },
+    ]);
+    expect({ ...s1, labels: [] }).toEqual({ ...s0, labels: [] });
+  });
+
+  it("assign freezes reviewers and trained-on marks only with --yes", async () => {
+    const f = fake({});
+    await main(["assign"], f.deps);
+    expect(f.files.has(STATE)).toBe(false);
+    expect(text(f)).toMatch(/pr-1.*code-reviewer/);
+    await main(
+      ["assign", "--yes", "--trained-on", "pr-1=.claude/agents/x.md"],
+      f.deps,
+    );
+    const { loadHarnessState } = await import("../code-review/cases");
+    const s = loadHarnessState(f.files.get(STATE) ?? null);
+    expect(s.reviewers["pr-1"]?.[0]).toBe("code-reviewer");
+    expect(s.trainedOn["pr-1"]).toEqual([".claude/agents/x.md"]);
+  });
+});

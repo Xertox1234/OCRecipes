@@ -1,0 +1,704 @@
+// Code-review eval: runs the reviewer roster on saved PRs at their merge head,
+// judges what it caught and how much noise it raised, and compares runs.
+// Spec: docs/superpowers/specs/2026-12-20-code-review-eval-harness-design.md
+//
+//   npm run eval:code-review -- assign [--yes] [--trained-on <case>=<file>]...
+//   npm run eval:code-review -- run [--sample N] [--reps N] [--max-reviews N] [--yes]
+//   npm run eval:code-review -- report [run-id]
+//   npm run eval:code-review -- compare <run-a> <run-b>
+//   npm run eval:code-review -- label <real|not_worth_raising> <extra-id>...
+//   npm run eval:code-review -- intake [--yes]
+//   npm run eval:code-review -- cleanup [run-id]
+//
+// Runs bill the Max subscription (API keys are stripped) and need the owner's OK.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline/promises";
+import { promisify } from "node:util";
+import {
+  assignSplit,
+  bugCaseCount,
+  loadCases,
+  loadHarnessState,
+  serializeHarnessState,
+} from "./code-review/cases";
+import {
+  JUDGE_TIMEOUT_MS,
+  REVIEW_TIMEOUT_MS,
+  liveChildren,
+  pool,
+  runClaude as realRunClaude,
+  type ClaudeResult,
+} from "./code-review/exec";
+import { intakeCandidates } from "./code-review/intake";
+import {
+  JUDGE_SCHEMA,
+  buildJudgePrompt,
+  parseJudgeReply,
+} from "./code-review/judge";
+import {
+  buildReviewPrompt,
+  judgeArgs,
+  loadDispatchTemplate,
+  reviewerArgs,
+  type DispatchTemplate,
+} from "./code-review/prompt";
+import { pickReviewers } from "./code-review/reviewers";
+import {
+  compareRuns,
+  summarize,
+  verdict,
+  type GroupStats,
+} from "./code-review/score";
+import type {
+  EvalCase,
+  HarnessState,
+  RepResult,
+  ReviewerName,
+  RunRecord,
+} from "./code-review/types";
+import {
+  RUNS_ROOT,
+  assertDriveMounted,
+  cleanupRun as realCleanupRun,
+  createCaseWorktree,
+  overlayHashes as realOverlayHashes,
+  removeCaseWorktree,
+} from "./code-review/worktree";
+
+/** At most this many child `claude` processes at once (spec). */
+const MAX_CHILDREN = 4;
+
+export type CliDeps = {
+  root: string;
+  readFile: (p: string) => string | null;
+  writeFile: (p: string, s: string) => void;
+  mkdirp: (p: string) => void;
+  listDir: (p: string) => string[];
+  /** `git -C <root> ...args`; throws on a non-zero exit. */
+  git: (args: string[]) => Promise<string>;
+  runClaude: (
+    args: string[],
+    opts: { cwd: string; timeoutMs: number },
+  ) => Promise<ClaudeResult>;
+  createWorktree: (dir: string, head: string) => Promise<void>;
+  removeWorktree: (dir: string) => Promise<void>;
+  cleanupRun: (runDir: string) => Promise<number>;
+  /** `df -P /Volumes/U34Bolt` output ("" when df fails). */
+  df: () => Promise<string>;
+  loadTemplate: () => Promise<DispatchTemplate>;
+  overlayHashes: () => Record<string, string>;
+  now: () => Date;
+  out: (s: string) => void;
+  /** Asks y/N on a terminal; false when there is none. */
+  confirm: (question: string) => Promise<boolean>;
+  /** Registers cleanup for SIGINT/SIGTERM. */
+  onInterrupt: (cb: () => Promise<void>) => void;
+  env: NodeJS.ProcessEnv;
+};
+
+class Refusal extends Error {}
+
+const paths = (root: string) => ({
+  cases: path.join(root, ".claude/code-review/eval/cases.yaml"),
+  state: path.join(root, ".claude/code-review/eval/harness.yaml"),
+  results: path.join(root, "evals/results/code-review"),
+});
+
+function flag(argv: string[], name: string): string | undefined {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+}
+function intFlag(argv: string[], name: string): number | undefined {
+  const v = flag(argv, name);
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Refusal(`${name} needs a positive whole number`);
+  }
+  return n;
+}
+function positionals(argv: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 1; i < argv.length; i++) {
+    if (argv[i].startsWith("--")) {
+      if (!["--yes"].includes(argv[i])) i++;
+      continue;
+    }
+    out.push(argv[i]);
+  }
+  return out;
+}
+
+function load(deps: CliDeps): { cases: EvalCase[]; state: HarnessState } {
+  const p = paths(deps.root);
+  const text = deps.readFile(p.cases);
+  if (text === null) throw new Refusal(`no cases file at ${p.cases}`);
+  return {
+    cases: loadCases(text),
+    state: loadHarnessState(deps.readFile(p.state)),
+  };
+}
+function saveState(deps: CliDeps, s: HarnessState): void {
+  deps.writeFile(paths(deps.root).state, serializeHarnessState(s));
+}
+
+const hashOf = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** ⌈N/2⌉ bug and ⌊N/2⌋ healthy cases, in a fixed hash order. */
+function sampleCases(cases: EvalCase[], n: number): EvalCase[] {
+  const byHash = (a: EvalCase, b: EvalCase) =>
+    hashOf(a.name).localeCompare(hashOf(b.name));
+  const bugs = cases.filter((c) => c.expected_findings.length).sort(byHash);
+  const healthy = cases.filter((c) => !c.expected_findings.length).sort(byHash);
+  const picked = new Set([
+    ...bugs.slice(0, Math.ceil(n / 2)),
+    ...healthy.slice(0, Math.floor(n / 2)),
+  ]);
+  return cases.filter((c) => picked.has(c));
+}
+
+// ---------------------------------------------------------------- assign
+
+async function assign(argv: string[], deps: CliDeps): Promise<number> {
+  const { cases, state } = load(deps);
+  const reviewers = { ...state.reviewers };
+  deps.out("case\tfiles\treviewers");
+  for (const c of cases) {
+    const files = (await deps.git(["diff", "--name-only", c.base, c.head]))
+      .split("\n")
+      .filter(Boolean);
+    if (!reviewers[c.name]) {
+      const lines: Record<string, number> = {};
+      for (const row of (
+        await deps.git(["diff", "--numstat", c.base, c.head])
+      ).split("\n")) {
+        const [add, del, file] = row.split("\t");
+        if (file) lines[file] = (Number(add) || 0) + (Number(del) || 0);
+      }
+      const diffText = await deps.git(["diff", c.base, c.head]);
+      reviewers[c.name] = pickReviewers(files, diffText, lines);
+    }
+    deps.out(`${c.name}\t${files.length}\t${reviewers[c.name].join(", ")}`);
+  }
+
+  const trainedOn = { ...state.trainedOn };
+  argv.forEach((a, i) => {
+    if (a !== "--trained-on") return;
+    const [name, file] = (argv[i + 1] ?? "").split("=");
+    if (!name || !file || !cases.some((c) => c.name === name)) {
+      throw new Refusal(`--trained-on needs <case>=<file> for a saved case`);
+    }
+    trainedOn[name] = [...new Set([...(trainedOn[name] ?? []), file])];
+  });
+
+  const next = assignSplit(cases, { ...state, reviewers, trainedOn });
+  const held = Object.values(next.split).filter((v) => v === "test").length;
+  deps.out(
+    `bug cases: ${bugCaseCount(cases)}; held-out test cases: ${held}` +
+      (bugCaseCount(cases) < 20 ? " (none until 20 bug cases)" : ""),
+  );
+  if (argv.includes("--yes")) {
+    saveState(deps, next);
+    deps.out("saved harness.yaml");
+  } else {
+    deps.out("not saved: rerun with --yes to freeze these reviewers");
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------- run
+
+function reviewText(r: ClaudeResult): { text: string } | { error: string } {
+  if (!r.ok) return { error: r.error };
+  try {
+    const e = JSON.parse(r.stdout) as { is_error?: boolean; result?: unknown };
+    if (e.is_error) return { error: `reviewer error: ${String(e.result)}` };
+    if (typeof e.result !== "string" || !e.result.trim()) {
+      return { error: "reviewer returned no text" };
+    }
+    return { text: e.result };
+  } catch {
+    return { error: "reviewer output is not a JSON envelope" };
+  }
+}
+
+async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
+  const { cases: all, state } = load(deps);
+  const unfrozen = all.filter((c) => !state.reviewers[c.name]);
+  if (unfrozen.length) {
+    throw new Refusal(
+      `no frozen reviewers for ${unfrozen.map((c) => c.name).join(", ")}: run assign first`,
+    );
+  }
+  const sample = intFlag(argv, "--sample") ?? null;
+  const reps = intFlag(argv, "--reps") ?? state.reps;
+  const maxReviews = intFlag(argv, "--max-reviews") ?? state.maxReviews;
+  const cases = sample === null ? all : sampleCases(all, sample);
+
+  assertDriveMounted(await deps.df());
+  for (const c of cases) {
+    try {
+      await deps.git(["cat-file", "-e", `${c.head}^{commit}`]);
+    } catch {
+      throw new Refusal(`${c.name}: head ${c.head} is not a local commit`);
+    }
+  }
+
+  const reviews = cases.reduce(
+    (n, c) => n + state.reviewers[c.name].length * reps,
+    0,
+  );
+  const judgeCalls = cases.length * reps;
+  deps.out(
+    [
+      `cases: ${cases.length}${sample === null ? "" : ` (sample of ${all.length})`}`,
+      `reps: ${reps}`,
+      `reviews: ${reviews}`,
+      `judge calls: ${judgeCalls}`,
+      `ANTHROPIC_API_KEY stripped: ${deps.env.ANTHROPIC_API_KEY ? "yes" : "no (not set)"}`,
+      "billing: Max subscription",
+    ].join("\n"),
+  );
+  if (reviews > maxReviews) {
+    throw new Refusal(
+      `${reviews} reviews is over the limit of ${maxReviews} (--max-reviews)`,
+    );
+  }
+  if (!argv.includes("--yes") && !(await deps.confirm("Start this run?"))) {
+    deps.out("not started");
+    return 0;
+  }
+
+  const started = deps.now();
+  const id = started.toISOString().replace(/[:.]/g, "-");
+  const runDir = path.join(RUNS_ROOT, id);
+  const resultsDir = path.join(paths(deps.root).results, id);
+  deps.mkdirp(runDir);
+  deps.mkdirp(resultsDir);
+  const record: RunRecord = {
+    id,
+    startedAt: started.toISOString(),
+    candidateSha: (await deps.git(["rev-parse", "HEAD"])).trim(),
+    overlayHashes: deps.overlayHashes(),
+    reps,
+    cases: cases.map((c) => c.name),
+    sample,
+    results: [],
+  };
+  const save = () =>
+    deps.writeFile(
+      path.join(resultsDir, "run.json"),
+      JSON.stringify(record, null, 2) + "\n",
+    );
+  save();
+
+  const made: string[] = [];
+  const removeAll = async () => {
+    for (const d of made.splice(0))
+      await deps.removeWorktree(d).catch(() => undefined);
+  };
+  deps.onInterrupt(removeAll);
+
+  try {
+    const template = await deps.loadTemplate();
+    const prepared: {
+      c: EvalCase;
+      dir: string;
+      files: string[];
+      shortHead: string;
+    }[] = [];
+    for (const c of cases) {
+      const dir = path.join(runDir, c.name);
+      await deps.createWorktree(dir, c.head);
+      made.push(dir);
+      prepared.push({
+        c,
+        dir,
+        files: (await deps.git(["diff", "--name-only", c.base, c.head]))
+          .split("\n")
+          .filter(Boolean),
+        shortHead: (await deps.git(["rev-parse", "--short", c.head])).trim(),
+      });
+    }
+
+    const units = prepared.flatMap((p) =>
+      Array.from({ length: reps }, (_, rep) => async () => {
+        const result = await runUnit(deps, template, state, p, rep, resultsDir);
+        record.results.push(result);
+        save();
+        deps.out(
+          `${p.c.name} rep ${rep}: ${result.status === "ok" ? "ok" : `error — ${result.error}`}`,
+        );
+      }),
+    );
+    await pool(MAX_CHILDREN, units);
+  } finally {
+    await removeAll();
+  }
+
+  const errors = record.results.filter((r) => r.status === "error").length;
+  deps.out(
+    `run ${id} finished: ${record.results.length - errors} ok, ${errors} errors. ` +
+      `npm run eval:code-review -- report ${id}`,
+  );
+  return errors ? 1 : 0;
+}
+
+async function runUnit(
+  deps: CliDeps,
+  template: DispatchTemplate,
+  state: HarnessState,
+  p: { c: EvalCase; dir: string; files: string[]; shortHead: string },
+  rep: number,
+  resultsDir: string,
+): Promise<RepResult> {
+  const fail = (error: string): RepResult => ({
+    case: p.c.name,
+    rep,
+    status: "error",
+    error,
+  });
+  const replies: { reviewer: ReviewerName; text: string }[] = [];
+  for (const reviewer of state.reviewers[p.c.name]) {
+    const prompt = buildReviewPrompt(template, {
+      worktree: p.dir,
+      base: p.c.base,
+      shortHead: p.shortHead,
+      reviewer,
+      files: p.files,
+    });
+    const got = reviewText(
+      await deps.runClaude(reviewerArgs(reviewer, prompt), {
+        cwd: p.dir,
+        timeoutMs: REVIEW_TIMEOUT_MS,
+      }),
+    );
+    if ("error" in got) return fail(`${reviewer}: ${got.error}`);
+    deps.writeFile(
+      path.join(resultsDir, `${p.c.name}.r${rep}.${reviewer}.txt`),
+      got.text,
+    );
+    replies.push({ reviewer, text: got.text });
+  }
+
+  const prompt = buildJudgePrompt(p.c, replies, state.labels);
+  let lastError = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await deps.runClaude(judgeArgs(prompt, JUDGE_SCHEMA), {
+      cwd: deps.root,
+      timeoutMs: JUDGE_TIMEOUT_MS,
+    });
+    if (!r.ok) {
+      lastError = r.error;
+      continue;
+    }
+    try {
+      const { matches, extras } = parseJudgeReply(r.stdout, p.c, state.labels);
+      return { case: p.c.name, rep, status: "ok", matches, extras };
+    } catch (e) {
+      lastError = (e as Error).message;
+    }
+  }
+  return fail(`judge: ${lastError}`);
+}
+
+// ---------------------------------------------------------------- report
+
+function runIds(deps: CliDeps): string[] {
+  return deps
+    .listDir(paths(deps.root).results)
+    .filter((d) =>
+      deps.readFile(path.join(paths(deps.root).results, d, "run.json")),
+    )
+    .sort();
+}
+function readRun(deps: CliDeps, id: string | undefined): RunRecord {
+  const ids = runIds(deps);
+  const pick = id ?? ids.at(-1);
+  if (!pick) throw new Refusal("no runs yet");
+  const text = deps.readFile(
+    path.join(paths(deps.root).results, pick, "run.json"),
+  );
+  if (text === null) throw new Refusal(`no run ${pick}`);
+  return JSON.parse(text) as RunRecord;
+}
+
+const caughtLine = (g: GroupStats) =>
+  `${g.caught} of ${g.findings} findings caught (${g.suggestionOnly} only as a suggestion)`;
+
+function report(argv: string[], deps: CliDeps): number {
+  const { cases, state } = load(deps);
+  const run = readRun(deps, positionals(argv)[0]);
+  const s = summarize(run, cases, state);
+  deps.out(`Run ${run.id} (candidate ${run.candidateSha.slice(0, 9)})`);
+  deps.out(
+    s.partial
+      ? `Status: partial — ${s.errors} errored reps; not comparable`
+      : "Status: complete",
+  );
+  deps.out(`Tuning: ${caughtLine(s.tuning)}`);
+  deps.out(`  caught per rep: ${s.tuning.caughtByRep.join(", ")}`);
+  deps.out(
+    `  noise per rep (healthy cases): ${s.tuning.noiseByRep.join(", ")}`,
+  );
+  deps.out(
+    `  unmatched CRITICAL/WARNING findings on bug cases (apart from noise): ${s.tuning.bugCaseExtras}`,
+  );
+  if (s.test) {
+    deps.out(
+      `Held-out test: ${caughtLine(s.test)}; noise per rep ${s.test.noiseByRep.join(", ")}`,
+    );
+  }
+  for (const r of run.results) {
+    if (r.status === "error")
+      deps.out(`error: ${r.case} rep ${r.rep}: ${r.error}`);
+  }
+  const healthy = new Set(
+    cases
+      .filter(
+        (c) => !c.expected_findings.length && state.split[c.name] !== "test",
+      )
+      .map((c) => c.name),
+  );
+  const labelled = new Set(state.labels.map((l) => l.id));
+  const lines: string[] = [];
+  for (const r of run.results) {
+    if (r.status !== "ok" || !healthy.has(r.case)) continue;
+    r.extras.forEach((e, i) => {
+      const id = `${r.case}.${r.rep}.${i}`;
+      const tag = labelled.has(id)
+        ? " (labelled)"
+        : e.same_as_label
+          ? ` (= ${e.same_as_label})`
+          : "";
+      lines.push(
+        `  ${id}  [${e.severity}] ${e.file}:${e.line} — ${e.summary}${tag}`,
+      );
+    });
+  }
+  if (lines.length) {
+    deps.out(
+      "Extras on healthy cases (label with: label <real|not_worth_raising> <id>):",
+    );
+    for (const l of lines) deps.out(l);
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------- compare
+
+function compare(argv: string[], deps: CliDeps): number {
+  const [a, b] = positionals(argv);
+  if (!a || !b) throw new Refusal("compare needs two run ids");
+  const { cases, state } = load(deps);
+  const ra = readRun(deps, a);
+  const rb = readRun(deps, b);
+  const c = compareRuns(
+    summarize(ra, cases, state),
+    summarize(rb, cases, state),
+  );
+  if (c.refused) {
+    deps.out(`Not compared: ${c.refused}`);
+    return 1;
+  }
+  const show = (group: string, ds: typeof c.tuning) => {
+    for (const d of ds) {
+      deps.out(
+        `${group} ${d.metric}: ${d.before.join(", ")} → ${d.after.join(", ")} — ${d.direction}, ${d.beyondChance ? "beyond chance" : "within chance"}`,
+      );
+    }
+  };
+  show("Tuning", c.tuning);
+  if (c.test) show("Test", c.test);
+  const keys = new Set([
+    ...Object.keys(ra.overlayHashes),
+    ...Object.keys(rb.overlayHashes),
+  ]);
+  const changed = [...keys]
+    .filter((k) => ra.overlayHashes[k] !== rb.overlayHashes[k])
+    .sort();
+  deps.out(
+    changed.length
+      ? `Changed prompt/rule files:\n${changed.map((k) => `  ${k}`).join("\n")}`
+      : "Changed prompt/rule files: none",
+  );
+  deps.out(`Verdict: ${verdict(c, bugCaseCount(cases))}`);
+  return 0;
+}
+
+// ---------------------------------------------------------------- label
+
+function label(argv: string[], deps: CliDeps): number {
+  const [kind, ...ids] = positionals(argv);
+  if ((kind !== "real" && kind !== "not_worth_raising") || !ids.length) {
+    throw new Refusal("usage: label <real|not_worth_raising> <extra-id>...");
+  }
+  const { state } = load(deps);
+  const run = readRun(deps, undefined);
+  const labels = [...state.labels];
+  for (const id of ids) {
+    const [caseName, rep, idx] = id.split(".");
+    const r = run.results.find(
+      (x) => x.case === caseName && x.rep === Number(rep) && x.status === "ok",
+    );
+    const e = r?.status === "ok" ? r.extras[Number(idx)] : undefined;
+    if (!e) throw new Refusal(`no extra ${id} in run ${run.id}`);
+    const entry = {
+      id,
+      case: caseName,
+      file: e.file,
+      line: e.line,
+      summary: e.summary,
+      verdict: kind,
+    } as const;
+    const at = labels.findIndex((l) => l.id === id);
+    if (at >= 0) labels[at] = entry;
+    else labels.push(entry);
+  }
+  saveState(deps, { ...state, labels });
+  deps.out(`labelled ${ids.length} as ${kind}`);
+  return 0;
+}
+
+// ---------------------------------------------------------------- intake
+
+async function intake(argv: string[], deps: CliDeps): Promise<number> {
+  const { cases, state } = load(deps);
+  const r = await deps.runClaude(
+    ["code-review", "eval", "find", "--limit", "60"],
+    { cwd: deps.root, timeoutMs: 5 * 60_000 },
+  );
+  if (!r.ok) throw new Refusal(`eval find failed: ${r.error}`);
+  const { app, tooling } = intakeCandidates(
+    JSON.parse(r.stdout),
+    new Set(cases.map((c) => c.name)),
+    state.lastIntake,
+  );
+  const show = (title: string, list: typeof app) => {
+    deps.out(`${title} (${list.length}):`);
+    for (const c of list) {
+      deps.out(
+        `  #${c.fixPr ?? "?"} ${c.landedAt.slice(0, 10)} ${c.fixSubject}`,
+      );
+      for (const s of c.suspects) {
+        deps.out(`      suspect #${s.pr ?? "?"} (${s.evidence}) ${s.subject}`);
+      }
+    }
+  };
+  show("App fixes", app);
+  show("Tooling fixes", tooling);
+  if (argv.includes("--yes")) {
+    saveState(deps, {
+      ...state,
+      lastIntake: deps.now().toISOString().slice(0, 10),
+    });
+    deps.out("lastIntake updated");
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------- main
+
+export async function main(argv: string[], deps: CliDeps): Promise<number> {
+  try {
+    switch (argv[0]) {
+      case "assign":
+        return await assign(argv, deps);
+      case "run":
+        return await runCmd(argv, deps);
+      case "report":
+        return report(argv, deps);
+      case "compare":
+        return compare(argv, deps);
+      case "label":
+        return label(argv, deps);
+      case "intake":
+        return await intake(argv, deps);
+      case "cleanup": {
+        const id = positionals(argv)[0];
+        const n = await deps.cleanupRun(
+          id ? path.join(RUNS_ROOT, id) : RUNS_ROOT,
+        );
+        deps.out(`removed ${n} worktrees`);
+        return 0;
+      }
+      default:
+        deps.out(
+          "usage: eval:code-review <assign|run|report|compare|label|intake|cleanup> …",
+        );
+        return 2;
+    }
+  } catch (e) {
+    deps.out((e as Error).message);
+    return 1;
+  }
+}
+
+function realDeps(): CliDeps {
+  const root = path.resolve(__dirname, "..");
+  const exec = promisify(execFile);
+  return {
+    root,
+    readFile: (p) => (existsSync(p) ? readFileSync(p, "utf8") : null),
+    writeFile: (p, s) => writeFileSync(p, s),
+    mkdirp: (p) => void mkdirSync(p, { recursive: true }),
+    listDir: (p) => (existsSync(p) ? readdirSync(p) : []),
+    git: async (args) =>
+      (
+        await exec("git", ["-C", root, ...args], {
+          maxBuffer: 64 * 1024 * 1024,
+        })
+      ).stdout,
+    runClaude: realRunClaude,
+    createWorktree: (dir, head) => createCaseWorktree(root, dir, head),
+    removeWorktree: (dir) => removeCaseWorktree(root, dir),
+    cleanupRun: (runDir) => realCleanupRun(root, runDir),
+    df: async () => {
+      try {
+        return (await exec("df", ["-P", "/Volumes/U34Bolt"])).stdout;
+      } catch {
+        return "";
+      }
+    },
+    loadTemplate: () => loadDispatchTemplate(root),
+    overlayHashes: () => realOverlayHashes(root),
+    now: () => new Date(),
+    out: (s) => console.log(s),
+    confirm: async (q) => {
+      if (!process.stdin.isTTY) return false;
+      const rl = createInterface({
+        input: process.stdin,
+        output: process.stdout,
+      });
+      const a = await rl.question(`${q} [y/N] `);
+      rl.close();
+      return a.trim().toLowerCase() === "y";
+    },
+    onInterrupt: (cb) => {
+      const stop = async () => {
+        for (const c of liveChildren) c.kill("SIGTERM");
+        await cb();
+        process.exit(130);
+      };
+      process.once("SIGINT", () => void stop());
+      process.once("SIGTERM", () => void stop());
+    },
+    env: process.env,
+  };
+}
+
+// Direct-invocation guard (same idiom as scripts/lib/path-domains.ts).
+if (process.argv[1]?.endsWith("runner-code-review.ts")) {
+  void main(process.argv.slice(2), realDeps()).then((code) => {
+    process.exitCode = code;
+  });
+}
