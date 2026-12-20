@@ -8,6 +8,10 @@ import {
 import type { UserProfile } from "@shared/schema";
 import { runEvalSuite } from "./lib/runner-core";
 import { MEAL_SUGGESTIONS_RUBRIC_TEXT } from "./lib/meal-suggestions-rubric";
+import {
+  copiedBudgetFailures,
+  mealCheckText,
+} from "./lib/meal-suggestions-checks";
 import type { EvalTestCase } from "./types";
 import {
   mealSuggestionCasesSchema,
@@ -29,6 +33,12 @@ function serialiseSuggestions(
         `  Reasoning: ${s.reasoning}`,
     )
     .join("\n\n");
+}
+
+interface MealStructuredData {
+  suggestions: Awaited<ReturnType<typeof generateMealSuggestions>>;
+  remainingCalories: number;
+  remainingBudget: MealSuggestionInput["remainingBudget"];
 }
 
 // ─── Load dataset and run ─────────────────────────────────────────────────────
@@ -106,12 +116,24 @@ runEvalSuite(validation.data as unknown as EvalTestCase[], {
     const text = serialiseSuggestions(suggestions);
     const wordCount = text.split(/\s+/).filter(Boolean).length;
 
-    const structuredData = {
-      suggestions: suggestions.map((s) => ({ calories: s.calories })),
+    const structuredData: MealStructuredData = {
+      suggestions,
       remainingCalories: i.remainingBudget.calories,
+      remainingBudget: i.remainingBudget,
     };
 
-    return { text, structuredData, latencyMs, wordCount };
+    return {
+      text,
+      assertionText: mealCheckText(suggestions),
+      structuredData,
+      latencyMs,
+      wordCount,
+    };
+  },
+
+  extraAssertions: (_testCase, structuredData) => {
+    const d = structuredData as MealStructuredData;
+    return copiedBudgetFailures(d.suggestions, d.remainingBudget);
   },
 
   formatInput: (testCase: EvalTestCase) => {

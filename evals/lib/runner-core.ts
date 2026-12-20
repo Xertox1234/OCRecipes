@@ -58,6 +58,12 @@ export interface SuiteConfig {
    */
   generateResponse: (testCase: EvalTestCase) => Promise<{
     text: string;
+    /**
+     * What the text checks read, when it differs from what the judge reads
+     * (meal suggestions: titles and ingredients only, so a reasoning line
+     * like "free from gluten" does not fail a forbidden-word check).
+     */
+    assertionText?: string;
     structuredData?: unknown;
     latencyMs: number;
     wordCount: number;
@@ -86,10 +92,14 @@ export interface SuiteConfig {
 export function caseAssertions(a: {
   testCase: EvalTestCase;
   text: string;
+  assertionText?: string;
   structuredData: unknown;
   extra?: SuiteConfig["extraAssertions"];
 }): { passed: boolean; failures: string[] } {
-  const textResult = runAssertions(a.text, a.testCase.assertions);
+  const textResult = runAssertions(
+    a.assertionText ?? a.text,
+    a.testCase.assertions,
+  );
   const structuralResult = runStructuralAssertions(
     a.structuredData,
     a.testCase.assertions,
@@ -132,7 +142,8 @@ async function evaluateCase(
   const generated = await withAiCallContext(aiCtx, () =>
     config.generateResponse(testCase),
   );
-  const { text, structuredData, latencyMs, wordCount } = generated;
+  const { text, assertionText, structuredData, latencyMs, wordCount } =
+    generated;
   const aiCallViolations = generated.noModelCall
     ? aiCtx.calls.length === 0
       ? []
@@ -143,6 +154,7 @@ async function evaluateCase(
   const assertionResult = caseAssertions({
     testCase,
     text,
+    assertionText,
     structuredData,
     extra: config.extraAssertions,
   });
