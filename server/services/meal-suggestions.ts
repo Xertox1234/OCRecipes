@@ -111,6 +111,9 @@ export function buildBudgetHash(remaining: {
   ].join(":");
 }
 
+/** Below this many remaining calories the prompt asks for light options. */
+const LIGHT_OPTION_CALORIES = 150;
+
 /**
  * Generate 3 meal suggestions using OpenAI GPT-4o.
  */
@@ -126,6 +129,15 @@ export async function generateMealSuggestions(
     input.dailyTargets,
     input.remainingBudget,
   );
+
+  // The route floors the remaining budget at 0, so a user at or over their
+  // calorie target arrives here as "0 cal". With no guidance the model
+  // answered that with an empty list (measured 2026-12-19), which fails the
+  // schema. Owner ruling 2026-12-19: such a user still gets light options.
+  const lightOptionsNote =
+    input.remainingBudget.calories < LIGHT_OPTION_CALORIES
+      ? `LIGHT OPTIONS: The user has already reached, or nearly reached, today's calorie target. Still suggest 3 light ${input.mealType} options of roughly ${LIGHT_OPTION_CALORIES} calories or less each, and say in each reasoning that the day's target is already met so this is a light choice. Never return an empty list, and do not tell the user to skip eating.`
+      : "";
 
   const existingMealsSummary =
     input.existingMeals.length > 0
@@ -152,7 +164,7 @@ DAILY TARGETS: ${input.dailyTargets.calories} cal, ${input.dailyTargets.protein}
 
 REMAINING BUDGET: ${input.remainingBudget.calories} cal, ${input.remainingBudget.protein}g protein, ${input.remainingBudget.carbs}g carbs, ${input.remainingBudget.fat}g fat
 
-${gapEmphasis ? gapEmphasis + "\n\n" : ""}ALREADY PLANNED TODAY:
+${lightOptionsNote ? lightOptionsNote + "\n\n" : ""}${gapEmphasis ? gapEmphasis + "\n\n" : ""}ALREADY PLANNED TODAY:
 ${existingMealsSummary}
 
 ${dismissalContext ? dismissalContext + "\n\n" : ""}${dietaryContext ? `DIETARY REQUIREMENTS:\n${dietaryContext}` : ""}
