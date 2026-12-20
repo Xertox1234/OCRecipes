@@ -25,7 +25,212 @@ reviewers:
     - code-reviewer
     - server-reviewer
     - security-auditor
-split: {}
+  pr-2081:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-2025:
+    - code-reviewer
+    - server-reviewer
+    - ai-reviewer
+  pr-2009:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-2397:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1984:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-2021:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-2098:
+    - code-reviewer
+    - server-reviewer
+    - mobile-reviewer
+  pr-1801:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-2289:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-2362:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1972:
+    - code-reviewer
+    - server-reviewer
+    - mobile-reviewer
+  pr-1877:
+    - code-reviewer
+    - server-reviewer
+    - mobile-reviewer
+  pr-1973:
+    - code-reviewer
+    - mobile-reviewer
+  pr-127:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-2120:
+    - code-reviewer
+    - mobile-reviewer
+  pr-200:
+    - code-reviewer
+    - server-reviewer
+  pr-1444:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1569:
+    - code-reviewer
+    - mobile-reviewer
+  pr-289:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-1365:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1243:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-1579:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-221:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-1614:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-101:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-34:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-470:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-9:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-87:
+    - code-reviewer
+  pr-29:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-457:
+    - code-reviewer
+    - mobile-reviewer
+  pr-1411:
+    - code-reviewer
+    - mobile-reviewer
+  pr-1495:
+    - code-reviewer
+    - mobile-reviewer
+  pr-1152:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-1129:
+    - code-reviewer
+    - server-reviewer
+    - security-auditor
+  pr-290:
+    - code-reviewer
+    - mobile-reviewer
+  pr-302:
+    - code-reviewer
+    - mobile-reviewer
+  pr-1668:
+    - code-reviewer
+    - mobile-reviewer
+  pr-1640:
+    - code-reviewer
+    - mobile-reviewer
+  pr-28:
+    - code-reviewer
+    - mobile-reviewer
+  pr-25:
+    - code-reviewer
+    - mobile-reviewer
+    - server-reviewer
+  pr-88:
+    - code-reviewer
+    - mobile-reviewer
+  pr-122:
+    - code-reviewer
+    - mobile-reviewer
+split:
+  pr-1249: tuning
+  pr-1895: tuning
+  pr-1989: tuning
+  pr-1575: tuning
+  pr-1762: test
+  pr-1861: tuning
+  pr-2081: tuning
+  pr-2025: test
+  pr-2009: tuning
+  pr-2397: tuning
+  pr-1984: tuning
+  pr-2021: tuning
+  pr-2098: test
+  pr-1801: tuning
+  pr-2289: tuning
+  pr-2362: test
+  pr-1972: test
+  pr-1877: test
+  pr-1973: tuning
+  pr-127: tuning
+  pr-2120: tuning
+  pr-200: tuning
+  pr-1444: test
+  pr-1569: tuning
+  pr-289: tuning
+  pr-1365: test
+  pr-1243: tuning
+  pr-1579: test
+  pr-221: tuning
+  pr-1614: tuning
+  pr-101: tuning
+  pr-34: test
+  pr-470: tuning
+  pr-9: test
+  pr-87: tuning
+  pr-29: tuning
+  pr-457: tuning
+  pr-1411: tuning
+  pr-1495: test
+  pr-1152: tuning
+  pr-1129: tuning
+  pr-290: tuning
+  pr-302: tuning
+  pr-1668: test
+  pr-1640: tuning
+  pr-28: test
+  pr-25: test
+  pr-88: test
+  pr-122: tuning
 trainedOn:
   pr-1895:
     - .claude/agents/server-reviewer.md
