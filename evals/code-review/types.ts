@@ -62,4 +62,6 @@ export type RunRecord = {
   cases: string[];
   sample: number | null;
   results: RepResult[];
+  /** Per case: hash of base, head, expected findings and frozen reviewers at run start. */
+  caseKeys?: Record<string, string>;
 };

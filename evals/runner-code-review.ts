@@ -154,6 +154,17 @@ function saveState(deps: CliDeps, s: HarnessState): void {
 
 const hashOf = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/** What a rep reviews and is judged against: a continued run may retry a
+ * rep only if this is unchanged since the run began. */
+const caseKey = (c: EvalCase, reviewers: readonly string[] | undefined) =>
+  hashOf(
+    JSON.stringify([c.base, c.head, c.expected_findings, reviewers ?? []]),
+  );
+const caseKeysOf = (cases: EvalCase[], state: HarnessState) =>
+  Object.fromEntries(
+    cases.map((c) => [c.name, caseKey(c, state.reviewers[c.name])]),
+  );
+
 /** ⌈N/2⌉ bug and ⌊N/2⌋ healthy cases, in a fixed hash order. */
 function sampleCases(cases: EvalCase[], n: number): EvalCase[] {
   const byHash = (a: EvalCase, b: EvalCase) =>
@@ -251,6 +262,11 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
   const continueAt = argv.indexOf("--continue");
   const prior =
     continueAt === -1 ? null : readRun(deps, argv[continueAt + 1] ?? "");
+  if (prior && (argv.includes("--reps") || argv.includes("--sample"))) {
+    throw new Refusal(
+      "--continue keeps the run's own reps and sample: drop --reps and --sample",
+    );
+  }
   const sample = prior ? prior.sample : (intFlag(argv, "--sample") ?? null);
   const reps = prior ? prior.reps : (intFlag(argv, "--reps") ?? state.reps);
   const maxReviews = intFlag(argv, "--max-reviews") ?? state.maxReviews;
@@ -273,6 +289,16 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
         throw new Refusal(`${name} from run ${prior.id} is not a saved case`);
       return c;
     });
+    // Runs from before caseKeys existed: the case and harness files
+    // committed at the run's candidate are what that run reviewed.
+    const then = prior.caseKeys ?? (await committedCaseKeys(deps, prior));
+    const nowKeys = caseKeysOf(cases, state);
+    const moved = cases.filter((c) => then[c.name] !== nowKeys[c.name]);
+    if (moved.length) {
+      throw new Refusal(
+        `${moved.map((c) => c.name).join(", ")} changed since run ${prior.id} (case or frozen reviewers): start a new run`,
+      );
+    }
   } else {
     cases = sample === null ? all : sampleCases(all, sample);
   }
@@ -354,6 +380,7 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
         cases: cases.map((c) => c.name),
         sample,
         results: [],
+        caseKeys: caseKeysOf(cases, state),
       };
   const save = () =>
     deps.writeFile(
@@ -426,6 +453,25 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
       `npm run eval:code-review -- report ${id}`,
   );
   return errors ? 1 : 0;
+}
+
+async function committedCaseKeys(
+  deps: CliDeps,
+  run: RunRecord,
+): Promise<Record<string, string>> {
+  const p = paths(deps.root);
+  const at = (file: string) =>
+    deps.git(["show", `${run.candidateSha}:${path.relative(deps.root, file)}`]);
+  try {
+    return caseKeysOf(
+      loadCases(await at(p.cases)),
+      loadHarnessState(await at(p.state)),
+    );
+  } catch {
+    throw new Refusal(
+      `run ${run.id} predates case checks and its candidate ${run.candidateSha.slice(0, 9)} has no readable cases: start a new run`,
+    );
+  }
 }
 
 async function runUnit(

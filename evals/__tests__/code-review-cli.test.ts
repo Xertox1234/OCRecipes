@@ -207,6 +207,54 @@ describe("code-review eval CLI", () => {
     expect(f.calls).toHaveLength(0);
   });
 
+  it("run --continue refuses when a case or its reviewers changed since the run", async () => {
+    const partial = async () => {
+      let n = 0;
+      const f = fake({
+        state: FROZEN,
+        review: () =>
+          n++ === 0 ? { ok: false, error: "timed out" } : REVIEW_OK,
+      });
+      await main(["run", "--reps", "2", "--yes"], f.deps);
+      f.calls.length = 0;
+      return { f, id: path.basename(path.dirname(runJsons(f)[0])) };
+    };
+
+    const moved = await partial();
+    moved.f.files.set(
+      CASES,
+      CASES_YAML.replace(`head: ${B}`, `head: ${"d".repeat(40)}`),
+    );
+    expect(
+      await main(["run", "--continue", moved.id, "--yes"], moved.f.deps),
+    ).toBe(1);
+    expect(text(moved.f)).toMatch(/pr-1 changed since run/);
+    expect(moved.f.calls).toHaveLength(0);
+
+    const refrozen = await partial();
+    refrozen.f.files.set(
+      STATE,
+      `reviewers:\n  pr-1: [code-reviewer, mobile-reviewer]\n`,
+    );
+    expect(
+      await main(["run", "--continue", refrozen.id, "--yes"], refrozen.f.deps),
+    ).toBe(1);
+    expect(text(refrozen.f)).toMatch(/pr-1 changed since run/);
+    expect(refrozen.f.calls).toHaveLength(0);
+  });
+
+  it("run --continue refuses --reps or --sample", async () => {
+    const f = fake({ state: FROZEN });
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    const id = path.basename(path.dirname(runJsons(f)[0]));
+    f.calls.length = 0;
+    expect(
+      await main(["run", "--continue", id, "--reps", "3", "--yes"], f.deps),
+    ).toBe(1);
+    expect(text(f)).toMatch(/--continue keeps the run's/);
+    expect(f.calls).toHaveLength(0);
+  });
+
   it("run --continue on a complete run retries nothing", async () => {
     const f = fake({ state: FROZEN });
     await main(["run", "--reps", "1", "--yes"], f.deps);
