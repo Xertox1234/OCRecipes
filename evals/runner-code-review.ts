@@ -4,6 +4,7 @@
 //
 //   npm run eval:code-review -- assign [--yes] [--trained-on <case>=<file>]...
 //   npm run eval:code-review -- run [--sample N] [--reps N] [--max-reviews N] [--yes]
+//   npm run eval:code-review -- run --continue <run id> [--yes]   (retry its errored reps)
 //   npm run eval:code-review -- report [run-id]
 //   npm run eval:code-review -- compare <run-a> <run-b>
 //   npm run eval:code-review -- label <real|not_worth_raising> <extra-id>...
@@ -247,13 +248,57 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
       `no frozen reviewers for ${unfrozen.map((c) => c.name).join(", ")}: run assign first`,
     );
   }
-  const sample = intFlag(argv, "--sample") ?? null;
-  const reps = intFlag(argv, "--reps") ?? state.reps;
+  const continueAt = argv.indexOf("--continue");
+  const prior =
+    continueAt === -1 ? null : readRun(deps, argv[continueAt + 1] ?? "");
+  const sample = prior ? prior.sample : (intFlag(argv, "--sample") ?? null);
+  const reps = prior ? prior.reps : (intFlag(argv, "--reps") ?? state.reps);
   const maxReviews = intFlag(argv, "--max-reviews") ?? state.maxReviews;
-  const cases = sample === null ? all : sampleCases(all, sample);
+  let cases: EvalCase[];
+  if (prior) {
+    // A continued run must review with what the run began with, or its
+    // results would mix two reviewer setups under one id.
+    const now = deps.overlayHashes();
+    const changed = [
+      ...new Set([...Object.keys(prior.overlayHashes), ...Object.keys(now)]),
+    ].filter((k) => prior.overlayHashes[k] !== now[k]);
+    if (changed.length) {
+      throw new Refusal(
+        `${changed.join(", ")} changed since run ${prior.id}: start a new run`,
+      );
+    }
+    cases = prior.cases.map((name) => {
+      const c = all.find((x) => x.name === name);
+      if (!c)
+        throw new Refusal(`${name} from run ${prior.id} is not a saved case`);
+      return c;
+    });
+  } else {
+    cases = sample === null ? all : sampleCases(all, sample);
+  }
+
+  // The (case, rep) pairs to review: every one for a new run; for a
+  // continued run, those without an ok result (errored or never ran).
+  const okKeys = new Set(
+    (prior?.results ?? [])
+      .filter((r) => r.status === "ok")
+      .map((r) => `${r.case}#${r.rep}`),
+  );
+  const todo = cases
+    .map((c) => ({
+      c,
+      reps: Array.from({ length: reps }, (_, i) => i).filter(
+        (i) => !okKeys.has(`${c.name}#${i}`),
+      ),
+    }))
+    .filter((t) => t.reps.length);
+  if (prior && !todo.length) {
+    deps.out(`run ${prior.id}: nothing to retry`);
+    return 0;
+  }
 
   assertDriveMounted(await deps.df());
-  for (const c of cases) {
+  for (const { c } of todo) {
     try {
       await deps.git(["cat-file", "-e", `${c.head}^{commit}`]);
     } catch {
@@ -261,14 +306,16 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
     }
   }
 
-  const reviews = cases.reduce(
-    (n, c) => n + state.reviewers[c.name].length * reps,
+  const reviews = todo.reduce(
+    (n, t) => n + state.reviewers[t.c.name].length * t.reps.length,
     0,
   );
-  const judgeCalls = cases.length * reps;
+  const judgeCalls = todo.reduce((n, t) => n + t.reps.length, 0);
   deps.out(
     [
-      `cases: ${cases.length}${sample === null ? "" : ` (sample of ${all.length})`}`,
+      prior
+        ? `continuing run ${prior.id}: ${judgeCalls} reps to retry`
+        : `cases: ${cases.length}${sample === null ? "" : ` (sample of ${all.length})`}`,
       `reps: ${reps}`,
       `reviews: ${reviews}`,
       `judge calls: ${judgeCalls}`,
@@ -287,21 +334,27 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
   }
 
   const started = deps.now();
-  const id = started.toISOString().replace(/[:.]/g, "-");
+  const id = prior?.id ?? started.toISOString().replace(/[:.]/g, "-");
   const runDir = path.join(RUNS_ROOT, id);
   const resultsDir = path.join(paths(deps.root).results, id);
   deps.mkdirp(runDir);
   deps.mkdirp(resultsDir);
-  const record: RunRecord = {
-    id,
-    startedAt: started.toISOString(),
-    candidateSha: (await deps.git(["rev-parse", "HEAD"])).trim(),
-    overlayHashes: deps.overlayHashes(),
-    reps,
-    cases: cases.map((c) => c.name),
-    sample,
-    results: [],
-  };
+  const record: RunRecord = prior
+    ? {
+        ...prior,
+        // The retried reps' errors go; their new results take their place.
+        results: prior.results.filter((r) => r.status === "ok"),
+      }
+    : {
+        id,
+        startedAt: started.toISOString(),
+        candidateSha: (await deps.git(["rev-parse", "HEAD"])).trim(),
+        overlayHashes: deps.overlayHashes(),
+        reps,
+        cases: cases.map((c) => c.name),
+        sample,
+        results: [],
+      };
   const save = () =>
     deps.writeFile(
       path.join(resultsDir, "run.json"),
@@ -324,16 +377,18 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
     const template = await deps.loadTemplate();
     const prepared: {
       c: EvalCase;
+      reps: number[];
       dir: string;
       files: string[];
       shortHead: string;
     }[] = [];
-    for (const c of cases) {
+    for (const { c, reps: caseReps } of todo) {
       const dir = path.join(runDir, c.name);
       await deps.createWorktree(dir, c.head);
       made.push(dir);
       prepared.push({
         c,
+        reps: caseReps,
         dir,
         files: (await deps.git(["diff", "--name-only", c.base, c.head]))
           .split("\n")
@@ -343,7 +398,7 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
     }
 
     const units = prepared.flatMap((p) =>
-      Array.from({ length: reps }, (_, rep) => async () => {
+      p.reps.map((rep) => async () => {
         const result = await runUnit(
           deps,
           template,

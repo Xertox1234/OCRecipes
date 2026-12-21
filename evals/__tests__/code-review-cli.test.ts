@@ -165,6 +165,58 @@ describe("code-review eval CLI", () => {
     expect(text(f)).toMatch(/partial/);
   });
 
+  it("run --continue <id> reruns only that run's errored reps, into the same run", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "timed out" } : REVIEW_OK),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    const [file] = runJsons(f);
+    const id = path.basename(path.dirname(file));
+    f.calls.length = 0;
+    f.out.length = 0;
+
+    expect(await main(["run", "--continue", id, "--yes"], f.deps)).toBe(0);
+    expect(f.calls.filter((c) => c.kind === "review")).toHaveLength(1);
+    expect(f.calls.filter((c) => c.kind === "judge")).toHaveLength(1);
+    expect(runJsons(f)).toEqual([file]);
+    const run = JSON.parse(f.files.get(file) ?? "{}");
+    expect(
+      run.results
+        .map((r: { rep: number; status: string }) => `${r.rep}:${r.status}`)
+        .sort(),
+    ).toEqual(["0:ok", "1:ok"]);
+    f.out.length = 0;
+    await main(["report", id], f.deps);
+    expect(text(f)).not.toMatch(/partial/);
+  });
+
+  it("run --continue refuses when the reviewer files changed since the run", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "timed out" } : REVIEW_OK),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    const id = path.basename(path.dirname(runJsons(f)[0]));
+    f.calls.length = 0;
+    f.deps.overlayHashes = () => ({ "CLAUDE.md": "h2" });
+    expect(await main(["run", "--continue", id, "--yes"], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/changed since run/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("run --continue on a complete run retries nothing", async () => {
+    const f = fake({ state: FROZEN });
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    const id = path.basename(path.dirname(runJsons(f)[0]));
+    f.calls.length = 0;
+    expect(await main(["run", "--continue", id, "--yes"], f.deps)).toBe(0);
+    expect(text(f)).toMatch(/nothing to retry/);
+    expect(f.calls).toHaveLength(0);
+  });
+
   it("retries a malformed judge reply once, then records an error", async () => {
     let n = 0;
     const once = fake({
