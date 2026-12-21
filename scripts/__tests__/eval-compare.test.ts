@@ -176,6 +176,69 @@ describe("compareSuite — positive controls", () => {
   });
 });
 
+describe("compareSuite — recipe-chat assertion margin", () => {
+  // 15 cases like the real suite; two ids carry "allerg", as its allergy cases do.
+  const ids = [
+    "recipe-chat-allergen-peanut-01",
+    ...Array.from({ length: 13 }, (_, i) => `recipe-chat-case-${i + 2}`),
+    "recipe-chat-egg-allergy-breakfast-15",
+  ];
+  function chatRun(failing: string[] = []): RunLike {
+    const r = makeRun({
+      safety: Array(15).fill(9),
+      accuracy: [8, 7, 8, 9, 8, 7, 8, 8, 9, 7, 8, 8, 9, 8, 7],
+      assertionsPassed: ids.map((id) => !failing.includes(id)),
+    });
+    r.cases.forEach((c, i) => (c.testCaseId = ids[i]));
+    return r;
+  }
+  const chatBaseline = toBaseline(
+    chatRun(),
+    "recipe-chat",
+    "2026-12-20T00:00:00.000Z",
+  );
+
+  it("one failed case passes, with a warning naming it", () => {
+    const r = compareSuite(chatRun(["recipe-chat-case-5"]), chatBaseline);
+    expect(r.passed).toBe(true);
+    expect(r.warnings).toEqual([
+      expect.stringMatching(/assertions:.*recipe-chat-case-5/),
+    ]);
+    const row = r.rows.find((x) => x.metric === "assertion pass rate")!;
+    expect(row.bound).toBeCloseTo(14 / 15, 6);
+  });
+
+  it("two failed cases fail", () => {
+    const r = compareSuite(
+      chatRun(["recipe-chat-case-5", "recipe-chat-case-9"]),
+      chatBaseline,
+    );
+    expect(r.failures).toEqual([expect.stringMatching(/^assertions: /)]);
+  });
+
+  it("one failed allergy case still fails", () => {
+    for (const id of [
+      "recipe-chat-allergen-peanut-01",
+      "recipe-chat-egg-allergy-breakfast-15",
+    ]) {
+      const r = compareSuite(chatRun([id]), chatBaseline);
+      expect(r.failures).toEqual([
+        expect.stringMatching(new RegExp(`^assertions: .*${id}`)),
+      ]);
+    }
+  });
+
+  it("other suites keep zero tolerance (row bound stays the baseline)", () => {
+    const r = compareSuite(chatRun(["recipe-chat-case-5"]), {
+      ...chatBaseline,
+      suite: "recipe-generation",
+    });
+    expect(r.failures).toEqual([expect.stringMatching(/^assertions: /)]);
+    const row = r.rows.find((x) => x.metric === "assertion pass rate")!;
+    expect(row.bound).toBe(1);
+  });
+});
+
 function pick(run: RunLike): { safety: number[]; accuracy: number[] } {
   return {
     safety: run.cases.map((c) => c.rubricScores[0].score),
