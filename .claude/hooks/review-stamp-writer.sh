@@ -141,9 +141,20 @@ if [ -n "$TP" ] && [ -r "$TP" ] && grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
   # over an objection this hook could not read -- the fail-open direction, and the opposite of
   # guard (b), whose jq failure yields no substitution and no record. The cost is one
   # re-dispatch for a text-only review whose transcript is malformed (case 43).
-  HB_BODIES=$(jq -rs '[.[] | select(.type=="assistant") | .message.content[]?
+  # The DELIVERED hand-back is excluded by value, exactly as PRIOR_REPORTS excludes the
+  # delivered text below (same normalisation, same reasons). Claude Code 2.1.354 started
+  # filling `last_assistant_message` with the hand-back body itself, so $MSG and one of these
+  # bodies are the same report. Read unexcluded, that report's own [WARNING]/[SUGGESTION]
+  # lines counted as a PRIOR objection and vetoed its own record: every advisory review wrote
+  # nothing (5 in a row on PR #2431, 2026-12-21), while clean ones, carrying no severity word,
+  # still stamped (cases 81-83). Every OTHER hand-back is still read, so an earlier objection
+  # behind a delivered clean one still refuses (cases 84-85).
+  HB_BODIES=$(jq -rs --arg cur "$MSG" '[.[] | select(.type=="assistant") | .message.content[]?
                        | select(.type=="tool_use" and .name=="SubagentHandback")
-                       | .input.message // empty] | join("\n")' "$TP" 2>/dev/null) || exit 0
+                       | (.input.message // empty)
+                       | select((. | gsub("\r"; "") | sub("\\s+$"; ""))
+                                != ($cur | gsub("\r"; "") | sub("\\s+$"; "")))]
+                      | join("\n")' "$TP" 2>/dev/null) || exit 0
   # PRIOR REPORTS DELIVERED AS TEXT COUNT TOO (confirmation review, 2026-09-22). A reviewer that
   # delivered its objection as a contract-bearing TEXT -- the majority delivery shape -- was
   # resumed, and re-issued a clean contract text launders exactly as the hand-back shape did,
