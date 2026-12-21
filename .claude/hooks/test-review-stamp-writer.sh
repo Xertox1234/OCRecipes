@@ -1090,8 +1090,8 @@ wait
 # release fills `last_assistant_message` with the hand-back BODY itself, so $MSG carries the
 # contract and guard (c) runs. Guard (c) read every hand-back body as a possible PRIOR
 # objection, including the one being delivered, so a report's own [WARNING]/[SUGGESTION]
-# lines vetoed its own record: every advisory review under 2.1.354 wrote nothing (5 in a row
-# on PR #2431), while clean ones still stamped. Under 2.1.353 the same reviews stamped.
+# lines vetoed its own record: every advisory review under 2.1.354 wrote nothing (6 in a row,
+# 4 of them on PR #2431), while clean ones still stamped. Earlier versions stamped them.
 DELIV_ADVISORY='REVIEWED-SHA: 1234567890abcdef1234567890abcdef12345678
 REVIEWED-FILES:
 client/hooks/useNutritionLookup.ts

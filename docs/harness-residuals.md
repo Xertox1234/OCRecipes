@@ -364,20 +364,25 @@ picked up: a logging-only `SubagentStop` hook, then one executor that dispatches
 
 **HIT IN REAL USE 2026-12-21, a third shape, cause found and fixed: every ADVISORY review wrote no record
 under Claude Code 2.1.354 (#2431 blocked; todo `P1-2026-12-21-review-records-silently-not-written`).** Six
-top-level `code-reviewer` runs in a row ended `No blocking findings.` and wrote nothing, while a clean
+top-level `code-reviewer` runs in a row (four on #2431, two on the todo PR #2432) ended `No blocking
+findings.` and wrote nothing, while a clean
 review at 14:51 the same day (same version) stamped. All 9 earlier advisory records were written under
-2.1.353. Measured: a watcher outside the sandbox saw the writer run for under 0.2 s with the hand-back
+versions before 2.1.354 (8 under 2.1.347, 1 under 2.1.353). Measured: a watcher outside the sandbox saw the writer run for under 0.2 s with the hand-back
 already in the transcript, so the hook fired and took an early exit. Replays settled it: with
 `last_assistant_message` null or a plain wrapper the failing transcript stamps `advisory`; with that field
-holding the hand-back body (verbatim or indented) it writes nothing. 2.1.354 fills the field with the
-hand-back body, so `$MSG` carries the contract and guard (c) runs. Guard (c) read EVERY hand-back body as a
+holding the hand-back body verbatim it writes nothing. 2.1.354 fills the field with the hand-back body,
+so `$MSG` carries the contract and guard (c) runs. (An indented body also writes nothing, but through a
+different path: with no `REVIEWED-SHA:` at column 0, guard (a)'s objection scan on `$MSG` refuses it.) Guard (c) read EVERY hand-back body as a
 possible prior objection, the delivered one included, so the report's own `[WARNING]`/`[SUGGESTION]` lines
 vetoed its own record. A clean report has no severity word, which is why clean reviews were unaffected.
 Fix: `HB_BODIES` now leaves out the delivered body by normalised value, as `PRIOR_REPORTS` already did;
 cases 81-85 in `test-review-stamp-writer.sh` pin it, two of them controls proving an earlier objection
-hand-back still refuses. Open: if a later release indents or otherwise rewrites the delivered body, it no
-longer equals the transcript body and the same veto returns (fail-closed, no record); re-run the replay
-above against the new shape first.
+hand-back still refuses. Open, both fail-closed (no record): a later release that rewrites the delivered body while
+keeping `REVIEWED-SHA:` at column 0 (a prefix, say) no longer equals the transcript body, so the guard
+(c) veto returns; one that indents it is refused by guard (a) instead, and normalising indentation in
+the `HB_BODIES` comparison would not help. Not observed: which exact form 2.1.354 sends (verbatim is the
+form the fix assumes); the todo's real-dispatch check settles it. First check if reopened: re-run the
+replay above against the new shape.
 
 ### Constructed 2026-11-01 — the real-platform scope check misreads a git-quoted path (#1678, review)
 

@@ -113,7 +113,8 @@ fi
 #       transcripts, PR #1010 gate-lens review; pinned as cases 36-41), and a reviewer whose
 #       first report was itself a contract-bearing TEXT laundered the same way with no
 #       hand-back anywhere (PR #1012 confirmation review; cases 44-47). This guard keys on an
-#       OBJECTION in any hand-back body or any prior contract-bearing text, never on the mere
+#       OBJECTION in any hand-back body other than the delivered one, or in any prior
+#       contract-bearing text, never on the mere
 #       presence of one: one clean hand-back plus a clean text contradicts nothing and still
 #       stamps (case 40), a prior clean report text does not refuse (case 46), and an objection
 #       hand-back behind a plain WRAPPER still records `findings` through (b) below (case 36,
@@ -146,7 +147,7 @@ if [ -n "$TP" ] && [ -r "$TP" ] && grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
   # filling `last_assistant_message` with the hand-back body itself, so $MSG and one of these
   # bodies are the same report. Read unexcluded, that report's own [WARNING]/[SUGGESTION]
   # lines counted as a PRIOR objection and vetoed its own record: every advisory review wrote
-  # nothing (5 in a row on PR #2431, 2026-12-21), while clean ones, carrying no severity word,
+  # nothing (6 in a row, 4 of them on PR #2431, 2026-12-21), while clean ones, carrying no severity word,
   # still stamped (cases 81-83). Every OTHER hand-back is still read, so an earlier objection
   # behind a delivered clean one still refuses (cases 84-85).
   HB_BODIES=$(jq -rs --arg cur "$MSG" '[.[] | select(.type=="assistant") | .message.content[]?
@@ -611,7 +612,7 @@ fi
 #    in a hand-back and then re-issued its report as plain text OVERWROTE its own `findings`
 #    record at that head (measured 2026-09-22 on constructed transcripts, PR #1010 review).
 #    Guard (c) above closes it on that path: whenever `$MSG` carries the contract, every
-#    hand-back body AND every prior contract-bearing text in the transcript is read through the
+#    hand-back body other than the delivered one AND every prior contract-bearing text in the transcript is read through the
 #    SAME two arms, and an objection in any of them writes nothing. So the set arm 2 can eat is
 #    still empty, AND a prior objection is no longer invisible in either delivery shape (the
 #    text-delivered shape was missed by the first version and caught in PR #1012's confirmation
