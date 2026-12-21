@@ -130,6 +130,62 @@ export function summarize(
   };
 }
 
+export type MissedFinding = {
+  case: string;
+  index: number;
+  file: string;
+  line: number;
+  summary: string;
+  raisedReps: number;
+  suggestionReps: number;
+  reps: number;
+};
+
+/**
+ * The tuning findings `summarize` did not count as caught, for reading why the
+ * reviewers miss. Held-out test cases are never listed: their findings must
+ * stay unseen by whoever tunes the reviewers.
+ */
+export function missedTuning(
+  run: RunRecord,
+  cases: EvalCase[],
+  state: HarnessState,
+): MissedFinding[] {
+  const inRun = new Set(run.cases);
+  const out: MissedFinding[] = [];
+  for (const c of cases) {
+    if (!inRun.has(c.name) || state.split[c.name] === "test") continue;
+    const reps = run.results.filter(
+      (r): r is Extract<RepResult, { status: "ok" }> =>
+        r.case === c.name && r.status === "ok",
+    );
+    c.expected_findings.forEach((f, i) => {
+      const hits = reps.map((r) =>
+        r.matches.filter((m) => m.expected_index === i),
+      );
+      // Same test as summarize's `caught`, so the list and the count agree.
+      const strong = hits.flat().filter((m) => raised(m.severity)).length;
+      if (strong > reps.length / 2) return;
+      const raisedReps = hits.filter((h) =>
+        h.some((m) => raised(m.severity)),
+      ).length;
+      out.push({
+        case: c.name,
+        index: i,
+        file: f.file,
+        line: f.line,
+        summary: f.summary,
+        raisedReps,
+        suggestionReps: hits.filter(
+          (h) => h.length > 0 && !h.some((m) => raised(m.severity)),
+        ).length,
+        reps: reps.length,
+      });
+    });
+  }
+  return out;
+}
+
 const mean = (xs: number[]) =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 

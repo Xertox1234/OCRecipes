@@ -58,6 +58,7 @@ import {
 import { pickReviewers } from "./code-review/reviewers";
 import {
   compareRuns,
+  missedTuning,
   summarize,
   verdict,
   type GroupStats,
@@ -595,6 +596,16 @@ function report(argv: string[], deps: CliDeps): number {
   for (const r of run.results) {
     if (r.status === "error")
       deps.out(`error: ${r.case} rep ${r.rep}: ${r.error}`);
+  }
+  const missed = missedTuning(run, cases, state);
+  if (missed.length) {
+    deps.out(`Missed tuning findings (${missed.length}):`);
+    for (const m of missed) {
+      deps.out(
+        `  ${m.case}#${m.index}  ${m.file}:${m.line} — ${m.summary} ` +
+          `(raised ${m.raisedReps} of ${m.reps} reps, as a suggestion ${m.suggestionReps})`,
+      );
+    }
   }
   const healthy = new Set(
     cases

@@ -165,6 +165,49 @@ describe("code-review eval CLI", () => {
     expect(text(f)).toMatch(/partial/);
   });
 
+  it("report lists each tuning finding the run missed, with its per-rep hits", async () => {
+    const MISS: ClaudeResult = {
+      ok: true,
+      stdout: env({
+        matches: [{ expected_index: 0, severity: "SUGGESTION" }],
+        extras: [],
+      }),
+    };
+    const f = fake({ state: FROZEN, judge: () => MISS });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    f.out.length = 0;
+    await main(["report"], f.deps);
+    expect(text(f)).toMatch(/Missed tuning findings \(1\):/);
+    expect(text(f)).toMatch(
+      /pr-1#0 {2}a\.ts:3 — the bug \(raised 0 of 2 reps, as a suggestion 2\)/,
+    );
+  });
+
+  it("report never lists a held-out test case's findings", async () => {
+    const f = fake({
+      state: `${FROZEN}split:\n  pr-1: test\n`,
+      judge: () => ({
+        ok: true,
+        stdout: env({ matches: [], extras: [] }),
+      }),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    f.out.length = 0;
+    await main(["report"], f.deps);
+    expect(text(f)).toMatch(/Held-out test: 0 of 1/);
+    expect(text(f)).not.toMatch(/Missed tuning/);
+    expect(text(f)).not.toMatch(/the bug/);
+  });
+
+  it("report says nothing about misses when every tuning finding was caught", async () => {
+    const f = fake({ state: FROZEN });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    f.out.length = 0;
+    await main(["report"], f.deps);
+    expect(text(f)).toMatch(/Tuning: 1 of 1/);
+    expect(text(f)).not.toMatch(/Missed tuning/);
+  });
+
   it("run --continue <id> reruns only that run's errored reps, into the same run", async () => {
     let n = 0;
     const f = fake({
