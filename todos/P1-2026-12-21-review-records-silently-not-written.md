@@ -40,11 +40,16 @@ owner. This has to stop happening: it turns every merge into a manual step and w
   Nothing has been written since, although at least three reviewer runs finished after that time.
 - The `SubagentStop` matcher in `.claude/settings.json` still lists `code-reviewer` and runs
   `review-stamp-writer.sh` with a 10 s timeout.
-- Earlier the same day the same flow worked: #2429 and #2430 merged after a review.
-- Several empty head directories dated 00:00 exist in the stamp folder, so something creates
-  directories without writing a record.
+- Shortly before, the same flow worked: #2429 (evening of 12-20) and #2430 (12-21) merged
+  after a review.
+- The empty head directories with a 00:00 mtime in the stamp folder are unrelated: they are
+  older directories whose records the nightly `/tmp` cleaner (`/usr/libexec/tmp_cleaner`,
+  3-day age) removed.
 
-The cause is unknown. Candidates to check first:
+The cause is unknown. This symptom has happened before: see `docs/harness-residuals.md`, the
+entry headed `(#1541)` and the two after it. The cause found then was the hook running before
+the hand-back reached the transcript. #1618 fixed that with a 5 s poll, and the entry was
+reopened on 2026-11-30. Start there. Candidates to check first:
 
 1. Does the hook fire at all for async (background) dispatches in the current Claude Code
    build? Add a one-line append-only trace (time, agent_type, whether
@@ -55,7 +60,7 @@ The cause is unknown. Candidates to check first:
    still find the `SubagentHandback` tool_use under the current transcript schema. The field
    names or nesting may have changed.
 3. The 10 s timeout: does the writer exceed it on a large transcript (jq `-s` over the whole
-   file)? A timeout fails silently.
+   file)? The #1618 poll uses up to 5 s of that budget, and a timeout fails silently.
 
 ## Acceptance Criteria
 
@@ -96,4 +101,4 @@ The cause is unknown. Candidates to check first:
 
 ### 2026-12-21
 
-- Initial creation, after PR #2431 was blocked despite two clean post-compaction reviews.
+- Initial creation, after PR #2431 was blocked despite two non-blocking post-compaction reviews.
