@@ -43,15 +43,6 @@ If you notice an obvious domain defect while reviewing (a missing ownership chec
 
 ## Review Checklist
 
-- [ ] **Follow each change to its other end.** A bug a diff causes often shows in a line it left alone. For every behaviour the diff changes, find the code at the other end, in the changed files or outside them (LSP findReferences, then grep), and read it before judging the change:
-  - a state set, cleared or checked on one path → every other path into the same action (a screen-reader action, a second button, a retry, a deep link);
-  - a value transformed before it is shown → the handler that acts on it;
-  - a param, field or option newly sent → the receiver that must read it;
-  - a field newly written → every other writer of the same row or JSON column (a whole-object write from a stale read loses it);
-  - a function whose result, error, timing or input meaning changed → each caller (a null that now means something else, an await that may never settle).
-
-  When the two ends disagree, report it at WARNING or above, anchored on the changed line, with the sequence that shows it: input → what each end does → what the user or data ends up with. This doesn't widen the review: old defects in unchanged code stay out, but a defect this diff creates there is this diff's finding.
-
 ### 0. CI, Hooks & Review Gates
 
 - [ ] **A shared detection grammar reused SUBTRACTIVELY — in `sed s///`, `gsub`, or any blank/strip — must be anchored at a boundary the grammar does not own, and the monotonicity claim must name the mechanism, not the intent.** If an OPTIONAL leading group of the regex (e.g. `_CMD_REDIR`'s fd-digit prefix) can match the preceding token's characters, require `(^|[[:space:]])` on the substitution, a claim that reads "replaces a WORD-INITIAL match", and rows for the manufactured shape (`docs/solutions/logic-errors/a-subtractive-use-of-an-additive-grammar-manufactures-a-token-anchor-the-blank-2026-09-22.md`).
