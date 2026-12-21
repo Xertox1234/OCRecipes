@@ -602,7 +602,7 @@ function report(argv: string[], deps: CliDeps): number {
     deps.out(`Missed tuning findings (${missed.length}):`);
     for (const m of missed) {
       deps.out(
-        `  ${m.case}#${m.index}  ${m.file}:${m.line} — ${m.summary} ` +
+        `  ${m.case}#${m.index}  ${m.file}:${m.line} — ${m.summary.trim()} ` +
           `(raised ${m.raisedReps} of ${m.reps} reps, as a suggestion ${m.suggestionReps})`,
       );
     }
