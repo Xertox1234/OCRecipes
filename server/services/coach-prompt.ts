@@ -6,6 +6,7 @@ import {
   SYSTEM_PROMPT_BOUNDARY,
 } from "../lib/ai-safety";
 import { type CoachIntent } from "./coach-intent-classifier";
+import { describeCookingTime } from "@shared/constants/cooking-times";
 import { weightFromKg, weightUnitLabel } from "@shared/lib/units";
 import type { MeasurementUnit } from "@shared/lib/units";
 
@@ -176,7 +177,7 @@ export function formatAboutUserLines(
   }
   if (au.cookingTimeAvailable) {
     aboutLines.push(
-      `Cooking time available: ${humanize(au.cookingTimeAvailable)}`,
+      `Cooking time available: ${humanize(describeCookingTime(au.cookingTimeAvailable))}`,
     );
   }
   if (au.householdSize !== undefined) {

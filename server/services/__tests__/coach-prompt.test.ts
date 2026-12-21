@@ -257,6 +257,21 @@ describe("coach prompt care rules", () => {
   });
 });
 
+describe("coach prompt: cooking time", () => {
+  // The stored id alone ("quick") left the model to guess what quick means.
+  it("gives the real time for a stored cooking-time id", () => {
+    expect(formatAboutUserLines({ cookingTimeAvailable: "quick" })).toEqual([
+      "Cooking time available: Quick (under 30 minutes)",
+    ]);
+  });
+
+  it("keeps a value that is not a stored id, in plain words", () => {
+    expect(
+      formatAboutUserLines({ cookingTimeAvailable: "under_30_min" }),
+    ).toEqual(["Cooking time available: under 30 min"]);
+  });
+});
+
 // Owner ruling 2026-11-25: Coach is told the conditions the user picked at
 // onboarding, so its food advice fits them without the user repeating it.
 describe("coach prompt: profile health conditions", () => {
