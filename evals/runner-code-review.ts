@@ -5,6 +5,9 @@
 //   npm run eval:code-review -- assign [--yes] [--trained-on <case>=<file>]...
 //   npm run eval:code-review -- run [--sample N] [--reps N] [--max-reviews N] [--yes]
 //   npm run eval:code-review -- run --continue <run id> [--yes]   (retry its errored reps)
+//     Reruns only the run's errored or never-run reps into the same run. It
+//     refuses if a reviewer file (docs/AI_WORKFLOW.md included: worktrees get
+//     a copy) or a case changed since the run, and needs the owner's yes.
 //   npm run eval:code-review -- report [run-id]
 //   npm run eval:code-review -- compare <run-a> <run-b>
 //   npm run eval:code-review -- label <real|not_worth_raising> <extra-id>...
