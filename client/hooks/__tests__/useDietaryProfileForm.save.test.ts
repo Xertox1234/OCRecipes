@@ -104,6 +104,64 @@ describe("useDietaryProfileForm — save feedback", () => {
   });
 });
 
+// An allergen tapped but not yet given a severity used to be left out of the
+// save, which still closed with "Dietary profile saved".
+describe("useDietaryProfileForm — an allergen still waiting for its severity", () => {
+  const message =
+    "Choose a severity for Peanuts, or tap Peanuts again to cancel.";
+  const puts = () =>
+    mockApiRequest.mock.calls.filter(([method]) => method === "PUT");
+
+  it("refuses the save and names the allergen", async () => {
+    mockApiRequest.mockResolvedValue({ json: async () => ({}) });
+    const { result } = renderForm();
+    act(() => result.current.toggleAllergen("peanuts"));
+
+    await act(() => result.current.handleSave());
+
+    expect(puts()).toEqual([]);
+    expect(mockToastSuccess).not.toHaveBeenCalled();
+    expect(mockGoBack).not.toHaveBeenCalled();
+    expect(result.current.saveError).toBe(message);
+    expect(mockNotification).toHaveBeenCalledExactlyOnceWith(
+      Haptics.NotificationFeedbackType.Error,
+    );
+  });
+
+  it("clears the error once the severity is chosen, and then saves the allergy", async () => {
+    mockApiRequest.mockResolvedValue({ json: async () => ({}) });
+    const { result } = renderForm();
+    act(() => result.current.toggleAllergen("peanuts"));
+    await act(() => result.current.handleSave());
+
+    act(() => result.current.setSeverity("severe"));
+    expect(result.current.saveError).toBeNull();
+
+    await act(() => result.current.handleSave());
+    expect(puts()).toHaveLength(1);
+    expect(puts()[0][2]).toEqual(
+      expect.objectContaining({
+        allergies: [{ name: "peanuts", severity: "severe" }],
+      }),
+    );
+  });
+
+  it("a second tap on the allergen cancels it, so the save goes through", async () => {
+    mockApiRequest.mockResolvedValue({ json: async () => ({}) });
+    const { result } = renderForm();
+    act(() => result.current.toggleAllergen("peanuts"));
+    await act(() => result.current.handleSave());
+
+    act(() => result.current.toggleAllergen("peanuts"));
+    expect(result.current.selectedAllergen).toBeNull();
+    expect(result.current.saveError).toBeNull();
+
+    await act(() => result.current.handleSave());
+    expect(puts()).toHaveLength(1);
+    expect(puts()[0][2]).toEqual(expect.objectContaining({ allergies: [] }));
+  });
+});
+
 // Privacy audit H2 — "no consent, no health data".
 describe("useDietaryProfileForm — health-data consent", () => {
   const allergy = [{ name: "peanuts", severity: "severe" }];

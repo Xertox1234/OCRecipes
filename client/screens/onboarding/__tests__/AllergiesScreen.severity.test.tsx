@@ -8,15 +8,60 @@ import AllergiesScreen from "../AllergiesScreen";
 // screen on a phone, so a tap on an allergen looked like it did nothing.
 // It now opens directly under the allergen that was tapped.
 
+const { mockNextStep, mockPrevStep } = vi.hoisted(() => ({
+  mockNextStep: vi.fn(),
+  mockPrevStep: vi.fn(),
+}));
+
 vi.mock("@/context/OnboardingContext", () => ({
   useOnboarding: () => ({
     data: { allergies: [], healthConditions: [] },
     updateData: vi.fn(),
-    nextStep: vi.fn(),
-    prevStep: vi.fn(),
+    nextStep: mockNextStep,
+    prevStep: mockPrevStep,
     currentStep: 4,
   }),
 }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+// The footer read "No Allergies" with a question open, and moved on without
+// the allergy.
+describe("AllergiesScreen — moving on with a severity still to choose", () => {
+  const message = "Choose a severity for Eggs, or tap Eggs again to cancel.";
+
+  it("stays on the step and says which allergy needs a severity", () => {
+    renderComponent(<AllergiesScreen />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Eggs" }));
+    expect(screen.queryByText("No Allergies")).toBeNull();
+
+    fireEvent.click(screen.getByText("Continue"));
+
+    expect(mockNextStep).not.toHaveBeenCalled();
+    expect(screen.getByText(message)).toBeTruthy();
+  });
+
+  it("a second tap cancels the allergy and lets the step move on", () => {
+    renderComponent(<AllergiesScreen />);
+    const eggs = screen.getByRole("checkbox", { name: "Eggs" });
+    fireEvent.click(eggs);
+    fireEvent.click(screen.getByText("Continue"));
+
+    fireEvent.click(eggs);
+    expect(screen.queryByText(message)).toBeNull();
+    fireEvent.click(screen.getByText("No Allergies"));
+    expect(mockNextStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("never blocks going back", () => {
+    renderComponent(<AllergiesScreen />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Eggs" }));
+    fireEvent.click(screen.getByLabelText("Go back"));
+    expect(mockPrevStep).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("AllergiesScreen — severity question", () => {
   it("opens directly under the tapped allergen, before the next one", () => {

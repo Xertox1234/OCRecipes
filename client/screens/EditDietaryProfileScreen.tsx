@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
 import { AccessibilityInfo, View, StyleSheet, ScrollView } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
@@ -181,6 +182,7 @@ export default function EditDietaryProfileScreen({
     refetch,
     isSaving,
     saveError,
+    saveShakeKey,
     selectedAllergen,
     allergies,
     healthConditions,
@@ -207,8 +209,17 @@ export default function EditDietaryProfileScreen({
   const { confirm, ConfirmationModal, behindContentA11yProps } =
     useConfirmationModal();
 
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
   // No consent, no health data: ask before a save that stores a health detail.
   const handleSavePress = () => {
+    // The hook refuses this save, so don't ask for the consent first. The
+    // severity question is in the first section: bring it back into view.
+    if (selectedAllergen) {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      void handleSave();
+      return;
+    }
     if (!needsConsent) {
       void handleSave();
       return;
@@ -285,6 +296,7 @@ export default function EditDietaryProfileScreen({
       accessibilityViewIsModal
     >
       <ScrollView
+        ref={scrollRef}
         // Hidden from TalkBack while the consent confirm is open
         // (accessibilityViewIsModal on the sheet is iOS-only).
         {...behindContentA11yProps}
@@ -765,7 +777,11 @@ export default function EditDietaryProfileScreen({
           },
         ]}
       >
-        <InlineError message={saveError} style={{ marginBottom: Spacing.sm }} />
+        <InlineError
+          message={saveError}
+          shakeKey={saveShakeKey}
+          style={{ marginBottom: Spacing.sm }}
+        />
         <Button
           onPress={handleSavePress}
           loading={isSaving}

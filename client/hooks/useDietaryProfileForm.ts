@@ -10,6 +10,7 @@ import { apiRequest } from "@/lib/query-client";
 import { QUERY_KEYS, RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { dietaryProfileQueryOptions } from "@/hooks/useDietaryProfile";
 import { needsHealthConsent } from "@/lib/health-consent";
+import { missingSeverityMessage } from "@/constants/dietary-options";
 import {
   isPrimaryGoal,
   isActivityLevel,
@@ -57,6 +58,8 @@ export function useDietaryProfileForm(
     string | null
   >(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Bumped on each refused save, never on a server error (InlineError shakes).
+  const [saveShakeKey, setSaveShakeKey] = useState(0);
 
   const {
     data: profile,
@@ -105,7 +108,9 @@ export function useDietaryProfileForm(
     if (existing) {
       setAllergies(allergies.filter((a) => a.name !== allergenId));
     } else {
-      setSelectedAllergen(allergenId);
+      // A second tap on the same allergen closes its question.
+      setSelectedAllergen(selectedAllergen === allergenId ? null : allergenId);
+      setSaveError(null);
     }
   };
 
@@ -114,6 +119,7 @@ export function useDietaryProfileForm(
       const filtered = allergies.filter((a) => a.name !== selectedAllergen);
       setAllergies([...filtered, { name: selectedAllergen, severity }]);
       setSelectedAllergen(null);
+      setSaveError(null);
     }
   };
 
@@ -157,6 +163,14 @@ export function useDietaryProfileForm(
   const needsConsent = needsHealthConsent(profile, payload);
 
   const handleSave = async (withConsent = false) => {
+    // An allergen without a severity isn't in `allergies` yet, so saving now
+    // would drop it and still say "saved".
+    if (selectedAllergen) {
+      setSaveError(missingSeverityMessage(selectedAllergen));
+      setSaveShakeKey((k) => k + 1);
+      haptics.notification(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -194,6 +208,7 @@ export function useDietaryProfileForm(
     refetch,
     isSaving,
     saveError,
+    saveShakeKey,
     selectedAllergen,
     allergies,
     healthConditions,
