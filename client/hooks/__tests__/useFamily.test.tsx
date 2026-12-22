@@ -171,12 +171,18 @@ describe("mutations", () => {
     // Behaviour, not the predicate's shape: seed real queries and see which go stale.
     queryClient.setQueryData(["/api/meal-plan", "a", "b"], []);
     queryClient.setQueryData(["/api/meal-plan/recipes"], []);
+    queryClient.setQueryData(["/api/daily-summary", "log", "d"], {});
     spy.mockRestore();
     await act(async () => {
       await result.current.mutateAsync(1);
     });
     expect(
       queryClient.getQueryState(["/api/meal-plan", "a", "b"])?.isInvalidated,
+    ).toBe(true);
+    // The Coach's day log lists the day's planned meals.
+    expect(
+      queryClient.getQueryState(["/api/daily-summary", "log", "d"])
+        ?.isInvalidated,
     ).toBe(true);
     expect(
       queryClient.getQueryState(["/api/meal-plan/recipes"])?.isInvalidated,

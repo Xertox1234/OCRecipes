@@ -41,6 +41,7 @@ const BLOCK_NAMES: Record<string, string> = {
   action_card: "Suggestion",
   commitment_card: "Commitment",
   day_progress: "Day progress",
+  day_log: "Day log",
   week_progress: "Week progress",
   inline_chart: "Chart",
   label_compare: "Label comparison",

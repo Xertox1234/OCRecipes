@@ -117,6 +117,8 @@ user data.
   tokens. No animated Coach character for now (owner: needs more practice making them). Built
   beside today's Coach behind a `coachV2` switch, in phases. Mockups:
   https://claude.ai/artifact/5joqVHP3Fd5SdBh4rV9ATj; plan: https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ.
+- **Free gets everything that makes no AI call** (2026-12-22). Owner: "Free can see and use anything
+  that does not use or make AI calls." Gate a feature on Pro only when using it costs AI money.
 - **Launch ships only the new Coach, on cloud AI** (2026-12-22). Owner: "When I launch there won't
   be a switch. There will only be the new chat interface." The `coachV2` switch is temporary, and
   launch waits for the new Coach. Owner, same day: "On device AI in the chat is not viable just

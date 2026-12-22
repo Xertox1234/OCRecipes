@@ -9,6 +9,12 @@ const quickReplies = {
 } as CoachBlock;
 const block = (type: string) => ({ type }) as unknown as CoachBlock;
 
+it("holds a tall place for the day log", () => {
+  expect(pendingSlots([{ type: "day_log" } as unknown as CoachBlock])).toEqual([
+    "tall",
+  ]);
+});
+
 describe("pendingSlots", () => {
   it("gives one slot per block the footer will show, in order", () => {
     expect(pendingSlots([trail, block("inline_chart"), quickReplies])).toEqual([

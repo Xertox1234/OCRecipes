@@ -69,6 +69,9 @@ describe("blockReceipt", () => {
     expect(
       blockReceipt({ type: "day_progress" } as unknown as CoachBlock).action,
     ).toBe("Day progress");
+    expect(blockReceipt({ type: "day_log" } as unknown as CoachBlock)).toEqual({
+      action: "Day log",
+    });
   });
 });
 
