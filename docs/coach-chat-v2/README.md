@@ -4,7 +4,11 @@ Dec 17, 2026. Built from four Mobbin/Refero inspiration batches ([batch 1](chat-
 
 > **Launch scope (owner, Dec 22, 2026):** the Coach chat runs on cloud AI at launch. On-device AI in
 > the chat is not viable yet and is a later goal; parts marked **Later** wait for it. The app
-> launches with only this Coach: no `coachV2` switch and no old Coach.
+> launches with only the new Coach (the one behind `coachV2`): no switch and no old Coach.
+>
+> **Where this spec and a ruling differ, `docs/OWNER_RULINGS.md` wins.** For example: no starter
+> prompts on the empty chat, one continuous chat, no animated Coach character for now, and today's
+> look stays. The build follows the Coach v2 phase specs in `docs/superpowers/specs/`.
 
 ## Principles
 
@@ -37,7 +41,7 @@ Dec 17, 2026. Built from four Mobbin/Refero inspiration batches ([batch 1](chat-
 
 ### 4. Photo flow
 
-- Attach photo; preview states where the photo goes before it is sent. Say "Stays on this phone" only for a step that really does. Approval on every send is an open decision.
+- Attach photo; preview states where the photo goes before it is sent. Say "Stays on this phone" only for a step that really does. Meal photos ask "Send to cloud for estimate?" with per-send approval (Dec 17 spec, not re-confirmed for launch).
 - Result returns as confirm card, not auto-logged.
 
 ### 5. Voice mode
@@ -65,13 +69,14 @@ Dec 17, 2026. Built from four Mobbin/Refero inspiration batches ([batch 1](chat-
 ### 9. Privacy
 
 - Onboarding consent screen in plain language: which companies run the AI, what each receives, and a way to keep AI off (today's AI features screen). **Later:** nothing leaves the device unless approved per send.
-- Settings cards: AI features, export, delete. Whether the cloud-send log (every cloud send listed with time and what was sent) is in the launch version is an open decision.
+- Settings cards: AI features, cloud-send log (every cloud send listed with time and what was sent), export, delete.
+- Cloud-send log is a headline trust feature (Dec 17 spec, not re-confirmed for launch).
 
 ### 10. Paywall
 
 - Leads with what stays free. The list depends on the Free and Pro limits (open decision). **Later:** scanning, OCR, allergen flags, summaries, quick logging and calorie tracking on-device.
-- Pro adds: meal-photo estimation, full Coach chat, recipe generation, family sync (open decision).
-- Annual/monthly cards, trial, restore. Shown at cloud-feature tap, not at launch.
+- Pro adds (Dec 17 list; the chat's share depends on the open Free and Pro limits): meal-photo estimation, full Coach chat, recipe generation, family sync (open decision).
+- Annual/monthly cards, trial, restore. Not shown when the app opens. **Later:** shown at cloud-feature tap; when it shows for a cloud chat depends on the same limits.
 
 ## Routing table
 
@@ -94,17 +99,17 @@ The table below is the **Later** target.
 ## Open decisions
 
 - Free and Pro limits for a chat that runs on cloud AI.
-- Whether the cloud-send log is in the launch version.
+- Re-confirm for launch: the cloud-send log, and per-send approval for meal photos.
 - **Later:** older-phone fallback when on-device models unavailable (cloud with consent, or reduced features).
 - Trial shape for Pro.
 - Family-profile sync scope.
-- Consent granularity, for chat and meal photos: per-send, per-session, or today's one permission.
+- Coach chat consent granularity: per-send, per-session, or today's one permission.
 
 ## Build order
 
 1. Empty state + suggestion cards. (Composer toggle: **Later**.)
 2. Confirm-to-act card + tool-step narration.
-3. Photo destination preview. (Cloud-send log: open decision.)
+3. Photo consent preview + cloud-send log. (Re-confirm for launch.)
 4. Memory screen.
 5. Voice mode.
 6. History-as-diary, proactive sheet, paywall inversion.

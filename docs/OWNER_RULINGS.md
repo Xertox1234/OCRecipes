@@ -120,7 +120,9 @@ user data.
 - **Launch ships only the new Coach, on cloud AI** (2026-12-22). Owner: "When I launch there won't
   be a switch. There will only be the new chat interface." The `coachV2` switch is temporary, and
   launch waits for the new Coach. Owner, same day: "On device AI in the chat is not viable just
-  yet." It is a later goal, not launch scope. Spec: `docs/coach-chat-v2/README.md`.
+  yet." It is a later goal, not launch scope. Cloud and on-device scope:
+  `docs/coach-chat-v2/README.md`; the build follows the Coach v2 phase specs in
+  `docs/superpowers/specs/`.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at
   sign-in, ever; two-step is optional and by emailed code only. Don't re-propose authenticator
   apps, recovery codes or a 15-character policy. A wrong identity-token key keeps the server running

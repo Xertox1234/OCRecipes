@@ -2,7 +2,9 @@
 
 > **Update (owner, Dec 22, 2026):** on-device AI in the Coach chat is not viable yet. At launch the
 > chat, quick actions included, uses cloud AI; what this note says about on-device chat is a later
-> goal. The Free and Pro limits for a cloud chat are still to be decided. See the launch scope in [README.md](README.md).
+> goal. See the launch scope in [README.md](README.md).
+
+Not part of that update: the launch Free and Pro limits for a cloud chat have not been confirmed.
 
 Prepared Dec 17, 2026, from William's direction in chat that day.
 Status: strategy note, not implemented.
