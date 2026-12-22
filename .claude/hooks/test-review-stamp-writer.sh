@@ -1149,8 +1149,8 @@ deliv_payload "$D85" "$CLEAN_MSG" | run_hook 85
   && ok "objection hand-back plus a different clean text writes nothing (control)" \
   || bad "objection hand-back plus a different clean text writes nothing (control)"
 
-# SKIP-REASON LOG (2026-12-21, todo P1-2026-12-21). Every "no record" exit by a roster reviewer
-# appends one tab-separated line to <stamp root>/skipped.log: time, agent type, sha (or -),
+# SKIP-REASON LOG (2026-12-21, todo P1-2026-12-21). Every "no record" exit by a roster reviewer,
+# except the two that cannot resolve the stamp root, appends one tab-separated line to <stamp root>/skipped.log: time, agent type, sha (or -),
 # reason, transcript file name. Six silent misses (four on #2431) took hours to diagnose; the line
 # makes it seconds. Never the report text: the log only names the exit taken.
 skiplog() { cat "$ROOT/case-$1/skipped.log" 2>/dev/null; }

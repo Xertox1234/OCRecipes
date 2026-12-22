@@ -381,7 +381,7 @@ hand-back still refuses. Open, both fail-closed (no record): a later release tha
 keeping `REVIEWED-SHA:` at column 0 (a prefix, say) no longer equals the transcript body, so the guard
 (c) veto returns; one that indents it is refused by guard (a) instead, and normalising indentation in
 the `HB_BODIES` comparison would not help. Not observed: which exact form 2.1.354 sends (verbatim is the
-form the fix assumes); the todo's real-dispatch check settles it. First check if reopened: re-run the
+form the fix assumes); a real advisory dispatch on 2.1.354 then wrote its record (#2434, 2026-12-22). First check if reopened: re-run the
 replay above against the new shape. Since the follow-up PR, every no-record exit also appends a reason line (except the two that cannot resolve the stamp root) to
 `<stamp root>/skipped.log` (time, agent, sha, reason code, transcript name), so start with `tail` on it.
 

@@ -92,10 +92,10 @@ stamps `advisory` with the field null and writes nothing with the field set to t
 body. Fixed by excluding the delivered body from `HB_BODIES` by value, as `PRIOR_REPORTS`
 already did. Full entry: `docs/harness-residuals.md`, "HIT IN REAL USE 2026-12-21".
 
-Still open: the real-dispatch proof for an ADVISORY review. #2431's re-review on the fixed hook
-(2026-12-22) came back clean, which stamped under the old hook too, so it proves nothing about
-this fix. The next advisory `code-reviewer` run settles it: a `code-reviewer.json` with
-`verdict: advisory`, or a `skipped.log` line naming the exit taken.
+Real-dispatch proof (2026-12-22): #2431's re-review on the fixed hook came back clean, which
+stamped under the old hook too, so it proved nothing. #2434's first review was advisory and wrote
+`f359b5d…/code-reviewer.json` with `verdict: advisory`, on Claude Code 2.1.354: the fix works on a
+real dispatch.
 
 ## Implementation Notes
 

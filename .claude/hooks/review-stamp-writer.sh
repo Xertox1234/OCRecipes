@@ -14,9 +14,9 @@
 # obtain a REVIEWED VALUE. A dispatched reviewer does not inherit the orchestrator's
 # worktree cwd (docs/AI_WORKFLOW.md:40) and this hook fires in that same ambient context,
 # so `git rev-parse HEAD` here would read the MAIN CHECKOUT — plausible-looking and
-# silently wrong. (One git call does happen, at the write step: review_stamp_dir derives
-# the repo KEY, not a reviewed value, and it is explicitly anchored to this script's own
-# directory there rather than to the ambient cwd. See the comment at that call.)
+# silently wrong. (One git call does happen, at the write step and in skip(): review_stamp_dir
+# derives the repo KEY, not a reviewed value, and both calls are explicitly anchored to this
+# script's own directory rather than to the ambient cwd. See the comment at the write step.)
 # Every field below is ASSERTED by the reviewer and BOUND by the merge
 # gate's comparison against the real PR head. That makes a stale or mis-scoped review
 # detectable; it does not make a fabricated one detectable.
