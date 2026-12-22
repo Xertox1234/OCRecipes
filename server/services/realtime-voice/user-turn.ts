@@ -44,8 +44,9 @@ export async function handleUserTranscript(
   switch (decision.kind) {
     case "reply":
       // A heard and answered turn: confirm_card may now save a card read
-      // back before it (voice-card-state.ts).
-      noteUserSpoke(session);
+      // back before it (voice-card-state.ts). Before noteTurnChecked, which
+      // forgets the turn's place.
+      noteUserSpoke(session, itemId);
       try {
         await recordUserLine(session, text);
       } catch (error) {
@@ -59,9 +60,9 @@ export async function handleUserTranscript(
         );
       }
       // Only now: a tool that finishes while the line is stored must not ask
-      // for a second reply.
-      noteTurnChecked(session, itemId, "answered");
-      session.requestReply();
+      // for a second reply. A newer turn speaks for this one too: the model
+      // hears it already, and it may be unchecked or handed off.
+      if (noteTurnChecked(session, itemId, "answered")) session.requestReply();
       return;
     case "handoff":
       session.speakLine(VOICE_LINES.handoff, {

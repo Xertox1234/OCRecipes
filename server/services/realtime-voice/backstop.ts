@@ -168,8 +168,8 @@ export function backstopAtDone(
   if (!state.stopped && state.backstop.flush().unsafe) stop(session, id, state);
   if (!state.stopped) {
     // A reply let through and generated in full (its audio may still be
-    // playing): the first after a card's own response reads it back. One cut
-    // off, or that only called tools, does not.
+    // playing) reads back the card that was live when it was asked for. One
+    // cut off, or that only called tools, does not.
     if (event.response?.status === "completed" && state.backstop.safeText) {
       noteReplyDone(session, id);
     }

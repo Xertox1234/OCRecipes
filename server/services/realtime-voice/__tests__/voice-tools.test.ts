@@ -6,10 +6,12 @@ import { storage } from "../../../storage";
 import { executeToolCall } from "../../coach-tools";
 import { createWriteCardBlock } from "../../coach-pro-chat/write-card-context";
 import { performWriteCardSave, WriteCardEditError } from "../../write-cards";
+import { noteTurnChecked, noteTurnCommitted } from "../user-turn-state";
 import {
   getVoiceCardState,
   noteCardMade,
   noteReplyDone,
+  noteReplyStarted,
   noteUserSpoke,
   takeCardBlocks,
 } from "../voice-card-state";
@@ -156,10 +158,18 @@ const call = (
   callId = `call-${name}-${responseId}`,
 ) => ({ callId, name, arguments: args, responseId });
 
+/** A user turn is committed and passes the check now. */
+function userAnswers(session: VoiceSession, itemId: string) {
+  noteTurnCommitted(session, itemId);
+  noteUserSpoke(session, itemId);
+  noteTurnChecked(session, itemId, "answered");
+}
+
 /** The read-back reply (r2) finished, then the user answered. */
 function yesAfterReadBack(session: VoiceSession) {
+  noteReplyStarted(session, "r2", getVoiceCardState(session).liveCardId);
   noteReplyDone(session, "r2");
-  noteUserSpoke(session);
+  userAnswers(session, "u1");
 }
 
 beforeEach(() => {
@@ -445,8 +455,9 @@ describe("runVoiceTool", () => {
   it("a yes heard before the read-back finished does not arm the save", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
-    // The user talks while the tool runs, before the card is read back.
-    noteUserSpoke(session);
+    noteReplyStarted(session, "r2", CARD);
+    // The user talks before the card is read back.
+    userAnswers(session, "u2");
     const early = await runVoiceTool(
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD }), "r2", "c-r2"),
@@ -462,7 +473,7 @@ describe("runVoiceTool", () => {
     expect(unanswered).toEqual({ error: expect.any(String) });
     expect(storage.saveWriteCard).not.toHaveBeenCalled();
 
-    noteUserSpoke(session);
+    userAnswers(session, "u3");
     const saved = await runVoiceTool(
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD }), "r4", "c-r4"),
@@ -474,7 +485,7 @@ describe("runVoiceTool", () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
     noteReplyDone(session, "r1");
-    noteUserSpoke(session);
+    userAnswers(session, "u4");
     const r = await runVoiceTool(
       session,
       call("confirm_card", JSON.stringify({ cardId: CARD }), "r2", "c-r2"),
