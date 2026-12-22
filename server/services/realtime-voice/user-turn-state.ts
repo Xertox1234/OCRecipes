@@ -2,10 +2,13 @@
  * Coach realtime voice (roadmap V3): which user turns are still to be
  * checked, kept beside the session (a WeakMap, so it goes with it). The model
  * hears the audio itself, so a committed turn is in front of it before its
- * transcript has been through the safety classifier: a tool's follow-up
- * reply sent then would answer words nobody checked. A turn that passes asks
- * for its own reply, which has the tool's output too, so a follow-up held
- * back is dropped, not queued.
+ * transcript has been through the safety classifier: any reply sent then
+ * could answer words nobody checked. So only the newest committed turn is
+ * answered (owner ruling, 2026-12-22): its reply covers the older turns and
+ * has a tool's output too, so an older turn's reply, or a follow-up held
+ * back, is dropped, not queued. The call is not left silent: the newest
+ * turn's check always ends in a reply, the hand-off line or the not-caught
+ * line (OpenAI sends each turn a transcript or a failure).
  */
 
 interface UserTurnState {
@@ -14,7 +17,7 @@ interface UserTurnState {
   /**
    * Committed turns without an outcome: item id to commit order. One whose
    * outcome never came stays here (fails closed): follow-ups stop, the user's
-   * own turns are still answered.
+   * next turn is still answered.
    */
   unchecked: Map<string, number>;
   /** Turns committed so far. */
@@ -60,20 +63,29 @@ export function noteTurnCommitted(session: object, itemId: unknown): void {
   if (typeof itemId === "string") state.unchecked.set(itemId, state.commits);
 }
 
-/** The turn was checked: `answered` when the model may answer it. */
+/**
+ * The turn was checked: `answered` when the model may answer it. Returns
+ * whether it is the newest committed turn, the only one that may ask for a
+ * reply: the model hears a newer one too, whatever its check says. A turn we
+ * cannot place is the newest only when no other waits for its check.
+ */
 export function noteTurnChecked(
   session: object,
   itemId: string | undefined,
   outcome: "answered" | "withheld",
-): void {
+): boolean {
   const state = stateOf(session);
-  // A turn we cannot place counts as the newest.
-  const order =
-    (itemId !== undefined && state.unchecked.get(itemId)) || state.commits;
+  const placed = itemId === undefined ? undefined : state.unchecked.get(itemId);
+  // For the follow-ups, a turn we cannot place counts as the newest.
+  const order = placed ?? state.commits;
   if (itemId !== undefined) state.unchecked.delete(itemId);
-  if (order < state.newestChecked) return;
-  state.newestChecked = order;
-  state.lastWithheld = outcome === "withheld";
+  if (order >= state.newestChecked) {
+    state.newestChecked = order;
+    state.lastWithheld = outcome === "withheld";
+  }
+  return placed === undefined
+    ? state.unchecked.size === 0
+    : placed === state.commits;
 }
 
 /** Whether a tool's follow-up reply may be asked for now. */

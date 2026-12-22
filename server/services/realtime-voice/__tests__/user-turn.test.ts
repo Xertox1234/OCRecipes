@@ -6,6 +6,7 @@ import {
   getVoiceCardState,
   noteCardMade,
   noteReplyDone,
+  noteReplyStarted,
 } from "../voice-card-state";
 
 import {
@@ -151,6 +152,7 @@ describe("handleUserTranscript and the read-back card", () => {
   /** A card made in r1 and read back by r2: the next turn answers it. */
   function cardReadBack(session: VoiceSession) {
     noteCardMade(session, { cardId: "card", responseId: "r1" });
+    noteReplyStarted(session, "r2", "card");
     noteReplyDone(session, "r2");
   }
 

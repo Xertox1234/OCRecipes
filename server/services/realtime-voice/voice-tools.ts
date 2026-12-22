@@ -152,7 +152,7 @@ function replyIfSettled(
 ): void {
   if (!entry.done || entry.pending > 0) return;
   toolResponsesOf(session).delete(responseId);
-  // A newer user turn is answered on its own, once it is checked.
+  // The newest user turn is answered on its own, once it is checked.
   if (!entry.dropped && mayFollowUp(session)) session.requestReply();
 }
 

@@ -59,9 +59,9 @@ export async function handleUserTranscript(
         );
       }
       // Only now: a tool that finishes while the line is stored must not ask
-      // for a second reply.
-      noteTurnChecked(session, itemId, "answered");
-      session.requestReply();
+      // for a second reply. A newer turn speaks for this one too: the model
+      // hears it already, and it may be unchecked or handed off.
+      if (noteTurnChecked(session, itemId, "answered")) session.requestReply();
       return;
     case "handoff":
       session.speakLine(VOICE_LINES.handoff, {

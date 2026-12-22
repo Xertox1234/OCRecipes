@@ -5,11 +5,22 @@
  *
  * `confirm_card` may save only the card read back to the user and answered:
  * a card made in an EARLIER response than the one calling `confirm_card`,
- * read back by the first later unscripted response with spoken words that was
- * generated in full, and answered by a user turn completed after that. Its
- * audio may still be playing on the phone then: nothing here sees that. A
- * user turn heard while the tool ran, or while the card was being read back,
- * is not an answer to "Save it?".
+ * read back by the first unscripted response that was asked for after the
+ * card was made, has spoken words and was generated in full, and answered by
+ * a user turn whose transcript was handled after that. A response asked for
+ * before the card existed never had it to read, even if it ends later. A user
+ * turn handled while the tool ran, or before the read-back was generated, is
+ * not an answer to "Save it?".
+ *
+ * KNOWN LIMIT: "read back" means generated, not heard. Audio is generated
+ * faster than it plays, so the phone may still be speaking at response.done,
+ * and a user who talks over the end of the read-back counts as having
+ * answered. `output_audio_buffer.stopped` / `.cleared` would tell, by
+ * response id, but OpenAI's docs (read 2026-12-22) call them "WebRTC/SIP
+ * only" and do not say whether the server's sideband socket gets them, and no
+ * sideband frame of either is recorded in this repo. One live call that plays
+ * a reply to its end would settle it:
+ * todos/P2-2026-12-22-coach-voice-turn-order-and-heard-read-back.md.
  */
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
@@ -18,7 +29,9 @@ export interface VoiceCardState {
   liveCardId: string | null;
   /** The response that made `liveCardId`. */
   cardResponseId: string | null;
-  /** The read-back (a later unscripted response) has reached response.done. */
+  /** Unscripted replies started → the card live when each was asked for. */
+  replyCards: Map<string, string>;
+  /** The read-back (see the header) has reached response.done. */
   readBackDone: boolean;
   /** A user turn completed after the read-back finished. */
   userSpokeSinceCard: boolean;
@@ -36,6 +49,7 @@ export function getVoiceCardState(session: object): VoiceCardState {
     state = {
       liveCardId: null,
       cardResponseId: null,
+      replyCards: new Map(),
       readBackDone: false,
       userSpokeSinceCard: false,
       cardPending: false,
@@ -62,13 +76,29 @@ export function noteCardMade(
 }
 
 /**
+ * An unscripted reply started. `cardId` is the card that was live when the
+ * server asked for it, not now: only that one can be in what it says.
+ */
+export function noteReplyStarted(
+  session: object,
+  responseId: string,
+  cardId: string | null,
+): void {
+  if (cardId) getVoiceCardState(session).replyCards.set(responseId, cardId);
+}
+
+/**
  * An unscripted reply with spoken words, let through by the backstop, was
- * generated in full (the caller checks). The first one after the card's own
- * response is its read-back.
+ * generated in full (the caller checks). It is the live card's read-back when
+ * it was asked for after that card was made; a reply whose start was not
+ * noted is not (fails closed).
  */
 export function noteReplyDone(session: object, responseId: string): void {
   const state = getVoiceCardState(session);
-  if (state.liveCardId && state.cardResponseId !== responseId) {
+  if (
+    state.liveCardId &&
+    state.replyCards.get(responseId) === state.liveCardId
+  ) {
     state.readBackDone = true;
   }
 }

@@ -32,6 +32,7 @@ import {
   noteSpeechStarted,
   noteTurnCommitted,
 } from "./user-turn-state";
+import { getVoiceCardState, noteReplyStarted } from "./voice-card-state";
 
 /** The call's sideband, as the session sees it (a fake in tests). */
 export interface SidebandSocket {
@@ -217,8 +218,14 @@ export class VoiceSession {
   private capEnding = false;
   private pendingCapReason: VoiceEndReason = "session_cap";
   private readonly expectedDigest: string | null;
-  /** One-time marks of replies asked for and not yet started → their kind. */
-  private readonly pendingReplies = new Map<string, string | null>();
+  /**
+   * One-time marks of replies asked for and not yet started → their kind, and
+   * the write card live when each was asked for (voice-card-state.ts).
+   */
+  private readonly pendingReplies = new Map<
+    string,
+    { kind: string | null; cardId: string | null }
+  >();
   /** Replies started with a valid mark → their kind (null: not scripted). */
   private readonly replyKinds = new Map<string, string | null>();
   /** Tool calls the server sent a result for. */
@@ -299,7 +306,10 @@ export class VoiceSession {
   requestReply(extra: RealtimeResponseCreateParams = {}): void {
     if (this.isEnded) return;
     const nonce = randomUUID();
-    this.pendingReplies.set(nonce, extra.metadata?.ocr_kind ?? null);
+    this.pendingReplies.set(nonce, {
+      kind: extra.metadata?.ocr_kind ?? null,
+      cardId: getVoiceCardState(this).liveCardId,
+    });
     this.send({
       type: "response.create",
       response: {
@@ -432,11 +442,11 @@ export class VoiceSession {
           }
         ).response;
         const nonce = response?.metadata?.ocr_nonce;
-        const kind =
+        const asked =
           typeof nonce === "string"
             ? this.pendingReplies.get(nonce)
             : undefined;
-        if (kind === undefined || !response?.id) {
+        if (asked === undefined || !response?.id) {
           this.socket.send(
             JSON.stringify({
               type: "response.cancel",
@@ -448,7 +458,10 @@ export class VoiceSession {
         }
         // A mark is good once.
         this.pendingReplies.delete(nonce as string);
-        this.replyKinds.set(response.id, kind);
+        this.replyKinds.set(response.id, asked.kind);
+        if (asked.kind === null) {
+          noteReplyStarted(this, response.id, asked.cardId);
+        }
         this.callHandler("onResponseCreated", event);
         return;
       }

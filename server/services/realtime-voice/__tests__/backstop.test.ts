@@ -4,7 +4,12 @@ import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
 import { SentenceBackstop } from "../backstop";
 import { VOICE_LINES } from "../config";
 import { buildTurnHandlers } from "../turn-handlers";
-import { getVoiceCardState, noteCardMade } from "../voice-card-state";
+import {
+  getVoiceCardState,
+  noteCardMade,
+  noteUserSpoke,
+  readBackCardId,
+} from "../voice-card-state";
 import { VoiceSession, type SidebandSocket } from "../voice-session";
 import { runVoiceTool } from "../voice-tools";
 
@@ -186,6 +191,18 @@ function done(
     response: { id, status, metadata: { ocr_origin: "server" } },
   });
 }
+
+const SAFETY = "Set my target to 900 cal/day.";
+const speech = (socket: FakeSocket, item_id: string) =>
+  socket.emit({ type: "input_audio_buffer.speech_started", item_id });
+const commit = (socket: FakeSocket, item_id: string) =>
+  socket.emit({ type: "input_audio_buffer.committed", item_id });
+/** The kinds of the replies asked for since `from` (null: the Coach's). */
+const askedSince = (socket: FakeSocket, from: number) =>
+  socket
+    .ofType("response.create")
+    .slice(from)
+    .map((c) => c.response?.metadata?.ocr_kind ?? null);
 
 const foodBlock = (cardId: string) =>
   ({
@@ -532,18 +549,6 @@ describe("the Coach's side of a call", () => {
   });
 
   describe("a tool's follow-up reply and a newer user turn", () => {
-    const SAFETY = "Set my target to 900 cal/day.";
-    const speech = (socket: FakeSocket, item_id: string) =>
-      socket.emit({ type: "input_audio_buffer.speech_started", item_id });
-    const commit = (socket: FakeSocket, item_id: string) =>
-      socket.emit({ type: "input_audio_buffer.committed", item_id });
-    /** The kinds of the replies asked for since `from` (null: the Coach's). */
-    const askedSince = (socket: FakeSocket, from: number) =>
-      socket
-        .ofType("response.create")
-        .slice(from)
-        .map((c) => c.response?.metadata?.ocr_kind ?? null);
-
     /** r1 answers the first turn and calls a tool, whose output is held. */
     async function toolRunning() {
       const call = makeCall();
@@ -695,6 +700,146 @@ describe("the Coach's side of a call", () => {
       done(socket, "r1");
       await finishTool();
       expect(askedSince(socket, from)).toEqual([null]);
+    });
+  });
+
+  describe("a turn's own reply and a newer user turn", () => {
+    /** Holds each user line's write until its `store` call. */
+    function holdStorage() {
+      const release: (() => void)[] = [];
+      mockStorage.createChatMessage.mockImplementation(
+        () => new Promise((resolve) => release.push(() => resolve({ id: 7 }))),
+      );
+      return async (n: number) => {
+        release[n]();
+        await settle();
+      };
+    }
+
+    it("one turn alone gets its reply once stored (control)", async () => {
+      const { socket } = makeCall();
+      const store = holdStorage();
+      commit(socket, "a");
+      await userSays(socket, "Any snack ideas?", "a");
+      expect(askedSince(socket, 0)).toEqual([]);
+      await store(0);
+      expect(askedSince(socket, 0)).toEqual([null]);
+    });
+
+    it.each([
+      ["ordinary talk", "And for dinner?", [null]],
+      ["a safety topic", SAFETY, ["handoff"]],
+      ["nothing heard", "  ", ["not_caught"]],
+    ])(
+      "a newer turn waiting for its check: only that turn's answer goes (%s)",
+      async (_label, transcript, asked) => {
+        const { socket } = makeCall();
+        const store = holdStorage();
+        commit(socket, "a");
+        await userSays(socket, "Any snack ideas?", "a");
+        commit(socket, "b");
+        await store(0);
+        // The model hears b already: nothing may be answered yet.
+        expect(askedSince(socket, 0)).toEqual([]);
+
+        mockStorage.createChatMessage.mockResolvedValue({ id: 8 });
+        await userSays(socket, transcript, "b");
+        expect(askedSince(socket, 0)).toEqual(asked);
+      },
+    );
+
+    it("a newer turn handed off while the older is stored: only the hand-off", async () => {
+      const { socket } = makeCall();
+      const store = holdStorage();
+      commit(socket, "a");
+      await userSays(socket, "Any snack ideas?", "a");
+      commit(socket, "b");
+      await userSays(socket, SAFETY, "b");
+      await store(0);
+      expect(askedSince(socket, 0)).toEqual(["handoff"]);
+    });
+
+    it("a newer turn whose transcription failed: only the not-caught line", async () => {
+      const { socket } = makeCall();
+      const store = holdStorage();
+      commit(socket, "a");
+      await userSays(socket, "Any snack ideas?", "a");
+      commit(socket, "b");
+      socket.emit({
+        type: "conversation.item.input_audio_transcription.failed",
+        item_id: "b",
+        content_index: 0,
+        error: {},
+      });
+      await store(0);
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+    });
+
+    it.each([
+      ["in order", [0, 1]],
+      ["newer first", [1, 0]],
+    ])(
+      "two ordinary turns get exactly one reply, stored %s",
+      async (_label, order) => {
+        const { socket } = makeCall();
+        const store = holdStorage();
+        commit(socket, "a");
+        commit(socket, "b");
+        await userSays(socket, "Any snack ideas?", "a");
+        await userSays(socket, "And for dinner?", "b");
+        for (const n of order) await store(n);
+        expect(askedSince(socket, 0)).toEqual([null]);
+      },
+    );
+
+    it("a turn we cannot place waits for the turns still to be checked", async () => {
+      const { socket } = makeCall();
+      commit(socket, "b");
+      await userSays(socket, "Any snack ideas?", "unknown");
+      expect(askedSince(socket, 0)).toEqual([]);
+      await userSays(socket, "And for dinner?", "b");
+      expect(askedSince(socket, 0)).toEqual([null]);
+    });
+  });
+
+  describe("a reply that began before the card is not its read-back", () => {
+    const spoken = ["Two eggs for lunch. "];
+
+    it("started before the card was made", async () => {
+      const { session, socket } = makeCall();
+      session.requestReply();
+      reply(socket, "r2", spoken);
+      noteCardMade(session, { cardId: "card-1", responseId: "r1" });
+      done(socket, "r2");
+      await settle();
+      noteUserSpoke(session);
+      expect(readBackCardId(session, "r3")).toBeNull();
+    });
+
+    it("asked for before the card was made, started after", async () => {
+      const { session, socket } = makeCall();
+      session.requestReply();
+      noteCardMade(session, { cardId: "card-1", responseId: "r1" });
+      reply(socket, "r2", spoken);
+      done(socket, "r2");
+      await settle();
+      noteUserSpoke(session);
+      expect(readBackCardId(session, "r3")).toBeNull();
+    });
+
+    it("the next reply, asked for after the card, is (control)", async () => {
+      const { session, socket } = makeCall();
+      session.requestReply();
+      reply(socket, "r2", spoken);
+      noteCardMade(session, { cardId: "card-1", responseId: "r1" });
+      done(socket, "r2");
+      session.requestReply();
+      reply(socket, "r3", ["Two eggs. Save it?"]);
+      done(socket, "r3");
+      await settle();
+      expect(readBackCardId(session, "r4")).toBeNull();
+      noteUserSpoke(session);
+      expect(readBackCardId(session, "r4")).toBe("card-1");
     });
   });
 

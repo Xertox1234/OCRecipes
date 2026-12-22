@@ -10,6 +10,7 @@ import {
   getVoiceCardState,
   noteCardMade,
   noteReplyDone,
+  noteReplyStarted,
   noteUserSpoke,
   takeCardBlocks,
 } from "../voice-card-state";
@@ -158,6 +159,7 @@ const call = (
 
 /** The read-back reply (r2) finished, then the user answered. */
 function yesAfterReadBack(session: VoiceSession) {
+  noteReplyStarted(session, "r2", getVoiceCardState(session).liveCardId);
   noteReplyDone(session, "r2");
   noteUserSpoke(session);
 }
@@ -445,7 +447,8 @@ describe("runVoiceTool", () => {
   it("a yes heard before the read-back finished does not arm the save", async () => {
     const { session } = makeSession();
     await runVoiceTool(session, call("log_food_item", "{}", "r1"));
-    // The user talks while the tool runs, before the card is read back.
+    noteReplyStarted(session, "r2", CARD);
+    // The user talks before the card is read back.
     noteUserSpoke(session);
     const early = await runVoiceTool(
       session,
