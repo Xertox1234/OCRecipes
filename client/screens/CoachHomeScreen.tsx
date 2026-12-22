@@ -242,7 +242,8 @@ export default function CoachHomeScreen() {
   }, [body]);
 
   const hideToday = todayLineHidden({
-    loading: timeline.isPending,
+    // Not isPending: offline, a first read waits for as long as that lasts.
+    loading: timeline.isLoading,
     dayLogReplyId,
     awayFromEnd,
     turnLive: sentText !== null,
@@ -274,7 +275,9 @@ export default function CoachHomeScreen() {
     () => plusMenuItems({ canScan: true, showVoiceCall: voice.canCall }),
     [voice.canCall],
   );
-  const plusMenu = usePlusMenu(composerBusy || menuOpen || !isFocused);
+  const plusMenu = usePlusMenu(
+    composerBusy || menuOpen || dayOpen || !isFocused,
+  );
   const plusButton = isCoachPro ? (
     <CoachPlusButton
       items={plusItems}

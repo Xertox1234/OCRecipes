@@ -14,6 +14,7 @@ import {
 import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useQuery } from "@tanstack/react-query";
 import Animated from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
 import { dockTransitions, useKitMotion } from "@/components/kit/motion";
@@ -51,6 +52,7 @@ export default function CoachTodayLine({
 }) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
+  const insets = useSafeAreaInsets();
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const today = useLocalToday();
   const keyboardUp = useKeyboardVisible();
@@ -161,7 +163,13 @@ export default function CoachTodayLine({
             a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md). */}
         <View style={styles.sheet} accessibilityViewIsModal>
           <SheetHeader title="Today" onDone={close} />
-          <BottomSheetScrollView contentContainerStyle={styles.sheetContent}>
+          <BottomSheetScrollView
+            contentContainerStyle={{
+              paddingHorizontal: Spacing.lg,
+              // The sheet reaches the screen's edge: clear Android's buttons.
+              paddingBottom: insets.bottom + Spacing.xl,
+            }}
+          >
             <DayLog date={today} canAct />
           </BottomSheetScrollView>
         </View>
@@ -196,5 +204,4 @@ const styles = StyleSheet.create({
   trackStacked: { flex: 0, width: "100%" },
   fill: { height: "100%", borderRadius: 3 },
   sheet: { flex: 1 },
-  sheetContent: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl },
 });

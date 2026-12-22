@@ -105,12 +105,31 @@ export function useCoachHomeTurn({
     }
   };
 
+  // Re-reads the timeline after a turn. A stream that died, or ended early on
+  // a dead socket, brings no cards, though the server may have logged a food:
+  // only the saved reply says so.
+  const refreshTurn = async () => {
+    await refreshCoachTimeline(queryClient);
+    const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
+      COACH_TIMELINE_KEY,
+    );
+    // Newest first; the helper reads the newest from the end.
+    const rows = [...(fresh?.pages[0]?.messages ?? [])].reverse();
+    invalidateAll(
+      refetchedSavedRefreshKeys(
+        rows.map((m) => ({ ...m, metadata: m.metadata ?? null })),
+        idAtSend,
+      ),
+    );
+  };
+
   const finishReply = (fullText: string, blocks?: CoachBlock[]) => {
     handoffRef.current = null;
     setPendingReply(fullText);
     // A small food the Coach logged at once: no Save tap refreshed the day.
+    // With no cards at hand, the saved reply is asked instead.
     invalidateAll(arrivedSavedRefreshKeys(blocks ?? []));
-    void refreshCoachTimeline(queryClient);
+    void (blocks ? refreshCoachTimeline(queryClient) : refreshTurn());
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
     if (fullText.trim().length > 0) {
@@ -136,21 +155,7 @@ export function useCoachHomeTurn({
       if (mainChatIsGone(code)) {
         void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
       }
-      // The server may have logged a food before the stream died: only the
-      // saved reply says so.
-      void refreshCoachTimeline(queryClient).then(() => {
-        const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
-          COACH_TIMELINE_KEY,
-        );
-        // Newest first; the helper reads the newest from the end.
-        const rows = [...(fresh?.pages[0]?.messages ?? [])].reverse();
-        invalidateAll(
-          refetchedSavedRefreshKeys(
-            rows.map((m) => ({ ...m, metadata: m.metadata ?? null })),
-            idAtSend,
-          ),
-        );
-      });
+      void refreshTurn();
       const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
       else if (plan.showError) setError(failure.message);

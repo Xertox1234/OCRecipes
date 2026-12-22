@@ -187,10 +187,8 @@ describe("useCoachHomeTurn", () => {
       expect(invalidate).not.toHaveBeenCalledWith(summary);
     });
 
-    it("refreshes them when the stream failed after the log", async () => {
-      const { result, client } = setup();
-      const invalidate = vi.spyOn(client, "invalidateQueries");
-      await act(async () => void (await result.current.send("an apple")));
+    /** The next timeline refresh brings the reply the server saved. */
+    const savedOnRefresh = (client: QueryClient) =>
       vi.mocked(refreshCoachTimeline).mockImplementationOnce(async () => {
         const reply = {
           id: 12,
@@ -205,7 +203,23 @@ describe("useCoachHomeTurn", () => {
           pageParams: [undefined],
         });
       });
+
+    it("refreshes them when the stream failed after the log", async () => {
+      const { result, client } = setup();
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      await act(async () => void (await result.current.send("an apple")));
+      savedOnRefresh(client);
       await act(async () => stream.options?.onError("network"));
+      expect(invalidate).toHaveBeenCalledWith(summary);
+    });
+
+    // Back from the background on a dead socket: a partial text, no cards.
+    it("refreshes them when the reply ends early without its cards", async () => {
+      const { result, client } = setup();
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      await act(async () => void (await result.current.send("an apple")));
+      savedOnRefresh(client);
+      await act(async () => stream.options?.onDone("Log"));
       expect(invalidate).toHaveBeenCalledWith(summary);
     });
   });
