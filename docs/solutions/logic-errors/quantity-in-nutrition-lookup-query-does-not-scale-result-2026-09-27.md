@@ -128,7 +128,6 @@ Found 2026-12-22 by reading the code; "photos: fixed" above was wrong until then
 - `server/services/write-cards/food.ts`: `lookupPerUnit`, the coach food card (PR #1881)
 - `server/routes/beverages.ts`: fixed by `todos/archive/P1-2026-09-27-beverage-log-uses-per-100g-nutrition-as-the-drink.md` (PR #1124)
 - `server/services/cooking-session.ts`, `server/routes/photos.ts`: fixed by `todos/archive/P1-2026-09-27-photo-and-cooking-nutrition-use-per-100g-as-the-portion.md` (PR #1127 cooking; PR #1129 photo analyze + refine, which also asks the model for a `lookupName`, as Quick Log does)
-
 - `client/hooks/usePhotoAnalysis.ts`, `server/routes/nutrition.ts`: the photo prep-method re-lookup, fixed 2026-12-22
 
 ## See Also

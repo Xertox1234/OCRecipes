@@ -285,6 +285,63 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
     expect(result.current.foods[0].nutrition?.calories).toBe(240);
   });
 
+  it.each([
+    ["finds nothing", () => Promise.resolve(null)],
+    ["fails", () => Promise.reject(new Error("503: upstream"))],
+  ])(
+    "does not keep the previous prep's nutrition when a lookup %s",
+    async (_case, answer) => {
+      const { logger } = await import("@/lib/logger");
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      try {
+        vi.mocked(lookupNutritionByPrep)
+          .mockResolvedValueOnce({ ...food.nutrition, calories: 310 })
+          .mockImplementationOnce(answer);
+        const { result } = await renderAnalyzed();
+
+        await act(async () => {
+          await result.current.handlePrepMethodChange(0, "Fried");
+        });
+        await act(async () => {
+          await result.current.handlePrepMethodChange(0, "Steamed");
+        });
+
+        expect(result.current.foods[0].nutrition?.calories).toBe(240);
+        expect(result.current.prepLoading[0]).toBe(false);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
+
+  it("stays loading when an older lookup lands before the newer one", async () => {
+    const answers: ((n: typeof food.nutrition) => void)[] = [];
+    vi.mocked(lookupNutritionByPrep).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const { result } = await renderAnalyzed();
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.handlePrepMethodChange(0, "Fried");
+      second = result.current.handlePrepMethodChange(0, "Steamed");
+    });
+    await act(async () => {
+      answers[0]({ ...food.nutrition, calories: 310 });
+      await first;
+    });
+    expect(result.current.prepLoading[0]).toBe(true);
+    expect(result.current.foods[0].nutrition?.calories).toBe(240);
+
+    await act(async () => {
+      answers[1]({ ...food.nutrition, calories: 250 });
+      await second;
+    });
+    expect(result.current.prepLoading[0]).toBe(false);
+    expect(result.current.foods[0].nutrition?.calories).toBe(250);
+  });
+
   it("ignores a lookup that lands after the prep method changed again", async () => {
     let answer!: (n: typeof food.nutrition) => void;
     vi.mocked(lookupNutritionByPrep).mockReturnValue(

@@ -370,6 +370,7 @@ describe("Nutrition Routes", () => {
       "&quantity=6%20oz&grams=-5",
       "&quantity=6%20oz&grams=5001",
       "&quantity=6%20oz&grams=abc",
+      "&quantity=6%20oz&grams=0x10",
       "&quantity=6%20oz&grams=",
       "&grams=170",
     ])("returns 400 for a bad portion (%s)", async (params) => {

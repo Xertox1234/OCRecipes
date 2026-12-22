@@ -259,27 +259,26 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
       setPrepMethods((prev) => ({ ...prev, [index]: method }));
       latestPrepRef.current[index] = method;
 
-      // "As Served" means use the original nutrition — no re-lookup needed
-      if (method === "As Served") {
-        const analyzed = analysisResult?.foods[index];
-        if (analyzed) {
-          setFoods((prev) => {
-            const updated = [...prev];
-            updated[index] = {
-              ...updated[index],
-              nutrition: analyzed.nutrition,
-            };
-            return updated;
-          });
-        }
+      const isLatest = () => latestPrepRef.current[index] === method;
+      const analyzed = analysisResult?.foods[index]?.nutrition ?? null;
+      const finish = (nutrition: FoodItem["nutrition"]) => {
+        if (!isLatest()) return;
+        setFoods((prev) => {
+          const updated = [...prev];
+          updated[index] = { ...updated[index], nutrition };
+          return updated;
+        });
         setPrepLoading((prev) => ({ ...prev, [index]: false }));
-        return;
-      }
+      };
 
       const food = foods[index];
       if (!food) return;
 
-      const isLatest = () => latestPrepRef.current[index] === method;
+      // "As Served" means use the original nutrition — no re-lookup needed
+      if (method === "As Served") {
+        finish(analyzed);
+        return;
+      }
 
       setPrepLoading((prev) => ({ ...prev, [index]: true }));
       try {
@@ -289,20 +288,12 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
           `${food.name}, ${method.toLowerCase()}`,
           { quantity: food.quantity, grams: food.grams },
         );
-        if (nutrition && isLatest()) {
-          setFoods((prev) => {
-            const updated = [...prev];
-            updated[index] = { ...updated[index], nutrition };
-            return updated;
-          });
-        }
+        // On a miss, never keep the numbers of the method picked before.
+        finish(nutrition ?? analyzed);
       } catch (err) {
-        // Keep previous nutrition on error, but report it (R48).
+        // Same on an error, but report it (R48).
         logger.error("Prep-method lookup failed", err);
-      } finally {
-        if (isLatest()) {
-          setPrepLoading((prev) => ({ ...prev, [index]: false }));
-        }
+        finish(analyzed);
       }
     },
     [foods, analysisResult],

@@ -55,7 +55,13 @@ const nullishString = z
 // weight is unknown has no `grams`, and must still come back marked per 100 g.
 const lookupPortionSchema = z.object({
   quantity: z.string().max(100),
-  grams: z.coerce.number().positive().max(MAX_PORTION_GRAMS).optional(),
+  // A plain decimal only: Number() alone would read "0x10" as 16.
+  grams: z
+    .string()
+    .regex(/^\d+(?:\.\d+)?$/)
+    .transform(Number)
+    .pipe(z.number().positive().max(MAX_PORTION_GRAMS))
+    .optional(),
 });
 
 // Bounds for the client-supplied X-Queued-At on POST /api/scanned-items (R28).
