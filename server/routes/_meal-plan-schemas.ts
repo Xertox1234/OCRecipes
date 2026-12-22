@@ -10,6 +10,9 @@ import { NUTRITION_CAPS } from "@shared/constants/nutrition";
 import { MEAL_AUDIENCES } from "@shared/types/family";
 import { isOurRecipeImageUrl } from "../services/recipe-image-rehost";
 
+/** YYYY-MM-DD format guard for meal-plan dates. */
+const MEAL_PLAN_DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
+
 // Zod schemas for meal plan endpoints
 export const createMealPlanRecipeSchema = z.object({
   title: z.string().min(3).max(200),
@@ -103,8 +106,17 @@ export const changeMealPlanItemSourceSchema = z.strictObject({
     .optional(),
 });
 
-/** YYYY-MM-DD format guard for meal-plan date-range query params. */
-const MEAL_PLAN_DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * PATCH /api/meal-plan/items/:id/date. Strict: a move keeps the meal of the day,
+ * servings and audience, so a client that sends one is told.
+ */
+export const moveMealPlanItemSchema = z.strictObject({
+  plannedDate: z
+    .string()
+    .regex(MEAL_PLAN_DATE_FORMAT)
+    .refine(isValidCalendarDate, "Invalid calendar date"),
+});
+
 /** Maximum span (inclusive of both endpoints) allowed for a meal-plan query. */
 const MEAL_PLAN_MAX_RANGE_DAYS = 90;
 

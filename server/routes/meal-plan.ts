@@ -46,6 +46,7 @@ import {
   changeMealPlanItemSourceSchema,
   createMealPlanRecipeSchema,
   mealPlanRecipesQuerySchema,
+  moveMealPlanItemSchema,
   validateMealPlanDateRange,
 } from "./_meal-plan-schemas";
 import { NUTRITION_CAPS } from "@shared/constants/nutrition";
@@ -646,6 +647,55 @@ export function register(app: Express): void {
         res.json(result.item);
       } catch (error) {
         handleRouteError(res, error, "change item recipe");
+      }
+    },
+  );
+
+  // PATCH /api/meal-plan/items/:id/date - Move a planned meal to another day.
+  // Every plan: moving a meal makes no AI call.
+  app.patch(
+    "/api/meal-plan/items/:id/date",
+    requireAuth,
+    mealPlanRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id) {
+          sendError(res, 400, "Invalid item ID", ErrorCode.VALIDATION_ERROR);
+          return;
+        }
+        const parsed = moveMealPlanItemSchema.safeParse(req.body);
+        if (!parsed.success) {
+          sendError(
+            res,
+            400,
+            formatZodError(parsed.error),
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+
+        const result = await storage.moveMealPlanItem(
+          id,
+          req.userId,
+          parsed.data.plannedDate,
+        );
+        if (result.status === "not_found") {
+          sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
+          return;
+        }
+        if (result.status === "confirmed") {
+          sendError(
+            res,
+            409,
+            "Meal plan item already confirmed",
+            ErrorCode.ALREADY_CONFIRMED,
+          );
+          return;
+        }
+        res.json(result.item);
+      } catch (error) {
+        handleRouteError(res, error, "move item");
       }
     },
   );

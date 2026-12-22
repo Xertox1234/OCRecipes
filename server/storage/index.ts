@@ -215,6 +215,7 @@ export const storage = {
   reorderMealPlanItems: mealPlans.reorderMealPlanItems,
   updateMealPlanItemAudience: mealPlans.updateMealPlanItemAudience,
   changeMealPlanItemSource: mealPlans.changeMealPlanItemSource,
+  moveMealPlanItem: mealPlans.moveMealPlanItem,
   createMealPlanConfirmLog: mealPlans.createMealPlanConfirmLog,
   deleteMealPlanConfirmLog: mealPlans.deleteMealPlanConfirmLog,
   getUneatenPlannedMeals: mealPlans.getUneatenPlannedMeals,

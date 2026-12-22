@@ -1,7 +1,11 @@
 /**
- * Multi-connection race: changing a planned meal to a family profile's meal
- * and confirming it as the user's intake must never both succeed — a
- * profile's meal is never the user's intake (family profiles spec, anti-goal).
+ * Multi-connection races between "Log it" and a change to the planned meal.
+ *
+ * Moving a meal to another day and logging it must never both succeed: the log
+ * belongs to the day it was planned for.
+ *
+ * Changing a planned meal to a family profile's meal and confirming it as the
+ * user's intake must never both succeed — a profile's meal is never the user's intake (family profiles spec, anti-goal).
  *
  * Like users-subscription.concurrent.test.ts, this file deliberately does NOT
  * mock `../../db` or use `test/db-test-utils` (savepoint isolation forces one
@@ -30,6 +34,7 @@ import {
   createMealPlanConfirmLog,
   updateMealPlanItemAudience,
 } from "../meal-plan-items";
+import { moveMealPlanItem } from "../meal-plan-move";
 
 const createdUserIds: string[] = [];
 
@@ -205,5 +210,31 @@ describe("meal plan audience vs confirm — concurrent multi-connection safety",
       null,
     );
     expect(shared).toMatchObject({ audience: "shared" });
+  }, 20_000);
+});
+
+describe("moving a planned meal vs confirm — concurrent multi-connection safety", () => {
+  it("a move waits for an in-flight confirm, then is refused", async () => {
+    const meal = await createPlannedMeal();
+    await withBlocker(async (blocker, observer, blockerPid) => {
+      // The confirm's log insert, not yet committed.
+      await blocker.query("BEGIN");
+      await blocker.query(
+        `INSERT INTO daily_logs (user_id, recipe_id, meal_plan_item_id, source, servings, meal_type)
+         VALUES ($1, $2, $3, 'meal_plan_confirm', 1, 'dinner')`,
+        [meal.userId, meal.recipeId, meal.itemId],
+      );
+
+      const move = moveMealPlanItem(meal.itemId, meal.userId, "2026-11-20");
+      await waitForBlockedBy(observer, blockerPid);
+      await blocker.query("COMMIT");
+
+      expect(await move).toEqual({ status: "confirmed" });
+      const [item] = await db
+        .select()
+        .from(mealPlanItems)
+        .where(eq(mealPlanItems.id, meal.itemId));
+      expect(item.plannedDate).toBe("2026-11-18");
+    });
   }, 20_000);
 });

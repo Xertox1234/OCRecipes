@@ -45,6 +45,7 @@ vi.mock("../../storage", () => ({
     reorderMealPlanItems: vi.fn(),
     updateMealPlanItemAudience: vi.fn(),
     changeMealPlanItemSource: vi.fn(),
+    moveMealPlanItem: vi.fn(),
     getFamilyProfile: vi.fn(),
     countFamilyProfiles: vi.fn(),
     createMealPlanFromSuggestions: vi.fn(),
@@ -1330,6 +1331,64 @@ describe("Meal Plan Routes", () => {
         .send({ items: [{ id: 1, sortOrder: 0 }] });
       expect(res.status).toBe(200);
       expect(storage.updateMealPlanItemAudience).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("PATCH /api/meal-plan/items/:id/date", () => {
+    const move = (id: string, body: object) =>
+      request(app)
+        .patch(`/api/meal-plan/items/${id}/date`)
+        .set("Authorization", "Bearer token")
+        .send(body);
+
+    it("moves the meal, on any plan (200)", async () => {
+      vi.mocked(storage.moveMealPlanItem).mockResolvedValue({
+        status: "moved",
+        item: createMockMealPlanItem({ id: 3, plannedDate: "2026-05-15" }),
+      });
+      const res = await move("3", { plannedDate: "2026-05-15" });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: 3, plannedDate: "2026-05-15" });
+      expect(storage.moveMealPlanItem).toHaveBeenCalledWith(
+        3,
+        expect.any(String),
+        "2026-05-15",
+      );
+      expect(storage.updateMealPlanItemAudience).not.toHaveBeenCalled();
+    });
+
+    it("400 for a bad id, a bad date or anything besides the date", async () => {
+      expect((await move("abc", { plannedDate: "2026-05-15" })).status).toBe(
+        400,
+      );
+      for (const body of [
+        {},
+        { plannedDate: "15-05-2026" },
+        { plannedDate: "2026-02-30" },
+        { plannedDate: "0000-01-01" },
+        { plannedDate: "2026-05-15", mealType: "lunch" },
+      ]) {
+        expect((await move("3", body)).status).toBe(400);
+      }
+      expect(storage.moveMealPlanItem).not.toHaveBeenCalled();
+    });
+
+    it("404 for a meal that is not the caller's", async () => {
+      vi.mocked(storage.moveMealPlanItem).mockResolvedValue({
+        status: "not_found",
+      });
+      const res = await move("3", { plannedDate: "2026-05-15" });
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe("NOT_FOUND");
+    });
+
+    it("409 for a meal already logged", async () => {
+      vi.mocked(storage.moveMealPlanItem).mockResolvedValue({
+        status: "confirmed",
+      });
+      const res = await move("3", { plannedDate: "2026-05-15" });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("ALREADY_CONFIRMED");
     });
   });
 

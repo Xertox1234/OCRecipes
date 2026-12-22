@@ -1,0 +1,150 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  afterAll,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import type * as schema from "@shared/schema";
+import { familyProfiles, mealPlanItems, mealPlanRecipes } from "@shared/schema";
+import {
+  setupTestTransaction,
+  rollbackTestTransaction,
+  closeTestPool,
+  createTestUser,
+  getTestTx,
+} from "../../../test/db-test-utils";
+
+vi.mock("../../db", () => ({
+  get db() {
+    return getTestTx();
+  },
+}));
+
+const { moveMealPlanItem } = await import("../meal-plan-move");
+const { createMealPlanConfirmLog, deleteMealPlanConfirmLog } = await import(
+  "../meal-plan-items"
+);
+
+const THURSDAY = "2026-05-14";
+const FRIDAY = "2026-05-15";
+
+let tx: NodePgDatabase<typeof schema>;
+let user: schema.User;
+
+async function plan(
+  overrides: Partial<typeof mealPlanItems.$inferInsert> = {},
+): Promise<schema.MealPlanItem> {
+  const userId = overrides.userId ?? user.id;
+  const [recipe] = await tx
+    .insert(mealPlanRecipes)
+    .values({ userId, title: "Stew" })
+    .returning();
+  const [item] = await tx
+    .insert(mealPlanItems)
+    .values({
+      userId,
+      recipeId: recipe.id,
+      plannedDate: THURSDAY,
+      mealType: "dinner",
+      ...overrides,
+    })
+    .returning();
+  return item;
+}
+
+async function read(id: number) {
+  const [row] = await tx
+    .select()
+    .from(mealPlanItems)
+    .where(eq(mealPlanItems.id, id));
+  return row;
+}
+
+describe("moveMealPlanItem", () => {
+  beforeEach(async () => {
+    tx = await setupTestTransaction();
+    user = await createTestUser(tx);
+  });
+  afterEach(async () => {
+    await rollbackTestTransaction();
+  });
+  afterAll(async () => {
+    await closeTestPool();
+  });
+
+  it("moves the meal to an empty day and keeps everything else", async () => {
+    const [profile] = await tx
+      .insert(familyProfiles)
+      .values({ userId: user.id, name: "Sam" })
+      .returning();
+    const item = await plan({
+      servings: "2",
+      sortOrder: 3,
+      audience: "profile",
+      familyProfileId: profile.id,
+    });
+
+    const result = await moveMealPlanItem(item.id, user.id, FRIDAY);
+
+    const expected = { ...item, plannedDate: FRIDAY, sortOrder: 0 };
+    expect(result).toEqual({ status: "moved", item: expected });
+    expect(await read(item.id)).toEqual(expected);
+  });
+
+  it("goes after the meals already in that slot, even with a lower id", async () => {
+    const item = await plan();
+    const first = await plan({ plannedDate: FRIDAY, sortOrder: 0 });
+    const second = await plan({ plannedDate: FRIDAY, sortOrder: 4 });
+    // Neither another slot nor another user's day counts.
+    await plan({ plannedDate: FRIDAY, mealType: "lunch", sortOrder: 9 });
+    const other = await createTestUser(tx);
+    await plan({ userId: other.id, plannedDate: FRIDAY, sortOrder: 9 });
+
+    await moveMealPlanItem(item.id, user.id, FRIDAY);
+
+    expect((await read(item.id)).sortOrder).toBe(5);
+    expect(await read(first.id)).toEqual(first);
+    expect(await read(second.id)).toEqual(second);
+  });
+
+  it("leaves a meal already on that day as it is", async () => {
+    const item = await plan({ sortOrder: 0 });
+    await plan({ sortOrder: 1 });
+
+    expect(await moveMealPlanItem(item.id, user.id, THURSDAY)).toEqual({
+      status: "moved",
+      item,
+    });
+    expect(await read(item.id)).toEqual(item);
+  });
+
+  it("refuses a logged meal until the log is undone", async () => {
+    const item = await plan();
+    await createMealPlanConfirmLog(item.id, user.id);
+
+    expect(await moveMealPlanItem(item.id, user.id, FRIDAY)).toEqual({
+      status: "confirmed",
+    });
+    expect(await read(item.id)).toEqual(item);
+
+    await deleteMealPlanConfirmLog(item.id, user.id);
+    expect((await moveMealPlanItem(item.id, user.id, FRIDAY)).status).toBe(
+      "moved",
+    );
+  });
+
+  it("does not find another user's meal", async () => {
+    const other = await createTestUser(tx);
+    const theirs = await plan({ userId: other.id });
+
+    expect(await moveMealPlanItem(theirs.id, user.id, FRIDAY)).toEqual({
+      status: "not_found",
+    });
+    expect(await read(theirs.id)).toEqual(theirs);
+  });
+});
