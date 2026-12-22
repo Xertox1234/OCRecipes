@@ -21,6 +21,7 @@ export const CARD_KINDS = [
   "plan_shop",
   "quick_log",
   "day_progress",
+  "day_log",
   "week_progress",
   "more_charts",
   "label_compare",
@@ -83,6 +84,7 @@ export type CardTurnFlags = Pick<
   | "planShopCard"
   | "quickLog"
   | "dayProgressCard"
+  | "dayLogCard"
   | "weekProgressCard"
   | "moreCharts"
   | "labelCompareCard"
@@ -123,7 +125,11 @@ export function cardTurnFlags(
     // Coach roadmap T2: the app shows a food log applied at once, with Undo.
     quickLog: has("quick_log"),
     // Coach roadmap T3: the app draws a day progress card and keeps it current.
-    dayProgressCard: has("day_progress"),
+    // The day log answers the same request, so an app that draws only that one
+    // still has the Coach told it can ask for the day.
+    dayProgressCard: has("day_progress") || has("day_log"),
+    // Coach v2 Phase 4: the app draws the day log, sent in its place.
+    dayLogCard: has("day_log"),
     weekProgressCard: has("week_progress"),
     // Coach roadmap T4: the app draws ring, sparkline and heatmap charts.
     moreCharts: has("more_charts"),

@@ -636,6 +636,65 @@ Authorization: Bearer <token>
 
 ---
 
+#### Get Day Log
+
+The meals logged on one day, by name, oldest first. Open to every plan. Has its
+own rate limit (30 a minute).
+
+```http
+GET /api/daily-log?date=2026-12-22
+Authorization: Bearer <token>
+X-Timezone: America/Los_Angeles
+```
+
+`date` is `YYYY-MM-DD`; left out, it is today in `X-Timezone`.
+
+**Response** `200 OK`
+
+```json
+{
+  "date": "2026-12-22",
+  "items": [
+    {
+      "id": 7,
+      "mealPlanItemId": 3,
+      "name": "Oat bar",
+      "mealType": "breakfast",
+      "servings": 2,
+      "calories": 400,
+      "protein": 20,
+      "carbs": 50,
+      "fat": 16,
+      "loggedAt": "2026-12-22T16:00:00.000Z"
+    }
+  ],
+  "planned": [
+    {
+      "id": 4,
+      "name": "Lentil soup",
+      "mealType": "dinner",
+      "servings": 1,
+      "calories": 300,
+      "forFamily": false
+    }
+  ]
+}
+```
+
+`planned` is the meals planned for that day with no log yet; they are not in any
+total. `forFamily` is true for a meal planned for one family member, which can't
+be confirmed as the user's own.
+
+`mealPlanItemId` is the planned meal the log came from, or null. The numbers are
+for the servings eaten; null when unknown, except that a logged recipe reads 0
+for a value the recipe doesn't have.
+
+| Status | Description                   |
+| ------ | ----------------------------- |
+| 400    | `date` is not a calendar date |
+
+---
+
 #### Get Week Calories
 
 The calories of a day and the six days before it, oldest first, each read as
@@ -1406,6 +1465,24 @@ Authorization: Bearer <token>
 | ------ | -------------------------------- |
 | 404    | Meal plan item not found         |
 | 409    | Meal plan item already confirmed |
+
+---
+
+#### Undo a Confirmed Meal
+
+Deletes the log that confirming made. The meal is planned again and can be
+confirmed again. Open to every plan.
+
+```http
+DELETE /api/meal-plan/items/:id/confirm
+Authorization: Bearer <token>
+```
+
+**Response** `204 No Content`
+
+| Status | Message               |
+| ------ | --------------------- |
+| 404    | Logged meal not found |
 
 ---
 

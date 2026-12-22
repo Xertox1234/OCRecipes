@@ -190,6 +190,68 @@ describe("describeShownBlock", () => {
     );
   });
 
+  describe("a day log card", () => {
+    const meal = (over: Record<string, unknown>) => ({
+      id: 7,
+      mealPlanItemId: null,
+      name: "Oat bar",
+      mealType: "breakfast",
+      servings: 2,
+      calories: 400,
+      protein: 20,
+      carbs: 50,
+      fat: 16,
+      loggedAt: "2026-12-04T16:00:00.000Z",
+      ...over,
+    });
+    const planned = (over: Record<string, unknown>) => ({
+      id: 3,
+      name: "Lentil soup",
+      mealType: "dinner",
+      servings: 1,
+      calories: 300,
+      forFamily: false,
+      ...over,
+    });
+    const card = (items: unknown[], plannedMeals: unknown[]) =>
+      ({
+        type: "day_log",
+        date: "2026-12-04",
+        snapshot: {
+          totals: { calories: 400, protein: 20, carbs: 50, fat: 16 },
+          goals: { calories: 2000, protein: 120, carbs: 220, fat: 70 },
+          items,
+          planned: plannedMeals,
+        },
+      }) as Parameters<typeof describeShownBlock>[0];
+    const totals =
+      "Day log for 2026-12-04, as shown then: 400 of 2000 cal, protein 20 of 120g, carbs 50 of 220g, fat 16 of 70g";
+
+    it("gives the totals, what was eaten and what was still planned", () => {
+      expect(
+        describeShownBlock(
+          card([meal({}), meal({ name: null, calories: null })], [planned({})]),
+        ),
+      ).toBe(
+        `${totals}; eaten: 1. Oat bar, 400 cal; 2. unnamed item, ? cal; planned, not eaten: 1. Lentil soup, 300 cal`,
+      );
+    });
+
+    it("is the totals alone on an empty day", () => {
+      expect(describeShownBlock(card([], []))).toBe(totals);
+    });
+
+    // The line goes to the AI provider; a meal planned for one family member
+    // doesn't, as in getMealPlanItemSummaries.
+    it("never mentions a meal planned for a family member", () => {
+      expect(
+        describeShownBlock(
+          card([], [planned({ name: "Sam's porridge", forFamily: true })]),
+        ),
+      ).toBe(totals);
+    });
+  });
+
   it("lists a week progress card's days, oldest first", () => {
     expect(
       describeShownBlock({

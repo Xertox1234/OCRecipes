@@ -38,6 +38,7 @@ vi.mock("../../storage", () => ({
     removeMealPlanItem: vi.fn(),
     getConfirmedMealPlanItemIds: vi.fn(),
     createMealPlanConfirmLog: vi.fn(),
+    deleteMealPlanConfirmLog: vi.fn(),
     getPantryItems: vi.fn(),
     getUserProfile: vi.fn(),
     getUser: vi.fn(),
@@ -1796,6 +1797,37 @@ describe("Meal Plan Routes", () => {
       expect(res.status).toBe(500);
       expect(res.body.error).toBe("Failed to confirm meal");
       expect(reportError).toHaveBeenCalledWith(error, "confirm meal");
+    });
+  });
+
+  describe("DELETE /api/meal-plan/items/:id/confirm", () => {
+    const undo = (id: string) =>
+      request(app)
+        .delete(`/api/meal-plan/items/${id}/confirm`)
+        .set("Authorization", "Bearer token");
+
+    it("takes back the user's own Log it, on any plan", async () => {
+      vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.deleteMealPlanConfirmLog).mockResolvedValue(true);
+      const res = await undo("5");
+      expect(res.status).toBe(204);
+      expect(storage.deleteMealPlanConfirmLog).toHaveBeenCalledWith(5, "1");
+    });
+
+    it("is a 404 when the meal has no log to take back", async () => {
+      vi.mocked(storage.deleteMealPlanConfirmLog).mockResolvedValue(false);
+      expect((await undo("5")).status).toBe(404);
+    });
+
+    it("is a 400 for an id that isn't one", async () => {
+      expect((await undo("abc")).status).toBe(400);
+    });
+
+    it("is a 500 when storage fails", async () => {
+      vi.mocked(storage.deleteMealPlanConfirmLog).mockRejectedValue(
+        new Error("DB error"),
+      );
+      expect((await undo("5")).status).toBe(500);
     });
   });
 

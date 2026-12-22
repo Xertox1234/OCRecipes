@@ -1,5 +1,10 @@
 // shared/schemas/coach-blocks.ts
 import { z } from "zod";
+import {
+  DAY_LOG_CARD_MAX_ROWS,
+  dayLogItemSchema,
+  dayPlannedMealSchema,
+} from "./day-log";
 import { mealPlanDaySchema, type MealPlanDay } from "./meal-plan";
 import { allergenIdSchema } from "../constants/allergen-schemas";
 import { mealTypeSchema } from "../constants/meal-types";
@@ -372,6 +377,28 @@ export type DayProgressBlock = z.infer<typeof dayProgressBlockSchema>;
 export type DayTotals = z.infer<typeof dayTotalsSchema>;
 
 /**
+ * The day as a list (Coach v2 Phase 4): day_progress's numbers, the meals
+ * logged that day and the meals planned for it but not eaten. An app that
+ * draws it gets it in place of day_progress. The app keeps it current with
+ * GET /api/daily-log; `snapshot` is the day as the reply was made.
+ *
+ * SERVER-BUILT: the model still asks with a day_progress request
+ * (server/services/day-log.ts); a model-authored one is dropped.
+ */
+export const dayLogBlockSchema = z.object({
+  type: z.literal("day_log"),
+  /** The user's local calendar day, `YYYY-MM-DD`. */
+  date: z.iso.date(),
+  snapshot: z.object({
+    totals: dayTotalsSchema,
+    goals: dayTotalsSchema,
+    items: z.array(dayLogItemSchema).max(DAY_LOG_CARD_MAX_ROWS),
+    planned: z.array(dayPlannedMealSchema).max(DAY_LOG_CARD_MAX_ROWS),
+  }),
+});
+export type DayLogBlock = z.infer<typeof dayLogBlockSchema>;
+
+/**
  * The last seven days' calories against the calorie goal, kept current (Coach
  * roadmap T3). Like day_progress it stores the query: `endDate` and the six
  * days before it, which the app re-reads with one request to
@@ -598,6 +625,7 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   writeCardBlockSchema,
   checkedTrailSchema,
   dayProgressBlockSchema,
+  dayLogBlockSchema,
   weekProgressBlockSchema,
   labelCompareBlockSchema,
   weeklyReportBlockSchema,

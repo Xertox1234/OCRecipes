@@ -77,6 +77,8 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
         // numbers is dropped.
         (block as { type?: unknown }).type === "day_progress" ||
         (block as { type?: unknown }).type === "week_progress" ||
+        // The day log answers the day request too (day-log.ts).
+        (block as { type?: unknown }).type === "day_log" ||
         // Likewise the compare card (T4): it names two scans, and the server
         // reads their numbers (label-compare.ts).
         (block as { type?: unknown }).type === "label_compare" ||

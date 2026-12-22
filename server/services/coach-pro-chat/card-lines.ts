@@ -1,6 +1,7 @@
 import {
   coachBlockSchema,
   type CoachBlock,
+  type DayTotals,
   type LayoutPanelBlock,
   type LayoutPiece,
 } from "@shared/schemas/coach-blocks";
@@ -75,6 +76,17 @@ const maybe = (n: number | null) => (n === null ? "?" : num(n));
 
 const numbered = (items: string[]) =>
   items.map((item, i) => `${i + 1}. ${item}`).join("; ");
+
+/** A day's totals against its goals, as the day cards show them. */
+function dayTotalsText({
+  totals: t,
+  goals: g,
+}: {
+  totals: DayTotals;
+  goals: DayTotals;
+}): string {
+  return `${num(t.calories)} of ${num(g.calories)} cal, protein ${num(t.protein)} of ${num(g.protein)}g, carbs ${num(t.carbs)} of ${num(g.carbs)}g, fat ${num(t.fat)} of ${num(g.fat)}g`;
+}
 
 function cutLine(line: string): string {
   return line.length <= CARD_LINE_MAX
@@ -185,9 +197,22 @@ function lineFor(block: CoachBlock): string | null {
         .join("; ")}`;
     case "commitment_card":
       return `Commitment: ${clean(block.title)}, follow up ${clean(block.followUpDate, 10)}: ${clean(block.followUpText)}`;
-    case "day_progress": {
-      const { totals: t, goals: g } = block.snapshot;
-      return `Day progress for ${block.date}, as shown then: ${num(t.calories)} of ${num(g.calories)} cal, protein ${num(t.protein)} of ${num(g.protein)}g, carbs ${num(t.carbs)} of ${num(g.carbs)}g, fat ${num(t.fat)} of ${num(g.fat)}g`;
+    case "day_progress":
+      return `Day progress for ${block.date}, as shown then: ${dayTotalsText(block.snapshot)}`;
+    case "day_log": {
+      const { items, planned } = block.snapshot;
+      const meal = (m: { name: string | null; calories: number | null }) =>
+        `${m.name ? clean(m.name, 80) : "unnamed item"}, ${maybe(m.calories)} cal`;
+      // This line goes to the AI provider: a meal planned for one family
+      // member stays out of it, as in getMealPlanItemSummaries.
+      const own = planned.filter((m) => !m.forFamily);
+      return [
+        `Day log for ${block.date}, as shown then: ${dayTotalsText(block.snapshot)}`,
+        ...(items.length ? [`eaten: ${numbered(items.map(meal))}`] : []),
+        ...(own.length
+          ? [`planned, not eaten: ${numbered(own.map(meal))}`]
+          : []),
+      ].join("; ");
     }
     case "week_progress":
       return `Week progress to ${block.endDate}, as shown then: calories by day ${block.snapshot.calories.map(num).join(", ")}, goal ${num(block.snapshot.calorieGoal)}`;

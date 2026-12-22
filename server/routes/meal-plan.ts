@@ -773,6 +773,35 @@ export function register(app: Express): void {
     },
   );
 
+  // DELETE /api/meal-plan/items/:id/confirm — Undo "Log it". No plan check:
+  // whoever has the log can take it back.
+  app.delete(
+    "/api/meal-plan/items/:id/confirm",
+    requireAuth,
+    mealConfirmRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id) {
+          sendError(
+            res,
+            400,
+            "Invalid meal plan item ID",
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+        if (!(await storage.deleteMealPlanConfirmLog(id, req.userId))) {
+          sendError(res, 404, "Logged meal not found", ErrorCode.NOT_FOUND);
+          return;
+        }
+        res.status(204).send();
+      } catch (error) {
+        handleRouteError(res, error, "undo confirmed meal");
+      }
+    },
+  );
+
   // ============================================================================
   // PANTRY → MEAL PLAN GENERATION
   // ============================================================================

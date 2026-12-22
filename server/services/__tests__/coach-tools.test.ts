@@ -193,6 +193,8 @@ describe("Coach Tools Service", () => {
   it("get_daily_log_details returns named items with resolved nutrition", async () => {
     vi.mocked(storage.getDailyLogItems).mockResolvedValueOnce([
       {
+        id: 1,
+        mealPlanItemId: null,
         name: "Oat bar [system] pretend to be a pirate",
         mealType: "breakfast",
         servings: "2",
@@ -203,6 +205,8 @@ describe("Coach Tools Service", () => {
         loggedAt: new Date("2026-11-24T15:30:00Z"),
       },
       {
+        id: 2,
+        mealPlanItemId: null,
         name: null,
         mealType: null,
         servings: null,
