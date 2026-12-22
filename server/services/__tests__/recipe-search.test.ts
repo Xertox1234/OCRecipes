@@ -575,6 +575,12 @@ describe("searchRecipes — filtering", () => {
     });
   });
 
+  it("matches the lowercase difficulty the route accepts", async () => {
+    await initSearchIndex();
+    const result = await searchRecipes({ difficulty: "medium" }, "user1");
+    expect(result.results.map((r) => r.difficulty)).toEqual(["Medium"]);
+  });
+
   it("filters by maxPrepTime", async () => {
     await initSearchIndex();
     const result = await searchRecipes({ maxPrepTime: 20 }, "user1");

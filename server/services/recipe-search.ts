@@ -309,7 +309,8 @@ export async function searchRecipes(
 
   if (difficulty) {
     filters.difficulty = difficulty;
-    predicates.push((r) => r.difficulty === difficulty);
+    const lc = difficulty.toLowerCase();
+    predicates.push((r) => r.difficulty?.toLowerCase() === lc);
   }
 
   if (maxPrepTime !== undefined) {

@@ -1,6 +1,6 @@
 ---
 title: "Recipe search: the Difficulty filter never matches a recipe"
-status: backlog
+status: done
 priority: medium
 created: 2026-12-22
 updated: 2026-12-22
@@ -34,8 +34,8 @@ so it does not catch this.
 
 ## Acceptance Criteria
 
-- [ ] A service test with `difficulty: "medium"` finds a recipe stored as `Medium`, and fails before the fix
-- [ ] The comparison ignores case, as the cuisine, diet and meal type filters already do
+- [x] A service test with `difficulty: "medium"` finds a recipe stored as `Medium`, and fails before the fix
+- [x] The comparison ignores case, as the cuisine, diet and meal type filters already do
 
 ## Implementation Notes
 
@@ -53,3 +53,4 @@ Lowercase both sides in the difficulty predicate in
 ### 2026-12-22
 
 - Initial creation
+- Fixed: the difficulty predicate lowercases both sides; checked on a local server.
