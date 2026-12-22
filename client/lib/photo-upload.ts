@@ -29,6 +29,8 @@ import type {
 export interface FoodItem {
   name: string;
   quantity: string;
+  /** Estimated weight of the portion; absent when the analysis had none. */
+  grams?: number;
   confidence: number;
   needsClarification: boolean;
   clarificationQuestion?: string;
@@ -315,19 +317,24 @@ function coachReplyText(body: string): string | null {
 }
 
 /**
- * Look up nutrition for a single item by query string (e.g., "steamed broccoli 1 cup").
- * Uses the existing GET /api/nutrition/lookup endpoint.
+ * Look up nutrition for a food by name (e.g., "broccoli, steamed"), scaled by
+ * the server to the portion. Keep the quantity out of the name: it scales
+ * nothing there and stops the food from matching. `quantity` is always sent,
+ * so a food with no `grams` comes back marked as per 100 g.
  */
 export async function lookupNutritionByPrep(
-  query: string,
+  name: string,
+  portion: Pick<FoodItem, "quantity" | "grams">,
 ): Promise<NutritionData | null> {
   const token = await tokenStorage.get();
   if (!token) {
     throw new Error("Not authenticated");
   }
 
+  const gramsParam =
+    portion.grams === undefined ? "" : `&grams=${portion.grams}`;
   const response = await fetch(
-    `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(query)}`,
+    `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
     {
       headers: {
         Authorization: `Bearer ${token}`,

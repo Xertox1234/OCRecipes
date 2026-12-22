@@ -11,6 +11,7 @@ import { insertScannedItemSchema } from "@shared/schema";
 import { logger, toError } from "../lib/logger";
 import { reportError } from "../lib/error-reporter";
 import { lookupNutrition } from "../services/nutrition-lookup";
+import { portionNutrition } from "../services/portion-nutrition";
 import {
   UpstreamUnavailableError,
   type BarcodeLookupResult,
@@ -29,7 +30,7 @@ import { createNutrientUnavailableFlag } from "@shared/types/scan-flags";
 import { isBeverageCategory } from "@shared/constants/nutrition-bands";
 import { nutritionLookupRateLimit, pantryRateLimit } from "./_rate-limiters";
 import { boundedNumericStringField } from "./_schemas";
-import { NUTRITION_CAPS } from "@shared/constants/nutrition";
+import { MAX_PORTION_GRAMS, NUTRITION_CAPS } from "@shared/constants/nutrition";
 import {
   sanitizeStoredProductImageUrl,
   toProductImageProxyPath,
@@ -49,6 +50,13 @@ const nullishString = z
   .optional()
   .nullable()
   .transform((v) => (v === "null" || v === "undefined" || v === "" ? null : v));
+
+// The portion a lookup is for. `quantity` is what turns scaling on: a food whose
+// weight is unknown has no `grams`, and must still come back marked per 100 g.
+const lookupPortionSchema = z.object({
+  quantity: z.string().max(100),
+  grams: z.coerce.number().positive().max(MAX_PORTION_GRAMS).optional(),
+});
 
 // Bounds for the client-supplied X-Queued-At on POST /api/scanned-items (R28).
 // The client offline queue holds writes for 24h; allow slack for a queue item
@@ -255,7 +263,9 @@ const labelNutritionSchema = z.object({
 
 export function register(app: Express): void {
   // Nutrition lookup by product name — used as fallback when OpenFoodFacts
-  // returns only per-100g data without serving size information.
+  // returns only per-100g data without serving size information. That caller
+  // sends only `name` and gets the source's row as is; the photo prep picker
+  // also sends the portion (`quantity`, `grams`) and gets the row scaled to it.
   app.get(
     "/api/nutrition/lookup",
     requireAuth,
@@ -272,13 +282,28 @@ export function register(app: Express): void {
         return;
       }
 
+      const wantsPortion =
+        req.query.quantity !== undefined || req.query.grams !== undefined;
+      const portion = wantsPortion
+        ? lookupPortionSchema.safeParse(req.query)
+        : null;
+      if (portion && !portion.success) {
+        sendError(
+          res,
+          400,
+          `quantity is required (max 100 chars) and grams must be above 0 and at most ${MAX_PORTION_GRAMS}`,
+          ErrorCode.VALIDATION_ERROR,
+        );
+        return;
+      }
+
       try {
         const result = await lookupNutrition(name);
         if (!result) {
           sendError(res, 404, "Nutrition data not found", ErrorCode.NOT_FOUND);
           return;
         }
-        res.json(result);
+        res.json(portion ? portionNutrition(result, portion.data) : result);
       } catch (error) {
         if (error instanceof UpstreamUnavailableError) {
           // A source could not answer and none had the food: an outage, not

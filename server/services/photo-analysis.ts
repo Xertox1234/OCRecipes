@@ -10,6 +10,7 @@ import {
   type ClassifiedResult,
   type ContentType,
 } from "@shared/constants/classification";
+import { MAX_PORTION_GRAMS } from "@shared/constants/nutrition";
 import { getCuisineForFood } from "./cultural-food-map";
 import { aiChat } from "../lib/ai-client";
 import { OPENAI_TIMEOUT_HEAVY_MS, OPENAI_TIMEOUT_FAST_MS } from "../lib/openai";
@@ -26,9 +27,6 @@ import type { FoodItem, AnalysisResult } from "@shared/types/photo-analysis";
 const log = createServiceLogger("photo-analysis");
 
 // Zod schemas for runtime validation (from institutional learning: unsafe-type-cast-zod-validation)
-/** Upper bound on one food's estimated weight — a whole large pizza is ~2 kg. */
-const MAX_PORTION_GRAMS = 5000;
-
 const foodItemSchema = z.object({
   name: z.string(),
   quantity: z.string(),

@@ -14,13 +14,11 @@ import {
   SYSTEM_PROMPT_BOUNDARY,
 } from "../lib/ai-safety";
 import { createServiceLogger, toError } from "../lib/logger";
+import { MAX_PORTION_GRAMS } from "@shared/constants/nutrition";
 
 const log = createServiceLogger("food-nlp");
 
 const limit = pLimit(5);
-
-/** Upper bound on one item's estimated weight — a whole large pizza is ~2 kg. */
-const MAX_PORTION_GRAMS = 5000;
 
 /**
  * Schema for validating the AI food parsing response. `lookupName` and `grams`
