@@ -1313,6 +1313,8 @@ describe("handleCoachChat", () => {
   describe("today's logged foods", () => {
     const logged = [
       {
+        id: 2,
+        mealPlanItemId: null,
         name: "Oatmeal",
         mealType: "breakfast",
         servings: "1",
