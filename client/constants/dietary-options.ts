@@ -310,3 +310,9 @@ export { COOKING_TIMES } from "@shared/constants/cooking-times";
 export const ALLERGEN_LABELS: Record<string, string> = Object.fromEntries(
   COMMON_ALLERGENS.map((a) => [a.id, a.name]),
 );
+
+/** Why a form can't be saved yet: an allergen was tapped, its severity wasn't. */
+export function missingSeverityMessage(allergenId: string): string {
+  const name = ALLERGEN_LABELS[allergenId] ?? allergenId;
+  return `Choose a severity for ${name}, or tap ${name} again to cancel.`;
+}

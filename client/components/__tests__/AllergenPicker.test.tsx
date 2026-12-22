@@ -65,6 +65,39 @@ describe("AllergenPicker", () => {
     ]);
   });
 
+  it("closes the question on a second tap, reporting no allergy", () => {
+    const onChange = vi.fn();
+    const onPendingChange = vi.fn();
+    renderComponent(
+      <AllergenPicker
+        value={[]}
+        onChange={onChange}
+        onPendingChange={onPendingChange}
+      />,
+    );
+    const peanuts = screen.getByRole("checkbox", { name: "Peanuts" });
+
+    fireEvent.click(peanuts);
+    expect(onPendingChange).toHaveBeenLastCalledWith("peanuts");
+
+    fireEvent.click(peanuts);
+    expect(onPendingChange).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByText(/Severity for Peanuts/)).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps the open question when another allergy is removed", () => {
+    renderComponent(
+      <AllergenPicker
+        value={[{ name: "milk", severity: "mild" }]}
+        onChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Peanuts" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Dairy/Milk, mild" }));
+    expect(screen.getByText(/Severity for Peanuts/)).toBeTruthy();
+  });
+
   it("ticks once per pick and does nothing while disabled", () => {
     const onChange = vi.fn();
     vi.mocked(Haptics.selectionAsync).mockClear();

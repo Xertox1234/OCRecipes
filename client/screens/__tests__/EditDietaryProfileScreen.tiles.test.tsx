@@ -28,6 +28,7 @@ vi.mock("@/hooks/useDietaryProfileForm", () => ({
     refetch: vi.fn(),
     isSaving: false,
     saveError: null,
+    saveShakeKey: 0,
     selectedAllergen: form.selectedAllergen,
     allergies: [],
     healthConditions: [],
@@ -93,6 +94,25 @@ describe("EditDietaryProfileScreen — health-data consent on save", () => {
     options.onConfirm();
 
     expect(mockHandleSave).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("EditDietaryProfileScreen — saving with a severity still to choose", () => {
+  // The hook refuses that save, so asking for the consent first would be a
+  // question about nothing.
+  it("goes to the refusal without asking for the consent, and shows the question", () => {
+    // jsdom has no scrollTo, and the ScrollView mock is a plain div.
+    const scrollTo = vi.fn();
+    HTMLElement.prototype.scrollTo = scrollTo;
+    form.needsConsent = true;
+    form.selectedAllergen = "peanuts";
+    renderComponent(<EditDietaryProfileScreen />);
+
+    fireEvent.click(screen.getByLabelText("Save Changes"));
+
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(mockHandleSave).toHaveBeenCalledExactlyOnceWith();
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: true });
   });
 });
 
