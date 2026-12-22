@@ -16,9 +16,26 @@ export const dayLogItemSchema = z.object({
 });
 export type DayLogItem = z.infer<typeof dayLogItemSchema>;
 
-/** GET /api/daily-log: a day's logged meals, oldest first. */
+/** A meal planned for the day and not eaten yet. Never part of the day's totals. */
+export const dayPlannedMealSchema = z.object({
+  /** The meal plan item, which "Log it" confirms. */
+  id: z.number().int().positive(),
+  name: z.string(),
+  mealType: z.string(),
+  servings: z.number(),
+  calories: z.number().nullable(),
+  /** Planned for one family member: not the user's intake, so no "Log it". */
+  forFamily: z.boolean(),
+});
+export type DayPlannedMeal = z.infer<typeof dayPlannedMealSchema>;
+
+/** The most rows of each list a saved day log card keeps. */
+export const DAY_LOG_CARD_MAX_ROWS = 40;
+
+/** GET /api/daily-log: a day's logged meals, oldest first, and those still planned. */
 export const dayLogResponseSchema = z.object({
   date: z.iso.date(),
   items: z.array(dayLogItemSchema),
+  planned: z.array(dayPlannedMealSchema),
 });
 export type DayLogResponse = z.infer<typeof dayLogResponseSchema>;

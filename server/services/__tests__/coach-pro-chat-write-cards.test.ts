@@ -57,6 +57,7 @@ vi.mock("../../storage", () => ({
     getDailyLogsInRange: vi.fn(),
     getMostEatenFoods: vi.fn(),
     getDailyLogItems: vi.fn(),
+    getUneatenPlannedMeals: vi.fn(),
     getActiveNotebookEntries: vi.fn(),
     getCommitmentsWithDueFollowUp: vi.fn(),
     getCoachCachedResponse: vi.fn(),
@@ -227,6 +228,7 @@ beforeEach(() => {
   vi.mocked(storage.getDailyLogsInRange).mockResolvedValue([]);
   vi.mocked(storage.getMostEatenFoods).mockResolvedValue([]);
   vi.mocked(storage.getDailyLogItems).mockResolvedValue([]);
+  vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([]);
   vi.mocked(storage.getActiveNotebookEntries).mockResolvedValue([]);
   vi.mocked(storage.getCommitmentsWithDueFollowUp).mockResolvedValue([]);
   vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(null);
@@ -1823,6 +1825,58 @@ describe("the day progress card", () => {
       expect.anything(),
       expect.objectContaining({ dayProgress: true }),
     );
+  });
+
+  it("is the day log instead, once, for an app that draws that", async () => {
+    vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([
+      {
+        id: 3,
+        name: "Lentil soup",
+        mealType: "dinner",
+        servings: "1",
+        calories: 300,
+        forFamily: false,
+      },
+    ]);
+    const events = await collect(
+      handleCoachChat(
+        makeParams({
+          writeCards: true,
+          dayProgressCard: true,
+          dayLogCard: true,
+          tz: "UTC",
+        }),
+      ),
+    );
+    expect(types(events)).toEqual(["day_log", "quick_replies"]);
+    const card = blocksEvent(events)?.blocks[0];
+    expect(card).toMatchObject({
+      type: "day_log",
+      snapshot: {
+        totals: { calories: 1420, protein: 82, carbs: 150, fat: 48 },
+        items: [],
+        planned: [{ id: 3, name: "Lentil soup" }],
+      },
+    });
+    const saved = vi.mocked(storage.createChatMessage).mock.calls.at(-1);
+    expect(saved?.[4]).toMatchObject({ blocks: [card, quick] });
+  });
+
+  it("leaves the day log off, and saves the reply, when its meals can't be read", async () => {
+    vi.mocked(storage.getUneatenPlannedMeals).mockRejectedValue(
+      new Error("db down"),
+    );
+    const events = await collect(
+      handleCoachChat(
+        makeParams({
+          writeCards: true,
+          dayProgressCard: true,
+          dayLogCard: true,
+        }),
+      ),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.createChatMessage).toHaveBeenCalled();
   });
 
   it("is not built, or offered, for an app that did not declare it", async () => {

@@ -1,11 +1,10 @@
 // server/routes/day-log.ts
 import type { Express, Response } from "express";
-import type { DayLogResponse } from "@shared/schemas/day-log";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
-import { civilDateString, civilDateToInstant } from "../lib/civil-date";
-import { storage } from "../storage";
+import { civilDateString } from "../lib/civil-date";
+import { readDayLog } from "../services/day-log";
 import { dayLogRateLimit } from "./_rate-limiters";
 import {
   handleRouteError,
@@ -13,14 +12,11 @@ import {
   parseTimezone,
 } from "./_helpers";
 
-/** A nutrient as a number: the database's sums can arrive as strings. */
-const amount = (value: number | null) =>
-  value === null ? null : Number(value);
-
 /**
  * GET /api/daily-log?date=YYYY-MM-DD — the meals logged on `date` (today in
- * the user's zone when left out), by name, oldest first. The Coach's day log
- * card lists them; /api/daily-summary has only the day's totals.
+ * the user's zone when left out), by name, oldest first, and the meals planned
+ * for it but not eaten. The Coach's day log card re-reads its day with this;
+ * /api/daily-summary has only the day's totals.
  */
 export function register(app: Express): void {
   app.get(
@@ -41,27 +37,7 @@ export function register(app: Express): void {
           return;
         }
         const date = asked ?? civilDateString(new Date(), tz);
-        const logs = await storage.getDailyLogItems(
-          req.userId,
-          civilDateToInstant(date, tz),
-          tz,
-        );
-        const body: DayLogResponse = {
-          date,
-          items: logs.map((log) => ({
-            id: log.id,
-            mealPlanItemId: log.mealPlanItemId,
-            name: log.name,
-            mealType: log.mealType,
-            servings: log.servings === null ? 1 : Number(log.servings),
-            calories: amount(log.calories),
-            protein: amount(log.protein),
-            carbs: amount(log.carbs),
-            fat: amount(log.fat),
-            loggedAt: log.loggedAt.toISOString(),
-          })),
-        };
-        res.json(body);
+        res.json(await readDayLog(req.userId, date, tz));
       } catch (error) {
         handleRouteError(res, error, "fetch day log");
       }

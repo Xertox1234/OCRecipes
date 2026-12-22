@@ -15,6 +15,7 @@ import { extractAndStoreNotebook } from "./notebook";
 import type { TurnContext } from "./load-turn-context";
 import type { ReplyResult } from "./stream-reply";
 import type { CoachChatEvent, CoachChatParams } from "./types";
+import { buildDayLogBlock } from "../day-log";
 import { buildDayProgressBlock } from "../day-progress";
 import { buildWeekProgressBlock } from "../week-progress";
 import { dropMoreCharts } from "../more-charts";
@@ -141,10 +142,13 @@ async function proReplyBlocks(
       params.writeCards && !reply.safetyOverridden && !isAborted();
     const { dayProgress } = parsedBlocks;
     if (cardsShown && dayProgress && params.dayProgressCard) {
+      const buildDay = params.dayLogCard
+        ? buildDayLogBlock
+        : buildDayProgressBlock;
       blocks = await withProgressCard(
         blocks,
         () =>
-          buildDayProgressBlock(dayProgress, {
+          buildDay(dayProgress, {
             userId,
             tz: turn.tz,
             user: params.user,

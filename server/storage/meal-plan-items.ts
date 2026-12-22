@@ -11,7 +11,18 @@ import {
   recipeIngredients,
 } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, gte, lte, lt, ne, sql, inArray, isNull } from "drizzle-orm";
+import {
+  eq,
+  and,
+  gte,
+  lte,
+  lt,
+  ne,
+  sql,
+  inArray,
+  isNull,
+  notExists,
+} from "drizzle-orm";
 import type { MealAudience } from "@shared/types/family";
 import { getDayBounds } from "./helpers";
 import { createDailyLog } from "./nutrition";
@@ -627,6 +638,81 @@ export async function getConfirmedMealPlanItemIds(
     );
 
   return rows.map((r) => r.mealPlanItemId!);
+}
+
+/** A meal planned for a day and not logged yet. */
+export interface UneatenPlannedMeal {
+  id: number;
+  name: string;
+  mealType: string;
+  servings: string | null;
+  /** For the servings planned; null when the source has none. */
+  calories: number | null;
+  /** Planned for one family profile, so not the user's own intake. */
+  forFamily: boolean;
+}
+
+/**
+ * The meals planned for `date` (`YYYY-MM-DD`) that carry no log, in the order
+ * the plan lists them. A log counts whatever day it was made on: a meal eaten
+ * a day late is eaten, and confirming it again would be refused. A meal whose
+ * recipe was deleted or scan discarded has nothing to show and is left out.
+ *
+ * Includes family profiles' meals, for the user's own screen. Nothing built
+ * from this may reach an AI provider without dropping `forFamily` rows (see
+ * {@link getMealPlanItemSummaries}).
+ */
+export async function getUneatenPlannedMeals(
+  userId: string,
+  date: string,
+): Promise<UneatenPlannedMeal[]> {
+  return db
+    .select({
+      id: mealPlanItems.id,
+      name: sql<string>`COALESCE(${mealPlanRecipes.title}, ${scannedItems.productName})`,
+      mealType: mealPlanItems.mealType,
+      servings: mealPlanItems.servings,
+      calories: sql<
+        number | null
+      >`COALESCE(${mealPlanRecipes.caloriesPerServing}, ${scannedItems.calories}) * COALESCE(${mealPlanItems.servings}, 1)`,
+      forFamily: sql<boolean>`${mealPlanItems.audience} = 'profile'`,
+    })
+    .from(mealPlanItems)
+    .leftJoin(
+      mealPlanRecipes,
+      and(
+        eq(mealPlanItems.recipeId, mealPlanRecipes.id),
+        eq(mealPlanRecipes.userId, userId),
+        isNull(mealPlanRecipes.deletedAt),
+      ),
+    )
+    .leftJoin(
+      scannedItems,
+      and(
+        eq(mealPlanItems.scannedItemId, scannedItems.id),
+        eq(scannedItems.userId, userId),
+        isNull(scannedItems.discardedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(mealPlanItems.userId, userId),
+        eq(mealPlanItems.plannedDate, date),
+        sql`COALESCE(${mealPlanRecipes.id}, ${scannedItems.id}) IS NOT NULL`,
+        notExists(
+          db
+            .select({ id: dailyLogs.id })
+            .from(dailyLogs)
+            .where(
+              and(
+                eq(dailyLogs.mealPlanItemId, mealPlanItems.id),
+                eq(dailyLogs.userId, userId),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(mealPlanItems.createdAt);
 }
 
 /**

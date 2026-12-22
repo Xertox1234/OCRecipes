@@ -729,6 +729,51 @@ describe("day_progress block (Coach roadmap T3)", () => {
   });
 });
 
+describe("day_log block (Coach v2 Phase 4)", () => {
+  const block = {
+    type: "day_log",
+    date: "2026-12-22",
+    snapshot: {
+      totals: { calories: 400, protein: 20, carbs: 50, fat: 16 },
+      goals: { calories: 2000, protein: 150, carbs: 250, fat: 67 },
+      items: [
+        {
+          id: 7,
+          mealPlanItemId: null,
+          name: "Oat bar",
+          mealType: "breakfast",
+          servings: 2,
+          calories: 400,
+          protein: 20,
+          carbs: 50,
+          fat: null,
+          loggedAt: "2026-12-22T16:00:00.000Z",
+        },
+      ],
+      planned: [
+        {
+          id: 3,
+          name: "Lentil soup",
+          mealType: "dinner",
+          servings: 1,
+          calories: 300,
+          forFamily: false,
+        },
+      ],
+    },
+  };
+
+  it("stores the day, its meals and the meals still planned", () => {
+    expect(coachBlockSchema.safeParse(block).success).toBe(true);
+  });
+
+  it("is not a request the model can write", () => {
+    expect(
+      coachBlockSchema.safeParse({ type: "day_log", day: "today" }).success,
+    ).toBe(false);
+  });
+});
+
 describe("week_progress block (Coach roadmap T3)", () => {
   const block = {
     type: "week_progress",

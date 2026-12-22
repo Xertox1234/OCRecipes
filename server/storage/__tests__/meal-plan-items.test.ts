@@ -42,6 +42,7 @@ const {
   createMealPlanConfirmLog,
   deleteMealPlanConfirmLog,
   getConfirmedMealPlanItemIds,
+  getUneatenPlannedMeals,
   updateMealPlanItemAudience,
   isMealPlanItemConfirmed,
   changeMealPlanItemSource,
@@ -638,6 +639,65 @@ describe("meal-plan-items storage", () => {
       });
       expect(await deleteMealPlanConfirmLog(item.id, testUser.id)).toBe(false);
       expect(await logsOf(item.id)).toHaveLength(1);
+    });
+  });
+
+  describe("getUneatenPlannedMeals", () => {
+    const DAY = "2026-05-15";
+    async function plan(over: Record<string, unknown> = {}) {
+      const recipe = await createRecipe(testUser.id);
+      await tx
+        .update(mealPlanRecipes)
+        .set({ title: "Lentil soup", caloriesPerServing: "300" })
+        .where(eq(mealPlanRecipes.id, recipe.id));
+      const item = await addItem({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        plannedDate: DAY,
+        mealType: "dinner",
+        servings: "2",
+        ...over,
+      });
+      return { recipe, item };
+    }
+
+    it("lists the day's planned meals by name, with the calories for the servings planned", async () => {
+      const { item } = await plan();
+      await plan({ plannedDate: "2026-05-16" });
+      const meals = await getUneatenPlannedMeals(testUser.id, DAY);
+      expect(meals).toHaveLength(1);
+      expect(meals[0]).toMatchObject({
+        id: item.id,
+        name: "Lentil soup",
+        mealType: "dinner",
+        forFamily: false,
+      });
+      expect(Number(meals[0]!.servings)).toBe(2);
+      expect(Number(meals[0]!.calories)).toBe(600);
+    });
+
+    it("leaves out a meal already logged, whatever day it was logged on", async () => {
+      const { item } = await plan();
+      // Logged now, months away from the day it was planned for.
+      await createMealPlanConfirmLog(item.id, testUser.id);
+      expect(await getUneatenPlannedMeals(testUser.id, DAY)).toEqual([]);
+      await deleteMealPlanConfirmLog(item.id, testUser.id);
+      expect(await getUneatenPlannedMeals(testUser.id, DAY)).toHaveLength(1);
+    });
+
+    it("leaves out a meal whose recipe was deleted", async () => {
+      const { recipe } = await plan();
+      await tx
+        .update(mealPlanRecipes)
+        .set({ deletedAt: new Date() })
+        .where(eq(mealPlanRecipes.id, recipe.id));
+      expect(await getUneatenPlannedMeals(testUser.id, DAY)).toEqual([]);
+    });
+
+    it("never lists another user's meals", async () => {
+      await plan();
+      const other = await createTestUser(tx);
+      expect(await getUneatenPlannedMeals(other.id, DAY)).toEqual([]);
     });
   });
 

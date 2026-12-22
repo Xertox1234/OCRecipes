@@ -667,9 +667,23 @@ X-Timezone: America/Los_Angeles
       "fat": 16,
       "loggedAt": "2026-12-22T16:00:00.000Z"
     }
+  ],
+  "planned": [
+    {
+      "id": 4,
+      "name": "Lentil soup",
+      "mealType": "dinner",
+      "servings": 1,
+      "calories": 300,
+      "forFamily": false
+    }
   ]
 }
 ```
+
+`planned` is the meals planned for that day with no log yet; they are not in any
+total. `forFamily` is true for a meal planned for one family member, which can't
+be confirmed as the user's own.
 
 `mealPlanItemId` is the planned meal the log came from, or null. The numbers are
 for the servings eaten; null when unknown.

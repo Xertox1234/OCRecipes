@@ -6,7 +6,7 @@ import { civilDateString } from "../../lib/civil-date";
 import { register } from "../day-log";
 
 vi.mock("../../storage", () => ({
-  storage: { getDailyLogItems: vi.fn() },
+  storage: { getDailyLogItems: vi.fn(), getUneatenPlannedMeals: vi.fn() },
 }));
 vi.mock("../../middleware/auth");
 vi.mock("express-rate-limit");
@@ -24,6 +24,7 @@ describe("GET /api/daily-log", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(storage.getDailyLogItems).mockResolvedValue([]);
+    vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([]);
   });
 
   it("is the signed-in user's meals on the day asked, in their zone", async () => {
@@ -62,12 +63,43 @@ describe("GET /api/daily-log", () => {
           loggedAt: "2026-12-22T16:00:00.000Z",
         },
       ],
+      planned: [],
     });
     const [userId, instant, tz] = vi.mocked(storage.getDailyLogItems).mock
       .calls[0]!;
     expect(userId).toBe("1");
     expect(tz).toBe(LA);
     expect(civilDateString(instant, LA)).toBe("2026-12-22");
+  });
+
+  it("lists the day's planned meals not eaten yet", async () => {
+    vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([
+      {
+        id: 3,
+        name: "Lentil soup",
+        mealType: "dinner",
+        servings: "2.00",
+        calories: "600" as unknown as number,
+        forFamily: true,
+      },
+    ]);
+    const res = await request(createApp())
+      .get("/api/daily-log?date=2026-12-22")
+      .set("Authorization", "Bearer token");
+    expect(res.body.planned).toEqual([
+      {
+        id: 3,
+        name: "Lentil soup",
+        mealType: "dinner",
+        servings: 2,
+        calories: 600,
+        forFamily: true,
+      },
+    ]);
+    expect(storage.getUneatenPlannedMeals).toHaveBeenCalledWith(
+      "1",
+      "2026-12-22",
+    );
   });
 
   it("sends numbers when the database sums arrive as strings", async () => {
