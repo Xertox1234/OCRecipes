@@ -534,6 +534,7 @@ export const storage = {
   setRecipeTried: recipeTriesStorage.setRecipeTried,
   getRecipeCommunityStats: recipeTriesStorage.getRecipeCommunityStats,
   getRecipeVariants: recipeTriesStorage.getRecipeVariants,
+  reportRecipe: recipeTriesStorage.reportRecipe,
 
   // Data export (CCPA/PIPEDA portability)
   getUserDataExport: exportStorage.getUserDataExport,

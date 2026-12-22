@@ -3,8 +3,10 @@ import { and, count, desc, eq } from "drizzle-orm";
 import {
   communityRecipes,
   favouriteRecipes,
+  recipeReports,
   recipeTries,
 } from "@shared/schema";
+import type { RecipeReportReason } from "@shared/constants/recipe-report";
 import type { RecipeCommunityStats } from "@shared/types/recipe-community";
 
 /** True only for an existing community recipe with isPublic = true (NULL = private). */
@@ -42,6 +44,25 @@ export async function setRecipeTried(
     .where(
       and(eq(recipeTries.userId, userId), eq(recipeTries.recipeId, recipeId)),
     );
+}
+
+/**
+ * Save a report on a shared recipe. False when the recipe is private or does
+ * not exist. A repeat by the same person keeps the first and still returns true.
+ */
+export async function reportRecipe(
+  userId: string,
+  recipeId: number,
+  reason: RecipeReportReason,
+): Promise<boolean> {
+  if (!(await isPublicCommunityRecipe(recipeId))) return false;
+  await db
+    .insert(recipeReports)
+    .values({ userId, recipeId, reason })
+    .onConflictDoNothing({
+      target: [recipeReports.userId, recipeReports.recipeId],
+    });
+  return true;
 }
 
 /** Counts computed from rows on read. Caller must gate on isPublicCommunityRecipe. */

@@ -30,6 +30,7 @@ import {
 import type { DietConflictId } from "./constants/diet-conflicts";
 import type { MealAudience } from "./types/family";
 import type { ChatMessageReportReason } from "./constants/chat-message-report";
+import type { RecipeReportReason } from "./constants/recipe-report";
 import type { SpiceLevel } from "./constants/spice-level";
 import type { MealSuggestion } from "./types/meal-suggestions";
 import type {
@@ -1085,6 +1086,41 @@ export const recipeTries = pgTable(
 
 export type RecipeTry = typeof recipeTries.$inferSelect;
 export type InsertRecipeTry = typeof recipeTries.$inferInsert;
+
+/**
+ * A person's report on a shared recipe: the recipe, a reason from a fixed list
+ * and who reported. Both FKs cascade, so a report goes with its recipe or with
+ * the reporter's account.
+ */
+export const recipeReports = pgTable(
+  "recipe_reports",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    recipeId: integer("recipe_id")
+      .references(() => communityRecipes.id, { onDelete: "cascade" })
+      .notNull(),
+    reason: text("reason").notNull().$type<RecipeReportReason>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "recipe_reports_reason_check",
+      sql`${table.reason} IN ('unsafe', 'inaccurate', 'offensive', 'copied', 'other')`,
+    ),
+    // One report per person per recipe: a second tap changes nothing.
+    uniqueIndex("recipe_reports_user_recipe_idx").on(
+      table.userId,
+      table.recipeId,
+    ),
+    // The FK's own index: deleting a recipe looks its reports up by this.
+    index("recipe_reports_recipe_idx").on(table.recipeId),
+  ],
+);
 
 // Recipe generation log - tracks daily generation limits
 export const recipeGenerationLog = pgTable(
