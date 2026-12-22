@@ -25,6 +25,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
+import { useToast } from "@/context/ToastContext";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import {
@@ -34,6 +35,7 @@ import {
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
+import { isDuplicateInFlight } from "@/lib/api-error";
 import { apiRequest } from "@/lib/query-client";
 import {
   BEVERAGE_TYPES,
@@ -45,6 +47,7 @@ import {
   type BeverageModifier,
 } from "@shared/constants/beverages";
 import {
+  beverageLogErrorMessage,
   hasModifiers,
   isNumericCalorieInput,
   capitalize,
@@ -71,6 +74,7 @@ export function BeveragePickerSheet({
 }: BeveragePickerSheetProps) {
   const { theme } = useTheme();
   const haptics = useHaptics();
+  const toast = useToast();
   const { reducedMotion } = useAccessibility();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -84,6 +88,9 @@ export function BeveragePickerSheet({
   const [isLogging, setIsLogging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isActioning = useRef(false);
+  // Bumped each time the sheet closes, so a log still running then can tell
+  // that the sheet it belongs to is gone.
+  const sheetSession = useRef(0);
 
   // Voice input REPLACES the custom drink field with the dictated words. Its
   // errors use the sheet's own error surface below.
@@ -128,6 +135,7 @@ export function BeveragePickerSheet({
   }, []);
 
   const handleDismiss = useCallback(() => {
+    sheetSession.current += 1;
     resetState();
   }, [resetState]);
 
@@ -223,24 +231,32 @@ export function BeveragePickerSheet({
         }
       }
 
+      const displayName = isCustom
+        ? customInput.trim()
+        : (BEVERAGE_DISPLAY[selectedBeverage as Exclude<BeverageType, "custom">]
+            ?.label ?? selectedBeverage);
+
+      const session = sheetSession.current;
       try {
         await apiRequest("POST", "/api/beverages/log", body);
 
-        // Success
+        // Success. The drink is saved even if the sheet was closed meanwhile,
+        // so the totals and the screen's confirmation always follow.
         haptics.notification(NotificationFeedbackType.Success);
         invalidateFoodLogQueries(queryClient);
 
-        // Build confirmation text and call onLogged callback
-        const displayName = isCustom
-          ? customInput.trim()
-          : (BEVERAGE_DISPLAY[
-              selectedBeverage as Exclude<BeverageType, "custom">
-            ]?.label ?? selectedBeverage);
-
         options?.onLogged?.(displayName ?? "", size);
-        sheetRef.current?.dismiss();
-      } catch {
-        setError("Network error. Please try again.");
+        if (session === sheetSession.current) sheetRef.current?.dismiss();
+      } catch (err) {
+        // Closed (and maybe reopened) since: this error is not that sheet's,
+        // so a toast says it. A refused duplicate is still being saved.
+        if (session !== sheetSession.current) {
+          if (!isDuplicateInFlight(err)) {
+            toast.error(`${displayName} wasn't logged. Please try again.`);
+          }
+          return;
+        }
+        setError(beverageLogErrorMessage(err));
         setIsLogging(false);
         isActioning.current = false;
         haptics.notification(NotificationFeedbackType.Error);
@@ -253,6 +269,7 @@ export function BeveragePickerSheet({
       optionsRef,
       sheetRef,
       haptics,
+      toast,
       queryClient,
     ],
   );

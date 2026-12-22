@@ -90,16 +90,20 @@ describe("getBatchWarning (allergen check before a whole plan is saved)", () => 
     ).toEqual({ kind: "unchecked" });
   });
 
-  it("a clash outranks a meal that cannot be checked", () => {
+  it("a clash asks first, and its list also names each meal that could not be checked", () => {
     expect(
       getBatchWarning(
         [
           { title: "B", meal: UNCHECKED_MEAL },
           { title: "Satay", meal: { allergens: peanuts } },
+          { title: "Rice bowl", meal: { allergens: [] } },
         ],
         mine(peanutAllergy),
-      )?.kind,
-    ).toBe("clash");
+      ),
+    ).toEqual({
+      kind: "clash",
+      lines: ["Satay: Contains peanuts — You", "B: Allergens not checked"],
+    });
   });
 
   it("checks the user's own allergies, not a family profile's: the plan is the user's", () => {
