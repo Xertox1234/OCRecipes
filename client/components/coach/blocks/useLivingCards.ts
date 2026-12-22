@@ -7,10 +7,12 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDailySummary } from "@/hooks/useDailySummary";
+import { useDayLog } from "@/hooks/useDayLog";
 import { useWeekCalories } from "@/hooks/useWeekCalories";
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import type {
+  DayLogBlock,
   DayProgressBlock,
   WeekProgressBlock,
 } from "@shared/schemas/coach-blocks";
@@ -53,6 +55,54 @@ export function useDayProgress(block: DayProgressBlock): DayProgressView {
       ? dayProgressRows(totals, goals)
       : dayProgressRows(block.snapshot.totals, block.snapshot.goals);
   return { title: dayProgressTitle(block.date, today), rows, live };
+}
+
+export interface DayLogView {
+  title: string;
+  /** Null while there is nothing to show (`loading`, `failed`). */
+  day: DayLogBlock["snapshot"] | null;
+  /** "reply": the numbers saved with the Coach's reply, all of them. */
+  status: "live" | "reply" | "loading" | "failed";
+  retry: () => void;
+}
+
+/**
+ * A day's totals, goals and meals as they are now. Live only when all three
+ * reads worked, so the totals never sit over another moment's meals.
+ */
+export function useDayLogView(
+  date: string,
+  snapshot?: DayLogBlock["snapshot"],
+): DayLogView {
+  const summary = useDailySummary(date, { meta: { silentError: true } });
+  const goalsQuery = useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY });
+  const log = useDayLog(date);
+  const today = useLocalToday();
+  const title = dayProgressTitle(date, today);
+  const reads = [summary, goalsQuery, log];
+  const retry = () => reads.forEach((read) => void read.refetch());
+
+  const totals = liveTotals(summary.data);
+  const goals = liveGoals(goalsQuery.data);
+  const failed = reads.some((read) => read.isError);
+  if (!failed && totals && goals && log.data) {
+    const { items, planned } = log.data;
+    return {
+      title,
+      day: { totals, goals, items, planned },
+      status: "live",
+      retry,
+    };
+  }
+  if (snapshot) return { title, day: snapshot, status: "reply", retry };
+  // Offline with nothing saved, the first read waits: not a load to watch.
+  const waiting = reads.some((r) => r.isPending && r.fetchStatus === "paused");
+  return {
+    title,
+    day: null,
+    status: failed || waiting ? "failed" : "loading",
+    retry,
+  };
 }
 
 export interface WeekProgressView {

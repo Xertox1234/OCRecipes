@@ -300,6 +300,7 @@ export function useCoachHomeTurn({
     };
     startStream(id, text, {
       writeCards: true,
+      homeCards: true,
       ...(liveCardEdits && { liveCard: liveCardEdits }),
       ...(handoff?.regenerateOf !== undefined && {
         regenerateOf: handoff.regenerateOf,

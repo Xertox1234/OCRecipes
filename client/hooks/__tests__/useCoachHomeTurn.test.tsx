@@ -86,6 +86,7 @@ describe("useCoachHomeTurn", () => {
     expect(sent).toBe(true);
     expect(stream.startStream).toHaveBeenCalledWith(7, "what's for lunch?", {
       writeCards: true,
+      homeCards: true,
     });
     expect(result.current.sentText).toBe("what's for lunch?");
     expect(result.current.inputText).toBe("");
@@ -159,6 +160,7 @@ describe("useCoachHomeTurn", () => {
       expect(sent).toBe(true);
       expect(stream.startStream).toHaveBeenCalledWith(7, "Log two eggs", {
         writeCards: true,
+        homeCards: true,
         regenerateOf: 41,
       });
       // The message box keeps what the user was typing.

@@ -1,6 +1,7 @@
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import type { QueryKey } from "@tanstack/react-query";
 import {
+  DAY_LOG_KEY,
   QUERY_KEYS,
   RECIPE_SEARCH_KEYS,
   familyProfilesKey,
@@ -41,6 +42,7 @@ export function writeCardRefreshKeys(
         RECIPE_SEARCH_KEYS.all,
         QUERY_KEYS.dailyBudget,
         GROCERY_LISTS,
+        DAY_LOG_KEY,
       ];
     case "pantry":
       return [
@@ -58,7 +60,7 @@ export function writeCardRefreshKeys(
       return [QUERY_KEYS.dietaryProfile];
     case "family":
       // Undo deletes the person, and their own planned meals with them.
-      return [familyProfilesKey(), ["/api/meal-plan"]];
+      return [familyProfilesKey(), ["/api/meal-plan"], DAY_LOG_KEY];
     default:
       return [];
   }

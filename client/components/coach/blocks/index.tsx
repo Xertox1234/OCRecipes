@@ -5,6 +5,7 @@ import type { CardTapControl } from "@shared/schemas/coach-card-taps";
 import ActionCard from "./ActionCard";
 import SuggestionList from "./SuggestionList";
 import InlineChart from "./InlineChart";
+import DayLog from "./DayLog";
 import DayProgress from "./DayProgress";
 import WeekProgress from "./WeekProgress";
 import LayoutPanel from "./LayoutPanel";
@@ -168,6 +169,27 @@ function renderBlock(
       return <InlineChart block={block} />;
     case "day_progress":
       return <DayProgress block={block} />;
+    case "day_log":
+      // Asked for by the new home only, but both Coaches read one chat:
+      // today's Coach draws a saved one as its own day card.
+      return heroCards ? (
+        <DayLog
+          date={block.date}
+          snapshot={block.snapshot}
+          canAct={!!isActive}
+        />
+      ) : (
+        <DayProgress
+          block={{
+            type: "day_progress",
+            date: block.date,
+            snapshot: {
+              totals: block.snapshot.totals,
+              goals: block.snapshot.goals,
+            },
+          }}
+        />
+      );
     case "week_progress":
       return <WeekProgress block={block} />;
     case "layout_panel":

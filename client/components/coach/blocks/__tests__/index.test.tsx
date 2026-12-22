@@ -34,6 +34,16 @@ vi.mock("../SuggestionList", () => ({
 vi.mock("../InlineChart", () => ({
   default: () => <div data-testid="r-chart" />,
 }));
+vi.mock("../DayLog", () => ({
+  default: (p: { date: string; canAct?: boolean }) => (
+    <div data-testid="r-daylog" data-date={p.date} data-act={`${p.canAct}`} />
+  ),
+}));
+vi.mock("../DayProgress", () => ({
+  default: (p: { block: { type: string; date: string } }) => (
+    <div data-testid="r-dayprogress" data-date={p.block.date} />
+  ),
+}));
 vi.mock("../CommitmentCard", () => ({
   default: () => <div data-testid="r-commitment" />,
 }));
@@ -386,6 +396,38 @@ describe("BlockRenderer — layout_panel", () => {
 
 describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
   const plan = { type: "meal_plan_card", title: "m", days: [] } as CoachBlock;
+
+  describe("day_log", () => {
+    const totals = { calories: 1, protein: 1, carbs: 1, fat: 1 };
+    const dayLog: CoachBlock = {
+      type: "day_log",
+      date: "2026-12-22",
+      snapshot: { totals, goals: totals, items: [], planned: [] },
+    };
+
+    it("is the day log in the new home, acting only on the live card", () => {
+      renderComponent(<BlockRenderer block={dayLog} heroCards isActive />);
+      expect(screen.getByTestId("r-daylog").dataset).toMatchObject({
+        date: "2026-12-22",
+        act: "true",
+      });
+    });
+
+    it("only shows on an older reply", () => {
+      renderComponent(
+        <BlockRenderer block={dayLog} heroCards isActive={false} />,
+      );
+      expect(screen.getByTestId("r-daylog").dataset.act).toBe("false");
+    });
+
+    it("is the plain day card in today's Coach", () => {
+      renderComponent(<BlockRenderer block={dayLog} isActive />);
+      expect(screen.queryByTestId("r-daylog")).toBeNull();
+      expect(screen.getByTestId("r-dayprogress").dataset.date).toBe(
+        "2026-12-22",
+      );
+    });
+  });
 
   it("opens a meal plan with every day shown", () => {
     renderComponent(<BlockRenderer block={plan} presentation="sheet" />);
