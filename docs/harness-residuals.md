@@ -366,7 +366,7 @@ picked up: a logging-only `SubagentStop` hook, then one executor that dispatches
 under Claude Code 2.1.354 (#2431 blocked; todo `P1-2026-12-21-review-records-silently-not-written`).** Six
 top-level `code-reviewer` runs in a row (four on #2431, two on the todo PR #2432) ended `No blocking
 findings.` and wrote nothing, while a clean
-review at 14:51 the same day (same version) stamped. All 9 earlier advisory records were written under
+review at 14:51 the same day (same version) stamped. All 9 earlier code-reviewer advisory records were written under
 versions before 2.1.354 (8 under 2.1.347, 1 under 2.1.353). Measured: a watcher outside the sandbox saw the writer run for under 0.2 s with the hand-back
 already in the transcript, so the hook fired and took an early exit. Replays settled it: with
 `last_assistant_message` null or a plain wrapper the failing transcript stamps `advisory`; with that field

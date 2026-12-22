@@ -80,7 +80,7 @@ reopened on 2026-11-30. Start there. Candidates to check first:
 Claude Code 2.1.354 fills `last_assistant_message` with the hand-back body itself. The writer's
 guard (c) then read every hand-back body as a possible PRIOR objection, the delivered one
 included, so an advisory report's own `[WARNING]`/`[SUGGESTION]` lines vetoed its own record.
-Clean reports carry no severity word, so they still stamped (14:51); all 9 earlier advisory
+Clean reports carry no severity word, so they still stamped (14:51); all 9 earlier code-reviewer advisory
 records were written under versions before 2.1.354. Evidence: a watcher outside the sandbox saw the writer run
 for under 0.2 s with the hand-back already in the transcript; replaying the failing transcript
 stamps `advisory` with the field null and writes nothing with the field set to the hand-back
