@@ -1,9 +1,9 @@
 ---
 title: "Review records silently stop being written, so the merge guard blocks reviewed PRs"
-status: in-progress
+status: done
 priority: high
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 assignee:
 labels: [harness, merge-gate]
 github_issue:
@@ -66,12 +66,17 @@ reopened on 2026-11-30. Start there. Candidates to check first:
 
 - [x] Root cause identified and written down here (which path drops the record, with the
       measured evidence). See "Root cause" below.
-- [ ] A background `code-reviewer` dispatch that hands back a clean or advisory report for a
+- [x] A background `code-reviewer` dispatch that hands back a clean or advisory report for a
       PR head writes `<stamp dir>/<head sha>/code-reviewer.json`. Prove it on a real dispatch,
       not only on a constructed payload.
-- [ ] When the writer decides NOT to write a record, it says why somewhere an agent can see
+      Done: #2434's advisory review on the live fixed hook wrote
+      `f359b5d…/code-reviewer.json`, `verdict: advisory` (2026-12-22T03:10:16Z, CC 2.1.354).
+- [x] When the writer decides NOT to write a record, it says why somewhere an agent can see
       (for example a one-line reason in a log file next to the stamp dir). Then a silent "no
       record" can be diagnosed in seconds instead of by re-running reviews.
+      Done: every no-record exit except the two that cannot resolve the stamp root appends one
+      line to `<stamp root>/skipped.log`
+      (time, agent, sha, reason code, transcript name); cases 86-91.
 - [x] A regression test in the hook's self-test covers the transcript shape seen on 2026-12-21
       (cases 81-85 in `test-review-stamp-writer.sh`).
 
@@ -87,12 +92,15 @@ stamps `advisory` with the field null and writes nothing with the field set to t
 body. Fixed by excluding the delivered body from `HB_BODIES` by value, as `PRIOR_REPORTS`
 already did. Full entry: `docs/harness-residuals.md`, "HIT IN REAL USE 2026-12-21".
 
-Still open after that fix: the real-dispatch proof (re-review #2431 once the fix is on main) and
-the skip-reason log.
+Real-dispatch proof (2026-12-22): #2431's re-review on the fixed hook came back clean, which
+stamped under the old hook too, so it proved nothing. #2434's first review was advisory and wrote
+`f359b5d…/code-reviewer.json` with `verdict: advisory`, on Claude Code 2.1.354: the fix works on a
+real dispatch.
 
 ## Implementation Notes
 
-- Agents cannot edit `.claude/hooks/**` (sandbox deny-write), which is why this is human-led.
+- Agents cannot edit `.claude/hooks/**` in the MAIN checkout (sandbox deny-write); a worktree
+  copy is editable, which is how #2433 and #2434 were done once the owner asked the agent to fix it.
 - CLAUDE.md routes hook findings to `docs/harness-residuals.md`. The owner asked for a todo
   explicitly, so this lives here. Add a residuals pointer too if that helps.
 - PR #2431 itself was reviewed twice with nothing blocking. Merge it by hand or after this fix.
@@ -114,6 +122,10 @@ the skip-reason log.
   (objection in the delivered text, two handbacks) write a clean record. Keep guards (a)–(c).
 
 ## Updates
+
+- 2026-12-22: Fixed in #2433 (cause: Claude Code 2.1.354 puts the hand-back body in
+  `last_assistant_message`, and guard (c) read the review's own WARNING lines as a prior
+  objection) and #2434 (skip-reason log). Proven on a real advisory dispatch (criterion 2).
 
 ### 2026-12-21
 
