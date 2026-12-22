@@ -88,10 +88,18 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   // Preparation methods per food item (index → method string)
   const [prepMethods, setPrepMethods] = useState<Record<number, string>>({});
   const [prepLoading, setPrepLoading] = useState<Record<number, boolean>>({});
-  // Latest method picked per food, so a slow lookup can't overwrite a newer pick
-  const latestPrepRef = useRef<Record<number, string>>({});
+  // Number of the latest pick per food, so a slow lookup can't overwrite a newer
+  // one. Not the method: picking Fried, Grilled, Fried makes two "Fried" lookups.
+  const latestPrepRef = useRef<Record<number, number>>({});
   // A selected food still shows its old prep's numbers: don't log it yet.
   const isPrepPending = [...selectedItems].some((i) => prepLoading[i]);
+
+  // The Log button goes busy from a tap elsewhere, and no live region says so.
+  useEffect(() => {
+    if (isPrepPending) {
+      AccessibilityInfo.announceForAccessibility("Updating nutrition");
+    }
+  }, [isPrepPending]);
 
   // Recipe modal visibility
   const [showRecipeModal, setShowRecipeModal] = useState(false);
@@ -259,9 +267,10 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const handlePrepMethodChange = useCallback(
     async (index: number, method: string) => {
       setPrepMethods((prev) => ({ ...prev, [index]: method }));
-      latestPrepRef.current[index] = method;
+      const pick = (latestPrepRef.current[index] ?? 0) + 1;
+      latestPrepRef.current[index] = pick;
 
-      const isLatest = () => latestPrepRef.current[index] === method;
+      const isLatest = () => latestPrepRef.current[index] === pick;
       const analyzed = analysisResult?.foods[index]?.nutrition ?? null;
       const finish = (nutrition: FoodItem["nutrition"]) => {
         if (!isLatest()) return;

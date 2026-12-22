@@ -9,7 +9,6 @@ import {
   notifyIfStreamSessionExpired,
 } from "./query-client";
 import { ApiError } from "./api-error";
-import { fetchWithTimeout } from "./fetch-timeout";
 import { compressImage, cleanupImage } from "./image-compression";
 import { getDeviceTimezone } from "./timezone";
 import type { PhotoIntent, FoodCategory } from "@shared/constants/preparation";
@@ -341,24 +340,44 @@ export async function lookupNutritionByPrep(
 
   const gramsParam =
     portion.grams === undefined ? "" : `&grams=${portion.grams}`;
-  const response = await fetchWithTimeout(
-    `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
+  // Not fetchWithTimeout: its deadline ends at the headers, and a reply that
+  // stalls after them would still hold the Log button.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("Nutrition lookup timed out");
+      err.name = "TimeoutError";
+      reject(err);
+      controller.abort();
+    }, PREP_LOOKUP_TIMEOUT_MS);
+  });
+  const lookup = async (): Promise<NutritionData | null> => {
+    const response = await fetch(
+      `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
       },
-    },
-    PREP_LOOKUP_TIMEOUT_MS,
-  );
+    );
 
-  await notifyIfSessionExpired(response, token);
+    await notifyIfSessionExpired(response, token);
 
-  if (!response.ok) {
-    if (response.status === 404) return null;
-    throw new Error(`Nutrition lookup failed: ${response.status}`);
+    if (!response.ok) {
+      if (response.status === 404) return null;
+      throw new Error(`Nutrition lookup failed: ${response.status}`);
+    }
+
+    return response.json();
+  };
+
+  try {
+    return await Promise.race([lookup(), deadline]);
+  } finally {
+    clearTimeout(timer);
   }
-
-  return response.json();
 }
 
 /**

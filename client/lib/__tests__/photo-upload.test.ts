@@ -735,24 +735,32 @@ describe("lookupNutritionByPrep", () => {
   });
 
   // The Log button waits for this lookup, so it must always settle.
-  it("gives up when the server never answers", async () => {
+  it.each([
+    ["never answers", () => new Promise(() => {})],
+    [
+      "stalls after the headers",
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => new Promise(() => {}),
+        }),
+    ],
+  ])("gives up when the server %s", async (_case, respond) => {
     vi.useFakeTimers();
     try {
       vi.mocked(tokenStorage.get).mockResolvedValue("test-token");
-      mockFetch.mockImplementation(
-        (_url: string, init?: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () =>
-              reject(new Error("aborted")),
-            );
-          }),
-      );
-      const settled = vi.fn();
-      lookupNutritionByPrep("broccoli", { quantity: "1 cup" }).catch(settled);
-      await vi.advanceTimersByTimeAsync(PREP_LOOKUP_TIMEOUT_MS);
-      expect(settled).toHaveBeenCalledWith(
+      mockFetch.mockImplementation(respond);
+      const failed = vi.fn();
+      lookupNutritionByPrep("broccoli", { quantity: "1 cup" }).catch(failed);
+      await vi.advanceTimersByTimeAsync(PREP_LOOKUP_TIMEOUT_MS - 1);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toHaveBeenCalledWith(
         expect.objectContaining({ name: "TimeoutError" }),
       );
+      const { signal } = mockFetch.mock.lastCall![1] as RequestInit;
+      expect(signal?.aborted).toBe(true);
     } finally {
       vi.useRealTimers();
     }

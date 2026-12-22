@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { AccessibilityInfo } from "react-native";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
@@ -406,6 +407,68 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
         preparationMethods: [{ name: "Toast", method: "Fried" }],
       }),
     );
+  });
+
+  it("keeps holding when the same prep is picked again and its first lookup fails", async () => {
+    const { logger } = await import("@/lib/logger");
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    try {
+      const calls: {
+        resolve: (n: typeof food.nutrition) => void;
+        reject: (err: Error) => void;
+      }[] = [];
+      vi.mocked(lookupNutritionByPrep).mockImplementation(
+        () => new Promise((resolve, reject) => calls.push({ resolve, reject })),
+      );
+      const { result } = await renderAnalyzed();
+
+      const pending: Promise<void>[] = [];
+      act(() => {
+        for (const method of ["Fried", "Grilled", "Fried"]) {
+          pending.push(result.current.handlePrepMethodChange(0, method));
+        }
+      });
+      await act(async () => {
+        calls[0].reject(new Error("timed out"));
+        await pending[0];
+      });
+      expect(result.current.isPrepPending).toBe(true);
+
+      await act(async () => {
+        calls[2].resolve({ ...food.nutrition, calories: 310 });
+        await pending[2];
+      });
+      expect(result.current.isPrepPending).toBe(false);
+      expect(result.current.foods[0].nutrition?.calories).toBe(310);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("tells screen readers once that the numbers are updating", async () => {
+    const announceSpy = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    try {
+      let answer!: (n: typeof food.nutrition) => void;
+      vi.mocked(lookupNutritionByPrep).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const { result } = await renderAnalyzed();
+      expect(announceSpy).not.toHaveBeenCalled();
+
+      let pending!: Promise<void>;
+      act(() => {
+        pending = result.current.handlePrepMethodChange(0, "Fried");
+      });
+      await act(async () => {
+        answer(food.nutrition);
+        await pending;
+      });
+      expect(announceSpy).toHaveBeenCalledExactlyOnceWith("Updating nutrition");
+    } finally {
+      announceSpy.mockRestore();
+    }
   });
 
   it("doesn't hold the log for a food that isn't selected", async () => {
