@@ -31,6 +31,7 @@ import {
   getVoiceCardState,
   noteCardMade,
   readBackCardId,
+  takeCardBlocks,
   takeCardsOf,
 } from "./voice-card-state";
 import type { VoiceSession } from "./voice-session";
@@ -184,14 +185,42 @@ export async function withdrawCardsOf(
   responseId: string,
 ): Promise<void> {
   for (const block of takeCardsOf(session, responseId)) {
-    if (block.type !== "write_card") continue;
-    await storage.withdrawWriteCard({
-      cardId: block.cardId,
-      userId: session.userId,
-      previous: block.replacesCardId
-        ? { id: block.replacesCardId, status: "replaced" }
-        : null,
-    });
+    await withdrawBlock(session, block);
+  }
+}
+
+/** Takes back the row of a card no reply will show (only while it is live). */
+async function withdrawBlock(
+  session: VoiceSession,
+  block: CoachBlock,
+): Promise<void> {
+  if (block.type !== "write_card") return;
+  await storage.withdrawWriteCard({
+    cardId: block.cardId,
+    userId: session.userId,
+    previous: block.replacesCardId
+      ? { id: block.replacesCardId, status: "replaced" }
+      : null,
+  });
+}
+
+/**
+ * The call is over: takes back the cards no stored reply shows, as the chat
+ * does for a client that left. Left live, an unseen card would refuse every
+ * later voice write in the conversation. Storage errors are logged by kind.
+ */
+export async function withdrawUnshownCards(
+  session: VoiceSession,
+): Promise<void> {
+  for (const block of takeCardBlocks(session)) {
+    try {
+      await withdrawBlock(session, block);
+    } catch (error) {
+      logger.warn(
+        { sessionId: session.sessionId, kind: errorKind(error) },
+        "coach voice card not withdrawn",
+      );
+    }
   }
 }
 

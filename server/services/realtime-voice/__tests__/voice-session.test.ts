@@ -448,6 +448,7 @@ describe("VoiceSession replies", () => {
       onAssistantTranscriptDelta: vi.fn(),
       onResponseDone: vi.fn(),
       onResponseCreated: vi.fn(),
+      onEnd: vi.fn(),
     };
     const { session, socket } = makeSession({ handlers });
     const transcript = {

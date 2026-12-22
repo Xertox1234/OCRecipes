@@ -61,8 +61,9 @@ export function noteCardMade(
 }
 
 /**
- * An unscripted reply the backstop let through reached response.done. The
- * first one after the card's own response is its read-back.
+ * An unscripted reply the backstop let through was spoken to its end (the
+ * caller checks). The first one after the card's own response is its
+ * read-back.
  */
 export function noteReplyDone(session: object, responseId: string): void {
   const state = getVoiceCardState(session);
@@ -107,6 +108,20 @@ export function readBackCardId(
 export function takeCardBlocks(session: object): CoachBlock[] {
   const state = getVoiceCardState(session);
   return state.pendingBlocks.splice(0).map((p) => p.block);
+}
+
+/**
+ * Puts card blocks back for the next record: the message that carried them
+ * was not stored, so no reply shows them yet.
+ */
+export function returnCardBlocks(
+  session: object,
+  blocks: CoachBlock[],
+  responseId: string,
+): void {
+  getVoiceCardState(session).pendingBlocks.unshift(
+    ...blocks.map((block) => ({ block, responseId })),
+  );
 }
 
 /**

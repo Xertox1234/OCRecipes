@@ -76,6 +76,8 @@ export interface TurnHandlers {
     session: VoiceSession,
     event: ResponseCreatedEvent,
   ): MaybePromise;
+  /** The call ended (once). `end()` waits for it. */
+  onEnd?(session: VoiceSession): MaybePromise;
 }
 
 type IntervalHandle = ReturnType<typeof setInterval>;
@@ -326,16 +328,9 @@ export class VoiceSession {
       "coach voice call ended",
     );
     // Set before the socket closes: its own close event re-enters end().
-    this.ending = (async () => {
-      try {
-        await this.opts.hangup(this.callId);
-      } catch (error) {
-        logger.warn(
-          { sessionId: this.sessionId, kind: errorKind(error) },
-          "coach voice hangup failed",
-        );
-      }
-    })();
+    this.ending = Promise.all([this.hangUp(), this.runEndHandler()]).then(
+      () => undefined,
+    );
     try {
       this.socket.close();
     } catch (error) {
@@ -355,6 +350,28 @@ export class VoiceSession {
       }
     }
     return this.ending;
+  }
+
+  private async hangUp(): Promise<void> {
+    try {
+      await this.opts.hangup(this.callId);
+    } catch (error) {
+      logger.warn(
+        { sessionId: this.sessionId, kind: errorKind(error) },
+        "coach voice hangup failed",
+      );
+    }
+  }
+
+  private async runEndHandler(): Promise<void> {
+    try {
+      await this.handlers.onEnd?.(this);
+    } catch (error) {
+      logger.warn(
+        { sessionId: this.sessionId, kind: errorKind(error) },
+        "coach voice end handler failed",
+      );
+    }
   }
 
   private stopTimers(): void {
@@ -463,7 +480,10 @@ export class VoiceSession {
     }
   }
 
-  private callHandler(name: keyof TurnHandlers, event: object): void {
+  private callHandler(
+    name: Exclude<keyof TurnHandlers, "onEnd">,
+    event: object,
+  ): void {
     const fn = this.handlers[name] as
       | ((session: VoiceSession, event: object) => MaybePromise)
       | undefined;

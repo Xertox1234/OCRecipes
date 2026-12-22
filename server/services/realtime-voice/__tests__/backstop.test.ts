@@ -179,13 +179,22 @@ function reply(
 function done(
   socket: FakeSocket,
   id: string,
-  meta: Record<string, string> = {},
+  status: "completed" | "cancelled" | "failed" | "incomplete" = "completed",
 ) {
   socket.emit({
     type: "response.done",
-    response: { id, metadata: { ocr_origin: "server", ...meta } },
+    response: { id, status, metadata: { ocr_origin: "server" } },
   });
 }
+
+const foodBlock = (cardId: string) =>
+  ({
+    type: "write_card",
+    cardId,
+    kind: "food",
+    payload: { items: [], mealType: "lunch", day: "today" },
+    status: "live",
+  }) as unknown as NonNullable<Parameters<typeof noteCardMade>[1]["block"]>;
 
 /** The chat messages stored, as [role, text, metadata]. */
 const stored = () =>
@@ -388,6 +397,138 @@ describe("the Coach's side of a call", () => {
     done(socket, "r2");
     await settle();
     expect(getVoiceCardState(session).readBackDone).toBe(true);
+  });
+
+  it.each([
+    ["cancelled", ["It's on screen. "]],
+    ["incomplete", ["It's on screen. "]],
+    ["failed", ["It's on screen. "]],
+    // A reply that only called tools: nothing was said.
+    ["completed", []],
+  ] as const)(
+    "a %s reply saying %j is not the card's read-back",
+    async (status, deltas) => {
+      const { session, socket } = makeCall();
+      noteCardMade(session, { cardId: "card-1", responseId: "r1" });
+      session.requestReply();
+      reply(socket, "r2", [...deltas]);
+      done(socket, "r2", status);
+      await settle();
+      expect(getVoiceCardState(session).readBackDone).toBe(false);
+
+      // The next reply that is spoken to its end is.
+      session.requestReply();
+      reply(socket, "r3", ["Two eggs for lunch. Save it?"]);
+      done(socket, "r3");
+      await settle();
+      expect(getVoiceCardState(session).readBackDone).toBe(true);
+    },
+  );
+
+  /** A card made by a reply that only called a tool: not shown yet. */
+  async function unseenCard(session: VoiceSession, socket: FakeSocket) {
+    await userSays(socket, "Log two eggs");
+    reply(socket, "r1", []);
+    noteCardMade(session, {
+      cardId: "card-1",
+      responseId: "r1",
+      block: foodBlock("card-1"),
+    });
+    done(socket, "r1");
+    await settle();
+  }
+  const withdrawn = {
+    cardId: "card-1",
+    userId: "1",
+    previous: null,
+  };
+
+  it("a call that ends before a reply shows the card withdraws it", async () => {
+    const { session, socket } = makeCall();
+    await unseenCard(session, socket);
+    expect(mockStorage.withdrawWriteCard).not.toHaveBeenCalled();
+
+    await session.end("user");
+    expect(mockStorage.withdrawWriteCard).toHaveBeenCalledTimes(1);
+    expect(mockStorage.withdrawWriteCard).toHaveBeenCalledWith(withdrawn);
+  });
+
+  it("a call that ends after the card was shown leaves it live (control)", async () => {
+    const { session, socket } = makeCall();
+    await unseenCard(session, socket);
+    session.requestReply();
+    reply(socket, "r2", ["Two eggs. Save it?"]);
+    done(socket, "r2");
+    await settle();
+    await session.end("user");
+    expect(mockStorage.withdrawWriteCard).not.toHaveBeenCalled();
+  });
+
+  it("a card whose message was not stored goes with the next stored reply", async () => {
+    const { session, socket } = makeCall();
+    await unseenCard(session, socket);
+    mockStorage.createChatMessage.mockRejectedValueOnce(new Error("db down"));
+    session.requestReply();
+    reply(socket, "r2", ["Two eggs. Save it?"]);
+    done(socket, "r2");
+    await settle();
+
+    session.requestReply();
+    reply(socket, "r3", ["Shall I save it?"]);
+    done(socket, "r3");
+    await settle();
+    expect(stored().at(-1)).toEqual([
+      "assistant",
+      "Shall I save it?",
+      { voice: true, blocks: [foodBlock("card-1")] },
+    ]);
+    await session.end("user");
+    expect(mockStorage.withdrawWriteCard).not.toHaveBeenCalled();
+  });
+
+  it("a card whose message was never stored is withdrawn when the call ends", async () => {
+    const { session, socket } = makeCall();
+    await unseenCard(session, socket);
+    mockStorage.createChatMessage.mockRejectedValue(new Error("db down"));
+    session.requestReply();
+    reply(socket, "r2", ["Two eggs. Save it?"]);
+    done(socket, "r2");
+    await settle();
+    await session.end("user");
+    expect(mockStorage.withdrawWriteCard).toHaveBeenCalledWith(withdrawn);
+  });
+
+  it("a write that fails after the call ended withdraws its card itself", async () => {
+    const { session, socket } = makeCall();
+    await unseenCard(session, socket);
+    let fail: (error: Error) => void = () => undefined;
+    mockStorage.createChatMessage.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = reject)),
+    );
+    session.requestReply();
+    reply(socket, "r2", ["Two eggs. Save it?"]);
+    done(socket, "r2");
+    await settle();
+    await session.end("user");
+    // The write may still land: nothing is withdrawn under it.
+    expect(mockStorage.withdrawWriteCard).not.toHaveBeenCalled();
+    fail(new Error("db down"));
+    await settle();
+    expect(mockStorage.withdrawWriteCard).toHaveBeenCalledWith(withdrawn);
+  });
+
+  it("a card that can't be withdrawn at the end is logged by kind only", async () => {
+    const { session, socket } = makeCall();
+    await unseenCard(session, socket);
+    mockStorage.withdrawWriteCard.mockRejectedValue(
+      new TypeError("secret db detail"),
+    );
+    await expect(session.end("user")).resolves.toBeUndefined();
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "TypeError" }),
+      expect.any(String),
+    );
+    expect(JSON.stringify(mockLog.warn.mock.calls)).not.toContain("secret");
   });
 
   it("a storage failure is logged by kind only and never throws into the call", async () => {

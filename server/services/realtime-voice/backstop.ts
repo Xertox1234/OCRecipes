@@ -30,7 +30,11 @@ import { VOICE_LINES } from "./config";
 import { HANDOFF_MAX_CHARS } from "./user-turn";
 import { noteReplyDone, takeCardBlocks } from "./voice-card-state";
 import { lastUserLine, recordAssistantReply } from "./voice-record";
-import { dropToolReply, withdrawCardsOf } from "./voice-tools";
+import {
+  dropToolReply,
+  withdrawCardsOf,
+  withdrawUnshownCards,
+} from "./voice-tools";
 import type { VoiceSession } from "./voice-session";
 
 export type BackstopResult =
@@ -163,8 +167,11 @@ export function backstopAtDone(
   }
   if (!state.stopped && state.backstop.flush().unsafe) stop(session, id, state);
   if (!state.stopped) {
-    // A reply let through: the first after a card's own response reads it back.
-    noteReplyDone(session, id);
+    // A reply let through and spoken to its end: the first after a card's own
+    // response reads it back. One cut off, or that only called tools, does not.
+    if (event.response?.status === "completed" && state.backstop.safeText) {
+      noteReplyDone(session, id);
+    }
     return;
   }
   const line = lastUserLine(session);
@@ -217,5 +224,8 @@ export async function recordAtDone(
       { sessionId: session.sessionId, kind: errorKind(error) },
       "coach voice reply not stored",
     );
+    // Its cards wait for the next reply; after the call there is none, and
+    // the end's own sweep ran before they came back.
+    if (session.isEnded) await withdrawUnshownCards(session);
   }
 }
