@@ -26,9 +26,13 @@ vi.mock("../../db", () => ({
 }));
 
 const { moveMealPlanItem } = await import("../meal-plan-move");
-const { createMealPlanConfirmLog, deleteMealPlanConfirmLog } = await import(
-  "../meal-plan-items"
-);
+const {
+  createMealPlanConfirmLog,
+  deleteMealPlanConfirmLog,
+  getMealPlanItems,
+  getMealPlanItemSummaries,
+  getUneatenPlannedMeals,
+} = await import("../meal-plan-items");
 
 const THURSDAY = "2026-05-14";
 const FRIDAY = "2026-05-15";
@@ -110,6 +114,28 @@ describe("moveMealPlanItem", () => {
     expect((await read(item.id)).sortOrder).toBe(5);
     expect(await read(first.id)).toEqual(first);
     expect(await read(second.id)).toEqual(second);
+  });
+
+  it("is listed after them everywhere, even when it was planned first", async () => {
+    const item = await plan({ createdAt: new Date("2026-05-01T10:00:00Z") });
+    const there = await plan({
+      plannedDate: FRIDAY,
+      createdAt: new Date("2026-05-02T10:00:00Z"),
+    });
+
+    await moveMealPlanItem(item.id, user.id, FRIDAY);
+
+    const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
+    const inOrder = [there.id, item.id];
+    expect
+      .soft(ids(await getMealPlanItems(user.id, FRIDAY, FRIDAY)))
+      .toEqual(inOrder);
+    expect
+      .soft(ids(await getMealPlanItemSummaries(user.id, FRIDAY, FRIDAY)))
+      .toEqual(inOrder);
+    expect
+      .soft(ids(await getUneatenPlannedMeals(user.id, FRIDAY)))
+      .toEqual(inOrder);
   });
 
   it("leaves a meal already on that day as it is", async () => {

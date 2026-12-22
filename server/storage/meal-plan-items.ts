@@ -65,7 +65,11 @@ export async function getMealPlanItems(
           : ne(mealPlanItems.audience, "profile"),
       ),
     )
-    .orderBy(mealPlanItems.plannedDate, mealPlanItems.createdAt);
+    .orderBy(
+      mealPlanItems.plannedDate,
+      mealPlanItems.sortOrder,
+      mealPlanItems.createdAt,
+    );
 
   // Batch-fetch related recipes and scanned items
   const recipeIds = [
@@ -190,7 +194,11 @@ export async function getMealPlanItemSummaries(
         ne(mealPlanItems.audience, "profile"),
       ),
     )
-    .orderBy(mealPlanItems.plannedDate, mealPlanItems.createdAt);
+    .orderBy(
+      mealPlanItems.plannedDate,
+      mealPlanItems.sortOrder,
+      mealPlanItems.createdAt,
+    );
 
   const recipeIds = [
     ...new Set(items.filter((i) => i.recipeId).map((i) => i.recipeId!)),
@@ -713,7 +721,7 @@ export async function getUneatenPlannedMeals(
         ),
       ),
     )
-    .orderBy(mealPlanItems.createdAt);
+    .orderBy(mealPlanItems.sortOrder, mealPlanItems.createdAt);
 }
 
 /**

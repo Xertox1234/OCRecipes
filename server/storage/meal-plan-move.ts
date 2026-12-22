@@ -14,8 +14,9 @@ export type MoveMealPlanItemResult =
  *
  * Refuses an item that is not the user's ("not_found") and a meal already
  * logged ("confirmed": the log belongs to the day it was planned for). The row
- * is locked FOR UPDATE and `createMealPlanConfirmLog` locks it FOR SHARE, so a
- * move and a "Log it" at the same moment can't both win.
+ * is locked FOR UPDATE and `createMealPlanConfirmLog` locks it FOR SHARE: a
+ * "Log it" that lands first refuses the move, and one that lands second logs
+ * the moved meal.
  */
 export async function moveMealPlanItem(
   id: number,

@@ -1,8 +1,8 @@
 /**
  * Multi-connection races between "Log it" and a change to the planned meal.
  *
- * Moving a meal to another day and logging it must never both succeed: the log
- * belongs to the day it was planned for.
+ * A logged meal must never move to another day, even when the log is still
+ * being written as the move starts.
  *
  * Changing a planned meal to a family profile's meal and confirming it as the
  * user's intake must never both succeed — a profile's meal is never the user's intake (family profiles spec, anti-goal).
