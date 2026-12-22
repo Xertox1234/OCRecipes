@@ -109,6 +109,11 @@ Found 2026-12-22 by reading the code; "photos: fixed" above was wrong until then
 - Order matters too: "raw apple" matched rose-apple (25 kcal) and "boiled carrots" matched peas
   and carrots; "apple, raw" and "carrots, boiled" matched the right rows. Over 20 foods on CNF
   the database-style order was never worse.
+- A `lookupName` already ends in a preparation, so adding the new one contradicts it and CNF,
+  which needs every query word, finds nothing. Over 24 foods on CNF: display name + method
+  matched 3, `lookupName` + method 0, `lookupName` with its old preparation removed + method
+  13 (`prepLookupName` in `shared/constants/preparation.ts`). Renaming a food drops its
+  `lookupName`, which describes the food the analysis saw.
 
 ## Prevention
 

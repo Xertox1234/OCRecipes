@@ -4,6 +4,7 @@ import {
   foodCategories,
   foodCategorySchema,
   PREPARATION_OPTIONS,
+  prepLookupName,
   INTENT_CONFIG,
   preparationMethodSchema,
 } from "../preparation";
@@ -135,5 +136,59 @@ describe("Preparation Constants", () => {
       });
       expect(result.success).toBe(false);
     });
+  });
+});
+
+describe("prepLookupName", () => {
+  it.each([
+    // No lookup name: the display name as is.
+    [{ name: "Toast" }, "Fried", "Toast, fried"],
+    [{ name: "Banana", lookupName: "bananas, raw" }, "Baked", "bananas, baked"],
+    // Every old prep goes, wherever it stands; the type stays.
+    [
+      {
+        name: "Broccoli",
+        lookupName: "broccoli, chopped, cooked, boiled, drained",
+      },
+      "Raw",
+      "broccoli, chopped, raw",
+    ],
+    [
+      { name: "Rice", lookupName: "rice, white, long-grain, Cooked" },
+      "Fried",
+      "rice, white, long-grain, fried",
+    ],
+    // Spelled with or without the accent, the hyphen or a space.
+    [
+      { name: "Mushrooms", lookupName: "mushrooms, white, sauteed" },
+      "Raw",
+      "mushrooms, white, raw",
+    ],
+    [
+      { name: "Pork chop", lookupName: "pork, chop, pan fried" },
+      "Grilled",
+      "pork, chop, grilled",
+    ],
+    // Cooked, but not something the picker offers.
+    [
+      { name: "Eggs", lookupName: "egg, chicken, whole, scrambled" },
+      "Boiled",
+      "egg, chicken, whole, boiled",
+    ],
+    // The first part is the food itself, never a prep to drop.
+    [{ name: "Raw", lookupName: "raw" }, "Baked", "raw, baked"],
+  ])("%j picked as %s looks up %s", (food, method, expected) => {
+    expect(prepLookupName(food, method)).toBe(expected);
+  });
+
+  it("drops every method the picker offers", () => {
+    const methods = Object.values(PREPARATION_OPTIONS)
+      .flat()
+      .filter((m) => m !== "As Served");
+    for (const old of methods) {
+      expect(
+        prepLookupName({ name: "x", lookupName: `beef, loin, ${old}` }, "Raw"),
+      ).toBe("beef, loin, raw");
+    }
   });
 });
