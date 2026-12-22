@@ -43,7 +43,7 @@ const planned = {
   name: "Lentil soup",
   mealType: "dinner",
   servings: "1.00",
-  calories: 300,
+  calories: "300",
   forFamily: false,
 };
 
@@ -72,7 +72,7 @@ describe("buildDayLogBlock", () => {
         items: [
           { ...logged, servings: 2, loggedAt: "2026-11-26T16:00:00.000Z" },
         ],
-        planned: [{ ...planned, servings: 1 }],
+        planned: [{ ...planned, servings: 1, calories: 300 }],
       },
     });
     expect(storage.getUneatenPlannedMeals).toHaveBeenCalledWith(
@@ -90,9 +90,19 @@ describe("buildDayLogBlock", () => {
         calories: -5,
       })),
     );
+    vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue(
+      Array.from({ length: 200 }, (_, i) => ({
+        ...planned,
+        id: i + 1,
+        name: "y".repeat(5000),
+      })),
+    );
     const block = await buildDayLogBlock("yesterday", ctx);
     expect(block.date).toBe("2026-11-25");
     expect(block.snapshot.items).toHaveLength(DAY_LOG_CARD_MAX_ROWS);
+    expect(block.snapshot.items[0]!.name).toBe("x".repeat(200));
+    expect(block.snapshot.planned).toHaveLength(DAY_LOG_CARD_MAX_ROWS);
+    expect(block.snapshot.planned[0]!.name).toBe("y".repeat(200));
     expect(coachBlockSchema.safeParse(block).success).toBe(true);
   });
 

@@ -686,7 +686,8 @@ total. `forFamily` is true for a meal planned for one family member, which can't
 be confirmed as the user's own.
 
 `mealPlanItemId` is the planned meal the log came from, or null. The numbers are
-for the servings eaten; null when unknown.
+for the servings eaten; null when unknown, except that a logged recipe reads 0
+for a value the recipe doesn't have.
 
 | Status | Description                   |
 | ------ | ----------------------------- |
@@ -1479,9 +1480,9 @@ Authorization: Bearer <token>
 
 **Response** `204 No Content`
 
-| Status | Message                     |
-| ------ | --------------------------- |
-| 404    | The meal has no log to undo |
+| Status | Message               |
+| ------ | --------------------- |
+| 404    | Logged meal not found |
 
 ---
 

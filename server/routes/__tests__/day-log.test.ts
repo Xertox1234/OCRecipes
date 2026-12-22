@@ -79,7 +79,7 @@ describe("GET /api/daily-log", () => {
         name: "Lentil soup",
         mealType: "dinner",
         servings: "2.00",
-        calories: "600" as unknown as number,
+        calories: "600",
         forFamily: true,
       },
     ]);
@@ -127,15 +127,22 @@ describe("GET /api/daily-log", () => {
     });
   });
 
-  it("is today when no date is given", async () => {
-    const before = new Date().toISOString().slice(0, 10);
-    const res = await request(createApp())
-      .get("/api/daily-log")
-      .set("Authorization", "Bearer token")
-      .set("X-Timezone", "UTC");
-    const after = new Date().toISOString().slice(0, 10);
-    expect(res.status).toBe(200);
-    expect([before, after]).toContain(res.body.date);
+  it("is the user's own today when no date is given", async () => {
+    // 03:30 UTC on the 27th is still the 26th in Los Angeles.
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-27T03:30:00Z"),
+    });
+    try {
+      const res = await request(createApp())
+        .get("/api/daily-log")
+        .set("Authorization", "Bearer token")
+        .set("X-Timezone", LA);
+      expect(res.status).toBe(200);
+      expect(res.body.date).toBe("2026-11-26");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["2026-02-30", "today", "2026-11-20T00:00:00Z"])(

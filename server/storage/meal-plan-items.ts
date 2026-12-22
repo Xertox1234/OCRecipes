@@ -646,8 +646,9 @@ export interface UneatenPlannedMeal {
   name: string;
   mealType: string;
   servings: string | null;
-  /** For the servings planned; null when the source has none. */
-  calories: number | null;
+  /** For the servings planned, as the database sends a decimal; null when the
+   *  source has none. */
+  calories: string | null;
   /** Planned for one family profile, so not the user's own intake. */
   forFamily: boolean;
 }
@@ -673,7 +674,7 @@ export async function getUneatenPlannedMeals(
       mealType: mealPlanItems.mealType,
       servings: mealPlanItems.servings,
       calories: sql<
-        number | null
+        string | null
       >`COALESCE(${mealPlanRecipes.caloriesPerServing}, ${scannedItems.calories}) * COALESCE(${mealPlanItems.servings}, 1)`,
       forFamily: sql<boolean>`${mealPlanItems.audience} = 'profile'`,
     })

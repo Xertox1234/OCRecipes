@@ -17,7 +17,7 @@ import { buildDayProgressBlock } from "./day-progress";
 const CARD_NAME_MAX = 200;
 
 /** A nutrient as a number: the database's sums can arrive as strings. */
-const amount = (value: number | null) =>
+const amount = (value: number | string | null) =>
   value === null ? null : Number(value);
 /** Servings as a number; a row without them is one serving. */
 const portion = (value: string | null) => (value === null ? 1 : Number(value));
