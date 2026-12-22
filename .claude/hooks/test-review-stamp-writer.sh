@@ -1086,6 +1086,69 @@ wait
   && ok "late hand-back with the wait off writes no stamp (control)" \
   || bad "late hand-back with the wait off writes no stamp (control)"
 
+# DELIVERED HAND-BACK AS last_assistant_message (2026-12-21, Claude Code 2.1.354). That
+# release fills `last_assistant_message` with the hand-back BODY itself, so $MSG carries the
+# contract and guard (c) runs. Guard (c) read every hand-back body as a possible PRIOR
+# objection, including the one being delivered, so a report's own [WARNING]/[SUGGESTION]
+# lines vetoed its own record: every advisory review under 2.1.354 wrote nothing (6 in a row,
+# 4 of them on PR #2431), while clean ones still stamped. Earlier versions stamped them.
+DELIV_ADVISORY='REVIEWED-SHA: 1234567890abcdef1234567890abcdef12345678
+REVIEWED-FILES:
+client/hooks/useNutritionLookup.ts
+
+What checks out: the diff matches the generator output.
+
+[WARNING] client/hooks/useNutritionLookup.ts:12 — floor drops with no code change
+
+No blocking findings.'
+hb_line() {  # $1 = hand-back body -> one transcript line on stdout
+  jq -nc --arg m "$1" '{type:"assistant", message:{content:[
+    {type:"tool_use", name:"SubagentHandback", input:{message:$m}}]}}'
+}
+deliv_payload() {  # $1 = transcript path, $2 = last_assistant_message
+  jq -n --arg p "$1" --arg m "$2" '{hook_event_name:"SubagentStop", agent_id:"a1",
+    agent_type:"code-reviewer", agent_transcript_path:$p, last_assistant_message:$m}'
+}
+
+# 81. An advisory report delivered both ways (the one hand-back AND last_assistant_message)
+# records `advisory`.
+D81=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$DELIV_ADVISORY" >"$D81"
+deliv_payload "$D81" "$DELIV_ADVISORY" | run_hook 81
+[ "$(jq -r .verdict "$(case_stamp 81)" 2>/dev/null)" = "advisory" ] \
+  && ok "delivered advisory hand-back records advisory" \
+  || bad "delivered advisory hand-back records advisory"
+
+# 82. A blocking report delivered the same way records `findings` -- a record, not silence.
+D82=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$FINDINGS_MSG" >"$D82"
+deliv_payload "$D82" "$FINDINGS_MSG" | run_hook 82
+[ "$(jq -r .verdict "$(case_stamp 82)" 2>/dev/null)" = "findings" ] \
+  && ok "delivered findings hand-back records findings" \
+  || bad "delivered findings hand-back records findings"
+
+# 83. The transcript body keeps a trailing newline that `$(...)` strips from $MSG: still the
+# same delivery, still recorded (same normalisation PRIOR_REPORTS uses, cases 48-51).
+D83=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$DELIV_ADVISORY"$'\n' >"$D83"
+deliv_payload "$D83" "$DELIV_ADVISORY" | run_hook 83
+[ "$(jq -r .verdict "$(case_stamp 83)" 2>/dev/null)" = "advisory" ] \
+  && ok "delivered hand-back with a trailing newline still records" \
+  || bad "delivered hand-back with a trailing newline still records"
+
+# 84. CONTROL, guard (c) still holds: an EARLIER objection hand-back, then a clean one that is
+# delivered. Only the delivered body is excluded, so the objection still refuses the record.
+D84=$(mktemp "$ROOT/transcript-deliv-XXXX"); { hb_line "$FINDINGS_MSG"; hb_line "$CLEAN_MSG"; } >"$D84"
+deliv_payload "$D84" "$CLEAN_MSG" | run_hook 84
+[ ! -f "$(case_stamp 84)" ] \
+  && ok "earlier objection hand-back still refuses a delivered clean one (control)" \
+  || bad "earlier objection hand-back still refuses a delivered clean one (control)"
+
+# 85. CONTROL: one objection hand-back, a DIFFERENT clean contract text delivered -- the
+# laundering shape guard (c) exists for (case 36's family) still writes nothing.
+D85=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$FINDINGS_MSG" >"$D85"
+deliv_payload "$D85" "$CLEAN_MSG" | run_hook 85
+[ ! -f "$(case_stamp 85)" ] \
+  && ok "objection hand-back plus a different clean text writes nothing (control)" \
+  || bad "objection hand-back plus a different clean text writes nothing (control)"
+
 # Pin the assertion TOTAL, mirroring test-cmd-detect.sh's own EXPECTED_TOTAL pin. Without it a row that is
 # skipped -- a `command not found` on a tool a fixture needs, an early `exit` in a helper,
 # a truncated file -- subtracts silently and the suite still prints a clean pass/0 fail.
@@ -1131,7 +1194,8 @@ got=$(jq -r '.reviewed_files_digest // ""' "$(case_stamp locale)" 2>/dev/null)
 rm -rf "$LOCALE_BIN"
 
 # 117 -> 118 (2026-11-24, locale-independent digest): +1.
-EXPECTED_TOTAL=118
+# 118 -> 123 (2026-12-21): +5, the delivered hand-back excluded from guard (c) (cases 81-85).
+EXPECTED_TOTAL=123
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

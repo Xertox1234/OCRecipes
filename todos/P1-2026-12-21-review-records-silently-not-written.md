@@ -1,6 +1,6 @@
 ---
 title: "Review records silently stop being written, so the merge guard blocks reviewed PRs"
-status: backlog
+status: in-progress
 priority: high
 created: 2026-12-21
 updated: 2026-12-21
@@ -64,15 +64,31 @@ reopened on 2026-11-30. Start there. Candidates to check first:
 
 ## Acceptance Criteria
 
-- [ ] Root cause identified and written down here (which path drops the record, with the
-      measured evidence).
+- [x] Root cause identified and written down here (which path drops the record, with the
+      measured evidence). See "Root cause" below.
 - [ ] A background `code-reviewer` dispatch that hands back a clean or advisory report for a
       PR head writes `<stamp dir>/<head sha>/code-reviewer.json`. Prove it on a real dispatch,
       not only on a constructed payload.
 - [ ] When the writer decides NOT to write a record, it says why somewhere an agent can see
       (for example a one-line reason in a log file next to the stamp dir). Then a silent "no
       record" can be diagnosed in seconds instead of by re-running reviews.
-- [ ] A regression test in the hook's self-test covers the transcript shape seen on 2026-12-21.
+- [x] A regression test in the hook's self-test covers the transcript shape seen on 2026-12-21
+      (cases 81-85 in `test-review-stamp-writer.sh`).
+
+## Root cause (2026-12-21)
+
+Claude Code 2.1.354 fills `last_assistant_message` with the hand-back body itself. The writer's
+guard (c) then read every hand-back body as a possible PRIOR objection, the delivered one
+included, so an advisory report's own `[WARNING]`/`[SUGGESTION]` lines vetoed its own record.
+Clean reports carry no severity word, so they still stamped (14:51); all 9 earlier code-reviewer advisory
+records were written under versions before 2.1.354. Evidence: a watcher outside the sandbox saw the writer run
+for under 0.2 s with the hand-back already in the transcript; replaying the failing transcript
+stamps `advisory` with the field null and writes nothing with the field set to the hand-back
+body. Fixed by excluding the delivered body from `HB_BODIES` by value, as `PRIOR_REPORTS`
+already did. Full entry: `docs/harness-residuals.md`, "HIT IN REAL USE 2026-12-21".
+
+Still open after that fix: the real-dispatch proof (re-review #2431 once the fix is on main) and
+the skip-reason log.
 
 ## Implementation Notes
 
