@@ -11,9 +11,9 @@ Phase 4 (https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ). Builds on Phases 2 
 
 - **Taps in the five mini apps are free.** Ticking, changing an amount, moving a meal, saving and
   undoing call the app's own server routes, never the Coach. The exception is "Ask again" on an
-  expired card. Outside the mini apps, two kinds of tap still send a Coach message, as today: "Add to
-  plan" and "Add to groceries" on a recipe card (they come back as a save card), and the recipe
-  search buttons (section 6).
+  expired card. Outside the mini apps, some taps still send a Coach message, as today: quick
+  replies, sending a form, the recipe search buttons (section 6), and "Add to plan" and "Add to
+  groceries" on a recipe card (with Coach Pro they come back as a save card).
 - **The server fills every number.** The model asks for a card by name and never writes its figures,
   meals or items. A card the model writes itself is dropped, as `day_progress` is today.
 - **Cards stay current.** They store what to look up, not the answer, and re-read it on screen. A log
@@ -36,6 +36,9 @@ Owner ruling, 2026-12-22: "Free can see and use anything that does not use or ma
   pantry button, and cook mode with its timers and hands-free words.
 - **Needs AI, so today's limits stay:** Coach messages, the cards that come in Coach replies, recipe
   search in the chat, and "Ask again".
+- **Free replies are text only.** The server puts no cards in a Free reply, save cards included, and
+  this phase keeps that. A lapsed subscriber's old save cards stay read-only (owner ruling
+  2026-11-30), though saving one makes no AI call: the newer ruling is general and didn't name them.
 - **Opening without the Coach:** cards arrive in Coach replies, so Free needs another way in. Today,
   Plan and Grocery in the side menu open the full-height views in the chat, for everyone. "Start
   cooking" on a recipe opened from the menu starts cook mode in the chat.
@@ -96,7 +99,7 @@ Every save card: food, plan, grocery, pantry, goals, allergy, reminders and fami
 | After Undo          | The line offers "Add again", which reopens the card with the user's edits, unless a newer save card has replaced it or the day has ended.                                                                                              |
 | Save fails          | The card stays, says nothing changed, and offers "Try again".                                                                                                                                                                          |
 | Expires after a day | A card not saved by the end of the day it was made, in the user's time zone, shows "Closed · nothing was saved", and the save route refuses it. Food cards do this already; it is new for the others and applies to the old Coach too. |
-| "Ask again"         | On an expired card. Sends the request again, so it is a paid Coach message.                                                                                                                                                            |
+| "Ask again"         | On an expired card, with Coach Pro only. Sends the request again, so it is a paid Coach message. Without Coach Pro the button is hidden: the reply could not bring a card back.                                                        |
 | Older apps          | They already draw an expired card, so this needs no flag.                                                                                                                                                                              |
 | Reduce Motion       | The green fades in and out; nothing folds or grows.                                                                                                                                                                                    |
 
