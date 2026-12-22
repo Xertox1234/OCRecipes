@@ -26,6 +26,7 @@ import {
 } from "@/components/RecipeDetailContent";
 import { RecipeDetailSkeleton } from "@/components/recipe-detail";
 import { RecipeTriedBar } from "@/components/RecipeTriedBar";
+import { ReportRecipeButton } from "@/components/ReportRecipeButton";
 import type { IngredientItem } from "@/components/recipe-detail";
 import {
   formatTimeDisplay,
@@ -380,7 +381,12 @@ export default function FeaturedRecipeDetailScreen() {
           heroTopInset={sheetTop}
           onHeroImageError={() => setFailedHeroUri(imageUri ?? null)}
           afterInstructions={
-            showTriedBar ? <RecipeTriedBar recipeId={recipeId} /> : null
+            showTriedBar ? (
+              <>
+                <RecipeTriedBar recipeId={recipeId} />
+                <ReportRecipeButton recipeId={recipeId} />
+              </>
+            ) : null
           }
         />
       )}

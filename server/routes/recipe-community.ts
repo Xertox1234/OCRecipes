@@ -1,10 +1,16 @@
 import type { Express, Response } from "express";
+import { z } from "zod";
 import { storage } from "../storage";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
+import { RECIPE_REPORT_REASON_IDS } from "@shared/constants/recipe-report";
 import { crudRateLimit } from "./_rate-limiters";
-import { handleRouteError, parsePositiveIntParam } from "./_helpers";
+import {
+  formatZodError,
+  handleRouteError,
+  parsePositiveIntParam,
+} from "./_helpers";
 
 /**
  * Parse :id and gate on public visibility. Sends 400/404 and returns null on
@@ -44,6 +50,11 @@ async function setTried(
   }
 }
 
+// Strict: a report takes a reason from the list and nothing else.
+const reportSchema = z
+  .object({ reason: z.enum(RECIPE_REPORT_REASON_IDS) })
+  .strict();
+
 export function register(app: Express): void {
   // Inline arrow (not a bare factory call): the auth-wiring static scan ends
   // its middleware window at the handler's `=>`.
@@ -59,6 +70,32 @@ export function register(app: Express): void {
     requireAuth,
     crudRateLimit,
     (req: AuthenticatedRequest, res: Response) => setTried(req, res, false),
+  );
+
+  app.post(
+    "/api/recipes/:id/report",
+    requireAuth,
+    crudRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const parsed = reportSchema.safeParse(req.body);
+        if (!parsed.success) {
+          sendError(
+            res,
+            400,
+            formatZodError(parsed.error),
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+        const recipeId = await resolvePublicRecipeId(req, res);
+        if (recipeId === null) return;
+        await storage.reportRecipe(req.userId, recipeId, parsed.data.reason);
+        res.status(204).send();
+      } catch (error) {
+        handleRouteError(res, error, "report recipe");
+      }
+    },
   );
 
   app.get(
