@@ -88,6 +88,8 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   // Preparation methods per food item (index → method string)
   const [prepMethods, setPrepMethods] = useState<Record<number, string>>({});
   const [prepLoading, setPrepLoading] = useState<Record<number, boolean>>({});
+  // Latest method picked per food, so a slow lookup can't overwrite a newer pick
+  const latestPrepRef = useRef<Record<number, string>>({});
 
   // Recipe modal visibility
   const [showRecipeModal, setShowRecipeModal] = useState(false);
@@ -255,33 +257,46 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const handlePrepMethodChange = useCallback(
     async (index: number, method: string) => {
       setPrepMethods((prev) => ({ ...prev, [index]: method }));
+      latestPrepRef.current[index] = method;
 
-      // "As Served" means use the original nutrition — no re-lookup needed
-      if (method === "As Served") return;
+      const isLatest = () => latestPrepRef.current[index] === method;
+      const analyzed = analysisResult?.foods[index]?.nutrition ?? null;
+      const finish = (nutrition: FoodItem["nutrition"]) => {
+        if (!isLatest()) return;
+        setFoods((prev) => {
+          const updated = [...prev];
+          updated[index] = { ...updated[index], nutrition };
+          return updated;
+        });
+        setPrepLoading((prev) => ({ ...prev, [index]: false }));
+      };
 
       const food = foods[index];
       if (!food) return;
 
-      const query = `${method.toLowerCase()} ${food.quantity} ${food.name}`;
+      // "As Served" means use the original nutrition — no re-lookup needed
+      if (method === "As Served") {
+        finish(analyzed);
+        return;
+      }
 
       setPrepLoading((prev) => ({ ...prev, [index]: true }));
       try {
-        const nutrition = await lookupNutritionByPrep(query);
-        if (nutrition) {
-          setFoods((prev) => {
-            const updated = [...prev];
-            updated[index] = { ...updated[index], nutrition };
-            return updated;
-          });
-        }
+        // Database-style order: "apple, raw" finds the apple, "raw apple" a
+        // rose-apple.
+        const nutrition = await lookupNutritionByPrep(
+          `${food.name}, ${method.toLowerCase()}`,
+          { quantity: food.quantity, grams: food.grams },
+        );
+        // On a miss, never keep the numbers of the method picked before.
+        finish(nutrition ?? analyzed);
       } catch (err) {
-        // Keep previous nutrition on error, but report it (R48).
+        // Same on an error, but report it (R48).
         logger.error("Prep-method lookup failed", err);
-      } finally {
-        setPrepLoading((prev) => ({ ...prev, [index]: false }));
+        finish(analyzed);
       }
     },
-    [foods],
+    [foods, analysisResult],
   );
 
   const handleFollowUpAnswer = async (question: string, answer: string) => {

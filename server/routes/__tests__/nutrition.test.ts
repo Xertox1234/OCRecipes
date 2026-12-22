@@ -290,6 +290,99 @@ describe("Nutrition Routes", () => {
     });
   });
 
+  describe("GET /api/nutrition/lookup for a portion", () => {
+    async function lookupPortion(params: string) {
+      return request(app)
+        .get(
+          `/api/nutrition/lookup?name=chicken%20breast%2C%20grilled${params}`,
+        )
+        .set("Authorization", "Bearer token");
+    }
+
+    it("scales a per-100 g row to the portion's grams", async () => {
+      vi.mocked(lookupNutrition).mockResolvedValue(
+        createMockNutritionData({
+          calories: 150,
+          protein: 30,
+          servingSize: "100g",
+          source: "cnf",
+        }),
+      );
+
+      const res = await lookupPortion("&quantity=6%20oz&grams=170");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        calories: 255,
+        protein: 51,
+        servingSize: "6 oz (170 g)",
+      });
+    });
+
+    it.each(["api-ninjas", "cache"] as const)(
+      "does not scale a per-serving row twice (source %s)",
+      async (source) => {
+        vi.mocked(lookupNutrition).mockResolvedValue(
+          createMockNutritionData({
+            calories: 255,
+            servingSize: "170g",
+            source,
+          }),
+        );
+
+        const res = await lookupPortion("&quantity=6%20oz&grams=170");
+
+        expect(res.body.calories).toBe(255);
+      },
+    );
+
+    it("answers per 100 g, marked, when the portion's weight is unknown", async () => {
+      vi.mocked(lookupNutrition).mockResolvedValue(
+        createMockNutritionData({
+          calories: 255,
+          servingSize: "170g",
+          source: "api-ninjas",
+        }),
+      );
+
+      const res = await lookupPortion("&quantity=1%20piece");
+
+      expect(res.body).toMatchObject({
+        calories: 150,
+        servingSize: "100 g (portion unknown)",
+      });
+    });
+
+    it("returns the row untouched when no portion is asked for", async () => {
+      const row = createMockNutritionData({
+        calories: 150,
+        servingSize: "100g",
+      });
+      vi.mocked(lookupNutrition).mockResolvedValue(row);
+
+      const res = await lookupPortion("");
+
+      expect(res.body).toEqual(row);
+    });
+
+    it.each([
+      "&quantity=6%20oz&grams=0",
+      "&quantity=6%20oz&grams=-5",
+      "&quantity=6%20oz&grams=5001",
+      "&quantity=6%20oz&grams=abc",
+      "&quantity=6%20oz&grams=0x10",
+      "&quantity=6%20oz&grams=",
+      "&grams=170",
+    ])("returns 400 for a bad portion (%s)", async (params) => {
+      vi.mocked(lookupNutrition).mockClear();
+
+      const res = await lookupPortion(params);
+
+      expect(res.status).toBe(400);
+      expect(lookupNutrition).not.toHaveBeenCalled();
+    });
+  });
+
   describe("GET /api/nutrition/barcode/:code", () => {
     it("returns product data for valid barcode", async () => {
       vi.mocked(lookupBarcode).mockResolvedValue({

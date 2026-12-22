@@ -8,6 +8,8 @@ import { usePhotoAnalysis } from "../usePhotoAnalysis";
 import {
   calculateTotals,
   confirmPhotoAnalysis,
+  lookupNutritionByPrep,
+  type FoodItem,
   type PhotoAnalysisResponse,
 } from "@/lib/photo-upload";
 import { ApiError } from "@/lib/api-error";
@@ -195,10 +197,10 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
     },
   };
 
-  async function renderAnalyzed() {
-    mockUploadPhotoForAnalysis.mockResolvedValue(
-      makeResponse({ foods: [food, { ...food, name: "Butter" }] }),
-    );
+  async function renderAnalyzed(
+    foods: FoodItem[] = [food, { ...food, name: "Butter" }],
+  ) {
+    mockUploadPhotoForAnalysis.mockResolvedValue(makeResponse({ foods }));
     const hook = renderUsePhotoAnalysis("file://meal.jpg");
     await waitFor(() => expect(hook.result.current.selectedItems.size).toBe(2));
     // Drop the analysis-complete haptic so assertions see only the log path.
@@ -239,13 +241,136 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
     });
   });
 
+  it("looks up a new prep method by food, with the portion to scale to", async () => {
+    vi.mocked(lookupNutritionByPrep).mockResolvedValue({
+      ...food.nutrition,
+      calories: 310,
+    });
+    const { result } = await renderAnalyzed([
+      { ...food, grams: 60 },
+      { ...food, name: "Butter" },
+    ]);
+
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "Fried");
+    });
+    // No weight estimate: still a portion request, so the server marks it.
+    await act(async () => {
+      await result.current.handlePrepMethodChange(1, "Raw");
+    });
+
+    // The quantity stays out of the name: it makes the food match nothing.
+    expect(vi.mocked(lookupNutritionByPrep).mock.calls).toEqual([
+      ["Toast, fried", { quantity: "2 slices", grams: 60 }],
+      ["Butter, raw", { quantity: "2 slices", grams: undefined }],
+    ]);
+    expect(result.current.foods[0].nutrition?.calories).toBe(310);
+  });
+
+  it("puts the analyzed nutrition back when the prep returns to As Served", async () => {
+    vi.mocked(lookupNutritionByPrep).mockResolvedValue({
+      ...food.nutrition,
+      calories: 310,
+    });
+    const { result } = await renderAnalyzed();
+
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "Fried");
+    });
+    expect(result.current.foods[0].nutrition?.calories).toBe(310);
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "As Served");
+    });
+
+    expect(result.current.foods[0].nutrition?.calories).toBe(240);
+  });
+
+  it.each([
+    ["finds nothing", () => Promise.resolve(null)],
+    ["fails", () => Promise.reject(new Error("503: upstream"))],
+  ])(
+    "does not keep the previous prep's nutrition when a lookup %s",
+    async (_case, answer) => {
+      const { logger } = await import("@/lib/logger");
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      try {
+        vi.mocked(lookupNutritionByPrep)
+          .mockResolvedValueOnce({ ...food.nutrition, calories: 310 })
+          .mockImplementationOnce(answer);
+        const { result } = await renderAnalyzed();
+
+        await act(async () => {
+          await result.current.handlePrepMethodChange(0, "Fried");
+        });
+        await act(async () => {
+          await result.current.handlePrepMethodChange(0, "Steamed");
+        });
+
+        expect(result.current.foods[0].nutrition?.calories).toBe(240);
+        expect(result.current.prepLoading[0]).toBe(false);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
+
+  it("stays loading when an older lookup lands before the newer one", async () => {
+    const answers: ((n: typeof food.nutrition) => void)[] = [];
+    vi.mocked(lookupNutritionByPrep).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const { result } = await renderAnalyzed();
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.handlePrepMethodChange(0, "Fried");
+      second = result.current.handlePrepMethodChange(0, "Steamed");
+    });
+    await act(async () => {
+      answers[0]({ ...food.nutrition, calories: 310 });
+      await first;
+    });
+    expect(result.current.prepLoading[0]).toBe(true);
+    expect(result.current.foods[0].nutrition?.calories).toBe(240);
+
+    await act(async () => {
+      answers[1]({ ...food.nutrition, calories: 250 });
+      await second;
+    });
+    expect(result.current.prepLoading[0]).toBe(false);
+    expect(result.current.foods[0].nutrition?.calories).toBe(250);
+  });
+
+  it("ignores a lookup that lands after the prep method changed again", async () => {
+    let answer!: (n: typeof food.nutrition) => void;
+    vi.mocked(lookupNutritionByPrep).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { result } = await renderAnalyzed();
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.handlePrepMethodChange(0, "Fried");
+    });
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "As Served");
+      answer({ ...food.nutrition, calories: 310 });
+      await pending;
+    });
+
+    expect(result.current.foods[0].nutrition?.calories).toBe(240);
+    expect(result.current.prepLoading[0]).toBe(false);
+  });
+
   // R48: these direct-call catch blocks bypass MutationCache.onError, so a
   // systematic 5xx / contract break was invisible off-device.
   it("reports a failed prep-method lookup (keeps the previous nutrition)", async () => {
     const { logger } = await import("@/lib/logger");
     const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
     try {
-      const { lookupNutritionByPrep } = await import("@/lib/photo-upload");
       const boom = new Error("500: upstream");
       vi.mocked(lookupNutritionByPrep).mockRejectedValue(boom);
       const { result } = await renderAnalyzed();

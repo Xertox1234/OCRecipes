@@ -4,10 +4,10 @@ track: bug
 category: logic-errors
 tags: [architecture, ai-prompting, nutrition, unit-conversion, caching]
 module: server
-applies_to: [server/services/portion-nutrition.ts, server/services/food-nlp.ts, server/services/nutrition-lookup.ts, server/services/cooking-session.ts, server/routes/photos.ts, server/routes/beverages.ts, server/services/write-cards/food.ts]
+applies_to: [server/services/portion-nutrition.ts, server/services/food-nlp.ts, server/services/nutrition-lookup.ts, server/services/cooking-session.ts, server/routes/photos.ts, server/routes/beverages.ts, server/services/write-cards/food.ts, server/routes/nutrition.ts, client/hooks/usePhotoAnalysis.ts, client/lib/photo-upload.ts]
 symptoms: ["A logged entry's calories are the food's per-100 g values regardless of the amount typed — \"2 eggs and toast\" = 470 + 305 kcal", "The lookup result carries servingSize \"100g\" while the UI shows the user's own quantity", "The only source that returns a per-serving value (API Ninjas) is the last-resort fallback, so the bug hides on the rare path that happens to work"]
 created: 2026-09-27
-last_updated: 2026-11-15
+last_updated: 2026-12-22
 severity: high
 ---
 
@@ -92,8 +92,28 @@ egg (#1881).
 - The card's test passed because its fixture used `servingSize: "1 large"`, a basis no source
   returns. Build lookup fixtures from a row a source really returned.
 
+### A sixth caller, on the client, that the photo fix missed
+
+PR #1129 fixed the photo **analyze and refine** routes only. The prep-method picker on the
+same screen (`handlePrepMethodChange` in `client/hooks/usePhotoAnalysis.ts`) looked up
+`"<method> <quantity> <name>"` through `GET /api/nutrition/lookup`, a pass-through of
+`lookupNutrition`, and wrote the raw row over the scaled nutrition, which the log then saved.
+Found 2026-12-22 by reading the code; "photos: fixed" above was wrong until then.
+
+- The route now takes the portion (`quantity`, optional `grams`) and answers with
+  `portionNutrition`. `quantity` switches scaling on, not `grams`: a food of unknown weight has
+  no `grams` and must still come back marked "100 g (portion unknown)". A request with only
+  `name` (manual product search, installed builds) keeps the raw row.
+- Scaling alone would have changed little: with the quantity in the query, CNF matched 0 of 12
+  foods and USDA 0 of the 6 tried before its rate limit. Without it CNF matched 7 of 12.
+- Order matters too: "raw apple" matched rose-apple (25 kcal) and "boiled carrots" matched peas
+  and carrots; "apple, raw" and "carrots, boiled" matched the right rows. Over 20 foods on CNF
+  the database-style order was never worse.
+
 ## Prevention
 
+- A server-side grep of `lookupNutrition` callers misses client code that reaches it through a
+  route. Grep the client for `/api/nutrition/lookup` too.
 - Any caller of `lookupNutrition` / `batchNutritionLookup` that logs or displays values must scale them to a known portion through the result's `servingSize`. Grep the callers when touching the lookup chain. The copy-through shape recurs.
 - Test a per-100 g source, a per-serving source (no double scaling), a **cache hit** (`source: "cache"`), and the unknown-weight case. A mock returning strings with a `productName` field (the old test) exercises none of these.
 - Before scaling a caller, print what each bare name it sends matches (row + kcal/100 g). A dense wrong row (powder, dehydrated, flour) is a stop-and-fix, not a disclosure.
@@ -107,7 +127,8 @@ egg (#1881).
 - `server/services/barcode-lookup.ts`: `parseServingGrams`, `scaleNutrients`
 - `server/services/write-cards/food.ts`: `lookupPerUnit`, the coach food card (PR #1881)
 - `server/routes/beverages.ts`: fixed by `todos/archive/P1-2026-09-27-beverage-log-uses-per-100g-nutrition-as-the-drink.md` (PR #1124)
-- `server/services/cooking-session.ts`, `server/routes/photos.ts`: fixed by `todos/archive/P1-2026-09-27-photo-and-cooking-nutrition-use-per-100g-as-the-portion.md` (PR #1127 cooking; PR #1129 photo, which also asks the model for a `lookupName`, as Quick Log does)
+- `server/services/cooking-session.ts`, `server/routes/photos.ts`: fixed by `todos/archive/P1-2026-09-27-photo-and-cooking-nutrition-use-per-100g-as-the-portion.md` (PR #1127 cooking; PR #1129 photo analyze + refine, which also asks the model for a `lookupName`, as Quick Log does)
+- `client/hooks/usePhotoAnalysis.ts`, `server/routes/nutrition.ts`: the photo prep-method re-lookup, fixed 2026-12-22
 
 ## See Also
 
