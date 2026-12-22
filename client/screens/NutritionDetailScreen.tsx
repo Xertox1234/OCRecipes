@@ -52,6 +52,7 @@ import { CapturedPhotos } from "@/components/nutrition/CapturedPhotos";
 import { VerificationPanel } from "@/components/nutrition/VerificationPanel";
 import { MicronutrientSection } from "@/components/MicronutrientSection";
 import { ServingControls } from "@/components/ServingControls";
+import { DataSourceCredit } from "@/components/nutrition/DataSourceCredit";
 import { ScanConflictPrompt } from "@/components/ScanConflictPrompt";
 import { useNutritionLookup } from "@/hooks/useNutritionLookup";
 import { useOfflineGuard } from "@/hooks/useOfflineGuard";
@@ -655,6 +656,7 @@ export default function NutritionDetailScreen() {
         >
           Informational only — not medical advice.
         </ThemedText>
+        {barcode ? <DataSourceCredit /> : null}
       </ScrollView>
 
       {/* The log action is sticky, not the last thing you scroll to — an

@@ -3493,10 +3493,17 @@ Barcodes are automatically expanded to common variants (zero-padded, check-digit
     "carbs": 24,
     "fat": 1.5,
     "source": "usda",
-    "verified": false
+    "verified": false,
+    "attribution": {
+      "text": "May include information from Open Food Facts, made available under the Open Database License (ODbL).",
+      "sourceUrl": "https://world.openfoodfacts.org",
+      "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+    }
   }
 }
 ```
+
+A product with no verification data, on any tier, comes with an `attribution` object. Keep this credit wherever you show or redistribute the data.
 
 **Response (Paid Tier)** `200 OK`
 

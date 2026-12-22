@@ -476,6 +476,19 @@ describe("NutritionDetailScreen — For you / Heads up flags (Task 13)", () => {
     ).toBeTruthy();
   });
 
+  it("credits Open Food Facts on a barcode product, and not without a barcode", () => {
+    mockUseNutritionLookup.mockReturnValue(baseHookReturn({ calories: 42 }));
+
+    mockRoute.params = { barcode: "5449000000996", ocrText: null };
+    const withBarcode = renderComponent(<NutritionDetailScreen />);
+    expect(withBarcode.queryByText(/Open Food Facts/)).toBeTruthy();
+    withBarcode.unmount();
+
+    mockRoute.params = IMAGE_ROUTE_PARAMS;
+    const withoutBarcode = renderComponent(<NutritionDetailScreen />);
+    expect(withoutBarcode.queryByText(/Open Food Facts/)).toBeNull();
+  });
+
   /**
    * The disclaimer's correctness is that it has NO gate — it qualifies claims
    * made from three different components, so it cannot belong to any one of

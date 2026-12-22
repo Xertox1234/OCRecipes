@@ -65,6 +65,7 @@ import {
   FontFamily,
 } from "@/constants/theme";
 import {
+  DATA_SOURCES_URL,
   HEALTH_PRIVACY_POLICY_URL,
   PRIVACY_POLICY_URL,
   TERMS_URL,
@@ -809,6 +810,35 @@ export default function SettingsScreen() {
             <ThemedText style={styles.settingsLabel}>
               Terms of Service
             </ThemedText>
+          </View>
+          <Feather
+            name="external-link"
+            size={18}
+            color={theme.textSecondary}
+            accessible={false}
+          />
+        </Pressable>
+        <View style={[styles.divider, { backgroundColor: theme.border }]} />
+        <Pressable
+          onPress={() =>
+            openLegalUrl(DATA_SOURCES_URL, "our data sources page")
+          }
+          accessibilityLabel="Data Sources"
+          accessibilityRole="link"
+          accessibilityHint="Opens our data sources in your browser"
+          style={({ pressed }) => [
+            styles.settingsItem,
+            pressed && { opacity: 0.7 },
+          ]}
+        >
+          <View style={styles.settingsItemLeft}>
+            <Feather
+              name="database"
+              size={20}
+              color={theme.textSecondary}
+              accessible={false}
+            />
+            <ThemedText style={styles.settingsLabel}>Data Sources</ThemedText>
           </View>
           <Feather
             name="external-link"
