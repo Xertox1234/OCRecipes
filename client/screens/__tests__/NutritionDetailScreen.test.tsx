@@ -32,19 +32,25 @@ import type { ScanPhase } from "@/camera/types/scan-phase";
  * `mockNavigate` is hoisted (not a fresh `vi.fn()` per `useNavigation()` call)
  * so a test can assert against a stable reference — see the verification-panel
  * CTA test below. */
-const { mockUseNutritionLookup, mockRoute, mockNavigate, focusEffectCb } =
-  vi.hoisted(() => ({
-    mockUseNutritionLookup: vi.fn(),
-    // Inline literal, not a const: `vi.hoisted` runs before module-level
-    // bindings are initialised, so a reference here would be a TDZ error.
-    mockRoute: {
-      params: { imageUri: "file:///manual.jpg" } as Record<string, unknown>,
-    },
-    mockNavigate: vi.fn(),
-    // Captures the screen's useFocusEffect callback so a test can simulate a
-    // refocus; never auto-fires, so tests that do not invoke it are unaffected.
-    focusEffectCb: { current: null as (() => void) | null },
-  }));
+const {
+  mockUseNutritionLookup,
+  mockRoute,
+  mockNavigate,
+  mockPopTo,
+  focusEffectCb,
+} = vi.hoisted(() => ({
+  mockUseNutritionLookup: vi.fn(),
+  // Inline literal, not a const: `vi.hoisted` runs before module-level
+  // bindings are initialised, so a reference here would be a TDZ error.
+  mockRoute: {
+    params: { imageUri: "file:///manual.jpg" } as Record<string, unknown>,
+  },
+  mockNavigate: vi.fn(),
+  mockPopTo: vi.fn(),
+  // Captures the screen's useFocusEffect callback so a test can simulate a
+  // refocus; never auto-fires, so tests that do not invoke it are unaffected.
+  focusEffectCb: { current: null as (() => void) | null },
+}));
 
 const IMAGE_ROUTE_PARAMS: Record<string, unknown> = {
   imageUri: "file:///manual.jpg",
@@ -53,6 +59,7 @@ const IMAGE_ROUTE_PARAMS: Record<string, unknown> = {
 afterEach(() => {
   mockRoute.params = IMAGE_ROUTE_PARAMS;
   mockNavigate.mockClear();
+  mockPopTo.mockClear();
   focusEffectCb.current = null;
 });
 
@@ -79,7 +86,7 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: mockNavigate }),
+  useNavigation: () => ({ navigate: mockNavigate, popTo: mockPopTo }),
   useRoute: () => mockRoute,
   useFocusEffect: (cb: () => void) => {
     focusEffectCb.current = cb;
@@ -669,6 +676,32 @@ describe("NutritionDetailScreen — log gate (Task 6)", () => {
     expect(queryByText("Add to Today")).toBeNull();
     expect(queryByText(GATED_LABEL)).toBeNull();
     expect(getByText("Scan the nutrition label")).toBeTruthy();
+  });
+
+  it("goes back to the barcode scanner from an unknown barcode", () => {
+    const { getByText } = renderScanRoute(GATED, {
+      productName: "Unknown Product",
+      barcode: "06772408",
+    });
+
+    fireEvent.click(getByText("Scan barcode again"));
+
+    // popTo, not navigate: navigate would stack a second camera screen on top
+    // of the one this page was opened from. No params, so the scanner opens on
+    // its barcode step whatever mode it was in before.
+    expect(mockPopTo).toHaveBeenCalledTimes(1);
+    expect(mockPopTo).toHaveBeenCalledWith("Scan");
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a rescan once the product is known", () => {
+    const { queryByText } = renderScanRoute(GATED, {
+      productName: "Sparkling Water",
+      calories: 0,
+      barcode: "06772408",
+    });
+
+    expect(queryByText("Scan barcode again")).toBeNull();
   });
 
   it("re-gates after a manual search replaces the acknowledged numbers", () => {
