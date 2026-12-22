@@ -66,7 +66,8 @@ export default function AllergiesScreen() {
   const scrollOffset = useRef(0);
   const viewportHeight = useRef(0);
   const gridTop = useRef(0);
-  const questionTop = useRef<number | null>(null);
+  // Each allergen row's top, measured from the grid.
+  const rowTops = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (Platform.OS === "ios" && selectedAllergen) {
@@ -112,9 +113,12 @@ export default function AllergiesScreen() {
       setError(missingSeverityMessage(selectedAllergen));
       setShakeKey((k) => k + 1);
       haptics.notification(Haptics.NotificationFeedbackType.Error);
-      if (questionTop.current !== null) {
+      // To the allergen's own row, not its question: a second tap on the row
+      // is the way to cancel.
+      const rowTop = rowTops.current[selectedAllergen];
+      if (rowTop !== undefined) {
         scrollRef.current?.scrollTo({
-          y: Math.max(0, questionTop.current - Spacing.md),
+          y: Math.max(0, gridTop.current + rowTop - Spacing.md),
           animated: true,
         });
       }
@@ -173,6 +177,9 @@ export default function AllergiesScreen() {
                 <SelectableTile
                   shape="row"
                   onPress={() => toggleAllergen(allergen.id)}
+                  onLayout={(e) => {
+                    rowTops.current[allergen.id] = e.nativeEvent.layout.y;
+                  }}
                   // Selection is spoken by the checkbox's checked state, not the label.
                   accessibilityLabel={`${allergen.name}${selected && severity ? `, severity: ${severity}` : ""}`}
                   accessibilityRole="checkbox"
@@ -242,7 +249,6 @@ export default function AllergiesScreen() {
                     onLayout={(e) => {
                       const { y, height } = e.nativeEvent.layout;
                       const top = gridTop.current + y;
-                      questionTop.current = top;
                       const target = scrollToReveal(
                         { top, bottom: top + height },
                         {
