@@ -21,6 +21,7 @@ import {
 } from "@shared/constants/recipe-report";
 
 const DONE_TEXT = "Reported. Thank you.";
+const QUEUED_TEXT = "Report saved. We'll send it when you're back online.";
 const QUESTION = "What is wrong with this recipe?";
 
 /**
@@ -33,7 +34,7 @@ export function ReportRecipeButton({ recipeId }: { recipeId: number }) {
   const haptics = useHaptics();
   const { mutateAsync } = useReportRecipe(recipeId);
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState(false);
+  const [doneText, setDoneText] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Read synchronously: two fast taps land before `sending` re-renders.
@@ -46,16 +47,14 @@ export function ReportRecipeButton({ recipeId }: { recipeId: number }) {
     setError(null);
     haptics.selection();
     // No try/finally: it would opt this component out of React Compiler.
-    const sent = await mutateAsync(reason).then(
-      () => true,
-      () => false,
-    );
+    const result = await mutateAsync(reason).catch(() => null);
     isSending.current = false;
     setSending(false);
-    if (sent) {
-      setDone(true);
+    if (result) {
+      const text = result.queued ? QUEUED_TEXT : DONE_TEXT;
+      setDoneText(text);
       haptics.notification(NotificationFeedbackType.Success);
-      AccessibilityInfo.announceForAccessibility(DONE_TEXT);
+      AccessibilityInfo.announceForAccessibility(text);
     } else {
       // InlineError announces itself.
       setError("Couldn't send the report. Please try again.");
@@ -63,7 +62,7 @@ export function ReportRecipeButton({ recipeId }: { recipeId: number }) {
     }
   };
 
-  if (done) {
+  if (doneText) {
     return (
       <View style={[styles.wrap, styles.row]}>
         <Feather
@@ -73,7 +72,7 @@ export function ReportRecipeButton({ recipeId }: { recipeId: number }) {
           accessible={false}
         />
         <ThemedText type="small" style={{ color: theme.textSecondary }}>
-          {DONE_TEXT}
+          {doneText}
         </ThemedText>
       </View>
     );
