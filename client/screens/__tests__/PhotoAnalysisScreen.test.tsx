@@ -230,6 +230,40 @@ describe("PhotoAnalysisScreen — edit field labels", () => {
   });
 });
 
+describe("PhotoAnalysisScreen — Log button during a prep lookup", () => {
+  it.each([true, false])("disabled only while pending: %s", (isPrepPending) => {
+    const foods = [
+      { name: "Rice", quantity: "1 cup", confidence: 0.9, nutrition: null },
+    ];
+    const handleLogSelected = vi.fn();
+    mockUsePhotoAnalysis.mockReturnValue({
+      isAnalyzing: false,
+      isConfirming: false,
+      isPrepPending,
+      handleLogSelected,
+      loadingText: "",
+      analysisResult: { foods, overallConfidence: 0.9 },
+      showNutrition: true,
+      showLogButton: true,
+      foods,
+      selectedFoods: foods,
+      selectedItems: new Set([0]),
+      prepMethods: {},
+      prepLoading: {},
+      totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+      error: null,
+      BeverageSheet: () => null,
+      haptics: { impact: vi.fn(), notification: vi.fn(), selection: vi.fn() },
+    });
+    renderComponent(<PhotoAnalysisScreen />);
+
+    const button = screen.getByLabelText("Log 1 items to today");
+    expect(button.getAttribute("aria-disabled") === "true").toBe(isPrepPending);
+    fireEvent.click(button);
+    expect(handleLogSelected).toHaveBeenCalledTimes(isPrepPending ? 0 : 1);
+  });
+});
+
 describe("PhotoAnalysisScreen — follow-up Return key", () => {
   it("Done on the multiline answer submits it", () => {
     const handleFollowUpAnswer = vi.fn();

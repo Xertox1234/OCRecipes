@@ -317,6 +317,13 @@ function coachReplyText(body: string): string | null {
 }
 
 /**
+ * The Log button waits for the prep lookup, so a hung one must end. Room for
+ * the server to try three slow food sources (10 s each); past that the caller
+ * falls back to the analyzed nutrition.
+ */
+export const PREP_LOOKUP_TIMEOUT_MS = 30_000;
+
+/**
  * Look up nutrition for a food by name (e.g., "broccoli, steamed"), scaled by
  * the server to the portion. Keep the quantity out of the name: it scales
  * nothing there and stops the food from matching. `quantity` is always sent,
@@ -333,23 +340,44 @@ export async function lookupNutritionByPrep(
 
   const gramsParam =
     portion.grams === undefined ? "" : `&grams=${portion.grams}`;
-  const response = await fetch(
-    `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
+  // Not fetchWithTimeout: its deadline ends at the headers, and a reply that
+  // stalls after them would still hold the Log button.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("Nutrition lookup timed out");
+      err.name = "TimeoutError";
+      reject(err);
+      controller.abort();
+    }, PREP_LOOKUP_TIMEOUT_MS);
+  });
+  const lookup = async (): Promise<NutritionData | null> => {
+    const response = await fetch(
+      `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
       },
-    },
-  );
+    );
 
-  await notifyIfSessionExpired(response, token);
+    await notifyIfSessionExpired(response, token);
 
-  if (!response.ok) {
-    if (response.status === 404) return null;
-    throw new Error(`Nutrition lookup failed: ${response.status}`);
+    if (!response.ok) {
+      if (response.status === 404) return null;
+      throw new Error(`Nutrition lookup failed: ${response.status}`);
+    }
+
+    return response.json();
+  };
+
+  try {
+    return await Promise.race([lookup(), deadline]);
+  } finally {
+    clearTimeout(timer);
   }
-
-  return response.json();
 }
 
 /**
