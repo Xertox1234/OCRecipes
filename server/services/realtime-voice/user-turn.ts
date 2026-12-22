@@ -3,12 +3,18 @@
  * checked before the model may answer (plan Ruling 4: only the safety
  * classifier applies in voice). A safety topic is handed to the written Coach
  * by the phone (Ruling 5); an empty or failed transcript never reaches the
- * model (Review Focus 1).
+ * model (Review Focus 1). A turn with no transcript in time is not caught,
+ * and its late words are still checked (owner ruling, 2026-12-22).
  */
 import { logger } from "../../lib/logger";
 import { classifyIntent } from "../coach-intent-classifier";
 import { VOICE_LINES } from "./config";
-import { noteTurnChecked } from "./user-turn-state";
+import {
+  noteTranscriptArrived,
+  noteTurnChecked,
+  noteTurnTimedOut,
+  takeTimedOut,
+} from "./user-turn-state";
 import { noteUserSpoke } from "./voice-card-state";
 import { recordUserLine } from "./voice-record";
 import type { VoiceSession } from "./voice-session";
@@ -34,12 +40,27 @@ function speakNotCaught(session: VoiceSession): void {
   session.speakLine(VOICE_LINES.notCaught, { ocr_kind: "not_caught" });
 }
 
+function speakHandoff(session: VoiceSession, text: string): void {
+  session.speakLine(VOICE_LINES.handoff, {
+    ocr_kind: "handoff",
+    ocr_text: text,
+  });
+}
+
 export async function handleUserTranscript(
   session: VoiceSession,
   text: string,
   itemId?: string,
 ): Promise<void> {
   const decision = decideUserTurn(text);
+  // Already counted as not caught: still checked, never answered. A safety
+  // topic is still handed to the written Coach; anything else is dropped
+  // (the user was asked to say it again, and the model hears the audio).
+  if (takeTimedOut(session, itemId)) {
+    if (decision.kind === "handoff") speakHandoff(session, decision.text);
+    return;
+  }
+  noteTranscriptArrived(session, itemId);
   if (decision.kind !== "reply") noteTurnChecked(session, itemId, "withheld");
   switch (decision.kind) {
     case "reply":
@@ -61,14 +82,13 @@ export async function handleUserTranscript(
       }
       // Only now: a tool that finishes while the line is stored must not ask
       // for a second reply. A newer turn speaks for this one too: the model
-      // hears it already, and it may be unchecked or handed off.
+      // hears it already, and it may be unchecked or handed off. An older
+      // turn still to be checked holds this reply back (user-turn-state.ts),
+      // and its own check asks for it.
       if (noteTurnChecked(session, itemId, "answered")) session.requestReply();
       return;
     case "handoff":
-      session.speakLine(VOICE_LINES.handoff, {
-        ocr_kind: "handoff",
-        ocr_text: decision.text,
-      });
+      speakHandoff(session, decision.text);
       return;
     case "not_caught":
       speakNotCaught(session);
@@ -81,6 +101,20 @@ export function handleTranscriptFailed(
   session: VoiceSession,
   itemId?: string,
 ): void {
+  // Already counted as not caught, and said so.
+  if (takeTimedOut(session, itemId)) return;
   noteTurnChecked(session, itemId, "withheld");
   speakNotCaught(session);
+}
+
+/**
+ * No transcript and no failure in TRANSCRIPT_WAIT_MS: the turn is not caught,
+ * so the call is never left silent and a held reply is never stuck behind
+ * it. Nothing happens if its transcript has come meanwhile.
+ */
+export function handleTranscriptTimeout(
+  session: VoiceSession,
+  itemId: string,
+): void {
+  if (noteTurnTimedOut(session, itemId)) speakNotCaught(session);
 }
