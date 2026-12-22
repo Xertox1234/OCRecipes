@@ -61,20 +61,24 @@ export interface DayLogView {
   title: string;
   /** Null while there is nothing to show (`loading`, `failed`). */
   day: DayLogBlock["snapshot"] | null;
-  /** "reply": the numbers saved with the Coach's reply, all of them. */
-  status: "live" | "reply" | "loading" | "failed";
+  /** "stale": a refresh failed, so the last numbers that loaded. "reply": the
+   *  numbers saved with the Coach's reply, all of them. */
+  status: "live" | "stale" | "reply" | "loading" | "failed";
+  /** A read failed: offer `retry`. */
+  failed: boolean;
   retry: () => void;
 }
 
 /**
- * A day's totals, goals and meals as they are now. Live only when all three
- * reads worked, so the totals never sit over another moment's meals.
+ * A day's totals, goals and meals as they are now. Live only when the latest
+ * of all three reads worked; after a failed refresh the totals may be from
+ * another moment than the meals, so only a live day may be changed.
  */
 export function useDayLogView(
   date: string,
   snapshot?: DayLogBlock["snapshot"],
 ): DayLogView {
-  const summary = useDailySummary(date, { meta: { silentError: true } });
+  const summary = useDailySummary(date);
   const goalsQuery = useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY });
   const log = useDayLog(date);
   const today = useLocalToday();
@@ -85,22 +89,26 @@ export function useDayLogView(
   const totals = liveTotals(summary.data);
   const goals = liveGoals(goalsQuery.data);
   const failed = reads.some((read) => read.isError);
-  if (!failed && totals && goals && log.data) {
+  if (totals && goals && log.data) {
     const { items, planned } = log.data;
     return {
       title,
       day: { totals, goals, items, planned },
-      status: "live",
+      status: failed ? "stale" : "live",
+      failed,
       retry,
     };
   }
-  if (snapshot) return { title, day: snapshot, status: "reply", retry };
+  if (snapshot) {
+    return { title, day: snapshot, status: "reply", failed, retry };
+  }
   // Offline with nothing saved, the first read waits: not a load to watch.
   const waiting = reads.some((r) => r.isPending && r.fetchStatus === "paused");
   return {
     title,
     day: null,
     status: failed || waiting ? "failed" : "loading",
+    failed: failed || waiting,
     retry,
   };
 }

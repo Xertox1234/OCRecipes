@@ -47,19 +47,32 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
   // left the meal's name one letter wide.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const toast = useToast();
-  const { title, day, status, retry } = useDayLogView(date, snapshot);
-  const log = useConfirmMealPlanItem();
-  const undo = useUndoConfirmMealPlanItem();
-  const busy = log.isPending || undo.isPending;
+  const { title, day, status, failed, retry } = useDayLogView(date, snapshot);
+  const rows = day
+    ? dayLogRows(day.items, day.planned, canAct && date === today)
+    : [];
+  const sayFailed = (verb: string) => (id: number) => {
+    const name = rows.find((row) => row.planItemId === id)?.name;
+    haptic("error");
+    toast.error(`Couldn't ${verb} ${name ?? "the meal"}. Try again.`);
+  };
+  const log = useConfirmMealPlanItem({ onError: sayFailed("log") });
+  const undo = useUndoConfirmMealPlanItem({ onError: sayFailed("undo") });
+  // Only on numbers known to be current: the row may be done already.
+  const disabled = status !== "live" || log.isPending || undo.isPending;
   const card = [styles.card, coachCardSurface(theme)];
+
+  const tryAgain = failed ? (
+    <Button variant="outline" size="compact" onSecondary onPress={retry}>
+      Try again
+    </Button>
+  ) : null;
 
   if (!day) {
     return status === "failed" ? (
       <View style={card}>
         <KitText>{"Your day didn't load."}</KitText>
-        <Button variant="outline" size="compact" onSecondary onPress={retry}>
-          Try again
-        </Button>
+        {tryAgain}
       </View>
     ) : (
       <SkeletonCard label="Loading your day" tiles lines={3} />
@@ -67,7 +80,6 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
   }
 
   const head = dayLogHead(day.totals, day.goals);
-  const rows = dayLogRows(day.items, day.planned, canAct && date === today);
 
   const act = (row: DayLogRow, id: number) => {
     const logging = row.action === "log";
@@ -77,12 +89,6 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
         haptic("success");
         AccessibilityInfo.announceForAccessibility(
           logging ? `Logged ${row.name}` : `${row.name} is planned again`,
-        );
-      },
-      onError: () => {
-        haptic("error");
-        toast.error(
-          `Couldn't ${logging ? "log" : "undo"} ${row.name}. Try again.`,
         );
       },
     });
@@ -166,7 +172,7 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
                   </ThemedText>
                 ) : null}
               </View>
-              <RowAction row={row} busy={busy} onPress={act} />
+              <RowAction row={row} disabled={disabled} onPress={act} />
             </View>
           ))}
         </View>
@@ -175,17 +181,21 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
       {status === "reply" ? (
         <KitText variant="caption">{"As of the Coach's reply"}</KitText>
       ) : null}
+      {status === "stale" ? (
+        <KitText variant="caption">This may be out of date.</KitText>
+      ) : null}
+      {tryAgain}
     </View>
   );
 }
 
 function RowAction({
   row,
-  busy,
+  disabled,
   onPress,
 }: {
   row: DayLogRow;
-  busy: boolean;
+  disabled: boolean;
   onPress: (row: DayLogRow, id: number) => void;
 }) {
   const id = row.planItemId;
@@ -196,7 +206,7 @@ function RowAction({
       variant={logging ? "outline" : "ghost"}
       size="compact"
       onSecondary
-      disabled={busy}
+      disabled={disabled}
       onPress={() => onPress(row, id)}
       accessibilityLabel={
         logging ? `Log ${row.name}` : `Undo logging ${row.name}`

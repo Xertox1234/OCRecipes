@@ -210,7 +210,13 @@ function refreshAfterConfirm(queryClient: ReturnType<typeof useQueryClient>) {
   return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailySummary });
 }
 
-export function useConfirmMealPlanItem() {
+interface ConfirmOptions {
+  /** Runs even when the caller has unmounted by then, unlike an `onError`
+   *  given to `mutate`: a Coach card leaves the list when scrolled away. */
+  onError?: (id: number) => void;
+}
+
+export function useConfirmMealPlanItem(options?: ConfirmOptions) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -230,13 +236,14 @@ export function useConfirmMealPlanItem() {
       );
     },
     onSuccess: () => refreshAfterConfirm(queryClient),
+    onError: (_err, id) => options?.onError?.(id),
     // Its call sites (MealPlanDayScreen, the Coach's day log) toast on failure.
     meta: { silentError: true },
   });
 }
 
 /** Undo "Log it": the meal's log is removed and the meal is planned again. */
-export function useUndoConfirmMealPlanItem() {
+export function useUndoConfirmMealPlanItem(options?: ConfirmOptions) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -249,6 +256,7 @@ export function useUndoConfirmMealPlanItem() {
       );
     },
     onSuccess: () => refreshAfterConfirm(queryClient),
+    onError: (_err, id) => options?.onError?.(id),
     // Its call site (the Coach's day log) toasts on failure.
     meta: { silentError: true },
   });

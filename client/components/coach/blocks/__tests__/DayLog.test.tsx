@@ -73,6 +73,8 @@ const snapshot: DayLogBlock["snapshot"] = {
 
 /** The three reads, answered from `server`; anything else goes to `write`. */
 let server: { calories: number; eaten: boolean; down: boolean };
+const isOff = (label: string) =>
+  screen.getByLabelText(label).getAttribute("aria-disabled") === "true";
 const write = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
@@ -157,12 +159,54 @@ describe("DayLog", () => {
     expect(screen.queryByText("As of the Coach's reply")).toBeNull();
   });
 
-  it("keeps all of the reply's numbers when a read fails", async () => {
+  it("shows the reply's numbers, and can't log, until a failed read works", async () => {
     server.down = true;
     draw();
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    const again = await screen.findByText("Try again");
     expect(screen.getByText("900")).toBeTruthy();
     expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
+    expect(isOff("Log Lemon salmon")).toBe(true);
+    server.down = false;
+    fireEvent.click(again);
+    await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());
+    expect(isOff("Log Lemon salmon")).toBe(false);
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("keeps the numbers it had when the refresh after a log fails", async () => {
+    write.mockImplementation(async () => {
+      server.down = true;
+      return { json: async () => ({}) };
+    });
+    draw();
+    await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("Log Lemon salmon"));
+    await screen.findByText("This may be out of date.");
+    // Not the reply's older 900, and no second go at a meal already logged.
+    expect(screen.getByText("1,155")).toBeTruthy();
+    expect(isOff("Log Lemon salmon")).toBe(true);
+  });
+
+  it("can't be tapped again until the day shows the change", async () => {
+    draw();
+    await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation(async (method: string, url: string) => {
+      if (method === "GET") await held;
+      return answer(method, url);
+    });
+    fireEvent.click(screen.getByLabelText("Log Lemon salmon"));
+    await waitFor(() =>
+      expect(
+        api.mock.calls.filter(([, url]) => url.startsWith("/api/daily-log")),
+      ).toHaveLength(2),
+    );
+    expect(isOff("Log Lemon salmon")).toBe(true);
+    finish();
+    await screen.findByLabelText("Undo logging Lemon salmon");
+    await waitFor(() => expect(isOff("Undo logging Lemon salmon")).toBe(false));
   });
 
   it("logs a planned meal and can take it back", async () => {
@@ -190,13 +234,34 @@ describe("DayLog", () => {
   it("says so when logging fails, and offers it again", async () => {
     write.mockRejectedValue(new ApiError("500: no", undefined, 500));
     draw();
-    fireEvent.click(await screen.findByLabelText("Log Lemon salmon"));
+    await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("Log Lemon salmon"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "Couldn't log Lemon salmon. Try again.",
       ),
     );
     expect(screen.getByLabelText("Log Lemon salmon")).toBeTruthy();
+  });
+
+  it("says so even when the card has scrolled away", async () => {
+    let fail = () => {};
+    write.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = () => reject(new ApiError("500: no", undefined, 500));
+      }),
+    );
+    const { unmount } = draw();
+    await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("Log Lemon salmon"));
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    unmount();
+    fail();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't log Lemon salmon. Try again.",
+      ),
+    );
   });
 
   it("has no Log it on another day, or on a card that only shows", () => {
