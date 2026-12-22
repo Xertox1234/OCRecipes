@@ -69,9 +69,11 @@ reopened on 2026-11-30. Start there. Candidates to check first:
 - [ ] A background `code-reviewer` dispatch that hands back a clean or advisory report for a
       PR head writes `<stamp dir>/<head sha>/code-reviewer.json`. Prove it on a real dispatch,
       not only on a constructed payload.
-- [ ] When the writer decides NOT to write a record, it says why somewhere an agent can see
+- [x] When the writer decides NOT to write a record, it says why somewhere an agent can see
       (for example a one-line reason in a log file next to the stamp dir). Then a silent "no
       record" can be diagnosed in seconds instead of by re-running reviews.
+      Done: every no-record exit appends one line to `<stamp root>/skipped.log`
+      (time, agent, sha, reason code, transcript name); cases 86-91.
 - [x] A regression test in the hook's self-test covers the transcript shape seen on 2026-12-21
       (cases 81-85 in `test-review-stamp-writer.sh`).
 
@@ -87,8 +89,10 @@ stamps `advisory` with the field null and writes nothing with the field set to t
 body. Fixed by excluding the delivered body from `HB_BODIES` by value, as `PRIOR_REPORTS`
 already did. Full entry: `docs/harness-residuals.md`, "HIT IN REAL USE 2026-12-21".
 
-Still open after that fix: the real-dispatch proof (re-review #2431 once the fix is on main) and
-the skip-reason log.
+Still open: the real-dispatch proof for an ADVISORY review. #2431's re-review on the fixed hook
+(2026-12-22) came back clean, which stamped under the old hook too, so it proves nothing about
+this fix. The next advisory `code-reviewer` run settles it: a `code-reviewer.json` with
+`verdict: advisory`, or a `skipped.log` line naming the exit taken.
 
 ## Implementation Notes
 
