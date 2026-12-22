@@ -382,7 +382,7 @@ keeping `REVIEWED-SHA:` at column 0 (a prefix, say) no longer equals the transcr
 (c) veto returns; one that indents it is refused by guard (a) instead, and normalising indentation in
 the `HB_BODIES` comparison would not help. Not observed: which exact form 2.1.354 sends (verbatim is the
 form the fix assumes); the todo's real-dispatch check settles it. First check if reopened: re-run the
-replay above against the new shape. Since the follow-up PR, every no-record exit also appends a reason line to
+replay above against the new shape. Since the follow-up PR, every no-record exit also appends a reason line (except the two that cannot resolve the stamp root) to
 `<stamp root>/skipped.log` (time, agent, sha, reason code, transcript name), so start with `tail` on it.
 
 ### Constructed 2026-11-01 — the real-platform scope check misreads a git-quoted path (#1678, review)

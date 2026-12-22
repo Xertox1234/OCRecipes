@@ -22,9 +22,10 @@
 # detectable; it does not make a fabricated one detectable.
 #
 # Fail-closed, and no longer silent: any missing tool or unparseable payload exits 0 writing no
-# record, and (for a roster reviewer) one reason line goes to <stamp root>/skipped.log -- see
-# skip() below. A missing stamp denies the merge (fail-closed at the gate), so no-record is
-# still the safe direction; the log only says which exit was taken.
+# record, and for a roster reviewer one reason line goes to <stamp root>/skipped.log, except when
+# that root itself cannot be resolved (see skip() below). A missing stamp denies the merge
+# (fail-closed at the gate), so no-record is still the safe direction; the log only says which
+# exit was taken.
 set -uo pipefail
 
 case "${BASH_SOURCE[0]}" in */*) HERE="${BASH_SOURCE[0]%/*}" ;; *) HERE=. ;; esac
@@ -34,11 +35,15 @@ AGENT_TYPE=""; SHA=""; TP=""; NHB=""
 # which appends one tab-separated line to <stamp root>/skipped.log: UTC time, agent type, the
 # parsed sha (or -), a reason code, and the transcript FILE NAME. Never any report text -- the
 # line names the exit taken, nothing the reviewer wrote. Added 2026-12-21 after six silent
-# misses on #2431 took hours to diagnose (todo P1-2026-12-21); with the line it is one `tail`.
+# misses (four on #2431) took hours to diagnose (todo P1-2026-12-21); with the line it is one `tail`.
 # Best-effort and fail-closed: a log that cannot be written changes nothing, the exit is still
 # 0 with no record. The root comes from review_stamp_dir (same repo key, anchored to this
 # script's repo exactly as the write step below), so the reader and tests find it beside the
 # records; no reader lists the root's entries, and `find -name '*.json'` ignores this file.
+# NOT LOGGED, by construction: the stamp-path-lib-missing and stamp-dir-unresolved exits, because
+# the log lives in the root those exits failed to find (measured in #2434's review: no lib, no
+# line). Those mean the hook install itself is broken, not a review; absent log + absent record
+# therefore does NOT prove the hook never ran.
 skip() {  # $1 = reason code
   local root
   root=$( . "$HERE/lib/review-stamp-path.sh" 2>/dev/null && cd "$HERE/../.." 2>/dev/null \
