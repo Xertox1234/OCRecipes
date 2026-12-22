@@ -51,6 +51,7 @@ import { ScanReticle } from "@/camera/components/ScanReticle";
 import { getReticleTarget } from "@/camera/components/ScanReticle-utils";
 import {
   getRestFrameRect,
+  isPlaced,
   pickBarcodeSighting,
 } from "@/camera/utils/barcode-framing";
 import {
@@ -327,6 +328,7 @@ export default function ScanScreen() {
   );
   const reducedMotionRef = useRef(reducedMotion);
   const screenReaderEnabledRef = useRef(screenReaderEnabled);
+  const unplacedLockReportedRef = useRef(false);
   const isCapturingRef = useRef(false);
   // Leaving Scan abandons any in-flight capture. The blur effect aborts the
   // classification upload's controller if there is one, releases
@@ -734,10 +736,18 @@ export default function ScanScreen() {
       }
 
       const barcode = read.data;
-      const bounds = read.viewBounds ?? MANUAL_ENTRY_BOUNDS;
+      const heldBounds =
+        currentPhase.type === "BARCODE_TRACKING" && heldCode === barcode
+          ? currentPhase.bounds
+          : MANUAL_ENTRY_BOUNDS;
+      // A read with no box leaves the held code where it was last seen.
+      const bounds = read.viewBounds ?? heldBounds;
+      // Time held before the code had a place was not time in the frame: the
+      // hold starts again, so the frame is seen closing before the lock.
+      const firstPlaced = isPlaced(bounds) && !isPlaced(heldBounds);
       const now = Date.now();
       const decision = evaluateBarcodeDetection(
-        currentPhase.type === "BARCODE_TRACKING"
+        currentPhase.type === "BARCODE_TRACKING" && !firstPlaced
           ? {
               status: "tracking",
               barcode: currentPhase.barcode,
@@ -772,8 +782,11 @@ export default function ScanScreen() {
 
       if (decision.action === "lock") {
         hasLockedRef.current = true;
-        if (framing === "unplaced") {
-          logger.warn("[ScanScreen] locked a barcode with no place on screen");
+        // An error, not a warning: only errors leave a release build, and a
+        // phone that cannot place codes scans slowly with no other sign.
+        if (framing === "unplaced" && !unplacedLockReportedRef.current) {
+          unplacedLockReportedRef.current = true;
+          logger.error("[ScanScreen] locked a barcode with no place on screen");
         }
         haptics.notification(Haptics.NotificationFeedbackType.Success);
         if (!reducedMotionRef.current) {

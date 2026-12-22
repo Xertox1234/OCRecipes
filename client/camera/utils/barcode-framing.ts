@@ -51,6 +51,14 @@ export function getRestFrameRect(view: ViewSize): ViewRect {
   };
 }
 
+/**
+ * Whether bounds name a place on screen. One zero side still does: iOS can
+ * report a 1D code as a line.
+ */
+export function isPlaced(bounds: ViewRect): boolean {
+  return bounds.width > 0 || bounds.height > 0;
+}
+
 /** The smallest rect holding two opposite corners, in any order. */
 export function rectFromCorners(
   a: { x: number; y: number },
@@ -70,7 +78,9 @@ export function rectFromCorners(
  * `buffer` is the analysed stream's size in sensor (un-rotated) pixels. ML
  * Kit's box is in that image turned upright for how the PHONE is held
  * (`orientation`), while the app and its preview stay portrait, so the tilt
- * is undone first. The preview then covers the view, centred.
+ * is undone first. The preview then covers the view, centred. The preview is
+ * 4:3 (CameraX's default), and a 16:9 buffer is its middle: both show the full
+ * long side, so on a screen wider than 9:16 the preview's width sets the scale.
  */
 export function frameBoxToViewRect(
   box: PixelBox,
@@ -101,7 +111,8 @@ export function frameBoxToViewRect(
     }
   };
 
-  const scale = Math.max(view.width / w, view.height / h);
+  const previewWidth = Math.max(w, (h * 3) / 4);
+  const scale = Math.max(view.width / previewWidth, view.height / h);
   const toView = (p: { x: number; y: number }) => ({
     x: p.x * scale + (view.width - w * scale) / 2,
     y: p.y * scale + (view.height - h * scale) / 2,

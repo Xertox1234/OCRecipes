@@ -11,6 +11,7 @@ import { renderComponent } from "../../../test/utils/render-component";
 import ScanScreen from "../ScanScreen";
 import { useBarcodeScannerOutput } from "react-native-vision-camera-barcode-scanner";
 import { ApiError } from "@/lib/api-error";
+import { logger } from "@/lib/logger";
 import { AccessibilityInfo } from "react-native";
 
 const {
@@ -388,6 +389,56 @@ describe("ScanScreen — the barcode locks only once it is in the frame", () => 
     expect(lookups()).toBe(0);
     await showBarcode(BARCODE_A, 700);
     expect(lookups()).toBe(1);
+  });
+
+  it("starts the hold when the barcode is first placed, not before", async () => {
+    vi.mocked(useBarcodeScannerOutput).mockReturnValue(
+      {} as ReturnType<typeof useBarcodeScannerOutput>,
+    );
+    const { rerender } = renderComponent(<ScanScreen />);
+    await showBarcode(BARCODE_A, 1000);
+    // The camera now knows its size: the code gets a place, in the frame.
+    vi.mocked(useBarcodeScannerOutput).mockReturnValue(SCANNER_OUTPUT);
+    rerender(<ScanScreen />);
+    await showBarcode(BARCODE_A, 500);
+    expect(lookups()).toBe(0);
+    await showBarcode(BARCODE_A, 500);
+    expect(lookups()).toBe(1);
+  });
+
+  it("keeps the hold when another barcode shows up outside the frame", async () => {
+    renderComponent(<ScanScreen />);
+    await showBarcode(BARCODE_A, 500);
+    await showBarcode(BARCODE_B, 0, OFF_FRAME);
+    await showBarcode(BARCODE_A, 200);
+    expect(lookups()).toBe(1);
+  });
+
+  it("goes back to the step hint once the barcode is gone", async () => {
+    renderComponent(<ScanScreen />);
+    await showBarcode(BARCODE_A, 0, OFF_FRAME);
+    const aim = "Move the barcode into the frame";
+    expect(await screen.findByText(aim)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(aim)).toBeNull(), {
+      timeout: 2000,
+    });
+  });
+
+  it("reports a barcode locked with no place on screen, once", async () => {
+    vi.mocked(useBarcodeScannerOutput).mockReturnValue(
+      {} as ReturnType<typeof useBarcodeScannerOutput>,
+    );
+    const report = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const placeReports = () =>
+      report.mock.calls.filter((c) => String(c[0]).includes("no place")).length;
+    renderComponent(<ScanScreen />);
+    await showBarcode(BARCODE_A, 2700);
+    expect(placeReports()).toBe(1);
+    fireEvent.click(await screen.findByLabelText("Not this"));
+    await showBarcode(BARCODE_A, 2700);
+    expect(lookups()).toBe(2);
+    expect(placeReports()).toBe(1);
+    report.mockRestore();
   });
 
   it("a screen reader user, who cannot see the frame, scans from anywhere", async () => {

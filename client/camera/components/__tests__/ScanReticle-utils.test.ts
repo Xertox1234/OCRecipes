@@ -58,6 +58,18 @@ describe("getReticleTarget", () => {
     }
   });
 
+  it("hugs a thin strip with no width (a sideways 1D code on iOS)", () => {
+    const strip = { x: 195, y: 380, width: 0, height: 120 };
+    expect(
+      getReticleTarget(
+        { type: "BARCODE_LOCKED", barcode: "1", bounds: strip },
+        SW,
+        SH,
+        "barcode",
+      ),
+    ).toEqual(getHugTarget(strip));
+  });
+
   it("keeps the rest frame for a code with no box (typed in)", () => {
     expect(
       getReticleTarget(

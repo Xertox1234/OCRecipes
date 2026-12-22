@@ -1,6 +1,10 @@
 // client/camera/components/ScanReticle-utils.ts
 import type { ScanPhase } from "../types/scan-phase";
-import { BARCODE_RETICLE, getHugTarget } from "../utils/barcode-framing";
+import {
+  BARCODE_RETICLE,
+  getHugTarget,
+  isPlaced,
+} from "../utils/barcode-framing";
 
 export { BARCODE_RETICLE };
 export const LABEL_RETICLE = { width: 200, height: 270 } as const;
@@ -42,7 +46,7 @@ export function getReticleTarget(
   // leaves the frame at rest.
   if (
     (phase.type === "BARCODE_TRACKING" || phase.type === "BARCODE_LOCKED") &&
-    phase.bounds.width > 0
+    isPlaced(phase.bounds)
   ) {
     return getHugTarget(phase.bounds);
   }

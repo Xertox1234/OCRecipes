@@ -113,8 +113,9 @@ interface Props {
   reducedMotion?: boolean;
   /**
    * The step's frame (camera shell). When set, the frame takes this shape in
-   * every phase but a held or found barcode (it hugs that), glides between shapes in 300 ms with no bounce
-   * (instant under reduced motion), and is white at rest.
+   * every phase but a held or found barcode (it hugs that), glides between
+   * shapes in 300 ms with no bounce (instant under reduced motion), and is
+   * white at rest.
    */
   shape?: FrameShape;
 }

@@ -50,6 +50,19 @@ describe("frameBoxToViewRect (ML Kit pixels to view points)", () => {
     expect(r).toEqual(rect(-25, 0, 25, 25));
   });
 
+  it("scales by the 4:3 preview on a wide screen, not by the 16:9 buffer", () => {
+    // Unfolded phone: the preview is 960x1280 upright, so it covers 720x800
+    // by width (0.75); the buffer is its middle 720 columns.
+    expect(
+      frameBoxToViewRect(
+        { left: 260, top: 590, right: 460, bottom: 690 },
+        BUFFER,
+        "up",
+        { width: 720, height: 800 },
+      ),
+    ).toEqual(rect(285, 362.5, 150, 75));
+  });
+
   // The app is portrait-locked, but the scanner follows the phone's tilt, so
   // its boxes come in the gravity-upright frame. The same spot on the screen
   // must come out the same however the phone is held.
