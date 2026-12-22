@@ -61,14 +61,22 @@ vi.mock("@/hooks/usePantry", () => ({
 }));
 
 // The shared SectionList mock drops ListHeaderComponent, where the Scan
-// Receipt button and its tip live; render it here.
+// Receipt button and its tip live, and ListEmptyComponent; render both here.
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
   const SectionList = ({
     ListHeaderComponent,
+    ListEmptyComponent,
   }: {
     ListHeaderComponent?: React.ReactNode;
-  }) => React.createElement("div", null, ListHeaderComponent ?? null);
+    ListEmptyComponent?: React.ReactNode;
+  }) =>
+    React.createElement(
+      "div",
+      null,
+      ListHeaderComponent ?? null,
+      ListEmptyComponent ?? null,
+    );
   // Absent from the shared mock; a bare module mock must name it.
   const RefreshControl = () => null;
   return { ...actual, SectionList, RefreshControl };
@@ -198,6 +206,27 @@ describe("PantryScreen -- receipt tip", () => {
   it("does not show the receipt tip to free users", () => {
     renderOn("Pantry", false);
     expect(screen.queryByText("Add a whole shop from the receipt.")).toBeNull();
+  });
+});
+
+// Free has the pantry but not the receipt scan, which is an AI call.
+describe("PantryScreen -- empty pantry", () => {
+  afterEach(() => {
+    plan.receiptScanner = false;
+  });
+
+  it("offers a free user adding by hand, not a receipt scan", () => {
+    renderOn("Pantry", false);
+    expect(screen.getByText("Your pantry is empty")).toBeDefined();
+    expect(screen.getByLabelText("Add an Item")).toBeDefined();
+    expect(screen.queryByText(/receipt/i)).toBeNull();
+  });
+
+  it("offers a Pro user the receipt scan first", () => {
+    plan.receiptScanner = true;
+    renderOn("Pantry", false);
+    expect(screen.getByLabelText("Scan a Receipt")).toBeDefined();
+    expect(screen.getByLabelText("or add items manually")).toBeDefined();
   });
 });
 

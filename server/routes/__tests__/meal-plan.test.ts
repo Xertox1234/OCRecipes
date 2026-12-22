@@ -1744,16 +1744,19 @@ describe("Meal Plan Routes", () => {
       expect(res.status).toBe(404);
     });
 
-    it("returns 403 for free tier", async () => {
+    it("is open to a free user", async () => {
       vi.mocked(storage.getSubscriptionStatus).mockResolvedValue(undefined);
       vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.createMealPlanConfirmLog).mockResolvedValue({
+        status: "created",
+        log: createMockDailyLog(),
+      });
 
       const res = await request(app)
         .post("/api/meal-plan/items/1/confirm")
         .set("Authorization", "Bearer token");
 
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe("PREMIUM_REQUIRED");
+      expect(res.status).toBe(201);
     });
 
     it("returns 400 for invalid ID", async () => {
