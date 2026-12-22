@@ -35,6 +35,7 @@ import {
   favouriteRecipes,
   tastePicks,
   recipeTries,
+  recipeReports,
   coachNotebook,
   menuScans,
   receiptScans,
@@ -154,6 +155,7 @@ export const EXPORTED_USER_TABLES: readonly string[] = [
   "recipe_finder_claims",
   "notification_sends",
   "chat_message_reports",
+  "recipe_reports",
 ];
 
 /** Tables linked to a user that the export leaves out, and why. */
@@ -245,6 +247,8 @@ export interface UserDataExport {
   notificationsSent: Record<string, unknown>[];
   /** AI replies the person reported: which reply, the reason, when. */
   chatMessageReports: Record<string, unknown>[];
+  /** Shared recipes the person reported: which recipe, the reason, when. */
+  recipeReports: Record<string, unknown>[];
 }
 
 /**
@@ -322,6 +326,7 @@ export async function getUserDataExport(
     finderClaimRows,
     notificationRows,
     messageReportRows,
+    recipeReportRows,
   ] = await Promise.all([
     db.select(exportUserColumns).from(users).where(eq(users.id, userId)),
     db.select().from(userProfiles).where(eq(userProfiles.userId, userId)),
@@ -553,6 +558,15 @@ export async function getUserDataExport(
       .from(chatMessageReports)
       .where(eq(chatMessageReports.userId, userId))
       .orderBy(desc(chatMessageReports.createdAt)),
+    db
+      .select({
+        recipeId: recipeReports.recipeId,
+        reason: recipeReports.reason,
+        createdAt: recipeReports.createdAt,
+      })
+      .from(recipeReports)
+      .where(eq(recipeReports.userId, userId))
+      .orderBy(desc(recipeReports.createdAt)),
   ]);
 
   // After fetching all parent rows, batch-load meal-plan recipe ingredients
@@ -650,5 +664,6 @@ export async function getUserDataExport(
     },
     notificationsSent: notificationRows,
     chatMessageReports: messageReportRows,
+    recipeReports: recipeReportRows,
   };
 }
