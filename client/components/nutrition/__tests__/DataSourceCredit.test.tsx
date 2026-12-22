@@ -10,7 +10,7 @@ describe("DataSourceCredit", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("names Open Food Facts and its licence, and opens the data sources page", () => {
-    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     renderComponent(<DataSourceCredit />);
 
     const link = screen.getByRole("link", {

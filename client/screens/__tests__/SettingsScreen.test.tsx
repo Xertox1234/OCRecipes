@@ -666,7 +666,7 @@ describe("SettingsScreen legal links", () => {
   });
 
   it("opens the data sources page", async () => {
-    const openSpy = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const openSpy = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     renderComponent(<SettingsScreen />);
 
     fireEvent.click(screen.getByRole("link", { name: "Data Sources" }));
