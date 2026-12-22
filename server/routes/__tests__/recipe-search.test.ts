@@ -179,6 +179,24 @@ describe("GET /api/recipes/search", () => {
     );
   });
 
+  it.each([
+    ["true", true],
+    ["false", false],
+  ])(
+    "forwards curatedOnly=%s to the service as a boolean",
+    async (raw, value) => {
+      const res = await request(app)
+        .get(`/api/recipes/search?curatedOnly=${raw}`)
+        .set("Authorization", "Bearer token");
+
+      expect(res.status).toBe(200);
+      expect(searchRecipes).toHaveBeenCalledWith(
+        expect.objectContaining({ curatedOnly: value }),
+        expect.any(String),
+      );
+    },
+  );
+
   describe("numericPassThrough filter input handling (audit 2026-04-18 H10)", () => {
     // The service-level "null-nutrition pass-through" assertion lives in
     // recipe-search service tests. At the route boundary we verify that

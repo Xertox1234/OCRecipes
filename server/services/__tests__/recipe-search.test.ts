@@ -13,7 +13,10 @@ import {
   removeFromIndex,
 } from "../recipe-search";
 import { storage } from "../../storage";
-import { createMockUserProfile } from "../../__tests__/factories";
+import {
+  createMockPantryItem,
+  createMockUserProfile,
+} from "../../__tests__/factories";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -934,6 +937,26 @@ describe("searchRecipes — ingredient search", () => {
     const result = await searchRecipes({ ingredients: "salmon" }, "user1");
     expect(result.results).toHaveLength(0);
   });
+
+  it("pantry mode matches recipes against the user's pantry items", async () => {
+    mockedStorage.getPantryItems.mockResolvedValueOnce([
+      createMockPantryItem({ name: "chicken" }),
+    ]);
+    await initSearchIndex();
+    const result = await searchRecipes({ pantry: true }, "user1");
+    expect(result.results.map((r) => r.id)).toEqual(["personal:1"]);
+  });
+
+  it.each([{ pantry: true }, { pantry: true, q: "chicken" }])(
+    "returns nothing for an empty pantry — %o",
+    async (params) => {
+      mockedStorage.getPantryItems.mockResolvedValueOnce([]);
+      await initSearchIndex();
+      const result = await searchRecipes(params, "user1");
+      expect(result.results).toEqual([]);
+      expect(result.total).toBe(0);
+    },
+  );
 });
 
 // ────────────────────────────────────────────────────────────────────────────
