@@ -53,8 +53,14 @@ import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
+import CoachTodayLine from "@/components/coach/CoachTodayLine";
+import {
+  todayLineHidden,
+  todayLogReply,
+} from "@/components/coach/today-line-utils";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
 import CoachPlusMenu, {
   CoachPlusButton,
@@ -179,6 +185,16 @@ export default function CoachHomeScreen() {
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
   const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
+  // The docked "Today" line steps aside while today's day log is on screen.
+  const today = useLocalToday();
+  const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
+  const [dayLogVisible, setDayLogVisible] = useState(false);
+  const hideToday = todayLineHidden({
+    loading: timeline.isPending,
+    dayLogReplyId,
+    awayFromEnd,
+    dayLogVisible,
+  });
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
@@ -467,7 +483,12 @@ export default function CoachHomeScreen() {
           submitOnReturn
           inputBarAlign="flex-end"
           streamingError={error}
-          inlineBanner={limitBanner}
+          inlineBanner={
+            <>
+              {limitBanner}
+              <CoachTodayLine hidden={hideToday} />
+            </>
+          }
           inputBarStyle={{
             paddingHorizontal: Spacing.lg,
             paddingTop: Spacing.sm,
@@ -504,6 +525,8 @@ export default function CoachHomeScreen() {
                 onLoadOlder={loadOlder}
                 onAwayFromEndChange={setAwayFromEnd}
                 onTopDayChange={setTopDay}
+                watchedId={dayLogReplyId}
+                onWatchedVisibleChange={setDayLogVisible}
               />
             )}
             {awayFromEnd ? (

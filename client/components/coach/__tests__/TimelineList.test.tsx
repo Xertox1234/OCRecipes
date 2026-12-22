@@ -101,4 +101,32 @@ describe("TimelineList", () => {
     onScroll(at(1200));
     expect(onAway.mock.calls).toEqual([[true], [false]]);
   });
+
+  it("reports whether the watched message is on screen, once per change", () => {
+    const onWatched = vi.fn();
+    const list = (watchedId: number | null) => (
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+        watchedId={watchedId}
+        onWatchedVisibleChange={onWatched}
+      />
+    );
+    const { rerender } = renderComponent(list(1));
+    const see = (visible: TimelineRow[]) =>
+      (listProps.current.onViewableItemsChanged as (i: unknown) => void)({
+        viewableItems: visible.map((item, index) => ({ item, index })),
+      });
+    see(rows);
+    see([rows[1]]);
+    see([rows[0]]);
+    see(rows);
+    expect(onWatched.mock.calls).toEqual([[true], [false], [true]]);
+    // Another message is watched: the last report is judged again for it.
+    rerender(list(2));
+    expect(onWatched).toHaveBeenLastCalledWith(false);
+  });
 });

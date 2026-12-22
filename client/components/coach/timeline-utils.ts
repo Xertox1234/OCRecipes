@@ -149,6 +149,17 @@ export function topVisibleDay(
   return top ? top.item.day : null;
 }
 
+/** The messages on screen, by id. */
+export function visibleMessageIds(
+  visible: readonly { item: TimelineRow }[],
+): ReadonlySet<number> {
+  const ids = new Set<number>();
+  for (const { item } of visible) {
+    if (item.kind === "message") ids.add(item.message.id);
+  }
+  return ids;
+}
+
 /** The newest message id in the loaded timeline, or null when empty. */
 export function newestMessageId(
   pages: readonly (readonly TimelineMessage[])[],
