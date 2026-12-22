@@ -7,14 +7,21 @@ import { renderComponent } from "../../../test/utils/render-component";
 import { ReportRecipeButton } from "../ReportRecipeButton";
 import { RECIPE_REPORT_REASONS } from "@shared/constants/recipe-report";
 
-const { mockApiRequest } = vi.hoisted(() => ({ mockApiRequest: vi.fn() }));
+const { mockApiRequest, mockEnqueue } = vi.hoisted(() => ({
+  mockApiRequest: vi.fn(),
+  mockEnqueue: vi.fn(),
+}));
 
 vi.mock("@/lib/query-client", () => ({ apiRequest: mockApiRequest }));
+vi.mock("@/lib/offline-queue", () => ({ enqueue: mockEnqueue }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockApiRequest.mockResolvedValue(undefined);
+  mockEnqueue.mockResolvedValue(undefined);
 });
+
+afterEach(() => onlineManager.setOnline(true));
 
 const openMenu = () =>
   fireEvent.click(screen.getByRole("button", { name: "Report this recipe" }));
@@ -46,6 +53,7 @@ describe("ReportRecipeButton", () => {
       { reason: "unsafe" },
     );
     expect(announce).toHaveBeenCalledWith("Reported. Thank you.");
+    expect(mockEnqueue).not.toHaveBeenCalled();
     announce.mockRestore();
   });
 
@@ -72,21 +80,38 @@ describe("ReportRecipeButton", () => {
     expect(screen.getByRole("button", { name: "Offensive" })).toBeTruthy();
   });
 
-  // By default a mutation pauses offline: it never fails, so the button would
-  // stay stuck on sending with no message.
-  it("offline, says so instead of staying stuck", async () => {
+  it("offline, saves the report to send later and says so", async () => {
+    const announce = vi.spyOn(RN.AccessibilityInfo, "announceForAccessibility");
     onlineManager.setOnline(false);
-    try {
-      mockApiRequest.mockRejectedValueOnce(new Error("Network request failed"));
-      renderComponent(<ReportRecipeButton recipeId={7} />);
-      openMenu();
-      fireEvent.click(screen.getByRole("button", { name: "Offensive" }));
-      expect(
-        await screen.findByText("Couldn't send the report. Please try again."),
-      ).toBeTruthy();
-    } finally {
-      onlineManager.setOnline(true);
-    }
+    renderComponent(<ReportRecipeButton recipeId={7} />);
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Offensive" }));
+
+    const saved = "Report saved. We'll send it when you're back online.";
+    expect(await screen.findByText(saved)).toBeTruthy();
+    expect(mockEnqueue.mock.calls).toEqual([
+      [
+        {
+          endpoint: "/api/recipes/7/report",
+          method: "POST",
+          body: { reason: "offensive" },
+        },
+      ],
+    ]);
+    expect(mockApiRequest).not.toHaveBeenCalled();
+    expect(announce).toHaveBeenCalledWith(saved);
+    announce.mockRestore();
+  });
+
+  it("offline, says so when the report could not be saved", async () => {
+    onlineManager.setOnline(false);
+    mockEnqueue.mockRejectedValueOnce(new Error("disk full"));
+    renderComponent(<ReportRecipeButton recipeId={7} />);
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Offensive" }));
+    expect(
+      await screen.findByText("Couldn't send the report. Please try again."),
+    ).toBeTruthy();
   });
 
   it("a second tap while sending does not send twice", async () => {
