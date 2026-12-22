@@ -275,7 +275,7 @@ labels:
     summary: hideUnmet also applies to a breached-password server error that typing
       never clears, so shortening the password afterwards shows no unmet
       minimum-length line, only the stale breach message.
-    verdict: real
+    verdict: not_worth_raising
   - id: pr-1614.1.0
     case: pr-1614
     file: client/components/home/CarouselRecipeCard.tsx
