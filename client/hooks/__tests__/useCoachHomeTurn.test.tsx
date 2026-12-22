@@ -47,6 +47,7 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
 function setup() {
   const client = new QueryClient();
   const scrollToEnd = vi.fn();
+  const onHandoffResend = vi.fn();
   const hook = renderHook(
     () =>
       useCoachHomeTurn({
@@ -55,6 +56,7 @@ function setup() {
         scrollToEnd,
         openScanner: vi.fn(),
         onPickFailure: vi.fn(),
+        onHandoffResend,
       }),
     {
       wrapper: ({ children }) => (
@@ -62,7 +64,7 @@ function setup() {
       ),
     },
   );
-  return { ...hook, client, scrollToEnd };
+  return { ...hook, client, scrollToEnd, onHandoffResend };
 }
 
 describe("useCoachHomeTurn", () => {
@@ -139,5 +141,71 @@ describe("useCoachHomeTurn", () => {
     expect(result.current.error).toBe(
       "Couldn't start the chat. Check your connection.",
     );
+  });
+
+  describe("voice call hand-offs", () => {
+    it("sends the Coach's written turn, replacing the saved question", async () => {
+      const { result } = setup();
+      act(() => result.current.setInputText("my draft"));
+
+      let sent = false;
+      await act(async () => {
+        sent = await result.current.sendHandoff({
+          content: "Log two eggs",
+          regenerateOf: 41,
+        });
+      });
+
+      expect(sent).toBe(true);
+      expect(stream.startStream).toHaveBeenCalledWith(7, "Log two eggs", {
+        writeCards: true,
+        regenerateOf: 41,
+      });
+      // The message box keeps what the user was typing.
+      expect(result.current.inputText).toBe("my draft");
+    });
+
+    it("sends a refused Regenerate again as a plain message, quietly", async () => {
+      const { result, onHandoffResend } = setup();
+      await act(async () => {
+        await result.current.sendHandoff({
+          content: "Log two eggs",
+          regenerateOf: 41,
+        });
+      });
+
+      act(() => stream.options?.onError("conflict", "CONFLICT"));
+
+      expect(onHandoffResend).toHaveBeenCalledWith({ content: "Log two eggs" });
+      expect(result.current.error).toBeNull();
+      expect(result.current.inputText).toBe("");
+      expect(result.current.sentText).toBeNull();
+    });
+
+    it("never puts a failed hand-off into the message box", async () => {
+      const { result, onHandoffResend } = setup();
+      await act(async () => {
+        await result.current.sendHandoff({ content: "Log two eggs" });
+      });
+
+      act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
+
+      expect(onHandoffResend).not.toHaveBeenCalled();
+      expect(result.current.inputText).toBe("");
+      expect(result.current.error).toBeTruthy();
+    });
+
+    it("puts a failed typed question back as before", async () => {
+      const { result, onHandoffResend } = setup();
+      act(() => result.current.setInputText("hello"));
+      await act(async () => {
+        await result.current.send();
+      });
+
+      act(() => stream.options?.onError("conflict", "CONFLICT"));
+
+      expect(onHandoffResend).not.toHaveBeenCalled();
+      expect(result.current.inputText).toBe("hello");
+    });
   });
 });
