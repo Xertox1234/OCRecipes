@@ -8,6 +8,7 @@
 import { logger } from "../../lib/logger";
 import { classifyIntent } from "../coach-intent-classifier";
 import { VOICE_LINES } from "./config";
+import { noteTurnChecked } from "./user-turn-state";
 import { noteUserSpoke } from "./voice-card-state";
 import { recordUserLine } from "./voice-record";
 import type { VoiceSession } from "./voice-session";
@@ -36,8 +37,10 @@ function speakNotCaught(session: VoiceSession): void {
 export async function handleUserTranscript(
   session: VoiceSession,
   text: string,
+  itemId?: string,
 ): Promise<void> {
   const decision = decideUserTurn(text);
+  if (decision.kind !== "reply") noteTurnChecked(session, itemId, "withheld");
   switch (decision.kind) {
     case "reply":
       // A heard and answered turn: confirm_card may now save a card read
@@ -55,6 +58,9 @@ export async function handleUserTranscript(
           "coach voice user line not stored",
         );
       }
+      // Only now: a tool that finishes while the line is stored must not ask
+      // for a second reply.
+      noteTurnChecked(session, itemId, "answered");
       session.requestReply();
       return;
     case "handoff":
@@ -70,6 +76,10 @@ export async function handleUserTranscript(
 }
 
 /** A failed transcription is "didn't catch that", never a reply. */
-export function handleTranscriptFailed(session: VoiceSession): void {
+export function handleTranscriptFailed(
+  session: VoiceSession,
+  itemId?: string,
+): void {
+  noteTurnChecked(session, itemId, "withheld");
   speakNotCaught(session);
 }

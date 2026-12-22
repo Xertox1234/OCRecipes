@@ -5,8 +5,9 @@
  *
  * `confirm_card` may save only the card read back to the user and answered:
  * a card made in an EARLIER response than the one calling `confirm_card`,
- * read back by the first unscripted response after it (which must have
- * finished), and answered by a user turn completed after that read-back. A
+ * read back by the first later unscripted response with spoken words that was
+ * generated in full, and answered by a user turn completed after that. Its
+ * audio may still be playing on the phone then: nothing here sees that. A
  * user turn heard while the tool ran, or while the card was being read back,
  * is not an answer to "Save it?".
  */
@@ -61,8 +62,9 @@ export function noteCardMade(
 }
 
 /**
- * An unscripted reply the backstop let through reached response.done. The
- * first one after the card's own response is its read-back.
+ * An unscripted reply with spoken words, let through by the backstop, was
+ * generated in full (the caller checks). The first one after the card's own
+ * response is its read-back.
  */
 export function noteReplyDone(session: object, responseId: string): void {
   const state = getVoiceCardState(session);
@@ -107,6 +109,20 @@ export function readBackCardId(
 export function takeCardBlocks(session: object): CoachBlock[] {
   const state = getVoiceCardState(session);
   return state.pendingBlocks.splice(0).map((p) => p.block);
+}
+
+/**
+ * Puts card blocks back for the next record: the message that carried them
+ * was not stored, so no reply shows them yet.
+ */
+export function returnCardBlocks(
+  session: object,
+  blocks: CoachBlock[],
+  responseId: string,
+): void {
+  getVoiceCardState(session).pendingBlocks.unshift(
+    ...blocks.map((block) => ({ block, responseId })),
+  );
 }
 
 /**
