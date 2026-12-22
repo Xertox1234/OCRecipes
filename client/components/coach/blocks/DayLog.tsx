@@ -6,7 +6,12 @@
  * "Log it" and "Undo" go straight to the server and never call the Coach.
  */
 import React from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText, SkeletonCard, Stat } from "@/components/kit";
@@ -23,6 +28,7 @@ import type { DayLogBlock } from "@shared/schemas/coach-blocks";
 import { coachCardSurface } from "./coach-card-style";
 import { dayLogHead, dayLogRows, type DayLogRow } from "./day-log-utils";
 import { useDayLogView } from "./useLivingCards";
+import { stackCardRow } from "./write-cards/write-card-utils";
 
 interface Props {
   /** The local day, `YYYY-MM-DD`. */
@@ -37,6 +43,9 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
   const { theme } = useTheme();
   const today = useLocalToday();
   const haptic = useKitHaptics();
+  // Side by side at the accessibility text sizes, the amount and the button
+  // left the meal's name one letter wide.
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
   const toast = useToast();
   const { title, day, status, retry } = useDayLogView(date, snapshot);
   const log = useConfirmMealPlanItem();
@@ -111,9 +120,14 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
         ) : null}
       </View>
 
-      <View style={styles.macros}>
+      <View
+        style={[styles.macros, stacked && styles.stacked]}
+        testID="day-log-macros"
+      >
         {head.macros.map(({ key, ...macro }) => (
-          <Stat key={key} {...macro} accent={key} tile />
+          <View key={key} style={[styles.macro, !stacked && styles.share]}>
+            <Stat {...macro} accent={key} tile />
+          </View>
         ))}
       </View>
 
@@ -126,6 +140,7 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
               key={row.key}
               style={[
                 styles.row,
+                stacked && styles.stacked,
                 i > 0 && {
                   borderTopWidth: StyleSheet.hairlineWidth,
                   borderTopColor: theme.border,
@@ -135,9 +150,9 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
               <View
                 accessible
                 accessibilityLabel={row.spoken}
-                style={styles.meal}
+                style={stacked ? undefined : styles.meal}
               >
-                <View style={styles.mealText}>
+                <View style={stacked ? undefined : styles.share}>
                   {row.caption ? (
                     <KitText variant="caption">{row.caption}</KitText>
                   ) : null}
@@ -211,6 +226,10 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4 },
   macros: { flexDirection: "row", gap: Spacing.sm },
+  // A row of its own, so the tile's `flex: 1` fills the width, not the height.
+  macro: { flexDirection: "row" },
+  share: { flex: 1 },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -224,5 +243,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.sm,
   },
-  mealText: { flex: 1 },
 });

@@ -6,6 +6,25 @@ import DayLog from "../DayLog";
 import { ApiError } from "@/lib/api-error";
 import type { DayLogBlock } from "@shared/schemas/coach-blocks";
 
+const device = vi.hoisted(() => ({ fontScale: 1, scheme: "light" }));
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  useWindowDimensions: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: device.fontScale,
+  }),
+}));
+vi.mock("@/hooks/useTheme", async () => {
+  const { Colors } = await import("@/constants/theme");
+  return {
+    useTheme: () => ({
+      theme: device.scheme === "dark" ? Colors.dark : Colors.light,
+      isDark: device.scheme === "dark",
+    }),
+  };
+});
 const { api, toast } = vi.hoisted(() => ({
   api: vi.fn(),
   toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
@@ -57,6 +76,8 @@ let server: { calories: number; eaten: boolean; down: boolean };
 const write = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
+  device.fontScale = 1;
+  device.scheme = "light";
   server = { calories: 1155, eaten: false, down: false };
   write.mockImplementation(async (method: string) => {
     server.eaten = method === "POST";
@@ -100,6 +121,34 @@ function draw(props: Partial<React.ComponentProps<typeof DayLog>> = {}) {
 }
 
 describe("DayLog", () => {
+  it("puts a meal's button and the macros under each other at large text", () => {
+    const directions = () => [
+      screen.getByLabelText(/^Dinner, planned/).parentElement?.style
+        .flexDirection,
+      screen.getByTestId("day-log-macros").style.flexDirection,
+    ];
+    const { unmount } = draw();
+    expect(directions()).toEqual(["row", "row"]);
+    unmount();
+    // Side by side, the name was one letter wide (sim check 2026-12-22).
+    device.fontScale = 1.4;
+    draw();
+    expect(directions()).toEqual(["column", "column"]);
+  });
+
+  it.each(["light", "dark"] as const)(
+    "keeps the macro tiles apart from the card in %s mode",
+    (scheme) => {
+      device.scheme = scheme;
+      draw();
+      const tile = screen.getByLabelText(/^Protein, /).style.backgroundColor;
+      expect(tile).not.toBe("");
+      expect(tile).not.toBe(
+        screen.getByTestId("day-log").style.backgroundColor,
+      );
+    },
+  );
+
   it("shows the reply's numbers, marked, until the day has loaded", async () => {
     draw();
     expect(screen.getByText("900")).toBeTruthy();
