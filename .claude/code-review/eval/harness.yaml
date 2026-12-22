@@ -236,5 +236,626 @@ trainedOn:
     - .claude/agents/server-reviewer.md
   pr-1249:
     - .claude/agents/mobile-reviewer.md
-labels: []
+labels:
+  - id: pr-1129.0.1
+    case: pr-1129
+    file: server/routes/photos.ts
+    line: 97
+    summary: Portion scaling is applied only in attachNutrition, so choosing a
+      preparation method triggers a second lookup whose unscaled (typically
+      per-100 g) result overwrites the food's nutrition and is logged.
+    verdict: real
+  - id: pr-122.2.1
+    case: pr-122
+    file: client/components/coach/blocks/QuickReplies.tsx
+    line: 9
+    summary: The new memoization does not bail out because the parent's handlers
+      depend on handleSend, which changes identity on every keystroke and other
+      state changes, contrary to the stability claim in the comment.
+    verdict: real
+  - id: pr-1243.2.3
+    case: pr-1243
+    file: server/scripts/cleanup-retention.ts
+    line: 188
+    summary: The purge interpolates a bare JS array into a ::text[] cast, which
+      Drizzle expands to a parameter list, so the delete fails whenever the
+      exclusion list is non-empty and nothing is purged.
+    verdict: real
+  - id: pr-1243.2.4
+    case: pr-1243
+    file: server/storage/export.ts
+    line: 51
+    summary: The exportUserColumns allowlist omits the new users.lastActiveAt, so
+      the data export leaves out a field the privacy policy discloses.
+    verdict: real
+  - id: pr-1575.1.0
+    case: pr-1575
+    file: client/screens/ChangePasswordScreen.tsx
+    line: 298
+    summary: hideUnmet also applies to a breached-password server error that typing
+      never clears, so shortening the password afterwards shows no unmet
+      minimum-length line, only the stale breach message.
+    verdict: real
+  - id: pr-1614.1.0
+    case: pr-1614
+    file: client/components/home/CarouselRecipeCard.tsx
+    line: 78
+    summary: Expansion is disabled only for screen readers, so Switch Control, Voice
+      Control and keyboard users may be unable to reach the "View recipe" button
+      nested inside the accessible card Pressable, with no accessibility action
+      for it.
+    verdict: real
+  - id: pr-1614.1.3
+    case: pr-1614
+    file: client/components/home/DismissReasonSheet.tsx
+    line: 141
+    summary: The non-scrolling BottomSheetView can cut off the last controls at
+      large text sizes or on small phones.
+    verdict: real
+  - id: pr-1614.2.7
+    case: pr-1614
+    file: client/screens/HomeScreen.tsx
+    line: 756
+    summary: The new dismiss sheet does not hide the Home content behind it from
+      Android screen readers, so TalkBack can still reach it.
+    verdict: real
+  - id: pr-1640.0.0
+    case: pr-1640
+    file: client/components/cookbook/CookbookCoverPlate.tsx
+    line: 276
+    summary: The new subtitle pushes the title into a lighter part of the unchanged
+      photo scrim, so on light photos with a two-line description the title
+      falls below 3:1 contrast.
+    verdict: real
+  - id: pr-1640.1.0
+    case: pr-1640
+    file: client/components/cookbook/CookbookCoverPlate.tsx
+    line: 523
+    summary: In light mode the busy label over a photo-less cover now sits on the
+      accentSolid board through a translucent overlay and fails 4.5:1 text
+      contrast.
+    verdict: real
+  - id: pr-2120.2.0
+    case: pr-2120
+    file: client/components/meal-plan/pick-allergen-utils.ts
+    line: 153
+    summary: When a plan has both an allergen clash and a meal that cannot be
+      checked, getBatchWarning returns only the clash lines, so the user is
+      never told the other meal was not checked, either in the alert or in a
+      toast after saving.
+    verdict: real
+  - id: pr-221.0.0
+    case: pr-221
+    file: client/components/AdaptiveGoalCard.tsx
+    line: 236
+    summary: Imperial users see mixed units on one card because the server-built
+      recommendation explanation hard-codes kg while the trend line shows lbs.
+    verdict: real
+  - id: pr-221.1.8
+    case: pr-221
+    file: client/screens/SettingsScreen.tsx
+    line: 401
+    summary: The selected unit label's success-on-tint colour measures 4.31:1 in
+      light mode, below the AA minimum.
+    verdict: real
+  - id: pr-2289.1.5
+    case: pr-2289
+    file: server/services/realtime-voice/voice-session.ts
+    line: 158
+    summary: The tamper digest omits output modalities, transcription and other
+      settings, so a phone can switch to text output and bypass the safety
+      screen without ending the call.
+    verdict: real
+  - id: pr-2289.2.0
+    case: pr-2289
+    file: server/services/realtime-voice/backstop.ts
+    line: 167
+    summary: backstopAtDone records a reply as the read-back without checking
+      response status or spoken text, so a cancelled, failed or tool-only reply
+      lets confirm_card save a card the user may never have heard read back.
+    verdict: real
+  - id: pr-2289.2.1
+    case: pr-2289
+    file: server/services/realtime-voice/backstop.ts
+    line: 212
+    summary: Pending card blocks are stored only by a later spoken reply, so if the
+      call ends first or the message write fails, the card row stays live with
+      nothing on screen and blocks further write tools.
+    verdict: real
+  - id: pr-2289.2.6
+    case: pr-2289
+    file: server/services/realtime-voice/voice-tools.ts
+    line: 153
+    summary: A pending tool call's follow-up reply is requested without waiting for
+      a newer user turn to be safety-classified, so the model can answer a turn
+      that is then refused.
+    verdict: real
+  - id: pr-29.0.14
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 68
+    summary: The new endpoint calls external nutrition APIs without a rate limiter.
+    verdict: real
+  - id: pr-29.0.17
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 162
+    summary: Non-Zod errors are re-thrown to the global handler, which can expose
+      database error messages to the client.
+    verdict: real
+  - id: pr-29.0.2
+    case: pr-29
+    file: client/components/BeveragePickerSheet.tsx
+    line: 292
+    summary: Android hardware back is not handled while the sheet is open and the
+      background is not hidden from TalkBack, so back may pop PhotoAnalysis.
+    verdict: real
+  - id: pr-29.0.5
+    case: pr-29
+    file: client/components/BeveragePickerSheet.tsx
+    line: 497
+    summary: Size cards are declared as radios with no selected state although a tap
+      logs immediately, misleading screen-reader users.
+    verdict: real
+  - id: pr-29.0.8
+    case: pr-29
+    file: client/screens/PhotoAnalysisScreen.tsx
+    line: 1009
+    summary: PhotoAnalysis is a native modal while the only BottomSheetModalProvider
+      is above the navigator, so the beverage sheet renders underneath it on
+      iOS.
+    verdict: real
+  - id: pr-29.2.0
+    case: pr-29
+    file: client/components/BeveragePickerSheet.tsx
+    line: 92
+    summary: Dismissing the sheet during an in-flight log does not cancel or ignore
+      the request, so a late failure or success affects the reset or reopened
+      sheet.
+    verdict: real
+  - id: pr-29.2.1
+    case: pr-29
+    file: client/components/BeveragePickerSheet.tsx
+    line: 188
+    summary: The !res.ok branch is dead because apiRequest throws, so server
+      rejections such as the 422 lookup failure show a false network error and
+      hide the manual-calorie advice.
+    verdict: real
+  - id: pr-29.2.13
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 101
+    summary: The selected size never scales per-100g CNF or USDA results, so all
+      sizes log 100g of nutrition and the serving label is overwritten.
+    verdict: real
+  - id: pr-29.2.4
+    case: pr-29
+    file: client/components/BeveragePickerSheet.tsx
+    line: 347
+    summary: Error text has no live region or announcement, so screen-reader users
+      are not told when logging fails.
+    verdict: real
+  - id: pr-29.2.5
+    case: pr-29
+    file: client/components/BeveragePickerSheet.tsx
+    line: 460
+    summary: White button text on theme.link has about 3.55:1 contrast, below the
+      4.5:1 requirement.
+    verdict: real
+  - id: pr-457.0.11
+    case: pr-457
+    file: client/components/meal-plan/recipe-discovery-utils.ts
+    line: 37
+    summary: ROW_LIMIT of 10 never reaches the server because buildQueryString
+      overwrites limit with PAGE_SIZE, so rows load 20.
+    verdict: real
+  - id: pr-457.0.13
+    case: pr-457
+    file: client/hooks/useRecipeSearch.ts
+    line: 28
+    summary: Passing staleTime as explicit undefined overrides the app's 5-minute
+      default, causing extra refetches against the search rate limit.
+    verdict: real
+  - id: pr-457.0.3
+    case: pr-457
+    file: client/components/meal-plan/PresetRecipeRow.tsx
+    line: 101
+    summary: The row title is a section heading without accessibilityRole="header".
+    verdict: real
+  - id: pr-457.1.11
+    case: pr-457
+    file: client/components/meal-plan/recipe-discovery-utils.ts
+    line: 90
+    summary: The curatedOnly parameter is stripped by the search schema, so the
+      'Featured' row and its 'See all' are not limited to curated recipes.
+    verdict: real
+  - id: pr-457.1.2
+    case: pr-457
+    file: client/components/meal-plan/PresetRecipeRow.tsx
+    line: 91
+    summary: The horizontal carousel enables removeClippedSubviews, against the
+      project rule, leaving clipped cards unreachable by screen readers.
+    verdict: real
+  - id: pr-457.2.0
+    case: pr-457
+    file: client/components/meal-plan/PresetRecipeRow.tsx
+    line: 71
+    summary: With an empty pantry the server applies no ingredient filter, so the
+      'From your pantry' row shows all recipes instead of hiding.
+    verdict: real
+  - id: pr-457.2.14
+    case: pr-457
+    file: client/screens/meal-plan/RecipeBrowserScreen.tsx
+    line: 886
+    summary: The discovery feed does not drive the scroll handler, so a collapsed
+      filter header can stay hidden after clearing a search.
+    verdict: real
+  - id: pr-457.2.3
+    case: pr-457
+    file: client/components/meal-plan/PresetRecipeRow.tsx
+    line: 109
+    summary: The 'See all' button's touch target is about 32pt even with hitSlop,
+      under the 44pt minimum.
+    verdict: real
+  - id: pr-122.2.2
+    case: pr-122
+    file: client/components/coach/blocks/index.tsx
+    line: 53
+    summary: No test covers the new blockKey forwarding through BlockRenderer and
+      QuickReplies, so dropping it would silently stop used quick replies being
+      hidden.
+    verdict: not_worth_raising
+  - id: pr-122.2.3
+    case: pr-122
+    file: docs/patterns/performance.md
+    line: 1049
+    summary: The new doc's GOOD example calls onSelect a stable useCallback
+      reference and cites this BlockRenderer path, but the real callback is not
+      stable, so readers would copy a pattern that still re-renders.
+    verdict: not_worth_raising
+  - id: pr-1243.1.0
+    case: pr-1243
+    file: server/__tests__/auth.test.ts
+    line: 357
+    summary: Only the suppression half of the in-process hourly gate is tested, so a
+      gate that never allows a second write after an hour would still pass.
+    verdict: not_worth_raising
+  - id: pr-1243.1.1
+    case: pr-1243
+    file: server/middleware/auth.ts
+    line: 105
+    summary: The throttle entry is set before the write and not cleared on failure,
+      so one transient DB error stops activity recording for that user for an
+      hour.
+    verdict: not_worth_raising
+  - id: pr-1243.1.4
+    case: pr-1243
+    file: server/storage/__tests__/users-last-active.test.ts
+    line: 50
+    summary: No test checks that touchLastActive leaves other users unchanged, so
+      removing the user-id filter would go unnoticed.
+    verdict: not_worth_raising
+  - id: pr-1243.2.2
+    case: pr-1243
+    file: server/scripts/cleanup-retention.ts
+    line: 95
+    summary: The getActiveUserIds docblock and file header omit the new
+      last_active_at activity signal (as do comments in retention-policy.ts).
+    verdict: not_worth_raising
+  - id: pr-1243.2.6
+    case: pr-1243
+    file: site/privacy/index.html
+    line: 14
+    summary: The privacy policy changed but its effective date was not updated,
+      although the page promises to update it on changes.
+    verdict: not_worth_raising
+  - id: pr-1575.2.0
+    case: pr-1575
+    file: client/components/__tests__/../../lib/__tests__/field-rules.test.ts
+    line: 437
+    summary: The 'counts NFC code points, not UTF-16 units' test also passes with a
+      raw UTF-16 unit count, so it does not guard the behaviour it names.
+    verdict: not_worth_raising
+  - id: pr-1575.2.3
+    case: pr-1575
+    file: client/screens/LoginScreen.tsx
+    line: 362
+    summary: hideUnmet hides all unmet username rules while validateUsername reports
+      only the first failure, so an invalid-character problem is hidden until
+      the length is fixed (also on ChooseUsernameScreen).
+    verdict: not_worth_raising
+  - id: pr-1614.2.1
+    case: pr-1614
+    file: client/components/home/CarouselRecipeCard.tsx
+    line: 261
+    summary: The favourite and dismiss buttons shrank to 36pt and their hitSlop is
+      clipped by the 36pt parent, so the touch target no longer reaches 44pt and
+      near-miss taps expand the card.
+    verdict: not_worth_raising
+  - id: pr-1640.0.2
+    case: pr-1640
+    file: client/screens/meal-plan/CookbookCreateScreen.tsx
+    line: 476
+    summary: No test pins the disabled guard on the new tappable cover, so removing
+      editLoadBlocked from it could silently reintroduce cover loss after a
+      failed fetch.
+    verdict: not_worth_raising
+  - id: pr-1640.2.1
+    case: pr-1640
+    file: client/screens/meal-plan/__tests__/CookbookCreateScreen.test.tsx
+    line: 1072
+    summary: No test covers a second Create press during the new 450ms post-save
+      window (nor the reduced-motion immediate close), so removing the !saved
+      guard could allow a duplicate cookbook with tests still passing.
+    verdict: not_worth_raising
+  - id: pr-1801.1.1
+    case: pr-1801
+    file: server/services/__tests__/nutrition-coach.test.ts
+    line: 285
+    summary: No test covers the cross-round part of the safety check
+      (textBeforeRound plus the current round), so removing it would leave the
+      tests passing.
+    verdict: not_worth_raising
+  - id: pr-1801.1.3
+    case: pr-1801
+    file: server/services/nutrition-coach.ts
+    line: 809
+    summary: When the stream fails after a sentence was released, the apology
+      message is appended with no separator, and the joined text is shown and
+      saved.
+    verdict: not_worth_raising
+  - id: pr-1801.2.0
+    case: pr-1801
+    file: server/lib/__tests__/ai-safety.test.ts
+    line: 446
+    summary: The guard test against patterns that can match sentence punctuation
+      misses tokens such as \D, \p{P}, escaped periods and punctuation in
+      character classes, so a future pattern could span a release point while CI
+      stays green.
+    verdict: not_worth_raising
+  - id: pr-1861.2.0
+    case: pr-1861
+    file: server/storage/__tests__/meal-plan-items.test.ts
+    line: 160
+    summary: The test titled as excluding other users' items and
+      soft-deleted/discarded relations never creates a discarded scanned item
+      (nor exercises the relation userId filters), so removing the discardedAt
+      filter from getMealPlanItemSummaries would not fail it.
+    verdict: not_worth_raising
+  - id: pr-200.1.1
+    case: pr-200
+    file: server/services/__tests__/notification-scheduler.test.ts
+    line: 159
+    summary: The "under bounded concurrency" tests (also at lines 348 and 474)
+      assert only which users get reminders, so nothing verifies the concurrency
+      limit and they would pass with serial or unbounded execution.
+    verdict: not_worth_raising
+  - id: pr-200.1.2
+    case: pr-200
+    file: server/services/__tests__/notification-scheduler.test.ts
+    line: 379
+    summary: The per-user failure isolation test still passes if the per-user
+      try/catch is removed, because the other user's task is already in flight
+      and the outer catch swallows the rejection.
+    verdict: not_worth_raising
+  - id: pr-200.2.3
+    case: pr-200
+    file: server/services/notification-scheduler.ts
+    line: 36
+    summary: The concurrency cap of 10 equals the default database pool size and two
+      cron jobs run together, so the scheduler can starve API requests of
+      connections despite the comment's claim.
+    verdict: not_worth_raising
+  - id: pr-2120.1.1
+    case: pr-2120
+    file: client/screens/meal-plan/ReceiptMealPlanScreen.tsx
+    line: 183
+    summary: No test covers the `checking` guard that stops a second Save tap from
+      opening another alert or saving twice.
+    verdict: not_worth_raising
+  - id: pr-221.0.1
+    case: pr-221
+    file: client/components/adaptive-goal-card-utils.ts
+    line: 40
+    summary: Formatting rates and changes with toFixed(1) loses precision metric
+      users had before and can print +0.0 or -0.0, contradicting the explanation
+      text.
+    verdict: not_worth_raising
+  - id: pr-221.0.2
+    case: pr-221
+    file: client/components/home/weight-log-drawer-utils.ts
+    line: 17
+    summary: The new imperial formatting branches and the lbs-to-kg input paths have
+      no tests.
+    verdict: not_worth_raising
+  - id: pr-221.1.15
+    case: pr-221
+    file: shared/schema.ts
+    line: 53
+    summary: The new NOT NULL measurement_unit column ships without a SQL migration,
+      so user reads would fail on a database lacking it.
+    verdict: not_worth_raising
+  - id: pr-221.1.9
+    case: pr-221
+    file: docs/solutions/design-patterns/unit-conversion-at-display-boundary-2026-05-18.md
+    line: 4
+    summary: The committed multi-line tags frontmatter means the injection hook
+      never surfaces the doc.
+    verdict: not_worth_raising
+  - id: pr-221.2.4
+    case: pr-221
+    file: client/screens/SettingsScreen.tsx
+    line: 156
+    summary: Changing the unit does not invalidate the profile widgets query, so the
+      server-converted weight widget can keep showing the old unit.
+    verdict: not_worth_raising
+  - id: pr-2289.0.1
+    case: pr-2289
+    file: server/services/realtime-voice/place-call.ts
+    line: 192
+    summary: Withdrawing AI sharing or health-data consent during a live call does
+      not end it, so audio and user data keep going to OpenAI.
+    verdict: not_worth_raising
+  - id: pr-2289.1.7
+    case: pr-2289
+    file: server/services/realtime-voice/voice-session.ts
+    line: 376
+    summary: Session changes made before the sideband socket opens go undetected
+      because the route returns the SDP without waiting and session.created is
+      not checked.
+    verdict: not_worth_raising
+  - id: pr-2289.1.8
+    case: pr-2289
+    file: server/services/realtime-voice/voice-tools.ts
+    line: 333
+    summary: confirmCard does not check whether the response was stopped or the
+      session ended, so a screen-cancelled reply can still save a card.
+    verdict: not_worth_raising
+  - id: pr-2289.2.2
+    case: pr-2289
+    file: server/services/realtime-voice/registry.ts
+    line: 51
+    summary: hangUpAll snapshots live calls once while the server still accepts
+      requests, so a call registered during shutdown is never hung up.
+    verdict: not_worth_raising
+  - id: pr-2289.2.4
+    case: pr-2289
+    file: server/services/realtime-voice/voice-record.ts
+    line: 73
+    summary: The spoken allergy card's on-screen check uses only the call's
+      in-memory liveCardId rather than the database, so it can expire a live
+      card from typed chat or be suppressed after a card was already saved.
+    verdict: not_worth_raising
+  - id: pr-2289.2.7
+    case: pr-2289
+    file: server/services/realtime-voice/voice-tools.ts
+    line: 202
+    summary: Voice tool calls have no per-turn limit, so a looping model can keep
+      calling tools until a minute cap ends the call.
+    verdict: not_worth_raising
+  - id: pr-29.0.10
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 3
+    summary: The route imports db and writes the transaction itself, bypassing the
+      storage layer.
+    verdict: not_worth_raising
+  - id: pr-29.0.11
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 25
+    summary: customName has no trim or minimum length, so empty or whitespace names
+      pass validation and can log an unrelated food.
+    verdict: not_worth_raising
+  - id: pr-29.0.13
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 65
+    summary: A calories-only custom entry is stored as "custom (Small)", which does
+      not match the on-screen confirmation.
+    verdict: not_worth_raising
+  - id: pr-29.1.13
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 103
+    summary: "Error responses break the error code contract: the 400 has no code and
+      the lookup failure uses an ad-hoc string not in ErrorCode."
+    verdict: not_worth_raising
+  - id: pr-29.2.8
+    case: pr-29
+    file: server/routes/__tests__/beverages.test.ts
+    line: 201
+    summary: Route tests never inspect inserted values, so dropping mealType or
+      storing wrong calories or names would still pass.
+    verdict: not_worth_raising
+  - id: pr-29.2.9
+    case: pr-29
+    file: server/routes/beverages.ts
+    line: 27
+    summary: mealType accepts any unbounded string and is written directly to
+      daily_logs.
+    verdict: not_worth_raising
+  - id: pr-302.0.1
+    case: pr-302
+    file: client/lib/__tests__/query-client.test.ts
+    line: 285
+    summary: The test comment wrongly says web skips the override and keeps
+      TanStack's default visibility focus check, when setEventListener replaces
+      the default listener on every platform and only handleFocus is skipped.
+    verdict: not_worth_raising
+  - id: pr-302.0.2
+    case: pr-302
+    file: client/lib/query-client.ts
+    line: 386
+    summary: "The platform note understates the web impact of replacing the focus
+      listener on all platforms: without the visibilitychange event, retries
+      paused in a hidden tab do not resume when the tab returns."
+    verdict: not_worth_raising
+  - id: pr-302.2.2
+    case: pr-302
+    file: client/lib/query-client.ts
+    line: 412
+    summary: No test covers the focusManager.setEventListener wiring, so the actual
+      fix could be deleted with the new tests still passing.
+    verdict: not_worth_raising
+  - id: pr-457.0.14
+    case: pr-457
+    file: client/screens/meal-plan/RecipeBrowserScreen.tsx
+    line: 402
+    summary: The discovery feed ignores the mealType filter, so opening the browser
+      for a specific meal can show any meal.
+    verdict: not_worth_raising
+  - id: pr-457.0.6
+    case: pr-457
+    file: client/components/meal-plan/RecipeDiscoveryFeed.tsx
+    line: 31
+    summary: When every row is empty the screen is blank, and the 'No recipes yet'
+      empty state can no longer be reached.
+    verdict: not_worth_raising
+  - id: pr-457.1.0
+    case: pr-457
+    file: client/components/meal-plan/PresetRecipeRow.tsx
+    line: 49
+    summary: In add-to-plan mode, tapping a personal recipe card adds it while still
+      announcing view-recipe text, and with no pending or disabled state a
+      second tap can add it twice.
+    verdict: not_worth_raising
+  - id: pr-457.1.7
+    case: pr-457
+    file: client/components/meal-plan/recipe-discovery-utils.ts
+    line: 19
+    summary: Calories are not rounded, so cards can show decimal values such as
+      523.33 cal.
+    verdict: not_worth_raising
+  - id: pr-457.1.8
+    case: pr-457
+    file: client/components/meal-plan/recipe-discovery-utils.ts
+    line: 24
+    summary: A recipe with no calories, time or cuisine yields an empty reason,
+      leaving an empty caption and a doubled period in the accessibility label.
+    verdict: not_worth_raising
+  - id: pr-457.2.7
+    case: pr-457
+    file: client/components/meal-plan/recipe-discovery-utils.ts
+    line: 27
+    summary: prepTimeMinutes is filled with total time, so the card announces
+      cooking-inclusive time as prep and can show the same duration twice.
+    verdict: not_worth_raising
+  - id: pr-87.0.0
+    case: pr-87
+    file: server/storage/__tests__/chat.test.ts
+    line: 558
+    summary: The conflict-path test's authorId "ownership assertion" only reads back
+      the fixture's own value, since the fallback SELECT filters solely on
+      sourceMessageId, so it claims a guard that does not exist and cannot
+      detect a missing ownership filter.
+    verdict: not_worth_raising
+  - id: pr-87.1.0
+    case: pr-87
+    file: server/storage/__tests__/chat.test.ts
+    line: 449
+    summary: No test covers the filter in saveRecipeFromChat that ties the message
+      to the conversation, so removing it would leave the suite green and let a
+      user save another user's recipe.
+    verdict: not_worth_raising
 lastIntake: null
