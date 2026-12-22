@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { ApiError } from "@/lib/api-error";
 import {
   recipeSearchResponseSchema,
@@ -22,13 +23,11 @@ export function useRecipeSearch(
   params: RecipeSearchParams | null,
   options?: { staleTime?: number },
 ) {
-  // Pantry and "Safe for me" results depend on the user's pantry and allergies.
-  // Editing either doesn't invalidate this key, so those refetch on every mount.
-  const staleTime =
-    options?.staleTime ?? (params?.pantry || params?.safeForMe ? 0 : undefined);
+  const staleTime = options?.staleTime;
 
   const query = useInfiniteQuery<RecipeSearchResponse>({
-    queryKey: ["/api/recipes/search", params ?? {}],
+    // A write that changes results invalidates this by RECIPE_SEARCH_KEYS.
+    queryKey: [...RECIPE_SEARCH_KEYS.all, params ?? {}],
     initialPageParam: 0,
     // Omitted, not undefined: an explicit undefined overrides the app-wide default.
     ...(staleTime !== undefined && { staleTime }),

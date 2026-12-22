@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { ApiError } from "@/lib/api-error";
 import { tokenStorage } from "@/lib/token-storage";
 import { useToast } from "@/context/ToastContext";
@@ -83,9 +84,16 @@ export function isClientRejection(err: unknown): boolean {
   );
 }
 
-function invalidateSavedItems(queryClient: QueryClient): void {
+function invalidateRecipeLists(
+  queryClient: QueryClient,
+  shareToPublic: boolean,
+): void {
   void queryClient.invalidateQueries({ queryKey: ["/api/saved-items"] });
   void queryClient.invalidateQueries({ queryKey: ["/api/saved-items/count"] });
+  // A private generated recipe is never in recipe search.
+  if (shareToPublic) {
+    void queryClient.invalidateQueries({ queryKey: RECIPE_SEARCH_KEYS.all });
+  }
 }
 
 export type SessionMatch = "same" | "different" | "unknown";
@@ -134,7 +142,7 @@ export async function runPhotoGeneration(
     const recipe = (await res.json()) as CommunityRecipe;
     session = await sessionMatch(token);
     if (session !== "same") return;
-    invalidateSavedItems(queryClient);
+    invalidateRecipeLists(queryClient, input.shareToPublic);
     noteGeneratedRecipeReady(queryClient, recipe.id);
     haptics.notification(Haptics.NotificationFeedbackType.Success);
   } catch (err) {
@@ -144,7 +152,7 @@ export async function runPhotoGeneration(
       toast.error(generationErrorCopy(err));
       return;
     }
-    invalidateSavedItems(queryClient);
+    invalidateRecipeLists(queryClient, input.shareToPublic);
     toast.error(SOFT_FAILURE_COPY);
   } finally {
     if (session !== "different") {

@@ -6,6 +6,7 @@ import {
   onlineManager,
 } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { OfflineError } from "@/lib/api-error";
 import type {
   MealPlanRecipe,
@@ -110,6 +111,9 @@ export function useCreateMealPlanRecipe() {
         queryKey: ["/api/meal-plan/recipes"],
       });
       void queryClient.invalidateQueries({ queryKey: ["/api/recipes/browse"] });
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.all,
+      });
     },
     // Every call site (MealPlanHomeScreen, WizardShell, SimpleEntrySheet)
     // already toasts/alerts on failure via a shared try/catch.
@@ -136,6 +140,9 @@ export function useImportRecipeFromUrl() {
         queryKey: ["/api/meal-plan/recipes"],
       });
       void queryClient.invalidateQueries({ queryKey: ["/api/recipes/browse"] });
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.all,
+      });
     },
   });
 }
