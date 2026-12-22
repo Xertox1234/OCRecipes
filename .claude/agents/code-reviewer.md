@@ -43,6 +43,13 @@ If you notice an obvious domain defect while reviewing (a missing ownership chec
 
 ## Review Checklist
 
+- [ ] **Walk the path where a new step fails or finds nothing.** For each step the diff adds or changes that can fail, be refused or come back empty (a parse, a lookup, a delete, a quota or limit claim, a filter or a split), trace what the code does next on that path. Report it when it does harm:
+  - a null, undefined, 0 or empty result that later code reads as "all", "nothing to do" or a pass (`every()` over an empty list is true);
+  - work done before the check, or after the failure, that is not undone (a row stored before the limit is claimed, a "done" mark written though the step it records failed);
+  - a refusal that repeats its side effect on every retry or tick (a new row, alert or charge each time).
+
+  Give the input that takes that path and what the user or data ends up with. This applies only to a step the diff adds or changes; a missing empty-check or try/finally on code the diff left alone is not this finding.
+
 ### 0. CI, Hooks & Review Gates
 
 - [ ] **A shared detection grammar reused SUBTRACTIVELY — in `sed s///`, `gsub`, or any blank/strip — must be anchored at a boundary the grammar does not own, and the monotonicity claim must name the mechanism, not the intent.** If an OPTIONAL leading group of the regex (e.g. `_CMD_REDIR`'s fd-digit prefix) can match the preceding token's characters, require `(^|[[:space:]])` on the substitution, a claim that reads "replaces a WORD-INITIAL match", and rows for the manufactured shape (`docs/solutions/logic-errors/a-subtractive-use-of-an-additive-grammar-manufactures-a-token-anchor-the-blank-2026-09-22.md`).
