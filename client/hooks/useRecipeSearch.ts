@@ -22,10 +22,16 @@ export function useRecipeSearch(
   params: RecipeSearchParams | null,
   options?: { staleTime?: number },
 ) {
+  // Pantry and "Safe for me" results depend on the user's pantry and allergies.
+  // Editing either doesn't invalidate this key, so those refetch on every mount.
+  const staleTime =
+    options?.staleTime ?? (params?.pantry || params?.safeForMe ? 0 : undefined);
+
   const query = useInfiniteQuery<RecipeSearchResponse>({
     queryKey: ["/api/recipes/search", params ?? {}],
     initialPageParam: 0,
-    staleTime: options?.staleTime,
+    // Omitted, not undefined: an explicit undefined overrides the app-wide default.
+    ...(staleTime !== undefined && { staleTime }),
     queryFn: async ({ pageParam }) => {
       const qs = buildQueryString(params!, pageParam as number);
       const res = await apiRequest("GET", `/api/recipes/search?${qs}`);
