@@ -22,8 +22,8 @@ export function useRecipeSearch(
   params: RecipeSearchParams | null,
   options?: { staleTime?: number },
 ) {
-  // Pantry and "Safe for me" results depend on the user's pantry and allergies,
-  // and no mutation invalidates this key, so those refetch on every mount.
+  // Pantry and "Safe for me" results depend on the user's pantry and allergies.
+  // Editing either doesn't invalidate this key, so those refetch on every mount.
   const staleTime =
     options?.staleTime ?? (params?.pantry || params?.safeForMe ? 0 : undefined);
 

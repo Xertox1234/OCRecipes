@@ -13,7 +13,7 @@ github_issue:
 
 ## Summary
 
-No client mutation invalidates `["/api/recipes/search"]`, so a cached search can
+No pantry, allergy or recipe mutation invalidates `["/api/recipes/search"]`, so a cached search can
 be up to 5 minutes out of date after the user changes something it depends on.
 
 ## Background
