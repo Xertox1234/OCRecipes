@@ -7,11 +7,13 @@
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent, act } from "@testing-library/react";
 import * as RN from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import { BeveragePickerSheet } from "../BeveragePickerSheet";
 import type { BeverageSheetOptions } from "@/hooks/useBeverageSheet";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { ApiError } from "@/lib/api-error";
 
 // useSheetBackHandler calls useIsFocused (@react-navigation/native), which
 // needs a NavigationContainer ancestor the plain renderComponent() wrapper
@@ -20,7 +22,9 @@ vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => true,
 }));
 
-const { mockSpeech } = vi.hoisted(() => ({
+const { mockSpeech, mockApi, mockInvalidate } = vi.hoisted(() => ({
+  mockApi: vi.fn(),
+  mockInvalidate: vi.fn(),
   mockSpeech: {
     value: {
       isListening: false,
@@ -30,6 +34,14 @@ const { mockSpeech } = vi.hoisted(() => ({
       error: null as string | null,
     },
   },
+}));
+
+vi.mock("@/lib/query-client", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  apiRequest: mockApi,
+}));
+vi.mock("@/lib/food-log-invalidation", () => ({
+  invalidateFoodLogQueries: mockInvalidate,
 }));
 
 vi.mock("@/hooks/useSpeechToText", () => ({
@@ -166,5 +178,98 @@ describe("BeveragePickerSheet — voice input errors", () => {
     mockSpeech.value = { ...mockSpeech.value, error: "No speech heard" };
     rerender(ui());
     expect(screen.getByText("No speech heard")).toBeTruthy();
+  });
+});
+
+/** A request the test settles by hand. */
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("BeveragePickerSheet — logging", () => {
+  beforeEach(() => {
+    mockApi.mockReset();
+    mockInvalidate.mockReset();
+  });
+
+  function renderLogSheet() {
+    const sheetRef = React.createRef<BottomSheetModal>();
+    const onLogged = vi.fn();
+    renderComponent(
+      <BeveragePickerSheet
+        sheetRef={sheetRef}
+        optionsRef={{ current: { mealType: null, onLogged } }}
+      />,
+    );
+    return { close: () => act(() => sheetRef.current!.dismiss()), onLogged };
+  }
+
+  /** Water has no extras step, so a size press logs it. */
+  async function logWater() {
+    fireEvent.click(screen.getByRole("button", { name: "Water" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Small/ }));
+    });
+  }
+
+  it("shows the enter-calories advice when the server found no nutrition data", async () => {
+    mockApi.mockRejectedValue(
+      new ApiError("422: {}", "NUTRITION_LOOKUP_FAILED", 422),
+    );
+    renderLogSheet();
+    await logWater();
+    expect(screen.getByText(/enter its calories instead/)).toBeTruthy();
+    expect(screen.queryByText(/Network error/)).toBeNull();
+  });
+
+  it("logs, reports the drink and closes", async () => {
+    mockApi.mockResolvedValue(undefined);
+    const { onLogged } = renderLogSheet();
+    await logWater();
+    expect(onLogged).toHaveBeenCalledWith("Water", "small");
+    // Closed: back on the first step.
+    expect(screen.getByText("Add a Beverage")).toBeTruthy();
+  });
+
+  it("a log that finishes after the sheet was closed leaves the reopened sheet alone, but still counts the drink", async () => {
+    const request = deferred();
+    mockApi.mockReturnValue(request.promise);
+    const { close, onLogged } = renderLogSheet();
+    await logWater();
+    close();
+
+    // Reopened, and halfway through another drink.
+    fireEvent.click(screen.getByRole("button", { name: "Water" }));
+    expect(screen.getByText("Select Size")).toBeTruthy();
+    await act(async () => request.resolve());
+
+    expect(screen.getByText("Select Size")).toBeTruthy();
+    // The server saved it, so the totals refresh and the screen confirms it.
+    expect(mockInvalidate).toHaveBeenCalledTimes(1);
+    expect(onLogged).toHaveBeenCalledWith("Water", "small");
+  });
+
+  it("a log that fails after the sheet was closed does not touch a newer log", async () => {
+    const first = deferred();
+    const second = deferred();
+    mockApi
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const { close } = renderLogSheet();
+    await logWater();
+    close();
+    await logWater();
+    await act(async () =>
+      first.reject(new TypeError("Network request failed")),
+    );
+
+    expect(screen.queryByText(/Network error/)).toBeNull();
+    expect(screen.getByText("Logging beverage...")).toBeTruthy();
   });
 });

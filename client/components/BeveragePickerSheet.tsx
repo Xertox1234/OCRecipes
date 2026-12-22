@@ -45,6 +45,7 @@ import {
   type BeverageModifier,
 } from "@shared/constants/beverages";
 import {
+  beverageLogErrorMessage,
   hasModifiers,
   isNumericCalorieInput,
   capitalize,
@@ -84,6 +85,9 @@ export function BeveragePickerSheet({
   const [isLogging, setIsLogging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isActioning = useRef(false);
+  // Bumped each time the sheet closes, so a log still running then can tell
+  // that the sheet it belongs to is gone.
+  const sheetSession = useRef(0);
 
   // Voice input REPLACES the custom drink field with the dictated words. Its
   // errors use the sheet's own error surface below.
@@ -128,6 +132,7 @@ export function BeveragePickerSheet({
   }, []);
 
   const handleDismiss = useCallback(() => {
+    sheetSession.current += 1;
     resetState();
   }, [resetState]);
 
@@ -223,10 +228,12 @@ export function BeveragePickerSheet({
         }
       }
 
+      const session = sheetSession.current;
       try {
         await apiRequest("POST", "/api/beverages/log", body);
 
-        // Success
+        // Success. The drink is saved even if the sheet was closed meanwhile,
+        // so the totals and the screen's confirmation always follow.
         haptics.notification(NotificationFeedbackType.Success);
         invalidateFoodLogQueries(queryClient);
 
@@ -238,9 +245,11 @@ export function BeveragePickerSheet({
             ]?.label ?? selectedBeverage);
 
         options?.onLogged?.(displayName ?? "", size);
-        sheetRef.current?.dismiss();
-      } catch {
-        setError("Network error. Please try again.");
+        if (session === sheetSession.current) sheetRef.current?.dismiss();
+      } catch (err) {
+        // Closed (and maybe reopened) since: this error is not that sheet's.
+        if (session !== sheetSession.current) return;
+        setError(beverageLogErrorMessage(err));
         setIsLogging(false);
         isActioning.current = false;
         haptics.notification(NotificationFeedbackType.Error);

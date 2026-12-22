@@ -1,3 +1,4 @@
+import { ApiError, isDuplicateInFlight } from "@/lib/api-error";
 import {
   MODIFIER_BEVERAGES,
   type BeverageType,
@@ -29,4 +30,21 @@ export function formatBeverageConfirmation(
 /** Capitalize the first letter of a string */
 export function capitalize(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+/** What the sheet says when a drink could not be logged. */
+export function beverageLogErrorMessage(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Network error. Please try again.";
+  if (isDuplicateInFlight(err)) return "This drink is already being logged.";
+  // By status: "not found" (422) and "lookup is down" (503) share one code.
+  switch (err.status) {
+    case 422:
+      return "Couldn't find nutrition data for this drink. Choose Custom and enter its calories instead.";
+    case 429:
+      return "Too many requests. Please wait a moment and try again.";
+    case 503:
+      return "Nutrition lookup is temporarily unavailable. Please try again.";
+    default:
+      return "Couldn't log this drink. Please try again.";
+  }
 }

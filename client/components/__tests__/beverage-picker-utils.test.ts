@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { ApiError } from "@/lib/api-error";
 import {
+  beverageLogErrorMessage,
   isNumericCalorieInput,
   hasModifiers,
   formatBeverageConfirmation,
@@ -73,5 +75,51 @@ describe("capitalize", () => {
 
   it("handles empty string", () => {
     expect(capitalize("")).toBe("");
+  });
+});
+
+describe("beverageLogErrorMessage", () => {
+  it("passes on the advice to enter calories when the drink was not found", () => {
+    expect(
+      beverageLogErrorMessage(
+        new ApiError("422: {}", "NUTRITION_LOOKUP_FAILED", 422),
+      ),
+    ).toBe(
+      "Couldn't find nutrition data for this drink. Choose Custom and enter its calories instead.",
+    );
+  });
+
+  it("says to try again when the lookup is down (same code, 503)", () => {
+    expect(
+      beverageLogErrorMessage(
+        new ApiError("503: {}", "NUTRITION_LOOKUP_FAILED", 503),
+      ),
+    ).toBe("Nutrition lookup is temporarily unavailable. Please try again.");
+  });
+
+  it("says the drink is already being logged when the first request is still running", () => {
+    expect(
+      beverageLogErrorMessage(
+        new ApiError("409: {}", "REQUEST_IN_FLIGHT", 409),
+      ),
+    ).toBe("This drink is already being logged.");
+  });
+
+  it("asks to wait when rate limited", () => {
+    expect(
+      beverageLogErrorMessage(new ApiError("429: {}", "RATE_LIMITED", 429)),
+    ).toBe("Too many requests. Please wait a moment and try again.");
+  });
+
+  it("does not blame the network, or show the raw body, for any other server error", () => {
+    expect(
+      beverageLogErrorMessage(new ApiError('500: {"error":"boom"}', "X", 500)),
+    ).toBe("Couldn't log this drink. Please try again.");
+  });
+
+  it("blames the network only when no server answered", () => {
+    expect(
+      beverageLogErrorMessage(new TypeError("Network request failed")),
+    ).toBe("Network error. Please try again.");
   });
 });
