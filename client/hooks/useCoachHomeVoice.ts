@@ -74,7 +74,10 @@ export function useCoachHomeVoice({
   // Asked only where the call could show; the server answers the rest
   // (the switch, Coach Pro, AI sharing, health consent).
   const couldShow =
-    isCoachPro && !screenReaderEnabled && nativeReady && conversationId !== null;
+    isCoachPro &&
+    !screenReaderEnabled &&
+    nativeReady &&
+    conversationId !== null;
   const { data: status } = useQuery({
     queryKey: COACH_VOICE_STATUS_KEY,
     queryFn: fetchVoiceStatus,

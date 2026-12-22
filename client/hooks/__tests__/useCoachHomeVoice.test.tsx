@@ -36,7 +36,10 @@ vi.mock("@/hooks/useCoachVoiceCall", () => ({
   },
 }));
 vi.mock("@/hooks/useAccessibility", () => ({
-  useAccessibility: () => ({ screenReaderEnabled: false, reducedMotion: false }),
+  useAccessibility: () => ({
+    screenReaderEnabled: false,
+    reducedMotion: false,
+  }),
 }));
 vi.mock("@/hooks/useCoachTimeline", () => ({
   refreshCoachTimeline: vi.fn(async () => undefined),
