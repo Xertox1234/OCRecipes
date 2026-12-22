@@ -1391,7 +1391,7 @@ Content-Type: application/json
 
 #### Confirm Meal Plan Item
 
-Confirms a meal plan item as eaten, creating a daily log entry. Premium feature.
+Confirms a meal plan item as eaten, creating a daily log entry. Open to every plan.
 
 ```http
 POST /api/meal-plan/items/:id/confirm

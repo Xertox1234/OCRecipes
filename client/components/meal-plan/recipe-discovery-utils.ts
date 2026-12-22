@@ -44,9 +44,8 @@ export const DISCOVERY_STALE_TIME_MS = 5 * 60_000;
 
 const ROW_LIMIT = 10;
 
-/** Local-only preset rows for the Discover feed. `pantry` is premiumOnly
- *  because `pantryTracking` is a premium feature — the feed hides it for free
- *  users (editorial rows carry their feed). */
+/** Local-only preset rows for the Discover feed. None is premiumOnly
+ *  today: the pantry is free too (owner ruling 2026-12-22). */
 export interface BlankBrowseArgs {
   debouncedQuery: string;
   activeCuisine: string | undefined;
@@ -82,7 +81,7 @@ export const DISCOVERY_PRESETS: {
   {
     key: "pantry",
     title: "From your pantry",
-    premiumOnly: true,
+    premiumOnly: false,
     params: { pantry: true, limit: ROW_LIMIT },
   },
   {

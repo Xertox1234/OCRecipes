@@ -111,11 +111,11 @@ describe("toCarouselCard", () => {
 });
 
 describe("DISCOVERY_PRESETS", () => {
-  it("defines pantry (premium), quick, and featured rows with local-only params", () => {
+  it("defines pantry, quick, and featured rows with local-only params", () => {
     const keys = DISCOVERY_PRESETS.map((p) => p.key);
     expect(keys).toEqual(["pantry", "quick", "featured"]);
     const pantry = DISCOVERY_PRESETS.find((p) => p.key === "pantry")!;
-    expect(pantry.premiumOnly).toBe(true);
+    expect(pantry.premiumOnly).toBe(false);
     expect(pantry.params.pantry).toBe(true);
     const quick = DISCOVERY_PRESETS.find((p) => p.key === "quick")!;
     expect(quick.params).toMatchObject({ maxPrepTime: 20, sort: "quickest" });

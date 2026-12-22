@@ -66,16 +66,19 @@ describe("Pantry Routes", () => {
       expect(res.body).toHaveLength(1);
     });
 
-    it("returns 403 for free tier", async () => {
+    it("is open to a free user", async () => {
       vi.mocked(storage.getSubscriptionStatus).mockResolvedValue(undefined);
       vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.getPantryItems).mockResolvedValue([
+        createMockPantryItem(),
+      ]);
 
       const res = await request(app)
         .get("/api/pantry")
         .set("Authorization", "Bearer token");
 
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe("PREMIUM_REQUIRED");
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
     });
   });
 
@@ -123,17 +126,20 @@ describe("Pantry Routes", () => {
       expect(res.status).toBe(400);
     });
 
-    it("returns 403 for free tier", async () => {
+    it("is open to a free user", async () => {
       vi.mocked(storage.getSubscriptionStatus).mockResolvedValue(undefined);
       vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.createPantryItemsUnderCap).mockResolvedValue({
+        created: [createMockPantryItem({ name: "Rice" })],
+        skipped: 0,
+      });
 
       const res = await request(app)
         .post("/api/pantry")
         .set("Authorization", "Bearer token")
         .send({ name: "Rice" });
 
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe("PREMIUM_REQUIRED");
+      expect(res.status).toBe(201);
     });
   });
 
@@ -259,16 +265,18 @@ describe("Pantry Routes", () => {
       expect(res.body).toHaveLength(1);
     });
 
-    it("returns 403 for free tier", async () => {
+    it("is open to a free user", async () => {
       vi.mocked(storage.getSubscriptionStatus).mockResolvedValue(undefined);
       vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.getExpiringPantryItems).mockResolvedValue([
+        createMockPantryItem(),
+      ]);
 
       const res = await request(app)
         .get("/api/pantry/expiring")
         .set("Authorization", "Bearer token");
 
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe("PREMIUM_REQUIRED");
+      expect(res.status).toBe(200);
     });
   });
 });

@@ -67,13 +67,10 @@ describe("nudgeAboutExpiringPantry", () => {
     });
   });
 
-  it("does nothing for a plan without pantry tracking", async () => {
+  it("reminds a free user too: it is their own pantry, and no AI", async () => {
     vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
-    expect(await nudgeAboutExpiringPantry("u1", NOW, "UTC")).toBe(
-      "skipped-no-pantry",
-    );
-    expect(storage.claimNotificationSend).not.toHaveBeenCalled();
-    expect(notify).not.toHaveBeenCalled();
+    await nudgeAboutExpiringPantry("u1", NOW, "UTC");
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it("uses the same window whenever the tick lands inside the hour", async () => {

@@ -47,6 +47,16 @@ describe("Premium Types", () => {
       expect(freeFeatures.familyProfiles).toBe(false);
     });
 
+    // Owner ruling 2026-12-22: Free gets anything that makes no AI call.
+    it("gives Free the pantry and Log it, and keeps the AI around them Pro", () => {
+      const free = TIER_FEATURES.free;
+      expect(free.pantryTracking).toBe(true);
+      expect(free.mealConfirmation).toBe(true);
+      expect(free.receiptScanner).toBe(false);
+      expect(free.aiMealSuggestions).toBe(false);
+      expect(free.coachPro).toBe(false);
+    });
+
     it("should have features for premium tier", () => {
       const premiumFeatures = TIER_FEATURES.premium;
       expect(premiumFeatures.maxDailyScans).toBe(UNLIMITED_SCANS);
@@ -108,7 +118,7 @@ describe("Premium Types", () => {
         VERIFICATION_STREAK_UNLOCK_THRESHOLD,
       );
       expect(result.maxDailyScans).toBe(TIER_FEATURES.free.maxDailyScans);
-      expect(result.pantryTracking).toBe(false);
+      expect(result.coachPro).toBe(false);
       expect(result.recipeGeneration).toBe(false);
     });
 

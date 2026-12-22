@@ -28,8 +28,11 @@ describe("BENEFITS constant", () => {
   it("lists every feature that opens the paywall (QA #54)", () => {
     const labels = BENEFITS.map((b) => b.label);
     expect(labels).toContain("Quick Log from text");
-    expect(labels).toContain("Pantry tracking");
-    expect(BENEFITS).toHaveLength(6);
+    expect(BENEFITS).toHaveLength(5);
+  });
+
+  it("doesn't sell the pantry, which is free", () => {
+    expect(BENEFITS.map((b) => b.label)).not.toContain("Pantry tracking");
   });
 
   it("each benefit has icon and label", () => {

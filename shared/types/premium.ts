@@ -151,8 +151,9 @@ export const TIER_FEATURES: Record<SubscriptionTier, PremiumFeatures> = {
     aiMealSuggestions: false,
     extendedPlanRange: false,
     dailyAiSuggestions: 0,
-    pantryTracking: false,
-    mealConfirmation: false,
+    // No AI call, so Free has them (owner ruling 2026-12-22).
+    pantryTracking: true,
+    mealConfirmation: true,
     voiceLogging: false,
     dailyNlpLogs: 5,
     aiCoach: true,
