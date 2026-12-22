@@ -672,6 +672,10 @@ export default function NutritionDetailScreen() {
               verifyBarcode: barcode,
             })
           }
+          // Returns to the scanner this page was opened from, or opens one if
+          // there is none (from the Coach). No params: a scanner left in another
+          // mode comes back on its barcode step.
+          onScanBarcodeAgain={() => navigation.popTo("Scan")}
           onLayout={setBarHeight}
         />
       ) : (
