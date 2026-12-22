@@ -636,6 +636,50 @@ Authorization: Bearer <token>
 
 ---
 
+#### Get Day Log
+
+The meals logged on one day, by name, oldest first. Open to every plan. Has its
+own rate limit (30 a minute).
+
+```http
+GET /api/daily-log?date=2026-12-22
+Authorization: Bearer <token>
+X-Timezone: America/Los_Angeles
+```
+
+`date` is `YYYY-MM-DD`; left out, it is today in `X-Timezone`.
+
+**Response** `200 OK`
+
+```json
+{
+  "date": "2026-12-22",
+  "items": [
+    {
+      "id": 7,
+      "mealPlanItemId": 3,
+      "name": "Oat bar",
+      "mealType": "breakfast",
+      "servings": 2,
+      "calories": 400,
+      "protein": 20,
+      "carbs": 50,
+      "fat": 16,
+      "loggedAt": "2026-12-22T16:00:00.000Z"
+    }
+  ]
+}
+```
+
+`mealPlanItemId` is the planned meal the log came from, or null. The numbers are
+for the servings eaten; null when unknown.
+
+| Status | Description                   |
+| ------ | ----------------------------- |
+| 400    | `date` is not a calendar date |
+
+---
+
 #### Get Week Calories
 
 The calories of a day and the six days before it, oldest first, each read as
@@ -1407,6 +1451,24 @@ Authorization: Bearer <token>
 | 403    | Premium required                 |
 | 404    | Meal plan item not found         |
 | 409    | Meal plan item already confirmed |
+
+---
+
+#### Undo a Confirmed Meal
+
+Deletes the log that confirming made. The meal is planned again and can be
+confirmed again. Open to every plan.
+
+```http
+DELETE /api/meal-plan/items/:id/confirm
+Authorization: Bearer <token>
+```
+
+**Response** `204 No Content`
+
+| Status | Message                     |
+| ------ | --------------------------- |
+| 404    | The meal has no log to undo |
 
 ---
 

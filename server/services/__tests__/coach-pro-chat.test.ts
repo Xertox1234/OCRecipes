@@ -1323,6 +1323,8 @@ describe("handleCoachChat", () => {
         loggedAt: new Date("2026-12-19T14:00:00Z"),
       },
       {
+        id: 1,
+        mealPlanItemId: null,
         name: "Chicken wrap",
         mealType: "lunch",
         servings: "1",

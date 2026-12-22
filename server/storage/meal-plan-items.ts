@@ -543,6 +543,28 @@ export async function createMealPlanConfirmLog(
   });
 }
 
+/**
+ * Takes back a "Log it": deletes the log `createMealPlanConfirmLog` made and
+ * nothing else, so the meal is planned again and can be logged again. False
+ * when the user has no such log.
+ */
+export async function deleteMealPlanConfirmLog(
+  id: number,
+  userId: string,
+): Promise<boolean> {
+  const deleted = await db
+    .delete(dailyLogs)
+    .where(
+      and(
+        eq(dailyLogs.mealPlanItemId, id),
+        eq(dailyLogs.userId, userId),
+        eq(dailyLogs.source, "meal_plan_confirm"),
+      ),
+    )
+    .returning({ id: dailyLogs.id });
+  return deleted.length > 0;
+}
+
 export async function reorderMealPlanItems(
   userId: string,
   items: { id: number; sortOrder: number }[],

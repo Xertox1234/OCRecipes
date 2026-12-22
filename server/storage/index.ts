@@ -216,6 +216,7 @@ export const storage = {
   updateMealPlanItemAudience: mealPlans.updateMealPlanItemAudience,
   changeMealPlanItemSource: mealPlans.changeMealPlanItemSource,
   createMealPlanConfirmLog: mealPlans.createMealPlanConfirmLog,
+  deleteMealPlanConfirmLog: mealPlans.deleteMealPlanConfirmLog,
   // Grocery lists
   createGroceryList: groceryLists.createGroceryList,
   getGroceryListCount: groceryLists.getGroceryListCount,
