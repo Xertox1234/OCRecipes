@@ -1,7 +1,6 @@
 # Coach v2, Phase 4: the rest of the mini apps
 
-Status: mockups approved by the owner 2026-12-22; this spec waits for the owner's OK. No app code
-before that.
+Status: approved by the owner 2026-12-22 (mockups and spec). In build.
 Mockups: https://claude.ai/artifact/DK98DpLkMACpV9SrYmzHp7. Plan: "How we build the new Coach chat",
 Phase 4 (https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ). Builds on Phases 2 and 3
 (`2026-12-16-coach-v2-phase2-home-design.md`, `2026-12-16-coach-v2-phase3-showoff-design.md`).
@@ -27,7 +26,24 @@ Phase 4 (https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ). Builds on Phases 2 
 - **Today's look:** `theme.ts` and the kit, with the kit's named springs.
 - **Every part ships with** VoiceOver and TalkBack labels, light and dark, a Reduce Motion path, 44 pt
   targets, large text, and loading, empty, offline and failed states.
-- **Who gets cards doesn't change:** they are part of Coach Pro today.
+- **Free gets everything that makes no AI call** (owner ruling 2026-12-22). See "Free and Pro" below.
+
+## Free and Pro
+
+Owner ruling, 2026-12-22: "Free can see and use anything that does not use or make AI calls."
+
+- **Free:** the Today line and day log, "Log it", the week and moving meals, the grocery list, the
+  pantry button, and cook mode with its timers and hands-free words.
+- **Needs AI, so today's limits stay:** Coach messages, the cards that come in Coach replies, recipe
+  search in the chat, and "Ask again".
+- **Opening without the Coach:** cards arrive in Coach replies, so Free needs another way in. Today,
+  Plan and Grocery in the side menu open the full-height views in the chat, for everyone. "Start
+  cooking" on a recipe opened from the menu starts cook mode in the chat.
+- **Two locks come off:** `mealConfirmation` ("Log it") and `pantryTracking` are Pro only today but
+  make no AI call. Before the pantry opens, each place that checks `pantryTracking` is read, so that
+  no AI feature opens with it. The server check changes too, not only the app.
+- **Not changed here:** Free's three Coach messages a day, and other Pro features outside this phase
+  that make no AI call.
 
 ## 1. Day log and the docked line
 
@@ -57,16 +73,16 @@ Phase 4 (https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ). Builds on Phases 2 
 
 ## 3. Grocery list
 
-| Topic           | Decision                                                                                                                                                                                                                                                                                                                                                          |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Card            | New kind `grocery_list`: the first unticked items. "Open the full list" shows everything by aisle, full height.                                                                                                                                                                                                                                                   |
-| Tick            | Swipe right ("Got it") or tap the circle. It shows at once and goes back if the save fails.                                                                                                                                                                                                                                                                       |
-| Remove          | Swipe left, with Undo, as today.                                                                                                                                                                                                                                                                                                                                  |
-| Pantry          | One button at the bottom, "Put 4 items in the pantry", for ticked items not there yet. Only for people with pantry tracking. It needs a new route that adds them in one go: today's adds one item per call and allows 30 calls a minute. If some can't be added, it says how many went in. Today's Grocery screen keeps its own swipes, where right means Pantry. |
-| Amounts         | − and + on each row, with today's rules for units and remembered amounts. Tap the amount to type one.                                                                                                                                                                                                                                                             |
-| Allergy flags   | Shown as on today's list, whose route already returns them.                                                                                                                                                                                                                                                                                                       |
-| Deleted list    | The card says "This list was deleted" and has no buttons.                                                                                                                                                                                                                                                                                                         |
-| Without swiping | With a screen reader or Reduce Motion the swipes become buttons, as `SwipeableRow` does today.                                                                                                                                                                                                                                                                    |
+| Topic           | Decision                                                                                                                                                                                                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card            | New kind `grocery_list`: the first unticked items. "Open the full list" shows everything by aisle, full height.                                                                                                                                                                                                                           |
+| Tick            | Swipe right ("Got it") or tap the circle. It shows at once and goes back if the save fails.                                                                                                                                                                                                                                               |
+| Remove          | Swipe left, with Undo, as today.                                                                                                                                                                                                                                                                                                          |
+| Pantry          | One button at the bottom, "Put 4 items in the pantry", for ticked items not there yet. For everyone. It needs a new route that adds them in one go: today's adds one item per call and allows 30 calls a minute. If some can't be added, it says how many went in. Today's Grocery screen keeps its own swipes, where right means Pantry. |
+| Amounts         | − and + on each row, with today's rules for units and remembered amounts. Tap the amount to type one.                                                                                                                                                                                                                                     |
+| Allergy flags   | Shown as on today's list, whose route already returns them.                                                                                                                                                                                                                                                                               |
+| Deleted list    | The card says "This list was deleted" and has no buttons.                                                                                                                                                                                                                                                                                 |
+| Without swiping | With a screen reader or Reduce Motion the swipes become buttons, as `SwipeableRow` does today.                                                                                                                                                                                                                                            |
 
 ## 4. Save cards
 
@@ -102,7 +118,7 @@ Every save card: food, plan, grocery, pantry, goals, allergy, reminders and fami
 This uses the phone's own speech recognition, not an AI model for the chat, and never the realtime
 voice, which stays off.
 
-## 6. Recipe search cards (added, please check)
+## 6. Recipe search cards (added)
 
 Not in the mockups. Recipe results and recipe questions only show as one-line receipts in the new
 home, a Phase 3 leftover. Without them you can't pick a found recipe to plan or cook, and the gate
@@ -112,15 +128,17 @@ would fail. They get the handlers the old Coach uses, with today's design. Their
 
 Small PRs, each with a failing test first and one review pass.
 
-1. The day's meals route, the undo for "Log it" and the `day_log` card, server side.
-2. `day_log` card and the docked line, app side.
-3. The move-a-meal route.
-4. `week_plan`: server, then the app with drag and "Move to".
-5. `grocery_list`: server with the pantry route, then the app.
-6. Save cards: expiry on the server, then the redraw.
-7. Recipe search cards in the new home.
-8. Cook mode in the chat: steps, timers and the docked recipe.
-9. Hands-free words: the phone trial, then the build.
+1. Open "Log it" and the pantry to Free, server and app.
+2. The day's meals route, the undo for "Log it" and the `day_log` card, server side.
+3. `day_log` card and the docked line, app side.
+4. The move-a-meal route.
+5. `week_plan`: server, then the app with drag and "Move to".
+6. `grocery_list`: server with the pantry route, then the app.
+7. Save cards: expiry on the server, then the redraw.
+8. Recipe search cards in the new home.
+9. Cook mode in the chat: steps, timers and the docked recipe.
+10. Side menu entries that open the views without the Coach.
+11. Hands-free words: the phone trial, then the build.
 
 Audit Low findings in the same files get fixed along the way
 (`todos/P3-2026-12-19-coach-v2-audit-low-findings.md`): L1 (every save re-reads the whole chat), L12
@@ -140,8 +158,8 @@ to L15 and L18 with their cards, L22 to L24 with the accessibility work.
   right one costs money, so that waits for a quote and an OK.
 - **App update:** one before the gate, once the server parts are live. No new native build expected.
 - **Production database:** no change expected.
-- **Free and Pro (open, doesn't block the build):** without Coach Pro there are no cards in the chat,
-  so this phase makes that question matter more. The build keeps today's rule.
+- **Later:** whether Free keeps its three Coach messages a day, and which other Pro features without
+  AI open up.
 
 ## Out of scope
 
