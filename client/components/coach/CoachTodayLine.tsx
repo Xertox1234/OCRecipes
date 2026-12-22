@@ -3,7 +3,7 @@
  * Phase 4, step 3), and the whole day it opens. It never calls the Coach, so
  * every plan gets it, also at the daily message limit.
  */
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -31,12 +31,24 @@ import type { GoalsResponse } from "@/types/api";
 import DayLog from "./blocks/DayLog";
 import { liveGoals, liveTotals } from "./blocks/day-progress-utils";
 import { stackCardRow } from "./blocks/write-cards/write-card-utils";
-import { todayLine } from "./today-line-utils";
+import { TODAY_LINE_FAILED, todayLine } from "./today-line-utils";
 
 const SNAP_POINTS = ["92%"];
 
-/** `hidden`: today's day log is on screen already. */
-export default function CoachTodayLine({ hidden }: { hidden: boolean }) {
+export default function CoachTodayLine({
+  hidden,
+  open,
+  onOpenChange,
+}: {
+  /** Today's day log is on screen already. */
+  hidden: boolean;
+  /**
+   * The day is open over the chat. The screen holds this to hide the chat
+   * from TalkBack, which has no accessibilityViewIsModal.
+   */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
   const stacked = stackCardRow(useWindowDimensions().fontScale);
@@ -44,13 +56,22 @@ export default function CoachTodayLine({ hidden }: { hidden: boolean }) {
   const keyboardUp = useKeyboardVisible();
   // The day log's own reads, minus the meals: logging a meal anywhere in the
   // app moves both.
-  const totals = liveTotals(useDailySummary(today).data);
-  const goals = liveGoals(
-    useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY }).data,
+  const summary = useDailySummary(today);
+  const goalsQuery = useQuery<GoalsResponse>({ queryKey: GOALS_QUERY_KEY });
+  const totals = liveTotals(summary.data);
+  const goals = liveGoals(goalsQuery.data);
+  // Failed, or offline with nothing saved (the read waits), as in the day log.
+  const failed = [summary, goalsQuery].some(
+    (read) => read.isError || (read.isPending && read.fetchStatus === "paused"),
   );
-  // Nothing before the numbers load: a "0" would be untrue.
-  const line =
-    totals && goals && !hidden && !keyboardUp ? todayLine(totals, goals) : null;
+  // Nothing while the numbers load: a "0" would be untrue.
+  const loaded =
+    totals && goals
+      ? todayLine(totals, goals)
+      : failed
+        ? TODAY_LINE_FAILED
+        : null;
+  const line = hidden || keyboardUp ? null : loaded;
 
   const lineRef = useRef<ViewInstance>(null);
   const sheetRef = useRef<BottomSheetModal>(null);
@@ -62,8 +83,19 @@ export default function CoachTodayLine({ hidden }: { hidden: boolean }) {
   // Imperative host: see useSheetBackHandler's JSDoc.
   const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
+  const present = () => {
+    sheetRef.current?.present();
+    onOpenChange(true);
+  };
   // Once the sheet has gone: until then it holds the screen reader's focus.
-  const onDismiss = useCallback(() => focusForScreenReader(lineRef), []);
+  const onDismiss = useCallback(() => onOpenChange(false), [onOpenChange]);
+  // Focus goes back after the render that shows TalkBack the chat again: a
+  // hidden line cannot take it.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) focusForScreenReader(lineRef);
+    wasOpen.current = open;
+  }, [open]);
 
   const { entering, exiting } = dockTransitions(reducedMotion);
   const bar =
@@ -93,7 +125,7 @@ export default function CoachTodayLine({ hidden }: { hidden: boolean }) {
         <Animated.View entering={entering} exiting={exiting}>
           <Pressable
             ref={lineRef}
-            onPress={() => sheetRef.current?.present()}
+            onPress={present}
             accessibilityRole="button"
             accessibilityLabel={line.spoken}
             accessibilityHint="Opens your day"

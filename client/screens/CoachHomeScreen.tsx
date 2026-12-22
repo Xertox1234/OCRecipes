@@ -189,12 +189,7 @@ export default function CoachHomeScreen() {
   const today = useLocalToday();
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
-  const hideToday = todayLineHidden({
-    loading: timeline.isPending,
-    dayLogReplyId,
-    awayFromEnd,
-    dayLogVisible,
-  });
+  const [dayOpen, setDayOpen] = useState(false);
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
@@ -246,6 +241,13 @@ export default function CoachHomeScreen() {
     lastBody.current = body;
   }, [body]);
 
+  const hideToday = todayLineHidden({
+    loading: timeline.isPending,
+    dayLogReplyId,
+    awayFromEnd,
+    turnLive: sentText !== null,
+    dayLogVisible,
+  });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
   const isFocused = useIsFocused();
 
@@ -458,11 +460,13 @@ export default function CoachHomeScreen() {
   return (
     <View style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
-          while the menu is open so focus stays in the menu. */}
+          while the menu or the day is open so focus stays there. */}
       <View
         style={styles.root}
-        accessibilityElementsHidden={menuOpen}
-        importantForAccessibility={menuOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={menuOpen || dayOpen}
+        importantForAccessibility={
+          menuOpen || dayOpen ? "no-hide-descendants" : "auto"
+        }
       >
         <CoachChatBase
           containerStyle={{ backgroundColor: theme.backgroundRoot }}
@@ -486,7 +490,11 @@ export default function CoachHomeScreen() {
           inlineBanner={
             <>
               {limitBanner}
-              <CoachTodayLine hidden={hideToday} />
+              <CoachTodayLine
+                hidden={hideToday}
+                open={dayOpen}
+                onOpenChange={setDayOpen}
+              />
             </>
           }
           inputBarStyle={{

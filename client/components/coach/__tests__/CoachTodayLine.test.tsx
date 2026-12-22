@@ -5,6 +5,22 @@ import { AccessibilityInfo } from "react-native";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
 import CoachTodayLine from "../CoachTodayLine";
 
+/** The line with the open state its screen holds. */
+const openChanges = vi.fn();
+function Line({ hidden = false }: { hidden?: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <CoachTodayLine
+      hidden={hidden}
+      open={open}
+      onOpenChange={(next) => {
+        openChanges(next);
+        setOpen(next);
+      }}
+    />
+  );
+}
+
 const { api, keyboard, sheet } = vi.hoisted(() => ({
   api: vi.fn(),
   keyboard: { visible: false },
@@ -82,7 +98,7 @@ function draw(hidden = false) {
       dailyFatGoal: 70,
     }),
   });
-  return render(<CoachTodayLine hidden={hidden} />, { wrapper });
+  return render(<Line hidden={hidden} />, { wrapper });
 }
 const LINE = "Today, 1,155 of 2,100 calories";
 const settle = () => act(async () => void (await Promise.resolve()));
@@ -111,15 +127,26 @@ describe("CoachTodayLine", () => {
     expect(screen.queryByRole("button", { name: /^Today/ })).toBeNull();
   });
 
+  it("says so when the numbers can't load, and still opens the day", async () => {
+    summary = () => Promise.reject(new Error("500"));
+    draw();
+    const line = await screen.findByRole("button", {
+      name: "Today, couldn't load",
+    });
+    expect(line.textContent).toContain("Couldn't load");
+    fireEvent.click(line);
+    expect(sheet.present).toHaveBeenCalledTimes(1);
+  });
+
   it("is away while the day log is on screen or the keyboard is up", async () => {
     const { rerender } = draw();
     await screen.findByRole("button", { name: LINE });
-    rerender(<CoachTodayLine hidden />);
+    rerender(<Line hidden />);
     expect(screen.queryByRole("button", { name: LINE })).toBeNull();
-    rerender(<CoachTodayLine hidden={false} />);
+    rerender(<Line hidden={false} />);
     expect(screen.getByRole("button", { name: LINE })).toBeTruthy();
     keyboard.visible = true;
-    rerender(<CoachTodayLine hidden={false} />);
+    rerender(<Line hidden={false} />);
     expect(screen.queryByRole("button", { name: LINE })).toBeNull();
   });
 
@@ -131,6 +158,17 @@ describe("CoachTodayLine", () => {
       date: "2026-12-22",
       canAct: true,
     });
+  });
+
+  // TalkBack: the screen hides the chat behind the sheet with this.
+  it("tells the screen when the day is open, and when it has gone", async () => {
+    draw();
+    fireEvent.click(await screen.findByRole("button", { name: LINE }));
+    expect(openChanges.mock.calls).toEqual([[true]]);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(openChanges).toHaveBeenCalledTimes(1);
+    act(() => sheet.onDismiss?.());
+    expect(openChanges.mock.calls).toEqual([[true], [false]]);
   });
 
   it("closes on Done and gives a screen reader the line back", async () => {

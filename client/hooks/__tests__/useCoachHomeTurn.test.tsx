@@ -5,12 +5,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { useCoachHomeTurn } from "../useCoachHomeTurn";
+import { refreshCoachTimeline } from "@/hooks/useCoachTimeline";
+import { QUERY_KEYS } from "@/lib/query-keys";
 
 const { stream, main } = vi.hoisted(() => ({
   stream: {
     startStream: vi.fn(),
     options: null as null | {
       trackText?: boolean;
+      onDone: (fullText: string, blocks?: unknown[]) => void;
       onError: (message: string, code?: string) => void;
     },
   },
@@ -142,6 +145,69 @@ describe("useCoachHomeTurn", () => {
     expect(result.current.error).toBe(
       "Couldn't start the chat. Check your connection.",
     );
+  });
+
+  // The Coach can log a small food with no Save tap to refresh the day.
+  describe("a food logged at once", () => {
+    const card = (status: "saved" | "live") => ({
+      type: "write_card",
+      cardId: "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
+      kind: "food",
+      payload: {
+        items: [
+          {
+            name: "Apple",
+            unitLabel: "apple",
+            perUnit: { calories: 95, protein: 0, carbs: 25, fat: 0 },
+            count: 1,
+            source: "estimate",
+          },
+        ],
+        mealType: "snack",
+        day: "today",
+      },
+      status,
+      loggedAtOnce: status === "saved",
+    });
+    const summary = { queryKey: QUERY_KEYS.dailySummary };
+
+    it("refreshes the day's totals when the reply arrives", async () => {
+      const { result, client } = setup();
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      await act(async () => void (await result.current.send("an apple")));
+      act(() => stream.options?.onDone("Logged.", [card("saved")]));
+      expect(invalidate).toHaveBeenCalledWith(summary);
+    });
+
+    it("leaves them alone for a card that waits on Save", async () => {
+      const { result, client } = setup();
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      await act(async () => void (await result.current.send("an apple")));
+      act(() => stream.options?.onDone("Save it?", [card("live")]));
+      expect(invalidate).not.toHaveBeenCalledWith(summary);
+    });
+
+    it("refreshes them when the stream failed after the log", async () => {
+      const { result, client } = setup();
+      const invalidate = vi.spyOn(client, "invalidateQueries");
+      await act(async () => void (await result.current.send("an apple")));
+      vi.mocked(refreshCoachTimeline).mockImplementationOnce(async () => {
+        const reply = {
+          id: 12,
+          role: "assistant",
+          content: "Logged.",
+          createdAt: "2026-12-22T12:00:00Z",
+          metadata: { blocks: [card("saved")] },
+        };
+        const question = { ...reply, id: 11, role: "user", metadata: null };
+        client.setQueryData(["/api/chat/timeline"], {
+          pages: [{ messages: [reply, question] }],
+          pageParams: [undefined],
+        });
+      });
+      await act(async () => stream.options?.onError("network"));
+      expect(invalidate).toHaveBeenCalledWith(summary);
+    });
   });
 
   describe("voice call hand-offs", () => {

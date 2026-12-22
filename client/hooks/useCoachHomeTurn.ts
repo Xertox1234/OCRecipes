@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
 import {
@@ -38,6 +38,11 @@ import {
   mainChatFailureCopy,
   mainChatIsGone,
 } from "@/screens/coach-home-utils";
+import {
+  arrivedSavedRefreshKeys,
+  refetchedSavedRefreshKeys,
+} from "@/lib/write-card-refresh";
+import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import {
   COACH_BARCODE_USER_TEXT,
@@ -94,9 +99,17 @@ export function useCoachHomeTurn({
   const [idAtSend, setIdAtSend] = useState<number | null>(null);
   const newestId = newestMessageId(pages);
 
-  const finishReply = (fullText: string) => {
+  const invalidateAll = (keys: readonly QueryKey[]) => {
+    for (const queryKey of keys) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  };
+
+  const finishReply = (fullText: string, blocks?: CoachBlock[]) => {
     handoffRef.current = null;
     setPendingReply(fullText);
+    // A small food the Coach logged at once: no Save tap refreshed the day.
+    invalidateAll(arrivedSavedRefreshKeys(blocks ?? []));
     void refreshCoachTimeline(queryClient);
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
@@ -123,6 +136,21 @@ export function useCoachHomeTurn({
       if (mainChatIsGone(code)) {
         void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
       }
+      // The server may have logged a food before the stream died: only the
+      // saved reply says so.
+      void refreshCoachTimeline(queryClient).then(() => {
+        const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
+          COACH_TIMELINE_KEY,
+        );
+        // Newest first; the helper reads the newest from the end.
+        const rows = [...(fresh?.pages[0]?.messages ?? [])].reverse();
+        invalidateAll(
+          refetchedSavedRefreshKeys(
+            rows.map((m) => ({ ...m, metadata: m.metadata ?? null })),
+            idAtSend,
+          ),
+        );
+      });
       const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
       else if (plan.showError) setError(failure.message);

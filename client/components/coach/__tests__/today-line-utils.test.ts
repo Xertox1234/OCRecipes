@@ -63,6 +63,7 @@ describe("todayLineHidden", () => {
     loading: false,
     dayLogReplyId: 4,
     awayFromEnd: false,
+    turnLive: false,
     dayLogVisible: false,
   };
 
@@ -73,6 +74,13 @@ describe("todayLineHidden", () => {
   it("stays away on opening to the day log, before the list reports", () => {
     expect(todayLineHidden({ ...atEnd, loading: true })).toBe(true);
     expect(todayLineHidden(atEnd)).toBe(true);
+  });
+
+  // The running turn is drawn below the newest saved reply.
+  it("follows the day log while a new answer pushes it up", () => {
+    const live = { ...atEnd, turnLive: true };
+    expect(todayLineHidden({ ...live, dayLogVisible: true })).toBe(true);
+    expect(todayLineHidden(live)).toBe(false);
   });
 
   it("follows the day log once scrolled back", () => {

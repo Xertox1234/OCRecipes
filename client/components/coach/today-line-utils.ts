@@ -25,6 +25,13 @@ export function todayLine(totals: DayTotals, goals: DayTotals): TodayLine {
   };
 }
 
+/** The day could not be read: still the way in, where Try again is. */
+export const TODAY_LINE_FAILED: TodayLine = {
+  amount: "Couldn't load",
+  fraction: null,
+  spoken: "Today, couldn't load",
+};
+
 /**
  * The reply that draws today's day log in full: the newest one, if it holds
  * it. Older replies fold theirs to a receipt.
@@ -44,17 +51,22 @@ export function todayLogReply(
 /**
  * Hidden while today's day log is on screen: both say the same. At the end of
  * the chat the newest reply is on screen, known before the list reports it,
- * so the line does not flash on first. While the chat loads, nobody knows yet.
+ * so the line does not flash on first. Not while a turn runs: that is drawn
+ * below the newest reply and pushes it up. While the chat loads, nobody knows
+ * yet.
  */
 export function todayLineHidden(state: {
   loading: boolean;
   /** The reply that draws today's day log (`todayLogReply`). */
   dayLogReplyId: number | null;
   awayFromEnd: boolean;
+  /** A question is out and its answer not yet in the timeline. */
+  turnLive: boolean;
   /** The list reports that reply on screen. */
   dayLogVisible: boolean;
 }): boolean {
   if (state.loading) return true;
   if (state.dayLogReplyId === null) return false;
-  return !state.awayFromEnd || state.dayLogVisible;
+  const atNewestReply = !state.awayFromEnd && !state.turnLive;
+  return atNewestReply || state.dayLogVisible;
 }
