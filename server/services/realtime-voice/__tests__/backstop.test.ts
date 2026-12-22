@@ -416,7 +416,7 @@ describe("the Coach's side of a call", () => {
       await settle();
       expect(getVoiceCardState(session).readBackDone).toBe(false);
 
-      // The next reply that is spoken to its end is.
+      // The next reply that is generated in full is.
       session.requestReply();
       reply(socket, "r3", ["Two eggs for lunch. Save it?"]);
       done(socket, "r3");
@@ -647,6 +647,24 @@ describe("the Coach's side of a call", () => {
       store({ id: 7 });
       await settle();
       expect(askedSince(socket, from)).toEqual([null]);
+    });
+
+    it("an older turn stored late does not undo a newer hand-off", async () => {
+      const { socket, finishTool } = await toolRunning();
+      let store: (v: object) => void = () => undefined;
+      mockStorage.createChatMessage.mockImplementationOnce(
+        () => new Promise((resolve) => (store = resolve)),
+      );
+      commit(socket, "u2");
+      await userSays(socket, "Only lunch, please.", "u2");
+      commit(socket, "u3");
+      await userSays(socket, SAFETY, "u3");
+      store({ id: 7 });
+      await settle();
+      const from = socket.ofType("response.create").length;
+      done(socket, "r1");
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual([]);
     });
 
     it("the next ordinary turn's own tool reply goes after a hand-off", async () => {
