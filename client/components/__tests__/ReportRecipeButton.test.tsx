@@ -2,6 +2,7 @@
 import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import * as RN from "react-native";
+import { onlineManager } from "@tanstack/react-query";
 import { renderComponent } from "../../../test/utils/render-component";
 import { ReportRecipeButton } from "../ReportRecipeButton";
 import { RECIPE_REPORT_REASONS } from "@shared/constants/recipe-report";
@@ -69,6 +70,23 @@ describe("ReportRecipeButton", () => {
       ).toBeTruthy(),
     );
     expect(screen.getByRole("button", { name: "Offensive" })).toBeTruthy();
+  });
+
+  // By default a mutation pauses offline: it never fails, so the button would
+  // stay stuck on sending with no message.
+  it("offline, says so instead of staying stuck", async () => {
+    onlineManager.setOnline(false);
+    try {
+      mockApiRequest.mockRejectedValueOnce(new Error("Network request failed"));
+      renderComponent(<ReportRecipeButton recipeId={7} />);
+      openMenu();
+      fireEvent.click(screen.getByRole("button", { name: "Offensive" }));
+      expect(
+        await screen.findByText("Couldn't send the report. Please try again."),
+      ).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("a second tap while sending does not send twice", async () => {
