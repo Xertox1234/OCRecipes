@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { verificationLevelSchema } from "./verification";
 
+/** The source and licence credit that travels with Open Food Facts data. */
+export const productAttributionSchema = z.object({
+  text: z.string(),
+  sourceUrl: z.string(),
+  licenseUrl: z.string(),
+});
+export type ProductAttribution = z.infer<typeof productAttributionSchema>;
+
 /** Free tier response: unverified nutrition data */
 export const freeProductResponseSchema = z.object({
   barcode: z.string(),
@@ -13,6 +21,7 @@ export const freeProductResponseSchema = z.object({
   fat: z.number().nullable(),
   source: z.string(),
   verified: z.literal(false),
+  attribution: productAttributionSchema,
 });
 export type FreeProductResponse = z.infer<typeof freeProductResponseSchema>;
 

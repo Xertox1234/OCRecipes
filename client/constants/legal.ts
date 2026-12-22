@@ -22,3 +22,6 @@ export const TERMS_URL: string =
 export const HEALTH_PRIVACY_POLICY_URL: string =
   process.env.EXPO_PUBLIC_HEALTH_PRIVACY_POLICY_URL?.trim() ||
   "https://ocrecipes.com/health-privacy";
+
+/** Credits and licences for product data (Open Food Facts asks for both). */
+export const DATA_SOURCES_URL = `${TERMS_URL}#data-sources`;

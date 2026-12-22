@@ -664,6 +664,19 @@ describe("SettingsScreen legal links", () => {
       "https://ocrecipes.com/health-privacy",
     );
   });
+
+  it("opens the data sources page", async () => {
+    const openSpy = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+    renderComponent(<SettingsScreen />);
+
+    fireEvent.click(screen.getByRole("link", { name: "Data Sources" }));
+
+    await waitFor(() =>
+      expect(openSpy).toHaveBeenCalledWith(
+        "https://ocrecipes.com/terms#data-sources",
+      ),
+    );
+  });
 });
 
 describe("SettingsScreen — New Coach home switch in a release build", () => {

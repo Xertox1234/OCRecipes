@@ -17,6 +17,7 @@ import type {
 } from "@shared/schema";
 import type {
   FreeProductResponse,
+  ProductAttribution,
   PaidProductResponse,
   CuratedRecipeResponse,
 } from "@shared/types/public-api";
@@ -36,6 +37,17 @@ function toNum(val: string | null | undefined): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
+/**
+ * Sent with every unverified product. `source` only names where the nutrition
+ * values came from; the name, brand and serving size can be Open Food Facts'
+ * whatever it says, so the credit does not depend on it.
+ */
+const OPEN_FOOD_FACTS_ATTRIBUTION: ProductAttribution = {
+  text: "May include information from Open Food Facts, made available under the Open Database License (ODbL).",
+  sourceUrl: "https://world.openfoodfacts.org",
+  licenseUrl: "https://opendatacommons.org/licenses/odbl/1-0/",
+};
+
 /** Serialize a barcodeNutrition row into the free-tier response shape */
 function serializeFreeResponse(row: BarcodeNutrition): FreeProductResponse {
   return {
@@ -49,6 +61,7 @@ function serializeFreeResponse(row: BarcodeNutrition): FreeProductResponse {
     fat: toNum(row.fat),
     source: row.source,
     verified: false,
+    attribution: OPEN_FOOD_FACTS_ATTRIBUTION,
   };
 }
 
