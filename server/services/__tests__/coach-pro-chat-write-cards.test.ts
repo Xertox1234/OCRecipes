@@ -1834,7 +1834,7 @@ describe("the day progress card", () => {
         name: "Lentil soup",
         mealType: "dinner",
         servings: "1",
-        calories: 300,
+        calories: "300",
         forFamily: false,
       },
     ]);
