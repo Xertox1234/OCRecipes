@@ -16,6 +16,7 @@ import type { SharedValue } from "react-native-reanimated";
 import type { ScanPhase } from "../types/scan-phase";
 import {
   expandTimingConfig,
+  reticleHugSpringConfig,
   reticleSettleSpringConfig,
 } from "@/constants/animations";
 import {
@@ -32,7 +33,6 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 const CORNER_LEN = 24;
 const STROKE_WIDTH = 3;
-const SPRING_TRACK = { damping: 20, mass: 1, stiffness: 200 };
 const SPRING_MORPH = { damping: 16, mass: 1, stiffness: 220 };
 const SPRING_SNAP = { damping: 8, mass: 1, stiffness: 300 };
 
@@ -113,7 +113,7 @@ interface Props {
   reducedMotion?: boolean;
   /**
    * The step's frame (camera shell). When set, the frame takes this shape in
-   * every phase but tracking, glides between shapes in 300 ms with no bounce
+   * every phase but a held or found barcode (it hugs that), glides between shapes in 300 ms with no bounce
    * (instant under reduced motion), and is white at rest.
    */
   shape?: FrameShape;
@@ -130,7 +130,6 @@ export function ScanReticle({ phase, reducedMotion, shape }: Props) {
   const rh = useSharedValue(80);
   const confidence = useSharedValue(0);
   const cornerScale = useSharedValue(1);
-  const isFirstDetection = React.useRef(true);
 
   // Breathes around the current frame's half-width, not the barcode frame's.
   const restHalfWidth =
@@ -138,13 +137,18 @@ export function ScanReticle({ phase, reducedMotion, shape }: Props) {
 
   useEffect(() => {
     if (phase.type === "HUNTING" && !reducedMotion) {
-      rw.value = withRepeat(
-        withSequence(
-          withTiming(restHalfWidth + BREATHE, { duration: 1000 }),
-          withTiming(restHalfWidth - BREATHE, { duration: 1000 }),
+      // First open back to rest with the other edges (the frame may have been
+      // closed on a barcode), then breathe.
+      rw.value = withSequence(
+        withTiming(restHalfWidth, expandTimingConfig),
+        withRepeat(
+          withSequence(
+            withTiming(restHalfWidth + BREATHE, { duration: 1000 }),
+            withTiming(restHalfWidth - BREATHE, { duration: 1000 }),
+          ),
+          -1,
+          true,
         ),
-        -1,
-        true,
       );
     } else {
       cancelAnimation(rw);
@@ -161,30 +165,20 @@ export function ScanReticle({ phase, reducedMotion, shape }: Props) {
       : getConfidenceFromPhase(phase);
     // A shaped frame changes shape between steps: a 300 ms glide, no bounce,
     // and an instant jump under reduced motion (spec motion plan).
-    const morph = (value: number) =>
-      shape
-        ? reducedMotion
-          ? value
-          : withTiming(value, expandTimingConfig)
-        : withSpring(value, SPRING_MORPH);
+    // A held barcode is the exception: the frame closes on it with a spring,
+    // which carries its speed as the code moves under it frame by frame.
+    const hugging =
+      phase.type === "BARCODE_TRACKING" || phase.type === "BARCODE_LOCKED";
+    const morph = (value: number) => {
+      if (!shape && !hugging) return withSpring(value, SPRING_MORPH);
+      if (reducedMotion) return value;
+      return hugging
+        ? withSpring(value, reticleHugSpringConfig)
+        : withTiming(value, expandTimingConfig);
+    };
 
-    if (phase.type === "BARCODE_TRACKING") {
-      if (isFirstDetection.current) {
-        // Teleport on first detection — "snap then settle"
-        cx.set(target.cx);
-        cy.set(target.cy);
-        isFirstDetection.current = false;
-      } else {
-        cx.set(withSpring(target.cx, SPRING_TRACK));
-        cy.set(withSpring(target.cy, SPRING_TRACK));
-      }
-    } else {
-      if (phase.type !== "BARCODE_LOCKED") {
-        isFirstDetection.current = true;
-      }
-      cx.set(morph(target.cx));
-      cy.set(morph(target.cy));
-    }
+    cx.set(morph(target.cx));
+    cy.set(morph(target.cy));
 
     // HUNTING breathing (effect above) owns rw — don't overwrite it here
     if (phase.type !== "HUNTING") {

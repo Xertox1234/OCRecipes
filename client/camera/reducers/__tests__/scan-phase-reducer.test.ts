@@ -23,32 +23,37 @@ describe("scanPhaseReducer", () => {
       type: "FIRST_BARCODE_DETECTED",
       barcode: "123",
       bounds: BOUNDS,
+      at: 1000,
     });
     expect(result).toEqual({
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: BOUNDS,
-      frameCount: 1,
+      startedAt: 1000,
+      progress: 0,
     });
   });
 
-  it("BARCODE_UPDATED increments frameCount", () => {
+  it("BARCODE_UPDATED moves the box and the hold's progress", () => {
     const state: ScanPhase = {
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: BOUNDS,
-      frameCount: 3,
+      startedAt: 0,
+      progress: 0.3,
     };
     const newBounds = { x: 0.41, y: 0.45, width: 0.2, height: 0.1 };
     const result = scanPhaseReducer(state, {
       type: "BARCODE_UPDATED",
       bounds: newBounds,
+      progress: 0.5,
     });
     expect(result).toEqual({
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: newBounds,
-      frameCount: 4,
+      startedAt: 0,
+      progress: 0.5,
     });
   });
 
@@ -57,7 +62,8 @@ describe("scanPhaseReducer", () => {
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: BOUNDS,
-      frameCount: 7,
+      startedAt: 0,
+      progress: 0.3,
     };
     const result = scanPhaseReducer(state, { type: "BARCODE_LOCKED" });
     expect(result).toEqual({
@@ -108,7 +114,8 @@ describe("scanPhaseReducer", () => {
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: BOUNDS,
-      frameCount: 2,
+      startedAt: 0,
+      progress: 0.3,
     };
     expect(scanPhaseReducer(state, { type: "BARCODE_LOST" })).toEqual({
       type: "HUNTING",
@@ -365,7 +372,11 @@ describe("scanPhaseReducer", () => {
   it("ignores actions that do not apply to the current phase", () => {
     const state: ScanPhase = { type: "HUNTING" };
     expect(
-      scanPhaseReducer(state, { type: "BARCODE_UPDATED", bounds: BOUNDS }),
+      scanPhaseReducer(state, {
+        type: "BARCODE_UPDATED",
+        bounds: BOUNDS,
+        progress: 0.5,
+      }),
     ).toEqual(state);
     expect(scanPhaseReducer(state, { type: "BARCODE_LOCKED" })).toEqual(state);
     expect(
@@ -397,24 +408,27 @@ describe("scanPhaseReducer", () => {
     expect(scanPhaseReducer(state, { type: "BARCODE_LOST" })).toEqual(state);
   });
 
-  it("FIRST_BARCODE_DETECTED mid-tracking resets frameCount to 1 with new barcode", () => {
+  it("FIRST_BARCODE_DETECTED mid-tracking restarts the hold with the new barcode", () => {
     const state: ScanPhase = {
       type: "BARCODE_TRACKING",
       barcode: "111",
       bounds: BOUNDS,
-      frameCount: 4,
+      startedAt: 0,
+      progress: 0.3,
     };
     const newBounds = { x: 0.3, y: 0.4, width: 0.2, height: 0.1 };
     const result = scanPhaseReducer(state, {
       type: "FIRST_BARCODE_DETECTED",
       barcode: "999",
       bounds: newBounds,
+      at: 1000,
     });
     expect(result).toEqual({
       type: "BARCODE_TRACKING",
       barcode: "999",
       bounds: newBounds,
-      frameCount: 1,
+      startedAt: 1000,
+      progress: 0,
     });
   });
 
@@ -671,7 +685,13 @@ describe("guided-camera reducer additions", () => {
     const others: ScanPhase[] = [
       { type: "IDLE" },
       { type: "HUNTING" },
-      { type: "BARCODE_TRACKING", barcode: "1", bounds: BOUNDS, frameCount: 1 },
+      {
+        type: "BARCODE_TRACKING",
+        barcode: "1",
+        bounds: BOUNDS,
+        startedAt: 0,
+        progress: 0,
+      },
       prompted,
       { type: "STEP2_REVIEWING", barcode: "1", ocrText: null, imageUri: "u" },
       confirmed,
@@ -725,6 +745,7 @@ describe("guided-camera reducer additions", () => {
       type: "FIRST_BARCODE_DETECTED",
       barcode: "999",
       bounds: BOUNDS,
+      at: 1000,
     });
     expect(tracking).toMatchObject({
       type: "BARCODE_TRACKING",
@@ -733,6 +754,7 @@ describe("guided-camera reducer additions", () => {
     const updated = scanPhaseReducer(tracking, {
       type: "BARCODE_UPDATED",
       bounds: BOUNDS,
+      progress: 0.5,
     });
     expect(updated).toMatchObject({ resume: confirmed });
     expect(scanPhaseReducer(updated, { type: "BARCODE_LOST" })).toEqual(
@@ -745,7 +767,8 @@ describe("guided-camera reducer additions", () => {
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: BOUNDS,
-      frameCount: 3,
+      startedAt: 0,
+      progress: 0.3,
       resume: confirmed,
     };
     expect(scanPhaseReducer(tracking, { type: "BARCODE_LOCKED" })).toBe(
@@ -760,7 +783,8 @@ describe("guided-camera reducer additions", () => {
       type: "BARCODE_TRACKING",
       barcode: "999",
       bounds: BOUNDS,
-      frameCount: 3,
+      startedAt: 0,
+      progress: 0.3,
       resume: confirmed,
     };
     expect(scanPhaseReducer(tracking, { type: "BARCODE_LOCKED" })).toEqual({
@@ -861,7 +885,8 @@ describe("guided-camera reducer additions", () => {
       type: "BARCODE_TRACKING",
       barcode: "1",
       bounds: BOUNDS,
-      frameCount: 2,
+      startedAt: 0,
+      progress: 0.3,
     };
     expect(
       scanPhaseReducer(tracking, {

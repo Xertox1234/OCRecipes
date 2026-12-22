@@ -41,9 +41,18 @@ import {
 import { useAutoAdvanceTimer } from "@/camera/hooks/useAutoAdvanceTimer";
 
 import { scanPhaseReducer } from "@/camera/reducers/scan-phase-reducer";
-import type { ScanAction, ScanPhase } from "@/camera/types/scan-phase";
+import {
+  MANUAL_ENTRY_BOUNDS,
+  type ScanAction,
+  type ScanPhase,
+} from "@/camera/types/scan-phase";
 import { CoachHint } from "@/camera/components/CoachHint";
 import { ScanReticle } from "@/camera/components/ScanReticle";
+import { getReticleTarget } from "@/camera/components/ScanReticle-utils";
+import {
+  getRestFrameRect,
+  pickBarcodeSighting,
+} from "@/camera/utils/barcode-framing";
 import {
   LOOKUP_ERROR_TEXT,
   ProductChip,
@@ -52,7 +61,10 @@ import {
 import { getProductChipVariant } from "@/camera/components/ProductChip-utils";
 import { ScanFlashOverlay } from "@/camera/components/ScanFlashOverlay";
 import { ScanSonarRing } from "@/camera/components/ScanSonarRing";
-import { getFlowCoachMessage } from "@/camera/components/CoachHint-utils";
+import {
+  getFlowCoachMessage,
+  type BarcodeAim,
+} from "@/camera/components/CoachHint-utils";
 import { CameraShell } from "@/camera/shell/CameraShell";
 import { StepTabs } from "@/camera/shell/StepTabs";
 import { ExampleCard, EXAMPLE_CONTENT } from "@/camera/shell/ExampleCard";
@@ -79,6 +91,9 @@ import {
   resolveSmartConfirmAction,
   resolveMenuLocalOCRText,
   getRouteForPickedIntent,
+  BARCODE_HOLD_MS,
+  BARCODE_LOST_MS,
+  UNPLACED_BARCODE_HOLD_MS,
   evaluateBarcodeDetection,
   buildProductSummary,
   buildNutritionDetailParams,
@@ -86,7 +101,6 @@ import {
   getShutterBlockedReason,
   getScanFlow,
   getGenericFlowView,
-  type BarcodeTrackingState,
   type CaptureMode,
 } from "@/screens/scan-screen-utils";
 import {
@@ -241,6 +255,8 @@ export default function ScanScreen() {
     barcode: string;
     kind: LookupErrorKind;
   } | null>(null);
+  // A barcode is in view but not in the frame: the hint says how to fix it.
+  const [barcodeAim, setBarcodeAim] = useState<BarcodeAim | null>(null);
   const [helpVisible, setHelpVisible] = useState(false);
   const [manualVisible, setManualVisible] = useState(false);
   // True while the carousel, an example card or a sheet covers the camera:
@@ -282,7 +298,7 @@ export default function ScanScreen() {
     });
     pendingTempUrisRef.current.clear();
   }, []);
-  // Dispatch wrapper (docs/rules/hooks.md "wrap the setter"): onBarcodeScanned
+  // Dispatch wrapper (docs/rules/hooks.md "wrap the setter"): onBarcodesScanned
   // reads scanPhaseRef synchronously at native-camera-frame cadence, so the ref
   // must advance at dispatch time — neither an effect mirror (post-paint lag)
   // nor a render-body write (opts the component out of React Compiler) works.
@@ -310,6 +326,7 @@ export default function ScanScreen() {
     [discardTempUri],
   );
   const reducedMotionRef = useRef(reducedMotion);
+  const screenReaderEnabledRef = useRef(screenReaderEnabled);
   const isCapturingRef = useRef(false);
   // Leaving Scan abandons any in-flight capture. The blur effect aborts the
   // classification upload's controller if there is one, releases
@@ -357,10 +374,11 @@ export default function ScanScreen() {
 
   const { permission, requestPermission } = useCameraPermissions();
 
-  // Keep reducedMotionRef current so onBarcodeScanned can read it without being in deps
+  // Keep these refs current so onBarcodesScanned can read them without deps
   useEffect(() => {
     reducedMotionRef.current = reducedMotion;
-  }, [reducedMotion]);
+    screenReaderEnabledRef.current = screenReaderEnabled;
+  }, [reducedMotion, screenReaderEnabled]);
 
   // Dispatch CAMERA_READY when screen gains focus
   useEffect(() => {
@@ -666,27 +684,14 @@ export default function ScanScreen() {
     [dispatch, haptics, returnAfterLog, navigation],
   );
 
-  const onBarcodeScanned = useCallback(
-    (result: BarcodeResult) => {
+  const onBarcodesScanned = useCallback(
+    (results: BarcodeResult[]) => {
       if (!isFocused || hasLockedRef.current || scanPausedRef.current) return;
-
-      if (barcodeAbsentTimerRef.current) {
-        clearTimeout(barcodeAbsentTimerRef.current);
-        barcodeAbsentTimerRef.current = null;
-      }
-
-      const barcode = result.data;
-      const bounds = result.bounds ?? {
-        x: 0.3,
-        y: 0.4,
-        width: 0.4,
-        height: 0.2,
-      };
 
       // Read from the ref, not the closed-over `scanPhase` — this callback can
       // still be attached to the native camera output for a frame or two after
       // a dispatch, before React re-renders and re-attaches the latest closure.
-      // Reading `scanPhase` directly would replay that stale frameCount forever
+      // Reading `scanPhase` directly would replay a stale hold forever
       // (see docs/solutions for the same fix on onShutterPress/scanPhaseRef).
       const currentPhase = scanPhaseRef.current;
       if (
@@ -695,42 +700,92 @@ export default function ScanScreen() {
       ) {
         return;
       }
+      const heldCode =
+        currentPhase.type === "BARCODE_TRACKING" ? currentPhase.barcode : null;
 
-      const tracking: BarcodeTrackingState =
+      const sighting = pickBarcodeSighting(
+        results,
+        getRestFrameRect({ width: screenWidth, height: screenHeight }),
+        heldCode,
+      );
+      if (!sighting) return;
+      const { read, framing } = sighting;
+
+      // The user lines the barcode up in the frame first: a code seen anywhere
+      // else never starts or keeps a hold, it only changes the hint. A screen
+      // reader user cannot see the frame, so for them any code in view counts.
+      if (
+        (framing === "outside" || framing === "too-big") &&
+        !screenReaderEnabledRef.current
+      ) {
+        // The held code may just be missing from this frame (its own timer
+        // runs); only the held code itself moving out ends the hold.
+        if (heldCode !== null && read.data !== heldCode) return;
+        if (barcodeAbsentTimerRef.current) {
+          clearTimeout(barcodeAbsentTimerRef.current);
+        }
+        barcodeAbsentTimerRef.current = setTimeout(
+          () => setBarcodeAim(null),
+          BARCODE_LOST_MS,
+        );
+        setBarcodeAim(framing);
+        dispatch({ type: "BARCODE_LOST" });
+        return;
+      }
+
+      const barcode = read.data;
+      const bounds = read.viewBounds ?? MANUAL_ENTRY_BOUNDS;
+      const now = Date.now();
+      const decision = evaluateBarcodeDetection(
         currentPhase.type === "BARCODE_TRACKING"
           ? {
               status: "tracking",
               barcode: currentPhase.barcode,
-              frameCount: currentPhase.frameCount,
+              startedAt: currentPhase.startedAt,
             }
-          : { status: "idle" };
+          : { status: "idle" },
+        barcode,
+        now,
+        framing === "unplaced" ? UNPLACED_BARCODE_HOLD_MS : BARCODE_HOLD_MS,
+      );
 
-      const decision = evaluateBarcodeDetection(tracking, barcode);
-
-      // Armed here, before the branches, so the first frame of a sighting
-      // gets it too: a code seen for one frame must still time out to
-      // HUNTING. Every later frame clears it at the top of this callback, and
-      // a lock (hasLockedRef) clears it below.
+      // Armed on every read, the first included: a code seen for one frame
+      // must still time out to HUNTING. A lock clears it below.
+      if (barcodeAbsentTimerRef.current) {
+        clearTimeout(barcodeAbsentTimerRef.current);
+      }
       barcodeAbsentTimerRef.current = setTimeout(() => {
         dispatch({ type: "BARCODE_LOST" });
-      }, 800);
+      }, BARCODE_LOST_MS);
+      setBarcodeAim(null);
 
       if (decision.action === "start") {
-        dispatch({ type: "FIRST_BARCODE_DETECTED", barcode, bounds });
+        dispatch({ type: "FIRST_BARCODE_DETECTED", barcode, bounds, at: now });
         return;
       }
 
-      dispatch({ type: "BARCODE_UPDATED", bounds });
+      dispatch({
+        type: "BARCODE_UPDATED",
+        bounds,
+        progress: decision.action === "lock" ? 1 : decision.progress,
+      });
 
       if (decision.action === "lock") {
         hasLockedRef.current = true;
+        if (framing === "unplaced") {
+          logger.warn("[ScanScreen] locked a barcode with no place on screen");
+        }
         haptics.notification(Haptics.NotificationFeedbackType.Success);
         if (!reducedMotionRef.current) {
           setFlashCount((c) => c + 1);
-          setSonarPos({
-            cx: (bounds.x + bounds.width / 2) * screenWidth,
-            cy: (bounds.y + bounds.height / 2) * screenHeight,
-          });
+          // The ring starts from the frame, wherever it is.
+          const { cx, cy } = getReticleTarget(
+            scanPhaseRef.current,
+            screenWidth,
+            screenHeight,
+            "barcode",
+          );
+          setSonarPos({ cx, cy });
           setSonarVisible(true);
         }
         clearTimeout(barcodeAbsentTimerRef.current);
@@ -741,7 +796,6 @@ export default function ScanScreen() {
         if (scanPhaseRef.current.type === "BARCODE_LOCKED") {
           void fetchProductInfo(barcode);
         }
-        return;
       }
     },
     [isFocused, screenWidth, screenHeight, fetchProductInfo, haptics, dispatch],
@@ -1096,6 +1150,7 @@ export default function ScanScreen() {
         view.hint,
         elapsedSeconds,
         isBarcodeFlow ? "barcode" : "generic",
+        barcodeAim,
       );
 
   // Android TalkBack focus trap for the overlays (no-op on iOS). The static
@@ -1228,7 +1283,7 @@ export default function ScanScreen() {
               ? ["ean13", "ean8", "upc_e", "code128", "code39", "qr"]
               : []
           }
-          onBarcodeScanned={scansBarcodes ? onBarcodeScanned : undefined}
+          onBarcodesScanned={scansBarcodes ? onBarcodesScanned : undefined}
           enableTorch={torchEnabled}
           isActive={isFocused && !confirmCard}
         />
@@ -1333,7 +1388,7 @@ export default function ScanScreen() {
         phase={scanPhase}
         onConfirm={() => dispatch({ type: "CONFIRM_PRODUCT" })}
         // "Not this": drop the lock and resume scanning. Clear the lock gate
-        // first so the next sighting can lock (onBarcodeScanned returns early
+        // first so the next sighting can lock (onBarcodesScanned returns early
         // while it is set).
         onRescan={() => {
           hasLockedRef.current = false;

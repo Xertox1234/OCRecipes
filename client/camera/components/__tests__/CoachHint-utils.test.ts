@@ -31,7 +31,8 @@ describe("getCoachMessage", () => {
           type: "BARCODE_TRACKING",
           barcode: "123",
           bounds: BOUNDS,
-          frameCount: 3,
+          startedAt: 0,
+          progress: 0.3,
         },
         0,
       ),
@@ -188,7 +189,8 @@ describe("getFlowCoachMessage", () => {
           type: "BARCODE_TRACKING",
           barcode: "1",
           bounds: BOUNDS,
-          frameCount: 2,
+          startedAt: 0,
+          progress: 0.3,
         },
         HINT,
         12,
@@ -231,5 +233,22 @@ describe("getFlowCoachMessage", () => {
         getFlowCoachMessage({ type: "HUNTING" }, LABEL, seconds, "generic"),
       ).toBe(LABEL);
     }
+  });
+});
+
+describe("getFlowCoachMessage with a barcode outside the frame", () => {
+  const hunting = { type: "HUNTING" } as const;
+  it("says why nothing is happening", () => {
+    expect(
+      getFlowCoachMessage(hunting, "Line it up", 7, "barcode", "outside"),
+    ).toBe("Move the barcode into the frame");
+    expect(
+      getFlowCoachMessage(hunting, "Line it up", 7, "barcode", "too-big"),
+    ).toBe("Move back a little");
+  });
+  it("goes back to the step hint once nothing is seen", () => {
+    expect(getFlowCoachMessage(hunting, "Line it up", 0, "barcode", null)).toBe(
+      "Line it up",
+    );
   });
 });

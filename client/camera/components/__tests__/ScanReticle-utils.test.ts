@@ -6,8 +6,11 @@ import {
   BARCODE_RETICLE,
   LABEL_RETICLE,
 } from "../ScanReticle-utils";
+import { getHugTarget } from "../../utils/barcode-framing";
+import { MANUAL_ENTRY_BOUNDS } from "../../types/scan-phase";
 
-const BOUNDS = { x: 0.3, y: 0.4, width: 0.4, height: 0.2 };
+// View points: where the barcode is drawn on screen.
+const BOUNDS = { x: 100, y: 380, width: 160, height: 80 };
 const SW = 390;
 const SH = 844;
 
@@ -26,33 +29,44 @@ describe("getReticleTarget", () => {
     expect(t.height).toBe(BARCODE_RETICLE.height);
   });
 
-  it("tracks barcode position in BARCODE_TRACKING", () => {
-    const t = getReticleTarget(
-      {
-        type: "BARCODE_TRACKING",
-        barcode: "123",
-        bounds: BOUNDS,
-        frameCount: 3,
-      },
-      SW,
-      SH,
-    );
-    // cx = (0.3 + 0.4/2) * 390 = (0.5) * 390 = 195
-    expect(t.cx).toBeCloseTo(195);
-    // cy = (0.4 + 0.2/2) * 844 = (0.5) * 844 = 422
-    expect(t.cy).toBeCloseTo(422);
+  it("hugs the barcode while tracking it and once it is locked", () => {
+    const hug = getHugTarget(BOUNDS);
+    expect(hug.width).toBeLessThan(BARCODE_RETICLE.width);
+    for (const shape of [undefined, "barcode"] as const) {
+      expect(
+        getReticleTarget(
+          {
+            type: "BARCODE_TRACKING",
+            barcode: "123",
+            bounds: BOUNDS,
+            startedAt: 0,
+            progress: 0.4,
+          },
+          SW,
+          SH,
+          shape,
+        ),
+      ).toEqual(hug);
+      expect(
+        getReticleTarget(
+          { type: "BARCODE_LOCKED", barcode: "123", bounds: BOUNDS },
+          SW,
+          SH,
+          shape,
+        ),
+      ).toEqual(hug);
+    }
   });
 
-  it("returns label-shaped centered target for BARCODE_LOCKED (armed for nutrition capture)", () => {
-    const t = getReticleTarget(
-      { type: "BARCODE_LOCKED", barcode: "123", bounds: BOUNDS },
-      SW,
-      SH,
-    );
-    expect(t.cx).toBe(SW / 2);
-    expect(t.cy).toBe(SH / 2);
-    expect(t.width).toBe(LABEL_RETICLE.width);
-    expect(t.height).toBe(LABEL_RETICLE.height);
+  it("keeps the rest frame for a code with no box (typed in)", () => {
+    expect(
+      getReticleTarget(
+        { type: "BARCODE_LOCKED", barcode: "1", bounds: MANUAL_ENTRY_BOUNDS },
+        SW,
+        SH,
+        "barcode",
+      ),
+    ).toEqual({ cx: SW / 2, cy: SH / 2, ...BARCODE_RETICLE });
   });
 
   it("returns label-shaped centered target for STEP2_REVIEWING", () => {
@@ -103,24 +117,15 @@ describe("getConfidenceFromPhase", () => {
     expect(getConfidenceFromPhase({ type: "HUNTING" })).toBe(0);
   });
 
-  it("normalizes frameCount: 7 frames = 1.0", () => {
+  it("follows the hold's progress while tracking", () => {
     const phase = {
       type: "BARCODE_TRACKING",
       barcode: "123",
       bounds: BOUNDS,
-      frameCount: 7,
+      startedAt: 0,
+      progress: 0.43,
     } as const;
-    expect(getConfidenceFromPhase(phase)).toBe(1.0);
-  });
-
-  it("normalizes frameCount: 3 frames ≈ 0.43", () => {
-    const phase = {
-      type: "BARCODE_TRACKING",
-      barcode: "123",
-      bounds: BOUNDS,
-      frameCount: 3,
-    } as const;
-    expect(getConfidenceFromPhase(phase)).toBeCloseTo(0.43, 1);
+    expect(getConfidenceFromPhase(phase)).toBe(0.43);
   });
 
   it("returns 1.0 for BARCODE_LOCKED and beyond", () => {
@@ -147,27 +152,11 @@ describe("getReticleTarget with a shape", () => {
     const t = getReticleTarget({ type: "HUNTING" }, SW, SH, "front");
     expect(t).toEqual({ cx: SW / 2, cy: SH / 2, width: 240, height: 260 });
   });
-
-  it("BARCODE_TRACKING still follows the bounds when a shape is given", () => {
-    const t = getReticleTarget(
-      {
-        type: "BARCODE_TRACKING",
-        barcode: "1",
-        bounds: BOUNDS,
-        frameCount: 1,
-      },
-      SW,
-      SH,
-      "label",
-    );
-    expect(t.cx).toBeCloseTo(SW * 0.5);
-    expect(t.cy).toBeCloseTo(SH * 0.5);
-  });
 });
 
 // Shaped (guided) frames are white at rest and green only on a catch.
 describe("getShapedFrameConfidence", () => {
-  const bounds = { x: 0.3, y: 0.4, width: 0.4, height: 0.2 };
+  const bounds = BOUNDS;
   it("is white (0) on the live photo steps", () => {
     expect(
       getShapedFrameConfidence({ type: "LABEL_PROMPTED", barcode: "1" }),
@@ -200,7 +189,8 @@ describe("getShapedFrameConfidence", () => {
         type: "BARCODE_TRACKING",
         barcode: "1",
         bounds,
-        frameCount: 7,
+        startedAt: 0,
+        progress: 1,
       }),
     ).toBe(1);
   });

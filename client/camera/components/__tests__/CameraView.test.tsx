@@ -382,3 +382,49 @@ describe("CameraView — barcode reporting", () => {
     expect(onBarcodesScanned).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("CameraView — where a barcode is on screen", () => {
+  beforeEach(() => {
+    vi.mocked(useCameraDevice).mockReset();
+    mockDevice();
+  });
+
+  function scan(output: object) {
+    vi.mocked(useBarcodeScannerOutput).mockReturnValue(
+      output as ReturnType<typeof useBarcodeScannerOutput>,
+    );
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["ean13"]}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+    const { onBarcodeScanned } = vi
+      .mocked(useBarcodeScannerOutput)
+      .mock.calls.at(-1)![0];
+    onBarcodeScanned([
+      {
+        rawValue: "1",
+        format: "ean-13",
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
+      },
+    ] as unknown as Parameters<typeof onBarcodeScanned>[0]);
+    return onBarcodesScanned.mock.calls[0][0][0];
+  }
+
+  it("maps ML Kit's pixels through the running output's size", () => {
+    const { viewBounds } = scan({
+      currentResolution: { width: 1280, height: 720 },
+      outputOrientation: "up",
+    });
+    // Dead centre of the 375x812 test window.
+    expect(viewBounds.x + viewBounds.width / 2).toBeCloseTo(187.5);
+    expect(viewBounds.y + viewBounds.height / 2).toBeCloseTo(406);
+    expect(viewBounds.width).toBeCloseTo(200 * (812 / 1280));
+  });
+
+  it("gives no place before the output has a size", () => {
+    expect(scan({ outputOrientation: "up" })).not.toHaveProperty("viewBounds");
+  });
+});

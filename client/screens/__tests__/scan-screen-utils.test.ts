@@ -7,6 +7,8 @@ import {
   resolveMenuLocalOCRText,
   resolveSmartConfirmAction,
   evaluateBarcodeDetection,
+  BARCODE_HOLD_MS,
+  UNPLACED_BARCODE_HOLD_MS,
   buildProductSummary,
   buildNutritionDetailParams,
   getCapturePlan,
@@ -465,56 +467,53 @@ describe("scan-screen-utils", () => {
   });
 
   describe("evaluateBarcodeDetection", () => {
-    it("starts tracking a barcode from idle", () => {
-      const decision = evaluateBarcodeDetection({ status: "idle" }, "012345");
-      expect(decision).toEqual({
-        action: "start",
-        barcode: "012345",
-        frameCount: 1,
-      });
+    const tracking = {
+      status: "tracking",
+      barcode: "012345",
+      startedAt: 1000,
+    } as const;
+
+    it("starts the hold on the first framed read", () => {
+      expect(
+        evaluateBarcodeDetection({ status: "idle" }, "012345", 1000),
+      ).toEqual({ action: "start" });
     });
 
-    it("increments frame count while confidence stays below the lock threshold", () => {
-      const decision = evaluateBarcodeDetection(
-        { status: "tracking", barcode: "012345", frameCount: 1 },
-        "012345",
-      );
-      expect(decision.action).toBe("update");
-      expect(decision).toMatchObject({ frameCount: 2 });
-      if (decision.action === "update") {
-        expect(decision.confidence).toBeCloseTo(2 / 7);
+    // Time, not frames: a 60 fps camera must not lock sooner than a 15 fps one.
+    it("never locks before the hold is over, however many frames arrive", () => {
+      for (let t = 0; t < BARCODE_HOLD_MS; t += 10) {
+        expect(evaluateBarcodeDetection(tracking, "012345", 1000 + t)).toEqual({
+          action: "update",
+          progress: t / BARCODE_HOLD_MS,
+        });
       }
     });
 
-    it("locks once frame count crosses the confidence threshold (0.85)", () => {
-      const decision = evaluateBarcodeDetection(
-        { status: "tracking", barcode: "012345", frameCount: 5 },
-        "012345",
-      );
-      expect(decision).toEqual({ action: "lock", frameCount: 6 });
+    it("locks once the code has been held long enough", () => {
+      expect(
+        evaluateBarcodeDetection(tracking, "012345", 1000 + BARCODE_HOLD_MS),
+      ).toEqual({ action: "lock" });
     });
 
-    it("stays in update one frame below the lock threshold (5/7 ≈ 0.714 < 0.85)", () => {
-      // Pins the cutoff itself: lowering LOCK_CONFIDENCE_THRESHOLD to e.g. 0.7
-      // (locking one frame early on a less-stable read) must fail this test.
-      const decision = evaluateBarcodeDetection(
-        { status: "tracking", barcode: "012345", frameCount: 4 },
-        "012345",
-      );
-      expect(decision.action).toBe("update");
-      expect(decision).toMatchObject({ frameCount: 5 });
+    it("holds long enough for the frame to be seen closing on the code", () => {
+      expect(BARCODE_HOLD_MS).toBeGreaterThanOrEqual(700);
     });
 
-    it("restarts tracking (does not accumulate) when the scanned barcode changes mid-track", () => {
-      const decision = evaluateBarcodeDetection(
-        { status: "tracking", barcode: "012345", frameCount: 5 },
-        "999999",
-      );
-      expect(decision).toEqual({
+    it("starts over when the barcode changes", () => {
+      expect(evaluateBarcodeDetection(tracking, "999999", 9000)).toEqual({
         action: "start",
-        barcode: "999999",
-        frameCount: 1,
       });
+    });
+
+    it("takes a longer hold for a code that cannot be placed", () => {
+      expect(
+        evaluateBarcodeDetection(
+          tracking,
+          "012345",
+          1000 + BARCODE_HOLD_MS,
+          UNPLACED_BARCODE_HOLD_MS,
+        ).action,
+      ).toBe("update");
     });
   });
 
@@ -659,7 +658,8 @@ describe("scan-screen-utils", () => {
           type: "BARCODE_TRACKING",
           barcode: "06772408",
           bounds,
-          frameCount: 3,
+          startedAt: 0,
+          progress: 0.3,
         },
         { capture: false, runStepOcr: false, route: "step" },
       ],
