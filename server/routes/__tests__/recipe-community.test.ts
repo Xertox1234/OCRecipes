@@ -3,6 +3,7 @@ import express from "express";
 import request from "supertest";
 
 import { storage } from "../../storage";
+import { sendRecipeReportEmail } from "../../services/email";
 import { register } from "../recipe-community";
 
 vi.mock("../../storage", () => ({
@@ -15,6 +16,7 @@ vi.mock("../../storage", () => ({
   },
 }));
 
+vi.mock("../../services/email", () => ({ sendRecipeReportEmail: vi.fn() }));
 vi.mock("../../middleware/auth");
 vi.mock("express-rate-limit");
 
@@ -38,6 +40,7 @@ describe("recipe community routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     app = createApp();
+    vi.mocked(sendRecipeReportEmail).mockResolvedValue(undefined);
     vi.mocked(storage.isPublicCommunityRecipe).mockResolvedValue(true);
     vi.mocked(storage.getRecipeCommunityStats).mockResolvedValue(stats);
   });
@@ -79,10 +82,44 @@ describe("recipe community routes", () => {
       request(app).post(`/api/recipes/${id}/report`).send(body);
 
     it("saves the caller's reason and returns 204", async () => {
-      vi.mocked(storage.reportRecipe).mockResolvedValue(true);
+      vi.mocked(storage.reportRecipe).mockResolvedValue({
+        title: "Soup",
+        isNew: true,
+      });
       const res = await report("7", { reason: "unsafe" });
       expect(res.status).toBe(204);
       expect(storage.reportRecipe).toHaveBeenCalledWith("1", 7, "unsafe");
+    });
+
+    it("emails us the recipe and the reason, not who reported", async () => {
+      vi.mocked(storage.reportRecipe).mockResolvedValue({
+        title: "Soup",
+        isNew: true,
+      });
+      await report("7", { reason: "unsafe" });
+      expect(vi.mocked(sendRecipeReportEmail).mock.calls).toEqual([
+        [{ recipeId: 7, title: "Soup", reason: "unsafe" }],
+      ]);
+    });
+
+    it("sends no second email for a repeat report", async () => {
+      vi.mocked(storage.reportRecipe).mockResolvedValue({
+        title: "Soup",
+        isNew: false,
+      });
+      const res = await report("7", { reason: "unsafe" });
+      expect(res.status).toBe(204);
+      expect(sendRecipeReportEmail).not.toHaveBeenCalled();
+    });
+
+    it("still returns 204 when the email fails", async () => {
+      vi.mocked(storage.reportRecipe).mockResolvedValue({
+        title: "Soup",
+        isNew: true,
+      });
+      vi.mocked(sendRecipeReportEmail).mockRejectedValue(new Error("down"));
+      const res = await report("7", { reason: "unsafe" });
+      expect(res.status).toBe(204);
     });
 
     it.each([
@@ -103,10 +140,11 @@ describe("recipe community routes", () => {
     });
 
     it("returns 404 for a recipe that is not public", async () => {
-      vi.mocked(storage.reportRecipe).mockResolvedValue(false);
+      vi.mocked(storage.reportRecipe).mockResolvedValue(null);
       const res = await report("7", { reason: "unsafe" });
       expect(res.status).toBe(404);
       expect(res.body.code).toBe("NOT_FOUND");
+      expect(sendRecipeReportEmail).not.toHaveBeenCalled();
     });
   });
 

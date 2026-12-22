@@ -6,6 +6,10 @@ import { escapeHtml } from "../lib/html-escape";
 import { RESET_CODE_TTL_MINUTES } from "@shared/constants/password-reset";
 import { CHANGE_CODE_TTL_MINUTES } from "@shared/constants/password-change";
 import { MFA_EMAIL_CODE_TTL_MINUTES } from "@shared/constants/mfa";
+import {
+  RECIPE_REPORT_REASONS,
+  type RecipeReportReason,
+} from "@shared/constants/recipe-report";
 
 const logger = createServiceLogger("email");
 
@@ -137,13 +141,20 @@ const EMAIL_FROM =
 // their bucket would let a stranger silence the owner's code
 // (change-password security review).
 const RECIPIENT_WINDOW_MS = 60 * 60 * 1000;
-type SendBucket = "general" | "account-security" | "signed-in" | "sign-in-code";
+type SendBucket =
+  | "general"
+  | "account-security"
+  | "signed-in"
+  | "sign-in-code"
+  | "recipe-report";
 const BUCKET_CAPS: Record<SendBucket, number> = {
   general: 5,
   "account-security": 10,
   "signed-in": 10,
   // Two-step codes: their own budget, so no other mail can starve sign-in.
   "sign-in-code": 10,
+  // Mail to us: one person can report many recipes, so a flood must stop here.
+  "recipe-report": 10,
 };
 // Sweep fully-expired keys once the map grows past this many recipients. A
 // recipient touched once and never again (the enumeration case) is otherwise
@@ -530,6 +541,43 @@ export async function sendEmailChangeNotice(
     logger.error(
       { resendError: error, err: resendFailure(error), kind },
       "email-change notice failed",
+    );
+}
+
+const SUPPORT_EMAIL = "support@ocrecipes.com";
+
+/**
+ * Tells us a shared recipe was reported. Never names the reporter (the privacy
+ * page says so). Over the cap the email is dropped; the report itself is
+ * already saved in recipe_reports.
+ */
+export async function sendRecipeReportEmail(report: {
+  recipeId: number;
+  title: string;
+  reason: RecipeReportReason;
+}): Promise<void> {
+  const resend = client();
+  if (!resend || !emailVerificationEnabled()) return;
+  const { recipeId } = report;
+  if (!canSendTo(SUPPORT_EMAIL, "recipe-report")) {
+    logger.warn({ recipeId }, "recipe report email throttled");
+    return;
+  }
+  const reason =
+    RECIPE_REPORT_REASONS.find((r) => r.id === report.reason)?.label ??
+    report.reason;
+  const error = await sendWithRetry(resend, {
+    from: EMAIL_FROM,
+    to: SUPPORT_EMAIL,
+    subject: `Recipe reported: ${reason}`,
+    html: `<p>Someone reported a shared recipe.</p>
+<p>Recipe: <strong>${escapeHtml(report.title)}</strong> (recipe ${recipeId})<br>Reason: ${escapeHtml(reason)}</p>
+<p>At most ${BUCKET_CAPS["recipe-report"]} of these are sent an hour. Every report is in the recipe_reports table.</p>`,
+  });
+  if (error)
+    logger.error(
+      { resendError: error, err: resendFailure(error), recipeId },
+      "recipe report email failed",
     );
 }
 

@@ -90,6 +90,53 @@ describe("email service", () => {
     expect(mockSend).toHaveBeenCalledTimes(5);
   });
 
+  describe("recipe report email", () => {
+    const soup = { recipeId: 7, title: "Soup", reason: "unsafe" } as const;
+
+    it("is a no-op when RESEND_API_KEY is absent", async () => {
+      vi.stubEnv("RESEND_API_KEY", "");
+      const { sendRecipeReportEmail } = await import("../email");
+      await sendRecipeReportEmail(soup);
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it("tells support which recipe and why, with the title escaped", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      const { sendRecipeReportEmail } = await import("../email");
+      await sendRecipeReportEmail({ ...soup, title: "<b>Soup</b>" });
+      const arg = mockSend.mock.calls[0][0];
+      expect(arg.to).toBe("support@ocrecipes.com");
+      expect(arg.subject).toBe("Recipe reported: Unsafe to make or eat");
+      expect(arg.html).toContain("&lt;b&gt;Soup&lt;/b&gt;");
+      expect(arg.html).not.toContain("<b>Soup");
+      expect(arg.html).toContain("recipe 7");
+      expect(arg.html).toContain("Unsafe to make or eat");
+    });
+
+    // One person can report recipe after recipe: a flood must stop, and must
+    // not use up the allowance other mail to the same address has.
+    it("stops at 10 an hour, in its own budget", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      const email = await import("../email");
+      for (let i = 0; i < 12; i++) await email.sendRecipeReportEmail(soup);
+      expect(mockSend).toHaveBeenCalledTimes(10);
+      expect(mockLoggerWarn).toHaveBeenCalledTimes(2);
+      await email.sendVerificationEmail("support@ocrecipes.com", "t", "alice");
+      expect(mockSend).toHaveBeenCalledTimes(11);
+    });
+
+    it("logs a failed send", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      mockSend.mockResolvedValue({
+        data: null,
+        error: { name: "validation_error", message: "no", statusCode: 422 },
+      });
+      const { sendRecipeReportEmail } = await import("../email");
+      await sendRecipeReportEmail(soup);
+      expect(mockLoggerError).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // Privacy audit 2026-11-10 M12: the throttle line used to carry the address.
   it("never logs the recipient's address when a send is throttled", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");
