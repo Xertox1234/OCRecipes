@@ -57,6 +57,44 @@ export const PREPARATION_OPTIONS: Record<FoodCategory, string[]> = {
   other: ["As Served", "Raw", "Cooked"],
 };
 
+/** "Sautéed" → "sauteed", "Pan-Fried" → "pan fried". */
+const normalizePrep = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/-/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** What a lookup name says about cooking: the picker's methods and more. */
+const PREP_WORDS = new Set(
+  [
+    ...Object.values(PREPARATION_OPTIONS).flat(),
+    "Braised",
+    "Broiled",
+    "Drained",
+    "Poached",
+    "Scrambled",
+    "Stewed",
+    "Toasted",
+  ].map(normalizePrep),
+);
+
+/**
+ * The text to look a food up by after a new preparation is picked:
+ * "chicken, breast, grilled" picked as Roasted → "chicken, breast, roasted".
+ * The old preparation must go: the food databases match on every word, so
+ * "chicken, breast, grilled, roasted" finds nothing.
+ */
+export function prepLookupName(
+  food: { name: string; lookupName?: string },
+  method: string,
+): string {
+  const [head, ...details] = (food.lookupName ?? food.name).split(",");
+  const kept = details.filter((part) => !PREP_WORDS.has(normalizePrep(part)));
+  return [head, ...kept, method.toLowerCase()].map((p) => p.trim()).join(", ");
+}
+
 /**
  * Per-intent configuration describing what each intent requires.
  */

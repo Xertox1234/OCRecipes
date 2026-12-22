@@ -7,7 +7,11 @@ import { deleteAsync } from "expo-file-system/legacy";
 
 import { useHaptics } from "@/hooks/useHaptics";
 import { getConfidenceTier, getConfidenceHapticType } from "@/lib/confidence";
-import { INTENT_CONFIG, type PhotoIntent } from "@shared/constants/preparation";
+import {
+  INTENT_CONFIG,
+  prepLookupName,
+  type PhotoIntent,
+} from "@shared/constants/preparation";
 import { useBeverageSheet } from "@/hooks/useBeverageSheet";
 import { formatBeverageConfirmation } from "@/components/beverage-picker-utils";
 import type { BeverageSize } from "@shared/constants/beverages";
@@ -247,6 +251,8 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     setFoods((prev) => {
       const updated = [...prev];
       updated[index] = { ...updated[index], [field]: value };
+      // The lookup name describes the food the analysis saw, not a renamed one.
+      if (field === "name") delete updated[index].lookupName;
       return updated;
     });
   };
@@ -293,10 +299,8 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
 
       setPrepLoading((prev) => ({ ...prev, [index]: true }));
       try {
-        // Database-style order: "apple, raw" finds the apple, "raw apple" a
-        // rose-apple.
         const nutrition = await lookupNutritionByPrep(
-          `${food.name}, ${method.toLowerCase()}`,
+          prepLookupName(food, method),
           { quantity: food.quantity, grams: food.grams },
         );
         // On a miss, never keep the numbers of the method picked before.

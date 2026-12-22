@@ -268,6 +268,48 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
     expect(result.current.foods[0].nutrition?.calories).toBe(310);
   });
 
+  it("looks a new prep up by the database-style name, without its old prep", async () => {
+    vi.mocked(lookupNutritionByPrep).mockResolvedValue(food.nutrition);
+    const { result } = await renderAnalyzed([
+      {
+        ...food,
+        name: "Grilled chicken breast",
+        lookupName: "chicken, breast, grilled",
+      },
+      { ...food, name: "Butter" },
+    ]);
+
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "Roasted");
+    });
+
+    expect(vi.mocked(lookupNutritionByPrep).mock.calls[0][0]).toBe(
+      "chicken, breast, roasted",
+    );
+  });
+
+  it("looks a renamed food up by its new name, not the old food's lookup name", async () => {
+    vi.mocked(lookupNutritionByPrep).mockResolvedValue(food.nutrition);
+    const { result } = await renderAnalyzed([
+      { ...food, name: "Chicken", lookupName: "chicken, breast, grilled" },
+      { ...food, name: "Butter" },
+    ]);
+
+    // A new quantity is still the same food.
+    act(() => result.current.handleEditFood(0, "quantity", "2 pieces"));
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "Baked");
+    });
+    act(() => result.current.handleEditFood(0, "name", "Tofu"));
+    await act(async () => {
+      await result.current.handlePrepMethodChange(0, "Raw");
+    });
+
+    expect(
+      vi.mocked(lookupNutritionByPrep).mock.calls.map(([name]) => name),
+    ).toEqual(["chicken, breast, baked", "Tofu, raw"]);
+  });
+
   it("puts the analyzed nutrition back when the prep returns to As Served", async () => {
     vi.mocked(lookupNutritionByPrep).mockResolvedValue({
       ...food.nutrition,

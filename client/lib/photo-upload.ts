@@ -28,6 +28,8 @@ import type {
 // Types matching server response
 export interface FoodItem {
   name: string;
+  /** The food as a nutrition database lists it ("bananas, raw"). */
+  lookupName?: string;
   quantity: string;
   /** Estimated weight of the portion; absent when the analysis had none. */
   grams?: number;
