@@ -295,8 +295,11 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
       { ...food, name: "Butter" },
     ]);
 
-    // A new quantity is still the same food.
-    act(() => result.current.handleEditFood(0, "quantity", "2 pieces"));
+    // The card's Save always sends the name too: unchanged, it is the same food.
+    act(() => {
+      result.current.handleEditFood(0, "name", "Chicken");
+      result.current.handleEditFood(0, "quantity", "2 pieces");
+    });
     await act(async () => {
       await result.current.handlePrepMethodChange(0, "Baked");
     });

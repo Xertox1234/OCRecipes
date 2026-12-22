@@ -252,7 +252,10 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
       const updated = [...prev];
       updated[index] = { ...updated[index], [field]: value };
       // The lookup name describes the food the analysis saw, not a renamed one.
-      if (field === "name") delete updated[index].lookupName;
+      // The card's Save sends the name even when only the quantity changed.
+      if (field === "name" && value !== prev[index].name) {
+        delete updated[index].lookupName;
+      }
       return updated;
     });
   };
