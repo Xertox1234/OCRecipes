@@ -71,7 +71,10 @@ export function ReportRecipeButton({ recipeId }: { recipeId: number }) {
           color={theme.textSecondary}
           accessible={false}
         />
-        <ThemedText type="small" style={{ color: theme.textSecondary }}>
+        <ThemedText
+          type="small"
+          style={[styles.doneText, { color: theme.textSecondary }]}
+        >
           {doneText}
         </ThemedText>
       </View>
@@ -170,6 +173,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     minHeight: 44,
   },
+  doneText: { flexShrink: 1 },
   pressed: { opacity: 0.6 },
   menu: { gap: Spacing.sm },
   reasons: {
