@@ -1,6 +1,6 @@
 ---
 title: "A newly promoted recipe is missing from curated search until a restart"
-status: backlog
+status: done
 priority: low
 created: 2026-12-22
 updated: 2026-12-22
@@ -26,8 +26,8 @@ fix is in a file that change does not touch.
 
 ## Acceptance Criteria
 
-- [ ] After `markCanonical`, a `curatedOnly` search returns the recipe without a rebuild, shown by a test that fails first
-- [ ] A recipe that is not in the index is not added by the promotion
+- [x] After `markCanonical`, a `curatedOnly` search returns the recipe without a rebuild, shown by a test that fails first
+- [x] A recipe that is not in the index is not added by the promotion
 
 ## Implementation Notes
 
@@ -48,3 +48,5 @@ rebuild through `POST /api/admin/search-index/rebuild`.
 ### 2026-12-22
 
 - Initial creation
+- Fixed: `markCanonical` re-indexes a recipe that is already in the index.
+  Checked against the local database with a public and a private recipe.

@@ -1,6 +1,7 @@
 import { db } from "../db";
 import { eq, ne, and, or, gte, desc, sql, isNull } from "drizzle-orm";
 import { communityRecipes, type CommunityRecipe } from "@shared/schema";
+import { addToIndex, getDocumentStore } from "../lib/search-index";
 import { ownerAllowsAiSharing } from "./ai-sharing";
 
 const PROMOTION_THRESHOLD = {
@@ -56,7 +57,7 @@ export async function incrementRecipePopularity(
     );
 }
 
-/** Mark a recipe as canonical. */
+/** Mark a recipe as canonical, in the database and in recipe search. */
 export async function markCanonical(recipeId: number): Promise<void> {
   await db
     .update(communityRecipes)
@@ -66,6 +67,10 @@ export async function markCanonical(recipeId: number): Promise<void> {
       updatedAt: new Date(),
     })
     .where(eq(communityRecipes.id, recipeId));
+
+  // Only a recipe already in the index: a private one is left out on purpose.
+  const existing = getDocumentStore().get(`community:${recipeId}`);
+  if (existing) addToIndex({ ...existing, isCanonical: true });
 }
 
 /** Mark enrichment as complete. */

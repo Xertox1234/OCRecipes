@@ -1,5 +1,10 @@
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
-import { QUERY_KEYS, familyProfilesKey } from "@/lib/query-keys";
+import type { QueryKey } from "@tanstack/react-query";
+import {
+  QUERY_KEYS,
+  RECIPE_SEARCH_KEYS,
+  familyProfilesKey,
+} from "@/lib/query-keys";
 import type { WriteCardKind } from "@shared/schemas/coach-write-cards";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
@@ -15,7 +20,7 @@ const GROCERY_LISTS = ["/api/meal-plan/grocery-lists"] as const;
  */
 export function writeCardRefreshKeys(
   kind: WriteCardKind | undefined,
-): readonly (readonly string[])[] {
+): readonly QueryKey[] {
   switch (kind) {
     case "food":
       return [
@@ -33,16 +38,21 @@ export function writeCardRefreshKeys(
         ["/api/meal-plan"],
         ["/api/meal-plan/recipes"],
         ["/api/recipes/browse"],
+        RECIPE_SEARCH_KEYS.all,
         QUERY_KEYS.dailyBudget,
         GROCERY_LISTS,
       ];
     case "pantry":
-      return [["/api/pantry"], ["/api/pantry/expiring"]];
+      return [
+        ["/api/pantry"],
+        ["/api/pantry/expiring"],
+        RECIPE_SEARCH_KEYS.pantry,
+      ];
     case "goals":
       // The same three GoalSetupScreen refreshes after its own save.
       return [GOALS_QUERY_KEY, QUERY_KEYS.dailySummary, QUERY_KEYS.dailyBudget];
     case "allergy":
-      return [QUERY_KEYS.dietaryProfile];
+      return [QUERY_KEYS.dietaryProfile, RECIPE_SEARCH_KEYS.safeForMe];
     case "reminders":
       // The Coach Reminders screen reads the mutes from the dietary profile.
       return [QUERY_KEYS.dietaryProfile];
@@ -61,7 +71,7 @@ export function writeCardRefreshKeys(
  */
 export function arrivedSavedRefreshKeys(
   blocks: readonly CoachBlock[],
-): readonly (readonly string[])[] {
+): readonly QueryKey[] {
   const logged = blocks.some(
     (b) => b.type === "write_card" && b.loggedAtOnce && b.status === "saved",
   );
@@ -77,7 +87,7 @@ export function arrivedSavedRefreshKeys(
 export function refetchedSavedRefreshKeys(
   messages: readonly { id: number; role: string; metadata: unknown }[],
   after: number | null,
-): readonly (readonly string[])[] {
+): readonly QueryKey[] {
   const last = messages[messages.length - 1];
   if (!last || last.role !== "assistant") return [];
   if (after !== null && last.id <= after) return [];

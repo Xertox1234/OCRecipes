@@ -1,6 +1,6 @@
 ---
 title: "Recipe search results are never invalidated after a change"
-status: backlog
+status: done
 priority: low
 created: 2026-12-22
 updated: 2026-12-22
@@ -35,9 +35,9 @@ invalidate is a choice, not a mechanical edit.
 
 ## Acceptance Criteria
 
-- [ ] Adding the first pantry item makes the Discover pantry row refetch
-- [ ] Creating or importing a recipe makes it findable in a search run just before
-- [ ] The mount-time exception in `useRecipeSearch` is dropped if invalidation covers pantry and allergy changes
+- [x] Adding the first pantry item makes the Discover pantry row refetch
+- [x] Creating or importing a recipe makes it findable in a search run just before
+- [x] The mount-time exception in `useRecipeSearch` is dropped if invalidation covers pantry and allergy changes
 
 ## Implementation Notes
 
@@ -57,3 +57,8 @@ invalidates `QUERY_KEYS.dietaryProfile`.
 ### 2026-12-22
 
 - Initial creation
+- Fixed: each write invalidates only the searches it affects (`RECIPE_SEARCH_KEYS`
+  in `client/lib/query-keys.ts`), shown by
+  `client/hooks/__tests__/recipe-search-refresh.test.ts`.
+- `useInspiredSuggestions` is left out: its recipes are private community
+  recipes, which are never in the search index. The app has no recipe delete.

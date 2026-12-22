@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
-import { QUERY_KEYS } from "@/lib/query-keys";
+import { QUERY_KEYS, RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { setPendingAudience, takePendingAudience } from "@/lib/plan-audience";
 import type { MealPlanItem } from "@shared/schema";
@@ -110,6 +110,9 @@ export function useAddMealPlanItem() {
         });
         void queryClient.invalidateQueries({
           queryKey: ["/api/recipes/browse"],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: RECIPE_SEARCH_KEYS.all,
         });
       }
     },

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 
 export interface GeneratedMealIngredient {
   name: string;
@@ -93,6 +94,10 @@ export function useSaveGeneratedMealPlan() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/meal-plan"] });
+      // Each meal was saved as a recipe too.
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.all,
+      });
     },
   });
 }

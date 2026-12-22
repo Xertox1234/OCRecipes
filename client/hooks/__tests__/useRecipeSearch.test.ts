@@ -4,6 +4,7 @@ import React from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRecipeSearch } from "../useRecipeSearch";
+import { RECIPE_SEARCH_KEYS } from "../../lib/query-keys";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "../../lib/api-error";
 
@@ -127,6 +128,7 @@ describe("useRecipeSearch", () => {
     async function fetchesAfterRemount(
       params: Parameters<typeof useRecipeSearch>[0],
       options?: Parameters<typeof useRecipeSearch>[1],
+      betweenMounts?: (client: QueryClient) => Promise<void>,
     ) {
       const client = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: 5 * 60_000 } },
@@ -143,6 +145,7 @@ describe("useRecipeSearch", () => {
           expect(result.current.fetchStatus).toBe("idle");
         });
         unmount();
+        if (mount === 0) await betweenMounts?.(client);
       }
       return mockApiRequest.mock.calls.length;
     }
@@ -157,19 +160,24 @@ describe("useRecipeSearch", () => {
       );
     });
 
-    // Results depend on the user's pantry / allergies, and nothing invalidates
-    // this query when those change.
+    // Pantry and allergy writes invalidate these (recipe-search-refresh.test.ts).
     it.each([{ pantry: true }, { safeForMe: true }])(
-      "refetches on remount for %o",
+      "caches %o like any other search",
       async (params) => {
-        expect(await fetchesAfterRemount(params)).toBe(2);
+        expect(await fetchesAfterRemount(params)).toBe(1);
       },
     );
 
-    it("lets the caller cache a pantry search", async () => {
+    // The Discover row's own 5 minutes must not hide a first pantry item.
+    it("refetches on the next mount after a pantry write, whatever the staleTime", async () => {
       expect(
-        await fetchesAfterRemount({ pantry: true }, { staleTime: 60_000 }),
-      ).toBe(1);
+        await fetchesAfterRemount(
+          { pantry: true, limit: 10 },
+          { staleTime: 5 * 60_000 },
+          (client) =>
+            client.invalidateQueries({ queryKey: RECIPE_SEARCH_KEYS.pantry }),
+        ),
+      ).toBe(2);
     });
   });
 });

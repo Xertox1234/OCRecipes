@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { apiRequest, type MutationErrorMeta } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import {
   TOGGLE_GROCERY_ITEM_KEY,
   toggleGroceryItemFn,
@@ -310,6 +311,9 @@ export function useAddGroceryItemToPantry() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.pantry,
+      });
       void queryClient.invalidateQueries({
         queryKey: ["/api/pantry/expiring"],
       });

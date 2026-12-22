@@ -7,7 +7,7 @@ import { useToast } from "@/context/ToastContext";
 import { logger } from "@/lib/logger";
 import { useHaptics } from "@/hooks/useHaptics";
 import { apiRequest } from "@/lib/query-client";
-import { QUERY_KEYS } from "@/lib/query-keys";
+import { QUERY_KEYS, RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { dietaryProfileQueryOptions } from "@/hooks/useDietaryProfile";
 import { needsHealthConsent } from "@/lib/health-consent";
 import {
@@ -168,6 +168,9 @@ export function useDietaryProfileForm(
       // Invalidate the dietary profile query to refresh data
       void queryClient.invalidateQueries({
         queryKey: QUERY_KEYS.dietaryProfile,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.safeForMe,
       });
 
       // The toast survives the goBack and fires its own Success haptic.
