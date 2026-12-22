@@ -34,8 +34,9 @@ check-then-await guard is not exclusive when the callers run concurrently.
 
 ## Solution
 
-- Record when the read-back response reaches `response.done`; only a user transcript completed after
-  that arms `confirm_card`. The read-back is the first unscripted response **asked for** after the card
+- Record when the read-back response reaches `response.done`; only a user turn **begun** after that
+  arms `confirm_card`. Compare commit order (counting a turn being spoken), not when the transcript
+  arrives: transcription lags, so words said before the read-back can be transcribed after it. The read-back is the first unscripted response **asked for** after the card
   was made (2026-12-22). "Any response other than the card's own" is not enough: one that began while
   the tool ran can end after the card exists, and "started after" still leaves the round trip between
   `response.create` and `response.created`. So note the live card when asking, and match it at the end.

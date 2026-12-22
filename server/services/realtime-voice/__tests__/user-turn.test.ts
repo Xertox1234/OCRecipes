@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { VOICE_LINES } from "../config";
+import { noteTurnCommitted } from "../user-turn-state";
 import type { VoiceSession } from "../voice-session";
 import {
   getVoiceCardState,
@@ -160,16 +161,18 @@ describe("handleUserTranscript and the read-back card", () => {
     const f = fakeSession();
     cardReadBack(f.session);
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
-    await handleUserTranscript(f.session, "Yes, save it.");
+    noteTurnCommitted(f.session, "u1");
+    await handleUserTranscript(f.session, "Yes, save it.", "u1");
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(true);
   });
 
   it("a handoff, an empty or a failed turn does not", async () => {
     const f = fakeSession();
     cardReadBack(f.session);
-    await handleUserTranscript(f.session, SAFETY);
-    await handleUserTranscript(f.session, "  ");
-    handleTranscriptFailed(f.session);
+    for (const id of ["u1", "u2", "u3"]) noteTurnCommitted(f.session, id);
+    await handleUserTranscript(f.session, SAFETY, "u1");
+    await handleUserTranscript(f.session, "  ", "u2");
+    handleTranscriptFailed(f.session, "u3");
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
   });
 });

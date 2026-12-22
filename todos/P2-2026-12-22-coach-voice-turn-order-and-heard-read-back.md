@@ -33,7 +33,7 @@ Gaps 1 and 2 were found by the reviewers of #2437, gap 3 after it. All were ther
 - [ ] It is known whether the server's sideband socket receives `output_audio_buffer.stopped` and `output_audio_buffer.cleared`, with a source or a recorded frame.
 - [ ] If it does, a user turn that starts before the read-back's audio has finished does not arm `confirm_card`. If it does not, that limit is written down in `voice-card-state.ts`. (The limit is written down for now; the fact above is still unknown.)
 - [x] Only a reply asked for after the card was made counts as its read-back.
-- [ ] A user turn committed before the read-back's `response.done`, whose transcript arrives after it, does not arm `confirm_card`. (Needs no paid call: compare the turn's commit order with the commits seen when the read-back is noted.)
+- [x] A user turn begun before the read-back's `response.done`, whose transcript arrives after it, does not arm `confirm_card`.
 - [ ] Decided and tested: a newer ordinary turn checked before an older one, which may be a safety topic (see Implementation Notes).
 - [ ] Decided and tested: the newest turn gets neither a transcript nor a failure. Today nothing is said until the user speaks again, and an older ordinary turn before it goes unanswered too.
 - [x] The safety classifier blocks nothing it did not block before.
@@ -66,4 +66,5 @@ Gaps 1 and 2 were found by the reviewers of #2437, gap 3 after it. All were ther
 - Initial creation
 - Gap 1 closed. Owner decision: only the newest committed turn is answered, and its reply covers the older ones. If it is handed off or not caught, only that line is spoken; the older turn stays in the chat.
 - Gap 3 closed: a reply is tied to the card that was live when the server asked for it.
+- Late transcripts closed: only a turn begun after the read-back's `response.done` arms `confirm_card`, by commit order.
 - Gap 2: OpenAI's server-events reference marks both events "WebRTC/SIP only", and the server-controls guide does not list what the sideband gets. Owner decision: document the limit, no paid call now. Marked `human_led` for that call.

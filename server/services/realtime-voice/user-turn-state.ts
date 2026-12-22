@@ -94,6 +94,22 @@ export function noteTurnChecked(
     : placed === state.commits;
 }
 
+/** The commit order of a turn still to be checked; undefined if unknown. */
+export function turnOrder(
+  session: object,
+  itemId: string | undefined,
+): number | undefined {
+  return itemId === undefined
+    ? undefined
+    : stateOf(session).unchecked.get(itemId);
+}
+
+/** Turns begun so far: the committed ones, and the one being spoken. */
+export function turnsBegun(session: object): number {
+  const state = stateOf(session);
+  return state.commits + (state.speaking ? 1 : 0);
+}
+
 /** Whether a tool's follow-up reply may be asked for now. */
 export function mayFollowUp(session: object): boolean {
   const state = stateOf(session);

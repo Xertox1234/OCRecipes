@@ -4,6 +4,7 @@ import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
 import { SentenceBackstop } from "../backstop";
 import { VOICE_LINES } from "../config";
 import { buildTurnHandlers } from "../turn-handlers";
+import { noteTurnChecked, noteTurnCommitted } from "../user-turn-state";
 import {
   getVoiceCardState,
   noteCardMade,
@@ -149,6 +150,13 @@ function makeCall() {
     handlers: buildTurnHandlers(),
   });
   return { session, socket };
+}
+
+/** A user turn is committed and passes the check now. */
+function userAnswers(session: VoiceSession, itemId: string) {
+  noteTurnCommitted(session, itemId);
+  noteUserSpoke(session, itemId);
+  noteTurnChecked(session, itemId, "answered");
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -812,7 +820,7 @@ describe("the Coach's side of a call", () => {
       noteCardMade(session, { cardId: "card-1", responseId: "r1" });
       done(socket, "r2");
       await settle();
-      noteUserSpoke(session);
+      userAnswers(session, "yes");
       expect(readBackCardId(session, "r3")).toBeNull();
     });
 
@@ -823,7 +831,7 @@ describe("the Coach's side of a call", () => {
       reply(socket, "r2", spoken);
       done(socket, "r2");
       await settle();
-      noteUserSpoke(session);
+      userAnswers(session, "yes");
       expect(readBackCardId(session, "r3")).toBeNull();
     });
 
@@ -838,8 +846,65 @@ describe("the Coach's side of a call", () => {
       done(socket, "r3");
       await settle();
       expect(readBackCardId(session, "r4")).toBeNull();
-      noteUserSpoke(session);
+      userAnswers(session, "yes");
       expect(readBackCardId(session, "r4")).toBe("card-1");
+    });
+  });
+
+  describe("only a turn begun after the read-back answers it", () => {
+    /** A card, and its read-back (r2) still being generated. */
+    function readingBack() {
+      const call = makeCall();
+      noteCardMade(call.session, { cardId: "card-1", responseId: "r1" });
+      call.session.requestReply();
+      reply(call.socket, "r2", ["Two eggs. Save it?"]);
+      return call;
+    }
+
+    it("a turn begun after it does (control)", async () => {
+      const { session, socket } = readingBack();
+      done(socket, "r2");
+      speech(socket, "u2");
+      commit(socket, "u2");
+      await userSays(socket, "Yes, save it.", "u2");
+      expect(readBackCardId(session, "r3")).toBe("card-1");
+    });
+
+    it("a turn committed before it, transcribed after, does not; the next does", async () => {
+      const { session, socket } = readingBack();
+      commit(socket, "u2");
+      done(socket, "r2");
+      await userSays(socket, "Yes, that's right.", "u2");
+      expect(readBackCardId(session, "r3")).toBeNull();
+
+      commit(socket, "u3");
+      await userSays(socket, "Yes, save it.", "u3");
+      expect(readBackCardId(session, "r3")).toBe("card-1");
+    });
+
+    it("a turn begun before it and committed after does not", async () => {
+      const { session, socket } = readingBack();
+      speech(socket, "u2");
+      done(socket, "r2");
+      commit(socket, "u2");
+      await userSays(socket, "Yes, that's right.", "u2");
+      expect(readBackCardId(session, "r3")).toBeNull();
+    });
+
+    it("a turn we cannot place does not", async () => {
+      const { session, socket } = readingBack();
+      done(socket, "r2");
+      await userSays(socket, "Yes, save it.", "unknown");
+      expect(readBackCardId(session, "r3")).toBeNull();
+    });
+
+    it("a reply asked for with an older card live does not read back a newer one", async () => {
+      const { session, socket } = readingBack();
+      noteCardMade(session, { cardId: "card-2", responseId: "r2" });
+      done(socket, "r2");
+      commit(socket, "u2");
+      await userSays(socket, "Yes, save it.", "u2");
+      expect(readBackCardId(session, "r3")).toBeNull();
     });
   });
 

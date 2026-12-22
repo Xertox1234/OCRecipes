@@ -44,8 +44,9 @@ export async function handleUserTranscript(
   switch (decision.kind) {
     case "reply":
       // A heard and answered turn: confirm_card may now save a card read
-      // back before it (voice-card-state.ts).
-      noteUserSpoke(session);
+      // back before it (voice-card-state.ts). Before noteTurnChecked, which
+      // forgets the turn's place.
+      noteUserSpoke(session, itemId);
       try {
         await recordUserLine(session, text);
       } catch (error) {
