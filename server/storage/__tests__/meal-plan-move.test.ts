@@ -26,7 +26,11 @@ vi.mock("../../db", () => ({
 }));
 
 const { moveMealPlanItem } = await import("../meal-plan-move");
+const { createMealPlanFromSuggestions } = await import(
+  "../meal-plan-recipes-crud"
+);
 const {
+  addMealPlanItem,
   createMealPlanConfirmLog,
   deleteMealPlanConfirmLog,
   getMealPlanItems,
@@ -136,6 +140,44 @@ describe("moveMealPlanItem", () => {
     expect
       .soft(ids(await getUneatenPlannedMeals(user.id, FRIDAY)))
       .toEqual(inOrder);
+  });
+
+  it("a meal added later goes last, whichever way it is added", async () => {
+    const moved = await plan();
+    const there = await plan({ plannedDate: FRIDAY });
+    await moveMealPlanItem(moved.id, user.id, FRIDAY);
+
+    const slot = { userId: user.id, plannedDate: FRIDAY, mealType: "dinner" };
+    const added = await addMealPlanItem({ ...slot, recipeId: there.recipeId });
+    const [suggested] = await createMealPlanFromSuggestions([
+      {
+        recipe: { userId: user.id, title: "Suggested stew" },
+        ingredients: [],
+        planItem: slot,
+      },
+    ]);
+
+    const rows = await getMealPlanItems(user.id, FRIDAY, FRIDAY);
+    expect(rows.map((row) => row.id)).toEqual([
+      there.id,
+      moved.id,
+      added?.id,
+      suggested.mealPlanItemId,
+    ]);
+  });
+
+  it("lists the day from breakfast to snack, each in its own order", async () => {
+    const snack = await plan({ mealType: "snack" });
+    const dinner = await plan();
+    const second = await plan({ mealType: "breakfast", sortOrder: 1 });
+    const first = await plan({ mealType: "breakfast", sortOrder: 0 });
+    const lunch = await plan({ mealType: "lunch" });
+
+    const inOrder = [first.id, second.id, lunch.id, dinner.id, snack.id];
+    const uneaten = await getUneatenPlannedMeals(user.id, THURSDAY);
+    expect(uneaten.map((row) => row.id)).toEqual(inOrder);
+    const rows = await getMealPlanItems(user.id, THURSDAY, THURSDAY);
+    expect(rows.map((row) => row.id)).toEqual(inOrder);
   });
 
   it("leaves a meal already on that day as it is", async () => {

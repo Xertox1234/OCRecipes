@@ -1,7 +1,8 @@
-import { and, eq, max } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { type MealPlanItem, mealPlanItems } from "@shared/schema";
 import { db } from "../db";
 import { isMealPlanItemConfirmed } from "./meal-plan-items";
+import { lastPosition } from "./meal-plan-order";
 
 export type MoveMealPlanItemResult =
   | { status: "not_found" }
@@ -36,19 +37,9 @@ export async function moveMealPlanItem(
     }
     if (item.plannedDate === plannedDate) return { status: "moved", item };
 
-    const [slot] = await tx
-      .select({ last: max(mealPlanItems.sortOrder) })
-      .from(mealPlanItems)
-      .where(
-        and(
-          eq(mealPlanItems.userId, userId),
-          eq(mealPlanItems.plannedDate, plannedDate),
-          eq(mealPlanItems.mealType, item.mealType),
-        ),
-      );
     const [moved] = await tx
       .update(mealPlanItems)
-      .set({ plannedDate, sortOrder: (slot?.last ?? -1) + 1 })
+      .set({ plannedDate, sortOrder: lastPosition({ ...item, plannedDate }) })
       .where(own)
       .returning();
     return { status: "moved", item: moved };
