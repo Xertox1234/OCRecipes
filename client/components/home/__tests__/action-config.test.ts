@@ -28,7 +28,7 @@ describe("action-config", () => {
       expect(quickLog?.premium).toBe(true);
     });
 
-    // Same lock as the Profile Pantry tile (QA sweep #65).
+    // Free has the pantry, as on the Profile tile (owner ruling 2026-12-22).
     it("leaves Pantry open to every plan", () => {
       const pantry = HOME_ACTIONS.find((a) => a.id === "pantry");
       expect(pantry?.premium).toBeFalsy();

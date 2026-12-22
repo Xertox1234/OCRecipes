@@ -557,6 +557,15 @@ export default function PantryScreen() {
                 void refetch();
               }}
             />
+          ) : !features.receiptScanner ? (
+            <EmptyState
+              variant="firstTime"
+              icon="package"
+              title="Your pantry is empty"
+              description="Add what you have at home to keep track of it here."
+              actionLabel="Add an Item"
+              onAction={() => addItemInputRef.current?.focus()}
+            />
           ) : (
             <EmptyState
               variant="firstTime"

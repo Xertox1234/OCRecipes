@@ -1404,7 +1404,6 @@ Authorization: Bearer <token>
 
 | Status | Message                          |
 | ------ | -------------------------------- |
-| 403    | Premium required                 |
 | 404    | Meal plan item not found         |
 | 409    | Meal plan item already confirmed |
 
