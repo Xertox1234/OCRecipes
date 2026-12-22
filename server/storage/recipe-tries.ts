@@ -47,22 +47,33 @@ export async function setRecipeTried(
 }
 
 /**
- * Save a report on a shared recipe. False when the recipe is private or does
- * not exist. A repeat by the same person keeps the first and still returns true.
+ * Save a report on a shared recipe. Null when the recipe is private or does
+ * not exist. A repeat by the same person keeps the first (isNew false).
  */
 export async function reportRecipe(
   userId: string,
   recipeId: number,
   reason: RecipeReportReason,
-): Promise<boolean> {
-  if (!(await isPublicCommunityRecipe(recipeId))) return false;
-  await db
+): Promise<{ title: string; isNew: boolean } | null> {
+  const [recipe] = await db
+    .select({ title: communityRecipes.title })
+    .from(communityRecipes)
+    .where(
+      and(
+        eq(communityRecipes.id, recipeId),
+        eq(communityRecipes.isPublic, true),
+      ),
+    )
+    .limit(1);
+  if (!recipe) return null;
+  const inserted = await db
     .insert(recipeReports)
     .values({ userId, recipeId, reason })
     .onConflictDoNothing({
       target: [recipeReports.userId, recipeReports.recipeId],
-    });
-  return true;
+    })
+    .returning({ id: recipeReports.id });
+  return { title: recipe.title, isNew: inserted.length > 0 };
 }
 
 /** Counts computed from rows on read. Caller must gate on isPublicCommunityRecipe. */

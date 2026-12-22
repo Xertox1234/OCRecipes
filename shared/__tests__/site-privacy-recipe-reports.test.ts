@@ -9,6 +9,12 @@ describe("site: privacy policy covers reports on shared recipes", () => {
     expect(page).toContain("<strong>Reports on shared recipes.</strong>");
   });
 
+  it("says a report is emailed to us without the reporter", () => {
+    expect(page).toContain(
+      "We get an email that names the recipe and the reason, not you.",
+    );
+  });
+
   it("says when a report is deleted", () => {
     expect(page).toContain(
       "<strong>Reports on shared recipes:</strong> deleted when the recipe is deleted, or when you delete your account.",
