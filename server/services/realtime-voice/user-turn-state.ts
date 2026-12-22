@@ -6,9 +6,15 @@
  * could answer words nobody checked. So only the newest committed turn is
  * answered (owner ruling, 2026-12-22): its reply covers the older turns and
  * has a tool's output too, so an older turn's reply, or a follow-up held
- * back, is dropped, not queued. The call is not left silent: the newest
- * turn's check always ends in a reply, the hand-off line or the not-caught
- * line (OpenAI sends each turn a transcript or a failure).
+ * back, is dropped, not queued. The newest turn's check ends in a reply, the
+ * hand-off line or the not-caught line, so the call is not left silent.
+ *
+ * KNOWN LIMITS (both in
+ * todos/P2-2026-12-22-coach-voice-turn-order-and-heard-read-back.md):
+ * - This assumes OpenAI sends every turn a transcript or a failure. If the
+ *   newest turn gets neither, nothing is said until the user speaks again.
+ * - Checks can finish out of order: the newest turn's reply is asked for even
+ *   while an OLDER turn is unchecked, and could answer it.
  */
 
 interface UserTurnState {

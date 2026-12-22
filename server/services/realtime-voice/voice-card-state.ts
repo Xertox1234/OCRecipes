@@ -15,7 +15,8 @@
  * KNOWN LIMIT: "read back" means generated, not heard. Audio is generated
  * faster than it plays, so the phone may still be speaking at response.done,
  * and a user who talks over the end of the read-back counts as having
- * answered. `output_audio_buffer.stopped` / `.cleared` would tell, by
+ * answered. So does a turn spoken before the read-back whose transcript comes
+ * after it: only the transcript's time is checked. `output_audio_buffer.stopped` / `.cleared` would tell when the audio ended, by
  * response id, but OpenAI's docs (read 2026-12-22) call them "WebRTC/SIP
  * only" and do not say whether the server's sideband socket gets them, and no
  * sideband frame of either is recorded in this repo. One live call that plays

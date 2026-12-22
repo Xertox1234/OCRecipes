@@ -7,7 +7,7 @@ updated: 2026-12-22
 assignee:
 labels: [deferred, security, ai-coach]
 human_led: true
-blocked_reason: "Needs one paid realtime call (owner OK) to learn whether the server's sideband gets output_audio_buffer.stopped / .cleared"
+blocked_reason: "Needs one paid realtime call (owner OK) to learn whether the server's sideband gets output_audio_buffer.stopped / .cleared, and an owner decision on turns checked out of order or never"
 github_issue:
 ---
 
@@ -15,7 +15,7 @@ github_issue:
 
 ## Summary
 
-Three gaps left in `server/services/realtime-voice/` after PR #2437. Gaps 1 and 3 are closed (2026-12-22, see Updates). **Open: gap 2**, "read back" means generated, not heard. Decide it before `REALTIME_VOICE_ENABLED` goes on. No user is affected while it is off.
+Three gaps left in `server/services/realtime-voice/` after PR #2437. Gaps 1 and 3 are closed (2026-12-22, see Updates). **Open: gap 2** ("read back" means generated, not heard) **and the two leftovers of gap 1** in the last criteria below. Decide them before `REALTIME_VOICE_ENABLED` goes on. No user is affected while it is off.
 
 ## Background
 
@@ -33,6 +33,9 @@ Gaps 1 and 2 were found by the reviewers of #2437, gap 3 after it. All were ther
 - [ ] It is known whether the server's sideband socket receives `output_audio_buffer.stopped` and `output_audio_buffer.cleared`, with a source or a recorded frame.
 - [ ] If it does, a user turn that starts before the read-back's audio has finished does not arm `confirm_card`. If it does not, that limit is written down in `voice-card-state.ts`. (The limit is written down for now; the fact above is still unknown.)
 - [x] Only a reply asked for after the card was made counts as its read-back.
+- [ ] A user turn committed before the read-back's `response.done`, whose transcript arrives after it, does not arm `confirm_card`. (Needs no paid call: compare the turn's commit order with the commits seen when the read-back is noted.)
+- [ ] Decided and tested: a newer ordinary turn checked before an older one, which may be a safety topic (see Implementation Notes).
+- [ ] Decided and tested: the newest turn gets neither a transcript nor a failure. Today nothing is said until the user speaks again, and an older ordinary turn before it goes unanswered too.
 - [x] The safety classifier blocks nothing it did not block before.
 
 ## Implementation Notes
