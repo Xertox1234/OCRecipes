@@ -430,6 +430,26 @@ describe("HomeScreen — Android TalkBack background trap for the Why hide sheet
   });
 });
 
+describe("HomeScreen — Android TalkBack background trap covers the scan tip", () => {
+  afterEach(() => {
+    tipHolder.visible = new Set();
+  });
+
+  it.each(["open-dismiss-sheet", "open-import-sheet"])(
+    "hides the tip behind the sheet (%s)",
+    (trigger) => {
+      tipHolder.visible = new Set(["home-scan"]);
+      renderComponent(<HomeScreen />);
+      const hidden = () =>
+        screen.getByLabelText("Dismiss tip").closest('[aria-hidden="true"]') !==
+        null;
+      expect(hidden()).toBe(false);
+      fireEvent.click(screen.getByTestId(trigger));
+      expect(hidden()).toBe(true);
+    },
+  );
+});
+
 describe("HomeScreen — Quick Log lock", () => {
   const quickLogProps = () => vi.mocked(QuickLogDrawer).mock.calls.at(-1)![0];
   const upgradeVisible = () =>

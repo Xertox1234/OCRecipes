@@ -8,8 +8,8 @@ import type { CarouselRecipeCard } from "@shared/types/carousel";
  * Hook-returned component pattern (same shape as `useBeverageSheet`) for the
  * "Why hide this recipe?" sheet.
  *
- * Returns `{ open, isOpen, DismissReasonSheet }`. Call it in the SCREEN component —
- * the sheet ref must be owned there or `.present()` silently fails — render
+ * Returns `{ open, isOpen, DismissReasonSheet }`. Call it in the SCREEN
+ * component — the sheet ref must be owned there or `.present()` silently fails — render
  * `<DismissReasonSheet />` once, and call `open(card)` from the X button.
  * While `isOpen`, hide the screen behind it from TalkBack. It turns false only
  * once the sheet has fully closed.

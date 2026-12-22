@@ -25,6 +25,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
+import { useToast } from "@/context/ToastContext";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import {
@@ -34,6 +35,7 @@ import {
   LINK_TEXT_TINT_OPACITY,
   withOpacity,
 } from "@/constants/theme";
+import { isDuplicateInFlight } from "@/lib/api-error";
 import { apiRequest } from "@/lib/query-client";
 import {
   BEVERAGE_TYPES,
@@ -72,6 +74,7 @@ export function BeveragePickerSheet({
 }: BeveragePickerSheetProps) {
   const { theme } = useTheme();
   const haptics = useHaptics();
+  const toast = useToast();
   const { reducedMotion } = useAccessibility();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -228,6 +231,11 @@ export function BeveragePickerSheet({
         }
       }
 
+      const displayName = isCustom
+        ? customInput.trim()
+        : (BEVERAGE_DISPLAY[selectedBeverage as Exclude<BeverageType, "custom">]
+            ?.label ?? selectedBeverage);
+
       const session = sheetSession.current;
       try {
         await apiRequest("POST", "/api/beverages/log", body);
@@ -237,18 +245,17 @@ export function BeveragePickerSheet({
         haptics.notification(NotificationFeedbackType.Success);
         invalidateFoodLogQueries(queryClient);
 
-        // Build confirmation text and call onLogged callback
-        const displayName = isCustom
-          ? customInput.trim()
-          : (BEVERAGE_DISPLAY[
-              selectedBeverage as Exclude<BeverageType, "custom">
-            ]?.label ?? selectedBeverage);
-
         options?.onLogged?.(displayName ?? "", size);
         if (session === sheetSession.current) sheetRef.current?.dismiss();
       } catch (err) {
-        // Closed (and maybe reopened) since: this error is not that sheet's.
-        if (session !== sheetSession.current) return;
+        // Closed (and maybe reopened) since: this error is not that sheet's,
+        // so a toast says it. A refused duplicate is still being saved.
+        if (session !== sheetSession.current) {
+          if (!isDuplicateInFlight(err)) {
+            toast.error(`${displayName} wasn't logged. Please try again.`);
+          }
+          return;
+        }
         setError(beverageLogErrorMessage(err));
         setIsLogging(false);
         isActioning.current = false;
@@ -262,6 +269,7 @@ export function BeveragePickerSheet({
       optionsRef,
       sheetRef,
       haptics,
+      toast,
       queryClient,
     ],
   );

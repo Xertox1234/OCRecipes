@@ -22,7 +22,8 @@ vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => true,
 }));
 
-const { mockSpeech, mockApi, mockInvalidate } = vi.hoisted(() => ({
+const { mockSpeech, mockApi, mockInvalidate, mockToast } = vi.hoisted(() => ({
+  mockToast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   mockApi: vi.fn(),
   mockInvalidate: vi.fn(),
   mockSpeech: {
@@ -40,6 +41,7 @@ vi.mock("@/lib/query-client", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiRequest: mockApi,
 }));
+vi.mock("@/context/ToastContext", () => ({ useToast: () => mockToast }));
 vi.mock("@/lib/food-log-invalidation", () => ({
   invalidateFoodLogQueries: mockInvalidate,
 }));
@@ -196,6 +198,7 @@ describe("BeveragePickerSheet — logging", () => {
   beforeEach(() => {
     mockApi.mockReset();
     mockInvalidate.mockReset();
+    mockToast.error.mockReset();
   });
 
   function renderLogSheet() {
@@ -225,6 +228,8 @@ describe("BeveragePickerSheet — logging", () => {
     renderLogSheet();
     await logWater();
     expect(screen.getByText(/enter its calories instead/)).toBeTruthy();
+    // The open sheet says it; a toast too would say it twice.
+    expect(mockToast.error).not.toHaveBeenCalled();
     expect(screen.queryByText(/Network error/)).toBeNull();
   });
 
@@ -255,7 +260,7 @@ describe("BeveragePickerSheet — logging", () => {
     expect(onLogged).toHaveBeenCalledWith("Water", "small");
   });
 
-  it("a log that fails after the sheet was closed does not touch a newer log", async () => {
+  it("a log that fails after the sheet was closed says so in a toast and does not touch a newer log", async () => {
     const first = deferred();
     const second = deferred();
     mockApi
@@ -271,5 +276,9 @@ describe("BeveragePickerSheet — logging", () => {
 
     expect(screen.queryByText(/Network error/)).toBeNull();
     expect(screen.getByText("Logging beverage...")).toBeTruthy();
+    expect(mockToast.error).toHaveBeenCalledTimes(1);
+    expect(mockToast.error).toHaveBeenCalledWith(
+      "Water wasn't logged. Please try again.",
+    );
   });
 });

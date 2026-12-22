@@ -856,6 +856,7 @@ export default function HomeScreen() {
         text={scanTipText}
         visible={scanTip.visible}
         onDismiss={scanTip.dismiss}
+        behindSheet={isSheetOpen}
         pointer="down"
         style={[
           styles.scanTip,
