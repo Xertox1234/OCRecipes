@@ -27,6 +27,11 @@ import { randomUUID } from "node:crypto";
 import { logger } from "../../lib/logger";
 import type { ExecuteToolOptions } from "../coach-tools/types";
 import { SESSION_MAX_MINUTES, VOICE_LINES } from "./config";
+import {
+  noteSpeechCleared,
+  noteSpeechStarted,
+  noteTurnCommitted,
+} from "./user-turn-state";
 
 /** The call's sideband, as the session sees it (a fake in tests). */
 export interface SidebandSocket {
@@ -105,7 +110,7 @@ export interface VoiceSessionOptions {
   minutesLeftToday: number | null;
   /**
    * The session the route built for the call. A settings update that differs
-   * from it (instructions, tool names, create_response) hangs up; without it
+   * from it (instructions, tool names, create_response, text output) hangs up; without it
    * every settings update does (fails closed).
    */
   expectedSession?: RealtimeSessionCreateRequest;
@@ -165,11 +170,17 @@ function isForeignItem(
   return types.some((t) => t === "text" || t === "output_text");
 }
 
-/** The parts of a session a settings change may not touch. */
+/**
+ * The parts of a session a settings change may not touch. Text output is one:
+ * only the spoken reply's transcript is screened and stored. The route does
+ * not send `output_modalities`, and OpenAI echoes its default (["audio"]), so
+ * the digest asks only whether text is on.
+ */
 function sessionDigest(session: unknown): string {
   const s = (session ?? {}) as {
     instructions?: unknown;
     tools?: unknown;
+    output_modalities?: unknown;
     audio?: {
       input?: { turn_detection?: { create_response?: unknown } | null };
     };
@@ -181,6 +192,7 @@ function sessionDigest(session: unknown): string {
     s.instructions ?? null,
     tools,
     s.audio?.input?.turn_detection?.create_response ?? null,
+    Array.isArray(s.output_modalities) && s.output_modalities.includes("text"),
   ]);
 }
 
@@ -450,6 +462,15 @@ export class VoiceSession {
         ) {
           void this.end("tamper");
         }
+        return;
+      case "input_audio_buffer.speech_started":
+        noteSpeechStarted(this);
+        return;
+      case "input_audio_buffer.cleared":
+        noteSpeechCleared(this);
+        return;
+      case "input_audio_buffer.committed":
+        noteTurnCommitted(this, event.item_id);
         return;
       case "conversation.item.input_audio_transcription.completed":
         this.callHandler("onUserTranscript", event);

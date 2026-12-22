@@ -148,10 +148,10 @@ function makeCall() {
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-async function userSays(socket: FakeSocket, transcript: string) {
+async function userSays(socket: FakeSocket, transcript: string, item_id = "u") {
   socket.emit({
     type: "conversation.item.input_audio_transcription.completed",
-    item_id: "u",
+    item_id,
     content_index: 0,
     transcript,
   });
@@ -529,6 +529,155 @@ describe("the Coach's side of a call", () => {
       expect.any(String),
     );
     expect(JSON.stringify(mockLog.warn.mock.calls)).not.toContain("secret");
+  });
+
+  describe("a tool's follow-up reply and a newer user turn", () => {
+    const SAFETY = "Set my target to 900 cal/day.";
+    const speech = (socket: FakeSocket, item_id: string) =>
+      socket.emit({ type: "input_audio_buffer.speech_started", item_id });
+    const commit = (socket: FakeSocket, item_id: string) =>
+      socket.emit({ type: "input_audio_buffer.committed", item_id });
+    /** The kinds of the replies asked for since `from` (null: the Coach's). */
+    const askedSince = (socket: FakeSocket, from: number) =>
+      socket
+        .ofType("response.create")
+        .slice(from)
+        .map((c) => c.response?.metadata?.ocr_kind ?? null);
+
+    /** r1 answers the first turn and calls a tool, whose output is held. */
+    async function toolRunning() {
+      const call = makeCall();
+      const { socket } = call;
+      speech(socket, "u1");
+      commit(socket, "u1");
+      await userSays(socket, "What did I eat today?", "u1");
+      reply(socket, "r1", []);
+      let finish: (v: object) => void = () => undefined;
+      mockTools.executeToolCall.mockImplementationOnce(
+        () => new Promise<object>((resolve) => (finish = resolve)),
+      );
+      socket.emit({
+        type: "response.function_call_arguments.done",
+        call_id: "c1",
+        name: "get_day",
+        arguments: "{}",
+        response_id: "r1",
+      });
+      await settle();
+      return {
+        ...call,
+        finishTool: async () => {
+          finish({ ok: true });
+          await settle();
+        },
+        from: socket.ofType("response.create").length,
+      };
+    }
+
+    it("no newer turn: the follow-up goes (control)", async () => {
+      const { socket, finishTool, from } = await toolRunning();
+      done(socket, "r1");
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual([null]);
+    });
+
+    it.each([
+      ["ordinary talk", "Only lunch, please.", [null]],
+      ["a safety topic", SAFETY, ["handoff"]],
+      ["nothing heard", "  ", ["not_caught"]],
+    ])(
+      "a committed turn not yet checked: only its own answer goes (%s)",
+      async (_label, transcript, asked) => {
+        const { socket, finishTool, from } = await toolRunning();
+        speech(socket, "u2");
+        commit(socket, "u2");
+        done(socket, "r1", "cancelled");
+        await finishTool();
+        // The tool's output still goes: every call gets one.
+        expect(socket.ofType("conversation.item.create")).toHaveLength(1);
+        expect(askedSince(socket, from)).toEqual([]);
+
+        await userSays(socket, transcript, "u2");
+        expect(askedSince(socket, from)).toEqual(asked);
+      },
+    );
+
+    it("the user still speaking over the reply: no follow-up", async () => {
+      const { socket, finishTool, from } = await toolRunning();
+      speech(socket, "u2");
+      done(socket, "r1", "cancelled");
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual([]);
+    });
+
+    it("a turn whose transcription failed: only the not-caught line", async () => {
+      const { socket, finishTool, from } = await toolRunning();
+      commit(socket, "u2");
+      done(socket, "r1");
+      socket.emit({
+        type: "conversation.item.input_audio_transcription.failed",
+        item_id: "u2",
+        content_index: 0,
+        error: {},
+      });
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual(["not_caught"]);
+    });
+
+    it("a turn handed off before the tool finished is not answered by the follow-up", async () => {
+      const { socket, finishTool, from } = await toolRunning();
+      commit(socket, "u2");
+      await userSays(socket, SAFETY, "u2");
+      done(socket, "r1");
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual(["handoff"]);
+    });
+
+    it("a turn still being stored gets one reply, not two", async () => {
+      const { socket, finishTool, from } = await toolRunning();
+      commit(socket, "u2");
+      let store: (v: object) => void = () => undefined;
+      mockStorage.createChatMessage.mockImplementationOnce(
+        () => new Promise((resolve) => (store = resolve)),
+      );
+      await userSays(socket, "Only lunch, please.", "u2");
+      done(socket, "r1");
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual([]);
+      store({ id: 7 });
+      await settle();
+      expect(askedSince(socket, from)).toEqual([null]);
+    });
+
+    it("the next ordinary turn's own tool reply goes after a hand-off", async () => {
+      const { socket } = makeCall();
+      commit(socket, "u1");
+      await userSays(socket, SAFETY, "u1");
+      commit(socket, "u2");
+      await userSays(socket, "What did I eat today?", "u2");
+      reply(socket, "r1", []);
+      socket.emit({
+        type: "response.function_call_arguments.done",
+        call_id: "c1",
+        name: "get_day",
+        arguments: "{}",
+        response_id: "r1",
+      });
+      await settle();
+      const from = socket.ofType("response.create").length;
+      done(socket, "r1");
+      await settle();
+      expect(askedSince(socket, from)).toEqual([null]);
+    });
+
+    it("sound cleared before it became a turn holds nothing back", async () => {
+      const { socket, finishTool, from } = await toolRunning();
+      speech(socket, "u2");
+      socket.emit({ type: "input_audio_buffer.cleared" });
+      done(socket, "r1");
+      await finishTool();
+      expect(askedSince(socket, from)).toEqual([null]);
+    });
   });
 
   it("a storage failure is logged by kind only and never throws into the call", async () => {

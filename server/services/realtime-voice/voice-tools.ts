@@ -26,6 +26,7 @@ import {
   type WriteCardProposal,
 } from "../write-cards";
 import { CONFIRM_CARD_TOOL } from "./session-config";
+import { mayFollowUp } from "./user-turn-state";
 import {
   clearLiveCard,
   getVoiceCardState,
@@ -151,7 +152,8 @@ function replyIfSettled(
 ): void {
   if (!entry.done || entry.pending > 0) return;
   toolResponsesOf(session).delete(responseId);
-  if (!entry.dropped) session.requestReply();
+  // A newer user turn is answered on its own, once it is checked.
+  if (!entry.dropped && mayFollowUp(session)) session.requestReply();
 }
 
 /**

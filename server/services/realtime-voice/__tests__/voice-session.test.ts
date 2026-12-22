@@ -256,6 +256,60 @@ describe("VoiceSession tamper guard", () => {
     expect(session.endReason).toBe("tamper");
   });
 
+  it.each([[["text"]], [["audio", "text"]]])(
+    "hangs up when the reply is switched to text (%j): it is neither screened nor stored",
+    async (output_modalities) => {
+      const { session, socket } = makeSession({ expectedSession: BUILT });
+      socket.emit({
+        type: "session.updated",
+        session: { ...BUILT, output_modalities },
+      });
+      await flush();
+      expect(session.endReason).toBe("tamper");
+    },
+  );
+
+  // OpenAI answers with the full effective settings, so fields the route
+  // never sent come back with their defaults.
+  it("accepts the built session echoed with OpenAI's defaults filled in", async () => {
+    const { session, socket } = makeSession({ expectedSession: BUILT });
+    socket.emit({
+      type: "session.updated",
+      session: {
+        ...BUILT,
+        object: "realtime.session",
+        id: "sess_1",
+        expires_at: 1797940000,
+        output_modalities: ["audio"],
+        max_output_tokens: "inf",
+        tool_choice: "auto",
+        tracing: null,
+        truncation: "auto",
+        prompt: null,
+        include: null,
+        audio: {
+          input: {
+            ...BUILT.audio?.input,
+            format: { type: "audio/pcm", rate: 24000 },
+            turn_detection: {
+              type: "semantic_vad",
+              eagerness: "auto",
+              create_response: false,
+              interrupt_response: true,
+            },
+          },
+          output: {
+            format: { type: "audio/pcm", rate: 24000 },
+            voice: "marin",
+            speed: 1,
+          },
+        },
+      },
+    });
+    await flush();
+    expect(session.isEnded).toBe(false);
+  });
+
   it("hangs up on any settings update when it has no session to compare", async () => {
     const { session, socket } = makeSession();
     socket.emit({ type: "session.updated", session: BUILT });

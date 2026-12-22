@@ -38,8 +38,9 @@ const RESPONSE_DONE_STEPS: ResponseDoneStep[] = [
 export function buildTurnHandlers(): TurnHandlers {
   return {
     onUserTranscript: (session, event) =>
-      handleUserTranscript(session, event.transcript ?? ""),
-    onTranscriptFailed: (session) => handleTranscriptFailed(session),
+      handleUserTranscript(session, event.transcript ?? "", event.item_id),
+    onTranscriptFailed: (session, event) =>
+      handleTranscriptFailed(session, event.item_id),
     onToolCall: async (session, event) => {
       await runVoiceTool(session, {
         callId: event.call_id,
