@@ -1043,9 +1043,6 @@ describe("useNutritionLookup — correctionNotice/isPer100g reset per lookup (P2
   });
 });
 
-// Characterization test added for P1-2026-09-23 (atomic lookup state
-// refactor): the front-label verification call is non-critical — a failure
-// there must not block or corrupt the rest of an otherwise-successful lookup.
 // The lookup answers per 100 g (CNF, USDA) or per serving (API Ninjas, or a
 // cached copy of it); only `servingSize` tells them apart.
 describe("useNutritionLookup — manual search reads the answer's serving size", () => {
@@ -1089,20 +1086,32 @@ describe("useNutritionLookup — manual search reads the answer's serving size",
     return result;
   }
 
-  it("converts a per-serving answer to per 100 g", async () => {
+  it("keeps a known serving and derives per 100 g from it", async () => {
     const result = await searchFor({ ...ROW, servingSize: "170g" });
 
+    // Per 100 g drives the colour bands and every other gram amount.
     expect(result.current.validatedData?.per100g.calories).toBeCloseTo(200);
     expect(result.current.validatedData?.per100g.sodium).toBeCloseTo(400);
-    expect(result.current.nutrition?.calories).toBeCloseTo(200);
-    expect(result.current.nutrition?.protein).toBeCloseTo(10);
-    expect(result.current.nutrition?.servingSize).toBe("100g");
-    expect(result.current.servingSizeGrams).toBe(100);
-    expect(result.current.isPer100g).toBe(true);
 
-    // The source's own serving gives back the source's own numbers.
-    act(() => result.current.recalculateNutrition(170, 1));
-    expect(result.current.nutrition?.calories).toBeCloseTo(340);
+    // The serving itself is what is shown first, and what Add logs.
+    expect(result.current.nutrition).toMatchObject({
+      calories: 340,
+      protein: 17,
+      sodium: 680,
+      servingSize: "170g",
+    });
+    expect(result.current.servingSizeGrams).toBe(170);
+    expect(result.current.isPer100g).toBe(false);
+    expect(result.current.servingOptions[0]).toMatchObject({
+      label: "170g",
+      grams: 170,
+      isDefault: true,
+    });
+
+    act(() => result.current.recalculateNutrition(100, 1));
+    expect(result.current.nutrition?.calories).toBeCloseTo(200);
+    act(() => result.current.recalculateNutrition(170, 2));
+    expect(result.current.nutrition?.calories).toBeCloseTo(680);
   });
 
   it("leaves a per-100 g answer unchanged", async () => {
@@ -1148,6 +1157,9 @@ describe("useNutritionLookup — manual search reads the answer's serving size",
   );
 });
 
+// Characterization test added for P1-2026-09-23 (atomic lookup state
+// refactor): the front-label verification call is non-critical — a failure
+// there must not block or corrupt the rest of an otherwise-successful lookup.
 describe("useNutritionLookup — verification endpoint failure (P1-2026-09-23 characterization)", () => {
   const mockServerFetch = vi.fn();
 

@@ -461,7 +461,7 @@ export function useNutritionLookup(params: {
             ...prev,
             showManualSearch: false,
             servingSizeGrams: grams,
-            isPer100g: grams !== null,
+            isPer100g: grams === 100,
             nutrition: {
               ...validated.perServing,
               productName: data.name || query.trim(),

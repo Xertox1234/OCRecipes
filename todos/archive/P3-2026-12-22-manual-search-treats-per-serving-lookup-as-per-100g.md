@@ -48,4 +48,4 @@ Found while fixing the photo prep-method re-lookup (2026-12-22), by reading the 
 
 ### 2026-12-22 (fixed)
 
-- `normalizeLookupBasis` (`client/lib/serving-size-utils.ts`) reads the basis from `servingSize`. A basis with no weight keeps its own values, and the gram choices are hidden. Client only; the route is unchanged.
+- `normalizeLookupBasis` (`client/lib/serving-size-utils.ts`) reads the basis from `servingSize`: a known serving is kept as the starting choice, and per 100 g is derived from it. A basis with no weight keeps its own values, and the gram choices are hidden. Client only; the route is unchanged.
