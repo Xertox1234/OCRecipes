@@ -10,6 +10,10 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import type { CoachSendKind } from "@/components/coach/coach-photo-utils";
 import {
+  handoffErrorPlan,
+  type HandoffSend,
+} from "@/components/coach/coach-voice-utils";
+import {
   photoSettleOutcome,
   photoThinkingStep,
 } from "@/components/coach/coach-thinking-utils";
@@ -49,6 +53,7 @@ export function useCoachHomeTurn({
   scrollToEnd,
   openScanner,
   onPickFailure,
+  onHandoffResend,
 }: {
   /** The loaded timeline, newest page and newest message first. */
   pages: readonly (readonly TimelineMessage[])[];
@@ -57,6 +62,11 @@ export function useCoachHomeTurn({
   scrollToEnd: () => void;
   openScanner: () => void;
   onPickFailure: (message: string) => void;
+  /**
+   * A voice call's hand-off refused as a Regenerate, to send again as a
+   * plain message (handoffErrorPlan): the user's question is never lost.
+   */
+  onHandoffResend?: (send: HandoffSend) => void;
 }) {
   const queryClient = useQueryClient();
   const { data: main, refetch: refetchMain } = useMainCoachConversation();
@@ -75,6 +85,8 @@ export function useCoachHomeTurn({
       AccessibilityInfo.announceForAccessibility("Daily Coach limit reached");
     }
   };
+  // The voice hand-off the turn in flight carries (null for a typed turn).
+  const handoffRef = useRef<HandoffSend | null>(null);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
   // The newest saved message when the question went out; the live exchange
@@ -83,6 +95,7 @@ export function useCoachHomeTurn({
   const newestId = newestMessageId(pages);
 
   const finishReply = (fullText: string) => {
+    handoffRef.current = null;
     setPendingReply(fullText);
     void refreshCoachTimeline(queryClient);
     // One announcement for the finished reply instead of a live region
@@ -98,9 +111,13 @@ export function useCoachHomeTurn({
     trackText: false,
     onDone: finishReply,
     onError: (_message, code) => {
-      // Give the question back so the user can retry without retyping.
-      setInputText((prev) => keepUnsent(prev, sentText));
+      const plan = handoffErrorPlan(handoffRef.current, code);
+      handoffRef.current = null;
+      // Give the question back so the user can retry without retyping. A
+      // voice hand-off never goes into the message box.
+      if (plan.restoreDraft) setInputText((prev) => keepUnsent(prev, sentText));
       setSentText(null);
+      if (plan.resend) onHandoffResend?.(plan.resend);
       // The remembered main chat was deleted: find a live one for the
       // retry.
       if (mainChatIsGone(code)) {
@@ -108,7 +125,7 @@ export function useCoachHomeTurn({
       }
       const failure = coachStreamFailure(code);
       if (failure.atDailyLimit) reachedDailyLimit();
-      else setError(failure.message);
+      else if (plan.showError) setError(failure.message);
     },
   });
 
@@ -239,7 +256,10 @@ export function useCoachHomeTurn({
     },
   });
 
-  const send = async (typed?: string): Promise<boolean> => {
+  const startTurn = async (
+    typed: string | undefined,
+    handoff: HandoffSend | null,
+  ): Promise<boolean> => {
     const fromComposer = typed === undefined;
     const text = (typed ?? inputText).trim();
     // Not while a photo is being picked or sent, or another send is
@@ -270,6 +290,7 @@ export function useCoachHomeTurn({
       }
     }
     if (fromComposer) setInputText("");
+    handoffRef.current = handoff;
     setIdAtSend(newestId);
     setSentText(text);
     // Offer write cards, and tell the Coach how the live card stands now.
@@ -280,10 +301,18 @@ export function useCoachHomeTurn({
     startStream(id, text, {
       writeCards: true,
       ...(liveCardEdits && { liveCard: liveCardEdits }),
+      ...(handoff?.regenerateOf !== undefined && {
+        regenerateOf: handoff.regenerateOf,
+      }),
     });
     scrollToEnd();
     return true;
   };
+
+  const send = (typed?: string): Promise<boolean> => startTurn(typed, null);
+  /** A voice call's written turn (V3), through the same send as a typed one. */
+  const sendHandoff = (handoff: HandoffSend): Promise<boolean> =>
+    startTurn(handoff.content, handoff);
 
   return {
     inputText,
@@ -299,7 +328,10 @@ export function useCoachHomeTurn({
     /** The live reply's text, for a component that subscribes to it. */
     textStore,
     send,
+    sendHandoff,
     sendFrom,
     isSendingPhoto,
+    /** The main Coach conversation, once known. */
+    conversationId,
   };
 }

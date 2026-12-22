@@ -50,6 +50,9 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
+import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
+import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
+import type { HandoffSend } from "@/components/coach/coach-voice-utils";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import { ChatBubble } from "@/components/ChatBubble";
@@ -182,6 +185,9 @@ export default function CoachHomeScreen() {
   );
   const liveCardId = openCard?.cardId ?? null;
 
+  // A voice call's refused Regenerate, sent again plain (set below, once the
+  // call's queue exists).
+  const handoffResendRef = useRef<(send: HandoffSend) => void>(() => {});
   const {
     inputText,
     setInputText,
@@ -194,14 +200,17 @@ export default function CoachHomeScreen() {
     isStreaming,
     textStore,
     send,
+    sendHandoff,
     sendFrom,
     isSendingPhoto,
+    conversationId,
   } = useCoachHomeTurn({
     pages,
     openCard,
     scrollToEnd: () => listRef.current?.scrollToEnd(),
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onPickFailure: (message) => toast.error(message),
+    onHandoffResend: (resend) => handoffResendRef.current(resend),
   });
 
   const body = timelineBody({
@@ -221,14 +230,32 @@ export default function CoachHomeScreen() {
     lastBody.current = body;
   }, [body]);
 
-  // The "+" in the message box: camera, photo library, barcode scanner.
-  // Coach Pro's, as in today's Coach: its reply is a write card.
-  const composerBusy = isStreaming || sentText !== null || isSendingPhoto;
-  const plusItems = useMemo(
-    () => plusMenuItems({ canScan: true, showVoiceCall: false }),
-    [],
-  );
+  const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
   const isFocused = useIsFocused();
+
+  // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
+  // with the bar and Stop above the message box while it runs.
+  const voice = useCoachHomeVoice({
+    conversationId,
+    isCoachPro,
+    focused: isFocused,
+    turnBusy,
+    sendHandoff,
+    onEndLine: (text) => toast.info(text),
+  });
+  useEffect(() => {
+    handoffResendRef.current = voice.resend;
+  });
+  const VoiceNoticeModal = voice.VoiceNoticeModal;
+
+  // The "+" in the message box: camera, photo library, barcode scanner, and
+  // the voice call. Coach Pro's, as in today's Coach: its reply is a write
+  // card. One voice at a time: nothing else while a call runs.
+  const composerBusy = turnBusy || voice.active;
+  const plusItems = useMemo(
+    () => plusMenuItems({ canScan: true, showVoiceCall: voice.canCall }),
+    [voice.canCall],
+  );
   const plusMenu = usePlusMenu(composerBusy || menuOpen || !isFocused);
   const plusButton = isCoachPro ? (
     <CoachPlusButton
@@ -426,7 +453,11 @@ export default function CoachHomeScreen() {
           header={header}
           inputText={inputText}
           onChangeText={setInputText}
-          onSend={() => void send()}
+          onSend={() => {
+            // The call is the turn while it runs: its answers come in
+            // through the same send.
+            if (!voice.active) void send();
+          }}
           isStreaming={isStreaming || isSendingPhoto}
           leadingAdornment={plusButton}
           fieldAdornment={micButton}
@@ -500,12 +531,22 @@ export default function CoachHomeScreen() {
                 open={plusMenu.open}
                 items={plusItems}
                 onSelect={(item) => {
-                  if (item !== "voice-call") void sendFrom(item);
+                  if (item === "voice-call") {
+                    if (talk.mode === "off") voice.begin();
+                  } else void sendFrom(item);
                 }}
                 onClose={plusMenu.close}
               />
             ) : null}
             <VoicePanel talk={talk} />
+            <CoachVoiceCallBar
+              status={voice.status}
+              minutesLeft={voice.minutesLeft}
+              onStop={voice.stop}
+              importantForAccessibility={
+                plusMenu.open ? "no-hide-descendants" : "auto"
+              }
+            />
           </View>
         </CoachChatBase>
       </View>
@@ -515,6 +556,9 @@ export default function CoachHomeScreen() {
         onSelect={openArea}
         returnFocusRef={menuButtonRef}
       />
+      {/* Always mounted, as every confirmation host: an open sheet that
+          unmounted would never report its dismissal. */}
+      <VoiceNoticeModal />
       <UpgradeModal
         visible={showUpgrade}
         onClose={() => setShowUpgrade(false)}
