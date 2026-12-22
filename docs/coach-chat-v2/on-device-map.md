@@ -1,5 +1,9 @@
 # OCRecipes — On-Device vs Cloud AI Map
 
+> **Update (owner, Dec 22, 2026):** on-device AI in the Coach chat is not viable yet. At launch the
+> chat, quick actions included, uses cloud AI; what this note says about on-device chat is a later
+> goal. See the launch scope in [README.md](README.md).
+
 Prepared Dec 17, 2026. Rule (William's): no API by default; nothing leaves the
 device unless the user approves that specific send.
 
@@ -14,25 +18,25 @@ device unless the user approves that specific send.
 
 ## Feature by feature
 
-| Feature | Tier | Why |
-|---|---|---|
-| Smart Scan classification (meal/label/menu/receipt/barcode) | On-device | Platform vision classifiers handle this easily |
-| Barcode decode | On-device | Never needed AI |
-| Barcode product lookup (Open Food Facts / USDA / CNF) | Server lookup | Database query, not AI; cache results on-device |
-| Nutrition label OCR + field extraction | On-device | OCR is solved; small model structures the fields |
-| Allergen flagging from label text | On-device | Rule + small-model matching against family profiles |
-| Receipt OCR + item extraction | On-device | Same as labels; messier receipts may need consent-cloud fallback |
-| Menu photo → dishes + rough nutrition | Consent-cloud | Needs visual reasoning + nutrition knowledge |
-| Meal photo → nutrition estimate | Consent-cloud | The hard one: portions + ingredients. Frontier vision only |
-| Coach chat (21 tools, plan edits, pantry) | Consent-cloud | Long tool chains break small models |
-| Coach quick actions ("log a banana", "add milk") | On-device | Short, structured intent; small model + local tools |
-| Daily summary card | On-device | Summarization of local data |
-| Recipe import from URL | Server fetch + on-device parse | Fetch is network; parsing can be local |
-| Recipe generation | Consent-cloud | Quality gap is real |
-| Cook mode, meal planner, grocery list, pantry | On-device | Deterministic logic, local data |
-| Family profiles + allergy severity | On-device | Local data; sync optional via account |
-| Community barcode verification | Server | Shared data by definition; opt-in contribution |
-| Voice logging (realtime) | On-device speech-to-text + on-device intent | Platform STT is strong; cloud only for complex requests |
+| Feature                                                     | Tier                                        | Why                                                              |
+| ----------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
+| Smart Scan classification (meal/label/menu/receipt/barcode) | On-device                                   | Platform vision classifiers handle this easily                   |
+| Barcode decode                                              | On-device                                   | Never needed AI                                                  |
+| Barcode product lookup (Open Food Facts / USDA / CNF)       | Server lookup                               | Database query, not AI; cache results on-device                  |
+| Nutrition label OCR + field extraction                      | On-device                                   | OCR is solved; small model structures the fields                 |
+| Allergen flagging from label text                           | On-device                                   | Rule + small-model matching against family profiles              |
+| Receipt OCR + item extraction                               | On-device                                   | Same as labels; messier receipts may need consent-cloud fallback |
+| Menu photo → dishes + rough nutrition                       | Consent-cloud                               | Needs visual reasoning + nutrition knowledge                     |
+| Meal photo → nutrition estimate                             | Consent-cloud                               | The hard one: portions + ingredients. Frontier vision only       |
+| Coach chat (21 tools, plan edits, pantry)                   | Consent-cloud                               | Long tool chains break small models                              |
+| Coach quick actions ("log a banana", "add milk")            | On-device                                   | Short, structured intent; small model + local tools              |
+| Daily summary card                                          | On-device                                   | Summarization of local data                                      |
+| Recipe import from URL                                      | Server fetch + on-device parse              | Fetch is network; parsing can be local                           |
+| Recipe generation                                           | Consent-cloud                               | Quality gap is real                                              |
+| Cook mode, meal planner, grocery list, pantry               | On-device                                   | Deterministic logic, local data                                  |
+| Family profiles + allergy severity                          | On-device                                   | Local data; sync optional via account                            |
+| Community barcode verification                              | Server                                      | Shared data by definition; opt-in contribution                   |
+| Voice logging (realtime)                                    | On-device speech-to-text + on-device intent | Platform STT is strong; cloud only for complex requests          |
 
 ## What this buys
 
