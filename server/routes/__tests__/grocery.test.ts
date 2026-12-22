@@ -1047,16 +1047,21 @@ describe("Grocery Routes", () => {
   });
 
   describe("POST /api/meal-plan/grocery-lists/:id/items/:itemId/add-to-pantry", () => {
-    it("returns 403 for free tier", async () => {
+    it("is open to a free user", async () => {
       vi.mocked(storage.getSubscriptionStatus).mockResolvedValue(undefined);
       vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.getGroceryListItemForUser).mockResolvedValue(
+        createMockGroceryListItem({ name: "Milk" }),
+      );
+      vi.mocked(storage.addGroceryItemToPantryAtomically).mockResolvedValue(
+        createMockPantryItem({ name: "Milk" }),
+      );
 
       const res = await request(app)
         .post("/api/meal-plan/grocery-lists/1/items/1/add-to-pantry")
         .set("Authorization", "Bearer token");
 
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe("PREMIUM_REQUIRED");
+      expect(res.status).toBe(201);
     });
 
     it("adds grocery item to pantry", async () => {

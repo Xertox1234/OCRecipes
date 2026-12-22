@@ -133,16 +133,14 @@ describe("nudgeAboutExpiringPantry (real database)", () => {
     ).toBe("skipped-nothing-expiring");
   });
 
-  it("does nothing for a free user", async () => {
+  it("reminds a free user too: it is their own pantry, and no AI", async () => {
     const free = await createTestUser(tx);
     await tx.insert(schema.pantryItems).values({
       userId: free.id,
       name: "Milk",
       expiresAt: new Date(NOW.getTime() + HOUR),
     });
-    expect(await nudgeAboutExpiringPantry(free.id, NOW, "UTC")).toBe(
-      "skipped-no-pantry",
-    );
-    expect(sendPushToUser).not.toHaveBeenCalled();
+    expect(await nudgeAboutExpiringPantry(free.id, NOW, "UTC")).toBe("sent");
+    expect(sendPushToUser).toHaveBeenCalledTimes(1);
   });
 });

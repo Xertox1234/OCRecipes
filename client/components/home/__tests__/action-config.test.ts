@@ -28,10 +28,10 @@ describe("action-config", () => {
       expect(quickLog?.premium).toBe(true);
     });
 
-    // Same lock as the Profile Pantry tile (QA sweep #65).
-    it("marks Pantry as premium", () => {
+    // Free has the pantry, as on the Profile tile (owner ruling 2026-12-22).
+    it("leaves Pantry open to every plan", () => {
       const pantry = HOME_ACTIONS.find((a) => a.id === "pantry");
-      expect(pantry?.premium).toBe(true);
+      expect(pantry?.premium).toBeFalsy();
     });
 
     it("premium row actions have a subtitle (shown under the label)", () => {

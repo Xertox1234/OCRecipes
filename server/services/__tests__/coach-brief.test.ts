@@ -137,11 +137,13 @@ it("carries no audience or family profile field into the rendered brief", async 
   expect(json).not.toContain("4242");
 });
 
-it("never reads the notebook or pantry for a free user", async () => {
+it("never reads the notebook for a free user, but names expiring pantry", async () => {
+  mockStorage.getExpiringPantryItems.mockResolvedValue([
+    createMockPantryItem({ name: "spinach" }),
+  ]);
   const brief = await buildCoachBrief("u1", FREE, "UTC", "full", NOW);
   expect(mockStorage.getNotebookEntriesByIds).not.toHaveBeenCalled();
-  expect(mockStorage.getExpiringPantryItems).not.toHaveBeenCalled();
-  expect(brief.pointer).toBe("78 g protein left today.");
+  expect(brief.pointer).toBe("Your spinach expires soon.");
 });
 
 it("never speaks a notebook insight, and gives Coach Pro expiring pantry", async () => {
