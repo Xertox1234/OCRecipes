@@ -24,7 +24,7 @@ const DONE_TEXT = "Reported. Thank you.";
 const QUESTION = "What is wrong with this recipe?";
 
 /**
- * Report control for a shared community recipe, at the end of its page. The
+ * Report control for a shared community recipe, shown after its steps. The
  * reasons open in place. "Reported" is remembered only while the page stays
  * open; a repeat report is harmless, the server keeps the first.
  */

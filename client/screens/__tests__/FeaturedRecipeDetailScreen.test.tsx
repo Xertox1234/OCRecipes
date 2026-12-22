@@ -29,6 +29,7 @@ import * as RN from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import FeaturedRecipeDetailScreen from "../FeaturedRecipeDetailScreen";
 import { ApiError } from "@/lib/api-error";
+import { recipeStatsKey } from "@/lib/query-keys";
 import { ErrorCode } from "@shared/constants/error-codes";
 import {
   getUnreadGeneratedRecipeIds,
@@ -491,6 +492,48 @@ describe("FeaturedRecipeDetailScreen — reporting a shared recipe", () => {
     renderCommunityRecipe();
     expect(
       await screen.findByRole("button", { name: "Report this recipe" }),
+    ).toBeTruthy();
+  });
+
+  // "Remixed from X" swaps recipeId on this same screen. With the next recipe
+  // already cached nothing unmounts in between, so state could carry over.
+  it("starts fresh when the screen moves to another recipe", async () => {
+    const stats = {
+      triedCount: 0,
+      triedByMe: false,
+      favouritedCount: 0,
+      variantCount: 0,
+    };
+    mockApiRequest.mockResolvedValue({ json: () => Promise.resolve(stats) });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    for (const id of [42, 43]) {
+      queryClient.setQueryData([`/api/recipes/${id}`], {
+        id,
+        title: `Recipe ${id}`,
+        ingredients: [],
+      });
+      queryClient.setQueryData(recipeStatsKey(id), stats);
+    }
+    const screenAt = (recipeId: number) => {
+      mockRouteParams.current = { recipeId, recipeType: "community" };
+      return (
+        <QueryClientProvider client={queryClient}>
+          <FeaturedRecipeDetailScreen />
+        </QueryClientProvider>
+      );
+    };
+    const { rerender } = render(screenAt(42));
+    fireEvent.click(screen.getByRole("button", { name: "Report this recipe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Offensive" }));
+    await screen.findByText("Reported. Thank you.");
+
+    rerender(screenAt(43));
+
+    expect(screen.getByText("Recipe 43")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Report this recipe" }),
     ).toBeTruthy();
   });
 

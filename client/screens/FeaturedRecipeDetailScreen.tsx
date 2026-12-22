@@ -384,7 +384,8 @@ export default function FeaturedRecipeDetailScreen() {
             showTriedBar ? (
               <>
                 <RecipeTriedBar recipeId={recipeId} />
-                <ReportRecipeButton recipeId={recipeId} />
+                {/* Keyed: "Remixed from" swaps the recipe on this screen. */}
+                <ReportRecipeButton key={recipeId} recipeId={recipeId} />
               </>
             ) : null
           }

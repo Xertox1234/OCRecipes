@@ -17,8 +17,8 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS recipe_reports (
   id serial PRIMARY KEY,
-  user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  recipe_id integer NOT NULL REFERENCES community_recipes(id) ON DELETE CASCADE,
+  user_id varchar NOT NULL CONSTRAINT recipe_reports_user_id_users_id_fk REFERENCES users(id) ON DELETE CASCADE,
+  recipe_id integer NOT NULL CONSTRAINT recipe_reports_recipe_id_community_recipes_id_fk REFERENCES community_recipes(id) ON DELETE CASCADE,
   reason text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT recipe_reports_reason_check CHECK (reason IN ('unsafe', 'inaccurate', 'offensive', 'copied', 'other'))

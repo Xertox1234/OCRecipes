@@ -79,6 +79,7 @@ describe("recipe community routes", () => {
       request(app).post(`/api/recipes/${id}/report`).send(body);
 
     it("saves the caller's reason and returns 204", async () => {
+      vi.mocked(storage.reportRecipe).mockResolvedValue(true);
       const res = await report("7", { reason: "unsafe" });
       expect(res.status).toBe(204);
       expect(storage.reportRecipe).toHaveBeenCalledWith("1", 7, "unsafe");
@@ -102,10 +103,10 @@ describe("recipe community routes", () => {
     });
 
     it("returns 404 for a recipe that is not public", async () => {
-      vi.mocked(storage.isPublicCommunityRecipe).mockResolvedValue(false);
+      vi.mocked(storage.reportRecipe).mockResolvedValue(false);
       const res = await report("7", { reason: "unsafe" });
       expect(res.status).toBe(404);
-      expect(storage.reportRecipe).not.toHaveBeenCalled();
+      expect(res.body.code).toBe("NOT_FOUND");
     });
   });
 

@@ -61,7 +61,7 @@ describe("recipe reports", () => {
   });
 
   it("saves who reported, the recipe and the reason", async () => {
-    await reportRecipe(viewer.id, recipeId, "unsafe");
+    expect(await reportRecipe(viewer.id, recipeId, "unsafe")).toBe(true);
     expect(await rows()).toEqual([
       expect.objectContaining({
         userId: viewer.id,
@@ -73,8 +73,24 @@ describe("recipe reports", () => {
 
   it("a second report by the same person keeps the first reason", async () => {
     await reportRecipe(viewer.id, recipeId, "unsafe");
-    await reportRecipe(viewer.id, recipeId, "offensive");
+    expect(await reportRecipe(viewer.id, recipeId, "offensive")).toBe(true);
     expect((await rows()).map((r) => r.reason)).toEqual(["unsafe"]);
+  });
+
+  it.each([false, null])(
+    "refuses a private recipe (isPublic %s) and saves nothing",
+    async (isPublic) => {
+      await tx
+        .update(communityRecipes)
+        .set({ isPublic })
+        .where(eq(communityRecipes.id, recipeId));
+      expect(await reportRecipe(viewer.id, recipeId, "unsafe")).toBe(false);
+      expect(await rows()).toHaveLength(0);
+    },
+  );
+
+  it("refuses a recipe that does not exist", async () => {
+    expect(await reportRecipe(viewer.id, 2147483000, "unsafe")).toBe(false);
   });
 
   it("the report goes when the recipe is deleted", async () => {

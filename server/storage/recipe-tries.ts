@@ -47,20 +47,22 @@ export async function setRecipeTried(
 }
 
 /**
- * Save a report on a shared recipe; a repeat by the same person keeps the
- * first. Caller must gate on isPublicCommunityRecipe.
+ * Save a report on a shared recipe. False when the recipe is private or does
+ * not exist. A repeat by the same person keeps the first and still returns true.
  */
 export async function reportRecipe(
   userId: string,
   recipeId: number,
   reason: RecipeReportReason,
-): Promise<void> {
+): Promise<boolean> {
+  if (!(await isPublicCommunityRecipe(recipeId))) return false;
   await db
     .insert(recipeReports)
     .values({ userId, recipeId, reason })
     .onConflictDoNothing({
       target: [recipeReports.userId, recipeReports.recipeId],
     });
+  return true;
 }
 
 /** Counts computed from rows on read. Caller must gate on isPublicCommunityRecipe. */

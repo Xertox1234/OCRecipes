@@ -88,9 +88,21 @@ export function register(app: Express): void {
           );
           return;
         }
-        const recipeId = await resolvePublicRecipeId(req, res);
-        if (recipeId === null) return;
-        await storage.reportRecipe(req.userId, recipeId, parsed.data.reason);
+        const recipeId = parsePositiveIntParam(req.params.id);
+        if (!recipeId) {
+          sendError(res, 400, "Invalid recipe ID", ErrorCode.VALIDATION_ERROR);
+          return;
+        }
+        // False for a private recipe too: 404, as in resolvePublicRecipeId.
+        const saved = await storage.reportRecipe(
+          req.userId,
+          recipeId,
+          parsed.data.reason,
+        );
+        if (!saved) {
+          sendError(res, 404, "Recipe not found", ErrorCode.NOT_FOUND);
+          return;
+        }
         res.status(204).send();
       } catch (error) {
         handleRouteError(res, error, "report recipe");
