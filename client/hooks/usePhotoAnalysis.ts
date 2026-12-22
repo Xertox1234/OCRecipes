@@ -90,6 +90,8 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const [prepLoading, setPrepLoading] = useState<Record<number, boolean>>({});
   // Latest method picked per food, so a slow lookup can't overwrite a newer pick
   const latestPrepRef = useRef<Record<number, string>>({});
+  // A selected food still shows its old prep's numbers: don't log it yet.
+  const isPrepPending = [...selectedItems].some((i) => prepLoading[i]);
 
   // Recipe modal visibility
   const [showRecipeModal, setShowRecipeModal] = useState(false);
@@ -339,7 +341,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   };
 
   const handleLogSelected = async () => {
-    if (!analysisResult || selectedItems.size === 0) return;
+    if (!analysisResult || selectedItems.size === 0 || isPrepPending) return;
     if (!analysisResult.sessionId) {
       setError("Analysis session expired. Please retake the photo.");
       haptics.notification(Haptics.NotificationFeedbackType.Error);
@@ -447,6 +449,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     selectedItems,
     prepMethods,
     prepLoading,
+    isPrepPending,
     showRecipeModal,
     setShowRecipeModal,
     beverageConfirmation,

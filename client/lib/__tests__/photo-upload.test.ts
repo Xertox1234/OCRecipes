@@ -9,6 +9,7 @@ import {
   uploadFrontLabelPhoto,
   confirmFrontLabel,
   lookupNutritionByPrep,
+  PREP_LOOKUP_TIMEOUT_MS,
   submitFollowUp,
   confirmPhotoAnalysis,
   mapPhotoResultToImportedRecipeData,
@@ -685,9 +686,9 @@ describe("lookupNutritionByPrep", () => {
 
     expect(mockFetch).toHaveBeenCalledWith(
       "http://localhost:3000/api/nutrition/lookup?name=broccoli%2C%20steamed&quantity=1%20cup&grams=90",
-      {
+      expect.objectContaining({
         headers: { Authorization: "Bearer test-token" },
-      },
+      }),
     );
     expect(result).toEqual(mockNutrition);
   });
@@ -731,6 +732,30 @@ describe("lookupNutritionByPrep", () => {
     await expect(
       lookupNutritionByPrep("broccoli", { quantity: "1 cup" }),
     ).rejects.toThrow("Nutrition lookup failed: 500");
+  });
+
+  // The Log button waits for this lookup, so it must always settle.
+  it("gives up when the server never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(tokenStorage.get).mockResolvedValue("test-token");
+      mockFetch.mockImplementation(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            );
+          }),
+      );
+      const settled = vi.fn();
+      lookupNutritionByPrep("broccoli", { quantity: "1 cup" }).catch(settled);
+      await vi.advanceTimersByTimeAsync(PREP_LOOKUP_TIMEOUT_MS);
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "TimeoutError" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

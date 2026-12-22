@@ -365,6 +365,61 @@ describe("usePhotoAnalysis — logging the selected foods", () => {
     expect(result.current.prepLoading[0]).toBe(false);
   });
 
+  it("won't log a selected food while its new prep is being looked up", async () => {
+    let answer!: (n: typeof food.nutrition) => void;
+    vi.mocked(lookupNutritionByPrep).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    vi.mocked(confirmPhotoAnalysis).mockResolvedValue({
+      id: 1,
+      productName: "Toast, Butter",
+    });
+    const { result } = await renderAnalyzed();
+    expect(result.current.isPrepPending).toBe(false);
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.handlePrepMethodChange(0, "Fried");
+    });
+    expect(result.current.isPrepPending).toBe(true);
+    await act(async () => {
+      await result.current.handleLogSelected();
+    });
+    expect(confirmPhotoAnalysis).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answer({ ...food.nutrition, calories: 310 });
+      await pending;
+    });
+    expect(result.current.isPrepPending).toBe(false);
+    await act(async () => {
+      await result.current.handleLogSelected();
+    });
+    expect(confirmPhotoAnalysis).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        foods: [
+          expect.objectContaining({ name: "Toast", calories: 310 }),
+          expect.objectContaining({ name: "Butter", calories: 240 }),
+        ],
+        preparationMethods: [{ name: "Toast", method: "Fried" }],
+      }),
+    );
+  });
+
+  it("doesn't hold the log for a food that isn't selected", async () => {
+    vi.mocked(lookupNutritionByPrep).mockReturnValue(new Promise(() => {}));
+    const { result } = await renderAnalyzed();
+
+    act(() => {
+      void result.current.handlePrepMethodChange(0, "Fried");
+    });
+    expect(result.current.isPrepPending).toBe(true);
+    act(() => result.current.toggleItemSelection(0));
+    expect(result.current.isPrepPending).toBe(false);
+  });
+
   // R48: these direct-call catch blocks bypass MutationCache.onError, so a
   // systematic 5xx / contract break was invisible off-device.
   it("reports a failed prep-method lookup (keeps the previous nutrition)", async () => {

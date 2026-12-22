@@ -9,6 +9,7 @@ import {
   notifyIfStreamSessionExpired,
 } from "./query-client";
 import { ApiError } from "./api-error";
+import { fetchWithTimeout } from "./fetch-timeout";
 import { compressImage, cleanupImage } from "./image-compression";
 import { getDeviceTimezone } from "./timezone";
 import type { PhotoIntent, FoodCategory } from "@shared/constants/preparation";
@@ -317,6 +318,13 @@ function coachReplyText(body: string): string | null {
 }
 
 /**
+ * The Log button waits for the prep lookup, so a hung one must end. Room for
+ * the server to try three slow food sources (10 s each); past that the caller
+ * falls back to the analyzed nutrition.
+ */
+export const PREP_LOOKUP_TIMEOUT_MS = 30_000;
+
+/**
  * Look up nutrition for a food by name (e.g., "broccoli, steamed"), scaled by
  * the server to the portion. Keep the quantity out of the name: it scales
  * nothing there and stops the food from matching. `quantity` is always sent,
@@ -333,13 +341,14 @@ export async function lookupNutritionByPrep(
 
   const gramsParam =
     portion.grams === undefined ? "" : `&grams=${portion.grams}`;
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
       },
     },
+    PREP_LOOKUP_TIMEOUT_MS,
   );
 
   await notifyIfSessionExpired(response, token);

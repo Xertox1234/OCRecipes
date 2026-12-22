@@ -70,6 +70,7 @@ export default function PhotoAnalysisScreen() {
     selectedItems,
     prepMethods,
     prepLoading,
+    isPrepPending,
     showRecipeModal,
     setShowRecipeModal,
     beverageConfirmation,
@@ -372,7 +373,7 @@ export default function PhotoAnalysisScreen() {
                     <Button
                       onPress={handleLogSelected}
                       disabled={selectedItems.size === 0}
-                      loading={isConfirming}
+                      loading={isConfirming || isPrepPending}
                       accessibilityLabel={`Log ${selectedItems.size} items to today`}
                       style={[
                         styles.primaryButton,
