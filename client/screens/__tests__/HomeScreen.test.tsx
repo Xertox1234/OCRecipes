@@ -230,8 +230,19 @@ vi.mock("@/components/home/DailySummaryHeader", () => ({
   DailySummaryHeader: () => null,
 }));
 vi.mock("@/components/home/RecipeCarousel", () => ({
-  RecipeCarousel: () =>
-    React.createElement("div", { "data-testid": "for-you-carousel" }),
+  RecipeCarousel: ({
+    onDismissRequest,
+  }: {
+    onDismissRequest: (card: unknown) => void;
+  }) =>
+    React.createElement(
+      "div",
+      { "data-testid": "for-you-carousel" },
+      React.createElement("button", {
+        onClick: () => onDismissRequest({ id: 42, title: "Lentil Stew" }),
+        "data-testid": "open-dismiss-sheet",
+      }),
+    ),
 }));
 vi.mock("@/components/home/CuratedRecipeCarousel", () => ({
   CuratedRecipeCarousel: () => null,
@@ -393,6 +404,29 @@ describe("HomeScreen — Android TalkBack background trap also covers the collap
     fireEvent.click(screen.getByTestId("open-import-sheet"));
     fireEvent.click(screen.getByTestId("close-import-sheet"));
     expect(collapsedBarProps.current?.importantForAccessibility).toBe("auto");
+  });
+});
+
+describe("HomeScreen — Android TalkBack background trap for the Why hide sheet", () => {
+  afterEach(() => {
+    isBarVisibleHolder.value = false;
+  });
+
+  it("hides the page and the visible collapsed bar while the sheet is open, and releases both once it closes", () => {
+    isBarVisibleHolder.value = true;
+    renderComponent(<HomeScreen />);
+    const page = () => scrollViewProps.current?.importantForAccessibility;
+    const bar = () => collapsedBarProps.current?.importantForAccessibility;
+    expect([page(), bar()]).toEqual(["auto", "auto"]);
+
+    fireEvent.click(screen.getByTestId("open-dismiss-sheet"));
+    expect([page(), bar()]).toEqual([
+      "no-hide-descendants",
+      "no-hide-descendants",
+    ]);
+
+    fireEvent.click(screen.getByLabelText("Keep this recipe"));
+    expect([page(), bar()]).toEqual(["auto", "auto"]);
   });
 });
 

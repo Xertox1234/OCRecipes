@@ -1,9 +1,16 @@
 import React, { useCallback } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import type { Feather } from "@expo/vector-icons";
-import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
+import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/Button";
+import { getConfirmationSheetMaxHeight } from "@/components/ConfirmationModal";
 import { ThemedText } from "@/components/ThemedText";
 import {
   SheetDragHandle,
@@ -59,11 +66,14 @@ export function DismissReasonSheetContent({
   onPick,
   onKeep,
 }: DismissReasonSheetContentProps) {
+  const insets = useSafeAreaInsets();
   return (
-    // accessibilityViewIsModal lives on this inner View — BottomSheetModal
-    // never forwards it. See docs/solutions/conventions/
-    // a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md.
-    <View style={styles.content} accessibilityViewIsModal>
+    <View
+      style={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom, Spacing.xl) },
+      ]}
+    >
       <SheetDragHandle />
       <ThemedText style={styles.title} accessibilityRole="header">
         Why hide this recipe?
@@ -91,6 +101,8 @@ interface DismissReasonSheetProps {
   sheetRef: React.RefObject<BottomSheetModal | null>;
   /** The card the sheet is asking about; set by `useDismissReasonSheet`. */
   cardRef: React.RefObject<CarouselRecipeCard | null>;
+  /** The sheet has fully closed, however it was closed. */
+  onClosed: () => void;
 }
 
 /**
@@ -100,7 +112,9 @@ interface DismissReasonSheetProps {
 export function DismissReasonSheet({
   sheetRef,
   cardRef,
+  onClosed,
 }: DismissReasonSheetProps) {
+  const { height: windowHeight } = useWindowDimensions();
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
   const { mutate: dismissRecipe } = useDismissCarouselRecipe();
@@ -133,14 +147,24 @@ export function DismissReasonSheet({
     <BottomSheetModal
       ref={sheetRef}
       enableDynamicSizing
+      maxDynamicContentSize={getConfirmationSheetMaxHeight(windowHeight)}
+      onDismiss={onClosed}
       onChange={onSheetChange}
       onAnimate={onSheetAnimate}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
     >
-      <BottomSheetView>
+      {/* Scrolls so large text still reaches the last controls.
+          accessibilityViewIsModal must sit on this outermost element —
+          BottomSheetModal never forwards it. See docs/solutions/conventions/
+          a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md. */}
+      <BottomSheetScrollView
+        testID="dismiss-reason-scroll"
+        bounces={false}
+        accessibilityViewIsModal
+      >
         <DismissReasonSheetContent onPick={handlePick} onKeep={handleKeep} />
-      </BottomSheetView>
+      </BottomSheetScrollView>
     </BottomSheetModal>
   );
 }
@@ -150,7 +174,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: Spacing.sm,
     paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
   },
   title: {
     fontSize: 17,

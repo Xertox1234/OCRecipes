@@ -118,9 +118,13 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
   // BatchSummaryScreen's BatchItemRow) so the primary "open recipe" label
   // stays the single focus stop while the favourite toggle and dismiss are
   // still independently activatable via the screen reader's actions/rotor.
-  const accessibilityActions = useMemo(
-    () =>
-      showActions
+  // Switch Control and Voice Control see the same single stop, and for them
+  // (no screen reader on) a press only expands the card, so "View recipe" is
+  // an action too.
+  const accessibilityActions = useMemo(() => {
+    const actions = [
+      ...(expandable ? [{ name: "viewRecipe", label: "View recipe" }] : []),
+      ...(showActions
         ? [
             {
               name: "toggleFavourite",
@@ -130,19 +134,22 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
             },
             { name: "dismiss", label: "Dismiss recipe" },
           ]
-        : undefined,
-    [showActions, isFavourited],
-  );
+        : []),
+    ];
+    return actions.length > 0 ? actions : undefined;
+  }, [expandable, showActions, isFavourited]);
 
   const handleAccessibilityAction = useCallback(
     (event: { nativeEvent: { actionName: string } }) => {
-      if (event.nativeEvent.actionName === "toggleFavourite") {
+      if (event.nativeEvent.actionName === "viewRecipe") {
+        handleViewRecipe();
+      } else if (event.nativeEvent.actionName === "toggleFavourite") {
         handleFavourite();
       } else if (event.nativeEvent.actionName === "dismiss") {
         handleDismiss();
       }
     },
-    [handleFavourite, handleDismiss],
+    [handleViewRecipe, handleFavourite, handleDismiss],
   );
 
   const imageUri = card.imageUrl ? resolveImageUrl(card.imageUrl) : null;
@@ -173,8 +180,10 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
       onPress={handlePress}
       style={[animatedStyle, styles.cardWrapper, { width: cardWidth }]}
       accessibilityRole="button"
-      accessibilityLabel={`${card.isRemix ? "Remixed recipe. " : ""}${card.isCanonical ? "Curated recipe. " : ""}${card.title}${prepLabel ? `, ${prepLabel} prep` : ""}${card.recommendationReason ? `. ${card.recommendationReason}` : ""}${attributeA11ySuffix}. Double tap to view recipe.`}
-      accessibilityHint="Opens recipe details"
+      accessibilityLabel={`${card.isRemix ? "Remixed recipe. " : ""}${card.isCanonical ? "Curated recipe. " : ""}${card.title}${prepLabel ? `, ${prepLabel} prep` : ""}${card.recommendationReason ? `. ${card.recommendationReason}` : ""}${attributeA11ySuffix}.${expandable ? "" : " Double tap to view recipe."}`}
+      accessibilityHint={
+        expandable ? "Shows or hides more details" : "Opens recipe details"
+      }
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={handleAccessibilityAction}
     >

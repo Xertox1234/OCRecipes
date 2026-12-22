@@ -451,6 +451,38 @@ describe("CarouselRecipeCard dismiss accessibility action", () => {
     expect(cardProps!.accessibilityActions).toBeUndefined();
   });
 
+  // The card is one element to iOS, so its inner "View recipe" button cannot
+  // be reached by Switch Control or Voice Control, and a press only expands.
+  it.each([true, false])(
+    "a tap-to-expand card offers View recipe as an action (expanded: %s)",
+    (expanded) => {
+      capturedPressables.length = 0;
+      const onPress = vi.fn();
+      const onToggleExpand = vi.fn();
+      renderComponent(
+        <CarouselRecipeCard
+          card={baseCard}
+          onPress={onPress}
+          expanded={expanded}
+          onToggleExpand={onToggleExpand}
+        />,
+      );
+      const cardProps = findCardProps();
+      expect(cardProps!.accessibilityActions).toEqual([
+        { name: "viewRecipe", label: "View recipe" },
+        { name: "toggleFavourite", label: "Add to favourites" },
+        { name: "dismiss", label: "Dismiss recipe" },
+      ]);
+      act(() => {
+        (cardProps!.onAccessibilityAction as (e: unknown) => void)({
+          nativeEvent: { actionName: "viewRecipe" },
+        });
+      });
+      expect(onPress).toHaveBeenCalledWith(baseCard);
+      expect(onToggleExpand).not.toHaveBeenCalled();
+    },
+  );
+
   it("dispatches onDismiss when the dismiss accessibility action fires", () => {
     capturedPressables.length = 0;
     const onDismiss = vi.fn();
