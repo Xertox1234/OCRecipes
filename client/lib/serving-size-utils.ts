@@ -469,6 +469,41 @@ export function scaleNutrition(
 }
 
 /**
+ * Puts a name lookup's values on a per-100 g basis, read from `servingSize`:
+ * CNF and USDA answer "100g", API Ninjas its own serving ("170g"), and a cached
+ * row keeps whichever it held while reporting `source: "cache"`.
+ *
+ * A basis with no weight ("1 serving") has no per-100 g values. They stay
+ * empty, and `servingInfo.grams` null, rather than being called 100 g.
+ */
+export function normalizeLookupBasis(
+  values: NutritionPer100g,
+  servingSize: string | undefined,
+): ValidatedNutrition {
+  const grams = parseServingGrams(servingSize ?? "");
+  if (!grams) {
+    return {
+      per100g: {},
+      perServing: values,
+      servingInfo: {
+        // "0g" has a number but says nothing about the serving.
+        displayLabel: (grams === null && servingSize) || "1 serving",
+        grams: null,
+        wasCorrected: false,
+      },
+      isServingDataTrusted: false,
+    };
+  }
+  const per100g = grams === 100 ? values : scaleNutrition(values, 100 / grams);
+  return {
+    per100g,
+    perServing: per100g,
+    servingInfo: { displayLabel: "100g", grams: 100, wasCorrected: false },
+    isServingDataTrusted: false,
+  };
+}
+
+/**
  * Estimate a reasonable single-serving weight for a product.
  *
  * Uses category heuristics:
