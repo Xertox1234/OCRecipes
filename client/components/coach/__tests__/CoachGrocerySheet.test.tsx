@@ -15,9 +15,10 @@ import { CoachGroceryContext } from "../coach-grocery-context";
 import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { ApiError } from "@/lib/api-error";
 
-const { api, toast } = vi.hoisted(() => ({
+const { api, toast, device } = vi.hoisted(() => ({
   api: vi.fn(),
-  toast: { error: vi.fn(), info: vi.fn() },
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+  device: { fontScale: 1 },
 }));
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
@@ -44,7 +45,11 @@ vi.mock("react-native", async (importOriginal) => {
       <actual.Pressable {...props} />
     </div>
   );
-  return { ...actual, Pressable };
+  const useWindowDimensions = () => ({
+    ...actual.useWindowDimensions(),
+    fontScale: device.fontScale,
+  });
+  return { ...actual, Pressable, useWindowDimensions };
 });
 vi.mock("@/components/SwipeableRow", () => ({
   SwipeableRow: ({
@@ -115,6 +120,7 @@ beforeEach(() => {
     AccessibilityInfo as { sendAccessibilityEvent?: unknown }
   ).sendAccessibilityEvent = (node: HTMLElement) =>
     focused.push(node.getAttribute("aria-label"));
+  device.fontScale = 1;
   gone = false;
   ticksSaved = Promise.resolve();
   answer = { added: 2, left: 0 };
@@ -253,6 +259,44 @@ describe("CoachGrocerySheet: the pantry", () => {
       ),
     );
     expect(await screen.findByText("Put 2 items in the pantry")).toBeTruthy();
+  });
+
+  it("says so when they were there already", async () => {
+    answer = { added: 0, left: 0 };
+    await show();
+    fireEvent.click(screen.getByText("Put 2 items in the pantry"));
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "These are in the pantry already.",
+      ),
+    );
+    expect(screen.queryByText(/put in the pantry/)).toBeNull();
+  });
+
+  it("still says it worked once the list is closed", async () => {
+    let save = () => {};
+    ticksSaved = new Promise((resolve) => (save = resolve));
+    const { rerender } = await show();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Salmon, 2 cans" }));
+    fireEvent.click(await screen.findByText("Put 3 items in the pantry"));
+    rerender(<Home open={false} />);
+    save();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("2 items put in the pantry"),
+    );
+  });
+
+  it("goes under the list at the largest text, which the footer would hide", async () => {
+    device.fontScale = 2;
+    await show();
+    const button = screen.getByText("Put 2 items in the pantry");
+    expect(screen.getByTestId("footer").contains(button)).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(screen.getByTestId("footer").textContent).toContain(
+        "2 items put in the pantry",
+      ),
+    );
   });
 
   it("offers nothing with nothing to put in", async () => {

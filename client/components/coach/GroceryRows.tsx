@@ -20,6 +20,7 @@ import { useKitHaptics } from "@/components/kit";
 import { groceryStepsFrom, useGroceryAmounts } from "@/hooks/useGroceryAmounts";
 import { useToast } from "@/context/ToastContext";
 import { useToggleGroceryItem } from "@/hooks/useGroceryList";
+import { useAccessibility } from "@/hooks/useAccessibility";
 import { useTheme } from "@/hooks/useTheme";
 import {
   BorderRadius,
@@ -55,6 +56,9 @@ export default function GroceryRows({
   });
   const amounts = useGroceryAmounts(listId);
   const removal = useContext(CoachGroceryContext)?.removal;
+  // Swipes are buttons under each row then, and the row itself ticks.
+  const { reducedMotion, screenReaderEnabled } = useAccessibility();
+  const buttons = reducedMotion || screenReaderEnabled;
   const [sizing, setSizing] = useState<GroceryListItem | null>(null);
 
   const tick = (item: GroceryListItem) => {
@@ -77,16 +81,21 @@ export default function GroceryRows({
           style={i > 0 && [styles.divided, { borderTopColor: theme.border }]}
         >
           <SwipeableRow
-            leftAction={{
-              icon: item.isChecked ? "rotate-ccw" : "check",
-              label: item.isChecked ? "Put back" : "Got it",
-              backgroundColor: theme.successSolid,
-              onAction: () => tick(item),
-            }}
+            leftAction={
+              buttons
+                ? undefined
+                : {
+                    icon: item.isChecked ? "rotate-ccw" : "check",
+                    label: item.isChecked ? "Put back" : "Got it",
+                    backgroundColor: theme.successSolid,
+                    onAction: () => tick(item),
+                  }
+            }
             rightAction={
               removal && {
                 icon: "trash-2",
                 label: "Remove",
+                spokenLabel: `Remove ${item.name}`,
                 backgroundColor: theme.errorSolid,
                 onAction: () => {
                   onTouched?.();

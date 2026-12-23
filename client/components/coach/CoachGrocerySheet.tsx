@@ -7,6 +7,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ViewInstance,
 } from "react-native";
@@ -29,6 +30,7 @@ import { focusForScreenReader } from "@/lib/a11y-focus";
 import { formatPantryFullSkipped } from "@/lib/log-success";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { groceryAisles } from "./blocks/grocery-list-utils";
+import { stackCardRow } from "./blocks/write-cards/write-card-utils";
 import { useGroceryListView, useSayFailed } from "./blocks/useLivingCards";
 import { CoachGroceryContext } from "./coach-grocery-context";
 import { CoachHomeSheet } from "./CoachHomeSheet";
@@ -36,6 +38,7 @@ import GroceryRows from "./GroceryRows";
 import GroceryUndoLine from "./GroceryUndoLine";
 
 const FAILED = "Your list didn't load.";
+const addedWords = (added: number) => `${itemCount(added)} put in the pantry`;
 
 interface Props {
   /** Kept while the sheet goes; null before the first one. */
@@ -61,9 +64,14 @@ function Sheet({
   const [added, setAdded] = useState<number | null>(null);
   const pantry = useAddTickedToPantry({
     onAdded: (result) => {
-      haptic("success");
-      if (open && result.added > 0) setAdded(result.added);
+      if (result.added > 0) {
+        haptic("success");
+        if (open) setAdded(result.added);
+        else toast.success(addedWords(result.added));
+      }
       if (result.left > 0) toast.info(formatPantryFullSkipped(result.left));
+      else if (result.added === 0)
+        toast.info("These are in the pantry already.");
     },
     onFailed: () => {
       haptic("error");
@@ -88,6 +96,20 @@ function Sheet({
     pantry.mutate({ listId });
   };
 
+  // At the largest text it and Undo together would leave no room for the list.
+  const buttonInList = stackCardRow(useWindowDimensions().fontScale);
+  const putAwayButton =
+    status !== "deleted" && (waiting > 0 || pantry.isPending) ? (
+      <Button
+        variant="outline"
+        loading={pantry.isPending}
+        loadingText="Putting them away"
+        onPress={putAway}
+      >
+        {`Put ${itemCount(waiting)} in the pantry`}
+      </Button>
+    ) : null;
+
   return (
     <CoachHomeSheet
       title={head?.title ?? "Grocery list"}
@@ -103,9 +125,7 @@ function Sheet({
           <Footer
             listId={listId}
             added={added}
-            waiting={waiting}
-            putting={pantry.isPending}
-            onPutAway={putAway}
+            button={buttonInList ? null : putAwayButton}
           />
         </CoachGroceryContext.Provider>
       }
@@ -138,6 +158,7 @@ function Sheet({
                 />
               </View>
             ))}
+            {buttonInList ? putAwayButton : null}
           </View>
         ) : status === "failed" ? (
           <KitText>{FAILED}</KitText>
@@ -193,15 +214,11 @@ function Progress({ bought, total }: { bought: number; total: number }) {
 function Footer({
   listId,
   added,
-  waiting,
-  putting,
-  onPutAway,
+  button,
 }: {
   listId: number;
   added: number | null;
-  waiting: number;
-  putting: boolean;
-  onPutAway: () => void;
+  button: React.ReactNode;
 }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -212,7 +229,6 @@ function Footer({
     if (added !== null) focusForScreenReader(addedRef);
   }, [added]);
 
-  const button = waiting > 0 || putting;
   if (!button && added === null && removal?.undo?.listId !== listId) {
     return <View style={{ height: insets.bottom }} />;
   }
@@ -228,21 +244,9 @@ function Footer({
     >
       <GroceryUndoLine listId={listId} />
       {added !== null ? (
-        <Receipt
-          textRef={addedRef}
-          action={`${itemCount(added)} put in the pantry`}
-        />
+        <Receipt textRef={addedRef} action={addedWords(added)} />
       ) : null}
-      {button ? (
-        <Button
-          variant="outline"
-          loading={putting}
-          loadingText="Putting them away"
-          onPress={onPutAway}
-        >
-          {`Put ${itemCount(waiting)} in the pantry`}
-        </Button>
-      ) : null}
+      {button}
     </View>
   );
 }

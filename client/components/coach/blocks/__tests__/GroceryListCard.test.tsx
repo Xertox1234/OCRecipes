@@ -51,6 +51,11 @@ vi.mock("@/hooks/useHaptics", () => ({
     notification: vi.fn(),
   }),
 }));
+const access = vi.hoisted(() => ({
+  reducedMotion: false,
+  screenReaderEnabled: false,
+}));
+vi.mock("@/hooks/useAccessibility", () => ({ useAccessibility: () => access }));
 // Its gestures don't run here: each side is a button.
 vi.mock("@/components/SwipeableRow", () => ({
   SwipeableRow: ({
@@ -64,7 +69,9 @@ vi.mock("@/components/SwipeableRow", () => ({
   }) => (
     <div>
       {children}
-      <button onClick={leftAction?.onAction}>{leftAction?.label}</button>
+      {leftAction ? (
+        <button onClick={leftAction.onAction}>{leftAction.label}</button>
+      ) : null}
       {rightAction ? (
         <button onClick={rightAction.onAction}>{rightAction.label}</button>
       ) : null}
@@ -430,6 +437,18 @@ describe("GroceryListCard in the Coach home", () => {
     await waitFor(() => expect(row("Beans, 2 cans")).toBeTruthy());
     await waitFor(() => expect(screen.queryByText("Removed Beans")).toBeNull());
   });
+
+  it.each(["reducedMotion", "screenReaderEnabled"] as const)(
+    "%s: no button beside the row that only ticks it again",
+    async (setting) => {
+      access[setting] = true;
+      render(<Home />, { wrapper: createQueryWrapper().wrapper });
+      await screen.findByText("This week");
+      expect(screen.queryByText("Got it")).toBeNull();
+      expect(screen.getAllByText("Remove").length).toBeGreaterThan(0);
+      access[setting] = false;
+    },
+  );
 
   it("the next change ends Undo", async () => {
     render(<Home />, { wrapper: createQueryWrapper().wrapper });
