@@ -112,6 +112,8 @@ interface Props {
   canSave: boolean;
   buttonLabel: string;
   error: string | null;
+  /** The last save had no answer: it may have been saved. */
+  unsure: boolean;
   /** The last save failed and may work now: Save reads "Try again". */
   retry: boolean;
   onSave: () => void;
@@ -211,8 +213,7 @@ export function SaveCardFrame(props: Props) {
             <Stack gap="md">
               {props.title ? (
                 <View>
-                  {/* After a save with no answer, it may have been. */}
-                  {error ? null : (
+                  {error || props.unsure ? null : (
                     <KitText variant="caption">Not saved yet</KitText>
                   )}
                   <KitText variant="title">{props.title}</KitText>

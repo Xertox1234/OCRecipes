@@ -26,20 +26,29 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
 
   // The chat's messages query is keyed `/api/chat/conversations/<id>/messages`
   // (one string), so a prefix key would miss it.
-  const refresh = () => {
+  // Resolves to whether the new Coach home's timeline was really read.
+  const refresh = async (): Promise<boolean> => {
     for (const queryKey of writeCardRefreshKeys(kind)) {
       void queryClient.invalidateQueries({ queryKey });
     }
     // The new Coach home (coachV2) reads cards from the timeline.
     // Every page, not just the newest: the live card can sit on a reply far
     // back in the timeline.
-    void queryClient.invalidateQueries({ queryKey: [...COACH_TIMELINE_KEY] });
-    return queryClient.invalidateQueries({
+    const timeline = queryClient.invalidateQueries({
+      queryKey: [...COACH_TIMELINE_KEY],
+    });
+    void queryClient.invalidateQueries({
       predicate: (q) =>
         typeof q.queryKey[0] === "string" &&
         q.queryKey[0].startsWith("/api/chat/conversations/") &&
         q.queryKey[0].endsWith("/messages"),
     });
+    await timeline;
+    // Only a read that worked clears the mark; a failed or offline one
+    // resolves too.
+    return (
+      queryClient.getQueryState(COACH_TIMELINE_KEY)?.isInvalidated === false
+    );
   };
 
   async function save(

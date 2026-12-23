@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { notifyManager } from "@tanstack/react-query";
 import { AccessibilityInfo, Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useHaptics } from "@/hooks/useHaptics";
@@ -322,6 +323,19 @@ export default function WriteCard({
     }
   }, [replyInFlight, block.cardId]);
 
+  // After a save whose outcome is unknown, what this phone did before (an
+  // Undo) no longer counts, but only once the chat was really read: until
+  // then the card on screen can still be the save before that Undo.
+  const trustServer = (read: boolean) => {
+    if (!read) return;
+    // Queued behind the query's own news, so the new card is there first.
+    notifyManager.schedule(() => {
+      const { unsure, busy } = getWriteCardSession(block.cardId);
+      if (!unsure || busy) return;
+      update({ unsure: false, status: null, actedOn: null });
+    });
+  };
+
   const handleSave = async () => {
     // Read the store, not this render: another copy may have started a save.
     if (getWriteCardSession(block.cardId).busy) return;
@@ -338,6 +352,7 @@ export default function WriteCard({
         status: "saved",
         actedOn,
         undone: false,
+        unsure: false,
       });
       haptics.notification(Haptics.NotificationFeedbackType.Success);
       if (announce) {
@@ -349,12 +364,11 @@ export default function WriteCard({
       if (home) {
         const { message, retry, stale } = saveFailure(err);
         update({ error: message, retry });
-        // Refused, or no answer: read how the card really stands. What this
-        // phone did before no longer counts, and Undo is ready in case the
-        // card turns out to be saved.
+        // Refused, or no answer: read how the card really stands. Undo is
+        // ready in case it turns out to be saved.
         if (stale) {
-          update({ status: null, actedOn: null, undoVisible: true });
-          void refresh();
+          update({ unsure: true, receipt: undefined, undoVisible: true });
+          void refresh().then(trustServer);
         }
       } else {
         update({ error: saveErrorMessage(err) });
@@ -499,6 +513,7 @@ export default function WriteCard({
         canSave={canSave(block, edits)}
         buttonLabel={writeCardButtonLabel(block.kind, block.payload, edits)}
         error={error}
+        unsure={session.unsure}
         retry={session.retry}
         onSave={handleSave}
       >

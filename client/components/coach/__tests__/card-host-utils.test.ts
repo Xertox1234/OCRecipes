@@ -108,6 +108,39 @@ describe("askAgainTexts", () => {
     expect(texts.get(4)).toBe("Log an apple");
   });
 
+  it("has nothing to send for an answer picked from the reply's buttons", () => {
+    // The Coach is told to offer choices as buttons, not to end on a question.
+    const reply = row(2, "assistant", "Which meal? Pick one below.");
+    const chips = ["Breakfast", "Lunch", "Log two eggs for lunch"];
+    const after = (words: string) =>
+      askAgainTexts([
+        row(1, "user", "Log an apple"),
+        {
+          ...reply,
+          message: {
+            ...reply.message,
+            metadata: {
+              blocks: [
+                {
+                  type: "quick_replies",
+                  options: chips.map((message) => ({
+                    label: message,
+                    message,
+                  })),
+                },
+              ],
+            },
+          },
+        },
+        row(3, "user", words),
+        row(4, "assistant", "Here is a card"),
+      ]).get(4);
+    expect(after("Lunch")).toBeUndefined();
+    // A button that is a whole request, and words of the user's own.
+    expect(after("Log two eggs for lunch")).toBe("Log two eggs for lunch");
+    expect(after("Log soup")).toBe("Log soup");
+  });
+
   it("takes a new day's words as a new request", () => {
     const texts = askAgainTexts([
       row(1, "assistant", "Anything else?"),

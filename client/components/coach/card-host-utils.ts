@@ -133,8 +133,9 @@ export function drawsOwnLine(block: CoachBlock): boolean {
 }
 
 /**
- * The reply asked for something: its last words, or a form. Not its quick
- * replies: the Coach adds those to nearly every reply, as suggestions.
+ * The reply asked for something: its last words, or a form. Not just any quick
+ * replies: the Coach adds those to nearly every reply, as suggestions
+ * (`pickedAnswer`).
  */
 function asksUser(content: string, metadata: unknown): boolean {
   // Only an emoji or a closing mark may follow the question mark.
@@ -143,6 +144,24 @@ function asksUser(content: string, metadata: unknown): boolean {
   return (
     Array.isArray(blocks) &&
     blocks.some((b: { type?: string } | null) => b?.type === "form")
+  );
+}
+
+/** "Lunch", "About 2 cups"; a longer button is a request of its own. */
+const ANSWER_WORDS = 3;
+
+/** The user's words are a short button of the reply before: an answer to it. */
+function pickedAnswer(words: string, replyMetadata: unknown): boolean {
+  const said = words.trim();
+  if (said.split(/\s+/).length > ANSWER_WORDS) return false;
+  const blocks = (replyMetadata as { blocks?: unknown } | null | undefined)
+    ?.blocks;
+  if (!Array.isArray(blocks)) return false;
+  return blocks.some(
+    (b: { type?: string; options?: { message?: string }[] } | null) =>
+      b?.type === "quick_replies" &&
+      Array.isArray(b.options) &&
+      b.options.some((o) => o?.message?.trim() === said),
   );
 }
 
@@ -159,17 +178,26 @@ export function askAgainTexts(
   const texts = new Map<number, string>();
   let question: string | null = null;
   let asked = false;
+  // The reply just before, on the same day.
+  let before: unknown = null;
   for (const row of rows) {
     if (row.kind !== "message") {
       asked = false;
+      before = null;
       continue;
     }
     const { id, role, content, metadata } = row.message;
     if (role === "user") {
       question =
-        content.trim() && !asked && !isPhotoTurnText(content) ? content : null;
+        content.trim() &&
+        !asked &&
+        !isPhotoTurnText(content) &&
+        !pickedAnswer(content, before)
+          ? content
+          : null;
     } else if (role === "assistant") {
       asked = asksUser(content, metadata);
+      before = metadata;
       if (question !== null) texts.set(id, question);
       question = null;
     }

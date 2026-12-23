@@ -113,7 +113,12 @@ export function PlanMealRow({
         <View
           ref={mealRef}
           accessible
-          accessibilityLabel={`${day}, ${meal}, ${recipe.title}, removed`}
+          accessibilityLabel={[
+            `${day}, ${meal}, ${recipe.title}, removed`,
+            note,
+          ]
+            .filter(Boolean)
+            .join(", ")}
           style={[styles.head, !stacked && styles.fill, styles.removed]}
         >
           {picture}

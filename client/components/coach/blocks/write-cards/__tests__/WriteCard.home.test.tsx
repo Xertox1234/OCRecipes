@@ -14,7 +14,9 @@ import type {
   WriteCardEdits,
 } from "@shared/schemas/coach-write-cards";
 
-const { api, focused, invalidate } = vi.hoisted(() => ({
+const { api, chat, focused, invalidate } = vi.hoisted(() => ({
+  /** Whether reading the chat again works. */
+  chat: { read: true },
   api: vi.fn(),
   focused: [] as string[],
   invalidate: vi.fn(() => Promise.resolve()),
@@ -25,7 +27,10 @@ vi.mock("@/lib/query-client", () => ({
 }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
-  useQueryClient: () => ({ invalidateQueries: invalidate }),
+  useQueryClient: () => ({
+    invalidateQueries: invalidate,
+    getQueryState: () => ({ isInvalidated: !chat.read }),
+  }),
 }));
 vi.mock("@/lib/a11y-focus", () => ({
   focusForScreenReader: (ref: { current: HTMLElement | null }) => {
@@ -97,6 +102,7 @@ describe("a save card in the new home", () => {
     vi.useFakeTimers();
     api.mockReset();
     invalidate.mockClear();
+    chat.read = true;
     focused.length = 0;
     resetWriteCardSessions();
     return () => vi.useRealTimers();
@@ -110,6 +116,11 @@ describe("a save card in the new home", () => {
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
     await press("Log 72 cal");
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+    // Nor while it tries again.
+    api.mockReturnValueOnce(new Promise(() => {}));
+    await press(/^Try again/);
+    expect(screen.queryByText(/^Can't tell/)).toBeNull();
     expect(screen.queryByText("Not saved yet")).toBeNull();
   });
 
@@ -315,10 +326,39 @@ describe("a save card in the new home", () => {
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
     await press("Log 72 cal");
     expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
-    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    // The amount was changed in between: not the first save's line.
+    view.rerender(
+      <Home
+        block={card({
+          status: "saved",
+          receipt: "✓ Logged to Breakfast · 144 cal",
+        })}
+      />,
+    );
     await fold();
-    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByText("Logged to Breakfast · 144 cal")).toBeTruthy();
+    expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("does not say it saved when the chat still shows the save before", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    const old = card({ status: "saved", receipt: RECEIPT });
+    view.rerender(<Home block={old} />);
+    // From here on the chat can't be read: it keeps saying "saved".
+    chat.read = false;
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    await fold();
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    expect(screen.queryByText("Logged")).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
   });
 
   it("still offers a save that never landed after an Undo and Add again", async () => {
@@ -459,6 +499,17 @@ describe("the plan card in the new home", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
     expect(row(/Fish tacos, 540/).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("Bean chili")).toBeNull();
+  });
+
+  it("keeps saying what a removed meal would sit beside", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(row(/^Remove Bean chili$/));
+    expect(
+      screen.getByLabelText(
+        /Bean chili, removed, Already planned: Leftover curry$/,
+      ),
+    ).toBeTruthy();
   });
 
   it("takes a meal off, and puts it back", () => {
