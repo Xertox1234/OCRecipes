@@ -8,8 +8,11 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
   type ViewInstance,
 } from "react-native";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
+import { GestureDetector } from "react-native-gesture-handler";
 
 import { FallbackImage } from "@/components/FallbackImage";
 import { ThemedText } from "@/components/ThemedText";
@@ -18,15 +21,29 @@ import { useFamilyContext } from "@/hooks/useFamily";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
 import { resolveImageUrl } from "@/lib/query-client";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  FontFamily,
+  LINK_TEXT_TINT_OPACITY,
+  Spacing,
+  withOpacity,
+} from "@/constants/theme";
 import { useSayFailed, useWeekPlanView } from "./blocks/useLivingCards";
 import { stackCardRow } from "./blocks/write-cards/write-card-utils";
 import {
   fullWeekDays,
+  longWeekday,
   weekRange,
   type FullWeekDay,
   type FullWeekMeal,
 } from "./full-week-utils";
+import {
+  useMealDrag,
+  useWeekDrag,
+  type OnDrop,
+  type WeekDrag,
+  type WeekScrollRef,
+} from "./useMealDrag";
 
 const FAILED = "Your plan didn't load.";
 
@@ -35,7 +52,20 @@ type OnPick = (
   opener: RefObject<ViewInstance | null>,
 ) => void;
 
-export default function FullWeek({ onPick }: { onPick: OnPick }) {
+export default function FullWeek({
+  onPick,
+  onDrop,
+  canDrag,
+  scrollRef,
+}: {
+  onPick: OnPick;
+  onDrop: OnDrop;
+  canDrag: boolean;
+  /** The list this week is in, which a drag scrolls. */
+  scrollRef: WeekScrollRef;
+}) {
+  const weekRef = useAnimatedRef<Animated.View>();
+  const drag = useWeekDrag(weekRef, scrollRef, onDrop);
   const today = useLocalToday();
   const { profiles } = useFamilyContext();
   const { meals, status, failed, retry } = useWeekPlanView(today);
@@ -59,32 +89,60 @@ export default function FullWeek({ onPick }: { onPick: OnPick }) {
   }
 
   return (
-    <View style={styles.week}>
+    <Animated.View ref={weekRef} style={styles.week}>
       <KitText variant="secondary">{weekRange(today)}</KitText>
       {status === "stale" ? (
         <KitText variant="caption">This may be out of date.</KitText>
       ) : null}
       {tryAgain}
-      {fullWeekDays(meals, today, profiles).map((day) => (
+      {fullWeekDays(meals, today, profiles).map((day, i) => (
         <Day
           key={day.date}
           day={day}
           // Only on a plan known to be current: the meal may be gone.
           onPick={status === "live" ? onPick : undefined}
+          onLayout={(e) => drag.layOutDay(i, day.date, e)}
+          drag={drag}
+          canDrag={canDrag}
         />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
-function Day({ day, onPick }: { day: FullWeekDay; onPick?: OnPick }) {
+function Day({
+  day,
+  onPick,
+  onLayout,
+  drag,
+  canDrag,
+}: {
+  day: FullWeekDay;
+  onPick?: OnPick;
+  onLayout: (e: LayoutChangeEvent) => void;
+  drag: WeekDrag;
+  canDrag: boolean;
+}) {
   const { theme } = useTheme();
   // Beside the date at the accessibility text sizes, a name would be one
   // letter wide.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const color = day.isToday ? theme.link : undefined;
+  const under = drag.target === day.date;
   return (
-    <View style={[styles.day, stacked && styles.stacked]}>
+    <View onLayout={onLayout} style={[styles.day, stacked && styles.stacked]}>
+      {under ? (
+        // Laid over the day, so nothing moves under the finger.
+        <View
+          style={[
+            styles.target,
+            {
+              borderColor: theme.link,
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
+            },
+          ]}
+        />
+      ) : null}
       <View
         accessible
         accessibilityRole="header"
@@ -114,12 +172,30 @@ function Day({ day, onPick }: { day: FullWeekDay; onPick?: OnPick }) {
               meal={meal}
               stacked={stacked}
               onPick={meal.eaten ? undefined : onPick}
+              drag={drag}
+              canDrag={canDrag}
             />
           ))}
         </View>
       ) : (
-        <View style={[styles.empty, { borderColor: theme.border }]}>
-          <KitText variant="secondary">Nothing planned</KitText>
+        <View
+          style={[
+            styles.empty,
+            { borderColor: theme.border },
+            // Beside the card held over it, not under it.
+            under && styles.emptyUnder,
+          ]}
+        >
+          {under ? (
+            <ThemedText
+              type="small"
+              style={[styles.strong, { color: theme.link }]}
+            >
+              Drop on {longWeekday(day.date)}
+            </ThemedText>
+          ) : (
+            <KitText variant="secondary">Nothing planned</KitText>
+          )}
         </View>
       )}
     </View>
@@ -130,20 +206,26 @@ function Meal({
   meal,
   stacked,
   onPick,
+  drag,
+  canDrag,
 }: {
   meal: FullWeekMeal;
   stacked: boolean;
   /** Absent for a meal that cannot move. */
   onPick?: OnPick;
+  drag: WeekDrag;
+  canDrag: boolean;
 }) {
+  const { pan, style, onPressIn, isTap } = useMealDrag(
+    meal,
+    drag,
+    canDrag && !!onPick,
+  );
   const ref = useRef<ViewInstance>(null);
   const { theme } = useTheme();
   const uri = resolveImageUrl(meal.imageUrl);
-  const box = [
-    styles.meal,
-    stacked && styles.mealStacked,
-    { backgroundColor: theme.surface },
-  ];
+  const place = [styles.meal, stacked && styles.mealStacked];
+  const box = [styles.box, { backgroundColor: theme.surface }];
   const content = (
     <>
       {uri ? (
@@ -167,18 +249,33 @@ function Meal({
     </>
   );
   return onPick ? (
-    <Pressable
-      ref={ref}
-      onPress={() => onPick(meal, ref)}
-      accessibilityRole="button"
-      accessibilityLabel={meal.spoken}
-      accessibilityHint="Moves it to another day"
-      style={({ pressed }) => [box, pressed && styles.pressed]}
-    >
-      {content}
-    </Pressable>
+    <GestureDetector gesture={pan}>
+      <Animated.View
+        style={[
+          place,
+          styles.shadow,
+          // Solid, for the shadow.
+          { backgroundColor: theme.surface },
+          style,
+        ]}
+      >
+        <Pressable
+          ref={ref}
+          onPressIn={onPressIn}
+          onPress={() => {
+            if (isTap()) onPick(meal, ref);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={meal.spoken}
+          accessibilityHint="Moves it to another day"
+          style={({ pressed }) => [box, pressed && styles.pressed]}
+        >
+          {content}
+        </Pressable>
+      </Animated.View>
+    </GestureDetector>
   ) : (
-    <View accessible accessibilityLabel={meal.spoken} style={box}>
+    <View accessible accessibilityLabel={meal.spoken} style={[place, box]}>
       {content}
     </View>
   );
@@ -199,8 +296,24 @@ const styles = StyleSheet.create({
   meal: {
     flexGrow: 1,
     flexBasis: "45%",
+  },
+  // Grows to the height of the meal beside it.
+  box: { flexGrow: 1, borderRadius: BorderRadius.sm, overflow: "hidden" },
+  shadow: {
     borderRadius: BorderRadius.sm,
-    overflow: "hidden",
+    shadowColor: "#000", // hardcoded
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 12,
+  },
+  target: {
+    position: "absolute",
+    top: -Spacing.xs,
+    bottom: -Spacing.xs,
+    left: -Spacing.sm,
+    right: -Spacing.sm,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderRadius: BorderRadius.sm,
   },
   mealStacked: { flexBasis: "auto" },
   // Stretched by the card. With `width: "100%"` it stayed blank when the days
@@ -209,7 +322,9 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   words: { padding: Spacing.sm },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+  emptyUnder: { alignItems: "flex-start", borderColor: "transparent" },
   empty: {
+    paddingHorizontal: Spacing.sm,
     flex: 1,
     minHeight: 64,
     borderWidth: 1,

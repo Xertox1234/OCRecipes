@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
 import FullWeek from "../FullWeek";
@@ -59,8 +60,19 @@ beforeEach(() => {
     };
   });
 });
+function Week() {
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  return (
+    <FullWeek
+      onPick={vi.fn()}
+      onDrop={vi.fn()}
+      canDrag={false}
+      scrollRef={scrollRef}
+    />
+  );
+}
 const show = () =>
-  render(<FullWeek onPick={vi.fn()} />, {
+  render(<Week />, {
     wrapper: createQueryWrapper().wrapper,
   });
 

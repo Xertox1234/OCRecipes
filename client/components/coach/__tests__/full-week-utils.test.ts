@@ -1,6 +1,6 @@
 import type { WeekPlanMeal } from "@shared/schemas/week-plan";
 import type { FamilyProfile } from "@shared/schema";
-import { fullWeekDays, weekRange } from "../full-week-utils";
+import { fullWeekDays, weekRange, dayAt, edgeSpeed } from "../full-week-utils";
 
 const TODAY = "2026-12-22";
 const meal = (over: Partial<WeekPlanMeal>): WeekPlanMeal => ({
@@ -94,5 +94,42 @@ describe("weekRange", () => {
   it("names the month once, or both", () => {
     expect(weekRange(TODAY)).toBe("Dec 22 to 28");
     expect(weekRange("2026-12-29")).toBe("Dec 29 to Jan 4");
+  });
+});
+
+describe("dayAt", () => {
+  const rows = [
+    { date: "2026-12-22", top: 36, height: 100 },
+    { date: "2026-12-23", top: 148, height: 60 },
+  ];
+  it.each([
+    [35, null],
+    [36, "2026-12-22"],
+    [135, "2026-12-22"],
+    // The gap under a day is still that day's.
+    [140, "2026-12-22"],
+    [148, "2026-12-23"],
+    [208, "2026-12-23"],
+    [209, null],
+  ])("at %i: %s", (y, day) => expect(dayAt(rows, y)).toBe(day));
+
+  it("skips a day not laid out yet", () => {
+    const sparse = [undefined, rows[1]];
+    expect(dayAt(sparse, 40)).toBeNull();
+    expect(dayAt(sparse, 150)).toBe("2026-12-23");
+  });
+});
+
+describe("edgeSpeed", () => {
+  it("is still in the middle, and faster nearer an edge", () => {
+    expect(edgeSpeed(300, 600)).toBe(0);
+    expect(edgeSpeed(0, 600)).toBe(-1);
+    expect(edgeSpeed(600, 600)).toBe(1);
+    expect(edgeSpeed(20, 600)).toBeLessThan(edgeSpeed(40, 600));
+    expect(edgeSpeed(560, 600)).toBeLessThan(edgeSpeed(580, 600));
+  });
+  it("stays at full speed past the edge", () => {
+    expect(edgeSpeed(-50, 600)).toBe(-1);
+    expect(edgeSpeed(700, 600)).toBe(1);
   });
 });

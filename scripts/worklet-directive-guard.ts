@@ -81,6 +81,7 @@ const WORKLET_CALLBACK_HOOKS = new Set([
   "useAnimatedGestureHandler",
   "useAnimatedReaction",
   "useDerivedValue",
+  "useFrameCallback",
   // react-native-gesture-handler 3 hook API: the callbacks (onBegin,
   // onActivate, onUpdate, onDeactivate, onFinalize, ...) are properties of the
   // config object passed as the first argument, and the worklets Babel plugin

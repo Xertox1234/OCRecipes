@@ -6,7 +6,12 @@
  */
 import React, { useCallback, useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
-import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import {
+  BottomSheetModal,
+  BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
+} from "@gorhom/bottom-sheet";
+import type { SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useKitMotion } from "@/components/kit/motion";
@@ -16,6 +21,7 @@ import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
 import { useCoverableSheet } from "./useCoverableSheet";
+import type { WeekScrollRef } from "./useMealDrag";
 
 const SNAP_POINTS = ["92%"];
 
@@ -23,21 +29,30 @@ export function CoachHomeSheet({
   title,
   open,
   onClosed,
+  position,
   over = false,
   covered = false,
   footer,
+  scrollRef,
   children,
 }: {
   title: string;
   open: boolean;
   /** The sheet has gone: until then it holds the screen reader's focus. */
   onClosed: () => void;
+  /**
+   * Follows the sheet: 0 is open, -1 closed, between them on its way. Not
+   * onAnimate, which says nothing when a closing sheet is caught and reopened.
+   */
+  position?: SharedValue<number>;
   /** A small sheet on top of another one, as tall as its content. */
   over?: boolean;
   /** Another sheet is on top: hidden from screen readers. */
   covered?: boolean;
   /** Stays in view under the scrolled content, and clears the screen's edge. */
   footer?: React.ReactNode;
+  /** The list the content scrolls in, for content that scrolls it itself. */
+  scrollRef?: WeekScrollRef;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
@@ -83,6 +98,7 @@ export function CoachHomeSheet({
       topInset={over ? insets.top : undefined}
       onChange={onSheetChange}
       onAnimate={onSheetAnimate}
+      animatedIndex={position}
       onDismiss={onDismiss}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
@@ -96,6 +112,7 @@ export function CoachHomeSheet({
       >
         {over ? null : header}
         <BottomSheetScrollView
+          ref={scrollRef as React.Ref<BottomSheetScrollViewMethods>}
           contentContainerStyle={{
             // The sheet reaches the screen's edge: clear Android's buttons.
             paddingBottom: (footer ? 0 : insets.bottom) + Spacing.xl,

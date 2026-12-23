@@ -17,7 +17,13 @@ const { api, sheets, toast } = vi.hoisted(() => ({
   /** By `stackBehavior`: the week has none, the meal's sheet is pushed. */
   sheets: {} as Record<
     string,
-    { present: () => void; dismiss: () => void; shown: boolean }
+    {
+      present: () => void;
+      dismiss: () => void;
+      shown: boolean;
+      /** Where the sheet is: 0 is open, -1 closed, between them on its way. */
+      slide: (index: number) => void;
+    }
   >,
 }));
 vi.mock("@/lib/query-client", () => ({
@@ -38,6 +44,20 @@ vi.mock("@/hooks/useSheetBackHandler", () => ({
     onSheetAnimate: vi.fn(),
   }),
 }));
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const ReactActual = await import("react");
+  return {
+    ...(await importOriginal<object>()),
+    useSharedValue: (init: unknown) => {
+      const ref = ReactActual.useRef(init);
+      return ReactActual.useState(() => ({
+        get: () => ref.current,
+        set: (next: unknown) => (ref.current = next),
+        modify: () => {},
+      }))[0];
+    },
+  };
+});
 vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
   const ReactActual = await import("react");
   return {
@@ -46,12 +66,14 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       ref,
       children,
       onDismiss,
+      animatedIndex,
       stackBehavior = "week",
       containerComponent: Container = ReactActual.Fragment,
     }: {
       ref?: React.Ref<unknown>;
       children?: React.ReactNode;
       onDismiss?: () => void;
+      animatedIndex?: { set: (index: number) => void };
       stackBehavior?: string;
       containerComponent?: React.ComponentType<React.PropsWithChildren>;
     }) => {
@@ -62,7 +84,11 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       ReactActual.useEffect(() => setContent(children), [children]);
       const handle = {
         shown,
-        present: () => setShown(true),
+        slide: (index: number) => animatedIndex?.set(index),
+        present: () => {
+          setShown(true);
+          animatedIndex?.set(0);
+        },
         dismiss: () => {
           setShown(false);
           onDismiss?.();
@@ -272,7 +298,48 @@ describe("CoachWeekSheet: moving a meal", () => {
     );
     // And the next opening does not start with old news.
     rerender(<CoachWeekSheet open onClosed={onClosed} />);
-    await screen.findByText("Tap a meal to move it");
+    await screen.findByText(/^Hold a meal to drag it/);
+  });
+
+  it("says a failure in a toast while the week is closing", async () => {
+    refuse = true;
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    act(() => sheets.week.slide(-0.4));
+    await act(async () => finish());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(screen.queryByLabelText("Didn't move, Bean chili")).toBeNull();
+  });
+
+  it("caught before it closed, the week says it itself", async () => {
+    refuse = true;
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    // gorhom tells nobody about this turn: its onAnimate stays silent.
+    act(() => sheets.week.slide(-0.4));
+    act(() => sheets.week.slide(0));
+    await act(async () => finish());
+    await screen.findByLabelText("Didn't move, Bean chili");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("moved while it was closing and then caught, the week still has the line", async () => {
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    act(() => sheets.week.slide(-0.4));
+    await act(async () => finish());
+    act(() => sheets.week.slide(0));
+    await screen.findByLabelText("Moved to Friday, Bean chili");
+    expect(screen.getByText("Undo")).toBeTruthy();
   });
 
   it("keeps the last day clear of the screen's edge with nothing to say", async () => {
