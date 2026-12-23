@@ -4,7 +4,7 @@ import type { BarcodeFraming } from "../utils/barcode-framing";
 /** A barcode is seen but not in the frame: what keeps it from scanning. */
 export type BarcodeAim = Exclude<BarcodeFraming, "inside">;
 
-const AIM_HINT: Record<BarcodeAim, string> = {
+export const AIM_HINT: Record<BarcodeAim, string> = {
   outside: "Move the barcode into the frame",
   "too-big": "Move back a little",
 };

@@ -4,7 +4,7 @@ track: bug
 category: logic-errors
 tags: [react-native, camera, barcode, vision-camera, scanning]
 module: camera
-applies_to: ["client/camera/**/*.ts", "client/camera/**/*.tsx", "client/screens/ScanScreen.tsx"]
+applies_to: ["client/camera/**/*.ts", "client/camera/**/*.tsx", "client/screens/ScanScreen.tsx", "client/screens/CoachBarcodeScanScreen.tsx"]
 symptoms: ["The scanner locks a barcode anywhere on screen", "The scan frame moves, but not onto the barcode", "A position check works on iOS and does nothing on Android"]
 created: 2026-12-22
 severity: medium
@@ -24,7 +24,7 @@ severity: medium
 
 ## Solution
 
-The `CameraView` wrappers convert once and set `viewBounds`, in view points; `ScanScreen` reads only that. The Coach's scanner (`CoachBarcodeScanScreen-utils.ts`) still gates on the raw `bounds`: it checks the iOS 0-1 box and lets Android's pixel boxes through.
+The `CameraView` wrappers convert once and set `viewBounds`, in view points; `ScanScreen` and `CoachBarcodeScanScreen` read only that.
 
 - iOS: `camera.convertCameraPointToViewPoint` on two opposite corners. It throws until the preview is ready: treat that as "no place known", never as "in the frame".
 - Android: `frameBoxToViewRect` undoes the tilt, then applies the centred cover.
@@ -43,6 +43,7 @@ The `CameraView` wrappers convert once and set `viewBounds`, in view points; `Sc
 - `client/camera/components/CameraView.ios.tsx`
 - `client/camera/components/CameraView.tsx`
 - `client/screens/ScanScreen.tsx`
+- `client/screens/CoachBarcodeScanScreen.tsx`
 
 ## See Also
 

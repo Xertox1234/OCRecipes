@@ -365,6 +365,18 @@ describe("POST /api/coach/voice/session", () => {
     );
   });
 
+  // A spoken reply builds no week plan card, so the call must not be told the
+  // card lists the meals.
+  it("does not offer the week plan card in a call", async () => {
+    await postSession({
+      writeCards: true,
+      cardKinds: ["week_plan", "week_progress"],
+    });
+    const options = vi.mocked(loadTurnContext).mock.calls[0][1];
+    expect(options.weekProgressCard).toBe(true);
+    expect(options.weekPlanCard ?? false).toBe(false);
+  });
+
   it("tells the sideband the app draws the allergy card only when it says so", async () => {
     await postSession({ writeCards: true, cardKinds: ["allergy"] });
     expect(startSideband).toHaveBeenLastCalledWith(

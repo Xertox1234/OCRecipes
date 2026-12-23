@@ -20,6 +20,7 @@ vi.mock("@/lib/query-keys", () => ({
     frequentItems: ["/api/scanned-items/frequent"],
     dailyBudget: ["/api/daily-budget"],
   },
+  isPlannedMealsQuery: vi.fn(),
 }));
 
 // Mock token storage so the auth gate can be driven deterministically. The drain
@@ -213,13 +214,18 @@ describe("offline-queue-drain", () => {
 
     await drainQueue();
 
-    // 3 items synced, but the 4 affected keys are invalidated ONCE each (4 total),
-    // not once per item (which would have been 3 × 4 = 12 — a reconnect refetch storm).
-    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(4);
+    // 3 items synced, but the 5 affected reads are invalidated ONCE each (5 total),
+    // not once per item (which would have been 3 × 5 = 15 — a reconnect refetch storm).
+    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(5);
     // A replayed food log changes today's calories, so Home's daily-budget
     // header must refetch too (prefix key reaches every dated variant).
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["/api/daily-budget"],
+    });
+    // A replayed delete takes the food's planned meals with it.
+    const { isPlannedMealsQuery } = await import("@/lib/query-keys");
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      predicate: isPlannedMealsQuery,
     });
   });
 

@@ -36,6 +36,7 @@ const {
   getExpiringPantryItems,
   getPantryItemsExpiringBetween,
   addGroceryItemToPantryAtomically,
+  addTickedGroceryItemsToPantry,
 } = await import("../pantry");
 
 let tx: NodePgDatabase<typeof schema>;
@@ -454,6 +455,108 @@ describe("pantry storage", () => {
       expect(second).toBeUndefined();
       const pantry = await getPantryItems(testUser.id);
       expect(pantry.filter((p) => p.name === "Rice")).toHaveLength(1);
+    });
+  });
+
+  describe("addTickedGroceryItemsToPantry", () => {
+    async function makeList(
+      items: Omit<schema.InsertGroceryListItem, "groceryListId">[],
+      userId = testUser.id,
+    ) {
+      const [list] = await tx
+        .insert(schema.groceryLists)
+        .values({
+          userId,
+          title: "Week",
+          dateRangeStart: "2026-10-26",
+          dateRangeEnd: "2026-11-01",
+        })
+        .returning();
+      await tx
+        .insert(schema.groceryListItems)
+        .values(items.map((item) => ({ ...item, groceryListId: list.id })));
+      return list.id;
+    }
+    const flagged = async (listId: number) =>
+      (
+        await tx
+          .select()
+          .from(schema.groceryListItems)
+          .where(eq(schema.groceryListItems.groceryListId, listId))
+          .orderBy(schema.groceryListItems.id)
+      )
+        .filter((i) => i.addedToPantry)
+        .map((i) => i.name);
+
+    it("adds only the ticked items not there yet, whole amounts", async () => {
+      const listId = await makeList([
+        {
+          name: "Mince",
+          quantity: "500",
+          unit: "g",
+          count: 2,
+          category: "meat",
+          isChecked: true,
+        },
+        // The flag is nullable: NULL means not added yet.
+        { name: "Salt", isChecked: true, addedToPantry: null },
+        { name: "Milk", isChecked: false },
+        { name: "Rice", isChecked: true, addedToPantry: true },
+      ]);
+
+      expect(await addTickedGroceryItemsToPantry(listId, testUser.id)).toEqual({
+        added: 2,
+        left: 0,
+      });
+
+      const pantry = await getPantryItems(testUser.id);
+      expect(pantry.map((p) => p.name).sort()).toEqual(["Mince", "Salt"]);
+      expect(pantry.find((p) => p.name === "Mince")).toMatchObject({
+        quantity: "1000.00",
+        unit: "g",
+        category: "meat",
+        expiresAt: null,
+      });
+      expect(await flagged(listId)).toEqual(["Mince", "Salt", "Rice"]);
+    });
+
+    it("adds nothing the second time", async () => {
+      const listId = await makeList([{ name: "Salt", isChecked: true }]);
+      await addTickedGroceryItemsToPantry(listId, testUser.id);
+      expect(await addTickedGroceryItemsToPantry(listId, testUser.id)).toEqual({
+        added: 0,
+        left: 0,
+      });
+      expect(await pantryCount(testUser.id)).toBe(1);
+    });
+
+    it("adds what fits, and leaves the rest to be added later", async () => {
+      await seedPantry(testUser.id, MAX_PANTRY_ITEMS - 1);
+      const listId = await makeList([
+        { name: "Salt", isChecked: true },
+        { name: "Flour", isChecked: true },
+        { name: "Sugar", isChecked: true },
+      ]);
+      expect(await addTickedGroceryItemsToPantry(listId, testUser.id)).toEqual({
+        added: 1,
+        left: 2,
+      });
+      expect(await pantryCount(testUser.id)).toBe(MAX_PANTRY_ITEMS);
+      expect(await flagged(listId)).toEqual(["Salt"]);
+    });
+
+    it("never touches another user's list", async () => {
+      const other = await createTestUser(tx);
+      const listId = await makeList(
+        [{ name: "Salt", isChecked: true }],
+        other.id,
+      );
+      expect(
+        await addTickedGroceryItemsToPantry(listId, testUser.id),
+      ).toBeUndefined();
+      expect(await flagged(listId)).toEqual([]);
+      expect(await pantryCount(testUser.id)).toBe(0);
+      expect(await pantryCount(other.id)).toBe(0);
     });
   });
 });

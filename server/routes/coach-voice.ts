@@ -245,6 +245,8 @@ async function startVoiceSession(
     quickLog: cap.quickLog,
     dayProgressCard: cap.dayProgress,
     weekProgressCard: cap.weekProgress,
+    // No weekPlanCard: a spoken reply builds none, so the call would be told
+    // that a card lists the meals when nothing does.
     moreCharts: cap.moreCharts,
     labelCompareCard: cap.labelCompare,
     weeklyReportCard: cap.weeklyReport,

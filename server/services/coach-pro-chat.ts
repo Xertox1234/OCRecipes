@@ -155,6 +155,7 @@ async function* coachTurn(
     quickLog: cards.quickLog,
     dayProgressCard: cards.dayProgress,
     weekProgressCard: cards.weekProgress,
+    weekPlanCard: cards.weekPlan,
     moreCharts: cards.moreCharts,
     labelCompareCard: cards.labelCompare,
     weeklyReportCard: cards.weeklyReport,

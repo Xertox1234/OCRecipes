@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import DayLog from "../DayLog";
 import { ApiError } from "@/lib/api-error";
+import { AccessibilityInfo } from "react-native";
 import type { DayLogBlock } from "@shared/schemas/coach-blocks";
 
 const device = vi.hoisted(() => ({ fontScale: 1, scheme: "light" }));
@@ -273,8 +274,10 @@ describe("DayLog", () => {
 
   it("without a reply's numbers, offers another try when the day fails", async () => {
     server.down = true;
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     draw({ snapshot: undefined });
     expect(await screen.findByText("Your day didn't load.")).toBeTruthy();
+    expect(say).toHaveBeenCalledWith("Your day didn't load.");
     server.down = false;
     fireEvent.click(screen.getByText("Try again"));
     await waitFor(() => expect(screen.getByText("1,155")).toBeTruthy());

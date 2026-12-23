@@ -17,10 +17,29 @@ describe("groceryGenerateErrorMessage", () => {
     );
   });
 
-  it("for any other refusal names the list limit instead of promising a retry", () => {
-    // The 50-list cap comes back as VALIDATION_ERROR: a retry cannot work.
+  it("asks to delete a list when there are as many as there can be", () => {
+    expect(groceryGenerateErrorMessage(refusal("GROCERY_LISTS_FULL"))).toBe(
+      "You have 50 grocery lists, the most you can keep. Delete one first.",
+    );
+  });
+
+  it("points at the dates when what the sheet sent is refused", () => {
     expect(groceryGenerateErrorMessage(refusal("VALIDATION_ERROR"))).toBe(
-      "Couldn't make that list. If you have 50 lists, delete one first.",
+      "Couldn't make that list. Check the dates and try again.",
+    );
+  });
+
+  it("asks to wait after too many requests, with or without the code", () => {
+    for (const code of ["RATE_LIMITED", undefined]) {
+      expect(groceryGenerateErrorMessage(refusal(code, 429))).toBe(
+        "Too many requests. Wait a minute and try again.",
+      );
+    }
+  });
+
+  it("names no cause for a refusal it doesn't know", () => {
+    expect(groceryGenerateErrorMessage(refusal("TOKEN_EXPIRED", 401))).toBe(
+      "Couldn't make that list. Try again.",
     );
   });
 

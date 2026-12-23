@@ -21,8 +21,6 @@ export const FRAME_SIZES: Record<
   photo: { width: 280, height: 300 },
 };
 
-// Frames the Coach's scanner holds a code for (coach-barcode-pacing-utils).
-export const LOCK_THRESHOLD_FRAMES = 7;
 // Confidence colour stops (white → amber → green) — semantic design values,
 // cannot use theme in a worklet. Shared by every barcode viewfinder.
 export const CONFIDENCE_COLORS = ["#FFFFFF", "#f59e0b", "#22c55e"] as const; // hardcoded — live-camera overlay, not theme-able

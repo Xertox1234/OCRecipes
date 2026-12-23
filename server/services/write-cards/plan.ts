@@ -1,4 +1,3 @@
-import { categorizeIngredient } from "@shared/lib/grocery-categories";
 import type {
   CoachWriteCard,
   CoachWriteCardSavedRefs,
@@ -47,6 +46,7 @@ import {
 } from "../../storage/grocery-lists";
 import { getPantryItems } from "../../storage/pantry";
 import type { WriteCardTx } from "../../storage/coach-write-cards";
+import { plannedCommunityCopy } from "../community-recipe-copy";
 import { generateGroceryItems } from "../grocery-generation";
 import { groupPantryByKey, matchKey, pantryVerdict } from "../pantry-deduction";
 import { autoGenerateRecipeImage } from "../recipe-auto-image";
@@ -371,43 +371,15 @@ export async function performPlanSave(
 
     const src = community.get(row.recipe.id);
     if (!src) throw new WriteCardEditError("A recipe on this plan is gone.");
-    const ingredients = src.ingredients.map((ing, idx) => ({
-      name: ing.name,
-      quantity: ing.quantity || null,
-      unit: ing.unit || null,
-      category: categorizeIngredient(ing.name),
-      displayOrder: idx,
-    }));
+    const copy = plannedCommunityCopy(src, planItem);
     const [created] = await createMealPlanFromSuggestions(
-      [
-        {
-          recipe: {
-            userId: ctx.userId,
-            title: src.title,
-            description: src.description,
-            difficulty: src.difficulty,
-            servings: src.servings ?? 2,
-            instructions: src.instructions,
-            imageUrl: src.imageUrl,
-            caloriesPerServing: src.caloriesPerServing,
-            proteinPerServing: src.proteinPerServing,
-            carbsPerServing: src.carbsPerServing,
-            fatPerServing: src.fatPerServing,
-            dietTags: src.dietTags,
-            mealTypes:
-              src.mealTypes.length > 0 ? src.mealTypes : [row.mealType],
-            sourceType: "community_copy",
-          },
-          ingredients,
-          planItem,
-        },
-      ],
+      [copy],
       tx,
       ctx.afterCommit,
     );
     copiedRecipeIds.push(created.recipeId);
     mealPlanItemIds.push(created.mealPlanItemId);
-    if (addShopping) shopping.push(...ingredients);
+    if (addShopping) shopping.push(...copy.ingredients);
   }
 
   const refs: CoachWriteCardSavedRefs = { mealPlanItemIds, copiedRecipeIds };

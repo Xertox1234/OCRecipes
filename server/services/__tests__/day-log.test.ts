@@ -106,6 +106,19 @@ describe("buildDayLogBlock", () => {
     expect(coachBlockSchema.safeParse(block).success).toBe(true);
   });
 
+  // Half an emoji is refused by jsonb, and the whole reply would be lost.
+  it("never cuts a long name in the middle of an emoji", async () => {
+    vi.mocked(storage.getDailyLogItems).mockResolvedValue([
+      { ...logged, name: `${"x".repeat(199)}😀 stew` },
+    ]);
+    vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([
+      { ...planned, name: `${"y".repeat(199)}😀 stew` },
+    ]);
+    const block = await buildDayLogBlock("today", ctx);
+    expect(block.snapshot.items[0]!.name).toBe("x".repeat(199));
+    expect(block.snapshot.planned[0]!.name).toBe("y".repeat(199));
+  });
+
   it("is dropped when the model writes one itself", async () => {
     expect(validateBlocks([await buildDayLogBlock("today", ctx)])).toEqual([]);
   });

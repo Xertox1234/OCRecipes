@@ -10,6 +10,10 @@ import type { SearchableRecipe } from "@shared/types/recipe-search";
 interface RecipeDiscoveryFeedProps {
   onOpenRecipe: (recipe: SearchableRecipe) => void;
   onSeePreset: (key: "pantry" | "quick" | "featured") => void;
+  /** A tap adds the recipe to the plan instead of opening it. */
+  adds?: boolean;
+  /** The recipe being added now. */
+  addingId?: string | null;
   contentBottomInset?: number;
   /** Reanimated scroll handler (from `useScrollLinkedHeader`) so scrolling the
    *  feed collapses the browser's header like the search-results list does. */
@@ -19,6 +23,8 @@ interface RecipeDiscoveryFeedProps {
 export function RecipeDiscoveryFeed({
   onOpenRecipe,
   onSeePreset,
+  adds,
+  addingId,
   contentBottomInset = 0,
   onScroll,
 }: RecipeDiscoveryFeedProps) {
@@ -40,6 +46,8 @@ export function RecipeDiscoveryFeed({
           title={p.title}
           params={p.params}
           onOpenRecipe={onOpenRecipe}
+          adds={adds}
+          addingId={addingId}
           onSeeAll={() => onSeePreset(p.key)}
         />
       ))}

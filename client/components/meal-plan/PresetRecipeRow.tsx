@@ -28,6 +28,10 @@ interface PresetRecipeRowProps {
   onRetry: () => void;
   onOpenRecipe: (recipe: SearchableRecipe) => void;
   onSeeAll?: () => void;
+  /** A tap adds the recipe to the plan instead of opening it. */
+  adds?: boolean;
+  /** The recipe being added now. */
+  addingId?: string | null;
 }
 
 export function PresetRecipeRow({
@@ -38,6 +42,8 @@ export function PresetRecipeRow({
   onRetry,
   onOpenRecipe,
   onSeeAll,
+  adds,
+  addingId,
 }: PresetRecipeRowProps) {
   const snapInterval = useCarouselCardWidth() + Spacing.md;
   const renderItem = useCallback(
@@ -45,10 +51,12 @@ export function PresetRecipeRow({
       <CarouselRecipeCard
         card={toCarouselCard(item)}
         showActions={false}
+        adds={adds}
+        adding={addingId === item.id}
         onPress={() => onOpenRecipe(item)}
       />
     ),
-    [onOpenRecipe],
+    [onOpenRecipe, adds, addingId],
   );
 
   if (isLoading) {

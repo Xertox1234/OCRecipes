@@ -39,6 +39,7 @@ export async function applyWriteCardContext(
     quickLog?: boolean;
     dayProgress?: boolean;
     weekProgress?: boolean;
+    weekPlan?: boolean;
     moreCharts?: boolean;
     labelCompare?: boolean;
     weeklyReport?: boolean;
@@ -51,6 +52,7 @@ export async function applyWriteCardContext(
     ...(a.quickLog && { quickLog: true }),
     ...(a.dayProgress && { dayProgress: true }),
     ...(a.weekProgress && { weekProgress: true }),
+    ...(a.weekPlan && { weekPlan: true }),
     ...(a.moreCharts && { moreCharts: true }),
     ...(a.labelCompare && { labelCompare: true }),
     ...(a.weeklyReport && { weeklyReport: true }),

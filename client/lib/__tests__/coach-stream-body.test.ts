@@ -41,10 +41,11 @@ describe("buildCoachStreamBody", () => {
   it("names the new home's cards only for the new home", () => {
     const kinds = (extras: object) =>
       buildCoachStreamBody("hi", "tk", extras).cardKinds;
-    expect(kinds({ writeCards: true })).not.toContain("day_log");
+    expect(kinds({ writeCards: true })).toEqual([...EXTRA_CARD_KINDS]);
     expect(kinds({ writeCards: true, homeCards: true })).toEqual([
       ...EXTRA_CARD_KINDS,
       "day_log",
+      "week_plan",
     ]);
     expect(kinds({ homeCards: true })).toBeUndefined();
   });

@@ -85,6 +85,8 @@ export function useAddMealPlanItem() {
     mutationFn: async (item: {
       recipeId?: number | null;
       scannedItemId?: number | null;
+      /** Copied into the user's own recipes by the same server call. */
+      communityRecipeId?: number;
       /** Create this recipe together with the plan item in one server call. */
       recipe?: Omit<CreateMealPlanRecipeInput, "sourceCommunityRecipeId">;
       plannedDate: string;
@@ -112,8 +114,8 @@ export function useAddMealPlanItem() {
     },
     onSuccess: (_created, variables) => {
       invalidateMealPlanItems(queryClient);
-      if (variables.recipe) {
-        // An inline recipe was created too — keep the recipe lists fresh.
+      if (variables.recipe || variables.communityRecipeId) {
+        // A recipe of the user's own was created too — keep the recipe lists fresh.
         void queryClient.invalidateQueries({
           queryKey: ["/api/meal-plan/recipes"],
         });
@@ -184,7 +186,7 @@ export function useRemoveMealPlanItem() {
  * fail at once: paused until reconnect (the default), it could log the meal on
  * another day. Pairs with `networkMode: "always"`, as in useMealPlanRecipes.
  */
-function throwIfOffline(): void {
+export function throwIfOffline(): void {
   if (!onlineManager.isOnline()) throw new OfflineError();
 }
 
