@@ -2228,6 +2228,24 @@ Authorization: Bearer <token>
 
 ---
 
+#### Add Ticked Grocery Items to Pantry
+
+Adds every ticked item that is not in the pantry yet, in one go. A full pantry
+takes what fits: `left` is how many did not.
+
+```http
+POST /api/meal-plan/grocery-lists/:id/add-ticked-to-pantry
+Authorization: Bearer <token>
+```
+
+**Response** `200 OK`
+
+```json
+{ "added": 3, "left": 1 }
+```
+
+---
+
 #### Delete Grocery List
 
 ```http

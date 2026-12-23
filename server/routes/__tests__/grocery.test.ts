@@ -39,6 +39,7 @@ vi.mock("../../storage", () => ({
     deleteGroceryList: vi.fn(),
     getPantryItems: vi.fn(),
     addGroceryItemToPantryAtomically: vi.fn(),
+    addTickedGroceryItemsToPantry: vi.fn(),
     getUserVerificationStats: vi.fn(),
   },
 }));
@@ -1088,6 +1089,52 @@ describe("Grocery Routes", () => {
         .send({ startDate: "2025-02-30", endDate: "2025-03-01" });
 
       expect(res.status).toBe(400);
+    });
+  });
+
+  describe("POST /api/meal-plan/grocery-lists/:id/add-ticked-to-pantry", () => {
+    const add = (id: string) =>
+      request(app)
+        .post(`/api/meal-plan/grocery-lists/${id}/add-ticked-to-pantry`)
+        .set("Authorization", "Bearer token");
+    beforeEach(() => {
+      vi.mocked(storage.getSubscriptionStatus).mockResolvedValue(undefined);
+      vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+    });
+
+    it("says how many went in and how many didn't fit, on Free too", async () => {
+      vi.mocked(storage.addTickedGroceryItemsToPantry).mockResolvedValue({
+        added: 3,
+        left: 1,
+      });
+      const res = await add("7");
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ added: 3, left: 1 });
+      expect(storage.addTickedGroceryItemsToPantry).toHaveBeenCalledWith(
+        7,
+        "1",
+      );
+    });
+
+    it("returns 404 for a list that isn't the user's", async () => {
+      vi.mocked(storage.addTickedGroceryItemsToPantry).mockResolvedValue(
+        undefined,
+      );
+      const res = await add("7");
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe("NOT_FOUND");
+    });
+
+    it("returns 400 for an invalid id", async () => {
+      expect((await add("abc")).status).toBe(400);
+      expect(storage.addTickedGroceryItemsToPantry).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 on a storage error", async () => {
+      vi.mocked(storage.addTickedGroceryItemsToPantry).mockRejectedValue(
+        new Error("DB error"),
+      );
+      expect((await add("7")).status).toBe(500);
     });
   });
 
