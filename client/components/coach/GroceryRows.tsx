@@ -207,7 +207,7 @@ function Row({
                   : `Set amount for ${item.name}`
               }
             >
-              <ThemedText type="small" style={styles.strong}>
+              <ThemedText type="small" style={[styles.strong, styles.centered]}>
                 {amount ?? "Amount"}
               </ThemedText>
             </Pressable>
@@ -288,6 +288,8 @@ const styles = StyleSheet.create({
   share: { flex: 1 },
   ticked: { textDecorationLine: "line-through" },
   pill: {
+    // At the largest text the amount wraps, so + is never pushed off the row.
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     borderRadius: BorderRadius.full,
@@ -300,11 +302,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   amount: {
+    flexShrink: 1,
     minWidth: 44,
     minHeight: 44,
     paddingHorizontal: Spacing.xs,
     alignItems: "center",
     justifyContent: "center",
   },
+  centered: { textAlign: "center" },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
 });
