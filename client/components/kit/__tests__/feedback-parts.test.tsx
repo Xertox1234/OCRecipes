@@ -10,7 +10,32 @@ vi.mock("@/hooks/useHaptics", () => ({
   useHaptics: () => ({ selection: vi.fn(), impact, notification: vi.fn() }),
 }));
 
+const device = vi.hoisted(() => ({ fontScale: 1 }));
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  useWindowDimensions: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: device.fontScale,
+  }),
+}));
+
 describe("Receipt", () => {
+  afterEach(() => {
+    device.fontScale = 1;
+  });
+
+  it.each([
+    [1, "row"],
+    [2.4, "column"],
+  ])("at text size %s puts Undo in a %s with the words", (scale, direction) => {
+    device.fontScale = scale;
+    renderComponent(<Receipt action="Logged lunch" onUndo={vi.fn()} />);
+    const line = screen.getByLabelText("Undo Logged lunch").parentElement!;
+    expect(getComputedStyle(line).flexDirection).toBe(direction);
+  });
+
   it("shows one line and reads it as a sentence", () => {
     renderComponent(
       <Receipt

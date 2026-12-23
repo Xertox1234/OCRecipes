@@ -77,3 +77,15 @@ export function macroSummary(m: Macros): string {
     ", ",
   );
 }
+
+/** iOS XXXL body text is about 1.35×; the default (Large) is 1. */
+const STACK_FONT_SCALE = 1.3;
+
+/**
+ * Whether a tick row stacks its tag, name and amount under each other. Side
+ * by side, the tag and amount never shrink, so at the accessibility sizes
+ * they left the name one letter wide (sim check 2026-11-22).
+ */
+export function stackCardRow(fontScale: number): boolean {
+  return fontScale >= STACK_FONT_SCALE;
+}

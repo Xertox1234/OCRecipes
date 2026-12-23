@@ -50,6 +50,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
+import { useShopForWeek } from "@/hooks/useShopForWeek";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
@@ -57,6 +58,7 @@ import type { HandoffSend } from "@/components/coach/coach-voice-utils";
 import CoachTodayLine from "@/components/coach/CoachTodayLine";
 import CoachWeekSheet from "@/components/coach/CoachWeekSheet";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import {
   todayLineHidden,
   todayLogReply,
@@ -193,6 +195,9 @@ export default function CoachHomeScreen() {
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
   const sheets = useCoachHomeSheets();
+  const shopping = useShopForWeek((listId) =>
+    navigation.navigate("GroceryList", { listId }),
+  );
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
@@ -531,18 +536,20 @@ export default function CoachHomeScreen() {
               </View>
             ) : (
               <OpenWeekContext.Provider value={sheets.openWeek}>
-                <TimelineList
-                  ref={listRef}
-                  rows={rows}
-                  renderMessage={renderMessage}
-                  extraData={rowContext}
-                  footer={liveFooter}
-                  onLoadOlder={loadOlder}
-                  onAwayFromEndChange={setAwayFromEnd}
-                  onTopDayChange={setTopDay}
-                  watchedId={dayLogReplyId}
-                  onWatchedVisibleChange={setDayLogVisible}
-                />
+                <ShopWeekContext.Provider value={shopping}>
+                  <TimelineList
+                    ref={listRef}
+                    rows={rows}
+                    renderMessage={renderMessage}
+                    extraData={rowContext}
+                    footer={liveFooter}
+                    onLoadOlder={loadOlder}
+                    onAwayFromEndChange={setAwayFromEnd}
+                    onTopDayChange={setTopDay}
+                    watchedId={dayLogReplyId}
+                    onWatchedVisibleChange={setDayLogVisible}
+                  />
+                </ShopWeekContext.Provider>
               </OpenWeekContext.Provider>
             )}
             {awayFromEnd ? (

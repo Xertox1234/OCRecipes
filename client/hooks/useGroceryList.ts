@@ -16,8 +16,9 @@ import type { GroceryList, GroceryListItem } from "@shared/schema";
 
 type GroceryListWithItems = GroceryList & { items: GroceryListItem[] };
 
-export function useGroceryLists() {
+export function useGroceryLists({ enabled = true } = {}) {
   return useQuery<GroceryList[]>({
+    enabled,
     queryKey: ["/api/meal-plan/grocery-lists"],
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/meal-plan/grocery-lists");
@@ -26,7 +27,8 @@ export function useGroceryLists() {
   });
 }
 
-export function useGroceryListDetail(listId: number) {
+/** With `enabled: false` it only watches what a screen has loaded. */
+export function useGroceryListDetail(listId: number, { enabled = true } = {}) {
   return useQuery<GroceryListWithItems>({
     queryKey: ["/api/meal-plan/grocery-lists", listId],
     queryFn: async () => {
@@ -36,7 +38,7 @@ export function useGroceryListDetail(listId: number) {
       );
       return res.json();
     },
-    enabled: listId > 0,
+    enabled: enabled && listId > 0,
   });
 }
 
@@ -263,7 +265,7 @@ function settleAfterLastAmountTap(queryClient: QueryClient, listId: number) {
   });
 }
 
-export function useDeleteGroceryList() {
+export function useDeleteGroceryList(meta?: MutationErrorMeta) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -282,6 +284,7 @@ export function useDeleteGroceryList() {
         queryKey: ["/api/meal-plan/grocery-lists"],
       });
     },
+    meta,
   });
 }
 

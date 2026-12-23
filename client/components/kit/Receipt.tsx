@@ -1,5 +1,11 @@
 import React, { useEffect, type Ref } from "react";
-import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -9,6 +15,7 @@ import Animated, {
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
+import { stackCardRow } from "./display-utils";
 import { kitAnimate, useKitMotion } from "./motion";
 import { useKitHaptics } from "./useKitHaptics";
 import { receiptSpoken, receiptText, type ReceiptParts } from "./receipt-utils";
@@ -45,6 +52,9 @@ export function Receipt({
   const { reducedMotion } = useKitMotion();
   const haptic = useKitHaptics();
   const enter = useSharedValue(0);
+  // Beside Undo at the accessibility text sizes, the words were cut after a
+  // few letters.
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
 
   useEffect(() => {
     enter.set(kitAnimate(1, "settle", reducedMotion));
@@ -67,10 +77,10 @@ export function Receipt({
       : theme.link;
 
   return (
-    <Animated.View style={[styles.row, style]}>
+    <Animated.View style={[styles.row, stacked && styles.stacked, style]}>
       <View
         ref={textRef}
-        style={styles.textWrap}
+        style={[styles.textWrap, stacked && styles.textStacked]}
         accessible={!nested}
         importantForAccessibility={nested ? "no-hide-descendants" : "auto"}
         accessibilityLabel={nested ? undefined : receiptSpoken(parts, undone)}
@@ -78,7 +88,7 @@ export function Receipt({
         <Feather name={icon} size={14} color={iconColour} />
         <ThemedText
           type="small"
-          numberOfLines={1}
+          numberOfLines={stacked ? 3 : 1}
           style={[
             styles.text,
             { color: theme.textSecondary },
@@ -96,7 +106,7 @@ export function Receipt({
           }}
           accessibilityRole="button"
           accessibilityLabel={undoLabel ?? `Undo ${parts.action}`}
-          style={styles.undo}
+          style={[styles.undo, stacked && styles.undoStacked]}
         >
           <ThemedText type="small" style={{ color: theme.link }}>
             {undoLabel ?? "Undo"}
@@ -109,6 +119,12 @@ export function Receipt({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", minHeight: 44 },
+  stacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    justifyContent: "center",
+  },
+  textStacked: { flex: 0 },
   textWrap: {
     flex: 1,
     flexDirection: "row",
@@ -117,6 +133,7 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1 },
   struck: { textDecorationLine: "line-through" },
+  undoStacked: { alignSelf: "flex-start", paddingHorizontal: 0 },
   undo: {
     minHeight: 44,
     minWidth: 44,

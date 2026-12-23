@@ -7,9 +7,11 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { AccessibilityInfo } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
 
-const { timeline, turn, line, list, plus, week } = vi.hoisted(() => ({
+const { timeline, turn, line, list, plus, week, navigate } = vi.hoisted(() => ({
+  navigate: vi.fn(),
   timeline: { value: {} as Record<string, unknown> },
   turn: { sentText: null as string | null },
   line: {
@@ -30,7 +32,7 @@ const { timeline, turn, line, list, plus, week } = vi.hoisted(() => ({
 
 vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => true,
-  useNavigation: () => ({ navigate: vi.fn() }),
+  useNavigation: () => ({ navigate }),
 }));
 vi.mock("@/components/coach/CoachChatBase", () => ({
   CoachChatBase: (props: {
@@ -86,7 +88,12 @@ vi.mock("@/components/coach/CoachWeekSheet", () => ({
 vi.mock("@/components/coach/TimelineList", () => ({
   TimelineList: (props: typeof list.props) => {
     list.props = props;
-    return <OpenWeekButton />;
+    return (
+      <>
+        <OpenWeekButton />
+        <OpenListButton />
+      </>
+    );
   },
 }));
 vi.mock("@/context/ToastContext", () => ({
@@ -118,6 +125,11 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
     conversationId: 7,
   }),
 }));
+vi.mock("@/hooks/useShopForWeek", () => ({
+  useShopForWeek: (onOpen: (listId: number) => void) => ({
+    open: () => onOpen(9),
+  }),
+}));
 vi.mock("@/hooks/useCoachHomeVoice", () => ({
   useCoachHomeVoice: () => ({
     active: false,
@@ -136,6 +148,12 @@ function OpenWeekButton() {
       Open the week
     </button>
   );
+}
+
+/** The same, for the list "Shop for it" made. */
+function OpenListButton() {
+  const shopping = React.useContext(ShopWeekContext);
+  return <button onClick={shopping?.open}>Open the list</button>;
 }
 
 const totals = { calories: 590, protein: 20, carbs: 40, fat: 20 };
@@ -234,5 +252,11 @@ describe("CoachHomeScreen: the full week", () => {
       screen.getByText("Open the week"),
       "focus",
     );
+  });
+
+  it("opens the grocery list inside the Coach, so Back returns to the chat", () => {
+    render(<CoachHomeScreen />);
+    fireEvent.click(screen.getByText("Open the list"));
+    expect(navigate).toHaveBeenCalledWith("GroceryList", { listId: 9 });
   });
 });

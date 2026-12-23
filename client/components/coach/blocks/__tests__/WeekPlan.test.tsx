@@ -6,6 +6,9 @@ import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekPlan from "../WeekPlan";
 import { OpenWeekContext } from "../../open-week-context";
+import { ShopWeekContext } from "../../shop-week-context";
+import { shoppingKey } from "../week-plan-utils";
+import type { WeekShopping } from "@/hooks/useShopForWeek";
 import { ApiError } from "@/lib/api-error";
 import type { WeekPlanMeal } from "@shared/schemas/week-plan";
 
@@ -222,5 +225,155 @@ describe("WeekPlan", () => {
         "column",
       ),
     );
+  });
+
+  describe("Shop for it", () => {
+    const shopping = (over: Partial<WeekShopping> = {}): WeekShopping => ({
+      list: null,
+      making: false,
+      undoing: false,
+      shop: vi.fn(),
+      open: vi.fn(),
+      undo: vi.fn(),
+      ...over,
+    });
+    const card = (
+      value: WeekShopping,
+      snapshot?: { meals: WeekPlanMeal[] },
+    ) => (
+      <ShopWeekContext.Provider value={value}>
+        <WeekPlan snapshot={snapshot} />
+      </ShopWeekContext.Provider>
+    );
+    const madeFor = shoppingKey([meal({}), ...later]);
+    const list = {
+      id: 9,
+      count: 12,
+      meals: madeFor,
+      undone: false,
+      opened: false,
+    };
+    const showWith = (
+      value: WeekShopping,
+      snapshot?: { meals: WeekPlanMeal[] },
+    ) =>
+      render(card(value, snapshot), {
+        wrapper: createQueryWrapper().wrapper,
+      });
+
+    it("shops for the week shown, where there is a list to make", async () => {
+      show();
+      await screen.findByText("Lemon salmon");
+      expect(screen.queryByText("Shop for it")).toBeNull();
+      const value = shopping();
+      showWith(value);
+      fireEvent.click(await screen.findByText("Shop for it"));
+      expect(value.shop).toHaveBeenCalledWith("2026-12-22", madeFor);
+    });
+
+    it("isn't offered on a plan that didn't load", async () => {
+      server.down = true;
+      showWith(shopping(), { meals: [meal({})] });
+      await screen.findByText("Try again");
+      expect(screen.getByText("Lemon salmon")).toBeTruthy();
+      expect(screen.queryByText("Shop for it")).toBeNull();
+    });
+
+    // The card shows no meal for one family member, but it needs shopping.
+    it("is offered when only a family member's meal is left", async () => {
+      server.meals = [meal({ audience: "profile", familyProfileId: 4 })];
+      showWith(shopping());
+      expect(await screen.findByText("Shop for it")).toBeTruthy();
+      expect(screen.getByText("No meals coming up.")).toBeTruthy();
+    });
+
+    it("isn't offered with nothing left to cook", async () => {
+      server.meals = [meal({ eaten: true })];
+      showWith(shopping());
+      await screen.findByText("No meals coming up.");
+      expect(screen.queryByText("Shop for it")).toBeNull();
+    });
+
+    it("then says what it made, with Open and Undo", async () => {
+      const value = shopping({ list });
+      showWith(value);
+      expect(
+        await screen.findByText("Grocery list made · 12 items"),
+      ).toBeTruthy();
+      expect(screen.queryByText("Shop for it")).toBeNull();
+      fireEvent.click(screen.getByText("Open the list"));
+      expect(value.open).toHaveBeenCalled();
+      fireEvent.click(screen.getByText("Undo"));
+      expect(value.undo).toHaveBeenCalled();
+    });
+
+    it("offers it again once a meal was added", async () => {
+      showWith(shopping({ list: { ...list, meals: shoppingKey(later) } }));
+      expect(await screen.findByText("Shop for it")).toBeTruthy();
+      expect(screen.getByText("Undo")).toBeTruthy();
+    });
+
+    it.each([
+      ["another recipe", { recipeId: 8 }],
+      ["more servings", { servings: 2 }],
+      ["everyone", { audience: "shared" as const }],
+    ])("offers it again once a meal is for %s", async (_, change) => {
+      server.meals = [meal(change), ...later];
+      showWith(shopping({ list }));
+      expect(await screen.findByText("Shop for it")).toBeTruthy();
+    });
+
+    it("has no Undo once the list was opened, or while making another", async () => {
+      const { rerender } = showWith(
+        shopping({ list: { ...list, opened: true } }),
+      );
+      await screen.findByText("Grocery list made · 12 items");
+      expect(screen.queryByText("Undo")).toBeNull();
+      rerender(card(shopping({ list, making: true })));
+      expect(screen.queryByText("Undo")).toBeNull();
+    });
+
+    it("keeps Undo, and stops the other button, while undoing", async () => {
+      const value = shopping({ list, undoing: true });
+      showWith(value);
+      expect(await screen.findByText("Undo")).toBeTruthy();
+      fireEvent.click(screen.getByText("Open the list"));
+      expect(value.open).not.toHaveBeenCalled();
+    });
+
+    it("doesn't, for a meal only moved to another day", async () => {
+      server.meals = [...later].reverse().concat(meal({}));
+      showWith(shopping({ list }));
+      expect(await screen.findByText("Open the list")).toBeTruthy();
+      expect(screen.queryByText("Shop for it")).toBeNull();
+    });
+
+    it("offers it again after Undo, and moves the screen reader to the line", async () => {
+      const event = vi.fn();
+      (
+        AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+      ).sendAccessibilityEvent = event;
+      const { rerender } = showWith(shopping({ list }));
+      fireEvent.click(await screen.findByText("Undo"));
+      expect(event).not.toHaveBeenCalled();
+      rerender(card(shopping({ list: { ...list, undone: true } })));
+      expect(screen.queryByText("Undo")).toBeNull();
+      expect(screen.getByText("Shop for it")).toBeTruthy();
+      const line = screen.getByLabelText("Undone: Grocery list made, 12 items");
+      expect(event).toHaveBeenCalledWith(line, "focus");
+    });
+
+    // Two week cards can be open, both with the line.
+    it("leaves the screen reader alone when another card undid it", async () => {
+      const event = vi.fn();
+      (
+        AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+      ).sendAccessibilityEvent = event;
+      const { rerender } = showWith(shopping({ list }));
+      await screen.findByText("Undo");
+      rerender(card(shopping({ list: { ...list, undone: true } })));
+      expect(screen.queryByText("Undo")).toBeNull();
+      expect(event).not.toHaveBeenCalled();
+    });
   });
 });

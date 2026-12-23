@@ -8,6 +8,25 @@ import { weekHighlights } from "@shared/lib/meal-plan/week-highlights";
 import type { WeekPlanMeal } from "@shared/schemas/week-plan";
 import { localDate } from "./day-progress-utils";
 
+/**
+ * What the week needs shopping for, on whatever day: a grocery list is still
+ * right after a meal moved, not after one was added or changed.
+ */
+export function shoppingKey(meals: readonly WeekPlanMeal[]): string {
+  return meals
+    .map((meal) =>
+      [
+        meal.id,
+        meal.recipeId,
+        meal.servings,
+        meal.audience,
+        meal.familyProfileId,
+      ].join(":"),
+    )
+    .sort()
+    .join();
+}
+
 export interface WeekCardMeal {
   id: number;
   name: string;
