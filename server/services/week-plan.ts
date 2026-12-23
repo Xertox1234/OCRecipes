@@ -3,31 +3,29 @@
  * Seven days of planned meals (Coach v2 Phase 4), for the week plan card and
  * the full-height week.
  */
-import type { PremiumFeatures } from "@shared/types/premium";
 import {
   WEEK_PLAN_DAYS,
   type WeekPlanResponse,
 } from "@shared/schemas/week-plan";
 import { addCivilDays } from "../lib/civil-date";
 import { storage } from "../storage";
-import { getFamilyContext } from "./family-context";
 
 /**
  * The meals planned for the seven days from `startDate` (`YYYY-MM-DD`), as
- * GET /api/meal-plan/week sends them. One family member's meals are there only
- * while family planning is on, as on the Plan screen.
+ * GET /api/meal-plan/week sends them. Meals planned for one family member are
+ * left out unless the caller asks: only that route does, for the user's own
+ * screen, and nothing built for the Coach may.
  */
 export async function readWeekPlan(
   userId: string,
   startDate: string,
-  features: PremiumFeatures,
+  opts: { includeProfileMeals?: boolean } = {},
 ): Promise<WeekPlanResponse> {
-  const family = await getFamilyContext(userId, features);
   const planned = await storage.getPlannedMealsInRange(
     userId,
     startDate,
     addCivilDays(startDate, WEEK_PLAN_DAYS - 1),
-    { includeProfileMeals: family.active },
+    opts,
   );
   return {
     startDate,

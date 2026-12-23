@@ -1,12 +1,13 @@
 /**
- * Guard test: only the meal-plan route and the meal-plan storage module may
- * mention `includeProfileMeals`.
+ * Guard test: only the files listed below may mention `includeProfileMeals`.
  *
- * `getMealPlanItems` hides a family profile's own meals unless a caller passes
- * `{ includeProfileMeals: true }`, and only `GET /api/meal-plan` does. A second
- * opt-in anywhere else (a coach tool, a prompt builder, a new route) could put
- * a family member's meal in front of an AI provider, so any new mention fails
- * here and needs a deliberate decision.
+ * `getMealPlanItems` and `getPlannedMealsInRange` hide a family profile's own
+ * meals unless a caller passes `{ includeProfileMeals: true }`. Two routes do,
+ * both for the user's own screen: `GET /api/meal-plan` and
+ * `GET /api/meal-plan/week` (through `readWeekPlan`, which hides them by
+ * default too). An opt-in anywhere else (a coach tool, a prompt builder, a new
+ * route) could put a family member's meal in front of an AI provider, so any
+ * new mention fails here and needs a deliberate decision.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -16,7 +17,10 @@ const SERVER_DIR = join(process.cwd(), "server");
 const NEEDLE = "includeProfileMeals";
 const ALLOWED = new Set([
   "server/routes/meal-plan.ts",
+  "server/routes/meal-plan-week.ts",
+  "server/services/week-plan.ts",
   "server/storage/meal-plan-items.ts",
+  "server/storage/meal-plan-week.ts",
 ]);
 
 function walk(dir: string): string[] {

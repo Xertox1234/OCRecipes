@@ -188,6 +188,9 @@ describe("getPlannedMealsInRange", () => {
       sortOrder: 1,
     });
     expect(await names()).toEqual(["For everyone"]);
+    // The default, for a caller that says nothing.
+    const unasked = await getPlannedMealsInRange(user.id, MONDAY, SUNDAY);
+    expect(unasked.map((m) => m.name)).toEqual(["For everyone"]);
     expect(
       (await read(true)).map((m) => [m.audience, m.familyProfileId]),
     ).toEqual([

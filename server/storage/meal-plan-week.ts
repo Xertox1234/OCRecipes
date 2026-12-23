@@ -37,15 +37,15 @@ export interface PlannedMeal
  * (`YYYY-MM-DD`), eaten or not. A meal whose recipe was deleted or scan
  * discarded has nothing to show and is left out.
  *
- * `includeProfileMeals` adds the meals planned for one family member, for the
- * user's own screen. Nothing built from those may reach an AI provider (see
- * getMealPlanItemSummaries).
+ * `includeProfileMeals` defaults to false; true adds the meals planned for one
+ * family member, for the user's own screen. Nothing built from those may reach
+ * an AI provider (see getMealPlanItemSummaries).
  */
 export async function getPlannedMealsInRange(
   userId: string,
   startDate: string,
   endDate: string,
-  opts: { includeProfileMeals: boolean },
+  opts: { includeProfileMeals?: boolean } = {},
 ): Promise<PlannedMeal[]> {
   return db
     .select({

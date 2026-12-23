@@ -4,6 +4,7 @@ import { ErrorCode } from "@shared/constants/error-codes";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { civilDateString } from "../lib/civil-date";
+import { getFamilyContext } from "../services/family-context";
 import { readWeekPlan } from "../services/week-plan";
 import { weekPlanRateLimit } from "./_rate-limiters";
 import {
@@ -40,7 +41,14 @@ export function register(app: Express): void {
           asked ??
           civilDateString(new Date(), parseTimezone(req.headers["x-timezone"]));
         const features = await getPremiumFeatures(req);
-        res.json(await readWeekPlan(req.userId, start, features));
+        // As on the Plan screen: one family member's meals only while family
+        // planning is on.
+        const family = await getFamilyContext(req.userId, features);
+        res.json(
+          await readWeekPlan(req.userId, start, {
+            includeProfileMeals: family.active,
+          }),
+        );
       } catch (error) {
         handleRouteError(res, error, "fetch week plan");
       }
