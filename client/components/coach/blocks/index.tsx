@@ -7,6 +7,7 @@ import SuggestionList from "./SuggestionList";
 import InlineChart from "./InlineChart";
 import DayLog from "./DayLog";
 import DayProgress from "./DayProgress";
+import GroceryListCard from "./GroceryListCard";
 import WeekPlan from "./WeekPlan";
 import WeekProgress from "./WeekProgress";
 import LayoutPanel from "./LayoutPanel";
@@ -195,6 +196,11 @@ function renderBlock(
       // Asked for by the new home only. Today's Coach has no card like it, so
       // it shows the reply's text alone.
       return heroCards ? <WeekPlan snapshot={block.snapshot} /> : null;
+    case "grocery_list":
+      // As the week plan: the new home's only.
+      return heroCards ? (
+        <GroceryListCard listId={block.listId} snapshot={block.snapshot} />
+      ) : null;
     case "week_progress":
       return <WeekProgress block={block} />;
     case "layout_panel":

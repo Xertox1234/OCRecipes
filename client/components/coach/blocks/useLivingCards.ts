@@ -9,14 +9,18 @@ import { AccessibilityInfo } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import { useDayLog } from "@/hooks/useDayLog";
+import { useGroceryListDetail } from "@/hooks/useGroceryList";
 import { useWeekPlan } from "@/hooks/useWeekPlan";
 import { useWeekCalories } from "@/hooks/useWeekCalories";
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { ApiError } from "@/lib/api-error";
+import { ErrorCode } from "@shared/constants/error-codes";
 import { weekHighlights } from "@shared/lib/meal-plan/week-highlights";
 import type {
   DayLogBlock,
   DayProgressBlock,
+  GroceryListBlock,
   WeekPlanBlock,
   WeekProgressBlock,
 } from "@shared/schemas/coach-blocks";
@@ -28,6 +32,11 @@ import {
   liveTotals,
   type DayProgressRow,
 } from "./day-progress-utils";
+import {
+  liveGroceryCard,
+  savedGroceryCard,
+  type GroceryCard,
+} from "./grocery-list-utils";
 import {
   liveWeek,
   weekBars,
@@ -118,7 +127,10 @@ export function useDayLogView(
 }
 
 /** Tells a screen reader that a card has nothing to show, on both platforms. */
-export function useSayFailed(status: DayLogView["status"], message: string) {
+export function useSayFailed(
+  status: DayLogView["status"] | "deleted",
+  message: string,
+) {
   useEffect(() => {
     if (status === "failed")
       AccessibilityInfo.announceForAccessibility(message);
@@ -156,6 +168,42 @@ export function useWeekPlanView(
     return { meals: snapshot.meals, status: "reply", failed, retry };
   }
   return { meals: null, status: failed ? "failed" : "loading", failed, retry };
+}
+
+export interface GroceryListView {
+  /** Null while there is nothing to show (`loading`, `failed`, `deleted`). */
+  list: GroceryCard | null;
+  /** As in `DayLogView`, or the list is no longer there. */
+  status: DayLogView["status"] | "deleted";
+  failed: boolean;
+  retry: () => void;
+}
+
+/** One grocery list as it is now, else as the reply saved it. */
+export function useGroceryListView(
+  listId: number,
+  snapshot?: GroceryListBlock["snapshot"],
+): GroceryListView {
+  const read = useGroceryListDetail(listId);
+  const retry = () => void read.refetch();
+  // Before the items: a failed refresh keeps the last ones that loaded.
+  if (
+    read.error instanceof ApiError &&
+    read.error.code === ErrorCode.NOT_FOUND
+  ) {
+    return { list: null, status: "deleted", failed: false, retry };
+  }
+  // Offline with nothing saved, the first read waits: not a load to watch.
+  const failed =
+    read.isError || (read.isPending && read.fetchStatus === "paused");
+  if (read.data) {
+    const status = failed ? "stale" : "live";
+    return { list: liveGroceryCard(read.data), status, failed, retry };
+  }
+  if (snapshot) {
+    return { list: savedGroceryCard(snapshot), status: "reply", failed, retry };
+  }
+  return { list: null, status: failed ? "failed" : "loading", failed, retry };
 }
 
 export interface WeekProgressView {
