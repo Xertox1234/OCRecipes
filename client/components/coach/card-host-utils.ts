@@ -15,6 +15,7 @@ import type { ReceiptParts } from "@/components/kit/receipt-utils";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import type { TimelineRow } from "./timeline-utils";
 import {
+  isPhotoTurnText,
   latestLiveWriteCard,
   lockOlderWriteCards,
   readOnlyWriteCards,
@@ -113,6 +114,37 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
     return { action: "Meal plan", subject: b.title };
   }
   return { action: BLOCK_NAMES[b.type] ?? "Card" };
+}
+
+/** A save card with nothing left to do: it is drawn as one line already. */
+export function isClosedSaveCard(block: CoachBlock): boolean {
+  return (
+    block.type === "write_card" &&
+    (block.status === "expired" || block.status === "replaced")
+  );
+}
+
+/**
+ * What "Ask again" sends, by the reply it is under: the question that reply
+ * answered. A photo can't be sent again as words, and a reply whose question
+ * is on a page not loaded yet has none.
+ */
+export function askAgainTexts(
+  rows: readonly TimelineRow[],
+): ReadonlyMap<number, string> {
+  const texts = new Map<number, string>();
+  let question: string | null = null;
+  for (const row of rows) {
+    if (row.kind !== "message") continue;
+    const { id, role, content } = row.message;
+    if (role === "user") {
+      question = content.trim() && !isPhotoTurnText(content) ? content : null;
+    } else if (role === "assistant") {
+      if (question !== null) texts.set(id, question);
+      question = null;
+    }
+  }
+  return texts;
 }
 
 const ONE_TIME = new Set(["quick_replies", "form"]);

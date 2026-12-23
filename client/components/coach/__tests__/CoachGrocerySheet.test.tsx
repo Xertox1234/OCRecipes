@@ -248,9 +248,19 @@ describe("CoachGrocerySheet", () => {
     await show();
     fireEvent.click(screen.getAllByText("Remove")[0]);
     const undo = await screen.findByText("Undo");
+    // Hold the answer, so the list is drawn while it is on its way.
+    let putBack = () => {};
+    const held = new Promise<void>((resolve) => (putBack = resolve));
+    const answers = api.getMockImplementation()!;
+    api.mockImplementation(async (...args: unknown[]) => {
+      if (String(args[1]).endsWith("/restore")) await held;
+      return answers(...args) as unknown;
+    });
     fireEvent.click(undo);
     fireEvent.click(undo);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(screen.queryByText("Undo")).toBeTruthy();
+    putBack();
     await waitFor(() => expect(screen.queryByText("Undo")).toBeNull());
     const restores = api.mock.calls.filter(([, url]) =>
       String(url).endsWith("/restore"),

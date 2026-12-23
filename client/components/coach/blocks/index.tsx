@@ -21,7 +21,7 @@ import RecipeHero from "./RecipeHero";
 import { recipeAskKey, sentRecipeAsks } from "./recipe-hero-utils";
 import MealPlanCard from "./MealPlanCard";
 import CheckedTrail from "./CheckedTrail";
-import WriteCard from "./write-cards/WriteCard";
+import WriteCard, { type AskAgain } from "./write-cards/WriteCard";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { RecipeFinderMessage } from "@/components/recipe-finder/RecipeFinderMessage";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
@@ -77,6 +77,8 @@ interface BlockRendererProps {
   /** Coach write card: the user's edits (owned by the chat) and the setter. */
   writeCardEdits?: WriteCardEdits;
   onWriteCardEdit?: (cardId: string, edits: WriteCardEdits) => void;
+  /** Coach v2 home: "Ask again" on a save card that closed unsaved. */
+  askAgain?: AskAgain;
   /** Coach v2 home: draw the hero forms of cards (the meal estimate). */
   heroCards?: boolean;
   /** A chat reply is on its way (the user sent the next message). */
@@ -154,6 +156,7 @@ function renderBlock(
     replyInFlight,
     presentation,
     heroCards,
+    askAgain,
   }: Omit<
     BlockRendererProps,
     "animateEntry" | "entryDelayMs" | "onCardTap" | "messageId" | "blockIndex"
@@ -269,7 +272,8 @@ function renderBlock(
           onEdit={(e) => onWriteCardEdit?.(block.cardId, e)}
           replyInFlight={replyInFlight}
           isActive={isActive}
-          mealEstimate={heroCards}
+          home={heroCards}
+          askAgain={askAgain}
         />
       );
     case "checked_trail":

@@ -24,7 +24,9 @@ const {
   finderOptions,
   sendFinderAction,
   recipes,
+  pro,
 } = vi.hoisted(() => ({
+  pro: { value: true },
   recipes: {
     options: {} as object,
     card: null as null | object,
@@ -98,8 +100,12 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({ CoachDrawer: () => null }));
 vi.mock("@/components/coach/CoachCardHost", () => ({
-  CoachCardHost: (p: { content: string }) => (
-    <div data-testid="cards" data-content={p.content} />
+  CoachCardHost: (p: { content: string; askText: string | null }) => (
+    <div
+      data-testid="cards"
+      data-content={p.content}
+      data-ask={p.askText ?? "none"}
+    />
   ),
 }));
 vi.mock("@/components/coach/coach-block-actions", () => ({
@@ -177,7 +183,7 @@ vi.mock("@/context/ToastContext", () => ({
   useToast: () => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock("@/hooks/usePremiumFeatures", () => ({
-  usePremiumFeature: () => true,
+  usePremiumFeature: () => pro.value,
 }));
 vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
 vi.mock("@/hooks/useCoachTimeline", () => ({
@@ -312,6 +318,37 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onOpenChange(false));
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: asking again", () => {
+  const question = {
+    ...reply,
+    id: 3,
+    role: "user",
+    content: "How is today going?",
+    metadata: null,
+  };
+  const asked = () => {
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [reply, question] }] },
+    };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    return screen.getByTestId("cards").getAttribute("data-ask");
+  };
+  afterEach(() => {
+    pro.value = true;
+  });
+
+  it("gives a reply's cards the question it answered", () => {
+    expect(asked()).toBe("How is today going?");
+  });
+
+  it("does not without Coach Pro: no card would come back", () => {
+    pro.value = false;
+    expect(asked()).toBe("none");
   });
 });
 

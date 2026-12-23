@@ -50,19 +50,14 @@ const photoCard = (cardId: string): WriteCardBlock => ({
 
 function Harness({
   block,
-  mealEstimate = true,
+  home = true,
 }: {
   block: WriteCardBlock;
-  mealEstimate?: boolean;
+  home?: boolean;
 }) {
   const [edits, setEdits] = useState<WriteCardEdits>({});
   return (
-    <WriteCard
-      block={block}
-      edits={edits}
-      onEdit={setEdits}
-      mealEstimate={mealEstimate}
-    />
+    <WriteCard block={block} edits={edits} onEdit={setEdits} home={home} />
   );
 }
 
@@ -106,7 +101,7 @@ describe("WriteCard as a meal estimate", () => {
   });
 
   it("stays today's food card where the estimate is off", () => {
-    renderComponent(<Harness block={photoCard("a5")} mealEstimate={false} />);
+    renderComponent(<Harness block={photoCard("a5")} home={false} />);
     expect(screen.queryByText(/About .* kcal/)).toBeNull();
     expect(screen.queryByText("Just curious")).toBeNull();
   });

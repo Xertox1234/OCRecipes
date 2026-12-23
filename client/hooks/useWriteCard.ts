@@ -65,5 +65,5 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
     return body;
   }
 
-  return { save, undo };
+  return { save, undo, refresh };
 }

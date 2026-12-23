@@ -33,6 +33,7 @@ import {
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import {
+  askAgainTexts,
   replyText,
   latestAssistantId,
   liveCard,
@@ -133,6 +134,7 @@ function HeaderButton({
 }
 
 const NO_BLOCKS: readonly CoachBlock[] = [];
+const NO_TEXTS: ReadonlyMap<number, string> = new Map();
 
 export default function CoachHomeScreen() {
   const { theme } = useTheme();
@@ -198,6 +200,13 @@ export default function CoachHomeScreen() {
     }
     return timelineCards(map, isCoachPro);
   }, [rows, isCoachPro]);
+
+  // What "Ask again" on a closed save card sends. Without Coach Pro the
+  // reply could not bring a card back.
+  const askTexts = useMemo(
+    () => (isCoachPro ? askAgainTexts(rows) : NO_TEXTS),
+    [rows, isCoachPro],
+  );
 
   // The recipes the Coach wrote: saved on the reply itself, not as a block.
   const recipesByMessage = useMemo(() => {
@@ -441,6 +450,7 @@ export default function CoachHomeScreen() {
             finder={finder}
             finderPaused={finderPaused}
             adjustChoices={adjustChoices}
+            askText={askTexts.get(m.id) ?? null}
           />
           {made ? (
             <CoachGeneratedRecipe
@@ -472,6 +482,7 @@ export default function CoachHomeScreen() {
       finder,
       finderPaused,
       adjustChoices,
+      askTexts,
       recipesByMessage,
       savedIds,
       savingIds,
@@ -492,6 +503,7 @@ export default function CoachHomeScreen() {
       cardEdits,
       finder,
       finderPaused,
+      askTexts,
       recipesByMessage,
       savedIds,
       savingIds,
@@ -506,6 +518,7 @@ export default function CoachHomeScreen() {
       cardEdits,
       finder,
       finderPaused,
+      askTexts,
       recipesByMessage,
       savedIds,
       savingIds,
