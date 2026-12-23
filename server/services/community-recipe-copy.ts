@@ -12,7 +12,7 @@ type PlannedCopy = Parameters<typeof createMealPlanFromSuggestions>[0][number];
 export function plannedCommunityCopy(
   src: CommunityRecipe,
   planItem: PlannedCopy["planItem"],
-): PlannedCopy {
+) {
   return {
     recipe: {
       userId: planItem.userId,
@@ -38,5 +38,5 @@ export function plannedCommunityCopy(
       displayOrder: idx,
     })),
     planItem,
-  };
+  } satisfies PlannedCopy;
 }
