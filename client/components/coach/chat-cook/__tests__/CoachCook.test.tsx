@@ -7,6 +7,7 @@ import { renderComponent } from "../../../../../test/utils/render-component";
 import {
   endChatCook,
   getChatCook,
+  markCookFromPage,
   setCookCard,
   startChatCook,
   tapCookTimer,
@@ -430,6 +431,21 @@ describe("cooking in the chat", () => {
     view.rerender(<Cooking active={false} />);
     await later(1000);
     expect(focusForScreenReader).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a recipe's page to go when cooking started there", async () => {
+    vi.mocked(focusForScreenReader).mockClear();
+    // The step and the way back to the chat are drawn at once.
+    markCookFromPage();
+    const view = renderComponent(<Cooking />);
+    expect(focusForScreenReader).not.toHaveBeenCalled();
+    await later(1000);
+    expect(focusForScreenReader).toHaveBeenCalledTimes(1);
+
+    // Only that once.
+    view.unmount();
+    renderComponent(<Cooking />);
+    expect(focusForScreenReader).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the screen awake only while the chat is in front", () => {

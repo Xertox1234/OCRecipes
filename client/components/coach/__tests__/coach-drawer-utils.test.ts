@@ -10,6 +10,7 @@ describe("DRAWER_AREAS", () => {
   it("lists the app's areas in order, with Settings last", () => {
     expect(DRAWER_AREAS.map((a) => a.label)).toEqual([
       "Today",
+      "Scan & log",
       "Recipes",
       "Plan",
       "Grocery",
@@ -36,6 +37,15 @@ describe("DRAWER_AREAS", () => {
       ["plan", "week"],
       ["grocery", "grocery"],
     ]);
+  });
+
+  // Free has no "+" button, and the tab bar is gone.
+  it("still leads to Home, where scanning and quick log are", () => {
+    expect(DRAWER_AREAS.find((a) => a.key === "scan")?.target).toEqual({
+      kind: "tab",
+      tab: "HomeTab",
+      screen: "Home",
+    });
   });
 
   it("gives every area a unique key", () => {

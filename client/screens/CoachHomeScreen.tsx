@@ -422,6 +422,8 @@ export default function CoachHomeScreen() {
       if (t.screen === "RecipeBrowser")
         navigation.navigate("RecipeBrowser", {});
       else navigation.navigate(t.screen);
+    } else if (t.tab === "HomeTab") {
+      navigation.navigate("HomeTab");
     } else if (t.tab === "MealPlanTab") {
       navigation.navigate("MealPlanTab", { screen: t.screen });
     } else {

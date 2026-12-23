@@ -229,6 +229,20 @@ describe("adding a meal from the week", () => {
     expect(focus).toHaveBeenCalledExactlyOnceWith(button.current, "focus");
   });
 
+  it("leaves the focus to an open cooking step, which takes it itself", () => {
+    act(() => startCooking(CHILI));
+    leave();
+    weekGone();
+    go("MealPlanTab");
+    go("CoachTab");
+    act(() => {
+      nav.dispatch(StackActions.popToTop());
+    });
+    expect(nav.getCurrentRoute()?.name).toBe("CoachPro");
+    expect(focus).not.toHaveBeenCalled();
+    act(() => endChatCook());
+  });
+
   it("forgets who the Plan tab's menu was about to add a meal for", () => {
     setPendingAudience(DINNER, { audience: "profile", familyProfileId: 7 });
     expect(peekPendingAudience(DINNER)).not.toBeNull();

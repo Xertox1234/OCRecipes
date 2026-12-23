@@ -25,7 +25,9 @@ const { instructionsProps, mockNavigate, coach, cookInChat } = vi.hoisted(
 vi.mock("@/components/recipe-detail", () => ({
   NutritionCard: () => null,
   RecipeMetaChips: () => null,
-  RecipeIngredientsList: () => null,
+  RecipeIngredientsList: (props: { headerAccessory?: React.ReactNode }) => (
+    <>{props.headerAccessory}</>
+  ),
   RecipeDietTags: () => null,
   FoodFacts: () => null,
   RecipeInstructions: (props: typeof instructionsProps.current) => {
@@ -46,7 +48,7 @@ vi.mock("@/hooks/useCoachV2", () => ({
   useCoachV2: () => ({ enabled: coach.v2 }),
 }));
 vi.mock("@/context/AuthContext", () => ({
-  useAuthContext: () => ({ user: { id: 41 } }),
+  useAuthContext: () => ({ user: { id: "41" } }),
 }));
 vi.mock("@/navigation/openCooking", () => ({ openCookingInChat: cookInChat }));
 vi.mock("@/context/PremiumContext", () => ({
@@ -145,9 +147,38 @@ describe("RecipeDetailContent — start cooking", () => {
       recipeId: 5,
       recipeType: "mealPlan",
       title: "Soup",
-      servings: null,
+      servings: 1,
     });
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("cooks for the servings the page shows, also back at the recipe's own", () => {
+    coach.v2 = true;
+    try {
+      renderComponent(
+        <RecipeDetailContent
+          recipeId={5}
+          recipeType="community"
+          title="Soup"
+          servings={4}
+          ingredients={[{ name: "beans", quantity: "2", unit: "cups" }]}
+          instructions={["Chop"]}
+        />,
+      );
+      const start = () =>
+        fireEvent.click(screen.getByLabelText("Start cooking"));
+      const sent = () => cookInChat.mock.lastCall?.[1].servings;
+      fireEvent.click(screen.getByLabelText("4 servings"));
+      fireEvent.click(screen.getByLabelText("Increase servings"));
+      start();
+      expect(sent()).toBe(5);
+      fireEvent.click(screen.getByLabelText("Decrease servings"));
+      start();
+      // Said, not left out: 5 would stand.
+      expect(sent()).toBe(4);
+    } finally {
+      coach.v2 = false;
+    }
   });
 
   it("offers no cook mode for a recipe with no steps", () => {

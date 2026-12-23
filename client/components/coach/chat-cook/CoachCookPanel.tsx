@@ -32,7 +32,11 @@ import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useTheme } from "@/hooks/useTheme";
 import { useTTS } from "@/hooks/useTTS";
 import { focusForScreenReader } from "@/lib/a11y-focus";
-import { setCookCard, type ChatCookSession } from "@/lib/chat-cook-session";
+import {
+  setCookCard,
+  takeCookFromPage,
+  type ChatCookSession,
+} from "@/lib/chat-cook-session";
 import type { CookTimer } from "@/lib/chat-cook-timers";
 import {
   formatCountdown,
@@ -133,6 +137,9 @@ export default function CoachCookPanel({
       away.current = true;
       return;
     }
+    // Drawn together with the way back from the recipe's page, it never saw
+    // the chat covered.
+    if (takeCookFromPage()) away.current = true;
     if (!away.current) return focusForScreenReader(titleRef);
     const soon = setTimeout(() => comeBack(), PAGE_GONE_MS);
     return () => clearTimeout(soon);

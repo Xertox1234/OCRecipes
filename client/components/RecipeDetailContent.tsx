@@ -216,7 +216,8 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
       recipeId,
       recipeType,
       title,
-      servings: isAdjusted ? servingCount : null,
+      // Always said: left out, the count of an earlier start would stand.
+      servings: servingCount,
     });
   };
   const canRemix = isCommunityRecipe && props.recipeId > 0;

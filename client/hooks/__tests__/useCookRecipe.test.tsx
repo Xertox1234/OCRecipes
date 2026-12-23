@@ -47,12 +47,14 @@ describe("useCookRecipe", () => {
         { name: "yogurt", quantity: "250.00", unit: "g" },
         { name: "pepper", quantity: "0.50", unit: "tsp" },
         { name: "salt", quantity: "a pinch", unit: null },
+        { name: "cream", quantity: "0.33", unit: "cup" },
       ],
     });
     expect(own.ingredients.map((i) => i.line)).toEqual([
       "250 g yogurt",
       "1/2 tsp pepper",
       "a pinch salt",
+      "0.33 cup cream",
     ]);
   });
 
@@ -99,8 +101,31 @@ describe("useCookRecipe", () => {
     onlineManager.setOnline(true);
   });
 
-  it("leaves the amounts alone when the recipe states no servings", async () => {
-    const own = await cook({ ...RECIPE, servings: null }, 8);
-    expect(own.ingredients[0].line).toBe("2 cups kidney beans");
+  it("never rounds an amount away at the recipe's own size", async () => {
+    const own = await cook({
+      ...RECIPE,
+      ingredients: [
+        { name: "saffron", quantity: "0.04", unit: "g" },
+        { name: "yeast", quantity: "0.01", unit: "g" },
+        { name: "flour", quantity: "1.15", unit: "kg" },
+        { name: "stock", quantity: "1.10", unit: "l" },
+      ],
+    });
+    expect(own.ingredients.map((i) => i.line)).toEqual([
+      "0.04 g saffron",
+      "0.01 g yeast",
+      "1.15 kg flour",
+      "1.1 l stock",
+    ]);
+  });
+
+  it("counts from one serving, as its page does, when the recipe states none", async () => {
+    const recipe = { ...RECIPE, servings: null };
+    const three = await cook(recipe, 3);
+    expect(three.ingredients[0].line).toBe("6 cups kidney beans");
+    expect(three.scaledFrom).toBe(1);
+    expect((await cook(recipe)).ingredients[0].line).toBe(
+      "2 cups kidney beans",
+    );
   });
 });

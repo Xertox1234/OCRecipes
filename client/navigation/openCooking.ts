@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 import {
   getChatCook,
   initChatCook,
+  markCookFromPage,
   startChatCook,
   type ChatCookRecipe,
 } from "@/lib/chat-cook-session";
@@ -53,6 +54,7 @@ export async function openCookingInChat(
   await initChatCook(userId);
   startCooking(recipe, () => {
     if (!navigationRef.isReady()) return;
+    markCookFromPage();
     navigationRef.navigate(
       "Main",
       { screen: "CoachTab", params: { screen: "CoachPro", pop: true } },

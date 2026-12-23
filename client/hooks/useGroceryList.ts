@@ -40,8 +40,9 @@ export function useGroceryLists({ enabled = true } = {}) {
       const res = await apiRequest("GET", "/api/meal-plan/grocery-lists");
       return res.json();
     },
-    // The screens that list them say so themselves, and the Coach's home reads
-    // them before anyone asked for groceries.
+    // The screens that list them say so themselves. Two readers fail quietly on
+    // purpose: the Coach's home reads them before anyone asked for groceries,
+    // and shopping for a week only loses its note that a list was deleted.
     meta: { silentError: true },
   });
 }

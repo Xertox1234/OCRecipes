@@ -13,6 +13,7 @@ type FeatherName = ComponentProps<typeof Feather>["name"];
 export type DrawerTarget =
   | { kind: "view"; view: "day" | "week" | "grocery" }
   | { kind: "chat"; screen: "RecipeBrowser" | "Pantry" }
+  | { kind: "tab"; tab: "HomeTab"; screen: "Home" }
   | { kind: "tab"; tab: "MealPlanTab"; screen: "FamilyProfiles" }
   | { kind: "tab"; tab: "ProfileTab"; screen: "WeeklyReports" | "Settings" };
 
@@ -29,6 +30,14 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
     label: "Today",
     icon: "sun",
     target: { kind: "view", view: "day" },
+  },
+  {
+    // The day opens over the chat, so this is the way to Home's scanners and
+    // quick log: Free has no "+" button.
+    key: "scan",
+    label: "Scan & log",
+    icon: "maximize",
+    target: { kind: "tab", tab: "HomeTab", screen: "Home" },
   },
   {
     key: "recipes",

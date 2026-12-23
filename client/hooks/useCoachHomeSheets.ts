@@ -9,7 +9,7 @@ import { Keyboard, type ViewInstance } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
 import { focusForScreenReader } from "@/lib/a11y-focus";
-import { cookStarts } from "@/lib/chat-cook-session";
+import { cookStarts, isCookStepOpen } from "@/lib/chat-cook-session";
 import { clearPendingAudience } from "@/lib/plan-audience";
 import { SHEET_ROUTE } from "@/navigation/coach-sheet-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
@@ -100,8 +100,10 @@ export function useCoachHomeSheets() {
       opener.current = null;
     } else if (now.wentToOtherTab) {
       trip.current = null;
-      // The week stays closed, so its card takes the focus back here.
-      if (opener.current) focusForScreenReader(opener.current);
+      // The week stays closed, so its card takes the focus back here. An open
+      // step takes it itself.
+      if (opener.current && !isCookStepOpen())
+        focusForScreenReader(opener.current);
       opener.current = null;
     } else if (now.weekGone) {
       trip.current = null;

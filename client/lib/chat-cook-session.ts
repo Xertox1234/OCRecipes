@@ -90,6 +90,18 @@ export function setCookStepOpen(open: boolean): void {
   tell();
 }
 
+// Set by a start from a recipe's own page, which is still over the chat then.
+let fromPage = false;
+export const markCookFromPage = (): void => {
+  fromPage = true;
+};
+/** True once per such a start. */
+export function takeCookFromPage(): boolean {
+  const was = fromPage;
+  fromPage = false;
+  return was;
+}
+
 /** How often "Start cooking" was used, to tell a new start from an open step. */
 export const cookStarts = (): number => starts;
 

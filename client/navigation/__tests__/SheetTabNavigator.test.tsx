@@ -12,6 +12,7 @@ import {
 import * as RN from "react-native";
 import { withTiming } from "react-native-reanimated";
 import { renderComponent } from "../../../test/utils/render-component";
+import { setCookStepOpen } from "@/lib/chat-cook-session";
 import { SHEET_OPEN_MS } from "../CoachSheetFrame";
 import { createSheetTabNavigator } from "../SheetTabNavigator";
 
@@ -390,6 +391,18 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     expect(pressBack()).toBe(true);
     expect(exitApp).toHaveBeenCalledTimes(1);
     expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+  });
+
+  it("leaves Android back to an open cooking step, whichever listened first", () => {
+    const exitApp = vi.fn();
+    Object.assign(RN.BackHandler, { exitApp });
+    renderComponent(<App />);
+    setCookStepOpen(true);
+    expect(pressBack()).toBe(false);
+    expect(exitApp).not.toHaveBeenCalled();
+    setCookStepOpen(false);
+    expect(pressBack()).toBe(true);
+    expect(exitApp).toHaveBeenCalledTimes(1);
   });
 
   it("leaves Android back to the Coach's own stack on a screen pushed inside it", () => {

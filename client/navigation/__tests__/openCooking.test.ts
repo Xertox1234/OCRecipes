@@ -7,6 +7,7 @@ import {
   isCookStepOpen,
   setCookCard,
   setCookStepOpen,
+  takeCookFromPage,
   tapCookTimer,
 } from "@/lib/chat-cook-session";
 import { openCookingInChat, startCooking } from "../openCooking";
@@ -45,6 +46,8 @@ describe("cooking from outside the chat", () => {
       { screen: "CoachTab", params: { screen: "CoachPro", pop: true } },
       { pop: true },
     );
+    // The page is still over the chat.
+    expect(takeCookFromPage()).toBe(true);
     // Saved for this person, also when the chat was never opened before.
     const saved = await AsyncStorage.getItem("@ocrecipes/chat_cook");
     expect(JSON.parse(saved ?? "")).toMatchObject({ owner: "41" });

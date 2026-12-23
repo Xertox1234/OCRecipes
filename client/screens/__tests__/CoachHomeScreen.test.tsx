@@ -473,6 +473,8 @@ describe("CoachHomeScreen: the menu", () => {
     expect(navigate).toHaveBeenLastCalledWith("MealPlanTab", {
       screen: "FamilyProfiles",
     });
+    pick("scan");
+    expect(navigate).toHaveBeenLastCalledWith("HomeTab");
   });
 });
 
