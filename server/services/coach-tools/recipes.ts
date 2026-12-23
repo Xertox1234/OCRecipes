@@ -82,7 +82,7 @@ const getMyRecipesTool = defineTool({
     function: {
       name: "get_my_recipes",
       description:
-        "List recipes in the user's own library, newest first (source 'mine' for add_to_meal_plan). total is how many match, which can be more than are listed. allergens are the ones found in a recipe's ingredients; a recipe saved without ingredients has none listed.",
+        "List recipes in the user's own library, newest first (source 'mine' for add_to_meal_plan). total is how many match, which can be more than are listed. allergens are the ones found in a recipe's ingredients; 'not checked' means they are unknown, not that there are none.",
       parameters: {
         type: "object",
         properties: {
@@ -105,6 +105,9 @@ const getMyRecipesTool = defineTool({
       0,
       args.query || undefined,
     );
+    const checked = await storage.getRecipeIdsWithIngredients(
+      items.map((r) => r.id),
+    );
     return {
       total,
       recipes: items.map((r) => ({
@@ -121,8 +124,9 @@ const getMyRecipesTool = defineTool({
             ? null
             : Math.round(Number(r.proteinPerServing)),
         allergens:
-          r.allergens?.map((a) => (a.possible ? `possibly ${a.id}` : a.id)) ??
-          "not checked",
+          r.allergens && checked.has(r.id)
+            ? r.allergens.map((a) => (a.possible ? `possibly ${a.id}` : a.id))
+            : "not checked",
       })),
     };
   },

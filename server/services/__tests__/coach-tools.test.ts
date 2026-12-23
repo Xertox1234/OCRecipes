@@ -36,6 +36,7 @@ vi.mock("../../storage", () => ({
     getGroceryListsWithOpenItems: vi.fn().mockResolvedValue([]),
     getExpiringPantryItems: vi.fn().mockResolvedValue([]),
     getMealPlanItemSummaries: vi.fn().mockResolvedValue([]),
+    getRecipeIdsWithIngredients: vi.fn(async (ids: number[]) => new Set(ids)),
     getMealPlanItems: vi.fn(),
     addMealPlanItem: vi.fn().mockResolvedValue({ id: 1 }),
     insertGroceryListItemsUnderCap: vi
@@ -1888,6 +1889,30 @@ describe("write-card mode (spec 2026-11-09)", () => {
       recipes: [
         { id: 4, allergens: ["peanuts", "possibly wheat"] },
         { id: 5, allergens: "not checked" },
+      ],
+    });
+  });
+
+  // Saved without ingredients, a recipe is stored with an empty list too.
+  it("get_my_recipes says 'not checked' for a recipe with no ingredients", async () => {
+    vi.mocked(storage.getUserMealPlanRecipes).mockResolvedValueOnce({
+      items: [
+        createMockMealPlanRecipe({ id: 6, title: "Wrap", allergens: [] }),
+        createMockMealPlanRecipe({ id: 7, title: "Rice bowl", allergens: [] }),
+      ],
+      total: 2,
+    });
+    vi.mocked(storage.getRecipeIdsWithIngredients).mockResolvedValueOnce(
+      new Set([7]),
+    );
+    expect(
+      await executeToolCall("get_my_recipes", {}, "user-1", {
+        writeCards: true,
+      }),
+    ).toMatchObject({
+      recipes: [
+        { id: 6, allergens: "not checked" },
+        { id: 7, allergens: [] },
       ],
     });
   });

@@ -55,6 +55,25 @@ describe("scaledIngredientLines", () => {
   });
 });
 
+// As cook mode says it: a figure it can't scale is still the recipe's own.
+describe("scaledIngredientLines with an amount it can't scale", () => {
+  const eggs = [
+    { name: "eggs", quantity: "2-3", unit: null },
+    { name: "salt", quantity: "a pinch", unit: null },
+  ];
+
+  it("says a figure was not adjusted, and leaves words alone", () => {
+    expect(scaledIngredientLines(eggs, 2, 4)).toEqual([
+      "2-3 eggs (not adjusted)",
+      "a pinch salt",
+    ]);
+  });
+
+  it("says nothing at the recipe's own size", () => {
+    expect(scaledIngredientLines(eggs, 2, 2)[0]).toBe("2-3 eggs");
+  });
+});
+
 describe("scaledIngredientLines at the recipe's own size", () => {
   it.each(["1/16", "3/16", "1/6", "1 1/16"])(
     "shows %s as it was written",

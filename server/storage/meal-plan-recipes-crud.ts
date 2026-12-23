@@ -135,6 +135,22 @@ export async function getUserMealPlanRecipes(
   return { items, total: Number(countResult[0]?.count ?? 0) };
 }
 
+/**
+ * Which of these recipes have ingredients. One saved with none is stored as
+ * `allergens: []`, which reads as "checked, none found" though nothing was.
+ * The ids must come from a read already scoped to the user.
+ */
+export async function getRecipeIdsWithIngredients(
+  recipeIds: number[],
+): Promise<Set<number>> {
+  if (recipeIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ recipeId: recipeIngredients.recipeId })
+    .from(recipeIngredients)
+    .where(inArray(recipeIngredients.recipeId, recipeIds));
+  return new Set(rows.map((r) => r.recipeId));
+}
+
 /** Matches a clean decimal string like "2" or "1.5" that fits `recipeIngredients.quantity`
  * (a nullable `decimal(10,2)` column: precision 10, scale 2, so at most 8 integer digits —
  * `99999999.99` is the largest value the column accepts). Anything else, including a

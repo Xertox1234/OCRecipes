@@ -9,7 +9,16 @@ const { query, seen } = vi.hoisted(() => ({
   query: {
     current: { data: undefined, isError: false, isLoading: false } as unknown,
   },
-  seen: [] as { queryKey: unknown[]; enabled?: boolean }[],
+  seen: [] as {
+    queryKey: unknown[];
+    enabled?: boolean;
+    queryFn?: () => Promise<unknown>;
+  }[],
+}));
+const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+vi.mock("@/lib/query-client", async (orig) => ({
+  ...(await orig<typeof import("@/lib/query-client")>()),
+  apiRequest,
 }));
 vi.mock("@tanstack/react-query", async (orig) => ({
   ...(await orig<typeof import("@tanstack/react-query")>()),
@@ -100,13 +109,16 @@ describe("the user's own recipe", () => {
     expect(screen.getByLabelText("Recipe: Red curry tofu")).toBeDefined();
   });
 
-  it("reads the user's recipe, not the community one with its number", () => {
+  it("reads the user's recipe, not the community one with its number", async () => {
     open();
     const read = seen.filter((q) => q.enabled !== false);
     expect(read.length).toBeGreaterThan(0);
     for (const q of read) {
       expect(q.queryKey).toEqual(["/api/meal-plan/recipes", 42]);
     }
+    apiRequest.mockResolvedValue({ json: async () => full });
+    expect(await read[0].queryFn?.()).toEqual(full);
+    expect(apiRequest).toHaveBeenCalledWith("GET", "/api/meal-plan/recipes/42");
   });
 
   it("shows its stored amounts as a cook would write them", () => {

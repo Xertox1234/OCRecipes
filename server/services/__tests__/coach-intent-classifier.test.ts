@@ -978,6 +978,26 @@ describe("classifyIntent", () => {
       },
     );
 
+    it.each([
+      "Show me my chicken tikka masala recipe",
+      "Get my grandma's slow cooked beef stew recipe",
+      "Show me the curry recipe I saved",
+      "Give me the pasta recipe that I've saved",
+    ])(
+      "leaves one of the user's own, by a long name, to the coach: %s",
+      (m) => {
+        expect(classifyIntent(m).intent).not.toBe("recipe_request");
+      },
+    );
+
+    it.each([
+      "Find my family a quick chicken recipe",
+      "Find me a recipe like my slow cooked beef stew recipe",
+      "Give me a recipe like the one I saved",
+    ])("still finds a new one: %s", (m) => {
+      expect(classifyIntent(m).intent).toBe("recipe_request");
+    });
+
     // #1156 review: the indefinite phrase's modifier words must not swallow
     // the referent ("a name for my recipe" is not a request for a recipe).
     it("does NOT route 'a <noun> for my recipe' (generated corpus)", () => {

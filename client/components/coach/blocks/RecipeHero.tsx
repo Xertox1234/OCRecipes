@@ -27,8 +27,9 @@ import {
   Stack,
 } from "@/components/kit";
 import { BorderRadius, Spacing } from "@/constants/theme";
+import { mealPlanRecipeDetailQueryOptions } from "@/hooks/useMealPlanRecipes";
 import { useTheme } from "@/hooks/useTheme";
-import { apiRequest, resolveImageUrl } from "@/lib/query-client";
+import { resolveImageUrl } from "@/lib/query-client";
 import type { MyRecipeBlock, RecipeCard } from "@shared/schemas/coach-blocks";
 import {
   askAddToGroceries,
@@ -84,16 +85,7 @@ export default function RecipeHero({
   const full = useQuery<FullRecipe>({
     // The recipe page's and cook mode's own keys (see useCookRecipe).
     ...(own
-      ? {
-          queryKey: ["/api/meal-plan/recipes", recipe.recipeId],
-          queryFn: async () => {
-            const res = await apiRequest(
-              "GET",
-              `/api/meal-plan/recipes/${recipe.recipeId}`,
-            );
-            return res.json();
-          },
-        }
+      ? mealPlanRecipeDetailQueryOptions(recipe.recipeId)
       : { queryKey: [`/api/recipes/${recipe.recipeId}`] }),
     enabled: open && recipe.recipeId > 0,
     meta: { silentError: true },

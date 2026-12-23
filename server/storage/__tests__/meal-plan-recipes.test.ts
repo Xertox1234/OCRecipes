@@ -56,6 +56,7 @@ const {
   getMealPlanRecipe,
   getMealPlanRecipeWithIngredients,
   getUserMealPlanRecipes,
+  getRecipeIdsWithIngredients,
   createMealPlanRecipe,
   createMealPlanFromSuggestions,
   updateMealPlanRecipe,
@@ -222,6 +223,21 @@ describe("meal-plan-recipes storage", () => {
         testUser.id,
       );
       expect(result).toBeUndefined();
+    });
+  });
+
+  describe("getRecipeIdsWithIngredients", () => {
+    it("names only the recipes that have ingredients", async () => {
+      const bare = await seedRecipe(testUser.id);
+      const full = await seedRecipe(testUser.id);
+      await tx.insert(recipeIngredients).values([
+        { recipeId: full.id, name: "rice", displayOrder: 0 },
+        { recipeId: full.id, name: "beans", displayOrder: 1 },
+      ]);
+      expect(await getRecipeIdsWithIngredients([bare.id, full.id])).toEqual(
+        new Set([full.id]),
+      );
+      expect(await getRecipeIdsWithIngredients([])).toEqual(new Set());
     });
   });
 

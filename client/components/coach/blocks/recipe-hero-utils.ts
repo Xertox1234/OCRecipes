@@ -58,7 +58,10 @@ export function scaledIngredientLines(
         : ratio === 1
           ? ownAmount(i.quantity, scaled)
           : scaled;
-    return [amount, i.unit, i.name]
+    // As in cook mode: "2-3" stays as it is, and says so; "a pinch" needs no word.
+    const unscaled =
+      scaled === null && ratio !== 1 && /\p{N}/u.test(i.quantity ?? "");
+    return [amount, i.unit, i.name, unscaled ? "(not adjusted)" : null]
       .map((p) => p?.trim())
       .filter(Boolean)
       .join(" ");

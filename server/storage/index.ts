@@ -204,6 +204,7 @@ export const storage = {
   getMealPlanRecipe: mealPlans.getMealPlanRecipe,
   getMealPlanRecipeWithIngredients: mealPlans.getMealPlanRecipeWithIngredients,
   getUserMealPlanRecipes: mealPlans.getUserMealPlanRecipes,
+  getRecipeIdsWithIngredients: mealPlans.getRecipeIdsWithIngredients,
   createMealPlanRecipe: mealPlans.createMealPlanRecipe,
   createMealPlanFromSuggestions: mealPlans.createMealPlanFromSuggestions,
   updateMealPlanRecipe: mealPlans.updateMealPlanRecipe,
