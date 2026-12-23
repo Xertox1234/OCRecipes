@@ -115,7 +115,8 @@ export const CoachGeneratedRecipe = memo(function CoachGeneratedRecipe({
 });
 
 const styles = StyleSheet.create({
-  slot: { marginTop: Spacing.xs },
+  // The space below matches a bubble's: the next message follows directly.
+  slot: { marginTop: Spacing.xs, marginBottom: Spacing.sm },
   card: { gap: Spacing.sm },
   receipt: { minHeight: 44, justifyContent: "center" },
 });

@@ -226,6 +226,11 @@ export const CoachCardHost = memo(
 );
 
 const styles = StyleSheet.create({
-  cards: { gap: Spacing.sm, marginTop: Spacing.xs },
+  // The space below matches a bubble's: the next message follows directly.
+  cards: {
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.sm,
+  },
   receipt: { minHeight: 44, justifyContent: "center" },
 });
