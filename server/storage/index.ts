@@ -19,6 +19,7 @@ import * as accountImages from "./account-images";
 import * as dishImagesStorage from "./dish-images";
 import * as nutrition from "./nutrition";
 import * as mealPlans from "./meal-plans";
+import * as mealPlanWeek from "./meal-plan-week";
 import * as groceryLists from "./grocery-lists";
 import * as groceryListRemovals from "./grocery-list-removals";
 import * as groceryListAmounts from "./grocery-list-amounts";
@@ -219,6 +220,7 @@ export const storage = {
   createMealPlanConfirmLog: mealPlans.createMealPlanConfirmLog,
   deleteMealPlanConfirmLog: mealPlans.deleteMealPlanConfirmLog,
   getUneatenPlannedMeals: mealPlans.getUneatenPlannedMeals,
+  getPlannedMealsInRange: mealPlanWeek.getPlannedMealsInRange,
   // Grocery lists
   createGroceryList: groceryLists.createGroceryList,
   getGroceryListCount: groceryLists.getGroceryListCount,
