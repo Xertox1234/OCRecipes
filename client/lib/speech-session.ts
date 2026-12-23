@@ -23,6 +23,16 @@ const END_WAIT_MS = 500;
 // Who is waiting for it, in order: the last one that still wants it gets it.
 const claims: (() => boolean)[] = [];
 
+// Set once an on-device dictation fails for a reason other than silence or our
+// own cancel (on iOS a missing model shows up as "not-allowed"), or Android
+// says its speech files are missing. From then on dictation uses the phone's
+// normal speech service, until the files arrive or the app starts again.
+let deviceFailed = false;
+export const onDeviceFailed = () => deviceFailed;
+export const setOnDeviceFailed = (failed: boolean) => {
+  deviceFailed = failed;
+};
+
 export const hasMicrophone = (me: SpeechListener) => owner === me;
 
 /** The phone said "end". Every hook hears it, so it may be called twice. */

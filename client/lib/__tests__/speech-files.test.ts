@@ -1,6 +1,7 @@
 import { Alert, type AlertButton } from "react-native";
 
 import { offerSpeechFiles } from "../speech-files";
+import { onDeviceFailed, setOnDeviceFailed } from "../speech-session";
 
 const { download } = vi.hoisted(() => ({ download: vi.fn() }));
 vi.mock("expo-speech-recognition", () => ({
@@ -16,7 +17,10 @@ const press = async (label: string) => {
   await vi.waitFor(() => undefined);
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  setOnDeviceFailed(false);
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("offerSpeechFiles", () => {
@@ -41,6 +45,21 @@ describe("offerSpeechFiles", () => {
       expect(toast[kind]).toHaveBeenCalledExactlyOnceWith(text),
     );
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // Holding the mic must work at once without the files, and stay on the phone
+  // once they are there.
+  it("has dictation do without the files until they arrive", async () => {
+    await press("Not now");
+    expect(onDeviceFailed()).toBe(true);
+    download.mockResolvedValue({ status: "download_scheduled" });
+    await press("Download");
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalledOnce());
+    expect(onDeviceFailed()).toBe(true);
+    download.mockResolvedValue({ status: "download_success" });
+    await press("Download");
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+    expect(onDeviceFailed()).toBe(false);
   });
 
   it("leaves it to Android 13's own window", async () => {

@@ -1,6 +1,8 @@
 import { Alert } from "react-native";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 
+import { setOnDeviceFailed } from "@/lib/speech-session";
+
 type Say = (text: string) => void;
 
 /**
@@ -8,6 +10,8 @@ type Say = (text: string) => void;
  * on the phone, and nothing fetches them unasked.
  */
 export function offerSpeechFiles(toast: { info: Say; success: Say }): void {
+  // Holding the mic works meanwhile.
+  setOnDeviceFailed(true);
   const download = () => {
     ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({
       locale: "en-US",
@@ -15,6 +19,7 @@ export function offerSpeechFiles(toast: { info: Say; success: Say }): void {
       .then(({ status }) => {
         // Android 13 shows its own window and says no more.
         if (status === "download_success") {
+          setOnDeviceFailed(false);
           toast.success("Ready. Tap the mic to listen.");
         } else if (status === "download_scheduled") {
           toast.info(

@@ -557,6 +557,22 @@ describe("useSpeechToText on-device recognition", () => {
     );
   });
 
+  it("does without on-device while its files are known to be missing", async () => {
+    mockSupportsOnDevice.mockReturnValue(true);
+    const { result } = await freshHook();
+    const { setOnDeviceFailed } = await import("@/lib/speech-session");
+    setOnDeviceFailed(true);
+    await startOnce(result);
+    expect(mockStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: false }),
+    );
+    setOnDeviceFailed(false);
+    await startOnce(result);
+    expect(mockStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: true }),
+    );
+  });
+
   it("stays on-device after silence or the user's own cancel", async () => {
     mockSupportsOnDevice.mockReturnValue(true);
     const { result } = await freshHook();
