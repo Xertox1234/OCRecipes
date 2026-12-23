@@ -155,6 +155,25 @@ to L15 and L18 with their cards, L22 to L24 with the accessibility work.
 - **Screens:** iOS Simulator and Android, light and dark, Reduce Motion, large text.
 - **Owner's phones:** drag, swipe and voice, because a simulator can't show how they feel.
 
+### Phone gate: the week plan
+
+Built and checked on the iOS Simulator only; no Android device was at hand. The Coach offers the
+card before these are done, so they come first at the gate.
+
+Samsung:
+
+- Back closes the move list first, then the week.
+- "Add a meal", then Back: at once, and after a few seconds. The week opens again at that day.
+- Hold a meal and drag it to another day, also near the top and bottom edges.
+- "Shop for it", then Open, and Undo on a second one.
+- TalkBack: open the week, move a meal from its list, close the week, and the focus is back on the
+  card. The chat behind the week is not read out.
+
+iPhone:
+
+- The same drag, and the same round with VoiceOver.
+- The largest text size, and the week opened with no connection.
+
 ## What needs the owner
 
 - **Paid AI:** the Coach needs new prompt lines to use the three new cards. Checking that it picks the
