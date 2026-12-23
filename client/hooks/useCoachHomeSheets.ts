@@ -9,6 +9,8 @@ import { Keyboard, type ViewInstance } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { clearPendingAudience } from "@/lib/plan-audience";
+import { SHEET_ROUTE } from "@/navigation/coach-sheet-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
 
 /**
@@ -38,19 +40,49 @@ export function useCoachHomeSheets() {
     setSheet((now) => now ?? "week");
   }, []);
   const [weekDay, setWeekDay] = useState<string | null>(null);
-  const onWeekClosed = useCallback(() => {
-    setSheet((now) => (now === "week" ? null : now));
-    setWeekDay(null);
-  }, []);
 
   // A sheet stays above every screen, so the week closes for the recipes and
   // opens again on the way back: once, and only straight back.
-  const addingTo = useRef<string | null>(null);
+  const trip = useRef<{
+    date: string;
+    /** gorhom ignores a sheet asked to open while it is being dismissed. */
+    weekGone: boolean;
+    backInChat: boolean;
+    wentToOtherTab: boolean;
+  } | null>(null);
+  const endTrip = useCallback(() => {
+    const now = trip.current;
+    if (!now?.backInChat) return;
+    if (now.wentToOtherTab) {
+      trip.current = null;
+      // The week stays closed, so its card takes the focus back here.
+      if (weekOpener.current) focusForScreenReader(weekOpener.current);
+      weekOpener.current = null;
+    } else if (now.weekGone) {
+      trip.current = null;
+      setWeekDay(now.date);
+      setSheet((open) => open ?? "week");
+    }
+  }, []);
+  const onWeekClosed = useCallback(() => {
+    setSheet((now) => (now === "week" ? null : now));
+    setWeekDay(null);
+    if (trip.current) trip.current.weekGone = true;
+    endTrip();
+  }, [endTrip]);
   const addMeal = useCallback(
     (date: string) => {
-      if (!weekOpen || addingTo.current) return;
-      addingTo.current = date;
+      if (!weekOpen || trip.current) return;
+      trip.current = {
+        date,
+        weekGone: false,
+        backInChat: false,
+        wentToOtherTab: false,
+      };
       setSheet(null);
+      // Left over from the Plan tab's add menu, it would save this meal for
+      // someone nobody chose here.
+      clearPendingAudience();
       navigation.navigate("RecipeBrowser", {
         plannedDate: date,
         mealType: "dinner",
@@ -60,26 +92,27 @@ export function useCoachHomeSheets() {
   );
   useEffect(() => {
     const back = navigation.addListener("focus", () => {
-      if (!addingTo.current) return;
-      setWeekDay(addingTo.current);
-      addingTo.current = null;
-      setSheet((now) => now ?? "week");
+      if (trip.current) trip.current.backInChat = true;
+      endTrip();
     });
     // The recipes also lead to other tabs. Coming back from there is no longer
-    // this errand.
-    const away = navigation.getParent()?.addListener("blur", () => {
-      addingTo.current = null;
+    // this errand. Not the tab's "blur": a recipe opened over the tabs sends
+    // that too.
+    const tabs = navigation.getParent()?.addListener("state", (event) => {
+      const { routes, index } = event.data.state;
+      if (trip.current && routes[index].name !== SHEET_ROUTE)
+        trip.current.wentToOtherTab = true;
     });
     return () => {
       back();
-      away?.();
+      tabs?.();
     };
-  }, [navigation]);
+  }, [navigation, endTrip]);
 
   // After the render that shows TalkBack the chat again: a hidden button
   // cannot take the focus. (The Today line does the same for the day.)
   useEffect(() => {
-    if (weekOpen || addingTo.current || !weekOpener.current) return;
+    if (weekOpen || trip.current || !weekOpener.current) return;
     focusForScreenReader(weekOpener.current);
     weekOpener.current = null;
   }, [weekOpen]);
