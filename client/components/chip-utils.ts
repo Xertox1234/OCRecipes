@@ -58,7 +58,11 @@ export function mixPremultiplied(
   return { r: mix(f.r, t.r), g: mix(f.g, t.g), b: mix(f.b, t.b), a };
 }
 
-/** `mixPremultiplied` as a style colour string. */
+/**
+ * `mixPremultiplied` as a style colour string. Alpha is rounded, as
+ * Reanimated's own `rgbaColor` does: a fade ends on alphas like 6.6e-13, and
+ * its colour parser throws on exponent form, which crashes the app.
+ */
 export function mixPremultipliedColor(
   progress: number,
   from: string,
@@ -66,7 +70,8 @@ export function mixPremultipliedColor(
 ): string {
   "worklet";
   const c = mixPremultiplied(progress, from, to);
-  return `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${c.a})`;
+  const alpha = Math.round(c.a * 1000) / 1000;
+  return `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${alpha})`;
 }
 
 export function getChipVariantColors(

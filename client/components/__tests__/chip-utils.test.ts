@@ -8,6 +8,7 @@ import {
 import {
   getChipVariantColors,
   mixPremultiplied,
+  mixPremultipliedColor,
   type ChipVariant,
   type Rgba,
 } from "../chip-utils";
@@ -56,6 +57,23 @@ describe("getChipVariantColors", () => {
           });
         }
       }
+    }
+  });
+
+  // Reanimated can't read "6.6e-13" in a colour and takes the app down with
+  // it: a chip fading out in dark mode crashed the owner's phone (2026-12-23).
+  it("never writes an alpha in exponent form", () => {
+    const { linkTintSolid, link } = Colors.dark;
+    const from = withOpacity(link, 0);
+    const seen = new Set<string>();
+    for (let e = 0; e <= 20; e++) {
+      for (const p of [10 ** -e, 1 - 10 ** -e, 6.593614543248805 * 10 ** -e]) {
+        seen.add(mixPremultipliedColor(p, from, linkTintSolid));
+        seen.add(mixPremultipliedColor(p, linkTintSolid, from));
+      }
+    }
+    for (const color of seen) {
+      expect(color).toMatch(/^rgba\(\d+, \d+, \d+, \d(\.\d{1,3})?\)$/);
     }
   });
 
