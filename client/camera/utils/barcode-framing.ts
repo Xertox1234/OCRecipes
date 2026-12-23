@@ -125,25 +125,55 @@ export function frameBoxToViewRect(
 
 export type BarcodeFraming = "inside" | "outside" | "too-big";
 
-/** Whether a code is in the frame. `held` is the code being held already. */
+/** Whether a code this size could sit inside the frame. */
+function fitsFrame(code: ViewRect, frame: ViewRect, margin: number): boolean {
+  return (
+    code.width <= frame.width + 2 * margin &&
+    code.height <= frame.height + 2 * margin
+  );
+}
+
+function isWithin(code: ViewRect, frame: ViewRect, margin: number): boolean {
+  return (
+    code.x >= frame.x - margin &&
+    code.y >= frame.y - margin &&
+    code.x + code.width <= frame.x + frame.width + margin &&
+    code.y + code.height <= frame.y + frame.height + margin
+  );
+}
+
+/** The frame turned on its side about its middle. */
+function turnFrame(frame: ViewRect): ViewRect {
+  return {
+    x: frame.x + (frame.width - frame.height) / 2,
+    y: frame.y + (frame.height - frame.width) / 2,
+    width: frame.height,
+    height: frame.width,
+  };
+}
+
+/**
+ * Whether a code is in the frame. `held` is the code being held already.
+ *
+ * The frame is wide, as most barcodes are. A sideways code (taller than wide)
+ * may also fill the frame turned on its side, as long as its middle is in the
+ * frame the user sees; the frame then turns as it closes on the code.
+ */
 export function getBarcodeFraming(
   code: ViewRect,
   frame: ViewRect,
   held = false,
 ): BarcodeFraming {
   const margin = held ? STAY_MARGIN : ENTER_MARGIN;
-  if (
-    code.width > frame.width + 2 * margin ||
-    code.height > frame.height + 2 * margin
-  ) {
-    return "too-big";
+  if (isWithin(code, frame, margin)) return "inside";
+  if (code.height <= code.width) {
+    return fitsFrame(code, frame, margin) ? "outside" : "too-big";
   }
-  const inside =
-    code.x >= frame.x - margin &&
-    code.y >= frame.y - margin &&
-    code.x + code.width <= frame.x + frame.width + margin &&
-    code.y + code.height <= frame.y + frame.height + margin;
-  return inside ? "inside" : "outside";
+  const turned = turnFrame(frame);
+  if (!fitsFrame(code, turned, margin)) return "too-big";
+  const midY = code.y + code.height / 2;
+  const centred = midY >= frame.y && midY <= frame.y + frame.height;
+  return centred && isWithin(code, turned, margin) ? "inside" : "outside";
 }
 
 /** The frame closed around a code: its centre and size. */

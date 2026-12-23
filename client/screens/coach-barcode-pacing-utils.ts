@@ -13,6 +13,7 @@ import type { ViewRect } from "@/camera/utils/barcode-framing";
 import type { PhoneLabelRead } from "@/lib/coach-label-pre-read";
 import {
   BARCODE_HOLD_MS,
+  BARCODE_LOST_MS,
   UNPLACED_BARCODE_HOLD_MS,
   evaluateBarcodeDetection,
 } from "./scan-screen-utils";
@@ -20,7 +21,7 @@ import {
 /** The viewfinder settles before it reads: nothing fires as the camera opens. */
 export const ARM_MS = 700;
 /** No read for this long while holding: the barcode left the frame. */
-export const LOST_MS = 450;
+export const LOST_MS = BARCODE_LOST_MS;
 /** The scanning sweep: over the barcode at the lock, over the label as it is read. */
 export const SWEEP_MS = 1100;
 /** The digits stay up this long before the screen closes. */

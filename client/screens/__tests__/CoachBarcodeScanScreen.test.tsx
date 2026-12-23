@@ -124,6 +124,8 @@ type Bounds = { x: number; y: number; width: number; height: number };
 // The test window is 375x812, so the frame at rest is x 57.5-317.5, y 326-486.
 const IN_FRAME: Bounds = { x: 107, y: 366, width: 160, height: 80 };
 const CORNER: Bounds = { x: 10, y: 20, width: 120, height: 60 };
+// As big as a barcode that fills the frame, turned on its side.
+const SIDEWAYS: Bounds = { x: 137, y: 291, width: 100, height: 230 };
 const TOO_BIG: Bounds = { x: 0, y: 300, width: 375, height: 200 };
 
 // One frame holding several codes, in the order the decoder lists them.
@@ -550,6 +552,13 @@ describe("CoachBarcodeScanScreen", () => {
     // The hint goes once the code is out of view.
     advance(LOST_MS);
     expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
+  });
+
+  it("scans a sideways barcode without asking the user to move back", () => {
+    openArmed();
+    holdFrames(BARCODE_HOLD_MS + 100, ["4006381333931", SIDEWAYS]);
+    expect(screen.queryByText("Move back a little")).toBeNull();
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
   });
 
   it("asks the user to move back when the code is bigger than the frame", () => {

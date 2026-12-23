@@ -13,6 +13,7 @@ import {
 } from "../coach-barcode-pacing-utils";
 import {
   BARCODE_HOLD_MS,
+  BARCODE_LOST_MS,
   UNPLACED_BARCODE_HOLD_MS,
 } from "../scan-screen-utils";
 
@@ -413,6 +414,7 @@ describe("timings", () => {
     expect(SWEEP_MS).toBeGreaterThanOrEqual(800);
     expect(REVEAL_MS).toBeGreaterThanOrEqual(500);
     expect(ARM_MS + SWEEP_MS + REVEAL_MS).toBeLessThanOrEqual(3000);
-    expect(LOST_MS).toBeGreaterThan(0);
+    // As patient with a missed frame as the main scanner.
+    expect(LOST_MS).toBe(BARCODE_LOST_MS);
   });
 });
