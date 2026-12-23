@@ -11,6 +11,7 @@ import {
   updateHistoryLists,
 } from "@/lib/history-list-cache";
 import { invalidateFoodLogQueries } from "@/lib/food-log-invalidation";
+import { isPlannedMealsQuery } from "@/lib/query-keys";
 
 /**
  * Hook to soft-delete (discard) a scanned item.
@@ -70,6 +71,8 @@ export function useDiscardItem() {
       // here — the error path re-syncs the cache after onError's rollback.
       if (data?.queued) return;
       invalidateFoodLogQueries(queryClient);
+      // The server deletes the food's planned meals with it.
+      void queryClient.invalidateQueries({ predicate: isPlannedMealsQuery });
     },
     // Reviewed for the global mutation net (2026-09-25): no opt-out — its
     // one call site (useHistoryData.handleDiscard, via HistoryScreen) shows

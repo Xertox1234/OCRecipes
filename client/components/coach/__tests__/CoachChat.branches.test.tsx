@@ -15,6 +15,7 @@
  * needs before render.
  */
 import React from "react";
+import { clearCardTaps } from "@/lib/coach-card-tap-store";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as RN from "react-native";
 import { act, screen, fireEvent, waitFor } from "@testing-library/react";
@@ -612,6 +613,7 @@ function resetState() {
 beforeEach(() => {
   vi.clearAllMocks();
   resetState();
+  clearCardTaps();
 });
 
 // ── handleSend branches ──────────────────────────────────────────────────────

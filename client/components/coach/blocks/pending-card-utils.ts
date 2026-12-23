@@ -34,6 +34,7 @@ function slotFor(block: CoachBlock): PendingSlot {
     case "day_log":
     case "suggestion_list":
     case "meal_plan_card":
+    case "week_plan":
     case "week_progress":
     case "weekly_report":
     case "layout_panel":

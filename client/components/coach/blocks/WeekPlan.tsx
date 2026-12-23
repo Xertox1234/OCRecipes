@@ -1,0 +1,209 @@
+/**
+ * The Coach's week plan (Coach v2 Phase 4, step 5): the next planned meal as
+ * a large picture and the following three days' as small ones. The new Coach
+ * home draws it for a `week_plan` block, whose saved meals stand in until the
+ * live plan loads. The live plan is always the seven days from today, as in
+ * the full week, so an old card opened again shows the meals coming up now.
+ */
+import React, { useState } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+
+import { FallbackImage } from "@/components/FallbackImage";
+import { ThemedText } from "@/components/ThemedText";
+import { Button, KitText, SkeletonCard } from "@/components/kit";
+import { useLocalToday } from "@/hooks/useLocalToday";
+import { useTheme } from "@/hooks/useTheme";
+import { resolveImageUrl } from "@/lib/query-client";
+import {
+  BorderRadius,
+  FontFamily,
+  Spacing,
+  withOpacity,
+} from "@/constants/theme";
+import type { WeekPlanBlock } from "@shared/schemas/coach-blocks";
+import { coachCardSurface } from "./coach-card-style";
+import { useSayFailed, useWeekPlanView } from "./useLivingCards";
+import { weekCardMeals, type WeekCardMeal } from "./week-plan-utils";
+import { stackCardRow } from "./write-cards/write-card-utils";
+
+const FAILED = "Your plan didn't load.";
+
+interface Props {
+  /** The meals saved with the Coach's reply. */
+  snapshot?: WeekPlanBlock["snapshot"];
+}
+
+export default function WeekPlan({ snapshot }: Props) {
+  const { theme } = useTheme();
+  const today = useLocalToday();
+  // Beside each other at the accessibility text sizes, names would be one
+  // letter wide; over the picture they would not fit it.
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
+  const { meals, status, failed, retry } = useWeekPlanView(today, snapshot);
+  useSayFailed(status, FAILED);
+  const card = [styles.card, coachCardSurface(theme)];
+
+  const tryAgain = failed ? (
+    <Button variant="outline" size="compact" onSecondary onPress={retry}>
+      Try again
+    </Button>
+  ) : null;
+
+  if (!meals) {
+    return status === "failed" ? (
+      <View style={card}>
+        <KitText>{FAILED}</KitText>
+        {tryAgain}
+      </View>
+    ) : (
+      <SkeletonCard label="Loading your plan" lines={3} />
+    );
+  }
+
+  const { hero, next } = weekCardMeals(meals, today);
+
+  return (
+    <View style={card} testID="week-plan">
+      {hero ? (
+        <HeroMeal key={hero.id} meal={hero} stacked={stacked} />
+      ) : (
+        <KitText variant="secondary">No meals coming up.</KitText>
+      )}
+      {next.length > 0 ? (
+        <View
+          style={[styles.next, stacked && styles.stacked]}
+          testID="week-plan-next"
+        >
+          {next.map((meal) => (
+            <SmallMeal key={meal.id} meal={meal} stacked={stacked} />
+          ))}
+          {/* One or two meals keep the size they have beside a third. */}
+          {stacked
+            ? null
+            : Array.from({ length: 3 - next.length }, (_, i) => (
+                <View key={`space-${i}`} style={styles.share} />
+              ))}
+        </View>
+      ) : null}
+      {status === "reply" ? (
+        <KitText variant="caption">{"As of the Coach's reply"}</KitText>
+      ) : null}
+      {status === "stale" ? (
+        <KitText variant="caption">This may be out of date.</KitText>
+      ) : null}
+      {tryAgain}
+    </View>
+  );
+}
+
+const SCRIM = withOpacity("#000000", 0.6); // hardcoded: a photo scrim is black in both themes
+const SCRIM_CLEAR = withOpacity("#000000", 0); // hardcoded: same scrim, faded out
+
+function HeroMeal({ meal, stacked }: { meal: WeekCardMeal; stacked: boolean }) {
+  const { theme } = useTheme();
+  // A picture that fails to load shows nothing: light words need the photo.
+  const [broken, setBroken] = useState<string | null>(null);
+  const picture = resolveImageUrl(meal.imageUrl);
+  const uri = picture === broken ? null : picture;
+  const over = !!uri && !stacked;
+  const tint = over ? { color: theme.buttonText } : undefined;
+  const words = (
+    <>
+      <ThemedText type="small" style={[styles.strong, tint]}>
+        {meal.when}
+      </ThemedText>
+      <ThemedText
+        type="h3"
+        numberOfLines={stacked ? undefined : 2}
+        style={tint}
+      >
+        {meal.name}
+      </ThemedText>
+      {meal.detail ? (
+        <ThemedText type="small" style={tint}>
+          {meal.detail}
+        </ThemedText>
+      ) : null}
+    </>
+  );
+  return (
+    <View accessible accessibilityLabel={meal.spoken} style={styles.hero}>
+      {uri ? (
+        <FallbackImage
+          source={{ uri }}
+          style={styles.photo}
+          onError={() => setBroken(uri)}
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
+      {over ? (
+        <View style={styles.overPhoto} testID="week-plan-over-photo">
+          {/* The fade sits above the words, which stand on the full shade
+              however many lines they take. */}
+          <LinearGradient colors={[SCRIM_CLEAR, SCRIM]} style={styles.fade} />
+          <View style={[styles.heroWords, { backgroundColor: SCRIM }]}>
+            {words}
+          </View>
+        </View>
+      ) : (
+        <View style={uri ? styles.underPhoto : undefined}>{words}</View>
+      )}
+    </View>
+  );
+}
+
+function SmallMeal({
+  meal,
+  stacked,
+}: {
+  meal: WeekCardMeal;
+  stacked: boolean;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={meal.spoken}
+      style={stacked ? undefined : styles.share}
+    >
+      {stacked ? null : (
+        <FallbackImage
+          source={{ uri: resolveImageUrl(meal.imageUrl) }}
+          style={styles.thumb}
+          accessibilityIgnoresInvertColors
+        />
+      )}
+      <KitText variant="caption">{meal.when}</KitText>
+      <ThemedText
+        type="small"
+        numberOfLines={stacked ? undefined : 2}
+        style={styles.strong}
+      >
+        {meal.name}
+      </ThemedText>
+      {meal.audience ? (
+        <KitText variant="caption">{meal.audience}</KitText>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { padding: Spacing.lg, gap: Spacing.md, marginTop: Spacing.sm },
+  hero: { borderRadius: BorderRadius.sm, overflow: "hidden" },
+  photo: { width: "100%", height: 190 },
+  overPhoto: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  fade: { height: Spacing["2xl"] },
+  heroWords: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.md },
+  underPhoto: { paddingTop: Spacing.sm },
+  strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+  next: { flexDirection: "row", gap: Spacing.sm },
+  stacked: { flexDirection: "column", gap: Spacing.md },
+  share: { flex: 1 },
+  thumb: {
+    width: "100%",
+    height: 88,
+    borderRadius: BorderRadius.sm,
+    marginBottom: Spacing.xs,
+  },
+});

@@ -9,10 +9,8 @@ const quickReplies = {
 } as CoachBlock;
 const block = (type: string) => ({ type }) as unknown as CoachBlock;
 
-it("holds a tall place for the day log", () => {
-  expect(pendingSlots([{ type: "day_log" } as unknown as CoachBlock])).toEqual([
-    "tall",
-  ]);
+it.each(["day_log", "week_plan"])("holds a tall place for %s", (type) => {
+  expect(pendingSlots([{ type } as unknown as CoachBlock])).toEqual(["tall"]);
 });
 
 describe("pendingSlots", () => {
