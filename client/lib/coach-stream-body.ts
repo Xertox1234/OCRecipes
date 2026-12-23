@@ -65,8 +65,10 @@ export const EXTRA_CARD_KINDS = [
  * Kinds only the new Coach home draws (Coach v2 Phase 4). Today's Coach and
  * the voice call share EXTRA_CARD_KINDS and must not name these. "day_log":
  * the day card with its meals; the server sends it in place of day_progress.
+ * "week_plan": the meals planned for today and the next six days, which open
+ * into the full week.
  */
-const HOME_CARD_KINDS = ["day_log"] as const;
+const HOME_CARD_KINDS = ["day_log", "week_plan"] as const;
 
 /** The POST body for a coach message; unset extras are left out. */
 export function buildCoachStreamBody(
