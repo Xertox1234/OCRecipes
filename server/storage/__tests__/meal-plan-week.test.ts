@@ -109,20 +109,38 @@ describe("getPlannedMealsInRange", () => {
     expect(Number(meal.calories)).toBe(520);
   });
 
-  it("gives a scanned food its name and calories, with no recipe", async () => {
-    const [scan] = await tx
+  const planScan = async (scan: Partial<typeof scannedItems.$inferInsert>) => {
+    const [row] = await tx
       .insert(scannedItems)
-      .values({ userId: user.id, productName: "Oat bar", calories: "190" })
+      .values({
+        userId: user.id,
+        productName: "Oat bar",
+        calories: "190",
+        ...scan,
+      })
       .returning();
     await tx.insert(mealPlanItems).values({
       userId: user.id,
-      scannedItemId: scan.id,
+      scannedItemId: row.id,
       plannedDate: MONDAY,
       mealType: "snack",
     });
+  };
+
+  it("gives a scanned food its name, picture and calories, with no recipe", async () => {
+    await planScan({ imageUrl: "https://img.test/oat-bar.jpg" });
     const [meal] = await read();
-    expect(meal).toMatchObject({ name: "Oat bar", recipeId: null });
+    expect(meal).toMatchObject({
+      name: "Oat bar",
+      recipeId: null,
+      imageUrl: "https://img.test/oat-bar.jpg",
+    });
     expect(Number(meal.calories)).toBe(190);
+  });
+
+  it("leaves out a meal whose scan was discarded", async () => {
+    await planScan({ discardedAt: new Date() });
+    expect(await names()).toEqual([]);
   });
 
   it("lists both end days, by day and then breakfast to snack", async () => {

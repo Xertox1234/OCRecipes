@@ -60,7 +60,9 @@ export async function getPlannedMealsInRange(
         string | null
       >`COALESCE(${mealPlanRecipes.caloriesPerServing}, ${scannedItems.calories}) * COALESCE(${mealPlanItems.servings}, 1)`,
       recipeId: mealPlanRecipes.id,
-      imageUrl: mealPlanRecipes.imageUrl,
+      imageUrl: sql<
+        string | null
+      >`COALESCE(${mealPlanRecipes.imageUrl}, ${scannedItems.imageUrl})`,
       prepTimeMinutes: mealPlanRecipes.prepTimeMinutes,
       cookTimeMinutes: mealPlanRecipes.cookTimeMinutes,
       eaten: sql<boolean>`${exists(
