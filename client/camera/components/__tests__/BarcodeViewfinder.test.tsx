@@ -138,6 +138,15 @@ describe("BarcodeViewfinder", () => {
     expect(withSpring).not.toHaveBeenCalled();
   });
 
+  it("keeps to the box that holds the sweep while it runs", () => {
+    const { update } = setup({ hug: CODE, sweeping: true });
+    const moved = { ...CODE, x: 110 };
+    update({ hug: moved, sweeping: true });
+    expect(corners()).toEqual(areaRect());
+    expect(corners()).toMatchObject({ left: "98px", width: "144px" });
+    expect(withSpring).not.toHaveBeenCalled();
+  });
+
   it("jumps on to the code with Reduce Motion", () => {
     const { update } = setup({ reducedMotion: true });
     update({ hug: CODE, reducedMotion: true });

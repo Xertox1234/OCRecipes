@@ -32,7 +32,6 @@ import { useAccessibility } from "@/hooks/useAccessibility";
 import { BarcodeViewfinder } from "@/camera/components/BarcodeViewfinder";
 import {
   getRestFrameRect,
-  isPlaced,
   pickBarcodeSighting,
 } from "@/camera/utils/barcode-framing";
 import { logger } from "@/lib/logger";
@@ -218,7 +217,7 @@ export default function CoachBarcodeScanScreen() {
         type: "read",
         code: read.data,
         at: Date.now(),
-        ...(at && isPlaced(at) && { bounds: at }),
+        ...(at && { bounds: at }),
       });
     }
     if (lostTimer.current) clearTimeout(lostTimer.current);

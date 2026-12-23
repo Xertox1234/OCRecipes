@@ -172,7 +172,8 @@ const RANK: Record<BarcodeSighting["framing"], number> = {
 /**
  * The one code to act on among those a camera frame decoded: a framed code
  * before any other, the code already held before a new one, then the one
- * nearest the middle of the frame. Null when nothing was read.
+ * nearest the middle of the frame. Null when nothing was read. A box with no
+ * size is no place, so the read comes back without it.
  */
 export function pickBarcodeSighting(
   reads: BarcodeResult[],
@@ -181,9 +182,11 @@ export function pickBarcodeSighting(
 ): BarcodeSighting | null {
   const mid = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
   let best: (BarcodeSighting & { score: number }) | null = null;
-  for (const read of reads) {
-    if (!read.data) continue;
-    const at = read.viewBounds;
+  for (const raw of reads) {
+    if (!raw.data) continue;
+    const at =
+      raw.viewBounds && isPlaced(raw.viewBounds) ? raw.viewBounds : undefined;
+    const read = at ? raw : { ...raw, viewBounds: undefined };
     const held = read.data === heldCode;
     const framing = at ? getBarcodeFraming(at, frame, held) : "unplaced";
     const score = held

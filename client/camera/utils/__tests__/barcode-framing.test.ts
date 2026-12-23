@@ -181,6 +181,25 @@ describe("pickBarcodeSighting", () => {
     });
   });
 
+  it.each([
+    ["in the corner", rect(0, 0, 0, 0)],
+    ["in the frame", rect(187, 406, 0, 0)],
+  ])("reports a box with no size %s as unplaced", (_, box) => {
+    const empty = read("EMPTY", box);
+    const sighting = pickBarcodeSighting([empty], FRAME, null);
+    expect(sighting?.framing).toBe("unplaced");
+    // Dropped, so it can't replace the place the held code was last seen.
+    expect(sighting?.read.viewBounds).toBeUndefined();
+    expect(pickBarcodeSighting([empty, inside], FRAME, null)?.read).toBe(
+      inside,
+    );
+  });
+
+  it("places a code reported as a line", () => {
+    const line = read("LINE", rect(0, 100, 80, 0));
+    expect(pickBarcodeSighting([line], FRAME, null)?.framing).toBe("outside");
+  });
+
   it("reports a code with no place on screen as unplaced, never inside", () => {
     const lost = read("LOST");
     expect(pickBarcodeSighting([lost], FRAME, null)).toEqual({

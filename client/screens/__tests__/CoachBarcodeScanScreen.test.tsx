@@ -637,9 +637,11 @@ describe("CoachBarcodeScanScreen", () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it("treats a box with no size as no place", () => {
+  it.each([
+    ["in the frame", { x: 187, y: 406, width: 0, height: 0 }],
+    ["in the corner", { x: 0, y: 0, width: 0, height: 0 }],
+  ])("treats a box with no size %s as no place", (_, empty) => {
     openArmed();
-    const empty = { x: 187, y: 406, width: 0, height: 0 };
     holdFrames(UNPLACED_BARCODE_HOLD_MS - 100, ["4006381333931", empty]);
     expect(screen.getByText("Hold steady…")).toBeDefined();
     advance(100);
