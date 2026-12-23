@@ -32,11 +32,7 @@ import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useTheme } from "@/hooks/useTheme";
 import { useTTS } from "@/hooks/useTTS";
 import { focusForScreenReader } from "@/lib/a11y-focus";
-import {
-  endChatCook,
-  setCookCard,
-  type ChatCookSession,
-} from "@/lib/chat-cook-session";
+import { setCookCard, type ChatCookSession } from "@/lib/chat-cook-session";
 import type { CookTimer } from "@/lib/chat-cook-timers";
 import {
   formatCountdown,
@@ -140,15 +136,18 @@ export default function CoachCookPanel({
     return () => sub.remove();
   }, [active]);
 
-  const inStep = (c: CookCard | undefined) =>
-    c?.kind === "step" ? stepIngredients(c.text, ingredients) : [];
-  // The step's own words keep the recipe's amounts.
-  const servingsNote = (c: CookCard | undefined) =>
-    scaledFrom !== null && inStep(c).length > 0
-      ? `Amounts in this step are written for ${scaledFrom} ${scaledFrom === 1 ? "serving" : "servings"}, not ${cook.servings}.`
-      : null;
-  const speech = (c: CookCard) =>
-    [stepSpeech(c, steps.length), servingsNote(c)].filter(Boolean).join(" ");
+  // The step's own words keep the recipe's amounts. True of a step with no
+  // figures too, where it is shown but not worth saying.
+  const servingsNote =
+    scaledFrom === null
+      ? null
+      : `This step is worded for ${scaledFrom} ${scaledFrom === 1 ? "serving" : "servings"}. You're cooking ${cook.servings}.`;
+  const speech = (c: CookCard) => {
+    const words = stepSpeech(c, steps.length);
+    return servingsNote && c.kind === "step" && /\p{N}/u.test(c.text)
+      ? `${words} ${servingsNote}`
+      : words;
+  };
 
   const go = (to: number) => {
     setCookCard(to);
@@ -174,8 +173,8 @@ export default function CoachCookPanel({
       : card.kind === "ready"
         ? "Get ready"
         : `Step ${card.number} of ${steps.length}`;
-  const named = inStep(card);
-  const note = servingsNote(card);
+  const named =
+    card?.kind === "step" ? stepIngredients(card.text, ingredients) : [];
   const others = cook.timers.filter(
     (t) => card?.kind !== "step" || t.stepNumber !== card.number,
   );
@@ -211,7 +210,7 @@ export default function CoachCookPanel({
         ) : (
           <>
             <KitText>{trouble}</KitText>
-            <Button size="compact" onPress={endChatCook}>
+            <Button size="compact" onPress={() => stopCooking(name)}>
               Back to the chat
             </Button>
           </>
@@ -246,7 +245,9 @@ export default function CoachCookPanel({
             {card.detail ? (
               <KitText variant="secondary">{card.detail}</KitText>
             ) : null}
-            {note ? <KitText variant="secondary">{note}</KitText> : null}
+            {servingsNote ? (
+              <KitText variant="secondary">{servingsNote}</KitText>
+            ) : null}
             {named.length > 0 ? (
               <View
                 style={styles.wrapRow}

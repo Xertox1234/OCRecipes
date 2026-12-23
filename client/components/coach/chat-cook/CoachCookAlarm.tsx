@@ -13,6 +13,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
+import * as Speech from "expo-speech";
 
 import { ThemedText } from "@/components/ThemedText";
 import {
@@ -72,7 +73,10 @@ export function CoachCookAlarm({
     haptics.notification(Haptics.NotificationFeedbackType.Success);
     AccessibilityInfo.announceForAccessibility(text);
     const onTime = done.some((t) => "endsAt" in t && now - t.endsAt < LATE_MS);
-    if (onTime && !quiet && !screenReaderEnabled) speak(-now, text);
+    if (!onTime || quiet || screenReaderEnabled) return;
+    // Over a step being read: queued behind it, Next would drop it unheard.
+    Speech.stop().catch(() => {});
+    speak(-now, text);
   });
 
   // One wait until the next timer ends, not a tick.
