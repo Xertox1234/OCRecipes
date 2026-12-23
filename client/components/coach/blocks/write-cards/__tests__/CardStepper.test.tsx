@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, fireEvent } from "@testing-library/react";
 
 import { renderComponent } from "../../../../../../test/utils/render-component";
+import { reactProps } from "../../../../../../test/utils/react-props";
 import { CardStepper } from "../CardStepper";
 
 // Accessibility audit 2026-11-21 M2: the row carried role="adjustable", a
@@ -40,5 +41,24 @@ describe("CardStepper accessibility", () => {
       screen.getByLabelText("More Large eggs"),
     );
     expect(onChange).toHaveBeenCalledWith(4);
+  });
+
+  it("reads out the count, not how far along it is", () => {
+    renderComponent(
+      <>
+        <CardStepper value={2} name="Large eggs" onChange={vi.fn()} />
+        <CardStepper
+          value={1800}
+          name="Calories"
+          display="1,800 cal"
+          onChange={vi.fn()}
+        />
+      </>,
+    );
+    // The jsdom mock renders no accessibilityValue, so read the prop itself.
+    const spoken = (name: string) =>
+      reactProps(screen.getByRole("adjustable", { name })).accessibilityValue;
+    expect(spoken("Large eggs")).toEqual({ text: "2" });
+    expect(spoken("Calories")).toEqual({ text: "1,800 cal" });
   });
 });

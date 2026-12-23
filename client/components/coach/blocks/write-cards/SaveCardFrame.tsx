@@ -35,7 +35,13 @@ interface LineProps {
   icon: "check" | "rotate-ccw" | "clock";
   text: string;
   caption?: string;
-  button?: { label: string; onPress: () => void; disabled?: boolean };
+  button?: {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+    /** What it acts on, for screen readers; default is the line's text. */
+    about?: string;
+  };
   error?: string | null;
   textRef: Ref<ViewInstance>;
 }
@@ -72,6 +78,8 @@ function CardLine({ icon, text, caption, button, error, textRef }: LineProps) {
             onSecondary
             onPress={button.onPress}
             disabled={button.disabled}
+            // Older cards in the chat can show the same button.
+            accessibilityLabel={`${button.label}: ${button.about ?? text}`}
           >
             {button.label}
           </Button>
@@ -94,7 +102,7 @@ interface Props {
   undoneWords: string;
   /** Undefined when the card can't open again. */
   onAddAgain?: () => void;
-  /** What a closed card held: "Large eggs · Breakfast". */
+  /** What the card holds: "Large eggs · Breakfast". */
   summary: string;
   closedWords: string;
   askAgain?: { onPress: () => void; disabled: boolean };
@@ -163,6 +171,7 @@ export function SaveCardFrame(props: Props) {
             props.onAddAgain && {
               label: "Add again",
               onPress: props.onAddAgain,
+              about: props.summary,
             }
           }
         />

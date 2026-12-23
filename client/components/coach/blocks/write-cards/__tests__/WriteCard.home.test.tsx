@@ -109,9 +109,43 @@ describe("a save card in the new home", () => {
     expect(screen.queryByText("Logged")).toBeNull();
     expect(screen.queryByText("Large eggs")).toBeNull();
     expect(screen.getByText(LINE)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
     // Save is gone, so the screen reader goes to what it did.
     expect(focused).toEqual([LINE]);
+  });
+
+  it("keeps Save locked under the green, and one tap saves once", async () => {
+    renderComponent(<Home block={card()} />);
+    await save();
+    expect(screen.getByText("Logged")).toBeTruthy();
+    // Still "Saving…" as the green comes in: not back to "Log 72 cal".
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    fireEvent.click(screen.getByText("Saving…"));
+    await fold();
+    expect(api).toHaveBeenCalledTimes(1);
+    // The mock does count: Undo is the second call.
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it("names its row on every button, since older cards show the same ones", async () => {
+    const ask = { onPress: vi.fn(), disabled: false };
+    const view = renderComponent(
+      <Home block={card({ status: "expired" })} askAgain={ask} />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Ask again: Large eggs · Breakfast" }),
+    ).toBeTruthy();
+    view.unmount();
+    renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(`Undo: ${LINE}`);
+    expect(
+      screen.getByRole("button", { name: "Add again: Large eggs · Breakfast" }),
+    ).toBeTruthy();
   });
 
   it("does not flash a card that arrives saved", async () => {
@@ -131,12 +165,12 @@ describe("a save card in the new home", () => {
     await press("Log 144 cal");
     await fold();
     api.mockResolvedValueOnce(ok({ status: "live" }));
-    await press("Undo");
+    await press(/^Undo/);
     expect(screen.getByText("Taken out of your food log")).toBeTruthy();
     expect(screen.queryByText("Large eggs")).toBeNull();
     expect(focused.at(-1)).toBe("Taken out of your food log");
 
-    await press("Add again");
+    await press(/^Add again/);
     expect(screen.queryByText("Taken out of your food log")).toBeNull();
     expect(screen.getByRole("button", { name: "Log 144 cal" })).toBeTruthy();
     expect(focused.at(-1)).toContain("Large eggs");
@@ -149,8 +183,8 @@ describe("a save card in the new home", () => {
     await save();
     await fold();
     api.mockResolvedValueOnce(ok({ status: "live" }));
-    await press("Undo");
-    await press("Add again");
+    await press(/^Undo/);
+    await press(/^Add again/);
     await save();
     await fold();
     expect(screen.getByText(LINE)).toBeTruthy();
@@ -162,7 +196,7 @@ describe("a save card in the new home", () => {
     await save();
     await fold();
     api.mockResolvedValueOnce(ok({ status: "expired" }));
-    await press("Undo");
+    await press(/^Undo/);
     expect(screen.getByText("Taken out of your food log")).toBeTruthy();
     expect(screen.queryByText("Add again")).toBeNull();
   });
@@ -196,12 +230,12 @@ describe("a save card in the new home", () => {
     await save();
     await fold();
     api.mockRejectedValueOnce(new ApiError("500: x", undefined, 500));
-    await press("Undo");
+    await press(/^Undo/);
     expect(screen.getByText("That wasn't undone. Try again.")).toBeTruthy();
     api.mockRejectedValueOnce(new ApiError("409: x", "UNDO_EXPIRED", 409));
-    await press("Undo");
+    await press(/^Undo/);
     expect(screen.getByText("It's too late to undo this.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
     expect(screen.getByText(LINE)).toBeTruthy();
   });
 
@@ -217,7 +251,7 @@ describe("a save card in the new home", () => {
     const view = renderComponent(
       <Home block={card({ status: "expired" })} askAgain={ask} />,
     );
-    await press("Ask again");
+    await press(/^Ask again/);
     expect(ask.onPress).toHaveBeenCalledTimes(1);
     view.rerender(
       <Home
@@ -225,7 +259,7 @@ describe("a save card in the new home", () => {
         askAgain={{ ...ask, disabled: true }}
       />,
     );
-    await press("Ask again");
+    await press(/^Ask again/);
     expect(ask.onPress).toHaveBeenCalledTimes(1);
     view.rerender(<Home block={card({ status: "replaced" })} askAgain={ask} />);
     expect(screen.getByText("Replaced by a newer card")).toBeTruthy();
