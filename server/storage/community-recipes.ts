@@ -31,6 +31,7 @@ import {
   communityToSearchable,
   type SearchIndexableCommunityRecipe,
 } from "../lib/search-index";
+import { addSharedRecipeToIndex } from "./shared-recipe-index";
 import { deriveRecipeAllergens } from "@shared/constants/allergens";
 import { deriveRecipeDietConflicts } from "@shared/constants/diet-conflicts";
 import { deleteImagesIfUnreferenced } from "./account-images";
@@ -207,13 +208,7 @@ export async function updateRecipePublicStatus(
     .returning();
   if (recipe) {
     if (recipe.isPublic) {
-      addToIndex(communityToSearchable(recipe));
-      // A takedown may have committed, and left search, since the update above.
-      const [shared] = await db
-        .select({ id: communityRecipes.id })
-        .from(communityRecipes)
-        .where(and(own, eq(communityRecipes.isPublic, true)));
-      if (!shared) removeFromIndex(`community:${recipe.id}`);
+      await addSharedRecipeToIndex(recipe);
     } else {
       removeFromIndex(`community:${recipe.id}`);
     }

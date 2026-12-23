@@ -231,23 +231,52 @@ describe("recipe takedown storage", () => {
     });
   });
 
-  it("a share handled after a takedown doesn't return it to search", async () => {
-    // The takedown commits, and leaves search, after the share's own update
-    // but before the share adds to search.
-    const add = vi.mocked(addToIndex).getMockImplementation()!;
-    let takedown: Promise<unknown> | undefined;
-    vi.mocked(addToIndex).mockImplementationOnce((doc) => {
-      takedown = tx
-        .update(communityRecipes)
-        .set({ isPublic: false, takenDownAt: new Date() })
-        .where(eq(communityRecipes.id, recipeId))
-        .execute();
-      add(doc);
+  // Someone else's change commits, and leaves search, before our add to search.
+  describe("a change racing the add to search", () => {
+    /** Runs `change` after the next add, before the check that follows it. */
+    const afterNextAdd = (change: () => Promise<unknown>) => {
+      const add = vi.mocked(addToIndex).getMockImplementation()!;
+      vi.mocked(addToIndex).mockImplementationOnce((doc) => {
+        add(doc);
+        const select = tx.select.bind(tx) as (fields: unknown) => {
+          from: (table: unknown) => { where: (w: unknown) => Promise<unknown> };
+        };
+        vi.spyOn(tx, "select").mockImplementationOnce(((fields: unknown) => ({
+          from: (table: unknown) => ({
+            where: async (where: unknown) => {
+              await change();
+              return select(fields).from(table).where(where);
+            },
+          }),
+        })) as unknown as typeof tx.select);
+      });
+    };
+    const mine = () => eq(communityRecipes.id, recipeId);
+
+    it("a share doesn't return a recipe that was just taken down", async () => {
+      afterNextAdd(() =>
+        tx
+          .update(communityRecipes)
+          .set({ isPublic: false, takenDownAt: new Date() })
+          .where(mine()),
+      );
+      await updateRecipePublicStatus(recipeId, author.id, true);
+      expect(inIndex()).toBe(false);
     });
-    await updateRecipePublicStatus(recipeId, author.id, true);
-    await takedown;
-    expect(takedown).toBeDefined();
-    expect(inIndex()).toBe(false);
+
+    it.each([
+      [
+        "made private",
+        () =>
+          tx.update(communityRecipes).set({ isPublic: false }).where(mine()),
+      ],
+      ["deleted", () => tx.delete(communityRecipes).where(mine())],
+    ])("putting back doesn't return one just %s", async (_name, change) => {
+      await takeDownRecipe(recipeId);
+      afterNextAdd(change);
+      await putBackRecipe(recipeId);
+      expect(inIndex()).toBe(false);
+    });
   });
 
   describe("getRecipeForReview", () => {
