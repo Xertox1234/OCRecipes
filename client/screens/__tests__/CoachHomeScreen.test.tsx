@@ -385,6 +385,15 @@ describe("CoachHomeScreen: a reply's Open scanner button", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it("says to wait while a reply is on its way", () => {
+    turn.sentText = "and tomorrow?";
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Wait for this reply to finish, then scan",
+    );
+  });
+
   it("says why it cannot during a voice call", () => {
     voice.active = true;
     tap();

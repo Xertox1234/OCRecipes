@@ -28,6 +28,7 @@ const {
   mockImpact,
   speechState,
   mockToastError,
+  mockToastInfo,
   a11y,
   streamState,
 } = vi.hoisted(() => ({
@@ -39,8 +40,9 @@ const {
   },
   messagesState: { data: [] as unknown[] },
   mockImpact: vi.fn(),
-  speechState: { error: null as string | null },
+  speechState: { error: null as string | null, isListening: false },
   mockToastError: vi.fn(),
+  mockToastInfo: vi.fn(),
 }));
 
 // The camera button's send path (picker, compression, upload); the real
@@ -133,12 +135,13 @@ vi.mock("@/hooks/useChat", () => ({
 
 vi.mock("@/hooks/useSpeechToText", () => ({
   useSpeechToText: () => ({
-    isListening: false,
+    isListening: speechState.isListening,
     transcript: "",
     isFinal: false,
     volume: -2,
     startListening: vi.fn(),
     stopListening: vi.fn(),
+    cancelListening: vi.fn(),
     error: speechState.error,
   }),
 }));
@@ -175,7 +178,11 @@ vi.mock("@/hooks/useInspiredSuggestions", () => ({
 }));
 
 vi.mock("@/context/ToastContext", () => ({
-  useToast: () => ({ success: vi.fn(), error: mockToastError, info: vi.fn() }),
+  useToast: () => ({
+    success: vi.fn(),
+    error: mockToastError,
+    info: mockToastInfo,
+  }),
 }));
 
 vi.mock("@/hooks/useAccessibility", () => ({
@@ -1246,6 +1253,39 @@ describe("CoachChat — live barcode scanner", () => {
     fireEvent.click(screen.getByLabelText("Open scanner"));
     expect(photoSendFrom).toHaveBeenCalledExactlyOnceWith("scan");
     expect(screen.queryByTestId("upgrade-modal")).toBeNull();
+  });
+
+  // Asked aloud, the loop is listening again when the user taps, and the
+  // send path refuses while it is.
+  afterEach(() => {
+    speechState.isListening = false;
+    streamState.isStreaming = false;
+  });
+
+  it("while hands-free listens, the scan starts once the mic has stopped", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    speechState.isListening = true;
+    renderCoachChat({ isCoachPro: true });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    expect(photoSendFrom).not.toHaveBeenCalled();
+    speechState.isListening = false;
+    // Any render sees the mic's new state.
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a" } });
+    expect(photoSendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+  });
+
+  it("says to wait while a reply is on its way", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    streamState.isStreaming = true;
+    renderCoachChat({ isCoachPro: true });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    streamState.isStreaming = false;
+    expect(photoSendFrom).not.toHaveBeenCalled();
+    expect(mockToastInfo).toHaveBeenCalledWith(
+      "Wait for this reply to finish, then scan",
+    );
   });
 
   it("the button offers the upgrade once Coach Pro has ended", () => {

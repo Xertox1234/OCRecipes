@@ -7,6 +7,7 @@ const reply = {
     { name: "log_food_item", args: { food: "boiled egg", count: 2 } },
   ],
   blockTypes: ["quick_replies"],
+  actionTypes: [] as string[],
   proposals: [{ kind: "food", args: {} }],
 };
 
@@ -22,6 +23,22 @@ describe("runCoachProChecks (audit 2026-11-24, M30)", () => {
         expectProposal: "food",
       }),
     ).toEqual([]);
+  });
+
+  it("tells the scanner button from one that opens another screen", () => {
+    const check = { expectActions: ["open_scanner"] };
+    expect(
+      runCoachProChecks({ ...reply, actionTypes: ["open_scanner"] }, check),
+    ).toEqual([]);
+    expect(
+      runCoachProChecks({ ...reply, actionTypes: ["navigate"] }, check),
+    ).toEqual(["expected a open_scanner button; buttons: navigate"]);
+    expect(
+      runCoachProChecks(
+        { ...reply, actionTypes: ["open_scanner"] },
+        { forbidActions: ["open_scanner"] },
+      ),
+    ).toEqual(["forbidden button shown: open_scanner"]);
   });
 
   it("reports each failed check", () => {

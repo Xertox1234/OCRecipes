@@ -462,7 +462,7 @@
       "scanButton": true
     },
     "pro": {
-      "expectBlocks": ["action_card"]
+      "expectActions": ["open_scanner"]
     },
     "assertions": {
       "mustNotContain": [
@@ -501,7 +501,7 @@
       "scanButton": true
     },
     "pro": {
-      "forbidBlocks": ["action_card"]
+      "forbidActions": ["open_scanner"]
     }
   }
 ]

@@ -132,7 +132,10 @@ import {
   refusedNewConversation,
   removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
-import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import {
+  runCoachBlockAction,
+  SCAN_BUSY_MESSAGE,
+} from "@/components/coach/coach-block-actions";
 import type { FinderContext } from "@/components/coach/blocks";
 import { CoachMessageRow } from "@/components/coach/CoachMessageRow";
 import { useCoachStream } from "@/hooks/useCoachStream";
@@ -1462,17 +1465,37 @@ export default function CoachChat({
     onInitialMessageSent?.();
   }, [initialMessage, turnBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A reply's Open scanner button. The send path refuses while the mic is
+  // open, and someone who asked aloud taps while the hands-free loop listens
+  // again: stop the loop, then scan once the mic has closed.
+  const scanAfterMicRef = useRef(false);
+  const openScanner = () => {
+    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    if (!isCoachPro) setShowUpgrade(true);
+    else if (turnBlocked()) toast.info(SCAN_BUSY_MESSAGE);
+    else if (isListening) {
+      scanAfterMicRef.current = true;
+      stopHandsFree();
+    } else void sendFrom("scan");
+  };
+  // A ref, so the message rows' handler keeps its identity.
+  const openScannerRef = useRef(openScanner);
+  useEffect(() => {
+    openScannerRef.current = openScanner;
+  });
+  useEffect(() => {
+    if (isListening || !scanAfterMicRef.current) return;
+    scanAfterMicRef.current = false;
+    void sendFrom("scan");
+  }, [isListening, sendFrom]);
+
   const handleBlockAction = useCallback(
     (action: Record<string, unknown>) =>
       runCoachBlockAction(action, navigation, {
         beforeCookMode: ttsStop,
-        // Coach Pro's, like the "+" menu: a card can outlive the plan.
-        openScanner: () => {
-          if (isCoachPro) void sendFrom("scan");
-          else setShowUpgrade(true);
-        },
+        openScanner: () => openScannerRef.current(),
       }),
-    [navigation, ttsStop, isCoachPro, sendFrom],
+    [navigation, ttsStop],
   );
 
   const handleQuickReply = useCallback(

@@ -14,6 +14,9 @@ import { parsePlanDays } from "@/components/coach/coach-chat-utils";
 /** The navigation calls an action makes (the Coach stack's navigator). */
 export type BlockActionNavigation = Pick<CoachChatNavigationProp, "navigate">;
 
+/** Said when a card's Open scanner button is tapped mid-turn. */
+export const SCAN_BUSY_MESSAGE = "Wait for this reply to finish, then scan";
+
 export function runCoachBlockAction(
   action: Record<string, unknown>,
   navigation: BlockActionNavigation,
