@@ -1,5 +1,11 @@
-import React, { useRef, type ComponentProps } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import React, { type ComponentProps, type RefObject } from "react";
+import {
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import {
   GestureDetector,
   useSimultaneousGestures,
@@ -15,6 +21,9 @@ import { FocusRing } from "./FocusRing";
 import { ZoomLabel } from "./ZoomLabel";
 
 interface CameraShellProps {
+  /** The wrapper's handle on the `<Camera>` (it converts barcode boxes). */
+  cameraRef: RefObject<VisionCameraRef | null>;
+  onLayout?: (event: LayoutChangeEvent) => void;
   device: CameraDevice;
   isActive: boolean;
   outputs: ComponentProps<typeof Camera>["outputs"];
@@ -35,6 +44,8 @@ interface CameraShellProps {
  * here never run on the no-camera fallback path.
  */
 export function CameraShell({
+  cameraRef,
+  onLayout,
   device,
   isActive,
   outputs,
@@ -42,7 +53,6 @@ export function CameraShell({
   style,
   sessionReporting,
 }: CameraShellProps) {
-  const cameraRef = useRef<VisionCameraRef>(null);
   const { reducedMotion } = useAccessibility();
   const { focusPoint, zoomLabel, tapGesture, pinchGesture } =
     useCameraFocusAndZoom({ cameraRef, device });
@@ -50,7 +60,7 @@ export function CameraShell({
 
   return (
     <GestureDetector gesture={composedGesture}>
-      <View style={[StyleSheet.absoluteFill, style]}>
+      <View style={[StyleSheet.absoluteFill, style]} onLayout={onLayout}>
         <Camera
           ref={cameraRef}
           style={StyleSheet.absoluteFill}

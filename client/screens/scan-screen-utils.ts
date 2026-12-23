@@ -3,7 +3,6 @@ import type { PhotoIntent } from "@shared/constants/preparation";
 import type { PremiumFeatureKey, PremiumFeatures } from "@shared/types/premium";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { PhotoAnalysisResponse } from "@/lib/photo-upload";
-import { LOCK_THRESHOLD_FRAMES } from "@/camera/components/ScanReticle-utils";
 import { CONTENT_TYPE_LABELS } from "@/camera/utils/content-type-label";
 import { logger } from "@/lib/logger";
 import { resolveImageUrl } from "@/lib/query-client";
@@ -231,41 +230,48 @@ export function getPremiumGate(
   return PREMIUM_GATES[contentType] ?? null;
 }
 
-/** Barcode multi-frame tracking state read from `scanPhaseRef`, not the render closure. */
+/** Barcode hold state read from `scanPhaseRef`, not the render closure. */
 export type BarcodeTrackingState =
   | { status: "idle" }
-  | { status: "tracking"; barcode: string; frameCount: number };
+  | { status: "tracking"; barcode: string; startedAt: number };
 
 export type BarcodeTrackingDecision =
-  | { action: "start"; barcode: string; frameCount: 1 }
-  | { action: "update"; frameCount: number; confidence: number }
-  | { action: "lock"; frameCount: number };
-
-// confidence reaches 1.0 at LOCK_THRESHOLD_FRAMES (7) consecutive matching
-// frames; lock fires at ≥0.85 (6 frames). Shared with ScanReticle-utils so the
-// reticle's visual confidence ring can never desync from the real lock math.
-const LOCK_CONFIDENCE_THRESHOLD = 0.85;
+  | { action: "start" }
+  | { action: "update"; progress: number }
+  | { action: "lock" };
 
 /**
- * Decide what a newly-scanned barcode frame does to the current tracking state:
- * start tracking a new barcode, accumulate confidence on the same one, or lock
- * once confidence crosses the threshold. Pure so the frame-accumulation math
- * (previously inline in ScanScreen.onBarcodeScanned) is unit-testable without a
- * camera — the multi-frame lock had zero test coverage before this.
+ * How long a barcode stays in the frame before it locks: time for the frame
+ * to close on it (about 300 ms) and for that to be seen. Milliseconds, not
+ * camera frames, so a fast camera does not lock sooner.
+ */
+export const BARCODE_HOLD_MS = 800;
+/**
+ * The hold for a code whose place on screen is not known. Long, since it
+ * cannot be shown to be in the frame, but not endless: a phone that never
+ * reports a usable box can still scan.
+ */
+export const UNPLACED_BARCODE_HOLD_MS = 2500;
+/** No read of the held code for this long: it left, and the hold is over. */
+export const BARCODE_LOST_MS = 500;
+
+/**
+ * Decide what a read of a framed barcode does to the hold: start it on a new
+ * code, carry it on, or lock once the code has been held long enough. Pure so
+ * the timing is unit-testable without a camera.
  */
 export function evaluateBarcodeDetection(
   tracking: BarcodeTrackingState,
   scannedBarcode: string,
+  now: number,
+  holdMs: number = BARCODE_HOLD_MS,
 ): BarcodeTrackingDecision {
   if (tracking.status === "idle" || scannedBarcode !== tracking.barcode) {
-    return { action: "start", barcode: scannedBarcode, frameCount: 1 };
+    return { action: "start" };
   }
-  const frameCount = tracking.frameCount + 1;
-  const confidence = Math.min(frameCount / LOCK_THRESHOLD_FRAMES, 1.0);
-  if (confidence >= LOCK_CONFIDENCE_THRESHOLD) {
-    return { action: "lock", frameCount };
-  }
-  return { action: "update", frameCount, confidence };
+  const held = now - tracking.startedAt;
+  if (held >= holdMs) return { action: "lock" };
+  return { action: "update", progress: Math.max(0, held / holdMs) };
 }
 
 /**

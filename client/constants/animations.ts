@@ -144,6 +144,14 @@ export const reticleSettleSpringConfig: WithSpringConfig = {
   stiffness: 250,
 };
 
+/** The scan frame closing on a held barcode and following it: settles in
+ *  about 300 ms with no overshoot, so it lands before the barcode locks. */
+export const reticleHugSpringConfig: WithSpringConfig = {
+  damping: 32,
+  mass: 1,
+  stiffness: 260,
+};
+
 /** A message you just sent settling into place: a short fade with a small
  *  rise on a strong ease-out — present, not a swoop across the screen. */
 export const chatSentEntrance = {

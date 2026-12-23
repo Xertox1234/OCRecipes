@@ -1,7 +1,12 @@
 // client/camera/components/ScanReticle-utils.ts
 import type { ScanPhase } from "../types/scan-phase";
+import {
+  BARCODE_RETICLE,
+  getHugTarget,
+  isPlaced,
+} from "../utils/barcode-framing";
 
-export const BARCODE_RETICLE = { width: 260, height: 160 } as const;
+export { BARCODE_RETICLE };
 export const LABEL_RETICLE = { width: 200, height: 270 } as const;
 export type FrameShape = "barcode" | "label" | "front" | "photo";
 
@@ -16,8 +21,7 @@ export const FRAME_SIZES: Record<
   photo: { width: 280, height: 300 },
 };
 
-// Shared with scan-screen-utils' lock decision — the reticle's confidence ring
-// and the actual barcode-lock math must derive from the same frame budget.
+// Frames the Coach's scanner holds a code for (coach-barcode-pacing-utils).
 export const LOCK_THRESHOLD_FRAMES = 7;
 // Confidence colour stops (white → amber → green) — semantic design values,
 // cannot use theme in a worklet. Shared by every barcode viewfinder.
@@ -30,18 +34,6 @@ export interface ReticleTarget {
   height: number;
 }
 
-// bounds are camera-space normalized (0.0–1.0)
-function boundsToTarget(
-  bounds: { x: number; y: number; width: number; height: number },
-  screenWidth: number,
-  screenHeight: number,
-): Pick<ReticleTarget, "cx" | "cy"> {
-  return {
-    cx: (bounds.x + bounds.width / 2) * screenWidth,
-    cy: (bounds.y + bounds.height / 2) * screenHeight,
-  };
-}
-
 export function getReticleTarget(
   phase: ScanPhase,
   screenWidth: number,
@@ -49,18 +41,17 @@ export function getReticleTarget(
   shape?: FrameShape,
 ): ReticleTarget {
   const center = { cx: screenWidth / 2, cy: screenHeight / 2 };
-  if (shape && phase.type !== "BARCODE_TRACKING") {
-    return { ...center, ...FRAME_SIZES[shape] };
+  // The frame closes on the code while it is held and stays on it once it is
+  // found, so what was scanned is plain to see. A code with no box (typed in)
+  // leaves the frame at rest.
+  if (
+    (phase.type === "BARCODE_TRACKING" || phase.type === "BARCODE_LOCKED") &&
+    isPlaced(phase.bounds)
+  ) {
+    return getHugTarget(phase.bounds);
   }
+  if (shape) return { ...center, ...FRAME_SIZES[shape] };
   switch (phase.type) {
-    case "BARCODE_TRACKING": {
-      const { cx, cy } = boundsToTarget(
-        phase.bounds,
-        screenWidth,
-        screenHeight,
-      );
-      return { cx, cy, ...BARCODE_RETICLE };
-    }
     case "BARCODE_LOCKED":
     case "LABEL_PROMPTED":
     case "STEP2_REVIEWING":
@@ -73,6 +64,7 @@ export function getReticleTarget(
     // addition is a tsc error here.
     case "IDLE":
     case "HUNTING":
+    case "BARCODE_TRACKING":
     case "SESSION_COMPLETE":
     case "CLASSIFYING":
     case "SMART_CONFIRMED":
@@ -87,7 +79,7 @@ export function getConfidenceFromPhase(phase: ScanPhase): number {
     case "HUNTING":
       return 0;
     case "BARCODE_TRACKING":
-      return Math.min(phase.frameCount / LOCK_THRESHOLD_FRAMES, 1.0);
+      return phase.progress;
     // Every phase from BARCODE_LOCKED onward is at or past a confident lock.
     // Explicit cases, not a fall-through, so a future ScanPhase addition is a
     // tsc error here.

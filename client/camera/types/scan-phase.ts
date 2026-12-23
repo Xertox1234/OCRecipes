@@ -30,7 +30,8 @@ export interface ProductSummary {
   verificationLevel?: VerificationLevel;
 }
 
-type Bounds = NonNullable<BarcodeResult["bounds"]>;
+/** The code's place on screen, in view points; zero-size when not known. */
+type Bounds = NonNullable<BarcodeResult["viewBounds"]>;
 
 export type ScanPhase =
   | { type: "IDLE" }
@@ -39,7 +40,10 @@ export type ScanPhase =
       type: "BARCODE_TRACKING";
       barcode: string;
       bounds: Bounds;
-      frameCount: number;
+      /** When the hold on this code began (ms). */
+      startedAt: number;
+      /** How far the hold has got, 0 to 1. */
+      progress: number;
       resume?: ResumablePhase;
     }
   | {
@@ -136,13 +140,18 @@ export type ResumablePhase = Extract<
   { type: "LABEL_PROMPTED" | "STEP2_CONFIRMED" }
 >;
 
-/** Bounds for a typed-in barcode: a zero-size box at screen centre. */
-export const MANUAL_ENTRY_BOUNDS = { x: 0.5, y: 0.5, width: 0, height: 0 };
+/** Bounds for a code with no place on screen (typed in): a zero-size box. */
+export const MANUAL_ENTRY_BOUNDS = { x: 0, y: 0, width: 0, height: 0 };
 
 export type ScanAction =
   | { type: "CAMERA_READY" }
-  | { type: "FIRST_BARCODE_DETECTED"; barcode: string; bounds: Bounds }
-  | { type: "BARCODE_UPDATED"; bounds: Bounds }
+  | {
+      type: "FIRST_BARCODE_DETECTED";
+      barcode: string;
+      bounds: Bounds;
+      at: number;
+    }
+  | { type: "BARCODE_UPDATED"; bounds: Bounds; progress: number }
   | { type: "BARCODE_LOCKED" }
   // `barcode` names the lookup this answers; the reducer drops it unless it
   // matches the barcode locked now (a slow reply must not land on a newer lock).
