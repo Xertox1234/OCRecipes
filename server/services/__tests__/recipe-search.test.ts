@@ -472,16 +472,27 @@ describe("rebuildSearchIndex", () => {
     expect(mockedStorage.getAllPublicCommunityRecipes).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves out a recipe removed while the index is loading", async () => {
-    const id = communityToSearchable(baseCommunityRecipe).id;
-    const loading = initSearchIndex();
-    removeFromIndex(id);
-    await loading;
-    const { results } = await searchRecipes({}, "user1");
-    expect(results.map((r) => r.id)).toEqual([
+  it.each([
+    [
+      "community",
+      communityToSearchable(baseCommunityRecipe).id,
       mealPlanToSearchable(baseMealPlanRecipe, []).id,
-    ]);
-  });
+    ],
+    [
+      "personal",
+      mealPlanToSearchable(baseMealPlanRecipe, []).id,
+      communityToSearchable(baseCommunityRecipe).id,
+    ],
+  ])(
+    "leaves out a %s recipe removed while the index is loading",
+    async (_kind, removed, kept) => {
+      const loading = initSearchIndex();
+      removeFromIndex(removed);
+      await loading;
+      const { results } = await searchRecipes({}, "user1");
+      expect(results.map((r) => r.id)).toEqual([kept]);
+    },
+  );
 
   it("keeps one that was removed and added again while loading", async () => {
     const doc = communityToSearchable(baseCommunityRecipe);

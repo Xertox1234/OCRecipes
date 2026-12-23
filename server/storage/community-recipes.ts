@@ -186,6 +186,26 @@ export async function createRecipeWithLimitCheck(
 }
 
 /**
+ * Add a recipe to search after an update that shared it. A takedown, unshare or
+ * delete may have committed, and left search, since that update, so check again.
+ */
+export async function addSharedRecipeToIndex(
+  recipe: CommunityRecipe,
+): Promise<void> {
+  addToIndex(communityToSearchable(recipe));
+  const [shared] = await db
+    .select({ id: communityRecipes.id })
+    .from(communityRecipes)
+    .where(
+      and(
+        eq(communityRecipes.id, recipe.id),
+        eq(communityRecipes.isPublic, true),
+      ),
+    );
+  if (!shared) removeFromIndex(`community:${recipe.id}`);
+}
+
+/**
  * Share or unshare the author's own recipe. "taken_down" when we took it down
  * after a report: sharing is refused inside the update itself, so a request
  * racing the takedown can't get past it. Undefined when it is not theirs.
@@ -206,13 +226,7 @@ export async function updateRecipePublicStatus(
     .returning();
   if (recipe) {
     if (recipe.isPublic) {
-      addToIndex(communityToSearchable(recipe));
-      // A takedown may have committed, and left search, since the update above.
-      const [shared] = await db
-        .select({ id: communityRecipes.id })
-        .from(communityRecipes)
-        .where(and(own, eq(communityRecipes.isPublic, true)));
-      if (!shared) removeFromIndex(`community:${recipe.id}`);
+      await addSharedRecipeToIndex(recipe);
     } else {
       removeFromIndex(`community:${recipe.id}`);
     }
