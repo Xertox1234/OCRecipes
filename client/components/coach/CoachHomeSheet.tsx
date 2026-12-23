@@ -39,7 +39,10 @@ export function CoachHomeSheet({
     backdropOpacity: 0.35,
     backdropPressBehavior: "close",
   });
-  const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef, open);
+  // Without `open`: present() mounts the sheet a frame later, and one
+  // dismissed before that never calls onDismiss, so the chat would stay hidden
+  // from TalkBack. Until the sheet animates, back is not its business.
+  const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
   useEffect(() => {
     if (open) sheetRef.current?.present();
