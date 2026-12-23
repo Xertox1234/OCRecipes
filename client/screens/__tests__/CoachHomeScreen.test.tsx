@@ -22,7 +22,20 @@ const {
   voice,
   finderOptions,
   sendFinderAction,
+  recipes,
 } = vi.hoisted(() => ({
+  recipes: {
+    options: {} as object,
+    card: null as null | object,
+    state: {
+      savedIds: new Map<number, number>(),
+      savingIds: new Set<number>(),
+      favouriteIds: new Set<number>(),
+      onSave: () => {},
+      onFavourite: () => {},
+      onOpen: () => {},
+    },
+  },
   voice: { active: false },
   sendFinderAction: vi.fn(async () => true),
   finderOptions: {
@@ -42,6 +55,7 @@ const {
       renderMessage: (row: { message: object }) => React.ReactNode;
       onWatchedVisibleChange: (visible: boolean) => void;
       onAwayFromEndChange: (away: boolean) => void;
+      extraData: object;
     },
   },
   plus: { disabled: undefined as boolean | undefined },
@@ -86,6 +100,18 @@ vi.mock("@/components/coach/coach-block-actions", () => ({
 vi.mock("@/components/UpgradeModal", () => ({ UpgradeModal: () => null }));
 vi.mock("@/components/ChatBubble", () => ({
   ChatBubble: (p: { content: string }) => <p>{p.content}</p>,
+}));
+vi.mock("@/hooks/useCoachHomeRecipes", () => ({
+  useCoachHomeRecipes: (options: object) => {
+    recipes.options = options;
+    return recipes.state;
+  },
+}));
+vi.mock("@/components/coach/CoachGeneratedRecipe", () => ({
+  CoachGeneratedRecipe: (p: object) => {
+    recipes.card = p;
+    return <span>recipe card</span>;
+  },
 }));
 vi.mock("@/hooks/useCoachHomeFinder", () => ({
   useCoachHomeFinder: (options: unknown) => {
@@ -336,6 +362,88 @@ describe("CoachHomeScreen: recipe search cards", () => {
   it("other replies keep their text", () => {
     draw(reply);
     expect(screen.getByText("Here is today so far.")).toBeTruthy();
+  });
+});
+
+describe("CoachHomeScreen: a recipe the Coach wrote", () => {
+  const written = (id: number, savedRecipeId?: number) => ({
+    id,
+    conversationId: 33,
+    role: "assistant",
+    content: "Here's a recipe for you!",
+    createdAt: "2026-12-22T12:00:00Z",
+    metadata: {
+      metadataVersion: 1,
+      recipe: {
+        title: "Soup",
+        description: "",
+        difficulty: "Easy",
+        timeEstimate: "30 minutes",
+        servings: 2,
+        ingredients: [],
+        instructions: [],
+        dietTags: [],
+      },
+      allergenWarning: "Contains milk",
+      imageUrl: null,
+      ...(savedRecipeId && { savedRecipeId }),
+    },
+  });
+  const show = (message: ReturnType<typeof written>) => {
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [written(9), message] }] },
+    };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message })}</>);
+  };
+  const fresh = { ...recipes.state };
+  beforeEach(() => {
+    recipes.state = fresh;
+    recipes.card = null;
+  });
+
+  it("is drawn under its reply, with the chat it came from", () => {
+    show(written(8));
+    expect(screen.getByText("Here's a recipe for you!")).toBeTruthy();
+    expect(recipes.card).toMatchObject({
+      messageId: 8,
+      conversationId: 33,
+      live: false,
+      savedId: null,
+      saving: false,
+      favourited: false,
+    });
+    expect(recipes.options).toEqual({
+      loaded: true,
+      newestReplyId: 9,
+      newestRecipe: { title: "Soup", allergenWarning: "Contains milk" },
+    });
+  });
+
+  it("knows an earlier save from the reply alone, and its heart", () => {
+    recipes.state = { ...fresh, favouriteIds: new Set([90]) };
+    show(written(8, 90));
+    expect(recipes.card).toMatchObject({ savedId: 90, favourited: true });
+  });
+
+  // The list redraws its rows only when this changes.
+  it("tells the list when it is being saved, saved or a favourite", () => {
+    const state = {
+      savedIds: new Map([[8, 90]]),
+      savingIds: new Set([8]),
+      favouriteIds: new Set([90]),
+    };
+    recipes.state = { ...fresh, ...state };
+    show(written(8));
+    expect(list.props.extraData).toMatchObject(state);
+  });
+
+  it("other replies have none", () => {
+    timeline.value = loaded;
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    expect(recipes.card).toBeNull();
   });
 });
 

@@ -65,6 +65,12 @@ import {
   todayLineHidden,
   todayLogReply,
 } from "@/components/coach/today-line-utils";
+import { CoachGeneratedRecipe } from "@/components/coach/CoachGeneratedRecipe";
+import {
+  type GeneratedRecipe,
+  generatedRecipe,
+} from "@/components/coach/generated-recipe-utils";
+import { useCoachHomeRecipes } from "@/hooks/useCoachHomeRecipes";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import { useLocalToday } from "@/hooks/useLocalToday";
@@ -82,6 +88,7 @@ import {
   buildTimelineRows,
   dayLabel,
   timelineBody,
+  type TimelineMessage,
 } from "@/components/coach/timeline-utils";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
@@ -188,6 +195,17 @@ export default function CoachHomeScreen() {
     }
     return timelineCards(map, isCoachPro);
   }, [rows, isCoachPro]);
+
+  // The recipes the Coach wrote: saved on the reply itself, not as a block.
+  const recipesByMessage = useMemo(() => {
+    const map = new Map<number, GeneratedRecipe>();
+    for (const row of rows) {
+      if (row.kind !== "message" || row.message.role !== "assistant") continue;
+      const made = generatedRecipe(row.message.metadata);
+      if (made) map.set(row.message.id, made);
+    }
+    return map;
+  }, [rows]);
 
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
@@ -365,8 +383,28 @@ export default function CoachHomeScreen() {
     onUpgrade: () => setShowUpgrade(true),
   });
 
+  const newestMade =
+    liveReplyId === null ? undefined : recipesByMessage.get(liveReplyId);
+  const {
+    savedIds,
+    savingIds,
+    favouriteIds,
+    onSave: onSaveRecipe,
+    onFavourite: onFavouriteRecipe,
+    onOpen: onOpenRecipe,
+  } = useCoachHomeRecipes({
+    loaded: timeline.data !== undefined,
+    newestReplyId: liveReplyId,
+    newestRecipe: newestMade
+      ? {
+          title: newestMade.recipe.title,
+          allergenWarning: newestMade.allergenWarning,
+        }
+      : null,
+  });
+
   const renderMessage = useCallback(
-    (row: { message: { id: number; role: string; content: string } }) => {
+    (row: { message: TimelineMessage }) => {
       const m = row.message;
       if (m.role === "user") {
         return <ChatBubble role="user" content={m.content} />;
@@ -374,6 +412,8 @@ export default function CoachHomeScreen() {
       if (m.role !== "assistant") return null;
       const blocks = blocksByMessage.get(m.id) ?? NO_BLOCKS;
       const text = replyText(m.content, blocks);
+      const made = recipesByMessage.get(m.id);
+      const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
       return (
         <View>
           {text.bubble.trim().length > 0 ? (
@@ -395,6 +435,20 @@ export default function CoachHomeScreen() {
             finderPaused={finderPaused}
             adjustChoices={adjustChoices}
           />
+          {made ? (
+            <CoachGeneratedRecipe
+              messageId={m.id}
+              conversationId={m.conversationId}
+              made={made}
+              live={m.id === liveReplyId}
+              savedId={savedId}
+              saving={savingIds.has(m.id)}
+              favourited={savedId !== null && favouriteIds.has(savedId)}
+              onSave={onSaveRecipe}
+              onFavourite={onFavouriteRecipe}
+              onOpen={onOpenRecipe}
+            />
+          ) : null}
         </View>
       );
     },
@@ -411,6 +465,13 @@ export default function CoachHomeScreen() {
       finder,
       finderPaused,
       adjustChoices,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
+      onSaveRecipe,
+      onFavouriteRecipe,
+      onOpenRecipe,
     ],
   );
   // The list redraws a row only when its data or this changes.
@@ -424,6 +485,10 @@ export default function CoachHomeScreen() {
       cardEdits,
       finder,
       finderPaused,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
     }),
     [
       liveReplyId,
@@ -434,6 +499,10 @@ export default function CoachHomeScreen() {
       cardEdits,
       finder,
       finderPaused,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
     ],
   );
 

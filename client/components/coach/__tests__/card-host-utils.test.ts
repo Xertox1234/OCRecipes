@@ -96,7 +96,7 @@ describe("latestAssistantId", () => {
       kind: "message" as const,
       key: `msg-${id}`,
       day: "d",
-      message: { id, role, content: "", createdAt: "" },
+      message: { id, conversationId: 7, role, content: "", createdAt: "" },
     });
     expect(
       latestAssistantId([

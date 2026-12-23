@@ -33,7 +33,13 @@ const rows: TimelineRow[] = [
     kind: "message",
     key: "msg-1",
     day: "2026-12-15",
-    message: { id: 1, role: "user", content: "hello", createdAt: "x" },
+    message: {
+      id: 1,
+      conversationId: 7,
+      role: "user",
+      content: "hello",
+      createdAt: "x",
+    },
   },
 ];
 
