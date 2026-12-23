@@ -280,7 +280,12 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     justifyContent: "center",
   },
-  words: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  words: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
   wordsStacked: { alignSelf: "stretch" },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
