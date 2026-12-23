@@ -54,6 +54,11 @@ vi.mock("@react-navigation/bottom-tabs", async () => {
   };
 });
 
+// Every animated style the navigator made, to work out again once its effects
+// have run: the stand-in reads them during render only.
+const animatedStyles = vi.hoisted(() => ({
+  made: [] as (() => { transform?: { translateY?: number }[] })[],
+}));
 vi.mock("react-native-reanimated", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("react-native-reanimated")>();
@@ -61,6 +66,10 @@ vi.mock("react-native-reanimated", async (importOriginal) => {
   return {
     ...actual,
     withTiming: vi.fn(actual.withTiming),
+    useAnimatedStyle: (style: (typeof animatedStyles.made)[number]) => {
+      animatedStyles.made.push(style);
+      return style();
+    },
     // One value for good, as in the app: a new one each render would run the
     // effects that depend on it again.
     useSharedValue: (init: number) =>
@@ -188,6 +197,22 @@ const isShown = (el: HTMLElement) => el.style.display !== "none";
 const isHiddenFromReaders = (el: HTMLElement) =>
   el.getAttribute("aria-hidden") === "true";
 
+/** Times the Coach sheet slid up. */
+const slides = () =>
+  vi
+    .mocked(withTiming)
+    .mock.calls.filter(([, config]) => config?.duration === SHEET_OPEN_MS);
+
+/** The tab bar is slid down by its own height and a bit, out of sight. */
+const isTabBarOffScreen = () => {
+  const height = parseFloat(
+    screen.getByTestId("sheet-tab-bar-slot").style.height,
+  );
+  return animatedStyles.made.some(
+    (style) => style().transform?.[0]?.translateY === height + 24,
+  );
+};
+
 // Android back: a live list of listeners, newest first, like the real one.
 let backListeners: (() => boolean)[] = [];
 const pressBack = () => {
@@ -202,6 +227,7 @@ beforeEach(() => {
   mockAccessibility.reducedMotion = false;
   mockCoachV2.enabled = false;
   backListeners = [];
+  animatedStyles.made = [];
   vi.spyOn(RN.BackHandler, "addEventListener").mockImplementation(
     (_event, listener) => {
       const handler = listener as () => boolean;
@@ -271,6 +297,21 @@ describe("SheetTabNavigator", () => {
     act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
     expect(screen.getByText("Grocery list page")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Close Coach" })).toBeNull();
+  });
+
+  it("leaves and returns as before with a screen pushed inside the Coach: tab bar back, then the slide", () => {
+    renderComponent(<App />);
+    // The chat first: linked to directly, the screen would be the stack's root.
+    act(() => navRef.navigate("CoachTab"));
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    expect(isTabBarOffScreen()).toBe(true);
+
+    act(() => navRef.navigate("ProfileTab"));
+    expect(isTabBarOffScreen()).toBe(false);
+
+    vi.mocked(withTiming).mockClear();
+    act(() => navRef.navigate("CoachTab"));
+    expect(slides()).toHaveLength(1);
   });
 
   it("gives the tab bar's slot a real height, so iOS keeps its buttons in the accessibility tree", () => {
@@ -380,10 +421,6 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
   // from below the screen the answer is "not at all", and it stays there.
   it("slides the chat up, but never a screen that is open on top of it", () => {
     renderComponent(<App />);
-    const slides = () =>
-      vi
-        .mocked(withTiming)
-        .mock.calls.filter(([, config]) => config?.duration === SHEET_OPEN_MS);
     const awayAndBack = () => {
       act(() => navRef.navigate("MealPlanTab"));
       vi.mocked(withTiming).mockClear();
@@ -403,6 +440,16 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     act(() => navRef.goBack());
     expect(navRef.getCurrentRoute()?.name).toBe("Chat");
     expect(slides()).toHaveLength(0);
+  });
+
+  it("shows the tab bar when the switch goes off with a screen still open on the chat", () => {
+    const { rerender } = renderComponent(<App />);
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    act(() => navRef.navigate("ProfileTab"));
+
+    mockCoachV2.enabled = false;
+    rerender(<App />);
+    expect(isTabBarOffScreen()).toBe(false);
   });
 
   it("leaves Android back to a modal opened over the Coach", () => {
