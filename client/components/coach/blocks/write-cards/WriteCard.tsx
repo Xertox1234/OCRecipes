@@ -348,10 +348,14 @@ export default function WriteCard({
       haptics.notification(Haptics.NotificationFeedbackType.Error);
       if (home) {
         const { message, retry, stale } = saveFailure(err);
-        // Undo is ready in case the card, read again, turns out to be saved.
-        update({ error: message, retry, undoVisible: stale });
-        // Refused, or no answer: read how the card really stands.
-        if (stale) void refresh();
+        update({ error: message, retry });
+        // Refused, or no answer: read how the card really stands. What this
+        // phone did before no longer counts, and Undo is ready in case the
+        // card turns out to be saved.
+        if (stale) {
+          update({ status: null, actedOn: null, undoVisible: true });
+          void refresh();
+        }
       } else {
         update({ error: saveErrorMessage(err) });
       }

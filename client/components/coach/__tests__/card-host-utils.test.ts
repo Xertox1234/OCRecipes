@@ -67,7 +67,7 @@ describe("askAgainTexts", () => {
   });
 
   it("has nothing to send when the words answered the Coach's question", () => {
-    const chips = row(6, "assistant", "Pick a meal.");
+    const form = row(6, "assistant", "Tell me more.");
     const texts = askAgainTexts([
       row(1, "user", "Log two eggs"),
       row(2, "assistant", "Sure. Which meal? 🍳"),
@@ -75,10 +75,10 @@ describe("askAgainTexts", () => {
       row(4, "assistant", "Here is a card"),
       row(5, "user", "Log an apple"),
       {
-        ...chips,
+        ...form,
         message: {
-          ...chips.message,
-          metadata: { blocks: [{ type: "quick_replies", options: [] }] },
+          ...form.message,
+          metadata: { blocks: [{ type: "form" }] },
         },
       },
       row(7, "user", "Lunch"),
@@ -88,6 +88,24 @@ describe("askAgainTexts", () => {
       [2, "Log two eggs"],
       [6, "Log an apple"],
     ]);
+  });
+
+  it("sends a new request that followed suggestions", () => {
+    const reply = row(2, "assistant", "You have 900 kcal left.");
+    const texts = askAgainTexts([
+      row(1, "user", "How is my day?"),
+      {
+        ...reply,
+        message: {
+          ...reply.message,
+          // The Coach adds these to nearly every reply.
+          metadata: { blocks: [{ type: "quick_replies", options: [] }] },
+        },
+      },
+      row(3, "user", "Log an apple"),
+      row(4, "assistant", "Here is a card"),
+    ]);
+    expect(texts.get(4)).toBe("Log an apple");
   });
 
   it("takes a new day's words as a new request", () => {

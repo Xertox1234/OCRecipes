@@ -132,14 +132,17 @@ export function drawsOwnLine(block: CoachBlock): boolean {
   return block.type === "write_card" && block.status !== "live";
 }
 
-/** The reply asked for something: its last words, or chips or a form. */
+/**
+ * The reply asked for something: its last words, or a form. Not its quick
+ * replies: the Coach adds those to nearly every reply, as suggestions.
+ */
 function asksUser(content: string, metadata: unknown): boolean {
   // Only an emoji or a closing mark may follow the question mark.
   if (/\?[^\p{L}\p{N}]*$/u.test(content)) return true;
   const blocks = (metadata as { blocks?: unknown } | null | undefined)?.blocks;
   return (
     Array.isArray(blocks) &&
-    blocks.some((b: { type?: string } | null) => ONE_TIME.has(b?.type ?? ""))
+    blocks.some((b: { type?: string } | null) => b?.type === "form")
   );
 }
 

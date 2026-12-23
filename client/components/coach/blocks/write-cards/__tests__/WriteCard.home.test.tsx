@@ -288,6 +288,39 @@ describe("a save card in the new home", () => {
     expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
   });
 
+  it("keeps Undo for a save that landed, also after a retry while offline", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    onlineManager.setOnline(false);
+    try {
+      await press(/^Try again/);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    expect(screen.getByText(/^You're offline/)).toBeTruthy();
+    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    await fold();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("shows a save that landed also when the card was undone before", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    await fold();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
   it("sends nothing while offline, and says nothing changed", async () => {
     onlineManager.setOnline(false);
     try {
