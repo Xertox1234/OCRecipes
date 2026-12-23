@@ -22,12 +22,21 @@ export function CoachHomeSheet({
   title,
   open,
   onClosed,
+  over = false,
+  covered = false,
+  footer,
   children,
 }: {
   title: string;
   open: boolean;
   /** The sheet has gone: until then it holds the screen reader's focus. */
   onClosed: () => void;
+  /** A small sheet on top of another one, as tall as its content. */
+  over?: boolean;
+  /** Another sheet is on top: hidden from TalkBack, as the chat is. */
+  covered?: boolean;
+  /** Stays in view under the scrolled content. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
@@ -44,38 +53,66 @@ export function CoachHomeSheet({
   // from TalkBack. Until the sheet animates, back is not its business.
   const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
+  // Closed by its screen (`open` went false) or by the person (`onClosed`
+  // first). Never dismissed unless presented: gorhom would then refuse to show
+  // it the next time.
+  const presented = useRef(false);
   useEffect(() => {
+    if (open === presented.current) return;
+    presented.current = open;
     if (open) sheetRef.current?.present();
-  }, [open]);
+    else close();
+  }, [open, close]);
+  const onDismiss = useCallback(() => {
+    presented.current = false;
+    onClosed();
+  }, [onClosed]);
 
+  const header = <SheetHeader title={title} onDone={close} />;
   return (
     <BottomSheetModal
       ref={sheetRef}
-      snapPoints={SNAP_POINTS}
-      enableDynamicSizing={false}
+      // gorhom shrinks the sheet below by default ("switch").
+      stackBehavior={over ? "push" : undefined}
+      snapPoints={over ? undefined : SNAP_POINTS}
+      enableDynamicSizing={over}
+      // As tall as its content, but never under the clock.
+      topInset={over ? insets.top : undefined}
       onChange={onSheetChange}
       onAnimate={onSheetAnimate}
-      onDismiss={onClosed}
+      onDismiss={onDismiss}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
     >
       {/* On this inner View: BottomSheetModal never forwards it
           (docs/solutions/conventions/
           a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md). */}
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <SheetHeader title={title} onDone={close} />
+      <View
+        style={over ? undefined : styles.sheet}
+        // Also while covered: iOS then reads only the sheet on top. Turned off
+        // here, VoiceOver would reach this sheet's handle behind the other.
+        accessibilityViewIsModal
+        accessibilityElementsHidden={covered}
+        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+      >
+        {over ? null : header}
         <BottomSheetScrollView
           contentContainerStyle={{
-            paddingHorizontal: Spacing.lg,
             // The sheet reaches the screen's edge: clear Android's buttons.
-            paddingBottom: insets.bottom + Spacing.xl,
+            paddingBottom: (footer ? 0 : insets.bottom) + Spacing.xl,
           }}
         >
-          {children}
+          {/* Inside, so the sheet's height counts it. */}
+          {over ? header : null}
+          <View style={styles.content}>{children}</View>
         </BottomSheetScrollView>
+        {footer}
       </View>
     </BottomSheetModal>
   );
 }
 
-const styles = StyleSheet.create({ sheet: { flex: 1 } });
+const styles = StyleSheet.create({
+  sheet: { flex: 1 },
+  content: { paddingHorizontal: Spacing.lg },
+});

@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useEffect, type Ref } from "react";
+import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -21,6 +21,8 @@ interface ReceiptProps extends ReceiptParts {
   undone?: boolean;
   /** Inside a control that carries the label itself: not its own stop. */
   nested?: boolean;
+  /** The text, for moving a screen reader to a line that just appeared. */
+  textRef?: Ref<ViewInstance>;
 }
 
 /**
@@ -33,6 +35,7 @@ export function Receipt({
   onUndo,
   undone,
   nested,
+  textRef,
   ...parts
 }: ReceiptProps) {
   const { theme } = useTheme();
@@ -63,6 +66,7 @@ export function Receipt({
   return (
     <Animated.View style={[styles.row, style]}>
       <View
+        ref={textRef}
         style={styles.textWrap}
         accessible={!nested}
         importantForAccessibility={nested ? "no-hide-descendants" : "auto"}

@@ -60,7 +60,9 @@ beforeEach(() => {
   });
 });
 const show = () =>
-  render(<FullWeek />, { wrapper: createQueryWrapper().wrapper });
+  render(<FullWeek onPick={vi.fn()} />, {
+    wrapper: createQueryWrapper().wrapper,
+  });
 
 describe("FullWeek", () => {
   it("shows seven days from today with their meals", async () => {

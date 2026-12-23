@@ -113,11 +113,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: Spacing.md,
     width: "100%",
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.md,
   },
   headerTitle: {
+    // Wraps at large text sizes instead of pushing "Done" off the screen.
+    flexShrink: 1,
     fontSize: 17,
     fontFamily: FontFamily.semiBold,
   },
