@@ -3,6 +3,7 @@ import * as Speech from "expo-speech";
 
 import { useToast } from "@/context/ToastContext";
 import { IMAGE_REGEX } from "@/components/markdown-text-utils";
+import { beginReading } from "@/lib/speaking";
 
 /**
  * Split text into sentences on `.`, `!`, `?` followed by whitespace or end-of-string.
@@ -67,6 +68,9 @@ export function useTTS(options: UseTTSOptions = {}): UseTTSReturn {
   const [speakingMessageId, setSpeakingMessageId] = useState<number | null>(
     null,
   );
+  useEffect(() => {
+    if (isSpeaking) return beginReading();
+  }, [isSpeaking]);
   const sentenceQueueRef = useRef<string[]>([]);
   const currentMessageIdRef = useRef<number | null>(null);
   const activeRef = useRef(false);

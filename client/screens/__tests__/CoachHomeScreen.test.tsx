@@ -34,6 +34,7 @@ const {
   sendFinderAction,
   sendFrom,
   toastInfo,
+  toastError,
   recipes,
   pro,
   cards,
@@ -41,13 +42,27 @@ const {
   menu,
   lists,
   mic,
+  words,
+  phone,
 } = vi.hoisted(() => ({
   /** What the recipe hook was asked for. */
   cooked: { asked: [] as unknown[] },
   mic: {
     props: {} as { onSend: (text: string) => boolean | void },
     send: vi.fn(async (_text: string) => true),
+    mode: "off",
   },
+  /** Cook mode's listening, and what it was given. */
+  words: {
+    args: {} as {
+      allowed: boolean;
+      paused: boolean;
+      onPhrase: (said: string) => void;
+      onStopped: (why: "not-allowed" | "failed") => void;
+    },
+    state: { available: true, on: false, start: vi.fn(), stop: vi.fn() },
+  },
+  phone: { speaking: false, screenReader: false },
   menu: {
     props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
   },
@@ -57,6 +72,7 @@ const {
   pro: { value: true },
   sendFrom: vi.fn(),
   toastInfo: vi.fn(),
+  toastError: vi.fn(),
   recipes: {
     options: {} as object,
     card: null as null | object,
@@ -129,20 +145,40 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     children?: React.ReactNode;
     inlineBanner?: React.ReactNode;
     placeholder?: string;
+    fieldAdornment?: React.ReactNode;
   }) => (
     <div data-testid="chat" data-placeholder={props.placeholder}>
       {props.children}
       {props.inlineBanner}
+      {props.fieldAdornment}
     </div>
   ),
 }));
 vi.mock("@/components/coach/HoldToTalk", () => ({
-  HoldToTalkMic: () => null,
+  HoldToTalkMic: (p: { listen?: { on: boolean; toggle: () => void } }) =>
+    p.listen ? (
+      <button onClick={p.listen.toggle} data-on={p.listen.on}>
+        listen
+      </button>
+    ) : null,
   VoicePanel: () => null,
   useHoldToTalk: (p: typeof mic.props) => {
     mic.props = p;
-    return { mode: "off" };
+    return { mode: mic.mode };
   },
+}));
+vi.mock("@/hooks/useSpokenWords", () => ({
+  useSpokenWords: (args: typeof words.args) => {
+    words.args = args;
+    return words.state;
+  },
+}));
+vi.mock("@/lib/speaking", () => ({ useSpeaking: () => phone.speaking }));
+vi.mock("@/hooks/useAccessibility", () => ({
+  useAccessibility: () => ({
+    reducedMotion: false,
+    screenReaderEnabled: phone.screenReader,
+  }),
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({
   CoachDrawer: (props: typeof menu.props) => {
@@ -285,7 +321,7 @@ vi.mock("@/components/coach/TimelineList", () => ({
   },
 }));
 vi.mock("@/context/ToastContext", () => ({
-  useToast: () => ({ info: toastInfo, error: vi.fn(), success: vi.fn() }),
+  useToast: () => ({ info: toastInfo, error: toastError, success: vi.fn() }),
 }));
 vi.mock("@/hooks/usePremiumFeatures", () => ({
   usePremiumFeature: () => pro.value,
@@ -603,6 +639,81 @@ describe("CoachHomeScreen: cooking", () => {
     fireEvent.click(screen.getByText("step"));
     act(() => void mic.props.onSend("next"));
     expect(mic.send).toHaveBeenLastCalledWith("next");
+  });
+
+  describe("listening for the words", () => {
+    afterEach(() => {
+      Object.assign(words.state, { available: true, on: false });
+      Object.assign(phone, { speaking: false, screenReader: false });
+      mic.mode = "off";
+      plus.open = false;
+    });
+    const button = () => screen.queryByText("listen");
+
+    it("is offered at the step only, and off once docked", () => {
+      const view = tapCard(start);
+      expect(words.args).toMatchObject({ allowed: true, paused: false });
+      fireEvent.click(button()!);
+      expect(words.state.start).toHaveBeenCalledOnce();
+      words.state.on = true;
+      view.rerender(<CoachHomeScreen />);
+      expect(chat().dataset.placeholder).toBe("Say “next” or “repeat”");
+      expect(button()!.dataset.on).toBe("true");
+      fireEvent.click(button()!);
+      expect(words.state.stop).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByText("step"));
+      expect(words.args.allowed).toBe(false);
+      expect(button()).toBeNull();
+    });
+
+    it("moves the step on a word, and sends nothing it hears", () => {
+      mic.send.mockClear();
+      tapCard(start);
+      act(() => words.args.onPhrase("what's next?"));
+      expect(screen.getByText("step").dataset.heard).toBeUndefined();
+      act(() => words.args.onPhrase("Repeat."));
+      expect(screen.getByText("step").dataset.heard).toBe("repeat");
+      expect(mic.send).not.toHaveBeenCalled();
+    });
+
+    it("waits while the phone speaks, the mic is held or a menu is open", () => {
+      const view = tapCard(start);
+      const again = () => {
+        view.rerender(<CoachHomeScreen />);
+        return words.args;
+      };
+      phone.speaking = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      phone.speaking = false;
+      expect(again().paused).toBe(false);
+      mic.mode = "hold";
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      mic.mode = "off";
+      expect(again().paused).toBe(false);
+      plus.open = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+    });
+
+    it("is not offered with a screen reader, or where the phone can't", () => {
+      phone.screenReader = true;
+      const view = tapCard(start);
+      expect(button()).toBeNull();
+      expect(words.args.allowed).toBe(false);
+      phone.screenReader = false;
+      words.state.available = false;
+      view.rerender(<CoachHomeScreen />);
+      expect(button()).toBeNull();
+    });
+
+    it("says why it ended", () => {
+      tapCard(start);
+      words.args.onStopped("failed");
+      words.args.onStopped("not-allowed");
+      expect(toastError.mock.calls.flat()).toEqual([
+        "Listening stopped. You can hold the mic and say “next”.",
+        "Allow the microphone in Settings to say “next” and “repeat”.",
+      ]);
+    });
   });
 
   it("leaves the chat as it was once cooking ends", () => {

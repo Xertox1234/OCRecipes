@@ -60,6 +60,9 @@ import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText } from "@/components/kit";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { EmptyState } from "@/components/EmptyState";
+import { useAccessibility } from "@/hooks/useAccessibility";
+import { useSpokenWords } from "@/hooks/useSpokenWords";
+import { useSpeaking } from "@/lib/speaking";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
@@ -393,11 +396,13 @@ export default function CoachHomeScreen() {
     word: CookWord;
     n: number;
   } | null>(null);
+  const obeyCookWord = (word: CookWord) =>
+    setCookHeard((prev) => ({ word, n: (prev?.n ?? 0) + 1 }));
   const talk = useHoldToTalk({
     onSend: (text) => {
       const word = atStep ? cookWord(text) : null;
       if (word) {
-        setCookHeard((prev) => ({ word, n: (prev?.n ?? 0) + 1 }));
+        obeyCookWord(word);
         return false;
       }
       void send(text).then((sent) => {
@@ -409,13 +414,48 @@ export default function CoachHomeScreen() {
     onError: (message) => toast.error(message),
     disabled: micDisabled,
   });
-  const micButton =
-    inputText.trim() && talk.mode === "off" ? null : (
-      <HoldToTalkMic talk={talk} disabled={micDisabled} />
-    );
-
   // Nothing is read aloud into it.
   const micOn = talk.mode !== "off" || voice.active;
+
+  // A tap at the step keeps listening for the words, on the phone only, until
+  // the next tap. A screen reader would talk into it, so there a tap asks the
+  // Coach as elsewhere.
+  const speaking = useSpeaking();
+  const { screenReaderEnabled } = useAccessibility();
+  const spoken = useSpokenWords({
+    allowed: atStep && isFocused && !screenReaderEnabled,
+    paused:
+      speaking ||
+      micOn ||
+      composerBusy ||
+      menuOpen ||
+      plusMenu.open ||
+      sheets.anyOpen,
+    words: ["next", "back", "repeat"],
+    onPhrase: (said) => {
+      const word = cookWord(said);
+      if (word) obeyCookWord(word);
+    },
+    onStopped: (why) =>
+      toast.error(
+        why === "not-allowed"
+          ? "Allow the microphone in Settings to say “next” and “repeat”."
+          : "Listening stopped. You can hold the mic and say “next”.",
+      ),
+  });
+  const canListen = atStep && spoken.available && !screenReaderEnabled;
+  const micButton =
+    inputText.trim() && talk.mode === "off" && !spoken.on ? null : (
+      <HoldToTalkMic
+        talk={talk}
+        disabled={micDisabled}
+        listen={
+          canListen
+            ? { on: spoken.on, toggle: spoken.on ? spoken.stop : spoken.start }
+            : undefined
+        }
+      />
+    );
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
 
@@ -698,7 +738,13 @@ export default function CoachHomeScreen() {
           isStreaming={isStreaming || isSendingPhoto}
           leadingAdornment={plusButton}
           fieldAdornment={micButton}
-          placeholder={atStep ? "Ask about this step" : "Ask your Coach"}
+          placeholder={
+            spoken.on
+              ? "Say “next” or “repeat”"
+              : atStep
+                ? "Ask about this step"
+                : "Ask your Coach"
+          }
           inputAccessibilityLabel="Message your Coach"
           multilineInput
           submitOnReturn
