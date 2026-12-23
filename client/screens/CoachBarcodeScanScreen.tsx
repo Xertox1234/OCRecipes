@@ -369,7 +369,7 @@ export default function CoachBarcodeScanScreen() {
   }, [phase]);
 
   // Asked once nothing covers the camera: a card's own words come first.
-  const stepPrompt = teachingUp ? null : getStepPrompt(pacing);
+  const stepPrompt = scanPaused ? null : getStepPrompt(pacing);
   useEffect(
     () => (stepPrompt ? announceLater(stepPrompt) : undefined),
     [stepPrompt],
@@ -585,7 +585,9 @@ export default function CoachBarcodeScanScreen() {
       }
       onClose={() => navigation.goBack()}
       title={null}
-      onHelp={() => setHelpVisible(true)}
+      // Not on a step that moves on by itself: the scanner would change, or
+      // close, under the open sheet.
+      onHelp={view.exampleKey ? () => setHelpVisible(true) : null}
       topAccessory={
         view.note && !teachingUp ? (
           <View style={styles.note} accessible accessibilityLabel={spokenNote}>

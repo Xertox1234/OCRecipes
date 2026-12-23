@@ -75,6 +75,13 @@ describe("ManualBarcodeSheet", () => {
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
+  it("takes a 14-digit case code by default", () => {
+    const props = renderSheet();
+    fireEvent.change(input(), { target: { value: "10049000028918" } });
+    fireEvent.click(submit());
+    expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("10049000028918");
+  });
+
   it("refuses a 14-digit case code where one cannot be looked up", () => {
     render(
       <ManualBarcodeSheet

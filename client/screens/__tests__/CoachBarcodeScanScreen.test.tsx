@@ -83,8 +83,12 @@ vi.mock("@/lib/feature-tips-storage", () => ({
 vi.mock("@/camera/components/CoachHint", async () => {
   const { createElement } = await import("react");
   return {
-    CoachHint: (p: { message: string }) =>
-      createElement("span", null, p.message),
+    CoachHint: (p: { message: string; announce?: boolean }) =>
+      createElement(
+        "span",
+        { "data-testid": "hint", "data-announce": String(p.announce) },
+        p.message,
+      ),
   };
 });
 
@@ -846,6 +850,33 @@ describe("CoachBarcodeScanScreen", () => {
       expect(screen.getByText("Got it")).toBeDefined();
     });
 
+    it("offers help only on a step that waits for the user", () => {
+      openArmed();
+      expect(screen.getByLabelText("Scan help")).toBeDefined();
+      hold("4006381333931");
+      // This step moves on by itself: the scanner would change under the help.
+      expect(screen.queryByLabelText("Scan help")).toBeNull();
+      advance(READ_MS);
+      expect(screen.queryByLabelText("Scan help")).toBeNull();
+      advance(REVEAL_MS);
+      expect(screen.getByLabelText("Scan help")).toBeDefined();
+    });
+
+    it("speaks each step once: the hint while aiming, then the prompts", () => {
+      openArmed();
+      const hintSpeaks = () =>
+        screen.getByTestId("hint").getAttribute("data-announce");
+      expect(hintSpeaks()).toBe("true");
+      hold("4006381333931");
+      advance(READ_MS);
+      advance(REVEAL_MS);
+      advance(600);
+      expect(hintSpeaks()).toBe("false");
+      expect(announce).not.toHaveBeenCalledWith(
+        expect.stringContaining("step in progress"),
+      );
+    });
+
     it("suggests more when nothing has scanned for a while", () => {
       openArmed();
       advance(5200);
@@ -891,6 +922,15 @@ describe("CoachBarcodeScanScreen", () => {
       fireEvent.click(screen.getByLabelText("Scan help"));
       expectNoScan();
     });
+  });
+
+  it("does not speak the prompt behind the help sheet", () => {
+    toLabelStep("4006381333931");
+    fireEvent.click(screen.getByLabelText("Scan help"));
+    advance(600);
+    expect(announce).not.toHaveBeenCalledWith(
+      "Now take a photo of the nutrition label, or skip it.",
+    );
   });
 
   it("asks for the label only once its example card is closed", () => {
