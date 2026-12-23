@@ -10,6 +10,7 @@ import {
   TOGGLE_GROCERY_ITEM_KEY,
   toggleGroceryItemFn,
   settleGroceryToggle,
+  type ToggleGroceryItemVars,
 } from "@/lib/mutation-defaults";
 import { groceryAmountGrows } from "@shared/lib/grocery-amount";
 import type { GroceryList, GroceryListItem } from "@shared/schema";
@@ -81,7 +82,13 @@ export function useCreateGroceryList(meta?: MutationErrorMeta) {
   });
 }
 
-export function useToggleGroceryItem() {
+/**
+ * `onFailed` is hook-level, as for the amounts below. A caller that passes it
+ * shows the failure, which the global toast skips for a 4xx.
+ */
+export function useToggleGroceryItem(options?: {
+  onFailed?: (vars: ToggleGroceryItemVars) => void;
+}) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -90,38 +97,35 @@ export function useToggleGroceryItem() {
     mutationKey: TOGGLE_GROCERY_ITEM_KEY,
     mutationFn: toggleGroceryItemFn,
     onMutate: async ({ listId, itemId, isChecked }) => {
-      await queryClient.cancelQueries({
-        queryKey: ["/api/meal-plan/grocery-lists", listId],
-      });
-
-      const prev = queryClient.getQueryData<GroceryListWithItems>([
-        "/api/meal-plan/grocery-lists",
-        listId,
-      ]);
-
-      if (prev) {
-        queryClient.setQueryData<GroceryListWithItems>(
-          ["/api/meal-plan/grocery-lists", listId],
-          {
-            ...prev,
-            items: prev.items.map((item) =>
-              item.id === itemId ? { ...item, isChecked } : item,
-            ),
-          },
+      const key = groceryListKey(listId);
+      await queryClient.cancelQueries({ queryKey: key });
+      const prevItem = queryClient
+        .getQueryData<GroceryListWithItems>(key)
+        ?.items.find((item) => item.id === itemId);
+      if (prevItem) {
+        changeCachedItem(queryClient, listId, itemId, (item) => ({
+          ...item,
+          isChecked,
+        }));
+      }
+      return { prevItem };
+    },
+    onError: (_err, vars, context) => {
+      const { prevItem } = context ?? {};
+      if (prevItem) {
+        changeCachedItem(queryClient, vars.listId, vars.itemId, (item) =>
+          item.isChecked === vars.isChecked
+            ? { ...item, isChecked: prevItem.isChecked }
+            : item,
         );
       }
-
-      return { prev };
+      options?.onFailed?.(vars);
     },
-    onError: (_err, { listId }, context) => {
-      if (context?.prev) {
-        queryClient.setQueryData(
-          ["/api/meal-plan/grocery-lists", listId],
-          context.prev,
-        );
-      }
+    onSettled: (_data, _err, vars) => {
+      if (!isLastItemChange(queryClient, vars.listId)) return;
+      settleGroceryToggle(queryClient, vars);
     },
-    onSettled: (_data, _err, vars) => settleGroceryToggle(queryClient, vars),
+    meta: options?.onFailed && { silentError: true },
   });
 }
 
@@ -220,32 +224,60 @@ export function useUpdateGroceryItemAmount(options?: {
         const flags = groceryAmountGrows(prevItem, next)
           ? { isChecked: false, checkedAt: null, addedToPantry: false }
           : {};
-        replaceCachedItem(queryClient, listId, {
-          ...prevItem,
+        changeCachedItem(queryClient, listId, itemId, (item) => ({
+          ...item,
           ...next,
           ...flags,
-        });
+        }));
       }
       return { prevItem };
     },
-    // Put back this row only: a whole-list snapshot would also undo ticks
-    // and taps made on other rows while the request was out.
+    // Put back only what this change wrote, and only while it still shows: a
+    // tick or a later tap made while the request was out stays.
     onError: (_err, vars, context) => {
-      if (context?.prevItem) {
-        replaceCachedItem(queryClient, vars.listId, context.prevItem);
+      const { prevItem } = context ?? {};
+      if (prevItem) {
+        const { quantity, unit, count } = vars;
+        const written = { quantity: String(quantity), unit, count };
+        changeCachedItem(queryClient, vars.listId, vars.itemId, (item) => {
+          if (
+            item.quantity !== written.quantity ||
+            item.unit !== unit ||
+            item.count !== count
+          ) {
+            return item;
+          }
+          const flags = groceryAmountGrows(prevItem, written)
+            ? {
+                isChecked: item.isChecked || prevItem.isChecked,
+                checkedAt: prevItem.checkedAt,
+                addedToPantry: prevItem.addedToPantry,
+              }
+            : {};
+          return {
+            ...item,
+            quantity: prevItem.quantity,
+            unit: prevItem.unit,
+            count: prevItem.count,
+            ...flags,
+          };
+        });
       }
       options?.onFailed?.(vars);
     },
-    onSettled: (_data, _err, { listId }) =>
-      settleAfterLastAmountTap(queryClient, listId),
+    onSettled: (_data, _err, { listId }) => {
+      if (!isLastItemChange(queryClient, listId)) return;
+      void queryClient.invalidateQueries({ queryKey: groceryListKey(listId) });
+    },
     meta: { silentError: true },
   });
 }
 
-function replaceCachedItem(
+function changeCachedItem(
   queryClient: QueryClient,
   listId: number,
-  replacement: GroceryListItem,
+  itemId: number,
+  change: (item: GroceryListItem) => GroceryListItem,
 ) {
   queryClient.setQueryData<GroceryListWithItems>(
     ["/api/meal-plan/grocery-lists", listId],
@@ -253,24 +285,25 @@ function replaceCachedItem(
       list && {
         ...list,
         items: list.items.map((item) =>
-          item.id === replacement.id ? replacement : item,
+          item.id === itemId ? change(item) : item,
         ),
       },
   );
 }
 
 /**
- * Refetch once the last overlapping amount change settles. A refetch while a
- * later tap is still in flight brings back the earlier amount under it.
+ * Whether the tick or amount now settling is the last one out for its list. A
+ * refetch before then would draw over the others with what the server had.
  */
-function settleAfterLastAmountTap(queryClient: QueryClient, listId: number) {
-  // The settling mutation still counts itself while onSettled runs.
-  if (queryClient.isMutating({ mutationKey: UPDATE_GROCERY_AMOUNT_KEY }) > 1) {
-    return;
-  }
-  void queryClient.invalidateQueries({
-    queryKey: ["/api/meal-plan/grocery-lists", listId],
+function isLastItemChange(queryClient: QueryClient, listId: number) {
+  const out = queryClient.isMutating({
+    predicate: ({ options: { mutationKey }, state }) =>
+      (mutationKey?.[0] === TOGGLE_GROCERY_ITEM_KEY[0] ||
+        mutationKey?.[0] === UPDATE_GROCERY_AMOUNT_KEY[0]) &&
+      (state.variables as { listId?: number } | undefined)?.listId === listId,
   });
+  // The settling mutation still counts itself while onSettled runs.
+  return out <= 1;
 }
 
 export function useDeleteGroceryList(meta?: MutationErrorMeta) {

@@ -66,6 +66,11 @@ vi.mock("../FormBlock", () => ({
     />
   ),
 }));
+vi.mock("../GroceryListCard", () => ({
+  default: ({ listId }: { listId: number }) => (
+    <div data-testid="r-grocery-list" data-list={listId} />
+  ),
+}));
 vi.mock("../WeekPlan", () => ({
   default: (p: { snapshot: { meals: unknown[] } }) => (
     <div data-testid="r-week-plan" data-meals={p.snapshot.meals.length} />
@@ -187,6 +192,19 @@ describe("BlockRenderer", () => {
     renderComponent(<BlockRenderer block={block} heroCards />);
     const card = screen.getByTestId("r-week-plan");
     expect(card.getAttribute("data-meals")).toBe("0");
+  });
+
+  it("draws the grocery list in the new home only", () => {
+    const block: CoachBlock = {
+      type: "grocery_list",
+      listId: 9,
+      snapshot: { title: "This week", openCount: 0, boughtCount: 0, items: [] },
+    };
+    const old = renderComponent(<BlockRenderer block={block} />);
+    expect(old.container.firstChild).toBeNull();
+    renderComponent(<BlockRenderer block={block} heroCards />);
+    const card = screen.getByTestId("r-grocery-list");
+    expect(card.getAttribute("data-list")).toBe("9");
   });
 
   it("renders nothing for an unknown block type (default branch)", () => {

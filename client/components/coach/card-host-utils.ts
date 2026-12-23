@@ -48,6 +48,7 @@ const BLOCK_NAMES: Record<string, string> = {
   day_progress: "Day progress",
   day_log: "Day log",
   week_plan: "Week plan",
+  grocery_list: "Grocery list",
   week_progress: "Week progress",
   inline_chart: "Chart",
   label_compare: "Label comparison",

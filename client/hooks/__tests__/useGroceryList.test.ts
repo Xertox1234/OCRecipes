@@ -725,6 +725,47 @@ describe("useToggleGroceryItem", () => {
     expect(data?.items[0].isChecked).toBe(false);
   });
 
+  it("keeps a later tick when an earlier one fails, then refetches once", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    const key = ["/api/meal-plan/grocery-lists", 1];
+    queryClient.setQueryData(
+      key,
+      makeListData([
+        { id: 10, name: "Milk", isChecked: false },
+        { id: 20, name: "Eggs", isChecked: false },
+      ]),
+    );
+    const refetch = vi.spyOn(queryClient, "invalidateQueries");
+    const answers: { ok: () => void; fail: () => void }[] = [];
+    mockApiRequest.mockImplementation(
+      () =>
+        new Promise((resolve, reject) =>
+          answers.push({
+            ok: () => resolve({ json: async () => ({}) }),
+            fail: () => reject(new Error("Server error")),
+          }),
+        ),
+    );
+    const { result } = renderHook(() => useToggleGroceryItem(), { wrapper });
+    act(() => {
+      result.current.mutate({ listId: 1, itemId: 10, isChecked: true });
+      result.current.mutate({ listId: 1, itemId: 20, isChecked: true });
+    });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    const ticks = () =>
+      queryClient
+        .getQueryData<ReturnType<typeof makeListData>>(key)
+        ?.items.map((i) => i.isChecked);
+
+    answers[0].fail();
+    await waitFor(() => expect(ticks()).toEqual([false, true]));
+    // A read now would come back before the second tick is saved.
+    expect(refetch).not.toHaveBeenCalled();
+    answers[1].ok();
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(ticks()).toEqual([false, true]);
+  });
+
   it("calls the correct API endpoint", async () => {
     const { wrapper, queryClient } = createQueryWrapper();
 
@@ -783,6 +824,134 @@ describe("useToggleGroceryItem", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/meal-plan/grocery-lists", 1],
     });
+  });
+});
+
+describe("ticks and amounts still being saved together", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const key = (listId: number) => ["/api/meal-plan/grocery-lists", listId];
+  const milk = { id: 10, name: "Milk", quantity: "2.00", unit: "L", count: 1 };
+  const three = { listId: 1, itemId: 10, quantity: 2, unit: "L", count: 3 };
+
+  /** Both hooks over lists 1 and 2, with every request held open. */
+  function open(isChecked = false) {
+    const { wrapper, queryClient } = createQueryWrapper();
+    for (const id of [1, 2]) {
+      queryClient.setQueryData(key(id), {
+        ...makeListData([]),
+        items: [{ ...milk, isChecked }],
+      });
+    }
+    const answers: { ok: () => void; fail: () => void }[] = [];
+    mockApiRequest.mockImplementation(
+      () =>
+        new Promise((resolve, reject) =>
+          answers.push({
+            ok: () => resolve({ json: async () => ({}) }),
+            fail: () => reject(new Error("Server error")),
+          }),
+        ),
+    );
+    const onFailed = vi.fn();
+    const { result } = renderHook(
+      () => ({
+        tick: useToggleGroceryItem({ onFailed }),
+        amount: useUpdateGroceryItemAmount(),
+      }),
+      { wrapper },
+    );
+    return {
+      answers,
+      onFailed,
+      hooks: result,
+      refetch: vi.spyOn(queryClient, "invalidateQueries"),
+      row: () =>
+        queryClient.getQueryData<{
+          items: { isChecked: boolean; count: number }[];
+        }>(key(1))?.items[0],
+    };
+  }
+
+  it("refetches each list once its own changes are saved", async () => {
+    const { answers, hooks, refetch } = open();
+    act(() => {
+      hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: true });
+      hooks.current.tick.mutate({ listId: 2, itemId: 10, isChecked: true });
+    });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[0].ok();
+    await waitFor(() =>
+      expect(refetch).toHaveBeenCalledWith({ queryKey: key(1) }),
+    );
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a tick", 0],
+    ["an amount", 1],
+  ])("does not refetch over the other when %s is saved", async (_n, first) => {
+    const { answers, hooks, refetch } = open();
+    act(() => {
+      hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: true });
+      hooks.current.amount.mutate({ ...three, count: 1 });
+    });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[first].ok());
+    const saved = first === 0 ? "tick" : "amount";
+    await waitFor(() => expect(hooks.current[saved].isSuccess).toBe(true));
+    expect(refetch).not.toHaveBeenCalled();
+    answers[1 - first].ok();
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps a tick when an earlier amount fails", async () => {
+    const { answers, hooks, row } = open();
+    act(() => hooks.current.amount.mutate(three));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() =>
+      hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: true }),
+    );
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[0].fail();
+    await waitFor(() => expect(row()?.count).toBe(1));
+    expect(row()?.isChecked).toBe(true);
+  });
+
+  it("keeps an amount when an earlier tick fails, and says so", async () => {
+    const { answers, hooks, onFailed, row } = open(true);
+    act(() =>
+      hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: false }),
+    );
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => hooks.current.amount.mutate(three));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[0].fail();
+    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
+    expect(row()).toMatchObject({ isChecked: true, count: 3 });
+  });
+
+  it("keeps the latest amount when an earlier one fails", async () => {
+    const { answers, hooks, row } = open();
+    act(() => hooks.current.amount.mutate({ ...three, count: 2 }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => hooks.current.amount.mutate(three));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[0].fail());
+    expect(row()?.count).toBe(3);
+  });
+
+  it("ticks a row again when the bigger amount that unticked it fails", async () => {
+    const { answers, hooks, row } = open(true);
+    act(() => hooks.current.amount.mutate(three));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(row()?.isChecked).toBe(false);
+    answers[0].fail();
+    await waitFor(() =>
+      expect(row()).toMatchObject({ isChecked: true, count: 1 }),
+    );
   });
 });
 

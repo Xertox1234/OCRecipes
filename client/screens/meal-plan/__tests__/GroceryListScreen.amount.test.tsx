@@ -5,6 +5,10 @@ import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import GroceryListScreen from "../GroceryListScreen";
 
+const toggleOptions = vi.hoisted(() => ({
+  value: undefined as { onFailed?: () => void } | undefined,
+}));
+const mockToastError = vi.hoisted(() => vi.fn());
 const { mockToggle, mockUpdate, mockSelection, mockNotification, listItems } =
   vi.hoisted(() => ({
     mockToggle: vi.fn(),
@@ -25,6 +29,7 @@ const { mockToggle, mockUpdate, mockSelection, mockNotification, listItems } =
   }));
 
 vi.mock("@/hooks/useGroceryList", () => ({
+  groceryListKey: (id: number) => ["/api/meal-plan/grocery-lists", id],
   useGroceryListDetail: () => ({
     data: { id: 1, title: "Weekly shop", items: listItems.value },
     isLoading: false,
@@ -33,7 +38,10 @@ vi.mock("@/hooks/useGroceryList", () => ({
     isRefetching: false,
     refetch: vi.fn(),
   }),
-  useToggleGroceryItem: () => ({ mutate: mockToggle }),
+  useToggleGroceryItem: (options?: { onFailed?: () => void }) => {
+    toggleOptions.value = options;
+    return { mutate: mockToggle };
+  },
   useUpdateGroceryItemAmount: () => ({ mutate: mockUpdate }),
   useAddManualGroceryItem: () => ({ mutate: vi.fn(), isPending: false }),
   useAddGroceryItemToPantry: () => ({ mutate: vi.fn() }),
@@ -44,7 +52,7 @@ vi.mock("@/hooks/useGroceryList", () => ({
 
 vi.mock("@/context/ToastContext", () => ({
   ModalToastHost: () => null,
-  useToast: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),
+  useToast: () => ({ error: mockToastError, success: vi.fn(), info: vi.fn() }),
 }));
 
 vi.mock("@/hooks/useHaptics", () => ({
@@ -97,6 +105,17 @@ describe("GroceryListScreen — amounts", () => {
     expect(screen.getByText("3 cans")).toBeTruthy();
     expect(screen.getByLabelText("Tomatoes, 3 cans")).toBeTruthy();
   });
+});
+
+it("says when a tick wasn't saved", () => {
+  listItems.value = [
+    { id: 1, name: "Salt", isChecked: false, category: "other" },
+  ];
+  renderComponent(<GroceryListScreen />);
+  toggleOptions.value?.onFailed?.();
+  expect(mockToastError).toHaveBeenCalledWith(
+    "Couldn't update the list. Try again.",
+  );
 });
 
 describe("GroceryListScreen — − / + and the Amount picker", () => {
