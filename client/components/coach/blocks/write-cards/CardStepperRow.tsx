@@ -11,12 +11,20 @@ interface Props {
   caption: string;
   /** A line under it: more follows. */
   divided?: boolean;
+  /** Less room above and below. */
+  tight?: boolean;
   /** The row's `CardStepper`. */
   children: ReactNode;
 }
 
 /** A write card row with a counter: what is counted, then − value +. */
-export function CardStepperRow({ label, caption, divided, children }: Props) {
+export function CardStepperRow({
+  label,
+  caption,
+  divided,
+  tight,
+  children,
+}: Props) {
   const { theme } = useTheme();
   // At the accessibility text sizes the counter goes under the words; side
   // by side, "Protein" broke in two.
@@ -25,6 +33,7 @@ export function CardStepperRow({ label, caption, divided, children }: Props) {
     <View
       style={[
         styles.row,
+        tight && styles.tight,
         stacked && styles.stacked,
         divided && rowDivider(theme.border),
       ]}
@@ -49,6 +58,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingVertical: Spacing.sm,
   },
+  tight: { paddingVertical: Spacing.xs },
   stacked: { flexDirection: "column", alignItems: "flex-start" },
   text: { flex: 1 },
 });

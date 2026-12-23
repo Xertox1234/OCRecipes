@@ -40,6 +40,7 @@ export function GoalsWriteCard({ payload, edits, onEdit }: Props) {
       {payload.rows.map((row, i) => (
         <CardStepperRow
           key={row.key}
+          tight
           label={LABEL[row.key]}
           caption={
             row.current === null

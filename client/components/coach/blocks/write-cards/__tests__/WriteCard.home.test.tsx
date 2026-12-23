@@ -321,6 +321,21 @@ describe("a save card in the new home", () => {
     expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
   });
 
+  it("still offers a save that never landed after an Undo and Add again", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    view.rerender(<Home block={card({ status: "live" })} />);
+    await fold();
+    expect(screen.queryByText("Taken out of your food log")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
+  });
+
   it("sends nothing while offline, and says nothing changed", async () => {
     onlineManager.setOnline(false);
     try {
