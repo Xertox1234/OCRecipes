@@ -34,8 +34,16 @@ const {
   aiSharing,
   cameraProps,
   permissionState,
+  reticle,
   tips,
 } = vi.hoisted(() => ({
+  /** What the frame was last told to show. */
+  reticle: {
+    current: null as {
+      phase: { type: string; bounds?: unknown; progress?: number };
+      shape?: string;
+    } | null,
+  },
   mockGoBack: vi.fn(),
   mockNotification: vi.fn(),
   mockImpact: vi.fn(),
@@ -91,6 +99,14 @@ vi.mock("@/camera/components/CoachHint", async () => {
       ),
   };
 });
+
+// The frame draws in worklets (own tests); here, what this screen tells it.
+vi.mock("@/camera/components/ScanReticle", () => ({
+  ScanReticle: (p: NonNullable<typeof reticle.current>) => {
+    reticle.current = p;
+    return null;
+  },
+}));
 
 // The sheets and the carousel are their own units (own tests). Stubs render
 // only while shown, so "opens" is observable here.
@@ -285,6 +301,11 @@ describe("CoachBarcodeScanScreen", () => {
   });
 
   afterEach(() => {
+    // Send announceTogether's waiting batch: left behind, it would swallow
+    // every later test's announcements, and their silence would prove nothing.
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
     vi.useRealTimers();
     announce.mockRestore();
   });
@@ -655,6 +676,33 @@ describe("CoachBarcodeScanScreen", () => {
     expect(screen.getByText("Move back a little")).toBeDefined();
     advance(1);
     expect(screen.queryByText("Move back a little")).toBeNull();
+  });
+
+  it("closes the frame on the held code, and keeps it there once found", () => {
+    openArmed();
+    expect(reticle.current).toMatchObject({
+      phase: { type: "HUNTING" },
+      shape: "barcode",
+    });
+    holdFrames(400, ["4006381333931", IN_FRAME]);
+    expect(reticle.current?.phase).toMatchObject({
+      type: "BARCODE_TRACKING",
+      bounds: IN_FRAME,
+      progress: 400 / BARCODE_HOLD_MS,
+    });
+    advance(100);
+    holdFrames(BARCODE_HOLD_MS - 500, ["4006381333931", IN_FRAME]);
+    const locked = reticle.current?.phase;
+    expect(locked).toMatchObject({ type: "BARCODE_LOCKED", bounds: IN_FRAME });
+    advance(READ_MS);
+    expect(screen.getByText("Got it")).toBeDefined();
+    // The same object: a new one would play the lock's pop again.
+    expect(reticle.current?.phase).toBe(locked);
+    advance(REVEAL_MS);
+    expect(reticle.current).toMatchObject({
+      phase: { type: "LABEL_PROMPTED" },
+      shape: "label",
+    });
   });
 
   it("starts the hold over when the held code moves out of the frame", () => {
