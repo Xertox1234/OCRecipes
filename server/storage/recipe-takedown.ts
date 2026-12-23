@@ -83,8 +83,9 @@ export async function takeDownRecipe(recipeId: number): Promise<boolean> { // id
 }
 
 /**
- * Share a taken-down recipe again. False, and nothing changes, when we did not
- * take it down, so this can never share a recipe its author made private.
+ * Share a taken-down recipe again, always, even if its author chose "private"
+ * while it was down (the design's call). False, and nothing changes, when we
+ * did not take it down: a recipe its author keeps private stays private.
  */
 // prettier-ignore
 export async function putBackRecipe(recipeId: number): Promise<boolean> { // idor-safe: recipeId comes from a signed review token, never from the request itself
