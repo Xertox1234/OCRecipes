@@ -5,9 +5,9 @@
  * the Pro tools stay hidden, the composer mic only dictates into the box, the
  * empty chat offers the suggested prompts, and saved write cards are read-only.
  *
- * The speech mock is ONE shared state, like the real recognizer: every
- * mounted useSpeechToText instance (CoachChat's own and the dictation mic's)
- * sees the same session.
+ * The speech mock is ONE shared state for every mounted useSpeechToText
+ * (CoachChat's own and the dictation mic's). That is stricter than the real
+ * hook, which hears only the session it started.
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";

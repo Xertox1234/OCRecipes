@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook, act } from "@testing-library/react";
 
+import { useMicLive } from "@/lib/mic-live";
 import { useSpeechToText } from "../useSpeechToText";
 
 const {
@@ -63,9 +64,19 @@ async function listen(result: Speech) {
   act(() => emit("start", null));
 }
 
+/** As the phone does it: an abort is answered with an error, then the end. */
+const answerAbort = () => {
+  emit("error", { error: "aborted" });
+  emit("end", null);
+};
+
+// The phone ends whatever a test left open.
+afterEach(() => act(() => emit("end", null)));
+
 describe("useSpeechToText", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAbort.mockImplementation(answerAbort);
     mockSupportsOnDevice.mockReturnValue(false);
     mockRequestPermissionsAsync.mockResolvedValue({ granted: true });
   });
@@ -288,6 +299,27 @@ describe("useSpeechToText", () => {
     expect(mockAbort).toHaveBeenCalledOnce();
   });
 
+  it.each(["unmounted", "cancelled"])(
+    "never opens once %s while the permission was being asked",
+    async (how) => {
+      let answer: (value: { granted: boolean }) => void = () => {};
+      mockRequestPermissionsAsync.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const { result, unmount } = renderHook(() => useSpeechToText());
+      const started = result.current.startListening();
+      if (how === "unmounted") unmount();
+      else act(() => result.current.cancelListening());
+      await act(async () => {
+        answer({ granted: true });
+        await started;
+      });
+      expect(mockStart).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not abort on unmount when idle", () => {
     const { unmount } = renderHook(() => useSpeechToText());
     unmount();
@@ -326,6 +358,77 @@ describe("useSpeechToText", () => {
       );
       expect(first.current.transcript).toBe("");
       expect(second.current.transcript).toBe("eggs");
+    });
+
+    it("closes the old session before opening its own", async () => {
+      const first = renderHook(() => useSpeechToText()).result;
+      const second = renderHook(() => useSpeechToText());
+      await listen(first);
+      mockStart.mockClear();
+      mockAbort.mockImplementation(() => {});
+      let started = Promise.resolve();
+      await act(async () => {
+        started = second.result.current.startListening();
+      });
+      expect(mockAbort).toHaveBeenCalledOnce();
+      expect(first.current.isListening).toBe(false);
+      expect(mockStart).not.toHaveBeenCalled();
+      // The phone's answer to the abort is not the new session's ending.
+      await act(async () => {
+        emit("error", { error: "aborted" });
+        emit("end", null);
+        await started;
+      });
+      expect(mockStart).toHaveBeenCalledOnce();
+      act(() => emit("start", null));
+      act(() =>
+        emit("result", { isFinal: true, results: [{ transcript: "eggs" }] }),
+      );
+      expect(second.result.current).toMatchObject({
+        isListening: true,
+        transcript: "eggs",
+      });
+      mockAbort.mockClear();
+      second.unmount();
+      expect(mockAbort).toHaveBeenCalledOnce();
+    });
+
+    it("opens anyway when the phone never says the old one ended", async () => {
+      vi.useFakeTimers();
+      try {
+        const first = renderHook(() => useSpeechToText()).result;
+        const second = renderHook(() => useSpeechToText()).result;
+        await listen(first);
+        mockStart.mockClear();
+        mockAbort.mockImplementation(() => {});
+        await act(async () => {
+          void second.current.startListening();
+          await vi.advanceTimersByTimeAsync(400);
+        });
+        expect(mockStart).not.toHaveBeenCalled();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200);
+        });
+        expect(mockStart).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("every screen can tell that a microphone is on", async () => {
+      const live = renderHook(() => useMicLive()).result;
+      const mine = renderHook(() => useSpeechToText());
+      expect(live.current).toBe(false);
+      await listen(mine.result);
+      expect(live.current).toBe(true);
+      act(() => emit("end", null));
+      expect(live.current).toBe(false);
+      await listen(mine.result);
+      act(() => mine.result.current.cancelListening());
+      expect(live.current).toBe(false);
+      await listen(mine.result);
+      act(() => mine.unmount());
+      expect(live.current).toBe(false);
     });
 
     it("one that is not listening cannot stop another's", async () => {
@@ -369,6 +472,7 @@ describe("useSpeechToText on-device recognition", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAbort.mockImplementation(answerAbort);
     mockRequestPermissionsAsync.mockResolvedValue({ granted: true });
   });
 

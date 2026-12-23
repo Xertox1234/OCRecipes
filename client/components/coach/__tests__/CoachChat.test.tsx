@@ -15,6 +15,7 @@ import { act, screen, fireEvent } from "@testing-library/react";
 import * as RN from "react-native";
 import { QueryClient } from "@tanstack/react-query";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { setMicLive } from "@/lib/mic-live";
 import CoachChat from "../CoachChat";
 import { blockEntranceTotalMs } from "@/components/coach/blocks/block-entrance";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
@@ -1264,14 +1265,15 @@ describe("CoachChat — live barcode scanner", () => {
   // held until it closed would open by itself, long after the tap.
   it("while dictating, says to stop the mic and never opens later", () => {
     messagesState.data = scanReply as unknown as typeof messagesState.data;
-    speechState.isListening = true;
     renderCoachChat({ isCoachPro: true });
+    // The message box's own mic, which this chat's hook does not hear.
+    act(() => setMicLive(true));
     photoSendFrom.mockClear();
     fireEvent.click(screen.getByLabelText("Open scanner"));
     expect(mockToastInfo).toHaveBeenCalledWith("Stop the mic first, then scan");
-    speechState.isListening = false;
-    // Any render sees the mic's new state.
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a" } });
+    expect(photoHook.args).toMatchObject({ disabled: true });
+    act(() => setMicLive(false));
+    expect(photoHook.args).toMatchObject({ disabled: false });
     expect(photoSendFrom).not.toHaveBeenCalled();
   });
 
