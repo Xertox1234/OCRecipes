@@ -171,8 +171,10 @@ function lockedSummary(block: WriteCardBlock): string {
       const n = (block.payload as PantryCardPayload).rows.length;
       return `${n} pantry change${n === 1 ? "" : "s"}`;
     }
-    case "allergy":
-      return `${allergenWord((block.payload as AllergyCardPayload).allergen)} allergy`;
+    case "allergy": {
+      const word = allergenWord((block.payload as AllergyCardPayload).allergen);
+      return `${word[0].toUpperCase()}${word.slice(1)} allergy`;
+    }
     case "goals": {
       const n = (block.payload as GoalsCardPayload).rows.length;
       return `${n} daily goal${n === 1 ? "" : "s"}`;

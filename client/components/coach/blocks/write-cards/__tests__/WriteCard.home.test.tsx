@@ -311,6 +311,19 @@ describe("a save card in the new home", () => {
     expect(screen.queryByText("Ask again")).toBeNull();
   });
 
+  it("starts a closed allergy card's line with a capital", () => {
+    renderComponent(
+      <Home
+        block={card({
+          kind: "allergy",
+          payload: { allergen: "tree_nuts" },
+          status: "expired",
+        })}
+      />,
+    );
+    expect(screen.getByText("Tree nuts allergy")).toBeTruthy();
+  });
+
   it("asks again from a closed card, not from a replaced one", async () => {
     const ask = { onPress: vi.fn(), disabled: false };
     const view = renderComponent(

@@ -60,7 +60,8 @@ export function AllergyWriteCard({ payload, edits, onEdit, titled }: Props) {
             <Chip
               key={severity}
               label={SEVERITY_LABEL[severity]}
-              variant="filter"
+              // Grey "filter" chips look switched off beside the other cards.
+              variant={titled ? "outline" : "filter"}
               selected={edits.severity === severity}
               accessibilityRole="radio"
               style={styles.chip}

@@ -76,7 +76,7 @@ describe("AllergyWriteCard", () => {
   it("names the allergy on a replaced card", () => {
     renderComponent(<Harness b={{ ...block, status: "replaced" }} />);
     expect(
-      screen.getByLabelText("Replaced card: tree nuts allergy"),
+      screen.getByLabelText("Replaced card: Tree nuts allergy"),
     ).toBeDefined();
   });
 });

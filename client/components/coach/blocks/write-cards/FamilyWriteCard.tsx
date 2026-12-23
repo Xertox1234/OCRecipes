@@ -83,7 +83,8 @@ export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
                     // names its allergy, so a screen reader can tell them
                     // apart on both platforms.
                     accessibilityLabel={`${SEVERITY_LABEL[severity]}, ${label} allergy`}
-                    variant="filter"
+                    // Grey "filter" chips look switched off beside the other cards.
+                    variant={titled ? "outline" : "filter"}
                     selected={severities[i] === severity}
                     accessibilityRole="radio"
                     onPress={() => {
