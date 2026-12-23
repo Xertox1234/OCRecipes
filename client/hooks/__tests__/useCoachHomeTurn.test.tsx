@@ -47,7 +47,7 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
   useMainCoachConversation: () => main,
 }));
 
-function setup() {
+function setup(screenContext?: string) {
   const client = new QueryClient();
   const scrollToEnd = vi.fn();
   const onHandoffResend = vi.fn();
@@ -60,6 +60,7 @@ function setup() {
         openScanner: vi.fn(),
         onPickFailure: vi.fn(),
         onHandoffResend,
+        screenContext,
       }),
     {
       wrapper: ({ children }) => (
@@ -94,6 +95,18 @@ describe("useCoachHomeTurn", () => {
     expect(result.current.sentText).toBe("what's for lunch?");
     expect(result.current.inputText).toBe("");
     expect(scrollToEnd).toHaveBeenCalled();
+  });
+
+  it("tells the Coach what is being cooked, but not with a card's button", async () => {
+    const { result } = setup("On step 2 of 5");
+    await act(async () => {
+      await result.current.send("can I use butter?");
+    });
+    expect(stream.startStream).toHaveBeenCalledWith(7, "can I use butter?", {
+      writeCards: true,
+      homeCards: true,
+      screenContext: "On step 2 of 5",
+    });
   });
 
   it("does not track the reply's text on the screen", () => {
@@ -364,7 +377,7 @@ describe("useCoachHomeTurn", () => {
     };
 
     it("send the button's words with the action", async () => {
-      const { result } = setup();
+      const { result } = setup("On step 2 of 5");
       act(() => result.current.setInputText("my draft"));
       expect(await tap(result)).toBe(true);
       expect(stream.startStream).toHaveBeenCalledWith(7, "None of these", {

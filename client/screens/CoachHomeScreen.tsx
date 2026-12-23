@@ -45,7 +45,10 @@ import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import CoachCookPanel from "@/components/coach/chat-cook/CoachCookPanel";
 import { CoachCookAlarm } from "@/components/coach/chat-cook/CoachCookAlarm";
 import { CoachCookDock } from "@/components/coach/chat-cook/CoachCookDock";
-import { cookRequest } from "@/components/coach/chat-cook/cook-panel-utils";
+import {
+  cookQuestionContext,
+  cookRequest,
+} from "@/components/coach/chat-cook/cook-panel-utils";
 import {
   runCoachBlockAction,
   SCAN_BUSY_MESSAGE,
@@ -64,6 +67,7 @@ import { useShopForWeek } from "@/hooks/useShopForWeek";
 import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useAuthContext } from "@/context/AuthContext";
+import { useCookRecipe } from "@/hooks/useCookRecipe";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
@@ -256,6 +260,13 @@ export default function CoachHomeScreen() {
   // A voice call's refused Regenerate, sent again plain (set below, once the
   // call's queue exists).
   const handoffResendRef = useRef<(send: HandoffSend) => void>(() => {});
+  // A question asked while cooking tells the Coach the recipe and the step.
+  const cook = useChatCook();
+  const cookedRecipe = useCookRecipe(
+    cook?.recipeId ?? 0,
+    cook?.recipeType ?? "community",
+    cook?.servings,
+  );
   const {
     inputText,
     setInputText,
@@ -280,6 +291,7 @@ export default function CoachHomeScreen() {
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onPickFailure: (message) => toast.error(message),
     onHandoffResend: (resend) => handoffResendRef.current(resend),
+    screenContext: cook ? cookQuestionContext(cook, cookedRecipe) : undefined,
   });
 
   const body = timelineBody({
@@ -299,9 +311,8 @@ export default function CoachHomeScreen() {
     lastBody.current = body;
   }, [body]);
 
-  // A recipe cooked in the chat: its step over the timeline, or docked above
-  // the message box. Sending anything docks it, so the answer can be read.
-  const cook = useChatCook();
+  // The recipe cooked in the chat has its step over the timeline, or is docked
+  // above the message box. Sending anything docks it, so the answer can be read.
   const { user } = useAuthContext();
   const userId = user?.id != null ? String(user.id) : null;
   useEffect(() => {

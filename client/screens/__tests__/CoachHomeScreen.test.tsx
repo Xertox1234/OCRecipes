@@ -62,7 +62,10 @@ const {
   },
   navigate: vi.fn(),
   timeline: { value: {} as Record<string, unknown> },
-  turn: { sentText: null as string | null },
+  turn: {
+    sentText: null as string | null,
+    screenContext: undefined as string | undefined,
+  },
   line: {
     props: {} as { hidden: boolean; onOpenChange: (open: boolean) => void },
   },
@@ -247,24 +250,30 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
   useCoachTimeline: () => timeline.value,
 }));
 vi.mock("@/hooks/useCoachHomeTurn", () => ({
-  useCoachHomeTurn: () => ({
-    inputText: "",
-    setInputText: vi.fn(),
-    error: null,
-    atDailyLimit: false,
-    clearDailyLimit: vi.fn(),
-    sentText: turn.sentText,
-    pendingReply: null,
-    photoKind: null,
-    isStreaming: false,
-    textStore: {},
-    send: vi.fn(),
-    sendHandoff: vi.fn(),
-    sendFinderAction,
-    sendFrom,
-    isSendingPhoto: false,
-    conversationId: 7,
-  }),
+  useCoachHomeTurn: (p: { screenContext?: string }) => {
+    turn.screenContext = p.screenContext;
+    return {
+      inputText: "",
+      setInputText: vi.fn(),
+      error: null,
+      atDailyLimit: false,
+      clearDailyLimit: vi.fn(),
+      sentText: turn.sentText,
+      pendingReply: null,
+      photoKind: null,
+      isStreaming: false,
+      textStore: {},
+      send: vi.fn(),
+      sendHandoff: vi.fn(),
+      sendFinderAction,
+      sendFrom,
+      isSendingPhoto: false,
+      conversationId: 7,
+    };
+  },
+}));
+vi.mock("@/hooks/useCookRecipe", () => ({
+  useCookRecipe: () => ({ title: null, cards: [], ingredients: [] }),
 }));
 vi.mock("@/hooks/useShopForWeek", () => ({
   useShopForWeek: (onOpen: (listId: number, opener: object) => void) => ({
@@ -409,6 +418,7 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.getByText("alarm")).toBeTruthy();
     expect(screen.queryByText("docked")).toBeNull();
     expect(runCoachBlockAction).not.toHaveBeenCalled();
+    expect(turn.screenContext).toContain("Bean chili");
     // The chat stays mounted under it, out of a screen reader's way.
     expect(chatHidden()).toBe("true");
     expect(chat().dataset.placeholder).toBe("Ask about this step");
@@ -453,6 +463,7 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.queryByText("step")).toBeNull();
     expect(screen.queryByText("docked")).toBeNull();
     expect(screen.queryByText("alarm")).toBeNull();
+    expect(turn.screenContext).toBeUndefined();
     expect(chatHidden()).toBeNull();
     expect(chat().dataset.placeholder).toBe("Ask your Coach");
   });

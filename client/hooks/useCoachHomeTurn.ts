@@ -61,6 +61,7 @@ export function useCoachHomeTurn({
   openScanner,
   onPickFailure,
   onHandoffResend,
+  screenContext,
 }: {
   /** The loaded timeline, newest page and newest message first. */
   pages: readonly (readonly TimelineMessage[])[];
@@ -74,6 +75,8 @@ export function useCoachHomeTurn({
    * plain message (handoffErrorPlan): the user's question is never lost.
    */
   onHandoffResend?: (send: HandoffSend) => void;
+  /** What a question is about when it isn't in the chat: the step cooked. */
+  screenContext?: string;
 }) {
   const queryClient = useQueryClient();
   const { data: main, refetch: refetchMain } = useMainCoachConversation();
@@ -394,6 +397,8 @@ export function useCoachHomeTurn({
       writeCards: true,
       homeCards: true,
       ...(finderAction && { finderAction }),
+      // A card's button is about its card.
+      ...(screenContext && !finderAction && { screenContext }),
       ...(liveCardEdits && { liveCard: liveCardEdits }),
       ...(handoff?.regenerateOf !== undefined && {
         regenerateOf: handoff.regenerateOf,
