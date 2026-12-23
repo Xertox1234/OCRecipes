@@ -61,6 +61,7 @@ describe("todayLogReply", () => {
 describe("todayLineHidden", () => {
   const atEnd = {
     loading: false,
+    cooking: false,
     dayLogReplyId: 4,
     awayFromEnd: false,
     turnLive: false,
@@ -69,6 +70,11 @@ describe("todayLineHidden", () => {
 
   it("shows in an empty chat, where the list never reports", () => {
     expect(todayLineHidden({ ...atEnd, dayLogReplyId: null })).toBe(false);
+  });
+
+  it("makes room for the recipe being cooked", () => {
+    const state = { ...atEnd, dayLogReplyId: null };
+    expect(todayLineHidden({ ...state, cooking: true })).toBe(true);
   });
 
   it("stays away on opening to the day log, before the list reports", () => {

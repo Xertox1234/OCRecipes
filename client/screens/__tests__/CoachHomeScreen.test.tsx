@@ -9,6 +9,8 @@ import { AccessibilityInfo } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
+import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import { endChatCook, getChatCook } from "@/lib/chat-cook-session";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
 const {
@@ -25,7 +27,10 @@ const {
   sendFinderAction,
   recipes,
   pro,
+  cards,
 } = vi.hoisted(() => ({
+  /** What a tap on the stand-in card asks for. */
+  cards: { action: null as Record<string, unknown> | null },
   pro: { value: true },
   recipes: {
     options: {} as object,
@@ -86,8 +91,9 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
   CoachChatBase: (props: {
     children?: React.ReactNode;
     inlineBanner?: React.ReactNode;
+    placeholder?: string;
   }) => (
-    <div data-testid="chat">
+    <div data-testid="chat" data-placeholder={props.placeholder}>
       {props.children}
       {props.inlineBanner}
     </div>
@@ -100,13 +106,33 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({ CoachDrawer: () => null }));
 vi.mock("@/components/coach/CoachCardHost", () => ({
-  CoachCardHost: (p: { content: string; askText: string | null }) => (
+  CoachCardHost: (p: {
+    content: string;
+    askText: string | null;
+    onAction: (action: Record<string, unknown>) => void;
+  }) => (
     <div
+      onClick={() => cards.action && p.onAction(cards.action)}
       data-testid="cards"
       data-content={p.content}
       data-ask={p.askText ?? "none"}
     />
   ),
+}));
+vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
+  default: (p: { onDock: () => void }) => (
+    <button onClick={p.onDock}>step</button>
+  ),
+}));
+vi.mock("@/components/coach/chat-cook/CoachCookDock", () => ({
+  CoachCookDock: (p: { onOpen: () => void; takeFocus: boolean }) => (
+    <button onClick={p.onOpen} data-focus={p.takeFocus}>
+      docked
+    </button>
+  ),
+}));
+vi.mock("@/components/coach/chat-cook/CoachCookAlarm", () => ({
+  CoachCookAlarm: () => <span>alarm</span>,
 }));
 vi.mock("@/components/coach/coach-block-actions", () => ({
   runCoachBlockAction: vi.fn(),
@@ -318,6 +344,80 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onOpenChange(false));
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: cooking", () => {
+  const tapCard = (action: Record<string, unknown>) => {
+    cards.action = action;
+    const view = render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    fireEvent.click(screen.getByTestId("cards"));
+    return view;
+  };
+  const start = {
+    type: "navigate",
+    screen: "CookMode",
+    params: { recipeId: 7, recipeType: "community", title: "Bean chili" },
+  };
+  const chat = () => screen.getByTestId("chat");
+  const chatHidden = () =>
+    screen.getByTestId("coach-chat-area").getAttribute("aria-hidden");
+  beforeEach(() => {
+    vi.mocked(runCoachBlockAction).mockClear();
+  });
+  afterEach(() => act(() => endChatCook()));
+
+  it("opens the recipe in the chat, not on its own screen", () => {
+    tapCard(start);
+    expect(getChatCook()).toMatchObject({ recipeId: 7, title: "Bean chili" });
+    expect(screen.getByText("step")).toBeTruthy();
+    expect(screen.getByText("alarm")).toBeTruthy();
+    expect(screen.queryByText("docked")).toBeNull();
+    expect(runCoachBlockAction).not.toHaveBeenCalled();
+    // The chat stays mounted under it, out of a screen reader's way.
+    expect(chatHidden()).toBe("true");
+    expect(chat().dataset.placeholder).toBe("Ask about this step");
+    expect(line.props.hidden).toBe(true);
+  });
+
+  it("docks and opens again, also after a question was sent", () => {
+    const view = tapCard(start);
+    fireEvent.click(screen.getByText("step"));
+    expect(chatHidden()).toBeNull();
+    expect(chat().dataset.placeholder).toBe("Ask your Coach");
+    expect(screen.getByText("docked").dataset.focus).toBe("true");
+    fireEvent.click(screen.getByText("docked"));
+    expect(screen.getByText("step")).toBeTruthy();
+    turn.sentText = "What can I use instead?";
+    view.rerender(<CoachHomeScreen />);
+    expect(screen.queryByText("step")).toBeNull();
+    // Whoever sent a message stays at the message box.
+    expect(screen.getByText("docked").dataset.focus).toBe("false");
+    // The step can be looked at while the answer is on its way.
+    fireEvent.click(screen.getByText("docked"));
+    expect(screen.getByText("step")).toBeTruthy();
+  });
+
+  it("leaves the chat as it was once cooking ends", () => {
+    tapCard(start);
+    act(() => endChatCook());
+    expect(screen.queryByText("step")).toBeNull();
+    expect(screen.queryByText("docked")).toBeNull();
+    expect(screen.queryByText("alarm")).toBeNull();
+    expect(chatHidden()).toBeNull();
+    expect(chat().dataset.placeholder).toBe("Ask your Coach");
+  });
+
+  it("sends every other card action on as before", () => {
+    const open = { type: "navigate", screen: "FeaturedRecipeDetail" };
+    tapCard(open);
+    expect(getChatCook()).toBeNull();
+    expect(runCoachBlockAction).toHaveBeenCalledWith(
+      open,
+      expect.anything(),
+      {},
+    );
   });
 });
 

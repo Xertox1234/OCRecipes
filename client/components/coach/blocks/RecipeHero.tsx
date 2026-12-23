@@ -197,7 +197,16 @@ export default function RecipeHero({
               <Button
                 size="compact"
                 onPress={() =>
-                  onAction({ type: "navigate", screen: "CookMode", params })
+                  onAction({
+                    type: "navigate",
+                    screen: "CookMode",
+                    // The amounts follow the yield picked here.
+                    params: {
+                      ...params,
+                      title: recipe.title,
+                      servings: chosen,
+                    },
+                  })
                 }
                 accessibilityLabel={`Start cooking ${recipe.title}`}
               >

@@ -27,6 +27,8 @@ const sessionSchema = z.object({
   recipeId: z.number(),
   recipeType: z.enum(["community", "mealPlan"]),
   title: z.string(),
+  /** Picked on the recipe card; null: the recipe's own amounts. */
+  servings: z.number().positive().nullable(),
   /** Index into the recipe's cookCards. */
   card: z.number().int().min(0),
   timers: z.array(
@@ -46,7 +48,7 @@ const chatCookSavedSchema = z.object({
 export type ChatCookSession = z.infer<typeof sessionSchema>;
 export type ChatCookRecipe = Pick<
   ChatCookSession,
-  "recipeId" | "recipeType" | "title"
+  "recipeId" | "recipeType" | "title" | "servings"
 >;
 
 let session: ChatCookSession | null = null;
@@ -134,6 +136,7 @@ export function startChatCook(recipe: ChatCookRecipe, now = Date.now()): void {
     session.recipeType === recipe.recipeType &&
     isCurrent(session, now)
   ) {
+    if (recipe.servings !== null) change(now, { servings: recipe.servings });
     return;
   }
   save({ ...recipe, card: 0, timers: [], at: now });

@@ -103,14 +103,20 @@ describe("RecipeHero", () => {
     );
   });
 
-  it("starts cook mode on the recipe", () => {
+  it("starts cook mode on the recipe, for the servings picked", () => {
     const { onAction } = setup();
     fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("4 servings"));
     fireEvent.click(screen.getByLabelText("Start cooking Berry smoothie"));
     expect(onAction).toHaveBeenCalledWith({
       type: "navigate",
       screen: "CookMode",
-      params: { recipeId: 42, recipeType: "community" },
+      params: {
+        recipeId: 42,
+        recipeType: "community",
+        title: "Berry smoothie",
+        servings: 4,
+      },
     });
   });
 
