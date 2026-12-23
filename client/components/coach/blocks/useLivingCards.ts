@@ -127,13 +127,13 @@ export function useDayLogView(
   };
 }
 
-/** Tells a screen reader that a card has nothing to show, on both platforms. */
+/** Tells a screen reader why a card has nothing to show, on both platforms. */
 export function useSayFailed(
   status: DayLogView["status"] | "deleted",
   message: string,
 ) {
   useEffect(() => {
-    if (status === "failed")
+    if (status === "failed" || status === "deleted")
       AccessibilityInfo.announceForAccessibility(message);
   }, [status, message]);
 }

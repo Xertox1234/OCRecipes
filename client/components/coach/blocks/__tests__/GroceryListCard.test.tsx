@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, type AccessibilityActionEvent } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import GroceryListCard from "../GroceryListCard";
@@ -15,14 +15,22 @@ import { groceryListKey } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 
+/** Each row's props as last drawn: jsdom has no screen-reader actions. */
+const rows = vi.hoisted(
+  () => new Map<string, import("react-native").PressableProps>(),
+);
 // As on a phone, a button inside a row takes the touch: the row gets none.
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
-  const Pressable = (props: React.ComponentProps<typeof actual.Pressable>) => (
-    <div onClick={(event) => event.stopPropagation()}>
-      <actual.Pressable {...props} />
-    </div>
-  );
+  const Pressable = (props: React.ComponentProps<typeof actual.Pressable>) => {
+    if (props.accessibilityRole === "checkbox")
+      rows.set(String(props.accessibilityLabel), props);
+    return (
+      <div onClick={(event) => event.stopPropagation()}>
+        <actual.Pressable {...props} />
+      </div>
+    );
+  };
   return { ...actual, Pressable };
 });
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
@@ -82,6 +90,7 @@ let server: {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  rows.clear();
   server = {
     items: [
       item(1, "Beans"),
@@ -154,11 +163,15 @@ describe("GroceryListCard", () => {
   });
 
   it("says a deleted list is gone, over what was loaded or saved", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     const queryClient = show(snapshot);
     await screen.findByText("This week");
     server.error = new ApiError("404: gone", "NOT_FOUND", 404);
     await queryClient.invalidateQueries({ queryKey: groceryListKey(9) });
     expect(await screen.findByText("This list was deleted.")).toBeTruthy();
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith("This list was deleted."),
+    );
     expect(screen.queryByText("Beans")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
@@ -215,13 +228,35 @@ describe("GroceryListCard ticking", () => {
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(false));
   });
 
-  it("goes back when the save fails", async () => {
+  it("moves on to the next items once those shown are all ticked", async () => {
+    server.items.push(item(6, "Limes"));
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    show();
+    await screen.findByText("This week");
+    for (const name of ["Beans, 2 cans", "Rice, 2 times 500 g", "Salt"]) {
+      fireEvent.click(row(name));
+      await waitFor(() => expect(ticked(name)).toBe(true));
+    }
+    // A moment to put a wrong tap right.
+    expect(screen.queryByText("Tortillas")).toBeNull();
+    expect(
+      await screen.findByText("Tortillas", {}, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(screen.getByText("Limes")).toBeTruthy();
+    expect(screen.queryByText("Beans")).toBeNull();
+    expect(say).toHaveBeenCalledWith("Next: Tortillas, Limes");
+  });
+
+  it("goes back and says so when the save fails", async () => {
     server.refuse = true;
     show();
     await screen.findByText("This week");
     fireEvent.click(row("Beans, 2 cans"));
     await waitFor(() => expect(sent()).toHaveLength(1));
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(false));
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't update the list. Try again.",
+    );
   });
 
   it("says so when the last item goes in the cart", async () => {
@@ -273,7 +308,37 @@ describe("GroceryListCard amounts", () => {
     show();
     await screen.findByText("This week");
     fireEvent.click(screen.getByLabelText("Less Beans"));
-    expect(sent()).toEqual([]);
+    // A change is sent a moment after its tap: a later one shows none came.
+    fireEvent.click(screen.getByLabelText("More Beans"));
+    await waitFor(() => expect(sent()).not.toEqual([]));
+    expect(sent()).toEqual([{ quantity: 2, unit: "can", count: 1 }]);
+  });
+
+  it("gives a screen reader the buttons as the row's actions", async () => {
+    show();
+    await screen.findByText("This week");
+    const actions = (name: string) =>
+      rows.get(name)?.accessibilityActions?.map((action) => action.name);
+    const run = async (name: string, actionName: string) => {
+      await waitFor(() => row(name));
+      await act(async () =>
+        rows.get(name)!.onAccessibilityAction!({
+          nativeEvent: { actionName },
+        } as AccessibilityActionEvent),
+      );
+    };
+    expect(actions("Beans, 2 cans")).toEqual(["more", "less", "amount"]);
+    expect(actions("Salt")).toEqual(["amount"]);
+    await run("Beans, 2 cans", "more");
+    await run("Beans, 3 cans", "less");
+    await waitFor(() =>
+      expect(sent()).toMatchObject([{ quantity: 3 }, { quantity: 2 }]),
+    );
+    await run("Salt", "amount");
+    expect(await screen.findByText("1 pack")).toBeTruthy();
+    fireEvent.click(await screen.findByLabelText("Beans, 2 cans"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
+    expect(actions("Beans, 2 cans")).toEqual([]);
   });
 
   it("remembers an amount picked from the choices", async () => {

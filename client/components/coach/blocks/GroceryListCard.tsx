@@ -3,8 +3,13 @@
  * and the first items still to buy. The new Coach home draws it for a
  * `grocery_list` block, whose saved items stand in until the live list loads.
  */
-import React, { useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText, SkeletonCard } from "@/components/kit";
@@ -18,6 +23,8 @@ import { useGroceryListView, useSayFailed } from "./useLivingCards";
 import { stackCardRow } from "./write-cards/write-card-utils";
 
 const FAILED = "Your list didn't load.";
+const DELETED = "This list was deleted.";
+const NEXT_ITEMS_MS = 1500;
 
 interface Props {
   listId: number;
@@ -36,13 +43,29 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
   );
   // The items here when one was last touched (`cardItems`).
   const [held, setHeld] = useState<number[]>([]);
-  useSayFailed(status, FAILED);
+  useSayFailed(status, status === "deleted" ? DELETED : FAILED);
+  // Every row held is ticked: name the ones to move on to, after a moment to
+  // put a wrong tap right.
+  const next =
+    items && held.length > 0 && cardItems(items, held).every((i) => i.isChecked)
+      ? cardItems(items)
+          .map((i) => i.name)
+          .join(", ")
+      : "";
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => {
+      setHeld([]);
+      AccessibilityInfo.announceForAccessibility(`Next: ${next}`);
+    }, NEXT_ITEMS_MS);
+    return () => clearTimeout(timer);
+  }, [next]);
   const card = [styles.card, coachCardSurface(theme)];
 
   if (status === "deleted") {
     return (
       <View style={card}>
-        <KitText>This list was deleted.</KitText>
+        <KitText>{DELETED}</KitText>
       </View>
     );
   }

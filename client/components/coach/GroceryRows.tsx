@@ -17,6 +17,7 @@ import { SwipeableRow } from "@/components/SwipeableRow";
 import { ThemedText } from "@/components/ThemedText";
 import { useKitHaptics } from "@/components/kit";
 import { groceryStepsFrom, useGroceryAmounts } from "@/hooks/useGroceryAmounts";
+import { useToast } from "@/context/ToastContext";
 import { useToggleGroceryItem } from "@/hooks/useGroceryList";
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -46,7 +47,10 @@ export default function GroceryRows({
 }) {
   const { theme } = useTheme();
   const haptic = useKitHaptics();
-  const toggle = useToggleGroceryItem();
+  const toast = useToast();
+  const toggle = useToggleGroceryItem({
+    onFailed: () => toast.error("Couldn't update the list. Try again."),
+  });
   const amounts = useGroceryAmounts(listId);
   const [sizing, setSizing] = useState<GroceryListItem | null>(null);
 
@@ -161,7 +165,12 @@ function Row({
         ]}
       >
         {ticked ? (
-          <Feather name="check" size={14} color={theme.buttonText} />
+          <Feather
+            name="check"
+            size={14}
+            color={theme.buttonText}
+            accessible={false}
+          />
         ) : null}
       </View>
       <View style={[styles.words, stacked && styles.stacked]}>
@@ -252,6 +261,7 @@ function StepButton({
         name={icon}
         size={16}
         color={disabled ? withOpacity(theme.text, 0.3) : theme.text}
+        accessible={false}
       />
     </Pressable>
   );

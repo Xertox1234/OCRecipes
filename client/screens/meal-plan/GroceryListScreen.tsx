@@ -142,7 +142,10 @@ function GroceryItemRow({
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
-  const toggleMutation = useToggleGroceryItem();
+  const toast = useToast();
+  const toggleMutation = useToggleGroceryItem({
+    onFailed: () => toast.error("Couldn't update the list. Try again."),
+  });
 
   // Strikethrough animation: progress 0 → 1 draws a line across the name
   const strikeProgress = useSharedValue(item.isChecked ? 1 : 0);
