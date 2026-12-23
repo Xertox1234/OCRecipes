@@ -10,6 +10,7 @@ import {
   createNavigationContainerRef,
   createNavigatorFactory,
   useNavigationBuilder,
+  type ParamListBase,
 } from "@react-navigation/native";
 import { renderComponent } from "../../../test/utils/render-component";
 import { peekPendingAudience, setPendingAudience } from "@/lib/plan-audience";
@@ -77,7 +78,7 @@ const DINNER = { plannedDate: DAY, mealType: "dinner" };
 describe("adding a meal from the week", () => {
   const focus = vi.fn();
   const button = { current: {} as ViewInstance };
-  let nav: ReturnType<typeof createNavigationContainerRef>;
+  let nav: ReturnType<typeof createNavigationContainerRef<ParamListBase>>;
   beforeEach(() => {
     vi.clearAllMocks();
     (
@@ -99,7 +100,7 @@ describe("adding a meal from the week", () => {
     });
   /** Opens the week and taps "Add a meal"; the week is still closing. */
   const leave = () => {
-    nav = createNavigationContainerRef();
+    nav = createNavigationContainerRef<ParamListBase>();
     renderComponent(
       <BaseNavigationContainer ref={nav}>
         <Root.Navigator>
