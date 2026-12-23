@@ -17,33 +17,57 @@ const {
   mockSupportsOnDevice: vi.fn(),
 }));
 
-// Collect event listeners registered by useSpeechRecognitionEvent
-const eventListeners: Record<string, (event: unknown) => void> = {};
-
-vi.mock("expo-speech-recognition", () => ({
-  ExpoSpeechRecognitionModule: {
-    requestPermissionsAsync: () => mockRequestPermissionsAsync(),
-    start: (opts: unknown) => mockStart(opts),
-    stop: () => mockStop(),
-    abort: () => mockAbort(),
-    supportsOnDeviceRecognition: () => mockSupportsOnDevice(),
-  },
-  useSpeechRecognitionEvent: (
-    eventName: string,
-    listener: (event: unknown) => void,
-  ) => {
-    eventListeners[eventName] = listener;
-  },
+// Every mounted hook hears every event, as with the real native module.
+const { heardBy } = vi.hoisted(() => ({
+  heardBy: new Map<string, Set<(event: unknown) => void>>(),
 }));
+const emit = (name: string, event: unknown) =>
+  [...(heardBy.get(name) ?? [])].forEach((listener) => listener(event));
+
+vi.mock("expo-speech-recognition", async () => {
+  const { useEffect, useRef } = await import("react");
+  return {
+    ExpoSpeechRecognitionModule: {
+      requestPermissionsAsync: () => mockRequestPermissionsAsync(),
+      start: (opts: unknown) => mockStart(opts),
+      stop: () => mockStop(),
+      abort: () => mockAbort(),
+      supportsOnDeviceRecognition: () => mockSupportsOnDevice(),
+    },
+    useSpeechRecognitionEvent: (
+      name: string,
+      listener: (event: unknown) => void,
+    ) => {
+      const latest = useRef(listener);
+      useEffect(() => {
+        latest.current = listener;
+      });
+      useEffect(() => {
+        const hear = (event: unknown) => latest.current(event);
+        const all = heardBy.get(name) ?? new Set();
+        heardBy.set(name, all.add(hear));
+        return () => {
+          all.delete(hear);
+        };
+      }, [name]);
+    },
+  };
+});
+
+type Speech = { current: ReturnType<typeof useSpeechToText> };
+/** Starts it here, and the phone says it is listening. */
+async function listen(result: Speech) {
+  await act(async () => {
+    await result.current.startListening();
+  });
+  act(() => emit("start", null));
+}
 
 describe("useSpeechToText", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSupportsOnDevice.mockReturnValue(false);
-    // Clear listeners between tests
-    for (const key of Object.keys(eventListeners)) {
-      delete eventListeners[key];
-    }
+    mockRequestPermissionsAsync.mockResolvedValue({ granted: true });
   });
 
   it("starts with default state", () => {
@@ -90,18 +114,16 @@ describe("useSpeechToText", () => {
     );
   });
 
-  it("updates transcript on result event", () => {
+  it("updates transcript on result event", async () => {
     const { result } = renderHook(() => useSpeechToText());
 
     // Simulate start event
-    act(() => {
-      eventListeners["start"]?.(null);
-    });
+    await listen(result);
     expect(result.current.isListening).toBe(true);
 
     // Simulate interim result
     act(() => {
-      eventListeners["result"]?.({
+      emit("result", {
         isFinal: false,
         results: [{ transcript: "chicken" }],
       });
@@ -110,15 +132,13 @@ describe("useSpeechToText", () => {
     expect(result.current.isFinal).toBe(false);
   });
 
-  it("sets isFinal on final result event", () => {
+  it("sets isFinal on final result event", async () => {
     const { result } = renderHook(() => useSpeechToText());
 
-    act(() => {
-      eventListeners["start"]?.(null);
-    });
+    await listen(result);
 
     act(() => {
-      eventListeners["result"]?.({
+      emit("result", {
         isFinal: true,
         results: [{ transcript: "chicken stir fry" }],
       });
@@ -127,26 +147,25 @@ describe("useSpeechToText", () => {
     expect(result.current.isFinal).toBe(true);
   });
 
-  it("resets isListening and volume on end event", () => {
+  it("resets isListening and volume on end event", async () => {
     const { result } = renderHook(() => useSpeechToText());
 
-    act(() => {
-      eventListeners["start"]?.(null);
-    });
+    await listen(result);
     expect(result.current.isListening).toBe(true);
 
     act(() => {
-      eventListeners["end"]?.(null);
+      emit("end", null);
     });
     expect(result.current.isListening).toBe(false);
     expect(result.current.volume).toBe(-2);
   });
 
-  it("maps not-allowed error to permission message", () => {
+  it("maps not-allowed error to permission message", async () => {
     const { result } = renderHook(() => useSpeechToText());
+    await listen(result);
 
     act(() => {
-      eventListeners["error"]?.({
+      emit("error", {
         error: "not-allowed",
         message: "Permission denied",
       });
@@ -157,11 +176,12 @@ describe("useSpeechToText", () => {
     expect(result.current.isListening).toBe(false);
   });
 
-  it("maps no-speech error to friendly message", () => {
+  it("maps no-speech error to friendly message", async () => {
     const { result } = renderHook(() => useSpeechToText());
+    await listen(result);
 
     act(() => {
-      eventListeners["error"]?.({
+      emit("error", {
         error: "no-speech",
         message: "No speech detected",
       });
@@ -174,20 +194,21 @@ describe("useSpeechToText", () => {
     ["speech-timeout", "no-speech"],
     ["not-allowed", "not-allowed"],
     ["network", "failed"],
-  ])("names the kind of error for %s", (error, kind) => {
+  ])("names the kind of error for %s", async (error, kind) => {
     const { result } = renderHook(() => useSpeechToText());
+    await listen(result);
     expect(result.current.errorKind).toBeNull();
     act(() => {
-      eventListeners["error"]?.({ error, message: "x" });
+      emit("error", { error, message: "x" });
     });
     expect(result.current.errorKind).toBe(kind);
   });
 
   it("clears the kind of error when listening starts again", async () => {
-    mockRequestPermissionsAsync.mockResolvedValue({ granted: true });
     const { result } = renderHook(() => useSpeechToText());
+    await listen(result);
     act(() => {
-      eventListeners["error"]?.({ error: "no-speech", message: "x" });
+      emit("error", { error: "no-speech", message: "x" });
     });
     await act(async () => {
       await result.current.startListening();
@@ -196,27 +217,20 @@ describe("useSpeechToText", () => {
     expect(result.current.error).toBeNull();
   });
 
-  it("updates volume on volumechange event", () => {
+  it("updates volume on volumechange event", async () => {
     const { result } = renderHook(() => useSpeechToText());
 
-    act(() => {
-      eventListeners["start"]?.(null);
-    });
+    await listen(result);
 
     act(() => {
-      eventListeners["volumechange"]?.({ value: 5.5 });
+      emit("volumechange", { value: 5.5 });
     });
     expect(result.current.volume).toBe(5.5);
   });
 
   it("cancelListening ends at once and drops what was heard so far", async () => {
     const { result } = renderHook(() => useSpeechToText());
-    await act(async () => {
-      await result.current.startListening();
-    });
-    act(() => {
-      eventListeners["start"]?.(null);
-    });
+    await listen(result);
     act(() => {
       result.current.cancelListening();
     });
@@ -225,7 +239,7 @@ describe("useSpeechToText", () => {
     expect(result.current.isListening).toBe(false);
     // A result that still arrives is not this caller's any more.
     act(() => {
-      eventListeners["result"]?.({
+      emit("result", {
         results: [{ transcript: "log an app" }],
         isFinal: true,
       });
@@ -236,27 +250,23 @@ describe("useSpeechToText", () => {
 
   it("does not report the recognizer's own 'aborted' as a failure", async () => {
     const { result } = renderHook(() => useSpeechToText());
-    await act(async () => {
-      await result.current.startListening();
-    });
-    act(() => {
-      eventListeners["start"]?.(null);
-    });
+    await listen(result);
     act(() => {
       result.current.cancelListening();
     });
     // abort() is answered with an "aborted" error event, then "end".
     act(() => {
-      eventListeners["error"]?.({ error: "aborted" });
-      eventListeners["end"]?.(null);
+      emit("error", { error: "aborted" });
+      emit("end", null);
     });
     expect(result.current.error).toBeNull();
     expect(result.current.errorKind).toBeNull();
     expect(result.current.isListening).toBe(false);
   });
 
-  it("calls ExpoSpeechRecognitionModule.stop() on stopListening", () => {
+  it("calls ExpoSpeechRecognitionModule.stop() on stopListening", async () => {
     const { result } = renderHook(() => useSpeechToText());
+    await listen(result);
 
     act(() => {
       result.current.stopListening();
@@ -283,6 +293,61 @@ describe("useSpeechToText", () => {
     unmount();
     expect(mockAbort).not.toHaveBeenCalled();
   });
+
+  describe("with other screens' microphones mounted", () => {
+    it("only the one that started it hears the words and the ending", async () => {
+      const other = renderHook(() => useSpeechToText()).result;
+      const mine = renderHook(() => useSpeechToText()).result;
+      await listen(mine);
+      act(() => {
+        emit("result", { isFinal: true, results: [{ transcript: "next" }] });
+        emit("volumechange", { value: 5 });
+      });
+      expect(mine.current).toMatchObject({ transcript: "next", isFinal: true });
+      expect(other.current).toMatchObject({
+        isListening: false,
+        transcript: "",
+        isFinal: false,
+        volume: -2,
+      });
+      act(() => emit("error", { error: "network" }));
+      expect(mine.current.errorKind).toBe("failed");
+      expect(other.current.error).toBeNull();
+    });
+
+    it("a second one taking the microphone ends the first", async () => {
+      const first = renderHook(() => useSpeechToText()).result;
+      const second = renderHook(() => useSpeechToText()).result;
+      await listen(first);
+      await listen(second);
+      expect(first.current.isListening).toBe(false);
+      act(() =>
+        emit("result", { isFinal: true, results: [{ transcript: "eggs" }] }),
+      );
+      expect(first.current.transcript).toBe("");
+      expect(second.current.transcript).toBe("eggs");
+    });
+
+    it("one that is not listening cannot stop another's", async () => {
+      const idle = renderHook(() => useSpeechToText());
+      const lost = renderHook(() => useSpeechToText());
+      await listen(lost.result);
+      const mine = renderHook(() => useSpeechToText()).result;
+      await listen(mine);
+      mockAbort.mockClear();
+      act(() => {
+        idle.result.current.stopListening();
+        idle.result.current.cancelListening();
+        lost.result.current.cancelListening();
+      });
+      lost.unmount();
+      expect(mockStop).not.toHaveBeenCalled();
+      expect(mockAbort).not.toHaveBeenCalled();
+      expect(mine.current.isListening).toBe(true);
+      act(() => mine.current.stopListening());
+      expect(mockStop).toHaveBeenCalledOnce();
+    });
+  });
 });
 
 // The fallback flag lives at module level, so each test here loads a fresh
@@ -304,9 +369,6 @@ describe("useSpeechToText on-device recognition", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    for (const key of Object.keys(eventListeners)) {
-      delete eventListeners[key];
-    }
     mockRequestPermissionsAsync.mockResolvedValue({ granted: true });
   });
 
@@ -334,7 +396,7 @@ describe("useSpeechToText on-device recognition", () => {
     await startOnce(result);
     // e.g. the English on-device pack is not downloaded.
     act(() => {
-      eventListeners["error"]?.({ error: "language-not-supported" });
+      emit("error", { error: "language-not-supported" });
     });
     await startOnce(result);
     expect(mockStart).toHaveBeenLastCalledWith(
@@ -347,11 +409,11 @@ describe("useSpeechToText on-device recognition", () => {
     const { result } = await freshHook();
     await startOnce(result);
     act(() => {
-      eventListeners["error"]?.({ error: "no-speech" });
+      emit("error", { error: "no-speech" });
     });
     await startOnce(result);
     act(() => {
-      eventListeners["error"]?.({ error: "aborted" });
+      emit("error", { error: "aborted" });
     });
     await startOnce(result);
     expect(mockStart).toHaveBeenLastCalledWith(
@@ -364,7 +426,7 @@ describe("useSpeechToText on-device recognition", () => {
     const { result } = await freshHook();
     await startOnce(result);
     act(() => {
-      eventListeners["error"]?.({ error: "not-allowed" });
+      emit("error", { error: "not-allowed" });
     });
     expect(result.current.errorKind).toBe("failed");
     await startOnce(result);

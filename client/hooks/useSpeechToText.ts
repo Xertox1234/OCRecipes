@@ -21,6 +21,15 @@ function wantsOnDevice(): boolean {
   }
 }
 
+// The phone has one recogniser, and every mounted hook hears its events
+// (Quick Log stays mounted behind other tabs, and sends a final result off to
+// be parsed). Only the hook that started the session listens to them.
+interface Listener {
+  /** Another hook took the microphone. */
+  lost: () => void;
+}
+let owner: Listener | null = null;
+
 /** Nothing was heard, the microphone was refused, or recognition failed. */
 export type SpeechErrorKind = "no-speech" | "not-allowed" | "failed";
 
@@ -43,7 +52,18 @@ export function useSpeechToText() {
   // Whether the running session asked for on-device recognition.
   const onDeviceRef = useRef(false);
 
+  const me = useRef<Listener>({ lost: () => {} });
+  useEffect(() => {
+    me.current.lost = () => {
+      activeRef.current = false;
+      startedRef.current = false;
+      setIsListening(false);
+      setVolume(VOLUME_SILENT);
+    };
+  }, []);
+
   useSpeechRecognitionEvent("start", () => {
+    if (owner !== me.current) return;
     activeRef.current = true;
     setIsListening(true);
     setError(null);
@@ -51,6 +71,7 @@ export function useSpeechToText() {
   });
 
   useSpeechRecognitionEvent("end", () => {
+    if (owner !== me.current) return;
     activeRef.current = false;
     startedRef.current = false;
     setIsListening(false);
@@ -65,6 +86,7 @@ export function useSpeechToText() {
   });
 
   useSpeechRecognitionEvent("error", (event) => {
+    if (owner !== me.current) return;
     activeRef.current = false;
     startedRef.current = false;
     setIsListening(false);
@@ -126,6 +148,8 @@ export function useSpeechToText() {
       return;
     }
 
+    if (owner !== me.current) owner?.lost();
+    owner = me.current;
     startedRef.current = true;
     onDeviceRef.current = wantsOnDevice();
     ExpoSpeechRecognitionModule.start({
@@ -142,7 +166,7 @@ export function useSpeechToText() {
 
   const stopListening = useCallback(() => {
     startedRef.current = false;
-    ExpoSpeechRecognitionModule.stop();
+    if (owner === me.current) ExpoSpeechRecognitionModule.stop();
   }, []);
 
   // Ends at once and throws away what was heard: stop() would still deliver
@@ -150,7 +174,7 @@ export function useSpeechToText() {
   const cancelListening = useCallback(() => {
     activeRef.current = false;
     startedRef.current = false;
-    ExpoSpeechRecognitionModule.abort();
+    if (owner === me.current) ExpoSpeechRecognitionModule.abort();
     setIsListening(false);
     setVolume(VOLUME_SILENT);
     setTranscript("");
@@ -163,10 +187,12 @@ export function useSpeechToText() {
   // startedRef (set synchronously at start()) so it also covers the window before
   // the async "start" event fires, and stays quiet on a truly idle unmount.
   useEffect(() => {
+    const mine = me.current;
     return () => {
       if (startedRef.current) {
         ExpoSpeechRecognitionModule.abort();
       }
+      if (owner === mine) owner = null;
     };
   }, []);
 
