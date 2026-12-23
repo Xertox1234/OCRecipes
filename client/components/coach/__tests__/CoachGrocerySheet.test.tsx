@@ -15,11 +15,27 @@ import { CoachGroceryContext } from "../coach-grocery-context";
 import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { ApiError } from "@/lib/api-error";
 
-const { api, toast, device } = vi.hoisted(() => ({
+const { api, toast, device, sheet } = vi.hoisted(() => ({
   api: vi.fn(),
   toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
   device: { fontScale: 1 },
+  /** Where the sheet is: 0 is open, -1 closed, between them on its way. */
+  sheet: { slide: (_index: number) => {} },
 }));
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const ReactActual = await import("react");
+  return {
+    ...(await importOriginal<object>()),
+    useSharedValue: (init: unknown) => {
+      const ref = ReactActual.useRef(init);
+      return ReactActual.useState(() => ({
+        get: () => ref.current,
+        set: (next: unknown) => (ref.current = next),
+        modify: () => {},
+      }))[0];
+    },
+  };
+});
 vi.mock("@/lib/query-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/query-client")>()),
   apiRequest: (...args: unknown[]) => api(...args),
@@ -77,23 +93,30 @@ vi.mock("../CoachHomeSheet", async () => {
       title,
       open,
       onClosed,
+      position,
       footer,
       children,
     }: {
       title: string;
       open: boolean;
       onClosed: () => void;
+      position?: { set: (index: number) => void };
       footer: React.ReactNode;
       children: React.ReactNode;
-    }) =>
-      open ? (
+    }) => {
+      React.useEffect(() => {
+        sheet.slide = (index) => position?.set(index);
+        sheet.slide(open ? 0 : -1);
+      }, [open, position]);
+      return open ? (
         <Context.Provider value={null}>
           <h1>{title}</h1>
           <button onClick={onClosed}>Done</button>
           {children}
           <div data-testid="footer">{footer}</div>
         </Context.Provider>
-      ) : null,
+      ) : null;
+    },
   };
 });
 
@@ -146,6 +169,8 @@ beforeEach(() => {
       items = items.filter((i) => i.id !== id);
       return { json: async () => ({ items: removed, receipt: "signed" }) };
     }
+    if (url.endsWith("/restore"))
+      return { json: async () => ({ items: [items[0]], skipped: 0 }) };
     if (url.endsWith("/add-ticked-to-pantry")) {
       if (answer instanceof Error) throw answer;
       items = items.map((i) => ({ ...i, addedToPantry: !!i.isChecked }));
@@ -157,11 +182,17 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
-function Home({ open = true }: { open?: boolean }) {
+function Home({
+  open = true,
+  listId = 9,
+}: {
+  open?: boolean;
+  listId?: number;
+}) {
   const removal = useGroceryRemovals();
   return (
     <CoachGroceryContext.Provider value={{ open: vi.fn(), removal }}>
-      <CoachGrocerySheet listId={9} open={open} onClosed={vi.fn()} />
+      <CoachGrocerySheet listId={listId} open={open} onClosed={vi.fn()} />
     </CoachGroceryContext.Provider>
   );
 }
@@ -198,9 +229,33 @@ describe("CoachGrocerySheet", () => {
 
   it("says when the list was deleted, with nothing to press", async () => {
     gone = true;
+    const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     render(<Home />, { wrapper: createQueryWrapper().wrapper });
     expect(await screen.findByText("This list was deleted.")).toBeTruthy();
     expect(screen.getByTestId("footer").textContent).toBe("");
+    // Not that it did not load: there is nothing to try again.
+    expect(said.mock.calls).toEqual([["This list was deleted."]]);
+  });
+
+  it("says how far along it is as a progress bar", async () => {
+    await show();
+    expect(
+      screen.getByRole("progressbar", { name: "3 of 5 in the cart" }),
+    ).toBeTruthy();
+  });
+
+  it("keeps Undo in place while it puts an item back", async () => {
+    await show();
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    const undo = await screen.findByText("Undo");
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    expect(screen.queryByText("Undo")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Undo")).toBeNull());
+    const restores = api.mock.calls.filter(([, url]) =>
+      String(url).endsWith("/restore"),
+    );
+    expect(restores).toHaveLength(1);
   });
 });
 
@@ -285,6 +340,38 @@ describe("CoachGrocerySheet: the pantry", () => {
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("2 items put in the pantry"),
     );
+  });
+
+  it("says it in a message when the list is on its way out", async () => {
+    let save = () => {};
+    ticksSaved = new Promise((resolve) => (save = resolve));
+    await show();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Salmon, 2 cans" }));
+    fireEvent.click(await screen.findByText("Put 3 items in the pantry"));
+    sheet.slide(-0.4);
+    await act(async () => save());
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("2 items put in the pantry"),
+    );
+    expect(screen.queryByText("2 items put in the pantry")).toBeNull();
+  });
+
+  it("does not show one list's answer on another", async () => {
+    let save = () => {};
+    ticksSaved = new Promise((resolve) => (save = resolve));
+    const { rerender } = await show();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Salmon, 2 cans" }));
+    fireEvent.click(await screen.findByText("Put 3 items in the pantry"));
+    await screen.findByText("Putting them away");
+    rerender(<Home open={false} />);
+    rerender(<Home listId={12} />);
+    await screen.findByText("Put 2 items in the pantry");
+    expect(screen.queryByText("Putting them away")).toBeNull();
+    await act(async () => save());
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("2 items put in the pantry"),
+    );
+    expect(screen.queryByText("2 items put in the pantry")).toBeNull();
   });
 
   it("goes under the list at the largest text, which the footer would hide", async () => {

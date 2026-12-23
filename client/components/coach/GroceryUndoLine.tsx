@@ -16,7 +16,9 @@ export default function GroceryUndoLine({ listId }: { listId: number }) {
         key={undo.receipt}
         tone="info"
         action={undo.message}
-        onUndo={removal.isUndoing ? undefined : removal.undoRemoval}
+        // Kept while it works: gone, it would take the focus with it, and
+        // TalkBack would read the line again.
+        onUndo={removal.undoRemoval}
       />
     </View>
   );

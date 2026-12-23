@@ -176,6 +176,8 @@ export function useAddManualGroceryItem(meta?: MutationErrorMeta) {
 }
 
 const UPDATE_GROCERY_AMOUNT_KEY = ["update-grocery-amount"] as const;
+/** Items leaving a list, or coming back with Undo. */
+const GROCERY_REMOVAL_KEY = ["grocery-removal"] as const;
 
 export interface GroceryAmountUpdate {
   listId: number;
@@ -292,19 +294,44 @@ function changeCachedItem(
   );
 }
 
-/**
- * Whether the tick or amount now settling is the last one out for its list. A
- * refetch before then would draw over the others with what the server had.
- */
-function isLastItemChange(queryClient: QueryClient, listId: number) {
-  const out = queryClient.isMutating({
+const ITEM_CHANGES: unknown[] = [
+  TOGGLE_GROCERY_ITEM_KEY[0],
+  UPDATE_GROCERY_AMOUNT_KEY[0],
+  GROCERY_REMOVAL_KEY[0],
+];
+
+/** How many changes to a list's items the server has not answered yet. */
+function itemChangesOut(queryClient: QueryClient, listId: number) {
+  return queryClient.isMutating({
     predicate: ({ options: { mutationKey }, state }) =>
-      (mutationKey?.[0] === TOGGLE_GROCERY_ITEM_KEY[0] ||
-        mutationKey?.[0] === UPDATE_GROCERY_AMOUNT_KEY[0]) &&
+      ITEM_CHANGES.includes(mutationKey?.[0]) &&
       (state.variables as { listId?: number } | undefined)?.listId === listId,
   });
+}
+
+/**
+ * Whether the tick or amount now settling is the last change out for its list.
+ * A refetch before then would draw over the others with what the server had.
+ */
+function isLastItemChange(queryClient: QueryClient, listId: number) {
   // The settling mutation still counts itself while onSettled runs.
-  return out <= 1;
+  return itemChangesOut(queryClient, listId) <= 1;
+}
+
+/** Settles once every change to the list's items is answered. */
+function itemChangesSaved(
+  queryClient: QueryClient,
+  listId: number,
+): Promise<void> {
+  const saved = () => itemChangesOut(queryClient, listId) === 0;
+  if (saved()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = queryClient.getMutationCache().subscribe(() => {
+      if (!saved()) return;
+      stop();
+      resolve();
+    });
+  });
 }
 
 export function useDeleteGroceryList(meta?: MutationErrorMeta) {
@@ -364,26 +391,13 @@ export function useAddGroceryItemToPantry() {
   });
 }
 
-/** Settles once no tick is still being saved. */
-function ticksSaved(queryClient: QueryClient): Promise<void> {
-  const saved = () =>
-    queryClient.isMutating({ mutationKey: TOGGLE_GROCERY_ITEM_KEY }) === 0;
-  if (saved()) return Promise.resolve();
-  return new Promise((resolve) => {
-    const stop = queryClient.getMutationCache().subscribe(() => {
-      if (!saved()) return;
-      stop();
-      resolve();
-    });
-  });
-}
-
 /**
  * Put a list's ticked items in the pantry in one go. `added` can be fewer than
- * the list showed; `left` is how many a full pantry had no room for.
+ * the list showed; `left` is how many a full pantry had no room for. `onAdded`
+ * gets the list too: by then the screen may show another one.
  */
 export function useAddTickedToPantry(options: {
-  onAdded: (result: { added: number; left: number }) => void;
+  onAdded: (result: { added: number; left: number }, listId: number) => void;
   onFailed: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -394,22 +408,25 @@ export function useAddTickedToPantry(options: {
     }: {
       listId: number;
     }): Promise<{ added: number; left: number }> => {
-      // The server goes by the ticks it has.
-      await ticksSaved(queryClient);
+      // The server goes by the ticks, amounts and items it has.
+      await itemChangesSaved(queryClient, listId);
       const res = await apiRequest(
         "POST",
         `/api/meal-plan/grocery-lists/${listId}/add-ticked-to-pantry`,
       );
       return res.json();
     },
-    onSuccess: (result) => {
+    onSuccess: (result, { listId }) => {
       refreshPantry(queryClient);
-      options.onAdded(result);
+      options.onAdded(result, listId);
     },
     onError: () => options.onFailed(),
-    // Awaited: the button stays busy until the list knows what went in.
-    onSettled: (_data, _error, { listId }) =>
-      queryClient.invalidateQueries({ queryKey: groceryListKey(listId) }),
+    // Awaited: the button stays busy until the list knows what went in. Read
+    // before a change made meanwhile is saved, the list would undo it on screen.
+    onSettled: async (_data, _error, { listId }) => {
+      await itemChangesSaved(queryClient, listId);
+      await queryClient.invalidateQueries({ queryKey: groceryListKey(listId) });
+    },
     meta: { silentError: true },
   });
 }
@@ -453,6 +470,7 @@ export function useRemoveGroceryItem() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: GROCERY_REMOVAL_KEY,
     mutationFn: async ({
       listId,
       itemId,
@@ -490,6 +508,7 @@ export function useClearGroceryItems() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: GROCERY_REMOVAL_KEY,
     mutationFn: async ({
       listId,
       which,
@@ -530,6 +549,7 @@ export function useRestoreGroceryItems() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: GROCERY_REMOVAL_KEY,
     mutationFn: async ({
       listId,
       items,

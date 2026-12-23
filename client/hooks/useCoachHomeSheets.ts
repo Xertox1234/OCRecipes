@@ -27,32 +27,47 @@ export function useCoachHomeSheets() {
   const [sheet, setSheet] = useState<"day" | "week" | "grocery" | null>(null);
   const weekOpen = sheet === "week";
   const opener = useRef<RefObject<ViewInstance | null> | null>(null);
+  // `sheet` as of now, so that an ignored tap changes nothing else either.
+  const current = useRef(sheet);
+  const show = useCallback((next: NonNullable<typeof sheet>) => {
+    if (current.current) return false;
+    current.current = next;
+    setSheet(next);
+    return true;
+  }, []);
+  const hide = useCallback((gone: NonNullable<typeof sheet>) => {
+    if (current.current !== gone) return;
+    current.current = null;
+    setSheet(null);
+  }, []);
 
   const onDayOpenChange = useCallback(
-    (open: boolean) =>
-      setSheet((now) => (open ? (now ?? "day") : now === "day" ? null : now)),
-    [],
+    (open: boolean) => {
+      if (open) show("day");
+      else hide("day");
+    },
+    [show, hide],
   );
-  const openWeek = useCallback((button: RefObject<ViewInstance | null>) => {
-    // It would stay up over the sheet.
-    Keyboard.dismiss();
-    opener.current = button;
-    setSheet((now) => now ?? "week");
-  }, []);
+  const openWeek = useCallback(
+    (button: RefObject<ViewInstance | null>) => {
+      if (!show("week")) return;
+      // It would stay up over the sheet.
+      Keyboard.dismiss();
+      opener.current = button;
+    },
+    [show],
+  );
   const [groceryListId, setGroceryListId] = useState<number | null>(null);
   const openGrocery = useCallback(
     (listId: number, button: RefObject<ViewInstance | null>) => {
+      if (!show("grocery")) return;
       Keyboard.dismiss();
       opener.current = button;
       setGroceryListId(listId);
-      setSheet((now) => now ?? "grocery");
     },
-    [],
+    [show],
   );
-  const onGroceryClosed = useCallback(
-    () => setSheet((now) => (now === "grocery" ? null : now)),
-    [],
-  );
+  const onGroceryClosed = useCallback(() => hide("grocery"), [hide]);
   const [weekDay, setWeekDay] = useState<string | null>(null);
 
   // A sheet stays above every screen, so the week closes for the recipes and
@@ -75,15 +90,15 @@ export function useCoachHomeSheets() {
     } else if (now.weekGone) {
       trip.current = null;
       setWeekDay(now.date);
-      setSheet((open) => open ?? "week");
+      show("week");
     }
-  }, []);
+  }, [show]);
   const onWeekClosed = useCallback(() => {
-    setSheet((now) => (now === "week" ? null : now));
+    hide("week");
     setWeekDay(null);
     if (trip.current) trip.current.weekGone = true;
     endTrip();
-  }, [endTrip]);
+  }, [endTrip, hide]);
   const addMeal = useCallback(
     (date: string) => {
       if (!weekOpen || trip.current) return;
@@ -93,7 +108,7 @@ export function useCoachHomeSheets() {
         backInChat: false,
         wentToOtherTab: false,
       };
-      setSheet(null);
+      hide("week");
       // Left over from the Plan tab's add menu, it would save this meal for
       // someone nobody chose here.
       clearPendingAudience();
@@ -102,7 +117,7 @@ export function useCoachHomeSheets() {
         mealType: "dinner",
       });
     },
-    [navigation, weekOpen],
+    [navigation, weekOpen, hide],
   );
   useEffect(() => {
     const back = navigation.addListener("focus", () => {

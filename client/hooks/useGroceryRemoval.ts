@@ -100,12 +100,19 @@ export function useGroceryRemovals() {
     [clearAsync, toast],
   );
 
+  // The removal being put back: a second press on its Undo does nothing.
+  const restoring = useRef<string | null>(null);
   const undoRemoval = useCallback(() => {
-    if (!undo) return;
-    const { listId } = undo;
+    if (!undo || restoring.current === undo.receipt) return;
+    const { listId, receipt } = undo;
+    restoring.current = receipt;
+    const done = () => {
+      if (restoring.current === receipt) restoring.current = null;
+    };
     const g = generation.current;
-    restoreAsync({ listId, items: undo.items, receipt: undo.receipt }).then(
+    restoreAsync({ listId, items: undo.items, receipt }).then(
       ({ items, skipped }) => {
+        done();
         if (isCurrent(g)) setUndo(null);
         const { announcement, skippedMessage } = describeRestore(
           items,
@@ -116,7 +123,10 @@ export function useGroceryRemovals() {
           AccessibilityInfo.announceForAccessibility(announcement);
         if (skippedMessage) toast.info(skippedMessage);
       },
-      () => toast.error("Couldn't put it back. Please try again."),
+      () => {
+        done();
+        toast.error("Couldn't put it back. Please try again.");
+      },
     );
   }, [restoreAsync, toast, undo]);
 

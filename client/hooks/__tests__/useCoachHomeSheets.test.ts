@@ -56,9 +56,10 @@ describe("useCoachHomeSheets", () => {
       groceryOpen: true,
       groceryListId: 9,
     });
+    // Ignored, whole: neither the list nor the button to go back to changes.
     act(() => result.current.openWeek(opener));
-    expect(result.current.weekOpen).toBe(false);
-    act(() => result.current.openGrocery(9, button));
+    act(() => result.current.openGrocery(12, opener));
+    expect(result.current).toMatchObject({ weekOpen: false, groceryListId: 9 });
 
     act(() => result.current.onGroceryClosed());
     expect(result.current.anyOpen).toBe(false);

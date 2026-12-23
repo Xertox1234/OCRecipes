@@ -12,6 +12,7 @@ import {
   type ViewInstance,
 } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
@@ -38,6 +39,7 @@ import GroceryRows from "./GroceryRows";
 import GroceryUndoLine from "./GroceryUndoLine";
 
 const FAILED = "Your list didn't load.";
+const DELETED = "This list was deleted.";
 const addedWords = (added: number) => `${itemCount(added)} put in the pantry`;
 
 interface Props {
@@ -62,11 +64,15 @@ function Sheet({
   const home = useContext(CoachGroceryContext);
   /** How many items the last press put in the pantry. */
   const [added, setAdded] = useState<number | null>(null);
+  const position = useSharedValue(-1);
   const pantry = useAddTickedToPantry({
-    onAdded: (result) => {
+    onAdded: (result, addedFrom) => {
       if (result.added > 0) {
         haptic("success");
-        if (open) setAdded(result.added);
+        // On its way out, gone, or showing another list: a line in it would
+        // not be read, or would be about the wrong one.
+        if (open && addedFrom === listId && position.get() >= -0.01)
+          setAdded(result.added);
         else toast.success(addedWords(result.added));
       }
       if (result.left > 0) toast.info(formatPantryFullSkipped(result.left));
@@ -82,6 +88,7 @@ function Sheet({
     setAdded(null);
     home?.removal.dismissUndo();
   };
+  const putting = pantry.isPending && pantry.variables.listId === listId;
   const waiting =
     items?.filter((item) => item.isChecked && !item.addedToPantry).length ?? 0;
 
@@ -99,10 +106,10 @@ function Sheet({
   // At the largest text it and Undo together would leave no room for the list.
   const buttonInList = stackCardRow(useWindowDimensions().fontScale);
   const putAwayButton =
-    status !== "deleted" && (waiting > 0 || pantry.isPending) ? (
+    status !== "deleted" && (waiting > 0 || putting) ? (
       <Button
         variant="outline"
-        loading={pantry.isPending}
+        loading={putting}
         loadingText="Putting them away"
         onPress={putAway}
       >
@@ -114,6 +121,7 @@ function Sheet({
     <CoachHomeSheet
       title={head?.title ?? "Grocery list"}
       open={open}
+      position={position}
       onClosed={() => {
         setAdded(null);
         onClosed();
@@ -133,7 +141,7 @@ function Sheet({
       <CoachGroceryContext.Provider value={home}>
         <SayFailed status={status} />
         {status === "deleted" ? (
-          <KitText>This list was deleted.</KitText>
+          <KitText>{DELETED}</KitText>
         ) : head && items ? (
           <View style={styles.list}>
             <Progress bought={head.bought} total={head.total} />
@@ -182,16 +190,27 @@ function Sheet({
 
 /** Inside the sheet, so it speaks only while the sheet is open. */
 function SayFailed({ status }: { status: Parameters<typeof useSayFailed>[0] }) {
-  useSayFailed(status, FAILED);
+  useSayFailed(status, status === "deleted" ? DELETED : FAILED);
   return null;
 }
 
 function Progress({ bought, total }: { bought: number; total: number }) {
   const { theme } = useTheme();
   if (total === 0) return null;
+  const words = `${bought} of ${total} in the cart`;
   return (
-    <View style={styles.progress}>
-      <KitText variant="secondary">{`${bought} of ${total} in the cart`}</KitText>
+    <View
+      style={styles.progress}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={words}
+      accessibilityValue={{
+        min: 0,
+        max: 100,
+        now: Math.round((bought / total) * 100),
+      }}
+    >
+      <KitText variant="secondary">{words}</KitText>
       <View style={[styles.track, { backgroundColor: theme.border }]}>
         <View
           style={[
