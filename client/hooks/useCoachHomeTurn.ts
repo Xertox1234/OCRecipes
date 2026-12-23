@@ -222,7 +222,7 @@ export function useCoachHomeTurn({
     setPendingReply(null);
   }
 
-  // A photo's answer that the first refetch missed: the message id the
+  // An answer that the first refetch missed: the message id the
   // late answer must be newer than (undefined: not waiting for one).
   const [lateAfter, setLateAfter] = useState<number | null | undefined>(
     undefined,

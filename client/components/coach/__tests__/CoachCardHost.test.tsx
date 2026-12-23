@@ -193,7 +193,7 @@ describe("CoachCardHost", () => {
     const { container } = renderComponent(
       <CoachCardHost
         messageId={5}
-        blocks={[{ type: "quick_replies" } as unknown as CoachBlock]}
+        blocks={[{ type: "quick_replies", options: [] }]}
         content=""
         live={false}
         liveCardId={null}
