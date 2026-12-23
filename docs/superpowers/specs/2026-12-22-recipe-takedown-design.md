@@ -58,7 +58,7 @@ Migration 0057 adds two nullable columns: `community_recipes.taken_down_at` and 
 
 ## Pages to update
 
-The privacy page's sentence about shared-recipe reports gains: we may stop sharing a reported recipe. Check that the Terms allow us to remove shared content, and add a sentence if they don't.
+The privacy page's sentence about shared-recipe reports gains: we may stop sharing a reported recipe. The Terms need no change: they already say we may remove content that breaks them.
 
 ## Tests
 
