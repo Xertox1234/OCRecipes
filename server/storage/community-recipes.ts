@@ -7,6 +7,7 @@ import {
   favouriteRecipes,
   savedItems,
   recipeDismissals,
+  chatMessages,
 } from "@shared/schema";
 import { db } from "../db";
 import {
@@ -438,6 +439,7 @@ export async function deleteCommunityRecipe(
       .returning({
         id: communityRecipes.id,
         imageUrl: communityRecipes.imageUrl,
+        sourceMessageId: communityRecipes.sourceMessageId,
       });
     if (result.length === 0) return null;
 
@@ -476,6 +478,15 @@ export async function deleteCommunityRecipe(
           eq(recipeDismissals.source, "community"),
         ),
       );
+    // The chat message it was saved from would go on saying "Saved", and its
+    // card would open a recipe that is gone.
+    const { sourceMessageId } = result[0];
+    if (sourceMessageId !== null) {
+      await tx
+        .update(chatMessages)
+        .set({ metadata: sql`${chatMessages.metadata} - 'savedRecipeId'` })
+        .where(eq(chatMessages.id, sourceMessageId));
+    }
     return result[0];
   });
 

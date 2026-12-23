@@ -23,10 +23,16 @@ export function useCoachV2(): {
   });
   const setEnabled = useCallback(
     async (on: boolean) => {
+      // The first read can still be under way, and would write over the choice.
+      await queryClient.cancelQueries({ queryKey: KEY });
       const previous = queryClient.getQueryData<boolean>(KEY) ?? false;
       queryClient.setQueryData(KEY, on);
       const saved = await setCoachV2Enabled(on);
-      if (!saved) queryClient.setQueryData(KEY, previous);
+      if (!saved) {
+        queryClient.setQueryData(KEY, previous);
+        // It may never have been read, so ask what is really saved.
+        void queryClient.invalidateQueries({ queryKey: KEY });
+      }
       return saved;
     },
     [queryClient],
