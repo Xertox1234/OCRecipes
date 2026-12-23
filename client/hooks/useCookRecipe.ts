@@ -69,17 +69,16 @@ export function useCookRecipe(
     if (!data) return { cards: [], ingredients: [], scaledFrom: null };
     const own = (data.ingredients ?? []) as CookIngredient[];
     const ratio = servings && data.servings ? servings / data.servings : 1;
-    const amounts =
-      ratio === 1
-        ? own
-        : own.map((i) => {
-            const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
-            if (scaled !== null) return { ...i, quantity: scaled };
-            // "2-3" stays as it is, and says so; "a pinch" needs no word.
-            return /\p{N}/u.test(String(i.quantity ?? ""))
-              ? { ...i, name: `${i.name.trim()} (not adjusted)` }
-              : i;
-          });
+    // Also at the recipe's own size: a planned recipe's amounts are stored as
+    // "250.00", which this writes as "250".
+    const amounts = own.map((i) => {
+      const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
+      if (scaled !== null) return { ...i, quantity: scaled };
+      // "2-3" stays as it is, and says so; "a pinch" needs no word.
+      return ratio !== 1 && /\p{N}/u.test(String(i.quantity ?? ""))
+        ? { ...i, name: `${i.name.trim()} (not adjusted)` }
+        : i;
+    });
     return {
       cards: cookCards({
         ingredients: amounts,

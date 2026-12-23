@@ -40,6 +40,22 @@ describe("useCookRecipe", () => {
     ]);
   });
 
+  it("writes amounts as the recipe page does, not as they are stored", async () => {
+    const own = await cook({
+      ...RECIPE,
+      ingredients: [
+        { name: "yogurt", quantity: "250.00", unit: "g" },
+        { name: "pepper", quantity: "0.50", unit: "tsp" },
+        { name: "salt", quantity: "a pinch", unit: null },
+      ],
+    });
+    expect(own.ingredients.map((i) => i.line)).toEqual([
+      "250 g yogurt",
+      "1/2 tsp pepper",
+      "a pinch salt",
+    ]);
+  });
+
   it("scales the amounts to the servings chosen", async () => {
     const eight = await cook(RECIPE, 8);
     expect(eight.cards[0]).toMatchObject({
