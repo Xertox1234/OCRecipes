@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { stepIngredients } from "../step-ingredients";
+
+const items = (...names: string[]) =>
+  names.map((name) => ({ name, line: `1 ${name}` }));
+const named = (step: string, ...names: string[]) =>
+  stepIngredients(step, items(...names)).map((l) => l.slice(2));
+
+describe("stepIngredients", () => {
+  it("finds what a step names, in the recipe's order", () => {
+    expect(
+      named(
+        "Add the beans, tomatoes and stock. Simmer for 8 minutes.",
+        "vegetable stock",
+        "kidney beans",
+        "chopped tomatoes",
+        "cumin",
+      ),
+    ).toEqual(["vegetable stock", "kidney beans", "chopped tomatoes"]);
+  });
+
+  it("returns the line as the recipe writes it", () => {
+    expect(
+      stepIngredients("Stir in the beans", [
+        { name: "beans", line: "2 cans beans" },
+      ]),
+    ).toEqual(["2 cans beans"]);
+  });
+
+  it.each([
+    ["Slice the tomato", "tomatoes"],
+    ["Fold in the berries", "mixed berry"],
+    ["Peel the peaches", "ripe peach"],
+    ["Take out the bay leaves", "bay leaf"],
+    ["Scatter the olives", "black olive"],
+  ])("matches one and many: %s", (step, name) => {
+    expect(named(step, name)).toEqual([name]);
+  });
+
+  it("ignores how an ingredient is prepared or cut", () => {
+    expect(named("Fry the garlic", "garlic cloves, minced")).toEqual([
+      "garlic cloves, minced",
+    ]);
+    expect(named("Brown the chicken", "boneless chicken breasts")).toEqual([
+      "boneless chicken breasts",
+    ]);
+    expect(named("Melt the butter", "butter (softened)")).toEqual([
+      "butter (softened)",
+    ]);
+  });
+
+  it("does not take a longer name for a shorter one", () => {
+    expect(
+      named("Pour in the chicken stock", "chicken breast", "chicken stock"),
+    ).toEqual(["chicken stock"]);
+    expect(named("Add the coconut milk", "milk", "coconut milk")).toEqual([
+      "coconut milk",
+    ]);
+    expect(named("Add the tomatoes", "tomato paste")).toEqual([]);
+  });
+
+  it("prefers the one written out, and shows both when the step is vague", () => {
+    expect(named("Heat the olive oil", "olive oil", "sesame oil")).toEqual([
+      "olive oil",
+    ]);
+    expect(named("Heat the oil", "olive oil", "sesame oil")).toEqual([
+      "olive oil",
+      "sesame oil",
+    ]);
+  });
+
+  it("reads names that hold two things", () => {
+    expect(named("Season with salt", "salt and pepper")).toEqual([
+      "salt and pepper",
+    ]);
+    expect(named("Add half the beans", "half and half")).toEqual([]);
+    expect(named("Pour in the half and half", "half and half")).toEqual([
+      "half and half",
+    ]);
+  });
+
+  it("keeps an ingredient whose whole name is a cut word", () => {
+    expect(named("Add the cloves", "ground cloves")).toEqual(["ground cloves"]);
+  });
+
+  it("matches whole words only, and shows a repeated line once", () => {
+    expect(named("Hammer it flat", "ham")).toEqual([]);
+    expect(named("Add salt, then more salt", "salt")).toEqual(["salt"]);
+    expect(named("Add the salt", "salt", "salt")).toEqual(["salt"]);
+  });
+
+  it("is empty for a step that names nothing", () => {
+    expect(named("Preheat the oven.", "beans")).toEqual([]);
+    expect(named("Stir.", "")).toEqual([]);
+  });
+});

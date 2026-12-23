@@ -1,0 +1,181 @@
+/**
+ * The recipe being cooked in the Coach chat: which one, which step, and its
+ * timers. Kept outside React, so a ticking timer redraws only what shows it,
+ * and on the phone, so closing the app does not lose the place.
+ *
+ * Not useCookSession: that is the photo-of-your-ingredients feature.
+ */
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSyncExternalStore } from "react";
+import { z } from "zod";
+
+import {
+  splitFinished,
+  startCookTimer,
+  toggleCookTimer,
+  type CookTimer,
+} from "@/lib/chat-cook-timers";
+import type { StepTimer } from "@/lib/cook-mode-utils";
+import { logger } from "@/lib/logger";
+
+const KEY = "@ocrecipes/chat_cook";
+/** Older than this, it is not the meal being cooked any more. */
+const KEEP_MS = 24 * 60 * 60 * 1000;
+
+const timerName = { id: z.string(), label: z.string(), stepNumber: z.number() };
+const sessionSchema = z.object({
+  recipeId: z.number(),
+  recipeType: z.enum(["community", "mealPlan"]),
+  title: z.string(),
+  /** Index into the recipe's cookCards. */
+  card: z.number().int().min(0),
+  timers: z.array(
+    z.union([
+      z.object({ ...timerName, endsAt: z.number() }),
+      z.object({ ...timerName, leftMs: z.number() }),
+    ]),
+  ),
+  /** When it was last touched. */
+  at: z.number(),
+});
+const savedSchema = z.object({ owner: z.string(), session: sessionSchema });
+
+export type ChatCookSession = z.infer<typeof sessionSchema>;
+export type ChatCookRecipe = Pick<
+  ChatCookSession,
+  "recipeId" | "recipeType" | "title"
+>;
+
+let session: ChatCookSession | null = null;
+// Saved inside the blob, so a phone shared by two accounts never shows one
+// person the other's recipe. Null: nobody is signed in, nothing is written.
+let owner: string | null = null;
+const listeners = new Set<() => void>();
+
+export function getChatCook(): ChatCookSession | null {
+  return session;
+}
+
+export function subscribeChatCook(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useChatCook(): ChatCookSession | null {
+  return useSyncExternalStore(subscribeChatCook, getChatCook);
+}
+
+function show(next: ChatCookSession | null): void {
+  if (next === session) return;
+  session = next;
+  listeners.forEach((listener) => listener());
+}
+
+function save(next: ChatCookSession | null): void {
+  show(next);
+  if (owner === null) return;
+  const write =
+    next === null
+      ? AsyncStorage.removeItem(KEY)
+      : AsyncStorage.setItem(KEY, JSON.stringify({ owner, session: next }));
+  write.catch((err: unknown) =>
+    logger.warn("Failed to save the recipe being cooked", err),
+  );
+}
+
+function change(now: number, patch: Partial<ChatCookSession>): void {
+  if (session) save({ ...session, ...patch, at: now });
+}
+
+function parseSaved(
+  raw: string | null,
+  userId: string,
+  now: number,
+): ChatCookSession | null {
+  if (!raw) return null;
+  try {
+    const saved = savedSchema.safeParse(JSON.parse(raw));
+    if (!saved.success || saved.data.owner !== userId) return null;
+    return now - saved.data.session.at < KEEP_MS ? saved.data.session : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads what this person was cooking. Call when they become the user. */
+export async function initChatCook(
+  userId: string,
+  now = Date.now(),
+): Promise<void> {
+  if (owner !== userId) show(null);
+  owner = userId;
+  const raw = await AsyncStorage.getItem(KEY).catch(() => null);
+  // Someone else signed in, or a recipe was started, while it was read.
+  if (owner !== userId || session !== null) return;
+  show(parseSaved(raw, userId, now));
+}
+
+/** Opens a recipe; the one already being cooked stays at its step. */
+export function startChatCook(recipe: ChatCookRecipe, now = Date.now()): void {
+  if (
+    session?.recipeId === recipe.recipeId &&
+    session.recipeType === recipe.recipeType
+  ) {
+    return;
+  }
+  save({ ...recipe, card: 0, timers: [], at: now });
+}
+
+export function setCookCard(card: number, now = Date.now()): void {
+  change(now, { card });
+}
+
+/** A tap on a step's timer: start it, pause it or carry on. */
+export function tapCookTimer(
+  id: string,
+  timer: StepTimer,
+  stepNumber: number,
+  now = Date.now(),
+): void {
+  if (!session) return;
+  const { timers } = session;
+  change(now, {
+    timers: timers.some((t) => t.id === id)
+      ? timers.map((t) => (t.id === id ? toggleCookTimer(t, now) : t))
+      : [...timers, startCookTimer(id, timer, stepNumber, now)],
+  });
+}
+
+export function cancelCookTimer(id: string, now = Date.now()): void {
+  if (!session) return;
+  change(now, { timers: session.timers.filter((t) => t.id !== id) });
+}
+
+/** The timers that have ended, each handed over once. */
+export function takeFinishedTimers(now = Date.now()): CookTimer[] {
+  if (!session) return [];
+  const { finished, left } = splitFinished(session.timers, now);
+  if (finished.length > 0) change(now, { timers: left });
+  return finished;
+}
+
+export function endChatCook(): void {
+  save(null);
+}
+
+/**
+ * Sign-out sweep (clearDurableLocalState). Never throws; false when the disk
+ * clear failed.
+ */
+export async function clearChatCook(): Promise<boolean> {
+  owner = null;
+  show(null);
+  try {
+    await AsyncStorage.removeItem(KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
