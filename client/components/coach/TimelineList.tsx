@@ -6,7 +6,12 @@
  * stays pinned to the newest message while the user is at the end.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import React, { useCallback, useImperativeHandle, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -27,6 +32,7 @@ import {
   type TimelineRow,
   isAwayFromEnd,
   topVisibleDay,
+  visibleMessageIds,
 } from "./timeline-utils";
 
 export interface TimelineListHandle {
@@ -43,6 +49,8 @@ export function TimelineList({
   onLoadOlder,
   onAwayFromEndChange,
   onTopDayChange,
+  watchedId = null,
+  onWatchedVisibleChange,
   extraData,
 }: {
   ref?: React.Ref<TimelineListHandle>;
@@ -55,6 +63,9 @@ export function TimelineList({
   onLoadOlder: () => void;
   onAwayFromEndChange: (away: boolean) => void;
   onTopDayChange: (day: string | null) => void;
+  /** A message to watch: told when it comes on or leaves the screen. */
+  watchedId?: number | null;
+  onWatchedVisibleChange?: (visible: boolean) => void;
 }) {
   const listRef = useRef<LegendListRef>(null);
   useImperativeHandle(ref, () => ({
@@ -76,11 +87,24 @@ export function TimelineList({
     [onAwayFromEndChange],
   );
 
+  const visibleRef = useRef<ReadonlySet<number>>(new Set());
+  const watchedRef = useRef(false);
+  const reportWatched = useCallback(() => {
+    const visible = watchedId !== null && visibleRef.current.has(watchedId);
+    if (visible === watchedRef.current) return;
+    watchedRef.current = visible;
+    onWatchedVisibleChange?.(visible);
+  }, [watchedId, onWatchedVisibleChange]);
+  // Another message is watched: judge it by the last report.
+  useEffect(reportWatched, [reportWatched]);
+
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: OnViewableItemsChangedInfo<TimelineRow>) => {
       onTopDayChange(topVisibleDay(viewableItems));
+      visibleRef.current = visibleMessageIds(viewableItems);
+      reportWatched();
     },
-    [onTopDayChange],
+    [onTopDayChange, reportWatched],
   );
 
   const renderItem = useCallback(

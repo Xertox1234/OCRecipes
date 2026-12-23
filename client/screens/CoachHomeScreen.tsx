@@ -53,8 +53,14 @@ import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
+import CoachTodayLine from "@/components/coach/CoachTodayLine";
+import {
+  todayLineHidden,
+  todayLogReply,
+} from "@/components/coach/today-line-utils";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
 import CoachPlusMenu, {
   CoachPlusButton,
@@ -179,6 +185,11 @@ export default function CoachHomeScreen() {
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
   const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
+  // The docked "Today" line steps aside while today's day log is on screen.
+  const today = useLocalToday();
+  const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
+  const [dayLogVisible, setDayLogVisible] = useState(false);
+  const [dayOpen, setDayOpen] = useState(false);
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
@@ -230,6 +241,14 @@ export default function CoachHomeScreen() {
     lastBody.current = body;
   }, [body]);
 
+  const hideToday = todayLineHidden({
+    // Not isPending: offline, a first read waits for as long as that lasts.
+    loading: timeline.isLoading,
+    dayLogReplyId,
+    awayFromEnd,
+    turnLive: sentText !== null,
+    dayLogVisible,
+  });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
   const isFocused = useIsFocused();
 
@@ -256,7 +275,9 @@ export default function CoachHomeScreen() {
     () => plusMenuItems({ canScan: true, showVoiceCall: voice.canCall }),
     [voice.canCall],
   );
-  const plusMenu = usePlusMenu(composerBusy || menuOpen || !isFocused);
+  const plusMenu = usePlusMenu(
+    composerBusy || menuOpen || dayOpen || !isFocused,
+  );
   const plusButton = isCoachPro ? (
     <CoachPlusButton
       items={plusItems}
@@ -442,11 +463,13 @@ export default function CoachHomeScreen() {
   return (
     <View style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
-          while the menu is open so focus stays in the menu. */}
+          while the menu or the day is open so focus stays there. */}
       <View
         style={styles.root}
-        accessibilityElementsHidden={menuOpen}
-        importantForAccessibility={menuOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={menuOpen || dayOpen}
+        importantForAccessibility={
+          menuOpen || dayOpen ? "no-hide-descendants" : "auto"
+        }
       >
         <CoachChatBase
           containerStyle={{ backgroundColor: theme.backgroundRoot }}
@@ -467,7 +490,16 @@ export default function CoachHomeScreen() {
           submitOnReturn
           inputBarAlign="flex-end"
           streamingError={error}
-          inlineBanner={limitBanner}
+          inlineBanner={
+            <>
+              {limitBanner}
+              <CoachTodayLine
+                hidden={hideToday}
+                open={dayOpen}
+                onOpenChange={setDayOpen}
+              />
+            </>
+          }
           inputBarStyle={{
             paddingHorizontal: Spacing.lg,
             paddingTop: Spacing.sm,
@@ -504,6 +536,8 @@ export default function CoachHomeScreen() {
                 onLoadOlder={loadOlder}
                 onAwayFromEndChange={setAwayFromEnd}
                 onTopDayChange={setTopDay}
+                watchedId={dayLogReplyId}
+                onWatchedVisibleChange={setDayLogVisible}
               />
             )}
             {awayFromEnd ? (

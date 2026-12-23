@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+/**
+ * How the new Coach home wires its docked "Today" line to the timeline, the
+ * day sheet and the "+" menu. The parts have their own tests.
+ */
+import React from "react";
+import { act, render, screen } from "@testing-library/react";
+import CoachHomeScreen from "../CoachHomeScreen";
+
+const { timeline, turn, line, list, plus } = vi.hoisted(() => ({
+  timeline: { value: {} as Record<string, unknown> },
+  turn: { sentText: null as string | null },
+  line: {
+    props: {} as { hidden: boolean; onOpenChange: (open: boolean) => void },
+  },
+  list: {
+    props: {} as {
+      watchedId: number | null;
+      onWatchedVisibleChange: (visible: boolean) => void;
+      onAwayFromEndChange: (away: boolean) => void;
+    },
+  },
+  plus: { disabled: undefined as boolean | undefined },
+}));
+
+vi.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
+  useNavigation: () => ({ navigate: vi.fn() }),
+}));
+vi.mock("@/components/coach/CoachChatBase", () => ({
+  CoachChatBase: (props: {
+    children?: React.ReactNode;
+    inlineBanner?: React.ReactNode;
+  }) => (
+    <div data-testid="chat">
+      {props.children}
+      {props.inlineBanner}
+    </div>
+  ),
+}));
+vi.mock("@/components/coach/HoldToTalk", () => ({
+  HoldToTalkMic: () => null,
+  VoicePanel: () => null,
+  useHoldToTalk: () => ({ mode: "off" }),
+}));
+vi.mock("@/components/coach/CoachDrawer", () => ({ CoachDrawer: () => null }));
+vi.mock("@/components/coach/CoachCardHost", () => ({
+  CoachCardHost: () => null,
+}));
+vi.mock("@/components/coach/coach-block-actions", () => ({
+  runCoachBlockAction: vi.fn(),
+}));
+vi.mock("@/components/UpgradeModal", () => ({ UpgradeModal: () => null }));
+vi.mock("@/components/ChatBubble", () => ({ ChatBubble: () => null }));
+vi.mock("@/components/coach/CoachVoiceCallBar", () => ({
+  default: () => null,
+}));
+vi.mock("@/components/coach/CoachLiveExchange", () => ({
+  CoachLiveExchange: () => null,
+}));
+vi.mock("@/components/coach/CoachPlusMenu", () => ({
+  default: () => null,
+  CoachPlusButton: () => null,
+  usePlusMenu: (disabled?: boolean) => {
+    plus.disabled = disabled;
+    return { open: false, toggle: vi.fn(), buttonRef: { current: null } };
+  },
+}));
+vi.mock("@/components/coach/CoachTodayLine", () => ({
+  default: (props: typeof line.props) => {
+    line.props = props;
+    return null;
+  },
+}));
+vi.mock("@/components/coach/TimelineList", () => ({
+  TimelineList: (props: typeof list.props) => {
+    list.props = props;
+    return null;
+  },
+}));
+vi.mock("@/context/ToastContext", () => ({
+  useToast: () => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }),
+}));
+vi.mock("@/hooks/usePremiumFeatures", () => ({
+  usePremiumFeature: () => true,
+}));
+vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
+vi.mock("@/hooks/useCoachTimeline", () => ({
+  useCoachTimeline: () => timeline.value,
+}));
+vi.mock("@/hooks/useCoachHomeTurn", () => ({
+  useCoachHomeTurn: () => ({
+    inputText: "",
+    setInputText: vi.fn(),
+    error: null,
+    atDailyLimit: false,
+    clearDailyLimit: vi.fn(),
+    sentText: turn.sentText,
+    pendingReply: null,
+    photoKind: null,
+    isStreaming: false,
+    textStore: {},
+    send: vi.fn(),
+    sendHandoff: vi.fn(),
+    sendFrom: vi.fn(),
+    isSendingPhoto: false,
+    conversationId: 7,
+  }),
+}));
+vi.mock("@/hooks/useCoachHomeVoice", () => ({
+  useCoachHomeVoice: () => ({
+    active: false,
+    canCall: false,
+    resend: vi.fn(),
+    VoiceNoticeModal: () => null,
+  }),
+}));
+
+const totals = { calories: 590, protein: 20, carbs: 40, fat: 20 };
+const reply = {
+  id: 4,
+  role: "assistant",
+  content: "Here is today so far.",
+  createdAt: "2026-12-22T12:00:00Z",
+  metadata: {
+    blocks: [
+      {
+        type: "day_log",
+        date: "2026-12-22",
+        snapshot: { totals, goals: totals, items: [], planned: [] },
+      },
+    ],
+  },
+};
+const loaded = {
+  data: { pages: [{ messages: [reply] }] },
+  isPending: false,
+  isLoading: false,
+  isError: false,
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  fetchNextPage: vi.fn(),
+};
+
+beforeEach(() => {
+  timeline.value = loaded;
+  turn.sentText = null;
+});
+
+describe("CoachHomeScreen: the Today line", () => {
+  it("steps aside at the day log and follows it once scrolled back", () => {
+    render(<CoachHomeScreen />);
+    expect(list.props.watchedId).toBe(4);
+    expect(line.props.hidden).toBe(true);
+    act(() => list.props.onAwayFromEndChange(true));
+    expect(line.props.hidden).toBe(false);
+    act(() => list.props.onWatchedVisibleChange(true));
+    expect(line.props.hidden).toBe(true);
+  });
+
+  it("shows while a new answer pushes the day log up", () => {
+    turn.sentText = "and tomorrow?";
+    render(<CoachHomeScreen />);
+    expect(line.props.hidden).toBe(false);
+  });
+
+  it("waits for the chat to load, but not for a connection", () => {
+    const first = { ...loaded, data: undefined, isPending: true };
+    timeline.value = { ...first, isLoading: true, fetchStatus: "fetching" };
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(line.props.hidden).toBe(true);
+    // Offline: the read is paused, still pending.
+    timeline.value = { ...first, isLoading: false, fetchStatus: "paused" };
+    rerender(<CoachHomeScreen />);
+    act(() => list.props.onAwayFromEndChange?.(false));
+    expect(line.props.hidden).toBe(false);
+  });
+
+  it("hides the chat from screen readers and closes the + menu while the day is open", () => {
+    render(<CoachHomeScreen />);
+    const chatHidden = () =>
+      screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
+    expect(chatHidden()).toBeNull();
+    expect(plus.disabled).toBe(false);
+    act(() => line.props.onOpenChange(true));
+    expect(chatHidden()).toBe("true");
+    expect(plus.disabled).toBe(true);
+    act(() => line.props.onOpenChange(false));
+    expect(chatHidden()).toBeNull();
+  });
+});
