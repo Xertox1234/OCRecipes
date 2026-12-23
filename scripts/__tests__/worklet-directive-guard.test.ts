@@ -371,6 +371,54 @@ describe("scanFileForWorkletOffenders (unit, synthetic fixtures)", () => {
     expect(offenders[0].calleeName).toBe("speed");
   });
 
+  it.each([
+    [
+      "an arrow function",
+      `const under = (y: number) => { "worklet"; return dayAt(y); };`,
+    ],
+    ["a function", `function under(y: number) { "worklet"; return dayAt(y); }`],
+  ])(
+    "scans %s marked as a worklet, which a hook's callback only calls",
+    (_kind, helper) => {
+      const source = `
+      import { useFrameCallback } from "react-native-reanimated";
+      import { dayAt } from "./week-util";
+      function useIt(shared: { value: number }) {
+        ${helper}
+        useFrameCallback(() => {
+          shared.value = under(shared.value);
+        }, false);
+      }
+    `;
+      const scan = (directive: string) =>
+        scanFileForWorkletOffenders(
+          "/virtual/caller-local.ts",
+          source,
+          memoryFs({
+            "/virtual/week-util.ts": `export function dayAt(y: number) { ${directive} return y; }`,
+          }),
+          NO_ALIASES,
+        );
+      expect(scan("").map((o) => o.calleeName)).toEqual(["dayAt"]);
+      expect(scan(`"worklet";`)).toEqual([]);
+    },
+  );
+
+  it("reports a hook's callback that is also marked as a worklet once", () => {
+    const offenders = scanFileForWorkletOffenders(
+      "/virtual/caller-marked.ts",
+      `
+      import { dayAt } from "./week-util";
+      runOnUI(() => { "worklet"; dayAt(1); });
+    `,
+      memoryFs({
+        "/virtual/week-util.ts": `export function dayAt(y: number) { return y; }`,
+      }),
+      NO_ALIASES,
+    );
+    expect(offenders).toHaveLength(1);
+  });
+
   it.each(["useTapGesture", "usePanGesture", "usePinchGesture"])(
     "scans the callbacks of a gesture-handler 3 %s config and flags an offending one",
     (hook) => {

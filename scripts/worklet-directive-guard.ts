@@ -28,8 +28,9 @@
  *    recurse into function/block bodies, so a nested/shadowed declaration at
  *    non-top-level scope sharing the name is never matched (avoids
  *    misattributing a call to the wrong same-named declaration).
- *  - Only the worklet-callback hooks/gesture builder methods listed below are
- *    treated as worklet contexts. Full data-flow worklet inference (e.g. a
+ *  - Only the worklet-callback hooks/gesture builder methods listed below, and
+ *    any function that carries the directive itself, are treated as worklet
+ *    contexts. Full data-flow worklet inference (e.g. a
  *    `withTiming` completion callback) is out of scope.
  *  - Gesture-builder detection is textual, not data-flow: it only recognizes a
  *    directly-chained builder (`Gesture.Pan().onUpdate(...)`), not one built
@@ -204,7 +205,9 @@ interface WorkletBody {
 }
 
 /** Walk the file for worklet-context call sites (the hooks/gesture methods above) and
- * collect the body of every callback argument passed to them. */
+ * collect the body of every callback argument passed to them, plus the body of every
+ * function marked `"worklet"`: a callback that only calls such a helper hides what
+ * the helper calls. */
 function collectWorkletBodies(sourceFile: ts.SourceFile): WorkletBody[] {
   const bodies: WorkletBody[] = [];
 
@@ -248,6 +251,16 @@ function collectWorkletBodies(sourceFile: ts.SourceFile): WorkletBody[] {
           addCallbackArg(arg, `Gesture.${callee.name.text}`);
         }
       }
+    }
+    if (
+      isFunctionLike(node) &&
+      node.body &&
+      blockStartsWithWorkletDirective(node.body) &&
+      // A marked callback of a hook above is in the list already.
+      !bodies.some((body) => body.node === node.body)
+    ) {
+      const name = node.name?.getText(sourceFile);
+      bodies.push({ node: node.body, kind: name ?? '"worklet" function' });
     }
     // Deliberately does not stop recursing after a match: a worklet-context
     // hook nested inside another worklet's callback body (not seen anywhere in
