@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { notifyManager } from "@tanstack/react-query";
 import { AccessibilityInfo, Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useHaptics } from "@/hooks/useHaptics";
@@ -40,6 +41,7 @@ import { SaveCardFrame } from "./SaveCardFrame";
 import {
   alreadyUndone,
   SAVE_CARD_WORDS,
+  saveCardTitle,
   saveCardView,
   saveFailure,
   undoFailure,
@@ -170,8 +172,10 @@ function lockedSummary(block: WriteCardBlock): string {
       const n = (block.payload as PantryCardPayload).rows.length;
       return `${n} pantry change${n === 1 ? "" : "s"}`;
     }
-    case "allergy":
-      return `${allergenWord((block.payload as AllergyCardPayload).allergen)} allergy`;
+    case "allergy": {
+      const word = allergenWord((block.payload as AllergyCardPayload).allergen);
+      return `${word[0].toUpperCase()}${word.slice(1)} allergy`;
+    }
     case "goals": {
       const n = (block.payload as GoalsCardPayload).rows.length;
       return `${n} daily goal${n === 1 ? "" : "s"}`;
@@ -199,6 +203,7 @@ function cardBody(
   block: WriteCardBlock,
   edits: WriteCardEdits,
   onEdit: (edits: WriteCardEdits) => void,
+  home: boolean,
 ) {
   switch (block.kind) {
     case "food":
@@ -231,6 +236,7 @@ function cardBody(
           payload={block.payload as AllergyCardPayload}
           edits={edits as AllergyCardEdits}
           onEdit={onEdit}
+          titled={home}
         />
       );
     case "goals":
@@ -247,6 +253,7 @@ function cardBody(
           payload={block.payload as FamilyCardPayload}
           edits={edits as FamilyCardEdits}
           onEdit={onEdit}
+          titled={home}
         />
       );
     case "reminders":
@@ -263,6 +270,7 @@ function cardBody(
           payload={block.payload as PlanCardPayload}
           edits={edits as PlanCardEdits}
           onEdit={onEdit}
+          home={home}
         />
       );
     default:
@@ -315,6 +323,19 @@ export default function WriteCard({
     }
   }, [replyInFlight, block.cardId]);
 
+  // After a save whose outcome is unknown, what this phone did before (an
+  // Undo) no longer counts, but only once the chat was really read: until
+  // then the card on screen can still be the save before that Undo.
+  const trustServer = (read: boolean) => {
+    if (!read) return;
+    // Queued behind the query's own news, so the new card is there first.
+    notifyManager.schedule(() => {
+      const { unsure, busy } = getWriteCardSession(block.cardId);
+      if (!unsure || busy) return;
+      update({ unsure: false, status: null, actedOn: null });
+    });
+  };
+
   const handleSave = async () => {
     // Read the store, not this render: another copy may have started a save.
     if (getWriteCardSession(block.cardId).busy) return;
@@ -331,6 +352,7 @@ export default function WriteCard({
         status: "saved",
         actedOn,
         undone: false,
+        unsure: false,
       });
       haptics.notification(Haptics.NotificationFeedbackType.Success);
       if (announce) {
@@ -341,10 +363,13 @@ export default function WriteCard({
       haptics.notification(Haptics.NotificationFeedbackType.Error);
       if (home) {
         const { message, retry, stale } = saveFailure(err);
-        // Undo is ready in case the card, read again, turns out to be saved.
-        update({ error: message, retry, undoVisible: stale });
-        // Refused, or no answer: read how the card really stands.
-        if (stale) void refresh();
+        update({ error: message, retry });
+        // Refused, or no answer: read how the card really stands. Undo is
+        // ready in case it turns out to be saved.
+        if (stale) {
+          update({ unsure: true, receipt: undefined, undoVisible: true });
+          void refresh().then(trustServer);
+        }
       } else {
         update({ error: saveErrorMessage(err) });
       }
@@ -453,13 +478,18 @@ export default function WriteCard({
         }}
       />
     ) : (
-      cardBody(block, edits, onEdit)
+      cardBody(block, edits, onEdit, home)
     );
   if (home) {
     const words = SAVE_CARD_WORDS[block.kind];
     return (
       <SaveCardFrame
         view={saveCardView(status, session)}
+        title={
+          asEstimate
+            ? undefined
+            : saveCardTitle(block.kind, block.payload, edits)
+        }
         savedWords={words.saved}
         receipt={receiptParts(receipt ?? "Saved").text}
         onUndo={showUndo ? handleUndo : undefined}
@@ -483,6 +513,7 @@ export default function WriteCard({
         canSave={canSave(block, edits)}
         buttonLabel={writeCardButtonLabel(block.kind, block.payload, edits)}
         error={error}
+        unsure={session.unsure}
         retry={session.retry}
         onSave={handleSave}
       >

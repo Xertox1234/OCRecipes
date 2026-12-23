@@ -17,6 +17,7 @@ import {
   planShoppingOn,
 } from "@shared/lib/coach-write-card-math";
 import { CardCheckRow } from "./CardCheckRow";
+import { PlanMealRow } from "./PlanMealRow";
 import { rowDivider } from "./WriteCardShell";
 import {
   mealChipLabel,
@@ -28,6 +29,8 @@ interface Props {
   payload: PlanCardPayload;
   edits: PlanCardEdits;
   onEdit: (e: PlanCardEdits) => void;
+  /** The new home: each meal is one row that opens (`PlanMealRow`). */
+  home?: boolean;
 }
 
 const SHOPPING_LABEL = "Also add the shopping to my grocery list";
@@ -40,7 +43,7 @@ const COMBINED_SHOPPING_LABEL = "Add the shopping for these meals";
  * list too) a section that starts ticked, names what the kept meals need and
  * lets the user pick the list.
  */
-export function PlanWriteCard({ payload, edits, onEdit }: Props) {
+export function PlanWriteCard({ payload, edits, onEdit, home }: Props) {
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
@@ -70,6 +73,21 @@ export function PlanWriteCard({ payload, edits, onEdit }: Props) {
   return (
     <View>
       {payload.rows.map((row, i) => {
+        if (home) {
+          return (
+            <PlanMealRow
+              key={`${row.plannedDate}-${row.mealType}-${i}`}
+              row={row}
+              chosen={chosen[i]}
+              removed={removed[i]}
+              open={openRow === i}
+              divided={i < n - 1 || !!shopping}
+              onToggle={() => setOpenRow(openRow === i ? null : i)}
+              onChoose={(alt) => choose(i, alt)}
+              onRemove={(value) => setRemoved(i, value)}
+            />
+          );
+        }
         const pick = chosen[i];
         const recipe =
           pick != null && row.alternatives[pick]

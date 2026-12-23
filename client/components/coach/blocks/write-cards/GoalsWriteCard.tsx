@@ -1,8 +1,5 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
-import { ThemedText } from "@/components/ThemedText";
-import { useTheme } from "@/hooks/useTheme";
-import { Spacing } from "@/constants/theme";
+import { View } from "react-native";
 import { goalsValues } from "@shared/lib/coach-write-card-math";
 import {
   GOAL_LIMITS,
@@ -12,6 +9,7 @@ import {
 } from "@shared/schemas/coach-write-cards";
 import { stepFormNumber } from "../form-utils";
 import { CardStepper } from "./CardStepper";
+import { CardStepperRow } from "./CardStepperRow";
 
 interface Props {
   payload: GoalsCardPayload;
@@ -35,21 +33,21 @@ const amount = (key: GoalKey, value: number) =>
  * the server's too (GOAL_LIMITS); it checks them again at save.
  */
 export function GoalsWriteCard({ payload, edits, onEdit }: Props) {
-  const { theme } = useTheme();
   const values = goalsValues(payload, edits);
 
   return (
     <View>
       {payload.rows.map((row, i) => (
-        <View key={row.key} style={styles.row}>
-          <View style={styles.text}>
-            <ThemedText type="body">{LABEL[row.key]}</ThemedText>
-            <ThemedText type="caption" style={{ color: theme.textSecondary }}>
-              {row.current === null
-                ? "Not set yet"
-                : `Now ${amount(row.key, row.current)}`}
-            </ThemedText>
-          </View>
+        <CardStepperRow
+          key={row.key}
+          tight
+          label={LABEL[row.key]}
+          caption={
+            row.current === null
+              ? "Not set yet"
+              : `Now ${amount(row.key, row.current)}`
+          }
+        >
           <CardStepper
             name={LABEL[row.key]}
             value={values[i]}
@@ -63,20 +61,8 @@ export function GoalsWriteCard({ payload, edits, onEdit }: Props) {
               onEdit({ ...edits, values: nextValues });
             }}
           />
-        </View>
+        </CardStepperRow>
       ))}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: Spacing.sm,
-    minHeight: 44,
-    paddingVertical: Spacing.xs,
-  },
-  text: { flex: 1 },
-});

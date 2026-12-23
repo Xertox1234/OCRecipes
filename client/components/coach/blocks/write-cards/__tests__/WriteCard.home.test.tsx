@@ -14,17 +14,23 @@ import type {
   WriteCardEdits,
 } from "@shared/schemas/coach-write-cards";
 
-const { api, focused, invalidate } = vi.hoisted(() => ({
+const { api, chat, focused, invalidate } = vi.hoisted(() => ({
+  /** Whether reading the chat again works. */
+  chat: { read: true },
   api: vi.fn(),
   focused: [] as string[],
   invalidate: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
+  resolveImageUrl: (url: string | null | undefined) => url ?? null,
 }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
-  useQueryClient: () => ({ invalidateQueries: invalidate }),
+  useQueryClient: () => ({
+    invalidateQueries: invalidate,
+    getQueryState: () => ({ isInvalidated: !chat.read }),
+  }),
 }));
 vi.mock("@/lib/a11y-focus", () => ({
   focusForScreenReader: (ref: { current: HTMLElement | null }) => {
@@ -96,9 +102,33 @@ describe("a save card in the new home", () => {
     vi.useFakeTimers();
     api.mockReset();
     invalidate.mockClear();
+    chat.read = true;
     focused.length = 0;
     resetWriteCardSessions();
     return () => vi.useRealTimers();
+  });
+
+  it("is headed by what it is for, and that it is not saved yet", async () => {
+    renderComponent(<Home block={card()} />);
+    expect(screen.getByText("For your food log")).toBeTruthy();
+    expect(screen.getByText("Not saved yet")).toBeTruthy();
+    // With no answer it may have been saved, so the card stops saying it.
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+    // Nor while it tries again.
+    api.mockReturnValueOnce(new Promise(() => {}));
+    await press(/^Try again/);
+    expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
+
+  it("says what an allergy card adds once, as its heading", () => {
+    renderComponent(
+      <Home block={card({ kind: "allergy", payload: { allergen: "milk" } })} />,
+    );
+    expect(screen.getAllByText("Add milk to your allergies")).toHaveLength(1);
   });
 
   it("flashes that it saved, then folds to one line with Undo", async () => {
@@ -269,6 +299,83 @@ describe("a save card in the new home", () => {
     expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
   });
 
+  it("keeps Undo for a save that landed, also after a retry while offline", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    onlineManager.setOnline(false);
+    try {
+      await press(/^Try again/);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    expect(screen.getByText(/^You're offline/)).toBeTruthy();
+    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    await fold();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("shows a save that landed also when the card was undone before", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    // The amount was changed in between: not the first save's line.
+    view.rerender(
+      <Home
+        block={card({
+          status: "saved",
+          receipt: "✓ Logged to Breakfast · 144 cal",
+        })}
+      />,
+    );
+    await fold();
+    expect(screen.getByText("Logged to Breakfast · 144 cal")).toBeTruthy();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("does not say it saved when the chat still shows the save before", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    const old = card({ status: "saved", receipt: RECEIPT });
+    view.rerender(<Home block={old} />);
+    // From here on the chat can't be read: it keeps saying "saved".
+    chat.read = false;
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    await fold();
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    expect(screen.queryByText("Logged")).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
+  });
+
+  it("still offers a save that never landed after an Undo and Add again", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    view.rerender(<Home block={card({ status: "live" })} />);
+    await fold();
+    expect(screen.queryByText("Taken out of your food log")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
+  });
+
   it("sends nothing while offline, and says nothing changed", async () => {
     onlineManager.setOnline(false);
     try {
@@ -290,6 +397,19 @@ describe("a save card in the new home", () => {
     expect(screen.getByText("Large eggs · Breakfast")).toBeTruthy();
     expect(screen.getByText("Closed · nothing was saved")).toBeTruthy();
     expect(screen.queryByText("Ask again")).toBeNull();
+  });
+
+  it("starts a closed allergy card's line with a capital", () => {
+    renderComponent(
+      <Home
+        block={card({
+          kind: "allergy",
+          payload: { allergen: "tree_nuts" },
+          status: "expired",
+        })}
+      />,
+    );
+    expect(screen.getByText("Tree nuts allergy")).toBeTruthy();
   });
 
   it("asks again from a closed card, not from a replaced one", async () => {
@@ -318,5 +438,105 @@ describe("a save card in the new home", () => {
     await fold();
     expect(screen.getByText("Closed · nothing was saved")).toBeTruthy();
     expect(focused).toEqual([]);
+  });
+});
+
+describe("the plan card in the new home", () => {
+  const dish = (id: number, title: string, calories: number) => ({
+    source: "mine" as const,
+    id,
+    title,
+    calories,
+    protein: 30,
+  });
+  const plan = card({
+    kind: "plan",
+    payload: {
+      rows: [
+        {
+          plannedDate: "2026-12-23",
+          mealType: "dinner",
+          recipe: {
+            ...dish(1, "Bean chili", 560),
+            imageUrl: "https://x.test/chili.jpg",
+          },
+          alternatives: [dish(2, "Fish tacos", 540)],
+          alreadyPlanned: "Leftover curry",
+        },
+        {
+          plannedDate: "2026-12-24",
+          mealType: "dinner",
+          recipe: dish(3, "Tomato pasta", 610),
+          alternatives: [],
+          alreadyPlanned: null,
+        },
+      ],
+      shoppingListId: null,
+    },
+  });
+  const row = (name: RegExp) => screen.getByRole("button", { name });
+  beforeEach(() => {
+    focused.length = 0;
+  });
+
+  it("shows each meal as one row, closed, with what it would sit beside", () => {
+    renderComponent(<Home block={plan} />);
+    const chili = row(/^Wed.*dinner, Bean chili, 560 cal/i);
+    expect(chili.getAttribute("aria-expanded")).toBe("false");
+    // Whether to save turns on it, so it shows without opening the row.
+    expect(chili.getAttribute("aria-label")).toContain(
+      "Already planned: Leftover curry",
+    );
+    expect(screen.getByText("Already planned: Leftover curry")).toBeTruthy();
+    expect(screen.queryByText("Remove")).toBeNull();
+    expect(screen.queryByText(/Fish tacos/)).toBeNull();
+  });
+
+  it("opens to the other choices, and shows the one picked", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Bean chili/));
+    expect(row(/Bean chili, 560/).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
+    expect(row(/Fish tacos, 540/).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Bean chili")).toBeNull();
+  });
+
+  it("keeps saying what a removed meal would sit beside", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(row(/^Remove Bean chili$/));
+    expect(
+      screen.getByLabelText(
+        /Bean chili, removed, Already planned: Leftover curry$/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("takes a meal off, and puts it back", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Tomato pasta/));
+    fireEvent.click(row(/^Remove Tomato pasta$/));
+    expect(screen.getByText("1 dinner for your plan")).toBeTruthy();
+    expect(row(/^Add 1 dinner to plan$/)).toBeTruthy();
+    fireEvent.click(row(/^Add back Tomato pasta$/));
+    expect(screen.getByText("2 dinners for your plan")).toBeTruthy();
+  });
+
+  it("keeps the screen reader on the meal when the pressed button goes", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
+    expect(focused).toHaveLength(1);
+    expect(focused[0]).toContain("Fish tacos, 540 cal");
+    fireEvent.click(row(/Fish tacos, 540/));
+    fireEvent.click(row(/^Remove Fish tacos$/));
+    expect(focused.at(-1)).toContain("Fish tacos, removed");
+    fireEvent.click(row(/^Add back Fish tacos$/));
+    expect(focused.at(-1)).toContain("Fish tacos, 540 cal");
+    expect(focused).toHaveLength(3);
+    // Opening another meal closes this one; the reader is on the other.
+    fireEvent.click(row(/Fish tacos, 540/));
+    fireEvent.click(row(/Tomato pasta/));
+    expect(focused).toHaveLength(3);
   });
 });

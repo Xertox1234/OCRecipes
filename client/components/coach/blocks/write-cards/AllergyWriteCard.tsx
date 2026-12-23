@@ -5,16 +5,18 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
 import { allergySeverities } from "@shared/constants/allergens";
-import {
-  allergenWord,
-  type AllergyCardEdits,
-  type AllergyCardPayload,
+import type {
+  AllergyCardEdits,
+  AllergyCardPayload,
 } from "@shared/schemas/coach-write-cards";
+import { saveCardTitle } from "./save-card-utils";
 
 interface Props {
   payload: AllergyCardPayload;
   edits: AllergyCardEdits;
   onEdit: (e: AllergyCardEdits) => void;
+  /** The card's heading says it already (the new home). */
+  titled?: boolean;
 }
 
 const SEVERITY_LABEL = {
@@ -28,17 +30,19 @@ const SEVERITY_LABEL = {
  * heard, and the severity, which only the user chooses. The card cannot be
  * saved until one is picked.
  */
-export function AllergyWriteCard({ payload, edits, onEdit }: Props) {
+export function AllergyWriteCard({ payload, edits, onEdit, titled }: Props) {
   const { theme } = useTheme();
   const question = "How severe is it?";
 
   return (
     <View>
-      <ThemedText type="body">
-        Add {allergenWord(payload.allergen)} to your allergies
-      </ThemedText>
+      {titled ? null : (
+        <ThemedText type="body">
+          {saveCardTitle("allergy", payload, edits)}
+        </ThemedText>
+      )}
       <View
-        style={styles.group}
+        style={titled ? styles.first : styles.group}
         accessibilityRole="radiogroup"
         accessibilityLabel={question}
       >
@@ -56,7 +60,8 @@ export function AllergyWriteCard({ payload, edits, onEdit }: Props) {
             <Chip
               key={severity}
               label={SEVERITY_LABEL[severity]}
-              variant="filter"
+              // Grey "filter" chips look switched off beside the other cards.
+              variant={titled ? "outline" : "filter"}
               selected={edits.severity === severity}
               accessibilityRole="radio"
               style={styles.chip}
@@ -71,6 +76,7 @@ export function AllergyWriteCard({ payload, edits, onEdit }: Props) {
 
 const styles = StyleSheet.create({
   group: { marginTop: Spacing.sm, gap: Spacing.xs },
+  first: { gap: Spacing.xs },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs },
   chip: { minHeight: 44, justifyContent: "center" },
 });

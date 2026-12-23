@@ -25,6 +25,11 @@ export interface WriteCardSession {
   curious: boolean;
   /** Coach v2 home: undone here, and not opened again with "Add again". */
   undone: boolean;
+  /**
+   * Coach v2 home: the last save was refused or had no answer, and the card
+   * has not been read again since.
+   */
+  unsure: boolean;
   /** Coach v2 home: the failed save may work if tried again. */
   retry: boolean;
 }
@@ -41,6 +46,7 @@ const EMPTY: WriteCardSession = {
   atOnceClosed: false,
   curious: false,
   undone: false,
+  unsure: false,
   retry: false,
 };
 
