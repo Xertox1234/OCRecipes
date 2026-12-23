@@ -36,7 +36,8 @@ export function useHoldToTalk({
   onError,
   disabled,
 }: {
-  onSend: (text: string) => void;
+  /** False: the words were used here, and nothing was sent. */
+  onSend: (text: string) => boolean | void;
   /** A failure worth telling the user (the mic permission was refused). */
   onError?: (message: string) => void;
   disabled: boolean;
@@ -84,8 +85,7 @@ export function useHoldToTalk({
     pendingSend.current = false;
     setMode("off");
     const text = transcriptRef.current.trim();
-    if (text) {
-      onSend(text);
+    if (text && onSend(text) !== false) {
       AccessibilityInfo.announceForAccessibility("Sent");
     }
   };

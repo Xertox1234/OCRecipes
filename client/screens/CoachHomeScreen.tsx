@@ -48,6 +48,8 @@ import { CoachCookDock } from "@/components/coach/chat-cook/CoachCookDock";
 import {
   cookQuestionContext,
   cookRequest,
+  cookWord,
+  type CookWord,
 } from "@/components/coach/chat-cook/cook-panel-utils";
 import {
   runCoachBlockAction,
@@ -386,13 +388,24 @@ export default function CoachHomeScreen() {
 
   // Hold the mic to talk (Phase 3): the words show live, letting go sends.
   const micDisabled = composerBusy || menuOpen || !isFocused;
+  // While a step is open, "next", "back" and "repeat" are for it (step 11).
+  const [cookHeard, setCookHeard] = useState<{
+    word: CookWord;
+    n: number;
+  } | null>(null);
   const talk = useHoldToTalk({
-    onSend: (text) =>
+    onSend: (text) => {
+      const word = atStep ? cookWord(text) : null;
+      if (word) {
+        setCookHeard((prev) => ({ word, n: (prev?.n ?? 0) + 1 }));
+        return false;
+      }
       void send(text).then((sent) => {
         // Refused (no chat to send to, another send under way): the mic has
         // already let go of the words, so put them in the message box.
         if (!sent) setInputText((prev) => keepUnsent(prev, text));
-      }),
+      });
+    },
     onError: (message) => toast.error(message),
     disabled: micDisabled,
   });
@@ -811,6 +824,7 @@ export default function CoachHomeScreen() {
                     isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
                   }
                   quiet={micOn}
+                  heard={cookHeard}
                 />
               ) : null}
             </View>

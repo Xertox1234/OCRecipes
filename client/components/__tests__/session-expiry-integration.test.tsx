@@ -103,6 +103,8 @@ describe("session-expiry integration (real useAuth + emitter + bridge)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("authed").textContent).toBe("true"),
     );
+    // The screen can say so a moment before the bridge's listener knows it.
+    await act(async () => {});
 
     // A subsequent protected request comes back 401 with a session-token code.
     mockFetch.mockResolvedValueOnce(response401("TOKEN_REVOKED"));

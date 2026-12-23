@@ -3,6 +3,7 @@ import {
   cookFill,
   cookQuestionContext,
   cookRequest,
+  cookWord,
   spokenSeconds,
   timerView,
 } from "../cook-panel-utils";
@@ -42,6 +43,36 @@ describe("cookRequest", () => {
       cookRequest({ type: "navigate", screen: "CookMode", params: {} }),
     ).toBeNull();
   });
+});
+
+describe("cookWord", () => {
+  it.each([
+    ["Next.", "next"],
+    ["next step", "next"],
+    ["OK, next please", "next"],
+    ["Next, next", "next"],
+    ["Back", "back"],
+    ["go back", "back"],
+    ["Go back 1 step.", "back"],
+    ["Previous step.", "back"],
+    ["Repeat", "repeat"],
+    ["Can you repeat that?", "repeat"],
+    ["say that again", "repeat"],
+  ])("hears %s", (said, word) => expect(cookWord(said)).toBe(word));
+
+  it.each([
+    "What's next?",
+    "What do I do next week",
+    "next back",
+    "Go back 2",
+    "Next 30?",
+    "Repeat ½",
+    "one step",
+    "Should I put it back in the oven?",
+    "Do I repeat this with the other half?",
+    "please",
+    "",
+  ])("leaves %s to the Coach", (said) => expect(cookWord(said)).toBeNull());
 });
 
 describe("spokenSeconds", () => {

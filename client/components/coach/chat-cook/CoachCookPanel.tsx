@@ -46,7 +46,7 @@ import {
 import { timerSecondsLeft } from "@/lib/chat-cook-timers";
 import { stepIngredients } from "@/lib/step-ingredients";
 import { CookTimerButton } from "./CookTimerButton";
-import { cookFill, spokenSeconds } from "./cook-panel-utils";
+import { cookFill, spokenSeconds, type CookWord } from "./cook-panel-utils";
 import { stopCooking } from "./stopCooking";
 import { useSecondsClock } from "./useSecondsClock";
 
@@ -92,6 +92,7 @@ export default function CoachCookPanel({
   active,
   focused,
   quiet,
+  heard,
 }: {
   cook: ChatCookSession;
   /** Back to the chat; the recipe stays docked above the message box. */
@@ -102,6 +103,8 @@ export default function CoachCookPanel({
   focused: boolean;
   /** The microphone is on: stop reading aloud. */
   quiet: boolean;
+  /** The word last said into the microphone here; `n` counts them. */
+  heard: { word: CookWord; n: number } | null;
 }) {
   const { theme, isDark } = useTheme();
   const { reducedMotion } = useKitMotion();
@@ -182,11 +185,19 @@ export default function CoachCookPanel({
     // The button pressed keeps the focus, so the new step is said.
     AccessibilityInfo.announceForAccessibility(speech(cards[to]));
   };
+  const trouble =
+    card || isLoading
+      ? null
+      : isOffline
+        ? "You're offline. The recipe opens once you're back online."
+        : isError
+          ? "The recipe didn't load."
+          : "This recipe has no steps to cook from.";
+
   // A new id each time: the same one twice switches the reading off.
   const readings = useRef(0);
-  const repeat = () => {
-    if (!card || quiet) return;
-    const words = speech(card);
+  const say = (words: string) => {
+    if (quiet) return;
     if (screenReaderEnabled) {
       AccessibilityInfo.announceForAccessibility(words);
       return;
@@ -194,6 +205,25 @@ export default function CoachCookPanel({
     readings.current += 1;
     speak(-readings.current, words);
   };
+  const repeat = () => {
+    if (card) say(speech(card));
+  };
+  const obey = useEffectEvent((word: CookWord) => {
+    if (!card) return say(trouble ?? "Still getting the recipe.");
+    if (word === "repeat") repeat();
+    else if (word === "back" && index > 0) go(index - 1);
+    else if (word === "next" && index < cards.length - 1) go(index + 1);
+    // Never "Done": a word misheard would end the timers with it.
+    else
+      say(word === "next" ? "That was the last step." : "This is the start.");
+  });
+  const done = useRef(heard?.n);
+  // After the effect that silences the phone as the microphone goes off.
+  useEffect(() => {
+    if (!heard || quiet || done.current === heard.n) return;
+    done.current = heard.n;
+    obey(heard.word);
+  }, [heard, quiet]);
 
   const place =
     card === undefined
@@ -208,14 +238,6 @@ export default function CoachCookPanel({
   );
   const last = index === cards.length - 1;
 
-  const trouble =
-    card || isLoading
-      ? null
-      : isOffline
-        ? "You're offline. The recipe opens once you're back online."
-        : isError
-          ? "The recipe didn't load."
-          : "This recipe has no steps to cook from.";
   useEffect(() => {
     if (trouble) AccessibilityInfo.announceForAccessibility(trouble);
   }, [trouble]);
