@@ -185,6 +185,15 @@ export default function CoachCookPanel({
     // The button pressed keeps the focus, so the new step is said.
     AccessibilityInfo.announceForAccessibility(speech(cards[to]));
   };
+  const trouble =
+    card || isLoading
+      ? null
+      : isOffline
+        ? "You're offline. The recipe opens once you're back online."
+        : isError
+          ? "The recipe didn't load."
+          : "This recipe has no steps to cook from.";
+
   // A new id each time: the same one twice switches the reading off.
   const readings = useRef(0);
   const say = (words: string) => {
@@ -200,7 +209,7 @@ export default function CoachCookPanel({
     if (card) say(speech(card));
   };
   const obey = useEffectEvent((word: CookWord) => {
-    if (!card) return;
+    if (!card) return say(trouble ?? "Still getting the recipe.");
     if (word === "repeat") repeat();
     else if (word === "back" && index > 0) go(index - 1);
     else if (word === "next" && index < cards.length - 1) go(index + 1);
@@ -229,14 +238,6 @@ export default function CoachCookPanel({
   );
   const last = index === cards.length - 1;
 
-  const trouble =
-    card || isLoading
-      ? null
-      : isOffline
-        ? "You're offline. The recipe opens once you're back online."
-        : isError
-          ? "The recipe didn't load."
-          : "This recipe has no steps to cook from.";
   useEffect(() => {
     if (trouble) AccessibilityInfo.announceForAccessibility(trouble);
   }, [trouble]);

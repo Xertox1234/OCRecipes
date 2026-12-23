@@ -460,6 +460,17 @@ describe("cooking in the chat", () => {
     expect(tts.speak).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [{ isLoading: true }, "Still getting the recipe."],
+    [{ isError: true }, "The recipe didn't load."],
+    [{}, "This recipe has no steps to cook from."],
+  ])("answers a word with no step to show: %o", (state, answer) => {
+    recipe.value = { ...loaded, cards: [], ...state };
+    const view = renderComponent(<Cooking />);
+    view.rerender(<Cooking heard={{ word: "next", n: 1 }} />);
+    expect(tts.speak.mock.calls.map((c) => c[1])).toEqual([answer]);
+  });
+
   it("does not repeat an old word when the step opens again", () => {
     renderComponent(<Cooking heard={{ word: "next", n: 3 }} />);
     expect(getChatCook()?.card).toBe(0);

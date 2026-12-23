@@ -175,8 +175,15 @@ vi.mock("@/context/AuthContext", () => ({
   useAuthContext: () => ({ user: { id: 41 } }),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
-  default: (p: { onDock: () => void; heard: { word: string } | null }) => (
-    <button onClick={p.onDock} data-heard={p.heard?.word}>
+  default: (p: {
+    onDock: () => void;
+    heard: { word: string; n: number } | null;
+  }) => (
+    <button
+      onClick={p.onDock}
+      data-heard={p.heard?.word}
+      data-count={p.heard?.n}
+    >
       step
     </button>
   ),
@@ -584,6 +591,10 @@ describe("CoachHomeScreen: cooking", () => {
     });
     expect(used!).toBe(false);
     expect(screen.getByText("step").dataset.heard).toBe("next");
+    // The same word again is a new one.
+    const first = screen.getByText("step").dataset.count;
+    act(() => void mic.props.onSend("Next."));
+    expect(screen.getByText("step").dataset.count).not.toBe(first);
     expect(mic.send).not.toHaveBeenCalled();
     // A question still goes.
     act(() => void mic.props.onSend("What's next?"));

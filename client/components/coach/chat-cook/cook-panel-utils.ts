@@ -28,8 +28,8 @@ export function cookRequest(
 export type CookWord = "next" | "back" | "repeat";
 
 const COOK_WORDS: [CookWord, RegExp][] = [
-  ["next", /^(go )?next( step| one)?$/],
-  ["back", /^((go )?back( (one|a) step)?|(go )?previous( step| one)?)$/],
+  ["next", /^(go )?next( step| one| 1)?$/],
+  ["back", /^((go )?back( (one|1|a) step)?|(go )?previous( step| one| 1)?)$/],
   [
     "repeat",
     /^(repeat( that| this| it)?( step| the step)?|(say )?(that |it )?again)$/,
@@ -43,7 +43,8 @@ const COOK_WORDS: [CookWord, RegExp][] = [
 export function cookWord(said: string): CookWord | null {
   const words = said
     .toLowerCase()
-    .replace(/[^a-z\s]/g, "")
+    // Figures stay: "go back 2" is more than "go back".
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
     .replace(/^\s*(ok|okay|hey|can you|could you)\b/, "")
     .replace(/\bplease\b/g, "")
     .trim()
