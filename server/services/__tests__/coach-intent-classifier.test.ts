@@ -983,6 +983,7 @@ describe("classifyIntent", () => {
       "Get my grandma's slow cooked beef stew recipe",
       "Show me the curry recipe I saved",
       "Give me the pasta recipe that I've saved",
+      "Find me a recipe I saved last week",
     ])(
       "leaves one of the user's own, by a long name, to the coach: %s",
       (m) => {
@@ -994,8 +995,32 @@ describe("classifyIntent", () => {
       "Find my family a quick chicken recipe",
       "Find me a recipe like my slow cooked beef stew recipe",
       "Give me a recipe like the one I saved",
+      "Find my kids easy lunch recipes",
+      "Find me a new recipe, unlike the recipes I saved",
+      "Find me some new recipes, not the recipes I've saved",
     ])("still finds a new one: %s", (m) => {
       expect(classifyIntent(m).intent).toBe("recipe_request");
+    });
+
+    // "my" as context ("based on my goals …") names no recipe of theirs.
+    it("still finds a new one when 'my' is only context (generated corpus)", () => {
+      const missed: string[] = [];
+      for (const lead of [
+        "Based on my goals",
+        "Using my leftover rice",
+        "To fit my macros",
+        "I need to hit my protein goal",
+      ]) {
+        for (const verb of ["find", "give me", "show me", "suggest", "share"]) {
+          for (const kind of ["dinner", "high protein", "quick easy lunch"]) {
+            for (const noun of ["recipe", "recipes"]) {
+              const m = `${lead} ${verb} ${kind} ${noun}`;
+              if (classifyIntent(m).intent !== "recipe_request") missed.push(m);
+            }
+          }
+        }
+      }
+      expect(missed).toEqual([]);
     });
 
     // #1156 review: the indefinite phrase's modifier words must not swallow
