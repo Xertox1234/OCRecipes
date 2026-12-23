@@ -14,8 +14,8 @@ import { SHEET_ROUTE } from "@/navigation/coach-sheet-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
 
 /**
- * Which full-height sheet is open over the new Coach home: the day or the
- * week, one at a time. The screen hides the chat from TalkBack meanwhile.
+ * Which full-height sheet is open over the new Coach home: the day, the week
+ * or a grocery list, one at a time. The screen hides the chat from TalkBack meanwhile.
  *
  * Two quick taps can ask for both before the first covers the chat. The second
  * is ignored: gorhom would only minimise the first sheet and bring it back
@@ -24,21 +24,35 @@ import type { CoachChatNavigationProp } from "@/types/navigation";
  */
 export function useCoachHomeSheets() {
   const navigation = useNavigation<CoachChatNavigationProp>();
-  const [sheet, setSheet] = useState<"day" | "week" | null>(null);
+  const [sheet, setSheet] = useState<"day" | "week" | "grocery" | null>(null);
   const weekOpen = sheet === "week";
-  const weekOpener = useRef<RefObject<ViewInstance | null> | null>(null);
+  const opener = useRef<RefObject<ViewInstance | null> | null>(null);
 
   const onDayOpenChange = useCallback(
     (open: boolean) =>
       setSheet((now) => (open ? (now ?? "day") : now === "day" ? null : now)),
     [],
   );
-  const openWeek = useCallback((opener: RefObject<ViewInstance | null>) => {
+  const openWeek = useCallback((button: RefObject<ViewInstance | null>) => {
     // It would stay up over the sheet.
     Keyboard.dismiss();
-    weekOpener.current = opener;
+    opener.current = button;
     setSheet((now) => now ?? "week");
   }, []);
+  const [groceryListId, setGroceryListId] = useState<number | null>(null);
+  const openGrocery = useCallback(
+    (listId: number, button: RefObject<ViewInstance | null>) => {
+      Keyboard.dismiss();
+      opener.current = button;
+      setGroceryListId(listId);
+      setSheet((now) => now ?? "grocery");
+    },
+    [],
+  );
+  const onGroceryClosed = useCallback(
+    () => setSheet((now) => (now === "grocery" ? null : now)),
+    [],
+  );
   const [weekDay, setWeekDay] = useState<string | null>(null);
 
   // A sheet stays above every screen, so the week closes for the recipes and
@@ -56,8 +70,8 @@ export function useCoachHomeSheets() {
     if (now.wentToOtherTab) {
       trip.current = null;
       // The week stays closed, so its card takes the focus back here.
-      if (weekOpener.current) focusForScreenReader(weekOpener.current);
-      weekOpener.current = null;
+      if (opener.current) focusForScreenReader(opener.current);
+      opener.current = null;
     } else if (now.weekGone) {
       trip.current = null;
       setWeekDay(now.date);
@@ -111,11 +125,12 @@ export function useCoachHomeSheets() {
 
   // After the render that shows TalkBack the chat again: a hidden button
   // cannot take the focus. (The Today line does the same for the day.)
+  const cardSheetOpen = weekOpen || sheet === "grocery";
   useEffect(() => {
-    if (weekOpen || trip.current || !weekOpener.current) return;
-    focusForScreenReader(weekOpener.current);
-    weekOpener.current = null;
-  }, [weekOpen]);
+    if (cardSheetOpen || trip.current || !opener.current) return;
+    focusForScreenReader(opener.current);
+    opener.current = null;
+  }, [cardSheetOpen]);
 
   return {
     anyOpen: sheet !== null,
@@ -127,5 +142,10 @@ export function useCoachHomeSheets() {
     /** The day a meal was just looked for: the week starts there. */
     weekDay,
     addMeal,
+    groceryOpen: sheet === "grocery",
+    /** Kept after the list closes: it is still drawn on its way out. */
+    groceryListId,
+    openGrocery,
+    onGroceryClosed,
   };
 }

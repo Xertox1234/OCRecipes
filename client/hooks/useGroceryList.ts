@@ -329,6 +329,12 @@ export function useDeleteGroceryList(meta?: MutationErrorMeta) {
   });
 }
 
+function refreshPantry(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
+  void queryClient.invalidateQueries({ queryKey: RECIPE_SEARCH_KEYS.pantry });
+  void queryClient.invalidateQueries({ queryKey: ["/api/pantry/expiring"] });
+}
+
 export function useAddGroceryItemToPantry() {
   const queryClient = useQueryClient();
 
@@ -353,15 +359,57 @@ export function useAddGroceryItemToPantry() {
         queryKey: ["/api/meal-plan/grocery-lists", listId],
       });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
-      void queryClient.invalidateQueries({
-        queryKey: RECIPE_SEARCH_KEYS.pantry,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ["/api/pantry/expiring"],
-      });
+    onSuccess: () => refreshPantry(queryClient),
+  });
+}
+
+/** Settles once no tick is still being saved. */
+function ticksSaved(queryClient: QueryClient): Promise<void> {
+  const saved = () =>
+    queryClient.isMutating({ mutationKey: TOGGLE_GROCERY_ITEM_KEY }) === 0;
+  if (saved()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = queryClient.getMutationCache().subscribe(() => {
+      if (!saved()) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
+/**
+ * Put a list's ticked items in the pantry in one go. `added` can be fewer than
+ * the list showed; `left` is how many a full pantry had no room for.
+ */
+export function useAddTickedToPantry(options: {
+  onAdded: (result: { added: number; left: number }) => void;
+  onFailed: () => void;
+}) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      listId,
+    }: {
+      listId: number;
+    }): Promise<{ added: number; left: number }> => {
+      // The server goes by the ticks it has.
+      await ticksSaved(queryClient);
+      const res = await apiRequest(
+        "POST",
+        `/api/meal-plan/grocery-lists/${listId}/add-ticked-to-pantry`,
+      );
+      return res.json();
     },
+    onSuccess: (result) => {
+      refreshPantry(queryClient);
+      options.onAdded(result);
+    },
+    onError: () => options.onFailed(),
+    // Awaited: the button stays busy until the list knows what went in.
+    onSettled: (_data, _error, { listId }) =>
+      queryClient.invalidateQueries({ queryKey: groceryListKey(listId) }),
+    meta: { silentError: true },
   });
 }
 

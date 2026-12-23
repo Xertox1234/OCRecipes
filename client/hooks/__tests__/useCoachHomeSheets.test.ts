@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
+import type { ViewInstance } from "react-native";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { useCoachHomeSheets } from "../useCoachHomeSheets";
 
 // The way to the recipes and back: useCoachHomeSheets.trip.test.tsx.
@@ -10,6 +12,8 @@ vi.mock("@react-navigation/native", async (importOriginal) => ({
     getParent: () => undefined,
   }),
 }));
+
+vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: vi.fn() }));
 
 const opener = { current: null };
 
@@ -41,5 +45,25 @@ describe("useCoachHomeSheets", () => {
     act(() => result.current.openWeek(opener));
     act(() => result.current.onDayOpenChange(false));
     expect(result.current.weekOpen).toBe(true);
+  });
+
+  it("opens one grocery list, and gives the focus back to its button", () => {
+    const button = { current: {} as ViewInstance };
+    const { result } = renderHook(() => useCoachHomeSheets());
+    act(() => result.current.openGrocery(9, button));
+    expect(result.current).toMatchObject({
+      anyOpen: true,
+      groceryOpen: true,
+      groceryListId: 9,
+    });
+    act(() => result.current.openWeek(opener));
+    expect(result.current.weekOpen).toBe(false);
+    act(() => result.current.openGrocery(9, button));
+
+    act(() => result.current.onGroceryClosed());
+    expect(result.current.anyOpen).toBe(false);
+    // Still drawn while it goes.
+    expect(result.current.groceryListId).toBe(9);
+    expect(focusForScreenReader).toHaveBeenCalledWith(button);
   });
 });

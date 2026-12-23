@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 
 import {
@@ -15,12 +15,13 @@ import {
 import type { GroceryListItem } from "@shared/schema";
 
 export interface GroceryUndo extends GroceryRemoval {
+  listId: number;
   /** The Undo bar's text. `items` and `receipt` go back to the server as returned. */
   message: string;
 }
 
 /**
- * Removing items from one grocery list, and the Undo for it. The rows are
+ * Removing items from grocery lists, and the Undo for the last removal. The rows are
  * deleted on the server at once; Undo sends back the rows the server
  * returned. The Undo stays until `dismissUndo` (the screen calls it on the
  * next action on the list) or the screen unmounts: no timer.
@@ -40,7 +41,7 @@ function announceBesideUndoBar(text: string) {
  * runs mutate's per-call callbacks for the latest call only, so a second
  * swipe before the first answer would drop the first one's failure toast.
  */
-export function useGroceryRemoval(listId: number) {
+export function useGroceryRemovals() {
   const toast = useToast();
   const { mutateAsync: removeAsync } = useRemoveGroceryItem();
   const { mutateAsync: clearAsync } = useClearGroceryItems();
@@ -60,24 +61,24 @@ export function useGroceryRemoval(listId: number) {
   }, []);
 
   const removeItem = useCallback(
-    (item: Pick<GroceryListItem, "id" | "name">) => {
+    (listId: number, item: Pick<GroceryListItem, "id" | "name">) => {
       const g = nextGeneration();
       setUndo(null);
       removeAsync({ listId, itemId: item.id }).then(
         ({ items, receipt }) => {
           if (!isCurrent(g)) return;
           const { message, announcement } = describeRemoval(items, "remove");
-          setUndo({ message, items, receipt });
+          setUndo({ listId, message, items, receipt });
           announceBesideUndoBar(announcement);
         },
         () => toast.error(`Couldn't remove ${item.name}. Please try again.`),
       );
     },
-    [listId, removeAsync, toast],
+    [removeAsync, toast],
   );
 
   const clearItems = useCallback(
-    (which: "checked" | "all") => {
+    (listId: number, which: "checked" | "all") => {
       const g = nextGeneration();
       setUndo(null);
       clearAsync({ listId, which }).then(
@@ -85,7 +86,7 @@ export function useGroceryRemoval(listId: number) {
           if (items.length === 0 || !isCurrent(g)) return;
           const { message, announcement } = describeRemoval(items, which);
           if (which === "checked") {
-            setUndo({ message, items, receipt });
+            setUndo({ listId, message, items, receipt });
             announceBesideUndoBar(announcement);
           } else {
             // Clear all asked first and has no Undo bar: the announcement
@@ -96,11 +97,12 @@ export function useGroceryRemoval(listId: number) {
         () => toast.error("Couldn't clear the list. Please try again."),
       );
     },
-    [listId, clearAsync, toast],
+    [clearAsync, toast],
   );
 
   const undoRemoval = useCallback(() => {
     if (!undo) return;
+    const { listId } = undo;
     const g = generation.current;
     restoreAsync({ listId, items: undo.items, receipt: undo.receipt }).then(
       ({ items, skipped }) => {
@@ -116,14 +118,35 @@ export function useGroceryRemoval(listId: number) {
       },
       () => toast.error("Couldn't put it back. Please try again."),
     );
-  }, [listId, restoreAsync, toast, undo]);
+  }, [restoreAsync, toast, undo]);
 
+  return useMemo(
+    () => ({
+      undo,
+      dismissUndo,
+      removeItem,
+      clearItems,
+      undoRemoval,
+      isUndoing,
+    }),
+    [undo, dismissUndo, removeItem, clearItems, undoRemoval, isUndoing],
+  );
+}
+
+export type GroceryRemovals = ReturnType<typeof useGroceryRemovals>;
+
+/** The same for a screen that shows one list. */
+export function useGroceryRemoval(listId: number) {
+  const { removeItem, clearItems, ...rest } = useGroceryRemovals();
   return {
-    undo,
-    dismissUndo,
-    removeItem,
-    clearItems,
-    undoRemoval,
-    isUndoing,
+    ...rest,
+    removeItem: useCallback(
+      (item: Pick<GroceryListItem, "id" | "name">) => removeItem(listId, item),
+      [listId, removeItem],
+    ),
+    clearItems: useCallback(
+      (which: "checked" | "all") => clearItems(listId, which),
+      [listId, clearItems],
+    ),
   };
 }

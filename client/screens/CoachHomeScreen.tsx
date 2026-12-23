@@ -51,6 +51,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
+import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { useShopForWeek } from "@/hooks/useShopForWeek";
 import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
@@ -58,6 +59,8 @@ import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
 import CoachTodayLine from "@/components/coach/CoachTodayLine";
+import { CoachGroceryContext } from "@/components/coach/coach-grocery-context";
+import CoachGrocerySheet from "@/components/coach/CoachGrocerySheet";
 import CoachWeekSheet from "@/components/coach/CoachWeekSheet";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
@@ -215,8 +218,12 @@ export default function CoachHomeScreen() {
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
   const sheets = useCoachHomeSheets();
-  const shopping = useShopForWeek((listId) =>
-    navigation.navigate("GroceryList", { listId }),
+  const { openGrocery } = sheets;
+  const shopping = useShopForWeek(openGrocery);
+  const removal = useGroceryRemovals();
+  const groceries = useMemo(
+    () => ({ open: openGrocery, removal }),
+    [openGrocery, removal],
   );
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
@@ -629,18 +636,20 @@ export default function CoachHomeScreen() {
             ) : (
               <OpenWeekContext.Provider value={sheets.openWeek}>
                 <ShopWeekContext.Provider value={shopping}>
-                  <TimelineList
-                    ref={listRef}
-                    rows={rows}
-                    renderMessage={renderMessage}
-                    extraData={rowContext}
-                    footer={liveFooter}
-                    onLoadOlder={loadOlder}
-                    onAwayFromEndChange={setAwayFromEnd}
-                    onTopDayChange={setTopDay}
-                    watchedId={dayLogReplyId}
-                    onWatchedVisibleChange={setDayLogVisible}
-                  />
+                  <CoachGroceryContext.Provider value={groceries}>
+                    <TimelineList
+                      ref={listRef}
+                      rows={rows}
+                      renderMessage={renderMessage}
+                      extraData={rowContext}
+                      footer={liveFooter}
+                      onLoadOlder={loadOlder}
+                      onAwayFromEndChange={setAwayFromEnd}
+                      onTopDayChange={setTopDay}
+                      watchedId={dayLogReplyId}
+                      onWatchedVisibleChange={setDayLogVisible}
+                    />
+                  </CoachGroceryContext.Provider>
                 </ShopWeekContext.Provider>
               </OpenWeekContext.Provider>
             )}
@@ -694,6 +703,13 @@ export default function CoachHomeScreen() {
         onAdd={sheets.addMeal}
         startAt={sheets.weekDay}
       />
+      <CoachGroceryContext.Provider value={groceries}>
+        <CoachGrocerySheet
+          listId={sheets.groceryListId}
+          open={sheets.groceryOpen}
+          onClosed={sheets.onGroceryClosed}
+        />
+      </CoachGroceryContext.Provider>
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}

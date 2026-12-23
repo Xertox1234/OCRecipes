@@ -58,6 +58,7 @@ export default function WeekPlan({ snapshot }: Props) {
   const openWeek = useContext(OpenWeekContext);
   const openRef = useRef<ViewInstance>(null);
   const shopping = useContext(ShopWeekContext);
+  const listRef = useRef<ViewInstance>(null);
   const card = [styles.card, coachCardSurface(theme)];
 
   const tryAgain = failed ? (
@@ -128,13 +129,16 @@ export default function WeekPlan({ snapshot }: Props) {
           ) : null}
           {shopping && (listStands || (toCook && status === "live")) ? (
             <Button
+              ref={listRef}
               variant="outline"
               size="compact"
               onSecondary
               loading={shopping.making}
               disabled={shopping.undoing}
               onPress={() =>
-                listStands ? shopping.open() : shopping.shop(today, planned)
+                listStands
+                  ? shopping.open(listRef)
+                  : shopping.shop(today, planned)
               }
               style={stacked ? undefined : styles.share}
             >

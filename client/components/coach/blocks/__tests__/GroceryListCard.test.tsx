@@ -11,6 +11,8 @@ import { AccessibilityInfo, type AccessibilityActionEvent } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import GroceryListCard from "../GroceryListCard";
+import { CoachGroceryContext } from "../../coach-grocery-context";
+import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { groceryListKey } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
@@ -54,13 +56,18 @@ vi.mock("@/components/SwipeableRow", () => ({
   SwipeableRow: ({
     children,
     leftAction,
+    rightAction,
   }: {
     children: React.ReactNode;
     leftAction?: { label: string; onAction: () => void };
+    rightAction?: { label: string; onAction: () => void };
   }) => (
     <div>
       {children}
       <button onClick={leftAction?.onAction}>{leftAction?.label}</button>
+      {rightAction ? (
+        <button onClick={rightAction.onAction}>{rightAction.label}</button>
+      ) : null}
     </div>
   ),
 }));
@@ -104,6 +111,18 @@ beforeEach(() => {
   };
   api.mockImplementation(async (method: string, url: string, body: object) => {
     if (server.error) throw server.error;
+    if (method === "DELETE") {
+      if (server.refuse) throw new ApiError("500: down", undefined, 500);
+      const id = Number(url.split("/").pop());
+      const gone = server.items.filter((i) => i.id === id);
+      server.items = server.items.filter((i) => i.id !== id);
+      return { json: async () => ({ items: gone, receipt: "signed" }) };
+    }
+    if (method === "POST") {
+      const { items } = body as { items: ReturnType<typeof item>[] };
+      server.items = [...items, ...server.items].sort((a, b) => a.id - b.id);
+      return { json: async () => ({ items, skipped: 0 }) };
+    }
     if (method === "PUT") {
       if (server.refuse) throw new ApiError("500: down", undefined, 500);
       const id = Number(url.split("/").pop());
@@ -373,5 +392,64 @@ describe("GroceryListCard amounts", () => {
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
     expect(screen.queryByLabelText("More Beans")).toBeNull();
     expect(screen.getByText("2 cans")).toBeTruthy();
+  });
+});
+
+describe("GroceryListCard in the Coach home", () => {
+  const open = vi.fn();
+  function Home({ card = true }: { card?: boolean }) {
+    const removal = useGroceryRemovals();
+    return (
+      <CoachGroceryContext.Provider value={{ open, removal }}>
+        {card ? <GroceryListCard listId={9} /> : null}
+      </CoachGroceryContext.Provider>
+    );
+  }
+
+  it("opens the full list, from its own button", async () => {
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    fireEvent.click(await screen.findByText("Open the full list"));
+    expect(open).toHaveBeenCalledWith(9, expect.any(Object));
+  });
+
+  it("removes with a swipe, and Undo outlives the card", async () => {
+    const { rerender } = render(<Home />, {
+      wrapper: createQueryWrapper().wrapper,
+    });
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    expect(await screen.findByText("Removed Beans")).toBeTruthy();
+    expect(screen.queryByText("Beans")).toBeNull();
+    // Its place goes to the next one still to buy.
+    expect(screen.getByText("Tortillas")).toBeTruthy();
+
+    // Scrolled away and back.
+    rerender(<Home card={false} />);
+    rerender(<Home />);
+    fireEvent.click(await screen.findByLabelText("Undo Removed Beans"));
+    await waitFor(() => expect(row("Beans, 2 cans")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText("Removed Beans")).toBeNull());
+  });
+
+  it("the next change ends Undo", async () => {
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await screen.findByText("Removed Beans");
+    fireEvent.click(row("Salt"));
+    await waitFor(() => expect(screen.queryByText("Removed Beans")).toBeNull());
+  });
+
+  it("keeps an item it could not remove, and says so", async () => {
+    server.refuse = true;
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't remove Beans. Please try again.",
+      ),
+    );
+    expect(row("Beans, 2 cans")).toBeTruthy();
   });
 });

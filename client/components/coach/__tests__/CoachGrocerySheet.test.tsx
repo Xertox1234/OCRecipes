@@ -1,0 +1,266 @@
+// @vitest-environment jsdom
+import React from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
+import { onlineManager } from "@tanstack/react-query";
+import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
+import CoachGrocerySheet from "../CoachGrocerySheet";
+import { CoachGroceryContext } from "../coach-grocery-context";
+import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
+import { ApiError } from "@/lib/api-error";
+
+const { api, toast } = vi.hoisted(() => ({
+  api: vi.fn(),
+  toast: { error: vi.fn(), info: vi.fn() },
+}));
+vi.mock("@/lib/query-client", () => ({
+  apiRequest: (...args: unknown[]) => api(...args),
+}));
+vi.mock("@/context/ToastContext", () => ({
+  ModalToastHost: () => null,
+  useToast: () => toast,
+}));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({
+    selection: vi.fn(),
+    impact: vi.fn(),
+    notification: vi.fn(),
+  }),
+}));
+// As on a phone, a button inside a row takes the touch: the row gets none.
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
+  const Pressable = (props: React.ComponentProps<typeof actual.Pressable>) => (
+    <div onClick={(event) => event.stopPropagation()}>
+      <actual.Pressable {...props} />
+    </div>
+  );
+  return { ...actual, Pressable };
+});
+vi.mock("@/components/SwipeableRow", () => ({
+  SwipeableRow: ({
+    children,
+    rightAction,
+  }: {
+    children: React.ReactNode;
+    rightAction?: { label: string; onAction: () => void };
+  }) => (
+    <div>
+      {children}
+      <button onClick={rightAction?.onAction}>{rightAction?.label}</button>
+    </div>
+  ),
+}));
+// The sheet itself: useCoachHomeSheets and CoachWeekSheet test that part. As in
+// gorhom's portal, what is drawn in it is out of reach of the home's contexts.
+vi.mock("../CoachHomeSheet", async () => {
+  const { CoachGroceryContext: Context } = await import(
+    "../coach-grocery-context"
+  );
+  return {
+    CoachHomeSheet: ({
+      title,
+      open,
+      onClosed,
+      footer,
+      children,
+    }: {
+      title: string;
+      open: boolean;
+      onClosed: () => void;
+      footer: React.ReactNode;
+      children: React.ReactNode;
+    }) =>
+      open ? (
+        <Context.Provider value={null}>
+          <h1>{title}</h1>
+          <button onClick={onClosed}>Done</button>
+          {children}
+          <div data-testid="footer">{footer}</div>
+        </Context.Provider>
+      ) : null,
+  };
+});
+
+const item = (id: number, name: string, over: object = {}) => ({
+  id,
+  name,
+  quantity: "2.00",
+  unit: "can",
+  count: 1,
+  category: "pantry",
+  isChecked: false,
+  addedToPantry: false,
+  ...over,
+});
+let items: ReturnType<typeof item>[];
+let answer: { added: number; left: number } | Error;
+let gone: boolean;
+/** Ticks wait for this. */
+let ticksSaved: Promise<void>;
+const focused: (string | null)[] = [];
+beforeEach(() => {
+  vi.clearAllMocks();
+  focused.length = 0;
+  (
+    AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+  ).sendAccessibilityEvent = (node: HTMLElement) =>
+    focused.push(node.getAttribute("aria-label"));
+  gone = false;
+  ticksSaved = Promise.resolve();
+  answer = { added: 2, left: 0 };
+  items = [
+    item(1, "Salmon", { category: "meat" }),
+    item(2, "Beans", { isChecked: true }),
+    item(3, "Rice", { isChecked: true }),
+    item(4, "Cumin", { isChecked: true, addedToPantry: true }),
+    item(5, "Napkins", { category: null }),
+  ];
+  api.mockImplementation(async (method: string, url: string, body: object) => {
+    if (gone) throw new ApiError("404: gone", "NOT_FOUND", 404);
+    if (method === "PUT") {
+      await ticksSaved;
+      const id = Number(url.split("/").pop());
+      items = items.map((i) => (i.id === id ? { ...i, ...body } : i));
+      return { json: async () => ({}) };
+    }
+    if (method === "DELETE") {
+      const id = Number(url.split("/").pop());
+      const removed = items.filter((i) => i.id === id);
+      items = items.filter((i) => i.id !== id);
+      return { json: async () => ({ items: removed, receipt: "signed" }) };
+    }
+    if (url.endsWith("/add-ticked-to-pantry")) {
+      if (answer instanceof Error) throw answer;
+      items = items.map((i) => ({ ...i, addedToPantry: !!i.isChecked }));
+      const sent = answer;
+      return { json: async () => sent };
+    }
+    return { json: async () => ({ id: 9, title: "This week", items }) };
+  });
+});
+afterEach(() => onlineManager.setOnline(true));
+
+function Home({ open = true }: { open?: boolean }) {
+  const removal = useGroceryRemovals();
+  return (
+    <CoachGroceryContext.Provider value={{ open: vi.fn(), removal }}>
+      <CoachGrocerySheet listId={9} open={open} onClosed={vi.fn()} />
+    </CoachGroceryContext.Provider>
+  );
+}
+const show = async () => {
+  const view = render(<Home />, { wrapper: createQueryWrapper().wrapper });
+  await screen.findByText("This week");
+  return view;
+};
+const puts = () =>
+  api.mock.calls.filter(([, url]) => String(url).endsWith("to-pantry")).length;
+
+describe("CoachGrocerySheet", () => {
+  it("shows every item by aisle, ticked or not", async () => {
+    await show();
+    expect(screen.getByText("3 of 5 in the cart")).toBeTruthy();
+    expect(screen.getAllByRole("header").map((h) => h.textContent)).toEqual([
+      "Meat",
+      "Pantry",
+      "Other",
+    ]);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+  });
+
+  it("removes with Undo in view under the list", async () => {
+    await show();
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await waitFor(() =>
+      expect(screen.getByTestId("footer").textContent).toContain(
+        "Removed Salmon",
+      ),
+    );
+    expect(screen.queryByText("Salmon")).toBeNull();
+  });
+
+  it("says when the list was deleted, with nothing to press", async () => {
+    gone = true;
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    expect(await screen.findByText("This list was deleted.")).toBeTruthy();
+    expect(screen.getByTestId("footer").textContent).toBe("");
+  });
+});
+
+describe("CoachGrocerySheet: the pantry", () => {
+  it("puts the ticked items not there yet in, and says how many went", async () => {
+    // The server's number, not the button's.
+    answer = { added: 1, left: 0 };
+    await show();
+    fireEvent.click(screen.getByText("Put 2 items in the pantry"));
+    expect(await screen.findByText("1 item put in the pantry")).toBeTruthy();
+    expect(puts()).toBe(1);
+    await waitFor(() => expect(screen.queryByText(/^Put \d/)).toBeNull());
+    // Its button is gone: the screen reader goes to the line.
+    await waitFor(() => expect(focused).toEqual(["1 item put in the pantry"]));
+  });
+
+  it("says how many did not fit", async () => {
+    answer = { added: 1, left: 1 };
+    await show();
+    fireEvent.click(screen.getByText("Put 2 items in the pantry"));
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "Pantry full: 1 item wasn't added",
+      ),
+    );
+  });
+
+  it("waits for a tick on its way, which it counts", async () => {
+    let save = () => {};
+    ticksSaved = new Promise((resolve) => (save = resolve));
+    await show();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Salmon, 2 cans" }));
+    fireEvent.click(await screen.findByText("Put 3 items in the pantry"));
+    await act(async () => {});
+    expect(puts()).toBe(0);
+    save();
+    await waitFor(() => expect(puts()).toBe(1));
+  });
+
+  it("does not wait for the connection to come back", async () => {
+    await show();
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByText("Put 2 items in the pantry"));
+    expect(toast.error).toHaveBeenCalledWith(
+      "You're offline. Connect to put items in the pantry.",
+    );
+    expect(puts()).toBe(0);
+  });
+
+  it("says when it failed, and can be pressed again", async () => {
+    answer = new ApiError("500: down", undefined, 500);
+    await show();
+    fireEvent.click(screen.getByText("Put 2 items in the pantry"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't put the items in the pantry. Try again.",
+      ),
+    );
+    expect(await screen.findByText("Put 2 items in the pantry")).toBeTruthy();
+  });
+
+  it("offers nothing with nothing to put in", async () => {
+    items = [
+      item(1, "Salmon"),
+      item(4, "Cumin", { isChecked: true, addedToPantry: true }),
+    ];
+    await show();
+    expect(screen.queryByText(/in the pantry/)).toBeNull();
+  });
+});

@@ -1,8 +1,9 @@
 /**
  * A grocery list's items as rows in the Coach (Coach v2 Phase 4, step 6): tap
- * or swipe right to tick, and − / + around an amount that opens the picker.
+ * or swipe right to tick, swipe left to remove (in the Coach home, which holds
+ * its Undo), and − / + around an amount that opens the picker.
  */
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import {
   AccessibilityInfo,
   Pressable,
@@ -27,6 +28,7 @@ import {
   withOpacity,
 } from "@/constants/theme";
 import type { GroceryListItem } from "@shared/schema";
+import { CoachGroceryContext } from "./coach-grocery-context";
 import { groceryWords } from "./blocks/grocery-list-utils";
 import { stackCardRow } from "./blocks/write-cards/write-card-utils";
 
@@ -52,6 +54,7 @@ export default function GroceryRows({
     onFailed: () => toast.error("Couldn't update the list. Try again."),
   });
   const amounts = useGroceryAmounts(listId);
+  const removal = useContext(CoachGroceryContext)?.removal;
   const [sizing, setSizing] = useState<GroceryListItem | null>(null);
 
   const tick = (item: GroceryListItem) => {
@@ -80,6 +83,18 @@ export default function GroceryRows({
               backgroundColor: theme.successSolid,
               onAction: () => tick(item),
             }}
+            rightAction={
+              removal && {
+                icon: "trash-2",
+                label: "Remove",
+                backgroundColor: theme.errorSolid,
+                onAction: () => {
+                  onTouched?.();
+                  haptic("confirm");
+                  removal.removeItem(listId, item);
+                },
+              }
+            }
           >
             <Row
               item={item}

@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useRef, useState, type RefObject } from "react";
+import { AccessibilityInfo, type ViewInstance } from "react-native";
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "@/context/ToastContext";
@@ -24,13 +24,14 @@ export interface WeekShopping {
     /** The meals it was made for (`shoppingKey`). */
     meals: string;
     undone: boolean;
-    /** Seen on its own screen, where it can be changed. */
+    /** Seen in full, where it can be changed. */
     opened: boolean;
   } | null;
   making: boolean;
   undoing: boolean;
   shop: (startDate: string, meals: string) => void;
-  open: () => void;
+  /** `opener` is the button pressed. */
+  open: (opener: RefObject<ViewInstance | null>) => void;
   /** False when it did not begin (offline, or busy). */
   undo: () => boolean;
 }
@@ -67,7 +68,9 @@ function whyNot(error: unknown): string {
  * the seven days and can undo it. For the Coach home, not the card: the
  * timeline unmounts a card that is scrolled away, and Undo with it.
  */
-export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
+export function useShopForWeek(
+  onOpen: (listId: number, opener: RefObject<ViewInstance | null>) => void,
+): WeekShopping {
   const toast = useToast();
   const queryClient = useQueryClient();
   // Every failure is said here.
@@ -186,8 +189,8 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
     shop: (startDate, meals) => {
       if (free("make")) void run("making", () => make(startDate, meals));
     },
-    open: () => {
-      if (list) onOpen(list.id);
+    open: (opener) => {
+      if (list) onOpen(list.id, opener);
     },
     undo: () => {
       if (!made || !free("undo")) return false;

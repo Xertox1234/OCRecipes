@@ -18,6 +18,7 @@ const {
   list,
   plus,
   week,
+  grocery,
   navigate,
   voice,
   finderOptions,
@@ -61,6 +62,13 @@ const {
   plus: { disabled: undefined as boolean | undefined },
   week: {
     props: {} as { open: boolean; onClosed: () => void },
+  },
+  grocery: {
+    props: {} as {
+      listId: number | null;
+      open: boolean;
+      onClosed: () => void;
+    },
   },
 }));
 
@@ -145,6 +153,15 @@ vi.mock("@/components/coach/CoachWeekSheet", () => ({
     return null;
   },
 }));
+vi.mock("@/components/coach/CoachGrocerySheet", () => ({
+  default: (props: typeof grocery.props) => {
+    grocery.props = props;
+    return null;
+  },
+}));
+vi.mock("@/hooks/useGroceryRemoval", () => ({
+  useGroceryRemovals: () => ({ undo: null }),
+}));
 vi.mock("@/components/coach/TimelineList", () => ({
   TimelineList: (props: typeof list.props) => {
     list.props = props;
@@ -187,8 +204,8 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
   }),
 }));
 vi.mock("@/hooks/useShopForWeek", () => ({
-  useShopForWeek: (onOpen: (listId: number) => void) => ({
-    open: () => onOpen(9),
+  useShopForWeek: (onOpen: (listId: number, opener: object) => void) => ({
+    open: (opener: object) => onOpen(9, opener),
   }),
 }));
 vi.mock("@/hooks/useCoachHomeVoice", () => ({
@@ -214,7 +231,12 @@ function OpenWeekButton() {
 /** The same, for the list "Shop for it" made. */
 function OpenListButton() {
   const shopping = React.useContext(ShopWeekContext);
-  return <button onClick={shopping?.open}>Open the list</button>;
+  const ref = React.useRef<never>(null);
+  return (
+    <button ref={ref} onClick={() => shopping?.open(ref)}>
+      Open the list
+    </button>
+  );
 }
 
 const totals = { calories: 590, protein: 20, carbs: 40, fat: 20 };
@@ -471,9 +493,13 @@ describe("CoachHomeScreen: the full week", () => {
     );
   });
 
-  it("opens the grocery list inside the Coach, so Back returns to the chat", () => {
+  it("opens the grocery list over the chat, without leaving it", () => {
     render(<CoachHomeScreen />);
+    expect(grocery.props).toMatchObject({ listId: null, open: false });
     fireEvent.click(screen.getByText("Open the list"));
-    expect(navigate).toHaveBeenCalledWith("GroceryList", { listId: 9 });
+    expect(grocery.props).toMatchObject({ listId: 9, open: true });
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => grocery.props.onClosed());
+    expect(grocery.props.open).toBe(false);
   });
 });
