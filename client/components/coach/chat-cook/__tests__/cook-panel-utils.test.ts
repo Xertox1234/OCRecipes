@@ -103,6 +103,7 @@ describe("cookQuestionContext", () => {
       { name: "beans", line: "2 cups beans" },
       { name: "onion", line: "1 onion" },
     ],
+    scaledFrom: null,
   };
 
   it("names the recipe, the step and the amounts on screen", () => {
@@ -115,13 +116,33 @@ describe("cookQuestionContext", () => {
     );
   });
 
+  it("says which amounts are for which servings", () => {
+    const scaled = { ...recipe, scaledFrom: 2 };
+    expect(cookQuestionContext(cook, scaled)).toContain(
+      [
+        "On step 2 of 2: Add the beans.",
+        "Amounts in the step's words are for 2 servings, the ingredients listed here are for 4",
+        "Ingredients: ",
+      ].join("\n"),
+    );
+    // The first card has no words of its own.
+    expect(cookQuestionContext({ ...cook, card: 0 }, scaled)).not.toContain(
+      "Amounts in",
+    );
+  });
+
   it("says when no step was reached yet", () => {
     const text = cookQuestionContext({ ...cook, card: 0 }, recipe);
     expect(text).toContain("Getting the ingredients ready, before step 1 of 2");
   });
 
   it("still names the recipe while it loads, and leaves out unknown servings", () => {
-    const loading = { title: null, cards: [], ingredients: [] };
+    const loading = {
+      title: null,
+      cards: [],
+      ingredients: [],
+      scaledFrom: null,
+    };
     expect(cookQuestionContext({ ...cook, servings: null }, loading)).toBe(
       "User is cooking this recipe right now: Bean chili",
     );

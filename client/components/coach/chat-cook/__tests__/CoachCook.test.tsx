@@ -266,11 +266,10 @@ describe("cooking in the chat", () => {
     expect(screen.getByText(note)).toBeTruthy();
     press("Repeat this step out loud");
     expect(tts.speak.mock.calls[0][1]).toContain(note);
-    // Shown on every step, but only said where the words hold a figure.
     press(/^Back, /);
-    expect(screen.getByText(note)).toBeTruthy();
+    // "Chop the onion" may well mean an amount without a figure.
     press("Repeat this step out loud");
-    expect(tts.speak.mock.calls[1][1]).toBe("Step 1 of 2. Chop the onion.");
+    expect(tts.speak.mock.calls[1][1]).toContain(note);
     press(/^Back, /);
     expect(screen.queryByText(note)).toBeNull();
     press("Next step");
@@ -303,6 +302,40 @@ describe("cooking in the chat", () => {
     const [, back] = listen.mock.calls[0] as unknown as [string, () => boolean];
     expect(back()).toBe(true);
     expect(onDock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the servings note on every step, but says it only where it helps", () => {
+    startChatCook({
+      recipeId: 7,
+      recipeType: "community",
+      title: "Bean chili",
+      servings: 8,
+    });
+    const steps = ["Stir and wait.", "Add 2 of them."];
+    recipe.value = {
+      ...loaded,
+      cards: cookCards({ ingredients: [], instructions: steps }),
+      scaledFrom: 4,
+    };
+    renderComponent(<Cooking />);
+    const note = "This step is worded for 4 servings. You're cooking 8.";
+    expect(screen.getByText(note)).toBeTruthy();
+    press("Repeat this step out loud");
+    expect(tts.speak.mock.calls[0][1]).toBe("Step 1 of 2. Stir and wait.");
+    press("Next step");
+    press("Repeat this step out loud");
+    expect(tts.speak.mock.calls[1][1]).toContain(note);
+  });
+
+  it("asks before leaving a recipe without steps gives up a timer", () => {
+    const ask = vi.spyOn(Alert, "alert").mockImplementation(() => {});
+    tapCookTimer("2:0", { seconds: 480, label: "8 min" }, 2);
+    recipe.value = { ...loaded, cards: [], ingredients: [] };
+    renderComponent(<Cooking />);
+    const ways = screen.getAllByRole("button", { name: "Back to the chat" });
+    fireEvent.click(ways[ways.length - 1]);
+    expect(ask.mock.calls[0]?.[0]).toBe("Stop cooking Bean chili?");
+    expect(getChatCook()).not.toBeNull();
   });
 
   it("offers a way out when the recipe fails or has no steps", () => {

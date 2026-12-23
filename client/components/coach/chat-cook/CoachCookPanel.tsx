@@ -136,17 +136,18 @@ export default function CoachCookPanel({
     return () => sub.remove();
   }, [active]);
 
-  // The step's own words keep the recipe's amounts. True of a step with no
-  // figures too, where it is shown but not worth saying.
+  // The step's own words keep the recipe's amounts. Shown on every step, said
+  // where it may matter: a figure, or an ingredient ("half the stock").
   const servingsNote =
     scaledFrom === null
       ? null
       : `This step is worded for ${scaledFrom} ${scaledFrom === 1 ? "serving" : "servings"}. You're cooking ${cook.servings}.`;
   const speech = (c: CookCard) => {
     const words = stepSpeech(c, steps.length);
-    return servingsNote && c.kind === "step" && /\p{N}/u.test(c.text)
-      ? `${words} ${servingsNote}`
-      : words;
+    if (!servingsNote || c.kind !== "step") return words;
+    const matters =
+      /\p{N}/u.test(c.text) || stepIngredients(c.text, ingredients).length > 0;
+    return matters ? `${words} ${servingsNote}` : words;
   };
 
   const go = (to: number) => {

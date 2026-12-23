@@ -90,9 +90,9 @@ export function cookFill(
  */
 export function cookQuestionContext(
   cook: Pick<ChatCookSession, "title" | "card" | "servings">,
-  recipe: Pick<CookRecipe, "title" | "cards" | "ingredients">,
+  recipe: Pick<CookRecipe, "title" | "cards" | "ingredients" | "scaledFrom">,
 ): string {
-  const { cards, ingredients } = recipe;
+  const { cards, ingredients, scaledFrom } = recipe;
   const servings =
     cook.servings === null
       ? ""
@@ -104,6 +104,11 @@ export function cookQuestionContext(
   const steps = cards.filter((c) => c.kind === "step").length;
   if (card?.kind === "step") {
     lines.push(`On step ${card.number} of ${steps}: ${card.text}`);
+    if (scaledFrom !== null) {
+      lines.push(
+        `Amounts in the step's words are for ${scaledFrom} ${scaledFrom === 1 ? "serving" : "servings"}, the ingredients listed here are for ${cook.servings}`,
+      );
+    }
   } else if (card) {
     lines.push(`Getting the ingredients ready, before step 1 of ${steps}`);
   }

@@ -397,7 +397,7 @@ export function useCoachHomeTurn({
       writeCards: true,
       homeCards: true,
       ...(finderAction && { finderAction }),
-      // A card's button is about its card.
+      // A recipe search card's button is about its card.
       ...(screenContext && !finderAction && { screenContext }),
       ...(liveCardEdits && { liveCard: liveCardEdits }),
       ...(handoff?.regenerateOf !== undefined && {

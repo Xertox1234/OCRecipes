@@ -35,7 +35,10 @@ const {
   recipes,
   pro,
   cards,
+  cooked,
 } = vi.hoisted(() => ({
+  /** What the recipe hook was asked for. */
+  cooked: { asked: [] as unknown[] },
   /** What a tap on the stand-in card asks for. */
   cards: { action: null as Record<string, unknown> | null },
   pro: { value: true },
@@ -273,7 +276,15 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
   },
 }));
 vi.mock("@/hooks/useCookRecipe", () => ({
-  useCookRecipe: () => ({ title: null, cards: [], ingredients: [] }),
+  useCookRecipe: (...asked: unknown[]) => {
+    cooked.asked = asked;
+    return {
+      title: "Bean chili",
+      cards: [{ kind: "step", number: 1, text: "Chop the onion." }],
+      ingredients: [],
+      scaledFrom: null,
+    };
+  },
 }));
 vi.mock("@/hooks/useShopForWeek", () => ({
   useShopForWeek: (onOpen: (listId: number, opener: object) => void) => ({
@@ -418,7 +429,10 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.getByText("alarm")).toBeTruthy();
     expect(screen.queryByText("docked")).toBeNull();
     expect(runCoachBlockAction).not.toHaveBeenCalled();
-    expect(turn.screenContext).toContain("Bean chili");
+    expect(turn.screenContext).toBe(
+      "User is cooking this recipe right now: Bean chili\nOn step 1 of 1: Chop the onion.",
+    );
+    expect(cooked.asked).toEqual([7, "community", null]);
     // The chat stays mounted under it, out of a screen reader's way.
     expect(chatHidden()).toBe("true");
     expect(chat().dataset.placeholder).toBe("Ask about this step");

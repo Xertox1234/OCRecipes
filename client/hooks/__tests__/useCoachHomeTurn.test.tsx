@@ -97,7 +97,7 @@ describe("useCoachHomeTurn", () => {
     expect(scrollToEnd).toHaveBeenCalled();
   });
 
-  it("tells the Coach what is being cooked, but not with a card's button", async () => {
+  it("tells the Coach what is being cooked, but not with a recipe search card's button", async () => {
     const { result } = setup("On step 2 of 5");
     await act(async () => {
       await result.current.send("can I use butter?");
