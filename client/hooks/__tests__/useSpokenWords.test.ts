@@ -176,18 +176,50 @@ describe("useSpokenWords", () => {
     expect(onStopped.mock.calls).toEqual([["failed"]]);
   });
 
-  it.each(["language-not-supported", "not-allowed", "network"])(
-    "stops, and says so once, when the phone can't: %s",
+  it.each(["busy", "client", "network", "audio-capture", "too-many-requests"])(
+    "tries again after a hiccup, but not for ever: %s",
     async (error) => {
-      const { result, turnOn, onStopped } = setUp();
+      const { result, turnOn, onPhrase, onStopped } = setUp();
       await turnOn();
       await fail(error);
-      await wait(5000);
+      await wait(1000);
+      expect(native.start).toHaveBeenCalledTimes(2);
+      say("next");
+      expect(onPhrase).toHaveBeenCalledOnce();
+      expect(onStopped).not.toHaveBeenCalled();
+      for (let i = 0; i < 8; i += 1) {
+        await fail(error);
+        await wait(10_000);
+      }
+      // It ran 10 s each time, so that was never "at once".
+      expect(result.current.on).toBe(true);
+      native.start.mockImplementation(() =>
+        setTimeout(() => {
+          emit("error", { error });
+          emit("end");
+        }, 10),
+      );
+      await fail(error);
+      await wait(60_000);
       expect(result.current.on).toBe(false);
       expect(onStopped.mock.calls).toEqual([["failed"]]);
-      expect(native.start).toHaveBeenCalledOnce();
     },
   );
+
+  it.each([
+    "language-not-supported",
+    "not-allowed",
+    "service-not-allowed",
+    "interrupted",
+  ])("stops, and says so once, when the phone can't: %s", async (error) => {
+    const { result, turnOn, onStopped } = setUp();
+    await turnOn();
+    await fail(error);
+    await wait(5000);
+    expect(result.current.on).toBe(false);
+    expect(onStopped.mock.calls).toEqual([["failed"]]);
+    expect(native.start).toHaveBeenCalledOnce();
+  });
 
   it("stops when the phone refuses to start", async () => {
     const { result, turnOn, onStopped } = setUp();

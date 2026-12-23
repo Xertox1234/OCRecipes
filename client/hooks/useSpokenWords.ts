@@ -24,8 +24,16 @@ const QUICK_MS = 1000;
 const MAX_QUICK_ENDS = 5;
 const REOPEN_MS = 250;
 
-/** Ends that only mean nobody spoke; "aborted" is our own. */
-const HARMLESS = ["no-speech", "speech-timeout", "aborted"];
+/**
+ * No use trying again; "interrupted" is a call. Any other is silence or a
+ * hiccup: it opens again, up to the limit above.
+ */
+const FINAL = [
+  "not-allowed",
+  "service-not-allowed",
+  "language-not-supported",
+  "interrupted",
+];
 
 /**
  * Listening for hours is for the phone alone: where it can't recognise speech
@@ -146,7 +154,7 @@ function openWordLoop({
     },
     ended,
     failed: (error: string) => {
-      if (running && !HARMLESS.includes(error)) giveUp();
+      if (running && FINAL.includes(error)) giveUp();
     },
     heard: (transcript: string, isFinal: boolean) => {
       const said = transcript.trim();

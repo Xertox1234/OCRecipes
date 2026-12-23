@@ -20,8 +20,8 @@ const waitingForEnd = new Set<() => void>();
 /** The phone answers an abort well within this. */
 const END_WAIT_MS = 500;
 
-// The last one to ask gets it; one still waiting for it gives up.
-let lastClaim: object | null = null;
+// Who is waiting for it, in order: the last one that still wants it gets it.
+const claims: (() => boolean)[] = [];
 
 export const hasMicrophone = (me: SpeechListener) => owner === me;
 
@@ -65,11 +65,13 @@ export async function claimMicrophone(
   me: SpeechListener,
   stillWanted: () => boolean,
 ): Promise<boolean> {
-  const claim = {};
-  lastClaim = claim;
+  claims.push(stillWanted);
   if (owner !== me) owner?.lost();
   await closeSession();
-  if (lastClaim !== claim || !stillWanted()) return false;
+  const at = claims.indexOf(stillWanted);
+  const outbid = claims.slice(at + 1).some((wanted) => wanted());
+  claims.splice(at, 1);
+  if (outbid || !stillWanted()) return false;
   owner = me;
   session = { aborted: false };
   return true;

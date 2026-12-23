@@ -412,6 +412,24 @@ describe("useSpeechToText", () => {
       expect(third.current.isListening).toBe(true);
     });
 
+    it("a later one that is withdrawn does not cost the earlier its turn", async () => {
+      const first = renderHook(() => useSpeechToText()).result;
+      const second = renderHook(() => useSpeechToText()).result;
+      const third = renderHook(() => useSpeechToText()).result;
+      await listen(first);
+      mockStart.mockClear();
+      mockAbort.mockImplementation(() => {});
+      await act(async () => {
+        void second.current.startListening();
+        void third.current.startListening();
+      });
+      act(() => third.current.cancelListening());
+      await act(async () => answerAbort());
+      expect(mockStart).toHaveBeenCalledOnce();
+      act(() => emit("start", null));
+      expect(second.current.isListening).toBe(true);
+    });
+
     it("stays shut when cancelled while the old session was ending", async () => {
       const first = renderHook(() => useSpeechToText()).result;
       const second = renderHook(() => useSpeechToText()).result;

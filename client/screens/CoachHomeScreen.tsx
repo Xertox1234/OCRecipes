@@ -423,8 +423,10 @@ export default function CoachHomeScreen() {
   const speaking = useSpeaking();
   const { screenReaderEnabled } = useAccessibility();
   const spoken = useSpokenWords({
-    allowed: atStep && isFocused && !screenReaderEnabled,
+    allowed: cook !== null && isFocused && !screenReaderEnabled,
     paused:
+      // Docked, as after a question: it goes on once the step is back.
+      !cookOpen ||
       speaking ||
       micOn ||
       composerBusy ||
@@ -443,15 +445,16 @@ export default function CoachHomeScreen() {
           : "Listening stopped. You can hold the mic and say “next”.",
       ),
   });
+  const listening = atStep && spoken.on;
   const canListen = atStep && spoken.available && !screenReaderEnabled;
   const micButton =
-    inputText.trim() && talk.mode === "off" && !spoken.on ? null : (
+    inputText.trim() && talk.mode === "off" && !listening ? null : (
       <HoldToTalkMic
         talk={talk}
         disabled={micDisabled}
         listen={
           canListen
-            ? { on: spoken.on, toggle: spoken.on ? spoken.stop : spoken.start }
+            ? { on: listening, toggle: listening ? spoken.stop : spoken.start }
             : undefined
         }
       />
@@ -739,7 +742,7 @@ export default function CoachHomeScreen() {
           leadingAdornment={plusButton}
           fieldAdornment={micButton}
           placeholder={
-            spoken.on
+            listening
               ? "Say “next” or “repeat”"
               : atStep
                 ? "Ask about this step"

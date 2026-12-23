@@ -650,7 +650,7 @@ describe("CoachHomeScreen: cooking", () => {
     });
     const button = () => screen.queryByText("listen");
 
-    it("is offered at the step only, and off once docked", () => {
+    it("is offered at the step only, and waits while it is docked", () => {
       const view = tapCard(start);
       expect(words.args).toMatchObject({ allowed: true, paused: false });
       fireEvent.click(button()!);
@@ -662,8 +662,15 @@ describe("CoachHomeScreen: cooking", () => {
       fireEvent.click(button()!);
       expect(words.state.stop).toHaveBeenCalledOnce();
       fireEvent.click(screen.getByText("step"));
-      expect(words.args.allowed).toBe(false);
+      // As when a question is sent: it goes on once the step is back.
+      expect(words.args).toMatchObject({ allowed: true, paused: true });
       expect(button()).toBeNull();
+      expect(chat().dataset.placeholder).toBe("Ask your Coach");
+      fireEvent.click(screen.getByText("docked"));
+      expect(words.args).toMatchObject({ allowed: true, paused: false });
+      expect(button()!.dataset.on).toBe("true");
+      act(() => endChatCook());
+      expect(words.args.allowed).toBe(false);
     });
 
     it("moves the step on a word, and sends nothing it hears", () => {
