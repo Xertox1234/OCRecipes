@@ -537,8 +537,7 @@ describe("community storage", () => {
         testUser.id,
         false,
       );
-      expect(updated).toBeDefined();
-      expect(updated!.isPublic).toBe(false);
+      expect(updated).toMatchObject({ isPublic: false });
     });
 
     it("returns undefined when a different user tries to update (IDOR)", async () => {
