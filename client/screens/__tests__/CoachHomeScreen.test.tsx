@@ -35,7 +35,10 @@ const {
   recipes,
   pro,
   cards,
+  cooked,
 } = vi.hoisted(() => ({
+  /** What the recipe hook was asked for. */
+  cooked: { asked: [] as unknown[] },
   /** What a tap on the stand-in card asks for. */
   cards: { action: null as Record<string, unknown> | null },
   pro: { value: true },
@@ -62,7 +65,10 @@ const {
   },
   navigate: vi.fn(),
   timeline: { value: {} as Record<string, unknown> },
-  turn: { sentText: null as string | null },
+  turn: {
+    sentText: null as string | null,
+    screenContext: undefined as string | undefined,
+  },
   line: {
     props: {} as { hidden: boolean; onOpenChange: (open: boolean) => void },
   },
@@ -247,24 +253,38 @@ vi.mock("@/hooks/useCoachTimeline", () => ({
   useCoachTimeline: () => timeline.value,
 }));
 vi.mock("@/hooks/useCoachHomeTurn", () => ({
-  useCoachHomeTurn: () => ({
-    inputText: "",
-    setInputText: vi.fn(),
-    error: null,
-    atDailyLimit: false,
-    clearDailyLimit: vi.fn(),
-    sentText: turn.sentText,
-    pendingReply: null,
-    photoKind: null,
-    isStreaming: false,
-    textStore: {},
-    send: vi.fn(),
-    sendHandoff: vi.fn(),
-    sendFinderAction,
-    sendFrom,
-    isSendingPhoto: false,
-    conversationId: 7,
-  }),
+  useCoachHomeTurn: (p: { screenContext?: string }) => {
+    turn.screenContext = p.screenContext;
+    return {
+      inputText: "",
+      setInputText: vi.fn(),
+      error: null,
+      atDailyLimit: false,
+      clearDailyLimit: vi.fn(),
+      sentText: turn.sentText,
+      pendingReply: null,
+      photoKind: null,
+      isStreaming: false,
+      textStore: {},
+      send: vi.fn(),
+      sendHandoff: vi.fn(),
+      sendFinderAction,
+      sendFrom,
+      isSendingPhoto: false,
+      conversationId: 7,
+    };
+  },
+}));
+vi.mock("@/hooks/useCookRecipe", () => ({
+  useCookRecipe: (...asked: unknown[]) => {
+    cooked.asked = asked;
+    return {
+      title: "Bean chili",
+      cards: [{ kind: "step", number: 1, text: "Chop the onion." }],
+      ingredients: [],
+      scaledFrom: null,
+    };
+  },
 }));
 vi.mock("@/hooks/useShopForWeek", () => ({
   useShopForWeek: (onOpen: (listId: number, opener: object) => void) => ({
@@ -409,6 +429,10 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.getByText("alarm")).toBeTruthy();
     expect(screen.queryByText("docked")).toBeNull();
     expect(runCoachBlockAction).not.toHaveBeenCalled();
+    expect(turn.screenContext).toBe(
+      "User is cooking this recipe right now: Bean chili\nOn step 1 of 1: Chop the onion.",
+    );
+    expect(cooked.asked).toEqual([7, "community", null]);
     // The chat stays mounted under it, out of a screen reader's way.
     expect(chatHidden()).toBe("true");
     expect(chat().dataset.placeholder).toBe("Ask about this step");
@@ -453,6 +477,7 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.queryByText("step")).toBeNull();
     expect(screen.queryByText("docked")).toBeNull();
     expect(screen.queryByText("alarm")).toBeNull();
+    expect(turn.screenContext).toBeUndefined();
     expect(chatHidden()).toBeNull();
     expect(chat().dataset.placeholder).toBe("Ask your Coach");
   });

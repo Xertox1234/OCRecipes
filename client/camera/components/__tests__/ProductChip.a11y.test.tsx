@@ -112,7 +112,9 @@ describe("ProductChip — announce model (rework)", () => {
     announceSpy = vi.spyOn(RN.AccessibilityInfo, "announceForAccessibility");
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // A chip a test left unheard would join the next test's announcement.
+    await flushAnnounce();
     RN.Platform.OS = originalOS;
     announceSpy.mockRestore();
   });

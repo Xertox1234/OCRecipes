@@ -1,7 +1,8 @@
 /** Cook mode in the chat (Coach v2 Phase 4, step 9): the pure parts. */
 import { z } from "zod";
 
-import type { ChatCookRecipe } from "@/lib/chat-cook-session";
+import type { CookRecipe } from "@/hooks/useCookRecipe";
+import type { ChatCookRecipe, ChatCookSession } from "@/lib/chat-cook-session";
 import { timerSecondsLeft, type CookTimer } from "@/lib/chat-cook-timers";
 import { formatCountdown, type StepTimer } from "@/lib/cook-mode-utils";
 
@@ -80,4 +81,39 @@ export function cookFill(
   isDark: boolean,
 ): string {
   return isDark ? theme.backgroundTertiary : theme.surface;
+}
+
+/**
+ * What the Coach is told with a question asked while cooking. Facts only: the
+ * server marks it as reported by the user and keeps the first 1,500
+ * characters, so the step comes before the ingredients.
+ */
+export function cookQuestionContext(
+  cook: Pick<ChatCookSession, "title" | "card" | "servings">,
+  recipe: Pick<CookRecipe, "title" | "cards" | "ingredients" | "scaledFrom">,
+): string {
+  const { cards, ingredients, scaledFrom } = recipe;
+  const servings =
+    cook.servings === null
+      ? ""
+      : ` (${cook.servings} ${cook.servings === 1 ? "serving" : "servings"})`;
+  const lines = [
+    `User is cooking this recipe right now: ${recipe.title ?? cook.title}${servings}`,
+  ];
+  const card = cards[Math.min(cook.card, cards.length - 1)];
+  const steps = cards.filter((c) => c.kind === "step").length;
+  if (card?.kind === "step") {
+    lines.push(`On step ${card.number} of ${steps}: ${card.text}`);
+    if (scaledFrom !== null) {
+      lines.push(
+        `Amounts in the step's words are for ${scaledFrom} ${scaledFrom === 1 ? "serving" : "servings"}, the ingredients listed here are for ${cook.servings}`,
+      );
+    }
+  } else if (card) {
+    lines.push(`Getting the ingredients ready, before step 1 of ${steps}`);
+  }
+  if (ingredients.length > 0) {
+    lines.push(`Ingredients: ${ingredients.map((i) => i.line).join(", ")}`);
+  }
+  return lines.join("\n");
 }

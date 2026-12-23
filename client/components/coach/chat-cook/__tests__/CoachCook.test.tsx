@@ -18,7 +18,8 @@ import CoachCookPanel from "../CoachCookPanel";
 import { CoachCookAlarm } from "../CoachCookAlarm";
 import { CoachCookDock } from "../CoachCookDock";
 
-const { recipe, tts, reader, keepAwake } = vi.hoisted(() => ({
+const { recipe, tts, phone, reader, keepAwake } = vi.hoisted(() => ({
+  phone: { stop: vi.fn(async () => {}) },
   recipe: { value: {} as Record<string, unknown> },
   tts: { speak: vi.fn(), stop: vi.fn(), isSpeaking: false },
   reader: { on: false },
@@ -27,6 +28,7 @@ const { recipe, tts, reader, keepAwake } = vi.hoisted(() => ({
 vi.mock("@/hooks/useCookRecipe", () => ({
   useCookRecipe: () => recipe.value,
 }));
+vi.mock("expo-speech", () => phone);
 vi.mock("@/hooks/useTTS", () => ({ useTTS: () => tts }));
 vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: vi.fn() }));
 vi.mock("expo-keep-awake", () => ({ useKeepAwake: keepAwake }));
@@ -197,6 +199,16 @@ describe("cooking in the chat", () => {
     ]);
   });
 
+  it("calls out a timer over a step being read, not after it", async () => {
+    tapCookTimer("2:0", { seconds: 60, label: "1 min" }, 2);
+    renderComponent(<Cooking docked />);
+    await later(61_000);
+    expect(phone.stop).toHaveBeenCalledTimes(1);
+    expect(phone.stop.mock.invocationCallOrder[0]).toBeLessThan(
+      tts.speak.mock.invocationCallOrder[0],
+    );
+  });
+
   it("stops calling out a timer once the microphone is on", () => {
     const view = renderComponent(<Cooking docked />);
     tts.isSpeaking = true;
@@ -250,13 +262,20 @@ describe("cooking in the chat", () => {
     setCookCard(2);
     recipe.value = { ...loaded, scaledFrom: 4 };
     const view = renderComponent(<Cooking />);
-    const note = "Amounts in this step are written for 4 servings, not 8.";
+    const note = "This step is worded for 4 servings. You're cooking 8.";
     expect(screen.getByText(note)).toBeTruthy();
     press("Repeat this step out loud");
     expect(tts.speak.mock.calls[0][1]).toContain(note);
+    press(/^Back, /);
+    // "Chop the onion" may well mean an amount without a figure.
+    press("Repeat this step out loud");
+    expect(tts.speak.mock.calls[1][1]).toContain(note);
+    press(/^Back, /);
+    expect(screen.queryByText(note)).toBeNull();
+    press("Next step");
     recipe.value = { ...loaded, scaledFrom: 1 };
     view.rerender(<Cooking />);
-    expect(screen.getByText(/written for 1 serving, not 8/)).toBeTruthy();
+    expect(screen.getByText(/worded for 1 serving\. /)).toBeTruthy();
   });
 
   it("gives the step the room when it opens over the keyboard", () => {
@@ -283,6 +302,40 @@ describe("cooking in the chat", () => {
     const [, back] = listen.mock.calls[0] as unknown as [string, () => boolean];
     expect(back()).toBe(true);
     expect(onDock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the servings note on every step, but says it only where it helps", () => {
+    startChatCook({
+      recipeId: 7,
+      recipeType: "community",
+      title: "Bean chili",
+      servings: 8,
+    });
+    const steps = ["Stir and wait.", "Add 2 of them."];
+    recipe.value = {
+      ...loaded,
+      cards: cookCards({ ingredients: [], instructions: steps }),
+      scaledFrom: 4,
+    };
+    renderComponent(<Cooking />);
+    const note = "This step is worded for 4 servings. You're cooking 8.";
+    expect(screen.getByText(note)).toBeTruthy();
+    press("Repeat this step out loud");
+    expect(tts.speak.mock.calls[0][1]).toBe("Step 1 of 2. Stir and wait.");
+    press("Next step");
+    press("Repeat this step out loud");
+    expect(tts.speak.mock.calls[1][1]).toContain(note);
+  });
+
+  it("asks before leaving a recipe without steps gives up a timer", () => {
+    const ask = vi.spyOn(Alert, "alert").mockImplementation(() => {});
+    tapCookTimer("2:0", { seconds: 480, label: "8 min" }, 2);
+    recipe.value = { ...loaded, cards: [], ingredients: [] };
+    renderComponent(<Cooking />);
+    const ways = screen.getAllByRole("button", { name: "Back to the chat" });
+    fireEvent.click(ways[ways.length - 1]);
+    expect(ask.mock.calls[0]?.[0]).toBe("Stop cooking Bean chili?");
+    expect(getChatCook()).not.toBeNull();
   });
 
   it("offers a way out when the recipe fails or has no steps", () => {
