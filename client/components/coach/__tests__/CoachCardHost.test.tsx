@@ -15,6 +15,7 @@ vi.mock("@/components/coach/blocks", () => ({
     onWriteCardEdit?: (id: string, e: object) => void;
     onQuickReply?: (m: string, k?: string) => void;
     blockKey?: string;
+    askAgain?: { onPress: () => void; disabled: boolean };
     finder?: { onLockedButton: () => void };
     adjustChoices?: Map<string, unknown>;
   }) => (
@@ -34,6 +35,11 @@ vi.mock("@/components/coach/blocks", () => ({
             {`ask ${p.blockKey}`}
           </button>
         </>
+      ) : null}
+      {p.askAgain ? (
+        <button disabled={p.askAgain.disabled} onClick={p.askAgain.onPress}>
+          ask again
+        </button>
       ) : null}
       {`card ${p.block.type} ${p.isActive ? "active" : "read-only"}`}
       {p.writeCardEdits ? ` edits ${p.writeCardEdits.counts?.join(",")}` : ""}
@@ -309,6 +315,79 @@ describe("CoachCardHost", () => {
     expect(onQuickReply).toHaveBeenLastCalledWith("hi", "5-0");
     fireEvent.click(screen.getAllByText(/^ask 5-/)[0]);
     expect(onQuickReply).toHaveBeenLastCalledWith("hi", "5-0:plan");
+  });
+
+  describe("a save card that closed", () => {
+    const closed = (status: string) =>
+      [
+        {
+          type: "write_card",
+          kind: "food",
+          status,
+          cardId: "c1",
+          payload: {},
+        },
+      ] as unknown as CoachBlock[];
+    const old = {
+      ...search,
+      messageId: 7,
+      blocks: closed("expired"),
+      content: "",
+      live: false,
+      liveCardId: null,
+      replyInFlight: false,
+      usedKeys: new Set<string>(),
+      onAction: vi.fn(),
+      onQuickReply: vi.fn(),
+      cardEdits: {},
+      onWriteCardEdit: vi.fn(),
+      askText: "Log two eggs",
+    };
+
+    it("shows its line on an older reply, with nothing to open", () => {
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+      expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+      rerender(<CoachCardHost {...old} blocks={closed("replaced")} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+    });
+
+    it("keeps the line of a card saved on an older reply, for its Undo", () => {
+      const { rerender } = renderComponent(
+        <CoachCardHost {...old} blocks={closed("live")} liveCardId="c1" />,
+      );
+      expect(screen.getByText(/card write_card active/)).toBeTruthy();
+      rerender(<CoachCardHost {...old} blocks={closed("saved")} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+      expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+    });
+
+    it("sends the question again, once", () => {
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      fireEvent.click(screen.getByText("ask again"));
+      expect(old.onQuickReply.mock.calls).toEqual([
+        ["Log two eggs", "7-0:again"],
+      ]);
+      rerender(<CoachCardHost {...old} usedKeys={new Set(["7-0:again"])} />);
+      expect(screen.queryByText("ask again")).toBeNull();
+    });
+
+    it("waits for an answer on its way or a voice call", () => {
+      const off = () => screen.getByText("ask again").hasAttribute("disabled");
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      expect(off()).toBe(false);
+      rerender(<CoachCardHost {...old} replyInFlight />);
+      expect(off()).toBe(true);
+      rerender(<CoachCardHost {...old} />);
+      rerender(<CoachCardHost {...old} finderPaused />);
+      expect(off()).toBe(true);
+    });
+
+    it("is not offered without a question to send", () => {
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      rerender(<CoachCardHost {...old} askText={null} />);
+      expect(screen.queryByText("ask again")).toBeNull();
+    });
   });
 
   it("moves the screen reader to a card opened from its receipt", () => {

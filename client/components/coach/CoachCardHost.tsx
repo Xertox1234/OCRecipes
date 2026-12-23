@@ -33,7 +33,9 @@ import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { isFinderBlockType } from "@shared/schemas/recipe-finder";
 import {
   blockReceipt,
+  drawsOwnLine,
   hasFinderCard,
+  isClosedSaveCard,
   sameCardState,
   shownWhenFolded,
 } from "./card-host-utils";
@@ -53,6 +55,7 @@ function CoachCardHostInner({
   finder,
   finderPaused,
   adjustChoices,
+  askText = null,
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
@@ -75,6 +78,8 @@ function CoachCardHostInner({
   finderPaused: boolean;
   /** What was picked on the adjust cards, by search. */
   adjustChoices: AdjustChoicesStore;
+  /** The question this reply answered, for a closed card's "Ask again". */
+  askText?: string | null;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const { reducedMotion } = useKitMotion();
@@ -94,6 +99,7 @@ function CoachCardHostInner({
 
   const card = (block: CoachBlock, index: number, active: boolean) => {
     const key = `${messageId}-${index}`;
+    const askKey = `${key}:again`;
     return (
       <BlockRenderer
         key={key}
@@ -126,6 +132,14 @@ function CoachCardHostInner({
         onWriteCardEdit={
           active && block.type === "write_card" ? onWriteCardEdit : undefined
         }
+        askAgain={
+          isClosedSaveCard(block) && askText !== null && !usedKeys.has(askKey)
+            ? {
+                onPress: () => void onQuickReply(askText, askKey),
+                disabled: replyInFlight || finderPaused,
+              }
+            : undefined
+        }
         heroCards
       />
     );
@@ -156,15 +170,7 @@ function CoachCardHostInner({
         accessibilityState={{ expanded: false }}
         style={styles.receipt}
       >
-        <Receipt
-          {...parts}
-          nested
-          tone={
-            block.type === "write_card" && block.status === "saved"
-              ? "done"
-              : "info"
-          }
-        />
+        <Receipt {...parts} nested tone="info" />
       </Pressable>
     );
   };
@@ -188,6 +194,9 @@ function CoachCardHostInner({
         }
         if (live) {
           return slot("card", card(block, index, true));
+        }
+        if (drawsOwnLine(block)) {
+          return slot("card", card(block, index, false));
         }
         if (!shownWhenFolded(block)) return null;
         if (opened.has(index)) {
@@ -224,9 +233,14 @@ export const CoachCardHost = memo(
     prev.onQuickReply === next.onQuickReply &&
     prev.onWriteCardEdit === next.onWriteCardEdit &&
     prev.adjustChoices === next.adjustChoices &&
-    // Only a reply with a search card draws from these.
-    ((prev.finder === next.finder && prev.finderPaused === next.finderPaused) ||
-      !hasFinderCard(next.blocks)) &&
+    prev.askText === next.askText &&
+    // Only a reply with a search card draws from the finder; "Ask again"
+    // waits for a voice call too.
+    (prev.finder === next.finder || !hasFinderCard(next.blocks)) &&
+    (prev.finderPaused === next.finderPaused ||
+      !next.blocks.some(
+        (b) => isFinderBlockType(b.type) || isClosedSaveCard(b),
+      )) &&
     sameCardState(prev, next),
 );
 

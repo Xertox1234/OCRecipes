@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 import {
+  askAgainTexts,
   blockReceipt,
   latestAssistantId,
   liveCard,
@@ -32,6 +33,85 @@ const writeCard = (kind: string, status: string) =>
     cardId: "x",
     payload: {},
   }) as unknown as CoachBlock;
+
+describe("askAgainTexts", () => {
+  const row = (id: number, role: string, content: string) => ({
+    kind: "message" as const,
+    key: `m${id}`,
+    day: "2026-12-23",
+    message: {
+      id,
+      role: role as "user" | "assistant",
+      content,
+      conversationId: 1,
+      createdAt: "2026-12-23T12:00:00Z",
+    },
+  });
+  const day = {
+    kind: "day" as const,
+    key: "d",
+    day: "2026-12-23",
+    label: "Today",
+  };
+
+  it("finds the question each reply answered, across a day's line", () => {
+    const texts = askAgainTexts([
+      row(1, "assistant", "Morning!"),
+      row(2, "user", "Plan three dinners"),
+      day,
+      row(3, "assistant", "Here you go"),
+      row(4, "assistant", "One more thing"),
+    ]);
+    // A reply with no question of its own (or not loaded) has nothing to send.
+    expect([...texts]).toEqual([[3, "Plan three dinners"]]);
+  });
+
+  it("has nothing to send when the words answered the Coach's question", () => {
+    const chips = row(6, "assistant", "Pick a meal.");
+    const texts = askAgainTexts([
+      row(1, "user", "Log two eggs"),
+      row(2, "assistant", "Sure. Which meal? 🍳"),
+      row(3, "user", "Breakfast"),
+      row(4, "assistant", "Here is a card"),
+      row(5, "user", "Log an apple"),
+      {
+        ...chips,
+        message: {
+          ...chips.message,
+          metadata: { blocks: [{ type: "quick_replies", options: [] }] },
+        },
+      },
+      row(7, "user", "Lunch"),
+      row(8, "assistant", "Here is a card"),
+    ]);
+    expect([...texts]).toEqual([
+      [2, "Log two eggs"],
+      [6, "Log an apple"],
+    ]);
+  });
+
+  it("takes a new day's words as a new request", () => {
+    const texts = askAgainTexts([
+      row(1, "assistant", "Anything else?"),
+      day,
+      row(2, "user", "Plan three dinners"),
+      row(3, "assistant", "Here you go"),
+    ]);
+    expect([...texts]).toEqual([[3, "Plan three dinners"]]);
+  });
+
+  it("has nothing to send for a photo, a barcode or an empty message", () => {
+    const texts = askAgainTexts([
+      row(1, "user", "Sent a photo"),
+      row(2, "assistant", "About 500 kcal"),
+      row(3, "user", "Scanned a barcode"),
+      row(4, "assistant", "Oat bar"),
+      row(5, "user", " "),
+      row(6, "assistant", "?"),
+    ]);
+    expect(texts.size).toBe(0);
+  });
+});
 
 describe("blockReceipt", () => {
   it("names a meal photo's card as a food estimate", () => {

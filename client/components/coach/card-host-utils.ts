@@ -15,6 +15,7 @@ import type { ReceiptParts } from "@/components/kit/receipt-utils";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import type { TimelineRow } from "./timeline-utils";
 import {
+  isPhotoTurnText,
   latestLiveWriteCard,
   lockOlderWriteCards,
   readOnlyWriteCards,
@@ -113,6 +114,64 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
     return { action: "Meal plan", subject: b.title };
   }
   return { action: BLOCK_NAMES[b.type] ?? "Card" };
+}
+
+/** A save card with nothing left to do: it is drawn as one line already. */
+export function isClosedSaveCard(block: CoachBlock): boolean {
+  return (
+    block.type === "write_card" &&
+    (block.status === "expired" || block.status === "replaced")
+  );
+}
+
+/**
+ * A write card that draws itself as one line on an older reply. A saved one
+ * too: a receipt in its place would cut off the flash and take Undo away.
+ */
+export function drawsOwnLine(block: CoachBlock): boolean {
+  return block.type === "write_card" && block.status !== "live";
+}
+
+/** The reply asked for something: its last words, or chips or a form. */
+function asksUser(content: string, metadata: unknown): boolean {
+  // Only an emoji or a closing mark may follow the question mark.
+  if (/\?[^\p{L}\p{N}]*$/u.test(content)) return true;
+  const blocks = (metadata as { blocks?: unknown } | null | undefined)?.blocks;
+  return (
+    Array.isArray(blocks) &&
+    blocks.some((b: { type?: string } | null) => ONE_TIME.has(b?.type ?? ""))
+  );
+}
+
+/**
+ * What "Ask again" sends, by the reply it is under: the question that reply
+ * answered. A photo can't be sent again as words, and a reply whose question
+ * is on a page not loaded yet has none. Nor has one that followed the user's
+ * answer to the Coach the same day: "Breakfast" alone would spend a message
+ * and ask for nothing.
+ */
+export function askAgainTexts(
+  rows: readonly TimelineRow[],
+): ReadonlyMap<number, string> {
+  const texts = new Map<number, string>();
+  let question: string | null = null;
+  let asked = false;
+  for (const row of rows) {
+    if (row.kind !== "message") {
+      asked = false;
+      continue;
+    }
+    const { id, role, content, metadata } = row.message;
+    if (role === "user") {
+      question =
+        content.trim() && !asked && !isPhotoTurnText(content) ? content : null;
+    } else if (role === "assistant") {
+      asked = asksUser(content, metadata);
+      if (question !== null) texts.set(id, question);
+      question = null;
+    }
+  }
+  return texts;
 }
 
 const ONE_TIME = new Set(["quick_replies", "form"]);
