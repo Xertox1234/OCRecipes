@@ -202,9 +202,14 @@ function weekPlanLine(block: WeekPlanBlock): string {
         })
         .join("; "),
   );
+  // More meals than can be named: how many each day has.
+  const counts = days.map((day) => {
+    const n = own.filter((m) => m.plannedDate === day).length;
+    return `${weekdayOf(day)} ${day}: ${n} ${n === 1 ? "meal" : "meals"}`;
+  });
   return (
     lines.find((line) => line.length <= CARD_LINE_MAX) ??
-    lines[lines.length - 1]
+    head + counts.join("; ")
   );
 }
 

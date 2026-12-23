@@ -1,3 +1,4 @@
+import { WEEK_PLAN_CARD_MAX_MEALS } from "@shared/schemas/week-plan";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
@@ -302,6 +303,26 @@ describe("describeShownBlock", () => {
       ).toBe(
         "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: lunch Rice bowl, 300 cal + dinner Lentil soup, 300 cal",
       );
+    });
+
+    // As many meals as the card holds: too many to name, but no day is lost.
+    it("counts each day's meals when even short names don't fit", () => {
+      const days = Array.from(
+        { length: 7 },
+        (_, d) => `2026-12-${String(d + 4).padStart(2, "0")}`,
+      );
+      const line = describeShownBlock(
+        card(
+          ...days
+            .flatMap((plannedDate) => Array(8).fill(plannedDate))
+            .slice(0, WEEK_PLAN_CARD_MAX_MEALS)
+            .map((plannedDate) =>
+              meal({ plannedDate, name: "Slow roasted tomato soup" }),
+            ),
+        ),
+      );
+      expect(line).toContain("Friday 2026-12-04: 8 meals; ");
+      expect(line!.endsWith("Thursday 2026-12-10: 2 meals")).toBe(true);
     });
 
     // Cut short, the line would tell the Coach the last days are empty.
