@@ -17,6 +17,7 @@ import type { ReplyResult } from "./stream-reply";
 import type { CoachChatEvent, CoachChatParams } from "./types";
 import { buildDayLogBlock } from "../day-log";
 import { buildDayProgressBlock } from "../day-progress";
+import { buildGroceryListBlock } from "../grocery-list-card";
 import { buildWeekPlanBlock } from "../week-plan";
 import { buildWeekProgressBlock } from "../week-progress";
 import { dropMoreCharts } from "../more-charts";
@@ -58,6 +59,7 @@ async function withProgressCard(
     | "Day progress"
     | "Week progress"
     | "Week plan"
+    | "Grocery list"
     | "Label compare"
     | "Weekly report"
     | "Layout panel",
@@ -181,6 +183,15 @@ async function proReplyBlocks(
         blocks,
         () => buildWeekPlanBlock({ userId, tz: turn.tz }),
         "Week plan",
+      );
+    }
+    // Coach v2 Phase 4: the list the reply named, read for this user.
+    const { groceryList } = parsedBlocks;
+    if (cardsShown && groceryList && params.groceryListCard) {
+      blocks = await withProgressCard(
+        blocks,
+        () => buildGroceryListBlock(groceryList, userId),
+        "Grocery list",
       );
     }
     // Coach roadmap T4: the two scans the reply named, read for this user.

@@ -375,6 +375,62 @@ describe("describeShownBlock", () => {
     });
   });
 
+  describe("a grocery list card", () => {
+    const item = (over: object) => ({
+      id: 1,
+      name: "Milk",
+      quantity: 2,
+      unit: "L",
+      count: 1,
+      ...over,
+    });
+    const card = (snapshot: object) =>
+      ({
+        type: "grocery_list",
+        listId: 5,
+        snapshot: { title: "Week", openCount: 0, boughtCount: 0, ...snapshot },
+      }) as Parameters<typeof describeShownBlock>[0];
+
+    it("gives the list, what is still to buy and how much is bought", () => {
+      expect(
+        describeShownBlock(
+          card({
+            openCount: 2,
+            boughtCount: 3,
+            items: [
+              item({}),
+              item({ name: "Salt", quantity: null, unit: null }),
+            ],
+          }),
+        ),
+      ).toBe(
+        'Grocery list "Week" (list id 5), as shown then: 3 bought, 2 to buy: Milk (2 L), Salt',
+      );
+    });
+
+    it("says when nothing is left to buy", () => {
+      expect(describeShownBlock(card({ boughtCount: 3, items: [] }))).toBe(
+        'Grocery list "Week" (list id 5), as shown then: 3 bought, 0 to buy',
+      );
+    });
+
+    // Cut short without saying so, the line would read as the whole list.
+    it("says how many it leaves out", () => {
+      const line = describeShownBlock(
+        card({
+          openCount: 46,
+          items: Array.from({ length: 20 }, () =>
+            item({ name: "Soup ".repeat(40), unit: "u".repeat(50) }),
+          ),
+        }),
+      )!;
+      expect(line.length).toBeLessThanOrEqual(CARD_LINE_MAX);
+      const named = line.match(/Soup Soup/g) ? line.split("), ").length - 1 : 0;
+      expect(named).toBeGreaterThan(5);
+      expect(line.endsWith(`and ${46 - named} more`)).toBe(true);
+    });
+  });
+
   it("lists a week progress card's days, oldest first", () => {
     expect(
       describeShownBlock({

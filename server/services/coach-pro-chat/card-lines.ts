@@ -2,6 +2,7 @@ import {
   coachBlockSchema,
   type CoachBlock,
   type DayTotals,
+  type GroceryListBlock,
   type LayoutPanelBlock,
   type LayoutPiece,
   type WeekPlanBlock,
@@ -10,6 +11,7 @@ import {
   controlFitsBlock,
   type CardTap,
 } from "@shared/schemas/coach-card-taps";
+import { formatGroceryAmount } from "@shared/lib/grocery-amount";
 import type { CoachWriteCard } from "@shared/schema";
 import type { WriteCardBlock } from "@shared/schemas/coach-write-cards";
 import {
@@ -213,6 +215,27 @@ function weekPlanLine(block: WeekPlanBlock): string {
   );
 }
 
+/**
+ * A grocery list as one line. It names the items that fit and says how many it
+ * leaves out: cut short, the line would read as the whole list.
+ */
+function groceryListLine(block: GroceryListBlock): string {
+  const { title, openCount, boughtCount, items } = block.snapshot;
+  const head = `Grocery list "${clean(title, 80)}" (list id ${block.listId}), as shown then: ${boughtCount} bought, ${openCount} to buy`;
+  if (items.length === 0) return head;
+  const names = items.map((item) => {
+    const amount = formatGroceryAmount(item);
+    return `${clean(item.name, 60)}${amount ? ` (${clean(amount, 30)})` : ""}`;
+  });
+  const naming = (n: number) => {
+    const more = openCount - n;
+    return `${head}: ${names.slice(0, n).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  };
+  let shown = names.length;
+  while (shown > 1 && naming(shown).length > CARD_LINE_MAX) shown--;
+  return naming(shown);
+}
+
 function lineFor(block: CoachBlock): string | null {
   switch (block.type) {
     case "suggestion_list":
@@ -263,6 +286,8 @@ function lineFor(block: CoachBlock): string | null {
       return `Week progress to ${block.endDate}, as shown then: calories by day ${block.snapshot.calories.map(num).join(", ")}, goal ${num(block.snapshot.calorieGoal)}`;
     case "week_plan":
       return weekPlanLine(block);
+    case "grocery_list":
+      return groceryListLine(block);
     case "label_compare":
       return `Label compare: ${numbered(
         block.items.map(

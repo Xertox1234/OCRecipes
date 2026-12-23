@@ -81,6 +81,8 @@ export async function loadTurnContext(
     weekProgressCard?: boolean;
     /** The app can draw the week plan card (Coach v2 Phase 4). */
     weekPlanCard?: boolean;
+    /** The app can draw the grocery list card (Coach v2 Phase 4). */
+    groceryListCard?: boolean;
     /** The app draws ring, sparkline and heatmap charts (T4). */
     moreCharts?: boolean;
     /** The app can draw the label compare card (T4). */
@@ -171,6 +173,7 @@ export async function loadTurnContext(
       dayProgress: a.dayProgressCard,
       weekProgress: a.weekProgressCard,
       weekPlan: a.weekPlanCard,
+      groceryList: a.groceryListCard,
       moreCharts: a.moreCharts,
       labelCompare: a.labelCompareCard,
       weeklyReport: a.weeklyReportCard,

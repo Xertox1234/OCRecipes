@@ -159,7 +159,7 @@ export async function addGroceryItemToPantryAtomically(
 
 /**
  * Put a list's ticked items that are not in the pantry yet into it, and flag
- * them. Adds as many as fit under the cap, in list order; the ones left out
+ * them. Adds as many as fit under the cap, oldest first; the ones left out
  * stay unflagged, so they can be added later. Locks as the one-item add
  * above: the pantry, then the rows, so a repeat finds nothing left to add.
  * Returns `undefined` when the list is not the user's.
