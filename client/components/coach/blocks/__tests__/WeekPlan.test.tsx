@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekPlan from "../WeekPlan";
@@ -59,10 +60,13 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
-const show = (snapshot?: { meals: WeekPlanMeal[] }) =>
-  render(<WeekPlan snapshot={snapshot} />, {
-    wrapper: createQueryWrapper().wrapper,
-  });
+const show = (snapshot?: { meals: WeekPlanMeal[] }) => {
+  const { wrapper, queryClient } = createQueryWrapper();
+  return {
+    ...render(<WeekPlan snapshot={snapshot} />, { wrapper }),
+    queryClient,
+  };
+};
 
 describe("WeekPlan", () => {
   it("shows the next meal and the days after it, each read as one", async () => {
@@ -107,6 +111,24 @@ describe("WeekPlan", () => {
     expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
   });
 
+  // The plan may be full by now: an old reply can't say it is empty.
+  it("doesn't call the week empty when the reply's meals are all past", async () => {
+    server.down = true;
+    show({ meals: [meal({ plannedDate: "2026-12-08", name: "Old soup" })] });
+    expect(screen.queryByText("No meals coming up.")).toBeNull();
+    expect(await screen.findByText("Your plan didn't load.")).toBeTruthy();
+    expect(screen.queryByText("No meals coming up.")).toBeNull();
+  });
+
+  it("keeps the last plan when a later read fails, and says so", async () => {
+    const { queryClient } = show();
+    await screen.findByText("Lemon salmon");
+    server.down = true;
+    void queryClient.invalidateQueries();
+    expect(await screen.findByText("This may be out of date.")).toBeTruthy();
+    expect(screen.getByText("Lemon salmon")).toBeTruthy();
+  });
+
   it("offers to try again with nothing to show", async () => {
     server.down = true;
     show();
@@ -114,6 +136,24 @@ describe("WeekPlan", () => {
     server.down = false;
     fireEvent.click(screen.getByText("Try again"));
     expect(await screen.findByText("Lemon salmon")).toBeTruthy();
+  });
+
+  it("tells a screen reader when the plan didn't load", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    server.down = true;
+    show();
+    await screen.findByText("Your plan didn't load.");
+    expect(say.mock.calls).toEqual([["Your plan didn't load."]]);
+  });
+
+  it("shows which of the small meals are for everyone", async () => {
+    server.meals = [
+      meal({}),
+      meal({ id: 2, plannedDate: "2026-12-23", audience: "shared" }),
+      meal({ id: 3, plannedDate: "2026-12-24" }),
+    ];
+    show();
+    expect(await screen.findAllByText("for everyone")).toHaveLength(1);
   });
 
   it("doesn't wait forever offline", async () => {
@@ -127,6 +167,22 @@ describe("WeekPlan", () => {
     server.meals = [meal({ imageUrl: PHOTO })];
     show();
     await screen.findByText("Lemon salmon");
+    expect(screen.getByTestId("week-plan-over-photo")).toBeTruthy();
+  });
+
+  it("drops a picture that fails, and shows the meal's next one", async () => {
+    server.meals = [meal({ imageUrl: PHOTO })];
+    const { container, queryClient } = show();
+    await screen.findByText("Lemon salmon");
+    const picture = () => container.querySelector("img");
+    fireEvent.error(picture()!);
+    expect(picture()).toBeNull();
+    expect(screen.queryByTestId("week-plan-over-photo")).toBeNull();
+    server.meals = [meal({ imageUrl: "https://img.test/new.jpg" })];
+    void queryClient.invalidateQueries();
+    await waitFor(() =>
+      expect(picture()?.getAttribute("src")).toBe("https://img.test/new.jpg"),
+    );
     expect(screen.getByTestId("week-plan-over-photo")).toBeTruthy();
   });
 

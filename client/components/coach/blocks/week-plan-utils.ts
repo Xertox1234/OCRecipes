@@ -14,6 +14,8 @@ export interface WeekCardMeal {
   imageUrl: string | null;
   /** "Tonight", "Lunch today", "Friday". */
   when: string;
+  /** "for everyone"; null for the user's own meal. */
+  audience: string | null;
   /** "520 cal · 25 min"; null when neither is known. */
   detail: string | null;
   spoken: string;
@@ -51,6 +53,7 @@ function cardMeal(meal: WeekPlanMeal, today: string): WeekCardMeal {
     name: meal.name,
     imageUrl: meal.imageUrl,
     when,
+    audience,
     detail:
       join(
         [

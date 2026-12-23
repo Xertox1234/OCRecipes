@@ -27,8 +27,10 @@ import { FontFamily, Spacing } from "@/constants/theme";
 import type { DayLogBlock } from "@shared/schemas/coach-blocks";
 import { coachCardSurface } from "./coach-card-style";
 import { dayLogHead, dayLogRows, type DayLogRow } from "./day-log-utils";
-import { useDayLogView } from "./useLivingCards";
+import { useDayLogView, useSayFailed } from "./useLivingCards";
 import { stackCardRow } from "./write-cards/write-card-utils";
+
+const FAILED = "Your day didn't load.";
 
 interface Props {
   /** The local day, `YYYY-MM-DD`. */
@@ -48,6 +50,7 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const toast = useToast();
   const { title, day, status, failed, retry } = useDayLogView(date, snapshot);
+  useSayFailed(status, FAILED);
   const rows = day
     ? dayLogRows(day.items, day.planned, canAct && date === today)
     : [];
@@ -71,7 +74,7 @@ export default function DayLog({ date, snapshot, canAct = false }: Props) {
   if (!day) {
     return status === "failed" ? (
       <View style={card}>
-        <KitText>{"Your day didn't load."}</KitText>
+        <KitText>{FAILED}</KitText>
         {tryAgain}
       </View>
     ) : (

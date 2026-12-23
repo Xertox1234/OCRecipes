@@ -3,7 +3,7 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 
 import { useDiscardItem } from "../useDiscardItem";
-import { QUERY_KEYS } from "@/lib/query-keys";
+import { QUERY_KEYS, isPlannedMealsQuery } from "@/lib/query-keys";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 
 const { mockApiRequest, mockEnqueue } = vi.hoisted(() => ({
@@ -141,6 +141,10 @@ describe("useDiscardItem", () => {
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/daily-budget"],
+    });
+    // The server deletes the food's planned meals with it.
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      predicate: isPlannedMealsQuery,
     });
   });
 

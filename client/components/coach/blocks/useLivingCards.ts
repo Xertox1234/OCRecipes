@@ -4,7 +4,8 @@
  * card and its pinned strip (M1) so the two can never disagree. Each reads
  * the same queries Home reads, so a log anywhere in the app updates both.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { AccessibilityInfo } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import { useDayLog } from "@/hooks/useDayLog";
@@ -12,6 +13,7 @@ import { useWeekPlan } from "@/hooks/useWeekPlan";
 import { useWeekCalories } from "@/hooks/useWeekCalories";
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { weekHighlights } from "@shared/lib/meal-plan/week-highlights";
 import type {
   DayLogBlock,
   DayProgressBlock,
@@ -115,6 +117,14 @@ export function useDayLogView(
   };
 }
 
+/** Tells a screen reader that a card has nothing to show, on both platforms. */
+export function useSayFailed(status: DayLogView["status"], message: string) {
+  useEffect(() => {
+    if (status === "failed")
+      AccessibilityInfo.announceForAccessibility(message);
+  }, [status, message]);
+}
+
 export interface WeekPlanView {
   /** Null while there is nothing to show (`loading`, `failed`). */
   meals: WeekPlanBlock["snapshot"]["meals"] | null;
@@ -124,7 +134,11 @@ export interface WeekPlanView {
   retry: () => void;
 }
 
-/** The week's planned meals as they are now, else as the reply saved them. */
+/**
+ * The week's planned meals as they are now, else as the reply saved them.
+ * Saved meals that are all past or eaten say nothing about the days ahead, so
+ * they don't stand in for the read.
+ */
 export function useWeekPlanView(
   startDate: string,
   snapshot?: WeekPlanBlock["snapshot"],
@@ -138,7 +152,7 @@ export function useWeekPlanView(
     const status = failed ? "stale" : "live";
     return { meals: read.data.meals, status, failed, retry };
   }
-  if (snapshot) {
+  if (snapshot && weekHighlights(snapshot.meals, startDate).hero) {
     return { meals: snapshot.meals, status: "reply", failed, retry };
   }
   return { meals: null, status: failed ? "failed" : "loading", failed, retry };

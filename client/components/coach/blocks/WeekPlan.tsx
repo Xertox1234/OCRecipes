@@ -2,8 +2,8 @@
  * The Coach's week plan (Coach v2 Phase 4, step 5): the next planned meal as
  * a large picture and the following three days' as small ones. The new Coach
  * home draws it for a `week_plan` block, whose saved meals stand in until the
- * live plan loads. Those are always the seven days from today, as in the full
- * week, so an old card opened again shows the meals coming up now.
+ * live plan loads. The live plan is always the seven days from today, as in
+ * the full week, so an old card opened again shows the meals coming up now.
  */
 import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
@@ -23,9 +23,11 @@ import {
 } from "@/constants/theme";
 import type { WeekPlanBlock } from "@shared/schemas/coach-blocks";
 import { coachCardSurface } from "./coach-card-style";
-import { useWeekPlanView } from "./useLivingCards";
+import { useSayFailed, useWeekPlanView } from "./useLivingCards";
 import { weekCardMeals, type WeekCardMeal } from "./week-plan-utils";
 import { stackCardRow } from "./write-cards/write-card-utils";
+
+const FAILED = "Your plan didn't load.";
 
 interface Props {
   /** The meals saved with the Coach's reply. */
@@ -39,6 +41,7 @@ export default function WeekPlan({ snapshot }: Props) {
   // letter wide; over the picture they would not fit it.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const { meals, status, failed, retry } = useWeekPlanView(today, snapshot);
+  useSayFailed(status, FAILED);
   const card = [styles.card, coachCardSurface(theme)];
 
   const tryAgain = failed ? (
@@ -50,7 +53,7 @@ export default function WeekPlan({ snapshot }: Props) {
   if (!meals) {
     return status === "failed" ? (
       <View style={card}>
-        <KitText>{"Your plan didn't load."}</KitText>
+        <KitText>{FAILED}</KitText>
         {tryAgain}
       </View>
     ) : (
@@ -96,14 +99,15 @@ export default function WeekPlan({ snapshot }: Props) {
 
 const SCRIM = withOpacity("#000000", 0.6); // hardcoded: a photo scrim is black in both themes
 const SCRIM_CLEAR = withOpacity("#000000", 0); // hardcoded: same scrim, faded out
-const ON_PHOTO = { color: "#FFFFFF" }; // hardcoded: words on the scrim, in both themes
 
 function HeroMeal({ meal, stacked }: { meal: WeekCardMeal; stacked: boolean }) {
+  const { theme } = useTheme();
   // A picture that fails to load shows nothing: light words need the photo.
-  const [broken, setBroken] = useState(false);
-  const uri = broken ? null : resolveImageUrl(meal.imageUrl);
+  const [broken, setBroken] = useState<string | null>(null);
+  const picture = resolveImageUrl(meal.imageUrl);
+  const uri = picture === broken ? null : picture;
   const over = !!uri && !stacked;
-  const tint = over ? ON_PHOTO : undefined;
+  const tint = over ? { color: theme.buttonText } : undefined;
   const words = (
     <>
       <ThemedText type="small" style={[styles.strong, tint]}>
@@ -129,7 +133,7 @@ function HeroMeal({ meal, stacked }: { meal: WeekCardMeal; stacked: boolean }) {
         <FallbackImage
           source={{ uri }}
           style={styles.photo}
-          onError={() => setBroken(true)}
+          onError={() => setBroken(uri)}
           accessibilityIgnoresInvertColors
         />
       ) : null}
@@ -177,6 +181,9 @@ function SmallMeal({
       >
         {meal.name}
       </ThemedText>
+      {meal.audience ? (
+        <KitText variant="caption">{meal.audience}</KitText>
+      ) : null}
     </View>
   );
 }
