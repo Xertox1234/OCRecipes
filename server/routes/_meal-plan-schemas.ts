@@ -72,6 +72,8 @@ export const addMealPlanItemSchema = z
   .object({
     recipeId: z.int32().positive().optional().nullable(),
     scannedItemId: z.int32().positive().optional().nullable(),
+    // Copied into the user's own recipes together with the plan item.
+    communityRecipeId: z.int32().positive().optional().nullable(),
     // Inline recipe: created together with the plan item in one transaction.
     recipe: createMealPlanRecipeSchema
       .omit({ sourceCommunityRecipeId: true })

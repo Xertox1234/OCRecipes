@@ -9,6 +9,7 @@ import { register } from "../meal-plan";
 import { autoGenerateRecipeImage } from "../../services/recipe-auto-image";
 import { dishImageKey } from "../../lib/dish-image-key";
 import {
+  createMockCommunityRecipe,
   createMockMealPlanRecipe,
   createMockMealPlanItem,
   createMockScannedItem,
@@ -51,6 +52,7 @@ vi.mock("../../storage", () => ({
     createMealPlanFromSuggestions: vi.fn(),
     getDishImageUrl: vi.fn(),
     recordDishImage: vi.fn(),
+    getVisibleCommunityRecipesByIds: vi.fn(),
     incrementRecipePopularity: vi.fn().mockResolvedValue(undefined),
   },
 }));
@@ -1046,6 +1048,110 @@ describe("Meal Plan Routes", () => {
             }),
           }),
         ]);
+      });
+    });
+
+    describe("community recipe (copied and planned)", () => {
+      const body = {
+        communityRecipeId: 44,
+        plannedDate: "2025-01-01",
+        mealType: "dinner",
+      };
+      const post = (over: object = {}) =>
+        request(app)
+          .post("/api/meal-plan/items")
+          .set("Authorization", "Bearer token")
+          .send({ ...body, ...over });
+
+      it("copies the recipe into the caller's own and plans it in one storage call", async () => {
+        vi.mocked(storage.getVisibleCommunityRecipesByIds).mockResolvedValue([
+          createMockCommunityRecipe({
+            id: 44,
+            authorId: "someone-else",
+            title: "Lentil stew",
+            caloriesPerServing: "410",
+            ingredients: [{ name: "lentils", quantity: "", unit: "cup" }],
+          }),
+        ]);
+        vi.mocked(storage.createMealPlanFromSuggestions).mockResolvedValue([
+          { recipeId: 31, mealPlanItemId: 7 },
+        ]);
+
+        const res = await post({ servings: "3", userId: "attacker" });
+
+        expect(res.status).toBe(201);
+        expect(res.body).toEqual({
+          id: 7,
+          recipeId: 31,
+          plannedDate: "2025-01-01",
+          mealType: "dinner",
+        });
+        expect(storage.getVisibleCommunityRecipesByIds).toHaveBeenCalledWith(
+          [44],
+          "1",
+        );
+        expect(storage.createMealPlanFromSuggestions).toHaveBeenCalledWith([
+          {
+            recipe: expect.objectContaining({
+              userId: "1",
+              title: "Lentil stew",
+              caloriesPerServing: "410",
+              mealTypes: ["dinner"],
+              sourceType: "community_copy",
+            }),
+            ingredients: [
+              expect.objectContaining({
+                name: "lentils",
+                quantity: null,
+                unit: "cup",
+                displayOrder: 0,
+              }),
+            ],
+            planItem: {
+              userId: "1",
+              plannedDate: "2025-01-01",
+              mealType: "dinner",
+              servings: "3",
+              audience: "self",
+              familyProfileId: null,
+            },
+          },
+        ]);
+        expect(storage.incrementRecipePopularity).toHaveBeenCalledWith(
+          44,
+          "mealPlan",
+          "1",
+        );
+        expect(autoGenerateRecipeImage).not.toHaveBeenCalled();
+      });
+
+      it("404 for a recipe the caller can't see, and saves nothing", async () => {
+        vi.mocked(storage.getVisibleCommunityRecipesByIds).mockResolvedValue(
+          [],
+        );
+        const res = await post();
+        expect(res.status).toBe(404);
+        expect(storage.createMealPlanFromSuggestions).not.toHaveBeenCalled();
+        expect(storage.addMealPlanItem).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["another source", { recipeId: 1 }],
+        [
+          "an id past the Postgres integer range",
+          { communityRecipeId: 2 ** 31 },
+        ],
+      ])("400 with %s", async (_, over) => {
+        const res = await post(over);
+        expect(res.status).toBe(400);
+        expect(storage.getVisibleCommunityRecipesByIds).not.toHaveBeenCalled();
+      });
+
+      it("checks who the meal is for before copying", async () => {
+        mockFamily({ premium: false });
+        const res = await post({ audience: "shared" });
+        expect(res.status).toBe(403);
+        expect(storage.createMealPlanFromSuggestions).not.toHaveBeenCalled();
       });
     });
 

@@ -338,6 +338,7 @@ export const storage = {
   updateCommunityRecipeImageUrl: community.updateCommunityRecipeImageUrl,
   getCommunityRecipe: community.getCommunityRecipe,
   getCommunityRecipeTitlesByIds: community.getCommunityRecipeTitlesByIds,
+  getVisibleCommunityRecipesByIds: community.getVisibleCommunityRecipesByIds,
   getFeaturedRecipes: community.getFeaturedRecipes,
   getAllPublicCommunityRecipes: community.getAllPublicCommunityRecipes,
   getCommunityRecipesWithEmptyMealTypes:
