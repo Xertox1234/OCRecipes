@@ -213,6 +213,14 @@ const isTabBarOffScreen = () => {
   );
 };
 
+/** The Coach sheet is slid down by the whole window, below the screen. */
+const isSheetDown = () => {
+  const { height } = RN.Dimensions.get("window");
+  return animatedStyles.made.some(
+    (style) => style().transform?.[0]?.translateY === height,
+  );
+};
+
 // Android back: a live list of listeners, newest first, like the real one.
 let backListeners: (() => boolean)[] = [];
 const pressBack = () => {
@@ -428,10 +436,14 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
         screen.getByRole("button", { name: "Back to your Coach" }),
       );
     };
+    act(() => navRef.navigate("MealPlanTab"));
+    expect(isSheetDown()).toBe(true);
     awayAndBack();
     expect(slides()).toHaveLength(1);
 
     act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    act(() => navRef.navigate("MealPlanTab"));
+    expect(isSheetDown()).toBe(false);
     awayAndBack();
     expect(navRef.getCurrentRoute()?.name).toBe("Pushed");
     expect(slides()).toHaveLength(0);

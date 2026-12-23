@@ -50,9 +50,15 @@ interface Notice {
 export default function CoachWeekSheet({
   open,
   onClosed,
+  onAdd,
+  startAt,
 }: {
   open: boolean;
   onClosed: () => void;
+  /** Leaves the week to look for a meal for this day. */
+  onAdd: (date: string) => void;
+  /** The day to come back to after that. */
+  startAt: string | null;
 }) {
   const haptic = useKitHaptics();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
@@ -62,6 +68,8 @@ export default function CoachWeekSheet({
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [picked, setPicked] = useState<Picked | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [opened, setOpened] = useState(false);
+  const onOpened = useCallback(() => setOpened(true), []);
   const toast = useToast();
   const position = useSharedValue(-1);
   const move = useMoveMeal({
@@ -96,6 +104,7 @@ export default function CoachWeekSheet({
     setNotice(null);
     // A meal tapped as the week went: its sheet goes too.
     setPicked(null);
+    setOpened(false);
     onClosed();
   };
 
@@ -105,6 +114,7 @@ export default function CoachWeekSheet({
         title="This week"
         open={open}
         onClosed={weekClosed}
+        onOpened={onOpened}
         position={position}
         covered={picked !== null}
         scrollRef={scrollRef}
@@ -121,6 +131,8 @@ export default function CoachWeekSheet({
         <FullWeek
           onPick={pick}
           onDrop={moveTo}
+          onAdd={onAdd}
+          startAt={opened ? startAt : null}
           // One move at a time.
           canDrag={canDrag && !move.isPending}
           scrollRef={scrollRef}

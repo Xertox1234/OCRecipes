@@ -32,7 +32,11 @@ const { timeline, turn, line, list, plus, week, navigate } = vi.hoisted(() => ({
 
 vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => true,
-  useNavigation: () => ({ navigate }),
+  useNavigation: () => ({
+    navigate,
+    addListener: () => () => {},
+    getParent: () => undefined,
+  }),
 }));
 vi.mock("@/components/coach/CoachChatBase", () => ({
   CoachChatBase: (props: {

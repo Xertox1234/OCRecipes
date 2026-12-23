@@ -596,7 +596,12 @@ export default function CoachHomeScreen() {
           </View>
         </CoachChatBase>
       </View>
-      <CoachWeekSheet open={sheets.weekOpen} onClosed={sheets.onWeekClosed} />
+      <CoachWeekSheet
+        open={sheets.weekOpen}
+        onClosed={sheets.onWeekClosed}
+        onAdd={sheets.addMeal}
+        startAt={sheets.weekDay}
+      />
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}

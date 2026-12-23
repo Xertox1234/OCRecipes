@@ -2,6 +2,15 @@
 import { act, renderHook } from "@testing-library/react";
 import { useCoachHomeSheets } from "../useCoachHomeSheets";
 
+// The way to the recipes and back: useCoachHomeSheets.trip.test.tsx.
+vi.mock("@react-navigation/native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@react-navigation/native")>()),
+  useNavigation: () => ({
+    addListener: () => () => {},
+    getParent: () => undefined,
+  }),
+}));
+
 const opener = { current: null };
 
 describe("useCoachHomeSheets", () => {

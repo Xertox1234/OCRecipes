@@ -29,6 +29,7 @@ export function CoachHomeSheet({
   title,
   open,
   onClosed,
+  onOpened,
   position,
   over = false,
   covered = false,
@@ -40,6 +41,8 @@ export function CoachHomeSheet({
   open: boolean;
   /** The sheet has gone: until then it holds the screen reader's focus. */
   onClosed: () => void;
+  /** The sheet has stopped: until then its list is held at the top. */
+  onOpened?: () => void;
   /**
    * Follows the sheet: 0 is open, -1 closed, between them on its way. Not
    * onAnimate, which says nothing when a closing sheet is caught and reopened.
@@ -85,6 +88,14 @@ export function CoachHomeSheet({
     onClosed();
   }, [onClosed]);
 
+  const onChange = useCallback(
+    (index: number) => {
+      onSheetChange(index);
+      if (index >= 0) onOpened?.();
+    },
+    [onSheetChange, onOpened],
+  );
+
   const header = <SheetHeader title={title} onDone={close} />;
   return (
     <BottomSheetModal
@@ -96,7 +107,7 @@ export function CoachHomeSheet({
       enableDynamicSizing={over}
       // As tall as its content, but never under the clock.
       topInset={over ? insets.top : undefined}
-      onChange={onSheetChange}
+      onChange={onChange}
       onAnimate={onSheetAnimate}
       animatedIndex={position}
       onDismiss={onDismiss}
