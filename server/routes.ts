@@ -45,6 +45,7 @@ import { register as registerAllergenCheck } from "./routes/allergen-check";
 import { register as registerCookbooks } from "./routes/cookbooks";
 import { register as registerFavouriteRecipes } from "./routes/favourite-recipes";
 import { register as registerRecipeCommunity } from "./routes/recipe-community";
+import { register as registerRecipeReview } from "./routes/recipe-review";
 import { register as registerVerification } from "./routes/verification";
 import { register as registerBatchScan } from "./routes/batch-scan";
 import { register as registerBeverages } from "./routes/beverages";
@@ -123,6 +124,7 @@ export function registerRoutes(app: Express): Server {
   registerCookbooks(app);
   registerFavouriteRecipes(app);
   registerRecipeCommunity(app);
+  registerRecipeReview(app);
   registerVerification(app);
   registerBatchScan(app);
   registerBeverages(app);

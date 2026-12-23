@@ -546,39 +546,96 @@ export async function sendEmailChangeNotice(
 
 const SUPPORT_EMAIL = "support@ocrecipes.com";
 
+const reasonLabel = (id: RecipeReportReason): string =>
+  RECIPE_REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+
+// The page behind it is server/routes/recipe-review.ts. The token is a JWT, so
+// it needs no URL encoding.
+const reviewLink = (token: string): string =>
+  `<a href="${APP_URL}/recipe-review?token=${escapeHtml(token)}">Review this recipe</a>`;
+
 /**
  * Tells us a shared recipe was reported. Never names the reporter (the privacy
- * page says so). Over the cap the email is dropped; the report itself is
- * already saved in recipe_reports.
+ * page says so). True only when the email was sent: over the cap, or after a
+ * failure, the report waits for sendRecipeReportSummaryEmail.
  */
 export async function sendRecipeReportEmail(report: {
   recipeId: number;
   title: string;
   reason: RecipeReportReason;
-}): Promise<void> {
+  reviewToken: string;
+}): Promise<boolean> {
   const resend = client();
-  if (!resend || !emailVerificationEnabled()) return;
+  if (!resend || !emailVerificationEnabled()) return false;
   const { recipeId } = report;
   if (!canSendTo(SUPPORT_EMAIL, "recipe-report")) {
     logger.warn({ recipeId }, "recipe report email throttled");
-    return;
+    return false;
   }
-  const reason =
-    RECIPE_REPORT_REASONS.find((r) => r.id === report.reason)?.label ??
-    report.reason;
+  const reason = reasonLabel(report.reason);
   const error = await sendWithRetry(resend, {
     from: EMAIL_FROM,
     to: SUPPORT_EMAIL,
     subject: `Recipe reported: ${reason}`,
     html: `<p>Someone reported a shared recipe.</p>
 <p>Recipe: <strong>${escapeHtml(report.title)}</strong> (recipe ${recipeId})<br>Reason: ${escapeHtml(reason)}</p>
-<p>At most ${BUCKET_CAPS["recipe-report"]} of these are sent an hour. Every report is in the recipe_reports table.</p>`,
+<p>${reviewLink(report.reviewToken)}</p>
+<p>The link works for 90 days. Don't forward this email: anyone with the link can take the recipe down or put it back.</p>
+<p>At most ${BUCKET_CAPS["recipe-report"]} of these are sent an hour. Any more arrive in one hourly summary.</p>`,
   });
   if (error)
     logger.error(
       { resendError: error, err: resendFailure(error), recipeId },
       "recipe report email failed",
     );
+  return !error;
+}
+
+export interface RecipeReportSummaryEntry {
+  recipeId: number;
+  title: string;
+  reports: readonly { reason: RecipeReportReason; count: number }[];
+  reviewToken: string;
+}
+
+/**
+ * One email for the reports no single alert covered. Not in a send bucket: only
+ * the hourly job calls it, and the single alerts' cap must not stop it. True
+ * only when it was sent.
+ */
+export async function sendRecipeReportSummaryEmail(
+  recipes: readonly RecipeReportSummaryEntry[],
+): Promise<boolean> {
+  const resend = client();
+  if (!resend || !emailVerificationEnabled()) return false;
+  const items = recipes
+    .map((r) => {
+      const reasons = r.reports
+        .map((x) => `${reasonLabel(x.reason)} (${x.count})`)
+        .join(", ");
+      return `<li><strong>${escapeHtml(r.title)}</strong> (recipe ${r.recipeId})<br>${escapeHtml(reasons)}<br>${reviewLink(r.reviewToken)}</li>`;
+    })
+    .join("\n");
+  const error = await sendWithRetry(resend, {
+    from: EMAIL_FROM,
+    to: SUPPORT_EMAIL,
+    subject: `Recipe reports: ${recipes.length} ${recipes.length === 1 ? "recipe" : "recipes"} to review`,
+    html: `<p>These reports were not in an earlier email.</p>
+<ul>
+${items}
+</ul>
+<p>The links work for 90 days. Don't forward this email: anyone with a link can take that recipe down or put it back.</p>`,
+  });
+  if (error)
+    logger.error(
+      {
+        resendError: error,
+        err: resendFailure(error),
+        recipes: recipes.length,
+      },
+      "recipe report summary email failed",
+    );
+  return !error;
 }
 
 /** Test-only internals — never import from production code. */

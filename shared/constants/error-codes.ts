@@ -61,6 +61,8 @@ export const ErrorCode = {
   TIMEOUT: "TIMEOUT",
   PARSE_ERROR: "PARSE_ERROR",
   RESPONSE_TOO_LARGE: "RESPONSE_TOO_LARGE",
+  /** We stopped sharing this recipe after a report; its author can't share it again. */
+  RECIPE_TAKEN_DOWN: "RECIPE_TAKEN_DOWN",
   // Subscription / IAP entitlement errors
   MISSING_TRANSACTION_ID: "MISSING_TRANSACTION_ID",
   SUBSCRIPTION_ALREADY_LINKED: "SUBSCRIPTION_ALREADY_LINKED",

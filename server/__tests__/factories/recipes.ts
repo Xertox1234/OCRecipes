@@ -110,6 +110,7 @@ const communityRecipeDefaults: CommunityRecipe = {
   fatPerServing: null,
   imageUrl: null,
   isPublic: true,
+  takenDownAt: null,
   remixedFromId: null,
   remixedFromTitle: null,
   sourceMessageId: null,

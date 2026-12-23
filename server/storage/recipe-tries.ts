@@ -48,13 +48,13 @@ export async function setRecipeTried(
 
 /**
  * Save a report on a shared recipe. Null when the recipe is private or does
- * not exist. A repeat by the same person keeps the first (isNew false).
+ * not exist. A repeat by the same person keeps the first (newReportId null).
  */
 export async function reportRecipe(
   userId: string,
   recipeId: number,
   reason: RecipeReportReason,
-): Promise<{ title: string; isNew: boolean } | null> {
+): Promise<{ title: string; newReportId: number | null } | null> {
   const [recipe] = await db
     .select({ title: communityRecipes.title })
     .from(communityRecipes)
@@ -73,7 +73,7 @@ export async function reportRecipe(
       target: [recipeReports.userId, recipeReports.recipeId],
     })
     .returning({ id: recipeReports.id });
-  return { title: recipe.title, isNew: inserted.length > 0 };
+  return { title: recipe.title, newReportId: inserted[0]?.id ?? null };
 }
 
 /** Counts computed from rows on read. Caller must gate on isPublicCommunityRecipe. */
