@@ -8,8 +8,10 @@ describe("getCoachMessage", () => {
     expect(getCoachMessage({ type: "HUNTING" }, 0)).toBe("Point at a barcode");
   });
 
-  it('escalates to "Try moving closer" at 5s', () => {
-    expect(getCoachMessage({ type: "HUNTING" }, 5)).toBe("Try moving closer");
+  it('escalates to "Try moving back or closer" at 5s', () => {
+    expect(getCoachMessage({ type: "HUNTING" }, 5)).toBe(
+      "Try moving back or closer",
+    );
   });
 
   it("escalates to torch tip at 10s", () => {
@@ -113,7 +115,9 @@ describe("getCoachMessage", () => {
   });
 
   it("elapsedSeconds between escalation thresholds uses previous message", () => {
-    expect(getCoachMessage({ type: "HUNTING" }, 7)).toBe("Try moving closer");
+    expect(getCoachMessage({ type: "HUNTING" }, 7)).toBe(
+      "Try moving back or closer",
+    );
     expect(getCoachMessage({ type: "HUNTING" }, 12)).toBe(
       "Or tap ⚡ for torch",
     );
@@ -172,7 +176,7 @@ describe("getFlowCoachMessage", () => {
     const hunting = { type: "HUNTING" } as const;
     expect(getFlowCoachMessage(hunting, HINT, 0, "barcode")).toBe(HINT);
     expect(getFlowCoachMessage(hunting, HINT, 5, "barcode")).toBe(
-      "Try moving closer",
+      "Try moving back or closer",
     );
     expect(getFlowCoachMessage(hunting, HINT, 10, "barcode")).toBe(
       "Or tap ⚡ for torch",
