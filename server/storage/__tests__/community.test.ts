@@ -17,6 +17,8 @@ import {
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "@shared/schema";
 import {
+  chatConversations,
+  chatMessages,
   recipeDismissals,
   recipeGenerationLog,
   savedItems,
@@ -789,6 +791,45 @@ describe("community storage", () => {
         .from(savedItems)
         .where(eq(savedItems.recipeId, recipe.id));
       expect(left).toEqual([{ recipeType: "mealPlan" }]);
+    });
+
+    it("takes the saved mark off the chat message it came from", async () => {
+      const [conversation] = await tx
+        .insert(chatConversations)
+        .values({ userId: testUser.id, title: "Soup" })
+        .returning();
+      const message = async (savedRecipeId: number) => {
+        const [row] = await tx
+          .insert(chatMessages)
+          .values({
+            conversationId: conversation.id,
+            role: "assistant",
+            content: "Here you go",
+            metadata: { allergenWarning: null, savedRecipeId },
+          })
+          .returning();
+        return row;
+      };
+      const source = await message(0);
+      const recipe = await createTestRecipe(testUser.id, {
+        sourceMessageId: source.id,
+      });
+      await tx
+        .update(chatMessages)
+        .set({ metadata: { allergenWarning: null, savedRecipeId: recipe.id } })
+        .where(eq(chatMessages.id, source.id));
+      const other = await message(recipe.id + 1);
+
+      await deleteCommunityRecipe(recipe.id, testUser.id);
+
+      const metadataOf = async (id: number) =>
+        (await tx.select().from(chatMessages).where(eq(chatMessages.id, id)))[0]
+          .metadata;
+      expect(await metadataOf(source.id)).toEqual({ allergenWarning: null });
+      expect(await metadataOf(other.id)).toEqual({
+        allergenWarning: null,
+        savedRecipeId: recipe.id + 1,
+      });
     });
   });
 
