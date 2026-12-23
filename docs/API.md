@@ -1344,6 +1344,60 @@ Authorization: Bearer <token>
 
 ---
 
+#### Get a Week of Planned Meals
+
+Seven days of planned meals, with only what a week view shows: the picture, the
+time it takes and whether it was eaten. For every plan. It has its own rate
+limit (30 a minute).
+
+```http
+GET /api/meal-plan/week?start=2026-12-21
+Authorization: Bearer <token>
+X-Timezone: America/Los_Angeles
+```
+
+`start` is `YYYY-MM-DD`; left out, it is today in `X-Timezone`. The week is
+`start` and the six days after it.
+
+**Response** `200 OK`
+
+```json
+{
+  "startDate": "2026-12-21",
+  "meals": [
+    {
+      "id": 3,
+      "plannedDate": "2026-12-22",
+      "mealType": "dinner",
+      "name": "Lemon salmon",
+      "servings": 1,
+      "calories": 520,
+      "recipeId": 9,
+      "imageUrl": "https://img.example.com/salmon.jpg",
+      "minutes": 25,
+      "audience": "self",
+      "familyProfileId": null,
+      "eaten": false
+    }
+  ]
+}
+```
+
+Meals are listed by day, then breakfast, lunch, dinner, snack, then their saved
+position. `calories` is for the servings planned. `calories`, `minutes`,
+`recipeId` and `imageUrl` are null when there is none; a scanned food has no
+recipe. `eaten` is true once the meal was logged with "Log it", on any day.
+
+`audience` is `self`, `shared` or `profile`. Meals for one family member
+(`profile`, with their `familyProfileId`) are there only while family planning
+is on. A meal whose recipe was deleted is left out.
+
+**Errors**
+
+- `400` - `start` is not a calendar date
+
+---
+
 #### Add Item to Meal Plan
 
 Adds a recipe or scanned item to a meal plan slot.

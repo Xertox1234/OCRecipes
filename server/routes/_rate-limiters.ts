@@ -385,6 +385,12 @@ export const dayLogRateLimit = createRateLimiter({
   message: "Too many day log requests. Please wait.",
 });
 
+export const weekPlanRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: "Too many week plan requests. Please wait.",
+});
+
 export const pantryRateLimit = createRateLimiter({
   windowMs: 60 * 1000,
   max: 30,
