@@ -8,7 +8,8 @@
  * Plan and grocery adds are writes: they ask the Coach, which answers with
  * its plan or grocery card for the user to confirm. Like today's recipe
  * card, no allergen label (the block carries no ingredient data; see
- * RecipeCard.tsx).
+ * RecipeCard.tsx). Draws a community recipe (`recipe_card`) and one of the
+ * user's own (`my_recipe`), which are read and opened by different ids.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
 import React, { useEffect, useState } from "react";
@@ -27,8 +28,8 @@ import {
 } from "@/components/kit";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
-import { resolveImageUrl } from "@/lib/query-client";
-import type { RecipeCard } from "@shared/schemas/coach-blocks";
+import { apiRequest, resolveImageUrl } from "@/lib/query-client";
+import type { MyRecipeBlock, RecipeCard } from "@shared/schemas/coach-blocks";
 import {
   askAddToGroceries,
   askAddToPlan,
@@ -40,12 +41,16 @@ import {
 
 interface FullRecipe {
   servings: number | null;
-  ingredients: { name: string; quantity: string; unit: string }[];
+  ingredients: {
+    name: string;
+    quantity: string | null;
+    unit: string | null;
+  }[];
   instructions: string[];
 }
 
 interface Props {
-  block: RecipeCard;
+  block: RecipeCard | MyRecipeBlock;
   /** Opens screens (cook mode, the recipe page). Absent: read-only. */
   onAction?: (action: Record<string, unknown>) => void;
   /**
@@ -74,15 +79,41 @@ export default function RecipeHero({
   const [tapped, setTapped] = useState<ReadonlySet<RecipeAsk>>(new Set());
   const asked = (which: RecipeAsk) =>
     tapped.has(which) || (sentAsks?.has(which) ?? false);
-  // Every card source is a community recipe id (as in RecipeCard).
+  // Every `recipe_card` source is a community recipe id (as in RecipeCard).
+  const own = block.type === "my_recipe";
   const full = useQuery<FullRecipe>({
-    queryKey: [`/api/recipes/${recipe.recipeId}`],
+    // The recipe page's and cook mode's own keys (see useCookRecipe).
+    ...(own
+      ? {
+          queryKey: ["/api/meal-plan/recipes", recipe.recipeId],
+          queryFn: async () => {
+            const res = await apiRequest(
+              "GET",
+              `/api/meal-plan/recipes/${recipe.recipeId}`,
+            );
+            return res.json();
+          },
+        }
+      : { queryKey: [`/api/recipes/${recipe.recipeId}`] }),
     enabled: open && recipe.recipeId > 0,
     meta: { silentError: true },
   });
-  const meta = heroMeta(recipe);
+  const meta = heroMeta(
+    block.type === "my_recipe"
+      ? {
+          ...block.recipe,
+          prepTime:
+            block.recipe.minutes === null
+              ? null
+              : `${block.recipe.minutes} min`,
+        }
+      : block.recipe,
+  );
   const image = resolveImageUrl(recipe.imageUrl);
-  const params = { recipeId: recipe.recipeId, recipeType: "community" };
+  const params = {
+    recipeId: recipe.recipeId,
+    recipeType: own ? "mealPlan" : "community",
+  };
   const status = !open
     ? "closed"
     : full.isError
@@ -257,10 +288,14 @@ export default function RecipeHero({
         <View
           accessible
           accessibilityRole="header"
-          accessibilityLabel={`Recipe: ${recipe.title}. ${meta.spoken}`}
+          accessibilityLabel={[`Recipe: ${recipe.title}`, meta.spoken]
+            .filter(Boolean)
+            .join(". ")}
         >
           <KitText variant="title">{recipe.title}</KitText>
-          <KitText variant="secondary">{meta.text}</KitText>
+          {meta.text ? (
+            <KitText variant="secondary">{meta.text}</KitText>
+          ) : null}
         </View>
         <Morph stage={status === "ready" ? "full" : status}>
           {open ? body() : null}

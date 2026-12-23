@@ -89,6 +89,7 @@ export interface CoachProFlags {
   dayProgress?: boolean;
   weekProgress?: boolean;
   weekPlan?: boolean;
+  myRecipe?: boolean;
   scanButton?: boolean;
 }
 
@@ -163,6 +164,7 @@ export async function coachProShownReply(
       ...(flags.dayProgress && { dayProgress: true }),
       ...(flags.weekProgress && { weekProgress: true }),
       ...(flags.weekPlan && { weekPlan: true }),
+      ...(flags.myRecipe && { myRecipe: true }),
       ...(flags.scanButton && { scanButton: true }),
     }),
   };
@@ -247,6 +249,7 @@ export async function coachProShownReply(
       ...(parsed.dayProgress ? ["day_progress"] : []),
       ...(parsed.weekProgress ? ["week_progress"] : []),
       ...(parsed.weekPlan ? ["week_plan"] : []),
+      ...(parsed.myRecipe ? ["my_recipe"] : []),
     ],
     actionTypes: parsed.blocks.flatMap((b) =>
       b.type === "action_card" ? [b.action.type] : [],

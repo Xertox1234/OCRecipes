@@ -3,16 +3,33 @@
  * preview's one-line facts, the yield chips and the scaled ingredient lines.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
-import { scaleIngredientQuantity } from "@/lib/serving-scale";
+import { ownAmount, scaleIngredientQuantity } from "@/lib/serving-scale";
 
+/** The facts the recipe states; one it doesn't (null) is left out. */
 export function heroMeta(r: {
-  prepTime: string;
-  calories: number;
-  protein: number;
+  prepTime: string | null;
+  calories: number | null;
+  protein: number | null;
 }): { text: string; spoken: string } {
+  const line = (parts: (string | false | null)[], between: string) =>
+    parts.filter(Boolean).join(between);
   return {
-    text: `${r.prepTime} · ${r.calories} kcal · ${r.protein} g protein`,
-    spoken: `${r.prepTime}, ${r.calories} calories, ${r.protein} grams of protein`,
+    text: line(
+      [
+        r.prepTime,
+        r.calories !== null && `${r.calories} kcal`,
+        r.protein !== null && `${r.protein} g protein`,
+      ],
+      " · ",
+    ),
+    spoken: line(
+      [
+        r.prepTime,
+        r.calories !== null && `${r.calories} calories`,
+        r.protein !== null && `${r.protein} grams of protein`,
+      ],
+      ", ",
+    ),
   };
 }
 
@@ -24,16 +41,23 @@ export function yieldChoices(servings: number | null | undefined): number[] {
 }
 
 export function scaledIngredientLines(
-  ingredients: readonly { name: string; quantity: string; unit: string }[],
+  ingredients: readonly {
+    name: string;
+    quantity: string | null;
+    unit: string | null;
+  }[],
   baseServings: number,
   servings: number,
 ): string[] {
   const ratio = baseServings > 0 ? servings / baseServings : 1;
   return ingredients.map((i) => {
+    const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
     const amount =
-      ratio === 1
+      scaled === null || i.quantity === null
         ? i.quantity
-        : (scaleIngredientQuantity(i.quantity, ratio).scaled ?? i.quantity);
+        : ratio === 1
+          ? ownAmount(i.quantity, scaled)
+          : scaled;
     return [amount, i.unit, i.name]
       .map((p) => p?.trim())
       .filter(Boolean)

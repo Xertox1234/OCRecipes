@@ -25,6 +25,7 @@ function slotFor(block: CoachBlock): PendingSlot {
     case "action_card":
     case "commitment_card":
     case "recipe_card":
+    case "my_recipe":
       return "short";
     // Waiting for Save it is a full form; saved at once (a small food log)
     // it arrives folded to its one-line receipt.

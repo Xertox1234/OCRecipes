@@ -44,6 +44,7 @@ export async function applyWriteCardContext(
     weekProgress?: boolean;
     weekPlan?: boolean;
     groceryList?: boolean;
+    myRecipe?: boolean;
     moreCharts?: boolean;
     labelCompare?: boolean;
     weeklyReport?: boolean;
@@ -59,6 +60,7 @@ export async function applyWriteCardContext(
     ...(a.weekProgress && { weekProgress: true }),
     ...(a.weekPlan && { weekPlan: true }),
     ...(a.groceryList && { groceryList: true }),
+    ...(a.myRecipe && { myRecipe: true }),
     ...(a.moreCharts && { moreCharts: true }),
     ...(a.labelCompare && { labelCompare: true }),
     ...(a.weeklyReport && { weeklyReport: true }),

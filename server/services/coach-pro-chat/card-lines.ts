@@ -247,6 +247,16 @@ function lineFor(block: CoachBlock): string | null {
       const r = block.recipe;
       return `Recipe card: ${clean(r.title)}, ${num(r.calories)} cal, ${num(r.protein)}g protein, ${clean(r.prepTime, 40)} (recipe id ${r.recipeId})`;
     }
+    case "my_recipe": {
+      const r = block.recipe;
+      const facts = [
+        clean(r.title),
+        r.calories !== null && `${num(r.calories)} cal`,
+        r.protein !== null && `${num(r.protein)}g protein`,
+        r.minutes !== null && `${num(r.minutes)} min`,
+      ].filter(Boolean);
+      return `The user's own recipe: ${facts.join(", ")} (recipe id ${r.recipeId}, source 'mine')`;
+    }
     case "meal_plan_card":
       return `Meal plan "${clean(block.title)}": ${block.days
         .map(

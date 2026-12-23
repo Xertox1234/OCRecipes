@@ -66,6 +66,19 @@ export function readGroceryListRequest(
   return listId == null ? {} : { listId };
 }
 
+// Coach v2 Phase 4, the card for the user's own recipe: the request names it by
+// the id get_my_recipes gave, never its figures. Not strict, like the rest.
+const myRecipeRequestSchema = z.object({
+  type: z.literal("my_recipe"),
+  recipeId: z.number().int().positive().max(2147483647),
+});
+
+/** The recipe a model-authored my_recipe block names, if it is one. */
+export function readMyRecipeRequest(raw: unknown): number | undefined {
+  const parsed = myRecipeRequestSchema.safeParse(raw);
+  return parsed.success ? parsed.data.recipeId : undefined;
+}
+
 // Coach roadmap T4, the compare card: the request names two scans by the
 // ids get_recent_scans gave, never their numbers. Not strict, like the rest.
 // A scan id is a 32-bit serial: a bigger number is no scan, and would only

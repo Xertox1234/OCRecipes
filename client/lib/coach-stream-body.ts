@@ -69,9 +69,14 @@ export const EXTRA_CARD_KINDS = [
  * the day card with its meals; the server sends it in place of day_progress.
  * "week_plan": the meals planned for today and the next six days, which open
  * into the full week. "grocery_list": one saved list, to tick and to open in
- * full.
+ * full. "my_recipe": one of the user's own recipes, to read and to cook.
  */
-const HOME_CARD_KINDS = ["day_log", "week_plan", "grocery_list"] as const;
+const HOME_CARD_KINDS = [
+  "day_log",
+  "week_plan",
+  "grocery_list",
+  "my_recipe",
+] as const;
 
 /** The POST body for a coach message; unset extras are left out. */
 export function buildCoachStreamBody(

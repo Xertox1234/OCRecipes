@@ -18,6 +18,7 @@ import {
   readGroceryListRequest,
   readLabelCompareRequest,
   readLayoutRequest,
+  readMyRecipeRequest,
   readWeeklyReportRequest,
   type DayProgressDay,
   type GroceryListRequest,
@@ -86,6 +87,8 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
         (block as { type?: unknown }).type === "week_plan" ||
         // And the grocery list (grocery-list-card.ts).
         (block as { type?: unknown }).type === "grocery_list" ||
+        // And the user's own recipe (my-recipe-card.ts).
+        (block as { type?: unknown }).type === "my_recipe" ||
         // Likewise the compare card (T4): it names two scans, and the server
         // reads their numbers (label-compare.ts).
         (block as { type?: unknown }).type === "label_compare" ||
@@ -133,6 +136,8 @@ export function parseBlocksFromContent(content: string): {
   weekPlan?: true;
   /** The list the first grocery_list card asked for (Coach v2 Phase 4). */
   groceryList?: GroceryListRequest;
+  /** The user's recipe the first my_recipe card named (Coach v2 Phase 4). */
+  myRecipe?: number;
   /** The two scans the first label_compare card asked for (T4). */
   labelCompare?: [number, number];
   /** The report the first weekly_report card asked for (A3). */
@@ -150,6 +155,7 @@ export function parseBlocksFromContent(content: string): {
   let weekProgress = false;
   let weekPlan = false;
   let groceryList: GroceryListRequest | undefined;
+  let myRecipe: number | undefined;
   let labelCompare: [number, number] | undefined;
   let weeklyReport: number | undefined;
   let layout: LayoutRequest | undefined;
@@ -172,6 +178,7 @@ export function parseBlocksFromContent(content: string): {
           weekProgress ||= isWeekProgressRequest(raw);
           weekPlan ||= isWeekPlanRequest(raw);
           groceryList ??= readGroceryListRequest(raw);
+          myRecipe ??= readMyRecipeRequest(raw);
           labelCompare ??= readLabelCompareRequest(raw);
           weeklyReport ??= readWeeklyReportRequest(raw);
           layout ??= readLayoutRequest(raw);
@@ -189,6 +196,7 @@ export function parseBlocksFromContent(content: string): {
     ...(weekProgress && { weekProgress: true as const }),
     ...(weekPlan && { weekPlan: true as const }),
     ...(groceryList && { groceryList }),
+    ...(myRecipe && { myRecipe }),
     ...(labelCompare && { labelCompare }),
     ...(weeklyReport && { weeklyReport }),
     ...(layout && { layout }),
@@ -295,6 +303,11 @@ const GROCERY_LIST_LINE =
   '- grocery_list: { type: "grocery_list", listId?: id } (the app shows what is still to buy on one of the user\'s grocery lists, lets them tick items off, and keeps it up to date; without listId it is their newest list)';
 const GROCERY_LIST_RULE =
   "- When the user asks to see a grocery list, or what they still need to buy, call get_grocery_lists, then use one grocery_list block with an id from that result; never guess an id. If the result has no lists, write no grocery_list block: say there is no list yet. The block shows only what is already on the list, so never write items into it: to put items on a list use add_to_grocery_list when you have it. The card lists the items, so say in words how much is left rather than repeating them";
+/** Coach v2 Phase 4: one of the user's own recipes, to read and to cook. */
+const MY_RECIPE_LINE =
+  '- my_recipe: { type: "my_recipe", recipeId: id } (the app shows one recipe from the user\'s own library, with its ingredients and steps and a button to start cooking it)';
+const MY_RECIPE_RULE =
+  "- When the user asks to see, open or cook a recipe they have saved, call get_my_recipes, then use one my_recipe block with an id from that result; never guess an id, and never use a recipe_card for it. Their saved recipes are yours to show: the recipe finder and offer_recipe are only for recipes they do not have yet. One reply shows one recipe: if they name no dish, pick one that fits what they said. If the result has no such recipe, write no my_recipe block and say you did not find it among their saved recipes. The card lists the ingredients and steps, so say in a few words why it fits rather than repeating them, and never write out ingredients or steps the result did not give you";
 /** Coach roadmap C5: a panel of figures the server reads, named, never written. */
 const LAYOUT_LINE =
   '- layout: { type: "layout", title, window: "today"|"7d"|"14d"|"28d", pieces } (the app fills in up to 6 pieces: { piece: "headline"|"ring"|"trend"|"note", figure, label? }, { piece: "stat_row", figures: [2-3 figures] } or { piece: "pair", items: [two single pieces] })';
@@ -354,6 +367,8 @@ export function getBlocksSystemPrompt(
     weekPlan?: boolean;
     /** The app can draw a grocery_list card (Coach v2 Phase 4). */
     groceryList?: boolean;
+    /** The app can draw the user's own recipe (Coach v2 Phase 4). */
+    myRecipe?: boolean;
     /** The app draws ring, sparkline and heatmap charts (T4). */
     moreCharts?: boolean;
     /** The app can draw a label_compare card (T4). */
@@ -377,7 +392,8 @@ export function getBlocksSystemPrompt(
   const reported = opts.weeklyReport ? withWeeklyReport(compared) : compared;
   const planned = opts.weekPlan ? withWeekPlan(reported) : reported;
   const listed = opts.groceryList ? withGroceryList(planned) : planned;
-  const panelled = opts.layoutPanel ? withLayoutPanel(listed) : listed;
+  const owned = opts.myRecipe ? withMyRecipe(listed) : listed;
+  const panelled = opts.layoutPanel ? withLayoutPanel(owned) : owned;
   const withCards = opts.scanButton ? withScanButton(panelled) : panelled;
   if (!opts.notesPaused) return withCards;
   // Coach's notes are paused (no health consent on record): a commitment card
@@ -435,6 +451,13 @@ function withGroceryList(prompt: string): string {
       "\n\nExample response",
       `\n${GROCERY_LIST_RULE}\n\nExample response`,
     );
+}
+
+/** Offers the user's own recipe card after the block list's last line, with its rule. */
+function withMyRecipe(prompt: string): string {
+  return prompt
+    .replace("\n\nRules:\n", `\n${MY_RECIPE_LINE}\n\nRules:\n`)
+    .replace("\n\nExample response", `\n${MY_RECIPE_RULE}\n\nExample response`);
 }
 
 /** Offers the layout panel after the block list's last line, with its rule. */

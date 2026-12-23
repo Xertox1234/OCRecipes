@@ -110,8 +110,15 @@ const getMyRecipesTool = defineTool({
         id: r.id,
         // The user's own text, but still tool output read by the model.
         title: sanitizeUserInput(r.title),
-        calories: Math.round(Number(r.caloriesPerServing ?? 0)),
-        protein: Math.round(Number(r.proteinPerServing ?? 0)),
+        // Null when the recipe states none: 0 would be told as a fact.
+        calories:
+          r.caloriesPerServing === null
+            ? null
+            : Math.round(Number(r.caloriesPerServing)),
+        protein:
+          r.proteinPerServing === null
+            ? null
+            : Math.round(Number(r.proteinPerServing)),
       })),
     };
   },

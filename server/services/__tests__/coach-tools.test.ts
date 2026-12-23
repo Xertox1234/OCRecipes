@@ -1855,6 +1855,27 @@ describe("write-card mode (spec 2026-11-09)", () => {
     });
   });
 
+  it("get_my_recipes gives no figure for a recipe that states none, not zero", async () => {
+    vi.mocked(storage.getUserMealPlanRecipes).mockResolvedValueOnce({
+      items: [
+        createMockMealPlanRecipe({
+          id: 3,
+          title: "Lentil stew",
+          caloriesPerServing: null,
+          proteinPerServing: null,
+        }),
+      ],
+      total: 1,
+    });
+    expect(
+      await executeToolCall("get_my_recipes", {}, "user-1", {
+        writeCards: true,
+      }),
+    ).toEqual({
+      recipes: [{ id: 3, title: "Lentil stew", calories: null, protein: null }],
+    });
+  });
+
   // Audit 2026-11-24 (M50): the title goes to the query, so a recipe older
   // than the newest 50 is still found.
   it("get_my_recipes sends the title filter and the limit to storage", async () => {

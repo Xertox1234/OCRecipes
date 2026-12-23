@@ -238,7 +238,9 @@ function renderBlock(
         />
       );
     case "recipe_card":
-      // The new Coach home draws the recipe hero; today's Coach keeps its card.
+    case "my_recipe":
+      // The new Coach home draws the recipe hero; today's Coach keeps its
+      // card, which opens community recipes only.
       return heroCards ? (
         <RecipeHero
           block={block}
@@ -252,9 +254,9 @@ function renderBlock(
           asked={sentRecipeAsks(usedKeys, blockKey ?? "")}
           busy={replyInFlight}
         />
-      ) : (
+      ) : block.type === "recipe_card" ? (
         <RecipeCard block={block} onAction={onAction} onTap={onTap} />
-      );
+      ) : null;
     case "meal_plan_card":
       return (
         <MealPlanCard

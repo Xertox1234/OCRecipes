@@ -115,3 +115,17 @@ export function scaleIngredientQuantity(
 function isShowableAmount(v: number): boolean {
   return Number.isFinite(v) && v >= 0;
 }
+
+/**
+ * An amount at the recipe's own size: "250.00" reads "250" and "0.50" reads
+ * "1/2", but nothing is rounded ("0.04" is not "0").
+ */
+export function ownAmount(stored: string | number, tidy: string): string {
+  const value = Number(stored);
+  // Written as a fraction already.
+  if (Number.isNaN(value)) return tidy;
+  const shown = parseFraction(tidy);
+  return shown !== null && Math.abs(shown - value) < 0.001
+    ? tidy
+    : String(value);
+}
