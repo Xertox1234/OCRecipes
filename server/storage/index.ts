@@ -258,6 +258,7 @@ export const storage = {
   getPantryItem: pantry.getPantryItem,
   createPantryItemsUnderCap: pantry.createPantryItemsUnderCap,
   addGroceryItemToPantryAtomically: pantry.addGroceryItemToPantryAtomically,
+  addTickedGroceryItemsToPantry: pantry.addTickedGroceryItemsToPantry,
   updatePantryItem: pantry.updatePantryItem,
   deletePantryItem: pantry.deletePantryItem,
   getExpiringPantryItems: pantry.getExpiringPantryItems,

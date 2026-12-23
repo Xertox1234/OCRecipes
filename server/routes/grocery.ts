@@ -507,6 +507,44 @@ export function register(app: Express): void {
     },
   );
 
+  // POST /api/meal-plan/grocery-lists/:id/add-ticked-to-pantry — Every ticked
+  // item not there yet, in one go. A full pantry takes what fits: `left` says
+  // how many did not.
+  app.post(
+    "/api/meal-plan/grocery-lists/:id/add-ticked-to-pantry",
+    requireAuth,
+    pantryRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const features = await checkPremiumFeature(
+          req,
+          res,
+          "pantryTracking",
+          "Pantry tracking",
+        );
+        if (!features) return;
+
+        const listId = parsePositiveIntParam(req.params.id);
+        if (!listId) {
+          sendError(res, 400, "Invalid list ID", ErrorCode.VALIDATION_ERROR);
+          return;
+        }
+
+        const result = await storage.addTickedGroceryItemsToPantry(
+          listId,
+          req.userId,
+        );
+        if (!result) {
+          sendError(res, 404, "Grocery list not found", ErrorCode.NOT_FOUND);
+          return;
+        }
+        res.json(result);
+      } catch (error) {
+        handleRouteError(res, error, "add ticked grocery items to pantry");
+      }
+    },
+  );
+
   // POST /api/meal-plan/grocery-lists/:id/items — Add manual item
   app.post(
     "/api/meal-plan/grocery-lists/:id/items",
