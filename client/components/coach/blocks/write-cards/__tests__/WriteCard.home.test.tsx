@@ -374,6 +374,9 @@ describe("the plan card in the new home", () => {
     },
   });
   const row = (name: RegExp) => screen.getByRole("button", { name });
+  beforeEach(() => {
+    focused.length = 0;
+  });
 
   it("shows each meal as one row, closed, with what it would sit beside", () => {
     renderComponent(<Home block={plan} />);
@@ -405,5 +408,23 @@ describe("the plan card in the new home", () => {
     expect(row(/^Add 1 dinner to plan$/)).toBeTruthy();
     fireEvent.click(row(/^Add back Tomato pasta$/));
     expect(screen.getByText("2 dinners for your plan")).toBeTruthy();
+  });
+
+  it("keeps the screen reader on the meal when the pressed button goes", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Bean chili/));
+    fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
+    expect(focused).toHaveLength(1);
+    expect(focused[0]).toContain("Fish tacos, 540 cal");
+    fireEvent.click(row(/Fish tacos, 540/));
+    fireEvent.click(row(/^Remove Fish tacos$/));
+    expect(focused.at(-1)).toContain("Fish tacos, removed");
+    fireEvent.click(row(/^Add back Fish tacos$/));
+    expect(focused.at(-1)).toContain("Fish tacos, 540 cal");
+    expect(focused).toHaveLength(3);
+    // Opening another meal closes this one; the reader is on the other.
+    fireEvent.click(row(/Fish tacos, 540/));
+    fireEvent.click(row(/Tomato pasta/));
+    expect(focused).toHaveLength(3);
   });
 });

@@ -4,8 +4,14 @@
  * keeps the rows in `PlanWriteCard`.) Spec:
  * docs/superpowers/specs/2026-12-22-coach-v2-phase4-mini-apps-design.md, 4.
  */
-import React from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -17,6 +23,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useTheme } from "@/hooks/useTheme";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { resolveImageUrl } from "@/lib/query-client";
 import type { PlanCardPayload } from "@shared/schemas/coach-write-cards";
 import { rowDivider } from "./WriteCardShell";
@@ -48,6 +55,25 @@ export function PlanMealRow({
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
   const stacked = stackCardRow(useWindowDimensions().fontScale);
+
+  // A choice, Remove and Add back each take away the button that was pressed:
+  // the screen reader goes to the meal. Not when another meal closes this one.
+  const mealRef = useRef<ViewInstance>(null);
+  const acted = useRef(false);
+  useEffect(() => {
+    if (!acted.current) return;
+    acted.current = false;
+    focusForScreenReader(mealRef);
+  }, [chosen, removed, open]);
+  const choose = (alternative: number | null) => {
+    acted.current = true;
+    onChoose(alternative);
+  };
+  const remove = (value: boolean) => {
+    acted.current = true;
+    onRemove(value);
+  };
+
   const recipe =
     (chosen !== null ? row.alternatives[chosen] : undefined) ?? row.recipe;
   const day = planDayLabel(row.plannedDate);
@@ -84,7 +110,12 @@ export function PlanMealRow({
           divided && rowDivider(theme.border),
         ]}
       >
-        <View style={[styles.head, !stacked && styles.fill, styles.removed]}>
+        <View
+          ref={mealRef}
+          accessible
+          accessibilityLabel={`${day}, ${meal}, ${recipe.title}, removed`}
+          style={[styles.head, !stacked && styles.fill, styles.removed]}
+        >
           {picture}
           {words}
         </View>
@@ -92,7 +123,7 @@ export function PlanMealRow({
           variant="ghost"
           size="compact"
           onSecondary
-          onPress={() => onRemove(false)}
+          onPress={() => remove(false)}
           accessibilityLabel={`Add back ${recipe.title}`}
         >
           Add back
@@ -103,6 +134,7 @@ export function PlanMealRow({
   return (
     <View style={divided && rowDivider(theme.border)}>
       <Pressable
+        ref={mealRef}
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -144,7 +176,7 @@ export function PlanMealRow({
                   label={`${o.title}, ${o.calories} cal`}
                   accessibilityRole="radio"
                   selected={(chosen ?? -1) === i - 1}
-                  onPress={() => onChoose(i === 0 ? null : i - 1)}
+                  onPress={() => choose(i === 0 ? null : i - 1)}
                 />
               ))}
             </View>
@@ -153,7 +185,7 @@ export function PlanMealRow({
             variant="ghost"
             size="compact"
             onSecondary
-            onPress={() => onRemove(true)}
+            onPress={() => remove(true)}
             accessibilityLabel={`Remove ${recipe.title}`}
           >
             Remove
