@@ -158,6 +158,8 @@ describe("getBarcodeFraming", () => {
   });
 
   it("does not turn the frame for a code lying down", () => {
+    // Above the frame on screen, though the turned frame would hold it.
+    expect(getBarcodeFraming(rect(140, 295, 120, 60), FRAME)).toBe("outside");
     // 200 tall but wider still: too tall for the frame, and not sideways.
     expect(getBarcodeFraming(rect(90, 300, 220, 200), FRAME)).toBe("too-big");
   });
