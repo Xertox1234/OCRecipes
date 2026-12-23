@@ -11,7 +11,10 @@ import {
   pacingReducer,
   type PacingState,
 } from "../coach-barcode-pacing-utils";
-import { LOCK_THRESHOLD_FRAMES } from "@/camera/components/ScanReticle-utils";
+import {
+  BARCODE_HOLD_MS,
+  UNPLACED_BARCODE_HOLD_MS,
+} from "../scan-screen-utils";
 
 const CODE = "4006381333931";
 const OTHER = "012345678905";
@@ -23,56 +26,140 @@ function run(
   return events.reduce(pacingReducer, from);
 }
 
-const reads = (n: number, code = CODE) =>
-  Array.from({ length: n }, () => ({ type: "read" as const, code }));
+const BOX = { x: 107, y: 366, width: 160, height: 80 };
+const readAt = (at: number, code = CODE, bounds: typeof BOX | null = BOX) => ({
+  type: "read" as const,
+  code,
+  at,
+  ...(bounds && { bounds }),
+});
+/** The code held in the frame from 0 until it locks. */
+const HOLD = [readAt(0), readAt(BARCODE_HOLD_MS)];
 
 describe("pacingReducer", () => {
   it("starts arming and ignores reads until armed", () => {
     expect(INITIAL_PACING).toEqual({ phase: "arming" });
-    expect(run(reads(20))).toEqual({ phase: "arming" });
+    expect(run(HOLD)).toEqual({ phase: "arming" });
+    expect(run([{ type: "aim", aim: "outside" }])).toEqual({
+      phase: "arming",
+    });
   });
 
-  it("hunts once armed, then tracks the first read", () => {
+  it("hunts once armed, then tracks the first read where it is", () => {
     expect(run([{ type: "armed" }])).toEqual({ phase: "hunting" });
-    expect(run([{ type: "armed" }, ...reads(1)])).toEqual({
+    expect(run([{ type: "armed" }, readAt(5)])).toEqual({
       phase: "tracking",
       code: CODE,
-      frames: 1,
+      startedAt: 5,
+      progress: 0,
+      bounds: BOX,
     });
   });
 
-  it("locks only after the same code holds for the lock threshold", () => {
+  it("locks on time held, not on how many frames were read", () => {
+    const many = Array.from({ length: 50 }, (_, i) => readAt(i));
     const almost = run([
       { type: "armed" },
-      ...reads(LOCK_THRESHOLD_FRAMES - 1),
+      ...many,
+      readAt(BARCODE_HOLD_MS - 1),
     ]);
     expect(almost.phase).toBe("tracking");
-    expect(pacingReducer(almost, { type: "read", code: CODE })).toEqual({
+    expect(pacingReducer(almost, readAt(BARCODE_HOLD_MS))).toEqual({
       phase: "scanning",
       code: CODE,
+      bounds: BOX,
     });
+  });
+
+  it("follows the code while it is held", () => {
+    const moved = { ...BOX, x: 115 };
+    expect(
+      run([{ type: "armed" }, readAt(0), readAt(400, CODE, moved)]),
+    ).toEqual({
+      phase: "tracking",
+      code: CODE,
+      startedAt: 0,
+      progress: 0.5,
+      bounds: moved,
+    });
+  });
+
+  it("holds a code with no known place for longer", () => {
+    const held = run([
+      { type: "armed" },
+      readAt(0, CODE, null),
+      readAt(BARCODE_HOLD_MS, CODE, null),
+    ]);
+    expect(held.phase).toBe("tracking");
+    expect(
+      pacingReducer(held, readAt(UNPLACED_BARCODE_HOLD_MS, CODE, null)),
+    ).toEqual({ phase: "scanning", code: CODE });
+  });
+
+  it("starts the hold again when the code first gets a place", () => {
+    const placed = run([
+      { type: "armed" },
+      readAt(0, CODE, null),
+      readAt(BARCODE_HOLD_MS + 1),
+    ]);
+    expect(placed).toMatchObject({
+      phase: "tracking",
+      startedAt: BARCODE_HOLD_MS + 1,
+      bounds: BOX,
+    });
+  });
+
+  it("keeps the last place through a read without one", () => {
+    expect(
+      run([{ type: "armed" }, readAt(0), readAt(400, CODE, null)]),
+    ).toMatchObject({ phase: "tracking", startedAt: 0, bounds: BOX });
   });
 
   it("starts over when a different code shows up mid-hold", () => {
-    const s = run([{ type: "armed" }, ...reads(5), ...reads(1, OTHER)]);
-    expect(s).toEqual({ phase: "tracking", code: OTHER, frames: 1 });
+    expect(
+      run([{ type: "armed" }, readAt(0), readAt(400, OTHER)]),
+    ).toMatchObject({ phase: "tracking", code: OTHER, startedAt: 400 });
   });
 
   it("goes back to hunting when the barcode leaves the frame", () => {
-    expect(run([{ type: "armed" }, ...reads(4), { type: "lost" }])).toEqual({
+    expect(run([{ type: "armed" }, readAt(0), { type: "lost" }])).toEqual({
       phase: "hunting",
     });
   });
 
-  it("ignores reads and losses once it has locked", () => {
-    const locked = run([{ type: "armed" }, ...reads(LOCK_THRESHOLD_FRAMES)]);
-    expect(run([...reads(3, OTHER), { type: "lost" }], locked)).toEqual(locked);
+  it("ends the hold and says how to aim while a code is out of the frame", () => {
+    const aiming = run([
+      { type: "armed" },
+      readAt(0),
+      { type: "aim", aim: "outside" },
+    ]);
+    expect(aiming).toEqual({ phase: "hunting", aim: "outside" });
+    // The same aim again changes nothing, so nothing re-renders.
+    expect(pacingReducer(aiming, { type: "aim", aim: "outside" })).toBe(aiming);
+    expect(pacingReducer(aiming, { type: "lost" })).toEqual({
+      phase: "hunting",
+    });
+  });
+
+  it("ignores reads, aims and losses once it has locked", () => {
+    const locked = run([{ type: "armed" }, ...HOLD]);
+    expect(
+      run(
+        [
+          readAt(5000, OTHER),
+          { type: "aim", aim: "too-big" },
+          { type: "lost" },
+        ],
+        locked,
+      ),
+    ).toEqual(locked);
   });
 
   it("reveals the digits after the sweep, then asks for the label", () => {
-    const locked = run([{ type: "armed" }, ...reads(LOCK_THRESHOLD_FRAMES)]);
+    const locked = run([{ type: "armed" }, ...HOLD]);
     const found = pacingReducer(locked, { type: "swept" });
-    expect(found).toEqual({ phase: "found", code: CODE });
+    // The frame stays on the code while its digits show.
+    expect(found).toEqual({ phase: "found", code: CODE, bounds: BOX });
     expect(pacingReducer(found, { type: "revealed" })).toEqual({
       phase: "label",
       code: CODE,
@@ -254,10 +341,14 @@ describe("pacingConfidence", () => {
   it("grows with the hold and is full from the lock on", () => {
     expect(pacingConfidence({ phase: "arming" })).toBe(0);
     expect(pacingConfidence({ phase: "hunting" })).toBe(0);
-    const half = Math.ceil(LOCK_THRESHOLD_FRAMES / 2);
     expect(
-      pacingConfidence({ phase: "tracking", code: CODE, frames: half }),
-    ).toBeCloseTo(half / LOCK_THRESHOLD_FRAMES);
+      pacingConfidence({
+        phase: "tracking",
+        code: CODE,
+        startedAt: 0,
+        progress: 0.5,
+      }),
+    ).toBe(0.5);
     expect(pacingConfidence({ phase: "scanning", code: CODE })).toBe(1);
     expect(pacingConfidence({ phase: "found", code: CODE })).toBe(1);
   });
@@ -271,9 +362,16 @@ describe("pacingHint", () => {
     expect(pacingHint({ phase: "hunting" }).title).toBe(
       "Point the camera at a barcode",
     );
-    expect(pacingHint({ phase: "tracking", code: CODE, frames: 2 }).title).toBe(
-      "Hold steady…",
+    expect(pacingHint({ phase: "hunting", aim: "outside" }).title).toBe(
+      "Move the barcode into the frame",
     );
+    expect(pacingHint({ phase: "hunting", aim: "too-big" }).title).toBe(
+      "Move back a little",
+    );
+    expect(
+      pacingHint({ phase: "tracking", code: CODE, startedAt: 0, progress: 0 })
+        .title,
+    ).toBe("Hold steady…");
     expect(pacingHint({ phase: "scanning", code: CODE }).title).toBe(
       "Reading the barcode…",
     );
