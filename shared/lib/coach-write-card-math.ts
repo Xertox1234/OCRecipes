@@ -158,7 +158,7 @@ function plural(n: number, word: string): string {
 }
 
 /** "3 dinners" when every row shares a meal type, else "3 meals". */
-function planNoun(rows: KeptPlanRow[]): string {
+export function planNoun(rows: KeptPlanRow[]): string {
   const types = new Set(rows.map((r) => r.mealType));
   const word = types.size === 1 ? [...types][0] : "meal";
   return plural(rows.length, word);

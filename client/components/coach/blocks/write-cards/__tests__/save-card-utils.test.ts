@@ -4,7 +4,16 @@ import {
   getWriteCardSession,
   type WriteCardSession,
 } from "../write-card-session";
-import { saveCardView, saveFailure, undoFailure } from "../save-card-utils";
+import {
+  saveCardTitle,
+  saveCardView,
+  saveFailure,
+  undoFailure,
+} from "../save-card-utils";
+import type {
+  WriteCardKind,
+  WriteCardPayload,
+} from "@shared/schemas/coach-write-cards";
 
 const session = (patch: Partial<WriteCardSession> = {}): WriteCardSession => ({
   ...getWriteCardSession("none"),
@@ -137,5 +146,85 @@ describe("undoFailure", () => {
       retry: false,
       stale: true,
     });
+  });
+});
+
+describe("saveCardTitle", () => {
+  const meal = (mealType: "dinner" | "lunch") => ({
+    plannedDate: "2026-12-23",
+    mealType,
+    recipe: {
+      source: "mine" as const,
+      id: 1,
+      title: "Bean chili",
+      calories: 560,
+      protein: 30,
+    },
+    alternatives: [],
+    alreadyPlanned: null,
+  });
+  const row = {
+    action: "add" as const,
+    name: "Rice",
+    quantity: null,
+    unit: null,
+    itemId: null,
+    held: null,
+    all: false,
+    expiresInDays: null,
+  };
+  const item = { name: "Rice", quantity: null, unit: null, ticked: true };
+  const list = { lists: [], defaultListId: null, newListName: "Groceries" };
+  const goal = (key: "protein" | "carbs") => ({
+    key,
+    current: 100,
+    proposed: 120,
+  });
+
+  it.each<[WriteCardKind, WriteCardPayload, string]>([
+    [
+      "food",
+      { items: [], mealType: "breakfast", day: "today" },
+      "For your food log",
+    ],
+    [
+      "plan",
+      { rows: [meal("dinner"), meal("dinner")], shoppingListId: null },
+      "2 dinners for your plan",
+    ],
+    [
+      "plan",
+      { rows: [meal("dinner"), meal("lunch")], shoppingListId: null },
+      "2 meals for your plan",
+    ],
+    ["grocery", { items: [item], ...list }, "1 item for your list"],
+    ["grocery", { items: [item, item], ...list }, "2 items for your list"],
+    ["pantry", { rows: [row] }, "1 change to your pantry"],
+    ["goals", { rows: [goal("protein")] }, "A new daily goal"],
+    ["goals", { rows: [goal("protein"), goal("carbs")] }, "New daily goals"],
+    ["allergy", { allergen: "tree_nuts" }, "Add tree nuts to your allergies"],
+    [
+      "reminders",
+      { changes: [{ key: "commitment", on: true }] },
+      "Changes to your reminders",
+    ],
+    ["family", { name: "Sam", allergens: [] }, "Add Sam to your family"],
+    [
+      "family",
+      { profileId: 4, name: "Sam", allergens: ["milk"] },
+      "Add to Sam's allergies",
+    ],
+  ])("%s: %#", (kind, payload, title) => {
+    expect(saveCardTitle(kind, payload, {})).toBe(title);
+  });
+
+  it("follows what the user takes off the card", () => {
+    const p = {
+      rows: [meal("dinner"), meal("dinner")],
+      shoppingListId: null,
+    };
+    expect(saveCardTitle("plan", p, { removed: [true, false] })).toBe(
+      "1 dinner for your plan",
+    );
   });
 });

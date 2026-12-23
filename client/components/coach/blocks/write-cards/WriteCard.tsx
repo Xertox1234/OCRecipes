@@ -40,6 +40,7 @@ import { SaveCardFrame } from "./SaveCardFrame";
 import {
   alreadyUndone,
   SAVE_CARD_WORDS,
+  saveCardTitle,
   saveCardView,
   saveFailure,
   undoFailure,
@@ -199,6 +200,7 @@ function cardBody(
   block: WriteCardBlock,
   edits: WriteCardEdits,
   onEdit: (edits: WriteCardEdits) => void,
+  home: boolean,
 ) {
   switch (block.kind) {
     case "food":
@@ -231,6 +233,7 @@ function cardBody(
           payload={block.payload as AllergyCardPayload}
           edits={edits as AllergyCardEdits}
           onEdit={onEdit}
+          titled={home}
         />
       );
     case "goals":
@@ -247,6 +250,7 @@ function cardBody(
           payload={block.payload as FamilyCardPayload}
           edits={edits as FamilyCardEdits}
           onEdit={onEdit}
+          titled={home}
         />
       );
     case "reminders":
@@ -263,6 +267,7 @@ function cardBody(
           payload={block.payload as PlanCardPayload}
           edits={edits as PlanCardEdits}
           onEdit={onEdit}
+          home={home}
         />
       );
     default:
@@ -453,13 +458,18 @@ export default function WriteCard({
         }}
       />
     ) : (
-      cardBody(block, edits, onEdit)
+      cardBody(block, edits, onEdit, home)
     );
   if (home) {
     const words = SAVE_CARD_WORDS[block.kind];
     return (
       <SaveCardFrame
         view={saveCardView(status, session)}
+        title={
+          asEstimate
+            ? undefined
+            : saveCardTitle(block.kind, block.payload, edits)
+        }
         savedWords={words.saved}
         receipt={receiptParts(receipt ?? "Saved").text}
         onUndo={showUndo ? handleUndo : undefined}

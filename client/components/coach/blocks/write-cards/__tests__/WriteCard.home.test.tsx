@@ -21,6 +21,7 @@ const { api, focused, invalidate } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
+  resolveImageUrl: (url: string | null | undefined) => url ?? null,
 }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
@@ -99,6 +100,24 @@ describe("a save card in the new home", () => {
     focused.length = 0;
     resetWriteCardSessions();
     return () => vi.useRealTimers();
+  });
+
+  it("is headed by what it is for, and that it is not saved yet", async () => {
+    renderComponent(<Home block={card()} />);
+    expect(screen.getByText("For your food log")).toBeTruthy();
+    expect(screen.getByText("Not saved yet")).toBeTruthy();
+    // With no answer it may have been saved, so the card stops saying it.
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
+
+  it("says what an allergy card adds once, as its heading", () => {
+    renderComponent(
+      <Home block={card({ kind: "allergy", payload: { allergen: "milk" } })} />,
+    );
+    expect(screen.getAllByText("Add milk to your allergies")).toHaveLength(1);
   });
 
   it("flashes that it saved, then folds to one line with Undo", async () => {
@@ -318,5 +337,73 @@ describe("a save card in the new home", () => {
     await fold();
     expect(screen.getByText("Closed · nothing was saved")).toBeTruthy();
     expect(focused).toEqual([]);
+  });
+});
+
+describe("the plan card in the new home", () => {
+  const dish = (id: number, title: string, calories: number) => ({
+    source: "mine" as const,
+    id,
+    title,
+    calories,
+    protein: 30,
+  });
+  const plan = card({
+    kind: "plan",
+    payload: {
+      rows: [
+        {
+          plannedDate: "2026-12-23",
+          mealType: "dinner",
+          recipe: {
+            ...dish(1, "Bean chili", 560),
+            imageUrl: "https://x.test/chili.jpg",
+          },
+          alternatives: [dish(2, "Fish tacos", 540)],
+          alreadyPlanned: "Leftover curry",
+        },
+        {
+          plannedDate: "2026-12-24",
+          mealType: "dinner",
+          recipe: dish(3, "Tomato pasta", 610),
+          alternatives: [],
+          alreadyPlanned: null,
+        },
+      ],
+      shoppingListId: null,
+    },
+  });
+  const row = (name: RegExp) => screen.getByRole("button", { name });
+
+  it("shows each meal as one row, closed, with what it would sit beside", () => {
+    renderComponent(<Home block={plan} />);
+    const chili = row(/^Wed.*dinner, Bean chili, 560 cal/i);
+    expect(chili.getAttribute("aria-expanded")).toBe("false");
+    // Whether to save turns on it, so it shows without opening the row.
+    expect(chili.getAttribute("aria-label")).toContain(
+      "Already planned: Leftover curry",
+    );
+    expect(screen.getByText("Already planned: Leftover curry")).toBeTruthy();
+    expect(screen.queryByText("Remove")).toBeNull();
+    expect(screen.queryByText(/Fish tacos/)).toBeNull();
+  });
+
+  it("opens to the other choices, and shows the one picked", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Bean chili/));
+    expect(row(/Bean chili, 560/).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Fish tacos, 540 cal" }));
+    expect(row(/Fish tacos, 540/).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Bean chili")).toBeNull();
+  });
+
+  it("takes a meal off, and puts it back", () => {
+    renderComponent(<Home block={plan} />);
+    fireEvent.click(row(/Tomato pasta/));
+    fireEvent.click(row(/^Remove Tomato pasta$/));
+    expect(screen.getByText("1 dinner for your plan")).toBeTruthy();
+    expect(row(/^Add 1 dinner to plan$/)).toBeTruthy();
+    fireEvent.click(row(/^Add back Tomato pasta$/));
+    expect(screen.getByText("2 dinners for your plan")).toBeTruthy();
   });
 });

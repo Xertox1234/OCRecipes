@@ -10,11 +10,14 @@ import type {
   FamilyCardEdits,
   FamilyCardPayload,
 } from "@shared/schemas/coach-write-cards";
+import { saveCardTitle } from "./save-card-utils";
 
 interface Props {
   payload: FamilyCardPayload;
   edits: FamilyCardEdits;
   onEdit: (e: FamilyCardEdits) => void;
+  /** The card's heading says it already (the new home). */
+  titled?: boolean;
 }
 
 const SEVERITY_LABEL = {
@@ -33,7 +36,7 @@ const allergenLabel = (id: string) =>
  * chooses, as on the allergy card. The card cannot be saved until every one
  * is picked.
  */
-export function FamilyWriteCard({ payload, edits, onEdit }: Props) {
+export function FamilyWriteCard({ payload, edits, onEdit, titled }: Props) {
   const { theme } = useTheme();
   const severities = payload.allergens.map(
     (_, i) => edits.severities?.[i] ?? null,
@@ -42,12 +45,11 @@ export function FamilyWriteCard({ payload, edits, onEdit }: Props) {
 
   return (
     <View>
-      <ThemedText type="body">
-        {/* A profileId means the person is already in the family (A4). */}
-        {payload.profileId !== undefined
-          ? `Add to ${payload.name}'s allergies`
-          : `Add ${payload.name} to your family`}
-      </ThemedText>
+      {titled ? null : (
+        <ThemedText type="body">
+          {saveCardTitle("family", payload, edits)}
+        </ThemedText>
+      )}
       {payload.allergens.length === 0 ? (
         <ThemedText type="caption" style={{ color: theme.textSecondary }}>
           No allergies listed

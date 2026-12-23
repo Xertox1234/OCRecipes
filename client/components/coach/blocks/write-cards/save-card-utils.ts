@@ -4,10 +4,28 @@
  * docs/superpowers/specs/2026-12-22-coach-v2-phase4-mini-apps-design.md, 4.
  */
 import { ErrorCode } from "@shared/constants/error-codes";
-import type {
-  WriteCardKind,
-  WriteCardStatus,
+import {
+  allergenWord,
+  type AllergyCardPayload,
+  type FamilyCardPayload,
+  type GoalsCardPayload,
+  type GroceryCardEdits,
+  type GroceryCardPayload,
+  type PantryCardEdits,
+  type PantryCardPayload,
+  type PlanCardEdits,
+  type PlanCardPayload,
+  type WriteCardEdits,
+  type WriteCardKind,
+  type WriteCardPayload,
+  type WriteCardStatus,
 } from "@shared/schemas/coach-write-cards";
+import {
+  groceryKept,
+  pantryKept,
+  planKept,
+  planNoun,
+} from "@shared/lib/coach-write-card-math";
 import { ApiError, OfflineError } from "@/lib/api-error";
 import { saveErrorMessage } from "./write-card-utils";
 import type { WriteCardSession } from "./write-card-session";
@@ -126,4 +144,39 @@ export function undoFailure(err: unknown): SaveCardFailure {
       : { ...refused, message: "That can't be undone." };
   }
   return unknown("Can't tell if that was undone. Check your connection.");
+}
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The heading of an open card: what it is for, less what was taken off it. */
+export function saveCardTitle(
+  kind: WriteCardKind,
+  payload: WriteCardPayload,
+  edits: WriteCardEdits,
+): string {
+  switch (kind) {
+    case "food":
+      return "For your food log";
+    case "plan":
+      return `${planNoun(planKept(payload as PlanCardPayload, edits as PlanCardEdits))} for your plan`;
+    case "grocery":
+      return `${count(groceryKept(payload as GroceryCardPayload, edits as GroceryCardEdits).length, "item")} for your list`;
+    case "pantry":
+      return `${count(pantryKept(payload as PantryCardPayload, edits as PantryCardEdits).length, "change")} to your pantry`;
+    case "goals":
+      return (payload as GoalsCardPayload).rows.length === 1
+        ? "A new daily goal"
+        : "New daily goals";
+    case "allergy":
+      return `Add ${allergenWord((payload as AllergyCardPayload).allergen)} to your allergies`;
+    case "reminders":
+      return "Changes to your reminders";
+    case "family": {
+      // A profileId means the person is already in the family (A4).
+      const { profileId, name } = payload as FamilyCardPayload;
+      return profileId !== undefined
+        ? `Add to ${name}'s allergies`
+        : `Add ${name} to your family`;
+    }
+  }
 }

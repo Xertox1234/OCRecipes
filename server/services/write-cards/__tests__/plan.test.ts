@@ -18,7 +18,10 @@ import {
 } from "../../../../test/db-test-utils";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "@shared/schema";
-import type { PlanCardPayload } from "@shared/schemas/coach-write-cards";
+import {
+  planCardPayloadSchema,
+  type PlanCardPayload,
+} from "@shared/schemas/coach-write-cards";
 import { MAX_GROCERY_LIST_ITEMS } from "@shared/constants/grocery";
 import { createMockCoachWriteCard } from "../../../__tests__/factories";
 
@@ -220,6 +223,35 @@ describe("plan write card", () => {
         protein: 35,
       },
     ]);
+  });
+
+  it("passes on each recipe's picture, but not an address too long for the card", async () => {
+    const main = await community("Bean chili", {
+      imageUrl: "https://x.test/chili.jpg",
+    });
+    const long = await community("Fish tacos", {
+      imageUrl: `https://x.test/${"a".repeat(2000)}.jpg`,
+    });
+    const p = await buildPlanPayload(
+      addMealPlanCardArgsSchema.parse({
+        rows: [
+          {
+            plannedDate: "2026-11-09",
+            mealType: "dinner",
+            recipe: { source: "community", id: main.id },
+            alternatives: [{ source: "community", id: long.id }],
+          },
+        ],
+      }),
+      user.id,
+    );
+    expect(p.rows[0].recipe.imageUrl).toBe("https://x.test/chili.jpg");
+    expect(p.rows[0].alternatives[0].title).toBe("Fish tacos");
+    expect(p.rows[0].alternatives[0].imageUrl).toBeUndefined();
+    // The card is stored through this schema, so the picture must pass it.
+    expect(planCardPayloadSchema.parse(p).rows[0].recipe.imageUrl).toBe(
+      "https://x.test/chili.jpg",
+    );
   });
 
   it("a row the model gave no alternatives gets Swap choices from this turn's finder results", async () => {

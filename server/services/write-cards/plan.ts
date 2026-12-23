@@ -5,6 +5,7 @@ import type {
   MealPlanRecipe,
 } from "@shared/schema";
 import {
+  PLAN_IMAGE_URL_MAX,
   planEditsSchema,
   type PlanCardEdits,
   type PlanCardPayload,
@@ -91,7 +92,7 @@ function toRef(
   source: "community" | "mine",
   r: Pick<
     CommunityRecipe | MealPlanRecipe,
-    "id" | "title" | "caloriesPerServing" | "proteinPerServing"
+    "id" | "title" | "caloriesPerServing" | "proteinPerServing" | "imageUrl"
   >,
 ): PlanRecipeRef {
   return {
@@ -100,6 +101,9 @@ function toRef(
     title: r.title,
     calories: Math.round(Number(r.caloriesPerServing ?? 0)),
     protein: Math.round(Number(r.proteinPerServing ?? 0)),
+    ...(r.imageUrl && r.imageUrl.length <= PLAN_IMAGE_URL_MAX
+      ? { imageUrl: r.imageUrl }
+      : {}),
   };
 }
 

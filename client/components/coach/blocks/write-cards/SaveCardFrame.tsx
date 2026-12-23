@@ -92,6 +92,8 @@ function CardLine({ icon, text, caption, button, error, textRef }: LineProps) {
 
 interface Props {
   view: SaveCardView;
+  /** "3 dinners for your plan"; a meal photo's estimate heads itself. */
+  title?: string;
   /** "Saved to your plan", on the green flash. */
   savedWords: string;
   /** "3 dinners added to your plan". */
@@ -207,6 +209,15 @@ export function SaveCardFrame(props: Props) {
             }
           >
             <Stack gap="md">
+              {props.title ? (
+                <View>
+                  {/* After a save with no answer, it may have been. */}
+                  {error ? null : (
+                    <KitText variant="caption">Not saved yet</KitText>
+                  )}
+                  <KitText variant="title">{props.title}</KitText>
+                </View>
+              ) : null}
               <View
                 pointerEvents={locked ? "none" : "auto"}
                 style={locked && styles.busy}
