@@ -25,6 +25,14 @@ vi.mock("@/hooks/useAccessibility", () => ({
 
 // Owner 2026-12-14: a softer user bubble and a real coach mark.
 describe("ChatBubble — look", () => {
+  // A card or reply chips bring no space below them, so the next message sat
+  // right against them (owner 2026-12-23).
+  it("the user's message keeps clear of what is above it", () => {
+    renderComponent(<ChatBubble role="user" content="Scanned a barcode" />);
+    const row = screen.getByLabelText("You: Scanned a barcode");
+    expect(row.style.marginTop).toBe("12px");
+  });
+
   it("draws the user bubble on the soft surface, not the accent", () => {
     renderComponent(<ChatBubble role="user" content="Hi" />);
     const bubble = screen.getByTestId("user-bubble");
