@@ -129,8 +129,7 @@ export default function IngredientsStep({
 
   // Voice input APPENDS to the LAST ingredient row as it stood when the mic
   // was tapped. One recognizer lives here at the step level, not per row:
-  // every useSpeechToText instance reacts to the same native "start" event,
-  // so per-row hooks would all show "listening" at once.
+  // there is one mic button, and it outlives the row it writes to.
   const voiceTargetRef = useRef<{ key: string; base: string } | null>(null);
   const {
     isListening,

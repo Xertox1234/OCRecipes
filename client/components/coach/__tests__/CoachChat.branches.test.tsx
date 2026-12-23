@@ -20,6 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as RN from "react-native";
 import { act, screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { setMicLive } from "@/lib/mic-live";
 import CoachChat from "../CoachChat";
 import { renderOpeningBrief } from "@shared/lib/opening-brief";
 import type { ChatMessage } from "@/hooks/useChat";
@@ -1360,8 +1361,11 @@ describe("CoachChat — hands-free", () => {
     },
   ) => {
     state.speech = { ...state.speech, ...change };
+    // As the real hook does.
+    act(() => setMicLive(state.speech.isListening));
     view.rerender(ui());
   };
+  afterEach(() => setMicLive(false));
   /** Start the loop and let the microphone open. */
   const begin = () => {
     state.hasVoice = true;
