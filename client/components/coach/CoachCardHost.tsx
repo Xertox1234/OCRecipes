@@ -20,7 +20,8 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 
-import BlockRenderer from "@/components/coach/blocks";
+import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
+import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { Morph } from "@/components/kit/Morph";
 import { morphTransitions, useKitMotion } from "@/components/kit/motion";
 import { Receipt } from "@/components/kit/Receipt";
@@ -29,9 +30,12 @@ import { Spacing } from "@/constants/theme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
+import { isFinderBlockType } from "@shared/schemas/recipe-finder";
 import {
   blockReceipt,
-  openWhenLive,
+  drawsOwnLine,
+  hasFinderCard,
+  isClosedSaveCard,
   sameCardState,
   shownWhenFolded,
 } from "./card-host-utils";
@@ -48,6 +52,10 @@ function CoachCardHostInner({
   onQuickReply,
   cardEdits,
   onWriteCardEdit,
+  finder,
+  finderPaused,
+  adjustChoices,
+  askText = null,
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
@@ -64,6 +72,14 @@ function CoachCardHostInner({
   /** The user's edits to write cards, by card id. */
   cardEdits: Readonly<Record<string, WriteCardEdits>>;
   onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
+  /** The screen's handlers for the recipe search cards. */
+  finder: FinderContext;
+  /** A voice call is on: the search cards' buttons are off until it ends. */
+  finderPaused: boolean;
+  /** What was picked on the adjust cards, by search. */
+  adjustChoices: AdjustChoicesStore;
+  /** The question this reply answered, for a closed card's "Ask again". */
+  askText?: string | null;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const { reducedMotion } = useKitMotion();
@@ -74,10 +90,16 @@ function CoachCardHostInner({
     if (justOpened !== null) focusForScreenReader(openedRef);
   }, [justOpened]);
 
-  if (blocks.length === 0) return null;
+  const isLiveCard = (block: CoachBlock) =>
+    block.type === "write_card" && block.cardId === liveCardId;
+  // Nothing to draw takes no space either.
+  if (!blocks.some((b) => live || isLiveCard(b) || shownWhenFolded(b))) {
+    return null;
+  }
 
   const card = (block: CoachBlock, index: number, active: boolean) => {
     const key = `${messageId}-${index}`;
+    const askKey = `${key}:again`;
     return (
       <BlockRenderer
         key={key}
@@ -86,7 +108,13 @@ function CoachCardHostInner({
         messageId={messageId}
         blockIndex={index}
         messageContent={content}
-        isActive={active}
+        // A search button is one use: off as soon as an answer is on its way.
+        isActive={
+          active &&
+          !((replyInFlight || finderPaused) && isFinderBlockType(block.type))
+        }
+        finder={finder}
+        adjustChoices={adjustChoices}
         isUsed={usedKeys.has(key)}
         usedKeys={usedKeys}
         replyInFlight={replyInFlight}
@@ -104,6 +132,14 @@ function CoachCardHostInner({
         onWriteCardEdit={
           active && block.type === "write_card" ? onWriteCardEdit : undefined
         }
+        askAgain={
+          isClosedSaveCard(block) && askText !== null && !usedKeys.has(askKey)
+            ? {
+                onPress: () => void onQuickReply(askText, askKey),
+                disabled: replyInFlight || finderPaused,
+              }
+            : undefined
+        }
         heroCards
       />
     );
@@ -111,11 +147,9 @@ function CoachCardHostInner({
 
   const receipt = (block: CoachBlock, index: number) => {
     const parts = blockReceipt(block);
-    const canOpen = openWhenLive(block);
     return (
       <Pressable
         key={`${messageId}-${index}`}
-        disabled={!canOpen}
         onPress={() => {
           setOpened((prev) => new Set(prev).add(index));
           setJustOpened(index);
@@ -125,21 +159,18 @@ function CoachCardHostInner({
             AccessibilityInfo.announceForAccessibility("Card opened");
           }
         }}
-        accessibilityRole={canOpen ? "button" : "text"}
+        accessibilityRole="button"
         accessibilityLabel={receiptSpoken(parts)}
-        accessibilityHint={canOpen ? "Opens the card, read-only" : undefined}
-        accessibilityState={canOpen ? { expanded: false } : undefined}
+        // An old list of ideas can still make one of them.
+        accessibilityHint={
+          block.type === "recipe_results"
+            ? "Opens the card"
+            : "Opens the card, read-only"
+        }
+        accessibilityState={{ expanded: false }}
         style={styles.receipt}
       >
-        <Receipt
-          {...parts}
-          nested
-          tone={
-            block.type === "write_card" && block.status === "saved"
-              ? "done"
-              : "info"
-          }
-        />
+        <Receipt {...parts} nested tone="info" />
       </Pressable>
     );
   };
@@ -158,14 +189,17 @@ function CoachCardHostInner({
             {node}
           </Morph>
         );
-        if (block.type === "write_card" && block.cardId === liveCardId) {
+        if (isLiveCard(block)) {
           return slot("card", card(block, index, true));
         }
-        if (live && openWhenLive(block)) {
+        if (live) {
           return slot("card", card(block, index, true));
         }
-        if (!live && !shownWhenFolded(block)) return null;
-        if (opened.has(index) && openWhenLive(block)) {
+        if (drawsOwnLine(block)) {
+          return slot("card", card(block, index, false));
+        }
+        if (!shownWhenFolded(block)) return null;
+        if (opened.has(index)) {
           return slot(
             "card",
             // collapsable={false}: Android would flatten a bare View away
@@ -198,10 +232,24 @@ export const CoachCardHost = memo(
     prev.onAction === next.onAction &&
     prev.onQuickReply === next.onQuickReply &&
     prev.onWriteCardEdit === next.onWriteCardEdit &&
+    prev.adjustChoices === next.adjustChoices &&
+    prev.askText === next.askText &&
+    // Only a reply with a search card draws from the finder; "Ask again"
+    // waits for a voice call too.
+    (prev.finder === next.finder || !hasFinderCard(next.blocks)) &&
+    (prev.finderPaused === next.finderPaused ||
+      !next.blocks.some(
+        (b) => isFinderBlockType(b.type) || isClosedSaveCard(b),
+      )) &&
     sameCardState(prev, next),
 );
 
 const styles = StyleSheet.create({
-  cards: { gap: Spacing.sm, marginTop: Spacing.xs },
+  // The space below matches a bubble's: the next message follows directly.
+  cards: {
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.sm,
+  },
   receipt: { minHeight: 44, justifyContent: "center" },
 });

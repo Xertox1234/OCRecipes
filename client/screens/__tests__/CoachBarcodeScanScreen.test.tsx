@@ -17,7 +17,11 @@ import {
   REVEAL_MS,
   SWEEP_MS,
 } from "../coach-barcode-pacing-utils";
-import { LOCK_THRESHOLD_FRAMES } from "@/camera/components/ScanReticle-utils";
+import {
+  BARCODE_HOLD_MS,
+  UNPLACED_BARCODE_HOLD_MS,
+} from "../scan-screen-utils";
+import { logger } from "@/lib/logger";
 
 const {
   mockGoBack,
@@ -45,7 +49,7 @@ const {
         results: {
           data: string;
           type: string;
-          bounds?: { x: number; y: number; width: number; height: number };
+          viewBounds?: { x: number; y: number; width: number; height: number };
         }[],
       ) => void;
     } | null,
@@ -107,28 +111,28 @@ vi.mock("@/lib/coach-barcode-scan", async (orig) => {
   };
 });
 
+vi.mock("@/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+
 vi.mock("@/hooks/useAiSharing", () => ({
   useAiSharing: () => ({ status: aiSharing.current, loading: false }),
 }));
 
-const read = (data: string) =>
-  act(() =>
-    cameraProps.current?.onBarcodesScanned?.([{ data, type: "ean13" }]),
-  );
-
 type Bounds = { x: number; y: number; width: number; height: number };
-const readAt = (data: string, bounds: Bounds) =>
-  act(() =>
-    cameraProps.current?.onBarcodesScanned?.([{ data, type: "ean13", bounds }]),
-  );
+// The test window is 375x812, so the frame at rest is x 57.5-317.5, y 326-486.
+const IN_FRAME: Bounds = { x: 107, y: 366, width: 160, height: 80 };
+const CORNER: Bounds = { x: 10, y: 20, width: 120, height: 60 };
+const TOO_BIG: Bounds = { x: 0, y: 300, width: 375, height: 200 };
 
 // One frame holding several codes, in the order the decoder lists them.
 const frame = (...codes: [string, Bounds?][]) =>
   act(() =>
     cameraProps.current?.onBarcodesScanned?.(
-      codes.map(([data, bounds]) => ({ data, type: "ean13", bounds })),
+      codes.map(([data, viewBounds]) => ({ data, type: "ean13", viewBounds })),
     ),
   );
+const read = (data: string) => frame([data, IN_FRAME]);
 
 const advance = (ms: number) =>
   act(() => {
@@ -166,9 +170,18 @@ const shoot = () =>
     );
   });
 
-/** Hold one code in view long enough to lock. */
+/** The same camera frame every 100 ms for `ms`, first and last included. */
+function holdFrames(ms: number, ...codes: [string, Bounds?][]) {
+  frame(...codes);
+  for (let t = 100; t <= ms; t += 100) {
+    advance(100);
+    frame(...codes);
+  }
+}
+
+/** Hold one code in the frame long enough to lock. */
 function hold(code: string) {
-  for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) read(code);
+  holdFrames(BARCODE_HOLD_MS, [code, IN_FRAME]);
 }
 
 let announce: MockInstance<typeof AccessibilityInfo.announceForAccessibility>;
@@ -209,9 +222,10 @@ describe("CoachBarcodeScanScreen", () => {
 
   it("does not read anything while the viewfinder settles", () => {
     renderComponent(<CoachBarcodeScanScreen />);
-    hold("4006381333931");
-    advance(SWEEP_MS);
-    advance(REVEAL_MS);
+    frame(["4006381333931", IN_FRAME]);
+    advance(ARM_MS - 1);
+    frame(["4006381333931", IN_FRAME]);
+    expect(screen.queryByText("Hold steady…")).toBeNull();
     expect(settleCoachBarcode).not.toHaveBeenCalled();
     expect(mockGoBack).not.toHaveBeenCalled();
   });
@@ -520,36 +534,70 @@ describe("CoachBarcodeScanScreen", () => {
 
   it("starts the hold over when the barcode leaves the frame", () => {
     openArmed();
-    for (let i = 0; i < LOCK_THRESHOLD_FRAMES - 1; i++) read("4006381333931");
+    holdFrames(BARCODE_HOLD_MS - 100, ["4006381333931", IN_FRAME]);
     advance(LOST_MS);
     expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
     read("4006381333931");
-    expect(settleCoachBarcode).not.toHaveBeenCalled();
+    expect(screen.getByText("Hold steady…")).toBeDefined();
   });
 
-  it("locks on the centred code while a second one alternates at the edge", () => {
+  it("never locks a code outside the frame, and says to move it in", () => {
     openArmed();
-    const centred = { x: 0.45, y: 0.475, width: 0.1, height: 0.05 };
-    const corner = { x: 0.9, y: 0.9, width: 0.1, height: 0.05 };
-    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) {
-      readAt("4006381333931", centred);
-      readAt("5000112637922", corner);
-    }
-    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    holdFrames(3000, ["4006381333931", CORNER]);
+    expect(screen.queryByText("Reading the barcode…")).toBeNull();
+    expect(screen.getByText("Move the barcode into the frame")).toBeDefined();
+    // The hint goes once the code is out of view.
+    advance(LOST_MS);
+    expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
+  });
+
+  it("asks the user to move back when the code is bigger than the frame", () => {
+    openArmed();
+    holdFrames(3000, ["4006381333931", TOO_BIG]);
+    expect(screen.getByText("Move back a little")).toBeDefined();
+  });
+
+  it("closes the frame on the code, and scans it there", () => {
+    openArmed();
+    hold("4006381333931");
+    // 12 pt of air each side of the code; the sweep and the tint fill this.
+    const area = () => {
+      const { left, top, width, height } = screen.getByTestId(
+        "barcode-viewfinder-area",
+      ).style;
+      return { left, top, width, height };
+    };
+    const hugged = {
+      left: "95px",
+      top: "354px",
+      width: "184px",
+      height: "104px",
+    };
+    expect(area()).toEqual(hugged);
     advance(SWEEP_MS);
+    expect(area()).toEqual(hugged);
     advance(REVEAL_MS);
-    fireEvent.click(screen.getByLabelText("Skip the label"));
-    expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
-      code: "4006381333931",
-    });
+    expect(area()).toMatchObject({ left: "87.5px", width: "200px" });
   });
 
-  it("locks on the centred code when an edge code is listed first in every frame", () => {
+  it("starts the hold over when the held code moves out of the frame", () => {
     openArmed();
-    const centred = { x: 0.45, y: 0.475, width: 0.1, height: 0.05 };
-    const corner = { x: 0.9, y: 0.9, width: 0.1, height: 0.05 };
-    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) {
-      frame(["5000112637922", corner], ["4006381333931", centred]);
+    holdFrames(BARCODE_HOLD_MS - 100, ["4006381333931", IN_FRAME]);
+    frame(["4006381333931", CORNER]);
+    frame(["4006381333931", IN_FRAME]);
+    advance(100);
+    frame(["4006381333931", IN_FRAME]);
+    expect(screen.getByText("Hold steady…")).toBeDefined();
+  });
+
+  it("holds the framed code whatever else is in view, in any order", () => {
+    openArmed();
+    frame(["5000112637922", CORNER], ["4006381333931", IN_FRAME]);
+    for (let t = 100; t <= BARCODE_HOLD_MS; t += 100) {
+      advance(100);
+      // A frame that only decoded the other code does not end the hold.
+      frame(["5000112637922", CORNER]);
+      frame(["5000112637922", CORNER], ["4006381333931", IN_FRAME]);
     }
     expect(screen.getByText("Reading the barcode…")).toBeDefined();
     advance(SWEEP_MS);
@@ -562,20 +610,56 @@ describe("CoachBarcodeScanScreen", () => {
 
   it("counts the product code beside a centred code that is not a product barcode", () => {
     openArmed();
-    const centred = { x: 0.45, y: 0.475, width: 0.1, height: 0.05 };
-    const nearEdge = { x: 0.6, y: 0.5, width: 0.1, height: 0.05 };
-    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++) {
-      frame(["https://example.com/p/1", centred], ["4006381333931", nearEdge]);
-    }
+    holdFrames(
+      BARCODE_HOLD_MS,
+      ["https://example.com/p/1", IN_FRAME],
+      ["4006381333931", { x: 70, y: 400, width: 100, height: 50 }],
+    );
     expect(screen.getByText("Reading the barcode…")).toBeDefined();
   });
 
-  it("does not lock on a code that only sits at the edge of the frame", () => {
+  it("still scans, slower, when the phone can't place the code, and reports it", () => {
     openArmed();
-    const corner = { x: 0.9, y: 0.9, width: 0.1, height: 0.05 };
-    for (let i = 0; i < LOCK_THRESHOLD_FRAMES; i++)
-      readAt("5000112637922", corner);
-    expect(screen.queryByText("Reading the barcode…")).toBeNull();
+    holdFrames(UNPLACED_BARCODE_HOLD_MS - 100, ["4006381333931"]);
+    expect(screen.getByText("Hold steady…")).toBeDefined();
+    advance(100);
+    frame(["4006381333931"]);
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      "[CoachBarcodeScan] locked a barcode with no place on screen",
+    );
+  });
+
+  it("does not report a code it could place", () => {
+    openArmed();
+    hold("4006381333931");
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["in the frame", { x: 187, y: 406, width: 0, height: 0 }],
+    ["in the corner", { x: 0, y: 0, width: 0, height: 0 }],
+  ])("treats a box with no size %s as no place", (_, empty) => {
+    openArmed();
+    holdFrames(UNPLACED_BARCODE_HOLD_MS - 100, ["4006381333931", empty]);
+    expect(screen.getByText("Hold steady…")).toBeDefined();
+    advance(100);
+    frame(["4006381333931", empty]);
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    expect(logger.error).toHaveBeenCalledOnce();
+  });
+
+  it("scans from anywhere in view with a screen reader on", async () => {
+    const reader = vi
+      .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+      .mockResolvedValue(true);
+    renderComponent(<CoachBarcodeScanScreen />);
+    await act(async () => {});
+    advance(ARM_MS);
+    holdFrames(BARCODE_HOLD_MS, ["4006381333931", CORNER]);
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    reader.mockRestore();
   });
 
   it("keeps looking past a code that is not a product barcode", () => {

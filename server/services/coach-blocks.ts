@@ -12,12 +12,15 @@ import {
   stripCitationMarkers,
 } from "./coach-reply-text";
 import {
+  isWeekPlanRequest,
   isWeekProgressRequest,
   readDayProgressRequest,
+  readGroceryListRequest,
   readLabelCompareRequest,
   readLayoutRequest,
   readWeeklyReportRequest,
   type DayProgressDay,
+  type GroceryListRequest,
   type LayoutRequest,
 } from "./day-progress-request";
 
@@ -77,6 +80,12 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
         // numbers is dropped.
         (block as { type?: unknown }).type === "day_progress" ||
         (block as { type?: unknown }).type === "week_progress" ||
+        // The day log answers the day request too (day-log.ts).
+        (block as { type?: unknown }).type === "day_log" ||
+        // And the week plan (week-plan.ts).
+        (block as { type?: unknown }).type === "week_plan" ||
+        // And the grocery list (grocery-list-card.ts).
+        (block as { type?: unknown }).type === "grocery_list" ||
         // Likewise the compare card (T4): it names two scans, and the server
         // reads their numbers (label-compare.ts).
         (block as { type?: unknown }).type === "label_compare" ||
@@ -120,6 +129,10 @@ export function parseBlocksFromContent(content: string): {
   dayProgress?: DayProgressDay;
   /** The reply asked for the week progress card (T3). */
   weekProgress?: true;
+  /** The reply asked for the week plan card (Coach v2 Phase 4). */
+  weekPlan?: true;
+  /** The list the first grocery_list card asked for (Coach v2 Phase 4). */
+  groceryList?: GroceryListRequest;
   /** The two scans the first label_compare card asked for (T4). */
   labelCompare?: [number, number];
   /** The report the first weekly_report card asked for (A3). */
@@ -135,6 +148,8 @@ export function parseBlocksFromContent(content: string): {
   const allBlocks: CoachBlock[] = [];
   let dayProgress: DayProgressDay | undefined;
   let weekProgress = false;
+  let weekPlan = false;
+  let groceryList: GroceryListRequest | undefined;
   let labelCompare: [number, number] | undefined;
   let weeklyReport: number | undefined;
   let layout: LayoutRequest | undefined;
@@ -155,6 +170,8 @@ export function parseBlocksFromContent(content: string): {
         for (const raw of rawBlocks) {
           dayProgress ??= readDayProgressRequest(raw);
           weekProgress ||= isWeekProgressRequest(raw);
+          weekPlan ||= isWeekPlanRequest(raw);
+          groceryList ??= readGroceryListRequest(raw);
           labelCompare ??= readLabelCompareRequest(raw);
           weeklyReport ??= readWeeklyReportRequest(raw);
           layout ??= readLayoutRequest(raw);
@@ -170,6 +187,8 @@ export function parseBlocksFromContent(content: string): {
     blocks: allBlocks,
     ...(dayProgress && { dayProgress }),
     ...(weekProgress && { weekProgress: true as const }),
+    ...(weekPlan && { weekPlan: true as const }),
+    ...(groceryList && { groceryList }),
     ...(labelCompare && { labelCompare }),
     ...(weeklyReport && { weeklyReport }),
     ...(layout && { layout }),
@@ -258,6 +277,16 @@ const WEEKLY_REPORT_LINE =
   '- weekly_report: { type: "weekly_report", reportId: id } (the app shows that week\'s report as a card: its headline, the days logged, the meals and the days the protein goal was met, with a link to the full report)';
 const WEEKLY_REPORT_RULE =
   "- When the user asks about their weekly report, or how a past week went, call get_weekly_reports, then use one weekly_report block with an id from that result, newest first unless the user names an earlier week; never guess an id or write the report's numbers into the block. If the result has no reports, write no weekly_report block: say there is no weekly report yet; reports are written on Sunday evenings for the week just ended. A report covers one finished week, Sunday to Saturday, and does not change: name it by its dates, not as this week, and say the days since it ended are not in it; for the last seven days up to today use week_progress when it is offered. The card shows the counts, so say in words what the week was like rather than repeating its numbers: use only the detail's counts and its wins and watch sentences, and work out nothing new from them. A blank count means there was no goal, not zero, or that the report left it out. If celebrate is false, do not cheer or call the week a win. If sensitiveWeek is true, be warm and brief, do not praise intake, targets met or streaks, and never mention calories or how much was eaten";
+/** Coach v2 Phase 4: the meals planned for the next seven days. */
+const WEEK_PLAN_LINE =
+  '- week_plan: { type: "week_plan" } (the app shows the meals the user has planned for today and the next six days, from their meal plan, and keeps them up to date)';
+const WEEK_PLAN_RULE =
+  "- When the user asks what they have planned to eat this week or over the coming days, use one week_plan block. It shows only what is already in their meal plan, so never write meals into it. To suggest a new plan use meal_plan_card, and to put a meal in the plan use add_to_meal_plan when you have it; week_plan does neither. Call get_meal_plan before you name a planned meal or say the user has nothing planned for a day; the card lists the meals, so say in words how the week looks rather than repeating the list";
+/** Coach v2 Phase 4: one of the user's grocery lists. */
+const GROCERY_LIST_LINE =
+  '- grocery_list: { type: "grocery_list", listId?: id } (the app shows what is still to buy on one of the user\'s grocery lists, lets them tick items off, and keeps it up to date; without listId it is their newest list)';
+const GROCERY_LIST_RULE =
+  "- When the user asks to see a grocery list, or what they still need to buy, call get_grocery_lists, then use one grocery_list block with an id from that result; never guess an id. If the result has no lists, write no grocery_list block: say there is no list yet. The block shows only what is already on the list, so never write items into it: to put items on a list use add_to_grocery_list when you have it. The card lists the items, so say in words how much is left rather than repeating them";
 /** Coach roadmap C5: a panel of figures the server reads, named, never written. */
 const LAYOUT_LINE =
   '- layout: { type: "layout", title, window: "today"|"7d"|"14d"|"28d", pieces } (the app fills in up to 6 pieces: { piece: "headline"|"ring"|"trend"|"note", figure, label? }, { piece: "stat_row", figures: [2-3 figures] } or { piece: "pair", items: [two single pieces] })';
@@ -313,6 +342,10 @@ export function getBlocksSystemPrompt(
     dayProgress?: boolean;
     /** The app can draw a week_progress card (T3). */
     weekProgress?: boolean;
+    /** The app can draw a week_plan card (Coach v2 Phase 4). */
+    weekPlan?: boolean;
+    /** The app can draw a grocery_list card (Coach v2 Phase 4). */
+    groceryList?: boolean;
     /** The app draws ring, sparkline and heatmap charts (T4). */
     moreCharts?: boolean;
     /** The app can draw a label_compare card (T4). */
@@ -332,7 +365,9 @@ export function getBlocksSystemPrompt(
   const charted = opts.moreCharts ? withMoreCharts(progress) : progress;
   const compared = opts.labelCompare ? withLabelCompare(charted) : charted;
   const reported = opts.weeklyReport ? withWeeklyReport(compared) : compared;
-  const withCards = opts.layoutPanel ? withLayoutPanel(reported) : reported;
+  const planned = opts.weekPlan ? withWeekPlan(reported) : reported;
+  const listed = opts.groceryList ? withGroceryList(planned) : planned;
+  const withCards = opts.layoutPanel ? withLayoutPanel(listed) : listed;
   if (!opts.notesPaused) return withCards;
   // Coach's notes are paused (no health consent on record): a commitment card
   // offers a check-in that nothing would save. Not offered, and said so.
@@ -371,6 +406,23 @@ function withWeeklyReport(prompt: string): string {
     .replace(
       "\n\nExample response",
       `\n${WEEKLY_REPORT_RULE}\n\nExample response`,
+    );
+}
+
+/** Offers the week plan card after the block list's last line, with its rule. */
+function withWeekPlan(prompt: string): string {
+  return prompt
+    .replace("\n\nRules:\n", `\n${WEEK_PLAN_LINE}\n\nRules:\n`)
+    .replace("\n\nExample response", `\n${WEEK_PLAN_RULE}\n\nExample response`);
+}
+
+/** Offers the grocery list card after the block list's last line, with its rule. */
+function withGroceryList(prompt: string): string {
+  return prompt
+    .replace("\n\nRules:\n", `\n${GROCERY_LIST_LINE}\n\nRules:\n`)
+    .replace(
+      "\n\nExample response",
+      `\n${GROCERY_LIST_RULE}\n\nExample response`,
     );
 }
 

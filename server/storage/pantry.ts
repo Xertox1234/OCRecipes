@@ -3,9 +3,11 @@ import {
   type InsertPantryItem,
   pantryItems,
   groceryListItems,
+  groceryLists,
 } from "@shared/schema";
+import { groceryTotalAsString } from "@shared/lib/grocery-amount";
 import { db } from "../db";
-import { eq, and, or, isNull, lt, lte, gte, sql } from "drizzle-orm";
+import { eq, and, or, inArray, isNull, lt, lte, gte, sql } from "drizzle-orm";
 
 // ============================================================================
 // PANTRY ITEMS
@@ -152,6 +154,72 @@ export async function addGroceryItemToPantryAtomically(
     if (!claimed) return undefined;
     const [created] = await tx.insert(pantryItems).values(item).returning();
     return created;
+  });
+}
+
+/**
+ * Put a list's ticked items that are not in the pantry yet into it, and flag
+ * them. Adds as many as fit under the cap, oldest first; the ones left out
+ * stay unflagged, so they can be added later. Locks as the one-item add
+ * above: the pantry, then the rows, so a repeat finds nothing left to add.
+ * Returns `undefined` when the list is not the user's.
+ */
+export async function addTickedGroceryItemsToPantry(
+  groceryListId: number,
+  userId: string,
+): Promise<{ added: number; left: number } | undefined> {
+  return db.transaction(async (tx) => {
+    const room = await lockPantryAndGetRoom(tx, userId);
+    const [owned] = await tx
+      .select({ id: groceryLists.id })
+      .from(groceryLists)
+      .where(
+        and(
+          eq(groceryLists.id, groceryListId),
+          eq(groceryLists.userId, userId),
+        ),
+      );
+    if (!owned) return undefined;
+    const ticked = await tx
+      .select()
+      .from(groceryListItems)
+      .where(
+        and(
+          eq(groceryListItems.groceryListId, groceryListId),
+          eq(groceryListItems.isChecked, true),
+          // The column is nullable; NULL means not added yet.
+          or(
+            eq(groceryListItems.addedToPantry, false),
+            isNull(groceryListItems.addedToPantry),
+          ),
+        ),
+      )
+      .orderBy(groceryListItems.id)
+      .for("update");
+    const fitting = ticked.slice(0, room);
+    if (fitting.length > 0) {
+      await tx.insert(pantryItems).values(
+        fitting.map((item) => ({
+          userId,
+          name: item.name,
+          // The whole amount: a 2 × 500 g row is 1000 g in the pantry.
+          quantity: groceryTotalAsString(item),
+          unit: item.unit || null,
+          category: item.category || "other",
+          expiresAt: null,
+        })),
+      );
+      await tx
+        .update(groceryListItems)
+        .set({ addedToPantry: true })
+        .where(
+          inArray(
+            groceryListItems.id,
+            fitting.map((item) => item.id),
+          ),
+        );
+    }
+    return { added: fitting.length, left: ticked.length - fitting.length };
   });
 }
 

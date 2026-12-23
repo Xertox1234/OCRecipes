@@ -19,6 +19,7 @@ import * as accountImages from "./account-images";
 import * as dishImagesStorage from "./dish-images";
 import * as nutrition from "./nutrition";
 import * as mealPlans from "./meal-plans";
+import * as mealPlanWeek from "./meal-plan-week";
 import * as groceryLists from "./grocery-lists";
 import * as groceryListRemovals from "./grocery-list-removals";
 import * as groceryListAmounts from "./grocery-list-amounts";
@@ -53,6 +54,7 @@ import * as schedulerRunsStorage from "./scheduler-runs";
 import * as canonicalRecipesStorage from "./canonical-recipes";
 import * as tastePicksStorage from "./taste-picks";
 import * as recipeTriesStorage from "./recipe-tries";
+import * as recipeTakedownStorage from "./recipe-takedown";
 import * as exportStorage from "./export";
 import * as inspired from "./inspired-suggestions";
 import * as aiSharing from "./ai-sharing";
@@ -215,7 +217,11 @@ export const storage = {
   reorderMealPlanItems: mealPlans.reorderMealPlanItems,
   updateMealPlanItemAudience: mealPlans.updateMealPlanItemAudience,
   changeMealPlanItemSource: mealPlans.changeMealPlanItemSource,
+  moveMealPlanItem: mealPlans.moveMealPlanItem,
   createMealPlanConfirmLog: mealPlans.createMealPlanConfirmLog,
+  deleteMealPlanConfirmLog: mealPlans.deleteMealPlanConfirmLog,
+  getUneatenPlannedMeals: mealPlans.getUneatenPlannedMeals,
+  getPlannedMealsInRange: mealPlanWeek.getPlannedMealsInRange,
   // Grocery lists
   createGroceryList: groceryLists.createGroceryList,
   getGroceryListCount: groceryLists.getGroceryListCount,
@@ -253,6 +259,7 @@ export const storage = {
   getPantryItem: pantry.getPantryItem,
   createPantryItemsUnderCap: pantry.createPantryItemsUnderCap,
   addGroceryItemToPantryAtomically: pantry.addGroceryItemToPantryAtomically,
+  addTickedGroceryItemsToPantry: pantry.addTickedGroceryItemsToPantry,
   updatePantryItem: pantry.updatePantryItem,
   deletePantryItem: pantry.deletePantryItem,
   getExpiringPantryItems: pantry.getExpiringPantryItems,
@@ -333,6 +340,7 @@ export const storage = {
   updateCommunityRecipeImageUrl: community.updateCommunityRecipeImageUrl,
   getCommunityRecipe: community.getCommunityRecipe,
   getCommunityRecipeTitlesByIds: community.getCommunityRecipeTitlesByIds,
+  getVisibleCommunityRecipesByIds: community.getVisibleCommunityRecipesByIds,
   getFeaturedRecipes: community.getFeaturedRecipes,
   getAllPublicCommunityRecipes: community.getAllPublicCommunityRecipes,
   getCommunityRecipesWithEmptyMealTypes:
@@ -532,6 +540,13 @@ export const storage = {
   setRecipeTried: recipeTriesStorage.setRecipeTried,
   getRecipeCommunityStats: recipeTriesStorage.getRecipeCommunityStats,
   getRecipeVariants: recipeTriesStorage.getRecipeVariants,
+  reportRecipe: recipeTriesStorage.reportRecipe,
+  // Acting on a reported recipe
+  getRecipeForReview: recipeTakedownStorage.getRecipeForReview,
+  takeDownRecipe: recipeTakedownStorage.takeDownRecipe,
+  putBackRecipe: recipeTakedownStorage.putBackRecipe,
+  getUnalertedRecipeReports: recipeTakedownStorage.getUnalertedRecipeReports,
+  markRecipeReportsAlerted: recipeTakedownStorage.markRecipeReportsAlerted,
 
   // Data export (CCPA/PIPEDA portability)
   getUserDataExport: exportStorage.getUserDataExport,

@@ -12,7 +12,10 @@ import {
   savedBlocks,
   withLead,
 } from "../recipe-finder/coach-turn";
-import { OFFER_TEXT, finderFallbackText } from "../recipe-finder/fallback-text";
+import {
+  OFFER_TEXT,
+  finderFallbackText,
+} from "@shared/lib/finder-fallback-text";
 import type { CoachChatEvent, CoachChatParams } from "./types";
 
 const log = createServiceLogger("coach-pro-chat");

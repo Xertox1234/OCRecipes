@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  QueryClient,
+  onlineManager,
+} from "@tanstack/react-query";
 
 import { COACH_TIMELINE_KEY, refreshCoachTimeline } from "../useCoachTimeline";
 
@@ -72,8 +76,51 @@ describe("refreshCoachTimeline", () => {
     client.setQueryData(COACH_TIMELINE_KEY, before);
     apiRequest.mockRejectedValueOnce(new Error("offline"));
 
-    await expect(refreshCoachTimeline(client)).resolves.toBeUndefined();
+    await expect(refreshCoachTimeline(client)).resolves.toBe(false);
     expect(client.getQueryData(COACH_TIMELINE_KEY)).toEqual(before);
+  });
+
+  // Whether the chat was read: a failed refetch keeps the old rows, which
+  // would otherwise look like "the server has nothing new".
+  describe("with one page on screen, says whether it was read", () => {
+    const watch = () => {
+      client.setQueryData(COACH_TIMELINE_KEY, {
+        pages: [page([4, 3], false)],
+        pageParams: [undefined],
+      });
+      const observer = new InfiniteQueryObserver(client, {
+        queryKey: COACH_TIMELINE_KEY,
+        initialPageParam: undefined,
+        queryFn: async () => (await apiRequest()).json(),
+        getNextPageParam: () => undefined,
+        staleTime: Infinity,
+        retry: false,
+      });
+      return observer.subscribe(() => {});
+    };
+
+    it("true when it was", async () => {
+      const stop = watch();
+      answer(page([5, 4], false));
+      await expect(refreshCoachTimeline(client)).resolves.toBe(true);
+      stop();
+    });
+
+    it("false when the request failed", async () => {
+      const stop = watch();
+      apiRequest.mockRejectedValueOnce(new Error("boom"));
+      await expect(refreshCoachTimeline(client)).resolves.toBe(false);
+      stop();
+    });
+
+    it("false offline, without waiting for the connection", async () => {
+      const stop = watch();
+      onlineManager.setOnline(false);
+      await expect(refreshCoachTimeline(client)).resolves.toBe(false);
+      expect(apiRequest).not.toHaveBeenCalled();
+      stop();
+      onlineManager.setOnline(true);
+    });
   });
 
   it("marks the query stale when one page or none is loaded", async () => {

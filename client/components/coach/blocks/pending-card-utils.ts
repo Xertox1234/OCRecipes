@@ -31,8 +31,11 @@ function slotFor(block: CoachBlock): PendingSlot {
     case "write_card":
       return block.status === "live" ? "tall" : "short";
     case "day_progress":
+    case "day_log":
+    case "grocery_list":
     case "suggestion_list":
     case "meal_plan_card":
+    case "week_plan":
     case "week_progress":
     case "weekly_report":
     case "layout_panel":

@@ -62,17 +62,17 @@ Owner ruling, 2026-12-22: "Free can see and use anything that does not use or ma
 
 ## 2. Week plan
 
-| Topic            | Decision                                                                                                                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Card             | New kind `week_plan`: tonight's meal as the large picture, the next three as small ones. "Open the week" shows all seven days full height.                                                                     |
-| Move a meal      | Full-height view only, so dragging never fights the chat's scroll. Hold to lift, drag to a day, let go to save, with Undo. Dinner stays dinner; if that day already has one, the moved meal is added after it. |
-| Without dragging | Tap a meal, pick a day, "Move to Friday". This is the path for VoiceOver, TalkBack and Reduce Motion.                                                                                                          |
-| Server           | New `PATCH /api/meal-plan/items/:id/date`, for the user's own items only. No route changes a planned meal's day today: `items/:id` changes who it is for, and `reorder` only the order. No database change.    |
-| Eaten meals      | Can't move, because the log belongs to that day. The server refuses with 409, under a row lock, so a move and a "Log it" at the same moment can't both win.                                                    |
-| If a move fails  | The meal goes back and a line says it didn't move.                                                                                                                                                             |
-| Empty day        | "Add a meal" opens the Coach's own Browse Recipes screen for that day and meal, which already adds the recipe and comes back.                                                                                  |
-| "Shop for it"    | Makes a grocery list from the week with the existing route, then shows it as a receipt with Open and Undo (Undo deletes that new list).                                                                        |
-| Family           | Meals for the household or one person keep their label.                                                                                                                                                        |
+| Topic            | Decision                                                                                                                                                                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Card             | New kind `week_plan`: tonight's meal as the large picture, the next three as small ones. "Open the week" shows all seven days full height: today and the next six, the same days as the card (owner ruling 2026-12-22; the mockup drew Monday to Sunday).                                        |
+| Move a meal      | Full-height view only, so dragging never fights the chat's scroll. Hold to lift, drag to a day, let go to save, with Undo. Dinner stays dinner; if that day already has one, the moved meal is added after it.                                                                                   |
+| Without dragging | Tap a meal, pick a day, "Move to Friday". This is the path for VoiceOver, TalkBack and Reduce Motion.                                                                                                                                                                                            |
+| Server           | New `PATCH /api/meal-plan/items/:id/date`, for the user's own items only. No route changes a planned meal's day today: `items/:id` changes who it is for, and `reorder` only the order. No database change.                                                                                      |
+| Eaten meals      | Can't move, because the log belongs to that day. The server refuses with 409, under a row lock, so a move and a "Log it" at the same moment can't both win.                                                                                                                                      |
+| If a move fails  | The meal goes back and a line says it didn't move.                                                                                                                                                                                                                                               |
+| Empty day        | "Add a meal" closes the week and opens the Coach's own Browse Recipes screen for that day's dinner. One tap adds a recipe; a community recipe is first copied into your own. The week then opens again at that day.                                                                              |
+| "Shop for it"    | Makes a grocery list from the week with the existing route, then shows it as a receipt with Open and Undo (Undo deletes that new list, so it goes once the list has been opened, and it keeps a list that has changed since). Meals with no ingredients saved make no list, and the app says so. |
+| Family           | Meals for the household or one person keep their label.                                                                                                                                                                                                                                          |
 
 ## 3. Grocery list
 
@@ -83,7 +83,7 @@ Owner ruling, 2026-12-22: "Free can see and use anything that does not use or ma
 | Remove          | Swipe left, with Undo, as today.                                                                                                                                                                                                                                                                                                          |
 | Pantry          | One button at the bottom, "Put 4 items in the pantry", for ticked items not there yet. For everyone. It needs a new route that adds them in one go: today's adds one item per call and allows 30 calls a minute. If some can't be added, it says how many went in. Today's Grocery screen keeps its own swipes, where right means Pantry. |
 | Amounts         | − and + on each row, with today's rules for units and remembered amounts. Tap the amount to type one.                                                                                                                                                                                                                                     |
-| Allergy flags   | Shown as on today's list, whose route already returns them.                                                                                                                                                                                                                                                                               |
+| Allergy flags   | None, as on today's list: its route returns them, but no screen draws them.                                                                                                                                                                                                                                                               |
 | Deleted list    | The card says "This list was deleted" and has no buttons.                                                                                                                                                                                                                                                                                 |
 | Without swiping | With a screen reader or Reduce Motion the swipes become buttons, as `SwipeableRow` does today.                                                                                                                                                                                                                                            |
 
@@ -154,6 +154,44 @@ to L15 and L18 with their cards, L22 to L24 with the accessibility work.
 - **App:** the logic in `*-utils.ts` files: drop target, docked line, word matching, timer pause.
 - **Screens:** iOS Simulator and Android, light and dark, Reduce Motion, large text.
 - **Owner's phones:** drag, swipe and voice, because a simulator can't show how they feel.
+
+### Phone gate: the week plan
+
+Built and checked on the iOS Simulator only; no Android device was at hand. The Coach offers the
+card before these are done, so they come first at the gate.
+
+Samsung:
+
+- Back closes the move list first, then the week.
+- "Add a meal", then Back: at once, and after a few seconds. The week opens again at that day.
+- Hold a meal and drag it to another day, also near the top and bottom edges.
+- "Shop for it", then Open, and Undo on a second one.
+- TalkBack: open the week, move a meal from its list, close the week, and the focus is back on the
+  card. The chat behind the week is not read out.
+
+iPhone:
+
+- The same drag, and the same round with VoiceOver.
+- The largest text size, and the week opened with no connection.
+
+### Phone gate: the grocery list
+
+Built and checked on the iOS Simulator only, as above.
+
+Samsung:
+
+- In the chat and in the full list: swipe an item right to tick it and left to remove it, then Undo.
+  Scroll up and down starting on an item.
+- Tap an amount: the picker opens over the full list, and closes back to it.
+- Back closes the picker first, then the list.
+- "Put items in the pantry", then look in the pantry.
+- TalkBack: tick, change an amount, remove, and Undo. Close the list, and the focus is back on its
+  button. The chat behind the list is not read out.
+
+iPhone:
+
+- The same swipes, and the same round with VoiceOver.
+- The largest text size, and the list opened with no connection.
 
 ## What needs the owner
 

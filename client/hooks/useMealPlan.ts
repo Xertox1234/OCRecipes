@@ -1,14 +1,26 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { ApiError, OfflineError } from "@/lib/api-error";
 import { apiRequest } from "@/lib/query-client";
-import { QUERY_KEYS, RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
+import {
+  QUERY_KEYS,
+  RECIPE_SEARCH_KEYS,
+  isPlannedMealsQuery,
+} from "@/lib/query-keys";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { setPendingAudience, takePendingAudience } from "@/lib/plan-audience";
+import { ErrorCode } from "@shared/constants/error-codes";
 import type { MealPlanItem } from "@shared/schema";
 import type { CreateMealPlanRecipeInput } from "@/hooks/useMealPlanRecipes";
 import type { MealPlanItemWithRelations } from "@shared/types/meal-plan";
 import type { MealAudience } from "@shared/types/family";
 
-/** Invalidate only meal-plan item queries, not recipes/catalog queries.
+/** Invalidate only meal-plan item queries (and the day log, which lists a
+ *  day's planned meals), not recipes/catalog queries.
  *  Item queries use key ["/api/meal-plan", startDate, endDate] while recipe
  *  queries use ["/api/meal-plan/recipes", ...] so an exact match on the first
  *  element is sufficient to distinguish them. */
@@ -16,10 +28,7 @@ export function invalidateMealPlanItems(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   void queryClient.invalidateQueries({
-    predicate: (query) => {
-      const key = query.queryKey;
-      return Array.isArray(key) && key[0] === "/api/meal-plan";
-    },
+    predicate: isPlannedMealsQuery,
   });
 }
 
@@ -76,6 +85,8 @@ export function useAddMealPlanItem() {
     mutationFn: async (item: {
       recipeId?: number | null;
       scannedItemId?: number | null;
+      /** Copied into the user's own recipes by the same server call. */
+      communityRecipeId?: number;
       /** Create this recipe together with the plan item in one server call. */
       recipe?: Omit<CreateMealPlanRecipeInput, "sourceCommunityRecipeId">;
       plannedDate: string;
@@ -103,8 +114,8 @@ export function useAddMealPlanItem() {
     },
     onSuccess: (_created, variables) => {
       invalidateMealPlanItems(queryClient);
-      if (variables.recipe) {
-        // An inline recipe was created too — keep the recipe lists fresh.
+      if (variables.recipe || variables.communityRecipeId) {
+        // A recipe of the user's own was created too — keep the recipe lists fresh.
         void queryClient.invalidateQueries({
           queryKey: ["/api/meal-plan/recipes"],
         });
@@ -170,30 +181,85 @@ export function useRemoveMealPlanItem() {
   });
 }
 
-export function useConfirmMealPlanItem() {
+/**
+ * "Log it" records the meal at the moment it is sent, so an offline tap must
+ * fail at once: paused until reconnect (the default), it could log the meal on
+ * another day. Pairs with `networkMode: "always"`, as in useMealPlanRecipes.
+ */
+export function throwIfOffline(): void {
+  if (!onlineManager.isOnline()) throw new OfflineError();
+}
+
+/** A refusal with `code` means it was done already (another device): fine. */
+async function unlessAlready(
+  code: string,
+  request: Promise<unknown>,
+): Promise<void> {
+  try {
+    await request;
+  } catch (err) {
+    if (!(err instanceof ApiError && err.code === code)) throw err;
+  }
+}
+
+function refreshAfterConfirm(queryClient: ReturnType<typeof useQueryClient>) {
+  // The plan's days only: dailySummary's prefix already covers the day log,
+  // and matching it twice would send its read twice.
+  void queryClient.invalidateQueries({ queryKey: ["/api/meal-plan"] });
+  void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyBudget });
+  // Returned, so the mutation stays pending until the day shows the change:
+  // the button must not offer the same tap again in between.
+  return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailySummary });
+}
+
+interface ConfirmOptions {
+  /** Runs even when the caller has unmounted by then, unlike an `onError`
+   *  given to `mutate`: a Coach card leaves the list when scrolled away. */
+  onError?: (id: number) => void;
+}
+
+export function useConfirmMealPlanItem(options?: ConfirmOptions) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    networkMode: "always",
     mutationFn: async (id: number) => {
+      throwIfOffline();
       // X-Timezone is required here, not decorative: the server buckets the
       // duplicate-confirmation check by the civil day of the item's
       // `plannedDate` in THIS zone. `apiRequest` does not add the header
       // automatically — every caller passes it explicitly — so omitting it
       // silently falls back to UTC day bounds on the server.
-      const res = await apiRequest(
-        "POST",
-        `/api/meal-plan/items/${id}/confirm`,
-        undefined,
-        { headers: { "X-Timezone": getDeviceTimezone() } },
+      await unlessAlready(
+        ErrorCode.ALREADY_CONFIRMED,
+        apiRequest("POST", `/api/meal-plan/items/${id}/confirm`, undefined, {
+          headers: { "X-Timezone": getDeviceTimezone() },
+        }),
       );
-      return res.json();
     },
-    onSuccess: () => {
-      invalidateMealPlanItems(queryClient);
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailySummary });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyBudget });
+    onSuccess: () => refreshAfterConfirm(queryClient),
+    onError: (_err, id) => options?.onError?.(id),
+    // Its call sites (MealPlanDayScreen, the Coach's day log) toast on failure.
+    meta: { silentError: true },
+  });
+}
+
+/** Undo "Log it": the meal's log is removed and the meal is planned again. */
+export function useUndoConfirmMealPlanItem(options?: ConfirmOptions) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (id: number) => {
+      throwIfOffline();
+      await unlessAlready(
+        ErrorCode.NOT_FOUND,
+        apiRequest("DELETE", `/api/meal-plan/items/${id}/confirm`),
+      );
     },
-    // Its one call site (MealPlanDayScreen) already toasts on failure.
+    onSuccess: () => refreshAfterConfirm(queryClient),
+    onError: (_err, id) => options?.onError?.(id),
+    // Its call site (the Coach's day log) toasts on failure.
     meta: { silentError: true },
   });
 }

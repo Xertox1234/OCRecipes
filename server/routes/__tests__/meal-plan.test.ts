@@ -9,6 +9,7 @@ import { register } from "../meal-plan";
 import { autoGenerateRecipeImage } from "../../services/recipe-auto-image";
 import { dishImageKey } from "../../lib/dish-image-key";
 import {
+  createMockCommunityRecipe,
   createMockMealPlanRecipe,
   createMockMealPlanItem,
   createMockScannedItem,
@@ -38,17 +39,20 @@ vi.mock("../../storage", () => ({
     removeMealPlanItem: vi.fn(),
     getConfirmedMealPlanItemIds: vi.fn(),
     createMealPlanConfirmLog: vi.fn(),
+    deleteMealPlanConfirmLog: vi.fn(),
     getPantryItems: vi.fn(),
     getUserProfile: vi.fn(),
     getUser: vi.fn(),
     reorderMealPlanItems: vi.fn(),
     updateMealPlanItemAudience: vi.fn(),
     changeMealPlanItemSource: vi.fn(),
+    moveMealPlanItem: vi.fn(),
     getFamilyProfile: vi.fn(),
     countFamilyProfiles: vi.fn(),
     createMealPlanFromSuggestions: vi.fn(),
     getDishImageUrl: vi.fn(),
     recordDishImage: vi.fn(),
+    getVisibleCommunityRecipesByIds: vi.fn(),
     incrementRecipePopularity: vi.fn().mockResolvedValue(undefined),
   },
 }));
@@ -1047,6 +1051,140 @@ describe("Meal Plan Routes", () => {
       });
     });
 
+    describe("community recipe (copied and planned)", () => {
+      const body = {
+        communityRecipeId: 44,
+        plannedDate: "2025-01-01",
+        mealType: "dinner",
+      };
+      const post = (over: object = {}) =>
+        request(app)
+          .post("/api/meal-plan/items")
+          .set("Authorization", "Bearer token")
+          .send({ ...body, ...over });
+
+      it("copies the recipe into the caller's own and plans it in one storage call", async () => {
+        vi.mocked(storage.getVisibleCommunityRecipesByIds).mockResolvedValue([
+          createMockCommunityRecipe({
+            id: 44,
+            authorId: "someone-else",
+            title: "Lentil stew",
+            caloriesPerServing: "410",
+            ingredients: [{ name: "lentils", quantity: "", unit: "cup" }],
+          }),
+        ]);
+        vi.mocked(storage.createMealPlanFromSuggestions).mockResolvedValue([
+          { recipeId: 31, mealPlanItemId: 7 },
+        ]);
+
+        const res = await post({ servings: "3", userId: "attacker" });
+
+        expect(res.status).toBe(201);
+        expect(res.body).toEqual({
+          id: 7,
+          recipeId: 31,
+          plannedDate: "2025-01-01",
+          mealType: "dinner",
+        });
+        expect(storage.getVisibleCommunityRecipesByIds).toHaveBeenCalledWith(
+          [44],
+          "1",
+        );
+        expect(storage.createMealPlanFromSuggestions).toHaveBeenCalledWith([
+          {
+            recipe: expect.objectContaining({
+              userId: "1",
+              title: "Lentil stew",
+              caloriesPerServing: "410",
+              mealTypes: ["dinner"],
+              sourceType: "community_copy",
+            }),
+            ingredients: [
+              expect.objectContaining({
+                name: "lentils",
+                quantity: null,
+                unit: "cup",
+                displayOrder: 0,
+              }),
+            ],
+            planItem: {
+              userId: "1",
+              plannedDate: "2025-01-01",
+              mealType: "dinner",
+              servings: "3",
+              audience: "self",
+              familyProfileId: null,
+            },
+          },
+        ]);
+        expect(storage.incrementRecipePopularity).toHaveBeenCalledWith(
+          44,
+          "mealPlan",
+          "1",
+        );
+        expect(autoGenerateRecipeImage).not.toHaveBeenCalled();
+      });
+
+      it("404 for a recipe the caller can't see, and saves nothing", async () => {
+        vi.mocked(storage.getVisibleCommunityRecipesByIds).mockResolvedValue(
+          [],
+        );
+        const res = await post();
+        expect(res.status).toBe(404);
+        expect(storage.createMealPlanFromSuggestions).not.toHaveBeenCalled();
+        expect(storage.addMealPlanItem).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["another source", { recipeId: 1 }],
+        [
+          "an id past the Postgres integer range",
+          { communityRecipeId: 2 ** 31 },
+        ],
+      ])("400 with %s", async (_, over) => {
+        const res = await post(over);
+        expect(res.status).toBe(400);
+        expect(storage.getVisibleCommunityRecipesByIds).not.toHaveBeenCalled();
+      });
+
+      it("saves one copy when a double tap sends two overlapping requests, and lets a different meal through", async () => {
+        vi.mocked(storage.getVisibleCommunityRecipesByIds).mockResolvedValue([
+          createMockCommunityRecipe({ id: 44 }),
+        ]);
+        vi.mocked(storage.createMealPlanFromSuggestions).mockResolvedValue([
+          { recipeId: 32, mealPlanItemId: 8 },
+        ]);
+        const pending: (() => void)[] = [];
+        vi.mocked(storage.createMealPlanFromSuggestions).mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              pending.push(() =>
+                resolve([{ recipeId: 31, mealPlanItemId: 7 }]),
+              );
+            }),
+        );
+
+        const first = post().then((r) => r);
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        const second = await post();
+        const lunch = await post({ mealType: "lunch" });
+        pending.splice(0).forEach((go) => go());
+
+        expect(second.status).toBe(409);
+        expect(second.body.code).toBe("REQUEST_IN_FLIGHT");
+        expect(lunch.status).toBe(201);
+        expect((await first).status).toBe(201);
+        expect(storage.createMealPlanFromSuggestions).toHaveBeenCalledTimes(2);
+      });
+
+      it("checks who the meal is for before copying", async () => {
+        mockFamily({ premium: false });
+        const res = await post({ audience: "shared" });
+        expect(res.status).toBe(403);
+        expect(storage.createMealPlanFromSuggestions).not.toHaveBeenCalled();
+      });
+    });
+
     describe("inline recipe (atomic create + plan)", () => {
       const inlineBody = {
         recipe: {
@@ -1329,6 +1467,64 @@ describe("Meal Plan Routes", () => {
         .send({ items: [{ id: 1, sortOrder: 0 }] });
       expect(res.status).toBe(200);
       expect(storage.updateMealPlanItemAudience).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("PATCH /api/meal-plan/items/:id/date", () => {
+    const move = (id: string, body: object) =>
+      request(app)
+        .patch(`/api/meal-plan/items/${id}/date`)
+        .set("Authorization", "Bearer token")
+        .send(body);
+
+    it("moves the meal, on any plan (200)", async () => {
+      vi.mocked(storage.moveMealPlanItem).mockResolvedValue({
+        status: "moved",
+        item: createMockMealPlanItem({ id: 3, plannedDate: "2026-05-15" }),
+      });
+      const res = await move("3", { plannedDate: "2026-05-15" });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: 3, plannedDate: "2026-05-15" });
+      expect(storage.moveMealPlanItem).toHaveBeenCalledWith(
+        3,
+        expect.any(String),
+        "2026-05-15",
+      );
+      expect(storage.updateMealPlanItemAudience).not.toHaveBeenCalled();
+    });
+
+    it("400 for a bad id, a bad date or anything besides the date", async () => {
+      expect((await move("abc", { plannedDate: "2026-05-15" })).status).toBe(
+        400,
+      );
+      for (const body of [
+        {},
+        { plannedDate: "15-05-2026" },
+        { plannedDate: "2026-02-30" },
+        { plannedDate: "0000-01-01" },
+        { plannedDate: "2026-05-15", mealType: "lunch" },
+      ]) {
+        expect((await move("3", body)).status).toBe(400);
+      }
+      expect(storage.moveMealPlanItem).not.toHaveBeenCalled();
+    });
+
+    it("404 for a meal that is not the caller's", async () => {
+      vi.mocked(storage.moveMealPlanItem).mockResolvedValue({
+        status: "not_found",
+      });
+      const res = await move("3", { plannedDate: "2026-05-15" });
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe("NOT_FOUND");
+    });
+
+    it("409 for a meal already logged", async () => {
+      vi.mocked(storage.moveMealPlanItem).mockResolvedValue({
+        status: "confirmed",
+      });
+      const res = await move("3", { plannedDate: "2026-05-15" });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("ALREADY_CONFIRMED");
     });
   });
 
@@ -1796,6 +1992,37 @@ describe("Meal Plan Routes", () => {
       expect(res.status).toBe(500);
       expect(res.body.error).toBe("Failed to confirm meal");
       expect(reportError).toHaveBeenCalledWith(error, "confirm meal");
+    });
+  });
+
+  describe("DELETE /api/meal-plan/items/:id/confirm", () => {
+    const undo = (id: string) =>
+      request(app)
+        .delete(`/api/meal-plan/items/${id}/confirm`)
+        .set("Authorization", "Bearer token");
+
+    it("takes back the user's own Log it, on any plan", async () => {
+      vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("free");
+      vi.mocked(storage.deleteMealPlanConfirmLog).mockResolvedValue(true);
+      const res = await undo("5");
+      expect(res.status).toBe(204);
+      expect(storage.deleteMealPlanConfirmLog).toHaveBeenCalledWith(5, "1");
+    });
+
+    it("is a 404 when the meal has no log to take back", async () => {
+      vi.mocked(storage.deleteMealPlanConfirmLog).mockResolvedValue(false);
+      expect((await undo("5")).status).toBe(404);
+    });
+
+    it("is a 400 for an id that isn't one", async () => {
+      expect((await undo("abc")).status).toBe(400);
+    });
+
+    it("is a 500 when storage fails", async () => {
+      vi.mocked(storage.deleteMealPlanConfirmLog).mockRejectedValue(
+        new Error("DB error"),
+      );
+      expect((await undo("5")).status).toBe(500);
     });
   });
 

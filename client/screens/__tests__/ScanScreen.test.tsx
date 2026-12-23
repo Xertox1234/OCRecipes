@@ -158,7 +158,11 @@ vi.mock("@infinitered/react-native-mlkit-text-recognition", () => ({
   recognizeText: mockRecognizeText,
 }));
 vi.mock("react-native-vision-camera-barcode-scanner", () => ({
-  useBarcodeScannerOutput: vi.fn(() => ({})),
+  // A 1280x720 buffer: the test's pixel box lands mid-screen.
+  useBarcodeScannerOutput: vi.fn(() => ({
+    currentResolution: { width: 1280, height: 720 },
+    outputOrientation: "up",
+  })),
 }));
 vi.mock("react-native-gesture-handler", () => ({
   GestureDetector: ({ children }: { children: React.ReactNode }) => children,
@@ -345,6 +349,16 @@ beforeEach(() => {
     return { json: async () => ({}) } as Response;
   });
 });
+
+/**
+ * Runs `read` as camera frame `i`, 200 ms after the one before: a barcode
+ * locks by how long it is held, so seven frames (1.2 s) are enough.
+ */
+function atFrame(i: number, read: () => void) {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000 + i * 200);
+  read();
+  now.mockRestore();
+}
 
 describe("ScanScreen — mounts with the new auto-advance/gesture wiring", () => {
   // Step 1 of the guided barcode flow scans by itself: no shutter at all.
@@ -748,16 +762,16 @@ describe("ScanScreen — barcode lock wiring (stale-closure regression, PR #654)
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
 
     // Sequential calls with an effect flush between each — mirrors real frame
-    // cadence, where React commits between native callback invocations. Lock
-    // needs 6 matching frames (frameCount/7 ≥ 0.85).
+    // cadence, where React commits between native callback invocations. Reads
+    // come 200 ms apart on a fake clock; the hold is over within 1.2 s.
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
 
@@ -905,13 +919,13 @@ describe("ScanScreen — barcode-lock chip shows the top flag (Task 14)", () => 
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
 
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
 
@@ -954,13 +968,13 @@ describe("ScanScreen — scan-lock chip filters info-level flags (final-review f
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
 
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
   };
@@ -1093,13 +1107,13 @@ describe("ScanScreen — scan-lock chip ranks safety tier before severity (fix r
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
 
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
 
@@ -1132,13 +1146,13 @@ describe("ScanScreen — the shutter captures from LABEL_PROMPTED (whole-branch 
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
 
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
   };
@@ -1218,7 +1232,7 @@ describe("ScanScreen — the shutter captures from LABEL_PROMPTED (whole-branch 
         {
           rawValue: "0778918011332",
           format: "ean-13",
-          boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+          boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
         },
       ] as Parameters<NonNullable<typeof handler>>[0]);
     });
@@ -1238,7 +1252,7 @@ describe("ScanScreen — the shutter captures from LABEL_PROMPTED (whole-branch 
         {
           rawValue: "0778918011332",
           format: "ean-13",
-          boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+          boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
         },
       ] as Parameters<NonNullable<typeof handler>>[0]);
     });
@@ -1428,13 +1442,13 @@ describe("ScanScreen — fetchProductInfo Warning haptic is gated on liveness (a
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
 
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
   };
@@ -1738,12 +1752,12 @@ describe("ScanScreen — abandoned capture files are deleted (audit L2)", () => 
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
 
@@ -1831,12 +1845,12 @@ describe("ScanScreen — Retake keeps the wizard's progress", () => {
       {
         rawValue: "0778918011332",
         format: "ean-13",
-        boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
       },
     ] as Parameters<NonNullable<typeof firstHandler>>[0];
     for (let i = 0; i < 7; i++) {
       await act(async () => {
-        firstHandler!(frame);
+        atFrame(i, () => firstHandler!(frame));
       });
     }
     fireEvent.click(await screen.findByLabelText("Next: nutrition →"));
@@ -2076,7 +2090,7 @@ describe("ScanScreen — shutter and smart-confirm re-entrancy guards (React Com
     {
       rawValue: "0778918011332",
       format: "ean-13",
-      boundingBox: { left: 0.3, top: 0.4, right: 0.7, bottom: 0.6 },
+      boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
     },
   ];
 
@@ -2215,7 +2229,9 @@ describe("ScanScreen — shutter and smart-confirm re-entrancy guards (React Com
 
     await act(async () => {
       for (let i = 0; i < 7; i++) {
-        handler(BARCODE_FRAME as Parameters<typeof handler>[0]);
+        atFrame(i, () =>
+          handler(BARCODE_FRAME as Parameters<typeof handler>[0]),
+        );
       }
     });
 

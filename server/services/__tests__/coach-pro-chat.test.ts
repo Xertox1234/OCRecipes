@@ -62,7 +62,7 @@ import {
   type AiCallContext,
   type AiCallRecord,
 } from "../../lib/ai-call-context";
-import { OFFER_TEXT } from "../recipe-finder/fallback-text";
+import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
 // ── Mocks ───────────────────────────────────────────────────
 
@@ -1313,6 +1313,8 @@ describe("handleCoachChat", () => {
   describe("today's logged foods", () => {
     const logged = [
       {
+        id: 2,
+        mealPlanItemId: null,
         name: "Oatmeal",
         mealType: "breakfast",
         servings: "1",
@@ -1323,6 +1325,8 @@ describe("handleCoachChat", () => {
         loggedAt: new Date("2026-12-19T14:00:00Z"),
       },
       {
+        id: 1,
+        mealPlanItemId: null,
         name: "Chicken wrap",
         mealType: "lunch",
         servings: "1",

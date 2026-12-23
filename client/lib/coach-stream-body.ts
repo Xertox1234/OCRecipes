@@ -11,6 +11,8 @@ export interface CoachStreamExtras {
   openingBrief?: BriefForm;
   /** Coach write cards (spec 2026-11-09): this app can show them. */
   writeCards?: boolean;
+  /** Sent from the new Coach home, which draws HOME_CARD_KINDS as well. */
+  homeCards?: boolean;
   /** The live card on screen and the user's edits to it. */
   liveCard?: { cardId: string; edits: WriteCardEdits };
   /**
@@ -59,6 +61,16 @@ export const EXTRA_CARD_KINDS = [
   "family_allergy",
 ] as const;
 
+/**
+ * Kinds only the new Coach home draws (Coach v2 Phase 4). Today's Coach and
+ * the voice call share EXTRA_CARD_KINDS and must not name these. "day_log":
+ * the day card with its meals; the server sends it in place of day_progress.
+ * "week_plan": the meals planned for today and the next six days, which open
+ * into the full week. "grocery_list": one saved list, to tick and to open in
+ * full.
+ */
+const HOME_CARD_KINDS = ["day_log", "week_plan", "grocery_list"] as const;
+
 /** The POST body for a coach message; unset extras are left out. */
 export function buildCoachStreamBody(
   content: string,
@@ -72,7 +84,10 @@ export function buildCoachStreamBody(
   if (extras?.openingBrief) body.openingBrief = extras.openingBrief;
   if (extras?.writeCards) {
     body.writeCards = true;
-    body.cardKinds = [...EXTRA_CARD_KINDS];
+    body.cardKinds = [
+      ...EXTRA_CARD_KINDS,
+      ...(extras.homeCards ? HOME_CARD_KINDS : []),
+    ];
   }
   if (extras?.liveCard) body.liveCard = extras.liveCard;
   if (extras?.regenerateOf) body.regenerateOf = extras.regenerateOf;

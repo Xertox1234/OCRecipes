@@ -23,6 +23,10 @@ export interface WriteCardSession {
   atOnceClosed: boolean;
   /** Coach v2 meal estimate: "Just curious" folded it without logging. */
   curious: boolean;
+  /** Coach v2 home: undone here, and not opened again with "Add again". */
+  undone: boolean;
+  /** Coach v2 home: the failed save may work if tried again. */
+  retry: boolean;
 }
 
 const EMPTY: WriteCardSession = {
@@ -36,6 +40,8 @@ const EMPTY: WriteCardSession = {
   undoVisible: false,
   atOnceClosed: false,
   curious: false,
+  undone: false,
+  retry: false,
 };
 
 const sessions = new Map<string, WriteCardSession>();

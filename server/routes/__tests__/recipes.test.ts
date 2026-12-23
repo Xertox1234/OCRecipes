@@ -475,6 +475,20 @@ describe("Recipes Routes", () => {
       expect(res.status).toBe(200);
     });
 
+    it("refuses a recipe we have taken down", async () => {
+      vi.mocked(storage.updateRecipePublicStatus).mockResolvedValue(
+        "taken_down",
+      );
+
+      const res = await request(app)
+        .post("/api/recipes/1/share")
+        .set("Authorization", "Bearer token")
+        .send({ isPublic: true });
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("RECIPE_TAKEN_DOWN");
+    });
+
     it("returns 404 for unowned recipe", async () => {
       vi.mocked(storage.updateRecipePublicStatus).mockResolvedValue(undefined);
 

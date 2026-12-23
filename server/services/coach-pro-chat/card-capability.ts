@@ -25,6 +25,8 @@ export interface CardCapability {
   quickLog: boolean;
   dayProgress: boolean;
   weekProgress: boolean;
+  weekPlan: boolean;
+  groceryList: boolean;
   moreCharts: boolean;
   labelCompare: boolean;
   weeklyReport: boolean;
@@ -48,6 +50,8 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
     quickLog: on(params.quickLog),
     dayProgress: on(params.dayProgressCard),
     weekProgress: on(params.weekProgressCard),
+    weekPlan: on(params.weekPlanCard),
+    groceryList: on(params.groceryListCard),
     moreCharts: on(params.moreCharts),
     labelCompare: on(params.labelCompareCard),
     weeklyReport: on(params.weeklyReportCard),

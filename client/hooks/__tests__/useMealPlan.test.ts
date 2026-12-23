@@ -6,9 +6,12 @@ import {
   useAddMealPlanItem,
   useRemoveMealPlanItem,
   useConfirmMealPlanItem,
+  useUndoConfirmMealPlanItem,
   useUpdateMealPlanItemAudience,
 } from "../useMealPlan";
 import { clearPendingAudience, setPendingAudience } from "@/lib/plan-audience";
+import { onlineManager } from "@tanstack/react-query";
+import { ApiError, OfflineError } from "@/lib/api-error";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 
 const { mockApiRequest } = vi.hoisted(() => ({
@@ -100,6 +103,26 @@ describe("useMealPlan", () => {
         item,
       );
       expect(invalidateSpy).toHaveBeenCalled();
+    });
+
+    it("refreshes the user's recipes after a community recipe, which is copied into them", async () => {
+      const { wrapper, queryClient } = createQueryWrapper();
+      mockApiRequest.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ id: 1 }),
+      });
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+      const { result } = renderHook(() => useAddMealPlanItem(), { wrapper });
+      await act(async () => {
+        await result.current.mutateAsync({
+          communityRecipeId: 44,
+          plannedDate: "2024-01-01",
+          mealType: "dinner",
+        });
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["/api/meal-plan/recipes"],
+      });
     });
 
     it("also invalidates recipe lists when an inline recipe is sent", async () => {
@@ -344,5 +367,68 @@ describe("useMealPlan", () => {
         queryKey: ["/api/daily-budget"],
       });
     });
+  });
+
+  describe("Log it and its Undo", () => {
+    afterEach(() => onlineManager.setOnline(true));
+
+    const run = async (
+      hook: typeof useConfirmMealPlanItem | typeof useUndoConfirmMealPlanItem,
+    ) => {
+      const { wrapper, queryClient } = createQueryWrapper();
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+      const { result } = renderHook(() => hook(), { wrapper });
+      await act(async () => {
+        result.current.mutate(7);
+      });
+      await waitFor(() => expect(result.current.isPending).toBe(false));
+      return { result, invalidateSpy };
+    };
+
+    it("undo removes the log and refreshes the day", async () => {
+      mockApiRequest.mockResolvedValue({ ok: true });
+      const { result, invalidateSpy } = await run(useUndoConfirmMealPlanItem);
+      expect(result.current.isSuccess).toBe(true);
+      expect(mockApiRequest).toHaveBeenCalledWith(
+        "DELETE",
+        "/api/meal-plan/items/7/confirm",
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["/api/daily-summary"],
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["/api/daily-budget"],
+      });
+    });
+
+    it.each([
+      ["already logged", useConfirmMealPlanItem, "ALREADY_CONFIRMED", 409],
+      ["already undone", useUndoConfirmMealPlanItem, "NOT_FOUND", 404],
+    ] as const)("%s elsewhere is not a failure", async (_n, hook, code, st) => {
+      mockApiRequest.mockRejectedValue(new ApiError(`${st}: x`, code, st));
+      const { result, invalidateSpy } = await run(hook);
+      expect(result.current.isSuccess).toBe(true);
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["/api/daily-summary"],
+      });
+    });
+
+    it("a planned meal that is gone is still a failure to log", async () => {
+      mockApiRequest.mockRejectedValue(
+        new ApiError("404: x", "NOT_FOUND", 404),
+      );
+      const { result } = await run(useConfirmMealPlanItem);
+      expect(result.current.isError).toBe(true);
+    });
+
+    it.each([useConfirmMealPlanItem, useUndoConfirmMealPlanItem])(
+      "offline, fails at once: sent later it would log on another day",
+      async (hook) => {
+        onlineManager.setOnline(false);
+        const { result } = await run(hook);
+        expect(result.current.error).toBeInstanceOf(OfflineError);
+        expect(mockApiRequest).not.toHaveBeenCalled();
+      },
+    );
   });
 });

@@ -404,12 +404,17 @@ export type UndoWriteCardResult =
  * Reverts a save made within the undo window. The card goes back to `live` so
  * the user can fix it and save again — unless a newer card went live since,
  * in which case it becomes `expired` (never two live cards).
+ *
+ * `isClosed` says whether a card's day is over. That is worked out when a card
+ * is read, so its row can still say live: here such a card is written as
+ * `expired`, and does not count as a newer one.
  */
 export async function undoWriteCard(
   id: string,
   userId: string,
   revert: (tx: WriteCardTx, card: CoachWriteCard) => Promise<void>,
   now: Date = new Date(),
+  isClosed: (card: CoachWriteCard) => boolean = () => false,
 ): Promise<UndoWriteCardResult> {
   return db.transaction(async (tx) => {
     const [card] = await tx
@@ -427,19 +432,29 @@ export async function undoWriteCard(
     await revert(tx, card);
 
     const [otherLive] = await tx
-      .select({ id: coachWriteCards.id })
+      .select()
       .from(coachWriteCards)
       .where(
         and(
           eq(coachWriteCards.conversationId, card.conversationId),
+          eq(coachWriteCards.userId, userId),
           eq(coachWriteCards.status, "live"),
           ne(coachWriteCards.id, id),
         ),
-      );
+      )
+      .for("update");
+    const otherClosed = !!otherLive && isClosed(otherLive);
+    if (otherClosed) {
+      await tx
+        .update(coachWriteCards)
+        .set({ status: "expired" })
+        .where(eq(coachWriteCards.id, otherLive.id));
+    }
+    const replaced = !!otherLive && !otherClosed;
     const [undone] = await tx
       .update(coachWriteCards)
       .set({
-        status: otherLive ? "expired" : "live",
+        status: replaced || isClosed(card) ? "expired" : "live",
         savedRefs: null,
         savedAt: null,
       })

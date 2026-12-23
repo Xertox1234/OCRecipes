@@ -42,7 +42,12 @@ export function CoachLiveExchange({
           <SkeletonCard label={status || "Your Coach is thinking"} />
         )
       ) : pendingReply !== null ? (
-        <ChatBubble role="assistant" content={pendingReply} />
+        pendingReply.trim().length > 0 ? (
+          <ChatBubble role="assistant" content={pendingReply} />
+        ) : (
+          // Only a card came: it is drawn from the saved copy.
+          <SkeletonCard label="Your Coach is thinking" />
+        )
       ) : null}
     </View>
   );

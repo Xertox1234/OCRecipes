@@ -5,6 +5,8 @@
  */
 export interface TimelineMessage {
   id: number;
+  /** The chat it was sent in: the timeline joins them all. */
+  conversationId: number;
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: string;
@@ -147,6 +149,17 @@ export function topVisibleDay(
   let top: { index: number; item: TimelineRow } | null = null;
   for (const v of visible) if (!top || v.index < top.index) top = v;
   return top ? top.item.day : null;
+}
+
+/** The messages on screen, by id. */
+export function visibleMessageIds(
+  visible: readonly { item: TimelineRow }[],
+): ReadonlySet<number> {
+  const ids = new Set<number>();
+  for (const { item } of visible) {
+    if (item.kind === "message") ids.add(item.message.id);
+  }
+  return ids;
 }
 
 /** The newest message id in the loaded timeline, or null when empty. */

@@ -22,6 +22,7 @@ import {
   mealPlanRecipes,
   mealPlanItems,
   recipeIngredients,
+  dailyLogs,
   scannedItems,
   familyProfiles,
 } from "@shared/schema";
@@ -309,6 +310,47 @@ describe("meal-plan-analytics storage", () => {
       );
       const names = ings.map((i) => i.name).sort();
       expect(names).toEqual(["flour", "sugar"]);
+    });
+
+    it("skips meals already eaten, only when asked", async () => {
+      const names = ["flour", "rice"];
+      for (const name of names) {
+        const recipe = await createRecipe(testUser.id);
+        await tx
+          .insert(recipeIngredients)
+          .values({ recipeId: recipe.id, name, displayOrder: 0 });
+        const [item] = await tx
+          .insert(mealPlanItems)
+          .values({
+            userId: testUser.id,
+            recipeId: recipe.id,
+            plannedDate: "2026-05-16",
+            mealType: "dinner",
+          })
+          .returning();
+        if (name === "flour") {
+          await tx.insert(dailyLogs).values({
+            userId: testUser.id,
+            recipeId: recipe.id,
+            mealPlanItemId: item.id,
+            servings: "1",
+          });
+        }
+      }
+      const shopFor = async (options?: { skipEaten: boolean }) =>
+        (
+          await getMealPlanIngredientsForDateRange(
+            testUser.id,
+            "2026-05-15",
+            "2026-05-22",
+            undefined,
+            options,
+          )
+        )
+          .map((i) => i.name)
+          .sort();
+      expect(await shopFor()).toEqual(names);
+      expect(await shopFor({ skipEaten: true })).toEqual(["rice"]);
     });
 
     it("skips a soft-deleted recipe's ingredients", async () => {

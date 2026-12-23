@@ -7,7 +7,7 @@ import {
   QUEUE_TTL_MS,
   type QueuedMutation,
 } from "@/lib/offline-queue";
-import { QUERY_KEYS } from "@/lib/query-keys";
+import { QUERY_KEYS, isPlannedMealsQuery } from "@/lib/query-keys";
 import { tokenStorage } from "@/lib/token-storage";
 import { getDurableOwner, getActiveUserId } from "@/lib/durable-owner";
 
@@ -242,5 +242,7 @@ export async function drainQueue(): Promise<void> {
     // A replayed food log changes today's calories: refresh the daily-budget
     // header too. The bare prefix reaches the undated and every dated key.
     void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyBudget });
+    // A replayed delete takes the food's planned meals with it.
+    void queryClient.invalidateQueries({ predicate: isPlannedMealsQuery });
   }
 }

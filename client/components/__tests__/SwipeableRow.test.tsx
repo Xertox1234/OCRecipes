@@ -47,6 +47,25 @@ describe("SwipeableRow", () => {
     expect(onUsed).toHaveBeenCalledTimes(1);
   });
 
+  it("says which row a button is for, when given the words", () => {
+    mockReducedMotion.screenReaderEnabled = true;
+    renderComponent(
+      <SwipeableRow
+        rightAction={{
+          icon: "trash-2",
+          label: "Remove",
+          spokenLabel: "Remove Beans",
+          backgroundColor: "#D32F2F",
+          onAction: vi.fn(),
+        }}
+      >
+        <Text>Beans</Text>
+      </SwipeableRow>,
+    );
+    const button = screen.getByRole("button", { name: "Remove Beans" });
+    expect(button.textContent).toMatch(/Remove$/);
+  });
+
   it("renders children content", () => {
     renderComponent(
       <SwipeableRow>

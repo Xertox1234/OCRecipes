@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { PresetRecipeRow } from "../PresetRecipeRow";
 import type { SearchableRecipe } from "@shared/types/recipe-search";
@@ -53,5 +54,60 @@ describe("PresetRecipeRow FlatList props", () => {
     renderRow();
     expect(captured.value?.windowSize).toBe(5);
     expect(typeof captured.value?.getItemLayout).toBe("function");
+  });
+});
+
+describe("PresetRecipeRow cards", () => {
+  it("show which one is being added, and take no more taps on it", () => {
+    const onOpenRecipe = vi.fn();
+    const other = { id: "community:2", title: "Bean Soup" } as SearchableRecipe;
+    renderComponent(
+      <PresetRecipeRow
+        title="Quick"
+        recipes={[recipe, other]}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        onOpenRecipe={onOpenRecipe}
+        adds
+        addingId="community:1"
+      />,
+    );
+    const renderItem = captured.value?.renderItem as (info: {
+      item: SearchableRecipe;
+    }) => React.ReactElement;
+    const busy = renderComponent(renderItem({ item: recipe }));
+    expect(busy.queryByTestId("carousel-card-adding")).toBeTruthy();
+    fireEvent.click(busy.getByText("Pantry Pasta"));
+    expect(onOpenRecipe).not.toHaveBeenCalled();
+    busy.unmount();
+    const idle = renderComponent(renderItem({ item: other }));
+    expect(idle.queryByTestId("carousel-card-adding")).toBeNull();
+    fireEvent.click(idle.getByText("Bean Soup"));
+    expect(onOpenRecipe).toHaveBeenCalledExactlyOnceWith(other);
+  });
+
+  it.each([
+    [false, "Double tap to view recipe.", "Opens recipe details"],
+    [true, "Double tap to add to your plan.", "Adds it to your plan"],
+  ])("say what a tap does (adds: %s)", (adds, label, hint) => {
+    renderComponent(
+      <PresetRecipeRow
+        title="Quick"
+        recipes={[recipe]}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        onOpenRecipe={vi.fn()}
+        adds={adds}
+      />,
+    );
+    const renderItem = captured.value?.renderItem as (info: {
+      item: SearchableRecipe;
+    }) => React.ReactElement;
+    const { container } = renderComponent(renderItem({ item: recipe }));
+    const card = container.querySelector("[aria-label*='Pantry Pasta']");
+    expect(card?.getAttribute("aria-label")).toContain(label);
+    expect(card?.outerHTML).toContain(hint);
   });
 });

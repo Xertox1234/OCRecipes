@@ -1,4 +1,13 @@
 import type { ScanPhase } from "../types/scan-phase";
+import type { BarcodeFraming } from "../utils/barcode-framing";
+
+/** A barcode is seen but not in the frame: what keeps it from scanning. */
+export type BarcodeAim = Exclude<BarcodeFraming, "inside">;
+
+export const AIM_HINT: Record<BarcodeAim, string> = {
+  outside: "Move the barcode into the frame",
+  "too-big": "Move back a little",
+};
 
 export function getCoachMessage(
   phase: ScanPhase,
@@ -40,7 +49,8 @@ export function getCoachMessage(
  * The hint line in the camera shell: the step's own hint (`viewHint`, from
  * the flow view), escalated after 5 s / 10 s / 15 s with nothing caught on the
  * barcode flow's barcode step, "Hold steady…" while a barcode is tracked, and
- * quiet while a found / captured card is up. The generic flow never
+ * quiet while a found / captured card is up. A barcode in view but not in the
+ * frame (`aim`) says how to fix that instead. The generic flow never
  * escalates: it lines up a photo, and has no keypad to type a number on.
  */
 export function getFlowCoachMessage(
@@ -48,11 +58,13 @@ export function getFlowCoachMessage(
   viewHint: string,
   elapsedSeconds: number,
   flow: "barcode" | "generic",
+  aim: BarcodeAim | null = null,
 ): string {
   switch (phase.type) {
     case "IDLE":
     case "HUNTING": {
       if (!viewHint || flow !== "barcode") return viewHint;
+      if (aim) return AIM_HINT[aim];
       if (elapsedSeconds >= 15) return "Type the number";
       if (elapsedSeconds >= 10) return "Or tap ⚡ for torch";
       if (elapsedSeconds >= 5) return "Try moving closer";

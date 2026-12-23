@@ -33,6 +33,8 @@ import {
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import {
+  askAgainTexts,
+  replyText,
   latestAssistantId,
   liveCard,
   timelineCards,
@@ -49,12 +51,33 @@ import { EmptyState } from "@/components/EmptyState";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
+import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
+import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
+import { useShopForWeek } from "@/hooks/useShopForWeek";
+import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
+import CoachTodayLine from "@/components/coach/CoachTodayLine";
+import { CoachGroceryContext } from "@/components/coach/coach-grocery-context";
+import CoachGrocerySheet from "@/components/coach/CoachGrocerySheet";
+import CoachWeekSheet from "@/components/coach/CoachWeekSheet";
+import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { ShopWeekContext } from "@/components/coach/shop-week-context";
+import {
+  todayLineHidden,
+  todayLogReply,
+} from "@/components/coach/today-line-utils";
+import { CoachGeneratedRecipe } from "@/components/coach/CoachGeneratedRecipe";
+import {
+  type GeneratedRecipe,
+  generatedRecipe,
+} from "@/components/coach/generated-recipe-utils";
+import { useCoachHomeRecipes } from "@/hooks/useCoachHomeRecipes";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
 import CoachPlusMenu, {
   CoachPlusButton,
@@ -69,6 +92,7 @@ import {
   buildTimelineRows,
   dayLabel,
   timelineBody,
+  type TimelineMessage,
 } from "@/components/coach/timeline-utils";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
@@ -110,6 +134,7 @@ function HeaderButton({
 }
 
 const NO_BLOCKS: readonly CoachBlock[] = [];
+const NO_TEXTS: ReadonlyMap<number, string> = new Map();
 
 export default function CoachHomeScreen() {
   const { theme } = useTheme();
@@ -176,9 +201,39 @@ export default function CoachHomeScreen() {
     return timelineCards(map, isCoachPro);
   }, [rows, isCoachPro]);
 
+  // What "Ask again" on a closed save card sends. Without Coach Pro the
+  // reply could not bring a card back.
+  const askTexts = useMemo(
+    () => (isCoachPro ? askAgainTexts(rows) : NO_TEXTS),
+    [rows, isCoachPro],
+  );
+
+  // The recipes the Coach wrote: saved on the reply itself, not as a block.
+  const recipesByMessage = useMemo(() => {
+    const map = new Map<number, GeneratedRecipe>();
+    for (const row of rows) {
+      if (row.kind !== "message" || row.message.role !== "assistant") continue;
+      const made = generatedRecipe(row.message.metadata);
+      if (made) map.set(row.message.id, made);
+    }
+    return map;
+  }, [rows]);
+
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
   const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
+  // The docked "Today" line steps aside while today's day log is on screen.
+  const today = useLocalToday();
+  const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
+  const [dayLogVisible, setDayLogVisible] = useState(false);
+  const sheets = useCoachHomeSheets();
+  const { openGrocery } = sheets;
+  const shopping = useShopForWeek(openGrocery);
+  const removal = useGroceryRemovals();
+  const groceries = useMemo(
+    () => ({ open: openGrocery, removal }),
+    [openGrocery, removal],
+  );
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
@@ -201,6 +256,7 @@ export default function CoachHomeScreen() {
     textStore,
     send,
     sendHandoff,
+    sendFinderAction,
     sendFrom,
     isSendingPhoto,
     conversationId,
@@ -230,6 +286,14 @@ export default function CoachHomeScreen() {
     lastBody.current = body;
   }, [body]);
 
+  const hideToday = todayLineHidden({
+    // Not isPending: offline, a first read waits for as long as that lasts.
+    loading: timeline.isLoading,
+    dayLogReplyId,
+    awayFromEnd,
+    turnLive: sentText !== null,
+    dayLogVisible,
+  });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
   const isFocused = useIsFocused();
 
@@ -256,7 +320,9 @@ export default function CoachHomeScreen() {
     () => plusMenuItems({ canScan: true, showVoiceCall: voice.canCall }),
     [voice.canCall],
   );
-  const plusMenu = usePlusMenu(composerBusy || menuOpen || !isFocused);
+  const plusMenu = usePlusMenu(
+    composerBusy || menuOpen || sheets.anyOpen || !isFocused,
+  );
   const plusButton = isCoachPro ? (
     <CoachPlusButton
       items={plusItems}
@@ -325,22 +391,54 @@ export default function CoachHomeScreen() {
     [],
   );
 
+  // The recipe search cards. Not during a voice call: the call is the turn.
+  const finderPaused = voice.active;
+  const { finder, adjustChoices } = useCoachHomeFinder({
+    send: async (action, label) =>
+      !finderPaused && (await sendFinderAction(action, label)),
+    onUpgrade: () => setShowUpgrade(true),
+  });
+
+  const newestMade =
+    liveReplyId === null ? undefined : recipesByMessage.get(liveReplyId);
+  const {
+    savedIds,
+    savingIds,
+    favouriteIds,
+    onSave: onSaveRecipe,
+    onFavourite: onFavouriteRecipe,
+    onOpen: onOpenRecipe,
+  } = useCoachHomeRecipes({
+    loaded: timeline.data !== undefined,
+    newestReplyId: liveReplyId,
+    newestRecipe: newestMade
+      ? {
+          title: newestMade.recipe.title,
+          allergenWarning: newestMade.allergenWarning,
+        }
+      : null,
+  });
+
   const renderMessage = useCallback(
-    (row: { message: { id: number; role: string; content: string } }) => {
+    (row: { message: TimelineMessage }) => {
       const m = row.message;
       if (m.role === "user") {
         return <ChatBubble role="user" content={m.content} />;
       }
       if (m.role !== "assistant") return null;
+      const blocks = blocksByMessage.get(m.id) ?? NO_BLOCKS;
+      const text = replyText(m.content, blocks);
+      const made = recipesByMessage.get(m.id);
+      const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
       return (
         <View>
-          {m.content.trim().length > 0 ? (
-            <ChatBubble role="assistant" content={m.content} />
+          {text.bubble.trim().length > 0 ? (
+            <ChatBubble role="assistant" content={text.bubble} />
           ) : null}
           <CoachCardHost
             messageId={m.id}
-            blocks={blocksByMessage.get(m.id) ?? NO_BLOCKS}
-            content={m.content}
+            blocks={blocks}
+            content={text.card}
             live={m.id === liveReplyId}
             liveCardId={liveCardId}
             replyInFlight={replyInFlight}
@@ -349,7 +447,25 @@ export default function CoachHomeScreen() {
             onQuickReply={onQuickReply}
             cardEdits={cardEdits}
             onWriteCardEdit={onWriteCardEdit}
+            finder={finder}
+            finderPaused={finderPaused}
+            adjustChoices={adjustChoices}
+            askText={askTexts.get(m.id) ?? null}
           />
+          {made ? (
+            <CoachGeneratedRecipe
+              messageId={m.id}
+              conversationId={m.conversationId}
+              made={made}
+              live={m.id === liveReplyId}
+              savedId={savedId}
+              saving={savingIds.has(m.id)}
+              favourited={savedId !== null && favouriteIds.has(savedId)}
+              onSave={onSaveRecipe}
+              onFavourite={onFavouriteRecipe}
+              onOpen={onOpenRecipe}
+            />
+          ) : null}
         </View>
       );
     },
@@ -363,6 +479,17 @@ export default function CoachHomeScreen() {
       onQuickReply,
       cardEdits,
       onWriteCardEdit,
+      finder,
+      finderPaused,
+      adjustChoices,
+      askTexts,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
+      onSaveRecipe,
+      onFavouriteRecipe,
+      onOpenRecipe,
     ],
   );
   // The list redraws a row only when its data or this changes.
@@ -374,6 +501,13 @@ export default function CoachHomeScreen() {
       usedKeys,
       blocksByMessage,
       cardEdits,
+      finder,
+      finderPaused,
+      askTexts,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
     }),
     [
       liveReplyId,
@@ -382,6 +516,13 @@ export default function CoachHomeScreen() {
       usedKeys,
       blocksByMessage,
       cardEdits,
+      finder,
+      finderPaused,
+      askTexts,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
     ],
   );
 
@@ -442,11 +583,13 @@ export default function CoachHomeScreen() {
   return (
     <View style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
-          while the menu is open so focus stays in the menu. */}
+          while the menu, the day or the week is open so focus stays there. */}
       <View
         style={styles.root}
-        accessibilityElementsHidden={menuOpen}
-        importantForAccessibility={menuOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={menuOpen || sheets.anyOpen}
+        importantForAccessibility={
+          menuOpen || sheets.anyOpen ? "no-hide-descendants" : "auto"
+        }
       >
         <CoachChatBase
           containerStyle={{ backgroundColor: theme.backgroundRoot }}
@@ -467,7 +610,16 @@ export default function CoachHomeScreen() {
           submitOnReturn
           inputBarAlign="flex-end"
           streamingError={error}
-          inlineBanner={limitBanner}
+          inlineBanner={
+            <>
+              {limitBanner}
+              <CoachTodayLine
+                hidden={hideToday}
+                open={sheets.dayOpen}
+                onOpenChange={sheets.onDayOpenChange}
+              />
+            </>
+          }
           inputBarStyle={{
             paddingHorizontal: Spacing.lg,
             paddingTop: Spacing.sm,
@@ -495,16 +647,24 @@ export default function CoachHomeScreen() {
                 </KitText>
               </View>
             ) : (
-              <TimelineList
-                ref={listRef}
-                rows={rows}
-                renderMessage={renderMessage}
-                extraData={rowContext}
-                footer={liveFooter}
-                onLoadOlder={loadOlder}
-                onAwayFromEndChange={setAwayFromEnd}
-                onTopDayChange={setTopDay}
-              />
+              <OpenWeekContext.Provider value={sheets.openWeek}>
+                <ShopWeekContext.Provider value={shopping}>
+                  <CoachGroceryContext.Provider value={groceries}>
+                    <TimelineList
+                      ref={listRef}
+                      rows={rows}
+                      renderMessage={renderMessage}
+                      extraData={rowContext}
+                      footer={liveFooter}
+                      onLoadOlder={loadOlder}
+                      onAwayFromEndChange={setAwayFromEnd}
+                      onTopDayChange={setTopDay}
+                      watchedId={dayLogReplyId}
+                      onWatchedVisibleChange={setDayLogVisible}
+                    />
+                  </CoachGroceryContext.Provider>
+                </ShopWeekContext.Provider>
+              </OpenWeekContext.Provider>
             )}
             {awayFromEnd ? (
               <Pressable
@@ -550,6 +710,19 @@ export default function CoachHomeScreen() {
           </View>
         </CoachChatBase>
       </View>
+      <CoachWeekSheet
+        open={sheets.weekOpen}
+        onClosed={sheets.onWeekClosed}
+        onAdd={sheets.addMeal}
+        startAt={sheets.weekDay}
+      />
+      <CoachGroceryContext.Provider value={groceries}>
+        <CoachGrocerySheet
+          listId={sheets.groceryListId}
+          open={sheets.groceryOpen}
+          onClosed={sheets.onGroceryClosed}
+        />
+      </CoachGroceryContext.Provider>
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}

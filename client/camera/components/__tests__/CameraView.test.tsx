@@ -41,6 +41,27 @@ vi.mock("react-native-vision-camera", () => {
   };
 });
 
+// jsdom never lays anything out: keep the preview's onLayout so a test can
+// give it a size.
+let layOutPreview: ((width: number, height: number) => void) | undefined;
+vi.mock("react-native", async () => {
+  const actual =
+    await vi.importActual<typeof import("react-native")>("react-native");
+  const RealView = actual.View as React.ElementType;
+  const CapturingView = React.forwardRef<unknown, Record<string, unknown>>(
+    (props, ref) => {
+      if (typeof props.onLayout === "function") {
+        const onLayout = props.onLayout as (e: unknown) => void;
+        layOutPreview = (width, height) =>
+          onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height } } });
+      }
+      return React.createElement(RealView, { ...props, ref });
+    },
+  );
+  CapturingView.displayName = "CapturingView";
+  return { ...actual, View: CapturingView };
+});
+
 // Mock the barcode-scanner package — also native-only.
 vi.mock("react-native-vision-camera-barcode-scanner", () => ({
   useBarcodeScannerOutput: vi.fn(() => ({})),
@@ -380,5 +401,63 @@ describe("CameraView — barcode reporting", () => {
 
     handler([barcode("only")]);
     expect(onBarcodesScanned).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CameraView — where a barcode is on screen", () => {
+  beforeEach(() => {
+    vi.mocked(useCameraDevice).mockReset();
+    mockDevice();
+  });
+
+  function scan(output: object, layout?: { width: number; height: number }) {
+    vi.mocked(useBarcodeScannerOutput).mockReturnValue(
+      output as ReturnType<typeof useBarcodeScannerOutput>,
+    );
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["ean13"]}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+    if (layout) layOutPreview!(layout.width, layout.height);
+    const { onBarcodeScanned } = vi
+      .mocked(useBarcodeScannerOutput)
+      .mock.calls.at(-1)![0];
+    onBarcodeScanned([
+      {
+        rawValue: "1",
+        format: "ean-13",
+        boundingBox: { left: 260, top: 590, right: 460, bottom: 690 },
+      },
+    ] as unknown as Parameters<typeof onBarcodeScanned>[0]);
+    return onBarcodesScanned.mock.calls[0][0][0];
+  }
+
+  it("maps ML Kit's pixels through the running output's size", () => {
+    const { viewBounds } = scan({
+      currentResolution: { width: 1280, height: 720 },
+      outputOrientation: "up",
+    });
+    // Dead centre of the 375x812 test window.
+    expect(viewBounds.x + viewBounds.width / 2).toBeCloseTo(187.5);
+    expect(viewBounds.y + viewBounds.height / 2).toBeCloseTo(406);
+    expect(viewBounds.width).toBeCloseTo(200 * (812 / 1280));
+  });
+
+  it("places the code in the laid-out preview, not in the window", () => {
+    const { viewBounds } = scan(
+      {
+        currentResolution: { width: 1280, height: 720 },
+        outputOrientation: "up",
+      },
+      { width: 300, height: 640 },
+    );
+    expect(viewBounds).toEqual({ x: 100, y: 295, width: 100, height: 50 });
+  });
+
+  it("gives no place before the output has a size", () => {
+    expect(scan({ outputOrientation: "up" })).not.toHaveProperty("viewBounds");
   });
 });

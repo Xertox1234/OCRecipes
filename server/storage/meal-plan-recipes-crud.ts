@@ -12,6 +12,7 @@ import {
   savedItems,
 } from "@shared/schema";
 import { db } from "../db";
+import { lastPosition } from "./meal-plan-order";
 import { eq, desc, and, sql, isNull, inArray, ilike } from "drizzle-orm";
 import { escapeLike } from "./helpers";
 import {
@@ -349,6 +350,7 @@ export async function createMealPlanFromSuggestions(
         recipes.map((recipe, i) => ({
           ...meals[i].planItem,
           recipeId: recipe.id,
+          sortOrder: lastPosition(meals[i].planItem),
         })),
       )
       .returning();

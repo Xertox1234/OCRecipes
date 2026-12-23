@@ -1,9 +1,10 @@
-import React, { forwardRef, useCallback, useMemo } from "react";
+import React, { forwardRef, useCallback, useMemo, useRef } from "react";
 import {
   useCameraDevice,
   usePhotoOutput,
   useObjectOutput,
   isScannedCode,
+  type CameraRef as VisionCameraRef,
   type ScannedObject,
   type ScannedObjectType,
 } from "react-native-vision-camera";
@@ -13,6 +14,7 @@ import { useTakePictureHandle } from "../hooks/useTakePictureHandle";
 import { CameraUnavailable } from "./CameraUnavailable";
 import { CameraShell } from "./CameraShell";
 import { reportBarcodes } from "../utils/report-barcodes";
+import { rectFromCorners } from "../utils/barcode-framing";
 import type { CameraViewProps, CameraRef, BarcodeResult } from "../types";
 
 /**
@@ -70,10 +72,33 @@ function mapBarcodeTypes(expoTypes: ExpoBarcodeType[]): ScannedObjectType[] {
   return result;
 }
 
-function mapObjectToResult(obj: ScannedObject): BarcodeResult | null {
+/**
+ * The code's place on screen. The preview does the conversion (rotation and
+ * crop included), and throws until it is ready: no place is known then.
+ */
+function toViewBounds(
+  { x, y, width, height }: ScannedObject["boundingBox"],
+  camera: VisionCameraRef | null,
+): BarcodeResult["viewBounds"] {
+  if (!camera) return undefined;
+  try {
+    return rectFromCorners(
+      camera.convertCameraPointToViewPoint({ x, y }),
+      camera.convertCameraPointToViewPoint({ x: x + width, y: y + height }),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+function mapObjectToResult(
+  obj: ScannedObject,
+  camera: VisionCameraRef | null,
+): BarcodeResult | null {
   if (!isScannedCode(obj)) return null;
   const expoType = OBJECT_TYPE_TO_EXPO[obj.type];
   if (!expoType) return null;
+  const viewBounds = toViewBounds(obj.boundingBox, camera);
   return {
     data: obj.value ?? "",
     type: expoType,
@@ -83,6 +108,7 @@ function mapObjectToResult(obj: ScannedObject): BarcodeResult | null {
       width: obj.boundingBox.width,
       height: obj.boundingBox.height,
     },
+    ...(viewBounds && { viewBounds }),
   };
 }
 
@@ -106,6 +132,7 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
     ref,
   ) => {
     const device = useCameraDevice(facing);
+    const visionCameraRef = useRef<VisionCameraRef>(null);
 
     // Camera error + interruption reporting, shared with CameraView.tsx.
     const sessionReporting = useCameraSessionReporting();
@@ -120,7 +147,7 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
         if (!onBarcodeScanned && !onBarcodesScanned) return;
         const results: BarcodeResult[] = [];
         for (const obj of objects) {
-          const result = mapObjectToResult(obj);
+          const result = mapObjectToResult(obj, visionCameraRef.current);
           if (result) results.push(result);
         }
         reportBarcodes(results, { onBarcodeScanned, onBarcodesScanned });
@@ -157,6 +184,7 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
 
     return (
       <CameraShell
+        cameraRef={visionCameraRef}
         device={device}
         isActive={isActive}
         outputs={outputs}

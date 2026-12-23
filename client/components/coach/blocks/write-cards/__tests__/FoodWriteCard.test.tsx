@@ -158,6 +158,8 @@ describe("FoodWriteCard", () => {
     expect(mockApiRequest).toHaveBeenLastCalledWith(
       "POST",
       `/api/coach/cards/${CARD_ID}/undo`,
+      undefined,
+      { headers: { "X-Timezone": expect.any(String) } },
     );
   });
 

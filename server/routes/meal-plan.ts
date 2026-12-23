@@ -5,6 +5,7 @@ import {
   afterRecipeCreated,
   prepareMealPlanRecipe,
 } from "../services/meal-plan-recipe-prepare";
+import { rejectOverlapping } from "../lib/in-flight";
 import { fireAndForget } from "../lib/fire-and-forget";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
@@ -27,6 +28,7 @@ import {
   parseQueryString,
 } from "./_helpers";
 
+import { plannedCommunityCopy } from "../services/community-recipe-copy";
 import { getFamilyContext } from "../services/family-context";
 import {
   mealAudienceInputSchema,
@@ -46,6 +48,7 @@ import {
   changeMealPlanItemSourceSchema,
   createMealPlanRecipeSchema,
   mealPlanRecipesQuerySchema,
+  moveMealPlanItemSchema,
   validateMealPlanDateRange,
 } from "./_meal-plan-schemas";
 import { NUTRITION_CAPS } from "@shared/constants/nutrition";
@@ -395,6 +398,10 @@ export function register(app: Express): void {
     "/api/meal-plan/items",
     requireAuth,
     mealPlanRateLimit,
+    // The whole request is the key: only a double tap of the same add matches.
+    rejectOverlapping(
+      (req) => `plan-item-add:${req.userId}:${JSON.stringify(req.body)}`,
+    ),
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const parsed = addMealPlanItemSchema.safeParse(req.body);
@@ -408,9 +415,14 @@ export function register(app: Express): void {
           return;
         }
 
-        const { recipe: inlineRecipe, ...itemData } = parsed.data;
+        const {
+          recipe: inlineRecipe,
+          communityRecipeId,
+          ...itemData
+        } = parsed.data;
         const sources = [
           itemData.recipeId,
+          communityRecipeId,
           itemData.scannedItemId,
           inlineRecipe,
         ].filter(Boolean).length;
@@ -418,7 +430,7 @@ export function register(app: Express): void {
           sendError(
             res,
             400,
-            "Provide exactly one of recipeId, scannedItemId or recipe",
+            "Provide exactly one of recipeId, communityRecipeId, scannedItemId or recipe",
             ErrorCode.VALIDATION_ERROR,
           );
           return;
@@ -435,6 +447,45 @@ export function register(app: Express): void {
           return;
         }
 
+        const planItem = {
+          userId: req.userId,
+          plannedDate: itemData.plannedDate,
+          mealType: itemData.mealType,
+          servings: itemData.servings,
+          audience: itemData.audience,
+          familyProfileId: itemData.familyProfileId,
+        };
+
+        if (communityRecipeId) {
+          // Public, or the user's own (IDOR).
+          const [source] = await storage.getVisibleCommunityRecipesByIds(
+            [communityRecipeId],
+            req.userId,
+          );
+          if (!source) {
+            sendError(res, 404, "Recipe not found", ErrorCode.NOT_FOUND);
+            return;
+          }
+          const [created] = await storage.createMealPlanFromSuggestions([
+            plannedCommunityCopy(source, planItem),
+          ]);
+          fireAndForget(
+            "planned community recipe popularity increment",
+            storage.incrementRecipePopularity(
+              communityRecipeId,
+              "mealPlan",
+              req.userId,
+            ),
+          );
+          res.status(201).json({
+            id: created.mealPlanItemId,
+            recipeId: created.recipeId,
+            plannedDate: itemData.plannedDate,
+            mealType: itemData.mealType,
+          });
+          return;
+        }
+
         if (inlineRecipe) {
           const ready = await readyInlineRecipe(inlineRecipe, req.userId);
           if (!ready.ok) {
@@ -447,14 +498,7 @@ export function register(app: Express): void {
             {
               recipe: ready.recipe,
               ingredients: ready.ingredients,
-              planItem: {
-                userId: req.userId,
-                plannedDate: itemData.plannedDate,
-                mealType: itemData.mealType,
-                servings: itemData.servings,
-                audience: itemData.audience,
-                familyProfileId: itemData.familyProfileId,
-              },
+              planItem,
             },
           ]);
           ready.after(created.recipeId);
@@ -650,6 +694,55 @@ export function register(app: Express): void {
     },
   );
 
+  // PATCH /api/meal-plan/items/:id/date - Move a planned meal to another day.
+  // Every plan: moving a meal makes no AI call.
+  app.patch(
+    "/api/meal-plan/items/:id/date",
+    requireAuth,
+    mealPlanRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id) {
+          sendError(res, 400, "Invalid item ID", ErrorCode.VALIDATION_ERROR);
+          return;
+        }
+        const parsed = moveMealPlanItemSchema.safeParse(req.body);
+        if (!parsed.success) {
+          sendError(
+            res,
+            400,
+            formatZodError(parsed.error),
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+
+        const result = await storage.moveMealPlanItem(
+          id,
+          req.userId,
+          parsed.data.plannedDate,
+        );
+        if (result.status === "not_found") {
+          sendError(res, 404, "Item not found", ErrorCode.NOT_FOUND);
+          return;
+        }
+        if (result.status === "confirmed") {
+          sendError(
+            res,
+            409,
+            "Meal plan item already confirmed",
+            ErrorCode.ALREADY_CONFIRMED,
+          );
+          return;
+        }
+        res.json(result.item);
+      } catch (error) {
+        handleRouteError(res, error, "move item");
+      }
+    },
+  );
+
   // DELETE /api/meal-plan/items/:id - Remove item from meal plan
   app.delete(
     "/api/meal-plan/items/:id",
@@ -769,6 +862,35 @@ export function register(app: Express): void {
           return;
         }
         handleRouteError(res, error, "confirm meal");
+      }
+    },
+  );
+
+  // DELETE /api/meal-plan/items/:id/confirm — Undo "Log it". No plan check:
+  // whoever has the log can take it back.
+  app.delete(
+    "/api/meal-plan/items/:id/confirm",
+    requireAuth,
+    mealConfirmRateLimit,
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const id = parsePositiveIntParam(req.params.id);
+        if (!id) {
+          sendError(
+            res,
+            400,
+            "Invalid meal plan item ID",
+            ErrorCode.VALIDATION_ERROR,
+          );
+          return;
+        }
+        if (!(await storage.deleteMealPlanConfirmLog(id, req.userId))) {
+          sendError(res, 404, "Logged meal not found", ErrorCode.NOT_FOUND);
+          return;
+        }
+        res.status(204).send();
+      } catch (error) {
+        handleRouteError(res, error, "undo confirmed meal");
       }
     },
   );

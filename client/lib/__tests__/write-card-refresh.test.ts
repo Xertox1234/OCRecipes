@@ -29,6 +29,7 @@ describe("writeCardRefreshKeys", () => {
       ["/api/recipes/search"],
       ["/api/daily-budget"],
       ["/api/meal-plan/grocery-lists"],
+      ["/api/daily-summary", "log"],
     ]);
   });
 
@@ -65,6 +66,7 @@ describe("writeCardRefreshKeys", () => {
     expect(writeCardRefreshKeys("family")).toEqual([
       ["/api/family-profiles"],
       ["/api/meal-plan"],
+      ["/api/daily-summary", "log"],
     ]);
   });
 

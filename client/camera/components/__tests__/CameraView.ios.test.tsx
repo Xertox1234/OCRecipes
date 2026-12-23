@@ -434,3 +434,53 @@ describe("CameraView.ios — failure reporting (latched once per mount)", () => 
     expect(logger.error).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("CameraView.ios — where a barcode is on screen", () => {
+  type Convert = (p: { x: number; y: number }) => { x: number; y: number };
+
+  function scan(convert: Convert) {
+    mockDevice();
+    vi.mocked(isScannedCode).mockReturnValue(true);
+    const original = vi.mocked(Camera).getMockImplementation();
+    vi.mocked(Camera).mockImplementation((({
+      ref,
+    }: {
+      ref?: React.RefObject<unknown>;
+    }) => {
+      React.useImperativeHandle(ref, () => ({
+        convertCameraPointToViewPoint: convert,
+      }));
+      return null;
+    }) as unknown as typeof Camera);
+    const onBarcodesScanned = vi.fn();
+    render(
+      <CameraView
+        barcodeTypes={["ean13"]}
+        onBarcodesScanned={onBarcodesScanned}
+      />,
+    );
+    vi.mocked(useObjectOutput).mock.calls.at(-1)![0].onObjectsScanned!([
+      makeScannedObject("ean-13"),
+    ]);
+    vi.mocked(Camera).mockImplementation(original!);
+    return onBarcodesScanned.mock.calls[0][0][0];
+  }
+
+  it("asks the preview, whose axes are turned against the sensor's", () => {
+    // Portrait phone: sensor x runs down the screen, sensor y right to left.
+    const read = scan(({ x, y }) => ({ x: (1 - y) * 400, y: x * 800 }));
+    // Sensor box 0.1,0.2 0.3x0.4.
+    expect(read.viewBounds.x).toBeCloseTo(160);
+    expect(read.viewBounds.y).toBeCloseTo(80);
+    expect(read.viewBounds.width).toBeCloseTo(160);
+    expect(read.viewBounds.height).toBeCloseTo(240);
+  });
+
+  it("gives no place while the preview is not ready", () => {
+    const read = scan(() => {
+      throw new Error("PreviewView isn't ready yet!");
+    });
+    expect(read).toMatchObject({ data: "123" });
+    expect(read).not.toHaveProperty("viewBounds");
+  });
+});

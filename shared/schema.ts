@@ -30,6 +30,7 @@ import {
 import type { DietConflictId } from "./constants/diet-conflicts";
 import type { MealAudience } from "./types/family";
 import type { ChatMessageReportReason } from "./constants/chat-message-report";
+import type { RecipeReportReason } from "./constants/recipe-report";
 import type { SpiceLevel } from "./constants/spice-level";
 import type { MealSuggestion } from "./types/meal-suggestions";
 import type {
@@ -978,6 +979,11 @@ export const communityRecipes = pgTable(
     fatPerServing: decimal("fat_per_serving", { precision: 10, scale: 2 }),
     imageUrl: text("image_url"),
     isPublic: boolean("is_public").default(true),
+    // Set while we have taken a reported recipe down; its author can't share it
+    // again until it is put back. Written only by storage/recipe-takedown.ts.
+    takenDownAt: timestamp("taken_down_at", { withTimezone: true }),
+    // Set with takenDownAt: whether putting it back shares it again.
+    sharedWhenTakenDown: boolean("shared_when_taken_down"),
     remixedFromId: integer("remixed_from_id").references(
       (): AnyPgColumn => communityRecipes.id,
       { onDelete: "set null" },
@@ -1085,6 +1091,43 @@ export const recipeTries = pgTable(
 
 export type RecipeTry = typeof recipeTries.$inferSelect;
 export type InsertRecipeTry = typeof recipeTries.$inferInsert;
+
+/**
+ * A person's report on a shared recipe: the recipe, a reason from a fixed list
+ * and who reported. Both FKs cascade, so a report goes with its recipe or with
+ * the reporter's account.
+ */
+export const recipeReports = pgTable(
+  "recipe_reports",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    recipeId: integer("recipe_id")
+      .references(() => communityRecipes.id, { onDelete: "cascade" })
+      .notNull(),
+    reason: text("reason").notNull().$type<RecipeReportReason>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    // When an email to us covered this report; null = the summary still owes it.
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "recipe_reports_reason_check",
+      sql`${table.reason} IN ('unsafe', 'inaccurate', 'offensive', 'copied', 'other')`,
+    ),
+    // One report per person per recipe: a second tap changes nothing.
+    uniqueIndex("recipe_reports_user_recipe_idx").on(
+      table.userId,
+      table.recipeId,
+    ),
+    // The FK's own index: deleting a recipe looks its reports up by this.
+    index("recipe_reports_recipe_idx").on(table.recipeId),
+  ],
+);
 
 // Recipe generation log - tracks daily generation limits
 export const recipeGenerationLog = pgTable(

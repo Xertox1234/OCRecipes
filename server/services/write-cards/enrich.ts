@@ -2,7 +2,7 @@ import type { ChatMessage } from "@shared/schema";
 import { storage } from "../../storage";
 import { undoWindowOpen } from "../../storage/coach-write-cards";
 import { storedEdits, writeCardReceiptFor } from "./index";
-import { foodCardDayOver } from "./food";
+import { closeIfDayOver } from "./day-over";
 
 /**
  * A saved message's write_card block is a snapshot from when Coach replied.
@@ -12,11 +12,11 @@ import { foodCardDayOver } from "./food";
  * log applied at once keeps its `loggedAtOnce` mark only while Undo is open.
  * One batch read, and none at all when no message carries a card.
  *
- * A live food card whose day is over in the user's timezone is served as
- * expired, so the app stops offering Save (audit 2026-11-24, L107; the save
- * refuses it too). With no known timezone it stays live: a UTC guess would
- * lock a card during a western user's evening. The timezone is looked up
- * only when a live food card is among the rows.
+ * A live card whose day is over in the user's timezone is served as expired,
+ * so the app stops offering Save (the save refuses it too). With no known
+ * timezone it stays live: a UTC guess would lock a card during a western
+ * user's evening. The timezone is looked up only when a live card is among
+ * the rows.
  */
 export async function enrichWriteCardBlocks(
   messages: ChatMessage[],
@@ -35,9 +35,7 @@ export async function enrichWriteCardBlocks(
   const rows = new Map(
     (await storage.getWriteCardsByIds(userId, ids)).map((r) => [r.id, r]),
   );
-  const tz = [...rows.values()].some(
-    (r) => r.kind === "food" && r.status === "live",
-  )
+  const tz = [...rows.values()].some((r) => r.status === "live")
     ? await resolveTz()
     : null;
   return messages.map((m) => {
@@ -58,16 +56,12 @@ export async function enrichWriteCardBlocks(
           };
           const stillUndoable =
             !!row.savedRefs?.loggedAtOnce && undoWindowOpen(row, now);
-          const dayOver =
-            row.status === "live" &&
-            tz !== null &&
-            foodCardDayOver(row, tz, now);
           return {
             ...rest,
             ...(stillUndoable && { loggedAtOnce: true as const }),
             payload: row.payload,
             edits: storedEdits(row),
-            status: dayOver ? ("expired" as const) : row.status,
+            status: tz ? closeIfDayOver(row, tz, now).status : row.status,
             ...(row.status === "saved" && {
               receipt: writeCardReceiptFor(row),
             }),

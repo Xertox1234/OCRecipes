@@ -96,6 +96,8 @@ const baseCommunityRecipe: CommunityRecipe = {
   fatPerServing: "15",
   imageUrl: null,
   isPublic: true,
+  takenDownAt: null,
+  sharedWhenTakenDown: null,
   remixedFromId: null,
   remixedFromTitle: null,
   sourceMessageId: null,
@@ -468,6 +470,26 @@ describe("rebuildSearchIndex", () => {
     // Loaders ran exactly once across both racers.
     expect(mockedStorage.getAllMealPlanRecipes).toHaveBeenCalledTimes(1);
     expect(mockedStorage.getAllPublicCommunityRecipes).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves out a recipe removed while the index is loading", async () => {
+    const id = communityToSearchable(baseCommunityRecipe).id;
+    const loading = initSearchIndex();
+    removeFromIndex(id);
+    await loading;
+    const { results } = await searchRecipes({}, "user1");
+    expect(results.map((r) => r.id)).toEqual([
+      mealPlanToSearchable(baseMealPlanRecipe, []).id,
+    ]);
+  });
+
+  it("keeps one that was removed and added again while loading", async () => {
+    const doc = communityToSearchable(baseCommunityRecipe);
+    const loading = initSearchIndex();
+    removeFromIndex(doc.id);
+    addToIndex(doc);
+    await loading;
+    expect((await searchRecipes({}, "user1")).total).toBe(2);
   });
 
   it("does not throw when a rebuild overlaps an in-flight (boot) init", async () => {

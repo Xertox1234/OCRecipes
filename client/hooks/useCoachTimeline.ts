@@ -64,11 +64,12 @@ export function useCoachTimeline() {
  * Brings the timeline up to date after a turn or a card change. An
  * invalidate would refetch every page the user has scrolled back through,
  * one request after another; this fetches the newest page only and folds it
- * in (audit 2026-12-19, M9). Never rejects.
+ * in (audit 2026-12-19, M9). Never rejects; false when the chat could not be
+ * read, so what is on screen may be out of date.
  */
 export async function refreshCoachTimeline(
   queryClient: QueryClient,
-): Promise<void> {
+): Promise<boolean> {
   type Cached = InfiniteData<TimelinePage, number | undefined>;
   const cached = queryClient.getQueryData<Cached>(COACH_TIMELINE_KEY);
   // Nothing or one page loaded: the plain refetch is the same one request.
@@ -82,13 +83,18 @@ export async function refreshCoachTimeline(
     await queryClient
       .invalidateQueries({ queryKey: COACH_TIMELINE_KEY })
       .catch(() => undefined);
-    return;
+    // Only a read that worked clears the mark; a failed or offline one
+    // resolves too.
+    return (
+      queryClient.getQueryState(COACH_TIMELINE_KEY)?.isInvalidated === false
+    );
   }
   const fresh = await fetchTimelinePage().catch(() => null);
-  if (!fresh) return;
+  if (!fresh) return false;
   queryClient.setQueryData<Cached>(COACH_TIMELINE_KEY, (old) => {
     if (!old) return old;
     const pages = mergeNewestPage(old.pages, fresh);
     return { pages, pageParams: old.pageParams.slice(0, pages.length) };
   });
+  return true;
 }

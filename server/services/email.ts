@@ -6,6 +6,10 @@ import { escapeHtml } from "../lib/html-escape";
 import { RESET_CODE_TTL_MINUTES } from "@shared/constants/password-reset";
 import { CHANGE_CODE_TTL_MINUTES } from "@shared/constants/password-change";
 import { MFA_EMAIL_CODE_TTL_MINUTES } from "@shared/constants/mfa";
+import {
+  RECIPE_REPORT_REASONS,
+  type RecipeReportReason,
+} from "@shared/constants/recipe-report";
 
 const logger = createServiceLogger("email");
 
@@ -137,13 +141,20 @@ const EMAIL_FROM =
 // their bucket would let a stranger silence the owner's code
 // (change-password security review).
 const RECIPIENT_WINDOW_MS = 60 * 60 * 1000;
-type SendBucket = "general" | "account-security" | "signed-in" | "sign-in-code";
+type SendBucket =
+  | "general"
+  | "account-security"
+  | "signed-in"
+  | "sign-in-code"
+  | "recipe-report";
 const BUCKET_CAPS: Record<SendBucket, number> = {
   general: 5,
   "account-security": 10,
   "signed-in": 10,
   // Two-step codes: their own budget, so no other mail can starve sign-in.
   "sign-in-code": 10,
+  // Mail to us: one person can report many recipes, so a flood must stop here.
+  "recipe-report": 10,
 };
 // Sweep fully-expired keys once the map grows past this many recipients. A
 // recipient touched once and never again (the enumeration case) is otherwise
@@ -531,6 +542,100 @@ export async function sendEmailChangeNotice(
       { resendError: error, err: resendFailure(error), kind },
       "email-change notice failed",
     );
+}
+
+const SUPPORT_EMAIL = "support@ocrecipes.com";
+
+const reasonLabel = (id: RecipeReportReason): string =>
+  RECIPE_REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+
+// The page behind it is server/routes/recipe-review.ts. The token is a JWT, so
+// it needs no URL encoding.
+const reviewLink = (token: string): string =>
+  `<a href="${APP_URL}/recipe-review?token=${escapeHtml(token)}">Review this recipe</a>`;
+
+/**
+ * Tells us a shared recipe was reported. Never names the reporter (the privacy
+ * page says so). True only when the email was sent: over the cap, or after a
+ * failure, the report waits for sendRecipeReportSummaryEmail.
+ */
+export async function sendRecipeReportEmail(report: {
+  recipeId: number;
+  title: string;
+  reason: RecipeReportReason;
+  reviewToken: string;
+}): Promise<boolean> {
+  const resend = client();
+  if (!resend || !emailVerificationEnabled()) return false;
+  const { recipeId } = report;
+  if (!canSendTo(SUPPORT_EMAIL, "recipe-report")) {
+    logger.warn({ recipeId }, "recipe report email throttled");
+    return false;
+  }
+  const reason = reasonLabel(report.reason);
+  const error = await sendWithRetry(resend, {
+    from: EMAIL_FROM,
+    to: SUPPORT_EMAIL,
+    subject: `Recipe reported: ${reason}`,
+    html: `<p>Someone reported a shared recipe.</p>
+<p>Recipe: <strong>${escapeHtml(report.title)}</strong> (recipe ${recipeId})<br>Reason: ${escapeHtml(reason)}</p>
+<p>${reviewLink(report.reviewToken)}</p>
+<p>The link works for 90 days. Don't forward this email: anyone with the link can take the recipe down or put it back.</p>
+<p>At most ${BUCKET_CAPS["recipe-report"]} of these are sent an hour. Any more arrive in one hourly summary.</p>`,
+  });
+  if (error)
+    logger.error(
+      { resendError: error, err: resendFailure(error), recipeId },
+      "recipe report email failed",
+    );
+  return !error;
+}
+
+export interface RecipeReportSummaryEntry {
+  recipeId: number;
+  title: string;
+  reports: readonly { reason: RecipeReportReason; count: number }[];
+  reviewToken: string;
+}
+
+/**
+ * One email for the reports no single alert covered. Not in a send bucket: only
+ * the hourly job calls it, and the single alerts' cap must not stop it. True
+ * only when it was sent.
+ */
+export async function sendRecipeReportSummaryEmail(
+  recipes: readonly RecipeReportSummaryEntry[],
+): Promise<boolean> {
+  const resend = client();
+  if (!resend || !emailVerificationEnabled()) return false;
+  const items = recipes
+    .map((r) => {
+      const reasons = r.reports
+        .map((x) => `${reasonLabel(x.reason)} (${x.count})`)
+        .join(", ");
+      return `<li><strong>${escapeHtml(r.title)}</strong> (recipe ${r.recipeId})<br>${escapeHtml(reasons)}<br>${reviewLink(r.reviewToken)}</li>`;
+    })
+    .join("\n");
+  const error = await sendWithRetry(resend, {
+    from: EMAIL_FROM,
+    to: SUPPORT_EMAIL,
+    subject: `Recipe reports: ${recipes.length} ${recipes.length === 1 ? "recipe" : "recipes"} to review`,
+    html: `<p>These reports were not in an earlier email.</p>
+<ul>
+${items}
+</ul>
+<p>The links work for 90 days. Don't forward this email: anyone with a link can take that recipe down or put it back.</p>`,
+  });
+  if (error)
+    logger.error(
+      {
+        resendError: error,
+        err: resendFailure(error),
+        recipes: recipes.length,
+      },
+      "recipe report summary email failed",
+    );
+  return !error;
 }
 
 /** Test-only internals — never import from production code. */

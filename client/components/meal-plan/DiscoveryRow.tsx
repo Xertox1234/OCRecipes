@@ -12,6 +12,10 @@ interface DiscoveryRowProps {
   params: RecipeSearchParams;
   onOpenRecipe: (recipe: SearchableRecipe) => void;
   onSeeAll?: () => void;
+  /** A tap adds the recipe to the plan instead of opening it. */
+  adds?: boolean;
+  /** The recipe being added now. */
+  addingId?: string | null;
 }
 
 export function DiscoveryRow({
@@ -19,6 +23,8 @@ export function DiscoveryRow({
   params,
   onOpenRecipe,
   onSeeAll,
+  adds,
+  addingId,
 }: DiscoveryRowProps) {
   const { data, isLoading, isError, refetch } = useRecipeSearch(params, {
     staleTime: DISCOVERY_STALE_TIME_MS,
@@ -32,6 +38,8 @@ export function DiscoveryRow({
       onRetry={() => void refetch()}
       onOpenRecipe={onOpenRecipe}
       onSeeAll={onSeeAll}
+      adds={adds}
+      addingId={addingId}
     />
   );
 }

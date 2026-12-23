@@ -71,7 +71,8 @@ export function scanPhaseReducer(
         type: "BARCODE_TRACKING",
         barcode: action.barcode,
         bounds: action.bounds,
-        frameCount: 1,
+        startedAt: action.at,
+        progress: 0,
         ...(state.resume && { resume: state.resume }),
       };
 
@@ -80,7 +81,7 @@ export function scanPhaseReducer(
       return {
         ...state,
         bounds: action.bounds,
-        frameCount: state.frameCount + 1,
+        progress: action.progress,
       };
 
     case "BARCODE_LOCKED":

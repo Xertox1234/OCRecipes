@@ -36,6 +36,14 @@ import {
   WriteCardStatus,
 } from "@shared/schemas/coach-write-cards";
 import { WriteCardShell } from "./WriteCardShell";
+import { SaveCardFrame } from "./SaveCardFrame";
+import {
+  alreadyUndone,
+  SAVE_CARD_WORDS,
+  saveCardView,
+  saveFailure,
+  undoFailure,
+} from "./save-card-utils";
 import { Button, Receipt, Stack } from "@/components/kit";
 import { mealEstimateRange } from "@shared/lib/meal-estimate";
 import { MealEstimateBody } from "./MealEstimateBody";
@@ -59,9 +67,16 @@ import {
   atOnceUndoShown,
   cardUiState,
   mealChipLabel,
+  receiptParts,
   receiptWithSavedBy,
   saveErrorMessage,
 } from "./write-card-utils";
+
+export interface AskAgain {
+  onPress: () => void;
+  /** An answer is on its way, or a voice call is on. */
+  disabled: boolean;
+}
 
 interface Props {
   block: WriteCardBlock;
@@ -76,10 +91,14 @@ interface Props {
    */
   isActive?: boolean;
   /**
-   * Coach v2 home: a meal photo's food card is drawn as an estimate (range,
-   * portion ruler, oil question, "Just curious"). Today's Coach leaves it off.
+   * Coach v2 home: the card saves with a green flash, folds to one line and
+   * can be added again; a meal photo's food card is drawn as an estimate
+   * (range, portion ruler, oil question, "Just curious"). Today's Coach
+   * leaves it off.
    */
-  mealEstimate?: boolean;
+  home?: boolean;
+  /** Home: sends the closed card's request again (a Coach message). */
+  askAgain?: AskAgain;
 }
 
 function canSave(block: WriteCardBlock, edits: WriteCardEdits): boolean {
@@ -264,10 +283,11 @@ export default function WriteCard({
   onEdit,
   replyInFlight = false,
   isActive,
-  mealEstimate = false,
+  home = false,
+  askAgain,
 }: Props) {
   const haptics = useHaptics();
-  const { save, undo } = useWriteCard(block.cardId, block.kind);
+  const { save, undo, refresh } = useWriteCard(block.cardId, block.kind);
   // What this device just did (saved / undone). It wins over the block's
   // status until a refetch catches up — except that a newer card locking
   // this one (replaced / expired) always wins.
@@ -298,19 +318,36 @@ export default function WriteCard({
   const handleSave = async () => {
     // Read the store, not this render: another copy may have started a save.
     if (getWriteCardSession(block.cardId).busy) return;
-    update({ busy: true, saving: true, error: null });
+    update({ busy: true, saving: true, error: null, retry: false });
     const actedOn = block.status;
+    // At home the screen reader is moved to the line instead. Outside the
+    // `try`: React Compiler cannot lower `&&` in one, and would skip this
+    // whole component.
+    const announce = Platform.OS === "ios" && !home;
     try {
       const result = await save(edits as Record<string, unknown>);
-      update({ receipt: result.receipt, status: "saved", actedOn });
+      update({
+        receipt: result.receipt,
+        status: "saved",
+        actedOn,
+        undone: false,
+      });
       haptics.notification(Haptics.NotificationFeedbackType.Success);
-      if (Platform.OS === "ios") {
+      if (announce) {
         AccessibilityInfo.announceForAccessibility(result.receipt);
       }
       update({ undoVisible: true });
     } catch (err) {
       haptics.notification(Haptics.NotificationFeedbackType.Error);
-      update({ error: saveErrorMessage(err) });
+      if (home) {
+        const { message, retry, stale } = saveFailure(err);
+        // Undo is ready in case the card, read again, turns out to be saved.
+        update({ error: message, retry, undoVisible: stale });
+        // Refused, or no answer: read how the card really stands.
+        if (stale) void refresh();
+      } else {
+        update({ error: saveErrorMessage(err) });
+      }
     }
     // No `finally`: React Compiler cannot lower try/finally and would skip
     // this whole component (check-react-compiler-bailouts.js).
@@ -331,16 +368,28 @@ export default function WriteCard({
     );
     try {
       const result = await undo();
-      update({ status: result.status, actedOn });
+      update({ status: result.status, actedOn, undone: true });
       // Both platforms: the receipt's live region unmounts with the undo, so
       // nothing else tells TalkBack (and focus goes with the Undo button).
-      AccessibilityInfo.announceForAccessibility("Undone");
+      if (!home) AccessibilityInfo.announceForAccessibility("Undone");
     } catch (err) {
-      haptics.notification(Haptics.NotificationFeedbackType.Error);
-      update({ undoError: saveErrorMessage(err) });
-      // Too late is final; anything else (a dropped connection) can retry.
-      if (!(err instanceof ApiError && err.code === "UNDO_EXPIRED")) {
-        update({ undoVisible: true });
+      const done = home ? alreadyUndone(err) : false;
+      if (!done) {
+        haptics.notification(Haptics.NotificationFeedbackType.Error);
+      }
+      if (done) {
+        update({ status: "live", actedOn, undone: true });
+        void refresh();
+      } else if (home) {
+        const { message, retry, stale } = undoFailure(err);
+        update({ undoError: message, undoVisible: retry });
+        if (stale) void refresh();
+      } else {
+        update({ undoError: saveErrorMessage(err) });
+        // Too late is final; anything else (a dropped connection) can retry.
+        if (!(err instanceof ApiError && err.code === "UNDO_EXPIRED")) {
+          update({ undoVisible: true });
+        }
       }
     }
     update({ busy: false });
@@ -363,7 +412,7 @@ export default function WriteCard({
       replyInFlight,
       closed: atOnceClosed,
     });
-  const asEstimate = mealEstimate && isMealEstimateCard(block);
+  const asEstimate = home && isMealEstimateCard(block);
   const estimate = asEstimate
     ? mealEstimateRange(
         block.payload as FoodCardPayload,
@@ -406,6 +455,41 @@ export default function WriteCard({
     ) : (
       cardBody(block, edits, onEdit)
     );
+  if (home) {
+    const words = SAVE_CARD_WORDS[block.kind];
+    return (
+      <SaveCardFrame
+        view={saveCardView(status, session)}
+        savedWords={words.saved}
+        receipt={receiptParts(receipt ?? "Saved").text}
+        onUndo={showUndo ? handleUndo : undefined}
+        undoError={undoError}
+        undoneWords={words.undone}
+        // Not once a newer card took its place, or its day is over.
+        // The answer to Undo says so before the chat is read again.
+        onAddAgain={
+          status === "live" && session.status !== "expired"
+            ? () => update({ undone: false })
+            : undefined
+        }
+        summary={lockedSummary(block)}
+        closedWords={
+          status === "replaced"
+            ? "Replaced by a newer card"
+            : "Closed · nothing was saved"
+        }
+        askAgain={status === "expired" ? askAgain : undefined}
+        saving={saving}
+        canSave={canSave(block, edits)}
+        buttonLabel={writeCardButtonLabel(block.kind, block.payload, edits)}
+        error={error}
+        retry={session.retry}
+        onSave={handleSave}
+      >
+        {body}
+      </SaveCardFrame>
+    );
+  }
   return (
     <WriteCardShell
       state={state}

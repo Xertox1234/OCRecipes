@@ -93,8 +93,17 @@ export interface CoachChatParams {
    * day and re-reads its numbers.
    */
   dayProgressCard?: boolean;
+  /**
+   * Coach v2 Phase 4: the app can draw the day log, which it then gets in
+   * place of the day progress card.
+   */
+  dayLogCard?: boolean;
   /** Coach roadmap T3: the app can draw the week progress card. */
   weekProgressCard?: boolean;
+  /** Coach v2 Phase 4: the app can draw the week plan card. */
+  weekPlanCard?: boolean;
+  /** Coach v2 Phase 4: the app can draw the grocery list card. */
+  groceryListCard?: boolean;
   /** Coach roadmap T4: the app draws ring, sparkline and heatmap charts. */
   moreCharts?: boolean;
   /** Coach roadmap T4: the app can draw the label compare card. */
