@@ -19,7 +19,8 @@ export function groceryGenerateErrorMessage(err: unknown): string | null {
   if (err.code === ErrorCode.DATE_RANGE_LIMIT) {
     return "That's more days than your plan allows. Choose fewer days.";
   }
-  // The 50-list cap arrives as a plain VALIDATION_ERROR, shared with other
-  // bad-input refusals, so name it here rather than promise a retry helps.
-  return "Couldn't make that list. If you have 50 lists, delete one first.";
+  if (err.code === ErrorCode.GROCERY_LISTS_FULL) {
+    return "You have 50 grocery lists, the most you can keep. Delete one first.";
+  }
+  return "Couldn't make that list. Check the dates and try again.";
 }

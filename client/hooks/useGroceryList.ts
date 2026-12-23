@@ -56,6 +56,8 @@ export function useCreateGroceryList(meta?: MutationErrorMeta) {
       startDate: string;
       endDate: string;
       title?: string;
+      /** Leave out planned meals already eaten. */
+      skipEaten?: boolean;
     }): Promise<GroceryListWithItems> => {
       const res = await apiRequest(
         "POST",

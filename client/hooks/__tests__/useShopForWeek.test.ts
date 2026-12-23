@@ -86,6 +86,7 @@ describe("useShopForWeek", () => {
     expect(api).toHaveBeenCalledWith("POST", LISTS, {
       startDate: START,
       endDate: "2027-01-03",
+      skipEaten: true,
     });
     expect(result.current.list).toEqual({
       id: 9,
@@ -279,6 +280,19 @@ describe("useShopForWeek", () => {
     );
     act(() => result.current.shop(START, "1"));
     await waitFor(() => expect(result.current.list?.id).toBe(9));
+  });
+
+  it("says to delete a list when there are as many as there can be", async () => {
+    api.mockRejectedValueOnce(
+      new ApiError("400: full", ErrorCode.GROCERY_LISTS_FULL, 400),
+    );
+    const { result } = start();
+    act(() => result.current.shop(START, "1"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "You have 50 grocery lists, the most you can keep. Delete one in Groceries first.",
+      ),
+    );
   });
 
   it("makes nothing offline, now or once back online", async () => {

@@ -17,10 +17,15 @@ describe("groceryGenerateErrorMessage", () => {
     );
   });
 
-  it("for any other refusal names the list limit instead of promising a retry", () => {
-    // The 50-list cap comes back as VALIDATION_ERROR: a retry cannot work.
+  it("asks to delete a list when there are as many as there can be", () => {
+    expect(groceryGenerateErrorMessage(refusal("GROCERY_LISTS_FULL"))).toBe(
+      "You have 50 grocery lists, the most you can keep. Delete one first.",
+    );
+  });
+
+  it("for any other refusal points at the dates, all the sheet sends", () => {
     expect(groceryGenerateErrorMessage(refusal("VALIDATION_ERROR"))).toBe(
-      "Couldn't make that list. If you have 50 lists, delete one first.",
+      "Couldn't make that list. Check the dates and try again.",
     );
   });
 

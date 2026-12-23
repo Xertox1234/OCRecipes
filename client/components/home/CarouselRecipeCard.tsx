@@ -45,6 +45,8 @@ interface CarouselRecipeCardProps {
   onFavourite?: (recipeId: number) => void;
   /** When false, hides the favourite/dismiss action row (static preset rows). Default true. */
   showActions?: boolean;
+  /** A tap adds the recipe to the plan instead of opening it. */
+  adds?: boolean;
   /** Whether the details (chips, reason, View recipe) are showing. Only used
    * with `onToggleExpand`. */
   expanded?: boolean;
@@ -62,6 +64,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
   onDismiss,
   onFavourite,
   showActions = true,
+  adds = false,
   expanded = false,
   onToggleExpand,
 }: CarouselRecipeCardProps) {
@@ -180,9 +183,13 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
       onPress={handlePress}
       style={[animatedStyle, styles.cardWrapper, { width: cardWidth }]}
       accessibilityRole="button"
-      accessibilityLabel={`${card.isRemix ? "Remixed recipe. " : ""}${card.isCanonical ? "Curated recipe. " : ""}${card.title}${prepLabel ? `, ${prepLabel} prep` : ""}${card.recommendationReason ? `. ${card.recommendationReason}` : ""}${attributeA11ySuffix}.${expandable ? "" : " Double tap to view recipe."}`}
+      accessibilityLabel={`${card.isRemix ? "Remixed recipe. " : ""}${card.isCanonical ? "Curated recipe. " : ""}${card.title}${prepLabel ? `, ${prepLabel} prep` : ""}${card.recommendationReason ? `. ${card.recommendationReason}` : ""}${attributeA11ySuffix}.${expandable ? "" : adds ? " Double tap to add to your plan." : " Double tap to view recipe."}`}
       accessibilityHint={
-        expandable ? "Shows or hides more details" : "Opens recipe details"
+        expandable
+          ? "Shows or hides more details"
+          : adds
+            ? "Adds it to your plan"
+            : "Opens recipe details"
       }
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={handleAccessibilityAction}

@@ -55,3 +55,29 @@ describe("PresetRecipeRow FlatList props", () => {
     expect(typeof captured.value?.getItemLayout).toBe("function");
   });
 });
+
+describe("PresetRecipeRow cards", () => {
+  it.each([
+    [false, "Double tap to view recipe.", "Opens recipe details"],
+    [true, "Double tap to add to your plan.", "Adds it to your plan"],
+  ])("say what a tap does (adds: %s)", (adds, label, hint) => {
+    renderComponent(
+      <PresetRecipeRow
+        title="Quick"
+        recipes={[recipe]}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        onOpenRecipe={vi.fn()}
+        adds={adds}
+      />,
+    );
+    const renderItem = captured.value?.renderItem as (info: {
+      item: SearchableRecipe;
+    }) => React.ReactElement;
+    const { container } = renderComponent(renderItem({ item: recipe }));
+    const card = container.querySelector("[aria-label*='Pantry Pasta']");
+    expect(card?.getAttribute("aria-label")).toContain(label);
+    expect(card?.outerHTML).toContain(hint);
+  });
+});

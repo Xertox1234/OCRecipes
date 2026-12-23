@@ -50,9 +50,8 @@ function whyNot(error: unknown): string {
     if (error.code === ErrorCode.LIMIT_REACHED) {
       return "This week needs too many items for one list. Choose fewer days in Groceries.";
     }
-    // How the server refuses a 51st list.
-    if (error.status === 400) {
-      return "Couldn't make that list. If you have 50 lists, delete one first.";
+    if (error.code === ErrorCode.GROCERY_LISTS_FULL) {
+      return "You have 50 grocery lists, the most you can keep. Delete one in Groceries first.";
     }
   }
   return "Couldn't make the grocery list. Try again.";
@@ -117,6 +116,7 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
       const created = await create.mutateAsync({
         startDate,
         endDate: lastPlanDay(startDate),
+        skipEaten: true,
       });
       const count = created.items.length;
       if (count === 0) {
