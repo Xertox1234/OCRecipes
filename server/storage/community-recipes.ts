@@ -30,6 +30,7 @@ import {
   communityToSearchable,
   type SearchIndexableCommunityRecipe,
 } from "../lib/search-index";
+import { addSharedRecipeToIndex } from "./shared-recipe-index";
 import { deriveRecipeAllergens } from "@shared/constants/allergens";
 import { deriveRecipeDietConflicts } from "@shared/constants/diet-conflicts";
 import { deleteImagesIfUnreferenced } from "./account-images";
@@ -183,26 +184,6 @@ export async function createRecipeWithLimitCheck(
   }
 
   return recipe;
-}
-
-/**
- * Add a recipe to search after an update that shared it. A takedown, unshare or
- * delete may have committed, and left search, since that update, so check again.
- */
-export async function addSharedRecipeToIndex(
-  recipe: CommunityRecipe,
-): Promise<void> {
-  addToIndex(communityToSearchable(recipe));
-  const [shared] = await db
-    .select({ id: communityRecipes.id })
-    .from(communityRecipes)
-    .where(
-      and(
-        eq(communityRecipes.id, recipe.id),
-        eq(communityRecipes.isPublic, true),
-      ),
-    );
-  if (!shared) removeFromIndex(`community:${recipe.id}`);
 }
 
 /**

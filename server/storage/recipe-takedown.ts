@@ -13,7 +13,7 @@ import { communityRecipes, recipeReports } from "@shared/schema";
 import type { RecipeReportReason } from "@shared/constants/recipe-report";
 import { db } from "../db";
 import { removeFromIndex } from "../lib/search-index";
-import { addSharedRecipeToIndex } from "./community-recipes";
+import { addSharedRecipeToIndex } from "./shared-recipe-index";
 
 // Acting on a reported recipe (docs/superpowers/specs/2026-12-22-recipe-takedown-design.md).
 // Nothing here is scoped to a signed-in user: the caller is us, holding a signed
