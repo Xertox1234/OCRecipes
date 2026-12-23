@@ -19,8 +19,9 @@ interface Pan {
   onUpdate: (e: object) => void;
   onDeactivate: (e: object) => void;
 }
-const { api, pans, frames, scrolled, reader } = vi.hoisted(() => ({
+const { api, pans, frames, scrolled, reader, settle } = vi.hoisted(() => ({
   api: vi.fn(),
+  settle: {} as Record<string, () => void>,
   /** Every meal's latest gesture, in the order they are drawn. */
   pans: new Map<string, unknown>(),
   frames: new Map<string, (info: object) => void>(),
@@ -58,10 +59,12 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
     BottomSheetModal: ({
       ref,
       children,
+      onChange,
       stackBehavior,
     }: {
       ref?: React.Ref<unknown>;
       children?: React.ReactNode;
+      onChange?: (index: number) => void;
       stackBehavior?: string;
     }) => {
       const [shown, setShown] = ReactActual.useState(false);
@@ -69,6 +72,8 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
         present: () => setShown(true),
         dismiss: () => setShown(false),
       }));
+      // Only once it has stopped: until then gorhom holds its list at the top.
+      settle[stackBehavior ?? "week"] = () => onChange?.(0);
       return shown ? (
         <div data-testid={stackBehavior ?? "week"}>{children}</div>
       ) : null;
@@ -178,9 +183,17 @@ function layOut() {
   });
 }
 let reread: () => Promise<void>;
-async function openWeek() {
+async function openWeek(startAt: string | null = null) {
   const { queryClient, wrapper } = createQueryWrapper();
-  render(<CoachWeekSheet open onClosed={vi.fn()} />, { wrapper });
+  render(
+    <CoachWeekSheet
+      onAdd={vi.fn()}
+      startAt={startAt}
+      open
+      onClosed={vi.fn()}
+    />,
+    { wrapper },
+  );
   reread = () => act(() => queryClient.invalidateQueries());
   await screen.findByLabelText(CHILI);
   layOut();
@@ -194,6 +207,30 @@ function drag(to: number) {
 }
 const drop = (to: number, canceled = false) =>
   act(async () => pan().onDeactivate({ ...at(to), canceled }));
+
+describe("CoachWeekSheet: back from adding a meal", () => {
+  it("scrolls to the day it was for, once", async () => {
+    await openWeek("2026-12-25");
+    expect(scrolled).not.toHaveBeenCalled();
+    act(() => settle.week());
+    // A later layout: the person may have scrolled by then.
+    layOut();
+    expect(scrolled.mock.calls).toEqual([[expect.anything(), 0, 300, true]]);
+  });
+
+  it("does not glide there with Reduce Motion", async () => {
+    vi.mocked(Reanimated.useReducedMotion).mockReturnValue(true);
+    await openWeek("2026-12-25");
+    act(() => settle.week());
+    expect(scrolled.mock.calls).toEqual([[expect.anything(), 0, 300, false]]);
+  });
+
+  it("opened from the card, stays at the top", async () => {
+    await openWeek();
+    act(() => settle.week());
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+});
 
 describe("CoachWeekSheet: dragging a meal", () => {
   it("moves a meal to the day it is dropped on, once", async () => {

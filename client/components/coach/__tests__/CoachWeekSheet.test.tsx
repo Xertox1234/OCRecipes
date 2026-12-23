@@ -159,9 +159,12 @@ beforeEach(() => {
 
 const CHILI = "Dinner, Bean chili, 560 calories";
 async function openMeal() {
-  render(<CoachWeekSheet open onClosed={vi.fn()} />, {
-    wrapper: createQueryWrapper().wrapper,
-  });
+  render(
+    <CoachWeekSheet onAdd={vi.fn()} startAt={null} open onClosed={vi.fn()} />,
+    {
+      wrapper: createQueryWrapper().wrapper,
+    },
+  );
   fireEvent.click(await screen.findByRole("button", { name: CHILI }));
 }
 const week = () => screen.getByTestId("sheet-week");
@@ -282,14 +285,29 @@ describe("CoachWeekSheet: moving a meal", () => {
     let finish = () => {};
     answer = new Promise((resolve) => (finish = resolve));
     const onClosed = vi.fn();
-    const { rerender } = render(<CoachWeekSheet open onClosed={onClosed} />, {
-      wrapper: createQueryWrapper().wrapper,
-    });
+    const { rerender } = render(
+      <CoachWeekSheet
+        onAdd={vi.fn()}
+        startAt={null}
+        open
+        onClosed={onClosed}
+      />,
+      {
+        wrapper: createQueryWrapper().wrapper,
+      },
+    );
     fireEvent.click(await screen.findByRole("button", { name: CHILI }));
     fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
     fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
     act(() => sheets.week.dismiss());
-    rerender(<CoachWeekSheet open={false} onClosed={onClosed} />);
+    rerender(
+      <CoachWeekSheet
+        onAdd={vi.fn()}
+        startAt={null}
+        open={false}
+        onClosed={onClosed}
+      />,
+    );
     await act(async () => finish());
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -297,7 +315,14 @@ describe("CoachWeekSheet: moving a meal", () => {
       ),
     );
     // And the next opening does not start with old news.
-    rerender(<CoachWeekSheet open onClosed={onClosed} />);
+    rerender(
+      <CoachWeekSheet
+        onAdd={vi.fn()}
+        startAt={null}
+        open
+        onClosed={onClosed}
+      />,
+    );
     await screen.findByText(/^Hold a meal to drag it/);
   });
 
@@ -344,10 +369,13 @@ describe("CoachWeekSheet: moving a meal", () => {
 
   it("keeps the last day clear of the screen's edge with nothing to say", async () => {
     meals = [];
-    render(<CoachWeekSheet open onClosed={vi.fn()} />, {
-      wrapper: createQueryWrapper().wrapper,
-    });
-    await screen.findAllByText("Nothing planned");
+    render(
+      <CoachWeekSheet onAdd={vi.fn()} startAt={null} open onClosed={vi.fn()} />,
+      {
+        wrapper: createQueryWrapper().wrapper,
+      },
+    );
+    await screen.findAllByText("Add a meal");
     expect(week().innerHTML).toContain("34px");
   });
 });

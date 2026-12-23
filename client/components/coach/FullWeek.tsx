@@ -2,7 +2,12 @@
  * The full week (Coach v2 Phase 4, step 5): today and the next six days, each
  * with all its meals. The week card opens it; it never calls the Coach.
  */
-import React, { useRef, type RefObject } from "react";
+import React, {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  type RefObject,
+} from "react";
 import {
   Pressable,
   StyleSheet,
@@ -11,15 +16,18 @@ import {
   type LayoutChangeEvent,
   type ViewInstance,
 } from "react-native";
-import Animated, { useAnimatedRef } from "react-native-reanimated";
+import Animated, { scrollTo, useAnimatedRef } from "react-native-reanimated";
+import { scheduleOnUI } from "react-native-worklets";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { FallbackImage } from "@/components/FallbackImage";
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText, SkeletonCard } from "@/components/kit";
+import { useAccessibility } from "@/hooks/useAccessibility";
 import { useFamilyContext } from "@/hooks/useFamily";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { resolveImageUrl } from "@/lib/query-client";
 import {
   BorderRadius,
@@ -55,11 +63,17 @@ type OnPick = (
 export default function FullWeek({
   onPick,
   onDrop,
+  onAdd,
+  startAt,
   canDrag,
   scrollRef,
 }: {
   onPick: OnPick;
   onDrop: OnDrop;
+  /** Looks for a meal for an empty day. */
+  onAdd: (date: string) => void;
+  /** The day someone came back to, once the sheet can scroll there. */
+  startAt: string | null;
   canDrag: boolean;
   /** The list this week is in, which a drag scrolls. */
   scrollRef: WeekScrollRef;
@@ -70,6 +84,18 @@ export default function FullWeek({
   const { profiles } = useFamilyContext();
   const { meals, status, failed, retry } = useWeekPlanView(today);
   useSayFailed(status, FAILED);
+  const { reducedMotion } = useAccessibility();
+  const { rows } = drag;
+  const goTo = useEffectEvent((date: string) => {
+    scheduleOnUI(() => {
+      "worklet";
+      const day = rows.get().find((row) => row?.date === date);
+      if (day) scrollTo(scrollRef, 0, day.top, !reducedMotion);
+    });
+  });
+  useEffect(() => {
+    if (startAt) goTo(startAt);
+  }, [startAt]);
 
   const tryAgain = failed ? (
     <Button variant="outline" size="compact" onPress={retry}>
@@ -101,6 +127,8 @@ export default function FullWeek({
           day={day}
           // Only on a plan known to be current: the meal may be gone.
           onPick={status === "live" ? onPick : undefined}
+          onAdd={status === "live" ? onAdd : undefined}
+          startHere={day.date === startAt}
           onLayout={(e) => drag.layOutDay(i, day.date, e)}
           drag={drag}
           canDrag={canDrag}
@@ -113,12 +141,16 @@ export default function FullWeek({
 function Day({
   day,
   onPick,
+  onAdd,
+  startHere,
   onLayout,
   drag,
   canDrag,
 }: {
   day: FullWeekDay;
   onPick?: OnPick;
+  onAdd?: (date: string) => void;
+  startHere: boolean;
   onLayout: (e: LayoutChangeEvent) => void;
   drag: WeekDrag;
   canDrag: boolean;
@@ -129,6 +161,10 @@ function Day({
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const color = day.isToday ? theme.link : undefined;
   const under = drag.target === day.date;
+  const dateRef = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (startHere) focusForScreenReader(dateRef);
+  }, [startHere]);
   return (
     <View onLayout={onLayout} style={[styles.day, stacked && styles.stacked]}>
       {under ? (
@@ -144,6 +180,7 @@ function Day({
         />
       ) : null}
       <View
+        ref={dateRef}
         accessible
         accessibilityRole="header"
         accessibilityLabel={day.spoken}
@@ -178,12 +215,24 @@ function Day({
           ))}
         </View>
       ) : (
-        <View
-          style={[
+        <Pressable
+          disabled={!onAdd}
+          onPress={() => onAdd?.(day.date)}
+          // Only words while the plan may be out of date.
+          accessible={!!onAdd}
+          accessibilityRole={onAdd ? "button" : undefined}
+          accessibilityLabel={
+            onAdd
+              ? `Add a meal, ${longWeekday(day.date)}, nothing planned`
+              : undefined
+          }
+          accessibilityHint={onAdd ? "Opens recipes" : undefined}
+          style={({ pressed }) => [
             styles.empty,
             { borderColor: theme.border },
             // Beside the card held over it, not under it.
             under && styles.emptyUnder,
+            pressed && styles.pressed,
           ]}
         >
           {under ? (
@@ -193,10 +242,17 @@ function Day({
             >
               Drop on {longWeekday(day.date)}
             </ThemedText>
+          ) : onAdd ? (
+            <ThemedText
+              type="small"
+              style={[styles.strong, { color: theme.link }]}
+            >
+              Add a meal
+            </ThemedText>
           ) : (
             <KitText variant="secondary">Nothing planned</KitText>
           )}
-        </View>
+        </Pressable>
       )}
     </View>
   );

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { AccessibilityInfo } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
@@ -60,19 +61,22 @@ beforeEach(() => {
     };
   });
 });
-function Week() {
+const onAdd = vi.fn();
+function Week({ day }: { day?: string }) {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   return (
     <FullWeek
       onPick={vi.fn()}
       onDrop={vi.fn()}
+      onAdd={onAdd}
+      startAt={day ?? null}
       canDrag={false}
       scrollRef={scrollRef}
     />
   );
 }
-const show = () =>
-  render(<Week />, {
+const show = (day?: string) =>
+  render(<Week day={day} />, {
     wrapper: createQueryWrapper().wrapper,
   });
 
@@ -87,7 +91,7 @@ describe("FullWeek", () => {
     expect(
       screen.getByLabelText("Dinner, Fish tacos, 520 calories, for Ivy"),
     ).toBeTruthy();
-    expect(screen.getAllByText("Nothing planned")).toHaveLength(5);
+    expect(screen.getAllByText("Add a meal")).toHaveLength(5);
     expect(api.mock.calls).toEqual([
       ["GET", "/api/meal-plan/week?start=2026-12-22"],
     ]);
@@ -101,5 +105,41 @@ describe("FullWeek", () => {
     down = false;
     fireEvent.click(screen.getByText("Try again"));
     expect(await screen.findByText("Lemon salmon")).toBeTruthy();
+  });
+
+  it("adds a meal to the empty day that was tapped", async () => {
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Add a meal, Friday, nothing planned",
+      }),
+    );
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith("2026-12-25");
+  });
+
+  it("only says an empty day is empty while the plan may be out of date", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    const { unmount } = render(<Week />, { wrapper });
+    await screen.findByText("Lemon salmon");
+    unmount();
+    down = true;
+    await queryClient.invalidateQueries();
+    render(<Week />, { wrapper });
+    expect(await screen.findByText("This may be out of date.")).toBeTruthy();
+    expect(screen.queryByText("Add a meal")).toBeNull();
+    expect(screen.getAllByText("Nothing planned")).toHaveLength(5);
+  });
+
+  it("starts the screen reader at the day it comes back to", async () => {
+    const focus = vi.fn();
+    (
+      AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+    ).sendAccessibilityEvent = focus;
+    show("2026-12-25");
+    await screen.findByText("Lemon salmon");
+    expect(focus).toHaveBeenCalledOnce();
+    expect(focus.mock.calls[0][0].getAttribute("aria-label")).toBe(
+      "Friday, December 25",
+    );
   });
 });
