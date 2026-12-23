@@ -24,7 +24,7 @@ severity: medium
 
 ## Solution
 
-The `CameraView` wrappers convert once and set `viewBounds`, in view points; screens read only that.
+The `CameraView` wrappers convert once and set `viewBounds`, in view points; `ScanScreen` reads only that. The Coach's scanner (`CoachBarcodeScanScreen-utils.ts`) still gates on the raw `bounds`: it checks the iOS 0-1 box and lets Android's pixel boxes through.
 
 - iOS: `camera.convertCameraPointToViewPoint` on two opposite corners. It throws until the preview is ready: treat that as "no place known", never as "in the frame".
 - Android: `frameBoxToViewRect` undoes the tilt, then applies the centred cover.
