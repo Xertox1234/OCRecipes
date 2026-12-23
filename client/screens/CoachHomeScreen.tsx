@@ -63,6 +63,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useSpokenWords } from "@/hooks/useSpokenWords";
 import { useSpeaking } from "@/lib/speaking";
+import { offerSpeechFiles } from "@/lib/speech-files";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
@@ -442,12 +443,14 @@ export default function CoachHomeScreen() {
       const word = cookWord(said);
       if (word) obeyCookWord(word);
     },
-    onStopped: (why) =>
+    onStopped: (why) => {
+      if (why === "not-downloaded") return offerSpeechFiles(toast);
       toast.error(
         why === "not-allowed"
           ? "Allow the microphone in Settings to say “next” and “repeat”."
           : "Listening stopped. You can hold the mic and say “next”.",
-      ),
+      );
+    },
   });
   const listening = atStep && spoken.on;
   const canListen = atStep && spoken.available && !screenReaderEnabled;

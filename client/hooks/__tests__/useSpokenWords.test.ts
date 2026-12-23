@@ -54,9 +54,9 @@ vi.mock("@/hooks/useHaptics", () => ({
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const say = (transcript: string, isFinal = true) =>
   act(() => emit("result", { isFinal, results: [{ transcript }] }));
-const fail = (error: string) =>
+const fail = (error: string, code?: number) =>
   act(async () => {
-    emit("error", { error });
+    emit("error", { error, code });
     emit("end");
   });
 
@@ -392,6 +392,25 @@ describe("useSpokenWords", () => {
 });
 
 describe("useSpokenWords on Android", () => {
+  // 13: supported, not downloaded yet. 12: not supported. iOS has its own codes.
+  it.each([
+    ["android", 13, "not-downloaded"],
+    ["android", 12, "failed"],
+    ["ios", 13, "failed"],
+  ] as const)("on %s, code %s ends it as %s", async (os, code, why) => {
+    const before = { OS: Platform.OS, Version: Platform.Version };
+    Object.assign(Platform, { OS: os, Version: 34 });
+    try {
+      const { result, turnOn, onStopped } = setUp();
+      await turnOn();
+      await fail("language-not-supported", code);
+      expect(result.current.on).toBe(false);
+      expect(onStopped).toHaveBeenCalledExactlyOnceWith(why);
+    } finally {
+      Object.assign(Platform, before);
+    }
+  });
+
   it("listens in US English whatever the phone's language", async () => {
     const before = { OS: Platform.OS, Version: Platform.Version };
     Object.assign(Platform, { OS: "android", Version: 33 });
