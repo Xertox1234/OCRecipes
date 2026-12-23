@@ -1,6 +1,6 @@
 # Taking down a reported recipe: short design
 
-Date: 2026-12-22. Status: waiting for the owner's approval.
+Date: 2026-12-22. Status: approved by the owner, 2026-12-22.
 
 ## Why
 
