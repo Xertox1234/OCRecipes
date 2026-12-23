@@ -66,9 +66,10 @@ export const EXTRA_CARD_KINDS = [
  * the voice call share EXTRA_CARD_KINDS and must not name these. "day_log":
  * the day card with its meals; the server sends it in place of day_progress.
  * "week_plan": the meals planned for today and the next six days, which open
- * into the full week.
+ * into the full week. "grocery_list": one saved list, to tick and to open in
+ * full.
  */
-const HOME_CARD_KINDS = ["day_log", "week_plan"] as const;
+const HOME_CARD_KINDS = ["day_log", "week_plan", "grocery_list"] as const;
 
 /** The POST body for a coach message; unset extras are left out. */
 export function buildCoachStreamBody(
