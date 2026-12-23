@@ -38,7 +38,10 @@ const sessionSchema = z.object({
   /** When it was last touched. */
   at: z.number(),
 });
-const savedSchema = z.object({ owner: z.string(), session: sessionSchema });
+const chatCookSavedSchema = z.object({
+  owner: z.string(),
+  session: sessionSchema,
+});
 
 export type ChatCookSession = z.infer<typeof sessionSchema>;
 export type ChatCookRecipe = Pick<
@@ -96,7 +99,7 @@ function parseSaved(
 ): ChatCookSession | null {
   if (!raw) return null;
   try {
-    const saved = savedSchema.safeParse(JSON.parse(raw));
+    const saved = chatCookSavedSchema.safeParse(JSON.parse(raw));
     if (!saved.success || saved.data.owner !== userId) return null;
     return now - saved.data.session.at < KEEP_MS ? saved.data.session : null;
   } catch {
