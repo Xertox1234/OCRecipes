@@ -25,6 +25,7 @@ import {
   WriteCardEditError,
   type WriteCardProposal,
 } from "../write-cards";
+import { closeIfDayOver } from "../write-cards/day-over";
 import { CONFIRM_CARD_TOOL } from "./session-config";
 import { mayFollowUp } from "./user-turn-state";
 import {
@@ -112,7 +113,10 @@ async function cardOnScreen(session: VoiceSession): Promise<boolean> {
     session.conversationId,
     session.userId,
   );
-  if (live) return true;
+  // One from an earlier day has closed; the new card takes its place.
+  if (live && closeIfDayOver(live, session.tz, new Date()).status === "live") {
+    return true;
+  }
   if (getVoiceCardState(session).liveCardId) clearLiveCard(session);
   return false;
 }

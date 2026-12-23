@@ -53,7 +53,13 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
   async function undo(): Promise<{
     status: Extract<WriteCardStatus, "live" | "expired">;
   }> {
-    const res = await apiRequest("POST", `/api/coach/cards/${cardId}/undo`);
+    const res = await apiRequest(
+      "POST",
+      `/api/coach/cards/${cardId}/undo`,
+      undefined,
+      // The server closes a card whose day ended before the undo.
+      { headers: { "X-Timezone": getDeviceTimezone() } },
+    );
     const body = (await res.json()) as { status: "live" | "expired" };
     void refresh();
     return body;

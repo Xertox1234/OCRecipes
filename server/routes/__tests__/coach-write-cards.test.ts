@@ -289,6 +289,37 @@ describe("coach write-card routes", () => {
       );
     });
 
+    it("says the card is closed when its day ended before the undo", async () => {
+      vi.mocked(storage.undoWriteCard).mockResolvedValueOnce({
+        status: "undone",
+        card: {
+          ...foodCard,
+          status: "live",
+          createdAt: new Date(Date.now() - 36 * 3600_000),
+        },
+      });
+      const res = await request(app)
+        .post(`/api/coach/cards/${CARD_ID}/undo`)
+        .set("X-Timezone", "America/Toronto");
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ status: "expired" });
+    });
+
+    // Older apps send no timezone here, and a UTC guess would close a card
+    // during a western user's evening.
+    it("leaves the card open when the app sent no timezone", async () => {
+      vi.mocked(storage.undoWriteCard).mockResolvedValueOnce({
+        status: "undone",
+        card: {
+          ...foodCard,
+          status: "live",
+          createdAt: new Date(Date.now() - 36 * 3600_000),
+        },
+      });
+      const res = await request(app).post(`/api/coach/cards/${CARD_ID}/undo`);
+      expect(res.body).toEqual({ status: "live" });
+    });
+
     it("undo runs deferred index work after the undo resolves", async () => {
       const order: string[] = [];
       vi.mocked(revertWriteCardSave).mockImplementationOnce(

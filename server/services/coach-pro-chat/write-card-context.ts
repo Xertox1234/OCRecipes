@@ -14,6 +14,7 @@ import {
   WriteCardEditError,
   type WriteCardProposal,
 } from "../write-cards";
+import { closeIfDayOver } from "../write-cards/day-over";
 import {
   WRITE_CARD_EDITS_SCHEMAS,
   type FoodCardPayload,
@@ -35,6 +36,8 @@ export async function applyWriteCardContext(
   a: {
     conversationId: number;
     userId: string;
+    tz: string;
+    now: Date;
     liveCard?: { cardId: string; edits: Record<string, unknown> };
     quickLog?: boolean;
     dayProgress?: boolean;
@@ -73,7 +76,10 @@ export async function applyWriteCardContext(
   }
   const lines: string[] = [];
   const live = await storage.getLiveWriteCard(a.conversationId, a.userId);
-  if (live) pushCardLine(lines, live.kind, describeLiveCard(live));
+  // One from an earlier day has closed: its record in the history says so.
+  if (live && closeIfDayOver(live, a.tz, a.now).status === "live") {
+    pushCardLine(lines, live.kind, describeLiveCard(live));
+  }
   if (a.quickLog) {
     // A food logged at once is saved, not live, so no line above names it:
     // without this, "make it three eggs" would be logged a second time.

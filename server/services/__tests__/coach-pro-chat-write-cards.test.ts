@@ -74,6 +74,7 @@ vi.mock("../../storage", () => ({
     archiveOldEntries: vi.fn(),
     getChatMessageByTurnKey: vi.fn(),
     getWriteCard: vi.fn(),
+    getWriteCardsByIds: vi.fn(),
     getLiveWriteCard: vi.fn(),
     setWriteCardEdits: vi.fn(),
     createWriteCard: vi.fn(),
@@ -1194,6 +1195,44 @@ describe("handleCoachChat with write cards", () => {
       expect.any(Boolean),
       expect.objectContaining({ writeCards: true }),
     );
+  });
+
+  it("a live card from an earlier day is not on screen any more", async () => {
+    const old = createMockCoachWriteCard({
+      id: OLD_ID,
+      kind: "food",
+      payload: foodPayload,
+      status: "live",
+      createdAt: new Date(Date.now() - 36 * 3600_000),
+    });
+    vi.mocked(storage.getLiveWriteCard).mockResolvedValue(old);
+    vi.mocked(storage.getWriteCardsByIds).mockResolvedValue([old]);
+    vi.mocked(storage.getChatMessages).mockResolvedValue([
+      createMockChatMessage({
+        id: 1,
+        role: "assistant",
+        content: "Here is the card.",
+        metadata: {
+          blocks: [
+            {
+              type: "write_card",
+              cardId: OLD_ID,
+              kind: "food",
+              payload: foodPayload,
+              status: "live",
+            },
+          ],
+        },
+      }),
+      createMockChatMessage({ id: 2, role: "user", content: "morning" }),
+    ]);
+    await collect(
+      handleCoachChat(makeParams({ writeCards: true, content: "morning" })),
+    );
+    const call = vi.mocked(generateCoachProResponse).mock.calls[0];
+    expect((call[1] as CoachContext).liveWriteCard).toBeUndefined();
+    // Its record says it closed, so the Coach knows nothing was saved.
+    expect(JSON.stringify(call[0])).toContain("closed without saving");
   });
 
   it("ignores liveCard edits that do not parse, and a card from another conversation", async () => {

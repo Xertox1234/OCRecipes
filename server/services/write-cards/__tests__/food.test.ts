@@ -34,6 +34,7 @@ const {
   isSmallFoodLog,
 } = await import("../food");
 const { WriteCardEditError } = await import("../errors");
+const { performWriteCardSave } = await import("../index");
 
 const eggs = {
   name: "Large eggs",
@@ -330,7 +331,7 @@ describe("performFoodSave / revertFoodSave", () => {
       createdAt: new Date("2026-11-24T23:50:00Z"),
     });
     await expect(
-      performFoodSave(
+      performWriteCardSave(
         tx,
         shown,
         {},
@@ -352,7 +353,7 @@ describe("performFoodSave / revertFoodSave", () => {
       payload,
       createdAt: new Date("2026-11-24T23:50:00Z"),
     });
-    const refs = await performFoodSave(
+    const refs = await performWriteCardSave(
       tx,
       shown,
       {},

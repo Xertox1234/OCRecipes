@@ -15,6 +15,7 @@ import {
   writeCardReceiptFor,
   WriteCardEditError,
 } from "../services/write-cards";
+import { closeIfDayOver } from "../services/write-cards/day-over";
 import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 import { formatZodError, handleRouteError } from "./_helpers";
 
@@ -153,6 +154,8 @@ export function register(app: Express): void {
             ErrorCode.VALIDATION_ERROR,
           );
         }
+        const tzHeader = req.headers["x-timezone"];
+        const tz = tzHeader ? parseTimezone(tzHeader) : null;
         const afterCommit: (() => void)[] = [];
         const result = await storage.undoWriteCard(
           id.data,
@@ -179,7 +182,14 @@ export function register(app: Express): void {
               ErrorCode.CARD_NOT_SAVED,
             );
           case "undone":
-            return res.status(200).json({ status: result.card.status });
+            // Undone after the user's midnight, the card can't be saved again.
+            // Older apps send no timezone here: the card then stays open, as a
+            // UTC guess would close it during a western user's evening.
+            return res.status(200).json({
+              status: tz
+                ? closeIfDayOver(result.card, tz, new Date()).status
+                : result.card.status,
+            });
         }
       } catch (error) {
         handleRouteError(res, error, "undo coach card");
