@@ -1,9 +1,10 @@
-import React, { ReactNode } from "react";
+import React, { ReactNode, Ref } from "react";
 import {
   StyleSheet,
   Pressable,
   View,
   ViewStyle,
+  type ViewInstance,
   StyleProp,
   ActivityIndicator,
 } from "react-native";
@@ -39,6 +40,8 @@ interface ButtonProps {
   size?: "default" | "compact";
   /** On a backgroundSecondary card: link-coloured labels keep AA contrast. */
   onSecondary?: boolean;
+  /** For giving a screen reader back to the button. */
+  ref?: Ref<ViewInstance>;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -56,6 +59,7 @@ export function Button({
   expanded,
   size = "default",
   onSecondary = false,
+  ref,
 }: ButtonProps) {
   const compact = size === "compact";
   const { theme } = useTheme();
@@ -120,6 +124,7 @@ export function Button({
 
   return (
     <AnimatedPressable
+      ref={ref}
       onPress={isDisabled ? undefined : onPress}
       onPressIn={isDisabled ? undefined : handlePressIn}
       onPressOut={isDisabled ? undefined : handlePressOut}

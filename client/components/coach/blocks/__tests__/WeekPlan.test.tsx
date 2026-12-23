@@ -5,6 +5,7 @@ import { AccessibilityInfo } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekPlan from "../WeekPlan";
+import { OpenWeekContext } from "../../open-week-context";
 import { ApiError } from "@/lib/api-error";
 import type { WeekPlanMeal } from "@shared/schemas/week-plan";
 
@@ -95,6 +96,24 @@ describe("WeekPlan", () => {
     expect(api.mock.calls).toEqual([
       ["GET", "/api/meal-plan/week?start=2026-12-22"],
     ]);
+  });
+
+  it("opens the full week, where there is one to open", async () => {
+    show();
+    await screen.findByText("Lemon salmon");
+    expect(screen.queryByText("Open the week")).toBeNull();
+    const openWeek = vi.fn();
+    render(
+      <OpenWeekContext.Provider value={openWeek}>
+        <WeekPlan />
+      </OpenWeekContext.Provider>,
+      { wrapper: createQueryWrapper().wrapper },
+    );
+    fireEvent.click(await screen.findByText("Open the week"));
+    // The button comes along, to give the screen reader back to it.
+    expect(openWeek).toHaveBeenCalledWith(
+      expect.objectContaining({ current: expect.anything() }),
+    );
   });
 
   it("says so when no meal is left to eat", async () => {

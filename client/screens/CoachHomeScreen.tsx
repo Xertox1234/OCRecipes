@@ -49,11 +49,14 @@ import { EmptyState } from "@/components/EmptyState";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
+import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
 import CoachTodayLine from "@/components/coach/CoachTodayLine";
+import CoachWeekSheet from "@/components/coach/CoachWeekSheet";
+import { OpenWeekContext } from "@/components/coach/open-week-context";
 import {
   todayLineHidden,
   todayLogReply,
@@ -189,7 +192,7 @@ export default function CoachHomeScreen() {
   const today = useLocalToday();
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
-  const [dayOpen, setDayOpen] = useState(false);
+  const sheets = useCoachHomeSheets();
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
@@ -276,7 +279,7 @@ export default function CoachHomeScreen() {
     [voice.canCall],
   );
   const plusMenu = usePlusMenu(
-    composerBusy || menuOpen || dayOpen || !isFocused,
+    composerBusy || menuOpen || sheets.anyOpen || !isFocused,
   );
   const plusButton = isCoachPro ? (
     <CoachPlusButton
@@ -463,12 +466,12 @@ export default function CoachHomeScreen() {
   return (
     <View style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
-          while the menu or the day is open so focus stays there. */}
+          while the menu, the day or the week is open so focus stays there. */}
       <View
         style={styles.root}
-        accessibilityElementsHidden={menuOpen || dayOpen}
+        accessibilityElementsHidden={menuOpen || sheets.anyOpen}
         importantForAccessibility={
-          menuOpen || dayOpen ? "no-hide-descendants" : "auto"
+          menuOpen || sheets.anyOpen ? "no-hide-descendants" : "auto"
         }
       >
         <CoachChatBase
@@ -495,8 +498,8 @@ export default function CoachHomeScreen() {
               {limitBanner}
               <CoachTodayLine
                 hidden={hideToday}
-                open={dayOpen}
-                onOpenChange={setDayOpen}
+                open={sheets.dayOpen}
+                onOpenChange={sheets.onDayOpenChange}
               />
             </>
           }
@@ -527,18 +530,20 @@ export default function CoachHomeScreen() {
                 </KitText>
               </View>
             ) : (
-              <TimelineList
-                ref={listRef}
-                rows={rows}
-                renderMessage={renderMessage}
-                extraData={rowContext}
-                footer={liveFooter}
-                onLoadOlder={loadOlder}
-                onAwayFromEndChange={setAwayFromEnd}
-                onTopDayChange={setTopDay}
-                watchedId={dayLogReplyId}
-                onWatchedVisibleChange={setDayLogVisible}
-              />
+              <OpenWeekContext.Provider value={sheets.openWeek}>
+                <TimelineList
+                  ref={listRef}
+                  rows={rows}
+                  renderMessage={renderMessage}
+                  extraData={rowContext}
+                  footer={liveFooter}
+                  onLoadOlder={loadOlder}
+                  onAwayFromEndChange={setAwayFromEnd}
+                  onTopDayChange={setTopDay}
+                  watchedId={dayLogReplyId}
+                  onWatchedVisibleChange={setDayLogVisible}
+                />
+              </OpenWeekContext.Provider>
             )}
             {awayFromEnd ? (
               <Pressable
@@ -584,6 +589,7 @@ export default function CoachHomeScreen() {
           </View>
         </CoachChatBase>
       </View>
+      <CoachWeekSheet open={sheets.weekOpen} onClosed={sheets.onWeekClosed} />
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}

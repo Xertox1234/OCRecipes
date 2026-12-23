@@ -11,30 +11,24 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useQuery } from "@tanstack/react-query";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
 import { dockTransitions, useKitMotion } from "@/components/kit/motion";
-import { SheetHeader } from "@/components/sheet/SheetChrome";
 import { useTheme } from "@/hooks/useTheme";
 import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useLocalToday } from "@/hooks/useLocalToday";
-import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
-import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import type { GoalsResponse } from "@/types/api";
+import { CoachHomeSheet } from "./CoachHomeSheet";
 import DayLog from "./blocks/DayLog";
 import { liveGoals, liveTotals } from "./blocks/day-progress-utils";
 import { stackCardRow } from "./blocks/write-cards/write-card-utils";
 import { TODAY_LINE_FAILED, todayLine } from "./today-line-utils";
-
-const SNAP_POINTS = ["92%"];
 
 export default function CoachTodayLine({
   hidden,
@@ -52,7 +46,6 @@ export default function CoachTodayLine({
 }) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
-  const insets = useSafeAreaInsets();
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const today = useLocalToday();
   const keyboardUp = useKeyboardVisible();
@@ -76,21 +69,8 @@ export default function CoachTodayLine({
   const line = hidden || keyboardUp ? null : loaded;
 
   const lineRef = useRef<ViewInstance>(null);
-  const sheetRef = useRef<BottomSheetModal>(null);
-  const hostProps = useSheetHostProps({
-    backgroundColor: theme.backgroundDefault,
-    backdropOpacity: 0.35,
-    backdropPressBehavior: "close",
-  });
-  // Imperative host: see useSheetBackHandler's JSDoc.
-  const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
-  const close = useCallback(() => sheetRef.current?.dismiss(), []);
-  const present = () => {
-    sheetRef.current?.present();
-    onOpenChange(true);
-  };
-  // Once the sheet has gone: until then it holds the screen reader's focus.
-  const onDismiss = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const present = () => onOpenChange(true);
+  const onClosed = useCallback(() => onOpenChange(false), [onOpenChange]);
   // Focus goes back after the render that shows TalkBack the chat again: a
   // hidden line cannot take it.
   const wasOpen = useRef(open);
@@ -148,32 +128,9 @@ export default function CoachTodayLine({
           </Pressable>
         </Animated.View>
       ) : null}
-      <BottomSheetModal
-        ref={sheetRef}
-        snapPoints={SNAP_POINTS}
-        enableDynamicSizing={false}
-        onChange={onSheetChange}
-        onAnimate={onSheetAnimate}
-        onDismiss={onDismiss}
-        animationConfigs={reducedMotion ? { duration: 0 } : undefined}
-        {...hostProps}
-      >
-        {/* On this inner View: BottomSheetModal never forwards it
-            (docs/solutions/conventions/
-            a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md). */}
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <SheetHeader title="Today" onDone={close} />
-          <BottomSheetScrollView
-            contentContainerStyle={{
-              paddingHorizontal: Spacing.lg,
-              // The sheet reaches the screen's edge: clear Android's buttons.
-              paddingBottom: insets.bottom + Spacing.xl,
-            }}
-          >
-            <DayLog date={today} canAct />
-          </BottomSheetScrollView>
-        </View>
-      </BottomSheetModal>
+      <CoachHomeSheet title="Today" open={open} onClosed={onClosed}>
+        <DayLog date={today} canAct />
+      </CoachHomeSheet>
     </>
   );
 }
@@ -203,5 +160,4 @@ const styles = StyleSheet.create({
   // Its own row under the words at the accessibility text sizes.
   trackStacked: { flex: 0, width: "100%" },
   fill: { height: "100%", borderRadius: 3 },
-  sheet: { flex: 1 },
 });
