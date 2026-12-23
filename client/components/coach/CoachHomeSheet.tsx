@@ -15,6 +15,7 @@ import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
+import { useCoverableSheet } from "./useCoverableSheet";
 
 const SNAP_POINTS = ["92%"];
 
@@ -22,18 +23,28 @@ export function CoachHomeSheet({
   title,
   open,
   onClosed,
+  over = false,
+  covered = false,
+  footer,
   children,
 }: {
   title: string;
   open: boolean;
   /** The sheet has gone: until then it holds the screen reader's focus. */
   onClosed: () => void;
+  /** A small sheet on top of another one, as tall as its content. */
+  over?: boolean;
+  /** Another sheet is on top: hidden from screen readers. */
+  covered?: boolean;
+  /** Stays in view under the scrolled content, and clears the screen's edge. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
   const insets = useSafeAreaInsets();
   const sheetRef = useRef<BottomSheetModal>(null);
+  const container = useCoverableSheet(covered);
   const hostProps = useSheetHostProps({
     backgroundColor: theme.backgroundDefault,
     backdropOpacity: 0.35,
@@ -44,38 +55,65 @@ export function CoachHomeSheet({
   // from TalkBack. Until the sheet animates, back is not its business.
   const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
+  // Closed by its screen (`open` went false) or by the person (`onClosed`
+  // first). Never dismissed unless presented: gorhom would then refuse to show
+  // it the next time.
+  const presented = useRef(false);
   useEffect(() => {
+    if (open === presented.current) return;
+    presented.current = open;
     if (open) sheetRef.current?.present();
-  }, [open]);
+    else close();
+  }, [open, close]);
+  const onDismiss = useCallback(() => {
+    presented.current = false;
+    onClosed();
+  }, [onClosed]);
 
+  const header = <SheetHeader title={title} onDone={close} />;
   return (
     <BottomSheetModal
       ref={sheetRef}
-      snapPoints={SNAP_POINTS}
-      enableDynamicSizing={false}
+      containerComponent={container}
+      // gorhom shrinks the sheet below by default ("switch").
+      stackBehavior={over ? "push" : undefined}
+      snapPoints={over ? undefined : SNAP_POINTS}
+      enableDynamicSizing={over}
+      // As tall as its content, but never under the clock.
+      topInset={over ? insets.top : undefined}
       onChange={onSheetChange}
       onAnimate={onSheetAnimate}
-      onDismiss={onClosed}
+      onDismiss={onDismiss}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
     >
       {/* On this inner View: BottomSheetModal never forwards it
           (docs/solutions/conventions/
           a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md). */}
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <SheetHeader title={title} onDone={close} />
+      <View
+        style={over ? styles.over : styles.sheet}
+        accessibilityViewIsModal={!covered}
+      >
+        {over ? null : header}
         <BottomSheetScrollView
           contentContainerStyle={{
-            paddingHorizontal: Spacing.lg,
             // The sheet reaches the screen's edge: clear Android's buttons.
-            paddingBottom: insets.bottom + Spacing.xl,
+            paddingBottom: (footer ? 0 : insets.bottom) + Spacing.xl,
           }}
         >
-          {children}
+          {/* Inside, so the sheet's height counts it. */}
+          {over ? header : null}
+          <View style={styles.content}>{children}</View>
         </BottomSheetScrollView>
+        {footer}
       </View>
     </BottomSheetModal>
   );
 }
 
-const styles = StyleSheet.create({ sheet: { flex: 1 } });
+const styles = StyleSheet.create({
+  sheet: { flex: 1 },
+  // No taller than the screen allows, so that what is inside scrolls.
+  over: { flexShrink: 1 },
+  content: { paddingHorizontal: Spacing.lg },
+});

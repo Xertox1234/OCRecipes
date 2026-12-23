@@ -7,6 +7,8 @@ import { Row } from "./Layout";
 export interface Choice<T extends string> {
   value: T;
   label: string;
+  /** Read aloud instead of `label` ("Friday, December 25" for "Fri"). */
+  spoken?: string;
 }
 
 interface ChoiceChipsProps<T extends string> {
@@ -34,6 +36,7 @@ export function ChoiceChips<T extends string>({
           <Chip
             key={c.value}
             label={c.label}
+            accessibilityLabel={c.spoken}
             selected={selected === c.value}
             onPress={() => onChange(c.value)}
             accessibilityRole="radio"

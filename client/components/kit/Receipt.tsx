@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useEffect, type Ref } from "react";
+import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -17,10 +17,14 @@ interface ReceiptProps extends ReceiptParts {
   tone?: "done" | "info";
   /** Shown as a quiet "Undo" link when given. */
   onUndo?: () => void;
+  /** The link's words when "Undo" would be wrong: "Try again". */
+  undoLabel?: string;
   /** After Undo: the line is struck through and says so. */
   undone?: boolean;
   /** Inside a control that carries the label itself: not its own stop. */
   nested?: boolean;
+  /** The text, for moving a screen reader to a line that just appeared. */
+  textRef?: Ref<ViewInstance>;
 }
 
 /**
@@ -31,8 +35,10 @@ interface ReceiptProps extends ReceiptParts {
 export function Receipt({
   tone = "done",
   onUndo,
+  undoLabel,
   undone,
   nested,
+  textRef,
   ...parts
 }: ReceiptProps) {
   const { theme } = useTheme();
@@ -63,6 +69,7 @@ export function Receipt({
   return (
     <Animated.View style={[styles.row, style]}>
       <View
+        ref={textRef}
         style={styles.textWrap}
         accessible={!nested}
         importantForAccessibility={nested ? "no-hide-descendants" : "auto"}
@@ -88,11 +95,11 @@ export function Receipt({
             onUndo();
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Undo ${parts.action}`}
+          accessibilityLabel={undoLabel ?? `Undo ${parts.action}`}
           style={styles.undo}
         >
           <ThemedText type="small" style={{ color: theme.link }}>
-            Undo
+            {undoLabel ?? "Undo"}
           </ThemedText>
         </Pressable>
       ) : null}

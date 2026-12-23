@@ -184,7 +184,7 @@ export function useRemoveMealPlanItem() {
  * fail at once: paused until reconnect (the default), it could log the meal on
  * another day. Pairs with `networkMode: "always"`, as in useMealPlanRecipes.
  */
-function throwIfOffline(): void {
+export function throwIfOffline(): void {
   if (!onlineManager.isOnline()) throw new OfflineError();
 }
 

@@ -2,8 +2,14 @@
  * The full week (Coach v2 Phase 4, step 5): today and the next six days, each
  * with all its meals. The week card opens it; it never calls the Coach.
  */
-import React from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useRef, type RefObject } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
 
 import { FallbackImage } from "@/components/FallbackImage";
 import { ThemedText } from "@/components/ThemedText";
@@ -24,7 +30,12 @@ import {
 
 const FAILED = "Your plan didn't load.";
 
-export default function FullWeek() {
+type OnPick = (
+  meal: FullWeekMeal,
+  opener: RefObject<ViewInstance | null>,
+) => void;
+
+export default function FullWeek({ onPick }: { onPick: OnPick }) {
   const today = useLocalToday();
   const { profiles } = useFamilyContext();
   const { meals, status, failed, retry } = useWeekPlanView(today);
@@ -55,13 +66,18 @@ export default function FullWeek() {
       ) : null}
       {tryAgain}
       {fullWeekDays(meals, today, profiles).map((day) => (
-        <Day key={day.date} day={day} />
+        <Day
+          key={day.date}
+          day={day}
+          // Only on a plan known to be current: the meal may be gone.
+          onPick={status === "live" ? onPick : undefined}
+        />
       ))}
     </View>
   );
 }
 
-function Day({ day }: { day: FullWeekDay }) {
+function Day({ day, onPick }: { day: FullWeekDay; onPick?: OnPick }) {
   const { theme } = useTheme();
   // Beside the date at the accessibility text sizes, a name would be one
   // letter wide.
@@ -93,7 +109,12 @@ function Day({ day }: { day: FullWeekDay }) {
           style={[styles.meals, stacked && styles.stacked]}
         >
           {day.meals.map((meal) => (
-            <Meal key={meal.id} meal={meal} stacked={stacked} />
+            <Meal
+              key={meal.id}
+              meal={meal}
+              stacked={stacked}
+              onPick={meal.eaten ? undefined : onPick}
+            />
           ))}
         </View>
       ) : (
@@ -105,19 +126,26 @@ function Day({ day }: { day: FullWeekDay }) {
   );
 }
 
-function Meal({ meal, stacked }: { meal: FullWeekMeal; stacked: boolean }) {
+function Meal({
+  meal,
+  stacked,
+  onPick,
+}: {
+  meal: FullWeekMeal;
+  stacked: boolean;
+  /** Absent for a meal that cannot move. */
+  onPick?: OnPick;
+}) {
+  const ref = useRef<ViewInstance>(null);
   const { theme } = useTheme();
   const uri = resolveImageUrl(meal.imageUrl);
-  return (
-    <View
-      accessible
-      accessibilityLabel={meal.spoken}
-      style={[
-        styles.meal,
-        stacked && styles.mealStacked,
-        { backgroundColor: theme.surface },
-      ]}
-    >
+  const box = [
+    styles.meal,
+    stacked && styles.mealStacked,
+    { backgroundColor: theme.surface },
+  ];
+  const content = (
+    <>
       {uri ? (
         <FallbackImage
           source={{ uri }}
@@ -136,6 +164,22 @@ function Meal({ meal, stacked }: { meal: FullWeekMeal; stacked: boolean }) {
         <KitText variant="caption">{meal.detail}</KitText>
         {meal.note ? <KitText variant="caption">{meal.note}</KitText> : null}
       </View>
+    </>
+  );
+  return onPick ? (
+    <Pressable
+      ref={ref}
+      onPress={() => onPick(meal, ref)}
+      accessibilityRole="button"
+      accessibilityLabel={meal.spoken}
+      accessibilityHint="Moves it to another day"
+      style={({ pressed }) => [box, pressed && styles.pressed]}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View accessible accessibilityLabel={meal.spoken} style={box}>
+      {content}
     </View>
   );
 }
@@ -162,6 +206,7 @@ const styles = StyleSheet.create({
   // Stretched by the card. With `width: "100%"` it stayed blank when the days
   // stack (seen on iOS).
   picture: { height: 56 },
+  pressed: { opacity: 0.7 },
   words: { padding: Spacing.sm },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
   empty: {

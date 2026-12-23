@@ -11,6 +11,8 @@ import { localDate } from "./blocks/day-progress-utils";
 
 export interface FullWeekMeal {
   id: number;
+  /** The day it is planned for, `YYYY-MM-DD`. */
+  date: string;
   name: string;
   imageUrl: string | null;
   /** "Dinner · 520 cal" */
@@ -18,6 +20,8 @@ export interface FullWeekMeal {
   /** "for Ivy · eaten"; null for the user's own meal, not eaten yet. */
   note: string | null;
   spoken: string;
+  /** Its log belongs to that day, so it cannot move. */
+  eaten: boolean;
 }
 
 export interface FullWeekDay {
@@ -35,6 +39,11 @@ export interface FullWeekDay {
 const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
   date.toLocaleDateString("en-US", options);
 
+/** "Friday" for a `YYYY-MM-DD` day. */
+export function longWeekday(date: string): string {
+  return format(localDate(date), { weekday: "long" });
+}
+
 function dayAfter(today: string, days: number): Date {
   const date = localDate(today);
   date.setDate(date.getDate() + days);
@@ -51,6 +60,8 @@ function weekMeal(meal: WeekPlanMeal, profiles: FamilyProfile[]): FullWeekMeal {
   const notes = [audience, meal.eaten ? "eaten" : null].filter(Boolean);
   return {
     id: meal.id,
+    date: meal.plannedDate,
+    eaten: meal.eaten,
     name: meal.name,
     imageUrl: meal.imageUrl,
     detail: calories ? `${type} · ${calories} cal` : type,
