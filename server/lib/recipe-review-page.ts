@@ -45,14 +45,19 @@ function decision(recipe: RecipeForReview, token: string): string {
       <button class="${action}" type="submit">${label}</button>
     </form>`;
   if (recipe.takenDownAt) {
-    return `<p class="status">This recipe is down. Only its author can see it.</p>
-    ${form("put_back", "Put it back")}`;
+    return recipe.sharedWhenTakenDown
+      ? `<p class="status">This recipe is down. Only its author can see it.</p>
+    ${form("put_back", "Put it back")}`
+      : `<p class="status">Its author can't share this recipe. Only they can see it.</p>
+    <p>If you allow sharing again, it stays private until its author shares it.</p>
+    ${form("put_back", "Allow sharing again")}`;
   }
   if (recipe.isPublic) {
     return `<p class="status">This recipe is shared. Everyone can see it.</p>
     ${form("take_down", "Take it down")}`;
   }
-  return `<p class="status">This recipe is not shared. Its author keeps it private, so there is nothing to take down.</p>`;
+  return `<p class="status">This recipe is not shared now. Its author keeps it private, but can share it again.</p>
+    ${form("take_down", "Block sharing")}`;
 }
 
 export function renderRecipeReviewPage(

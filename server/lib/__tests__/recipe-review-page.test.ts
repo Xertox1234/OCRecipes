@@ -15,6 +15,7 @@ const recipe: RecipeForReview = {
   instructions: ["Boil water", "Add salt"],
   isPublic: true,
   takenDownAt: null,
+  sharedWhenTakenDown: null,
   reports: [
     { reason: "unsafe", count: 2 },
     { reason: "copied", count: 1 },
@@ -50,20 +51,39 @@ describe("recipe review page", () => {
   });
 
   it("offers only Put it back once it is down", () => {
-    const html = render({ isPublic: false, takenDownAt: new Date() });
+    const html = render({
+      isPublic: false,
+      takenDownAt: new Date(),
+      sharedWhenTakenDown: true,
+    });
     expect(html).toContain('name="action" value="put_back"');
     expect(html).toContain("Put it back</button>");
     expect(html).not.toContain('value="take_down"');
   });
 
   it.each([false, null])(
-    "has no button when the author keeps it private (isPublic %s)",
+    "offers to block sharing while the author keeps it private (isPublic %s)",
     (isPublic) => {
       const html = render({ isPublic });
-      expect(html).not.toContain("<form");
-      expect(html).toContain("not shared");
+      expect(html).toContain("Its author keeps it private");
+      expect(html).toContain('name="action" value="take_down"');
+      expect(html).toContain("Block sharing</button>");
+      expect(html).not.toContain('value="put_back"');
     },
   );
+
+  it("offers only to allow sharing again when it was private", () => {
+    const html = render({
+      isPublic: false,
+      takenDownAt: new Date(),
+      sharedWhenTakenDown: false,
+    });
+    expect(html).toContain('name="action" value="put_back"');
+    expect(html).toContain("Allow sharing again</button>");
+    expect(html).toContain("stays private");
+    expect(html).not.toContain("Put it back");
+    expect(html).not.toContain('value="take_down"');
+  });
 
   it("escapes everything a person wrote", () => {
     const evil = `"><script>alert(1)</script>`;

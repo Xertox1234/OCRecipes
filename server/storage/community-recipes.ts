@@ -354,7 +354,7 @@ export const FEATURED_COLUMNS = {
 
 export type FeaturedRecipe = Omit<
   CommunityRecipe,
-  "instructions" | "sourceMessageId" | "takenDownAt"
+  "instructions" | "sourceMessageId" | "takenDownAt" | "sharedWhenTakenDown"
 >;
 
 export async function getFeaturedRecipes(

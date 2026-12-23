@@ -982,6 +982,8 @@ export const communityRecipes = pgTable(
     // Set while we have taken a reported recipe down; its author can't share it
     // again until it is put back. Written only by storage/recipe-takedown.ts.
     takenDownAt: timestamp("taken_down_at", { withTimezone: true }),
+    // Set with takenDownAt: whether putting it back shares it again.
+    sharedWhenTakenDown: boolean("shared_when_taken_down"),
     remixedFromId: integer("remixed_from_id").references(
       (): AnyPgColumn => communityRecipes.id,
       { onDelete: "set null" },

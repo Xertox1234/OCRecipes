@@ -35,6 +35,7 @@ const recipe = {
   instructions: ["Boil"],
   isPublic: true,
   takenDownAt: null,
+  sharedWhenTakenDown: null,
   reports: [{ reason: "unsafe" as const, count: 1 }],
 };
 

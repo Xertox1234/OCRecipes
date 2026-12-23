@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  sql,
 } from "drizzle-orm";
 import { communityRecipes, recipeReports } from "@shared/schema";
 import type { RecipeReportReason } from "@shared/constants/recipe-report";
@@ -31,6 +32,7 @@ export interface RecipeForReview {
   instructions: string[];
   isPublic: boolean | null;
   takenDownAt: Date | null;
+  sharedWhenTakenDown: boolean | null;
   reports: { reason: RecipeReportReason; count: number }[];
 }
 
@@ -48,6 +50,7 @@ export async function getRecipeForReview( // idor-safe: recipeId comes from a si
         instructions: communityRecipes.instructions,
         isPublic: communityRecipes.isPublic,
         takenDownAt: communityRecipes.takenDownAt,
+        sharedWhenTakenDown: communityRecipes.sharedWhenTakenDown,
       })
       .from(communityRecipes)
       .where(eq(communityRecipes.id, recipeId)),
@@ -61,19 +64,26 @@ export async function getRecipeForReview( // idor-safe: recipeId comes from a si
 }
 
 /**
- * Stop sharing a recipe. False, and nothing changes, when it is not shared:
- * deleted, already down, or kept private by its author.
+ * Stop a recipe being shared, also one its author keeps private: otherwise they
+ * could hide it until we have looked, then share it again. False, and nothing
+ * changes, when it is deleted or already down.
  */
 // prettier-ignore
 export async function takeDownRecipe(recipeId: number): Promise<boolean> { // idor-safe: recipeId comes from a signed review token, never from the request itself
   const now = new Date();
   const [recipe] = await db
     .update(communityRecipes)
-    .set({ isPublic: false, takenDownAt: now, updatedAt: now })
+    .set({
+      isPublic: false,
+      takenDownAt: now,
+      // The value from before this update.
+      sharedWhenTakenDown: sql`coalesce(${communityRecipes.isPublic}, false)`,
+      updatedAt: now,
+    })
     .where(
       and(
         eq(communityRecipes.id, recipeId),
-        eq(communityRecipes.isPublic, true),
+        isNull(communityRecipes.takenDownAt),
       ),
     )
     .returning({ id: communityRecipes.id });
@@ -83,15 +93,20 @@ export async function takeDownRecipe(recipeId: number): Promise<boolean> { // id
 }
 
 /**
- * Share a taken-down recipe again, always, even if its author chose "private"
- * while it was down (the design's call). False, and nothing changes, when we
- * did not take it down: a recipe its author keeps private stays private.
+ * Lift a takedown. A recipe that was shared when we took it down is shared
+ * again, even if its author chose "private" since (the design's call); one that
+ * was private stays private. False, and nothing changes, when it is not down.
  */
 // prettier-ignore
 export async function putBackRecipe(recipeId: number): Promise<boolean> { // idor-safe: recipeId comes from a signed review token, never from the request itself
   const [recipe] = await db
     .update(communityRecipes)
-    .set({ isPublic: true, takenDownAt: null, updatedAt: new Date() })
+    .set({
+      isPublic: sql`coalesce(${communityRecipes.sharedWhenTakenDown}, false)`,
+      takenDownAt: null,
+      sharedWhenTakenDown: null,
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(communityRecipes.id, recipeId),
@@ -100,7 +115,7 @@ export async function putBackRecipe(recipeId: number): Promise<boolean> { // ido
     )
     .returning();
   if (!recipe) return false;
-  addToIndex(communityToSearchable(recipe));
+  if (recipe.isPublic) addToIndex(communityToSearchable(recipe));
   return true;
 }
 

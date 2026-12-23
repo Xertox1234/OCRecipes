@@ -26,16 +26,17 @@ The email gets a "Review this recipe" link. It opens a plain page:
 
 - Title, photo, description, ingredients and steps.
 - The number of reports for each reason. Never who reported.
-- One button: **Take it down**, or **Put it back** if it is already down.
+- One button: **Take it down**, or **Put it back** if it is already down. For a recipe its author has made private: **Block sharing**, or **Allow sharing again**.
 
 Opening the link changes nothing. Only the button does, because mail scanners open links on their own.
 
 ## How it behaves
 
 - **Take down:** in one update, sets `is_public = false` and `taken_down_at = now()`, then removes the recipe from the search index. It uses the visibility rules the app already has, so other people's lists, saved recipes and the business API (`/api/v1/recipes`) hide it too. The author keeps it in their own list.
-- **Put back:** clears `taken_down_at`, sets `is_public = true`, and adds it to the search index again.
+- **Already private:** can be taken down too (owner, 2026-12-23), so an author can't hide a reported recipe until we have looked and then share it again. `shared_when_taken_down` records whether it was shared at that moment.
+- **Put back:** clears `taken_down_at`. A recipe that was shared when it was taken down is shared again and returns to the search index. One that was private stays private.
 - **Sharing again:** `POST /api/recipes/:id/share` refuses to share a recipe that is down (403, code `RECIPE_TAKEN_DOWN`). The check is part of the same update, so two requests at once can't get past it. The app has no button for sharing an existing recipe today, so no app change is needed.
-- **Recipe deleted, or already private and not taken down:** the page says so and shows no button.
+- **Recipe deleted:** the page says so and shows no button.
 - **Copies:** versions other people made from the recipe are separate recipes and stay as they are. A phone that already loaded the recipe may show it until it refreshes.
 
 ## The link
@@ -54,7 +55,7 @@ Opening the link changes nothing. Only the button does, because mail scanners op
 
 ## Database
 
-Migration 0057 adds two nullable columns: `community_recipes.taken_down_at` and `recipe_reports.alerted_at`. No existing data changes. **The owner runs it on production before the merge**, because the new code reads both columns.
+Migration 0057 adds three nullable columns: `community_recipes.taken_down_at`, `community_recipes.shared_when_taken_down` and `recipe_reports.alerted_at`. No existing data changes. **The owner runs it on production before the merge**, because the new code reads all three.
 
 ## Pages to update
 
@@ -68,4 +69,4 @@ Failing test first for each: the page never changes anything on GET; take down a
 
 - The link lasts 90 days.
 - The author isn't told. They would only see that other people can't find the recipe.
-- Put back always shares the recipe again.
+- Put back shares the recipe again if it was shared when it was taken down, even if its author chose private while it was down.

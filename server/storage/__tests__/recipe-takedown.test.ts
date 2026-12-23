@@ -137,11 +137,25 @@ describe("recipe takedown storage", () => {
       expect((await row()).takenDownAt).toEqual(first);
     });
 
-    it("leaves a recipe its author keeps private alone", async () => {
-      await updateRecipePublicStatus(recipeId, author.id, false);
-      expect(await takeDownRecipe(recipeId)).toBe(false);
-      expect((await row()).takenDownAt).toBeNull();
-    });
+    // Or its author could hide it until we have looked, then share it again.
+    it.each([false, null])(
+      "stops one its author made private from being shared (isPublic %s)",
+      async (isPublic) => {
+        await tx
+          .update(communityRecipes)
+          .set({ isPublic })
+          .where(eq(communityRecipes.id, recipeId));
+        expect(await takeDownRecipe(recipeId)).toBe(true);
+        expect(await row()).toMatchObject({
+          isPublic: false,
+          takenDownAt: expect.any(Date),
+          sharedWhenTakenDown: false,
+        });
+        expect(await updateRecipePublicStatus(recipeId, author.id, true)).toBe(
+          "taken_down",
+        );
+      },
+    );
 
     it("is false for a recipe that does not exist", async () => {
       expect(await takeDownRecipe(MISSING_ID)).toBe(false);
@@ -152,8 +166,27 @@ describe("recipe takedown storage", () => {
     it("shares it again and returns it to search", async () => {
       await takeDownRecipe(recipeId);
       expect(await putBackRecipe(recipeId)).toBe(true);
-      expect(await row()).toMatchObject({ isPublic: true, takenDownAt: null });
+      expect(await row()).toMatchObject({
+        isPublic: true,
+        takenDownAt: null,
+        sharedWhenTakenDown: null,
+      });
       expect(inIndex()).toBe(true);
+    });
+
+    it("only lifts the block when it was private", async () => {
+      await updateRecipePublicStatus(recipeId, author.id, false);
+      await takeDownRecipe(recipeId);
+      expect(await putBackRecipe(recipeId)).toBe(true);
+      expect(await row()).toMatchObject({
+        isPublic: false,
+        takenDownAt: null,
+        sharedWhenTakenDown: null,
+      });
+      expect(inIndex()).toBe(false);
+      expect(
+        await updateRecipePublicStatus(recipeId, author.id, true),
+      ).toMatchObject({ isPublic: true });
     });
 
     it("never shares a recipe its author made private", async () => {
@@ -235,6 +268,7 @@ describe("recipe takedown storage", () => {
         instructions: ["Step 1"],
         isPublic: true,
         takenDownAt: null,
+        sharedWhenTakenDown: null,
         reports: expect.arrayContaining([
           { reason: "unsafe", count: 2 },
           { reason: "copied", count: 1 },
