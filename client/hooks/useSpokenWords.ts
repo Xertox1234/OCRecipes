@@ -35,6 +35,11 @@ const FINAL = [
   "interrupted",
 ];
 
+/** Android's code for a language it knows but has not downloaded yet. */
+const LANGUAGE_UNAVAILABLE = 13;
+
+type WhyStopped = "not-allowed" | "not-downloaded" | "failed";
+
 /**
  * The English to listen in, or null. iOS answers `supportsOnDeviceRecognition`
  * for the phone's own locale only; asked for one it can't do by itself, the
@@ -69,7 +74,7 @@ function openWordLoop({
 }: {
   words: string[];
   onPhrase: (said: string) => void;
-  onFailed: () => void;
+  onFailed: (why: WhyStopped) => void;
 }) {
   let closed = false;
   // A session of ours is open: its events count.
@@ -93,10 +98,10 @@ function openWordLoop({
     if (hasMicrophone(me)) abortSession();
     releaseMicrophone(me);
   };
-  const giveUp = () => {
+  const giveUp = (why: WhyStopped = "failed") => {
     if (closed) return;
     close();
-    onFailed();
+    onFailed(why);
   };
 
   const open = async () => {
@@ -169,8 +174,11 @@ function openWordLoop({
       if (running) setMicLive(true);
     },
     ended,
-    failed: (error: string) => {
-      if (running && FINAL.includes(error)) giveUp();
+    failed: (error: string, code?: number) => {
+      if (!running || !FINAL.includes(error)) return;
+      const missing =
+        Platform.OS === "android" && code === LANGUAGE_UNAVAILABLE;
+      giveUp(missing ? "not-downloaded" : "failed");
     },
     heard: (transcript: string, isFinal: boolean) => {
       const said = transcript.trim();
@@ -216,7 +224,7 @@ export function useSpokenWords({
   words: string[];
   onPhrase: (said: string) => void;
   /** It ended by itself. */
-  onStopped: (why: "not-allowed" | "failed") => void;
+  onStopped: (why: WhyStopped) => void;
 }) {
   const [available] = useState(canListenForWords);
   const [on, setOn] = useState(false);
@@ -225,16 +233,14 @@ export function useSpokenWords({
   if (on && !allowed) setOn(false);
 
   const hear = useEffectEvent((said: string) => onPhrase(said));
-  const stopped = useEffectEvent((why: "not-allowed" | "failed") =>
-    onStopped(why),
-  );
+  const stopped = useEffectEvent((why: WhyStopped) => onStopped(why));
   const openLoop = useEffectEvent(() =>
     openWordLoop({
       words,
       onPhrase: (said) => hear(said),
-      onFailed: () => {
+      onFailed: (why) => {
         setOn(false);
-        stopped("failed");
+        stopped(why);
       },
     }),
   );
@@ -264,7 +270,7 @@ export function useSpokenWords({
     loop.current?.ended();
   });
   useSpeechRecognitionEvent("error", (event) =>
-    loop.current?.failed(event.error),
+    loop.current?.failed(event.error, event.code),
   );
   useSpeechRecognitionEvent("result", (event) =>
     loop.current?.heard(event.results[0]?.transcript ?? "", event.isFinal),

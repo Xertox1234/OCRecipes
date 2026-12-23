@@ -8,21 +8,17 @@ import {
   abortSession,
   claimMicrophone,
   hasMicrophone,
+  onDeviceFailed,
   releaseMicrophone,
   sessionEnded,
+  setOnDeviceFailed,
   type SpeechListener,
 } from "@/lib/speech-session";
 import { VOLUME_SILENT } from "@/lib/volume-scale";
 
-// Set once an on-device session fails for a reason other than silence or our
-// own cancel (on Android the English pack may not be downloaded; on iOS a
-// missing model shows up as "not-allowed"). From then on, for the rest of the
-// app session, dictation uses the phone's normal speech service.
-let onDeviceFailed = false;
-
 /** Ask for on-device recognition when the phone has it and it has not failed. */
 function wantsOnDevice(): boolean {
-  if (onDeviceFailed) return false;
+  if (onDeviceFailed()) return false;
   try {
     return ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
   } catch {
@@ -108,7 +104,7 @@ export function useSpeechToText() {
       event.error !== "no-speech" &&
       event.error !== "speech-timeout"
     ) {
-      onDeviceFailed = true;
+      setOnDeviceFailed(true);
     }
 
     // Permission was granted just before start(), so an on-device

@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AccessibilityInfo, Alert, AppState } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
@@ -58,7 +58,7 @@ const {
       allowed: boolean;
       paused: boolean;
       onPhrase: (said: string) => void;
-      onStopped: (why: "not-allowed" | "failed") => void;
+      onStopped: (why: "not-allowed" | "not-downloaded" | "failed") => void;
     },
     state: { available: true, on: false, start: vi.fn(), stop: vi.fn() },
   },
@@ -758,6 +758,19 @@ describe("CoachHomeScreen: cooking", () => {
       words.state.available = false;
       view.rerender(<CoachHomeScreen />);
       expect(button()).toBeNull();
+    });
+
+    it("offers the speech files when the phone has none", () => {
+      const alert = vi.spyOn(Alert, "alert");
+      toastError.mockClear();
+      tapCard(start);
+      words.args.onStopped("not-downloaded");
+      expect(alert).toHaveBeenCalledExactlyOnceWith(
+        "Get English speech files?",
+        expect.any(String),
+        expect.any(Array),
+      );
+      expect(toastError).not.toHaveBeenCalled();
     });
 
     it("says why it ended", () => {
