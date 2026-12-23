@@ -28,8 +28,9 @@
  *    recurse into function/block bodies, so a nested/shadowed declaration at
  *    non-top-level scope sharing the name is never matched (avoids
  *    misattributing a call to the wrong same-named declaration).
- *  - Only the worklet-callback hooks/gesture builder methods listed below are
- *    treated as worklet contexts. Full data-flow worklet inference (e.g. a
+ *  - Only the worklet-callback hooks/gesture builder methods listed below, and
+ *    any function that carries the directive itself, are treated as worklet
+ *    contexts. Full data-flow worklet inference (e.g. a
  *    `withTiming` completion callback) is out of scope.
  *  - Gesture-builder detection is textual, not data-flow: it only recognizes a
  *    directly-chained builder (`Gesture.Pan().onUpdate(...)`), not one built
@@ -204,7 +205,9 @@ interface WorkletBody {
 }
 
 /** Walk the file for worklet-context call sites (the hooks/gesture methods above) and
- * collect the body of every callback argument passed to them. */
+ * collect the body of every callback argument passed to them, plus the body of every
+ * function marked `"worklet"`: a callback that only calls such a helper hides what
+ * the helper calls. */
 function collectWorkletBodies(sourceFile: ts.SourceFile): WorkletBody[] {
   const bodies: WorkletBody[] = [];
 
@@ -249,11 +252,18 @@ function collectWorkletBodies(sourceFile: ts.SourceFile): WorkletBody[] {
         }
       }
     }
-    // Deliberately does not stop recursing after a match: a worklet-context
-    // hook nested inside another worklet's callback body (not seen anywhere in
-    // this repo today) would have its body collected twice — once standalone,
-    // once as part of the outer body's call scan — which can only ever produce
-    // a duplicate finding, never a missed one. Accepted tradeoff, not an oversight.
+    if (
+      isFunctionLike(node) &&
+      node.body &&
+      blockStartsWithWorkletDirective(node.body) &&
+      // A marked callback of a hook above is in the list already.
+      !bodies.some((body) => body.node === node.body)
+    ) {
+      const name = node.name?.getText(sourceFile);
+      bodies.push({ node: node.body, kind: name ?? '"worklet" function' });
+    }
+    // Does not stop at a match: a worklet inside another one is collected on
+    // its own too. The scan reads each call once.
     ts.forEachChild(node, visit);
   }
 
@@ -263,6 +273,8 @@ function collectWorkletBodies(sourceFile: ts.SourceFile): WorkletBody[] {
 
 interface BareCall {
   name: string;
+  /** Where the call is in the file. */
+  start: number;
   line: number;
 }
 
@@ -271,7 +283,9 @@ function isFunctionLike(node: ts.Node): node is ts.FunctionLikeDeclaration {
     ts.isFunctionDeclaration(node) ||
     ts.isFunctionExpression(node) ||
     ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node)
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node)
   );
 }
 
@@ -349,10 +363,9 @@ function collectBareCalleeCalls(
       ts.isIdentifier(node.expression) &&
       !isLocallyShadowed(node.expression)
     ) {
-      const { line } = sourceFile.getLineAndCharacterOfPosition(
-        node.expression.getStart(sourceFile),
-      );
-      calls.push({ name: node.expression.text, line: line + 1 });
+      const start = node.expression.getStart(sourceFile);
+      const { line } = sourceFile.getLineAndCharacterOfPosition(start);
+      calls.push({ name: node.expression.text, start, line: line + 1 });
     }
     ts.forEachChild(node, visit);
   }
@@ -453,8 +466,11 @@ export function scanFileForWorkletOffenders(
   );
 
   const offenders: WorkletOffender[] = [];
+  const seen = new Set<number>();
   for (const { node, kind } of collectWorkletBodies(sourceFile)) {
     for (const call of collectBareCalleeCalls(node, sourceFile)) {
+      if (seen.has(call.start)) continue; // read in the worklet around it
+      seen.add(call.start);
       const binding = importMap.get(call.name);
       if (!binding) {
         // Not a cross-file import — either a same-file, module-scope helper
