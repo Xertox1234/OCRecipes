@@ -705,7 +705,8 @@ export default function CoachHomeScreen() {
               <CoachTodayLine
                 hidden={hideToday}
                 open={sheets.dayOpen}
-                onOpenChange={sheets.onDayOpenChange}
+                onOpen={sheets.openDay}
+                onClosed={sheets.onDayClosed}
               />
             </>
           }
@@ -803,6 +804,7 @@ export default function CoachHomeScreen() {
                     setCookStepOpen(false);
                     setDockFocus(true);
                   }}
+                  focused={isFocused}
                   active={
                     isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
                   }

@@ -81,7 +81,8 @@ const {
     props: {} as {
       hidden: boolean;
       open: boolean;
-      onOpenChange: (open: boolean) => void;
+      onOpen: (button: { current: null }) => void;
+      onClosed: () => void;
     },
   },
   list: {
@@ -414,10 +415,10 @@ describe("CoachHomeScreen: the Today line", () => {
       screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
     expect(chatHidden()).toBeNull();
     expect(plus.disabled).toBe(false);
-    act(() => line.props.onOpenChange(true));
+    act(() => line.props.onOpen({ current: null }));
     expect(chatHidden()).toBe("true");
     expect(plus.disabled).toBe(true);
-    act(() => line.props.onOpenChange(false));
+    act(() => line.props.onClosed());
     expect(chatHidden()).toBeNull();
   });
 });
@@ -437,7 +438,7 @@ describe("CoachHomeScreen: the menu", () => {
     expect(line.props.open).toBe(true);
     // The menu slides away after this: the focus stays on what it opened.
     expect(menu.props.returnFocusRef).toBeUndefined();
-    act(() => line.props.onOpenChange(false));
+    act(() => line.props.onClosed());
     pick("plan");
     expect(week.props.open).toBe(true);
     expect(navigate).not.toHaveBeenCalled();

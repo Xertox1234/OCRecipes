@@ -42,14 +42,8 @@ export function useCoachHomeSheets() {
     setSheet(null);
   }, []);
 
-  const onDayOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) show("day");
-      else hide("day");
-    },
-    [show, hide],
-  );
-  /** From the menu; the Today line opens it through `onDayOpenChange`. */
+  const onDayClosed = useCallback(() => hide("day"), [hide]);
+  /** From the Today line or the menu: whichever it was gets the focus back. */
   const openDay = useCallback(
     (button: RefObject<ViewInstance | null>) => {
       if (!show("day")) return;
@@ -162,7 +156,7 @@ export function useCoachHomeSheets() {
   }, [navigation, endTrip]);
 
   // After the render that shows TalkBack the chat again: a hidden button
-  // cannot take the focus. (The Today line does it for a day opened there.)
+  // cannot take the focus.
   const anyOpen = sheet !== null;
   useEffect(() => {
     if (anyOpen || trip.current || !opener.current) return;
@@ -174,7 +168,7 @@ export function useCoachHomeSheets() {
     anyOpen,
     dayOpen: sheet === "day",
     openDay,
-    onDayOpenChange,
+    onDayClosed,
     weekOpen,
     openWeek,
     onWeekClosed,

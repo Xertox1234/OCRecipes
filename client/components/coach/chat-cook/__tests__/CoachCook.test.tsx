@@ -66,6 +66,7 @@ function Cooking({
   quiet = false,
   docked = false,
   focused = true,
+  active = true,
   takeFocus = false,
 }) {
   const cook = useChatCook();
@@ -76,7 +77,13 @@ function Cooking({
       {docked ? (
         <CoachCookDock cook={cook} onOpen={onOpen} takeFocus={takeFocus} />
       ) : (
-        <CoachCookPanel cook={cook} onDock={onDock} active quiet={quiet} />
+        <CoachCookPanel
+          cook={cook}
+          onDock={onDock}
+          active={active}
+          focused={focused}
+          quiet={quiet}
+        />
       )}
     </>
   );
@@ -405,6 +412,23 @@ describe("cooking in the chat", () => {
     expect(focusForScreenReader).not.toHaveBeenCalled();
     view.unmount();
     renderComponent(<Cooking docked takeFocus />);
+    expect(focusForScreenReader).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a screen reader to the step, once a page over it has gone", async () => {
+    vi.mocked(focusForScreenReader).mockClear();
+    const view = renderComponent(<Cooking focused={false} />);
+    expect(focusForScreenReader).not.toHaveBeenCalled();
+    view.rerender(<Cooking />);
+    // The page is still sliding away: asked now, it would be ignored.
+    expect(focusForScreenReader).not.toHaveBeenCalled();
+    await later(1000);
+    expect(focusForScreenReader).toHaveBeenCalledTimes(1);
+
+    // Back to the week, which opens over the step again.
+    view.rerender(<Cooking focused={false} />);
+    view.rerender(<Cooking active={false} />);
+    await later(1000);
     expect(focusForScreenReader).toHaveBeenCalledTimes(1);
   });
 

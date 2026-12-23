@@ -40,6 +40,9 @@ export function useGroceryLists({ enabled = true } = {}) {
       const res = await apiRequest("GET", "/api/meal-plan/grocery-lists");
       return res.json();
     },
+    // The screens that list them say so themselves, and the Coach's home reads
+    // them before anyone asked for groceries.
+    meta: { silentError: true },
   });
 }
 
