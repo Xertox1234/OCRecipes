@@ -172,7 +172,9 @@ export function getBarcodeFraming(
   const turned = turnFrame(frame);
   if (!fitsFrame(code, turned, margin)) return "too-big";
   const midY = code.y + code.height / 2;
-  const centred = midY >= frame.y && midY <= frame.y + frame.height;
+  const slack = held ? STAY_MARGIN : 0;
+  const centred =
+    midY >= frame.y - slack && midY <= frame.y + frame.height + slack;
   return centred && isWithin(code, turned, margin) ? "inside" : "outside";
 }
 

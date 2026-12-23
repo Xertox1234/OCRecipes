@@ -155,6 +155,12 @@ describe("getBarcodeFraming", () => {
       expect(getBarcodeFraming(wobble, FRAME)).toBe("outside");
       expect(getBarcodeFraming(wobble, FRAME, true)).toBe("inside");
     });
+
+    it("holds on to a short one whose middle wobbles past the frame's edge", () => {
+      const wobble = rect(180, 269, 40, 100); // its middle 1pt above the frame
+      expect(getBarcodeFraming(wobble, FRAME)).toBe("outside");
+      expect(getBarcodeFraming(wobble, FRAME, true)).toBe("inside");
+    });
   });
 
   it("does not turn the frame for a code lying down", () => {
