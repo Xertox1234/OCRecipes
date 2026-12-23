@@ -21,8 +21,8 @@ const { api, sheets, toast } = vi.hoisted(() => ({
       present: () => void;
       dismiss: () => void;
       shown: boolean;
-      /** The sheet starts sliding to `to`; -1 is closed. */
-      slide?: (from: number, to: number) => void;
+      /** Where the sheet is: 0 is open, -1 closed, between them on its way. */
+      slide: (index: number) => void;
     }
   >,
 }));
@@ -44,6 +44,20 @@ vi.mock("@/hooks/useSheetBackHandler", () => ({
     onSheetAnimate: vi.fn(),
   }),
 }));
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const ReactActual = await import("react");
+  return {
+    ...(await importOriginal<object>()),
+    useSharedValue: (init: unknown) => {
+      const ref = ReactActual.useRef(init);
+      return ReactActual.useState(() => ({
+        get: () => ref.current,
+        set: (next: unknown) => (ref.current = next),
+        modify: () => {},
+      }))[0];
+    },
+  };
+});
 vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
   const ReactActual = await import("react");
   return {
@@ -52,14 +66,14 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       ref,
       children,
       onDismiss,
-      onAnimate,
+      animatedIndex,
       stackBehavior = "week",
       containerComponent: Container = ReactActual.Fragment,
     }: {
       ref?: React.Ref<unknown>;
       children?: React.ReactNode;
       onDismiss?: () => void;
-      onAnimate?: (from: number, to: number) => void;
+      animatedIndex?: { set: (index: number) => void };
       stackBehavior?: string;
       containerComponent?: React.ComponentType<React.PropsWithChildren>;
     }) => {
@@ -70,8 +84,11 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       ReactActual.useEffect(() => setContent(children), [children]);
       const handle = {
         shown,
-        slide: onAnimate,
-        present: () => setShown(true),
+        slide: (index: number) => animatedIndex?.set(index),
+        present: () => {
+          setShown(true);
+          animatedIndex?.set(0);
+        },
         dismiss: () => {
           setShown(false);
           onDismiss?.();
@@ -291,7 +308,7 @@ describe("CoachWeekSheet: moving a meal", () => {
     await openMeal();
     fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
     fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
-    act(() => sheets.week.slide?.(0, -1));
+    act(() => sheets.week.slide(-0.4));
     await act(async () => finish());
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("Didn't move, Bean chili")).toBeNull();
@@ -304,11 +321,25 @@ describe("CoachWeekSheet: moving a meal", () => {
     await openMeal();
     fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
     fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
-    act(() => sheets.week.slide?.(0, -1));
-    act(() => sheets.week.slide?.(-1, 0));
+    // gorhom tells nobody about this turn: its onAnimate stays silent.
+    act(() => sheets.week.slide(-0.4));
+    act(() => sheets.week.slide(0));
     await act(async () => finish());
     await screen.findByLabelText("Didn't move, Bean chili");
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("moved while it was closing and then caught, the week still has the line", async () => {
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    act(() => sheets.week.slide(-0.4));
+    await act(async () => finish());
+    act(() => sheets.week.slide(0));
+    await screen.findByLabelText("Moved to Friday, Bean chili");
+    expect(screen.getByText("Undo")).toBeTruthy();
   });
 
   it("keeps the last day clear of the screen's edge with nothing to say", async () => {

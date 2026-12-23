@@ -348,6 +348,29 @@ describe("scanFileForWorkletOffenders (unit, synthetic fixtures)", () => {
     expect(offenders[0].calleeName).toBe("clampX");
   });
 
+  it("scans a useFrameCallback body and flags an offending one", () => {
+    const memfs = memoryFs({
+      "/virtual/scroll-util.ts": `export function speed(y: number) { return y; }`,
+    });
+    const source = `
+      import { useFrameCallback } from "react-native-reanimated";
+      import { speed } from "./scroll-util";
+      function useIt(shared: { value: number }) {
+        useFrameCallback(() => {
+          shared.value = speed(shared.value);
+        }, false);
+      }
+    `;
+    const offenders = scanFileForWorkletOffenders(
+      "/virtual/caller-frame.ts",
+      source,
+      memfs,
+      NO_ALIASES,
+    );
+    expect(offenders).toHaveLength(1);
+    expect(offenders[0].calleeName).toBe("speed");
+  });
+
   it.each(["useTapGesture", "usePanGesture", "usePinchGesture"])(
     "scans the callbacks of a gesture-handler 3 %s config and flags an offending one",
     (hook) => {

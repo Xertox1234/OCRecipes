@@ -24,6 +24,7 @@ import { resolveImageUrl } from "@/lib/query-client";
 import {
   BorderRadius,
   FontFamily,
+  LINK_TEXT_TINT_OPACITY,
   Spacing,
   withOpacity,
 } from "@/constants/theme";
@@ -137,7 +138,7 @@ function Day({
             styles.target,
             {
               borderColor: theme.link,
-              backgroundColor: withOpacity(theme.link, 0.06),
+              backgroundColor: withOpacity(theme.link, LINK_TEXT_TINT_OPACITY),
             },
           ]}
         />

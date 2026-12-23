@@ -4,7 +4,13 @@
  * its edges. CoachWeekSheet leaves it out for Reduce Motion, screen readers and
  * the largest text sizes, where tapping a meal does the same.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { LayoutChangeEvent } from "react-native";
 import Animated, {
   measure,
@@ -33,6 +39,8 @@ const HOLD_MS = 300;
 const EDGE_POINTS_PER_SECOND = 600;
 /** So far a finger must move before the week scrolls: not at the lift. */
 const EDGE_SLOP = 8;
+/** After a hold ends, how long a press is still the end of that hold. */
+const HOLD_TAIL_MS = 300;
 /** Smaller while lifted, so that it does not hide the day under it. */
 const LIFTED_SCALE = 0.7;
 
@@ -98,6 +106,16 @@ export function useMealDrag(
   const grabbedAt = useSharedValue(0);
   const over = useSharedValue<string | null>(null);
 
+  /** The day under the finger, unless it is the meal's own. */
+  const dayUnder = (absoluteY: number) => {
+    "worklet";
+    const { top, height } = view.get();
+    const y = absoluteY - top;
+    // Past the list's edge the finger is on no day.
+    const day =
+      y >= 0 && y <= height ? dayAt(rows.get(), y + offset.get()) : null;
+    return day === meal.date ? null : day;
+  };
   const onOver = (to: string | null) => {
     setTarget(to);
     if (to) haptic("detent");
@@ -116,36 +134,41 @@ export function useMealDrag(
       scrollTo(scrollRef, 0, next, false);
     }
     dy.set(y + next - grabbedAt.get());
-    // Past the list's edge the finger is on no day.
-    const day = y >= 0 && y <= height ? dayAt(rows.get(), y + next) : null;
-    const to = day === meal.date ? null : day;
+    const to = dayUnder(finger.get());
     if (to !== over.get()) {
       over.set(to);
       scheduleOnRN(onOver, to);
     }
   }, false);
 
-  // For the press that ends a hold: it is not a tap.
-  const held = useRef(false);
+  // The press that ends a hold is not a tap. By time, as Voice Control and
+  // Switch Control press without the touch that would clear a flag.
+  const tapsFrom = useRef(0);
   const onLift = () => {
-    held.current = true;
+    tapsFrom.current = Infinity;
     frame.setActive(true);
     haptic("confirm");
   };
   const onEnd = (to: string | null) => {
+    tapsFrom.current = Date.now() + HOLD_TAIL_MS;
     frame.setActive(false);
     setTarget(null);
     if (to) onDrop(meal, to);
   };
-  // Gone while it was dragged: the plan was read again without it.
-  useEffect(
-    () => () => {
-      if (taken.get() !== meal.id) return;
-      taken.set(null);
-      setTarget(null);
-    },
-    [meal.id, taken, setTarget],
-  );
+  // Gone, or no longer movable, while it was dragged: the plan was read again.
+  // The gesture may go with the card and never say that it ended.
+  const release = useEffectEvent(() => {
+    if (taken.get() !== meal.id) return;
+    taken.set(null);
+    lifted.set(false);
+    dx.set(0);
+    dy.set(0);
+    lift.set(0);
+    onEnd(null);
+  });
+  useEffect(() => {
+    if (enabled) return () => release();
+  }, [enabled]);
 
   const pan = usePanGesture({
     enabled,
@@ -183,7 +206,7 @@ export function useMealDrag(
       if (!lifted.get()) return;
       lifted.set(false);
       taken.set(null);
-      scheduleOnRN(onEnd, e.canceled ? null : over.get());
+      scheduleOnRN(onEnd, e.canceled ? null : dayUnder(e.absoluteY));
       dx.set(kitAnimate(0, "settle", false));
       dy.set(kitAnimate(0, "settle", false));
       lift.set(kitAnimate(0, "settle", false));
@@ -208,9 +231,9 @@ export function useMealDrag(
     };
   });
   const onPressIn = () => {
-    held.current = false;
+    tapsFrom.current = 0;
   };
   /** Whether a press is a tap: not the end of a hold, nor beside a drag. */
-  const isTap = () => !held.current && taken.get() === null;
+  const isTap = () => Date.now() >= tapsFrom.current && taken.get() === null;
   return { pan, style, onPressIn, isTap };
 }

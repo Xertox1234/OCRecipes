@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 /** Dragging a meal to another day: what a lift, a drag and a drop do. */
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import * as ReactNative from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
@@ -123,6 +129,7 @@ const meal = (over: object) => ({
   ...over,
 });
 let meals: ReturnType<typeof meal>[];
+let offline: boolean;
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -131,8 +138,10 @@ beforeEach(() => {
   reader.on = false;
   vi.mocked(Reanimated.useReducedMotion).mockReturnValue(false);
   meals = [meal({})];
+  offline = false;
   api.mockImplementation(
     async (method: string, url: string, body?: { plannedDate: string }) => {
+      if (method === "GET" && offline) throw new Error("offline");
       if (method === "GET")
         return { json: async () => ({ startDate: "2026-12-22", meals }) };
       const id = Number(url.split("/")[4]);
@@ -168,10 +177,11 @@ function layOut() {
     );
   });
 }
+let reread: () => Promise<void>;
 async function openWeek() {
-  render(<CoachWeekSheet open onClosed={vi.fn()} />, {
-    wrapper: createQueryWrapper().wrapper,
-  });
+  const { queryClient, wrapper } = createQueryWrapper();
+  render(<CoachWeekSheet open onClosed={vi.fn()} />, { wrapper });
+  reread = () => act(() => queryClient.invalidateQueries());
   await screen.findByLabelText(CHILI);
   layOut();
 }
@@ -216,6 +226,22 @@ describe("CoachWeekSheet: dragging a meal", () => {
     expect(screen.queryByText(/^Drop on/)).toBeNull();
   });
 
+  it("goes by where it was let go, not by the last frame drawn", async () => {
+    await openWeek();
+    drag(250); // Thursday
+    await drop(320);
+    expect(moves()).toEqual([
+      ["PATCH", "/api/meal-plan/items/1/date", { plannedDate: "2026-12-25" }],
+    ]);
+  });
+
+  it("let go before any frame was drawn, it still moves", async () => {
+    await openWeek();
+    act(() => pan().onActivate(at(50)));
+    await drop(320);
+    expect(moves()).toHaveLength(1);
+  });
+
   it("scrolls the week near its lower edge, and the day under the finger follows", async () => {
     await openWeek();
     drag(390);
@@ -258,6 +284,54 @@ describe("CoachWeekSheet: dragging a meal", () => {
     await drop(50);
     fireEvent.click(screen.getByLabelText(CHILI));
     expect(screen.queryByTestId("push")).toBeNull();
+    // The next tap is one.
+    fireEvent.mouseDown(screen.getByLabelText(CHILI));
+    fireEvent.click(screen.getByLabelText(CHILI));
+    expect(screen.getByTestId("push")).toBeTruthy();
+  });
+
+  it("after a hold, Voice Control's press works, which has no touch before it", async () => {
+    await openWeek();
+    act(() => pan().onActivate(at(50)));
+    await drop(50);
+    const later = Date.now() + 1000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    fireEvent.click(screen.getByLabelText(CHILI));
+    expect(screen.getByTestId("push")).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "the plan cannot be read again",
+      () => void (offline = true),
+      () => void (offline = false),
+    ],
+    [
+      "it was eaten meanwhile",
+      () => void (meals[0] = meal({ eaten: true })),
+      () => {},
+    ],
+    ["it was removed meanwhile", () => void (meals = meals.slice(1)), () => {}],
+  ])("lets a held meal go when %s", async (_why, change, recover) => {
+    meals = [meal({}), meal({ id: 2, name: "Rice bowl", mealType: "lunch" })];
+    await openWeek();
+    act(() => pan().onActivate(at(50)));
+    act(() => pan().onUpdate(at(320)));
+    frame();
+    expect(screen.getByText("Drop on Friday")).toBeTruthy();
+    // No end comes from the phone: the gesture went with the card.
+    change();
+    await reread();
+    await waitFor(() =>
+      expect(screen.queryByText("Drop on Friday")).toBeNull(),
+    );
+    recover();
+    await reread();
+    await screen.findByText(/^Hold a meal/);
+    fireEvent.mouseDown(screen.getByLabelText(/Rice bowl/));
+    fireEvent.click(screen.getByLabelText(/Rice bowl/));
+    expect(screen.getByTestId("push")).toBeTruthy();
+    expect(moves()).toEqual([]);
   });
 
   it.each([

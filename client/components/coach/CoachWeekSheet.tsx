@@ -16,7 +16,10 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import Animated, { useAnimatedRef } from "react-native-reanimated";
+import Animated, {
+  useAnimatedRef,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
@@ -60,16 +63,16 @@ export default function CoachWeekSheet({
   const [picked, setPicked] = useState<Picked | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const toast = useToast();
-  /** On its way out, or gone: a line in the week would not be read. */
-  const closing = useRef(false);
+  const position = useSharedValue(-1);
   const move = useMoveMeal({
     onMoved: (done) => {
       haptic("success");
-      if (open && !closing.current) setNotice({ move: done, moved: true });
+      if (open) setNotice({ move: done, moved: true });
     },
     onFailed: (failed) => {
       haptic("error");
-      if (!open || closing.current)
+      // On its way out, or gone: a line in the week would not be read.
+      if (!open || position.get() < -0.01)
         toast.error(`Couldn't move ${failed.name}. Try again.`);
       else setNotice({ move: failed, moved: false });
     },
@@ -102,9 +105,7 @@ export default function CoachWeekSheet({
         title="This week"
         open={open}
         onClosed={weekClosed}
-        onSliding={(now) => {
-          closing.current = now;
-        }}
+        position={position}
         covered={picked !== null}
         scrollRef={scrollRef}
         footer={

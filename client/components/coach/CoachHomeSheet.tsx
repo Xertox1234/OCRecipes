@@ -11,6 +11,7 @@ import {
   BottomSheetScrollView,
   type BottomSheetScrollViewMethods,
 } from "@gorhom/bottom-sheet";
+import type { SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useKitMotion } from "@/components/kit/motion";
@@ -28,7 +29,7 @@ export function CoachHomeSheet({
   title,
   open,
   onClosed,
-  onSliding,
+  position,
   over = false,
   covered = false,
   footer,
@@ -39,8 +40,11 @@ export function CoachHomeSheet({
   open: boolean;
   /** The sheet has gone: until then it holds the screen reader's focus. */
   onClosed: () => void;
-  /** The sheet started to close (true), or to open or settle again. */
-  onSliding?: (closing: boolean) => void;
+  /**
+   * Follows the sheet: 0 is open, -1 closed, between them on its way. Not
+   * onAnimate, which says nothing when a closing sheet is caught and reopened.
+   */
+  position?: SharedValue<number>;
   /** A small sheet on top of another one, as tall as its content. */
   over?: boolean;
   /** Another sheet is on top: hidden from screen readers. */
@@ -65,10 +69,6 @@ export function CoachHomeSheet({
   // dismissed before that never calls onDismiss, so the chat would stay hidden
   // from TalkBack. Until the sheet animates, back is not its business.
   const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
-  const onAnimate = (from: number, to: number) => {
-    onSheetAnimate(from, to);
-    onSliding?.(to === -1);
-  };
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
   // Closed by its screen (`open` went false) or by the person (`onClosed`
   // first). Never dismissed unless presented: gorhom would then refuse to show
@@ -97,7 +97,8 @@ export function CoachHomeSheet({
       // As tall as its content, but never under the clock.
       topInset={over ? insets.top : undefined}
       onChange={onSheetChange}
-      onAnimate={onAnimate}
+      onAnimate={onSheetAnimate}
+      animatedIndex={position}
       onDismiss={onDismiss}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
