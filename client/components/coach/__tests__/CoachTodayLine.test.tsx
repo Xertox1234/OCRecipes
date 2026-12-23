@@ -10,14 +10,17 @@ const openChanges = vi.fn();
 function Line({ hidden = false }: { hidden?: boolean }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <CoachTodayLine
-      hidden={hidden}
-      open={open}
-      onOpenChange={(next) => {
-        openChanges(next);
-        setOpen(next);
-      }}
-    />
+    <>
+      <button onClick={() => setOpen(true)}>From the menu</button>
+      <CoachTodayLine
+        hidden={hidden}
+        open={open}
+        onOpenChange={(next) => {
+          openChanges(next);
+          setOpen(next);
+        }}
+      />
+    </>
   );
 }
 
@@ -117,6 +120,16 @@ describe("CoachTodayLine", () => {
     expect(api.mock.calls.map((c) => [c[0], c[1]])).toEqual([
       ["GET", "/api/daily-summary?date=2026-12-22"],
     ]);
+  });
+
+  it("opens the day from the menu also while the line is hidden", async () => {
+    draw(true);
+    await settle();
+    expect(screen.queryByRole("button", { name: LINE })).toBeNull();
+    expect(sheet.present).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("From the menu"));
+    expect(sheet.present).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("full-day")).toBeTruthy();
   });
 
   it("shows nothing until the numbers load", async () => {

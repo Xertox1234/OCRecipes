@@ -9,6 +9,7 @@ import { AccessibilityInfo, AppState } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
+import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -36,9 +37,15 @@ const {
   pro,
   cards,
   cooked,
+  menu,
+  lists,
 } = vi.hoisted(() => ({
   /** What the recipe hook was asked for. */
   cooked: { asked: [] as unknown[] },
+  menu: {
+    props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
+  },
+  lists: { value: { data: undefined as { id: number }[] | undefined } },
   /** What a tap on the stand-in card asks for. */
   cards: { action: null as Record<string, unknown> | null },
   pro: { value: true },
@@ -70,7 +77,11 @@ const {
     screenContext: undefined as string | undefined,
   },
   line: {
-    props: {} as { hidden: boolean; onOpenChange: (open: boolean) => void },
+    props: {} as {
+      hidden: boolean;
+      open: boolean;
+      onOpenChange: (open: boolean) => void;
+    },
   },
   list: {
     props: {} as {
@@ -90,6 +101,7 @@ const {
       listId: number | null;
       open: boolean;
       onClosed: () => void;
+      onAllLists: () => void;
     },
   },
 }));
@@ -119,7 +131,15 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
   VoicePanel: () => null,
   useHoldToTalk: () => ({ mode: "off" }),
 }));
-vi.mock("@/components/coach/CoachDrawer", () => ({ CoachDrawer: () => null }));
+vi.mock("@/components/coach/CoachDrawer", () => ({
+  CoachDrawer: (props: typeof menu.props) => {
+    menu.props = props;
+    return null;
+  },
+}));
+vi.mock("@/hooks/useGroceryList", () => ({
+  useGroceryLists: () => lists.value,
+}));
 vi.mock("@/components/coach/CoachCardHost", () => ({
   CoachCardHost: (p: {
     content: string;
@@ -395,6 +415,59 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onOpenChange(false));
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the menu", () => {
+  const pick = (key: string) =>
+    act(() => menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === key)!));
+  beforeEach(() => {
+    navigate.mockClear();
+    lists.value = { data: [{ id: 12 }, { id: 9 }] };
+  });
+
+  it("opens the day and the week over the chat", () => {
+    render(<CoachHomeScreen />);
+    expect(menu.props.returnFocusRef).toBeTruthy();
+    pick("today");
+    expect(line.props.open).toBe(true);
+    // The menu slides away after this: the focus stays on what it opened.
+    expect(menu.props.returnFocusRef).toBeUndefined();
+    act(() => line.props.onOpenChange(false));
+    pick("plan");
+    expect(week.props.open).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the newest grocery list, from which all can be reached", () => {
+    render(<CoachHomeScreen />);
+    pick("grocery");
+    expect(grocery.props).toMatchObject({ open: true, listId: 12 });
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => grocery.props.onAllLists());
+    expect(grocery.props.open).toBe(false);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("GroceryLists");
+  });
+
+  it.each([[[]], [undefined]])(
+    "goes to the lists when there is none to open: %s",
+    (data) => {
+      lists.value = { data };
+      render(<CoachHomeScreen />);
+      pick("grocery");
+      expect(grocery.props.open).toBe(false);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith("GroceryLists");
+    },
+  );
+
+  it("still leads to the other areas", () => {
+    render(<CoachHomeScreen />);
+    pick("pantry");
+    expect(navigate).toHaveBeenLastCalledWith("Pantry");
+    pick("family");
+    expect(navigate).toHaveBeenLastCalledWith("MealPlanTab", {
+      screen: "FamilyProfiles",
+    });
   });
 });
 

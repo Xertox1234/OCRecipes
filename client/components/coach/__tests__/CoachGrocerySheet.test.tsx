@@ -182,6 +182,7 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
+const allLists = vi.fn();
 function Home({
   open = true,
   listId = 9,
@@ -192,7 +193,12 @@ function Home({
   const removal = useGroceryRemovals();
   return (
     <CoachGroceryContext.Provider value={{ open: vi.fn(), removal }}>
-      <CoachGrocerySheet listId={listId} open={open} onClosed={vi.fn()} />
+      <CoachGrocerySheet
+        listId={listId}
+        open={open}
+        onClosed={vi.fn()}
+        onAllLists={allLists}
+      />
     </CoachGroceryContext.Provider>
   );
 }
@@ -205,6 +211,14 @@ const puts = () =>
   api.mock.calls.filter(([, url]) => String(url).endsWith("to-pantry")).length;
 
 describe("CoachGrocerySheet", () => {
+  it("leads to the other lists, also when this one is gone", async () => {
+    gone = true;
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This list was deleted.");
+    fireEvent.click(screen.getByRole("button", { name: "All lists" }));
+    expect(allLists).toHaveBeenCalledTimes(1);
+  });
+
   it("shows every item by aisle, ticked or not", async () => {
     await show();
     expect(screen.getByText("3 of 5 in the cart")).toBeTruthy();

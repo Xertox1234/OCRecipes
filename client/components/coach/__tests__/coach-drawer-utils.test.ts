@@ -24,7 +24,18 @@ describe("DRAWER_AREAS", () => {
     const inChat = DRAWER_AREAS.filter((a) => a.target.kind === "chat").map(
       (a) => a.key,
     );
-    expect(inChat).toEqual(["recipes", "grocery", "pantry"]);
+    expect(inChat).toEqual(["recipes", "pantry"]);
+  });
+
+  it("opens the day, the week and the list over the chat, not in a tab", () => {
+    const views = DRAWER_AREAS.flatMap((a) =>
+      a.target.kind === "view" ? [[a.key, a.target.view]] : [],
+    );
+    expect(views).toEqual([
+      ["today", "day"],
+      ["plan", "week"],
+      ["grocery", "grocery"],
+    ]);
   });
 
   it("gives every area a unique key", () => {

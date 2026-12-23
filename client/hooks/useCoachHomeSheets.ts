@@ -48,6 +48,15 @@ export function useCoachHomeSheets() {
     },
     [show, hide],
   );
+  /** From the menu; the Today line opens it through `onDayOpenChange`. */
+  const openDay = useCallback(
+    (button: RefObject<ViewInstance | null>) => {
+      if (!show("day")) return;
+      Keyboard.dismiss();
+      opener.current = button;
+    },
+    [show],
+  );
   const openWeek = useCallback(
     (button: RefObject<ViewInstance | null>) => {
       if (!show("week")) return;
@@ -68,6 +77,13 @@ export function useCoachHomeSheets() {
     [show],
   );
   const onGroceryClosed = useCallback(() => hide("grocery"), [hide]);
+  // A sheet stays above every screen, so it goes first.
+  const openAllLists = useCallback(() => {
+    if (current.current !== "grocery") return;
+    opener.current = null;
+    hide("grocery");
+    navigation.navigate("GroceryLists");
+  }, [navigation, hide]);
   const [weekDay, setWeekDay] = useState<string | null>(null);
 
   // A sheet stays above every screen, so the week closes for the recipes and
@@ -139,17 +155,18 @@ export function useCoachHomeSheets() {
   }, [navigation, endTrip]);
 
   // After the render that shows TalkBack the chat again: a hidden button
-  // cannot take the focus. (The Today line does the same for the day.)
-  const cardSheetOpen = weekOpen || sheet === "grocery";
+  // cannot take the focus. (The Today line does it for a day opened there.)
+  const anyOpen = sheet !== null;
   useEffect(() => {
-    if (cardSheetOpen || trip.current || !opener.current) return;
+    if (anyOpen || trip.current || !opener.current) return;
     focusForScreenReader(opener.current);
     opener.current = null;
-  }, [cardSheetOpen]);
+  }, [anyOpen]);
 
   return {
-    anyOpen: sheet !== null,
+    anyOpen,
     dayOpen: sheet === "day",
+    openDay,
     onDayOpenChange,
     weekOpen,
     openWeek,
@@ -161,6 +178,7 @@ export function useCoachHomeSheets() {
     /** Kept after the list closes: it is still drawn on its way out. */
     groceryListId,
     openGrocery,
+    openAllLists,
     onGroceryClosed,
   };
 }

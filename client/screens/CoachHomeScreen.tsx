@@ -62,6 +62,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
+import { useGroceryLists } from "@/hooks/useGroceryList";
 import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { useShopForWeek } from "@/hooks/useShopForWeek";
 import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
@@ -403,16 +404,22 @@ export default function CoachHomeScreen() {
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
 
+  const newestList = useGroceryLists().data?.[0]?.id;
   const openArea = (area: DrawerArea) => {
     setMenuOpen(false);
     const t = area.target;
-    if (t.kind === "chat") {
+    if (t.kind === "view") {
+      if (t.view === "day") sheets.openDay(menuButtonRef);
+      else if (t.view === "week") sheets.openWeek(menuButtonRef);
+      else if (newestList !== undefined)
+        sheets.openGrocery(newestList, menuButtonRef);
+      // None yet, or not read: that screen says so, and makes the first.
+      else navigation.navigate("GroceryLists");
+    } else if (t.kind === "chat") {
       // Library screens open inside the Coach, so back returns to the chat.
       if (t.screen === "RecipeBrowser")
         navigation.navigate("RecipeBrowser", {});
       else navigation.navigate(t.screen);
-    } else if (t.tab === "HomeTab") {
-      navigation.navigate("HomeTab");
     } else if (t.tab === "MealPlanTab") {
       navigation.navigate("MealPlanTab", { screen: t.screen });
     } else {
@@ -837,13 +844,15 @@ export default function CoachHomeScreen() {
           listId={sheets.groceryListId}
           open={sheets.groceryOpen}
           onClosed={sheets.onGroceryClosed}
+          onAllLists={sheets.openAllLists}
         />
       </CoachGroceryContext.Provider>
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}
         onSelect={openArea}
-        returnFocusRef={menuButtonRef}
+        // Not behind a view it just opened.
+        returnFocusRef={sheets.anyOpen ? undefined : menuButtonRef}
       />
       {/* Always mounted, as every confirmation host: an open sheet that
           unmounted would never report its dismissal. */}
