@@ -57,6 +57,8 @@ export function todayLogReply(
  */
 export function todayLineHidden(state: {
   loading: boolean;
+  /** A recipe is being cooked: its bar has that place. */
+  cooking: boolean;
   /** The reply that draws today's day log (`todayLogReply`). */
   dayLogReplyId: number | null;
   awayFromEnd: boolean;
@@ -65,7 +67,7 @@ export function todayLineHidden(state: {
   /** The list reports that reply on screen. */
   dayLogVisible: boolean;
 }): boolean {
-  if (state.loading) return true;
+  if (state.loading || state.cooking) return true;
   if (state.dayLogReplyId === null) return false;
   const atNewestReply = !state.awayFromEnd && !state.turnLive;
   return atNewestReply || state.dayLogVisible;

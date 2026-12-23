@@ -6,7 +6,7 @@ import { Keyboard, Platform } from "react-native";
  * padding change lands in the same frame as the keyboard animation.
  */
 export function useKeyboardVisible(): boolean {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => Keyboard.isVisible());
 
   useEffect(() => {
     const showEvent =

@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { onlineManager } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { createQueryWrapper } from "../../../test/utils/query-wrapper";
+import { useCookRecipe } from "../useCookRecipe";
+
+vi.mock("@/lib/query-client", () => ({ apiRequest: vi.fn() }));
+
+const RECIPE = {
+  title: "Bean chili",
+  servings: 4,
+  ingredients: [
+    { name: "kidney beans", quantity: "2", unit: "cups" },
+    { name: "salt", quantity: "", unit: "" },
+  ],
+  instructions: ["Add the beans."],
+};
+
+const cook = async (recipe: object, servings?: number | null) => {
+  const { wrapper, queryClient } = createQueryWrapper();
+  queryClient.setQueryData(["/api/recipes/7"], recipe);
+  const { result } = renderHook(() => useCookRecipe(7, "community", servings), {
+    wrapper,
+  });
+  await waitFor(() => expect(result.current.cards).toHaveLength(2));
+  return result.current;
+};
+
+describe("useCookRecipe", () => {
+  it("gives the recipe's own amounts", async () => {
+    const own = await cook(RECIPE);
+    expect(own.cards[0]).toEqual({
+      kind: "ready",
+      ingredients: ["2 cups kidney beans", "salt"],
+    });
+    expect(own.ingredients).toEqual([
+      { name: "kidney beans", line: "2 cups kidney beans" },
+      { name: "salt", line: "salt" },
+    ]);
+  });
+
+  it("scales the amounts to the servings chosen", async () => {
+    const eight = await cook(RECIPE, 8);
+    expect(eight.cards[0]).toMatchObject({
+      ingredients: ["4 cups kidney beans", "salt"],
+    });
+    expect(eight.ingredients[0].line).toBe("4 cups kidney beans");
+  });
+
+  it("says which servings the steps are written for, only when scaled", async () => {
+    expect((await cook(RECIPE, 8)).scaledFrom).toBe(4);
+    expect((await cook(RECIPE, 4)).scaledFrom).toBeNull();
+    expect((await cook(RECIPE)).scaledFrom).toBeNull();
+  });
+
+  it("marks an amount it could not scale", async () => {
+    const recipe = {
+      ...RECIPE,
+      ingredients: [
+        { name: "garlic", quantity: "2-3", unit: "cloves" },
+        { name: "lemon", quantity: "½", unit: "" },
+        { name: "salt", quantity: "a pinch", unit: "" },
+      ],
+    };
+    expect((await cook(recipe, 8)).ingredients.map((i) => i.line)).toEqual([
+      "2-3 cloves garlic (not adjusted)",
+      "½ lemon (not adjusted)",
+      "a pinch salt",
+    ]);
+    expect((await cook(recipe)).ingredients[0].line).toBe("2-3 cloves garlic");
+  });
+
+  it("tells offline from a recipe with no steps", () => {
+    onlineManager.setOnline(false);
+    const { wrapper } = createQueryWrapper();
+    const { result, unmount } = renderHook(
+      () => useCookRecipe(7, "community"),
+      { wrapper },
+    );
+    expect(result.current).toMatchObject({ isOffline: true, isError: false });
+    unmount();
+    onlineManager.setOnline(true);
+  });
+
+  it("leaves the amounts alone when the recipe states no servings", async () => {
+    const own = await cook({ ...RECIPE, servings: null }, 8);
+    expect(own.ingredients[0].line).toBe("2 cups kidney beans");
+  });
+});

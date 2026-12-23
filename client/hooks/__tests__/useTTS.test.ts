@@ -347,3 +347,16 @@ describe("useTTS", () => {
     expect(result.current.speakingMessageId).toBeNull();
   });
 });
+
+describe("useTTS: two readers", () => {
+  it("leaving stops only its own reading", () => {
+    mockStop.mockClear();
+    const silent = renderHook(() => useTTS());
+    silent.unmount();
+    expect(mockStop).not.toHaveBeenCalled();
+    const reading = renderHook(() => useTTS());
+    act(() => void reading.result.current.speak(1, "Timer done."));
+    reading.unmount();
+    expect(mockStop).toHaveBeenCalledTimes(1);
+  });
+});

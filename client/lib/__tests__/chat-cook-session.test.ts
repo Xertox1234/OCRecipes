@@ -12,6 +12,7 @@ const RECIPE = {
   recipeId: 7,
   recipeType: "community" as const,
   title: "Bean chili",
+  servings: null,
 };
 const EIGHT = { seconds: 480, label: "8 min" };
 
@@ -54,6 +55,17 @@ describe("chat cook session", () => {
     stop();
     m.setCookCard(1, T0);
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes new servings without losing the step", async () => {
+    const m = await cooking();
+    m.setCookCard(2, T0);
+    m.startChatCook({ ...RECIPE, servings: 8 }, T0);
+    expect(m.getChatCook()).toMatchObject({ card: 2, servings: 8 });
+    // Opened again from a place that names none: the choice stands.
+    m.startChatCook(RECIPE, T0);
+    expect(m.getChatCook()).toMatchObject({ card: 2, servings: 8 });
+    expect((await restart("u1")).getChatCook()).toMatchObject({ servings: 8 });
   });
 
   it("carries on with the recipe, step and timers after a restart", async () => {
@@ -130,6 +142,14 @@ describe("chat cook session", () => {
     expect(m.getChatCook()?.card).toBe(2);
     m.startChatCook(RECIPE, T0 + day);
     expect(m.getChatCook()).toMatchObject({ card: 0, timers: [] });
+  });
+
+  it("does not report yesterday's timers", async () => {
+    const m = await cooking();
+    m.tapCookTimer("2:0", EIGHT, 2, T0);
+    const day = 24 * 60 * 60 * 1000;
+    expect(m.takeFinishedTimers(T0 + day)).toEqual([]);
+    expect(m.takeFinishedTimers(T0 + day - 1)).toHaveLength(1);
   });
 
   it("drops yesterday's recipe still in memory when it reads again", async () => {

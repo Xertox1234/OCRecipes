@@ -141,6 +141,21 @@ describe("stepIngredients", () => {
     ]);
   });
 
+  it("leaves the step's own words alone", () => {
+    expect(named("Put the ham bone in the pot", "ham bone")).toEqual([
+      "ham bone",
+    ]);
+    expect(named("Lay the chicken skin on top", "chicken skin")).toEqual([
+      "chicken skin",
+    ]);
+  });
+
+  it("takes any word as a name", () => {
+    expect(named("Add the salt", "salt or constructor")).toEqual([
+      "salt or constructor",
+    ]);
+  });
+
   it("does not take garlic cloves for the spice", () => {
     const both = ["ground cloves", "garlic"];
     expect(named("Chop the garlic cloves", ...both)).toEqual(["garlic"]);

@@ -1,7 +1,14 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { isPausedWithoutData } from "@/components/empty-state-utils";
 import { apiRequest } from "@/lib/query-client";
-import { cookCards, type CookCard } from "@/lib/cook-mode-utils";
+import {
+  cookCards,
+  ingredientLine,
+  type CookCard,
+  type CookIngredient,
+} from "@/lib/cook-mode-utils";
+import { scaleIngredientQuantity } from "@/lib/serving-scale";
 import type {
   CommunityRecipe,
   MealPlanRecipe,
@@ -12,17 +19,17 @@ type MealPlanRecipeWithIngredients = MealPlanRecipe & {
   ingredients: RecipeIngredient[];
 };
 
-interface CookIngredient {
-  name: string;
-  quantity?: string | number | null;
-  unit?: string | null;
-}
-
 export interface CookRecipe {
   title: string | null;
   /** Empty while loading, on an error, and for a recipe with no steps. */
   cards: CookCard[];
+  /** Each ingredient's name, and its line with the amount. */
+  ingredients: { name: string; line: string }[];
+  /** The servings the steps' own words are for, when the amounts are not. */
+  scaledFrom: number | null;
   isLoading: boolean;
+  /** Not read yet, and it can't be until the phone is online again. */
+  isOffline: boolean;
   isError: boolean;
   refetch: () => void;
 }
@@ -30,11 +37,13 @@ export interface CookRecipe {
 /**
  * The recipe cook mode pages through. Reads the same two endpoints, under
  * the same query keys, as the recipe page, so a recipe opened from there is
- * already in the cache.
+ * already in the cache. `servings` scales the amounts; without it, or for a
+ * recipe that states none, they are the recipe's own.
  */
 export function useCookRecipe(
   recipeId: number,
   recipeType: "community" | "mealPlan",
+  servings: number | null = null,
 ): CookRecipe {
   const community = useQuery<CommunityRecipe>({
     queryKey: [`/api/recipes/${recipeId}`],
@@ -55,26 +64,46 @@ export function useCookRecipe(
   const communityData = community.data;
   const mealPlanData = mealPlan.data;
 
-  const cards = useMemo(() => {
-    if (recipeType === "mealPlan") {
-      if (!mealPlanData) return [];
-      return cookCards({
-        ingredients: mealPlanData.ingredients ?? [],
-        instructions: mealPlanData.instructions ?? [],
-      });
-    }
-    if (!communityData) return [];
-    return cookCards({
-      ingredients: (communityData.ingredients ?? []) as CookIngredient[],
-      instructions: communityData.instructions ?? [],
-      details: (communityData.instructionDetails as (string | null)[]) ?? [],
-    });
-  }, [recipeType, communityData, mealPlanData]);
+  const { cards, ingredients, scaledFrom } = useMemo(() => {
+    const data = recipeType === "mealPlan" ? mealPlanData : communityData;
+    if (!data) return { cards: [], ingredients: [], scaledFrom: null };
+    const own = (data.ingredients ?? []) as CookIngredient[];
+    const ratio = servings && data.servings ? servings / data.servings : 1;
+    const amounts =
+      ratio === 1
+        ? own
+        : own.map((i) => {
+            const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
+            if (scaled !== null) return { ...i, quantity: scaled };
+            // "2-3" stays as it is, and says so; "a pinch" needs no word.
+            return /\p{N}/u.test(String(i.quantity ?? ""))
+              ? { ...i, name: `${i.name.trim()} (not adjusted)` }
+              : i;
+          });
+    return {
+      cards: cookCards({
+        ingredients: amounts,
+        instructions: data.instructions ?? [],
+        details:
+          recipeType === "community"
+            ? ((communityData?.instructionDetails as (string | null)[]) ?? [])
+            : [],
+      }),
+      ingredients: amounts.map((i, n) => ({
+        name: own[n].name,
+        line: ingredientLine(i),
+      })),
+      scaledFrom: ratio === 1 ? null : (data.servings ?? null),
+    };
+  }, [recipeType, communityData, mealPlanData, servings]);
 
   return {
     title: query.data?.title ?? null,
     cards,
+    ingredients,
+    scaledFrom,
     isLoading: query.isLoading,
+    isOffline: isPausedWithoutData(query.fetchStatus, query.data !== undefined),
     isError: query.isError,
     refetch: () => void query.refetch(),
   };
