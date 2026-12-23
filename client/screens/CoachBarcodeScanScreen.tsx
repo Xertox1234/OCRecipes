@@ -445,6 +445,9 @@ export default function CoachBarcodeScanScreen() {
       (p !== "label" && p !== "unreadable" && p !== "front")
     )
       return;
+    if (step === "nutrition" && p !== "front") return;
+    // Moved at once: a shutter tap in the same frame cannot start a photo.
+    phaseRef.current = "arming";
     dispatch({ type: "redo", step });
   }, []);
 

@@ -821,6 +821,19 @@ describe("CoachBarcodeScanScreen", () => {
       });
     });
 
+    it("takes no photo when a tab and the shutter are tapped together", async () => {
+      toLabelStep("4006381333931");
+      const tab = screen.getByLabelText("Barcode, done");
+      const shutter = screen.getByLabelText(
+        "Take a photo of the nutrition label",
+      );
+      await act(async () => {
+        tab.click();
+        shutter.click();
+      });
+      expect(mockTakePicture).not.toHaveBeenCalled();
+    });
+
     it("explains the step from the help button, and shows its example", () => {
       toLabelStep("4006381333931");
       fireEvent.click(screen.getByLabelText("Scan help"));
