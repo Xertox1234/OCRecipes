@@ -290,4 +290,79 @@ describe("useCoachHomeTurn", () => {
       expect(result.current.inputText).toBe("hello");
     });
   });
+
+  describe("recipe search taps", () => {
+    const action = {
+      type: "none_of_these" as const,
+      flowId: "2f1c2f52-7a4e-4a53-9f5e-6f3c1f0f2b11",
+    };
+    const tap = async (
+      result: ReturnType<typeof setup>["result"],
+    ): Promise<boolean> => {
+      let sent = false;
+      await act(async () => {
+        sent = await result.current.sendFinderAction(action, "None of these");
+      });
+      return sent;
+    };
+
+    it("send the button's words with the action", async () => {
+      const { result } = setup();
+      act(() => result.current.setInputText("my draft"));
+      expect(await tap(result)).toBe(true);
+      expect(stream.startStream).toHaveBeenCalledWith(7, "None of these", {
+        writeCards: true,
+        homeCards: true,
+        finderAction: action,
+      });
+      expect(result.current.inputText).toBe("my draft");
+    });
+
+    it("never put a button's words into the message box when they fail", async () => {
+      const { result } = setup();
+      await tap(result);
+      act(() => stream.options?.onError("conflict", "CONFLICT"));
+      expect(result.current.inputText).toBe("");
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.error).toBe(
+        "Recipe finder isn't available right now.",
+      );
+      // The next typed question is a plain one again.
+      await act(async () => void (await result.current.send("hello")));
+      expect(stream.startStream).toHaveBeenLastCalledWith(7, "hello", {
+        writeCards: true,
+        homeCards: true,
+      });
+      act(() => stream.options?.onError("boom", "INTERNAL_ERROR"));
+      expect(result.current.inputText).toBe("hello");
+    });
+
+    // The server drops a tap it has no answer for, question included.
+    it("let the chat go when the server had nothing to answer", async () => {
+      const { result } = setup();
+      await tap(result);
+      await act(async () => stream.options?.onDone(""));
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.inputText).toBe("");
+      expect(await tap(result)).toBe(true);
+    });
+  });
+
+  it("gives a typed question back when nothing was answered or saved", async () => {
+    const { result } = setup();
+    await act(async () => void (await result.current.send("find ideas")));
+    await act(async () => stream.options?.onDone(""));
+    expect(result.current.sentText).toBeNull();
+    expect(result.current.inputText).toBe("find ideas");
+  });
+
+  it("waits for the saved copy of a reply that is only a card", async () => {
+    const { result } = setup();
+    await act(async () => void (await result.current.send("a soup")));
+    await act(async () =>
+      stream.options?.onDone("", [{ type: "recipe_results" }]),
+    );
+    expect(result.current.sentText).toBe("a soup");
+    expect(result.current.pendingReply).toBe("");
+  });
 });

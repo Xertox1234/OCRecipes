@@ -33,6 +33,7 @@ import {
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import {
+  hasFinderCard,
   latestAssistantId,
   liveCard,
   timelineCards,
@@ -51,6 +52,7 @@ import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
 import { useShopForWeek } from "@/hooks/useShopForWeek";
+import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
@@ -220,6 +222,7 @@ export default function CoachHomeScreen() {
     textStore,
     send,
     sendHandoff,
+    sendFinderAction,
     sendFrom,
     isSendingPhoto,
     conversationId,
@@ -354,6 +357,13 @@ export default function CoachHomeScreen() {
     [],
   );
 
+  // The recipe search cards. Not during a voice call: the call is the turn.
+  const { finder, adjustChoices } = useCoachHomeFinder({
+    send: async (action, label) =>
+      !voice.active && (await sendFinderAction(action, label)),
+    onUpgrade: () => setShowUpgrade(true),
+  });
+
   const renderMessage = useCallback(
     (row: { message: { id: number; role: string; content: string } }) => {
       const m = row.message;
@@ -361,14 +371,15 @@ export default function CoachHomeScreen() {
         return <ChatBubble role="user" content={m.content} />;
       }
       if (m.role !== "assistant") return null;
+      const blocks = blocksByMessage.get(m.id) ?? NO_BLOCKS;
       return (
         <View>
-          {m.content.trim().length > 0 ? (
+          {m.content.trim().length > 0 && !hasFinderCard(blocks) ? (
             <ChatBubble role="assistant" content={m.content} />
           ) : null}
           <CoachCardHost
             messageId={m.id}
-            blocks={blocksByMessage.get(m.id) ?? NO_BLOCKS}
+            blocks={blocks}
             content={m.content}
             live={m.id === liveReplyId}
             liveCardId={liveCardId}
@@ -378,6 +389,8 @@ export default function CoachHomeScreen() {
             onQuickReply={onQuickReply}
             cardEdits={cardEdits}
             onWriteCardEdit={onWriteCardEdit}
+            finder={finder}
+            adjustChoices={adjustChoices}
           />
         </View>
       );
@@ -392,6 +405,8 @@ export default function CoachHomeScreen() {
       onQuickReply,
       cardEdits,
       onWriteCardEdit,
+      finder,
+      adjustChoices,
     ],
   );
   // The list redraws a row only when its data or this changes.
@@ -403,6 +418,7 @@ export default function CoachHomeScreen() {
       usedKeys,
       blocksByMessage,
       cardEdits,
+      finder,
     }),
     [
       liveReplyId,
@@ -411,6 +427,7 @@ export default function CoachHomeScreen() {
       usedKeys,
       blocksByMessage,
       cardEdits,
+      finder,
     ],
   );
 

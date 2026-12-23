@@ -20,6 +20,7 @@ const { timeline, turn, line, list, plus, week, navigate } = vi.hoisted(() => ({
   list: {
     props: {} as {
       watchedId: number | null;
+      renderMessage: (row: { message: object }) => React.ReactNode;
       onWatchedVisibleChange: (visible: boolean) => void;
       onAwayFromEndChange: (away: boolean) => void;
     },
@@ -62,7 +63,12 @@ vi.mock("@/components/coach/coach-block-actions", () => ({
   runCoachBlockAction: vi.fn(),
 }));
 vi.mock("@/components/UpgradeModal", () => ({ UpgradeModal: () => null }));
-vi.mock("@/components/ChatBubble", () => ({ ChatBubble: () => null }));
+vi.mock("@/components/ChatBubble", () => ({
+  ChatBubble: (p: { content: string }) => <p>{p.content}</p>,
+}));
+vi.mock("@/hooks/useCoachHomeFinder", () => ({
+  useCoachHomeFinder: () => ({ finder: {}, adjustChoices: new Map() }),
+}));
 vi.mock("@/components/coach/CoachVoiceCallBar", () => ({
   default: () => null,
 }));
@@ -231,6 +237,47 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onOpenChange(false));
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: recipe search cards", () => {
+  const search = {
+    ...reply,
+    content: "1. Tomato soup. Reply with a number.",
+    metadata: {
+      blocks: [
+        {
+          type: "recipe_results",
+          source: "community",
+          items: [],
+          actions: [],
+          notice: "no_matches",
+          flow: {
+            flowId: "2f1c2f52-7a4e-4a53-9f5e-6f3c1f0f2b11",
+            stage: "results",
+            request: "tomato soup",
+            query: { q: "tomato soup" },
+            round: 0,
+            shownIds: [],
+          },
+        },
+      ],
+    },
+  };
+  const draw = (message: typeof search | typeof reply) => {
+    timeline.value = { ...loaded, data: { pages: [{ messages: [message] }] } };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message })}</>);
+  };
+
+  it("leave out the text that only repeats them", () => {
+    draw(search);
+    expect(screen.queryByText(/Reply with a number/)).toBeNull();
+  });
+
+  it("other replies keep their text", () => {
+    draw(reply);
+    expect(screen.getByText("Here is today so far.")).toBeTruthy();
   });
 });
 

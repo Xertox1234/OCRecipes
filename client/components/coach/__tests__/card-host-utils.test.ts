@@ -5,7 +5,7 @@ import {
   blockReceipt,
   latestAssistantId,
   liveCard,
-  openWhenLive,
+  hasFinderCard,
   shownWhenFolded,
   timelineCards,
   sameCardState,
@@ -110,12 +110,46 @@ describe("latestAssistantId", () => {
   });
 });
 
-describe("openWhenLive", () => {
-  it("keeps recipe finder cards folded until the home has the finder", () => {
+describe("blockReceipt: recipe search", () => {
+  const flow = { flowId: "f", stage: "results", request: "soup" };
+  const receipt = (block: object) => blockReceipt(block as CoachBlock);
+
+  it("says how many recipes a search found", () => {
+    const results = (n: number, source: string) => ({
+      type: "recipe_results",
+      source,
+      items: Array.from({ length: n }, (_, id) => ({ id })),
+      flow,
+    });
+    expect(receipt(results(3, "community"))).toEqual({
+      action: "3 recipes found",
+    });
+    expect(receipt(results(1, "community"))).toEqual({
+      action: "1 recipe found",
+    });
+    expect(receipt(results(2, "inspired"))).toEqual({ action: "2 ideas" });
+    expect(receipt(results(1, "inspired"))).toEqual({ action: "1 idea" });
+    expect(receipt(results(0, "community"))).toEqual({
+      action: "No recipes found",
+    });
+  });
+
+  it("names the dish the Coach offered", () => {
     expect(
-      openWhenLive({ type: "recipe_results" } as unknown as CoachBlock),
-    ).toBe(false);
-    expect(openWhenLive(recipe)).toBe(true);
+      receipt({ type: "recipe_offer", flow: { ...flow, dish: "Shakshuka" } }),
+    ).toEqual({ action: "Recipe idea", subject: "Shakshuka" });
+    expect(receipt({ type: "recipe_offer", flow })).toEqual({
+      action: "Recipe idea",
+    });
+  });
+});
+
+describe("hasFinderCard", () => {
+  it("marks a reply whose text only repeats its search card", () => {
+    const results = { type: "recipe_results" } as unknown as CoachBlock;
+    expect(hasFinderCard([recipe, results])).toBe(true);
+    expect(hasFinderCard([recipe])).toBe(false);
+    expect(hasFinderCard([])).toBe(false);
   });
 });
 
