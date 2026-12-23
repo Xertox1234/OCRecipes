@@ -47,6 +47,8 @@ interface Props {
   listId: number | null;
   open: boolean;
   onClosed: () => void;
+  /** To the screen with every list. */
+  onAllLists: () => void;
 }
 
 export default function CoachGrocerySheet({ listId, ...sheet }: Props) {
@@ -57,6 +59,7 @@ function Sheet({
   listId,
   open,
   onClosed,
+  onAllLists,
 }: Omit<Props, "listId"> & { listId: number }) {
   const haptic = useKitHaptics();
   const toast = useToast();
@@ -140,6 +143,14 @@ function Sheet({
     >
       <CoachGroceryContext.Provider value={home}>
         <SayFailed status={status} />
+        <Button
+          variant="ghost"
+          size="compact"
+          onPress={onAllLists}
+          style={styles.allLists}
+        >
+          All lists
+        </Button>
         {status === "deleted" ? (
           <KitText>{DELETED}</KitText>
         ) : head && items ? (
@@ -271,6 +282,8 @@ function Footer({
 }
 
 const styles = StyleSheet.create({
+  // Its words, not its touch area, line up with the list.
+  allLists: { alignSelf: "flex-start", marginLeft: -Spacing.lg },
   list: { gap: Spacing.lg },
   aisle: { gap: Spacing.sm },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },

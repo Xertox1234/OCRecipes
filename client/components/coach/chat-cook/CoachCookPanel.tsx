@@ -32,7 +32,11 @@ import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useTheme } from "@/hooks/useTheme";
 import { useTTS } from "@/hooks/useTTS";
 import { focusForScreenReader } from "@/lib/a11y-focus";
-import { setCookCard, type ChatCookSession } from "@/lib/chat-cook-session";
+import {
+  setCookCard,
+  takeCookFromPage,
+  type ChatCookSession,
+} from "@/lib/chat-cook-session";
 import type { CookTimer } from "@/lib/chat-cook-timers";
 import {
   formatCountdown,
@@ -48,6 +52,9 @@ import { useSecondsClock } from "./useSecondsClock";
 
 /** The step is big to begin with: it stops at the largest body text. */
 const STEP_MAX_SCALE = 2.2;
+
+/** A page over the chat has slid away by now; until then it holds the focus. */
+const PAGE_GONE_MS = 700;
 
 /** A timer of another step: its time, and the way back to it. */
 function OtherTimer({
@@ -83,6 +90,7 @@ export default function CoachCookPanel({
   cook,
   onDock,
   active,
+  focused,
   quiet,
 }: {
   cook: ChatCookSession;
@@ -90,6 +98,8 @@ export default function CoachCookPanel({
   onDock: () => void;
   /** Nothing is open over it: Android's Back is the panel's. */
   active: boolean;
+  /** The chat is the screen in front, not a page over it. */
+  focused: boolean;
   /** The microphone is on: stop reading aloud. */
   quiet: boolean;
 }) {
@@ -116,7 +126,24 @@ export default function CoachCookPanel({
   const name = title ?? cook.title;
 
   const titleRef = useRef<ViewInstance>(null);
-  useEffect(() => focusForScreenReader(titleRef), []);
+  const away = useRef(false);
+  const comeBack = useEffectEvent(() => {
+    // Not under a sheet that opened meanwhile.
+    if (active) focusForScreenReader(titleRef);
+  });
+  // Opened here, or from a recipe's own page.
+  useEffect(() => {
+    if (!focused) {
+      away.current = true;
+      return;
+    }
+    // Drawn together with the way back from the recipe's page, it never saw
+    // the chat covered.
+    if (takeCookFromPage()) away.current = true;
+    if (!away.current) return focusForScreenReader(titleRef);
+    const soon = setTimeout(() => comeBack(), PAGE_GONE_MS);
+    return () => clearTimeout(soon);
+  }, [focused]);
 
   // Its own reading only, not a timer being called out.
   const silence = useEffectEvent(() => {

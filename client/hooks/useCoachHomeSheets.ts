@@ -9,6 +9,7 @@ import { Keyboard, type ViewInstance } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { cookStarts, isCookStepOpen } from "@/lib/chat-cook-session";
 import { clearPendingAudience } from "@/lib/plan-audience";
 import { SHEET_ROUTE } from "@/navigation/coach-sheet-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
@@ -41,12 +42,15 @@ export function useCoachHomeSheets() {
     setSheet(null);
   }, []);
 
-  const onDayOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) show("day");
-      else hide("day");
+  const onDayClosed = useCallback(() => hide("day"), [hide]);
+  /** From the Today line or the menu: whichever it was gets the focus back. */
+  const openDay = useCallback(
+    (button: RefObject<ViewInstance | null>) => {
+      if (!show("day")) return;
+      Keyboard.dismiss();
+      opener.current = button;
     },
-    [show, hide],
+    [show],
   );
   const openWeek = useCallback(
     (button: RefObject<ViewInstance | null>) => {
@@ -68,6 +72,13 @@ export function useCoachHomeSheets() {
     [show],
   );
   const onGroceryClosed = useCallback(() => hide("grocery"), [hide]);
+  // A sheet stays above every screen, so it goes first.
+  const openAllLists = useCallback(() => {
+    if (current.current !== "grocery") return;
+    opener.current = null;
+    hide("grocery");
+    navigation.navigate("GroceryLists");
+  }, [navigation, hide]);
   const [weekDay, setWeekDay] = useState<string | null>(null);
 
   // A sheet stays above every screen, so the week closes for the recipes and
@@ -78,14 +89,21 @@ export function useCoachHomeSheets() {
     weekGone: boolean;
     backInChat: boolean;
     wentToOtherTab: boolean;
+    cookStarts: number;
   } | null>(null);
   const endTrip = useCallback(() => {
     const now = trip.current;
     if (!now?.backInChat) return;
-    if (now.wentToOtherTab) {
+    if (now.cookStarts !== cookStarts()) {
+      // Back to cook what they found: its step is in front, and has the focus.
       trip.current = null;
-      // The week stays closed, so its card takes the focus back here.
-      if (opener.current) focusForScreenReader(opener.current);
+      opener.current = null;
+    } else if (now.wentToOtherTab) {
+      trip.current = null;
+      // The week stays closed, so its card takes the focus back here. An open
+      // step takes it itself.
+      if (opener.current && !isCookStepOpen())
+        focusForScreenReader(opener.current);
       opener.current = null;
     } else if (now.weekGone) {
       trip.current = null;
@@ -107,6 +125,7 @@ export function useCoachHomeSheets() {
         weekGone: false,
         backInChat: false,
         wentToOtherTab: false,
+        cookStarts: cookStarts(),
       };
       hide("week");
       // Left over from the Plan tab's add menu, it would save this meal for
@@ -139,18 +158,19 @@ export function useCoachHomeSheets() {
   }, [navigation, endTrip]);
 
   // After the render that shows TalkBack the chat again: a hidden button
-  // cannot take the focus. (The Today line does the same for the day.)
-  const cardSheetOpen = weekOpen || sheet === "grocery";
+  // cannot take the focus.
+  const anyOpen = sheet !== null;
   useEffect(() => {
-    if (cardSheetOpen || trip.current || !opener.current) return;
+    if (anyOpen || trip.current || !opener.current) return;
     focusForScreenReader(opener.current);
     opener.current = null;
-  }, [cardSheetOpen]);
+  }, [anyOpen]);
 
   return {
-    anyOpen: sheet !== null,
+    anyOpen,
     dayOpen: sheet === "day",
-    onDayOpenChange,
+    openDay,
+    onDayClosed,
     weekOpen,
     openWeek,
     onWeekClosed,
@@ -161,6 +181,7 @@ export function useCoachHomeSheets() {
     /** Kept after the list closes: it is still drawn on its way out. */
     groceryListId,
     openGrocery,
+    openAllLists,
     onGroceryClosed,
   };
 }

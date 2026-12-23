@@ -8,7 +8,7 @@ import {
   type CookCard,
   type CookIngredient,
 } from "@/lib/cook-mode-utils";
-import { scaleIngredientQuantity } from "@/lib/serving-scale";
+import { parseFraction, scaleIngredientQuantity } from "@/lib/serving-scale";
 import type {
   CommunityRecipe,
   MealPlanRecipe,
@@ -35,10 +35,24 @@ export interface CookRecipe {
 }
 
 /**
+ * An amount at the recipe's own size: "250.00" reads "250" and "0.50" reads
+ * "1/2", but nothing is rounded ("0.04" is not "0").
+ */
+function ownAmount(stored: string | number, tidy: string): string {
+  const value = Number(stored);
+  // Written as a fraction already.
+  if (Number.isNaN(value)) return tidy;
+  const shown = parseFraction(tidy);
+  return shown !== null && Math.abs(shown - value) < 0.001
+    ? tidy
+    : String(value);
+}
+
+/**
  * The recipe cook mode pages through. Reads the same two endpoints, under
  * the same query keys, as the recipe page, so a recipe opened from there is
- * already in the cache. `servings` scales the amounts; without it, or for a
- * recipe that states none, they are the recipe's own.
+ * already in the cache. `servings` scales the amounts; without it they are the
+ * recipe's own. One that states no servings counts from 1, as its page does.
  */
 export function useCookRecipe(
   recipeId: number,
@@ -68,18 +82,19 @@ export function useCookRecipe(
     const data = recipeType === "mealPlan" ? mealPlanData : communityData;
     if (!data) return { cards: [], ingredients: [], scaledFrom: null };
     const own = (data.ingredients ?? []) as CookIngredient[];
-    const ratio = servings && data.servings ? servings / data.servings : 1;
-    const amounts =
-      ratio === 1
-        ? own
-        : own.map((i) => {
-            const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
-            if (scaled !== null) return { ...i, quantity: scaled };
-            // "2-3" stays as it is, and says so; "a pinch" needs no word.
-            return /\p{N}/u.test(String(i.quantity ?? ""))
-              ? { ...i, name: `${i.name.trim()} (not adjusted)` }
-              : i;
-          });
+    const base = data.servings || 1;
+    const ratio = servings ? servings / base : 1;
+    const amounts = own.map((i) => {
+      const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
+      if (scaled !== null && i.quantity != null) {
+        const quantity = ratio === 1 ? ownAmount(i.quantity, scaled) : scaled;
+        return { ...i, quantity };
+      }
+      // "2-3" stays as it is, and says so; "a pinch" needs no word.
+      return ratio !== 1 && /\p{N}/u.test(String(i.quantity ?? ""))
+        ? { ...i, name: `${i.name.trim()} (not adjusted)` }
+        : i;
+    });
     return {
       cards: cookCards({
         ingredients: amounts,
@@ -93,7 +108,7 @@ export function useCookRecipe(
         name: own[n].name,
         line: ingredientLine(i),
       })),
-      scaledFrom: ratio === 1 ? null : (data.servings ?? null),
+      scaledFrom: ratio === 1 ? null : base,
     };
   }, [recipeType, communityData, mealPlanData, servings]);
 

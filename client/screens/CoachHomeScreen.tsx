@@ -62,12 +62,14 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
 import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
+import { useGroceryLists } from "@/hooks/useGroceryList";
 import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { useShopForWeek } from "@/hooks/useShopForWeek";
 import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useAuthContext } from "@/context/AuthContext";
 import { useCookRecipe } from "@/hooks/useCookRecipe";
+import { startCooking } from "@/navigation/openCooking";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
@@ -108,8 +110,9 @@ import {
 } from "@/components/coach/timeline-utils";
 import {
   initChatCook,
-  startChatCook,
+  setCookStepOpen,
   useChatCook,
+  useCookStepOpen,
 } from "@/lib/chat-cook-session";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
@@ -320,17 +323,17 @@ export default function CoachHomeScreen() {
     // app comes back: yesterday's recipe goes.
     if (userId) void initChatCook(userId, now.getTime());
   }, [userId, now]);
-  const [cookOpen, setCookOpen] = useState(false);
+  const cookOpen = useCookStepOpen();
   const [dockFocus, setDockFocus] = useState(false);
   const [wasSending, setWasSending] = useState(false);
   const sending = sentText !== null;
   if (sending !== wasSending) {
     setWasSending(sending);
-    if (sending) {
-      setCookOpen(false);
-      setDockFocus(false);
-    }
+    if (sending) setDockFocus(false);
   }
+  useEffect(() => {
+    if (sending) setCookStepOpen(false);
+  }, [sending]);
   const atStep = cook !== null && cookOpen;
 
   const hideToday = todayLineHidden({
@@ -403,10 +406,18 @@ export default function CoachHomeScreen() {
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
 
+  const newestList = useGroceryLists().data?.[0]?.id;
   const openArea = (area: DrawerArea) => {
     setMenuOpen(false);
     const t = area.target;
-    if (t.kind === "chat") {
+    if (t.kind === "view") {
+      if (t.view === "day") sheets.openDay(menuButtonRef);
+      else if (t.view === "week") sheets.openWeek(menuButtonRef);
+      else if (newestList !== undefined)
+        sheets.openGrocery(newestList, menuButtonRef);
+      // None yet, or not read: that screen says so, and makes the first.
+      else navigation.navigate("GroceryLists");
+    } else if (t.kind === "chat") {
       // Library screens open inside the Coach, so back returns to the chat.
       if (t.screen === "RecipeBrowser")
         navigation.navigate("RecipeBrowser", {});
@@ -441,10 +452,9 @@ export default function CoachHomeScreen() {
           openScanner: () => openScannerRef.current(),
         });
       }
-      startChatCook(recipe);
-      setCookOpen(true);
+      startCooking(recipe);
     },
-    [navigation, setCookOpen],
+    [navigation],
   );
   const sendRef = useRef(send);
   useEffect(() => {
@@ -690,14 +700,15 @@ export default function CoachHomeScreen() {
               {cook && !cookOpen ? (
                 <CoachCookDock
                   cook={cook}
-                  onOpen={() => setCookOpen(true)}
+                  onOpen={() => setCookStepOpen(true)}
                   takeFocus={dockFocus}
                 />
               ) : null}
               <CoachTodayLine
                 hidden={hideToday}
                 open={sheets.dayOpen}
-                onOpenChange={sheets.onDayOpenChange}
+                onOpen={sheets.openDay}
+                onClosed={sheets.onDayClosed}
               />
             </>
           }
@@ -792,9 +803,10 @@ export default function CoachHomeScreen() {
                 <CoachCookPanel
                   cook={cook}
                   onDock={() => {
-                    setCookOpen(false);
+                    setCookStepOpen(false);
                     setDockFocus(true);
                   }}
+                  focused={isFocused}
                   active={
                     isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
                   }
@@ -837,13 +849,15 @@ export default function CoachHomeScreen() {
           listId={sheets.groceryListId}
           open={sheets.groceryOpen}
           onClosed={sheets.onGroceryClosed}
+          onAllLists={sheets.openAllLists}
         />
       </CoachGroceryContext.Provider>
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}
         onSelect={openArea}
-        returnFocusRef={menuButtonRef}
+        // Not behind a view it just opened.
+        returnFocusRef={sheets.anyOpen ? undefined : menuButtonRef}
       />
       {/* Always mounted, as every confirmation host: an open sheet that
           unmounted would never report its dismissal. */}

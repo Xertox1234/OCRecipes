@@ -9,12 +9,14 @@ import { AccessibilityInfo, AppState } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
+import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   clearChatCook,
   endChatCook,
   getChatCook,
+  startChatCook,
 } from "@/lib/chat-cook-session";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
@@ -36,9 +38,15 @@ const {
   pro,
   cards,
   cooked,
+  menu,
+  lists,
 } = vi.hoisted(() => ({
   /** What the recipe hook was asked for. */
   cooked: { asked: [] as unknown[] },
+  menu: {
+    props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
+  },
+  lists: { value: { data: undefined as { id: number }[] | undefined } },
   /** What a tap on the stand-in card asks for. */
   cards: { action: null as Record<string, unknown> | null },
   pro: { value: true },
@@ -70,7 +78,12 @@ const {
     screenContext: undefined as string | undefined,
   },
   line: {
-    props: {} as { hidden: boolean; onOpenChange: (open: boolean) => void },
+    props: {} as {
+      hidden: boolean;
+      open: boolean;
+      onOpen: (button: { current: null }) => void;
+      onClosed: () => void;
+    },
   },
   list: {
     props: {} as {
@@ -90,6 +103,7 @@ const {
       listId: number | null;
       open: boolean;
       onClosed: () => void;
+      onAllLists: () => void;
     },
   },
 }));
@@ -101,6 +115,9 @@ vi.mock("@react-navigation/native", () => ({
     addListener: () => () => {},
     getParent: () => undefined,
   }),
+}));
+vi.mock("@/navigation/navigationRef", () => ({
+  navigationRef: { isReady: () => false, navigate: vi.fn() },
 }));
 vi.mock("@/components/coach/CoachChatBase", () => ({
   CoachChatBase: (props: {
@@ -119,7 +136,15 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
   VoicePanel: () => null,
   useHoldToTalk: () => ({ mode: "off" }),
 }));
-vi.mock("@/components/coach/CoachDrawer", () => ({ CoachDrawer: () => null }));
+vi.mock("@/components/coach/CoachDrawer", () => ({
+  CoachDrawer: (props: typeof menu.props) => {
+    menu.props = props;
+    return null;
+  },
+}));
+vi.mock("@/hooks/useGroceryList", () => ({
+  useGroceryLists: () => lists.value,
+}));
 vi.mock("@/components/coach/CoachCardHost", () => ({
   CoachCardHost: (p: {
     content: string;
@@ -390,11 +415,66 @@ describe("CoachHomeScreen: the Today line", () => {
       screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
     expect(chatHidden()).toBeNull();
     expect(plus.disabled).toBe(false);
-    act(() => line.props.onOpenChange(true));
+    act(() => line.props.onOpen({ current: null }));
     expect(chatHidden()).toBe("true");
     expect(plus.disabled).toBe(true);
-    act(() => line.props.onOpenChange(false));
+    act(() => line.props.onClosed());
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the menu", () => {
+  const pick = (key: string) =>
+    act(() => menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === key)!));
+  beforeEach(() => {
+    navigate.mockClear();
+    lists.value = { data: [{ id: 12 }, { id: 9 }] };
+  });
+
+  it("opens the day and the week over the chat", () => {
+    render(<CoachHomeScreen />);
+    expect(menu.props.returnFocusRef).toBeTruthy();
+    pick("today");
+    expect(line.props.open).toBe(true);
+    // The menu slides away after this: the focus stays on what it opened.
+    expect(menu.props.returnFocusRef).toBeUndefined();
+    act(() => line.props.onClosed());
+    pick("plan");
+    expect(week.props.open).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the newest grocery list, from which all can be reached", () => {
+    render(<CoachHomeScreen />);
+    pick("grocery");
+    expect(grocery.props).toMatchObject({ open: true, listId: 12 });
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => grocery.props.onAllLists());
+    expect(grocery.props.open).toBe(false);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("GroceryLists");
+  });
+
+  it.each([[[]], [undefined]])(
+    "goes to the lists when there is none to open: %s",
+    (data) => {
+      lists.value = { data };
+      render(<CoachHomeScreen />);
+      pick("grocery");
+      expect(grocery.props.open).toBe(false);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith("GroceryLists");
+    },
+  );
+
+  it("still leads to the other areas", () => {
+    render(<CoachHomeScreen />);
+    pick("pantry");
+    expect(navigate).toHaveBeenLastCalledWith("Pantry");
+    pick("family");
+    expect(navigate).toHaveBeenLastCalledWith("MealPlanTab", {
+      screen: "FamilyProfiles",
+    });
+    pick("scan");
+    expect(navigate).toHaveBeenLastCalledWith("HomeTab");
   });
 });
 
@@ -469,6 +549,20 @@ describe("CoachHomeScreen: cooking", () => {
     // The step can be looked at while the answer is on its way.
     fireEvent.click(screen.getByText("docked"));
     expect(screen.getByText("step")).toBeTruthy();
+  });
+
+  it("opens at the step for a recipe started on another screen", () => {
+    render(<CoachHomeScreen />);
+    act(() =>
+      startChatCook({
+        recipeId: 9,
+        recipeType: "mealPlan",
+        title: "Soup",
+        servings: null,
+      }),
+    );
+    expect(screen.getByText("step")).toBeTruthy();
+    expect(chatHidden()).toBe("true");
   });
 
   it("leaves the chat as it was once cooking ends", () => {

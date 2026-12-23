@@ -3,7 +3,7 @@
  * Phase 4, step 3), and the whole day it opens. It never calls the Coach, so
  * every plan gets it, also at the daily message limit.
  */
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useRef, type RefObject } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -21,7 +21,6 @@ import { GOALS_QUERY_KEY } from "@/hooks/useCalorieGoal";
 import { useDailySummary } from "@/hooks/useDailySummary";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useLocalToday } from "@/hooks/useLocalToday";
-import { focusForScreenReader } from "@/lib/a11y-focus";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import type { GoalsResponse } from "@/types/api";
 import { CoachHomeSheet } from "./CoachHomeSheet";
@@ -33,7 +32,8 @@ import { TODAY_LINE_FAILED, todayLine } from "./today-line-utils";
 export default function CoachTodayLine({
   hidden,
   open,
-  onOpenChange,
+  onOpen,
+  onClosed,
 }: {
   /** Today's day log is on screen already. */
   hidden: boolean;
@@ -42,7 +42,9 @@ export default function CoachTodayLine({
    * from TalkBack, which has no accessibilityViewIsModal.
    */
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** With the line, which gets a screen reader's focus back afterwards. */
+  onOpen: (line: RefObject<ViewInstance | null>) => void;
+  onClosed: () => void;
 }) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
@@ -69,15 +71,6 @@ export default function CoachTodayLine({
   const line = hidden || keyboardUp ? null : loaded;
 
   const lineRef = useRef<ViewInstance>(null);
-  const present = () => onOpenChange(true);
-  const onClosed = useCallback(() => onOpenChange(false), [onOpenChange]);
-  // Focus goes back after the render that shows TalkBack the chat again: a
-  // hidden line cannot take it.
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (wasOpen.current && !open) focusForScreenReader(lineRef);
-    wasOpen.current = open;
-  }, [open]);
 
   const { entering, exiting } = dockTransitions(reducedMotion);
   const bar =
@@ -107,7 +100,7 @@ export default function CoachTodayLine({
         <Animated.View entering={entering} exiting={exiting}>
           <Pressable
             ref={lineRef}
-            onPress={present}
+            onPress={() => onOpen(lineRef)}
             accessibilityRole="button"
             accessibilityLabel={line.spoken}
             accessibilityHint="Opens your day"

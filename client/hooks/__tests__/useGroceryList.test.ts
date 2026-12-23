@@ -17,6 +17,7 @@ import {
 } from "../useGroceryList";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "@/lib/api-error";
+import { shouldSurfaceQueryError } from "@/lib/query-client";
 import { createMockGroceryListItem } from "../../../server/__tests__/factories";
 
 const { mockApiRequest } = vi.hoisted(() => ({
@@ -43,6 +44,13 @@ const makeListData = (
 describe("useGroceryLists", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("fails without the app-wide message: the chat's home reads them unasked", () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    renderHook(() => useGroceryLists(), { wrapper });
+    const [read] = queryClient.getQueryCache().getAll();
+    expect(shouldSurfaceQueryError(new Error("500: x"), read.meta)).toBe(false);
   });
 
   it("returns cached grocery lists", () => {

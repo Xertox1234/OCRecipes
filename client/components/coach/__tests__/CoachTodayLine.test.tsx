@@ -1,23 +1,31 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Pressable, type ViewInstance } from "react-native";
+import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
 import CoachTodayLine from "../CoachTodayLine";
 
-/** The line with the open state its screen holds. */
+/** With the open state its screen holds, which also hands the focus back. */
 const openChanges = vi.fn();
 function Line({ hidden = false }: { hidden?: boolean }) {
-  const [open, setOpen] = React.useState(false);
+  const sheets = useCoachHomeSheets();
+  const menu = React.useRef<ViewInstance>(null);
+  React.useEffect(() => openChanges(sheets.dayOpen), [sheets.dayOpen]);
   return (
-    <CoachTodayLine
-      hidden={hidden}
-      open={open}
-      onOpenChange={(next) => {
-        openChanges(next);
-        setOpen(next);
-      }}
-    />
+    <>
+      <Pressable
+        ref={menu}
+        onPress={() => sheets.openDay(menu)}
+        accessibilityLabel="From the menu"
+      />
+      <CoachTodayLine
+        hidden={hidden}
+        open={sheets.dayOpen}
+        onOpen={sheets.openDay}
+        onClosed={sheets.onDayClosed}
+      />
+    </>
   );
 }
 
@@ -32,6 +40,13 @@ const { api, keyboard, sheet } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
+}));
+vi.mock("@react-navigation/native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@react-navigation/native")>()),
+  useNavigation: () => ({
+    addListener: () => () => {},
+    getParent: () => undefined,
+  }),
 }));
 vi.mock("@/hooks/useKeyboardVisible", () => ({
   useKeyboardVisible: () => keyboard.visible,
@@ -119,6 +134,16 @@ describe("CoachTodayLine", () => {
     ]);
   });
 
+  it("opens the day from the menu also while the line is hidden", async () => {
+    draw(true);
+    await settle();
+    expect(screen.queryByRole("button", { name: LINE })).toBeNull();
+    expect(sheet.present).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("From the menu"));
+    expect(sheet.present).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("full-day")).toBeTruthy();
+  });
+
   it("shows nothing until the numbers load", async () => {
     summary = () => new Promise(() => {});
     draw();
@@ -164,25 +189,32 @@ describe("CoachTodayLine", () => {
   it("tells the screen when the day is open, and when it has gone", async () => {
     draw();
     fireEvent.click(await screen.findByRole("button", { name: LINE }));
-    expect(openChanges.mock.calls).toEqual([[true]]);
+    expect(openChanges.mock.calls).toEqual([[false], [true]]);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(openChanges).toHaveBeenCalledTimes(1);
+    expect(openChanges).toHaveBeenCalledTimes(2);
     act(() => sheet.onDismiss?.());
-    expect(openChanges.mock.calls).toEqual([[true], [false]]);
+    expect(openChanges.mock.calls).toEqual([[false], [true], [false]]);
   });
 
-  it("closes on Done and gives a screen reader the line back", async () => {
+  it.each([
+    ["the line", LINE],
+    ["the menu", "From the menu"],
+  ])("closes on Done and gives a screen reader %s back", async (_, name) => {
     const event = vi.fn();
     (
       AccessibilityInfo as { sendAccessibilityEvent?: unknown }
     ).sendAccessibilityEvent = event;
     draw();
-    fireEvent.click(await screen.findByRole("button", { name: LINE }));
+    await screen.findByRole("button", { name: LINE });
+    fireEvent.click(screen.getByLabelText(name));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(sheet.dismiss).toHaveBeenCalledTimes(1);
     expect(event).not.toHaveBeenCalled();
     // Only once the sheet has gone: until then it holds the focus.
     act(() => sheet.onDismiss?.());
-    expect(event).toHaveBeenCalledWith(expect.anything(), "focus");
+    expect(event).toHaveBeenCalledExactlyOnceWith(
+      screen.getByLabelText(name),
+      "focus",
+    );
   });
 });
