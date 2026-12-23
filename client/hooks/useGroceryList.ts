@@ -263,7 +263,7 @@ function settleAfterLastAmountTap(queryClient: QueryClient, listId: number) {
   });
 }
 
-export function useDeleteGroceryList() {
+export function useDeleteGroceryList(meta?: MutationErrorMeta) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -282,6 +282,7 @@ export function useDeleteGroceryList() {
         queryKey: ["/api/meal-plan/grocery-lists"],
       });
     },
+    meta,
   });
 }
 

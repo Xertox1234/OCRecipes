@@ -6,6 +6,8 @@ import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import WeekPlan from "../WeekPlan";
 import { OpenWeekContext } from "../../open-week-context";
+import { ShopWeekContext } from "../../shop-week-context";
+import type { WeekShopping } from "@/hooks/useShopForWeek";
 import { ApiError } from "@/lib/api-error";
 import type { WeekPlanMeal } from "@shared/schemas/week-plan";
 
@@ -222,5 +224,83 @@ describe("WeekPlan", () => {
         "column",
       ),
     );
+  });
+
+  describe("Shop for it", () => {
+    const shopping = (over: Partial<WeekShopping> = {}): WeekShopping => ({
+      list: null,
+      making: false,
+      undoing: false,
+      shop: vi.fn(),
+      open: vi.fn(),
+      undo: vi.fn(),
+      ...over,
+    });
+    const card = (value: WeekShopping) => (
+      <ShopWeekContext.Provider value={value}>
+        <WeekPlan />
+      </ShopWeekContext.Provider>
+    );
+    const list = { id: 9, count: 12, meals: "1,2,3", undone: false };
+    const showWith = (value: WeekShopping) =>
+      render(card(value), { wrapper: createQueryWrapper().wrapper });
+
+    it("shops for the week shown, where there is a list to make", async () => {
+      show();
+      await screen.findByText("Lemon salmon");
+      expect(screen.queryByText("Shop for it")).toBeNull();
+      const value = shopping();
+      showWith(value);
+      fireEvent.click(await screen.findByText("Shop for it"));
+      expect(value.shop).toHaveBeenCalledWith("2026-12-22", "1,2,3");
+    });
+
+    it("isn't offered with nothing left to cook, or on an old plan", async () => {
+      server.meals = [meal({ eaten: true })];
+      showWith(shopping());
+      await screen.findByText("No meals coming up.");
+      expect(screen.queryByText("Shop for it")).toBeNull();
+    });
+
+    it("then says what it made, with Open and Undo", async () => {
+      const value = shopping({ list });
+      showWith(value);
+      expect(
+        await screen.findByText("Grocery list made · 12 items"),
+      ).toBeTruthy();
+      expect(screen.queryByText("Shop for it")).toBeNull();
+      fireEvent.click(screen.getByText("Open the list"));
+      expect(value.open).toHaveBeenCalled();
+      fireEvent.click(screen.getByText("Undo"));
+      expect(value.undo).toHaveBeenCalled();
+    });
+
+    it("offers it again once a meal was added", async () => {
+      showWith(shopping({ list: { ...list, meals: "1,2" } }));
+      expect(await screen.findByText("Shop for it")).toBeTruthy();
+      expect(screen.getByText("Undo")).toBeTruthy();
+    });
+
+    it("doesn't, for a meal only moved to another day", async () => {
+      server.meals = [...later].reverse().concat(meal({}));
+      showWith(shopping({ list }));
+      expect(await screen.findByText("Open the list")).toBeTruthy();
+      expect(screen.queryByText("Shop for it")).toBeNull();
+    });
+
+    it("offers it again after Undo, and moves the screen reader to the line", async () => {
+      const event = vi.fn();
+      (
+        AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+      ).sendAccessibilityEvent = event;
+      const { rerender } = showWith(shopping({ list }));
+      await screen.findByText("Undo");
+      expect(event).not.toHaveBeenCalled();
+      rerender(card(shopping({ list: { ...list, undone: true } })));
+      expect(screen.queryByText("Undo")).toBeNull();
+      expect(screen.getByText("Shop for it")).toBeTruthy();
+      const line = screen.getByLabelText("Undone: Grocery list made, 12 items");
+      expect(event).toHaveBeenCalledWith(line, "focus");
+    });
   });
 });

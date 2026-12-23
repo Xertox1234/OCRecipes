@@ -5,7 +5,7 @@
  * live plan loads. The live plan is always the seven days from today, as in
  * the full week, so an old card opened again shows the meals coming up now.
  */
-import React, { useContext, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   StyleSheet,
   useWindowDimensions,
@@ -16,9 +16,11 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import { FallbackImage } from "@/components/FallbackImage";
 import { ThemedText } from "@/components/ThemedText";
-import { Button, KitText, SkeletonCard } from "@/components/kit";
+import { Button, KitText, Receipt, SkeletonCard } from "@/components/kit";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { itemCount, type WeekShopping } from "@/hooks/useShopForWeek";
 import { useTheme } from "@/hooks/useTheme";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { resolveImageUrl } from "@/lib/query-client";
 import {
   BorderRadius,
@@ -28,6 +30,7 @@ import {
 } from "@/constants/theme";
 import type { WeekPlanBlock } from "@shared/schemas/coach-blocks";
 import { OpenWeekContext } from "../open-week-context";
+import { ShopWeekContext } from "../shop-week-context";
 import { coachCardSurface } from "./coach-card-style";
 import { useSayFailed, useWeekPlanView } from "./useLivingCards";
 import { weekCardMeals, type WeekCardMeal } from "./week-plan-utils";
@@ -50,6 +53,7 @@ export default function WeekPlan({ snapshot }: Props) {
   useSayFailed(status, FAILED);
   const openWeek = useContext(OpenWeekContext);
   const openRef = useRef<ViewInstance>(null);
+  const shopping = useContext(ShopWeekContext);
   const card = [styles.card, coachCardSurface(theme)];
 
   const tryAgain = failed ? (
@@ -70,6 +74,14 @@ export default function WeekPlan({ snapshot }: Props) {
   }
 
   const { hero, next } = weekCardMeals(meals, today);
+  // Which meals the week has, on whatever day: a list is still right after a
+  // meal moved, not after one was added.
+  const planned = meals
+    .map((meal) => meal.id)
+    .sort((a, b) => a - b)
+    .join();
+  const made = shopping?.list;
+  const listStands = !!made && !made.undone && made.meals === planned;
 
   return (
     <View style={card} testID="week-plan">
@@ -101,12 +113,70 @@ export default function WeekPlan({ snapshot }: Props) {
         <KitText variant="caption">This may be out of date.</KitText>
       ) : null}
       {tryAgain}
-      {openWeek ? (
-        <Button ref={openRef} size="compact" onPress={() => openWeek(openRef)}>
-          Open the week
-        </Button>
+      {openWeek || shopping ? (
+        <View style={[styles.actions, stacked && styles.stacked]}>
+          {openWeek ? (
+            <Button
+              ref={openRef}
+              size="compact"
+              onPress={() => openWeek(openRef)}
+              style={stacked ? undefined : styles.share}
+            >
+              Open the week
+            </Button>
+          ) : null}
+          {shopping && (listStands || (hero && status === "live")) ? (
+            <Button
+              variant="outline"
+              size="compact"
+              onSecondary
+              loading={shopping.making}
+              disabled={shopping.undoing}
+              onPress={() =>
+                listStands ? shopping.open() : shopping.shop(today, planned)
+              }
+              style={stacked ? undefined : styles.share}
+            >
+              {listStands ? "Open the list" : "Shop for it"}
+            </Button>
+          ) : null}
+        </View>
+      ) : null}
+      {shopping?.list ? (
+        <ListReceipt
+          list={shopping.list}
+          onUndo={
+            shopping.undoing || shopping.making ? undefined : shopping.undo
+          }
+        />
       ) : null}
     </View>
+  );
+}
+
+function ListReceipt({
+  list,
+  onUndo,
+}: {
+  list: NonNullable<WeekShopping["list"]>;
+  onUndo?: () => void;
+}) {
+  const ref = useRef<ViewInstance>(null);
+  // Undo goes once it has worked: the screen reader moves to what it did.
+  const wasUndone = useRef(list.undone);
+  useEffect(() => {
+    if (list.undone && !wasUndone.current) focusForScreenReader(ref);
+    wasUndone.current = list.undone;
+  }, [list.undone]);
+  return (
+    <Receipt
+      key={list.id}
+      textRef={ref}
+      action="Grocery list made"
+      detail={itemCount(list.count)}
+      undone={list.undone}
+      onUndo={onUndo}
+    />
   );
 }
 
@@ -213,6 +283,7 @@ const styles = StyleSheet.create({
   next: { flexDirection: "row", gap: Spacing.sm },
   stacked: { flexDirection: "column", gap: Spacing.md },
   share: { flex: 1 },
+  actions: { flexDirection: "row", gap: Spacing.sm },
   thumb: {
     width: "100%",
     height: 88,

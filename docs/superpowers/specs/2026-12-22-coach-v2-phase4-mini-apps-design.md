@@ -71,7 +71,7 @@ Owner ruling, 2026-12-22: "Free can see and use anything that does not use or ma
 | Eaten meals      | Can't move, because the log belongs to that day. The server refuses with 409, under a row lock, so a move and a "Log it" at the same moment can't both win.                                                                                               |
 | If a move fails  | The meal goes back and a line says it didn't move.                                                                                                                                                                                                        |
 | Empty day        | "Add a meal" opens the Coach's own Browse Recipes screen for that day and meal, which already adds the recipe and comes back.                                                                                                                             |
-| "Shop for it"    | Makes a grocery list from the week with the existing route, then shows it as a receipt with Open and Undo (Undo deletes that new list).                                                                                                                   |
+| "Shop for it"    | Makes a grocery list from the week with the existing route, then shows it as a receipt with Open and Undo (Undo deletes that new list). Meals with no ingredients saved make no list, and the app says so.                                                |
 | Family           | Meals for the household or one person keep their label.                                                                                                                                                                                                   |
 
 ## 3. Grocery list

@@ -50,6 +50,11 @@ function dayAfter(today: string, days: number): Date {
   return date;
 }
 
+/** The last of the plan's days from `today`, `YYYY-MM-DD`. */
+export function lastPlanDay(today: string): string {
+  return toLocalDateString(dayAfter(today, WEEK_PLAN_DAYS - 1));
+}
+
 function weekMeal(meal: WeekPlanMeal, profiles: FamilyProfile[]): FullWeekMeal {
   const type = meal.mealType.charAt(0).toUpperCase() + meal.mealType.slice(1);
   const calories = meal.calories === null ? null : formatStat(meal.calories);
