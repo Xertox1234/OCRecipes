@@ -16,7 +16,7 @@ import type {
 
 const { api, chat, focused, invalidate } = vi.hoisted(() => ({
   /** Whether reading the chat again works. */
-  chat: { read: true },
+  chat: { read: true, heard: new Set<(event: unknown) => void>() },
   api: vi.fn(),
   focused: [] as string[],
   invalidate: vi.fn(() => Promise.resolve()),
@@ -30,6 +30,12 @@ vi.mock("@tanstack/react-query", async (original) => ({
   useQueryClient: () => ({
     invalidateQueries: invalidate,
     getQueryState: () => ({ isInvalidated: !chat.read }),
+    getQueryCache: () => ({
+      subscribe: (hear: (event: unknown) => void) => {
+        chat.heard.add(hear);
+        return () => chat.heard.delete(hear);
+      },
+    }),
   }),
 }));
 vi.mock("@/lib/a11y-focus", () => ({
@@ -89,6 +95,17 @@ function Home({ block, askAgain }: { block: WriteCardBlock; askAgain?: Ask }) {
 const ok = (body: unknown) => ({ json: () => Promise.resolve(body) });
 const press = (name: string | RegExp) =>
   act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+/** The whole chat was read again, whether or not it says anything new. */
+const chatRead = () =>
+  act(async () =>
+    [...chat.heard].forEach((hear) =>
+      hear({
+        type: "updated",
+        action: { type: "success" },
+        query: { queryKey: ["/api/chat/timeline"], state: {} },
+      }),
+    ),
+  );
 /** Past the green flash. */
 const fold = () => act(() => vi.advanceTimersByTimeAsync(1500));
 
@@ -103,6 +120,7 @@ describe("a save card in the new home", () => {
     api.mockReset();
     invalidate.mockClear();
     chat.read = true;
+    chat.heard.clear();
     focused.length = 0;
     resetWriteCardSessions();
     return () => vi.useRealTimers();
@@ -360,6 +378,104 @@ describe("a save card in the new home", () => {
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
   });
+
+  it("shows a lost save that landed when a later read says so", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    // The read right after the lost save fails too.
+    chat.read = false;
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    view.rerender(
+      <Home
+        block={card({
+          status: "saved",
+          receipt: "✓ Logged to Breakfast · 144 cal",
+        })}
+      />,
+    );
+    await fold();
+    expect(screen.getByText("Logged to Breakfast · 144 cal")).toBeTruthy();
+    expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("shows a lost save that landed when a later read says the same as before", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    // From here on the chat can't be read: it keeps saying "saved".
+    chat.read = false;
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    // The card can be scrolled away when the read comes.
+    view.unmount();
+    await chatRead();
+    renderComponent(
+      <Home block={card({ status: "saved", receipt: RECEIPT })} />,
+    );
+    await fold();
+    expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("stays unsure when the chat changed only while it was saving", async () => {
+    // Undone here, and the chat still says the save before.
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    chat.read = false;
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    let fail: (err: Error) => void = () => {};
+    api.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await press("Log 72 cal");
+    // The read after the Undo arrives now: it says nothing about this save.
+    view.rerender(<Home block={card()} />);
+    await act(async () => fail(new TypeError("Network request failed")));
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    // Seen while it tries again, when the error no longer hides it.
+    api.mockReturnValueOnce(new Promise(() => {}));
+    await press(/^Try again/);
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
+
+  it.each([true, false])(
+    "opens fresh after a lost save that landed was undone (first read worked: %s)",
+    async (read) => {
+      chat.read = read;
+      const view = renderComponent(<Home block={card()} />);
+      api.mockRejectedValueOnce(new TypeError("Network request failed"));
+      await press("Log 72 cal");
+      view.rerender(
+        <Home block={card({ status: "saved", receipt: RECEIPT })} />,
+      );
+      await fold();
+      api.mockResolvedValueOnce(ok({ status: "live" }));
+      await press(/^Undo/);
+      await press(/^Add again/);
+      expect(screen.getByRole("button", { name: "Log 72 cal" })).toBeTruthy();
+      expect(screen.getByText("Not saved yet")).toBeTruthy();
+      expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    },
+  );
 
   it("still offers a save that never landed after an Undo and Add again", async () => {
     const view = renderComponent(<Home block={card()} />);

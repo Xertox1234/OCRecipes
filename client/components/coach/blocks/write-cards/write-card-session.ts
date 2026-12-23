@@ -26,10 +26,10 @@ export interface WriteCardSession {
   /** Coach v2 home: undone here, and not opened again with "Add again". */
   undone: boolean;
   /**
-   * Coach v2 home: the last save was refused or had no answer, and the card
-   * has not been read again since.
+   * Coach v2 home: the last save was refused or had no answer. What the card
+   * said then (`blockState`); null once the chat was read again.
    */
-  unsure: boolean;
+  unsure: string | null;
   /** Coach v2 home: the failed save may work if tried again. */
   retry: boolean;
 }
@@ -46,7 +46,7 @@ const EMPTY: WriteCardSession = {
   atOnceClosed: false,
   curious: false,
   undone: false,
-  unsure: false,
+  unsure: null,
   retry: false,
 };
 

@@ -44,6 +44,9 @@ const NON_RESPONSE_SCHEMAS: ReadonlySet<string> = new Set<string>([
   // same schema the server parses the request with, before sending; not a
   // response.
   "familyProfileInputSchema",
+  // What the phone saved about the recipe being cooked in the Coach chat, read
+  // back from its own storage; no server is involved.
+  "chatCookSavedSchema",
 ]);
 
 const EXCLUDED_DIRS = new Set([

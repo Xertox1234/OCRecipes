@@ -1,4 +1,8 @@
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { OfflineError } from "@/lib/api-error";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
@@ -12,6 +16,24 @@ import type {
 /** Refuses before sending: the card can then say that nothing changed. */
 function assertOnline(): void {
   if (!onlineManager.isOnline()) throw new OfflineError();
+}
+
+/**
+ * Resolves at the next full read of the Coach home's timeline, even one that
+ * says the same as before: the data is then the same object, so comparing the
+ * card would miss it. Not a page of older messages, nor a change made by hand.
+ */
+function nextTimelineRead(queryClient: QueryClient): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      const { queryKey, state } = event.query;
+      if (queryKey[0] !== COACH_TIMELINE_KEY[0]) return;
+      if (event.action.manual || state.fetchMeta?.fetchMore) return;
+      stop();
+      resolve();
+    });
+  });
 }
 
 /**
@@ -51,6 +73,12 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
     );
   };
 
+  // Refreshes, and resolves once the chat was really read: now, or at a later
+  // read when this one fails. Outside React, as the card can scroll away.
+  const reread = async (): Promise<void> => {
+    if (!(await refresh())) await nextTimelineRead(queryClient);
+  };
+
   async function save(
     edits: Record<string, unknown>,
   ): Promise<{ receipt: string }> {
@@ -82,5 +110,5 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
     return body;
   }
 
-  return { save, undo, refresh };
+  return { save, undo, refresh, reread };
 }
