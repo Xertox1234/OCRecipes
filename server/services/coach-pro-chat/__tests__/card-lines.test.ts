@@ -290,9 +290,51 @@ describe("describeShownBlock", () => {
           ),
         ),
       ).toBe(
-        "Week plan, seven days from 2026-12-04, as shown then: 1. Friday 2026-12-04 dinner: Lentil soup, 300 cal, eaten; 2. Saturday 2026-12-05 lunch: Rice bowl, ? cal",
+        "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: dinner Lentil soup, 300 cal, eaten; Saturday 2026-12-05: lunch Rice bowl, ? cal",
       );
     });
+
+    it("lists a day's meals together, under one date", () => {
+      expect(
+        describeShownBlock(
+          card(meal({ mealType: "lunch", name: "Rice bowl" }), meal({})),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: lunch Rice bowl, 300 cal + dinner Lentil soup, 300 cal",
+      );
+    });
+
+    // Cut short, the line would tell the Coach the last days are empty.
+    it.each([
+      [3, 11],
+      [3, 42],
+      [4, 42],
+      [4, 200],
+    ])(
+      "keeps every day of a full week, %i meals a day with names of %i",
+      (perDay, length) => {
+        const types = ["breakfast", "lunch", "dinner", "snack"];
+        const days = Array.from({ length: 7 }, (_, d) => `2026-12-0${d + 1}`);
+        const line = describeShownBlock(
+          card(
+            ...days.flatMap((plannedDate) =>
+              types.slice(0, perDay).map((mealType) =>
+                meal({
+                  plannedDate,
+                  mealType,
+                  name: "Soup ".repeat(50).slice(0, length),
+                  calories: 450,
+                }),
+              ),
+            ),
+          ),
+        );
+        expect(line!.length).toBeLessThanOrEqual(CARD_LINE_MAX);
+        expect(line!.endsWith("…")).toBe(false);
+        for (const day of days) expect(line).toContain(day);
+        expect(line!.match(/Soup/g)!.length).toBeGreaterThanOrEqual(7 * perDay);
+      },
+    );
 
     // The line goes to the AI provider; one family member's meal doesn't.
     it("says nothing is planned rather than mention a family member's meal", () => {

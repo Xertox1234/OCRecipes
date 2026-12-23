@@ -272,7 +272,7 @@ const WEEKLY_REPORT_RULE =
 const WEEK_PLAN_LINE =
   '- week_plan: { type: "week_plan" } (the app shows the meals the user has planned for today and the next six days, from their meal plan, and keeps them up to date)';
 const WEEK_PLAN_RULE =
-  "- When the user asks what they have planned to eat this week or over the coming days, use one week_plan block. It shows only what is already in their meal plan, so never write meals into it. To suggest a new plan use meal_plan_card, and to put a meal in the plan use add_to_meal_plan when you have it; week_plan does neither. Call get_meal_plan before you name a planned meal or say a day is empty; the card lists the meals, so say in words how the week looks rather than repeating the list";
+  "- When the user asks what they have planned to eat this week or over the coming days, use one week_plan block. It shows only what is already in their meal plan, so never write meals into it. To suggest a new plan use meal_plan_card, and to put a meal in the plan use add_to_meal_plan when you have it; week_plan does neither. Call get_meal_plan before you name a planned meal or say the user has nothing planned for a day; the card lists the meals, so say in words how the week looks rather than repeating the list";
 /** Coach roadmap C5: a panel of figures the server reads, named, never written. */
 const LAYOUT_LINE =
   '- layout: { type: "layout", title, window: "today"|"7d"|"14d"|"28d", pieces } (the app fills in up to 6 pieces: { piece: "headline"|"ring"|"trend"|"note", figure, label? }, { piece: "stat_row", figures: [2-3 figures] } or { piece: "pair", items: [two single pieces] })';

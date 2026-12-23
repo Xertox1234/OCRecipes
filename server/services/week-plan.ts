@@ -10,6 +10,7 @@ import {
   type WeekPlanResponse,
 } from "@shared/schemas/week-plan";
 import { addCivilDays, civilDateString } from "../lib/civil-date";
+import { cutText } from "../lib/cut-text";
 import { storage } from "../storage";
 
 /** The longest meal name, and picture address, a saved card keeps. */
@@ -69,7 +70,7 @@ export async function buildWeekPlanBlock(ctx: {
     snapshot: {
       meals: meals.slice(0, WEEK_PLAN_CARD_MAX_MEALS).map((meal) => ({
         ...meal,
-        name: meal.name.slice(0, CARD_NAME_MAX),
+        name: cutText(meal.name, CARD_NAME_MAX),
         imageUrl:
           meal.imageUrl && meal.imageUrl.length <= CARD_IMAGE_URL_MAX
             ? meal.imageUrl

@@ -116,6 +116,17 @@ describe("buildWeekPlanBlock", () => {
   });
 });
 
+describe("a long name with an emoji where the card cuts it", () => {
+  // Half an emoji is refused by jsonb, and the whole reply would be lost.
+  it("loses the emoji whole", async () => {
+    vi.mocked(storage.getPlannedMealsInRange).mockResolvedValue([
+      { ...soup, name: `${"x".repeat(199)}😀 stew` },
+    ]);
+    const block = await buildWeekPlanBlock(ctx);
+    expect(block.snapshot.meals[0].name).toBe("x".repeat(199));
+  });
+});
+
 describe("the week plan request", () => {
   const reply = (block: object) =>
     `Here is your week.\n\`\`\`coach_blocks\n${JSON.stringify([block])}\n\`\`\``;
