@@ -52,13 +52,15 @@ describe("offerSpeechFiles", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("says when the download did not work", async () => {
+  // Seen on Android 16: "Cancel" in Android's own window ends as a failure.
+  it("does not call a cancelled download an error", async () => {
     download.mockRejectedValue(new Error("error_5"));
     await press("Download");
     await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        "The download didn't work. You can hold the mic and say “next”.",
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith(
+        "No speech files yet. You can hold the mic and say “next”.",
       ),
     );
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

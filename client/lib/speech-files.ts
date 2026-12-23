@@ -7,11 +7,7 @@ type Say = (text: string) => void;
  * Android can recognise English by itself, but only once its speech files are
  * on the phone, and nothing fetches them unasked.
  */
-export function offerSpeechFiles(toast: {
-  info: Say;
-  success: Say;
-  error: Say;
-}): void {
+export function offerSpeechFiles(toast: { info: Say; success: Say }): void {
   const download = () => {
     ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({
       locale: "en-US",
@@ -26,10 +22,9 @@ export function offerSpeechFiles(toast: {
           );
         }
       })
+      // Also how a "Cancel" in Android's own window ends: no error to them.
       .catch(() =>
-        toast.error(
-          "The download didn't work. You can hold the mic and say “next”.",
-        ),
+        toast.info("No speech files yet. You can hold the mic and say “next”."),
       );
   };
   Alert.alert(
