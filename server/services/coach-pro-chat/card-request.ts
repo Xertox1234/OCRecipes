@@ -23,6 +23,7 @@ export const CARD_KINDS = [
   "day_progress",
   "day_log",
   "week_progress",
+  "week_plan",
   "more_charts",
   "label_compare",
   "weekly_report",
@@ -86,6 +87,7 @@ export type CardTurnFlags = Pick<
   | "dayProgressCard"
   | "dayLogCard"
   | "weekProgressCard"
+  | "weekPlanCard"
   | "moreCharts"
   | "labelCompareCard"
   | "weeklyReportCard"
@@ -131,6 +133,8 @@ export function cardTurnFlags(
     // Coach v2 Phase 4: the app draws the day log, sent in its place.
     dayLogCard: has("day_log"),
     weekProgressCard: has("week_progress"),
+    // Coach v2 Phase 4: the app draws the week of planned meals.
+    weekPlanCard: has("week_plan"),
     // Coach roadmap T4: the app draws ring, sparkline and heatmap charts.
     moreCharts: has("more_charts"),
     // T4: the app draws two scanned products side by side.

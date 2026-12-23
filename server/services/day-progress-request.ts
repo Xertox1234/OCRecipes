@@ -34,6 +34,15 @@ export function isWeekProgressRequest(raw: unknown): boolean {
   return weekProgressRequestSchema.safeParse(raw).success;
 }
 
+// Coach v2 Phase 4, the week plan card: the request names nothing (always the
+// seven days from today). Not strict, like the rest.
+const weekPlanRequestSchema = z.object({ type: z.literal("week_plan") });
+
+/** Whether a model-authored block asks for the week plan card. */
+export function isWeekPlanRequest(raw: unknown): boolean {
+  return weekPlanRequestSchema.safeParse(raw).success;
+}
+
 // Coach roadmap T4, the compare card: the request names two scans by the
 // ids get_recent_scans gave, never their numbers. Not strict, like the rest.
 // A scan id is a 32-bit serial: a bigger number is no scan, and would only

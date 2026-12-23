@@ -245,6 +245,7 @@ async function startVoiceSession(
     quickLog: cap.quickLog,
     dayProgressCard: cap.dayProgress,
     weekProgressCard: cap.weekProgress,
+    weekPlanCard: cap.weekPlan,
     moreCharts: cap.moreCharts,
     labelCompareCard: cap.labelCompare,
     weeklyReportCard: cap.weeklyReport,

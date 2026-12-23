@@ -252,6 +252,66 @@ describe("describeShownBlock", () => {
     });
   });
 
+  describe("a week plan card", () => {
+    const meal = (over: object) => ({
+      id: 3,
+      plannedDate: "2026-12-04",
+      mealType: "dinner",
+      name: "Lentil soup",
+      servings: 1,
+      calories: 300,
+      recipeId: 9,
+      imageUrl: null,
+      minutes: 35,
+      audience: "self",
+      familyProfileId: null,
+      eaten: false,
+      ...over,
+    });
+    const card = (...meals: object[]) =>
+      ({
+        type: "week_plan",
+        startDate: "2026-12-04",
+        snapshot: { meals },
+      }) as Parameters<typeof describeShownBlock>[0];
+
+    it("gives each meal's day, meal and calories, and which were eaten", () => {
+      expect(
+        describeShownBlock(
+          card(
+            meal({ eaten: true }),
+            meal({
+              plannedDate: "2026-12-05",
+              mealType: "lunch",
+              name: "Rice bowl",
+              calories: null,
+              audience: "shared",
+            }),
+          ),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: 1. Friday 2026-12-04 dinner: Lentil soup, 300 cal, eaten; 2. Saturday 2026-12-05 lunch: Rice bowl, ? cal",
+      );
+    });
+
+    // The line goes to the AI provider; one family member's meal doesn't.
+    it("says nothing is planned rather than mention a family member's meal", () => {
+      expect(
+        describeShownBlock(
+          card(
+            meal({
+              name: "Sam's porridge",
+              audience: "profile",
+              familyProfileId: 2,
+            }),
+          ),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: nothing planned for the user",
+      );
+    });
+  });
+
   it("lists a week progress card's days, oldest first", () => {
     expect(
       describeShownBlock({

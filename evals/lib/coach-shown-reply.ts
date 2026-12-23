@@ -88,6 +88,7 @@ export interface CoachProFlags {
   offer?: boolean;
   dayProgress?: boolean;
   weekProgress?: boolean;
+  weekPlan?: boolean;
 }
 
 /** What a read tool with no fixture returns: no data, never the database. */
@@ -153,6 +154,7 @@ export async function coachProShownReply(
       ...(flags.quickLog && { quickLog: true }),
       ...(flags.dayProgress && { dayProgress: true }),
       ...(flags.weekProgress && { weekProgress: true }),
+      ...(flags.weekPlan && { weekPlan: true }),
     }),
   };
   const toolCalls: CoachProShownReply["toolCalls"] = [];
@@ -233,6 +235,7 @@ export async function coachProShownReply(
       ...parsed.blocks.map((b) => b.type),
       ...(parsed.dayProgress ? ["day_progress"] : []),
       ...(parsed.weekProgress ? ["week_progress"] : []),
+      ...(parsed.weekPlan ? ["week_plan"] : []),
     ],
     toolCalls,
     proposals,

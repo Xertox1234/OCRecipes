@@ -4,6 +4,9 @@ import { MEAL_AUDIENCES } from "../constants/family";
 /** How many days a week plan covers, its first day included. */
 export const WEEK_PLAN_DAYS = 7;
 
+/** The most meals a saved week plan card keeps. */
+export const WEEK_PLAN_CARD_MAX_MEALS = 50;
+
 /** One planned meal as the week plan shows it. */
 export const weekPlanMealSchema = z.object({
   /** The meal plan item: what a move, "Log it" or a removal acts on. */
