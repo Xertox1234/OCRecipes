@@ -1147,6 +1147,36 @@ describe("Meal Plan Routes", () => {
         expect(storage.getVisibleCommunityRecipesByIds).not.toHaveBeenCalled();
       });
 
+      it("saves one copy when a double tap sends two overlapping requests, and lets a different meal through", async () => {
+        vi.mocked(storage.getVisibleCommunityRecipesByIds).mockResolvedValue([
+          createMockCommunityRecipe({ id: 44 }),
+        ]);
+        vi.mocked(storage.createMealPlanFromSuggestions).mockResolvedValue([
+          { recipeId: 32, mealPlanItemId: 8 },
+        ]);
+        const pending: (() => void)[] = [];
+        vi.mocked(storage.createMealPlanFromSuggestions).mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              pending.push(() =>
+                resolve([{ recipeId: 31, mealPlanItemId: 7 }]),
+              );
+            }),
+        );
+
+        const first = post().then((r) => r);
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        const second = await post();
+        const lunch = await post({ mealType: "lunch" });
+        pending.splice(0).forEach((go) => go());
+
+        expect(second.status).toBe(409);
+        expect(second.body.code).toBe("REQUEST_IN_FLIGHT");
+        expect(lunch.status).toBe(201);
+        expect((await first).status).toBe(201);
+        expect(storage.createMealPlanFromSuggestions).toHaveBeenCalledTimes(2);
+      });
+
       it("checks who the meal is for before copying", async () => {
         mockFamily({ premium: false });
         const res = await post({ audience: "shared" });

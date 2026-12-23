@@ -5,6 +5,7 @@ import {
   afterRecipeCreated,
   prepareMealPlanRecipe,
 } from "../services/meal-plan-recipe-prepare";
+import { rejectOverlapping } from "../lib/in-flight";
 import { fireAndForget } from "../lib/fire-and-forget";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
@@ -397,6 +398,10 @@ export function register(app: Express): void {
     "/api/meal-plan/items",
     requireAuth,
     mealPlanRateLimit,
+    // The whole request is the key: only a double tap of the same add matches.
+    rejectOverlapping(
+      (req) => `plan-item-add:${req.userId}:${JSON.stringify(req.body)}`,
+    ),
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const parsed = addMealPlanItemSchema.safeParse(req.body);

@@ -96,9 +96,10 @@ export const addMealPlanItemSchema = z
   );
 
 /**
- * PUT /api/meal-plan/items/:id/recipe: the add route's three sources and
- * nothing else. Strict, so a client that sends a date, servings or an audience
- * is told the change keeps those, instead of having them dropped in silence.
+ * PUT /api/meal-plan/items/:id/recipe: `recipeId`, `scannedItemId` or `recipe`
+ * and nothing else (`communityRecipeId` is for adding only). Strict, so a
+ * client that sends a date, servings or an audience is told the change keeps
+ * those, instead of having them dropped in silence.
  */
 export const changeMealPlanItemSourceSchema = z.strictObject({
   recipeId: z.int32().positive().optional().nullable(),
