@@ -234,7 +234,7 @@ describe("WeekPlan", () => {
       undoing: false,
       shop: vi.fn(),
       open: vi.fn(),
-      undo: vi.fn(),
+      undo: vi.fn(() => true),
       ...over,
     });
     const card = (
@@ -361,6 +361,23 @@ describe("WeekPlan", () => {
       expect(screen.getByText("Shop for it")).toBeTruthy();
       const line = screen.getByLabelText("Undone: Grocery list made, 12 items");
       expect(event).toHaveBeenCalledWith(line, "focus");
+    });
+
+    it.each([
+      ["never began", false],
+      ["failed", true],
+    ])("forgets an undo that %s here", async (_, began) => {
+      const event = vi.fn();
+      (
+        AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+      ).sendAccessibilityEvent = event;
+      const undo = () => began;
+      const { rerender } = showWith(shopping({ list, undo }));
+      fireEvent.click(await screen.findByText("Undo"));
+      rerender(card(shopping({ list, undo, undoing: began })));
+      rerender(card(shopping({ list, undo })));
+      rerender(card(shopping({ list: { ...list, undone: true } })));
+      expect(event).not.toHaveBeenCalled();
     });
 
     // Two week cards can be open, both with the line.
