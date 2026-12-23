@@ -30,6 +30,7 @@ describe("buildCoachStreamBody", () => {
         "family",
         "layout_panel",
         "family_allergy",
+        "scan_button",
       ],
       liveCard: {
         cardId: "11111111-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
@@ -99,6 +100,7 @@ describe("buildCoachStreamBody", () => {
         "family",
         "layout_panel",
         "family_allergy",
+        "scan_button",
       ],
     });
     expect(buildCoachStreamBody("hi", "tk", {})).not.toHaveProperty(

@@ -307,6 +307,16 @@ export class VoiceSession {
   }
 
   /**
+   * Deletes a user turn from the model's conversation, so no later reply can
+   * answer it. For a turn handed to the written Coach or not caught: the
+   * model has its audio either way (owner ruling, 2026-12-23).
+   */
+  forgetUserTurn(itemId: string | undefined): void {
+    if (itemId === undefined) return;
+    this.send({ type: "conversation.item.delete", item_id: itemId });
+  }
+
+  /**
    * Asks the model for a reply. Each carries a one-time mark (`ocr_nonce`)
    * the server records with the reply's kind: only a reply started with a
    * recorded mark is the server's.

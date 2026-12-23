@@ -46,7 +46,10 @@ import CoachCookPanel from "@/components/coach/chat-cook/CoachCookPanel";
 import { CoachCookAlarm } from "@/components/coach/chat-cook/CoachCookAlarm";
 import { CoachCookDock } from "@/components/coach/chat-cook/CoachCookDock";
 import { cookRequest } from "@/components/coach/chat-cook/cook-panel-utils";
-import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import {
+  runCoachBlockAction,
+  SCAN_BUSY_MESSAGE,
+} from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText } from "@/components/kit";
@@ -407,10 +410,26 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  const openScanner = () => {
+    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    if (!isCoachPro) setShowUpgrade(true);
+    // The call is the turn, as for the "+" menu.
+    else if (voice.active) toast.info("End the voice call to scan");
+    else if (turnBusy) toast.info(SCAN_BUSY_MESSAGE);
+    else void sendFrom("scan");
+  };
+  const openScannerRef = useRef(openScanner);
+  useEffect(() => {
+    openScannerRef.current = openScanner;
+  });
   const onCardAction = useCallback(
     (action: Record<string, unknown>) => {
       const recipe = cookRequest(action);
-      if (!recipe) return runCoachBlockAction(action, navigation, {});
+      if (!recipe) {
+        return runCoachBlockAction(action, navigation, {
+          openScanner: () => openScannerRef.current(),
+        });
+      }
       startChatCook(recipe);
       setCookOpen(true);
     },

@@ -42,7 +42,8 @@ export interface CoachStreamExtras {
  * adds one family member the user named. "layout_panel" (C5): the Coach's
  * panel of server-filled pieces for a review of a stretch of days.
  * "family_allergy" (A4): the family card that adds allergies to someone
- * already in the family.
+ * already in the family. "scan_button": a reply's card can open the chat's
+ * barcode scanner.
  */
 export const EXTRA_CARD_KINDS = [
   "pantry",
@@ -59,6 +60,7 @@ export const EXTRA_CARD_KINDS = [
   "family",
   "layout_panel",
   "family_allergy",
+  "scan_button",
 ] as const;
 
 /**

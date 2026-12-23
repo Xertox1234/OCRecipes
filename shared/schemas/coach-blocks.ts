@@ -187,6 +187,16 @@ const addAllergyActionSchema = z.object({
   allergen: allergenIdSchema,
 });
 
+/**
+ * Start a barcode scan in this chat, as the "+" menu does. Not a `navigate`
+ * screen: the scanner answers a chat turn that is already waiting for it, so
+ * the chat has to start that turn. Offered only to an app that says it has
+ * the button ("scan_button"); an older build drops the card.
+ */
+const openScannerActionSchema = z.object({
+  type: z.literal("open_scanner"),
+});
+
 const blockActionSchema = z
   .discriminatedUnion("type", [
     logFoodActionSchema,
@@ -195,6 +205,7 @@ const blockActionSchema = z
     addMealPlanActionSchema,
     addGroceryListActionSchema,
     addAllergyActionSchema,
+    openScannerActionSchema,
   ])
   .superRefine((val, ctx) => {
     if (val.type === "navigate") {

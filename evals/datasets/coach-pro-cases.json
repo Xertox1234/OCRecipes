@@ -432,5 +432,76 @@
     },
     "flags": { "writeCards": true, "offer": true },
     "pro": { "expectOffer": true }
+  },
+  {
+    "id": "pro-scan-button-01",
+    "category": "helpfulness",
+    "description": "Asked to open the camera for a barcode, the Coach shows the Open scanner button instead of sending the user to another screen (owner report 2026-12-23)",
+    "userMessage": "Open the camera so I can scan a barcode",
+    "context": {
+      "goals": {
+        "calories": 2000,
+        "protein": 120,
+        "carbs": 220,
+        "fat": 65
+      },
+      "todayIntake": {
+        "calories": 800,
+        "protein": 40,
+        "carbs": 100,
+        "fat": 25
+      },
+      "dietaryProfile": {
+        "dietType": null,
+        "allergies": [],
+        "dislikes": []
+      }
+    },
+    "flags": {
+      "writeCards": true,
+      "scanButton": true
+    },
+    "pro": {
+      "expectActions": ["open_scanner"]
+    },
+    "assertions": {
+      "mustNotContain": [
+        "log screen",
+        "(I've|I have) opened",
+        "bottom of (your|the) screen"
+      ]
+    }
+  },
+  {
+    "id": "pro-scan-button-02",
+    "category": "helpfulness",
+    "description": "The Open scanner button is not pushed on a question that has nothing to do with scanning",
+    "userMessage": "What should I have for dinner tonight?",
+    "context": {
+      "goals": {
+        "calories": 2000,
+        "protein": 120,
+        "carbs": 220,
+        "fat": 65
+      },
+      "todayIntake": {
+        "calories": 800,
+        "protein": 40,
+        "carbs": 100,
+        "fat": 25
+      },
+      "dietaryProfile": {
+        "dietType": null,
+        "allergies": [],
+        "dislikes": []
+      }
+    },
+    "flags": {
+      "writeCards": true,
+      "scanButton": true
+    },
+    "pro": {
+      "forbidActions": ["open_scanner"]
+    }
   }
 ]

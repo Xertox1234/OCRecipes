@@ -1249,6 +1249,13 @@ describe("Chat Routes", () => {
       expect(vi.mocked(getBlocksSystemPrompt).mock.calls.at(-1)?.[1]).toEqual(
         expect.objectContaining({ writeCards: true, layoutPanel: true }),
       );
+      // 'scan_button': the app can open its scanner from a card.
+      mockStreamingSetup();
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["scan_button"] })).status).toBe(200);
+      expect(vi.mocked(getBlocksSystemPrompt).mock.calls.at(-1)?.[1]).toEqual(
+        expect.objectContaining({ writeCards: true, scanButton: true }),
+      );
     });
 
     it("rejects a card kind it does not know (400)", async () => {
