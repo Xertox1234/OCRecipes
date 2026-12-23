@@ -361,6 +361,52 @@ describe("a save card in the new home", () => {
     expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
   });
 
+  it("shows a lost save that landed when a later read says so", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockResolvedValueOnce(ok({ status: "live" }));
+    await press(/^Undo/);
+    await press(/^Add again/);
+    // The read right after the lost save fails too.
+    chat.read = false;
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    view.rerender(
+      <Home
+        block={card({
+          status: "saved",
+          receipt: "✓ Logged to Breakfast · 144 cal",
+        })}
+      />,
+    );
+    await fold();
+    expect(screen.getByText("Logged to Breakfast · 144 cal")).toBeTruthy();
+    expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it.each([true, false])(
+    "opens fresh after a lost save that landed was undone (first read worked: %s)",
+    async (read) => {
+      chat.read = read;
+      const view = renderComponent(<Home block={card()} />);
+      api.mockRejectedValueOnce(new TypeError("Network request failed"));
+      await press("Log 72 cal");
+      view.rerender(
+        <Home block={card({ status: "saved", receipt: RECEIPT })} />,
+      );
+      await fold();
+      api.mockResolvedValueOnce(ok({ status: "live" }));
+      await press(/^Undo/);
+      await press(/^Add again/);
+      expect(screen.getByRole("button", { name: "Log 72 cal" })).toBeTruthy();
+      expect(screen.getByText("Not saved yet")).toBeTruthy();
+      expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    },
+  );
+
   it("still offers a save that never landed after an Undo and Add again", async () => {
     const view = renderComponent(<Home block={card()} />);
     await save();

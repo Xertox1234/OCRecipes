@@ -278,6 +278,16 @@ function cardBody(
   }
 }
 
+/** The server's side of the card, to tell when a read changed it. */
+const blockState = (block: WriteCardBlock) =>
+  `${block.status} ${block.receipt ?? ""}`;
+
+/** The chat was read after a save of unknown outcome: it says how that went. */
+const READ_AGAIN = { unsure: null, status: null, actedOn: null } as const;
+
+/** Undone, so whatever a save before it said is over. */
+const UNDONE = { undone: true, unsure: null, error: null, retry: false };
+
 /**
  * A Coach write card (spec 2026-11-09): the controls for its kind inside the
  * shared shell, with Save, then Undo. Nothing is written until the user taps
@@ -331,10 +341,18 @@ export default function WriteCard({
     // Queued behind the query's own news, so the new card is there first.
     notifyManager.schedule(() => {
       const { unsure, busy } = getWriteCardSession(block.cardId);
-      if (!unsure || busy) return;
-      update({ unsure: false, status: null, actedOn: null });
+      if (unsure === null || busy) return;
+      update(READ_AGAIN);
     });
   };
+  // That read can fail as well; any later one that brings the card back
+  // different counts the same.
+  const said = blockState(block);
+  const { unsure, busy } = session;
+  useEffect(() => {
+    if (unsure === null || busy || unsure === said) return;
+    updateWriteCardSession(block.cardId, READ_AGAIN);
+  }, [unsure, busy, said, block.cardId]);
 
   const handleSave = async () => {
     // Read the store, not this render: another copy may have started a save.
@@ -352,7 +370,7 @@ export default function WriteCard({
         status: "saved",
         actedOn,
         undone: false,
-        unsure: false,
+        unsure: null,
       });
       haptics.notification(Haptics.NotificationFeedbackType.Success);
       if (announce) {
@@ -367,7 +385,7 @@ export default function WriteCard({
         // Refused, or no answer: read how the card really stands. Undo is
         // ready in case it turns out to be saved.
         if (stale) {
-          update({ unsure: true, receipt: undefined, undoVisible: true });
+          update({ unsure: said, receipt: undefined, undoVisible: true });
           void refresh().then(trustServer);
         }
       } else {
@@ -393,7 +411,7 @@ export default function WriteCard({
     );
     try {
       const result = await undo();
-      update({ status: result.status, actedOn, undone: true });
+      update({ ...UNDONE, status: result.status, actedOn });
       // Both platforms: the receipt's live region unmounts with the undo, so
       // nothing else tells TalkBack (and focus goes with the Undo button).
       if (!home) AccessibilityInfo.announceForAccessibility("Undone");
@@ -403,7 +421,7 @@ export default function WriteCard({
         haptics.notification(Haptics.NotificationFeedbackType.Error);
       }
       if (done) {
-        update({ status: "live", actedOn, undone: true });
+        update({ ...UNDONE, status: "live", actedOn });
         void refresh();
       } else if (home) {
         const { message, retry, stale } = undoFailure(err);
@@ -513,7 +531,7 @@ export default function WriteCard({
         canSave={canSave(block, edits)}
         buttonLabel={writeCardButtonLabel(block.kind, block.payload, edits)}
         error={error}
-        unsure={session.unsure}
+        unsure={session.unsure !== null}
         retry={session.retry}
         onSave={handleSave}
       >
