@@ -3,7 +3,7 @@
  * and the first items still to buy. The new Coach home draws it for a
  * `grocery_list` block, whose saved items stand in until the live list loads.
  */
-import React from "react";
+import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
@@ -12,7 +12,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 import { coachCardSurface } from "./coach-card-style";
-import { moreItems, type GroceryRow } from "./grocery-list-utils";
+import GroceryRows, { ALL_IN_CART } from "../GroceryRows";
+import { cardItems, groceryWords, moreItems } from "./grocery-list-utils";
 import { useGroceryListView, useSayFailed } from "./useLivingCards";
 import { stackCardRow } from "./write-cards/write-card-utils";
 
@@ -29,7 +30,12 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
   // Beside each other at the accessibility text sizes, a name and its amount
   // would each be a few letters wide.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
-  const { list, status, failed, retry } = useGroceryListView(listId, snapshot);
+  const { head, items, status, failed, retry } = useGroceryListView(
+    listId,
+    snapshot,
+  );
+  // The items here when one was last touched (`cardItems`).
+  const [held, setHeld] = useState<number[]>([]);
   useSayFailed(status, FAILED);
   const card = [styles.card, coachCardSurface(theme)];
 
@@ -47,7 +53,7 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
     </Button>
   ) : null;
 
-  if (!list) {
+  if (!head) {
     return status === "failed" ? (
       <View style={card}>
         <KitText>{FAILED}</KitText>
@@ -58,7 +64,10 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
     );
   }
 
-  const more = moreItems(list);
+  const live = items && cardItems(items, held);
+  const saved = live ? [] : cardItems(snapshot?.items ?? []);
+  const shown = live ?? saved;
+  const more = moreItems(head, shown);
   return (
     <View style={card} testID="grocery-list">
       <View style={[styles.head, stacked && styles.stacked]}>
@@ -67,35 +76,39 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
           accessibilityRole="header"
           style={stacked ? undefined : styles.share}
         >
-          {list.title}
+          {head.title}
         </ThemedText>
-        {list.total > 0 ? (
+        {head.total > 0 ? (
           <KitText variant="secondary">
-            {`${list.bought} of ${list.total} in the cart`}
+            {`${head.bought} of ${head.total} in the cart`}
           </KitText>
         ) : null}
       </View>
-      {list.rows.length > 0 ? (
+      {live && live.length > 0 ? (
+        <GroceryRows
+          listId={listId}
+          items={live}
+          left={head.total - head.bought}
+          onTouched={() => setHeld(live.map((item) => item.id))}
+        />
+      ) : null}
+      {saved.length > 0 ? (
         <View style={[styles.rows, { backgroundColor: theme.surface }]}>
-          {list.rows.map((row, i) => (
-            <View
-              key={row.id}
-              style={
-                i > 0 && [styles.divided, { borderTopColor: theme.border }]
-              }
-            >
-              <Item row={row} stacked={stacked} />
-            </View>
+          {saved.map((item, i) => (
+            <SavedItem
+              key={item.id}
+              item={item}
+              first={i === 0}
+              stacked={stacked}
+            />
           ))}
         </View>
-      ) : (
+      ) : null}
+      {shown.length === 0 ? (
         <KitText>
-          {list.total > 0
-            ? "Everything is in the cart."
-            : "This list is empty."}
+          {head.total > 0 ? ALL_IN_CART : "This list is empty."}
         </KitText>
-      )}
-      {list.rows.length > 0 && more ? (
+      ) : more ? (
         <KitText variant="secondary">{more}</KitText>
       ) : null}
       {status === "reply" ? (
@@ -109,23 +122,37 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
   );
 }
 
-function Item({ row, stacked }: { row: GroceryRow; stacked: boolean }) {
+/** Not to be changed: the list may be different by now. */
+function SavedItem({
+  item,
+  first,
+  stacked,
+}: {
+  item: GroceryListBlock["snapshot"]["items"][number];
+  first: boolean;
+  stacked: boolean;
+}) {
   const { theme } = useTheme();
+  const { amount, spoken } = groceryWords(item);
   return (
     <View
       accessible
-      accessibilityLabel={row.spoken}
-      style={[styles.item, stacked && styles.stacked]}
+      accessibilityLabel={spoken}
+      style={[
+        styles.item,
+        !first && [styles.divided, { borderTopColor: theme.border }],
+        stacked && styles.stacked,
+      ]}
     >
       <ThemedText style={stacked ? undefined : styles.share}>
-        {row.name}
+        {item.name}
       </ThemedText>
-      {row.amount ? (
+      {amount ? (
         <ThemedText
           type="small"
           style={[styles.strong, { color: theme.textSecondary }]}
         >
-          {row.amount}
+          {amount}
         </ThemedText>
       ) : null}
     </View>

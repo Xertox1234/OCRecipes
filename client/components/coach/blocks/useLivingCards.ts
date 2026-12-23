@@ -24,6 +24,7 @@ import type {
   WeekPlanBlock,
   WeekProgressBlock,
 } from "@shared/schemas/coach-blocks";
+import type { GroceryListItem } from "@shared/schema";
 import type { GoalsResponse } from "@/types/api";
 import {
   dayProgressRows,
@@ -33,9 +34,9 @@ import {
   type DayProgressRow,
 } from "./day-progress-utils";
 import {
-  liveGroceryCard,
-  savedGroceryCard,
-  type GroceryCard,
+  liveGroceryHead,
+  savedGroceryHead,
+  type GroceryHead,
 } from "./grocery-list-utils";
 import {
   liveWeek,
@@ -172,7 +173,9 @@ export function useWeekPlanView(
 
 export interface GroceryListView {
   /** Null while there is nothing to show (`loading`, `failed`, `deleted`). */
-  list: GroceryCard | null;
+  head: GroceryHead | null;
+  /** The loaded items, which may be changed; null for the reply's. */
+  items: GroceryListItem[] | null;
   /** As in `DayLogView`, or the list is no longer there. */
   status: DayLogView["status"] | "deleted";
   failed: boolean;
@@ -185,25 +188,28 @@ export function useGroceryListView(
   snapshot?: GroceryListBlock["snapshot"],
 ): GroceryListView {
   const read = useGroceryListDetail(listId);
+  const none = { head: null, items: null };
   const retry = () => void read.refetch();
   // Before the items: a failed refresh keeps the last ones that loaded.
   if (
     read.error instanceof ApiError &&
     read.error.code === ErrorCode.NOT_FOUND
   ) {
-    return { list: null, status: "deleted", failed: false, retry };
+    return { ...none, status: "deleted", failed: false, retry };
   }
   // Offline with nothing saved, the first read waits: not a load to watch.
   const failed =
     read.isError || (read.isPending && read.fetchStatus === "paused");
   if (read.data) {
     const status = failed ? "stale" : "live";
-    return { list: liveGroceryCard(read.data), status, failed, retry };
+    const { items } = read.data;
+    return { head: liveGroceryHead(read.data), items, status, failed, retry };
   }
   if (snapshot) {
-    return { list: savedGroceryCard(snapshot), status: "reply", failed, retry };
+    const head = savedGroceryHead(snapshot);
+    return { head, items: null, status: "reply", failed, retry };
   }
-  return { list: null, status: failed ? "failed" : "loading", failed, retry };
+  return { ...none, status: failed ? "failed" : "loading", failed, retry };
 }
 
 export interface WeekProgressView {

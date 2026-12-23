@@ -725,6 +725,47 @@ describe("useToggleGroceryItem", () => {
     expect(data?.items[0].isChecked).toBe(false);
   });
 
+  it("keeps a later tick when an earlier one fails, then refetches once", async () => {
+    const { wrapper, queryClient } = createQueryWrapper();
+    const key = ["/api/meal-plan/grocery-lists", 1];
+    queryClient.setQueryData(
+      key,
+      makeListData([
+        { id: 10, name: "Milk", isChecked: false },
+        { id: 20, name: "Eggs", isChecked: false },
+      ]),
+    );
+    const refetch = vi.spyOn(queryClient, "invalidateQueries");
+    const answers: { ok: () => void; fail: () => void }[] = [];
+    mockApiRequest.mockImplementation(
+      () =>
+        new Promise((resolve, reject) =>
+          answers.push({
+            ok: () => resolve({ json: async () => ({}) }),
+            fail: () => reject(new Error("Server error")),
+          }),
+        ),
+    );
+    const { result } = renderHook(() => useToggleGroceryItem(), { wrapper });
+    act(() => {
+      result.current.mutate({ listId: 1, itemId: 10, isChecked: true });
+      result.current.mutate({ listId: 1, itemId: 20, isChecked: true });
+    });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    const ticks = () =>
+      queryClient
+        .getQueryData<ReturnType<typeof makeListData>>(key)
+        ?.items.map((i) => i.isChecked);
+
+    answers[0].fail();
+    await waitFor(() => expect(ticks()).toEqual([false, true]));
+    // A read now would come back before the second tick is saved.
+    expect(refetch).not.toHaveBeenCalled();
+    answers[1].ok();
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(ticks()).toEqual([false, true]);
+  });
+
   it("calls the correct API endpoint", async () => {
     const { wrapper, queryClient } = createQueryWrapper();
 

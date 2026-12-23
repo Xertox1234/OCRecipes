@@ -11,7 +11,6 @@ import {
   Share,
   type TextInputInstance,
 } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
 import { FocusTextInput } from "@/components/FocusTextInput";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
@@ -46,10 +45,7 @@ import {
   formatPantryFullSkipped,
 } from "@/lib/log-success";
 import { formatGroceryListTitle } from "@/lib/format";
-import {
-  formatGroceryAmount,
-  stepGroceryAmount,
-} from "@shared/lib/grocery-amount";
+import { formatGroceryAmount } from "@shared/lib/grocery-amount";
 import { GroceryAmountPicker } from "@/components/GroceryAmountPicker";
 import {
   spokenGroceryAmount,
@@ -57,6 +53,7 @@ import {
 } from "@/components/grocery-amount-utils";
 import { buildGroceryAdd } from "./grocery-add-utils";
 import { groceryMenuOptions } from "./grocery-remove-utils";
+import { groceryStepsFrom, useGroceryAmounts } from "@/hooks/useGroceryAmounts";
 import { useGroceryRemoval } from "@/hooks/useGroceryRemoval";
 import {
   GROCERY_UNDO_BAR_HEIGHT,
@@ -76,18 +73,9 @@ import {
   useToggleGroceryItem,
   useAddManualGroceryItem,
   useAddGroceryItemToPantry,
-  useUpdateGroceryItemAmount,
 } from "@/hooks/useGroceryList";
 import type { MealPlanStackParamList } from "@/navigation/MealPlanStackNavigator";
 import type { GroceryListItem } from "@shared/schema";
-import { MAX_GROCERY_AMOUNT } from "@shared/constants/grocery";
-
-/** Whether a step lands within what the list can hold. */
-function withinGroceryCap(amount: { quantity: number; count: number }) {
-  return (
-    amount.quantity <= MAX_GROCERY_AMOUNT && amount.count <= MAX_GROCERY_AMOUNT
-  );
-}
 
 type GroceryListScreenRoute = RouteProp<MealPlanStackParamList, "GroceryList">;
 
@@ -213,14 +201,7 @@ function GroceryItemRow({
 
   const quantityStr = formatGroceryAmount(item) ?? "";
   const spokenAmount = spokenGroceryAmount(item);
-  // − stops at 1 (or at a smaller generated amount): nothing to take off.
-  const less = stepGroceryAmount(item, -1);
-  const canLess =
-    !!quantityStr &&
-    (less.count !== (item.count ?? 1) ||
-      less.quantity !== parseFloat(item.quantity ?? ""));
-  // + stops at the largest amount the server accepts.
-  const canMore = !!quantityStr && withinGroceryCap(stepGroceryAmount(item, 1));
+  const { less: canLess, more: canMore } = groceryStepsFrom(item);
   const step = (direction: 1 | -1) => {
     if (direction === -1 && !canLess) return;
     if (direction === 1 && !canMore) return;
@@ -390,10 +371,7 @@ export default function GroceryListScreen() {
   const addItemMutation = useAddManualGroceryItem();
   const addToPantryMutation = useAddGroceryItemToPantry();
   const toast = useToast();
-  const queryClient = useQueryClient();
-  const { mutate: updateAmount } = useUpdateGroceryItemAmount({
-    onFailed: () => toast.error("Couldn't change the amount. Try again."),
-  });
+  const { step: stepAmount, pick: pickAmount } = useGroceryAmounts(listId);
   // The row whose Amount picker is open.
   const [amountItem, setAmountItem] = useState<GroceryListItem | null>(null);
   const { undo, dismissUndo, removeItem, clearItems, undoRemoval, isUndoing } =
@@ -489,24 +467,10 @@ export default function GroceryListScreen() {
 
   const handleStep = useCallback(
     (item: GroceryListItem, direction: 1 | -1) => {
-      // Step from the cache, which holds every earlier tap's amount, not
-      // from the row as last drawn: quick taps can land before a re-render.
-      const latest =
-        queryClient
-          .getQueryData<{
-            items: GroceryListItem[];
-          }>(["/api/meal-plan/grocery-lists", listId])
-          ?.items.find((i) => i.id === item.id) ?? item;
-      const next = stepGroceryAmount(latest, direction);
-      if (!withinGroceryCap(next)) return;
       dismissUndo();
-      haptics.selection();
-      updateAmount({ listId, itemId: item.id, ...next });
-      AccessibilityInfo.announceForAccessibility(
-        `${item.name}, ${spokenGroceryAmount(next) ?? ""}`,
-      );
+      stepAmount(item, direction);
     },
-    [dismissUndo, haptics, listId, queryClient, updateAmount],
+    [dismissUndo, stepAmount],
   );
 
   const handleOpenAmount = useCallback(
@@ -518,23 +482,13 @@ export default function GroceryListScreen() {
     [dismissUndo],
   );
 
-  // A pick from the Amount picker is also the item's usual amount (ruling E).
   const handlePickAmount = useCallback(
     (amount: GroceryAmountChoice) => {
       if (!amountItem) return;
-      haptics.impact(Haptics.ImpactFeedbackStyle.Light);
-      updateAmount({
-        listId,
-        itemId: amountItem.id,
-        ...amount,
-        remember: true,
-      });
-      AccessibilityInfo.announceForAccessibility(
-        `${amountItem.name}, ${spokenGroceryAmount(amount) ?? ""}`,
-      );
+      pickAmount(amountItem, amount);
       setAmountItem(null);
     },
-    [amountItem, haptics, listId, updateAmount],
+    [amountItem, pickAmount],
   );
 
   const handleRemoveItem = useCallback(

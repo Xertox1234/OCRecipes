@@ -14,64 +14,73 @@ import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 /** How many items the card shows; the rest are in the full list. */
 const CARD_ROWS = 3;
 
-export interface GroceryRow {
-  id: number;
-  name: string;
+/** The list's name, how many items are ticked off, and all of them. */
+export interface GroceryHead {
+  title: string;
+  bought: number;
+  total: number;
+}
+
+export function liveGroceryHead(list: {
+  title: string;
+  items: readonly GroceryListItem[];
+}): GroceryHead {
+  return {
+    title: formatGroceryListTitle(list.title),
+    bought: list.items.filter((item) => item.isChecked).length,
+    total: list.items.length,
+  };
+}
+
+export function savedGroceryHead(
+  saved: GroceryListBlock["snapshot"],
+): GroceryHead {
+  return {
+    title: formatGroceryListTitle(saved.title),
+    bought: saved.boughtCount,
+    total: saved.openCount + saved.boughtCount,
+  };
+}
+
+/** An item's words; a saved quantity is a number, a live one a string. */
+export function groceryWords(item: { name: string } & GroceryAmountFields): {
   /** "2 × 500 g"; null for an item with no amount. */
   amount: string | null;
   spoken: string;
-}
-
-export interface GroceryCard {
-  title: string;
-  /** Items ticked off, and all of them. */
-  bought: number;
-  total: number;
-  rows: GroceryRow[];
-}
-
-/** A saved item's quantity is a number, a live one's a decimal string. */
-function groceryRow(
-  item: { id: number; name: string } & GroceryAmountFields,
-): GroceryRow {
+} {
   const spoken = spokenGroceryAmount(item);
   return {
-    id: item.id,
-    name: item.name,
     amount: formatGroceryAmount({ ...item, count: item.count ?? 1 }),
     spoken: spoken ? `${item.name}, ${spoken}` : item.name,
   };
 }
 
-export function liveGroceryCard(list: {
-  title: string;
-  items: readonly GroceryListItem[];
-}): GroceryCard {
-  const open = list.items.filter((item) => !item.isChecked);
-  return {
-    title: formatGroceryListTitle(list.title),
-    bought: list.items.length - open.length,
-    total: list.items.length,
-    rows: open.slice(0, CARD_ROWS).map(groceryRow),
-  };
-}
-
-export function savedGroceryCard(
-  saved: GroceryListBlock["snapshot"],
-): GroceryCard {
-  return {
-    title: formatGroceryListTitle(saved.title),
-    bought: saved.boughtCount,
-    total: saved.openCount + saved.boughtCount,
-    rows: saved.items.slice(0, CARD_ROWS).map(groceryRow),
-  };
+/**
+ * The card's items: the first still to buy. Once one is touched, `held` keeps
+ * the same ones there, ticked or not, so none slides under the next tap; one
+ * that leaves the list makes room for another.
+ */
+export function cardItems<T extends { id: number; isChecked?: boolean | null }>(
+  items: readonly T[],
+  held: readonly number[] = [],
+): T[] {
+  const kept = items.filter((item) => held.includes(item.id));
+  const next = items.filter(
+    (item) => !item.isChecked && !held.includes(item.id),
+  );
+  const shown = [...kept, ...next].slice(0, CARD_ROWS);
+  return items.filter((item) => shown.includes(item));
 }
 
 /** "6 more, 2 of them in the cart"; null when the card shows every item. */
-export function moreItems({ bought, total, rows }: GroceryCard): string | null {
-  const more = total - rows.length;
+export function moreItems(
+  { bought, total }: GroceryHead,
+  shown: readonly { isChecked?: boolean | null }[],
+): string | null {
+  const more = total - shown.length;
   if (more === 0) return null;
-  return bought === 0
+  const inCart = bought - shown.filter((item) => item.isChecked).length;
+  return inCart === 0
     ? `${more} more`
-    : `${more} more, ${bought} of them in the cart`;
+    : `${more} more, ${inCart} of them in the cart`;
 }

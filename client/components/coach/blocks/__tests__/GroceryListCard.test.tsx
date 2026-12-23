@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { AccessibilityInfo } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
@@ -9,9 +15,46 @@ import { groceryListKey } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 
+// As on a phone, a button inside a row takes the touch: the row gets none.
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
+  const Pressable = (props: React.ComponentProps<typeof actual.Pressable>) => (
+    <div onClick={(event) => event.stopPropagation()}>
+      <actual.Pressable {...props} />
+    </div>
+  );
+  return { ...actual, Pressable };
+});
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
+}));
+const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
+vi.mock("@/context/ToastContext", () => ({
+  ModalToastHost: () => null,
+  useToast: () => toast,
+}));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({
+    selection: vi.fn(),
+    impact: vi.fn(),
+    notification: vi.fn(),
+  }),
+}));
+// Its gestures don't run here: each side is a button.
+vi.mock("@/components/SwipeableRow", () => ({
+  SwipeableRow: ({
+    children,
+    leftAction,
+  }: {
+    children: React.ReactNode;
+    leftAction?: { label: string; onAction: () => void };
+  }) => (
+    <div>
+      {children}
+      <button onClick={leftAction?.onAction}>{leftAction?.label}</button>
+    </div>
+  ),
 }));
 
 const item = (id: number, name: string, over: object = {}) => ({
@@ -32,7 +75,11 @@ const snapshot: GroceryListBlock["snapshot"] = {
   items: [{ id: 1, name: "Beans", quantity: 2, unit: "can", count: 1 }],
 };
 
-let server: { items: object[]; error: Error | null };
+let server: {
+  items: ReturnType<typeof item>[];
+  error: Error | null;
+  refuse: boolean;
+};
 beforeEach(() => {
   vi.clearAllMocks();
   server = {
@@ -44,9 +91,18 @@ beforeEach(() => {
       item(5, "Tortillas"),
     ],
     error: null,
+    refuse: false,
   };
-  api.mockImplementation(async () => {
+  api.mockImplementation(async (method: string, url: string, body: object) => {
     if (server.error) throw server.error;
+    if (method === "PUT") {
+      if (server.refuse) throw new ApiError("500: down", undefined, 500);
+      const id = Number(url.split("/").pop());
+      server.items = server.items.map((i) =>
+        i.id === id ? { ...i, ...body } : i,
+      );
+      return { json: async () => ({}) };
+    }
     return { json: async () => ({ id: 9, title: "This week", ...server }) };
   });
 });
@@ -58,14 +114,20 @@ const show = (saved?: GroceryListBlock["snapshot"]) => {
   return queryClient;
 };
 
+const row = (name: string) => screen.getByRole("checkbox", { name });
+const ticked = (name: string) =>
+  row(name).getAttribute("aria-checked") === "true";
+const sent = () =>
+  api.mock.calls.filter(([method]) => method === "PUT").map((c) => c[2]);
+
 describe("GroceryListCard", () => {
   it("shows the first items still to buy and how far the shop is", async () => {
     show();
     expect(await screen.findByText("This week")).toBeTruthy();
     expect(screen.getByText("1 of 5 in the cart")).toBeTruthy();
-    expect(screen.getByLabelText("Beans, 2 cans")).toBeTruthy();
-    expect(screen.getByLabelText("Rice, 2 times 500 g")).toBeTruthy();
-    expect(screen.getByLabelText("Salt")).toBeTruthy();
+    expect(row("Beans, 2 cans")).toBeTruthy();
+    expect(row("Rice, 2 times 500 g")).toBeTruthy();
+    expect(row("Salt")).toBeTruthy();
     expect(screen.queryByText("Cumin")).toBeNull();
     expect(screen.queryByText("Tortillas")).toBeNull();
     expect(screen.getByText("2 more, 1 of them in the cart")).toBeTruthy();
@@ -78,7 +140,7 @@ describe("GroceryListCard", () => {
     expect(screen.getByLabelText("Beans, 2 cans")).toBeTruthy();
     expect(screen.getByText("As of the Coach's reply")).toBeTruthy();
     expect(await screen.findByText("This week")).toBeTruthy();
-    expect(screen.getByLabelText("Beans, 2 cans")).toBeTruthy();
+    expect(row("Beans, 2 cans")).toBeTruthy();
     expect(screen.queryByText("As of the Coach's reply")).toBeNull();
   });
 
@@ -99,6 +161,7 @@ describe("GroceryListCard", () => {
     expect(await screen.findByText("This list was deleted.")).toBeTruthy();
     expect(screen.queryByText("Beans")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("keeps the last items after a failed refresh, and says so", async () => {
@@ -125,5 +188,125 @@ describe("GroceryListCard", () => {
     onlineManager.setOnline(false);
     show();
     expect(await screen.findByText("Your list didn't load.")).toBeTruthy();
+  });
+});
+
+describe("GroceryListCard ticking", () => {
+  it("ticks at once and keeps the row where it is", async () => {
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(row("Beans, 2 cans"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
+    expect(screen.getByText("2 of 5 in the cart")).toBeTruthy();
+    expect(screen.getByText("2 more, 1 of them in the cart")).toBeTruthy();
+    await waitFor(() => expect(sent()).toEqual([{ isChecked: true }]));
+    // Nothing slid in under the finger; a wrong tap can be put right here.
+    expect(screen.queryByText("Tortillas")).toBeNull();
+    fireEvent.click(row("Beans, 2 cans"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(false));
+  });
+
+  it("ticks with a swipe, which then puts it back", async () => {
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Got it")[0]);
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
+    fireEvent.click(screen.getByText("Put back"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(false));
+  });
+
+  it("goes back when the save fails", async () => {
+    server.refuse = true;
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(row("Beans, 2 cans"));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(false));
+  });
+
+  it("says so when the last item goes in the cart", async () => {
+    server.items = [item(1, "Beans")];
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(row("Beans, 2 cans"));
+    expect(say).toHaveBeenCalledWith("Everything is in the cart.");
+    expect(await screen.findByText("1 of 1 in the cart")).toBeTruthy();
+  });
+
+  it("only shows the reply's items, as they may have changed", () => {
+    show(snapshot);
+    fireEvent.click(screen.getByLabelText("Beans, 2 cans"));
+    expect(sent()).toEqual([]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText("Got it")).toBeNull();
+    expect(screen.queryByLabelText("More Beans")).toBeNull();
+  });
+});
+
+describe("GroceryListCard amounts", () => {
+  it("adds each quick tap to the one before it", async () => {
+    show();
+    await screen.findByText("This week");
+    const more = screen.getByLabelText("More Beans");
+    // Two taps, the second before the first is saved.
+    await act(async () => void fireEvent.click(more));
+    await act(async () => void fireEvent.click(more));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual({ quantity: 4, unit: "can", count: 1 });
+    expect(row("Beans, 4 cans")).toBeTruthy();
+    // Not a tick: the button sits inside the row.
+    expect(ticked("Beans, 4 cans")).toBe(false);
+  });
+
+  it("counts packs of a measured size", async () => {
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(screen.getByLabelText("Less Rice"));
+    await waitFor(() =>
+      expect(sent()).toEqual([{ quantity: 500, unit: "g", count: 1 }]),
+    );
+  });
+
+  it("does nothing at 1", async () => {
+    server.items = [item(1, "Beans", { quantity: "1.00" })];
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(screen.getByLabelText("Less Beans"));
+    expect(sent()).toEqual([]);
+  });
+
+  it("remembers an amount picked from the choices", async () => {
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(screen.getByLabelText("Set amount for Salt"));
+    fireEvent.click(await screen.findByText("1 pack"));
+    await waitFor(() =>
+      expect(sent()).toEqual([
+        { quantity: 1, unit: "pack", count: 1, remember: true },
+      ]),
+    );
+  });
+
+  it("says when an amount wasn't saved", async () => {
+    server.refuse = true;
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(screen.getByLabelText("More Beans"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't change the amount. Try again.",
+      ),
+    );
+    expect(row("Beans, 2 cans")).toBeTruthy();
+  });
+
+  it("shows a ticked item's amount without its buttons", async () => {
+    show();
+    await screen.findByText("This week");
+    fireEvent.click(row("Beans, 2 cans"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
+    expect(screen.queryByLabelText("More Beans")).toBeNull();
+    expect(screen.getByText("2 cans")).toBeTruthy();
   });
 });

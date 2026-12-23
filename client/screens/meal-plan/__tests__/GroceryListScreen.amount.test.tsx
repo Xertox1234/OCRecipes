@@ -25,6 +25,7 @@ const { mockToggle, mockUpdate, mockSelection, mockNotification, listItems } =
   }));
 
 vi.mock("@/hooks/useGroceryList", () => ({
+  groceryListKey: (id: number) => ["/api/meal-plan/grocery-lists", id],
   useGroceryListDetail: () => ({
     data: { id: 1, title: "Weekly shop", items: listItems.value },
     isLoading: false,
