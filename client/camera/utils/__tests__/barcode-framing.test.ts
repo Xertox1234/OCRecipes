@@ -167,6 +167,12 @@ describe("pickBarcodeSighting", () => {
     expect(pickBarcodeSighting([inside, far], FRAME, "FAR")?.read).toBe(far);
   });
 
+  it("gives only the held code the wider margin", () => {
+    const wobble = read("A", rect(45, 360, 160, 80)); // 25pt past the edge
+    expect(pickBarcodeSighting([wobble], FRAME, "A")?.framing).toBe("inside");
+    expect(pickBarcodeSighting([wobble], FRAME, null)?.framing).toBe("outside");
+  });
+
   it("reports a code outside the frame as outside", () => {
     expect(pickBarcodeSighting([edge], FRAME, null)).toEqual({
       read: edge,
