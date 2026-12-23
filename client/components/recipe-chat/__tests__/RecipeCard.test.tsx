@@ -286,3 +286,10 @@ describe("RecipeCard announcements", () => {
     expect(live()).toBe(0);
   });
 });
+
+describe("RecipeCard at the largest text", () => {
+  it("wraps Save's words inside the button, beside its icon", () => {
+    renderComponent(<RecipeCard recipe={recipe} onSave={vi.fn()} />);
+    expect(screen.getByText("Save Recipe").style.flexShrink).toBe("1");
+  });
+});

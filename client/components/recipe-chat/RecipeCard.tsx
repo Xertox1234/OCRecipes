@@ -354,6 +354,9 @@ function RecipeCardInner({
                 style={{
                   color: isSaved ? theme.buttonText : cardColors.link,
                   marginLeft: Spacing.xs,
+                  // At the largest text the words wrap instead of pushing
+                  // the icon out of the button.
+                  flexShrink: 1,
                   fontFamily: FontFamily.semiBold,
                 }}
               >
@@ -491,6 +494,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
     borderRadius: BorderRadius.button,
     minHeight: 44,
   },
