@@ -66,6 +66,15 @@ vi.mock("../FormBlock", () => ({
     />
   ),
 }));
+vi.mock("../WeekPlan", () => ({
+  default: (p: { startDate: string; snapshot: { meals: unknown[] } }) => (
+    <div
+      data-testid="r-week-plan"
+      data-start={p.startDate}
+      data-meals={p.snapshot.meals.length}
+    />
+  ),
+}));
 vi.mock("../RecipeCard", () => ({
   default: () => <div data-testid="r-recipe" />,
 }));
@@ -169,6 +178,21 @@ describe("BlockRenderer", () => {
       );
     },
   );
+
+  // Both Coaches read one chat, and only the new home asks for this card.
+  it("draws the week plan in the new home only", () => {
+    const block: CoachBlock = {
+      type: "week_plan",
+      startDate: "2026-12-22",
+      snapshot: { meals: [] },
+    };
+    const old = renderComponent(<BlockRenderer block={block} />);
+    expect(old.container.firstChild).toBeNull();
+    renderComponent(<BlockRenderer block={block} heroCards />);
+    const card = screen.getByTestId("r-week-plan");
+    expect(card.getAttribute("data-start")).toBe("2026-12-22");
+    expect(card.getAttribute("data-meals")).toBe("0");
+  });
 
   it("renders nothing for an unknown block type (default branch)", () => {
     const { container } = renderComponent(

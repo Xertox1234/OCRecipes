@@ -7,6 +7,7 @@ import SuggestionList from "./SuggestionList";
 import InlineChart from "./InlineChart";
 import DayLog from "./DayLog";
 import DayProgress from "./DayProgress";
+import WeekPlan from "./WeekPlan";
 import WeekProgress from "./WeekProgress";
 import LayoutPanel from "./LayoutPanel";
 import LabelCompare from "./LabelCompare";
@@ -190,6 +191,12 @@ function renderBlock(
           }}
         />
       );
+    case "week_plan":
+      // Asked for by the new home only. Today's Coach has no card like it, so
+      // it shows the reply's text alone.
+      return heroCards ? (
+        <WeekPlan startDate={block.startDate} snapshot={block.snapshot} />
+      ) : null;
     case "week_progress":
       return <WeekProgress block={block} />;
     case "layout_panel":

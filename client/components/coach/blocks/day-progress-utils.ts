@@ -98,7 +98,8 @@ export function liveGoals(
   };
 }
 
-function localDate(ymd: string): Date {
+/** Midnight on a `YYYY-MM-DD` day, on the phone's clock. */
+export function localDate(ymd: string): Date {
   const [y, m, d] = ymd.split("-").map(Number);
   return new Date(y, m - 1, d);
 }
