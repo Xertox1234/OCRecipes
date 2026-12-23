@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -9,16 +10,12 @@ import React, {
 import {
   AccessibilityInfo,
   View,
-  Pressable,
   Text,
   StyleSheet,
-  Linking,
   useWindowDimensions,
 } from "react-native";
-import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useNavigation, useIsFocused } from "@react-navigation/native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { CameraView, useCameraPermissions } from "@/camera";
@@ -26,10 +23,36 @@ import type { BarcodeResult, CameraRef, ExpoBarcodeType } from "@/camera";
 import { recognizeTextFromPhoto } from "@/camera/utils/recognizeTextFromPhoto";
 import { deleteAsync } from "expo-file-system/legacy";
 import { preReadLabel, type PhoneLabelRead } from "@/lib/coach-label-pre-read";
-import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import { BarcodeViewfinder } from "@/camera/components/BarcodeViewfinder";
+import { CoachHint } from "@/camera/components/CoachHint";
+import { getFlowCoachMessage } from "@/camera/components/CoachHint-utils";
+import { ScanFlashOverlay } from "@/camera/components/ScanFlashOverlay";
+import { ScanReticle } from "@/camera/components/ScanReticle";
+import { getReticleTarget } from "@/camera/components/ScanReticle-utils";
+import { ScanSonarRing } from "@/camera/components/ScanSonarRing";
+import {
+  getStepExampleKey,
+  HINT_BARCODE,
+  HINT_FRONT,
+  HINT_LABEL,
+} from "@/camera/shell/barcode-flow";
+import { CameraShell } from "@/camera/shell/CameraShell";
+import { ExampleCard, EXAMPLE_CONTENT } from "@/camera/shell/ExampleCard";
+import { HelpSheet } from "@/camera/shell/HelpSheet";
+import { ManualBarcodeSheet } from "@/camera/shell/ManualBarcodeSheet";
+import {
+  ShutterButton,
+  SkipButton,
+  TorchButton,
+  TypeNumberButton,
+} from "@/camera/shell/ScanControls";
+import { StepTabs } from "@/camera/shell/StepTabs";
+import { TipsCarousel } from "@/camera/shell/TipsCarousel";
+import { useScanOnboarding } from "@/camera/shell/useScanOnboarding";
+import { CameraPermissionGate } from "@/components/scan/CameraPermissionGate";
+import { announceTogether } from "@/lib/announce-together";
+import type { ScanExampleKey } from "@/lib/feature-tips-storage";
 import {
   getRestFrameRect,
   pickBarcodeSighting,
@@ -44,22 +67,24 @@ import {
 } from "@/lib/coach-barcode-scan";
 import { useAiSharing } from "@/hooks/useAiSharing";
 import {
-  withOpacity,
-  Spacing,
-  BorderRadius,
+  AbsoluteFill,
+  CameraColors,
   FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import {
   ARM_MS,
+  getCoachFlowView,
+  getReticleStep,
+  getStepPrompt,
   INITIAL_PACING,
   labelSpoken,
   LOST_MS,
-  REVEAL_MS,
-  SWEEP_MS,
-  pacingConfidence,
-  pacingHint,
   pacingReducer,
+  READ_MS,
+  REVEAL_MS,
+  toReticlePhase,
 } from "./coach-barcode-pacing-utils";
 import { TOO_BIG_LOST_MS } from "./scan-screen-utils";
 
@@ -75,6 +100,13 @@ const PRODUCT_BARCODE_TYPES: ExpoBarcodeType[] = [
   "upc_a",
   "upc_e",
 ];
+
+// What the help sheet says to do on each step.
+const STEP_HINT: Record<ScanExampleKey, string> = {
+  barcode: HINT_BARCODE,
+  "barcode-nutrition": HINT_LABEL,
+  "barcode-front": HINT_FRONT,
+};
 
 /**
  * Take the label photo, read it on the phone and delete it. Null when there
@@ -122,19 +154,18 @@ function announceLater(message: string): () => void {
  * The live barcode scanner opened from the Coach chat. It reads one product
  * barcode, then asks for its nutrition label, and hands both back to the
  * chat (`settleCoachBarcode`); the chat sends them as one Coach turn.
- * Nothing is looked up or logged here.
+ * Nothing is logged here.
  *
- * The scan is paced so it is seen (coach-barcode-pacing-utils): the
- * viewfinder settles before it listens, the code must be held inside it while
- * the frame closes on it, a sweep plays and the digits show. The label photo is read on the phone
- * while a sweep plays over it, and never leaves the phone; the user can skip
- * it, and the card then carries the product's own numbers.
+ * It looks and works like the main scanner (ScanScreen): the same camera
+ * shell, frame, step tabs, controls, help and first-time teaching. Only the
+ * flow is its own (coach-barcode-pacing-utils): each step moves on by itself,
+ * with no product card to confirm, paced so the scan is seen. The label photo
+ * is read on the phone and never leaves it; the user can skip it, and the
+ * card then carries the product's own numbers.
  */
 export default function CoachBarcodeScanScreen() {
   const navigation = useNavigation<NavProp>();
   const isFocused = useIsFocused();
-  const insets = useSafeAreaInsets();
-  const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -142,6 +173,20 @@ export default function CoachBarcodeScanScreen() {
   const [pacing, dispatch] = useReducer(pacingReducer, INITIAL_PACING);
   const cameraRef = useRef<CameraRef>(null);
   const granted = permission?.status === "granted";
+  const [torchEnabled, setTorchEnabled] = useState(false);
+  const [helpVisible, setHelpVisible] = useState(false);
+  const [manualVisible, setManualVisible] = useState(false);
+
+  const view = getCoachFlowView(pacing);
+  const onboarding = useScanOnboarding({
+    exampleKey: granted ? view.exampleKey : null,
+    examplesEnabled: true,
+  });
+  const { exampleCardKey, showExample } = onboarding;
+  // A teaching surface (carousel / example card) covers the camera.
+  const teachingUp = onboarding.carouselVisible || exampleCardKey !== null;
+  // Anything covering the camera: no barcode may lock unseen behind it.
+  const scanPaused = teachingUp || helpVisible || manualVisible;
 
   // The viewfinder listens only once it has settled on screen.
   useEffect(() => {
@@ -174,9 +219,11 @@ export default function CoachBarcodeScanScreen() {
   // The camera fills this full-screen modal, so the window is the preview.
   const viewSizeRef = useRef({ width: windowWidth, height: windowHeight });
   const screenReaderRef = useRef(screenReaderEnabled);
+  const scanPausedRef = useRef(scanPaused);
   useLayoutEffect(() => {
     viewSizeRef.current = { width: windowWidth, height: windowHeight };
     screenReaderRef.current = screenReaderEnabled;
+    scanPausedRef.current = scanPaused;
     phaseRef.current = pacing.phase;
     pacingRef.current = pacing;
     aiAllowedRef.current = aiSharing?.allowed === true;
@@ -185,6 +232,7 @@ export default function CoachBarcodeScanScreen() {
   });
 
   const onBarcodesScanned = useCallback((results: BarcodeResult[]) => {
+    if (scanPausedRef.current) return;
     const p = phaseRef.current;
     if (p !== "arming" && p !== "hunting" && p !== "tracking") return;
     const held = pacingRef.current;
@@ -239,12 +287,12 @@ export default function CoachBarcodeScanScreen() {
         const scanned = pacingRef.current;
         // An error, not a warning: only errors leave a release build, and a
         // phone that cannot place codes scans slowly with no other sign.
-        if (scanned.phase === "scanning" && !scanned.bounds) {
+        if (scanned.phase === "scanning" && !scanned.bounds && !scanned.typed) {
           logger.error(
             "[CoachBarcodeScan] locked a barcode with no place on screen",
           );
         }
-        // Looked up now, while the sweep plays: by the end of the label step
+        // Looked up now, while the digits show: by the end of the label step
         // the scanner knows whether the front of the pack is needed.
         // Not looked up when the front step can't be offered (AI sharing
         // off or not yet known): its answer would steer nothing.
@@ -257,7 +305,7 @@ export default function CoachBarcodeScanScreen() {
             }
           });
         }
-        const timer = setTimeout(() => dispatch({ type: "swept" }), SWEEP_MS);
+        const timer = setTimeout(() => dispatch({ type: "shown" }), READ_MS);
         return () => clearTimeout(timer);
       }
       case "found": {
@@ -268,20 +316,14 @@ export default function CoachBarcodeScanScreen() {
         );
         return () => clearTimeout(timer);
       }
-      case "label":
-        return announceLater(
-          "Now take a photo of the nutrition label, or skip it.",
-        );
       case "reading": {
         AccessibilityInfo.announceForAccessibility("Reading the label");
-        const timer = setTimeout(() => dispatch({ type: "swept" }), SWEEP_MS);
+        const timer = setTimeout(() => dispatch({ type: "shown" }), READ_MS);
         return () => clearTimeout(timer);
       }
       case "unreadable":
         haptic.notification(Haptics.NotificationFeedbackType.Warning);
-        return announceLater(
-          "I couldn't read that label. Retake the photo, or skip it.",
-        );
+        return;
       case "labelFound": {
         haptic.notification(Haptics.NotificationFeedbackType.Success);
         const found = pacingRef.current;
@@ -306,13 +348,8 @@ export default function CoachBarcodeScanScreen() {
         const front = pacingRef.current;
         if (front.phase === "front" && front.retry) {
           haptic.notification(Haptics.NotificationFeedbackType.Warning);
-          return announceLater(
-            "I couldn't take that photo. Try again, or skip it.",
-          );
         }
-        return announceLater(
-          "Optional: take a photo of the front of the pack so I can name it and check its allergy statement, or skip it.",
-        );
+        return;
       }
       case "frontShot":
         AccessibilityInfo.announceForAccessibility("Taking the photo");
@@ -330,6 +367,31 @@ export default function CoachBarcodeScanScreen() {
       }
     }
   }, [phase]);
+
+  // Asked once nothing covers the camera: a card's own words come first.
+  const stepPrompt = scanPaused ? null : getStepPrompt(pacing);
+  useEffect(
+    () => (stepPrompt ? announceLater(stepPrompt) : undefined),
+    [stepPrompt],
+  );
+  // The example card is silent on appear; name it for a screen reader.
+  useEffect(() => {
+    if (exampleCardKey) {
+      announceTogether(EXAMPLE_CONTENT[exampleCardKey].title, { first: true });
+    }
+  }, [exampleCardKey]);
+
+  // Seconds with nothing scanned, for the hint's next suggestion.
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const waiting = granted && phase === "hunting" && !scanPaused;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
+    return () => {
+      clearInterval(timer);
+      setElapsedSeconds(0);
+    };
+  }, [waiting]);
 
   // The label photo is read here, on the phone, and deleted once read.
   const shooting = useRef(false);
@@ -375,9 +437,25 @@ export default function CoachBarcodeScanScreen() {
     dispatch({ type: "skip" });
   }, []);
 
-  // The bottom card and controls' height: the label frame centres in the
-  // space above them, so it never sits under them on a small phone.
-  const [bottomHeight, setBottomHeight] = useState(0);
+  // A ticked tab: go back to that step.
+  const onRedo = useCallback((step: "barcode" | "nutrition") => {
+    const p = phaseRef.current;
+    if (
+      shooting.current ||
+      (p !== "label" && p !== "unreadable" && p !== "front")
+    )
+      return;
+    if (step === "nutrition" && p !== "front") return;
+    // Moved at once: a shutter tap in the same frame cannot start a photo.
+    phaseRef.current = "arming";
+    dispatch({ type: "redo", step });
+  }, []);
+
+  const onTyped = useCallback((typed: string) => {
+    setManualVisible(false);
+    const product = scannedProductCode(typed);
+    if (product) dispatch({ type: "typed", code: product });
+  }, []);
 
   // However the screen goes away (close button, back gesture), the chat
   // stops waiting. A no-op after a read.
@@ -399,315 +477,206 @@ export default function CoachBarcodeScanScreen() {
     }
   }, [permissionStatus, requestPermission]);
 
+  // One object per look: the reticle replays its lock pop for a new one, and
+  // "found" must not pop again after "scanning".
+  const reticleStep = getReticleStep(pacing);
+  const bounds = "bounds" in pacing ? pacing.bounds : undefined;
+  const progress = pacing.phase === "tracking" ? pacing.progress : 0;
+  const reticlePhase = useMemo(
+    () => toReticlePhase(reticleStep, bounds, progress),
+    [reticleStep, bounds, progress],
+  );
+
   if (!granted) {
     return (
-      <View
-        style={[styles.container, { backgroundColor: theme.backgroundRoot }]}
-        accessibilityViewIsModal
-      >
-        <Text style={[styles.permissionText, { color: theme.text }]}>
-          Camera permission is required to scan a barcode.
-        </Text>
-        <Pressable
-          onPress={() => {
-            if (permission?.canAskAgain) {
-              void requestPermission();
-            } else {
-              void Linking.openSettings();
-            }
-          }}
-          style={[
-            styles.permissionButton,
-            { backgroundColor: theme.accentSolid },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            permission?.canAskAgain
-              ? "Grant camera permission"
-              : "Open settings"
-          }
-        >
-          <Text
-            style={[styles.permissionButtonText, { color: theme.buttonText }]}
-          >
-            {permission?.canAskAgain ? "Grant Permission" : "Open Settings"}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => navigation.goBack()}
-          style={styles.closeLink}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Text style={{ color: theme.link }}>Go Back</Text>
-        </Pressable>
-      </View>
+      <CameraPermissionGate
+        status={permissionStatus === "denied" ? "denied" : "undetermined"}
+        onRequestPermission={() => void requestPermission()}
+        onCancel={() => navigation.goBack()}
+      />
     );
   }
 
-  const hint = pacingHint(pacing);
-  const frontStep =
-    phase === "front" ||
-    phase === "frontShot" ||
-    (phase === "done" && "frontUri" in pacing);
-  // Controls stay mounted, disabled, while a photo is read or taken.
+  const seeking =
+    phase === "arming" || phase === "hunting" || phase === "tracking";
+  // Quiet under a teaching surface (the hint would draw over its scrim).
+  let hint = teachingUp ? "" : view.hint;
+  if (seeking && !teachingUp) {
+    hint = getFlowCoachMessage(
+      reticlePhase,
+      view.hint,
+      elapsedSeconds,
+      "barcode",
+      pacing.phase === "hunting" ? (pacing.aim ?? null) : null,
+    );
+  }
+  let spokenNote = view.note ?? "";
+  if (phase === "found" && code) spokenNote = code.split("").join(" ");
+  if (pacing.phase === "labelFound") spokenNote = labelSpoken(pacing.label);
+
+  const frontStep = phase === "front" || phase === "frontShot";
+  // Controls stay mounted, disabled, while a photo is read or taken, so
+  // VoiceOver focus stays.
   const busy = phase === "reading" || phase === "frontShot";
-  const labelStep =
-    frontStep ||
-    phase === "label" ||
-    phase === "reading" ||
-    phase === "unreadable" ||
-    phase === "labelFound" ||
-    (phase === "done" && "label" in pacing);
-  const stepText = frontStep
-    ? "Step 3: front of pack (optional)"
-    : labelStep
-      ? "Step 2: nutrition label"
-      : "Step 1: barcode";
-  return (
-    <View style={styles.container} accessibilityViewIsModal>
-      {/* accessible={false} keeps VoiceOver off the camera preview */}
-      <View accessible={false} style={StyleSheet.absoluteFill}>
-        <CameraView
-          style={StyleSheet.absoluteFill}
-          barcodeTypes={PRODUCT_BARCODE_TYPES}
-          ref={cameraRef}
-          isActive={isFocused && phase !== "done"}
-          onBarcodesScanned={onBarcodesScanned}
-        />
-      </View>
+  const locking = phase === "scanning" && !reducedMotion;
+  const ring = getReticleTarget(
+    reticlePhase,
+    windowWidth,
+    windowHeight,
+    view.frame,
+  );
+  const stepExampleKey = getStepExampleKey(view);
 
-      <BarcodeViewfinder
-        shape={labelStep ? "label" : "barcode"}
-        hug={"bounds" in pacing ? pacing.bounds : undefined}
-        bottomInset={labelStep ? bottomHeight : 0}
-        confidence={labelStep ? 0 : pacingConfidence(pacing)}
-        armed={phase !== "arming"}
-        sweeping={phase === "scanning" || phase === "reading"}
-        found={phase === "found" || phase === "labelFound" || phase === "done"}
-        sweepMs={SWEEP_MS}
-        reducedMotion={reducedMotion}
-      />
-
-      <Pressable
-        onPress={() => navigation.goBack()}
-        style={[
-          styles.closeButton,
-          {
-            top: insets.top + Spacing.sm,
-            backgroundColor: withOpacity(theme.backgroundRoot, 0.85),
-          },
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Close scanner"
-        hitSlop={12}
-      >
-        <Feather name="x" size={24} color={theme.text} />
-      </Pressable>
-
-      <View
-        style={[styles.bottom, { bottom: insets.bottom + Spacing.xl }]}
-        onLayout={(e) =>
-          setBottomHeight(
-            e.nativeEvent.layout.height + insets.bottom + Spacing.xl,
-          )
+  let rightControl: React.ReactNode = null;
+  if (view.showSkip) {
+    rightControl = (
+      <SkipButton
+        onPress={onSkip}
+        disabled={busy}
+        label={frontStep ? "Skip the front of the pack" : "Skip the label"}
+        hint={
+          frontStep
+            ? "Logs it from the label alone"
+            : "Uses the product's own numbers"
         }
-      >
-        <View
-          style={[
-            styles.hint,
-            { backgroundColor: withOpacity(theme.backgroundRoot, 0.85) },
-          ]}
-          // One VoiceOver stop for the step, the title and the body.
-          accessible
-          accessibilityLabel={`${stepText}. ${hint.title}. ${
-            phase === "found" && code
-              ? code.split("").join(" ")
-              : phase === "labelFound" && "label" in pacing && pacing.label
-                ? labelSpoken(pacing.label)
-                : hint.body
-          }`}
-        >
-          <Text style={[styles.hintStep, { color: theme.text }]}>
-            {stepText}
-          </Text>
-          <Text style={[styles.hintTitle, { color: theme.text }]}>
-            {hint.title}
-          </Text>
-          <Text
-            style={[
-              styles.hintBody,
-              (phase === "found" || phase === "labelFound") &&
-                styles.hintDigits,
-              { color: theme.text },
-            ]}
-          >
-            {hint.body}
-          </Text>
-        </View>
+      />
+    );
+  } else if (seeking) {
+    rightControl = <TypeNumberButton onPress={() => setManualVisible(true)} />;
+  }
 
-        {/* Kept mounted while the photo is read, so VoiceOver focus stays. */}
-        {(phase === "label" ||
-          phase === "unreadable" ||
-          phase === "front" ||
-          busy) && (
-          <View style={styles.controls}>
-            <Pressable
-              onPress={onSkip}
-              disabled={busy}
-              accessibilityState={{ disabled: busy }}
-              style={[
-                styles.skipButton,
-                { backgroundColor: withOpacity(theme.backgroundRoot, 0.85) },
-                busy && styles.disabled,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={
-                frontStep ? "Skip the front of the pack" : "Skip the label"
-              }
-              accessibilityHint={
-                frontStep
-                  ? "Logs it from the label alone"
-                  : "Uses the product's own numbers"
-              }
+  return (
+    <CameraShell
+      camera={
+        // accessible={false} keeps VoiceOver off the camera preview
+        <View accessible={false} style={StyleSheet.absoluteFill}>
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            barcodeTypes={PRODUCT_BARCODE_TYPES}
+            ref={cameraRef}
+            isActive={isFocused && phase !== "done"}
+            enableTorch={torchEnabled}
+            onBarcodesScanned={onBarcodesScanned}
+          />
+        </View>
+      }
+      frame={
+        <>
+          <ScanReticle
+            phase={reticlePhase}
+            reducedMotion={reducedMotion}
+            shape={view.frame}
+          />
+          {locking && (
+            <ScanSonarRing cx={ring.cx} cy={ring.cy} onComplete={() => {}} />
+          )}
+          <ScanFlashOverlay
+            triggerCount={locking || (busy && !reducedMotion) ? 1 : 0}
+          />
+        </>
+      }
+      overlay={
+        exampleCardKey ? (
+          <ExampleCard
+            exampleKey={exampleCardKey}
+            onDismiss={onboarding.onExampleDismiss}
+          />
+        ) : null
+      }
+      onClose={() => navigation.goBack()}
+      title={null}
+      // Not on a step that moves on by itself: the scanner would change, or
+      // close, under the open sheet.
+      onHelp={view.exampleKey ? () => setHelpVisible(true) : null}
+      topAccessory={
+        view.note && !teachingUp ? (
+          <View style={styles.note} accessible accessibilityLabel={spokenNote}>
+            <Text
+              style={[styles.noteText, phase === "found" && styles.noteDigits]}
+              maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
             >
-              <Text style={[styles.skipText, { color: theme.text }]}>Skip</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void (frontStep ? onFrontShutter() : onShutter())}
-              disabled={busy}
-              accessibilityState={{ disabled: busy, busy }}
-              style={[styles.shutter, busy && styles.disabled]}
-              accessibilityRole="button"
-              accessibilityHint={
-                frontStep
-                  ? "The AI reads the product's name and allergy statement from it."
-                  : "Reads the label on your phone. The photo isn't sent."
-              }
-              accessibilityLabel={
-                frontStep
-                  ? "Take a photo of the front of the pack"
-                  : phase === "unreadable"
-                    ? "Retake the label photo"
-                    : "Take a photo of the nutrition label"
-              }
-            >
-              <View style={styles.shutterInner} />
-            </Pressable>
-            {/* Balances the row so the shutter sits in the middle. */}
-            <View style={styles.skipButton} />
+              {view.note}
+            </Text>
           </View>
-        )}
-      </View>
-    </View>
+        ) : null
+      }
+      // Past the barcode step this screen speaks each step itself.
+      hint={<CoachHint message={hint} announce={seeking} />}
+      tabs={<StepTabs tabs={view.tabs} onRedo={onRedo} announce={false} />}
+      left={
+        <TorchButton
+          enabled={torchEnabled}
+          onToggle={() => setTorchEnabled((on) => !on)}
+        />
+      }
+      shutter={
+        view.showShutter ? (
+          <ShutterButton
+            armed={!busy}
+            busy={busy}
+            onPress={() => void (frontStep ? onFrontShutter() : onShutter())}
+            hint={
+              frontStep
+                ? "The AI reads the product's name and allergy statement from it."
+                : "Reads the label on your phone. The photo isn't sent."
+            }
+            label={
+              frontStep
+                ? "Take a photo of the front of the pack"
+                : phase === "unreadable"
+                  ? "Retake the label photo"
+                  : "Take a photo of the nutrition label"
+            }
+          />
+        ) : null
+      }
+      right={rightControl}
+      feedHeld={phase === "scanning" || phase === "found"}
+      controlsMuted={exampleCardKey !== null}
+      obscured={teachingUp}
+    >
+      <HelpSheet
+        visible={helpVisible}
+        stepTitle={EXAMPLE_CONTENT[stepExampleKey].title}
+        stepHint={STEP_HINT[stepExampleKey]}
+        showTypeNumberTip={stepExampleKey === "barcode"}
+        onShowExample={() => {
+          setHelpVisible(false);
+          showExample(stepExampleKey);
+        }}
+        onClose={() => setHelpVisible(false)}
+      />
+      <ManualBarcodeSheet
+        visible={manualVisible}
+        allowCaseCodes={false}
+        onSubmit={onTyped}
+        onClose={() => setManualVisible(false)}
+      />
+      {/* Once ever, before the first scan: over everything. */}
+      {onboarding.carouselVisible ? (
+        <View style={styles.carousel} accessibilityViewIsModal>
+          <TipsCarousel onDone={onboarding.onCarouselDone} />
+        </View>
+      ) : null}
+    </CameraShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#000", // hardcoded
+  // Above the shell's chrome (zIndex 10), as on the main scanner.
+  carousel: { ...AbsoluteFill, zIndex: 20 },
+  note: {
+    marginHorizontal: 24,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: CameraColors.overlayMedium,
   },
-  permissionText: {
-    fontSize: 16,
-    textAlign: "center",
-    marginHorizontal: Spacing.xl,
-    marginTop: 200,
-  },
-  permissionButton: {
-    marginTop: Spacing.lg,
-    marginHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    alignItems: "center",
-  },
-  permissionButtonText: {
-    fontSize: 16,
-    fontFamily: FontFamily.semiBold,
-  },
-  closeLink: {
-    marginTop: Spacing.lg,
-    padding: Spacing.sm,
-    minHeight: 44,
-    justifyContent: "center",
-    alignSelf: "center",
-  },
-  closeButton: {
-    position: "absolute",
-    left: Spacing.md,
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.full,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 10,
-  },
-  bottom: {
-    position: "absolute",
-    left: Spacing.lg,
-    right: Spacing.lg,
-    gap: Spacing.lg,
-  },
-  hint: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    alignItems: "center",
-  },
-  hintStep: {
-    fontSize: 12,
-    fontFamily: FontFamily.semiBold,
-    marginBottom: Spacing.xs,
-    textAlign: "center",
-  },
-  hintTitle: {
-    fontSize: 16,
-    fontFamily: FontFamily.semiBold,
-    textAlign: "center",
-  },
-  hintBody: {
+  noteText: {
+    color: CameraColors.text,
+    fontFamily: FontFamily.medium,
     fontSize: 14,
-    marginTop: Spacing.xs,
     textAlign: "center",
   },
-  hintDigits: {
-    fontSize: 18,
-    fontVariant: ["tabular-nums"],
-    letterSpacing: 2,
-  },
-  controls: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  skipButton: {
-    minWidth: 72,
-    minHeight: 44,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.full,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  skipText: {
-    fontSize: 16,
-    fontFamily: FontFamily.semiBold,
-  },
-  shutter: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 4,
-    borderColor: "#FFFFFF", // hardcoded — live-camera overlay
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-  shutterInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "#FFFFFF", // hardcoded — live-camera overlay
-  },
+  noteDigits: { fontVariant: ["tabular-nums"], letterSpacing: 2 },
 });

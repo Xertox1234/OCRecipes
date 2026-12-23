@@ -29,14 +29,17 @@ const TAB_ICONS: Record<StepTabView["id"], keyof typeof Feather.glyphMap> = {
 interface StepTabsProps {
   tabs: StepTabView[];
   onRedo: (id: "barcode" | "nutrition") => void;
+  /** False when the screen speaks each step itself. */
+  announce?: boolean;
 }
 
 interface TabProps {
   tab: StepTabView;
   onRedo: StepTabsProps["onRedo"];
+  announce: boolean;
 }
 
-function StepTab({ tab, onRedo }: TabProps) {
+function StepTab({ tab, onRedo, announce }: TabProps) {
   const { reducedMotion } = useAccessibility();
   const haptics = useHaptics();
   const [pressed, setPressed] = useState(false);
@@ -51,7 +54,7 @@ function StepTab({ tab, onRedo }: TabProps) {
           checkScale.value = withSpring(1, stepCheckSpringConfig);
         });
       }
-      if (Platform.OS === "ios") {
+      if (announce && Platform.OS === "ios") {
         // Batched with the next tab's "in progress" and with the hint /
         // card / chip from the same commit: VoiceOver cuts off a second
         // announcement made in the same tick. Tab state follows the content
@@ -61,15 +64,15 @@ function StepTab({ tab, onRedo }: TabProps) {
       }
     }
     prevState.current = state;
-  }, [state, checkScale, label, reducedMotion]);
+  }, [state, checkScale, label, reducedMotion, announce]);
 
   // Carried over from the old StepPill: also fires on mount when a tab starts
   // out active.
   useEffect(() => {
-    if (state === "active" && Platform.OS === "ios") {
+    if (announce && state === "active" && Platform.OS === "ios") {
       announceTogether(`${label} step in progress`);
     }
-  }, [state, label]);
+  }, [state, label, announce]);
 
   const checkAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: checkScale.value }],
@@ -98,7 +101,7 @@ function StepTab({ tab, onRedo }: TabProps) {
       onPressOut={() => setPressed(false)}
       disabled={!tab.tappable}
       accessibilityRole="button"
-      accessibilityLiveRegion="polite"
+      accessibilityLiveRegion={announce ? "polite" : "none"}
       accessibilityLabel={[label, tab.sublabel, isDone ? "done" : null]
         .filter(Boolean)
         .join(", ")}
@@ -132,11 +135,11 @@ function StepTab({ tab, onRedo }: TabProps) {
   );
 }
 
-export function StepTabs({ tabs, onRedo }: StepTabsProps) {
+export function StepTabs({ tabs, onRedo, announce = true }: StepTabsProps) {
   return (
     <View style={styles.row}>
       {tabs.map((tab) => (
-        <StepTab key={tab.id} tab={tab} onRedo={onRedo} />
+        <StepTab key={tab.id} tab={tab} onRedo={onRedo} announce={announce} />
       ))}
     </View>
   );

@@ -12,14 +12,11 @@ import {
   Alert,
   StyleSheet,
   View,
-  TouchableOpacity,
   Text,
-  Pressable,
   useWindowDimensions,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { deleteAsync } from "expo-file-system/legacy";
-import { Feather } from "@expo/vector-icons";
 import {
   useNavigation,
   useIsFocused,
@@ -67,6 +64,12 @@ import {
   type BarcodeAim,
 } from "@/camera/components/CoachHint-utils";
 import { CameraShell } from "@/camera/shell/CameraShell";
+import {
+  ShutterButton,
+  SkipButton,
+  TorchButton,
+  TypeNumberButton,
+} from "@/camera/shell/ScanControls";
 import { StepTabs } from "@/camera/shell/StepTabs";
 import { ExampleCard, EXAMPLE_CONTENT } from "@/camera/shell/ExampleCard";
 import { HelpSheet } from "@/camera/shell/HelpSheet";
@@ -76,10 +79,10 @@ import { normalizeTypedBarcode } from "@/camera/shell/manual-barcode-utils";
 import {
   getBarcodeFlowView,
   getPhotosDiscardedByCommit,
+  getStepExampleKey,
   type FlowView,
 } from "@/camera/shell/barcode-flow";
 import { useScanOnboarding } from "@/camera/shell/useScanOnboarding";
-import type { ScanExampleKey } from "@/lib/feature-tips-storage";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
 import { ApiError } from "@/lib/api-error";
@@ -120,7 +123,6 @@ import { ScanConfirmOverlay } from "@/components/scan/ScanConfirmOverlay";
 import { CameraPermissionGate } from "@/components/scan/CameraPermissionGate";
 import { useToast } from "@/context/ToastContext";
 import { announceTogether } from "@/lib/announce-together";
-import { CameraColors, FontFamily } from "@/constants/theme";
 import type { ScanScreenNavigationProp } from "@/types/navigation";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { safeGoBack } from "@/navigation/safeGoBack";
@@ -130,24 +132,9 @@ import { pickTopSafetyFlag } from "@shared/types/scan-flags";
 import type { ScanFlag } from "@shared/types/scan-flags";
 import { useMarkFeatureUsed } from "@/hooks/useFeatureTip";
 
-const TORCH_ICON_COLOR = "#FFFFFF"; // hardcoded — camera overlay
-
 const PHOTOS_CLEARED_NOTICE = "New product: earlier photos cleared";
 const NOT_IN_DATABASE_TEXT =
   "We don't know this one yet. The label and front photos will fill it in";
-
-// The help sheet's step title / example card for each step tab.
-const TAB_EXAMPLE: Record<FlowView["tabs"][number]["id"], ScanExampleKey> = {
-  barcode: "barcode",
-  nutrition: "barcode-nutrition",
-  front: "barcode-front",
-};
-
-/** The example card for the step in progress ("?" and its sheet title). */
-function getStepExampleKey(view: FlowView): ScanExampleKey {
-  const active = view.tabs.find((tab) => tab.state === "active");
-  return active ? TAB_EXAMPLE[active.id] : (view.exampleKey ?? "barcode");
-}
 
 /** Phases where a barcode the camera reads (or one typed in) can lock. */
 function acceptsBarcode(phase: ScanPhase): boolean {
@@ -1208,85 +1195,33 @@ export default function ScanScreen() {
       ? lookupError.kind
       : null;
 
+  // Known tradeoff: iOS reads a hint at focus time and does not re-announce it
+  // if the phase changes while focus stays parked here (e.g. IDLE → HUNTING
+  // seconds after mount), so a parked user can hold a stale hint. Accepted
+  // because the press-time announce above always reports the ACTUAL outcome;
+  // the hint is first-contact orientation, not the source of truth.
   const shutter = view.showShutter ? (
-    <Pressable
-      style={[styles.shutter, shutterArmed && styles.shutterArmed]}
+    <ShutterButton
+      armed={shutterArmed}
       onPress={onShutterPress}
-      accessibilityLabel="Take photo"
-      accessibilityRole="button"
-      // Mirrors the armed state into the a11y tree from the SAME
-      // `shutterArmed` the yellow border reads, so the two can't diverge.
-      // Set explicitly rather than via `disabled`: the file deliberately
-      // gates capture on a synchronous ref (see `onShutterPress`) because
-      // `disabled` lags behind fast input, and a real `disabled` would also
-      // swallow the press before the announcement above could explain it.
-      accessibilityState={{ disabled: !shutterArmed }}
-      // Known tradeoff: iOS reads a hint at focus time and does not
-      // re-announce it if the phase changes while focus stays parked here
-      // (e.g. IDLE → HUNTING seconds after mount), so a parked user can
-      // hold a stale hint. Accepted because the press-time announce above
-      // always reports the ACTUAL outcome; the hint is first-contact
-      // orientation, not the source of truth.
-      accessibilityHint={
-        shutterBlockedReason ?? "Captures a photo of what the camera sees"
-      }
+      hint={shutterBlockedReason ?? "Captures a photo of what the camera sees"}
     />
   ) : null;
 
   const torch = (
-    <TouchableOpacity
-      style={[styles.iconBtn, styles.iconBtnVisible]}
-      onPress={() => {
-        haptics.selection();
-        setTorchEnabled((t) => !t);
-      }}
-      accessibilityLabel="Flashlight"
-      accessibilityRole="switch"
-      accessibilityState={{ checked: torchEnabled }}
-    >
-      <Feather
-        name={torchEnabled ? "zap" : "zap-off"}
-        size={20}
-        color={TORCH_ICON_COLOR}
-        accessible={false}
-      />
-    </TouchableOpacity>
+    <TorchButton
+      enabled={torchEnabled}
+      onToggle={() => setTorchEnabled((t) => !t)}
+    />
   );
 
   let rightControl: React.ReactNode = null;
   if (view.showSkip) {
     rightControl = (
-      <TouchableOpacity
-        style={styles.skipBtn}
-        onPress={() => {
-          haptics.selection();
-          dispatch({ type: "SKIP_STEP" });
-        }}
-        accessibilityLabel="Skip"
-        accessibilityRole="button"
-      >
-        <Text style={styles.skipText}>Skip</Text>
-      </TouchableOpacity>
+      <SkipButton onPress={() => dispatch({ type: "SKIP_STEP" })} />
     );
   } else if (onBarcodeStep) {
-    rightControl = (
-      <TouchableOpacity
-        style={[styles.iconBtn, styles.iconBtnVisible]}
-        onPress={() => {
-          haptics.selection();
-          setManualVisible(true);
-        }}
-        accessibilityLabel="Type the barcode number"
-        accessibilityRole="button"
-      >
-        <Feather
-          name="hash"
-          size={20}
-          color={TORCH_ICON_COLOR}
-          accessible={false}
-        />
-      </TouchableOpacity>
-    );
+    rightControl = <TypeNumberButton onPress={() => setManualVisible(true)} />;
   }
 
   return (
@@ -1624,46 +1559,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 20,
-  },
-  iconBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconBtnVisible: {
-    backgroundColor: "rgba(255,255,255,0.12)",
-  },
-  skipBtn: {
-    minHeight: 44,
-    minWidth: 64,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    backgroundColor: CameraColors.overlayMedium,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  skipText: {
-    color: CameraColors.text,
-    fontFamily: FontFamily.semiBold,
-    fontSize: 14,
-  },
-  shutter: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#FFF", // hardcoded — camera overlay
-    borderWidth: 4,
-    borderColor: "rgba(255,255,255,0.3)",
-  },
-  shutterArmed: {
-    borderColor: "#FFD60A", // hardcoded — matches FocusRing's focus-ring yellow (Task 6)
-    shadowColor: "#FFD60A", // hardcoded — same focus-ring yellow, for the shadow glow
-    shadowOpacity: 0.6,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 6,
   },
   scanCountPill: {
     backgroundColor: "rgba(0,0,0,0.4)",

@@ -102,12 +102,12 @@ interface Props {
 }
 
 /**
- * The viewfinder for the Coach's scanner, barcode- or label-shaped. Its
- * corners close on the barcode and go white → amber → green while it is held,
- * a scan line sweeps over it once it locks (or while the label is read), and
- * it fills green when the read is in. With Reduce Motion the frame jumps
- * instead of gliding and the sweep becomes a still tint; the pacing stays the
- * same.
+ * The Coach's scanner used this until it took the main scanner's frame
+ * (ScanReticle); no screen uses it now. Barcode- or label-shaped. Its corners
+ * close on the barcode and go white → amber → green while it is held, a scan
+ * line sweeps over it once it locks (or while the label is read), and it fills
+ * green when the read is in. With Reduce Motion the frame jumps instead of
+ * gliding and the sweep becomes a still tint; the pacing stays the same.
  */
 export function BarcodeViewfinder({
   shape = "barcode",

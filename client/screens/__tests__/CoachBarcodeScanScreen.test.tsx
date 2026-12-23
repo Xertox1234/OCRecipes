@@ -15,7 +15,7 @@ import {
   ARM_MS,
   LOST_MS,
   REVEAL_MS,
-  SWEEP_MS,
+  READ_MS,
 } from "../coach-barcode-pacing-utils";
 import {
   BARCODE_HOLD_MS,
@@ -34,6 +34,7 @@ const {
   aiSharing,
   cameraProps,
   permissionState,
+  tips,
 } = vi.hoisted(() => ({
   mockGoBack: vi.fn(),
   mockNotification: vi.fn(),
@@ -46,6 +47,7 @@ const {
     current: null as {
       barcodeTypes: string[];
       isActive?: boolean;
+      enableTorch?: boolean;
       onBarcodesScanned?: (
         results: {
           data: string;
@@ -59,7 +61,81 @@ const {
     current: { status: "granted", canAskAgain: false },
     request: vi.fn(),
   },
+  // In-memory stand-in for the feature-tips store: a returning user.
+  tips: { seen: true, counts: {} as Record<string, number> },
 }));
+
+vi.mock("@/lib/feature-tips-storage", () => ({
+  isFeatureTipsReady: () => true,
+  onFeatureTipsReady: () => () => {},
+  hasSeenTip: () => tips.seen,
+  markTipSeen: async () => {
+    tips.seen = true;
+  },
+  shouldShowExampleCard: (key: string) => (tips.counts[key] ?? 3) < 3,
+  incrementExampleViewCount: async (key: string) => {
+    tips.counts[key] = (tips.counts[key] ?? 0) + 1;
+  },
+}));
+
+// The hint fades between messages (own tests): shown at once here, so a test
+// reads the hint of the moment without moving the clock.
+vi.mock("@/camera/components/CoachHint", async () => {
+  const { createElement } = await import("react");
+  return {
+    CoachHint: (p: { message: string; announce?: boolean }) =>
+      createElement(
+        "span",
+        { "data-testid": "hint", "data-announce": String(p.announce) },
+        p.message,
+      ),
+  };
+});
+
+// The sheets and the carousel are their own units (own tests). Stubs render
+// only while shown, so "opens" is observable here.
+vi.mock("@/camera/shell/HelpSheet", async () => {
+  const { createElement } = await import("react");
+  return {
+    HelpSheet: (p: {
+      visible: boolean;
+      stepTitle: string;
+      stepHint: string;
+      onShowExample: () => void;
+    }) =>
+      p.visible
+        ? createElement(
+            "button",
+            { onClick: p.onShowExample },
+            `Help: ${p.stepTitle}. ${p.stepHint}`,
+          )
+        : null,
+  };
+});
+vi.mock("@/camera/shell/ManualBarcodeSheet", async () => {
+  const { createElement } = await import("react");
+  return {
+    ManualBarcodeSheet: (p: {
+      visible: boolean;
+      allowCaseCodes?: boolean;
+      onSubmit: (b: string) => void;
+    }) =>
+      p.visible
+        ? createElement(
+            "button",
+            { onClick: () => p.onSubmit("0049000028911") },
+            `Submit typed barcode, case codes ${String(p.allowCaseCodes)}`,
+          )
+        : null,
+  };
+});
+vi.mock("@/camera/shell/TipsCarousel", async () => {
+  const { createElement } = await import("react");
+  return {
+    TipsCarousel: (p: { onDone: () => void }) =>
+      createElement("button", { onClick: p.onDone }, "Scan now"),
+  };
+});
 
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ goBack: mockGoBack }),
@@ -161,7 +237,7 @@ const LABEL = {
 function toLabelStep(code: string) {
   openArmed();
   hold(code);
-  advance(SWEEP_MS);
+  advance(READ_MS);
   advance(REVEAL_MS);
 }
 
@@ -194,6 +270,8 @@ describe("CoachBarcodeScanScreen", () => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     aiSharing.current = { allowed: true };
+    tips.seen = true;
+    tips.counts = {};
     // Found, and the test label (50 kcal/100 ml) fits it: no front step.
     vi.mocked(lookupCoachBarcode).mockResolvedValue({
       status: "found",
@@ -220,7 +298,9 @@ describe("CoachBarcodeScanScreen", () => {
       "upc_e",
     ]);
     expect(cameraProps.current?.isActive).toBe(true);
-    expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
+    expect(
+      screen.getByText("Line the barcode up inside the frame"),
+    ).toBeDefined();
   });
 
   it("does not read anything while the viewfinder settles", () => {
@@ -240,29 +320,24 @@ describe("CoachBarcodeScanScreen", () => {
     expect(settleCoachBarcode).not.toHaveBeenCalled();
   });
 
-  it("sweeps at the lock, shows the digits, then asks for the label", () => {
+  it("holds the frame at the lock, shows the digits, then asks for the label", () => {
     openArmed();
     hold("4006381333931");
     expect(mockImpact).toHaveBeenCalledOnce();
-    expect(announce).toHaveBeenCalledExactlyOnceWith("Barcode found");
+    expect(announce).toHaveBeenLastCalledWith("Barcode found");
     expect(screen.getByText("Reading the barcode…")).toBeDefined();
-    expect(screen.getByTestId("barcode-viewfinder-sweep")).toBeDefined();
     expect(mockNotification).not.toHaveBeenCalled();
 
-    advance(SWEEP_MS);
+    advance(READ_MS);
     expect(screen.getByText("Got it")).toBeDefined();
     expect(screen.getByText("4006381333931")).toBeDefined();
     // VoiceOver reads the digits one by one, not as one number.
-    expect(
-      screen.getByLabelText(
-        "Step 1: barcode. Got it. 4 0 0 6 3 8 1 3 3 3 9 3 1",
-      ),
-    ).toBeDefined();
+    expect(screen.getByLabelText("4 0 0 6 3 8 1 3 3 3 9 3 1")).toBeDefined();
     expect(mockNotification).toHaveBeenCalledOnce();
 
     advance(REVEAL_MS);
-    expect(screen.getByText("Now the nutrition label")).toBeDefined();
-    expect(screen.getByText("Step 2: nutrition label")).toBeDefined();
+    expect(screen.getByText("Fit the whole panel in the frame")).toBeDefined();
+    expect(screen.getByLabelText("Barcode, done")).toBeDefined();
     expect(
       screen.getByLabelText("Take a photo of the nutrition label"),
     ).toBeDefined();
@@ -286,13 +361,12 @@ describe("CoachBarcodeScanScreen", () => {
       idempotent: true,
     });
     expect(screen.getByText("Reading the label…")).toBeDefined();
-    expect(screen.getByTestId("barcode-viewfinder-sweep")).toBeDefined();
     expect(announce).toHaveBeenCalledWith("Reading the label");
     // The controls stay (so VoiceOver focus does) but do nothing mid-read.
     fireEvent.click(screen.getByLabelText("Skip the label"));
     expect(settleCoachBarcode).not.toHaveBeenCalled();
 
-    advance(SWEEP_MS);
+    advance(READ_MS);
     expect(screen.getByText("Got the label")).toBeDefined();
     expect(
       screen.getByText(
@@ -314,7 +388,7 @@ describe("CoachBarcodeScanScreen", () => {
     expect(cameraProps.current?.isActive).toBe(false);
   });
 
-  it("looks the product up at the lock, while the sweep plays", () => {
+  it("looks the product up at the lock", () => {
     openArmed();
     hold("4006381333931");
     expect(lookupCoachBarcode).toHaveBeenCalledExactlyOnceWith("4006381333931");
@@ -326,17 +400,17 @@ describe("CoachBarcodeScanScreen", () => {
       mockPreReadLabel.mockResolvedValue(LABEL);
       toLabelStep("4006381333931");
       await shoot();
-      advance(SWEEP_MS);
+      advance(READ_MS);
       advance(REVEAL_MS);
     }
 
     it("is offered when the barcode found nothing, and its photo is handed over", async () => {
       vi.mocked(lookupCoachBarcode).mockResolvedValue({ status: "unknown" });
       await toLabelRead();
-      expect(screen.getByText("Add the front of the pack?")).toBeDefined();
       expect(
-        screen.getByText("Step 3: front of pack (optional)"),
+        screen.getByText("Fit the front of the package in the frame"),
       ).toBeDefined();
+      expect(screen.getByLabelText("Nutrition, done")).toBeDefined();
       expect(settleCoachBarcode).not.toHaveBeenCalled();
 
       mockTakePicture.mockResolvedValue({ uri: "file:///front.jpg" });
@@ -364,7 +438,9 @@ describe("CoachBarcodeScanScreen", () => {
         per100gCalories: 400,
       });
       await toLabelRead();
-      expect(screen.getByText("Add the front of the pack?")).toBeDefined();
+      expect(
+        screen.getByText("Fit the front of the package in the frame"),
+      ).toBeDefined();
     });
 
     it("can be skipped, sending the code and label alone", async () => {
@@ -379,7 +455,9 @@ describe("CoachBarcodeScanScreen", () => {
 
     it("isn't offered when the product was found and the label fits", async () => {
       await toLabelRead();
-      expect(screen.queryByText("Add the front of the pack?")).toBeNull();
+      expect(
+        screen.queryByText("Fit the front of the package in the frame"),
+      ).toBeNull();
       expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
         code: "4006381333931",
         label: LABEL,
@@ -389,7 +467,9 @@ describe("CoachBarcodeScanScreen", () => {
     it("isn't offered while the lookup is still out", async () => {
       vi.mocked(lookupCoachBarcode).mockReturnValue(new Promise(() => {}));
       await toLabelRead();
-      expect(screen.queryByText("Add the front of the pack?")).toBeNull();
+      expect(
+        screen.queryByText("Fit the front of the package in the frame"),
+      ).toBeNull();
       expect(settleCoachBarcode).toHaveBeenCalledOnce();
     });
 
@@ -397,7 +477,9 @@ describe("CoachBarcodeScanScreen", () => {
       vi.mocked(lookupCoachBarcode).mockResolvedValue({ status: "unknown" });
       aiSharing.current = undefined;
       await toLabelRead();
-      expect(screen.queryByText("Add the front of the pack?")).toBeNull();
+      expect(
+        screen.queryByText("Fit the front of the package in the frame"),
+      ).toBeNull();
       expect(lookupCoachBarcode).not.toHaveBeenCalled();
     });
 
@@ -423,12 +505,12 @@ describe("CoachBarcodeScanScreen", () => {
       const { unmount } = renderComponent(<CoachBarcodeScanScreen />);
       advance(ARM_MS);
       hold("4006381333931");
-      advance(SWEEP_MS);
+      advance(READ_MS);
       advance(REVEAL_MS);
       mockTakePicture.mockResolvedValue({ uri: "file:///label.jpg" });
       mockPreReadLabel.mockResolvedValue(LABEL);
       await shoot();
-      advance(SWEEP_MS);
+      advance(READ_MS);
       advance(REVEAL_MS);
       let resolveShot!: (v: { uri: string }) => void;
       mockTakePicture.mockReturnValue(new Promise((r) => (resolveShot = r)));
@@ -448,7 +530,9 @@ describe("CoachBarcodeScanScreen", () => {
       vi.mocked(lookupCoachBarcode).mockResolvedValue({ status: "unknown" });
       aiSharing.current = { allowed: false };
       await toLabelRead();
-      expect(screen.queryByText("Add the front of the pack?")).toBeNull();
+      expect(
+        screen.queryByText("Fit the front of the package in the frame"),
+      ).toBeNull();
       expect(settleCoachBarcode).toHaveBeenCalledOnce();
     });
   });
@@ -458,14 +542,14 @@ describe("CoachBarcodeScanScreen", () => {
     mockPreReadLabel.mockResolvedValue(null);
     toLabelStep("4006381333931");
     await shoot();
-    advance(SWEEP_MS);
+    advance(READ_MS);
     expect(screen.getByText("I couldn't read that label")).toBeDefined();
 
     mockPreReadLabel.mockResolvedValue(LABEL);
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Retake the label photo"));
     });
-    advance(SWEEP_MS);
+    advance(READ_MS);
     advance(REVEAL_MS);
     expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
       code: "4006381333931",
@@ -477,7 +561,7 @@ describe("CoachBarcodeScanScreen", () => {
     mockTakePicture.mockRejectedValue(new Error("camera busy"));
     toLabelStep("4006381333931");
     await shoot();
-    advance(SWEEP_MS);
+    advance(READ_MS);
     expect(screen.getByText("I couldn't read that label")).toBeDefined();
     expect(mockPreReadLabel).not.toHaveBeenCalled();
   });
@@ -506,13 +590,11 @@ describe("CoachBarcodeScanScreen", () => {
     expect(mockTakePicture).toHaveBeenCalledOnce();
   });
 
-  it("keeps the pauses but drops the sweeps with Reduce Motion", async () => {
+  it("keeps the pauses with Reduce Motion", async () => {
     vi.mocked(useReducedMotion).mockReturnValue(true);
     openArmed();
     hold("4006381333931");
-    expect(screen.queryByTestId("barcode-viewfinder-sweep")).toBeNull();
-    expect(screen.getByTestId("barcode-viewfinder-tint")).toBeDefined();
-    advance(SWEEP_MS - 1);
+    advance(READ_MS - 1);
     expect(mockNotification).not.toHaveBeenCalled();
     advance(1);
     expect(mockNotification).toHaveBeenCalledOnce();
@@ -520,8 +602,7 @@ describe("CoachBarcodeScanScreen", () => {
     mockTakePicture.mockResolvedValue({ uri: "file:///label.jpg" });
     mockPreReadLabel.mockResolvedValue(LABEL);
     await shoot();
-    expect(screen.queryByTestId("barcode-viewfinder-sweep")).toBeNull();
-    advance(SWEEP_MS);
+    advance(READ_MS);
     advance(REVEAL_MS);
     expect(mockGoBack).toHaveBeenCalledOnce();
   });
@@ -539,7 +620,9 @@ describe("CoachBarcodeScanScreen", () => {
     openArmed();
     holdFrames(BARCODE_HOLD_MS - 100, ["4006381333931", IN_FRAME]);
     advance(LOST_MS);
-    expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
+    expect(
+      screen.getByText("Line the barcode up inside the frame"),
+    ).toBeDefined();
     read("4006381333931");
     expect(screen.getByText("Hold steady…")).toBeDefined();
   });
@@ -551,7 +634,9 @@ describe("CoachBarcodeScanScreen", () => {
     expect(screen.getByText("Move the barcode into the frame")).toBeDefined();
     // The hint goes once the code is out of view.
     advance(LOST_MS);
-    expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
+    expect(
+      screen.getByText("Line the barcode up inside the frame"),
+    ).toBeDefined();
   });
 
   it("scans a sideways barcode without asking the user to move back", () => {
@@ -569,30 +654,7 @@ describe("CoachBarcodeScanScreen", () => {
     advance(TOO_BIG_LOST_MS - 1);
     expect(screen.getByText("Move back a little")).toBeDefined();
     advance(1);
-    expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
-  });
-
-  it("closes the frame on the code, and scans it there", () => {
-    openArmed();
-    hold("4006381333931");
-    // 12 pt of air each side of the code; the sweep and the tint fill this.
-    const area = () => {
-      const { left, top, width, height } = screen.getByTestId(
-        "barcode-viewfinder-area",
-      ).style;
-      return { left, top, width, height };
-    };
-    const hugged = {
-      left: "95px",
-      top: "354px",
-      width: "184px",
-      height: "104px",
-    };
-    expect(area()).toEqual(hugged);
-    advance(SWEEP_MS);
-    expect(area()).toEqual(hugged);
-    advance(REVEAL_MS);
-    expect(area()).toMatchObject({ left: "87.5px", width: "200px" });
+    expect(screen.queryByText("Move back a little")).toBeNull();
   });
 
   it("starts the hold over when the held code moves out of the frame", () => {
@@ -615,7 +677,7 @@ describe("CoachBarcodeScanScreen", () => {
       frame(["5000112637922", CORNER], ["4006381333931", IN_FRAME]);
     }
     expect(screen.getByText("Reading the barcode…")).toBeDefined();
-    advance(SWEEP_MS);
+    advance(READ_MS);
     advance(REVEAL_MS);
     fireEvent.click(screen.getByLabelText("Skip the label"));
     expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
@@ -687,7 +749,7 @@ describe("CoachBarcodeScanScreen", () => {
 
   it("closes without a code from the close button", () => {
     renderComponent(<CoachBarcodeScanScreen />);
-    fireEvent.click(screen.getByLabelText("Close scanner"));
+    fireEvent.click(screen.getByLabelText("Close camera"));
     expect(mockGoBack).toHaveBeenCalledOnce();
     expect(settleCoachBarcode).not.toHaveBeenCalledWith(expect.any(String));
   });
@@ -710,8 +772,175 @@ describe("CoachBarcodeScanScreen", () => {
     renderComponent(<CoachBarcodeScanScreen />);
     expect(permissionState.request).not.toHaveBeenCalled();
     expect(cameraProps.current).toBeNull();
-    expect(screen.getByLabelText("Open settings")).toBeDefined();
-    fireEvent.click(screen.getByLabelText("Go back"));
+    expect(
+      screen.getByLabelText("Open Settings to enable camera"),
+    ).toBeDefined();
+    fireEvent.click(screen.getByLabelText("Cancel and go back"));
     expect(mockGoBack).toHaveBeenCalledOnce();
+  });
+
+  describe("the main scanner's controls", () => {
+    it("turns the flashlight on and off", () => {
+      openArmed();
+      expect(cameraProps.current?.enableTorch).toBe(false);
+      fireEvent.click(screen.getByLabelText("Flashlight"));
+      expect(cameraProps.current?.enableTorch).toBe(true);
+    });
+
+    it("takes a typed number, without reporting it as unplaced", () => {
+      openArmed();
+      fireEvent.click(screen.getByLabelText("Type the barcode number"));
+      // Case codes (14 digits) cannot be looked up for the Coach.
+      fireEvent.click(
+        screen.getByText("Submit typed barcode, case codes false"),
+      );
+      expect(screen.queryByText(/Submit typed barcode/)).toBeNull();
+      expect(screen.getByText("Reading the barcode…")).toBeDefined();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(lookupCoachBarcode).toHaveBeenCalledExactlyOnceWith(
+        "0049000028911",
+      );
+      advance(READ_MS);
+      advance(REVEAL_MS);
+      fireEvent.click(screen.getByLabelText("Skip the label"));
+      expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
+        code: "0049000028911",
+      });
+    });
+
+    it("offers the keypad on the barcode step only", () => {
+      toLabelStep("4006381333931");
+      expect(screen.queryByLabelText("Type the barcode number")).toBeNull();
+    });
+
+    it("scans another barcode from the ticked Barcode tab", () => {
+      toLabelStep("4006381333931");
+      fireEvent.click(screen.getByLabelText("Barcode, done"));
+      hold("012345678905");
+      advance(READ_MS);
+      advance(REVEAL_MS);
+      fireEvent.click(screen.getByLabelText("Skip the label"));
+      expect(settleCoachBarcode).toHaveBeenCalledExactlyOnceWith({
+        code: "012345678905",
+      });
+    });
+
+    it("takes no photo when a tab and the shutter are tapped together", async () => {
+      toLabelStep("4006381333931");
+      const tab = screen.getByLabelText("Barcode, done");
+      const shutter = screen.getByLabelText(
+        "Take a photo of the nutrition label",
+      );
+      await act(async () => {
+        tab.click();
+        shutter.click();
+      });
+      expect(mockTakePicture).not.toHaveBeenCalled();
+    });
+
+    it("explains the step from the help button, and shows its example", () => {
+      toLabelStep("4006381333931");
+      fireEvent.click(screen.getByLabelText("Scan help"));
+      fireEvent.click(
+        screen.getByText(
+          "Help: Photo the nutrition label. Fit the whole panel in the frame",
+        ),
+      );
+      expect(screen.queryByText(/^Help:/)).toBeNull();
+      expect(screen.getByText("Got it")).toBeDefined();
+    });
+
+    it("offers help only on a step that waits for the user", () => {
+      openArmed();
+      expect(screen.getByLabelText("Scan help")).toBeDefined();
+      hold("4006381333931");
+      // This step moves on by itself: the scanner would change under the help.
+      expect(screen.queryByLabelText("Scan help")).toBeNull();
+      advance(READ_MS);
+      expect(screen.queryByLabelText("Scan help")).toBeNull();
+      advance(REVEAL_MS);
+      expect(screen.getByLabelText("Scan help")).toBeDefined();
+    });
+
+    it("speaks each step once: the hint while aiming, then the prompts", () => {
+      openArmed();
+      const hintSpeaks = () =>
+        screen.getByTestId("hint").getAttribute("data-announce");
+      expect(hintSpeaks()).toBe("true");
+      hold("4006381333931");
+      advance(READ_MS);
+      advance(REVEAL_MS);
+      advance(600);
+      expect(hintSpeaks()).toBe("false");
+      expect(announce).not.toHaveBeenCalledWith(
+        expect.stringContaining("step in progress"),
+      );
+    });
+
+    it("suggests more when nothing has scanned for a while", () => {
+      openArmed();
+      advance(5200);
+      expect(screen.getByText("Try moving back or closer")).toBeDefined();
+    });
+  });
+
+  describe("never scans behind something covering the camera", () => {
+    const expectNoScan = () => {
+      hold("4006381333931");
+      expect(lookupCoachBarcode).not.toHaveBeenCalled();
+    };
+    const expectScan = () => {
+      hold("4006381333931");
+      expect(lookupCoachBarcode).toHaveBeenCalledOnce();
+    };
+
+    it("the first-time tips", () => {
+      tips.seen = false;
+      openArmed();
+      expectNoScan();
+      fireEvent.click(screen.getByText("Scan now"));
+      expectScan();
+    });
+
+    it("an example card", () => {
+      tips.counts = { barcode: 0 };
+      openArmed();
+      expect(screen.getByText("Scan the barcode")).toBeDefined();
+      expectNoScan();
+      fireEvent.click(screen.getByLabelText("Got it"));
+      expectScan();
+    });
+
+    it("the keypad", () => {
+      openArmed();
+      fireEvent.click(screen.getByLabelText("Type the barcode number"));
+      expectNoScan();
+    });
+
+    it("the help sheet", () => {
+      openArmed();
+      fireEvent.click(screen.getByLabelText("Scan help"));
+      expectNoScan();
+    });
+  });
+
+  it("does not speak the prompt behind the help sheet", () => {
+    toLabelStep("4006381333931");
+    fireEvent.click(screen.getByLabelText("Scan help"));
+    advance(600);
+    expect(announce).not.toHaveBeenCalledWith(
+      "Now take a photo of the nutrition label, or skip it.",
+    );
+  });
+
+  it("asks for the label only once its example card is closed", () => {
+    tips.counts = { "barcode-nutrition": 0 };
+    toLabelStep("4006381333931");
+    advance(600);
+    const prompt = "Now take a photo of the nutrition label, or skip it.";
+    expect(announce).not.toHaveBeenCalledWith(prompt);
+    fireEvent.click(screen.getByLabelText("Got it"));
+    advance(600);
+    expect(announce).toHaveBeenCalledWith(prompt);
   });
 });
