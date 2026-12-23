@@ -1099,6 +1099,8 @@ export default function ScanScreen() {
         clearTimeout(barcodeAbsentTimerRef.current);
         barcodeAbsentTimerRef.current = null;
       }
+      // That timer would have cleared the aim hint.
+      setBarcodeAim(null);
       hasLockedRef.current = true;
       haptics.notification(Haptics.NotificationFeedbackType.Success);
       dispatch({ type: "MANUAL_BARCODE_ENTERED", barcode });

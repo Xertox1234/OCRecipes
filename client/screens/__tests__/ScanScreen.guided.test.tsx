@@ -499,6 +499,19 @@ describe("ScanScreen guided barcode flow — step 1", () => {
     expect(screen.queryByText("Submit typed barcode")).toBeNull();
   });
 
+  it("drops the advice about an earlier barcode when one is typed in", async () => {
+    renderComponent(<ScanScreen />);
+    await showBarcode(BARCODE_A, 0, TOO_BIG);
+    expect(await screen.findByText("Move back a little")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Type the barcode number"));
+    fireEvent.click(screen.getByText("Submit typed barcode"));
+    fireEvent.click(await screen.findByLabelText("Not this"));
+    // Back on the live step the step's own hint shows, not the old advice.
+    await act(() => new Promise<void>((r) => setTimeout(r, 300)));
+    expect(screen.getByLabelText("Type the barcode number")).toBeTruthy();
+    expect(screen.queryByText("Move back a little")).toBeNull();
+  });
+
   it('"Not this" returns to scanning and the next sighting can lock', async () => {
     renderComponent(<ScanScreen />);
     await scanBarcode(BARCODE_A);
