@@ -352,6 +352,16 @@ describe("CoachCardHost", () => {
       expect(screen.getByText("card write_card read-only")).toBeTruthy();
     });
 
+    it("keeps the line of a card saved on an older reply, for its Undo", () => {
+      const { rerender } = renderComponent(
+        <CoachCardHost {...old} blocks={closed("live")} liveCardId="c1" />,
+      );
+      expect(screen.getByText(/card write_card active/)).toBeTruthy();
+      rerender(<CoachCardHost {...old} blocks={closed("saved")} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+      expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+    });
+
     it("sends the question again, once", () => {
       const { rerender } = renderComponent(<CoachCardHost {...old} />);
       fireEvent.click(screen.getByText("ask again"));

@@ -38,6 +38,7 @@ import {
 import { WriteCardShell } from "./WriteCardShell";
 import { SaveCardFrame } from "./SaveCardFrame";
 import {
+  alreadyUndone,
   SAVE_CARD_WORDS,
   saveCardView,
   saveFailure,
@@ -340,8 +341,9 @@ export default function WriteCard({
       haptics.notification(Haptics.NotificationFeedbackType.Error);
       if (home) {
         const { message, retry, stale } = saveFailure(err);
-        update({ error: message, retry });
-        // Refused: read the card again, so it shows how it really stands.
+        // Undo is ready in case the card, read again, turns out to be saved.
+        update({ error: message, retry, undoVisible: stale });
+        // Refused, or no answer: read how the card really stands.
         if (stale) void refresh();
       } else {
         update({ error: saveErrorMessage(err) });
@@ -371,8 +373,14 @@ export default function WriteCard({
       // nothing else tells TalkBack (and focus goes with the Undo button).
       if (!home) AccessibilityInfo.announceForAccessibility("Undone");
     } catch (err) {
-      haptics.notification(Haptics.NotificationFeedbackType.Error);
-      if (home) {
+      const done = home ? alreadyUndone(err) : false;
+      if (!done) {
+        haptics.notification(Haptics.NotificationFeedbackType.Error);
+      }
+      if (done) {
+        update({ status: "live", actedOn, undone: true });
+        void refresh();
+      } else if (home) {
         const { message, retry, stale } = undoFailure(err);
         update({ undoError: message, undoVisible: retry });
         if (stale) void refresh();

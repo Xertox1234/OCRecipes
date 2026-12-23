@@ -33,6 +33,7 @@ import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { isFinderBlockType } from "@shared/schemas/recipe-finder";
 import {
   blockReceipt,
+  drawsOwnLine,
   hasFinderCard,
   isClosedSaveCard,
   sameCardState,
@@ -169,15 +170,7 @@ function CoachCardHostInner({
         accessibilityState={{ expanded: false }}
         style={styles.receipt}
       >
-        <Receipt
-          {...parts}
-          nested
-          tone={
-            block.type === "write_card" && block.status === "saved"
-              ? "done"
-              : "info"
-          }
-        />
+        <Receipt {...parts} nested tone="info" />
       </Pressable>
     );
   };
@@ -202,7 +195,7 @@ function CoachCardHostInner({
         if (live) {
           return slot("card", card(block, index, true));
         }
-        if (isClosedSaveCard(block)) {
+        if (drawsOwnLine(block)) {
           return slot("card", card(block, index, false));
         }
         if (!shownWhenFolded(block)) return null;

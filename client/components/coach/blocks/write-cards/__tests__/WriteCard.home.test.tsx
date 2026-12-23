@@ -3,6 +3,7 @@
 // states; food stands for all of them.
 import React, { useState } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderComponent } from "../../../../../../test/utils/render-component";
 import { ApiError } from "@/lib/api-error";
@@ -237,6 +238,51 @@ describe("a save card in the new home", () => {
     expect(screen.getByText("It's too late to undo this.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
     expect(screen.getByText(LINE)).toBeTruthy();
+  });
+
+  it("says it was undone when the first Undo worked but its answer was lost", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    await save();
+    await fold();
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press(/^Undo/);
+    expect(screen.getByText(/^Can't tell if that was undone/)).toBeTruthy();
+    api.mockRejectedValueOnce(new ApiError("409: x", "CARD_NOT_SAVED", 409));
+    await press(/^Undo/);
+    expect(screen.getByText("Taken out of your food log")).toBeTruthy();
+    expect(screen.queryByText("This card isn't saved.")).toBeNull();
+    // The same once the chat is read again, and it can be saved again.
+    view.rerender(<Home block={card({ status: "live" })} />);
+    await press(/^Add again/);
+    expect(screen.getByRole("button", { name: "Log 72 cal" })).toBeTruthy();
+  });
+
+  it("reads the card again when a save's answer was lost, and keeps Undo if it landed", async () => {
+    const view = renderComponent(<Home block={card()} />);
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press("Log 72 cal");
+    expect(screen.getByText(/^Can't tell if that saved/)).toBeTruthy();
+    expect(invalidate).toHaveBeenCalled();
+    view.rerender(<Home block={card({ status: "saved", receipt: RECEIPT })} />);
+    await fold();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+  });
+
+  it("sends nothing while offline, and says nothing changed", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderComponent(<Home block={card()} />);
+      await press("Log 72 cal");
+      expect(screen.getByText("You're offline. Nothing changed.")).toBeTruthy();
+      expect(api).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    // Back online, the same card does send.
+    api.mockResolvedValueOnce(ok({ status: "saved", receipt: RECEIPT }));
+    await press(/^Try again/);
+    expect(api).toHaveBeenCalledTimes(1);
   });
 
   it("says a card that ran out closed with nothing saved", () => {

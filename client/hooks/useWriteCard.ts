@@ -1,4 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { OfflineError } from "@/lib/api-error";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { writeCardRefreshKeys } from "@/lib/write-card-refresh";
@@ -7,6 +8,11 @@ import type {
   WriteCardKind,
   WriteCardStatus,
 } from "@shared/schemas/coach-write-cards";
+
+/** Refuses before sending: the card can then say that nothing changed. */
+function assertOnline(): void {
+  if (!onlineManager.isOnline()) throw new OfflineError();
+}
 
 /**
  * Save and Undo for one Coach write card (spec 2026-11-09). The server saves
@@ -39,6 +45,7 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
   async function save(
     edits: Record<string, unknown>,
   ): Promise<{ receipt: string }> {
+    assertOnline();
     const res = await apiRequest(
       "POST",
       `/api/coach/cards/${cardId}/save`,
@@ -53,6 +60,7 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
   async function undo(): Promise<{
     status: Extract<WriteCardStatus, "live" | "expired">;
   }> {
+    assertOnline();
     const res = await apiRequest(
       "POST",
       `/api/coach/cards/${cardId}/undo`,

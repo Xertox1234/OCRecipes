@@ -55,9 +55,26 @@ describe("saveFailure", () => {
       message:
         "Can't tell if that saved. Check your connection and try again: it won't be added twice.",
       retry: true,
-      stale: false,
+      stale: true,
     });
   });
+
+  it.each([502, 503, 504])(
+    "does not claim to know when a gateway answered with %i",
+    (status) => {
+      const err = new ApiError(`${status}: x`, undefined, status);
+      expect(saveFailure(err)).toMatchObject({
+        message: expect.stringMatching(/^Can't tell if that saved/),
+        retry: true,
+        stale: true,
+      });
+      expect(undoFailure(err)).toMatchObject({
+        message: expect.stringMatching(/^Can't tell if that was undone/),
+        retry: true,
+        stale: true,
+      });
+    },
+  );
 
   it("asks to wait when there were too many", () => {
     const f = saveFailure(new ApiError("429: x", "RATE_LIMITED", 429));
@@ -102,7 +119,15 @@ describe("undoFailure", () => {
     expect(undoFailure(new TypeError("Network request failed"))).toEqual({
       message: "Can't tell if that was undone. Check your connection.",
       retry: true,
-      stale: false,
+      stale: true,
+    });
+  });
+
+  it("does not speak of a save when the server refused with no reason", () => {
+    expect(undoFailure(new ApiError("404: x", "NOT_FOUND", 404))).toEqual({
+      message: "That can't be undone.",
+      retry: false,
+      stale: true,
     });
   });
 
