@@ -41,7 +41,9 @@ import React from "react";
 import { screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import * as Haptics from "expo-haptics";
+import { AccessibilityInfo } from "react-native";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
+import { ApiError } from "@/lib/api-error";
 import RecipeBrowserScreen from "../RecipeBrowserScreen";
 
 const {
@@ -178,6 +180,9 @@ vi.mock("@react-navigation/native", () => ({
   useRoute: () => ({ params: mockRouteParams.value }),
 }));
 
+const { mockFeedRecipe } = vi.hoisted(() => ({
+  mockFeedRecipe: { value: { title: "" } },
+}));
 const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
@@ -275,19 +280,28 @@ vi.mock("@/components/UpgradeModal", () => ({
 vi.mock("@/components/meal-plan/RecipeDiscoveryFeed", () => ({
   RecipeDiscoveryFeed: ({
     onOpenRecipe,
+    adds,
+    addingId,
   }: {
-    onOpenRecipe: (recipe: typeof TEST_RECIPE) => void;
+    onOpenRecipe: (recipe: object) => void;
+    adds?: boolean;
+    addingId?: string | null;
   }) =>
     React.createElement(
       "button",
-      { onClick: () => onOpenRecipe(TEST_RECIPE) },
-      TEST_RECIPE.title,
+      {
+        onClick: () => onOpenRecipe(mockFeedRecipe.value),
+        "data-adds": String(!!adds),
+        "data-adding": String(addingId),
+      },
+      mockFeedRecipe.value.title,
     ),
 }));
 
 describe("RecipeBrowserScreen param contract", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFeedRecipe.value = TEST_RECIPE;
     mockMutateAsync.mockResolvedValue({ id: 1 });
   });
 
@@ -376,6 +390,147 @@ describe("RecipeBrowserScreen param contract", () => {
     });
     expect(mockToastSuccess).not.toHaveBeenCalled();
     expect(mockGoBack).not.toHaveBeenCalled();
+  });
+
+  // The first tap is still being answered, and says how it went.
+  it("stays quiet when the server is already adding it", async () => {
+    mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    mockMutateAsync.mockRejectedValue(
+      new ApiError("409: saving", "REQUEST_IN_FLIGHT", 409),
+    );
+    renderComponent(<RecipeBrowserScreen />);
+    const card = await screen.findByText("Test Personal Recipe");
+    fireEvent.click(card);
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalled());
+    await waitFor(() => expect(card.getAttribute("data-adding")).toBe("null"));
+    expect(mockToastError).not.toHaveBeenCalled();
+    expect(mockGoBack).not.toHaveBeenCalled();
+  });
+
+  it("shows and says which recipe is being added until it is", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    let answer = () => {};
+    mockMutateAsync.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ id: 1 });
+      }),
+    );
+    renderComponent(<RecipeBrowserScreen />);
+    const card = await screen.findByText("Test Personal Recipe");
+    expect(card.getAttribute("data-adding")).toBe("null");
+    fireEvent.click(card);
+    await waitFor(() =>
+      expect(card.getAttribute("data-adding")).toBe("mealPlan:42"),
+    );
+    expect(say).toHaveBeenCalledExactlyOnceWith("Adding Test Personal Recipe");
+    await act(async () => answer());
+    expect(card.getAttribute("data-adding")).toBe("null");
+  });
+
+  describe("a community recipe", () => {
+    const COMMUNITY = {
+      ...TEST_RECIPE,
+      id: "community:44",
+      source: "community" as const,
+      title: "Community Stew",
+      ingredients: ["peanuts"],
+      allergens: [{ id: "peanuts" as const, viaDerived: false }],
+    };
+    beforeEach(() => {
+      mockFeedRecipe.value = COMMUNITY;
+      mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    });
+
+    it("is added to the day too, after its own allergens are checked", async () => {
+      renderComponent(<RecipeBrowserScreen />);
+      fireEvent.click(await screen.findByText("Community Stew"));
+      await waitFor(() => expect(mockGoBack).toHaveBeenCalledOnce());
+      // Never by id: the same number is another recipe among the user's own.
+      expect(mockConfirmPick).toHaveBeenCalledWith({
+        slot: { plannedDate: "2026-09-02", mealType: "dinner" },
+        meal: { allergens: COMMUNITY.allergens },
+      });
+      expect(mockMutateAsync).toHaveBeenCalledExactlyOnceWith({
+        communityRecipeId: 44,
+        plannedDate: "2026-09-02",
+        mealType: "dinner",
+      });
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it("with no ingredients counts as not checked, never as safe", async () => {
+      mockFeedRecipe.value = {
+        ...COMMUNITY,
+        ingredients: [],
+        allergens: [],
+      } as typeof COMMUNITY;
+      renderComponent(<RecipeBrowserScreen />);
+      fireEvent.click(await screen.findByText("Community Stew"));
+      await waitFor(() =>
+        expect(mockConfirmPick).toHaveBeenCalledWith(
+          expect.objectContaining({ meal: { allergens: null } }),
+        ),
+      );
+    });
+
+    it("is not added when the user cancels at the allergy warning", async () => {
+      mockConfirmPick.mockResolvedValueOnce({ proceed: false, note: null });
+      renderComponent(<RecipeBrowserScreen />);
+      fireEvent.click(await screen.findByText("Community Stew"));
+      await waitFor(() => expect(mockConfirmPick).toHaveBeenCalled());
+      expect(mockMutateAsync).not.toHaveBeenCalled();
+      expect(mockGoBack).not.toHaveBeenCalled();
+    });
+
+    it("still opens when no day is given", async () => {
+      mockRouteParams.value = {};
+      renderComponent(<RecipeBrowserScreen />);
+      fireEvent.click(await screen.findByText("Community Stew"));
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith(
+          "FeaturedRecipeDetail",
+          expect.objectContaining({ recipeId: 44 }),
+        ),
+      );
+      expect(mockMutateAsync).not.toHaveBeenCalled();
+    });
+  });
+
+  it("adds one recipe however fast two taps come", async () => {
+    mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    let answer = () => {};
+    mockMutateAsync.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ id: 1 });
+      }),
+    );
+    renderComponent(<RecipeBrowserScreen />);
+    const card = await screen.findByText("Test Personal Recipe");
+    fireEvent.click(card);
+    fireEvent.click(card);
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalled());
+    await act(async () => answer());
+    expect(mockMutateAsync).toHaveBeenCalledOnce();
+    expect(mockGoBack).toHaveBeenCalledOnce();
+  });
+
+  it("says what a tap does, only when it adds", async () => {
+    mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    const { unmount } = renderComponent(<RecipeBrowserScreen />);
+    expect(
+      screen.getByText("Tap a recipe to add it to Wednesday Dinner"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Test Personal Recipe").getAttribute("data-adds"),
+    ).toBe("true");
+    unmount();
+    mockRouteParams.value = {};
+    renderComponent(<RecipeBrowserScreen />);
+    expect(screen.queryByText(/Tap a recipe to add/)).toBeNull();
+    expect(
+      screen.getByText("Test Personal Recipe").getAttribute("data-adds"),
+    ).toBe("false");
   });
 
   it("falls back to browse-only when no plannedDate is supplied", async () => {

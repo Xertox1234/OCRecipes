@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   StyleSheet,
@@ -30,6 +36,7 @@ import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 
 import { ThemedText } from "@/components/ThemedText";
+import { isDuplicateInFlight } from "@/lib/api-error";
 import {
   SkeletonBox,
   SkeletonLoadingRegion,
@@ -50,7 +57,10 @@ import {
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import { useAddMealPlanItem } from "@/hooks/useMealPlan";
 import { useConfirmPlanPick } from "@/hooks/useConfirmPlanPick";
-import { withAllergenNote } from "@/components/meal-plan/pick-allergen-utils";
+import {
+  pickedFromRecipe,
+  withAllergenNote,
+} from "@/components/meal-plan/pick-allergen-utils";
 import {
   useFavouriteRecipeIds,
   useToggleFavouriteRecipe,
@@ -89,7 +99,10 @@ import {
 import type { MealPlanStackParamList } from "@/navigation/MealPlanStackNavigator";
 import type { RecipeBrowserScreenNavigationProp } from "@/types/navigation";
 import { planBannerA11yLabel } from "@/components/coach/coach-chat-utils";
-import { formatPlanAddSuccess } from "@/components/meal-plan/plan-add-copy";
+import {
+  formatPlanAddHint,
+  formatPlanAddSuccess,
+} from "@/components/meal-plan/plan-add-copy";
 import { useDelayedLoadingAnnouncement } from "@/hooks/useDelayedLoadingAnnouncement";
 
 // One 44pt filter row plus the header area's bottom padding.
@@ -439,33 +452,36 @@ export default function RecipeBrowserScreen() {
     [makeSuggestion, resetIdeas],
   );
 
+  // A second quick tap comes before the render that disables the card.
+  const adding = useRef(false);
   const handleRecipePress = useCallback(
     async (item: SearchableRecipe) => {
+      if (adding.current) return;
       haptics.selection();
       const detailParams = detailParamsForSearchResult(item);
       const numericId = detailParams.recipeId;
 
-      if (item.source === "community") {
-        navigation.navigate("FeaturedRecipeDetail", detailParams);
-        return;
-      }
-
-      // Personal recipe
       if (isBrowseOnly) {
         navigation.navigate("FeaturedRecipeDetail", detailParams);
         return;
       }
 
+      const isCommunity = item.source === "community";
+      adding.current = true;
       setAddingId(item.id);
+      AccessibilityInfo.announceForAccessibility(`Adding ${item.title}`);
       try {
         // The allergen check against whoever the meal is for comes first.
         const pick = await confirmPick({
           slot: { plannedDate, mealType },
-          meal: { recipeId: numericId },
+          // A community recipe is not one of the user's own yet.
+          meal: isCommunity ? pickedFromRecipe(item) : { recipeId: numericId },
         });
         if (!pick.proceed) return;
         await addMealPlanItem({
-          recipeId: numericId,
+          ...(isCommunity
+            ? { communityRecipeId: numericId }
+            : { recipeId: numericId }),
           plannedDate,
           mealType,
         });
@@ -477,9 +493,11 @@ export default function RecipeBrowserScreen() {
           ),
         );
         navigation.goBack();
-      } catch {
+      } catch (error) {
+        if (isDuplicateInFlight(error)) return;
         toast.error("Couldn't add the recipe to your plan. Please try again.");
       } finally {
+        adding.current = false;
         setAddingId(null);
       }
     },
@@ -759,6 +777,15 @@ export default function RecipeBrowserScreen() {
         />
       </Animated.View>
 
+      {isBrowseOnly ? null : (
+        <ThemedText
+          type="small"
+          style={[styles.addHint, { color: theme.textSecondary }]}
+        >
+          {formatPlanAddHint(plannedDate, mealType)}
+        </ThemedText>
+      )}
+
       {/* AI meal plan summary banner */}
       {planDays && planDays.length > 0 && (
         <View
@@ -802,6 +829,8 @@ export default function RecipeBrowserScreen() {
       {showDiscovery ? (
         <RecipeDiscoveryFeed
           onOpenRecipe={handleRecipePress}
+          adds={!isBrowseOnly}
+          addingId={addingId}
           onSeePreset={(key) => {
             haptics.selection();
             if (key === "pantry")
@@ -976,6 +1005,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: Spacing.xl,
   },
+  addHint: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm },
   planBanner: {
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.md,

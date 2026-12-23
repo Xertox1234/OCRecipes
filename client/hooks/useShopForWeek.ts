@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "@/context/ToastContext";
 import {
+  fetchGroceryList,
+  groceryListKey,
   useCreateGroceryList,
   useDeleteGroceryList,
   useGroceryListDetail,
@@ -12,6 +14,7 @@ import {
 import { ApiError } from "@/lib/api-error";
 import { lastPlanDay } from "@/components/coach/full-week-utils";
 import { ErrorCode } from "@shared/constants/error-codes";
+import type { GroceryListItem } from "@shared/schema";
 
 export interface WeekShopping {
   /** The list last made here; null once it is deleted in Groceries. */
@@ -28,21 +31,32 @@ export interface WeekShopping {
   undoing: boolean;
   shop: (startDate: string, meals: string) => void;
   open: () => void;
-  undo: () => void;
+  /** False when it did not begin (offline, or busy). */
+  undo: () => boolean;
 }
 
 /** "12 items" */
 export const itemCount = (count: number) =>
   `${count} ${count === 1 ? "item" : "items"}`;
 
+/** What a list holds, whatever the order: Undo is only for one untouched. */
+const contents = (items: readonly GroceryListItem[]) =>
+  items
+    .map((i) =>
+      [i.id, i.quantity, i.unit, i.count, i.isChecked, i.addedToPantry].join(
+        ":",
+      ),
+    )
+    .sort()
+    .join();
+
 function whyNot(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === ErrorCode.LIMIT_REACHED) {
       return "This week needs too many items for one list. Choose fewer days in Groceries.";
     }
-    // How the server refuses a 51st list.
-    if (error.status === 400) {
-      return "Couldn't make that list. If you have 50 lists, delete one first.";
+    if (error.code === ErrorCode.GROCERY_LISTS_FULL) {
+      return "You have 50 grocery lists, the most you can keep. Delete one in Groceries first.";
     }
   }
   return "Couldn't make the grocery list. Try again.";
@@ -55,6 +69,7 @@ function whyNot(error: unknown): string {
  */
 export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
   const toast = useToast();
+  const queryClient = useQueryClient();
   // Every failure is said here.
   const create = useCreateGroceryList({ silentError: true });
   const remove = useDeleteGroceryList({ silentError: true });
@@ -64,6 +79,7 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
     meals: string;
     undone: boolean;
     at: number;
+    contents: string;
   } | null>(null);
   const lists = useGroceryLists({ enabled: !!made && !made.undone });
   const opened = useGroceryListDetail(made?.id ?? 0, { enabled: false });
@@ -88,7 +104,6 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
   const busy = useRef(false);
 
   const run = async (kind: "making" | "undoing", work: () => Promise<void>) => {
-    if (busy.current) return;
     busy.current = true;
     setWorking(kind);
     AccessibilityInfo.announceForAccessibility(
@@ -106,6 +121,7 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
       const created = await create.mutateAsync({
         startDate,
         endDate: lastPlanDay(startDate),
+        skipEaten: true,
       });
       const count = created.items.length;
       if (count === 0) {
@@ -122,6 +138,7 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
         meals,
         undone: false,
         at: Date.now(),
+        contents: contents(created.items),
       });
       AccessibilityInfo.announceForAccessibility(
         `Grocery list made, ${itemCount(count)}`,
@@ -131,8 +148,18 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
     }
   };
 
-  const takeBack = async (id: number) => {
+  const takeBack = async (id: number, untouched: string) => {
     try {
+      // The Coach or a recipe can have added to it without opening it.
+      const current = await fetchGroceryList(id);
+      if (contents(current.items) !== untouched) {
+        // Now it counts as opened, so Undo goes.
+        queryClient.setQueryData(groceryListKey(id), current);
+        toast.info(
+          "This list has changed since, so it was kept. You can delete it in Groceries.",
+        );
+        return;
+      }
       await remove.mutateAsync(id);
     } catch (error) {
       // 404: deleted in Groceries already.
@@ -145,7 +172,8 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
   };
 
   // Sent offline, either would wait and run once back online, unasked.
-  const online = (what: string) => {
+  const free = (what: string) => {
+    if (busy.current) return false;
     if (onlineManager.isOnline()) return true;
     toast.error(`You're offline. Connect to ${what} a grocery list.`);
     return false;
@@ -156,13 +184,15 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
     making: working === "making",
     undoing: working === "undoing",
     shop: (startDate, meals) => {
-      if (online("make")) void run("making", () => make(startDate, meals));
+      if (free("make")) void run("making", () => make(startDate, meals));
     },
     open: () => {
       if (list) onOpen(list.id);
     },
     undo: () => {
-      if (list && online("undo")) void run("undoing", () => takeBack(list.id));
+      if (!made || !free("undo")) return false;
+      void run("undoing", () => takeBack(made.id, made.contents));
+      return true;
     },
   };
 }

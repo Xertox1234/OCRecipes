@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook, act } from "@testing-library/react";
 
+import { ApiError } from "@/lib/api-error";
 import { usePlanSuggestFlow } from "../usePlanSuggestFlow";
 import type { MealSuggestion } from "@shared/types/meal-suggestions";
 
@@ -73,6 +74,17 @@ describe("usePlanSuggestFlow", () => {
     expect(result.current.suggestModalVisible).toBe(false);
     expect(result.current.showUpgradeModal).toBe(true);
     expect(haptics.notification).toHaveBeenCalledWith("warning");
+  });
+
+  it("says nothing for a double tap: the first request owns the outcome", async () => {
+    mockAdd.mockRejectedValue(
+      new ApiError("409: saving", "REQUEST_IN_FLIGHT", 409),
+    );
+    const { result } = setup();
+    await act(async () => {
+      await result.current.handleSelectSuggestion(suggestion);
+    });
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("adds the chosen suggestion to the day and meal, toasts and closes", async () => {

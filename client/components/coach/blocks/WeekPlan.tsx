@@ -146,6 +146,7 @@ export default function WeekPlan({ snapshot }: Props) {
       {shopping?.list ? (
         <ListReceipt
           list={shopping.list}
+          undoing={shopping.undoing}
           // Once opened it may have been changed, and Undo deletes it whole.
           onUndo={
             shopping.making || shopping.list.opened ? undefined : shopping.undo
@@ -158,20 +159,24 @@ export default function WeekPlan({ snapshot }: Props) {
 
 function ListReceipt({
   list,
+  undoing,
   onUndo,
 }: {
   list: NonNullable<WeekShopping["list"]>;
-  onUndo?: () => void;
+  undoing: boolean;
+  onUndo?: () => boolean;
 }) {
   const ref = useRef<ViewInstance>(null);
-  // Undo goes once it has worked: the screen reader moves to what it did, on
-  // the card where it was pressed.
+  // Undo goes once it has worked, or the list turned out changed and was kept:
+  // the screen reader moves to the line, on the card where it was pressed.
   const pressed = useRef(false);
   useEffect(() => {
-    if (!list.undone) return;
-    if (pressed.current) focusForScreenReader(ref);
+    if (undoing && !list.undone) return;
+    if (pressed.current && (list.undone || list.opened)) {
+      focusForScreenReader(ref);
+    }
     pressed.current = false;
-  }, [list.undone]);
+  }, [list.undone, list.opened, undoing]);
   return (
     <Receipt
       key={list.id}
@@ -182,8 +187,8 @@ function ListReceipt({
       onUndo={
         onUndo &&
         (() => {
-          pressed.current = true;
-          onUndo();
+          // A second press is refused, and mustn't forget the first.
+          if (onUndo()) pressed.current = true;
         })
       }
     />

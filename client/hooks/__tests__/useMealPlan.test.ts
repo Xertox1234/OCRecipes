@@ -105,6 +105,26 @@ describe("useMealPlan", () => {
       expect(invalidateSpy).toHaveBeenCalled();
     });
 
+    it("refreshes the user's recipes after a community recipe, which is copied into them", async () => {
+      const { wrapper, queryClient } = createQueryWrapper();
+      mockApiRequest.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ id: 1 }),
+      });
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+      const { result } = renderHook(() => useAddMealPlanItem(), { wrapper });
+      await act(async () => {
+        await result.current.mutateAsync({
+          communityRecipeId: 44,
+          plannedDate: "2024-01-01",
+          mealType: "dinner",
+        });
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["/api/meal-plan/recipes"],
+      });
+    });
+
     it("also invalidates recipe lists when an inline recipe is sent", async () => {
       const { wrapper, queryClient } = createQueryWrapper();
       mockApiRequest.mockResolvedValue({
