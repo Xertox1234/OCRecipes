@@ -50,8 +50,9 @@ import {
   COACH_PHOTO_USER_TEXT,
 } from "@shared/lib/coach-photo";
 
-// When to look again for a photo's answer the first refetch missed.
+// When to look again for an answer the first refetch missed.
 const LATE_REFRESH_MS = [3000, 8000, 15000];
+const REPLY_NOT_LOADED = "Couldn't load the reply. Check your connection.";
 
 export function useCoachHomeTurn({
   pages,
@@ -141,28 +142,32 @@ export function useCoachHomeTurn({
     // A small food the Coach logged at once: no Save tap refreshed the day.
     // With no cards at hand, the saved reply is asked instead.
     invalidateAll(arrivedSavedRefreshKeys(blocks ?? []));
-    if (blocks) {
-      void refreshCoachTimeline(queryClient);
-    } else {
-      const refreshed = refreshTurn();
-      // The server had nothing to answer and took the question back out (a
-      // tap on a search card another device already used): nothing will
-      // arrive to end the turn, so end it here.
-      if (fullText.trim().length === 0) {
-        void refreshed.then((outcome) => {
-          if (outcome === "saved") return;
-          if (typed) setInputText((prev) => keepUnsent(prev, sentText));
-          if (outcome === "unread") {
-            setError("Couldn't load the reply. Check your connection.");
-          }
-          setSentText(null);
-          setPendingReply(null);
-        });
+    const wordless = fullText.trim().length === 0;
+    void refreshTurn().then((outcome) => {
+      if (outcome === "saved") return;
+      if (blocks) {
+        // It was answered, but its saved copy did not come: look again soon.
+        // A written answer stays on screen until then. A card on its own has
+        // nothing to show, so let the chat go; the question is not given
+        // back, as sending it again would spend another message.
+        setLateAfter(idAtSend);
+        refreshSoon();
+        if (!wordless) return;
+        setError(REPLY_NOT_LOADED);
+      } else {
+        // No words and no cards: the server had nothing to answer and took
+        // the question back out (a tap on a search card another device
+        // already used). Nothing will arrive to end the turn.
+        if (!wordless) return;
+        if (typed) setInputText((prev) => keepUnsent(prev, sentText));
+        if (outcome === "unread") setError(REPLY_NOT_LOADED);
       }
-    }
+      setSentText(null);
+      setPendingReply(null);
+    });
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
-    if (fullText.trim().length > 0) {
+    if (!wordless) {
       AccessibilityInfo.announceForAccessibility(fullText);
     }
   };

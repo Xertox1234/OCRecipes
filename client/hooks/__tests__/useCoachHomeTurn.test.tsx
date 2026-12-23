@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { useCoachHomeTurn } from "../useCoachHomeTurn";
@@ -414,12 +414,75 @@ describe("useCoachHomeTurn", () => {
   });
 
   it("waits for the saved copy of a reply that is only a card", async () => {
-    const { result } = setup();
+    let arrive = () => {};
+    const { result, client } = setup();
+    vi.mocked(refreshCoachTimeline).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          arrive = () => {
+            client.setQueryData(["/api/chat/timeline"], {
+              pages: [
+                {
+                  messages: [
+                    {
+                      id: 12,
+                      role: "assistant",
+                      content: "",
+                      createdAt: "2026-12-22T12:00:00Z",
+                    },
+                  ],
+                },
+              ],
+              pageParams: [undefined],
+            });
+            resolve(true);
+          };
+        }),
+    );
     await act(async () => void (await result.current.send("a soup")));
     await act(async () =>
       stream.options?.onDone("", [{ type: "recipe_results" }]),
     );
     expect(result.current.sentText).toBe("a soup");
     expect(result.current.pendingReply).toBe("");
+    await act(async () => arrive());
+    expect(result.current.error).toBeNull();
+  });
+
+  describe("when the chat can't be read after the answer came", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+    });
+
+    it("lets the chat go for a card on its own, and looks again", async () => {
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(false);
+      const { result } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () =>
+        stream.options?.onDone("", [{ type: "recipe_results" }]),
+      );
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.error).toBe(
+        "Couldn't load the reply. Check your connection.",
+      );
+      // It was answered: sending it again would spend another message.
+      expect(result.current.inputText).toBe("");
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps a written answer on screen, and looks again", async () => {
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(false);
+      const { result } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () => stream.options?.onDone("Try a tomato soup.", []));
+      expect(result.current.pendingReply).toBe("Try a tomato soup.");
+      expect(result.current.error).toBeNull();
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(2);
+    });
   });
 });

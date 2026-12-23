@@ -147,6 +147,16 @@ describe("CoachCardHost", () => {
       expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
     });
 
+    it("go off when a voice call starts under them", () => {
+      const same = finder();
+      const { rerender } = renderComponent(
+        <CoachCardHost {...props} finder={same} />,
+      );
+      expect(screen.getByText(/card recipe_results active/)).toBeTruthy();
+      rerender(<CoachCardHost {...props} finder={same} finderPaused />);
+      expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
+    });
+
     it("fold on an older reply and open read-only", () => {
       renderComponent(
         <CoachCardHost {...props} live={false} finder={finder()} />,

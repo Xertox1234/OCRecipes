@@ -145,7 +145,7 @@ describe("blockReceipt: recipe search", () => {
 });
 
 describe("hasFinderCard", () => {
-  it("marks a reply whose text only repeats its search card", () => {
+  it("marks a reply that holds a search card", () => {
     const results = { type: "recipe_results" } as unknown as CoachBlock;
     expect(hasFinderCard([recipe, results])).toBe(true);
     expect(hasFinderCard([recipe])).toBe(false);
