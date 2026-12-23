@@ -633,7 +633,19 @@ describe("CoachBarcodeScanScreen", () => {
   it("does not report a code it could place", () => {
     openArmed();
     hold("4006381333931");
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("treats a box with no size as no place", () => {
+    openArmed();
+    const empty = { x: 187, y: 406, width: 0, height: 0 };
+    holdFrames(UNPLACED_BARCODE_HOLD_MS - 100, ["4006381333931", empty]);
+    expect(screen.getByText("Hold steady…")).toBeDefined();
+    advance(100);
+    frame(["4006381333931", empty]);
+    expect(screen.getByText("Reading the barcode…")).toBeDefined();
+    expect(logger.error).toHaveBeenCalledOnce();
   });
 
   it("scans from anywhere in view with a screen reader on", async () => {

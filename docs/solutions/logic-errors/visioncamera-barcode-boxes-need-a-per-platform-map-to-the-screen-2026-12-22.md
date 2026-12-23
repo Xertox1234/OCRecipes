@@ -4,7 +4,7 @@ track: bug
 category: logic-errors
 tags: [react-native, camera, barcode, vision-camera, scanning]
 module: camera
-applies_to: ["client/camera/**/*.ts", "client/camera/**/*.tsx", "client/screens/ScanScreen.tsx"]
+applies_to: ["client/camera/**/*.ts", "client/camera/**/*.tsx", "client/screens/ScanScreen.tsx", "client/screens/CoachBarcodeScanScreen.tsx"]
 symptoms: ["The scanner locks a barcode anywhere on screen", "The scan frame moves, but not onto the barcode", "A position check works on iOS and does nothing on Android"]
 created: 2026-12-22
 severity: medium

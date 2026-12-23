@@ -153,10 +153,12 @@ export function BarcodeViewfinder({
   }, [conf, confidence]);
 
   // Closing on a barcode is a spring, which carries its speed as the code
-  // moves; every other change of place or shape is a short glide.
+  // moves; every other change of place or shape is a short glide. While the
+  // fill or the sweep shows, the corners jump with the box that holds it.
+  const filled = sweeping || found;
   useEffect(() => {
     const move = (value: number) => {
-      if (reducedMotion) return value;
+      if (reducedMotion || filled) return value;
       return hugging
         ? withSpring(value, reticleHugSpringConfig)
         : withTiming(value, expandTimingConfig);
@@ -175,6 +177,7 @@ export function BarcodeViewfinder({
     width,
     height,
     hugging,
+    filled,
     reducedMotion,
   ]);
 
@@ -219,8 +222,8 @@ export function BarcodeViewfinder({
       style={StyleSheet.absoluteFill}
     >
       <Animated.View style={[StyleSheet.absoluteFill, frameStyle]}>
-        {/* Where the frame comes to rest: the fill and the sweep play only
-            once it has, so this box does not animate. */}
+        {/* Where the frame comes to rest. It holds the fill and the sweep,
+            and the corners keep to it while either shows. */}
         <View
           testID="barcode-viewfinder-area"
           style={[
