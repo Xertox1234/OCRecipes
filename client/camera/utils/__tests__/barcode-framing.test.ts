@@ -171,6 +171,7 @@ describe("pickBarcodeSighting", () => {
     const wobble = read("A", rect(45, 360, 160, 80)); // 25pt past the edge
     expect(pickBarcodeSighting([wobble], FRAME, "A")?.framing).toBe("inside");
     expect(pickBarcodeSighting([wobble], FRAME, null)?.framing).toBe("outside");
+    expect(pickBarcodeSighting([wobble], FRAME, "B")?.framing).toBe("outside");
   });
 
   it("reports a code outside the frame as outside", () => {
