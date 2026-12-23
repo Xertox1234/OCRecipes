@@ -4,6 +4,14 @@ import {
   useSpeechRecognitionEvent,
 } from "expo-speech-recognition";
 import { setMicLive } from "@/lib/mic-live";
+import {
+  abortSession,
+  claimMicrophone,
+  hasMicrophone,
+  releaseMicrophone,
+  sessionEnded,
+  type SpeechListener,
+} from "@/lib/speech-session";
 import { VOLUME_SILENT } from "@/lib/volume-scale";
 
 // Set once an on-device session fails for a reason other than silence or our
@@ -19,52 +27,6 @@ function wantsOnDevice(): boolean {
     return ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
   } catch {
     return false;
-  }
-}
-
-// The phone has one recogniser, and its events reach every mounted hook
-// (Quick Log stays mounted behind other tabs, and sends a final result off to
-// be parsed). Only the hook that started the session takes them.
-interface Listener {
-  /** Another hook takes the microphone. */
-  lost: () => void;
-}
-let owner: Listener | null = null;
-
-// The session the phone has open, until it says "end".
-let session: { aborted: boolean } | null = null;
-const waitingForEnd = new Set<() => void>();
-/** The phone answers an abort well within this. */
-const END_WAIT_MS = 500;
-
-function sessionEnded(): void {
-  session = null;
-  waitingForEnd.forEach((done) => done());
-  waitingForEnd.clear();
-}
-
-/** Once per session: each abort is answered with an "end" of its own. */
-function abortSession(): void {
-  if (!session || session.aborted) return;
-  const aborted = session;
-  aborted.aborted = true;
-  // Nobody may be mounted to hear the end.
-  setTimeout(() => {
-    if (session === aborted) sessionEnded();
-  }, END_WAIT_MS);
-  ExpoSpeechRecognitionModule.abort();
-}
-
-/**
- * Closes the open session before another starts: iOS sends the old one's
- * "end" after the new one's "start", which would end the new one here while
- * the phone keeps recording.
- */
-async function closeSession(): Promise<void> {
-  while (session) {
-    const ended = new Promise<void>((resolve) => waitingForEnd.add(resolve));
-    abortSession();
-    await ended;
   }
 }
 
@@ -93,7 +55,7 @@ export function useSpeechToText() {
   // permission or the old session's end is awaited.
   const wantedRef = useRef<object | null>(null);
 
-  const me = useRef<Listener>({ lost: () => {} });
+  const me = useRef<SpeechListener>({ lost: () => {} });
   useEffect(() => {
     me.current.lost = () => {
       setMicLive(false);
@@ -105,7 +67,7 @@ export function useSpeechToText() {
   }, []);
 
   useSpeechRecognitionEvent("start", () => {
-    if (owner !== me.current) return;
+    if (!hasMicrophone(me.current)) return;
     activeRef.current = true;
     setMicLive(true);
     setIsListening(true);
@@ -115,7 +77,7 @@ export function useSpeechToText() {
 
   useSpeechRecognitionEvent("end", () => {
     sessionEnded();
-    if (owner !== me.current) return;
+    if (!hasMicrophone(me.current)) return;
     setMicLive(false);
     activeRef.current = false;
     startedRef.current = false;
@@ -131,7 +93,7 @@ export function useSpeechToText() {
   });
 
   useSpeechRecognitionEvent("error", (event) => {
-    if (owner !== me.current) return;
+    if (!hasMicrophone(me.current)) return;
     setMicLive(false);
     activeRef.current = false;
     startedRef.current = false;
@@ -197,11 +159,11 @@ export function useSpeechToText() {
       return;
     }
 
-    if (owner !== me.current) owner?.lost();
-    await closeSession();
-    if (wantedRef.current !== wanted) return;
-    owner = me.current;
-    session = { aborted: false };
+    const mine = await claimMicrophone(
+      me.current,
+      () => wantedRef.current === wanted,
+    );
+    if (!mine) return;
     startedRef.current = true;
     onDeviceRef.current = wantsOnDevice();
     ExpoSpeechRecognitionModule.start({
@@ -219,7 +181,7 @@ export function useSpeechToText() {
   const stopListening = useCallback(() => {
     wantedRef.current = null;
     startedRef.current = false;
-    if (owner === me.current) ExpoSpeechRecognitionModule.stop();
+    if (hasMicrophone(me.current)) ExpoSpeechRecognitionModule.stop();
   }, []);
 
   // Ends at once and throws away what was heard: stop() would still deliver
@@ -228,7 +190,7 @@ export function useSpeechToText() {
     wantedRef.current = null;
     activeRef.current = false;
     startedRef.current = false;
-    if (owner === me.current) {
+    if (hasMicrophone(me.current)) {
       setMicLive(false);
       abortSession();
     }
@@ -248,10 +210,7 @@ export function useSpeechToText() {
     return () => {
       wantedRef.current = null;
       if (startedRef.current) abortSession();
-      if (owner === mine) {
-        setMicLive(false);
-        owner = null;
-      }
+      releaseMicrophone(mine);
     };
   }, []);
 

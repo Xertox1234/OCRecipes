@@ -299,7 +299,7 @@ describe("useSpeechToText", () => {
     expect(mockAbort).toHaveBeenCalledOnce();
   });
 
-  it.each(["unmounted", "cancelled"])(
+  it.each(["unmounted", "cancelled", "stopped"])(
     "never opens once %s while the permission was being asked",
     async (how) => {
       let answer: (value: { granted: boolean }) => void = () => {};
@@ -311,7 +311,8 @@ describe("useSpeechToText", () => {
       const { result, unmount } = renderHook(() => useSpeechToText());
       const started = result.current.startListening();
       if (how === "unmounted") unmount();
-      else act(() => result.current.cancelListening());
+      else if (how === "cancelled") act(() => result.current.cancelListening());
+      else act(() => result.current.stopListening());
       await act(async () => {
         answer({ granted: true });
         await started;
@@ -391,6 +392,36 @@ describe("useSpeechToText", () => {
       mockAbort.mockClear();
       second.unmount();
       expect(mockAbort).toHaveBeenCalledOnce();
+    });
+
+    it("two waiting for the same ending: only the last one opens", async () => {
+      const first = renderHook(() => useSpeechToText()).result;
+      const second = renderHook(() => useSpeechToText()).result;
+      const third = renderHook(() => useSpeechToText()).result;
+      await listen(first);
+      mockStart.mockClear();
+      mockAbort.mockImplementation(() => {});
+      await act(async () => {
+        void second.current.startListening();
+        void third.current.startListening();
+      });
+      await act(async () => answerAbort());
+      expect(mockStart).toHaveBeenCalledOnce();
+      act(() => emit("start", null));
+      expect(second.current.isListening).toBe(false);
+      expect(third.current.isListening).toBe(true);
+    });
+
+    it("stays shut when cancelled while the old session was ending", async () => {
+      const first = renderHook(() => useSpeechToText()).result;
+      const second = renderHook(() => useSpeechToText()).result;
+      await listen(first);
+      mockStart.mockClear();
+      mockAbort.mockImplementation(() => {});
+      await act(async () => void second.current.startListening());
+      act(() => second.current.cancelListening());
+      await act(async () => answerAbort());
+      expect(mockStart).not.toHaveBeenCalled();
     });
 
     it("opens anyway when the phone never says the old one ended", async () => {
