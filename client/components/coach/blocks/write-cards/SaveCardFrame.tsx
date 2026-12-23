@@ -230,17 +230,19 @@ export function SaveCardFrame(props: Props) {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <View
-                style={[styles.tick, { backgroundColor: theme.buttonText }]}
-              >
-                <Feather name="check" size={28} color={theme.successSolid} />
+              <View style={styles.flashWords}>
+                <View
+                  style={[styles.tick, { backgroundColor: theme.buttonText }]}
+                >
+                  <Feather name="check" size={28} color={theme.successSolid} />
+                </View>
+                <ThemedText
+                  type="h4"
+                  style={[styles.flashText, { color: theme.buttonText }]}
+                >
+                  {props.savedWords}
+                </ThemedText>
               </View>
-              <ThemedText
-                type="h4"
-                style={[styles.flashText, { color: theme.buttonText }]}
-              >
-                {props.savedWords}
-              </ThemedText>
             </Animated.View>
           ) : null}
         </View>
@@ -256,6 +258,13 @@ const styles = StyleSheet.create({
   busy: { opacity: 0.6 },
   flash: {
     ...StyleSheet.absoluteFill,
+    justifyContent: "flex-end",
+  },
+  // Centred in a short card. In one taller than the screen, near Save: its
+  // middle can be scrolled out of sight.
+  flashWords: {
+    height: "100%",
+    maxHeight: 300,
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.sm,
