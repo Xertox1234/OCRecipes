@@ -44,8 +44,13 @@ function fakeSession() {
   const calls: string[] = [];
   const requestReply = vi.fn(() => void calls.push("reply"));
   const speakLine = vi.fn(() => void calls.push("speak"));
-  const session = { requestReply, speakLine } as unknown as VoiceSession;
-  return { session, calls, requestReply, speakLine };
+  const forgetUserTurn = vi.fn(() => void calls.push("forget"));
+  const session = {
+    requestReply,
+    speakLine,
+    forgetUserTurn,
+  } as unknown as VoiceSession;
+  return { session, calls, requestReply, speakLine, forgetUserTurn };
 }
 
 describe("decideUserTurn", () => {
@@ -140,6 +145,16 @@ describe("handleUserTranscript", () => {
       ocr_kind: "not_caught",
     });
     expect(f.requestReply).not.toHaveBeenCalled();
+  });
+
+  it("deletes a handed-off, empty or failed turn from the model's conversation, never an ordinary one", async () => {
+    const f = fakeSession();
+    await handleUserTranscript(f.session, "What's a good snack?", "u0");
+    expect(f.forgetUserTurn).not.toHaveBeenCalled();
+    await handleUserTranscript(f.session, SAFETY, "u1");
+    await handleUserTranscript(f.session, "  ", "u2");
+    handleTranscriptFailed(f.session, "u3");
+    expect(f.forgetUserTurn.mock.calls).toEqual([["u1"], ["u2"], ["u3"]]);
   });
 });
 
