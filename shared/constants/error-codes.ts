@@ -10,6 +10,8 @@ export const ErrorCode = {
   RATE_LIMITED: "RATE_LIMITED",
   PREMIUM_REQUIRED: "PREMIUM_REQUIRED",
   LIMIT_REACHED: "LIMIT_REACHED",
+  /** The user has as many grocery lists as they can. */
+  GROCERY_LISTS_FULL: "GROCERY_LISTS_FULL",
   UNAUTHORIZED: "UNAUTHORIZED",
   EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",
   /** Uniform reset-password failure: wrong, expired, used-up, or no code — never says which. */

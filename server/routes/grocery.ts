@@ -44,6 +44,8 @@ const generateGroceryListSchema = z.object({
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   title: z.string().min(1).max(200).optional(),
   deductPantry: z.boolean().optional(),
+  /** Leave out planned meals already logged. */
+  skipEaten: z.boolean().default(false),
 });
 
 /** Packs of a measured size ("2 × 500 g" is 2). */
@@ -191,6 +193,7 @@ export function register(app: Express): void {
           parsed.data.startDate,
           parsed.data.endDate,
           { active: family.active, profileCount: family.profileCount },
+          { skipEaten: parsed.data.skipEaten },
         );
 
         // Aggregate
@@ -253,7 +256,7 @@ export function register(app: Express): void {
             res,
             400,
             "Maximum of 50 grocery lists reached",
-            ErrorCode.VALIDATION_ERROR,
+            ErrorCode.GROCERY_LISTS_FULL,
           );
           return;
         }

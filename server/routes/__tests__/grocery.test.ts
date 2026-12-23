@@ -132,7 +132,52 @@ describe("Grocery Routes", () => {
         "2025-01-01",
         "2025-01-07",
         { active: true, profileCount: 3 },
+        { skipEaten: false },
       );
+    });
+
+    it("leaves out meals already eaten when asked", async () => {
+      vi.mocked(storage.getMealPlanIngredientsForDateRange).mockResolvedValue(
+        [],
+      );
+      vi.mocked(generateGroceryItems).mockReturnValue([]);
+      vi.mocked(storage.createGroceryListWithLimitCheck).mockResolvedValue({
+        list: mockList,
+        items: [],
+        skipped: 0,
+      });
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists")
+        .set("Authorization", "Bearer token")
+        .send({
+          startDate: "2025-01-01",
+          endDate: "2025-01-07",
+          skipEaten: true,
+        });
+      expect(res.status).toBe(201);
+      expect(storage.getMealPlanIngredientsForDateRange).toHaveBeenCalledWith(
+        expect.any(String),
+        "2025-01-01",
+        "2025-01-07",
+        expect.anything(),
+        { skipEaten: true },
+      );
+    });
+
+    it("says when the user has as many lists as they can", async () => {
+      vi.mocked(storage.getMealPlanIngredientsForDateRange).mockResolvedValue(
+        [],
+      );
+      vi.mocked(generateGroceryItems).mockReturnValue([]);
+      vi.mocked(storage.createGroceryListWithLimitCheck).mockResolvedValue(
+        null,
+      );
+      const res = await request(app)
+        .post("/api/meal-plan/grocery-lists")
+        .set("Authorization", "Bearer token")
+        .send({ startDate: "2025-01-01", endDate: "2025-01-07" });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("GROCERY_LISTS_FULL");
     });
 
     it("refuses a range with more items than one list holds", async () => {
