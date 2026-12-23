@@ -6,14 +6,24 @@ import { useToast } from "@/context/ToastContext";
 import {
   useCreateGroceryList,
   useDeleteGroceryList,
+  useGroceryListDetail,
+  useGroceryLists,
 } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
 import { lastPlanDay } from "@/components/coach/full-week-utils";
 import { ErrorCode } from "@shared/constants/error-codes";
 
 export interface WeekShopping {
-  /** The list last made here; `meals` says which meals it was made for. */
-  list: { id: number; count: number; meals: string; undone: boolean } | null;
+  /** The list last made here; null once it is deleted in Groceries. */
+  list: {
+    id: number;
+    count: number;
+    /** The meals it was made for (`shoppingKey`). */
+    meals: string;
+    undone: boolean;
+    /** Seen on its own screen, where it can be changed. */
+    opened: boolean;
+  } | null;
   making: boolean;
   undoing: boolean;
   shop: (startDate: string, meals: string) => void;
@@ -48,7 +58,31 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
   // Every failure is said here.
   const create = useCreateGroceryList({ silentError: true });
   const remove = useDeleteGroceryList({ silentError: true });
-  const [list, setList] = useState<WeekShopping["list"]>(null);
+  const [made, setMade] = useState<{
+    id: number;
+    count: number;
+    meals: string;
+    undone: boolean;
+    at: number;
+  } | null>(null);
+  const lists = useGroceryLists({ enabled: !!made && !made.undone });
+  const opened = useGroceryListDetail(made?.id ?? 0, { enabled: false });
+  // Lists read before this one was made don't have it either.
+  const deleted =
+    !!made &&
+    !made.undone &&
+    lists.dataUpdatedAt > made.at &&
+    !lists.data?.some(({ id }) => id === made.id);
+  const list: WeekShopping["list"] =
+    made && !deleted
+      ? {
+          id: made.id,
+          count: made.count,
+          meals: made.meals,
+          undone: made.undone,
+          opened: opened.data !== undefined,
+        }
+      : null;
   const [working, setWorking] = useState<"making" | "undoing" | null>(null);
   // A second quick tap comes before the render that disables the button.
   const busy = useRef(false);
@@ -57,6 +91,11 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
     if (busy.current) return;
     busy.current = true;
     setWorking(kind);
+    AccessibilityInfo.announceForAccessibility(
+      kind === "making"
+        ? "Making your grocery list"
+        : "Undoing the grocery list",
+    );
     await work();
     busy.current = false;
     setWorking(null);
@@ -64,20 +103,26 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
 
   const make = async (startDate: string, meals: string) => {
     try {
-      const made = await create.mutateAsync({
+      const created = await create.mutateAsync({
         startDate,
         endDate: lastPlanDay(startDate),
       });
-      const count = made.items.length;
+      const count = created.items.length;
       if (count === 0) {
         // The server makes the list all the same.
-        await remove.mutateAsync(made.id).catch(() => {});
+        await remove.mutateAsync(created.id).catch(() => {});
         toast.info(
           "Nothing to shop for: these meals have no ingredients saved.",
         );
         return;
       }
-      setList({ id: made.id, count, meals, undone: false });
+      setMade({
+        id: created.id,
+        count,
+        meals,
+        undone: false,
+        at: Date.now(),
+      });
       AccessibilityInfo.announceForAccessibility(
         `Grocery list made, ${itemCount(count)}`,
       );
@@ -96,7 +141,7 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
         return;
       }
     }
-    setList((now) => now && { ...now, undone: true });
+    setMade((now) => now && { ...now, undone: true });
   };
 
   // Sent offline, either would wait and run once back online, unasked.

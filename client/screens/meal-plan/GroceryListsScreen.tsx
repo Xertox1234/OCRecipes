@@ -311,6 +311,17 @@ export default function GroceryListsScreen() {
         ]}
         accessibilityRole="button"
         accessibilityLabel={formatGroceryListTitle(item.title)}
+        // The row is one stop for a screen reader, so the bin inside it can't
+        // be reached.
+        accessibilityActions={[
+          {
+            name: "delete",
+            label: `Delete ${formatGroceryListTitle(item.title)}`,
+          },
+        ]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "delete") handleDelete(item.id);
+        }}
       >
         <View style={styles.listItemContent}>
           <ThemedText style={styles.listItemTitle} numberOfLines={1}>

@@ -33,7 +33,11 @@ import { OpenWeekContext } from "../open-week-context";
 import { ShopWeekContext } from "../shop-week-context";
 import { coachCardSurface } from "./coach-card-style";
 import { useSayFailed, useWeekPlanView } from "./useLivingCards";
-import { weekCardMeals, type WeekCardMeal } from "./week-plan-utils";
+import {
+  shoppingKey,
+  weekCardMeals,
+  type WeekCardMeal,
+} from "./week-plan-utils";
 import { stackCardRow } from "./write-cards/write-card-utils";
 
 const FAILED = "Your plan didn't load.";
@@ -74,12 +78,9 @@ export default function WeekPlan({ snapshot }: Props) {
   }
 
   const { hero, next } = weekCardMeals(meals, today);
-  // Which meals the week has, on whatever day: a list is still right after a
-  // meal moved, not after one was added.
-  const planned = meals
-    .map((meal) => meal.id)
-    .sort((a, b) => a - b)
-    .join();
+  const planned = shoppingKey(meals);
+  // Not `hero`: the card leaves out meals for one family member.
+  const toCook = meals.some((meal) => !meal.eaten);
   const made = shopping?.list;
   const listStands = !!made && !made.undone && made.meals === planned;
 
@@ -125,7 +126,7 @@ export default function WeekPlan({ snapshot }: Props) {
               Open the week
             </Button>
           ) : null}
-          {shopping && (listStands || (hero && status === "live")) ? (
+          {shopping && (listStands || (toCook && status === "live")) ? (
             <Button
               variant="outline"
               size="compact"
@@ -145,8 +146,9 @@ export default function WeekPlan({ snapshot }: Props) {
       {shopping?.list ? (
         <ListReceipt
           list={shopping.list}
+          // Once opened it may have been changed, and Undo deletes it whole.
           onUndo={
-            shopping.undoing || shopping.making ? undefined : shopping.undo
+            shopping.making || shopping.list.opened ? undefined : shopping.undo
           }
         />
       ) : null}
@@ -162,11 +164,13 @@ function ListReceipt({
   onUndo?: () => void;
 }) {
   const ref = useRef<ViewInstance>(null);
-  // Undo goes once it has worked: the screen reader moves to what it did.
-  const wasUndone = useRef(list.undone);
+  // Undo goes once it has worked: the screen reader moves to what it did, on
+  // the card where it was pressed.
+  const pressed = useRef(false);
   useEffect(() => {
-    if (list.undone && !wasUndone.current) focusForScreenReader(ref);
-    wasUndone.current = list.undone;
+    if (!list.undone) return;
+    if (pressed.current) focusForScreenReader(ref);
+    pressed.current = false;
   }, [list.undone]);
   return (
     <Receipt
@@ -175,7 +179,13 @@ function ListReceipt({
       action="Grocery list made"
       detail={itemCount(list.count)}
       undone={list.undone}
-      onUndo={onUndo}
+      onUndo={
+        onUndo &&
+        (() => {
+          pressed.current = true;
+          onUndo();
+        })
+      }
     />
   );
 }

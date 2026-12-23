@@ -119,7 +119,11 @@ export function Receipt({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", minHeight: 44 },
-  stacked: { flexDirection: "column", alignItems: "stretch" },
+  stacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    justifyContent: "center",
+  },
   textStacked: { flex: 0 },
   textWrap: {
     flex: 1,
