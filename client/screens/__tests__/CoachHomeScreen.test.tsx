@@ -10,7 +10,12 @@ import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
 import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
-import { endChatCook, getChatCook } from "@/lib/chat-cook-session";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  clearChatCook,
+  endChatCook,
+  getChatCook,
+} from "@/lib/chat-cook-session";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
 const {
@@ -118,6 +123,9 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
       data-ask={p.askText ?? "none"}
     />
   ),
+}));
+vi.mock("@/context/AuthContext", () => ({
+  useAuthContext: () => ({ user: { id: 41 } }),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
   default: (p: { onDock: () => void }) => (
@@ -407,6 +415,37 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.queryByText("alarm")).toBeNull();
     expect(chatHidden()).toBeNull();
     expect(chat().dataset.placeholder).toBe("Ask your Coach");
+  });
+
+  it("brings back what this person was cooking, docked, after a restart", async () => {
+    await clearChatCook();
+    const saved = (owner: string) =>
+      JSON.stringify({
+        owner,
+        session: {
+          recipeId: 7,
+          recipeType: "community",
+          title: "Bean chili",
+          servings: null,
+          card: 2,
+          timers: [],
+          at: Date.now(),
+        },
+      });
+    const read = vi.spyOn(AsyncStorage, "getItem");
+    read.mockResolvedValue(saved("40"));
+    const other = render(<CoachHomeScreen />);
+    await act(async () => {});
+    expect(read).toHaveBeenCalledWith("@ocrecipes/chat_cook");
+    expect(screen.queryByText("docked")).toBeNull();
+    other.unmount();
+    read.mockResolvedValue(saved("41"));
+    render(<CoachHomeScreen />);
+    expect(await screen.findByText("docked")).toBeTruthy();
+    expect(screen.queryByText("step")).toBeNull();
+    // It must not pull a screen reader to it on opening the app.
+    expect(screen.getByText("docked").dataset.focus).toBe("false");
+    read.mockRestore();
   });
 
   it("sends every other card action on as before", () => {

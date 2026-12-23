@@ -60,6 +60,7 @@ import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { useShopForWeek } from "@/hooks/useShopForWeek";
 import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
+import { useAuthContext } from "@/context/AuthContext";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
@@ -98,7 +99,11 @@ import {
   timelineBody,
   type TimelineMessage,
 } from "@/components/coach/timeline-utils";
-import { startChatCook, useChatCook } from "@/lib/chat-cook-session";
+import {
+  initChatCook,
+  startChatCook,
+  useChatCook,
+} from "@/lib/chat-cook-session";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
@@ -294,6 +299,12 @@ export default function CoachHomeScreen() {
   // A recipe cooked in the chat: its step over the timeline, or docked above
   // the message box. Sending anything docks it, so the answer can be read.
   const cook = useChatCook();
+  const { user } = useAuthContext();
+  const userId = user?.id != null ? String(user.id) : null;
+  useEffect(() => {
+    // Docked where it was, if the app was closed while cooking.
+    if (userId) void initChatCook(userId);
+  }, [userId]);
   const [cookOpen, setCookOpen] = useState(false);
   const [dockFocus, setDockFocus] = useState(false);
   const [wasSending, setWasSending] = useState(false);
