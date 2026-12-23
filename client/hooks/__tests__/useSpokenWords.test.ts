@@ -82,11 +82,16 @@ beforeEach(() => {
   native.requestPermissionsAsync.mockResolvedValue({ granted: true });
   native.supportsOnDeviceRecognition.mockReturnValue(true);
   native.start.mockImplementation(() => {});
+  speaksLocale("en-US");
   native.abort.mockImplementation(() => {
     emit("error", { error: "aborted" });
     emit("end");
   });
 });
+const speaksLocale = (locale: string) =>
+  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function () {
+    return { resolvedOptions: () => ({ locale }) };
+  } as unknown as typeof Intl.DateTimeFormat);
 afterEach(() => {
   act(() => emit("end"));
   vi.useRealTimers();
@@ -106,10 +111,32 @@ describe("useSpokenWords", () => {
       requiresOnDeviceRecognition: true,
       contextualStrings: ["next", "back"],
       iosCategory: {
-        categoryOptions: expect.arrayContaining(["mixWithOthers"]),
+        // Not "allowBluetooth": that is a headset's call quality.
+        categoryOptions: [
+          "defaultToSpeaker",
+          "allowBluetoothA2DP",
+          "mixWithOthers",
+        ],
       },
     });
   });
+
+  // iOS says whether it recognises the phone's own language by itself; asked
+  // for another, it may send the words to Apple.
+  it("listens in the language the phone was asked about", async () => {
+    speaksLocale("en-CA");
+    const { turnOn } = setUp();
+    await turnOn();
+    expect(native.start.mock.calls[0][0].lang).toBe("en-CA");
+  });
+
+  it.each(["fr-CA", "en"])(
+    "is not offered on an iPhone set to %s",
+    (locale) => {
+      speaksLocale(locale);
+      expect(setUp().result.current.available).toBe(false);
+    },
+  );
 
   it("says each finished phrase, and keeps listening", async () => {
     const { result, turnOn, onPhrase } = setUp();
@@ -132,6 +159,16 @@ describe("useSpokenWords", () => {
     await wait(1500);
     say("next");
     expect(onPhrase).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take a late echo of a finished word for a second one", async () => {
+    const { turnOn, onPhrase } = setUp();
+    await turnOn();
+    say("next");
+    await wait(300);
+    say("next", false);
+    await wait(2000);
+    expect(onPhrase).toHaveBeenCalledOnce();
   });
 
   it("takes words that stop changing as a phrase, and starts afresh", async () => {
@@ -174,6 +211,20 @@ describe("useSpokenWords", () => {
     expect(native.start.mock.calls.length).toBeLessThan(8);
     expect(result.current.on).toBe(false);
     expect(onStopped.mock.calls).toEqual([["failed"]]);
+  });
+
+  it("does not add up hiccups with good listening between them", async () => {
+    const { result, turnOn, onPhrase, onStopped } = setUp();
+    await turnOn();
+    for (let i = 0; i < 8; i += 1) {
+      await fail("busy");
+      await wait(1000);
+      say(`word ${i}`, false);
+      await wait(1500);
+    }
+    expect(onPhrase).toHaveBeenCalledTimes(8);
+    expect(onStopped).not.toHaveBeenCalled();
+    expect(result.current.on).toBe(true);
   });
 
   it.each(["busy", "client", "network", "audio-capture", "too-many-requests"])(

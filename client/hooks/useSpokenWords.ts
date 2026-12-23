@@ -36,12 +36,24 @@ const FINAL = [
 ];
 
 /**
+ * The English to listen in, or null. iOS answers `supportsOnDeviceRecognition`
+ * for the phone's own locale only; asked for one it can't do by itself, the
+ * library lets the words go to Apple. So the two must be the same.
+ */
+function wordsLocale(): string | null {
+  if (Platform.OS !== "ios") return "en-US";
+  const { locale } = Intl.DateTimeFormat().resolvedOptions();
+  return /^en-[A-Z]{2}$/.test(locale) ? locale : null;
+}
+
+/**
  * Listening for hours is for the phone alone: where it can't recognise speech
  * itself there is no fallback to the speech service. Android can't keep
  * listening before 13.
  */
 function canListenForWords(): boolean {
   if (Platform.OS === "android" && Number(Platform.Version) < 33) return false;
+  if (!wordsLocale()) return false;
   try {
     return ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
   } catch {
@@ -65,6 +77,7 @@ function openWordLoop({
   let openedAt = 0;
   let quickEnds = 0;
   let pending = "";
+  let pendingAt = 0;
   let last = { said: "", at: -Infinity };
   let settle: ReturnType<typeof setTimeout> | undefined;
   let again: ReturnType<typeof setTimeout> | undefined;
@@ -92,23 +105,27 @@ function openWordLoop({
       if (!closed) again = setTimeout(() => void open(), REOPEN_MS);
       return;
     }
+    const lang = wordsLocale();
+    // The phone's language changed since.
+    if (!lang) return giveUp();
     running = true;
     openedAt = Date.now();
     pending = "";
     try {
       ExpoSpeechRecognitionModule.start({
-        lang: "en-US",
+        lang,
         interimResults: true,
         continuous: true,
         requiresOnDeviceRecognition: true,
         contextualStrings: words,
         iosTaskHint: "confirmation",
-        // Music plays on.
+        // Music plays on, also over Bluetooth: "allowBluetooth" would turn it
+        // to a headset's call quality.
         iosCategory: {
           category: "playAndRecord",
           categoryOptions: [
             "defaultToSpeaker",
-            "allowBluetooth",
+            "allowBluetoothA2DP",
             "mixWithOthers",
           ],
           mode: "default",
@@ -133,16 +150,15 @@ function openWordLoop({
     again = setTimeout(() => void open(), REOPEN_MS * 2 ** quickEnds);
   };
 
-  const phrase = (said: string) => {
+  const phrase = (said: string, heardAt: number) => {
     clearTimeout(settle);
     pending = "";
     const plain = said
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
-    const now = Date.now();
-    if (plain === last.said && now - last.at < REPEAT_MS) return;
-    last = { said: plain, at: now };
+    if (plain === last.said && heardAt - last.at < REPEAT_MS) return;
+    last = { said: plain, at: Date.now() };
     onPhrase(said);
   };
 
@@ -160,17 +176,19 @@ function openWordLoop({
       const said = transcript.trim();
       if (!running || !said) return;
       if (isFinal) {
-        phrase(said);
+        phrase(said, said === pending ? pendingAt : Date.now());
         return;
       }
       if (said === pending) return;
       pending = said;
+      pendingAt = Date.now();
       clearTimeout(settle);
       settle = setTimeout(() => {
         // Before iOS 18 a session only adds to its words, so the next phrase
         // needs a new one.
         running = false;
-        phrase(said);
+        quickEnds = 0;
+        phrase(said, pendingAt);
         if (!closed) void open();
       }, SETTLED_MS);
     },

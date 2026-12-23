@@ -291,6 +291,7 @@ export default function CoachHomeScreen() {
     sendFinderAction,
     sendFrom,
     isSendingPhoto,
+    photoUnderWay,
     conversationId,
   } = useCoachHomeTurn({
     pages,
@@ -430,6 +431,8 @@ export default function CoachHomeScreen() {
       speaking ||
       micOn ||
       composerBusy ||
+      photoUnderWay ||
+      showUpgrade ||
       menuOpen ||
       plusMenu.open ||
       sheets.anyOpen,

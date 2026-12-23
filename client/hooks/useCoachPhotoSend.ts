@@ -223,6 +223,8 @@ async function sendPicked(
  */
 export function useCoachPhotoSend(args: Args) {
   const [isSendingPhoto, setIsSendingPhoto] = useState(false);
+  // `sendingRef` as state, for what has to be drawn or paused.
+  const [photoUnderWay, setPhotoUnderWay] = useState(false);
   // Latest args, read at tap time: the chooser's buttons outlive the render
   // that opened it. Synced after paint; the double-tap guard is `sendingRef`,
   // which is set synchronously.
@@ -247,6 +249,7 @@ export function useCoachPhotoSend(args: Args) {
     (getPicked: () => Promise<Picked | null>) => {
       if (blocked()) return Promise.resolve();
       sendingRef.current = true;
+      setPhotoUnderWay(true);
       return runPhotoSend(
         getPicked,
         () => argsRef.current,
@@ -254,6 +257,7 @@ export function useCoachPhotoSend(args: Args) {
       ).finally(() => {
         sendingRef.current = false;
         setIsSendingPhoto(false);
+        setPhotoUnderWay(false);
         argsRef.current.onIdle?.();
       });
     },
@@ -333,5 +337,11 @@ export function useCoachPhotoSend(args: Args) {
 
   // The composer's "+" menu names the source itself (coach sheet slice 3);
   // `send` already refuses while the chat is busy.
-  return { openPhotoChooser, sendFrom: send, isSendingPhoto, isPhotoBusy };
+  return {
+    openPhotoChooser,
+    sendFrom: send,
+    isSendingPhoto,
+    isPhotoBusy,
+    photoUnderWay,
+  };
 }

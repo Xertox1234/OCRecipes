@@ -17,7 +17,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** For useSpeechToText only. */
+/** For the hooks that listen, and speech-session.ts, which hands it over. */
 export function setMicLive(next: boolean): void {
   if (next === live) return;
   live = next;

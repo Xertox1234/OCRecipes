@@ -62,7 +62,12 @@ const {
     },
     state: { available: true, on: false, start: vi.fn(), stop: vi.fn() },
   },
-  phone: { speaking: false, screenReader: false },
+  phone: {
+    speaking: false,
+    screenReader: false,
+    focused: true,
+    picking: false,
+  },
   menu: {
     props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
   },
@@ -90,6 +95,7 @@ const {
   finderOptions: {
     current: {} as {
       send: (action: object, label: string) => Promise<boolean>;
+      onUpgrade: () => void;
     },
   },
   navigate: vi.fn(),
@@ -130,7 +136,7 @@ const {
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useIsFocused: () => true,
+  useIsFocused: () => phone.focused,
   useNavigation: () => ({
     navigate,
     addListener: () => () => {},
@@ -349,6 +355,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
       sendFinderAction,
       sendFrom,
       isSendingPhoto: false,
+      photoUnderWay: phone.picking,
       conversationId: 7,
     };
   },
@@ -644,7 +651,13 @@ describe("CoachHomeScreen: cooking", () => {
   describe("listening for the words", () => {
     afterEach(() => {
       Object.assign(words.state, { available: true, on: false });
-      Object.assign(phone, { speaking: false, screenReader: false });
+      Object.assign(phone, {
+        speaking: false,
+        screenReader: false,
+        focused: true,
+        picking: false,
+      });
+      voice.active = false;
       mic.mode = "off";
       plus.open = false;
     });
@@ -683,6 +696,26 @@ describe("CoachHomeScreen: cooking", () => {
       expect(mic.send).not.toHaveBeenCalled();
     });
 
+    it("lets go of the microphone when another screen opens", () => {
+      const view = tapCard(start);
+      phone.focused = false;
+      view.rerender(<CoachHomeScreen />);
+      expect(words.args.allowed).toBe(false);
+    });
+
+    it("waits behind the upgrade screen", () => {
+      pro.value = false;
+      try {
+        tapCard(start);
+        expect(words.args.paused).toBe(false);
+        act(() => finderOptions.current.onUpgrade());
+        expect(screen.getByText("upgrade")).toBeTruthy();
+        expect(words.args).toMatchObject({ allowed: true, paused: true });
+      } finally {
+        pro.value = true;
+      }
+    });
+
     it("waits while the phone speaks, the mic is held or a menu is open", () => {
       const view = tapCard(start);
       const again = () => {
@@ -698,6 +731,15 @@ describe("CoachHomeScreen: cooking", () => {
       mic.mode = "off";
       expect(again().paused).toBe(false);
       plus.open = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      plus.open = false;
+      expect(again().paused).toBe(false);
+      // The camera and the photo library, after the menu has closed.
+      phone.picking = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      phone.picking = false;
+      expect(again().paused).toBe(false);
+      voice.active = true;
       expect(again()).toMatchObject({ allowed: true, paused: true });
     });
 
