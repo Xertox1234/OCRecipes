@@ -302,9 +302,10 @@ export default function CoachHomeScreen() {
   const { user } = useAuthContext();
   const userId = user?.id != null ? String(user.id) : null;
   useEffect(() => {
-    // Docked where it was, if the app was closed while cooking.
-    if (userId) void initChatCook(userId);
-  }, [userId]);
+    // Docked where it was, if the app was closed while cooking. Again when the
+    // app comes back: yesterday's recipe goes.
+    if (userId) void initChatCook(userId, now.getTime());
+  }, [userId, now]);
   const [cookOpen, setCookOpen] = useState(false);
   const [dockFocus, setDockFocus] = useState(false);
   const [wasSending, setWasSending] = useState(false);

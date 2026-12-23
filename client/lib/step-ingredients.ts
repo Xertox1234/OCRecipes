@@ -21,11 +21,14 @@ const NOT_THE_NAME = new Set([...LIKE, ...PART, "half", "can", "tin", "cup"]);
 /** Words that need the noun after "or": "chicken or vegetable stock". */
 const COLOUR = set("red green yellow white black brown");
 const STOCK = set("chicken beef vegetable veg fish turkey lamb veal mushroom");
-const SHARED_NOUN: Record<string, ReadonlySet<string> | undefined> = {
-  stock: STOCK,
-  broth: STOCK,
-  oil: set("olive vegetable canola sunflower rapeseed coconut avocado sesame"),
-};
+const SHARED_NOUN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["stock", STOCK],
+  ["broth", STOCK],
+  [
+    "oil",
+    set("olive vegetable canola sunflower rapeseed coconut avocado sesame"),
+  ],
+]);
 
 /** One form for one and many. Only ever compared with itself. */
 function singular(word: string): string {
@@ -41,8 +44,7 @@ function singular(word: string): string {
 const tidy = (text: string): string =>
   text
     .toLowerCase()
-    .replace(/\bhalf[\s-]*(?:and\b|[&/])[\s-]*half\b/g, "halfandhalf")
-    .replace(/\b(?:bone|skin)[\s-](?:in|on)\b/g, " ");
+    .replace(/\bhalf[\s-]*(?:and\b|[&/])[\s-]*half\b/g, "halfandhalf");
 
 const words = (text: string): string[] =>
   (tidy(text).match(/[\p{L}\p{M}]+/gu) ?? []).map(singular);
@@ -55,6 +57,7 @@ const stepWords = (text: string): string[] =>
 function namesOf(raw: string): string[][] {
   const segments = tidy(raw)
     .replace(/\(.*?\)/g, " ")
+    .replace(/\b(?:bone|skin)[\s-](?:in|on)\b/g, " ")
     .replace(/\s(?:to taste|as needed|for\s).*$/, "")
     .split(",");
   // "Garlic, minced", but also "boneless, skinless chicken breasts".
@@ -70,7 +73,7 @@ function namesOf(raw: string): string[][] {
   return parts.map((part) =>
     part.length === 1 &&
     part[0] !== noun &&
-    (COLOUR.has(part[0]) || SHARED_NOUN[noun]?.has(part[0]))
+    (COLOUR.has(part[0]) || SHARED_NOUN.get(noun)?.has(part[0]))
       ? [...part, noun]
       : part,
   );

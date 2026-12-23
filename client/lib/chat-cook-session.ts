@@ -169,7 +169,7 @@ export function cancelCookTimer(id: string, now = Date.now()): void {
 
 /** The timers that have ended, each handed over once. */
 export function takeFinishedTimers(now = Date.now()): CookTimer[] {
-  if (!session) return [];
+  if (!session || !isCurrent(session, now)) return [];
   const { finished, left } = splitFinished(session.timers, now);
   if (finished.length > 0) change(now, { timers: left });
   return finished;

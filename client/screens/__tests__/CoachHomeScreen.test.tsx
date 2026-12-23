@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, AppState } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
@@ -415,6 +415,26 @@ describe("CoachHomeScreen: cooking", () => {
     expect(screen.queryByText("alarm")).toBeNull();
     expect(chatHidden()).toBeNull();
     expect(chat().dataset.placeholder).toBe("Ask your Coach");
+  });
+
+  it("drops yesterday's recipe when the app comes back", async () => {
+    const heard = vi.spyOn(AppState, "addEventListener");
+    vi.spyOn(AsyncStorage, "getItem").mockResolvedValue(null);
+    tapCard(start);
+    const comeBack = () =>
+      act(async () => heard.mock.calls.forEach(([, hear]) => hear("active")));
+    await comeBack();
+    expect(screen.getByText("step")).toBeTruthy();
+    const day = 24 * 60 * 60 * 1000;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + day });
+    try {
+      await comeBack();
+    } finally {
+      vi.useRealTimers();
+      heard.mockRestore();
+    }
+    expect(screen.queryByText("step")).toBeNull();
+    expect(getChatCook()).toBeNull();
   });
 
   it("brings back what this person was cooking, docked, after a restart", async () => {
