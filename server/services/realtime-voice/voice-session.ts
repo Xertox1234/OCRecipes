@@ -28,6 +28,7 @@ import { logger } from "../../lib/logger";
 import type { ExecuteToolOptions } from "../coach-tools/types";
 import { SESSION_MAX_MINUTES, VOICE_LINES } from "./config";
 import {
+  TRANSCRIPT_WAIT_MS,
   noteSpeechCleared,
   noteSpeechStarted,
   noteTurnCommitted,
@@ -64,6 +65,11 @@ export interface TurnHandlers {
   onTranscriptFailed?(
     session: VoiceSession,
     event: ConversationItemInputAudioTranscriptionFailedEvent,
+  ): MaybePromise;
+  /** A committed turn had no transcript or failure in TRANSCRIPT_WAIT_MS. */
+  onTranscriptTimeout?(
+    session: VoiceSession,
+    event: { item_id: string },
   ): MaybePromise;
   onToolCall?(
     session: VoiceSession,
@@ -212,6 +218,8 @@ export class VoiceSession {
   private readonly handlers: TurnHandlers;
   private clock: IntervalHandle | null;
   private capTimer: IntervalHandle | null = null;
+  /** One wait per committed turn for its transcript (one-shots). */
+  private readonly transcriptTimers = new Set<IntervalHandle>();
   /** Connected minutes claimed: the route claimed the first. */
   private minutesClaimed = 1;
   private minutesLeftToday: number;
@@ -405,6 +413,25 @@ export class VoiceSession {
       this.opts.clearInterval(this.capTimer);
       this.capTimer = null;
     }
+    for (const handle of this.transcriptTimers) this.opts.clearInterval(handle);
+    this.transcriptTimers.clear();
+  }
+
+  /**
+   * Waits TRANSCRIPT_WAIT_MS for a committed turn's transcript. A one-shot on
+   * the injected clock (as capEnd's), so tests stay deterministic.
+   */
+  private waitForTranscript(itemId: unknown): void {
+    if (typeof itemId !== "string" || !this.handlers.onTranscriptTimeout) {
+      return;
+    }
+    const handle = this.opts.setInterval(() => {
+      this.opts.clearInterval(handle);
+      this.transcriptTimers.delete(handle);
+      if (this.isEnded) return;
+      this.callHandler("onTranscriptTimeout", { item_id: itemId });
+    }, TRANSCRIPT_WAIT_MS);
+    this.transcriptTimers.add(handle);
   }
 
   private onMessage(data: unknown): void {
@@ -484,6 +511,7 @@ export class VoiceSession {
         return;
       case "input_audio_buffer.committed":
         noteTurnCommitted(this, event.item_id);
+        this.waitForTranscript(event.item_id);
         return;
       case "conversation.item.input_audio_transcription.completed":
         this.callHandler("onUserTranscript", event);

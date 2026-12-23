@@ -4,7 +4,12 @@ import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
 import { SentenceBackstop } from "../backstop";
 import { VOICE_LINES } from "../config";
 import { buildTurnHandlers } from "../turn-handlers";
-import { noteTurnChecked, noteTurnCommitted } from "../user-turn-state";
+import { handleTranscriptTimeout } from "../user-turn";
+import {
+  mayFollowUp,
+  noteTurnChecked,
+  noteTurnCommitted,
+} from "../user-turn-state";
 import {
   getVoiceCardState,
   noteCardMade,
@@ -807,6 +812,156 @@ describe("the Coach's side of a call", () => {
       expect(askedSince(socket, 0)).toEqual([]);
       await userSays(socket, "And for dinner?", "b");
       expect(askedSince(socket, 0)).toEqual([null]);
+    });
+
+    // Owner ruling 2026-12-22: the newest turn's reply waits for every older
+    // check; a withheld older turn drops it.
+    it("the newest turn's reply waits while an older turn is unchecked", async () => {
+      const { socket } = makeCall();
+      const store = holdStorage();
+      commit(socket, "a");
+      commit(socket, "b");
+      await userSays(socket, "And for dinner?", "b");
+      await store(0);
+      // The model heard a too, and nobody has checked it.
+      expect(askedSince(socket, 0)).toEqual([]);
+
+      mockStorage.createChatMessage.mockResolvedValue({ id: 8 });
+      await userSays(socket, "Any snack ideas?", "a");
+      expect(askedSince(socket, 0)).toEqual([null]);
+    });
+
+    it("an older turn that is a safety topic drops the held reply", async () => {
+      const { socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      commit(socket, "b");
+      await userSays(socket, "And for dinner?", "b");
+      expect(askedSince(socket, 0)).toEqual([]);
+      await userSays(socket, SAFETY, "a");
+      expect(askedSince(socket, 0)).toEqual(["handoff"]);
+    });
+
+    it("an older turn whose transcription failed drops the held reply", async () => {
+      const { socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      commit(socket, "b");
+      await userSays(socket, "And for dinner?", "b");
+      socket.emit({
+        type: "conversation.item.input_audio_transcription.failed",
+        item_id: "a",
+        content_index: 0,
+        error: {},
+      });
+      await settle();
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+    });
+
+    it("a newer turn committed while a reply is held answers for both", async () => {
+      const { socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      commit(socket, "b");
+      await userSays(socket, "And for dinner?", "b");
+      commit(socket, "c");
+      await userSays(socket, "Any snack ideas?", "a");
+      // b's held reply is gone: c is the newest now.
+      expect(askedSince(socket, 0)).toEqual([]);
+      await userSays(socket, "And dessert?", "c");
+      expect(askedSince(socket, 0)).toEqual([null]);
+    });
+  });
+
+  describe("a turn with no transcript in time", () => {
+    it("is not caught, and the call is not left silent", () => {
+      const { session, socket } = makeCall();
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+      expect(mayFollowUp(session)).toBe(false);
+    });
+
+    it("an older turn timing out drops the held reply", async () => {
+      const { session, socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      commit(socket, "b");
+      await userSays(socket, "And for dinner?", "b");
+      expect(askedSince(socket, 0)).toEqual([]);
+      handleTranscriptTimeout(session, "a");
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+    });
+
+    it("does nothing once the transcript has come, even if its line is slow to store", async () => {
+      const { session, socket } = makeCall();
+      const release: (() => void)[] = [];
+      mockStorage.createChatMessage.mockImplementation(
+        () => new Promise((resolve) => release.push(() => resolve({ id: 7 }))),
+      );
+      commit(socket, "a");
+      await userSays(socket, "Any snack ideas?", "a");
+      handleTranscriptTimeout(session, "a");
+      expect(askedSince(socket, 0)).toEqual([]);
+      release[0]();
+      await settle();
+      expect(askedSince(socket, 0)).toEqual([null]);
+    });
+
+    it("late ordinary words are checked but not answered: no second line", async () => {
+      const { session, socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      await userSays(socket, "Any snack ideas?", "a");
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+      expect(mockStorage.createChatMessage).not.toHaveBeenCalled();
+    });
+
+    it("late words that are a safety topic are still handed off", async () => {
+      const { session, socket } = makeCall();
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      await userSays(socket, SAFETY, "a");
+      expect(askedSince(socket, 0)).toEqual(["not_caught", "handoff"]);
+    });
+
+    it("a late failure says nothing more", async () => {
+      const { session, socket } = makeCall();
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      socket.emit({
+        type: "conversation.item.input_audio_transcription.failed",
+        item_id: "a",
+        content_index: 0,
+        error: {},
+      });
+      await settle();
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+    });
+
+    it("a late yes does not arm the save of a read-back card", async () => {
+      const { session, socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      noteCardMade(session, { cardId: "card-1", responseId: "r1" });
+      session.requestReply();
+      reply(socket, "r2", ["Two eggs. Save it?"]);
+      done(socket, "r2");
+      await settle();
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      await userSays(socket, "Yes, save it.", "a");
+      expect(getVoiceCardState(session).userSpokeSinceCard).toBe(false);
+    });
+
+    it("the next turn is answered as usual", async () => {
+      const { session, socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      commit(socket, "b");
+      await userSays(socket, "Any snack ideas?", "b");
+      expect(askedSince(socket, 0)).toEqual(["not_caught", null]);
     });
   });
 

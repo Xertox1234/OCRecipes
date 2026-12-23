@@ -8,7 +8,11 @@ import {
   recordAtDone,
   screenDelta,
 } from "./backstop";
-import { handleTranscriptFailed, handleUserTranscript } from "./user-turn";
+import {
+  handleTranscriptFailed,
+  handleTranscriptTimeout,
+  handleUserTranscript,
+} from "./user-turn";
 import {
   replyAfterTools,
   runVoiceTool,
@@ -41,6 +45,8 @@ export function buildTurnHandlers(): TurnHandlers {
       handleUserTranscript(session, event.transcript ?? "", event.item_id),
     onTranscriptFailed: (session, event) =>
       handleTranscriptFailed(session, event.item_id),
+    onTranscriptTimeout: (session, event) =>
+      handleTranscriptTimeout(session, event.item_id),
     onToolCall: async (session, event) => {
       await runVoiceTool(session, {
         callId: event.call_id,
