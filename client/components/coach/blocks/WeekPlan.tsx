@@ -5,8 +5,13 @@
  * live plan loads. The live plan is always the seven days from today, as in
  * the full week, so an old card opened again shows the meals coming up now.
  */
-import React, { useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useContext, useRef, useState } from "react";
+import {
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { FallbackImage } from "@/components/FallbackImage";
@@ -22,6 +27,7 @@ import {
   withOpacity,
 } from "@/constants/theme";
 import type { WeekPlanBlock } from "@shared/schemas/coach-blocks";
+import { OpenWeekContext } from "../open-week-context";
 import { coachCardSurface } from "./coach-card-style";
 import { useSayFailed, useWeekPlanView } from "./useLivingCards";
 import { weekCardMeals, type WeekCardMeal } from "./week-plan-utils";
@@ -42,6 +48,8 @@ export default function WeekPlan({ snapshot }: Props) {
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const { meals, status, failed, retry } = useWeekPlanView(today, snapshot);
   useSayFailed(status, FAILED);
+  const openWeek = useContext(OpenWeekContext);
+  const openRef = useRef<ViewInstance>(null);
   const card = [styles.card, coachCardSurface(theme)];
 
   const tryAgain = failed ? (
@@ -93,6 +101,11 @@ export default function WeekPlan({ snapshot }: Props) {
         <KitText variant="caption">This may be out of date.</KitText>
       ) : null}
       {tryAgain}
+      {openWeek ? (
+        <Button ref={openRef} size="compact" onPress={() => openWeek(openRef)}>
+          Open the week
+        </Button>
+      ) : null}
     </View>
   );
 }

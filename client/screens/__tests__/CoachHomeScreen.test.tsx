@@ -4,10 +4,12 @@
  * day sheet and the "+" menu. The parts have their own tests.
  */
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
+import { OpenWeekContext } from "@/components/coach/open-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
 
-const { timeline, turn, line, list, plus } = vi.hoisted(() => ({
+const { timeline, turn, line, list, plus, week } = vi.hoisted(() => ({
   timeline: { value: {} as Record<string, unknown> },
   turn: { sentText: null as string | null },
   line: {
@@ -21,6 +23,9 @@ const { timeline, turn, line, list, plus } = vi.hoisted(() => ({
     },
   },
   plus: { disabled: undefined as boolean | undefined },
+  week: {
+    props: {} as { open: boolean; onClosed: () => void },
+  },
 }));
 
 vi.mock("@react-navigation/native", () => ({
@@ -72,10 +77,16 @@ vi.mock("@/components/coach/CoachTodayLine", () => ({
     return null;
   },
 }));
+vi.mock("@/components/coach/CoachWeekSheet", () => ({
+  default: (props: typeof week.props) => {
+    week.props = props;
+    return null;
+  },
+}));
 vi.mock("@/components/coach/TimelineList", () => ({
   TimelineList: (props: typeof list.props) => {
     list.props = props;
-    return null;
+    return <OpenWeekButton />;
   },
 }));
 vi.mock("@/context/ToastContext", () => ({
@@ -115,6 +126,17 @@ vi.mock("@/hooks/useCoachHomeVoice", () => ({
     VoiceNoticeModal: () => null,
   }),
 }));
+
+/** Stands in for the week card's button, deep in the timeline. */
+function OpenWeekButton() {
+  const openWeek = React.useContext(OpenWeekContext);
+  const ref = React.useRef<never>(null);
+  return (
+    <button ref={ref} onClick={() => openWeek?.(ref)}>
+      Open the week
+    </button>
+  );
+}
 
 const totals = { calories: 590, protein: 20, carbs: 40, fat: 20 };
 const reply = {
@@ -187,5 +209,30 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onOpenChange(false));
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the full week", () => {
+  it("opens over a chat hidden from screen readers, then gives the button back", () => {
+    const event = vi.fn();
+    (
+      AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+    ).sendAccessibilityEvent = event;
+    render(<CoachHomeScreen />);
+    const chatHidden = () =>
+      screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
+    expect(week.props.open).toBe(false);
+    fireEvent.click(screen.getByText("Open the week"));
+    expect(week.props.open).toBe(true);
+    expect(chatHidden()).toBe("true");
+    expect(plus.disabled).toBe(true);
+    expect(event).not.toHaveBeenCalled();
+    act(() => week.props.onClosed());
+    expect(week.props.open).toBe(false);
+    expect(chatHidden()).toBeNull();
+    expect(event).toHaveBeenCalledWith(
+      screen.getByText("Open the week"),
+      "focus",
+    );
   });
 });
