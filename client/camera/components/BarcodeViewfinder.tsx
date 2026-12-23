@@ -1,6 +1,6 @@
 // client/camera/components/BarcodeViewfinder.tsx
 import React, { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -8,9 +8,16 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
 import { AbsoluteFill } from "@/constants/theme";
+import {
+  expandTimingConfig,
+  reticleHugSpringConfig,
+} from "@/constants/animations";
+import { getHugTarget, type ViewRect } from "../utils/barcode-framing";
 import {
   BARCODE_RETICLE,
   CONFIDENCE_COLORS,
@@ -25,12 +32,60 @@ const BAR_WIDTHS = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 1, 2];
 const SCAN_LINE = "#22c55e"; // hardcoded — live-camera overlay, not theme-able
 const SCAN_TINT = "rgba(34, 197, 94, 0.18)"; // hardcoded — live-camera overlay
 
+interface Frame {
+  cx: SharedValue<number>;
+  cy: SharedValue<number>;
+  halfWidth: SharedValue<number>;
+  halfHeight: SharedValue<number>;
+  confidence: SharedValue<number>;
+}
+
+interface CornerProps {
+  frame: Frame;
+  /** Which side of the frame's middle: -1 is left or top, 1 right or bottom. */
+  sideX: -1 | 1;
+  sideY: -1 | 1;
+}
+
+/** One corner, moved by a transform so the frame can follow a live barcode. */
+function Corner({ frame, sideX, sideY }: CornerProps) {
+  const { cx, cy, halfWidth, halfHeight, confidence } = frame;
+  const animated = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(
+      confidence.value,
+      [0, 0.5, 1],
+      [...CONFIDENCE_COLORS],
+    ),
+    transform: [
+      {
+        translateX:
+          cx.value + sideX * halfWidth.value - (sideX > 0 ? CORNER_LEN : 0),
+      },
+      {
+        translateY:
+          cy.value + sideY * halfHeight.value - (sideY > 0 ? CORNER_LEN : 0),
+      },
+    ],
+  }));
+  const shape =
+    sideY < 0
+      ? sideX < 0
+        ? styles.tl
+        : styles.tr
+      : sideX < 0
+        ? styles.bl
+        : styles.br;
+  return <Animated.View style={[styles.corner, shape, animated]} />;
+}
+
 interface Props {
   /**
    * What the frame is for: a wide barcode (the line sweeps across it), or a
    * tall nutrition label (the line sweeps down it). Barcode by default.
    */
   shape?: "barcode" | "label";
+  /** The barcode being held or just read, in view points: the frame closes on it. */
+  hug?: ViewRect;
   /** Space kept clear at the bottom (controls): the frame centres above it. */
   bottomInset?: number;
   /** 0 while looking, rising while a code holds, 1 from the lock on. */
@@ -48,13 +103,15 @@ interface Props {
 
 /**
  * The viewfinder for the Coach's scanner, barcode- or label-shaped. Its
- * corners fill white → amber → green while the same code holds, a scan line
- * sweeps once the code locks (or while the label is read), and it fills
- * green when the read is in. With Reduce Motion the sweep becomes a still
- * tint; the pacing stays the same.
+ * corners close on the barcode and go white → amber → green while it is held,
+ * a scan line sweeps over it once it locks (or while the label is read), and
+ * it fills green when the read is in. With Reduce Motion the frame jumps
+ * instead of gliding and the sweep becomes a still tint; the pacing stays the
+ * same.
  */
 export function BarcodeViewfinder({
   shape = "barcode",
+  hug,
   bottomInset = 0,
   confidence,
   armed,
@@ -64,8 +121,28 @@ export function BarcodeViewfinder({
   reducedMotion,
 }: Props) {
   const isLabel = shape === "label";
-  const { width, height } = isLabel ? LABEL_RETICLE : BARCODE_RETICLE;
+  const window = useWindowDimensions();
+  const hugging = hug !== undefined;
+  // The camera and this overlay fill the window, so its middle is theirs.
+  const { cx, cy, width, height } = hug
+    ? getHugTarget(hug)
+    : {
+        cx: window.width / 2,
+        cy: (window.height - bottomInset) / 2,
+        ...(isLabel ? LABEL_RETICLE : BARCODE_RETICLE),
+      };
+  const frameX = useSharedValue(cx);
+  const frameY = useSharedValue(cy);
+  const halfWidth = useSharedValue(width / 2);
+  const halfHeight = useSharedValue(height / 2);
   const conf = useSharedValue(0);
+  const frame = {
+    cx: frameX,
+    cy: frameY,
+    halfWidth,
+    halfHeight,
+    confidence: conf,
+  };
   const presence = useSharedValue(0.35);
   const sweep = useSharedValue(0);
 
@@ -74,6 +151,32 @@ export function BarcodeViewfinder({
   useEffect(() => {
     conf.set(withTiming(confidence, { duration: 120 }));
   }, [conf, confidence]);
+
+  // Closing on a barcode is a spring, which carries its speed as the code
+  // moves; every other change of place or shape is a short glide.
+  useEffect(() => {
+    const move = (value: number) => {
+      if (reducedMotion) return value;
+      return hugging
+        ? withSpring(value, reticleHugSpringConfig)
+        : withTiming(value, expandTimingConfig);
+    };
+    frameX.set(move(cx));
+    frameY.set(move(cy));
+    halfWidth.set(move(width / 2));
+    halfHeight.set(move(height / 2));
+  }, [
+    frameX,
+    frameY,
+    halfWidth,
+    halfHeight,
+    cx,
+    cy,
+    width,
+    height,
+    hugging,
+    reducedMotion,
+  ]);
 
   useEffect(() => {
     presence.set(withTiming(armed ? 1 : 0.35, { duration: 250 }));
@@ -100,13 +203,6 @@ export function BarcodeViewfinder({
   }, [animateSweep, sweep, sweepMs]);
 
   const frameStyle = useAnimatedStyle(() => ({ opacity: presence.value }));
-  const cornerStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(
-      conf.value,
-      [0, 0.5, 1],
-      [...CONFIDENCE_COLORS],
-    ),
-  }));
   const lineStyle = useAnimatedStyle(() => ({
     transform: isLabel
       ? [{ translateY: sweep.value * (height - LINE_WIDTH) }]
@@ -122,15 +218,24 @@ export function BarcodeViewfinder({
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
-      <View style={[styles.center, { paddingBottom: bottomInset }]}>
-        <Animated.View style={[{ width, height }, frameStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, frameStyle]}>
+        {/* Where the frame comes to rest: the fill and the sweep play only
+            once it has, so this box does not animate. */}
+        <View
+          testID="barcode-viewfinder-area"
+          style={[
+            styles.area,
+            { left: cx - width / 2, top: cy - height / 2, width, height },
+          ]}
+        >
           {tinted && (
             <View
               testID="barcode-viewfinder-tint"
               style={[StyleSheet.absoluteFill, styles.tint]}
             />
           )}
-          {!isLabel && (
+          {/* A guide for an empty frame: a real barcode replaces it. */}
+          {!isLabel && !hugging && (
             <View style={styles.bars}>
               {BAR_WIDTHS.map((w, i) => (
                 <View key={i} style={[styles.bar, { width: w }]} />
@@ -143,21 +248,19 @@ export function BarcodeViewfinder({
               style={[isLabel ? styles.labelLine : styles.line, lineStyle]}
             />
           )}
-          <Animated.View style={[styles.corner, styles.tl, cornerStyle]} />
-          <Animated.View style={[styles.corner, styles.tr, cornerStyle]} />
-          <Animated.View style={[styles.corner, styles.bl, cornerStyle]} />
-          <Animated.View style={[styles.corner, styles.br, cornerStyle]} />
-        </Animated.View>
-      </View>
+        </View>
+        <Corner frame={frame} sideX={-1} sideY={-1} />
+        <Corner frame={frame} sideX={1} sideY={-1} />
+        <Corner frame={frame} sideX={-1} sideY={1} />
+        <Corner frame={frame} sideX={1} sideY={1} />
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
+  area: {
+    position: "absolute",
   },
   tint: {
     backgroundColor: SCAN_TINT,
@@ -203,33 +306,27 @@ const styles = StyleSheet.create({
   },
   corner: {
     position: "absolute",
+    top: 0,
+    left: 0,
     width: CORNER_LEN,
     height: CORNER_LEN,
   },
   tl: {
-    top: 0,
-    left: 0,
     borderTopWidth: STROKE,
     borderLeftWidth: STROKE,
     borderTopLeftRadius: 6,
   },
   tr: {
-    top: 0,
-    right: 0,
     borderTopWidth: STROKE,
     borderRightWidth: STROKE,
     borderTopRightRadius: 6,
   },
   bl: {
-    bottom: 0,
-    left: 0,
     borderBottomWidth: STROKE,
     borderLeftWidth: STROKE,
     borderBottomLeftRadius: 6,
   },
   br: {
-    bottom: 0,
-    right: 0,
     borderBottomWidth: STROKE,
     borderRightWidth: STROKE,
     borderBottomRightRadius: 6,

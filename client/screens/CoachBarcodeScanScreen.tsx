@@ -31,6 +31,12 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { BarcodeViewfinder } from "@/camera/components/BarcodeViewfinder";
 import {
+  getRestFrameRect,
+  isPlaced,
+  pickBarcodeSighting,
+} from "@/camera/utils/barcode-framing";
+import { logger } from "@/lib/logger";
+import {
   lookupCoachBarcode,
   needsFrontOfPack,
   scannedProductCode,
@@ -56,7 +62,6 @@ import {
   pacingHint,
   pacingReducer,
 } from "./coach-barcode-pacing-utils";
-import { pickViewfinderRead } from "./CoachBarcodeScanScreen-utils";
 
 type NavProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -120,8 +125,8 @@ function announceLater(message: string): () => void {
  * Nothing is looked up or logged here.
  *
  * The scan is paced so it is seen (coach-barcode-pacing-utils): the
- * viewfinder settles before it listens, the code must hold for a few frames,
- * a sweep plays and the digits show. The label photo is read on the phone
+ * viewfinder settles before it listens, the code must be held inside it while
+ * the frame closes on it, a sweep plays and the digits show. The label photo is read on the phone
  * while a sweep plays over it, and never leaves the phone; the user can skip
  * it, and the card then carries the product's own numbers.
  */
@@ -131,7 +136,7 @@ export default function CoachBarcodeScanScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const haptics = useHaptics();
-  const { reducedMotion } = useAccessibility();
+  const { reducedMotion, screenReaderEnabled } = useAccessibility();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { permission, requestPermission } = useCameraPermissions();
   const [pacing, dispatch] = useReducer(pacingReducer, INITIAL_PACING);
@@ -146,7 +151,7 @@ export default function CoachBarcodeScanScreen() {
   }, [granted, isFocused]);
 
   // The decoder reports a code on every frame it sees one; a gap means the
-  // barcode left the frame, and the hold starts over.
+  // barcode is gone: the hold starts over, and an aim hint goes.
   const lostTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -168,8 +173,10 @@ export default function CoachBarcodeScanScreen() {
   const navigationRef = useRef(navigation);
   // The camera fills this full-screen modal, so the window is the preview.
   const viewSizeRef = useRef({ width: windowWidth, height: windowHeight });
+  const screenReaderRef = useRef(screenReaderEnabled);
   useLayoutEffect(() => {
     viewSizeRef.current = { width: windowWidth, height: windowHeight };
+    screenReaderRef.current = screenReaderEnabled;
     phaseRef.current = pacing.phase;
     pacingRef.current = pacing;
     aiAllowedRef.current = aiSharing?.allowed === true;
@@ -180,17 +187,40 @@ export default function CoachBarcodeScanScreen() {
   const onBarcodesScanned = useCallback((results: BarcodeResult[]) => {
     const p = phaseRef.current;
     if (p !== "arming" && p !== "hunting" && p !== "tracking") return;
-    // Product codes first, so a centred code that is not one cannot hide the
-    // one beside it. Of those, a code outside the viewfinder is not the one
-    // being scanned: it neither counts nor resets the hold on the one that
-    // is. The order the decoder lists them in does not decide which counts.
-    const picked = pickViewfinderRead(
-      results.filter((r) => scannedProductCode(r.data) !== null),
-      viewSizeRef.current,
+    const held = pacingRef.current;
+    const heldCode = held.phase === "tracking" ? held.code : null;
+    // Product codes only, so a centred code that is not one cannot hide the
+    // one beside it.
+    const sighting = pickBarcodeSighting(
+      results.flatMap((r) => {
+        const data = scannedProductCode(r.data);
+        return data === null ? [] : [{ ...r, data }];
+      }),
+      getRestFrameRect(viewSizeRef.current),
+      heldCode,
     );
-    const code = picked ? scannedProductCode(picked.data) : null;
-    if (!code) return;
-    dispatch({ type: "read", code });
+    if (!sighting) return;
+    const { read, framing } = sighting;
+    // The user lines the barcode up in the frame first: a code seen anywhere
+    // else only changes the hint. A screen reader user cannot see the frame,
+    // so for them any code in view counts.
+    if (
+      (framing === "outside" || framing === "too-big") &&
+      !screenReaderRef.current
+    ) {
+      // The held code may just be missing from this frame (its own timer
+      // runs); only the held code itself moving out ends the hold.
+      if (heldCode !== null && read.data !== heldCode) return;
+      dispatch({ type: "aim", aim: framing });
+    } else {
+      const at = read.viewBounds;
+      dispatch({
+        type: "read",
+        code: read.data,
+        at: Date.now(),
+        ...(at && isPlaced(at) && { bounds: at }),
+      });
+    }
     if (lostTimer.current) clearTimeout(lostTimer.current);
     lostTimer.current = setTimeout(() => dispatch({ type: "lost" }), LOST_MS);
   }, []);
@@ -204,11 +234,18 @@ export default function CoachBarcodeScanScreen() {
         if (lostTimer.current) clearTimeout(lostTimer.current);
         haptic.impact(Haptics.ImpactFeedbackStyle.Medium);
         AccessibilityInfo.announceForAccessibility("Barcode found");
+        const scanned = pacingRef.current;
+        // An error, not a warning: only errors leave a release build, and a
+        // phone that cannot place codes scans slowly with no other sign.
+        if (scanned.phase === "scanning" && !scanned.bounds) {
+          logger.error(
+            "[CoachBarcodeScan] locked a barcode with no place on screen",
+          );
+        }
         // Looked up now, while the sweep plays: by the end of the label step
         // the scanner knows whether the front of the pack is needed.
         // Not looked up when the front step can't be offered (AI sharing
         // off or not yet known): its answer would steer nothing.
-        const scanned = pacingRef.current;
         lookupRef.current = null;
         if (scanned.phase === "scanning" && aiAllowedRef.current) {
           void lookupCoachBarcode(scanned.code).then((found) => {
@@ -440,6 +477,7 @@ export default function CoachBarcodeScanScreen() {
 
       <BarcodeViewfinder
         shape={labelStep ? "label" : "barcode"}
+        hug={"bounds" in pacing ? pacing.bounds : undefined}
         bottomInset={labelStep ? bottomHeight : 0}
         confidence={labelStep ? 0 : pacingConfidence(pacing)}
         armed={phase !== "arming"}

@@ -1,15 +1,21 @@
 // client/screens/coach-barcode-pacing-utils.ts
 /**
  * Pacing for the Coach's live barcode scanner, so a scan reads as a scan and
- * not as a surprise: the viewfinder settles before it listens, the corners
- * fill in while the same code holds, a sweep plays, and the digits show.
+ * not as a surprise: the viewfinder settles before it listens, the frame
+ * closes on a barcode held inside it, a sweep plays, and the digits show.
  *
  * Then the label step: the user photographs the nutrition label (or skips
  * it), the phone reads it while a sweep plays, and the numbers show before
  * the screen closes and hands the code and the label to the chat.
  */
-import { LOCK_THRESHOLD_FRAMES } from "@/camera/components/ScanReticle-utils";
+import { AIM_HINT, type BarcodeAim } from "@/camera/components/CoachHint-utils";
+import type { ViewRect } from "@/camera/utils/barcode-framing";
 import type { PhoneLabelRead } from "@/lib/coach-label-pre-read";
+import {
+  BARCODE_HOLD_MS,
+  UNPLACED_BARCODE_HOLD_MS,
+  evaluateBarcodeDetection,
+} from "./scan-screen-utils";
 
 /** The viewfinder settles before it reads: nothing fires as the camera opens. */
 export const ARM_MS = 700;
@@ -22,10 +28,18 @@ export const REVEAL_MS = 800;
 
 export type PacingState =
   | { phase: "arming" }
-  | { phase: "hunting" }
-  | { phase: "tracking"; code: string; frames: number }
-  | { phase: "scanning"; code: string }
-  | { phase: "found"; code: string }
+  /** `aim`: a code is in view but not in the frame. */
+  | { phase: "hunting"; aim?: BarcodeAim }
+  /** The code is held; `bounds` is where it is, when the phone can tell. */
+  | {
+      phase: "tracking";
+      code: string;
+      startedAt: number;
+      progress: number;
+      bounds?: ViewRect;
+    }
+  | { phase: "scanning"; code: string; bounds?: ViewRect }
+  | { phase: "found"; code: string; bounds?: ViewRect }
   /** Waiting for the label photo. */
   | { phase: "label"; code: string }
   /** The label photo is being read; `read` is set once the reader answers. */
@@ -60,8 +74,10 @@ export type PacingState =
 
 export type PacingEvent =
   | { type: "armed" }
-  /** A valid product code on one camera frame. */
-  | { type: "read"; code: string }
+  /** A valid product code in the frame, at `at` ms; `bounds` if known. */
+  | { type: "read"; code: string; at: number; bounds?: ViewRect }
+  /** A product code in view that is not in the frame. */
+  | { type: "aim"; aim: BarcodeAim }
   | { type: "lost" }
   | { type: "swept" }
   /** A reveal's pause is over; `front` asks for the front-of-pack step next. */
@@ -84,24 +100,21 @@ export function pacingReducer(
   switch (event.type) {
     case "armed":
       return state.phase === "arming" ? { phase: "hunting" } : state;
-    case "read": {
-      if (state.phase === "hunting") {
-        return { phase: "tracking", code: event.code, frames: 1 };
-      }
-      if (state.phase !== "tracking") return state;
-      if (event.code !== state.code) {
-        return { phase: "tracking", code: event.code, frames: 1 };
-      }
-      const frames = state.frames + 1;
-      return frames >= LOCK_THRESHOLD_FRAMES
-        ? { phase: "scanning", code: state.code }
-        : { phase: "tracking", code: state.code, frames };
-    }
+    case "read":
+      return state.phase === "hunting" || state.phase === "tracking"
+        ? holdCode(state, event)
+        : state;
+    case "aim":
+      if (state.phase === "hunting" && state.aim === event.aim) return state;
+      return state.phase === "hunting" || state.phase === "tracking"
+        ? { phase: "hunting", aim: event.aim }
+        : state;
     case "lost":
-      return state.phase === "tracking" ? { phase: "hunting" } : state;
+      return state.phase === "hunting" || state.phase === "tracking"
+        ? { phase: "hunting" }
+        : state;
     case "swept":
-      if (state.phase === "scanning")
-        return { phase: "found", code: state.code };
+      if (state.phase === "scanning") return { ...state, phase: "found" };
       return state.phase === "reading"
         ? settleRead({ ...state, swept: true })
         : state;
@@ -142,6 +155,36 @@ export function pacingReducer(
   }
 }
 
+/** One read of a framed code: start its hold, carry it on, or lock it. */
+function holdCode(
+  state: Extract<PacingState, { phase: "hunting" | "tracking" }>,
+  read: Extract<PacingEvent, { type: "read" }>,
+): PacingState {
+  const held =
+    state.phase === "tracking" && state.code === read.code ? state : null;
+  // A read with no place leaves the held code where it was last seen.
+  const bounds = read.bounds ?? held?.bounds;
+  // Time held before the code had a place was not time in the frame: the hold
+  // starts again, so the frame is seen closing before the lock.
+  const firstPlaced = bounds !== undefined && held?.bounds === undefined;
+  const decision = evaluateBarcodeDetection(
+    held && !firstPlaced
+      ? { status: "tracking", barcode: held.code, startedAt: held.startedAt }
+      : { status: "idle" },
+    read.code,
+    read.at,
+    read.bounds ? BARCODE_HOLD_MS : UNPLACED_BARCODE_HOLD_MS,
+  );
+  const code = { code: read.code, ...(bounds && { bounds }) };
+  if (decision.action === "lock") return { phase: "scanning", ...code };
+  return {
+    phase: "tracking",
+    ...code,
+    startedAt: decision.action === "update" && held ? held.startedAt : read.at,
+    progress: decision.action === "update" ? decision.progress : 0,
+  };
+}
+
 /** A read shows its outcome once both the sweep and the reader are done. */
 function settleRead(
   state: Extract<PacingState, { phase: "reading" }>,
@@ -161,7 +204,7 @@ export function pacingConfidence(state: PacingState): number {
     case "hunting":
       return 0;
     case "tracking":
-      return Math.min(state.frames / LOCK_THRESHOLD_FRAMES, 1);
+      return state.progress;
     case "scanning":
     case "found":
     case "label":
@@ -185,6 +228,12 @@ export function pacingHint(state: PacingState): PacingHint {
   switch (state.phase) {
     case "arming":
     case "hunting":
+      if (state.phase === "hunting" && state.aim) {
+        return {
+          title: AIM_HINT[state.aim],
+          body: "It scans once the whole barcode is inside.",
+        };
+      }
       return {
         title: "Point the camera at a barcode",
         body: "The Coach will find the product and offer to log it.",
