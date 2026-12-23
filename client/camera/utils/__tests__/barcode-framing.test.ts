@@ -123,6 +123,52 @@ describe("getBarcodeFraming", () => {
     expect(getBarcodeFraming(wobble, FRAME)).toBe("outside");
     expect(getBarcodeFraming(wobble, FRAME, true)).toBe("inside");
   });
+
+  // Owner 2026-12-23: sideways barcodes did not scan. The frame is wide, so a
+  // code that fits it lying down was "too big" standing up.
+  describe("a sideways code", () => {
+    it("is inside when it would fit the frame turned on its side", () => {
+      // The same 230x100 code, lying down and standing up.
+      expect(getBarcodeFraming(rect(85, 350, 230, 100), FRAME)).toBe("inside");
+      expect(getBarcodeFraming(rect(150, 285, 100, 230), FRAME)).toBe("inside");
+    });
+
+    it("is inside when iOS reports it as a line", () => {
+      expect(getBarcodeFraming(rect(200, 285, 0, 230), FRAME)).toBe("inside");
+    });
+
+    it("must still sit on the frame: off to a side or an end is outside", () => {
+      expect(getBarcodeFraming(rect(20, 285, 100, 230), FRAME)).toBe("outside");
+      expect(getBarcodeFraming(rect(150, 40, 100, 230), FRAME)).toBe("outside");
+      // Inside the turned frame, but only its tip is in the one on screen.
+      expect(getBarcodeFraming(rect(170, 262, 50, 70), FRAME)).toBe("outside");
+    });
+
+    it("is too big when it fits the frame neither way", () => {
+      expect(getBarcodeFraming(rect(150, 240, 100, 320), FRAME)).toBe(
+        "too-big",
+      );
+    });
+
+    it("holds on to a tracked code a little past the turned frame", () => {
+      const wobble = rect(150, 245, 100, 230); // 25pt past the top end
+      expect(getBarcodeFraming(wobble, FRAME)).toBe("outside");
+      expect(getBarcodeFraming(wobble, FRAME, true)).toBe("inside");
+    });
+
+    it("holds on to a short one whose middle wobbles past the frame's edge", () => {
+      const wobble = rect(180, 269, 40, 100); // its middle 1pt above the frame
+      expect(getBarcodeFraming(wobble, FRAME)).toBe("outside");
+      expect(getBarcodeFraming(wobble, FRAME, true)).toBe("inside");
+    });
+  });
+
+  it("does not turn the frame for a code lying down", () => {
+    // Above the frame on screen, though the turned frame would hold it.
+    expect(getBarcodeFraming(rect(140, 295, 120, 60), FRAME)).toBe("outside");
+    // 200 tall but wider still: too tall for the frame, and not sideways.
+    expect(getBarcodeFraming(rect(90, 300, 220, 200), FRAME)).toBe("too-big");
+  });
 });
 
 describe("getHugTarget", () => {

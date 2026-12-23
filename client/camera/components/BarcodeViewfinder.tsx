@@ -123,6 +123,8 @@ export function BarcodeViewfinder({
   const isLabel = shape === "label";
   const window = useWindowDimensions();
   const hugging = hug !== undefined;
+  // A label, or a barcode lying on its side: the line runs down the frame.
+  const sweepsDown = isLabel || (hug !== undefined && hug.height > hug.width);
   // The camera and this overlay fill the window, so its middle is theirs.
   const { cx, cy, width, height } = hug
     ? getHugTarget(hug)
@@ -207,7 +209,7 @@ export function BarcodeViewfinder({
 
   const frameStyle = useAnimatedStyle(() => ({ opacity: presence.value }));
   const lineStyle = useAnimatedStyle(() => ({
-    transform: isLabel
+    transform: sweepsDown
       ? [{ translateY: sweep.value * (height - LINE_WIDTH) }]
       : [{ translateX: sweep.value * (width - LINE_WIDTH) }],
   }));
@@ -248,7 +250,7 @@ export function BarcodeViewfinder({
           {animateSweep && (
             <Animated.View
               testID="barcode-viewfinder-sweep"
-              style={[isLabel ? styles.labelLine : styles.line, lineStyle]}
+              style={[sweepsDown ? styles.lineDown : styles.line, lineStyle]}
             />
           )}
         </View>
@@ -294,7 +296,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 0 },
   },
-  labelLine: {
+  lineDown: {
     position: "absolute",
     left: 10,
     right: 10,

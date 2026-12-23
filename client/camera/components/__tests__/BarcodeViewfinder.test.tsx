@@ -138,6 +138,15 @@ describe("BarcodeViewfinder", () => {
     expect(withSpring).not.toHaveBeenCalled();
   });
 
+  it("sweeps along a sideways barcode, not across its short side", () => {
+    const line = () => screen.getByTestId("barcode-viewfinder-sweep").style;
+    const { update } = setup({ hug: CODE, sweeping: true });
+    expect(line().width).toBe("3px");
+    update({ hug: { ...CODE, width: 60, height: 120 }, sweeping: true });
+    expect(line().height).toBe("3px");
+    expect(line().transform).toContain("translateY");
+  });
+
   it("keeps to the box that holds the sweep while it runs", () => {
     const { update } = setup({ hug: CODE, sweeping: true });
     const moved = { ...CODE, x: 110 };
