@@ -6,6 +6,7 @@ import {
   dayPlannedMealSchema,
 } from "./day-log";
 import { mealPlanDaySchema, type MealPlanDay } from "./meal-plan";
+import { GROCERY_CARD_MAX_ITEMS } from "../constants/grocery";
 import { WEEK_PLAN_CARD_MAX_MEALS, weekPlanMealSchema } from "./week-plan";
 import { allergenIdSchema } from "../constants/allergen-schemas";
 import { mealTypeSchema } from "../constants/meal-types";
@@ -440,6 +441,38 @@ export const weekPlanBlockSchema = z.object({
 });
 export type WeekPlanBlock = z.infer<typeof weekPlanBlockSchema>;
 
+/**
+ * One of the user's grocery lists (Coach v2 Phase 4). The app keeps it current
+ * with GET /api/meal-plan/grocery-lists/:id; `snapshot` is the first items
+ * still to buy, in the list's own order, as the reply was made.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "grocery_list", listId? }`
+ * (server/services/grocery-list-card.ts), which this schema rejects.
+ */
+export const groceryListBlockSchema = z.object({
+  type: z.literal("grocery_list"),
+  listId: z.number().int().positive(),
+  snapshot: z.object({
+    title: z.string().max(200),
+    /** All the items still to buy, and all those ticked off. */
+    openCount: z.number().int().nonnegative(),
+    boughtCount: z.number().int().nonnegative(),
+    items: z
+      .array(
+        z.object({
+          id: z.number().int().positive(),
+          name: z.string().max(200),
+          quantity: z.number().nonnegative().nullable(),
+          unit: z.string().max(50).nullable(),
+          /** Packs of a measured size: "2 × 500 g" is count 2, quantity 500. */
+          count: z.number().int().positive(),
+        }),
+      )
+      .max(GROCERY_CARD_MAX_ITEMS),
+  }),
+});
+export type GroceryListBlock = z.infer<typeof groceryListBlockSchema>;
+
 /** A nutrient per serving as the scan stored it; null where the label had none. */
 const perServing = z.number().nonnegative().nullable();
 
@@ -648,6 +681,7 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   dayLogBlockSchema,
   weekProgressBlockSchema,
   weekPlanBlockSchema,
+  groceryListBlockSchema,
   labelCompareBlockSchema,
   weeklyReportBlockSchema,
   layoutPanelBlockSchema,

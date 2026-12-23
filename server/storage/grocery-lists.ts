@@ -66,12 +66,18 @@ const OPEN_ITEMS_PER_LIST = 60;
 
 /**
  * The user's newest lists (optionally those whose title contains some text)
- * with the items still to buy. For Coach's read tool: bought items are only
- * counted. The items query reads lists this user-scoped query returned.
+ * with the items still to buy. For Coach's read tool and its grocery list
+ * card: bought items are only counted. The items query reads lists this user-scoped query returned.
  */
 export async function getGroceryListsWithOpenItems(
   userId: string,
-  opts: { titleContains?: string; limit?: number; itemsPerList?: number } = {},
+  opts: {
+    /** Only this list, if it is the user's. */
+    listId?: number;
+    titleContains?: string;
+    limit?: number;
+    itemsPerList?: number;
+  } = {},
 ): Promise<GroceryListWithOpenItems[]> {
   const lists = await db
     .select()
@@ -79,6 +85,9 @@ export async function getGroceryListsWithOpenItems(
     .where(
       and(
         eq(groceryLists.userId, userId),
+        opts.listId === undefined
+          ? undefined
+          : eq(groceryLists.id, opts.listId),
         opts.titleContains
           ? ilike(groceryLists.title, `%${escapeLike(opts.titleContains)}%`)
           : undefined,
@@ -142,7 +151,12 @@ export async function getGroceryListWithItems(
       .select()
       .from(groceryListItems)
       .where(eq(groceryListItems.groceryListId, id))
-      .orderBy(groceryListItems.category, groceryListItems.name),
+      // The same order as getGroceryListsWithOpenItems.
+      .orderBy(
+        groceryListItems.category,
+        groceryListItems.name,
+        groceryListItems.id,
+      ),
   ]);
   if (lists.length === 0) return undefined;
 

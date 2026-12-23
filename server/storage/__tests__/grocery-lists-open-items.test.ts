@@ -14,6 +14,7 @@ import {
   createTestUser,
   getTestTx,
 } from "../../../test/db-test-utils";
+import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "@shared/schema";
 
@@ -23,7 +24,9 @@ vi.mock("../../db", () => ({
   },
 }));
 
-const { getGroceryListsWithOpenItems } = await import("../grocery-lists");
+const { getGroceryListsWithOpenItems, getGroceryListWithItems } = await import(
+  "../grocery-lists"
+);
 
 let tx: NodePgDatabase<typeof schema>;
 let user: schema.User;
@@ -100,6 +103,46 @@ describe("getGroceryListsWithOpenItems", () => {
     // The cap is per list, not across lists.
     expect(lists[1].items.map((i) => i.name)).toEqual(["Tea"]);
     expect(lists[1].openCount).toBe(1);
+  });
+
+  it("reads only the list asked for, and none that is another user's", async () => {
+    const old = await makeList(user.id, "Old", new Date("2026-10-01"));
+    await makeList(user.id, "New", new Date("2026-11-08"));
+    const other = await createTestUser(tx);
+    const theirs = await makeList(other.id, "Theirs", new Date("2026-11-08"));
+    const ask = (listId: number) =>
+      getGroceryListsWithOpenItems(user.id, { listId, limit: 1 });
+    expect((await ask(old.id)).map((l) => l.title)).toEqual(["Old"]);
+    expect(await ask(theirs.id)).toEqual([]);
+  });
+
+  // The Coach's card shows these first, then the whole list's: a different
+  // order would make its rows jump.
+  it("lists the open items in the whole list's own order", async () => {
+    const list = await makeList(user.id, "Week", new Date("2026-11-08"));
+    const row = (name: string, category: string | null) => ({
+      groceryListId: list.id,
+      name,
+      category,
+    });
+    const rows = await tx
+      .insert(schema.groceryListItems)
+      .values([
+        row("Rice", null),
+        row("Milk", "dairy"),
+        row("Milk", "dairy"),
+        row("apples", "produce"),
+        row("Bread", "bakery"),
+      ])
+      .returning();
+    // Rewrites the first Milk, so the table no longer holds the two in id order.
+    await tx
+      .update(schema.groceryListItems)
+      .set({ quantity: "2" })
+      .where(eq(schema.groceryListItems.id, rows[1].id));
+    const [open] = await getGroceryListsWithOpenItems(user.id);
+    const whole = await getGroceryListWithItems(list.id, user.id);
+    expect(whole!.items.map((i) => i.id)).toEqual(open.items.map((i) => i.id));
   });
 
   it("never returns another user's lists or items", async () => {
