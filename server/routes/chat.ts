@@ -277,7 +277,7 @@ export function register(app: Express): void {
             ErrorCode.NOT_FOUND,
           );
 
-        // The saved timezone decides when a food card's day is over (audit
+        // The saved timezone decides when a save card's day is over (audit
         // 2026-11-24, L107); this request carries none.
         const messages = await enrichWriteCardBlocks(
           await storage.getChatMessages(id, 100, req.userId),

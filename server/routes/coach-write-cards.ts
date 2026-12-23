@@ -15,6 +15,7 @@ import {
   writeCardReceiptFor,
   WriteCardEditError,
 } from "../services/write-cards";
+import { dayOver } from "../services/write-cards/day-over";
 import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 import { formatZodError, handleRouteError } from "./_helpers";
 
@@ -153,12 +154,19 @@ export function register(app: Express): void {
             ErrorCode.VALIDATION_ERROR,
           );
         }
+        const tzHeader = req.headers["x-timezone"];
+        const tz = tzHeader ? parseTimezone(tzHeader) : null;
+        const now = new Date();
         const afterCommit: (() => void)[] = [];
         const result = await storage.undoWriteCard(
           id.data,
           req.userId,
           (tx, card) =>
             revertWriteCardSave(tx, card, (fn) => afterCommit.push(fn)),
+          now,
+          // Older apps send no timezone here: cards then stay open, as a UTC
+          // guess would close one during a western user's evening.
+          (card) => tz !== null && dayOver(card, tz, now),
         );
         runAfterCommit(afterCommit);
         switch (result.status) {

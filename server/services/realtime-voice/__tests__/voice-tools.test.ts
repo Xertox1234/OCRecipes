@@ -518,6 +518,18 @@ describe("runVoiceTool", () => {
     expect(storage.getLiveWriteCard).toHaveBeenCalledWith(5, "1");
   });
 
+  it("a card left from an earlier day does not block a new one", async () => {
+    vi.mocked(storage.getLiveWriteCard).mockResolvedValue(
+      liveCard({
+        id: CARD_2,
+        createdAt: new Date(Date.now() - 36 * 3600_000),
+      }),
+    );
+    const { session } = makeSession();
+    const r = await runVoiceTool(session, call("log_food_item", "{}", "r1"));
+    expect(r).toMatchObject({ cardId: CARD });
+  });
+
   it("a write tool for a stopped response makes no card", async () => {
     const { session } = makeSession();
     dropToolReply(session, "r1");

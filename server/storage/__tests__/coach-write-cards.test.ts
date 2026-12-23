@@ -609,6 +609,46 @@ describe("coach-write-cards storage", () => {
     expect(await liveCount()).toBe(1);
   });
 
+  // An unsaved card whose day is over is closed, though its row still says
+  // live: it is not a newer card.
+  it("undo reopens the card when the only other live one has closed", async () => {
+    const old = await create("grocery");
+    const { card } = await createLoggedWriteCard(
+      { userId: user.id, conversationId, kind: "food", payload: foodPayload },
+      async () => ({}),
+    );
+    const result = await undoWriteCard(
+      card.id,
+      user.id,
+      async () => {},
+      new Date(),
+      (c) => c.id === old.card.id,
+    );
+    expect(result).toMatchObject({
+      status: "undone",
+      card: { status: "live" },
+    });
+    expect((await getWriteCard(old.card.id, user.id))?.status).toBe("expired");
+    expect(await liveCount()).toBe(1);
+  });
+
+  it("undo closes the card itself when its day is over", async () => {
+    const { card } = await create();
+    await saveWriteCard(card.id, user.id, async () => ({}));
+    const result = await undoWriteCard(
+      card.id,
+      user.id,
+      async () => {},
+      new Date(),
+      () => true,
+    );
+    expect(result).toMatchObject({
+      status: "undone",
+      card: { status: "expired" },
+    });
+    expect(await liveCount()).toBe(0);
+  });
+
   it("getWriteCard of another user's card is undefined", async () => {
     const { card } = await create();
     const other = await createTestUser(tx);
