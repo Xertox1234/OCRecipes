@@ -26,6 +26,7 @@ import {
 import type { MealAudience } from "@shared/types/family";
 import { getDayBounds } from "./helpers";
 import { createDailyLog } from "./nutrition";
+import { lastPosition, plannedMealOrder } from "./meal-plan-order";
 import {
   indexStoredRecipes,
   insertRecipesWithIngredients,
@@ -65,7 +66,7 @@ export async function getMealPlanItems(
           : ne(mealPlanItems.audience, "profile"),
       ),
     )
-    .orderBy(mealPlanItems.plannedDate, mealPlanItems.createdAt);
+    .orderBy(...plannedMealOrder);
 
   // Batch-fetch related recipes and scanned items
   const recipeIds = [
@@ -190,7 +191,7 @@ export async function getMealPlanItemSummaries(
         ne(mealPlanItems.audience, "profile"),
       ),
     )
-    .orderBy(mealPlanItems.plannedDate, mealPlanItems.createdAt);
+    .orderBy(...plannedMealOrder);
 
   const recipeIds = [
     ...new Set(items.filter((i) => i.recipeId).map((i) => i.recipeId!)),
@@ -329,7 +330,10 @@ export async function addMealPlanItem(
         .for("share");
       if (!live) return undefined;
     }
-    const [created] = await ex.insert(mealPlanItems).values(item).returning();
+    const [created] = await ex
+      .insert(mealPlanItems)
+      .values({ ...item, sortOrder: item.sortOrder ?? lastPosition(item) })
+      .returning();
     return created;
   };
   return executor ? run(executor) : db.transaction((tx) => run(tx));
@@ -713,7 +717,7 @@ export async function getUneatenPlannedMeals(
         ),
       ),
     )
-    .orderBy(mealPlanItems.createdAt);
+    .orderBy(...plannedMealOrder);
 }
 
 /**
