@@ -471,6 +471,26 @@ describe("rebuildSearchIndex", () => {
     expect(mockedStorage.getAllPublicCommunityRecipes).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves out a recipe removed while the index is loading", async () => {
+    const id = communityToSearchable(baseCommunityRecipe).id;
+    const loading = initSearchIndex();
+    removeFromIndex(id);
+    await loading;
+    const { results } = await searchRecipes({}, "user1");
+    expect(results.map((r) => r.id)).toEqual([
+      mealPlanToSearchable(baseMealPlanRecipe, []).id,
+    ]);
+  });
+
+  it("keeps one that was removed and added again while loading", async () => {
+    const doc = communityToSearchable(baseCommunityRecipe);
+    const loading = initSearchIndex();
+    removeFromIndex(doc.id);
+    addToIndex(doc);
+    await loading;
+    expect((await searchRecipes({}, "user1")).total).toBe(2);
+  });
+
   it("does not throw when a rebuild overlaps an in-flight (boot) init", async () => {
     // Fire-and-forget boot init still loading when an admin rebuild lands. The
     // rebuild must await it before resetting; otherwise both inits addAll the

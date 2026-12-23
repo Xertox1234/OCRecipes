@@ -20,6 +20,7 @@ import type * as schema from "@shared/schema";
 import { communityRecipes, recipeReports } from "@shared/schema";
 import type { RecipeReportReason } from "@shared/constants/recipe-report";
 import {
+  addToIndex,
   getDocumentStore,
   getIndex,
   resetSearchIndex,
@@ -30,6 +31,12 @@ vi.mock("../../db", () => ({
     return getTestTx();
   },
 }));
+
+vi.mock("../../lib/search-index", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../lib/search-index")>();
+  return { ...actual, addToIndex: vi.fn(actual.addToIndex) };
+});
 
 const {
   getRecipeForReview,
@@ -189,6 +196,25 @@ describe("recipe takedown storage", () => {
         await updateRecipePublicStatus(recipeId, author.id, true),
       ).toMatchObject({ isPublic: true });
     });
+  });
+
+  it("a share handled after a takedown doesn't return it to search", async () => {
+    // The takedown commits, and leaves search, after the share's own update
+    // but before the share adds to search.
+    const add = vi.mocked(addToIndex).getMockImplementation()!;
+    let takedown: Promise<unknown> | undefined;
+    vi.mocked(addToIndex).mockImplementationOnce((doc) => {
+      takedown = tx
+        .update(communityRecipes)
+        .set({ isPublic: false, takenDownAt: new Date() })
+        .where(eq(communityRecipes.id, recipeId))
+        .execute();
+      add(doc);
+    });
+    await updateRecipePublicStatus(recipeId, author.id, true);
+    await takedown;
+    expect(takedown).toBeDefined();
+    expect(inIndex()).toBe(false);
   });
 
   describe("getRecipeForReview", () => {

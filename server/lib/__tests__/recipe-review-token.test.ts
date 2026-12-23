@@ -11,7 +11,12 @@ import {
 } from "../verification-token";
 import { generateToken, requireAuth } from "../../middleware/auth";
 
-vi.mock("../../storage", () => ({ storage: { getUser: vi.fn() } }));
+// A user every token's id matches, so only the token itself can be refused.
+vi.mock("../../storage", () => ({
+  storage: {
+    getUser: vi.fn(async (id: string) => ({ id, tokenVersion: 0 })),
+  },
+}));
 
 // JWT_SECRET comes from test/setup.ts, before this file is loaded.
 const forge = (
@@ -88,16 +93,23 @@ describe("recipe review token", () => {
     const token = signRecipeReviewToken(7);
     expect(verifyVerificationToken(token)).toBeNull();
 
-    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
-    const next = vi.fn();
-    await requireAuth(
-      {
-        headers: { authorization: `Bearer ${token}` },
-        header: () => undefined,
-      } as unknown as Request,
-      res as unknown as Response,
-      next,
-    );
+    const signIn = async (bearer: string) => {
+      const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+      const next = vi.fn();
+      await requireAuth(
+        {
+          headers: { authorization: `Bearer ${bearer}` },
+          header: () => undefined,
+        } as unknown as Request,
+        res as unknown as Response,
+        next,
+      );
+      return { res, next };
+    };
+    // The control: a real sign-in token for the same id gets through.
+    expect((await signIn(generateToken("7", 0, true))).next).toHaveBeenCalled();
+
+    const { res, next } = await signIn(token);
     expect(res.status).toHaveBeenCalledWith(401);
     expect(next).not.toHaveBeenCalled();
   });

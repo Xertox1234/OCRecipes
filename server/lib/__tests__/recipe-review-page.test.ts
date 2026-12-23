@@ -89,6 +89,16 @@ describe("recipe review page", () => {
     expect(html).toContain("a picture from another site");
   });
 
+  // A query string still counts as ours, so this one reaches the src attribute.
+  it("escapes the address of a picture that is ours", () => {
+    const html = render({
+      imageUrl: `${R2}/recipe-images/x.png?v=" onerror="alert(1)`,
+    });
+    expect(html).toContain("<img");
+    expect(html).toContain("&quot; onerror=");
+    expect(html).not.toContain('" onerror="');
+  });
+
   // Old rows hold whatever was saved; one bad field must not block a takedown.
   it("still renders with missing or odd saved fields", () => {
     const html = render({

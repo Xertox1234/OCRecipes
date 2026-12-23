@@ -207,6 +207,12 @@ export async function updateRecipePublicStatus(
   if (recipe) {
     if (recipe.isPublic) {
       addToIndex(communityToSearchable(recipe));
+      // A takedown may have committed, and left search, since the update above.
+      const [shared] = await db
+        .select({ id: communityRecipes.id })
+        .from(communityRecipes)
+        .where(and(own, eq(communityRecipes.isPublic, true)));
+      if (!shared) removeFromIndex(`community:${recipe.id}`);
     } else {
       removeFromIndex(`community:${recipe.id}`);
     }
