@@ -86,7 +86,12 @@ function Day({ day }: { day: FullWeekDay }) {
         </ThemedText>
       </View>
       {day.meals.length > 0 ? (
-        <View style={[styles.meals, stacked && styles.stacked]}>
+        // Keyed: a row that was a column until the text size changed kept the
+        // column's widths and ran off the screen.
+        <View
+          key={stacked ? "column" : "row"}
+          style={[styles.meals, stacked && styles.stacked]}
+        >
           {day.meals.map((meal) => (
             <Meal key={meal.id} meal={meal} stacked={stacked} />
           ))}
@@ -154,7 +159,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   mealStacked: { flexBasis: "auto" },
-  picture: { width: "100%", height: 56 },
+  // Stretched by the card. With `width: "100%"` it stayed blank when the days
+  // stack (seen on iOS).
+  picture: { height: 56 },
   words: { padding: Spacing.sm },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
   empty: {
