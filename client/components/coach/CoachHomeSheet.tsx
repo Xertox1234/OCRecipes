@@ -15,6 +15,7 @@ import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
+import { useCoverableSheet } from "./useCoverableSheet";
 
 const SNAP_POINTS = ["92%"];
 
@@ -33,9 +34,9 @@ export function CoachHomeSheet({
   onClosed: () => void;
   /** A small sheet on top of another one, as tall as its content. */
   over?: boolean;
-  /** Another sheet is on top: hidden from TalkBack, as the chat is. */
+  /** Another sheet is on top: hidden from screen readers. */
   covered?: boolean;
-  /** Stays in view under the scrolled content. */
+  /** Stays in view under the scrolled content, and clears the screen's edge. */
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -43,6 +44,7 @@ export function CoachHomeSheet({
   const { reducedMotion } = useKitMotion();
   const insets = useSafeAreaInsets();
   const sheetRef = useRef<BottomSheetModal>(null);
+  const container = useCoverableSheet(covered);
   const hostProps = useSheetHostProps({
     backgroundColor: theme.backgroundDefault,
     backdropOpacity: 0.35,
@@ -72,6 +74,7 @@ export function CoachHomeSheet({
   return (
     <BottomSheetModal
       ref={sheetRef}
+      containerComponent={container}
       // gorhom shrinks the sheet below by default ("switch").
       stackBehavior={over ? "push" : undefined}
       snapPoints={over ? undefined : SNAP_POINTS}
@@ -88,12 +91,8 @@ export function CoachHomeSheet({
           (docs/solutions/conventions/
           a11y-viewismodal-on-sheet-content-not-bottomsheetmodal-2026-07-02.md). */}
       <View
-        style={over ? undefined : styles.sheet}
-        // Also while covered: iOS then reads only the sheet on top. Turned off
-        // here, VoiceOver would reach this sheet's handle behind the other.
-        accessibilityViewIsModal
-        accessibilityElementsHidden={covered}
-        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+        style={over ? styles.over : styles.sheet}
+        accessibilityViewIsModal={!covered}
       >
         {over ? null : header}
         <BottomSheetScrollView
@@ -114,5 +113,7 @@ export function CoachHomeSheet({
 
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
+  // No taller than the screen allows, so that what is inside scrolls.
+  over: { flexShrink: 1 },
   content: { paddingHorizontal: Spacing.lg },
 });

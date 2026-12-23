@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Receipt, useKitHaptics } from "@/components/kit";
+import { useToast } from "@/context/ToastContext";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useMoveMeal, type MealMove } from "@/hooks/useMoveMeal";
 import { useTheme } from "@/hooks/useTheme";
@@ -45,15 +46,17 @@ export default function CoachWeekSheet({
   const haptic = useKitHaptics();
   const [picked, setPicked] = useState<Picked | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const noticeRef = useRef<ViewInstance>(null);
+  const toast = useToast();
   const move = useMoveMeal({
     onMoved: (done) => {
       haptic("success");
-      setNotice({ move: done, moved: true });
+      if (open) setNotice({ move: done, moved: true });
     },
     onFailed: (failed) => {
       haptic("error");
-      setNotice({ move: failed, moved: false });
+      // The week has closed meanwhile, and its line with it.
+      if (!open) toast.error(`Couldn't move ${failed.name}. Try again.`);
+      else setNotice({ move: failed, moved: false });
     },
   });
 
@@ -65,27 +68,10 @@ export default function CoachWeekSheet({
   );
   const weekClosed = () => {
     setNotice(null);
+    // A meal tapped as the week went: its sheet goes too.
+    setPicked(null);
     onClosed();
   };
-
-  // Where a screen reader goes once the small sheet has gone, after the render
-  // that shows it the week again: to a new line, as a moved meal's card is
-  // now under another day; with no news, back to the meal.
-  const opener = useRef<Picked["opener"] | null>(null);
-  const said = useRef<Notice | null>(null);
-  useEffect(() => {
-    if (picked) {
-      opener.current = picked.opener;
-      return;
-    }
-    if (notice !== said.current) {
-      said.current = notice;
-      if (notice) focusForScreenReader(noticeRef);
-    } else if (opener.current) {
-      focusForScreenReader(opener.current);
-    }
-    opener.current = null;
-  }, [picked, notice]);
 
   return (
     <>
@@ -97,8 +83,9 @@ export default function CoachWeekSheet({
         footer={
           <Footer
             notice={notice}
-            noticeRef={noticeRef}
-            onUndo={move.isPending ? undefined : (undo) => move.mutate(undo)}
+            picked={picked}
+            onUndo={(undo) => move.mutate(undo)}
+            moving={move.isPending}
           />
         }
       >
@@ -124,22 +111,51 @@ export default function CoachWeekSheet({
   );
 }
 
-/** Stays in view under the days: how to move a meal, then how it went. */
+/**
+ * Stays in view under the days: how to move a meal, then how it went. It also
+ * moves the screen reader, because gorhom puts a sheet's content on the screen
+ * only after the effects of the component that gave it: an effect up there
+ * would find the line missing and the week still hidden.
+ */
 function Footer({
   notice,
-  noticeRef,
+  picked,
   onUndo,
+  moving,
 }: {
   notice: Notice | null;
-  noticeRef: RefObject<ViewInstance | null>;
-  /** Absent while a move is on its way. */
-  onUndo: ((undo: MealMove) => void) | undefined;
+  /** The meal whose sheet is open over the week. */
+  picked: Picked | null;
+  onUndo: (undo: MealMove) => void;
+  /** A move is on its way: no Undo meanwhile. */
+  moving: boolean;
 }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { meals, status } = useWeekPlanView(useLocalToday());
+
+  // Once the small sheet has gone: to a new line, as a moved meal's card is
+  // now under another day; with no news, back to the meal.
+  const noticeRef = useRef<ViewInstance>(null);
+  const opener = useRef<Picked["opener"] | null>(null);
+  const said = useRef<Notice | null>(null);
+  useEffect(() => {
+    if (picked) {
+      opener.current = picked.opener;
+      return;
+    }
+    if (notice !== said.current) {
+      said.current = notice;
+      if (notice) focusForScreenReader(noticeRef);
+    } else if (opener.current) {
+      if (moving) return; // Its line is coming.
+      focusForScreenReader(opener.current);
+    }
+    opener.current = null;
+  }, [picked, notice, moving]);
+
   if (!notice && !(status === "live" && meals?.some((m) => !m.eaten))) {
-    return null;
+    return <View style={{ height: insets.bottom }} />;
   }
   return (
     <View
@@ -153,7 +169,7 @@ function Footer({
           // Settles in anew for each line.
           key={`${notice.move.id}-${notice.move.to}-${notice.moved}`}
           textRef={noticeRef}
-          {...receipt(notice, onUndo)}
+          {...receipt(notice, moving ? undefined : onUndo)}
         />
       ) : (
         <View style={styles.hint}>
@@ -187,6 +203,7 @@ function receipt(
     tone: moved ? ("done" as const) : ("info" as const),
     action: moved ? `${action} to ${longWeekday(move.to)}` : action,
     subject: move.name,
+    undoLabel: move.back ? "Try again" : undefined,
     onUndo: undo && onUndo ? () => onUndo(undo) : undefined,
   };
 }

@@ -11,8 +11,9 @@ import { AccessibilityInfo } from "react-native";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
 import CoachWeekSheet from "../CoachWeekSheet";
 
-const { api, sheets } = vi.hoisted(() => ({
+const { api, sheets, toast } = vi.hoisted(() => ({
   api: vi.fn(),
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
   /** By `stackBehavior`: the week has none, the meal's sheet is pushed. */
   sheets: {} as Record<
     string,
@@ -22,6 +23,10 @@ const { api, sheets } = vi.hoisted(() => ({
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
   resolveImageUrl: (url: string | null) => url,
+}));
+vi.mock("@/context/ToastContext", () => ({ useToast: () => toast }));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
 }));
 vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
 vi.mock("@/hooks/useFamily", () => ({
@@ -42,13 +47,19 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       children,
       onDismiss,
       stackBehavior = "week",
+      containerComponent: Container = ReactActual.Fragment,
     }: {
       ref?: React.Ref<unknown>;
       children?: React.ReactNode;
       onDismiss?: () => void;
       stackBehavior?: string;
+      containerComponent?: React.ComponentType<React.PropsWithChildren>;
     }) => {
       const [shown, setShown] = ReactActual.useState(false);
+      // Through a portal in gorhom: new content is on screen only after the
+      // effects of the screen that gave it have run.
+      const [content, setContent] = ReactActual.useState<React.ReactNode>();
+      ReactActual.useEffect(() => setContent(children), [children]);
       const handle = {
         shown,
         present: () => setShown(true),
@@ -60,7 +71,9 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       sheets[stackBehavior] = handle;
       ReactActual.useImperativeHandle(ref, () => handle);
       return shown ? (
-        <div data-testid={`sheet-${stackBehavior}`}>{children}</div>
+        <Container>
+          <div data-testid={`sheet-${stackBehavior}`}>{content}</div>
+        </Container>
       ) : null;
     },
   };
@@ -83,13 +96,22 @@ const meal = (over: object) => ({
 });
 let meals: ReturnType<typeof meal>[];
 let refuse: boolean;
-const focus = vi.fn();
+let answer: Promise<void>;
+/** What the screen reader was sent to, and whether it could go there. */
+const focused: { label: string | null; hidden: boolean }[] = [];
+const focus = (node: HTMLElement) =>
+  focused.push({
+    label: node.getAttribute("aria-label"),
+    hidden: node.closest('[aria-hidden="true"]') !== null,
+  });
 beforeEach(() => {
   vi.clearAllMocks();
   (
     AccessibilityInfo as { sendAccessibilityEvent?: unknown }
   ).sendAccessibilityEvent = focus;
+  focused.length = 0;
   refuse = false;
+  answer = Promise.resolve();
   meals = [
     meal({}),
     meal({ id: 2, mealType: "lunch", name: "Rice bowl", eaten: true }),
@@ -98,6 +120,7 @@ beforeEach(() => {
     async (method: string, url: string, body?: { plannedDate: string }) => {
       if (method === "GET")
         return { json: async () => ({ startDate: "2026-12-22", meals }) };
+      await answer;
       if (refuse) throw new Error("409: no");
       const id = Number(url.split("/")[4]);
       meals = meals.map((m) =>
@@ -116,8 +139,8 @@ async function openMeal() {
   fireEvent.click(await screen.findByRole("button", { name: CHILI }));
 }
 const week = () => screen.getByTestId("sheet-week");
-const covered = () =>
-  week().firstElementChild?.getAttribute("aria-hidden") === "true";
+/** All of it: gorhom's handle and backdrop too. */
+const covered = () => week().closest('[aria-hidden="true"]') !== null;
 
 describe("CoachWeekSheet: moving a meal", () => {
   it("offers only the meals that can move", async () => {
@@ -135,14 +158,18 @@ describe("CoachWeekSheet: moving a meal", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
     fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
-    const line = await screen.findByLabelText("Moved to Friday, Bean chili");
+    await screen.findByLabelText("Moved to Friday, Bean chili");
     expect(sheets.push.shown).toBe(false);
     expect(covered()).toBe(false);
     expect(api).toHaveBeenCalledWith("PATCH", "/api/meal-plan/items/1/date", {
       plannedDate: "2026-12-25",
     });
     // The card is on another day now, so the screen reader goes to the line.
-    await waitFor(() => expect(focus).toHaveBeenLastCalledWith(line, "focus"));
+    await waitFor(() =>
+      expect(focused).toEqual([
+        { label: "Moved to Friday, Bean chili", hidden: false },
+      ]),
+    );
   });
 
   it("undoes the move", async () => {
@@ -158,6 +185,23 @@ describe("CoachWeekSheet: moving a meal", () => {
     );
     expect(meals[0].plannedDate).toBe("2026-12-22");
     expect(screen.queryByText("Undo")).toBeNull();
+    expect(focused.at(-1)).toEqual({
+      label: "Moved back to Tuesday, Bean chili",
+      hidden: false,
+    });
+  });
+
+  it("offers a failed undo again", async () => {
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    const undo = await screen.findByText("Undo");
+    refuse = true;
+    fireEvent.click(undo);
+    await screen.findByLabelText("Didn't move back, Bean chili");
+    refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByLabelText("Moved back to Tuesday, Bean chili");
   });
 
   it("says so when the meal didn't move", async () => {
@@ -179,10 +223,64 @@ describe("CoachWeekSheet: moving a meal", () => {
         .getAttribute("aria-disabled"),
     ).toBe("true");
     act(() => sheets.push.dismiss());
-    expect(focus).toHaveBeenLastCalledWith(
-      screen.getByRole("button", { name: CHILI }),
-      "focus",
+    await waitFor(() =>
+      expect(focused).toEqual([{ label: CHILI, hidden: false }]),
     );
     expect(api.mock.calls.filter(([m]) => m === "PATCH")).toEqual([]);
+  });
+
+  it("answers after the small sheet has gone: the line still gets the focus", async () => {
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    expect(sheets.push.shown).toBe(false);
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(focused.at(-1)).toEqual({
+        label: "Moved to Friday, Bean chili",
+        hidden: false,
+      }),
+    );
+  });
+
+  it("closes the small sheet with the week", async () => {
+    await openMeal();
+    act(() => sheets.week.dismiss());
+    await waitFor(() => expect(sheets.push.shown).toBe(false));
+  });
+
+  it("says a failure in a toast once the week has closed", async () => {
+    refuse = true;
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    const onClosed = vi.fn();
+    const { rerender } = render(<CoachWeekSheet open onClosed={onClosed} />, {
+      wrapper: createQueryWrapper().wrapper,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: CHILI }));
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    act(() => sheets.week.dismiss());
+    rerender(<CoachWeekSheet open={false} onClosed={onClosed} />);
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't move Bean chili. Try again.",
+      ),
+    );
+    // And the next opening does not start with old news.
+    rerender(<CoachWeekSheet open onClosed={onClosed} />);
+    await screen.findByText("Tap a meal to move it");
+  });
+
+  it("keeps the last day clear of the screen's edge with nothing to say", async () => {
+    meals = [];
+    render(<CoachWeekSheet open onClosed={vi.fn()} />, {
+      wrapper: createQueryWrapper().wrapper,
+    });
+    await screen.findAllByText("Nothing planned");
+    expect(week().innerHTML).toContain("34px");
   });
 });

@@ -17,6 +17,8 @@ interface ReceiptProps extends ReceiptParts {
   tone?: "done" | "info";
   /** Shown as a quiet "Undo" link when given. */
   onUndo?: () => void;
+  /** The link's words when "Undo" would be wrong: "Try again". */
+  undoLabel?: string;
   /** After Undo: the line is struck through and says so. */
   undone?: boolean;
   /** Inside a control that carries the label itself: not its own stop. */
@@ -33,6 +35,7 @@ interface ReceiptProps extends ReceiptParts {
 export function Receipt({
   tone = "done",
   onUndo,
+  undoLabel,
   undone,
   nested,
   textRef,
@@ -92,11 +95,11 @@ export function Receipt({
             onUndo();
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Undo ${parts.action}`}
+          accessibilityLabel={undoLabel ?? `Undo ${parts.action}`}
           style={styles.undo}
         >
           <ThemedText type="small" style={{ color: theme.link }}>
-            Undo
+            {undoLabel ?? "Undo"}
           </ThemedText>
         </Pressable>
       ) : null}
