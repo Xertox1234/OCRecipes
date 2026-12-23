@@ -13,6 +13,7 @@ import {
   markIndexInitialized,
   mealPlanToSearchable,
   resetSearchIndex as resetSearchIndexPrimitive,
+  wasRemovedWhileLoading,
 } from "../lib/search-index";
 import {
   parseUserAllergies,
@@ -75,12 +76,14 @@ export async function initSearchIndex(): Promise<void> {
           recipe,
           ingredients.map((i) => i.name),
         );
+        if (wasRemovedWhileLoading(doc.id)) continue;
         docs.push(doc);
         documentStore.set(doc.id, doc);
       }
 
       for (const recipe of communityRecipes) {
         const doc = communityToSearchable(recipe);
+        if (wasRemovedWhileLoading(doc.id)) continue;
         docs.push(doc);
         documentStore.set(doc.id, doc);
       }

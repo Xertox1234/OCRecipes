@@ -4,7 +4,7 @@ import { storage } from "../storage";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { fireAndForget } from "../lib/fire-and-forget";
-import { sendRecipeReportEmail } from "../services/email";
+import { alertRecipeReport } from "../services/recipe-report-alerts";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { RECIPE_REPORT_REASON_IDS } from "@shared/constants/recipe-report";
 import { crudRateLimit } from "./_rate-limiters";
@@ -105,10 +105,11 @@ export function register(app: Express): void {
           sendError(res, 404, "Recipe not found", ErrorCode.NOT_FOUND);
           return;
         }
-        if (report.isNew) {
+        if (report.newReportId !== null) {
           fireAndForget(
             "recipe-report-email",
-            sendRecipeReportEmail({
+            alertRecipeReport({
+              id: report.newReportId,
               recipeId,
               title: report.title,
               reason: parsed.data.reason,

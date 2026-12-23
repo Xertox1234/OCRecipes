@@ -54,6 +54,7 @@ import * as schedulerRunsStorage from "./scheduler-runs";
 import * as canonicalRecipesStorage from "./canonical-recipes";
 import * as tastePicksStorage from "./taste-picks";
 import * as recipeTriesStorage from "./recipe-tries";
+import * as recipeTakedownStorage from "./recipe-takedown";
 import * as exportStorage from "./export";
 import * as inspired from "./inspired-suggestions";
 import * as aiSharing from "./ai-sharing";
@@ -540,6 +541,12 @@ export const storage = {
   getRecipeCommunityStats: recipeTriesStorage.getRecipeCommunityStats,
   getRecipeVariants: recipeTriesStorage.getRecipeVariants,
   reportRecipe: recipeTriesStorage.reportRecipe,
+  // Acting on a reported recipe
+  getRecipeForReview: recipeTakedownStorage.getRecipeForReview,
+  takeDownRecipe: recipeTakedownStorage.takeDownRecipe,
+  putBackRecipe: recipeTakedownStorage.putBackRecipe,
+  getUnalertedRecipeReports: recipeTakedownStorage.getUnalertedRecipeReports,
+  markRecipeReportsAlerted: recipeTakedownStorage.markRecipeReportsAlerted,
 
   // Data export (CCPA/PIPEDA portability)
   getUserDataExport: exportStorage.getUserDataExport,

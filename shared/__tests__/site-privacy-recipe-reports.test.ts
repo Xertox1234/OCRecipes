@@ -15,6 +15,10 @@ describe("site: privacy policy covers reports on shared recipes", () => {
     );
   });
 
+  it("says a reported recipe may stop being shared", () => {
+    expect(page).toContain("We may stop sharing a recipe that is reported.");
+  });
+
   it("says when a report is deleted", () => {
     expect(page).toContain(
       "<strong>Reports on shared recipes:</strong> deleted when the recipe is deleted, or when you delete your account.",

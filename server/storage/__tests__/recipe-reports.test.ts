@@ -61,24 +61,27 @@ describe("recipe reports", () => {
   });
 
   it("saves who reported, the recipe and the reason", async () => {
-    expect(await reportRecipe(viewer.id, recipeId, "unsafe")).toEqual({
-      title: "Test Shared Recipe",
-      isNew: true,
-    });
-    expect(await rows()).toEqual([
+    const report = await reportRecipe(viewer.id, recipeId, "unsafe");
+    const saved = await rows();
+    expect(saved).toEqual([
       expect.objectContaining({
         userId: viewer.id,
         recipeId,
         reason: "unsafe",
+        alertedAt: null,
       }),
     ]);
+    expect(report).toEqual({
+      title: "Test Shared Recipe",
+      newReportId: saved[0].id,
+    });
   });
 
   it("a second report by the same person keeps the first reason", async () => {
     await reportRecipe(viewer.id, recipeId, "unsafe");
     expect(await reportRecipe(viewer.id, recipeId, "offensive")).toEqual({
       title: "Test Shared Recipe",
-      isNew: false,
+      newReportId: null,
     });
     expect((await rows()).map((r) => r.reason)).toEqual(["unsafe"]);
   });

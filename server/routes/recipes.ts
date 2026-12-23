@@ -285,6 +285,16 @@ export function register(app: Express): void {
           parsed.data.isPublic,
         );
 
+        if (recipe === "taken_down") {
+          sendError(
+            res,
+            403,
+            "This recipe was taken down after a report and can't be shared",
+            ErrorCode.RECIPE_TAKEN_DOWN,
+          );
+          return;
+        }
+
         if (!recipe) {
           sendError(
             res,

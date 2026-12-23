@@ -979,6 +979,11 @@ export const communityRecipes = pgTable(
     fatPerServing: decimal("fat_per_serving", { precision: 10, scale: 2 }),
     imageUrl: text("image_url"),
     isPublic: boolean("is_public").default(true),
+    // Set while we have taken a reported recipe down; its author can't share it
+    // again until it is put back. Written only by storage/recipe-takedown.ts.
+    takenDownAt: timestamp("taken_down_at", { withTimezone: true }),
+    // Set with takenDownAt: whether putting it back shares it again.
+    sharedWhenTakenDown: boolean("shared_when_taken_down"),
     remixedFromId: integer("remixed_from_id").references(
       (): AnyPgColumn => communityRecipes.id,
       { onDelete: "set null" },
@@ -1106,6 +1111,8 @@ export const recipeReports = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
+    // When an email to us covered this report; null = the summary still owes it.
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
   },
   (table) => [
     check(

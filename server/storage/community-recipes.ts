@@ -9,7 +9,19 @@ import {
   recipeDismissals,
 } from "@shared/schema";
 import { db } from "../db";
-import { eq, desc, and, gte, lt, sql, or, ilike, inArray } from "drizzle-orm";
+import {
+  eq,
+  desc,
+  and,
+  gte,
+  lt,
+  sql,
+  or,
+  ilike,
+  inArray,
+  isNull,
+  isNotNull,
+} from "drizzle-orm";
 import { escapeLike } from "./helpers";
 import { quotaDayBounds } from "./quota-day";
 import {
@@ -173,29 +185,45 @@ export async function createRecipeWithLimitCheck(
   return recipe;
 }
 
+/**
+ * Share or unshare the author's own recipe. "taken_down" when we took it down
+ * after a report: sharing is refused inside the update itself, so a request
+ * racing the takedown can't get past it. Undefined when it is not theirs.
+ */
 export async function updateRecipePublicStatus(
   recipeId: number,
   authorId: string,
   isPublic: boolean,
-): Promise<CommunityRecipe | undefined> {
+): Promise<CommunityRecipe | "taken_down" | undefined> {
+  const own = and(
+    eq(communityRecipes.id, recipeId),
+    eq(communityRecipes.authorId, authorId),
+  );
   const [recipe] = await db
     .update(communityRecipes)
     .set({ isPublic, updatedAt: new Date() })
-    .where(
-      and(
-        eq(communityRecipes.id, recipeId),
-        eq(communityRecipes.authorId, authorId),
-      ),
-    )
+    .where(isPublic ? and(own, isNull(communityRecipes.takenDownAt)) : own)
     .returning();
   if (recipe) {
     if (recipe.isPublic) {
       addToIndex(communityToSearchable(recipe));
+      // A takedown may have committed, and left search, since the update above.
+      const [shared] = await db
+        .select({ id: communityRecipes.id })
+        .from(communityRecipes)
+        .where(and(own, eq(communityRecipes.isPublic, true)));
+      if (!shared) removeFromIndex(`community:${recipe.id}`);
     } else {
       removeFromIndex(`community:${recipe.id}`);
     }
+    return recipe;
   }
-  return recipe || undefined;
+  // Nothing changed: tell the author why, and everyone else only "not found".
+  const [down] = await db
+    .select({ id: communityRecipes.id })
+    .from(communityRecipes)
+    .where(and(own, isNotNull(communityRecipes.takenDownAt)));
+  return down ? "taken_down" : undefined;
 }
 
 export async function updateCommunityRecipeImageUrl( // idor-safe: internal background patcher — recipeId from DB result, no user input
@@ -326,7 +354,7 @@ export const FEATURED_COLUMNS = {
 
 export type FeaturedRecipe = Omit<
   CommunityRecipe,
-  "instructions" | "sourceMessageId"
+  "instructions" | "sourceMessageId" | "takenDownAt" | "sharedWhenTakenDown"
 >;
 
 export async function getFeaturedRecipes(
