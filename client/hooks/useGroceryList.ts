@@ -16,6 +16,18 @@ import type { GroceryList, GroceryListItem } from "@shared/schema";
 
 type GroceryListWithItems = GroceryList & { items: GroceryListItem[] };
 
+export const groceryListKey = (listId: number) => [
+  "/api/meal-plan/grocery-lists",
+  listId,
+];
+
+export async function fetchGroceryList(
+  listId: number,
+): Promise<GroceryListWithItems> {
+  const res = await apiRequest("GET", `/api/meal-plan/grocery-lists/${listId}`);
+  return res.json();
+}
+
 export function useGroceryLists({ enabled = true } = {}) {
   return useQuery<GroceryList[]>({
     enabled,
@@ -30,14 +42,8 @@ export function useGroceryLists({ enabled = true } = {}) {
 /** With `enabled: false` it only watches what a screen has loaded. */
 export function useGroceryListDetail(listId: number, { enabled = true } = {}) {
   return useQuery<GroceryListWithItems>({
-    queryKey: ["/api/meal-plan/grocery-lists", listId],
-    queryFn: async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/meal-plan/grocery-lists/${listId}`,
-      );
-      return res.json();
-    },
+    queryKey: groceryListKey(listId),
+    queryFn: () => fetchGroceryList(listId),
     enabled: enabled && listId > 0,
   });
 }

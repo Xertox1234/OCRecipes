@@ -21,8 +21,10 @@ const START = "2026-12-28";
 const row = (id: number) => ({
   id,
   quantity: "1.00",
+  unit: "cup",
   count: 1,
   isChecked: false,
+  addedToPantry: false,
 });
 const list = (items: number) => ({
   json: async () => ({
@@ -163,6 +165,8 @@ describe("useShopForWeek", () => {
     ["an item added", () => now.push(row(13))],
     ["an item ticked", () => (now[0]!.isChecked = true)],
     ["an amount raised", () => (now[0]!.quantity = "2.00")],
+    ["a unit changed", () => (now[0]!.unit = "kg")],
+    ["an item put in the pantry", () => (now[0]!.addedToPantry = true)],
   ])(
     "keeps a list with %s since, and stops offering Undo",
     async (_, change) => {
@@ -244,6 +248,38 @@ describe("useShopForWeek", () => {
     );
     expect(result.current.list?.undone).toBe(false);
     expect(result.current.undoing).toBe(false);
+  });
+
+  // The two above stop at the read before it.
+  const deleteFails = (error: ApiError) =>
+    api.mockImplementation((method: string, url: string) =>
+      method === "DELETE" ? Promise.reject(error) : respond(12)(method, url),
+    );
+
+  it("counts a list deleted just before its own delete as undone", async () => {
+    const { result } = await made();
+    deleteFails(new ApiError("404: gone", "NOT_FOUND", 404));
+    act(() => {
+      result.current.undo();
+    });
+    await waitFor(() => expect(result.current.list?.undone).toBe(true));
+    expect(deletes()).toHaveLength(1);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list, and Undo, when only the delete fails", async () => {
+    const { result } = await made();
+    deleteFails(new ApiError("500: down", undefined, 500));
+    act(() => {
+      result.current.undo();
+    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't undo the grocery list. Try again.",
+      ),
+    );
+    expect(deletes()).toHaveLength(1);
+    expect(result.current.list).toMatchObject({ undone: false, opened: false });
   });
 
   it("leaves no empty list behind when the meals need nothing", async () => {

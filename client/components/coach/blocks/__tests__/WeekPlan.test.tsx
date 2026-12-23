@@ -368,6 +368,43 @@ describe("WeekPlan", () => {
       expect(event).toHaveBeenCalledWith(line, "focus");
     });
 
+    it("still moves it when Undo was pressed twice", async () => {
+      const event = vi.fn();
+      (
+        AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+      ).sendAccessibilityEvent = event;
+      // The second press is refused: the first is still running.
+      const undo = vi.fn(() => false).mockReturnValueOnce(true);
+      const { rerender } = showWith(shopping({ list, undo }));
+      fireEvent.click(await screen.findByText("Undo"));
+      rerender(card(shopping({ list, undo, undoing: true })));
+      fireEvent.click(screen.getByText("Undo"));
+      expect(undo).toHaveBeenCalledTimes(2);
+      rerender(card(shopping({ list: { ...list, undone: true }, undo })));
+      expect(event).toHaveBeenCalledWith(
+        screen.getByLabelText("Undone: Grocery list made, 12 items"),
+        "focus",
+      );
+    });
+
+    it("moves it to the line too when a changed list is kept", async () => {
+      const event = vi.fn();
+      (
+        AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+      ).sendAccessibilityEvent = event;
+      const undo = () => true;
+      const { rerender } = showWith(shopping({ list, undo }));
+      fireEvent.click(await screen.findByText("Undo"));
+      const kept = { ...list, opened: true };
+      rerender(card(shopping({ list: kept, undo, undoing: true })));
+      rerender(card(shopping({ list: kept, undo })));
+      expect(screen.queryByText("Undo")).toBeNull();
+      expect(event).toHaveBeenCalledExactlyOnceWith(
+        screen.getByLabelText("Grocery list made, 12 items"),
+        "focus",
+      );
+    });
+
     it.each([
       ["never began", false],
       ["failed", true],

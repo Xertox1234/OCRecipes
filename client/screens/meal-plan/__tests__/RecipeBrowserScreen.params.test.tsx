@@ -41,7 +41,9 @@ import React from "react";
 import { screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import * as Haptics from "expo-haptics";
+import { AccessibilityInfo } from "react-native";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
+import { ApiError } from "@/lib/api-error";
 import RecipeBrowserScreen from "../RecipeBrowserScreen";
 
 const {
@@ -279,15 +281,18 @@ vi.mock("@/components/meal-plan/RecipeDiscoveryFeed", () => ({
   RecipeDiscoveryFeed: ({
     onOpenRecipe,
     adds,
+    addingId,
   }: {
     onOpenRecipe: (recipe: object) => void;
     adds?: boolean;
+    addingId?: string | null;
   }) =>
     React.createElement(
       "button",
       {
         onClick: () => onOpenRecipe(mockFeedRecipe.value),
         "data-adds": String(!!adds),
+        "data-adding": String(addingId),
       },
       mockFeedRecipe.value.title,
     ),
@@ -387,6 +392,42 @@ describe("RecipeBrowserScreen param contract", () => {
     expect(mockGoBack).not.toHaveBeenCalled();
   });
 
+  // The first tap is still being answered, and says how it went.
+  it("stays quiet when the server is already adding it", async () => {
+    mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    mockMutateAsync.mockRejectedValue(
+      new ApiError("409: saving", "REQUEST_IN_FLIGHT", 409),
+    );
+    renderComponent(<RecipeBrowserScreen />);
+    const card = await screen.findByText("Test Personal Recipe");
+    fireEvent.click(card);
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalled());
+    await waitFor(() => expect(card.getAttribute("data-adding")).toBe("null"));
+    expect(mockToastError).not.toHaveBeenCalled();
+    expect(mockGoBack).not.toHaveBeenCalled();
+  });
+
+  it("shows and says which recipe is being added until it is", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    mockRouteParams.value = { mealType: "dinner", plannedDate: "2026-09-02" };
+    let answer = () => {};
+    mockMutateAsync.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ id: 1 });
+      }),
+    );
+    renderComponent(<RecipeBrowserScreen />);
+    const card = await screen.findByText("Test Personal Recipe");
+    expect(card.getAttribute("data-adding")).toBe("null");
+    fireEvent.click(card);
+    await waitFor(() =>
+      expect(card.getAttribute("data-adding")).toBe("mealPlan:42"),
+    );
+    expect(say).toHaveBeenCalledExactlyOnceWith("Adding Test Personal Recipe");
+    await act(async () => answer());
+    expect(card.getAttribute("data-adding")).toBe("null");
+  });
+
   describe("a community recipe", () => {
     const COMMUNITY = {
       ...TEST_RECIPE,
@@ -394,7 +435,7 @@ describe("RecipeBrowserScreen param contract", () => {
       source: "community" as const,
       title: "Community Stew",
       ingredients: ["peanuts"],
-      allergens: [{ allergen: "peanuts", level: "contains" }],
+      allergens: [{ id: "peanuts" as const, viaDerived: false }],
     };
     beforeEach(() => {
       mockFeedRecipe.value = COMMUNITY;

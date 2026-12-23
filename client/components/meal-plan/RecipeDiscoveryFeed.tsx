@@ -12,6 +12,8 @@ interface RecipeDiscoveryFeedProps {
   onSeePreset: (key: "pantry" | "quick" | "featured") => void;
   /** A tap adds the recipe to the plan instead of opening it. */
   adds?: boolean;
+  /** The recipe being added now. */
+  addingId?: string | null;
   contentBottomInset?: number;
   /** Reanimated scroll handler (from `useScrollLinkedHeader`) so scrolling the
    *  feed collapses the browser's header like the search-results list does. */
@@ -22,6 +24,7 @@ export function RecipeDiscoveryFeed({
   onOpenRecipe,
   onSeePreset,
   adds,
+  addingId,
   contentBottomInset = 0,
   onScroll,
 }: RecipeDiscoveryFeedProps) {
@@ -44,6 +47,7 @@ export function RecipeDiscoveryFeed({
           params={p.params}
           onOpenRecipe={onOpenRecipe}
           adds={adds}
+          addingId={addingId}
           onSeeAll={() => onSeePreset(p.key)}
         />
       ))}

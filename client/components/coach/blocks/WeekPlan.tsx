@@ -167,14 +167,16 @@ function ListReceipt({
   onUndo?: () => boolean;
 }) {
   const ref = useRef<ViewInstance>(null);
-  // Undo goes once it has worked: the screen reader moves to what it did, on
-  // the card where it was pressed.
+  // Undo goes once it has worked, or the list turned out changed and was kept:
+  // the screen reader moves to the line, on the card where it was pressed.
   const pressed = useRef(false);
   useEffect(() => {
     if (undoing && !list.undone) return;
-    if (list.undone && pressed.current) focusForScreenReader(ref);
+    if (pressed.current && (list.undone || list.opened)) {
+      focusForScreenReader(ref);
+    }
     pressed.current = false;
-  }, [list.undone, undoing]);
+  }, [list.undone, list.opened, undoing]);
   return (
     <Receipt
       key={list.id}
@@ -185,7 +187,8 @@ function ListReceipt({
       onUndo={
         onUndo &&
         (() => {
-          pressed.current = onUndo();
+          // A second press is refused, and mustn't forget the first.
+          if (onUndo()) pressed.current = true;
         })
       }
     />

@@ -148,7 +148,7 @@ export const UnifiedRecipeCard = React.memo(function UnifiedRecipeCard({
         pressed && { opacity: 0.7 },
       ]}
       accessibilityRole="button"
-      accessibilityState={{ disabled: adding }}
+      accessibilityState={{ disabled: adding, busy: adding }}
       accessibilityLabel={`${baseA11yLabel}${attributeA11ySuffix}`}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={handleAccessibilityAction}

@@ -22,5 +22,11 @@ export function groceryGenerateErrorMessage(err: unknown): string | null {
   if (err.code === ErrorCode.GROCERY_LISTS_FULL) {
     return "You have 50 grocery lists, the most you can keep. Delete one first.";
   }
-  return "Couldn't make that list. Check the dates and try again.";
+  if (err.status === 429) {
+    return "Too many requests. Wait a minute and try again.";
+  }
+  if (err.code === ErrorCode.VALIDATION_ERROR) {
+    return "Couldn't make that list. Check the dates and try again.";
+  }
+  return "Couldn't make that list. Try again.";
 }

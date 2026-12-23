@@ -23,9 +23,23 @@ describe("groceryGenerateErrorMessage", () => {
     );
   });
 
-  it("for any other refusal points at the dates, all the sheet sends", () => {
+  it("points at the dates when what the sheet sent is refused", () => {
     expect(groceryGenerateErrorMessage(refusal("VALIDATION_ERROR"))).toBe(
       "Couldn't make that list. Check the dates and try again.",
+    );
+  });
+
+  it("asks to wait after too many requests, with or without the code", () => {
+    for (const code of ["RATE_LIMITED", undefined]) {
+      expect(groceryGenerateErrorMessage(refusal(code, 429))).toBe(
+        "Too many requests. Wait a minute and try again.",
+      );
+    }
+  });
+
+  it("names no cause for a refusal it doesn't know", () => {
+    expect(groceryGenerateErrorMessage(refusal("TOKEN_EXPIRED", 401))).toBe(
+      "Couldn't make that list. Try again.",
     );
   });
 

@@ -469,6 +469,7 @@ export default function RecipeBrowserScreen() {
       const isCommunity = item.source === "community";
       adding.current = true;
       setAddingId(item.id);
+      AccessibilityInfo.announceForAccessibility(`Adding ${item.title}`);
       try {
         // The allergen check against whoever the meal is for comes first.
         const pick = await confirmPick({
@@ -829,6 +830,7 @@ export default function RecipeBrowserScreen() {
         <RecipeDiscoveryFeed
           onOpenRecipe={handleRecipePress}
           adds={!isBrowseOnly}
+          addingId={addingId}
           onSeePreset={(key) => {
             haptics.selection();
             if (key === "pantry")

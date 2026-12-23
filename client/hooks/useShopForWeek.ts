@@ -4,13 +4,14 @@ import { onlineManager, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "@/context/ToastContext";
 import {
+  fetchGroceryList,
+  groceryListKey,
   useCreateGroceryList,
   useDeleteGroceryList,
   useGroceryListDetail,
   useGroceryLists,
 } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
-import { apiRequest } from "@/lib/query-client";
 import { lastPlanDay } from "@/components/coach/full-week-utils";
 import { ErrorCode } from "@shared/constants/error-codes";
 import type { GroceryListItem } from "@shared/schema";
@@ -41,7 +42,11 @@ export const itemCount = (count: number) =>
 /** What a list holds, whatever the order: Undo is only for one untouched. */
 const contents = (items: readonly GroceryListItem[]) =>
   items
-    .map((i) => [i.id, i.quantity, i.count, i.isChecked].join(":"))
+    .map((i) =>
+      [i.id, i.quantity, i.unit, i.count, i.isChecked, i.addedToPantry].join(
+        ":",
+      ),
+    )
     .sort()
     .join();
 
@@ -146,11 +151,10 @@ export function useShopForWeek(onOpen: (listId: number) => void): WeekShopping {
   const takeBack = async (id: number, untouched: string) => {
     try {
       // The Coach or a recipe can have added to it without opening it.
-      const res = await apiRequest("GET", `/api/meal-plan/grocery-lists/${id}`);
-      const current = await res.json();
+      const current = await fetchGroceryList(id);
       if (contents(current.items) !== untouched) {
         // Now it counts as opened, so Undo goes.
-        queryClient.setQueryData(["/api/meal-plan/grocery-lists", id], current);
+        queryClient.setQueryData(groceryListKey(id), current);
         toast.info(
           "This list has changed since, so it was kept. You can delete it in Groceries.",
         );
