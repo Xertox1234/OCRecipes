@@ -154,7 +154,11 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
         <Button
           ref={openRef}
           size="compact"
-          onPress={() => home.open(listId, openRef)}
+          onPress={() => {
+            // Not to read its next items out from behind the full list.
+            setHeld([]);
+            home.open(listId, openRef);
+          }}
         >
           Open the full list
         </Button>

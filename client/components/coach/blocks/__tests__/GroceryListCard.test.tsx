@@ -36,7 +36,8 @@ vi.mock("react-native", async (importOriginal) => {
   return { ...actual, Pressable };
 });
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock("@/lib/query-client", () => ({
+vi.mock("@/lib/query-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/query-client")>()),
   apiRequest: (...args: unknown[]) => api(...args),
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
@@ -119,7 +120,7 @@ beforeEach(() => {
   api.mockImplementation(async (method: string, url: string, body: object) => {
     if (server.error) throw server.error;
     if (method === "DELETE") {
-      if (server.refuse) throw new ApiError("500: down", undefined, 500);
+      if (server.refuse) throw new ApiError("429: slow", undefined, 429);
       const id = Number(url.split("/").pop());
       const gone = server.items.filter((i) => i.id === id);
       server.items = server.items.filter((i) => i.id !== id);
@@ -131,7 +132,7 @@ beforeEach(() => {
       return { json: async () => ({ items, skipped: 0 }) };
     }
     if (method === "PUT") {
-      if (server.refuse) throw new ApiError("500: down", undefined, 500);
+      if (server.refuse) throw new ApiError("429: slow", undefined, 429);
       const id = Number(url.split("/").pop());
       server.items = server.items.map((i) =>
         i.id === id ? { ...i, ...body } : i,
@@ -417,6 +418,17 @@ describe("GroceryListCard in the Coach home", () => {
     render(<Home />, { wrapper: createQueryWrapper().wrapper });
     fireEvent.click(await screen.findByText("Open the full list"));
     expect(open).toHaveBeenCalledWith(9, expect.any(Object));
+  });
+
+  it("moves on at once when the full list opens over it", async () => {
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This week");
+    fireEvent.click(row("Beans, 2 cans"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
+    // Else it could read its next items out from behind the list.
+    fireEvent.click(screen.getByText("Open the full list"));
+    expect(screen.queryByText("Beans")).toBeNull();
+    expect(screen.getByText("Tortillas")).toBeTruthy();
   });
 
   it("removes with a swipe, and Undo outlives the card", async () => {

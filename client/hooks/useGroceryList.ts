@@ -4,13 +4,16 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { apiRequest, type MutationErrorMeta } from "@/lib/query-client";
+import {
+  apiRequest,
+  shouldSurfaceMutationError,
+  type MutationErrorMeta,
+} from "@/lib/query-client";
 import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import {
   TOGGLE_GROCERY_ITEM_KEY,
   toggleGroceryItemFn,
   settleGroceryToggle,
-  type ToggleGroceryItemVars,
 } from "@/lib/mutation-defaults";
 import { groceryAmountGrows } from "@shared/lib/grocery-amount";
 import type { GroceryList, GroceryListItem } from "@shared/schema";
@@ -83,12 +86,11 @@ export function useCreateGroceryList(meta?: MutationErrorMeta) {
 }
 
 /**
- * `onFailed` is hook-level, as for the amounts below. A caller that passes it
- * shows the failure, which the global toast skips for a 4xx.
+ * `onFailed` hears only of a failure the global toast skips (a 4xx). Don't
+ * silence that toast here: a tick made offline goes out after a restart with
+ * its saved `meta` but without this hook, and would fail unseen.
  */
-export function useToggleGroceryItem(options?: {
-  onFailed?: (vars: ToggleGroceryItemVars) => void;
-}) {
+export function useToggleGroceryItem(options?: { onFailed?: () => void }) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -110,7 +112,7 @@ export function useToggleGroceryItem(options?: {
       }
       return { prevItem };
     },
-    onError: (_err, vars, context) => {
+    onError: (err, vars, context) => {
       const { prevItem } = context ?? {};
       if (prevItem) {
         changeCachedItem(queryClient, vars.listId, vars.itemId, (item) =>
@@ -119,13 +121,12 @@ export function useToggleGroceryItem(options?: {
             : item,
         );
       }
-      options?.onFailed?.(vars);
+      if (!shouldSurfaceMutationError(err, undefined)) options?.onFailed?.();
     },
     onSettled: (_data, _err, vars) => {
       if (!isLastItemChange(queryClient, vars.listId)) return;
       settleGroceryToggle(queryClient, vars);
     },
-    meta: options?.onFailed && { silentError: true },
   });
 }
 

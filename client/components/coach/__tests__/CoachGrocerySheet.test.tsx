@@ -20,7 +20,8 @@ const { api, toast, device } = vi.hoisted(() => ({
   toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
   device: { fontScale: 1 },
 }));
-vi.mock("@/lib/query-client", () => ({
+vi.mock("@/lib/query-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/query-client")>()),
   apiRequest: (...args: unknown[]) => api(...args),
 }));
 vi.mock("@/context/ToastContext", () => ({

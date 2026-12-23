@@ -22,7 +22,8 @@ const { mockApiRequest } = vi.hoisted(() => ({
   mockApiRequest: vi.fn(),
 }));
 
-vi.mock("@/lib/query-client", () => ({
+vi.mock("@/lib/query-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/query-client")>()),
   apiRequest: (...args: unknown[]) => mockApiRequest(...args),
 }));
 
@@ -866,6 +867,7 @@ describe("ticks and amounts still being saved together", () => {
     return {
       answers,
       onFailed,
+      queryClient,
       hooks: result,
       refetch: vi.spyOn(queryClient, "invalidateQueries"),
       row: () =>
@@ -920,8 +922,8 @@ describe("ticks and amounts still being saved together", () => {
     expect(row()?.isChecked).toBe(true);
   });
 
-  it("keeps an amount when an earlier tick fails, and says so", async () => {
-    const { answers, hooks, onFailed, row } = open(true);
+  it("keeps an amount when an earlier tick fails", async () => {
+    const { answers, hooks, row } = open(true);
     act(() =>
       hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: false }),
     );
@@ -929,8 +931,26 @@ describe("ticks and amounts still being saved together", () => {
     act(() => hooks.current.amount.mutate(three));
     await waitFor(() => expect(answers).toHaveLength(2));
     answers[0].fail();
-    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
-    expect(row()).toMatchObject({ isChecked: true, count: 3 });
+    await waitFor(() =>
+      expect(row()).toMatchObject({ isChecked: true, count: 3 }),
+    );
+  });
+
+  // A tick made offline is saved with its `meta` and goes out after a restart
+  // without this hook, so the global toast must stay on for it.
+  it.each([
+    ["a refusal, which the global toast skips", "429: slow", 1],
+    ["no server fault, which it shows", "500: down", 0],
+  ])("tells its screen of %s", async (_name, message, times) => {
+    const { hooks, onFailed, queryClient } = open();
+    mockApiRequest.mockRejectedValue(new Error(message));
+    act(() =>
+      hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: true }),
+    );
+    await waitFor(() => expect(hooks.current.tick.isError).toBe(true));
+    expect(onFailed).toHaveBeenCalledTimes(times);
+    const [sent] = queryClient.getMutationCache().getAll();
+    expect(sent.options.meta?.silentError).toBeUndefined();
   });
 
   it("keeps the latest amount when an earlier one fails", async () => {
