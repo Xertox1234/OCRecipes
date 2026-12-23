@@ -10,6 +10,7 @@ import {
 } from "@shared/schemas/day-log";
 import type { DayLogBlock } from "@shared/schemas/coach-blocks";
 import { civilDateToInstant } from "../lib/civil-date";
+import { cutText } from "../lib/cut-text";
 import { storage } from "../storage";
 import { buildDayProgressBlock } from "./day-progress";
 
@@ -75,11 +76,11 @@ export async function buildDayLogBlock(
       ...snapshot,
       items: items.slice(0, DAY_LOG_CARD_MAX_ROWS).map((item) => ({
         ...item,
-        name: item.name && item.name.slice(0, CARD_NAME_MAX),
+        name: item.name && cutText(item.name, CARD_NAME_MAX),
       })),
       planned: planned.slice(0, DAY_LOG_CARD_MAX_ROWS).map((meal) => ({
         ...meal,
-        name: meal.name.slice(0, CARD_NAME_MAX),
+        name: cutText(meal.name, CARD_NAME_MAX),
       })),
     },
   };

@@ -6,6 +6,7 @@ import {
   dayPlannedMealSchema,
 } from "./day-log";
 import { mealPlanDaySchema, type MealPlanDay } from "./meal-plan";
+import { WEEK_PLAN_CARD_MAX_MEALS, weekPlanMealSchema } from "./week-plan";
 import { allergenIdSchema } from "../constants/allergen-schemas";
 import { mealTypeSchema } from "../constants/meal-types";
 import { writeCardBlockSchema } from "./coach-write-cards";
@@ -420,6 +421,25 @@ export const weekProgressBlockSchema = z.object({
 });
 export type WeekProgressBlock = z.infer<typeof weekProgressBlockSchema>;
 
+/**
+ * The meals planned for seven days (Coach v2 Phase 4): `startDate`, the user's
+ * today when the reply was made, and the six days after it. The app keeps it
+ * current with GET /api/meal-plan/week; `snapshot` is the plan as the reply
+ * was made.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "week_plan" }`
+ * (server/services/week-plan.ts), which this schema rejects.
+ */
+export const weekPlanBlockSchema = z.object({
+  type: z.literal("week_plan"),
+  /** The first of the seven days, the user's local `YYYY-MM-DD`. */
+  startDate: z.iso.date(),
+  snapshot: z.object({
+    meals: z.array(weekPlanMealSchema).max(WEEK_PLAN_CARD_MAX_MEALS),
+  }),
+});
+export type WeekPlanBlock = z.infer<typeof weekPlanBlockSchema>;
+
 /** A nutrient per serving as the scan stored it; null where the label had none. */
 const perServing = z.number().nonnegative().nullable();
 
@@ -627,6 +647,7 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   dayProgressBlockSchema,
   dayLogBlockSchema,
   weekProgressBlockSchema,
+  weekPlanBlockSchema,
   labelCompareBlockSchema,
   weeklyReportBlockSchema,
   layoutPanelBlockSchema,

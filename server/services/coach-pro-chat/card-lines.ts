@@ -4,6 +4,7 @@ import {
   type DayTotals,
   type LayoutPanelBlock,
   type LayoutPiece,
+  type WeekPlanBlock,
 } from "@shared/schemas/coach-blocks";
 import {
   controlFitsBlock,
@@ -168,6 +169,45 @@ function layoutPanelLine(block: LayoutPanelBlock): string {
     .join("; ")}`;
 }
 
+/** How much of each meal a week plan line keeps, fullest first. */
+const WEEK_PLAN_DETAIL = [
+  { nameMax: 80, calories: true },
+  { nameMax: 40, calories: true },
+  { nameMax: 40, calories: false },
+  { nameMax: 20, calories: false },
+];
+
+/**
+ * A week plan as one line, its meals grouped by day. A busy week loses detail
+ * before it loses a day: cut short, the line would read as empty days.
+ */
+function weekPlanLine(block: WeekPlanBlock): string {
+  // As in the day log: one family member's meals stay out of this line.
+  const own = block.snapshot.meals.filter((m) => m.audience !== "profile");
+  const head = `Week plan, seven days from ${block.startDate}, as shown then: `;
+  if (own.length === 0) return `${head}nothing planned for the user`;
+  const days = [...new Set(own.map((m) => m.plannedDate))];
+  const lines = WEEK_PLAN_DETAIL.map(
+    ({ nameMax, calories }) =>
+      head +
+      days
+        .map((day) => {
+          const meals = own
+            .filter((m) => m.plannedDate === day)
+            .map(
+              (m) =>
+                `${clean(m.mealType, 40)} ${clean(m.name, nameMax)}${calories ? `, ${maybe(m.calories)} cal` : ""}${m.eaten ? ", eaten" : ""}`,
+            );
+          return `${weekdayOf(day)} ${day}: ${meals.join(" + ")}`;
+        })
+        .join("; "),
+  );
+  return (
+    lines.find((line) => line.length <= CARD_LINE_MAX) ??
+    lines[lines.length - 1]
+  );
+}
+
 function lineFor(block: CoachBlock): string | null {
   switch (block.type) {
     case "suggestion_list":
@@ -216,6 +256,8 @@ function lineFor(block: CoachBlock): string | null {
     }
     case "week_progress":
       return `Week progress to ${block.endDate}, as shown then: calories by day ${block.snapshot.calories.map(num).join(", ")}, goal ${num(block.snapshot.calorieGoal)}`;
+    case "week_plan":
+      return weekPlanLine(block);
     case "label_compare":
       return `Label compare: ${numbered(
         block.items.map(

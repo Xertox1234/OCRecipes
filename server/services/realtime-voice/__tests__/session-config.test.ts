@@ -32,6 +32,7 @@ function cap(kinds: OptionalCardKind[], enabled = true): CardCapability {
     quickLog: false,
     dayProgress: false,
     weekProgress: false,
+    weekPlan: false,
     moreCharts: false,
     labelCompare: false,
     weeklyReport: false,

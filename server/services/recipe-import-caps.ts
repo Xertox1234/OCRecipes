@@ -1,4 +1,5 @@
 import type { ImportedRecipeData } from "@shared/types/recipe-import";
+import { cutText } from "../lib/cut-text";
 
 /**
  * The caps the manual-create schema enforces (`createMealPlanRecipeSchema`
@@ -23,14 +24,6 @@ const IMPORT_CAPS = {
   calories: 50_000,
   macroGrams: 5000,
 } as const;
-
-/** The first `max` UTF-16 units of `text`, never ending on half an emoji. */
-function cutText(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const last = text.charCodeAt(max - 1);
-  const endsOnHighSurrogate = last >= 0xd800 && last <= 0xdbff;
-  return text.slice(0, endsOnHighSurrogate ? max - 1 : max);
-}
 
 /** A count the page gave, held to `max`; null when it gave none. */
 function capCount(value: number | null, max: number): number | null {

@@ -252,6 +252,108 @@ describe("describeShownBlock", () => {
     });
   });
 
+  describe("a week plan card", () => {
+    const meal = (over: object) => ({
+      id: 3,
+      plannedDate: "2026-12-04",
+      mealType: "dinner",
+      name: "Lentil soup",
+      servings: 1,
+      calories: 300,
+      recipeId: 9,
+      imageUrl: null,
+      minutes: 35,
+      audience: "self",
+      familyProfileId: null,
+      eaten: false,
+      ...over,
+    });
+    const card = (...meals: object[]) =>
+      ({
+        type: "week_plan",
+        startDate: "2026-12-04",
+        snapshot: { meals },
+      }) as Parameters<typeof describeShownBlock>[0];
+
+    it("gives each meal's day, meal and calories, and which were eaten", () => {
+      expect(
+        describeShownBlock(
+          card(
+            meal({ eaten: true }),
+            meal({
+              plannedDate: "2026-12-05",
+              mealType: "lunch",
+              name: "Rice bowl",
+              calories: null,
+              audience: "shared",
+            }),
+          ),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: dinner Lentil soup, 300 cal, eaten; Saturday 2026-12-05: lunch Rice bowl, ? cal",
+      );
+    });
+
+    it("lists a day's meals together, under one date", () => {
+      expect(
+        describeShownBlock(
+          card(meal({ mealType: "lunch", name: "Rice bowl" }), meal({})),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: lunch Rice bowl, 300 cal + dinner Lentil soup, 300 cal",
+      );
+    });
+
+    // Cut short, the line would tell the Coach the last days are empty.
+    it.each([
+      [3, 11],
+      [3, 42],
+      [4, 42],
+      [4, 200],
+    ])(
+      "keeps every day of a full week, %i meals a day with names of %i",
+      (perDay, length) => {
+        const types = ["breakfast", "lunch", "dinner", "snack"];
+        const days = Array.from({ length: 7 }, (_, d) => `2026-12-0${d + 1}`);
+        const line = describeShownBlock(
+          card(
+            ...days.flatMap((plannedDate) =>
+              types.slice(0, perDay).map((mealType) =>
+                meal({
+                  plannedDate,
+                  mealType,
+                  name: "Soup ".repeat(50).slice(0, length),
+                  calories: 450,
+                }),
+              ),
+            ),
+          ),
+        );
+        expect(line!.length).toBeLessThanOrEqual(CARD_LINE_MAX);
+        expect(line!.endsWith("…")).toBe(false);
+        for (const day of days) expect(line).toContain(day);
+        expect(line!.match(/Soup/g)!.length).toBeGreaterThanOrEqual(7 * perDay);
+      },
+    );
+
+    // The line goes to the AI provider; one family member's meal doesn't.
+    it("says nothing is planned rather than mention a family member's meal", () => {
+      expect(
+        describeShownBlock(
+          card(
+            meal({
+              name: "Sam's porridge",
+              audience: "profile",
+              familyProfileId: 2,
+            }),
+          ),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: nothing planned for the user",
+      );
+    });
+  });
+
   it("lists a week progress card's days, oldest first", () => {
     expect(
       describeShownBlock({
