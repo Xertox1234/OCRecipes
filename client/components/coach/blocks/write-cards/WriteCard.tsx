@@ -319,6 +319,10 @@ export default function WriteCard({
     if (getWriteCardSession(block.cardId).busy) return;
     update({ busy: true, saving: true, error: null, retry: false });
     const actedOn = block.status;
+    // At home the screen reader is moved to the line instead. Outside the
+    // `try`: React Compiler cannot lower `&&` in one, and would skip this
+    // whole component.
+    const announce = Platform.OS === "ios" && !home;
     try {
       const result = await save(edits as Record<string, unknown>);
       update({
@@ -328,8 +332,7 @@ export default function WriteCard({
         undone: false,
       });
       haptics.notification(Haptics.NotificationFeedbackType.Success);
-      // At home the screen reader is moved to the line instead.
-      if (Platform.OS === "ios" && !home) {
+      if (announce) {
         AccessibilityInfo.announceForAccessibility(result.receipt);
       }
       update({ undoVisible: true });
