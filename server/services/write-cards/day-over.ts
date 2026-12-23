@@ -8,7 +8,7 @@ import { WriteCardEditError } from "./errors";
  * worked out for that day. The row's creation time is the day it was shown;
  * nothing new is stored.
  */
-function dayOver(
+export function dayOver(
   card: Pick<CoachWriteCard, "createdAt">,
   tz: string,
   now: Date,
