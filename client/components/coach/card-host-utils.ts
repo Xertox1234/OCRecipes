@@ -5,6 +5,11 @@
  * from older replies: they belong to a moment that has passed.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
+import { splitFinderText } from "@shared/lib/finder-fallback-text";
+import {
+  isFinderBlockType,
+  type FinderBlock,
+} from "@shared/schemas/recipe-finder";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { ReceiptParts } from "@/components/kit/receipt-utils";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
@@ -89,6 +94,20 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
         return { action: `${name} card, not saved` };
     }
   }
+  if (b.type === "recipe_results" && Array.isArray(b.items)) {
+    const n = b.items.length;
+    if (n === 0) return { action: "No recipes found" };
+    return {
+      action:
+        b.source === "inspired"
+          ? `${n} idea${n === 1 ? "" : "s"}`
+          : `${n} recipe${n === 1 ? "" : "s"} found`,
+    };
+  }
+  if (b.type === "recipe_offer") {
+    const dish = (b.flow as { dish?: string } | undefined)?.dish;
+    return { action: "Recipe idea", ...(dish && { subject: dish }) };
+  }
   if (b.type === "meal_plan_card" && typeof b.title === "string") {
     return { action: "Meal plan", subject: b.title };
   }
@@ -113,18 +132,25 @@ export function latestAssistantId(rows: readonly TimelineRow[]): number | null {
   return null;
 }
 
-// Finder cards need the recipe finder's handlers, which the new home does
-// not have yet: they show as receipts even on the newest reply.
-const NEEDS_FINDER = new Set([
-  "recipe_results",
-  "recipe_questions",
-  "recipe_offer",
-  "recipe_adjust",
-]);
+export function hasFinderCard(blocks: readonly CoachBlock[]): boolean {
+  return blocks.some((b) => isFinderBlockType(b.type));
+}
 
-/** Drawn in full on the newest reply (else a receipt there too). */
-export function openWhenLive(block: CoachBlock): boolean {
-  return !NEEDS_FINDER.has(block.type);
+/**
+ * A reply's text, parted into what its bubble says and what is left to its
+ * cards. With a recipe search card the saved text repeats that card in words,
+ * for apps that can't draw it: only the Coach's own words stay in the bubble.
+ */
+export function replyText(
+  content: string,
+  blocks: readonly CoachBlock[],
+): { bubble: string; card: string } {
+  for (const block of blocks) {
+    if (!isFinderBlockType(block.type)) continue;
+    const { lead, card } = splitFinderText(content, block as FinderBlock);
+    return { bubble: lead, card };
+  }
+  return { bubble: content, card: content };
 }
 
 /**

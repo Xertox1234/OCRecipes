@@ -20,7 +20,8 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 
-import BlockRenderer from "@/components/coach/blocks";
+import BlockRenderer, { type FinderContext } from "@/components/coach/blocks";
+import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { Morph } from "@/components/kit/Morph";
 import { morphTransitions, useKitMotion } from "@/components/kit/motion";
 import { Receipt } from "@/components/kit/Receipt";
@@ -29,9 +30,10 @@ import { Spacing } from "@/constants/theme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
+import { isFinderBlockType } from "@shared/schemas/recipe-finder";
 import {
   blockReceipt,
-  openWhenLive,
+  hasFinderCard,
   sameCardState,
   shownWhenFolded,
 } from "./card-host-utils";
@@ -48,6 +50,9 @@ function CoachCardHostInner({
   onQuickReply,
   cardEdits,
   onWriteCardEdit,
+  finder,
+  finderPaused,
+  adjustChoices,
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
@@ -64,6 +69,12 @@ function CoachCardHostInner({
   /** The user's edits to write cards, by card id. */
   cardEdits: Readonly<Record<string, WriteCardEdits>>;
   onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
+  /** The screen's handlers for the recipe search cards. */
+  finder: FinderContext;
+  /** A voice call is on: the search cards' buttons are off until it ends. */
+  finderPaused: boolean;
+  /** What was picked on the adjust cards, by search. */
+  adjustChoices: AdjustChoicesStore;
 }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const { reducedMotion } = useKitMotion();
@@ -86,7 +97,13 @@ function CoachCardHostInner({
         messageId={messageId}
         blockIndex={index}
         messageContent={content}
-        isActive={active}
+        // A search button is one use: off as soon as an answer is on its way.
+        isActive={
+          active &&
+          !((replyInFlight || finderPaused) && isFinderBlockType(block.type))
+        }
+        finder={finder}
+        adjustChoices={adjustChoices}
         isUsed={usedKeys.has(key)}
         usedKeys={usedKeys}
         replyInFlight={replyInFlight}
@@ -111,11 +128,9 @@ function CoachCardHostInner({
 
   const receipt = (block: CoachBlock, index: number) => {
     const parts = blockReceipt(block);
-    const canOpen = openWhenLive(block);
     return (
       <Pressable
         key={`${messageId}-${index}`}
-        disabled={!canOpen}
         onPress={() => {
           setOpened((prev) => new Set(prev).add(index));
           setJustOpened(index);
@@ -125,10 +140,15 @@ function CoachCardHostInner({
             AccessibilityInfo.announceForAccessibility("Card opened");
           }
         }}
-        accessibilityRole={canOpen ? "button" : "text"}
+        accessibilityRole="button"
         accessibilityLabel={receiptSpoken(parts)}
-        accessibilityHint={canOpen ? "Opens the card, read-only" : undefined}
-        accessibilityState={canOpen ? { expanded: false } : undefined}
+        // An old list of ideas can still make one of them.
+        accessibilityHint={
+          block.type === "recipe_results"
+            ? "Opens the card"
+            : "Opens the card, read-only"
+        }
+        accessibilityState={{ expanded: false }}
         style={styles.receipt}
       >
         <Receipt
@@ -161,11 +181,11 @@ function CoachCardHostInner({
         if (block.type === "write_card" && block.cardId === liveCardId) {
           return slot("card", card(block, index, true));
         }
-        if (live && openWhenLive(block)) {
+        if (live) {
           return slot("card", card(block, index, true));
         }
-        if (!live && !shownWhenFolded(block)) return null;
-        if (opened.has(index) && openWhenLive(block)) {
+        if (!shownWhenFolded(block)) return null;
+        if (opened.has(index)) {
           return slot(
             "card",
             // collapsable={false}: Android would flatten a bare View away
@@ -198,6 +218,10 @@ export const CoachCardHost = memo(
     prev.onAction === next.onAction &&
     prev.onQuickReply === next.onQuickReply &&
     prev.onWriteCardEdit === next.onWriteCardEdit &&
+    prev.adjustChoices === next.adjustChoices &&
+    // Only a reply with a search card draws from these.
+    ((prev.finder === next.finder && prev.finderPaused === next.finderPaused) ||
+      !hasFinderCard(next.blocks)) &&
     sameCardState(prev, next),
 );
 

@@ -44,6 +44,7 @@ import {
 } from "@/lib/write-card-refresh";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
+import type { FinderAction } from "@shared/schemas/recipe-finder";
 import {
   COACH_BARCODE_USER_TEXT,
   COACH_PHOTO_USER_TEXT,
@@ -92,6 +93,8 @@ export function useCoachHomeTurn({
   };
   // The voice hand-off the turn in flight carries (null for a typed turn).
   const handoffRef = useRef<HandoffSend | null>(null);
+  // The turn in flight is a tap on a recipe search card, not typed words.
+  const finderTapRef = useRef(false);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
   // The newest saved message when the question went out; the live exchange
@@ -107,9 +110,10 @@ export function useCoachHomeTurn({
 
   // Re-reads the timeline after a turn. A stream that died, or ended early on
   // a dead socket, brings no cards, though the server may have logged a food:
-  // only the saved reply says so.
-  const refreshTurn = async () => {
-    await refreshCoachTimeline(queryClient);
+  // only the saved reply says so. "unread": the chat could not be fetched, so
+  // whether the server kept the question is not known.
+  const refreshTurn = async (): Promise<"saved" | "nothing" | "unread"> => {
+    const read = await refreshCoachTimeline(queryClient);
     const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
       COACH_TIMELINE_KEY,
     );
@@ -121,15 +125,41 @@ export function useCoachHomeTurn({
         idAtSend,
       ),
     );
+    const saved = liveExchangeSaved({
+      newestId: newestMessageId(fresh?.pages.map((p) => p.messages) ?? []),
+      idAtSend,
+      streaming: false,
+    });
+    if (saved) return "saved";
+    return read ? "nothing" : "unread";
   };
 
   const finishReply = (fullText: string, blocks?: CoachBlock[]) => {
+    const typed = handoffRef.current === null && !finderTapRef.current;
     handoffRef.current = null;
     setPendingReply(fullText);
     // A small food the Coach logged at once: no Save tap refreshed the day.
     // With no cards at hand, the saved reply is asked instead.
     invalidateAll(arrivedSavedRefreshKeys(blocks ?? []));
-    void (blocks ? refreshCoachTimeline(queryClient) : refreshTurn());
+    if (blocks) {
+      void refreshCoachTimeline(queryClient);
+    } else {
+      const refreshed = refreshTurn();
+      // The server had nothing to answer and took the question back out (a
+      // tap on a search card another device already used): nothing will
+      // arrive to end the turn, so end it here.
+      if (fullText.trim().length === 0) {
+        void refreshed.then((outcome) => {
+          if (outcome === "saved") return;
+          if (typed) setInputText((prev) => keepUnsent(prev, sentText));
+          if (outcome === "unread") {
+            setError("Couldn't load the reply. Check your connection.");
+          }
+          setSentText(null);
+          setPendingReply(null);
+        });
+      }
+    }
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
     if (fullText.trim().length > 0) {
@@ -146,8 +176,10 @@ export function useCoachHomeTurn({
       const plan = handoffErrorPlan(handoffRef.current, code);
       handoffRef.current = null;
       // Give the question back so the user can retry without retyping. A
-      // voice hand-off never goes into the message box.
-      if (plan.restoreDraft) setInputText((prev) => keepUnsent(prev, sentText));
+      // voice hand-off never goes into the message box, nor do a search
+      // card's button words: the button is still there to tap.
+      if (plan.restoreDraft && !finderTapRef.current)
+        setInputText((prev) => keepUnsent(prev, sentText));
       setSentText(null);
       if (plan.resend) onHandoffResend?.(plan.resend);
       // The remembered main chat was deleted: find a live one for the
@@ -292,6 +324,7 @@ export function useCoachHomeTurn({
   const startTurn = async (
     typed: string | undefined,
     handoff: HandoffSend | null,
+    finderAction?: FinderAction,
   ): Promise<boolean> => {
     const fromComposer = typed === undefined;
     const text = (typed ?? inputText).trim();
@@ -324,6 +357,7 @@ export function useCoachHomeTurn({
     }
     if (fromComposer) setInputText("");
     handoffRef.current = handoff;
+    finderTapRef.current = finderAction !== undefined;
     setIdAtSend(newestId);
     setSentText(text);
     // Offer write cards, and tell the Coach how the live card stands now.
@@ -334,6 +368,7 @@ export function useCoachHomeTurn({
     startStream(id, text, {
       writeCards: true,
       homeCards: true,
+      ...(finderAction && { finderAction }),
       ...(liveCardEdits && { liveCard: liveCardEdits }),
       ...(handoff?.regenerateOf !== undefined && {
         regenerateOf: handoff.regenerateOf,
@@ -347,6 +382,11 @@ export function useCoachHomeTurn({
   /** A voice call's written turn (V3), through the same send as a typed one. */
   const sendHandoff = (handoff: HandoffSend): Promise<boolean> =>
     startTurn(handoff.content, handoff);
+  /** A tap on a recipe search card: its visible words, with the action. */
+  const sendFinderAction = (
+    action: FinderAction,
+    label: string,
+  ): Promise<boolean> => startTurn(label, null, action);
 
   return {
     inputText,
@@ -363,6 +403,7 @@ export function useCoachHomeTurn({
     textStore,
     send,
     sendHandoff,
+    sendFinderAction,
     sendFrom,
     isSendingPhoto,
     /** The main Coach conversation, once known. */

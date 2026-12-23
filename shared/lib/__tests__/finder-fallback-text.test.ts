@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { finderFallbackText } from "../fallback-text";
+import {
+  OFFER_TEXT,
+  finderFallbackText,
+  splitFinderText,
+} from "../finder-fallback-text";
 import type {
+  FinderBlock,
   RecipeResultsBlock,
   RecipeQuestionsBlock,
   RecipeOfferBlock,
@@ -125,5 +130,51 @@ describe("finderFallbackText", () => {
     expect(finderFallbackText(adjustBlock)).toBe(
       'Spaghetti and meatballs — 8 servings, mild, 30-60 minutes.\n\nReply "generate" to make it.',
     );
+  });
+});
+
+describe("splitFinderText", () => {
+  const flow = {
+    flowId: "2f1c2f52-7a4e-4a53-9f5e-6f3c1f0f2b11",
+    stage: "offer" as const,
+    request: "tomato soup",
+    query: { q: "tomato soup" },
+    round: 0,
+    shownIds: [],
+    dish: "Tomato soup",
+  };
+  const adjust = {
+    type: "recipe_adjust",
+    prefill: { servings: 2, spice: "mild", time: "quick" },
+    avoiding: [],
+    noted: null,
+    followUps: [],
+    flow,
+  } as unknown as FinderBlock;
+  const offer = { type: "recipe_offer", flow } as unknown as FinderBlock;
+
+  it("parts the Coach's own words from the card's text", () => {
+    const text = finderFallbackText(adjust);
+    expect(splitFinderText(`Good for a cold day.\n\n${text}`, adjust)).toEqual({
+      lead: "Good for a cold day.",
+      card: text,
+    });
+  });
+
+  it("finds an offer with and without the reply hint", () => {
+    for (const text of [OFFER_TEXT, finderFallbackText(offer)]) {
+      expect(splitFinderText(`Nice.\n\n${text}`, offer)).toEqual({
+        lead: "Nice.",
+        card: text,
+      });
+      expect(splitFinderText(text, offer)).toEqual({ lead: "", card: text });
+    }
+  });
+
+  it("takes text it does not know as the card's, so nothing repeats", () => {
+    expect(splitFinderText("Older wording.", adjust)).toEqual({
+      lead: "",
+      card: "Older wording.",
+    });
   });
 });
