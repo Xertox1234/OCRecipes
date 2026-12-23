@@ -135,6 +135,7 @@ import {
 import {
   runCoachBlockAction,
   SCAN_BUSY_MESSAGE,
+  SCAN_MIC_MESSAGE,
 } from "@/components/coach/coach-block-actions";
 import type { FinderContext } from "@/components/coach/blocks";
 import { CoachMessageRow } from "@/components/coach/CoachMessageRow";
@@ -1473,10 +1474,15 @@ export default function CoachChat({
     // Coach Pro's, like the "+" menu: a card can outlive the plan.
     if (!isCoachPro) setShowUpgrade(true);
     else if (turnBlocked()) toast.info(SCAN_BUSY_MESSAGE);
-    else if (isListening) {
+    else if (!isListening) void sendFrom("scan");
+    else if (handsFreePhaseRef.current === "listening") {
       scanAfterMicRef.current = true;
       stopHandsFree();
-    } else void sendFrom("scan");
+    } else if (!scanAfterMicRef.current) {
+      // Dictation, which shares the recognizer: a scan held until it ended
+      // would open by itself, long after the tap.
+      toast.info(SCAN_MIC_MESSAGE);
+    }
   };
   // A ref, so the message rows' handler keeps its identity.
   const openScannerRef = useRef(openScanner);

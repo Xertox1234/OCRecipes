@@ -1255,24 +1255,24 @@ describe("CoachChat — live barcode scanner", () => {
     expect(screen.queryByTestId("upgrade-modal")).toBeNull();
   });
 
-  // Asked aloud, the loop is listening again when the user taps, and the
-  // send path refuses while it is.
   afterEach(() => {
     speechState.isListening = false;
     streamState.isStreaming = false;
   });
 
-  it("while hands-free listens, the scan starts once the mic has stopped", () => {
+  // Dictation shares the recognizer, so its open mic shows here too. A scan
+  // held until it closed would open by itself, long after the tap.
+  it("while dictating, says to stop the mic and never opens later", () => {
     messagesState.data = scanReply as unknown as typeof messagesState.data;
     speechState.isListening = true;
     renderCoachChat({ isCoachPro: true });
     photoSendFrom.mockClear();
     fireEvent.click(screen.getByLabelText("Open scanner"));
-    expect(photoSendFrom).not.toHaveBeenCalled();
+    expect(mockToastInfo).toHaveBeenCalledWith("Stop the mic first, then scan");
     speechState.isListening = false;
     // Any render sees the mic's new state.
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "a" } });
-    expect(photoSendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+    expect(photoSendFrom).not.toHaveBeenCalled();
   });
 
   it("says to wait while a reply is on its way", () => {

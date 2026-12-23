@@ -16,6 +16,8 @@ export type BlockActionNavigation = Pick<CoachChatNavigationProp, "navigate">;
 
 /** Said when a card's Open scanner button is tapped mid-turn. */
 export const SCAN_BUSY_MESSAGE = "Wait for this reply to finish, then scan";
+/** Said when it is tapped while dictating. */
+export const SCAN_MIC_MESSAGE = "Stop the mic first, then scan";
 
 export function runCoachBlockAction(
   action: Record<string, unknown>,
