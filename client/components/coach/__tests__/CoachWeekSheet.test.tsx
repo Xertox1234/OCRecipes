@@ -17,7 +17,13 @@ const { api, sheets, toast } = vi.hoisted(() => ({
   /** By `stackBehavior`: the week has none, the meal's sheet is pushed. */
   sheets: {} as Record<
     string,
-    { present: () => void; dismiss: () => void; shown: boolean }
+    {
+      present: () => void;
+      dismiss: () => void;
+      shown: boolean;
+      /** The sheet starts sliding to `to`; -1 is closed. */
+      slide?: (from: number, to: number) => void;
+    }
   >,
 }));
 vi.mock("@/lib/query-client", () => ({
@@ -46,12 +52,14 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       ref,
       children,
       onDismiss,
+      onAnimate,
       stackBehavior = "week",
       containerComponent: Container = ReactActual.Fragment,
     }: {
       ref?: React.Ref<unknown>;
       children?: React.ReactNode;
       onDismiss?: () => void;
+      onAnimate?: (from: number, to: number) => void;
       stackBehavior?: string;
       containerComponent?: React.ComponentType<React.PropsWithChildren>;
     }) => {
@@ -62,6 +70,7 @@ vi.mock("@gorhom/bottom-sheet", async (importOriginal) => {
       ReactActual.useEffect(() => setContent(children), [children]);
       const handle = {
         shown,
+        slide: onAnimate,
         present: () => setShown(true),
         dismiss: () => {
           setShown(false);
@@ -272,7 +281,34 @@ describe("CoachWeekSheet: moving a meal", () => {
     );
     // And the next opening does not start with old news.
     rerender(<CoachWeekSheet open onClosed={onClosed} />);
-    await screen.findByText("Tap a meal to move it");
+    await screen.findByText(/^Hold a meal to drag it/);
+  });
+
+  it("says a failure in a toast while the week is closing", async () => {
+    refuse = true;
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    act(() => sheets.week.slide?.(0, -1));
+    await act(async () => finish());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(screen.queryByLabelText("Didn't move, Bean chili")).toBeNull();
+  });
+
+  it("caught before it closed, the week says it itself", async () => {
+    refuse = true;
+    let finish = () => {};
+    answer = new Promise((resolve) => (finish = resolve));
+    await openMeal();
+    fireEvent.click(screen.getByRole("radio", { name: "Friday, December 25" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Friday" }));
+    act(() => sheets.week.slide?.(0, -1));
+    act(() => sheets.week.slide?.(-1, 0));
+    await act(async () => finish());
+    await screen.findByLabelText("Didn't move, Bean chili");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("keeps the last day clear of the screen's edge with nothing to say", async () => {

@@ -110,3 +110,36 @@ export function weekRange(today: string): string {
       : format(last, short);
   return `${format(first, short)} to ${end}`;
 }
+
+/** Where a day is drawn, from the top of the week. */
+export interface DayRow {
+  date: string;
+  top: number;
+  height: number;
+}
+
+/** The day at `y` from the top of the week; the gap under a day is its own. */
+export function dayAt(
+  rows: readonly (DayRow | undefined)[],
+  y: number,
+): string | null {
+  "worklet";
+  let day: DayRow | undefined;
+  for (const row of rows) if (row && y >= row.top) day = row;
+  if (!day) return null;
+  const last = rows[rows.length - 1] === day;
+  return last && y > day.top + day.height ? null : day.date;
+}
+
+const EDGE = 72;
+
+/**
+ * How fast a list `height` tall scrolls for a finger at `y`: from -1 (up, at
+ * its top edge) through 0 to 1 (down, at its bottom edge).
+ */
+export function edgeSpeed(y: number, height: number): number {
+  "worklet";
+  if (y < EDGE) return Math.max(-1, (y - EDGE) / EDGE);
+  if (y > height - EDGE) return Math.min(1, (y - height + EDGE) / EDGE);
+  return 0;
+}

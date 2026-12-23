@@ -6,7 +6,11 @@
  */
 import React, { useCallback, useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
-import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import {
+  BottomSheetModal,
+  BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
+} from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useKitMotion } from "@/components/kit/motion";
@@ -16,6 +20,7 @@ import { useSheetHostProps } from "@/hooks/useSheetHostProps";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
 import { useCoverableSheet } from "./useCoverableSheet";
+import type { WeekScrollRef } from "./useMealDrag";
 
 const SNAP_POINTS = ["92%"];
 
@@ -23,21 +28,27 @@ export function CoachHomeSheet({
   title,
   open,
   onClosed,
+  onSliding,
   over = false,
   covered = false,
   footer,
+  scrollRef,
   children,
 }: {
   title: string;
   open: boolean;
   /** The sheet has gone: until then it holds the screen reader's focus. */
   onClosed: () => void;
+  /** The sheet started to close (true), or to open or settle again. */
+  onSliding?: (closing: boolean) => void;
   /** A small sheet on top of another one, as tall as its content. */
   over?: boolean;
   /** Another sheet is on top: hidden from screen readers. */
   covered?: boolean;
   /** Stays in view under the scrolled content, and clears the screen's edge. */
   footer?: React.ReactNode;
+  /** The list the content scrolls in, for content that scrolls it itself. */
+  scrollRef?: WeekScrollRef;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
@@ -54,6 +65,10 @@ export function CoachHomeSheet({
   // dismissed before that never calls onDismiss, so the chat would stay hidden
   // from TalkBack. Until the sheet animates, back is not its business.
   const { onSheetChange, onSheetAnimate } = useSheetBackHandler(sheetRef);
+  const onAnimate = (from: number, to: number) => {
+    onSheetAnimate(from, to);
+    onSliding?.(to === -1);
+  };
   const close = useCallback(() => sheetRef.current?.dismiss(), []);
   // Closed by its screen (`open` went false) or by the person (`onClosed`
   // first). Never dismissed unless presented: gorhom would then refuse to show
@@ -82,7 +97,7 @@ export function CoachHomeSheet({
       // As tall as its content, but never under the clock.
       topInset={over ? insets.top : undefined}
       onChange={onSheetChange}
-      onAnimate={onSheetAnimate}
+      onAnimate={onAnimate}
       onDismiss={onDismiss}
       animationConfigs={reducedMotion ? { duration: 0 } : undefined}
       {...hostProps}
@@ -96,6 +111,7 @@ export function CoachHomeSheet({
       >
         {over ? null : header}
         <BottomSheetScrollView
+          ref={scrollRef as React.Ref<BottomSheetScrollViewMethods>}
           contentContainerStyle={{
             // The sheet reaches the screen's edge: clear Android's buttons.
             paddingBottom: (footer ? 0 : insets.bottom) + Spacing.xl,

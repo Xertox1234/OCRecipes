@@ -10,11 +10,18 @@ import React, {
   useState,
   type RefObject,
 } from "react";
-import { StyleSheet, View, type ViewInstance } from "react-native";
+import {
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Receipt, useKitHaptics } from "@/components/kit";
+import { useAccessibility } from "@/hooks/useAccessibility";
 import { useToast } from "@/context/ToastContext";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useMoveMeal, type MealMove } from "@/hooks/useMoveMeal";
@@ -22,6 +29,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { MAX_FONT_SCALE_CONSTRAINED, Spacing } from "@/constants/theme";
 import { useWeekPlanView } from "./blocks/useLivingCards";
+import { stackCardRow } from "./blocks/write-cards/write-card-utils";
 import { CoachHomeSheet } from "./CoachHomeSheet";
 import FullWeek from "./FullWeek";
 import { longWeekday, type FullWeekMeal } from "./full-week-utils";
@@ -44,18 +52,25 @@ export default function CoachWeekSheet({
   onClosed: () => void;
 }) {
   const haptic = useKitHaptics();
+  const { reducedMotion, screenReaderEnabled } = useAccessibility();
+  // Nor at the text sizes that stack the days: one meal then fills the list.
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
+  const canDrag = !reducedMotion && !screenReaderEnabled && !stacked;
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const [picked, setPicked] = useState<Picked | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const toast = useToast();
+  /** On its way out, or gone: a line in the week would not be read. */
+  const closing = useRef(false);
   const move = useMoveMeal({
     onMoved: (done) => {
       haptic("success");
-      if (open) setNotice({ move: done, moved: true });
+      if (open && !closing.current) setNotice({ move: done, moved: true });
     },
     onFailed: (failed) => {
       haptic("error");
-      // The week has closed meanwhile, and its line with it.
-      if (!open) toast.error(`Couldn't move ${failed.name}. Try again.`);
+      if (!open || closing.current)
+        toast.error(`Couldn't move ${failed.name}. Try again.`);
       else setNotice({ move: failed, moved: false });
     },
   });
@@ -66,6 +81,14 @@ export default function CoachWeekSheet({
       setPicked((now) => now ?? { meal, opener }),
     [],
   );
+  const moveTo = (meal: FullWeekMeal, to: string) =>
+    move.mutate({
+      id: meal.id,
+      name: meal.name,
+      from: meal.date,
+      to,
+      back: false,
+    });
   const weekClosed = () => {
     setNotice(null);
     // A meal tapped as the week went: its sheet goes too.
@@ -79,32 +102,35 @@ export default function CoachWeekSheet({
         title="This week"
         open={open}
         onClosed={weekClosed}
+        onSliding={(now) => {
+          closing.current = now;
+        }}
         covered={picked !== null}
+        scrollRef={scrollRef}
         footer={
           <Footer
             notice={notice}
             picked={picked}
             onUndo={(undo) => move.mutate(undo)}
             moving={move.isPending}
+            canDrag={canDrag}
           />
         }
       >
-        <FullWeek onPick={pick} />
+        <FullWeek
+          onPick={pick}
+          onDrop={moveTo}
+          // One move at a time.
+          canDrag={canDrag && !move.isPending}
+          scrollRef={scrollRef}
+        />
       </CoachHomeSheet>
       {/* After the week: Android back asks the last listener added first, so
           it closes this sheet and leaves the week. */}
       <MoveMealSheet
         meal={picked?.meal ?? null}
         busy={move.isPending}
-        onMove={(meal, to) =>
-          move.mutate({
-            id: meal.id,
-            name: meal.name,
-            from: meal.date,
-            to,
-            back: false,
-          })
-        }
+        onMove={moveTo}
         onClosed={() => setPicked(null)}
       />
     </>
@@ -122,6 +148,7 @@ function Footer({
   picked,
   onUndo,
   moving,
+  canDrag,
 }: {
   notice: Notice | null;
   /** The meal whose sheet is open over the week. */
@@ -129,6 +156,7 @@ function Footer({
   onUndo: (undo: MealMove) => void;
   /** A move is on its way: no Undo meanwhile. */
   moving: boolean;
+  canDrag: boolean;
 }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -178,7 +206,9 @@ function Footer({
             maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
             style={{ color: theme.textSecondary }}
           >
-            Tap a meal to move it
+            {canDrag
+              ? "Hold a meal to drag it, or tap to pick a day"
+              : "Tap a meal to move it"}
           </ThemedText>
         </View>
       )}
