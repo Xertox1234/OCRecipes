@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { HoldToTalkMic, VoicePanel, useHoldToTalk } from "../HoldToTalk";
 
@@ -34,7 +35,7 @@ function Harness({
   onError,
   disabled = false,
 }: {
-  onSend: (t: string) => void;
+  onSend: (t: string) => boolean | void;
   onError?: (m: string) => void;
   disabled?: boolean;
 }) {
@@ -98,6 +99,28 @@ describe("hold to talk", () => {
     rerender(<Harness onSend={onSend} />);
     expect(onSend).toHaveBeenCalledWith("a smoothie recipe please");
     expect(screen.queryByText("a smoothie recipe please")).toBeNull();
+  });
+
+  it("says nothing was sent when the words were used here", () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const talkAndLetGo = (answer: boolean | undefined) => {
+      say.mockClear();
+      const onSend = vi.fn(() => answer);
+      const { rerender, unmount } = renderComponent(
+        <Harness onSend={onSend} />,
+      );
+      gesture("hold");
+      hear("next", { isListening: true });
+      rerender(<Harness onSend={onSend} />);
+      gesture("let go");
+      hear("next", { isListening: false, isFinal: true });
+      rerender(<Harness onSend={onSend} />);
+      expect(onSend).toHaveBeenCalledWith("next");
+      unmount();
+      return say.mock.calls.flat();
+    };
+    expect(talkAndLetGo(undefined)).toContain("Sent");
+    expect(talkAndLetGo(false)).not.toContain("Sent");
   });
 
   it("sliding left and letting go throws the words away", () => {

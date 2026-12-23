@@ -40,9 +40,14 @@ const {
   cooked,
   menu,
   lists,
+  mic,
 } = vi.hoisted(() => ({
   /** What the recipe hook was asked for. */
   cooked: { asked: [] as unknown[] },
+  mic: {
+    props: {} as { onSend: (text: string) => boolean | void },
+    send: vi.fn(async (_text: string) => true),
+  },
   menu: {
     props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
   },
@@ -134,7 +139,10 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
 vi.mock("@/components/coach/HoldToTalk", () => ({
   HoldToTalkMic: () => null,
   VoicePanel: () => null,
-  useHoldToTalk: () => ({ mode: "off" }),
+  useHoldToTalk: (p: typeof mic.props) => {
+    mic.props = p;
+    return { mode: "off" };
+  },
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({
   CoachDrawer: (props: typeof menu.props) => {
@@ -167,8 +175,10 @@ vi.mock("@/context/AuthContext", () => ({
   useAuthContext: () => ({ user: { id: 41 } }),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
-  default: (p: { onDock: () => void }) => (
-    <button onClick={p.onDock}>step</button>
+  default: (p: { onDock: () => void; heard: { word: string } | null }) => (
+    <button onClick={p.onDock} data-heard={p.heard?.word}>
+      step
+    </button>
   ),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookDock", () => ({
@@ -291,7 +301,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
       photoKind: null,
       isStreaming: false,
       textStore: {},
-      send: vi.fn(),
+      send: mic.send,
       sendHandoff: vi.fn(),
       sendFinderAction,
       sendFrom,
@@ -563,6 +573,25 @@ describe("CoachHomeScreen: cooking", () => {
     );
     expect(screen.getByText("step")).toBeTruthy();
     expect(chatHidden()).toBe("true");
+  });
+
+  it("keeps a cooking word said at the step from the Coach", () => {
+    mic.send.mockClear();
+    tapCard(start);
+    let used: boolean | void;
+    act(() => {
+      used = mic.props.onSend("Next.");
+    });
+    expect(used!).toBe(false);
+    expect(screen.getByText("step").dataset.heard).toBe("next");
+    expect(mic.send).not.toHaveBeenCalled();
+    // A question still goes.
+    act(() => void mic.props.onSend("What's next?"));
+    expect(mic.send).toHaveBeenCalledExactlyOnceWith("What's next?");
+    // In the chat, with the recipe docked, so does the word.
+    fireEvent.click(screen.getByText("step"));
+    act(() => void mic.props.onSend("next"));
+    expect(mic.send).toHaveBeenLastCalledWith("next");
   });
 
   it("leaves the chat as it was once cooking ends", () => {

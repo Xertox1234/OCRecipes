@@ -25,6 +25,34 @@ export function cookRequest(
   return parsed.success ? parsed.data.params : null;
 }
 
+export type CookWord = "next" | "back" | "repeat";
+
+const COOK_WORDS: [CookWord, RegExp][] = [
+  ["next", /^(go )?next( step| one)?$/],
+  ["back", /^((go )?back( (one|a) step)?|(go )?previous( step| one)?)$/],
+  [
+    "repeat",
+    /^(repeat( that| this| it)?( step| the step)?|(say )?(that |it )?again)$/,
+  ],
+];
+
+/**
+ * What was said, when all of it is one of cook mode's words. Anything more is
+ * for the Coach: "What's next?" is a question.
+ */
+export function cookWord(said: string): CookWord | null {
+  const words = said
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, "")
+    .replace(/^\s*(ok|okay|hey|can you|could you)\b/, "")
+    .replace(/\bplease\b/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    // Said twice to be sure.
+    .replace(/^(\w+)( \1)+$/, "$1");
+  return COOK_WORDS.find(([, phrase]) => phrase.test(words))?.[0] ?? null;
+}
+
 /** "6 minutes 42 seconds". */
 export function spokenSeconds(total: number): string {
   const parts = [

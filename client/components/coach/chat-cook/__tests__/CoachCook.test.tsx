@@ -69,6 +69,14 @@ function Cooking({
   focused = true,
   active = true,
   takeFocus = false,
+  heard = null,
+}: {
+  quiet?: boolean;
+  docked?: boolean;
+  focused?: boolean;
+  active?: boolean;
+  takeFocus?: boolean;
+  heard?: React.ComponentProps<typeof CoachCookPanel>["heard"];
 }) {
   const cook = useChatCook();
   if (!cook) return <p>chat</p>;
@@ -84,6 +92,7 @@ function Cooking({
           active={active}
           focused={focused}
           quiet={quiet}
+          heard={heard}
         />
       )}
     </>
@@ -414,6 +423,46 @@ describe("cooking in the chat", () => {
     view.unmount();
     renderComponent(<Cooking docked takeFocus />);
     expect(focusForScreenReader).toHaveBeenCalledTimes(1);
+  });
+
+  it("does what was said, once the microphone is off", () => {
+    let n = 0;
+    const view = renderComponent(<Cooking />);
+    const say = (word: "next" | "back" | "repeat") => {
+      const heard = { word, n: ++n };
+      view.rerender(<Cooking quiet heard={heard} />);
+      tts.speak.mockClear();
+      tts.stop.mockClear();
+      view.rerender(<Cooking heard={heard} />);
+    };
+    // Nothing before the first card, and it is not "Done" after the last.
+    say("back");
+    expect(getChatCook()?.card).toBe(0);
+    expect(tts.speak.mock.calls[0][1]).toBe("This is the start.");
+    say("next");
+    say("next");
+    expect(getChatCook()?.card).toBe(2);
+    expect(tts.speak).not.toHaveBeenCalled();
+    say("next");
+    expect(getChatCook()?.card).toBe(2);
+    expect(tts.speak.mock.calls[0][1]).toBe("That was the last step.");
+    say("back");
+    expect(getChatCook()?.card).toBe(1);
+    tts.isSpeaking = true;
+    say("repeat");
+    expect(tts.speak.mock.calls[0][1]).toBe("Step 1 of 2. Chop the onion.");
+    // Turning the microphone off silences the phone: that came first.
+    expect(tts.stop.mock.invocationCallOrder[0]).toBeLessThan(
+      tts.speak.mock.invocationCallOrder[0],
+    );
+    view.rerender(<Cooking quiet heard={{ word: "repeat", n }} />);
+    view.rerender(<Cooking heard={{ word: "repeat", n }} />);
+    expect(tts.speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat an old word when the step opens again", () => {
+    renderComponent(<Cooking heard={{ word: "next", n: 3 }} />);
+    expect(getChatCook()?.card).toBe(0);
   });
 
   it("takes a screen reader to the step, once a page over it has gone", async () => {
