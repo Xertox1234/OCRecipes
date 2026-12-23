@@ -18,10 +18,11 @@ import {
 import { useCookRecipe } from "@/hooks/useCookRecipe";
 import { useTheme } from "@/hooks/useTheme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
-import { endChatCook, type ChatCookSession } from "@/lib/chat-cook-session";
+import type { ChatCookSession } from "@/lib/chat-cook-session";
 import { timerSecondsLeft } from "@/lib/chat-cook-timers";
 import { formatCountdown } from "@/lib/cook-mode-utils";
 import { spokenSeconds } from "./cook-panel-utils";
+import { stopCooking } from "./stopCooking";
 import { useSecondsClock } from "./useSecondsClock";
 
 export function CoachCookDock({
@@ -110,7 +111,7 @@ export function CoachCookDock({
       </Pressable>
       <View style={[styles.line, { backgroundColor: color }]} />
       <Pressable
-        onPress={endChatCook}
+        onPress={() => stopCooking(name)}
         accessibilityRole="button"
         accessibilityLabel={`Stop cooking ${name}`}
         style={({ pressed }) => [styles.stop, pressed && styles.pressed]}

@@ -71,7 +71,7 @@ const {
       extraData: object;
     },
   },
-  plus: { disabled: undefined as boolean | undefined },
+  plus: { disabled: undefined as boolean | undefined, open: false },
   week: {
     props: {} as { open: boolean; onClosed: () => void },
   },
@@ -168,7 +168,7 @@ vi.mock("@/hooks/useCoachHomeFinder", () => ({
   },
 }));
 vi.mock("@/components/coach/CoachVoiceCallBar", () => ({
-  default: () => null,
+  default: () => <p>call bar</p>,
 }));
 vi.mock("@/components/coach/CoachLiveExchange", () => ({
   CoachLiveExchange: () => null,
@@ -178,7 +178,11 @@ vi.mock("@/components/coach/CoachPlusMenu", () => ({
   CoachPlusButton: () => null,
   usePlusMenu: (disabled?: boolean) => {
     plus.disabled = disabled;
-    return { open: false, toggle: vi.fn(), buttonRef: { current: null } };
+    return {
+      open: plus.open,
+      toggle: vi.fn(),
+      buttonRef: { current: null },
+    };
   },
 }));
 vi.mock("@/components/coach/CoachTodayLine", () => ({
@@ -386,7 +390,21 @@ describe("CoachHomeScreen: cooking", () => {
     // The chat stays mounted under it, out of a screen reader's way.
     expect(chatHidden()).toBe("true");
     expect(chat().dataset.placeholder).toBe("Ask about this step");
+    // Scrolled away from the day log, only cooking hides the line.
+    act(() => list.props.onAwayFromEndChange(true));
     expect(line.props.hidden).toBe(true);
+  });
+
+  it("leaves the call bar its own room, and hides behind the + menu", () => {
+    const view = tapCard(start);
+    const area = screen.getByTestId("coach-body");
+    expect(area.contains(screen.getByText("step"))).toBe(true);
+    expect(area.contains(screen.getByText("call bar"))).toBe(false);
+    expect(area.getAttribute("aria-hidden")).toBeNull();
+    plus.open = true;
+    view.rerender(<CoachHomeScreen />);
+    plus.open = false;
+    expect(area.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("docks and opens again, also after a question was sent", () => {

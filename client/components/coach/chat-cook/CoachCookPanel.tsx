@@ -47,6 +47,7 @@ import { timerSecondsLeft } from "@/lib/chat-cook-timers";
 import { stepIngredients } from "@/lib/step-ingredients";
 import { CookTimerButton } from "./CookTimerButton";
 import { cookFill, spokenSeconds } from "./cook-panel-utils";
+import { stopCooking } from "./stopCooking";
 import { useSecondsClock } from "./useSecondsClock";
 
 /** The step is big to begin with: it stops at the largest body text. */
@@ -99,10 +100,18 @@ export default function CoachCookPanel({
   const { theme, isDark } = useTheme();
   const { reducedMotion } = useKitMotion();
   const { screenReaderEnabled } = useAccessibility();
-  const { speak, stop } = useTTS();
+  const { speak, stop, isSpeaking } = useTTS();
   const keyboardUp = useKeyboardVisible();
-  const { title, cards, ingredients, isLoading, isError, refetch } =
-    useCookRecipe(cook.recipeId, cook.recipeType, cook.servings);
+  const {
+    title,
+    cards,
+    ingredients,
+    scaledFrom,
+    isLoading,
+    isOffline,
+    isError,
+    refetch,
+  } = useCookRecipe(cook.recipeId, cook.recipeType, cook.servings);
 
   // The recipe may have been edited to fewer steps since.
   const index = Math.min(cook.card, Math.max(0, cards.length - 1));
@@ -113,7 +122,10 @@ export default function CoachCookPanel({
   const titleRef = useRef<ViewInstance>(null);
   useEffect(() => focusForScreenReader(titleRef), []);
 
-  const silence = useEffectEvent(() => stop());
+  // Its own reading only, not a timer being called out.
+  const silence = useEffectEvent(() => {
+    if (isSpeaking) stop();
+  });
   useEffect(() => {
     silence();
   }, [index, quiet]);
@@ -128,18 +140,26 @@ export default function CoachCookPanel({
     return () => sub.remove();
   }, [active]);
 
+  const inStep = (c: CookCard | undefined) =>
+    c?.kind === "step" ? stepIngredients(c.text, ingredients) : [];
+  // The step's own words keep the recipe's amounts.
+  const servingsNote = (c: CookCard | undefined) =>
+    scaledFrom !== null && inStep(c).length > 0
+      ? `Amounts in this step are written for ${scaledFrom} ${scaledFrom === 1 ? "serving" : "servings"}, not ${cook.servings}.`
+      : null;
+  const speech = (c: CookCard) =>
+    [stepSpeech(c, steps.length), servingsNote(c)].filter(Boolean).join(" ");
+
   const go = (to: number) => {
     setCookCard(to);
     // The button pressed keeps the focus, so the new step is said.
-    AccessibilityInfo.announceForAccessibility(
-      stepSpeech(cards[to], steps.length),
-    );
+    AccessibilityInfo.announceForAccessibility(speech(cards[to]));
   };
   // A new id each time: the same one twice switches the reading off.
   const readings = useRef(0);
   const repeat = () => {
-    if (!card) return;
-    const words = stepSpeech(card, steps.length);
+    if (!card || quiet) return;
+    const words = speech(card);
     if (screenReaderEnabled) {
       AccessibilityInfo.announceForAccessibility(words);
       return;
@@ -154,28 +174,43 @@ export default function CoachCookPanel({
       : card.kind === "ready"
         ? "Get ready"
         : `Step ${card.number} of ${steps.length}`;
-  const named =
-    card?.kind === "step" ? stepIngredients(card.text, ingredients) : [];
+  const named = inStep(card);
+  const note = servingsNote(card);
   const others = cook.timers.filter(
     (t) => card?.kind !== "step" || t.stepNumber !== card.number,
   );
   const last = index === cards.length - 1;
+
+  const trouble =
+    card || isLoading
+      ? null
+      : isOffline
+        ? "You're offline. The recipe opens once you're back online."
+        : isError
+          ? "The recipe didn't load."
+          : "This recipe has no steps to cook from.";
+  useEffect(() => {
+    if (trouble) AccessibilityInfo.announceForAccessibility(trouble);
+  }, [trouble]);
 
   const body =
     card === undefined ? (
       <View style={styles.message}>
         {isLoading ? (
           <SkeletonCard label="Getting the recipe" lines={4} />
+        ) : isOffline ? (
+          // It loads by itself; the arrow above goes back to the chat.
+          <KitText>{trouble}</KitText>
         ) : isError ? (
           <>
-            <KitText>The recipe didn&apos;t load.</KitText>
+            <KitText>{trouble}</KitText>
             <Button size="compact" onPress={refetch}>
               Try again
             </Button>
           </>
         ) : (
           <>
-            <KitText>This recipe has no steps to cook from.</KitText>
+            <KitText>{trouble}</KitText>
             <Button size="compact" onPress={endChatCook}>
               Back to the chat
             </Button>
@@ -211,6 +246,7 @@ export default function CoachCookPanel({
             {card.detail ? (
               <KitText variant="secondary">{card.detail}</KitText>
             ) : null}
+            {note ? <KitText variant="secondary">{note}</KitText> : null}
             {named.length > 0 ? (
               <View
                 style={styles.wrapRow}
@@ -362,12 +398,16 @@ export default function CoachCookPanel({
             ) : null}
             <Pressable
               onPress={repeat}
+              // Not into the microphone.
+              disabled={quiet}
               accessibilityRole="button"
+              accessibilityState={{ disabled: quiet }}
               accessibilityLabel="Repeat this step out loud"
               style={[
                 styles.action,
                 styles.repeat,
                 { backgroundColor: cookFill(theme, isDark) },
+                quiet && styles.off,
               ]}
             >
               <Feather
@@ -378,7 +418,7 @@ export default function CoachCookPanel({
               />
             </Pressable>
             <Pressable
-              onPress={last ? endChatCook : () => go(index + 1)}
+              onPress={last ? () => stopCooking(name) : () => go(index + 1)}
               accessibilityRole="button"
               accessibilityLabel={last ? "Done cooking" : "Next step"}
               style={[
@@ -454,6 +494,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.chip,
   },
   foot: { flexDirection: "row", gap: Spacing.sm },
+  off: { opacity: 0.4 },
   action: {
     minHeight: 56,
     alignItems: "center",

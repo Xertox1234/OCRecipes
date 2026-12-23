@@ -32,6 +32,8 @@ import {
 /** Later than this the app was away: shown, no longer called out. */
 const LATE_MS = 10_000;
 
+const timersDone = (names: string[]) => `Timer done: ${names.join(", ")}`;
+
 function KeepAwake() {
   useKeepAwake("coach-cook");
   return null;
@@ -50,17 +52,23 @@ export function CoachCookAlarm({
   const { theme } = useTheme();
   const haptics = useHaptics();
   const { screenReaderEnabled } = useAccessibility();
-  const { speak } = useTTS();
-  const [notice, setNotice] = useState<string | null>(null);
+  const { speak, stop, isSpeaking } = useTTS();
+  // Every timer that ended since the notice was last dismissed.
+  const [ended, setEnded] = useState<string[]>([]);
+  const silence = useEffectEvent(() => {
+    if (isSpeaking) stop();
+  });
+  useEffect(() => {
+    if (quiet) silence();
+  }, [quiet]);
 
   const report = useEffectEvent(() => {
     const now = Date.now();
     const done = takeFinishedTimers(now);
     if (done.length === 0) return;
-    const text = `Timer done: ${done
-      .map((t) => `${t.label} (step ${t.stepNumber})`)
-      .join(", ")}`;
-    setNotice(text);
+    const names = done.map((t) => `${t.label} (step ${t.stepNumber})`);
+    const text = timersDone(names);
+    setEnded((before) => [...before, ...names]);
     haptics.notification(Haptics.NotificationFeedbackType.Success);
     AccessibilityInfo.announceForAccessibility(text);
     const onTime = done.some((t) => "endsAt" in t && now - t.endsAt < LATE_MS);
@@ -91,7 +99,7 @@ export function CoachCookAlarm({
   return (
     <>
       {focused ? <KeepAwake /> : null}
-      {notice ? (
+      {ended.length > 0 ? (
         <View
           style={[
             styles.notice,
@@ -109,10 +117,10 @@ export function CoachCookAlarm({
             style={styles.words}
             maxScale={MAX_FONT_SCALE_CONSTRAINED}
           >
-            {notice}
+            {timersDone(ended)}
           </ThemedText>
           <Pressable
-            onPress={() => setNotice(null)}
+            onPress={() => setEnded([])}
             accessibilityRole="button"
             accessibilityLabel="Dismiss the timer notice"
             style={styles.close}

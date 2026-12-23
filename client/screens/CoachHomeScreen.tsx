@@ -679,87 +679,99 @@ export default function CoachHomeScreen() {
           }}
         >
           <View style={styles.root}>
-            {/* Kept mounted under the step, so its place is not lost. */}
+            {/* The step covers this, not the call bar under it. */}
             <View
               style={styles.root}
-              accessibilityElementsHidden={atStep}
+              accessibilityElementsHidden={plusMenu.open}
               importantForAccessibility={
-                atStep ? "no-hide-descendants" : "auto"
+                plusMenu.open ? "no-hide-descendants" : "auto"
               }
-              testID="coach-chat-area"
+              testID="coach-body"
             >
-              {body === "error" ? (
-                <View style={styles.empty}>
-                  <EmptyState
-                    variant="temporary"
-                    icon="alert-circle"
-                    title="Your chat didn't load"
-                    description="Check your connection and try again."
-                    actionLabel="Try again"
-                    onAction={() => void timeline.refetch()}
-                  />
-                </View>
-              ) : body === "empty" ? (
-                <View style={styles.empty}>
-                  <KitText variant="title">What are we cooking today?</KitText>
-                  <KitText variant="secondary">
-                    Snap a meal, ask for a recipe, or plan the week.
-                  </KitText>
-                </View>
-              ) : (
-                <OpenWeekContext.Provider value={sheets.openWeek}>
-                  <ShopWeekContext.Provider value={shopping}>
-                    <CoachGroceryContext.Provider value={groceries}>
-                      <TimelineList
-                        ref={listRef}
-                        rows={rows}
-                        renderMessage={renderMessage}
-                        extraData={rowContext}
-                        footer={liveFooter}
-                        onLoadOlder={loadOlder}
-                        onAwayFromEndChange={setAwayFromEnd}
-                        onTopDayChange={setTopDay}
-                        watchedId={dayLogReplyId}
-                        onWatchedVisibleChange={setDayLogVisible}
-                      />
-                    </CoachGroceryContext.Provider>
-                  </ShopWeekContext.Provider>
-                </OpenWeekContext.Provider>
-              )}
-              {awayFromEnd ? (
-                <Pressable
-                  onPress={() => listRef.current?.scrollToEnd()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back to the newest message"
-                  style={[
-                    styles.toNow,
-                    Shadows.medium,
-                    { backgroundColor: theme.surface },
-                  ]}
-                >
-                  <Feather
-                    name="chevron-down"
-                    size={22}
-                    color={theme.text}
-                    accessible={false}
-                    importantForAccessibility="no-hide-descendants"
-                  />
-                </Pressable>
+              {/* Kept mounted under the step, so its place is not lost. */}
+              <View
+                style={styles.root}
+                accessibilityElementsHidden={atStep}
+                importantForAccessibility={
+                  atStep ? "no-hide-descendants" : "auto"
+                }
+                testID="coach-chat-area"
+              >
+                {body === "error" ? (
+                  <View style={styles.empty}>
+                    <EmptyState
+                      variant="temporary"
+                      icon="alert-circle"
+                      title="Your chat didn't load"
+                      description="Check your connection and try again."
+                      actionLabel="Try again"
+                      onAction={() => void timeline.refetch()}
+                    />
+                  </View>
+                ) : body === "empty" ? (
+                  <View style={styles.empty}>
+                    <KitText variant="title">
+                      What are we cooking today?
+                    </KitText>
+                    <KitText variant="secondary">
+                      Snap a meal, ask for a recipe, or plan the week.
+                    </KitText>
+                  </View>
+                ) : (
+                  <OpenWeekContext.Provider value={sheets.openWeek}>
+                    <ShopWeekContext.Provider value={shopping}>
+                      <CoachGroceryContext.Provider value={groceries}>
+                        <TimelineList
+                          ref={listRef}
+                          rows={rows}
+                          renderMessage={renderMessage}
+                          extraData={rowContext}
+                          footer={liveFooter}
+                          onLoadOlder={loadOlder}
+                          onAwayFromEndChange={setAwayFromEnd}
+                          onTopDayChange={setTopDay}
+                          watchedId={dayLogReplyId}
+                          onWatchedVisibleChange={setDayLogVisible}
+                        />
+                      </CoachGroceryContext.Provider>
+                    </ShopWeekContext.Provider>
+                  </OpenWeekContext.Provider>
+                )}
+                {awayFromEnd ? (
+                  <Pressable
+                    onPress={() => listRef.current?.scrollToEnd()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to the newest message"
+                    style={[
+                      styles.toNow,
+                      Shadows.medium,
+                      { backgroundColor: theme.surface },
+                    ]}
+                  >
+                    <Feather
+                      name="chevron-down"
+                      size={22}
+                      color={theme.text}
+                      accessible={false}
+                      importantForAccessibility="no-hide-descendants"
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+              {cook && cookOpen ? (
+                <CoachCookPanel
+                  cook={cook}
+                  onDock={() => {
+                    setCookOpen(false);
+                    setDockFocus(true);
+                  }}
+                  active={
+                    isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
+                  }
+                  quiet={micOn}
+                />
               ) : null}
             </View>
-            {cook && cookOpen ? (
-              <CoachCookPanel
-                cook={cook}
-                onDock={() => {
-                  setCookOpen(false);
-                  setDockFocus(true);
-                }}
-                active={
-                  isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
-                }
-                quiet={micOn}
-              />
-            ) : null}
             {isCoachPro ? (
               <CoachPlusMenu
                 open={plusMenu.open}

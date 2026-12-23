@@ -163,9 +163,11 @@ export function useTTS(options: UseTTSOptions = {}): UseTTSReturn {
     [stop, speakNextSentence],
   );
 
-  // Stop speech when the component using this hook unmounts
+  // Stop its own speech when the component using this hook unmounts: the
+  // phone has one voice, and another component may be the one speaking.
   useEffect(() => {
     return () => {
+      if (!activeRef.current) return;
       generationRef.current += 1;
       activeRef.current = false;
       sentenceQueueRef.current = [];

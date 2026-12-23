@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { onlineManager } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
@@ -45,6 +46,41 @@ describe("useCookRecipe", () => {
       ingredients: ["4 cups kidney beans", "salt"],
     });
     expect(eight.ingredients[0].line).toBe("4 cups kidney beans");
+  });
+
+  it("says which servings the steps are written for, only when scaled", async () => {
+    expect((await cook(RECIPE, 8)).scaledFrom).toBe(4);
+    expect((await cook(RECIPE, 4)).scaledFrom).toBeNull();
+    expect((await cook(RECIPE)).scaledFrom).toBeNull();
+  });
+
+  it("marks an amount it could not scale", async () => {
+    const recipe = {
+      ...RECIPE,
+      ingredients: [
+        { name: "garlic", quantity: "2-3", unit: "cloves" },
+        { name: "lemon", quantity: "½", unit: "" },
+        { name: "salt", quantity: "a pinch", unit: "" },
+      ],
+    };
+    expect((await cook(recipe, 8)).ingredients.map((i) => i.line)).toEqual([
+      "2-3 cloves garlic (not adjusted)",
+      "½ lemon (not adjusted)",
+      "a pinch salt",
+    ]);
+    expect((await cook(recipe)).ingredients[0].line).toBe("2-3 cloves garlic");
+  });
+
+  it("tells offline from a recipe with no steps", () => {
+    onlineManager.setOnline(false);
+    const { wrapper } = createQueryWrapper();
+    const { result, unmount } = renderHook(
+      () => useCookRecipe(7, "community"),
+      { wrapper },
+    );
+    expect(result.current).toMatchObject({ isOffline: true, isError: false });
+    unmount();
+    onlineManager.setOnline(true);
   });
 
   it("leaves the amounts alone when the recipe states no servings", async () => {

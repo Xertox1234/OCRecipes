@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { isPausedWithoutData } from "@/components/empty-state-utils";
 import { apiRequest } from "@/lib/query-client";
 import {
   cookCards,
@@ -24,7 +25,11 @@ export interface CookRecipe {
   cards: CookCard[];
   /** Each ingredient's name, and its line with the amount. */
   ingredients: { name: string; line: string }[];
+  /** The servings the steps' own words are for, when the amounts are not. */
+  scaledFrom: number | null;
   isLoading: boolean;
+  /** Not read yet, and it can't be until the phone is online again. */
+  isOffline: boolean;
   isError: boolean;
   refetch: () => void;
 }
@@ -59,19 +64,22 @@ export function useCookRecipe(
   const communityData = community.data;
   const mealPlanData = mealPlan.data;
 
-  const { cards, ingredients } = useMemo(() => {
+  const { cards, ingredients, scaledFrom } = useMemo(() => {
     const data = recipeType === "mealPlan" ? mealPlanData : communityData;
-    if (!data) return { cards: [], ingredients: [] };
+    if (!data) return { cards: [], ingredients: [], scaledFrom: null };
     const own = (data.ingredients ?? []) as CookIngredient[];
     const ratio = servings && data.servings ? servings / data.servings : 1;
     const amounts =
       ratio === 1
         ? own
-        : own.map((i) => ({
-            ...i,
-            quantity:
-              scaleIngredientQuantity(i.quantity, ratio).scaled ?? i.quantity,
-          }));
+        : own.map((i) => {
+            const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
+            if (scaled !== null) return { ...i, quantity: scaled };
+            // "2-3" stays as it is, and says so; "a pinch" needs no word.
+            return /\p{N}/u.test(String(i.quantity ?? ""))
+              ? { ...i, name: `${i.name.trim()} (not adjusted)` }
+              : i;
+          });
     return {
       cards: cookCards({
         ingredients: amounts,
@@ -81,10 +89,11 @@ export function useCookRecipe(
             ? ((communityData?.instructionDetails as (string | null)[]) ?? [])
             : [],
       }),
-      ingredients: amounts.map((i) => ({
-        name: i.name,
+      ingredients: amounts.map((i, n) => ({
+        name: own[n].name,
         line: ingredientLine(i),
       })),
+      scaledFrom: ratio === 1 ? null : (data.servings ?? null),
     };
   }, [recipeType, communityData, mealPlanData, servings]);
 
@@ -92,7 +101,9 @@ export function useCookRecipe(
     title: query.data?.title ?? null,
     cards,
     ingredients,
+    scaledFrom,
     isLoading: query.isLoading,
+    isOffline: isPausedWithoutData(query.fetchStatus, query.data !== undefined),
     isError: query.isError,
     refetch: () => void query.refetch(),
   };
