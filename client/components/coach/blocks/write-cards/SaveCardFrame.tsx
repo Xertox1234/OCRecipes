@@ -200,7 +200,7 @@ export function SaveCardFrame(props: Props) {
             <Stack gap="md">
               <View
                 pointerEvents={locked ? "none" : "auto"}
-                style={props.saving && styles.busy}
+                style={locked && styles.busy}
               >
                 {props.children}
               </View>
@@ -208,7 +208,8 @@ export function SaveCardFrame(props: Props) {
               <Button
                 size="compact"
                 onPress={props.onSave}
-                loading={props.saving}
+                // Still so under the flash, as it comes in.
+                loading={locked}
                 loadingText="Saving…"
                 disabled={!props.canSave || locked}
                 accessibilityLabel={
