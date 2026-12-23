@@ -46,6 +46,7 @@ describe("buildCoachStreamBody", () => {
       ...EXTRA_CARD_KINDS,
       "day_log",
       "week_plan",
+      "grocery_list",
     ]);
     expect(kinds({ homeCards: true })).toBeUndefined();
   });

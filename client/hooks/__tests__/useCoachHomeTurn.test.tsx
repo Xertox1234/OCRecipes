@@ -494,6 +494,38 @@ describe("useCoachHomeTurn", () => {
       expect(result.current.pendingReply).toBe("Try this soup.");
     });
 
+    it("keeps the question when the last look finds the answer", async () => {
+      const refresh = vi.mocked(refreshCoachTimeline);
+      refresh.mockReset().mockResolvedValue(false);
+      const { result, client } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () => stream.options?.onDone("Try this soup."));
+      await act(async () => vi.advanceTimersByTime(14000));
+      const before = refresh.mock.calls.length;
+      refresh.mockImplementation(async () => {
+        client.setQueryData(["/api/chat/timeline"], {
+          pages: [
+            {
+              messages: [
+                {
+                  id: 12,
+                  role: "assistant",
+                  content: "Try this soup.",
+                  createdAt: "2026-12-22T12:00:00Z",
+                },
+              ],
+            },
+          ],
+          pageParams: [undefined],
+        });
+        return true;
+      });
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(refresh.mock.calls.length).toBe(before + 1);
+      expect(result.current.inputText).toBe("");
+      expect(result.current.error).toBeNull();
+    });
+
     it("gives the question back when the server never kept the turn", async () => {
       vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
       const { result } = setup();

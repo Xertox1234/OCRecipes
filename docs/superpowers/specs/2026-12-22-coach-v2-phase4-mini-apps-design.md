@@ -174,6 +174,25 @@ iPhone:
 - The same drag, and the same round with VoiceOver.
 - The largest text size, and the week opened with no connection.
 
+### Phone gate: the grocery list
+
+Built and checked on the iOS Simulator only, as above.
+
+Samsung:
+
+- In the chat and in the full list: swipe an item right to tick it and left to remove it, then Undo.
+  Scroll up and down starting on an item.
+- Tap an amount: the picker opens over the full list, and closes back to it.
+- Back closes the picker first, then the list.
+- "Put items in the pantry", then look in the pantry.
+- TalkBack: tick, change an amount, remove, and Undo. Close the list, and the focus is back on its
+  button. The chat behind the list is not read out.
+
+iPhone:
+
+- The same swipes, and the same round with VoiceOver.
+- The largest text size, and the list opened with no connection.
+
 ## What needs the owner
 
 - **Paid AI:** the Coach needs new prompt lines to use the three new cards. Checking that it picks the

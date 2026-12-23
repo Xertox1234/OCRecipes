@@ -11,6 +11,8 @@ import { AccessibilityInfo, type AccessibilityActionEvent } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { createQueryWrapper } from "../../../../../test/utils/query-wrapper";
 import GroceryListCard from "../GroceryListCard";
+import { CoachGroceryContext } from "../../coach-grocery-context";
+import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
 import { groceryListKey } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
@@ -34,7 +36,8 @@ vi.mock("react-native", async (importOriginal) => {
   return { ...actual, Pressable };
 });
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock("@/lib/query-client", () => ({
+vi.mock("@/lib/query-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/query-client")>()),
   apiRequest: (...args: unknown[]) => api(...args),
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
@@ -49,18 +52,30 @@ vi.mock("@/hooks/useHaptics", () => ({
     notification: vi.fn(),
   }),
 }));
+const access = vi.hoisted(() => ({
+  reducedMotion: false,
+  screenReaderEnabled: false,
+}));
+vi.mock("@/hooks/useAccessibility", () => ({ useAccessibility: () => access }));
 // Its gestures don't run here: each side is a button.
 vi.mock("@/components/SwipeableRow", () => ({
   SwipeableRow: ({
     children,
     leftAction,
+    rightAction,
   }: {
     children: React.ReactNode;
     leftAction?: { label: string; onAction: () => void };
+    rightAction?: { label: string; onAction: () => void };
   }) => (
     <div>
       {children}
-      <button onClick={leftAction?.onAction}>{leftAction?.label}</button>
+      {leftAction ? (
+        <button onClick={leftAction.onAction}>{leftAction.label}</button>
+      ) : null}
+      {rightAction ? (
+        <button onClick={rightAction.onAction}>{rightAction.label}</button>
+      ) : null}
     </div>
   ),
 }));
@@ -104,8 +119,20 @@ beforeEach(() => {
   };
   api.mockImplementation(async (method: string, url: string, body: object) => {
     if (server.error) throw server.error;
+    if (method === "DELETE") {
+      if (server.refuse) throw new ApiError("429: slow", undefined, 429);
+      const id = Number(url.split("/").pop());
+      const gone = server.items.filter((i) => i.id === id);
+      server.items = server.items.filter((i) => i.id !== id);
+      return { json: async () => ({ items: gone, receipt: "signed" }) };
+    }
+    if (method === "POST") {
+      const { items } = body as { items: ReturnType<typeof item>[] };
+      server.items = [...items, ...server.items].sort((a, b) => a.id - b.id);
+      return { json: async () => ({ items, skipped: 0 }) };
+    }
     if (method === "PUT") {
-      if (server.refuse) throw new ApiError("500: down", undefined, 500);
+      if (server.refuse) throw new ApiError("429: slow", undefined, 429);
       const id = Number(url.split("/").pop());
       server.items = server.items.map((i) =>
         i.id === id ? { ...i, ...body } : i,
@@ -373,5 +400,87 @@ describe("GroceryListCard amounts", () => {
     await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
     expect(screen.queryByLabelText("More Beans")).toBeNull();
     expect(screen.getByText("2 cans")).toBeTruthy();
+  });
+});
+
+describe("GroceryListCard in the Coach home", () => {
+  const open = vi.fn();
+  function Home({ card = true }: { card?: boolean }) {
+    const removal = useGroceryRemovals();
+    return (
+      <CoachGroceryContext.Provider value={{ open, removal }}>
+        {card ? <GroceryListCard listId={9} /> : null}
+      </CoachGroceryContext.Provider>
+    );
+  }
+
+  it("opens the full list, from its own button", async () => {
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    fireEvent.click(await screen.findByText("Open the full list"));
+    expect(open).toHaveBeenCalledWith(9, expect.any(Object));
+  });
+
+  it("moves on at once when the full list opens over it", async () => {
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This week");
+    fireEvent.click(row("Beans, 2 cans"));
+    await waitFor(() => expect(ticked("Beans, 2 cans")).toBe(true));
+    // Else it could read its next items out from behind the list.
+    fireEvent.click(screen.getByText("Open the full list"));
+    expect(screen.queryByText("Beans")).toBeNull();
+    expect(screen.getByText("Tortillas")).toBeTruthy();
+  });
+
+  it("removes with a swipe, and Undo outlives the card", async () => {
+    const { rerender } = render(<Home />, {
+      wrapper: createQueryWrapper().wrapper,
+    });
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    expect(await screen.findByText("Removed Beans")).toBeTruthy();
+    expect(screen.queryByText("Beans")).toBeNull();
+    // Its place goes to the next one still to buy.
+    expect(screen.getByText("Tortillas")).toBeTruthy();
+
+    // Scrolled away and back.
+    rerender(<Home card={false} />);
+    rerender(<Home />);
+    fireEvent.click(await screen.findByLabelText("Undo Removed Beans"));
+    await waitFor(() => expect(row("Beans, 2 cans")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText("Removed Beans")).toBeNull());
+  });
+
+  it.each(["reducedMotion", "screenReaderEnabled"] as const)(
+    "%s: no button beside the row that only ticks it again",
+    async (setting) => {
+      access[setting] = true;
+      render(<Home />, { wrapper: createQueryWrapper().wrapper });
+      await screen.findByText("This week");
+      expect(screen.queryByText("Got it")).toBeNull();
+      expect(screen.getAllByText("Remove").length).toBeGreaterThan(0);
+      access[setting] = false;
+    },
+  );
+
+  it("the next change ends Undo", async () => {
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await screen.findByText("Removed Beans");
+    fireEvent.click(row("Salt"));
+    await waitFor(() => expect(screen.queryByText("Removed Beans")).toBeNull());
+  });
+
+  it("keeps an item it could not remove, and says so", async () => {
+    server.refuse = true;
+    render(<Home />, { wrapper: createQueryWrapper().wrapper });
+    await screen.findByText("This week");
+    fireEvent.click(screen.getAllByText("Remove")[0]);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't remove Beans. Please try again.",
+      ),
+    );
+    expect(row("Beans, 2 cans")).toBeTruthy();
   });
 });

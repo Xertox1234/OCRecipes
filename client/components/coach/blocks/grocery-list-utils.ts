@@ -84,3 +84,18 @@ export function moreItems(
     ? `${more} more`
     : `${more} more, ${inCart} of them in the cart`;
 }
+
+/** The items by aisle, in the order the server sends them. */
+export function groceryAisles(
+  items: readonly GroceryListItem[],
+): { title: string; items: GroceryListItem[] }[] {
+  const aisles = new Map<string, GroceryListItem[]>();
+  for (const item of items) {
+    const aisle = item.category || "other";
+    aisles.set(aisle, [...(aisles.get(aisle) ?? []), item]);
+  }
+  return [...aisles].map(([aisle, its]) => ({
+    title: aisle.charAt(0).toUpperCase() + aisle.slice(1),
+    items: its,
+  }));
+}

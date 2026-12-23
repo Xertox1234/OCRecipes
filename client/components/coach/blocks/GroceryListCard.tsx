@@ -3,12 +3,13 @@
  * and the first items still to buy. The new Coach home draws it for a
  * `grocery_list` block, whose saved items stand in until the live list loads.
  */
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   StyleSheet,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
@@ -17,6 +18,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import type { GroceryListBlock } from "@shared/schemas/coach-blocks";
 import { coachCardSurface } from "./coach-card-style";
+import { CoachGroceryContext } from "../coach-grocery-context";
+import GroceryUndoLine from "../GroceryUndoLine";
 import GroceryRows, { ALL_IN_CART } from "../GroceryRows";
 import { cardItems, groceryWords, moreItems } from "./grocery-list-utils";
 import { useGroceryListView, useSayFailed } from "./useLivingCards";
@@ -43,6 +46,8 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
   );
   // The items here when one was last touched (`cardItems`).
   const [held, setHeld] = useState<number[]>([]);
+  const home = useContext(CoachGroceryContext);
+  const openRef = useRef<ViewInstance>(null);
   useSayFailed(status, status === "deleted" ? DELETED : FAILED);
   // Every row held is ticked: name the ones to move on to, after a moment to
   // put a wrong tap right.
@@ -112,7 +117,10 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
           listId={listId}
           items={live}
           left={head.total - head.bought}
-          onTouched={() => setHeld(live.map((item) => item.id))}
+          onTouched={() => {
+            setHeld(live.map((item) => item.id));
+            home?.removal.dismissUndo();
+          }}
         />
       ) : null}
       {saved.length > 0 ? (
@@ -140,7 +148,21 @@ export default function GroceryListCard({ listId, snapshot }: Props) {
       {status === "stale" ? (
         <KitText variant="caption">This may be out of date.</KitText>
       ) : null}
+      <GroceryUndoLine listId={listId} />
       {tryAgain}
+      {home ? (
+        <Button
+          ref={openRef}
+          size="compact"
+          onPress={() => {
+            // Not to read its next items out from behind the full list.
+            setHeld([]);
+            home.open(listId, openRef);
+          }}
+        >
+          Open the full list
+        </Button>
+      ) : null}
     </View>
   );
 }

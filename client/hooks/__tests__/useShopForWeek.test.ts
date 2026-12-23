@@ -105,8 +105,9 @@ describe("useShopForWeek", () => {
 
   it("opens the list it made", async () => {
     const { result, open } = await made();
-    act(() => result.current.open());
-    expect(open).toHaveBeenCalledWith(9);
+    const button = { current: null };
+    act(() => result.current.open(button));
+    expect(open).toHaveBeenCalledWith(9, button);
   });
 
   it("undoes only that list, and says so", async () => {

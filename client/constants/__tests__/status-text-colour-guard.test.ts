@@ -34,6 +34,7 @@ const FILL_ALLOWED = new Set([
   "navigation/MainTabNavigator.tsx", // 8px unread dots
   "components/CalorieBudgetBar.tsx", // progress bar fill
   "components/coach/CoachTodayLine.tsx", // progress bar fill
+  "components/coach/CoachGrocerySheet.tsx", // progress bar fill
   "components/coach/blocks/DayProgress.tsx", // progress bar fill
   "components/coach/blocks/DayLog.tsx", // progress bar fill
   "components/coach/blocks/WeekProgress.tsx", // progress bar fill

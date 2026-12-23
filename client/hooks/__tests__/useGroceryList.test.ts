@@ -13,6 +13,7 @@ import {
   useClearGroceryItems,
   useRestoreGroceryItems,
   useUpdateGroceryItemAmount,
+  useAddTickedToPantry,
 } from "../useGroceryList";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "@/lib/api-error";
@@ -22,7 +23,8 @@ const { mockApiRequest } = vi.hoisted(() => ({
   mockApiRequest: vi.fn(),
 }));
 
-vi.mock("@/lib/query-client", () => ({
+vi.mock("@/lib/query-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/query-client")>()),
   apiRequest: (...args: unknown[]) => mockApiRequest(...args),
 }));
 
@@ -866,6 +868,7 @@ describe("ticks and amounts still being saved together", () => {
     return {
       answers,
       onFailed,
+      queryClient,
       hooks: result,
       refetch: vi.spyOn(queryClient, "invalidateQueries"),
       row: () =>
@@ -920,8 +923,8 @@ describe("ticks and amounts still being saved together", () => {
     expect(row()?.isChecked).toBe(true);
   });
 
-  it("keeps an amount when an earlier tick fails, and says so", async () => {
-    const { answers, hooks, onFailed, row } = open(true);
+  it("keeps an amount when an earlier tick fails", async () => {
+    const { answers, hooks, row } = open(true);
     act(() =>
       hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: false }),
     );
@@ -929,8 +932,26 @@ describe("ticks and amounts still being saved together", () => {
     act(() => hooks.current.amount.mutate(three));
     await waitFor(() => expect(answers).toHaveLength(2));
     answers[0].fail();
-    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
-    expect(row()).toMatchObject({ isChecked: true, count: 3 });
+    await waitFor(() =>
+      expect(row()).toMatchObject({ isChecked: true, count: 3 }),
+    );
+  });
+
+  // A tick made offline is saved with its `meta` and goes out after a restart
+  // without this hook, so the global toast must stay on for it.
+  it.each([
+    ["a refusal, which the global toast skips", "429: slow", 1],
+    ["no server fault, which it shows", "500: down", 0],
+  ])("tells its screen of %s", async (_name, message, times) => {
+    const { hooks, onFailed, queryClient } = open();
+    mockApiRequest.mockRejectedValue(new Error(message));
+    act(() =>
+      hooks.current.tick.mutate({ listId: 1, itemId: 10, isChecked: true }),
+    );
+    await waitFor(() => expect(hooks.current.tick.isError).toBe(true));
+    expect(onFailed).toHaveBeenCalledTimes(times);
+    const [sent] = queryClient.getMutationCache().getAll();
+    expect(sent.options.meta?.silentError).toBeUndefined();
   });
 
   it("keeps the latest amount when an earlier one fails", async () => {
@@ -952,6 +973,115 @@ describe("ticks and amounts still being saved together", () => {
     await waitFor(() =>
       expect(row()).toMatchObject({ isChecked: true, count: 1 }),
     );
+  });
+});
+
+describe("useAddTickedToPantry beside other changes to the list", () => {
+  const key = ["/api/meal-plan/grocery-lists", 1];
+  const row = { quantity: "2.00", unit: "L", count: 1, isChecked: true };
+
+  /** Every request is held open; `answer` lets the first match through. */
+  function open() {
+    vi.clearAllMocks();
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(key, {
+      ...makeListData([]),
+      items: [
+        { ...row, id: 10, name: "Milk" },
+        { ...row, id: 20, name: "Eggs" },
+      ],
+    });
+    const held: { call: string; ok: () => void }[] = [];
+    mockApiRequest.mockImplementation(
+      (method: string, url: string) =>
+        new Promise((resolve) =>
+          held.push({
+            call: `${method} ${url.replace("/api/meal-plan/grocery-lists", "")}`,
+            ok: () => resolve({ json: async () => ({ added: 1, left: 0 }) }),
+          }),
+        ),
+    );
+    const onAdded = vi.fn();
+    const { result } = renderHook(
+      () => ({
+        pantry: useAddTickedToPantry({ onAdded, onFailed: vi.fn() }),
+        tick: useToggleGroceryItem(),
+        amount: useUpdateGroceryItemAmount(),
+        remove: useRemoveGroceryItem(),
+      }),
+      { wrapper },
+    );
+    const calls = () => held.map(({ call }) => call);
+    const sent = (call: string) =>
+      waitFor(() => expect(calls()).toContain(call));
+    return {
+      hooks: result,
+      calls,
+      sent,
+      onAdded,
+      refetch: vi.spyOn(queryClient, "invalidateQueries"),
+      answer: (call: string) =>
+        act(async () => held.find((h) => h.call === call)?.ok()),
+    };
+  }
+  const POST = "POST /1/add-ticked-to-pantry";
+
+  it.each([
+    [
+      "an amount",
+      "PUT /1/items/10",
+      (hooks: ReturnType<typeof open>["hooks"]) =>
+        hooks.current.amount.mutate({
+          listId: 1,
+          itemId: 10,
+          quantity: 2,
+          unit: "L",
+          count: 3,
+        }),
+    ],
+    [
+      "a removal",
+      "DELETE /1/items/10",
+      (hooks: ReturnType<typeof open>["hooks"]) =>
+        hooks.current.remove.mutate({ listId: 1, itemId: 10 }),
+    ],
+  ])("waits for %s on its way", async (_name, call, change) => {
+    const { hooks, calls, sent, answer } = open();
+    act(() => change(hooks));
+    await sent(call);
+    act(() => hooks.current.pantry.mutate({ listId: 1 }));
+    await act(async () => {});
+    expect(calls()).not.toContain(POST);
+    await answer(call);
+    await sent(POST);
+  });
+
+  it("does not wait for another list", async () => {
+    const { hooks, sent } = open();
+    act(() => hooks.current.remove.mutate({ listId: 2, itemId: 10 }));
+    await sent("DELETE /2/items/10");
+    act(() => hooks.current.pantry.mutate({ listId: 1 }));
+    await sent(POST);
+  });
+
+  it("says which list, and reads it again only once a later tick is saved", async () => {
+    const { hooks, sent, answer, onAdded, refetch } = open();
+    act(() => hooks.current.pantry.mutate({ listId: 1 }));
+    await sent(POST);
+    act(() =>
+      hooks.current.tick.mutate({ listId: 1, itemId: 20, isChecked: false }),
+    );
+    await sent("PUT /1/items/20");
+    await answer(POST);
+    await waitFor(() =>
+      expect(onAdded).toHaveBeenCalledWith({ added: 1, left: 0 }, 1),
+    );
+    expect(refetch).not.toHaveBeenCalledWith({ queryKey: key });
+    await answer("PUT /1/items/20");
+    await waitFor(() =>
+      expect(refetch).toHaveBeenCalledWith({ queryKey: key }),
+    );
+    await waitFor(() => expect(hooks.current.pantry.isPending).toBe(false));
   });
 });
 

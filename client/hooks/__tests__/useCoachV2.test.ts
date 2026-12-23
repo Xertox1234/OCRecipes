@@ -43,6 +43,9 @@ describe("useCoachV2", () => {
 
   it("puts the switch back and reports a failed save", async () => {
     setEnabledInStorage.mockResolvedValue(false);
+    // The read after the failure never ends: it would hide a missing roll-back.
+    isEnabled.mockResolvedValueOnce(false);
+    isEnabled.mockReturnValue(new Promise<boolean>(() => undefined));
     const { result } = await mounted();
 
     let saved: boolean | undefined;
