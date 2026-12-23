@@ -7,6 +7,7 @@
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -176,8 +177,18 @@ function SheetTabNavigator({
 
   // The sheet: 0 = shut (the tab under it shows), 1 = open.
   const progress = useSharedValue(sheetOpen ? 1 : 0);
+  // The Coach stack's own index: above 0, a screen is open on top of the chat.
+  const sheetRoute = state.routes.find((route) => route.name === SHEET_ROUTE);
+  const sheetAtRoot = (sheetRoute?.state?.index ?? 0) === 0;
+  // Such a screen has a system header. Laid out while it slides up from below
+  // the screen, iOS puts that header under the clock, where Back can't be
+  // tapped, and leaves it there. So it stays in place, hidden or not. Not
+  // without Coach v2: the tab bar follows `progress`.
+  const staysUp = useEffectEvent(() => v2.sheetLocked && !sheetAtRoot);
   useLayoutEffect(() => {
-    if (!sheetOpen) {
+    if (staysUp()) {
+      progress.set(1);
+    } else if (!sheetOpen) {
       progress.set(0);
     } else if (reducedMotion) {
       progress.set(1);
@@ -206,8 +217,6 @@ function SheetTabNavigator({
     });
   }, [navigation]);
 
-  // The Coach stack's own index: drag-to-close only on the chat itself.
-  const sheetRoute = state.routes.find((route) => route.name === SHEET_ROUTE);
   // Coach v2 opens on the Coach. The switch is read after mount, so jump
   // once when it turns out to be on rather than delay today's first frame.
   const startedOnCoachRef = useRef(false);
@@ -223,7 +232,8 @@ function SheetTabNavigator({
   }, [v2.startOnCoach, sheetOpen, navigation, state.key]);
 
   // Locked open under Coach v2: no handle, drag, back or escape closes it.
-  const atChatRoot = (sheetRoute?.state?.index ?? 0) === 0 && !v2.sheetLocked;
+  // Otherwise by a drag, on the chat itself only.
+  const atChatRoot = sheetAtRoot && !v2.sheetLocked;
 
   // Coach v2 Android back: on the chat it leaves the app (there is no tab
   // under it to close to); on another area's first screen it returns to the

@@ -10,7 +10,9 @@ import {
   useNavigationBuilder,
 } from "@react-navigation/native";
 import * as RN from "react-native";
+import { withTiming } from "react-native-reanimated";
 import { renderComponent } from "../../../test/utils/render-component";
+import { SHEET_OPEN_MS } from "../CoachSheetFrame";
 import { createSheetTabNavigator } from "../SheetTabNavigator";
 
 /**
@@ -49,6 +51,20 @@ vi.mock("@react-navigation/bottom-tabs", async () => {
         ))}
       </div>
     ),
+  };
+});
+
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("react-native-reanimated")>();
+  const { useState } = await import("react");
+  return {
+    ...actual,
+    withTiming: vi.fn(actual.withTiming),
+    // One value for good, as in the app: a new one each render would run the
+    // effects that depend on it again.
+    useSharedValue: (init: number) =>
+      useState(() => actual.useSharedValue(init))[0],
   };
 });
 
@@ -358,6 +374,35 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     expect(Number(screen.getByTestId("room-Home").textContent)).toBeGreaterThan(
       Number(screen.getByTestId("room-Coach").textContent),
     );
+  });
+
+  // Its header asks iOS how far down the clock reaches. While it slides up
+  // from below the screen the answer is "not at all", and it stays there.
+  it("slides the chat up, but never a screen that is open on top of it", () => {
+    renderComponent(<App />);
+    const slides = () =>
+      vi
+        .mocked(withTiming)
+        .mock.calls.filter(([, config]) => config?.duration === SHEET_OPEN_MS);
+    const awayAndBack = () => {
+      act(() => navRef.navigate("MealPlanTab"));
+      vi.mocked(withTiming).mockClear();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Back to your Coach" }),
+      );
+    };
+    awayAndBack();
+    expect(slides()).toHaveLength(1);
+
+    act(() => navRef.navigate("CoachTab", { screen: "Pushed" }));
+    awayAndBack();
+    expect(navRef.getCurrentRoute()?.name).toBe("Pushed");
+    expect(slides()).toHaveLength(0);
+
+    // Back on the chat: it is already up.
+    act(() => navRef.goBack());
+    expect(navRef.getCurrentRoute()?.name).toBe("Chat");
+    expect(slides()).toHaveLength(0);
   });
 
   it("leaves Android back to a modal opened over the Coach", () => {
