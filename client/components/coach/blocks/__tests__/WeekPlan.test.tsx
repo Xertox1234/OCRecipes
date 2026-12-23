@@ -271,6 +271,11 @@ describe("WeekPlan", () => {
       expect(value.shop).toHaveBeenCalledWith("2026-12-22", madeFor);
     });
 
+    // A new list would leave the eaten meal out; the one made still fits.
+    it("counts a meal eaten since as the same shopping", () => {
+      expect(shoppingKey([meal({ eaten: true }), ...later])).toBe(madeFor);
+    });
+
     it("isn't offered on a plan that didn't load", async () => {
       server.down = true;
       showWith(shopping(), { meals: [meal({})] });
