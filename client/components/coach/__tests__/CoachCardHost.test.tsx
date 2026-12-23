@@ -189,6 +189,26 @@ describe("CoachCardHost", () => {
     expect(screen.getByText("card recipe_card read-only")).toBeTruthy();
   });
 
+  it("takes no space on an older reply with only one-time controls", () => {
+    const { container } = renderComponent(
+      <CoachCardHost
+        messageId={5}
+        blocks={[{ type: "quick_replies" } as unknown as CoachBlock]}
+        content=""
+        live={false}
+        liveCardId={null}
+        replyInFlight={false}
+        usedKeys={new Set<string>()}
+        onAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+        {...search}
+      />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+
   it("draws nothing for a reply without cards", () => {
     const { container } = renderComponent(
       <CoachCardHost

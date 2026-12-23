@@ -85,7 +85,12 @@ function CoachCardHostInner({
     if (justOpened !== null) focusForScreenReader(openedRef);
   }, [justOpened]);
 
-  if (blocks.length === 0) return null;
+  const isLiveCard = (block: CoachBlock) =>
+    block.type === "write_card" && block.cardId === liveCardId;
+  // Nothing to draw takes no space either.
+  if (!blocks.some((b) => live || isLiveCard(b) || shownWhenFolded(b))) {
+    return null;
+  }
 
   const card = (block: CoachBlock, index: number, active: boolean) => {
     const key = `${messageId}-${index}`;
@@ -178,7 +183,7 @@ function CoachCardHostInner({
             {node}
           </Morph>
         );
-        if (block.type === "write_card" && block.cardId === liveCardId) {
+        if (isLiveCard(block)) {
           return slot("card", card(block, index, true));
         }
         if (live) {

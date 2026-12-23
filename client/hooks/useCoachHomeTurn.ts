@@ -143,27 +143,40 @@ export function useCoachHomeTurn({
     // With no cards at hand, the saved reply is asked instead.
     invalidateAll(arrivedSavedRefreshKeys(blocks ?? []));
     const wordless = fullText.trim().length === 0;
-    void refreshTurn().then((outcome) => {
-      if (outcome === "saved") return;
-      if (blocks) {
-        // It was answered, but its saved copy did not come: look again soon.
-        // A written answer stays on screen until then. A card on its own has
-        // nothing to show, so let the chat go; the question is not given
-        // back, as sending it again would spend another message.
-        setLateAfter(idAtSend);
-        refreshSoon();
-        if (!wordless) return;
-        setError(REPLY_NOT_LOADED);
-      } else {
-        // No words and no cards: the server had nothing to answer and took
-        // the question back out (a tap on a search card another device
-        // already used). Nothing will arrive to end the turn.
-        if (!wordless) return;
-        if (typed) setInputText((prev) => keepUnsent(prev, sentText));
-        if (outcome === "unread") setError(REPLY_NOT_LOADED);
-      }
+    const letGo = () => {
       setSentText(null);
       setPendingReply(null);
+    };
+    void refreshTurn().then((outcome) => {
+      if (outcome === "saved") return;
+      // No words and no cards: the server had nothing to answer and took the
+      // question back out (a tap on a search card another device already
+      // used). Nothing will arrive to end the turn.
+      if (wordless && !blocks) {
+        if (typed) setInputText((prev) => keepUnsent(prev, sentText));
+        if (outcome === "unread") setError(REPLY_NOT_LOADED);
+        letGo();
+        return;
+      }
+      // It was answered, but its saved copy did not come: look again soon.
+      // A written answer stays on screen until then. A card on its own has
+      // nothing to show, so let the chat go; the question is not given back,
+      // as sending it again would spend another message.
+      setLateAfter(idAtSend);
+      if (wordless) {
+        setError(REPLY_NOT_LOADED);
+        letGo();
+        refreshSoon();
+        return;
+      }
+      refreshSoon((last) => {
+        // The chat was read and the turn is not in it: a reply cut short,
+        // which the server did not keep. Unread, the words stay.
+        if (last !== "nothing") return;
+        if (typed) setInputText((prev) => keepUnsent(prev, sentText));
+        setError(REPLY_NOT_LOADED);
+        letGo();
+      });
     });
     // One announcement for the finished reply instead of a live region
     // that would re-read the text as it streams.
@@ -251,12 +264,19 @@ export function useCoachHomeTurn({
     // Emptied in place: the unmount cleanup holds this same array.
     refreshTimers.current.length = 0;
   }, [lateAfter]);
-  const refreshSoon = () => {
-    for (const ms of LATE_REFRESH_MS) {
+  /** `onLast` hears how the last look went, if the answer never came. */
+  const refreshSoon = (
+    onLast?: (outcome: "saved" | "nothing" | "unread") => void,
+  ) => {
+    LATE_REFRESH_MS.forEach((ms, i) => {
+      const last = i === LATE_REFRESH_MS.length - 1;
       refreshTimers.current.push(
-        setTimeout(() => void refreshCoachTimeline(queryClient), ms),
+        setTimeout(() => {
+          if (last && onLast) void refreshTurn().then(onLast);
+          else void refreshCoachTimeline(queryClient);
+        }, ms),
       );
-    }
+    });
   };
   const { sendFrom, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
     disabled: isStreaming || sentText !== null,

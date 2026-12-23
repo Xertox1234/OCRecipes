@@ -474,15 +474,38 @@ describe("useCoachHomeTurn", () => {
       expect(refreshCoachTimeline).toHaveBeenCalledTimes(2);
     });
 
-    it("keeps a written answer on screen, and looks again", async () => {
+    // The stream gives no list at all for a reply without cards, such as a
+    // recipe the Coach wrote.
+    it.each([
+      ["alone", undefined],
+      ["with a card", [{ type: "recipe_results" }]],
+    ])("keeps a written answer %s, and looks again", async (_name, cards) => {
       vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(false);
       const { result } = setup();
       await act(async () => void (await result.current.send("a soup")));
-      await act(async () => stream.options?.onDone("Try a tomato soup.", []));
-      expect(result.current.pendingReply).toBe("Try a tomato soup.");
+      await act(async () => stream.options?.onDone("Try this soup.", cards));
+      expect(result.current.pendingReply).toBe("Try this soup.");
       expect(result.current.error).toBeNull();
       await act(async () => vi.advanceTimersByTime(3000));
       expect(refreshCoachTimeline).toHaveBeenCalledTimes(2);
+      // Still offline at the last look: the words stay.
+      await act(async () => vi.advanceTimersByTime(12000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(4);
+      expect(result.current.pendingReply).toBe("Try this soup.");
+    });
+
+    it("gives the question back when the server never kept the turn", async () => {
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+      const { result } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () => stream.options?.onDone("Try th"));
+      expect(result.current.sentText).toBe("a soup");
+      await act(async () => vi.advanceTimersByTime(15000));
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.inputText).toBe("a soup");
+      expect(result.current.error).toBe(
+        "Couldn't load the reply. Check your connection.",
+      );
     });
   });
 });
