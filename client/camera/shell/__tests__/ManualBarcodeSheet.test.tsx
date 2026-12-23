@@ -75,6 +75,24 @@ describe("ManualBarcodeSheet", () => {
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
+  it("refuses a 14-digit case code where one cannot be looked up", () => {
+    render(
+      <ManualBarcodeSheet
+        visible
+        allowCaseCodes={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("The 8, 12 or 13 digits under the barcode"),
+    ).toBeTruthy();
+    fireEvent.change(input(), { target: { value: "10049000028918" } });
+    expect(submit().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.change(input(), { target: { value: "0049000028911" } });
+    expect(submit().getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("submit is disabled with nothing typed", () => {
     renderSheet();
     expect(submit().getAttribute("aria-disabled")).toBe("true");

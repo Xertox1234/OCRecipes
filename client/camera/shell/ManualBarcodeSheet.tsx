@@ -37,6 +37,8 @@ interface ManualBarcodeSheetProps {
   visible: boolean;
   onSubmit: (barcode: string) => void;
   onClose: () => void;
+  /** False refuses 14-digit case codes, where they cannot be looked up. */
+  allowCaseCodes?: boolean;
 }
 
 function renderBackdrop(props: BottomSheetBackdropProps) {
@@ -54,6 +56,7 @@ export function ManualBarcodeSheet({
   visible,
   onSubmit,
   onClose,
+  allowCaseCodes = true,
 }: ManualBarcodeSheetProps) {
   const haptics = useHaptics();
   const sheetRef = useRef<BottomSheetModalType>(null);
@@ -70,7 +73,10 @@ export function ManualBarcodeSheet({
     else sheetRef.current?.dismiss();
   }, [visible]);
 
-  const barcode = useMemo(() => normalizeTypedBarcode(text), [text]);
+  const barcode = useMemo(() => {
+    const typed = normalizeTypedBarcode(text);
+    return !allowCaseCodes && typed?.length === 14 ? null : typed;
+  }, [text, allowCaseCodes]);
   const canSubmit = barcode !== null;
 
   const handleSubmit = useCallback(() => {
@@ -121,7 +127,9 @@ export function ManualBarcodeSheet({
           style={styles.hint}
           maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
         >
-          The 8, 12, 13 or 14 digits under the barcode
+          {allowCaseCodes
+            ? "The 8, 12, 13 or 14 digits under the barcode"
+            : "The 8, 12 or 13 digits under the barcode"}
         </Text>
         <FocusBottomSheetTextInput
           value={text}

@@ -22,9 +22,24 @@ export interface FlowView {
   exampleKey: ScanExampleKey | null;
 }
 
-const HINT_BARCODE = "Line the barcode up inside the frame";
-const HINT_LABEL = "Fit the whole panel in the frame";
-const HINT_FRONT = "Fit the front of the package in the frame";
+export const HINT_BARCODE = "Line the barcode up inside the frame";
+export const HINT_LABEL = "Fit the whole panel in the frame";
+export const HINT_FRONT = "Fit the front of the package in the frame";
+
+// The help sheet's step title / example card for each step tab.
+const TAB_EXAMPLE: Record<StepTabView["id"], ScanExampleKey> = {
+  barcode: "barcode",
+  nutrition: "barcode-nutrition",
+  front: "barcode-front",
+};
+
+/** The example card for the step in progress ("?" and its sheet title). */
+export function getStepExampleKey(
+  view: Pick<FlowView, "tabs" | "exampleKey">,
+): ScanExampleKey {
+  const active = view.tabs.find((tab) => tab.state === "active");
+  return active ? TAB_EXAMPLE[active.id] : (view.exampleKey ?? "barcode");
+}
 
 type TabStates = [StepTabState, StepTabState, StepTabState];
 

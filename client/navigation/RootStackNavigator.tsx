@@ -585,6 +585,8 @@ export default function RootStackNavigator() {
           <Stack.Screen
             name="CoachBarcodeScan"
             component={CoachBarcodeScanScreen}
+            // The help and type-the-number sheets (fullScreenModal).
+            layout={withSheetProvider}
             options={{
               headerShown: false,
               presentation: "fullScreenModal",

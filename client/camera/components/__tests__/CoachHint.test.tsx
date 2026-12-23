@@ -47,6 +47,16 @@ describe("CoachHint — announce gating (H2)", () => {
     expect(announceSpy).toHaveBeenCalledWith("Hold steady");
   });
 
+  it("stays quiet when the screen speaks the step itself", async () => {
+    RN.Platform.OS = "ios";
+    const { rerender } = render(<CoachHint message="One" announce={false} />);
+    rerender(<CoachHint message="Two" announce={false} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(announceSpy).not.toHaveBeenCalled();
+  });
+
   it("does not announce on Android (the hint's live region handles it)", () => {
     RN.Platform.OS = "android";
     const { rerender } = render(
