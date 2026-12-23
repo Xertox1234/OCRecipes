@@ -4,8 +4,10 @@
 // A headless Chromium stands in for the phone. The script places a call with
 // our API key, joins it over the sideband, has the "phone" speak a question
 // (played through Web Audio once the sideband is up, so no event is missed),
-// checks the user's transcript, starts and cancels a reply, sends a
-// session.update from the phone, then hangs up. It prints what it saw.
+// checks the user's transcript and how long it took, starts and cancels a
+// reply, plays a short reply to its end (does the sideband learn when it has
+// been heard?), deletes the user's turn, sends a session.update from the
+// phone, then hangs up. It prints what it saw.
 // Costs a few cents (one short TTS clip, about a minute of realtime audio).
 //
 // Needs a network that carries WebSockets and WebRTC media. Claude cloud
@@ -129,6 +131,8 @@ try {
       } catch {
         return;
       }
+      window.dcTimes = window.dcTimes || [];
+      window.dcTimes.push([ev.type, Date.now()]);
       window.dcEvents.push(
         ev.type === "response.done"
           ? `response.done:${ev.response?.status}`
@@ -208,6 +212,7 @@ try {
     } catch {
       return;
     }
+    ev._at = Date.now();
     sbEvents.push(ev);
     if (!/delta$/.test(ev.type))
       log(
@@ -277,6 +282,14 @@ try {
   results.userTranscriptOnSideband = userText
     ? userText.transcript
     : "not observed";
+  // How long the transcript took after the turn was committed: the server
+  // waits TRANSCRIPT_WAIT_MS (4 s, an estimate) before it counts a turn as
+  // not caught (server/services/realtime-voice/user-turn-state.ts).
+  const committed = sbEvents.find(
+    (e) => e.type === "input_audio_buffer.committed",
+  );
+  results.transcriptMsAfterCommit =
+    committed && userText ? userText._at - committed._at : null;
   if (userText) {
     await sleep(2000);
     results.autoReplyStarted = sbEvents.some(
@@ -314,6 +327,76 @@ try {
   results.phoneSawCancelledReply = dc1.includes("response.done:cancelled");
   results.phoneAudioCleared = dc1.includes("output_audio_buffer.cleared");
   results.phoneSawStoppedAudio = dc1.includes("output_audio_buffer.stopped");
+
+  // Test B: a short reply plays to its end. Does the sideband get
+  // output_audio_buffer.stopped (the reply was heard), or only the phone?
+  // server/services/realtime-voice/voice-card-state.ts counts a read-back
+  // once it is generated (response.done), not once it is heard.
+  const beforeShort = sbEvents.length;
+  const dcBeforeShort = await page.evaluate(() => window.dcEvents.length);
+  ws.send(
+    JSON.stringify({
+      type: "response.create",
+      response: {
+        instructions: 'Say exactly this and nothing else: "Two eggs, logged."',
+      },
+    }),
+  );
+  const shortDone = await waitFor(
+    (e) => e.type === "response.done",
+    15000,
+    beforeShort,
+  );
+  results.shortReplyDone = shortDone?.response?.status ?? "no response.done";
+  const sbStopped = await waitFor(
+    (e) => e.type === "output_audio_buffer.stopped",
+    10000,
+    beforeShort,
+  );
+  results.sidebandSawStoppedAudio = !!sbStopped;
+  results.sidebandSawStartedAudio = sbEvents
+    .slice(beforeShort)
+    .some((e) => e.type === "output_audio_buffer.started");
+  await page
+    .waitForFunction(
+      (n) => window.dcEvents.slice(n).includes("output_audio_buffer.stopped"),
+      dcBeforeShort,
+      { timeout: 10000 },
+    )
+    .catch(() => undefined);
+  const dcShort = await page.evaluate(
+    (n) => (window.dcTimes || []).slice(n),
+    dcBeforeShort,
+  );
+  const phoneStopped = dcShort.find(
+    ([type]) => type === "output_audio_buffer.stopped",
+  );
+  results.phoneSawStoppedAfterShortReply = !!phoneStopped;
+  results.stoppedMsAfterResponseDone =
+    phoneStopped && shortDone ? phoneStopped[1] - shortDone._at : null;
+
+  // Test F: delete the user's turn from the conversation, as the server does
+  // for a turn handed off or not caught (user-turn.ts).
+  if (committed?.item_id) {
+    const beforeDelete = sbEvents.length;
+    ws.send(
+      JSON.stringify({
+        type: "conversation.item.delete",
+        item_id: committed.item_id,
+      }),
+    );
+    const deleted = await waitFor(
+      (e) => e.type === "conversation.item.deleted" || e.type === "error",
+      5000,
+      beforeDelete,
+    );
+    if (!deleted) results.userTurnDelete = "no answer";
+    else if (deleted.type === "error") {
+      results.userTurnDelete = `error: ${deleted.error?.message ?? "none"}`;
+    } else results.userTurnDelete = "deleted";
+  } else {
+    results.userTurnDelete = "skipped (no committed turn)";
+  }
 
   // Test C: the phone changes the session; does the server see it?
   const beforeUpdate = sbEvents.length;
