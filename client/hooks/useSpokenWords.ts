@@ -189,6 +189,8 @@ function openWordLoop({
         running = false;
         quickEnds = 0;
         phrase(said, pendingAt);
+        // A new session echoes nothing: the same word there is a new one.
+        last = { said: "", at: 0 };
         if (!closed) void open();
       }, SETTLED_MS);
     },

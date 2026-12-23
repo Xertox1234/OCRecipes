@@ -90,7 +90,7 @@ const {
       onOpen: () => {},
     },
   },
-  voice: { active: false },
+  voice: { active: false, noticeOpen: false },
   sendFinderAction: vi.fn(async () => true),
   finderOptions: {
     current: {} as {
@@ -379,6 +379,7 @@ vi.mock("@/hooks/useShopForWeek", () => ({
 vi.mock("@/hooks/useCoachHomeVoice", () => ({
   useCoachHomeVoice: () => ({
     active: voice.active,
+    noticeOpen: voice.noticeOpen,
     canCall: false,
     resend: vi.fn(),
     VoiceNoticeModal: () => null,
@@ -657,7 +658,7 @@ describe("CoachHomeScreen: cooking", () => {
         focused: true,
         picking: false,
       });
-      voice.active = false;
+      Object.assign(voice, { active: false, noticeOpen: false });
       mic.mode = "off";
       plus.open = false;
     });
@@ -738,6 +739,11 @@ describe("CoachHomeScreen: cooking", () => {
       phone.picking = true;
       expect(again()).toMatchObject({ allowed: true, paused: true });
       phone.picking = false;
+      expect(again().paused).toBe(false);
+      // The first call's notice, before the call is under way.
+      voice.noticeOpen = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      voice.noticeOpen = false;
       expect(again().paused).toBe(false);
       voice.active = true;
       expect(again()).toMatchObject({ allowed: true, paused: true });

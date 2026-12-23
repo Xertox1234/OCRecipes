@@ -167,8 +167,11 @@ export function useCoachHomeVoice({
 
   // The first call on this device says who hears the user's voice; "Start
   // call" is remembered, "Not now" is not.
-  const { confirm, ConfirmationModal: VoiceNoticeModal } =
-    useConfirmationModal();
+  const {
+    confirm,
+    ConfirmationModal: VoiceNoticeModal,
+    isOpen: noticeOpen,
+  } = useConfirmationModal();
   const begin = useCallback(() => {
     if (turnBusy || active) return;
     void AsyncStorage.getItem(VOICE_NOTICE_SEEN_KEY)
@@ -202,5 +205,6 @@ export function useCoachHomeVoice({
     /** A refused Regenerate hand-off, queued again as a plain message. */
     resend: enqueue,
     VoiceNoticeModal,
+    noticeOpen,
   };
 }

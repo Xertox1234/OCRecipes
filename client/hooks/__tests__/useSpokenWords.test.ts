@@ -171,6 +171,30 @@ describe("useSpokenWords", () => {
     expect(onPhrase).toHaveBeenCalledOnce();
   });
 
+  it("nor an echo of one that took a while to finish", async () => {
+    const { turnOn, onPhrase } = setUp();
+    await turnOn();
+    say("next", false);
+    await wait(900);
+    say("next");
+    await wait(300);
+    say("next", false);
+    await wait(2000);
+    expect(onPhrase).toHaveBeenCalledOnce();
+  });
+
+  it("hears the same word again in the session after", async () => {
+    const { turnOn, onPhrase } = setUp();
+    await turnOn();
+    say("next", false);
+    await wait(1200);
+    act(() => emit("start"));
+    await wait(300);
+    say("next", false);
+    await wait(1200);
+    expect(onPhrase.mock.calls).toEqual([["next"], ["next"]]);
+  });
+
   it("takes words that stop changing as a phrase, and starts afresh", async () => {
     // Before iOS 18 the words pile up and are never final.
     const { turnOn, onPhrase } = setUp();
@@ -365,6 +389,22 @@ describe("useSpokenWords", () => {
       }
     },
   );
+});
+
+describe("useSpokenWords on Android", () => {
+  it("listens in US English whatever the phone's language", async () => {
+    const before = { OS: Platform.OS, Version: Platform.Version };
+    Object.assign(Platform, { OS: "android", Version: 33 });
+    speaksLocale("fr-CA");
+    try {
+      const { result, turnOn } = setUp();
+      expect(result.current.available).toBe(true);
+      await turnOn();
+      expect(native.start.mock.calls[0][0].lang).toBe("en-US");
+    } finally {
+      Object.assign(Platform, before);
+    }
+  });
 });
 
 describe("useSpokenWords beside hold to talk", () => {

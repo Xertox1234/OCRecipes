@@ -7,7 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
 import { useCoachHomeVoice } from "../useCoachHomeVoice";
 
-const { call, voiceStatus, storage } = vi.hoisted(() => ({
+const { call, voiceStatus, storage, notice } = vi.hoisted(() => ({
+  notice: { open: false },
   call: {
     onHandoff: null as null | ((send: HandoffSend) => void),
     start: vi.fn(async () => undefined),
@@ -54,6 +55,7 @@ vi.mock("@/components/ConfirmationModal", () => ({
   useConfirmationModal: () => ({
     confirm: vi.fn(),
     ConfirmationModal: () => null,
+    isOpen: notice.open,
   }),
 }));
 
@@ -126,6 +128,16 @@ describe("useCoachHomeVoice", () => {
     await waitFor(() => expect(result.current.canCall).toBe(true));
     act(() => result.current.begin());
     await waitFor(() => expect(call.start).toHaveBeenCalled());
+  });
+
+  it("says while the first call's notice is open", () => {
+    expect(setup().result.current.noticeOpen).toBe(false);
+    notice.open = true;
+    try {
+      expect(setup().result.current.noticeOpen).toBe(true);
+    } finally {
+      notice.open = false;
+    }
   });
 
   it("does not start a call while a turn is in flight", async () => {

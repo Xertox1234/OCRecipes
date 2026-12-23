@@ -433,6 +433,7 @@ export default function CoachHomeScreen() {
       composerBusy ||
       photoUnderWay ||
       showUpgrade ||
+      voice.noticeOpen ||
       menuOpen ||
       plusMenu.open ||
       sheets.anyOpen,
