@@ -87,6 +87,17 @@ describe("Coach Block Schemas", () => {
     expect(actionCardSchema.safeParse(card("kiwi")).success).toBe(false);
   });
 
+  it("accepts a button that opens the chat's barcode scanner", () => {
+    const card = {
+      type: "action_card",
+      title: "Scan a barcode",
+      subtitle: "The product comes back to this chat",
+      action: { type: "open_scanner" },
+      actionLabel: "Open scanner",
+    };
+    expect(actionCardSchema.parse(card)).toEqual(card);
+  });
+
   it("validates set_goal navigation to GoalSetup", () => {
     const list = {
       type: "suggestion_list",

@@ -28,6 +28,7 @@ const {
   mockImpact,
   speechState,
   mockToastError,
+  mockToastInfo,
   a11y,
   streamState,
 } = vi.hoisted(() => ({
@@ -39,8 +40,9 @@ const {
   },
   messagesState: { data: [] as unknown[] },
   mockImpact: vi.fn(),
-  speechState: { error: null as string | null },
+  speechState: { error: null as string | null, isListening: false },
   mockToastError: vi.fn(),
+  mockToastInfo: vi.fn(),
 }));
 
 // The camera button's send path (picker, compression, upload); the real
@@ -133,12 +135,13 @@ vi.mock("@/hooks/useChat", () => ({
 
 vi.mock("@/hooks/useSpeechToText", () => ({
   useSpeechToText: () => ({
-    isListening: false,
+    isListening: speechState.isListening,
     transcript: "",
     isFinal: false,
     volume: -2,
     startListening: vi.fn(),
     stopListening: vi.fn(),
+    cancelListening: vi.fn(),
     error: speechState.error,
   }),
 }));
@@ -175,7 +178,11 @@ vi.mock("@/hooks/useInspiredSuggestions", () => ({
 }));
 
 vi.mock("@/context/ToastContext", () => ({
-  useToast: () => ({ success: vi.fn(), error: mockToastError, info: vi.fn() }),
+  useToast: () => ({
+    success: vi.fn(),
+    error: mockToastError,
+    info: mockToastInfo,
+  }),
 }));
 
 vi.mock("@/hooks/useAccessibility", () => ({
@@ -1218,6 +1225,76 @@ describe("CoachChat — live barcode scanner", () => {
     mockNavigate.mockClear();
     act(() => photoHook.args!.openScanner?.());
     expect(mockNavigate).toHaveBeenCalledExactlyOnceWith("CoachBarcodeScan");
+  });
+
+  const scanReply = [
+    {
+      id: 3,
+      role: "assistant",
+      content: "Tap to scan it.",
+      metadata: {
+        blocks: [
+          {
+            type: "action_card",
+            title: "Scan a barcode",
+            subtitle: "The product comes back here",
+            action: { type: "open_scanner" },
+            actionLabel: "Open scanner",
+          },
+        ],
+      },
+    },
+  ];
+
+  it("a reply's Open scanner button starts a scan turn", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    renderCoachChat({ isCoachPro: true });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    expect(photoSendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+    expect(screen.queryByTestId("upgrade-modal")).toBeNull();
+  });
+
+  afterEach(() => {
+    speechState.isListening = false;
+    streamState.isStreaming = false;
+  });
+
+  // Dictation shares the recognizer, so its open mic shows here too. A scan
+  // held until it closed would open by itself, long after the tap.
+  it("while dictating, says to stop the mic and never opens later", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    speechState.isListening = true;
+    renderCoachChat({ isCoachPro: true });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    expect(mockToastInfo).toHaveBeenCalledWith("Stop the mic first, then scan");
+    speechState.isListening = false;
+    // Any render sees the mic's new state.
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a" } });
+    expect(photoSendFrom).not.toHaveBeenCalled();
+  });
+
+  it("says to wait while a reply is on its way", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    streamState.isStreaming = true;
+    renderCoachChat({ isCoachPro: true });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    streamState.isStreaming = false;
+    expect(photoSendFrom).not.toHaveBeenCalled();
+    expect(mockToastInfo).toHaveBeenCalledWith(
+      "Wait for this reply to finish, then scan",
+    );
+  });
+
+  it("the button offers the upgrade once Coach Pro has ended", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    renderCoachChat({ isCoachPro: false });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    expect(photoSendFrom).not.toHaveBeenCalled();
+    expect(screen.getByTestId("upgrade-modal")).toBeDefined();
   });
 
   it("shows the scan as the user's turn while it is on its way", () => {

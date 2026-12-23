@@ -31,6 +31,8 @@ export interface CardCapability {
   labelCompare: boolean;
   weeklyReport: boolean;
   layoutPanel: boolean;
+  /** A card can open the chat's barcode scanner. */
+  scanButton: boolean;
 }
 
 /** Write cards ride on Coach Pro's blocks; the free tier never gets them. */
@@ -56,6 +58,7 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
     labelCompare: on(params.labelCompareCard),
     weeklyReport: on(params.weeklyReportCard),
     layoutPanel: on(params.layoutPanelCard),
+    scanButton: on(params.scanButton),
   };
 }
 

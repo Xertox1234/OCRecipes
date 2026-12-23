@@ -23,10 +23,14 @@ const {
   voice,
   finderOptions,
   sendFinderAction,
+  sendFrom,
+  toastInfo,
   recipes,
   pro,
 } = vi.hoisted(() => ({
   pro: { value: true },
+  sendFrom: vi.fn(),
+  toastInfo: vi.fn(),
   recipes: {
     options: {} as object,
     card: null as null | object,
@@ -100,18 +104,26 @@ vi.mock("@/components/coach/HoldToTalk", () => ({
 }));
 vi.mock("@/components/coach/CoachDrawer", () => ({ CoachDrawer: () => null }));
 vi.mock("@/components/coach/CoachCardHost", () => ({
-  CoachCardHost: (p: { content: string; askText: string | null }) => (
+  CoachCardHost: (p: {
+    content: string;
+    askText: string | null;
+    onAction: (action: Record<string, unknown>) => void;
+  }) => (
     <div
       data-testid="cards"
       data-content={p.content}
       data-ask={p.askText ?? "none"}
-    />
+    >
+      <button onClick={() => p.onAction({ type: "open_scanner" })}>
+        Open scanner
+      </button>
+    </div>
   ),
 }));
-vi.mock("@/components/coach/coach-block-actions", () => ({
-  runCoachBlockAction: vi.fn(),
+vi.mock("@/components/UpgradeModal", () => ({
+  UpgradeModal: (p: { visible: boolean }) =>
+    p.visible ? <p>upgrade</p> : null,
 }));
-vi.mock("@/components/UpgradeModal", () => ({ UpgradeModal: () => null }));
 vi.mock("@/components/ChatBubble", () => ({
   ChatBubble: (p: { content: string }) => <p>{p.content}</p>,
 }));
@@ -180,7 +192,7 @@ vi.mock("@/components/coach/TimelineList", () => ({
   },
 }));
 vi.mock("@/context/ToastContext", () => ({
-  useToast: () => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }),
+  useToast: () => ({ info: toastInfo, error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock("@/hooks/usePremiumFeatures", () => ({
   usePremiumFeature: () => pro.value,
@@ -204,7 +216,7 @@ vi.mock("@/hooks/useCoachHomeTurn", () => ({
     send: vi.fn(),
     sendHandoff: vi.fn(),
     sendFinderAction,
-    sendFrom: vi.fn(),
+    sendFrom,
     isSendingPhoto: false,
     conversationId: 7,
   }),
@@ -349,6 +361,51 @@ describe("CoachHomeScreen: asking again", () => {
   it("does not without Coach Pro: no card would come back", () => {
     pro.value = false;
     expect(asked()).toBe("none");
+  });
+});
+
+describe("CoachHomeScreen: a reply's Open scanner button", () => {
+  beforeEach(() => {
+    sendFrom.mockClear();
+    navigate.mockClear();
+    toastInfo.mockClear();
+  });
+  afterEach(() => {
+    pro.value = true;
+  });
+  const tap = () => {
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    fireEvent.click(screen.getByText("Open scanner"));
+  };
+
+  it("starts a scan turn, as the + menu does", () => {
+    tap();
+    expect(sendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("says to wait while a reply is on its way", () => {
+    turn.sentText = "and tomorrow?";
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Wait for this reply to finish, then scan",
+    );
+  });
+
+  it("says why it cannot during a voice call", () => {
+    voice.active = true;
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith("End the voice call to scan");
+  });
+
+  it("offers the upgrade once Coach Pro has ended", () => {
+    pro.value = false;
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(screen.getByText("upgrade")).toBeTruthy();
   });
 });
 

@@ -42,7 +42,10 @@ import {
 import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
-import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import {
+  runCoachBlockAction,
+  SCAN_BUSY_MESSAGE,
+} from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText } from "@/components/kit";
@@ -370,9 +373,23 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  const openScanner = () => {
+    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    if (!isCoachPro) setShowUpgrade(true);
+    // The call is the turn, as for the "+" menu.
+    else if (voice.active) toast.info("End the voice call to scan");
+    else if (turnBusy) toast.info(SCAN_BUSY_MESSAGE);
+    else void sendFrom("scan");
+  };
+  const openScannerRef = useRef(openScanner);
+  useEffect(() => {
+    openScannerRef.current = openScanner;
+  });
   const onCardAction = useCallback(
     (action: Record<string, unknown>) =>
-      runCoachBlockAction(action, navigation, {}),
+      runCoachBlockAction(action, navigation, {
+        openScanner: () => openScannerRef.current(),
+      }),
     [navigation],
   );
   const sendRef = useRef(send);

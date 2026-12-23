@@ -37,6 +37,7 @@ export const coachProCaseSchema = evalTestCaseSchema.extend({
       dayProgress: z.boolean().optional(),
       weekProgress: z.boolean().optional(),
       weekPlan: z.boolean().optional(),
+      scanButton: z.boolean().optional(),
     })
     .default({}),
   /** Read-tool results by tool name; a tool without one gets "Nothing found." */

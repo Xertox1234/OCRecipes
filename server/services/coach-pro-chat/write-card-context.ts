@@ -48,6 +48,7 @@ export async function applyWriteCardContext(
     labelCompare?: boolean;
     weeklyReport?: boolean;
     layoutPanel?: boolean;
+    scanButton?: boolean;
   },
 ): Promise<void> {
   context.blocksPrompt = getBlocksSystemPrompt(isRecipeFinderEnabled(), {
@@ -62,6 +63,7 @@ export async function applyWriteCardContext(
     ...(a.labelCompare && { labelCompare: true }),
     ...(a.weeklyReport && { weeklyReport: true }),
     ...(a.layoutPanel && { layoutPanel: true }),
+    ...(a.scanButton && { scanButton: true }),
   });
   if (a.liveCard) {
     const card = await storage.getWriteCard(a.liveCard.cardId, a.userId);

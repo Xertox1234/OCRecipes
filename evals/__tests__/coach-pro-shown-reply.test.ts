@@ -71,6 +71,20 @@ describe("coachProShownReply (audit 2026-11-24, M30)", () => {
     expect(r.modelCalled).toBe(true);
   });
 
+  it("records what an action card's button does", async () => {
+    const r = await coachProShownReply(
+      { ...BASE, message: "scan this", flags: { scanButton: true } },
+      gen([
+        {
+          type: "content",
+          content:
+            'Tap to scan.\n```coach_blocks\n[{"type":"action_card","title":"Scan","subtitle":"Here","action":{"type":"open_scanner"},"actionLabel":"Open scanner"}]\n```',
+        },
+      ]),
+    );
+    expect(r.actionTypes).toEqual(["open_scanner"]);
+  });
+
   it("counts a day_progress request as a block, as the app draws it", async () => {
     const r = await coachProShownReply(
       {
