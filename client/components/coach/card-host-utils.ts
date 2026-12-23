@@ -5,7 +5,11 @@
  * from older replies: they belong to a moment that has passed.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
-import { isFinderBlockType } from "@shared/schemas/recipe-finder";
+import { splitFinderText } from "@shared/lib/finder-fallback-text";
+import {
+  isFinderBlockType,
+  type FinderBlock,
+} from "@shared/schemas/recipe-finder";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { ReceiptParts } from "@/components/kit/receipt-utils";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
@@ -128,12 +132,25 @@ export function latestAssistantId(rows: readonly TimelineRow[]): number | null {
   return null;
 }
 
-/**
- * The reply holds a recipe search card. Its text is only that card in words,
- * for apps that can't draw it, so the timeline leaves the text out.
- */
 export function hasFinderCard(blocks: readonly CoachBlock[]): boolean {
   return blocks.some((b) => isFinderBlockType(b.type));
+}
+
+/**
+ * A reply's text, parted into what its bubble says and what is left to its
+ * cards. With a recipe search card the saved text repeats that card in words,
+ * for apps that can't draw it: only the Coach's own words stay in the bubble.
+ */
+export function replyText(
+  content: string,
+  blocks: readonly CoachBlock[],
+): { bubble: string; card: string } {
+  for (const block of blocks) {
+    if (!isFinderBlockType(block.type)) continue;
+    const { lead, card } = splitFinderText(content, block as FinderBlock);
+    return { bubble: lead, card };
+  }
+  return { bubble: content, card: content };
 }
 
 /**

@@ -70,6 +70,7 @@ const blocks = [
 const search = {
   finder: { onAction: vi.fn(), onLockedButton: vi.fn(), onOpenItem: vi.fn() },
   adjustChoices: new Map(),
+  finderPaused: false,
 };
 
 const host = (live: boolean) => (
@@ -120,6 +121,7 @@ describe("CoachCardHost", () => {
       cardEdits: {},
       onWriteCardEdit: vi.fn(),
       adjustChoices: search.adjustChoices,
+      finderPaused: false,
     };
 
     it("act on the newest reply, with the screen's search handlers", () => {
@@ -134,6 +136,13 @@ describe("CoachCardHost", () => {
     it("stop acting while an answer is on its way", () => {
       renderComponent(
         <CoachCardHost {...props} replyInFlight finder={finder()} />,
+      );
+      expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
+    });
+
+    it("are off during a voice call", () => {
+      renderComponent(
+        <CoachCardHost {...props} finder={finder()} finderPaused />,
       );
       expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
     });

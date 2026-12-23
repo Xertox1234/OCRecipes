@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useCoachHomeFinder } from "../useCoachHomeFinder";
-import type { FinderItem } from "@shared/schemas/recipe-finder";
+import type { FinderAction, FinderItem } from "@shared/schemas/recipe-finder";
 
 const { navigate, make, plan, features, impact } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -37,9 +37,15 @@ const item = (source: "community" | "inspired") =>
   ({ id: 12, source, title: "Soup" }) as unknown as FinderItem;
 
 function setup(sent = true) {
-  const send = vi.fn(async () => sent);
+  const send = vi.fn(async (_action: FinderAction, _label: string) => sent);
   const onUpgrade = vi.fn();
-  const hook = renderHook(() => useCoachHomeFinder({ send, onUpgrade }));
+  const hook = renderHook(() =>
+    // New arrows on every render, as the screen passes them.
+    useCoachHomeFinder({
+      send: (action, label) => send(action, label),
+      onUpgrade: () => onUpgrade(),
+    }),
+  );
   return { ...hook, send, onUpgrade };
 }
 

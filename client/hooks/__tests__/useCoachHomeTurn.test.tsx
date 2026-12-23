@@ -43,7 +43,7 @@ vi.mock("@/hooks/useCoachPhotoSend", () => ({
 vi.mock("@/hooks/useCoachTimeline", () => ({
   COACH_TIMELINE_KEY: ["/api/chat/timeline"],
   MAIN_COACH_KEY: ["/api/chat/main"],
-  refreshCoachTimeline: vi.fn(async () => undefined),
+  refreshCoachTimeline: vi.fn(async () => true),
   useMainCoachConversation: () => main,
 }));
 
@@ -202,6 +202,7 @@ describe("useCoachHomeTurn", () => {
           pages: [{ messages: [reply, question] }],
           pageParams: [undefined],
         });
+        return true;
       });
 
     it("refreshes them when the stream failed after the log", async () => {
@@ -221,6 +222,62 @@ describe("useCoachHomeTurn", () => {
       savedOnRefresh(client);
       await act(async () => stream.options?.onDone("Log"));
       expect(invalidate).toHaveBeenCalledWith(summary);
+    });
+  });
+
+  describe("a reply that ends with nothing", () => {
+    const ask = async () => {
+      const hook = setup();
+      act(() => hook.result.current.setInputText("dinner ideas"));
+      await act(async () => void (await hook.result.current.send()));
+      return hook;
+    };
+
+    it("keeps the words out of the box when the question was saved", async () => {
+      const { result, client } = await ask();
+      vi.mocked(refreshCoachTimeline).mockImplementationOnce(async () => {
+        client.setQueryData(["/api/chat/timeline"], {
+          pages: [
+            {
+              messages: [
+                {
+                  id: 11,
+                  role: "user",
+                  content: "dinner ideas",
+                  createdAt: "2026-12-22T12:00:00Z",
+                  metadata: null,
+                },
+              ],
+            },
+          ],
+          pageParams: [undefined],
+        });
+        return true;
+      });
+      await act(async () => stream.options?.onDone(""));
+      expect(result.current.inputText).toBe("");
+      expect(result.current.error).toBeNull();
+    });
+
+    it("says so when the chat could not be read again", async () => {
+      const { result } = await ask();
+      vi.mocked(refreshCoachTimeline).mockResolvedValueOnce(false);
+      await act(async () => stream.options?.onDone(""));
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.inputText).toBe("dinner ideas");
+      expect(result.current.error).toBe(
+        "Couldn't load the reply. Check your connection.",
+      );
+    });
+
+    it("never puts a voice hand-off's words into the message box", async () => {
+      const { result } = setup();
+      await act(async () => {
+        await result.current.sendHandoff({ content: "Log two eggs" });
+      });
+      await act(async () => stream.options?.onDone(""));
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.inputText).toBe("");
     });
   });
 

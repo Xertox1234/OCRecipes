@@ -51,6 +51,7 @@ function CoachCardHostInner({
   cardEdits,
   onWriteCardEdit,
   finder,
+  finderPaused,
   adjustChoices,
 }: {
   messageId: number;
@@ -70,6 +71,8 @@ function CoachCardHostInner({
   onWriteCardEdit: (cardId: string, edits: WriteCardEdits) => void;
   /** The screen's handlers for the recipe search cards. */
   finder: FinderContext;
+  /** A voice call is on: the search cards' buttons are off until it ends. */
+  finderPaused: boolean;
   /** What was picked on the adjust cards, by search. */
   adjustChoices: AdjustChoicesStore;
 }) {
@@ -95,7 +98,10 @@ function CoachCardHostInner({
         blockIndex={index}
         messageContent={content}
         // A search button is one use: off as soon as an answer is on its way.
-        isActive={active && !(replyInFlight && isFinderBlockType(block.type))}
+        isActive={
+          active &&
+          !((replyInFlight || finderPaused) && isFinderBlockType(block.type))
+        }
         finder={finder}
         adjustChoices={adjustChoices}
         isUsed={usedKeys.has(key)}
@@ -136,7 +142,12 @@ function CoachCardHostInner({
         }}
         accessibilityRole="button"
         accessibilityLabel={receiptSpoken(parts)}
-        accessibilityHint="Opens the card, read-only"
+        // An old list of ideas can still make one of them.
+        accessibilityHint={
+          block.type === "recipe_results"
+            ? "Opens the card"
+            : "Opens the card, read-only"
+        }
         accessibilityState={{ expanded: false }}
         style={styles.receipt}
       >
@@ -209,7 +220,8 @@ export const CoachCardHost = memo(
     prev.onWriteCardEdit === next.onWriteCardEdit &&
     prev.adjustChoices === next.adjustChoices &&
     // Only a reply with a search card draws from these.
-    (prev.finder === next.finder || !hasFinderCard(next.blocks)) &&
+    ((prev.finder === next.finder && prev.finderPaused === next.finderPaused) ||
+      !hasFinderCard(next.blocks)) &&
     sameCardState(prev, next),
 );
 

@@ -33,7 +33,7 @@ import {
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import {
-  hasFinderCard,
+  replyText,
   latestAssistantId,
   liveCard,
   timelineCards,
@@ -358,9 +358,10 @@ export default function CoachHomeScreen() {
   );
 
   // The recipe search cards. Not during a voice call: the call is the turn.
+  const finderPaused = voice.active;
   const { finder, adjustChoices } = useCoachHomeFinder({
     send: async (action, label) =>
-      !voice.active && (await sendFinderAction(action, label)),
+      !finderPaused && (await sendFinderAction(action, label)),
     onUpgrade: () => setShowUpgrade(true),
   });
 
@@ -372,15 +373,16 @@ export default function CoachHomeScreen() {
       }
       if (m.role !== "assistant") return null;
       const blocks = blocksByMessage.get(m.id) ?? NO_BLOCKS;
+      const text = replyText(m.content, blocks);
       return (
         <View>
-          {m.content.trim().length > 0 && !hasFinderCard(blocks) ? (
-            <ChatBubble role="assistant" content={m.content} />
+          {text.bubble.trim().length > 0 ? (
+            <ChatBubble role="assistant" content={text.bubble} />
           ) : null}
           <CoachCardHost
             messageId={m.id}
             blocks={blocks}
-            content={m.content}
+            content={text.card}
             live={m.id === liveReplyId}
             liveCardId={liveCardId}
             replyInFlight={replyInFlight}
@@ -390,6 +392,7 @@ export default function CoachHomeScreen() {
             cardEdits={cardEdits}
             onWriteCardEdit={onWriteCardEdit}
             finder={finder}
+            finderPaused={finderPaused}
             adjustChoices={adjustChoices}
           />
         </View>
@@ -406,6 +409,7 @@ export default function CoachHomeScreen() {
       cardEdits,
       onWriteCardEdit,
       finder,
+      finderPaused,
       adjustChoices,
     ],
   );
@@ -419,6 +423,7 @@ export default function CoachHomeScreen() {
       blocksByMessage,
       cardEdits,
       finder,
+      finderPaused,
     }),
     [
       liveReplyId,
@@ -428,6 +433,7 @@ export default function CoachHomeScreen() {
       blocksByMessage,
       cardEdits,
       finder,
+      finderPaused,
     ],
   );
 

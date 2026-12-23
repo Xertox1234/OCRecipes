@@ -22,7 +22,7 @@ import { findInspired } from "./find-inspired";
 import { askClarifying } from "./ask-clarifying";
 import { getSpoonacularDailyCap, isOnlineCatalogConfigured } from "./config";
 import { getLatestFinderBlock } from "./entry";
-import { finderFallbackText } from "./fallback-text";
+import { finderFallbackText } from "@shared/lib/finder-fallback-text";
 import {
   gateRecipeGeneration,
   buildFinderGenerationMessages,

@@ -110,9 +110,10 @@ export function useCoachHomeTurn({
 
   // Re-reads the timeline after a turn. A stream that died, or ended early on
   // a dead socket, brings no cards, though the server may have logged a food:
-  // only the saved reply says so. True when anything of the turn was saved.
-  const refreshTurn = async (): Promise<boolean> => {
-    await refreshCoachTimeline(queryClient);
+  // only the saved reply says so. "unread": the chat could not be fetched, so
+  // whether the server kept the question is not known.
+  const refreshTurn = async (): Promise<"saved" | "nothing" | "unread"> => {
+    const read = await refreshCoachTimeline(queryClient);
     const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
       COACH_TIMELINE_KEY,
     );
@@ -124,14 +125,17 @@ export function useCoachHomeTurn({
         idAtSend,
       ),
     );
-    return liveExchangeSaved({
+    const saved = liveExchangeSaved({
       newestId: newestMessageId(fresh?.pages.map((p) => p.messages) ?? []),
       idAtSend,
       streaming: false,
     });
+    if (saved) return "saved";
+    return read ? "nothing" : "unread";
   };
 
   const finishReply = (fullText: string, blocks?: CoachBlock[]) => {
+    const typed = handoffRef.current === null && !finderTapRef.current;
     handoffRef.current = null;
     setPendingReply(fullText);
     // A small food the Coach logged at once: no Save tap refreshed the day.
@@ -140,15 +144,16 @@ export function useCoachHomeTurn({
     if (blocks) {
       void refreshCoachTimeline(queryClient);
     } else {
-      const saved = refreshTurn();
+      const refreshed = refreshTurn();
       // The server had nothing to answer and took the question back out (a
       // tap on a search card another device already used): nothing will
       // arrive to end the turn, so end it here.
       if (fullText.trim().length === 0) {
-        void saved.then((arrived) => {
-          if (arrived) return;
-          if (!finderTapRef.current) {
-            setInputText((prev) => keepUnsent(prev, sentText));
+        void refreshed.then((outcome) => {
+          if (outcome === "saved") return;
+          if (typed) setInputText((prev) => keepUnsent(prev, sentText));
+          if (outcome === "unread") {
+            setError("Couldn't load the reply. Check your connection.");
           }
           setSentText(null);
           setPendingReply(null);

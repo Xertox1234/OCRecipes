@@ -62,7 +62,7 @@ import {
   type AiCallContext,
   type AiCallRecord,
 } from "../../lib/ai-call-context";
-import { OFFER_TEXT } from "../recipe-finder/fallback-text";
+import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
 // ── Mocks ───────────────────────────────────────────────────
 
