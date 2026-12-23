@@ -75,7 +75,7 @@ export function cardItems<T extends { id: number; isChecked?: boolean | null }>(
 /** "6 more, 2 of them in the cart"; null when the card shows every item. */
 export function moreItems(
   { bought, total }: GroceryHead,
-  shown: readonly { isChecked?: boolean | null }[],
+  shown: readonly { id: number; isChecked?: boolean | null }[],
 ): string | null {
   const more = total - shown.length;
   if (more === 0) return null;
