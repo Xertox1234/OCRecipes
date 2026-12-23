@@ -4,7 +4,9 @@
  * classifier applies in voice). A safety topic is handed to the written Coach
  * by the phone (Ruling 5); an empty or failed transcript never reaches the
  * model (Review Focus 1). A turn with no transcript in time is not caught,
- * and its late words are still checked (owner ruling, 2026-12-22).
+ * and its late words are still checked (owner ruling, 2026-12-22). A turn
+ * handed off or not caught is deleted from the model's conversation, so a
+ * later reply cannot answer its audio (owner ruling, 2026-12-23).
  */
 import { logger } from "../../lib/logger";
 import { classifyIntent } from "../coach-intent-classifier";
@@ -53,15 +55,19 @@ export async function handleUserTranscript(
   itemId?: string,
 ): Promise<void> {
   const decision = decideUserTurn(text);
-  // Already counted as not caught: still checked, never answered. A safety
-  // topic is still handed to the written Coach; anything else is dropped
-  // (the user was asked to say it again, and the model hears the audio).
+  // Already counted as not caught (and deleted from the model's
+  // conversation): still checked, never answered. A safety topic is still
+  // handed to the written Coach; anything else is dropped, as the user was
+  // asked to say it again.
   if (takeTimedOut(session, itemId)) {
     if (decision.kind === "handoff") speakHandoff(session, decision.text);
     return;
   }
   noteTranscriptArrived(session, itemId);
-  if (decision.kind !== "reply") noteTurnChecked(session, itemId, "withheld");
+  if (decision.kind !== "reply") {
+    noteTurnChecked(session, itemId, "withheld");
+    session.forgetUserTurn(itemId);
+  }
   switch (decision.kind) {
     case "reply":
       // A heard and answered turn: confirm_card may now save a card read
@@ -104,6 +110,7 @@ export function handleTranscriptFailed(
   // Already counted as not caught, and said so.
   if (takeTimedOut(session, itemId)) return;
   noteTurnChecked(session, itemId, "withheld");
+  session.forgetUserTurn(itemId);
   speakNotCaught(session);
 }
 
@@ -116,5 +123,7 @@ export function handleTranscriptTimeout(
   session: VoiceSession,
   itemId: string,
 ): void {
-  if (noteTurnTimedOut(session, itemId)) speakNotCaught(session);
+  if (!noteTurnTimedOut(session, itemId)) return;
+  session.forgetUserTurn(itemId);
+  speakNotCaught(session);
 }

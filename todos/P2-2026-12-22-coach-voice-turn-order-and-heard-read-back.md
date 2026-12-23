@@ -69,3 +69,7 @@ Gaps 1 and 2 were found by the reviewers of #2437, gap 3 after it. All were ther
 - Late transcripts closed: only a turn begun after the read-back's `response.done` arms `confirm_card`, by commit order.
 - Gap 2: OpenAI's server-events reference marks both events "WebRTC/SIP only", and the server-controls guide does not list what the sideband gets. Owner decision: document the limit, no paid call now. Marked `human_led` for that call.
 - Owner decision (rules 1 and 2): the newest turn's reply waits for every older check, and a turn with no transcript in 4 s is not caught. Both written and tested. Left open: gap 2 (heard, not generated), which needs the paid call.
+
+### 2026-12-23
+
+- Found in review: a turn handed off or not caught kept its audio in the model's conversation, so a later reply could answer it out loud (the sentence screen still applied). Owner decision: delete it. Each such turn is now deleted with `conversation.item.delete` when it is handed off, not caught, failed or timed out. Ordinary turns stay. The first live call should check that the delete lands before the next reply.

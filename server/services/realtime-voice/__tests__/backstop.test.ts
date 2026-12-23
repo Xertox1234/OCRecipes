@@ -965,6 +965,88 @@ describe("the Coach's side of a call", () => {
     });
   });
 
+  describe("a turn handed off or not caught leaves the model's conversation", () => {
+    /** The user turns deleted from the model's conversation, in order. */
+    const deleted = (socket: FakeSocket) =>
+      socket
+        .ofType("conversation.item.delete")
+        .map((e) => (e as { item_id?: string }).item_id);
+
+    it("a safety topic is deleted, then handed off", async () => {
+      const { socket } = makeCall();
+      commit(socket, "a");
+      await userSays(socket, SAFETY, "a");
+      expect(deleted(socket)).toEqual(["a"]);
+      expect(askedSince(socket, 0)).toEqual(["handoff"]);
+    });
+
+    it("empty words are deleted", async () => {
+      const { socket } = makeCall();
+      commit(socket, "a");
+      await userSays(socket, "  ", "a");
+      expect(deleted(socket)).toEqual(["a"]);
+      expect(askedSince(socket, 0)).toEqual(["not_caught"]);
+    });
+
+    it("a failed transcript is deleted", async () => {
+      const { socket } = makeCall();
+      commit(socket, "a");
+      socket.emit({
+        type: "conversation.item.input_audio_transcription.failed",
+        item_id: "a",
+        content_index: 0,
+        error: {},
+      });
+      await settle();
+      expect(deleted(socket)).toEqual(["a"]);
+    });
+
+    it("a turn with no transcript in time is deleted once, late words or not", async () => {
+      const { session, socket } = makeCall();
+      commit(socket, "a");
+      handleTranscriptTimeout(session, "a");
+      expect(deleted(socket)).toEqual(["a"]);
+      await userSays(socket, SAFETY, "a");
+      expect(deleted(socket)).toEqual(["a"]);
+      expect(askedSince(socket, 0)).toEqual(["not_caught", "handoff"]);
+    });
+
+    it("an ordinary turn stays, and is answered", async () => {
+      const { socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      await userSays(socket, "Any snack ideas?", "a");
+      expect(deleted(socket)).toEqual([]);
+      expect(askedSince(socket, 0)).toEqual([null]);
+    });
+
+    it("an older safety topic is deleted before the newer turn is asked again", async () => {
+      const { socket } = makeCall();
+      mockStorage.createChatMessage.mockResolvedValue({ id: 7 });
+      commit(socket, "a");
+      commit(socket, "b");
+      await userSays(socket, "And for dinner?", "b");
+      await userSays(socket, SAFETY, "a");
+      expect(deleted(socket)).toEqual(["a"]);
+      commit(socket, "c");
+      await userSays(socket, "And for dinner?", "c");
+      expect(askedSince(socket, 0)).toEqual(["handoff", null]);
+      // The reply to the asked-again turn is asked for after the delete.
+      const types = socket.sent.map((e) => e.type);
+      expect(types.indexOf("conversation.item.delete")).toBeLessThan(
+        types.lastIndexOf("response.create"),
+      );
+    });
+
+    it("nothing is sent once the call has ended", async () => {
+      const { session, socket } = makeCall();
+      commit(socket, "a");
+      await session.end("user");
+      session.forgetUserTurn("a");
+      expect(deleted(socket)).toEqual([]);
+    });
+  });
+
   describe("a reply that began before the card is not its read-back", () => {
     const spoken = ["Two eggs for lunch. "];
 
