@@ -57,6 +57,25 @@ describe("chat cook session", () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
+  it("opens at the step when started, and docked after a restart", async () => {
+    const m = await cooking();
+    expect(m.isCookStepOpen()).toBe(true);
+    const heard = vi.fn();
+    m.subscribeChatCook(heard);
+    m.setCookStepOpen(false);
+    m.setCookStepOpen(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    // The same recipe again changes nothing but this.
+    m.startChatCook(RECIPE, T0);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(m.isCookStepOpen()).toBe(true);
+    const again = await restart("u1");
+    expect(again.getChatCook()).not.toBeNull();
+    expect(again.isCookStepOpen()).toBe(false);
+    m.endChatCook();
+    expect(m.isCookStepOpen()).toBe(false);
+  });
+
   it("takes new servings without losing the step", async () => {
     const m = await cooking();
     m.setCookCard(2, T0);

@@ -44,6 +44,9 @@ import { useAllergenCheck } from "@/hooks/useAllergenCheck";
 import { useIsRecipeFavourited } from "@/hooks/useFavouriteRecipes";
 import { useServingAdjuster } from "@/hooks/useServingAdjuster";
 import { RecipeActionBar } from "@/components/RecipeActionBar";
+import { useAuthContext } from "@/context/AuthContext";
+import { useCoachV2 } from "@/hooks/useCoachV2";
+import { openCookingInChat } from "@/navigation/openCooking";
 import { usePremiumContext } from "@/context/PremiumContext";
 import { useToast } from "@/context/ToastContext";
 import { resolveImageUrl } from "@/lib/query-client";
@@ -201,6 +204,21 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
   const canCook =
     props.recipeId > 0 &&
     (props.instructions ?? []).some((step) => step.trim().length > 0);
+  // The new Coach cooks in the chat (Coach v2 Phase 4), from any recipe page.
+  const { enabled: coachV2 } = useCoachV2();
+  const userId = useAuthContext().user?.id;
+  const cooksInChat = coachV2 && userId != null;
+  const handleCookPress = () => {
+    const { recipeId, recipeType, title } = props;
+    if (!cooksInChat)
+      return navigation.navigate("CookMode", { recipeId, recipeType });
+    void openCookingInChat(String(userId), {
+      recipeId,
+      recipeType,
+      title,
+      servings: isAdjusted ? servingCount : null,
+    });
+  };
   const canRemix = isCommunityRecipe && props.recipeId > 0;
   const showCookBar = canCook || canRemix;
   const longDescription = isLongDescription(props.description, screenWidth);
@@ -699,19 +717,18 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           />
           {canCook && (
             <PressableScale
-              onPress={() =>
-                navigation.navigate("CookMode", {
-                  recipeId: props.recipeId,
-                  recipeType: props.recipeType,
-                })
-              }
+              onPress={handleCookPress}
               style={[
                 styles.cookButton,
                 { backgroundColor: theme.accentSolid },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Start cooking"
-              accessibilityHint="Shows the steps one at a time, read aloud, with timers"
+              accessibilityHint={
+                cooksInChat
+                  ? "Shows the steps one at a time in the chat, with timers"
+                  : "Shows the steps one at a time, read aloud, with timers"
+              }
             >
               <Ionicons
                 name="restaurant-outline"

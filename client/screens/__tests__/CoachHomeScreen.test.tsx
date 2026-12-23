@@ -16,6 +16,7 @@ import {
   clearChatCook,
   endChatCook,
   getChatCook,
+  startChatCook,
 } from "@/lib/chat-cook-session";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
@@ -113,6 +114,9 @@ vi.mock("@react-navigation/native", () => ({
     addListener: () => () => {},
     getParent: () => undefined,
   }),
+}));
+vi.mock("@/navigation/navigationRef", () => ({
+  navigationRef: { isReady: () => false, navigate: vi.fn() },
 }));
 vi.mock("@/components/coach/CoachChatBase", () => ({
   CoachChatBase: (props: {
@@ -542,6 +546,20 @@ describe("CoachHomeScreen: cooking", () => {
     // The step can be looked at while the answer is on its way.
     fireEvent.click(screen.getByText("docked"));
     expect(screen.getByText("step")).toBeTruthy();
+  });
+
+  it("opens at the step for a recipe started on another screen", () => {
+    render(<CoachHomeScreen />);
+    act(() =>
+      startChatCook({
+        recipeId: 9,
+        recipeType: "mealPlan",
+        title: "Soup",
+        servings: null,
+      }),
+    );
+    expect(screen.getByText("step")).toBeTruthy();
+    expect(chatHidden()).toBe("true");
   });
 
   it("leaves the chat as it was once cooking ends", () => {

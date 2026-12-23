@@ -9,6 +9,7 @@ import { Keyboard, type ViewInstance } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { cookStarts } from "@/lib/chat-cook-session";
 import { clearPendingAudience } from "@/lib/plan-audience";
 import { SHEET_ROUTE } from "@/navigation/coach-sheet-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
@@ -94,11 +95,16 @@ export function useCoachHomeSheets() {
     weekGone: boolean;
     backInChat: boolean;
     wentToOtherTab: boolean;
+    cookStarts: number;
   } | null>(null);
   const endTrip = useCallback(() => {
     const now = trip.current;
     if (!now?.backInChat) return;
-    if (now.wentToOtherTab) {
+    if (now.cookStarts !== cookStarts()) {
+      // Back to cook what they found: its step is in front, and has the focus.
+      trip.current = null;
+      opener.current = null;
+    } else if (now.wentToOtherTab) {
       trip.current = null;
       // The week stays closed, so its card takes the focus back here.
       if (opener.current) focusForScreenReader(opener.current);
@@ -123,6 +129,7 @@ export function useCoachHomeSheets() {
         weekGone: false,
         backInChat: false,
         wentToOtherTab: false,
+        cookStarts: cookStarts(),
       };
       hide("week");
       // Left over from the Plan tab's add menu, it would save this meal for

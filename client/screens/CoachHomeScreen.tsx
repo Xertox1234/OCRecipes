@@ -69,6 +69,7 @@ import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
 import { useAuthContext } from "@/context/AuthContext";
 import { useCookRecipe } from "@/hooks/useCookRecipe";
+import { startCooking } from "@/navigation/openCooking";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
@@ -109,8 +110,9 @@ import {
 } from "@/components/coach/timeline-utils";
 import {
   initChatCook,
-  startChatCook,
+  setCookStepOpen,
   useChatCook,
+  useCookStepOpen,
 } from "@/lib/chat-cook-session";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
@@ -321,17 +323,17 @@ export default function CoachHomeScreen() {
     // app comes back: yesterday's recipe goes.
     if (userId) void initChatCook(userId, now.getTime());
   }, [userId, now]);
-  const [cookOpen, setCookOpen] = useState(false);
+  const cookOpen = useCookStepOpen();
   const [dockFocus, setDockFocus] = useState(false);
   const [wasSending, setWasSending] = useState(false);
   const sending = sentText !== null;
   if (sending !== wasSending) {
     setWasSending(sending);
-    if (sending) {
-      setCookOpen(false);
-      setDockFocus(false);
-    }
+    if (sending) setDockFocus(false);
   }
+  useEffect(() => {
+    if (sending) setCookStepOpen(false);
+  }, [sending]);
   const atStep = cook !== null && cookOpen;
 
   const hideToday = todayLineHidden({
@@ -448,10 +450,9 @@ export default function CoachHomeScreen() {
           openScanner: () => openScannerRef.current(),
         });
       }
-      startChatCook(recipe);
-      setCookOpen(true);
+      startCooking(recipe);
     },
-    [navigation, setCookOpen],
+    [navigation],
   );
   const sendRef = useRef(send);
   useEffect(() => {
@@ -697,7 +698,7 @@ export default function CoachHomeScreen() {
               {cook && !cookOpen ? (
                 <CoachCookDock
                   cook={cook}
-                  onOpen={() => setCookOpen(true)}
+                  onOpen={() => setCookStepOpen(true)}
                   takeFocus={dockFocus}
                 />
               ) : null}
@@ -799,7 +800,7 @@ export default function CoachHomeScreen() {
                 <CoachCookPanel
                   cook={cook}
                   onDock={() => {
-                    setCookOpen(false);
+                    setCookStepOpen(false);
                     setDockFocus(true);
                   }}
                   active={

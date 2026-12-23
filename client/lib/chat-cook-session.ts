@@ -57,7 +57,11 @@ let session: ChatCookSession | null = null;
 let owner: string | null = null;
 // Counts what was done here, so a slow read of the disk cannot undo it.
 let changes = 0;
+// The step is over the chat, not docked. Not saved: a restart comes back docked.
+let stepOpen = false;
+let starts = 0;
 const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((listener) => listener());
 
 export function getChatCook(): ChatCookSession | null {
   return session;
@@ -74,10 +78,26 @@ export function useChatCook(): ChatCookSession | null {
   return useSyncExternalStore(subscribeChatCook, getChatCook);
 }
 
+export const isCookStepOpen = (): boolean => stepOpen;
+
+export function useCookStepOpen(): boolean {
+  return useSyncExternalStore(subscribeChatCook, isCookStepOpen);
+}
+
+export function setCookStepOpen(open: boolean): void {
+  if (open === stepOpen) return;
+  stepOpen = open;
+  tell();
+}
+
+/** How often "Start cooking" was used, to tell a new start from an open step. */
+export const cookStarts = (): number => starts;
+
 function show(next: ChatCookSession | null): void {
   if (next === session) return;
   session = next;
-  listeners.forEach((listener) => listener());
+  if (next === null) stepOpen = false;
+  tell();
 }
 
 function save(next: ChatCookSession | null): void {
@@ -129,14 +149,17 @@ export async function initChatCook(
   show(parseSaved(raw, userId, now));
 }
 
-/** Opens a recipe; the one being cooked today stays at its step. */
+/** Opens a recipe at its step; the one being cooked today stays where it was. */
 export function startChatCook(recipe: ChatCookRecipe, now = Date.now()): void {
+  starts++;
+  stepOpen = true;
   if (
     session?.recipeId === recipe.recipeId &&
     session.recipeType === recipe.recipeType &&
     isCurrent(session, now)
   ) {
     if (recipe.servings !== null) change(now, { servings: recipe.servings });
+    else tell();
     return;
   }
   save({ ...recipe, card: 0, timers: [], at: now });

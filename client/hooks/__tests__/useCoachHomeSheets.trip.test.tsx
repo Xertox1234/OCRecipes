@@ -14,7 +14,19 @@ import {
 } from "@react-navigation/native";
 import { renderComponent } from "../../../test/utils/render-component";
 import { peekPendingAudience, setPendingAudience } from "@/lib/plan-audience";
+import { endChatCook, getChatCook } from "@/lib/chat-cook-session";
+import { openCookingInChat, startCooking } from "@/navigation/openCooking";
 import { useCoachHomeSheets } from "../useCoachHomeSheets";
+
+const { root } = vi.hoisted(() => ({
+  root: { navigate: (..._args: unknown[]) => {} },
+}));
+vi.mock("@/navigation/navigationRef", () => ({
+  navigationRef: {
+    isReady: () => true,
+    navigate: (...args: unknown[]) => root.navigate(...args),
+  },
+}));
 
 /**
  * From the week to the recipes and back, on the real routers with the app's
@@ -152,6 +164,42 @@ describe("adding a meal from the week", () => {
     expect(sheets.weekOpen).toBe(false);
     back();
     expect(sheets).toMatchObject({ weekOpen: true, weekDay: DAY });
+  });
+
+  const CHILI = {
+    recipeId: 7,
+    recipeType: "community" as const,
+    title: "Bean chili",
+    servings: null,
+  };
+
+  it("cooking a recipe found there lands in the chat, not on the week", async () => {
+    leave();
+    root.navigate = (...args) =>
+      (nav.navigate as (...a: unknown[]) => void)(...args);
+    weekGone();
+    go("FeaturedRecipeDetail");
+    await act(async () => openCookingInChat("41", CHILI));
+    expect(getChatCook()).toMatchObject(CHILI);
+    expect(nav.getCurrentRoute()?.name).toBe("CoachPro");
+    // The recipe page and the recipes are gone, not left under the chat.
+    const routes = nav.getRootState()?.routes ?? [];
+    expect(routes.map((r) => r.name)).toEqual(["Main"]);
+    const chat = routes[0].state?.routes.find((r) => r.name === "CoachTab");
+    expect(chat?.state?.routes.map((r) => r.name)).toEqual(["CoachPro"]);
+    expect(sheets.weekOpen).toBe(false);
+    // The step takes the focus itself.
+    expect(focus).not.toHaveBeenCalled();
+    act(() => endChatCook());
+  });
+
+  it("comes back to the week when something was cooking already", () => {
+    startCooking(CHILI);
+    leave();
+    weekGone();
+    back();
+    expect(sheets.weekOpen).toBe(true);
+    act(() => endChatCook());
   });
 
   it("waits for the week to finish closing before it opens it again", () => {

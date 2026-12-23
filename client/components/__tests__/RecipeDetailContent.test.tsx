@@ -6,17 +6,21 @@ import { RecipeDetailContent } from "../RecipeDetailContent";
 
 // The instructions section records what it was handed; every other heavy
 // child is a thin double so only RecipeDetailContent's own state is tested.
-const { instructionsProps, mockNavigate } = vi.hoisted(() => ({
-  mockNavigate: vi.fn(),
-  instructionsProps: {
-    current: null as {
-      expandable?: {
-        expandedStep: number | null;
-        onToggleStep: (index: number) => void;
-      };
-    } | null,
-  },
-}));
+const { instructionsProps, mockNavigate, coach, cookInChat } = vi.hoisted(
+  () => ({
+    coach: { v2: false },
+    cookInChat: vi.fn(),
+    mockNavigate: vi.fn(),
+    instructionsProps: {
+      current: null as {
+        expandable?: {
+          expandedStep: number | null;
+          onToggleStep: (index: number) => void;
+        };
+      } | null,
+    },
+  }),
+);
 
 vi.mock("@/components/recipe-detail", () => ({
   NutritionCard: () => null,
@@ -38,6 +42,13 @@ vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
 }));
+vi.mock("@/hooks/useCoachV2", () => ({
+  useCoachV2: () => ({ enabled: coach.v2 }),
+}));
+vi.mock("@/context/AuthContext", () => ({
+  useAuthContext: () => ({ user: { id: 41 } }),
+}));
+vi.mock("@/navigation/openCooking", () => ({ openCookingInChat: cookInChat }));
 vi.mock("@/context/PremiumContext", () => ({
   usePremiumContext: () => ({
     isPremium: false,
@@ -121,6 +132,23 @@ describe("RecipeDetailContent — start cooking", () => {
       });
     },
   );
+
+  it("cooks in the chat with the new Coach", () => {
+    coach.v2 = true;
+    try {
+      renderComponent(ui("mealPlan", ["Chop", "Simmer"]));
+      fireEvent.click(screen.getByLabelText("Start cooking"));
+    } finally {
+      coach.v2 = false;
+    }
+    expect(cookInChat).toHaveBeenCalledExactlyOnceWith("41", {
+      recipeId: 5,
+      recipeType: "mealPlan",
+      title: "Soup",
+      servings: null,
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
 
   it("offers no cook mode for a recipe with no steps", () => {
     renderComponent(ui("community", []));
