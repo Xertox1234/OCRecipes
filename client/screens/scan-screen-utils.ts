@@ -254,6 +254,12 @@ export const BARCODE_HOLD_MS = 800;
 export const UNPLACED_BARCODE_HOLD_MS = 2500;
 /** No read of the held code for this long: it left, and the hold is over. */
 export const BARCODE_LOST_MS = 500;
+/**
+ * The same for a code last seen too big for the frame. Longer, since held any
+ * closer it blurs or runs off the picture and cannot be read, and that is when
+ * "Move back a little" is needed most.
+ */
+export const TOO_BIG_LOST_MS = 3000;
 
 /**
  * Decide what a read of a framed barcode does to the hold: start it on a new

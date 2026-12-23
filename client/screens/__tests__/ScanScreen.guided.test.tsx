@@ -11,6 +11,7 @@ import { renderComponent } from "../../../test/utils/render-component";
 import ScanScreen from "../ScanScreen";
 import { useBarcodeScannerOutput } from "react-native-vision-camera-barcode-scanner";
 import { ApiError } from "@/lib/api-error";
+import { BARCODE_LOST_MS, TOO_BIG_LOST_MS } from "../scan-screen-utils";
 import { logger } from "@/lib/logger";
 import { AccessibilityInfo } from "react-native";
 
@@ -187,6 +188,7 @@ const BARCODE_B = "5000159484695";
  */
 const IN_FRAME = { left: 260, top: 590, right: 460, bottom: 690 };
 const OFF_FRAME = { left: 80, top: 40, right: 280, bottom: 140 };
+const TOO_BIG = { left: 110, top: 540, right: 610, bottom: 740 };
 const SCANNER_OUTPUT = {
   currentResolution: { width: 1280, height: 720 },
   outputOrientation: "up",
@@ -421,6 +423,24 @@ describe("ScanScreen — the barcode locks only once it is in the frame", () => 
     expect(await screen.findByText(aim)).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(aim)).toBeNull(), {
       timeout: 2000,
+    });
+  });
+
+  // Closer still, the camera cannot read the code at all: the advice must
+  // outlast the reads, not flip to the step hint.
+  it("keeps saying to move back once a too-big barcode can't be read", async () => {
+    renderComponent(<ScanScreen />);
+    await showBarcode(BARCODE_A, 0, TOO_BIG);
+    const aim = "Move back a little";
+    expect(await screen.findByText(aim)).toBeTruthy();
+    // Two waits: act() renders on its way out, and the hint swaps a beat later.
+    const wait = (ms: number) =>
+      act(() => new Promise<void>((r) => setTimeout(r, ms)));
+    await wait(BARCODE_LOST_MS + 200);
+    await wait(300);
+    expect(screen.getByText(aim)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(aim)).toBeNull(), {
+      timeout: TOO_BIG_LOST_MS,
     });
   });
 
@@ -880,7 +900,7 @@ describe("ScanScreen generic flow", () => {
         vi.advanceTimersByTime(500);
       });
       expect(screen.queryByText("Type the number")).toBeNull();
-      expect(screen.queryByText("Try moving closer")).toBeNull();
+      expect(screen.queryByText("Try moving back or closer")).toBeNull();
       expect(screen.getByText("Fit the whole panel in the frame")).toBeTruthy();
     } finally {
       vi.useRealTimers();

@@ -61,6 +61,7 @@ import {
   pacingHint,
   pacingReducer,
 } from "./coach-barcode-pacing-utils";
+import { TOO_BIG_LOST_MS } from "./scan-screen-utils";
 
 type NavProp = NativeStackNavigationProp<
   RootStackParamList,
@@ -200,6 +201,7 @@ export default function CoachBarcodeScanScreen() {
     );
     if (!sighting) return;
     const { read, framing } = sighting;
+    let lostMs = LOST_MS;
     // The user lines the barcode up in the frame first: a code seen anywhere
     // else only changes the hint. A screen reader user cannot see the frame,
     // so for them any code in view counts.
@@ -211,6 +213,7 @@ export default function CoachBarcodeScanScreen() {
       // runs); only the held code itself moving out ends the hold.
       if (heldCode !== null && read.data !== heldCode) return;
       dispatch({ type: "aim", aim: framing });
+      if (framing === "too-big") lostMs = TOO_BIG_LOST_MS;
     } else {
       const at = read.viewBounds;
       dispatch({
@@ -221,7 +224,7 @@ export default function CoachBarcodeScanScreen() {
       });
     }
     if (lostTimer.current) clearTimeout(lostTimer.current);
-    lostTimer.current = setTimeout(() => dispatch({ type: "lost" }), LOST_MS);
+    lostTimer.current = setTimeout(() => dispatch({ type: "lost" }), lostMs);
   }, []);
 
   const phase = pacing.phase;

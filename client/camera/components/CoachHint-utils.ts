@@ -18,7 +18,7 @@ export function getCoachMessage(
     case "HUNTING": {
       if (elapsedSeconds >= 15) return "Or tap to capture manually";
       if (elapsedSeconds >= 10) return "Or tap ⚡ for torch";
-      if (elapsedSeconds >= 5) return "Try moving closer";
+      if (elapsedSeconds >= 5) return "Try moving back or closer";
       return "Point at a barcode";
     }
     case "BARCODE_TRACKING":
@@ -67,7 +67,9 @@ export function getFlowCoachMessage(
       if (aim) return AIM_HINT[aim];
       if (elapsedSeconds >= 15) return "Type the number";
       if (elapsedSeconds >= 10) return "Or tap ⚡ for torch";
-      if (elapsedSeconds >= 5) return "Try moving closer";
+      // Nothing was read, so the distance is not known: held too close, a code
+      // blurs and cannot be read either.
+      if (elapsedSeconds >= 5) return "Try moving back or closer";
       return viewHint;
     }
     case "BARCODE_TRACKING":

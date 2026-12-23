@@ -19,6 +19,7 @@ import {
 } from "../coach-barcode-pacing-utils";
 import {
   BARCODE_HOLD_MS,
+  TOO_BIG_LOST_MS,
   UNPLACED_BARCODE_HOLD_MS,
 } from "../scan-screen-utils";
 import { logger } from "@/lib/logger";
@@ -555,6 +556,11 @@ describe("CoachBarcodeScanScreen", () => {
     openArmed();
     holdFrames(3000, ["4006381333931", TOO_BIG]);
     expect(screen.getByText("Move back a little")).toBeDefined();
+    // Closer still, the camera cannot read the code: the advice stays a while.
+    advance(TOO_BIG_LOST_MS - 1);
+    expect(screen.getByText("Move back a little")).toBeDefined();
+    advance(1);
+    expect(screen.getByText("Point the camera at a barcode")).toBeDefined();
   });
 
   it("closes the frame on the code, and scans it there", () => {

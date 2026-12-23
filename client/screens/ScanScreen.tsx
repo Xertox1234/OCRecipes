@@ -94,6 +94,7 @@ import {
   getRouteForPickedIntent,
   BARCODE_HOLD_MS,
   BARCODE_LOST_MS,
+  TOO_BIG_LOST_MS,
   UNPLACED_BARCODE_HOLD_MS,
   evaluateBarcodeDetection,
   buildProductSummary,
@@ -728,7 +729,7 @@ export default function ScanScreen() {
         }
         barcodeAbsentTimerRef.current = setTimeout(
           () => setBarcodeAim(null),
-          BARCODE_LOST_MS,
+          framing === "too-big" ? TOO_BIG_LOST_MS : BARCODE_LOST_MS,
         );
         setBarcodeAim(framing);
         dispatch({ type: "BARCODE_LOST" });
