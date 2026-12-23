@@ -281,73 +281,74 @@ export function useCoachHomeTurn({
       );
     });
   };
-  const { sendFrom, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
-    disabled: isStreaming || sentText !== null,
-    canStart: () => !startingTurn.current,
-    onPickFailure,
-    openScanner,
-    ensureConversation: async () => {
-      if (conversationId !== null) return conversationId;
-      const found = await refetchMain();
-      const id = found.data?.id ?? null;
-      if (id === null) {
-        setSentText(null);
-        setPhotoKind(null);
+  const { sendFrom, isSendingPhoto, isPhotoBusy, photoUnderWay } =
+    useCoachPhotoSend({
+      disabled: isStreaming || sentText !== null,
+      canStart: () => !startingTurn.current,
+      onPickFailure,
+      openScanner,
+      ensureConversation: async () => {
+        if (conversationId !== null) return conversationId;
+        const found = await refetchMain();
+        const id = found.data?.id ?? null;
+        if (id === null) {
+          setSentText(null);
+          setPhotoKind(null);
+          cancelPhotoAnnounce();
+          setError(mainChatFailureCopy(found.error));
+        }
+        return id;
+      },
+      onStart: (kind) => {
+        setError(null);
+        setAtDailyLimit(false);
+        setLateAfter(undefined);
+        setPhotoKind(kind);
+        setIdAtSend(newestId);
+        setSentText(
+          kind === "barcode" ? COACH_BARCODE_USER_TEXT : COACH_PHOTO_USER_TEXT,
+        );
+        scrollToEnd();
+        // Delayed so it is not lost under the camera or picker closing.
         cancelPhotoAnnounce();
-        setError(mainChatFailureCopy(found.error));
-      }
-      return id;
-    },
-    onStart: (kind) => {
-      setError(null);
-      setAtDailyLimit(false);
-      setLateAfter(undefined);
-      setPhotoKind(kind);
-      setIdAtSend(newestId);
-      setSentText(
-        kind === "barcode" ? COACH_BARCODE_USER_TEXT : COACH_PHOTO_USER_TEXT,
-      );
-      scrollToEnd();
-      // Delayed so it is not lost under the camera or picker closing.
-      cancelPhotoAnnounce();
-      photoAnnounce.current = setTimeout(
-        () =>
-          AccessibilityInfo.announceForAccessibility(
-            photoThinkingStep(kind, 0),
-          ),
-        500,
-      );
-    },
-    onSettled: async (_id, failure, _sentBrief, replyText) => {
-      cancelPhotoAnnounce();
-      // Refetch on failure too: the server may have stored the turn.
-      await refreshCoachTimeline(queryClient);
-      setPhotoKind(null);
-      const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
-        COACH_TIMELINE_KEY,
-      );
-      // The answer itself: the question is saved before it.
-      const arrived = replySavedAfter(
-        fresh?.pages.map((p) => p.messages) ?? [],
-        idAtSend,
-      );
-      const outcome = photoSettleOutcome({ arrived, failure, replyText });
-      // Not in the timeline yet, or failed: let go of the turn so the
-      // composer works (and look again shortly if it may still arrive).
-      if (outcome.releaseTurn) {
-        setSentText(null);
-        if (failure?.atDailyLimit) reachedDailyLimit();
-        else setError(outcome.error);
-      }
-      if (outcome.refreshSoon) {
-        setLateAfter(idAtSend);
-        refreshSoon();
-      }
-      if (outcome.announce) {
-        AccessibilityInfo.announceForAccessibility(outcome.announce);
-      }
-    },
-  });
+        photoAnnounce.current = setTimeout(
+          () =>
+            AccessibilityInfo.announceForAccessibility(
+              photoThinkingStep(kind, 0),
+            ),
+          500,
+        );
+      },
+      onSettled: async (_id, failure, _sentBrief, replyText) => {
+        cancelPhotoAnnounce();
+        // Refetch on failure too: the server may have stored the turn.
+        await refreshCoachTimeline(queryClient);
+        setPhotoKind(null);
+        const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
+          COACH_TIMELINE_KEY,
+        );
+        // The answer itself: the question is saved before it.
+        const arrived = replySavedAfter(
+          fresh?.pages.map((p) => p.messages) ?? [],
+          idAtSend,
+        );
+        const outcome = photoSettleOutcome({ arrived, failure, replyText });
+        // Not in the timeline yet, or failed: let go of the turn so the
+        // composer works (and look again shortly if it may still arrive).
+        if (outcome.releaseTurn) {
+          setSentText(null);
+          if (failure?.atDailyLimit) reachedDailyLimit();
+          else setError(outcome.error);
+        }
+        if (outcome.refreshSoon) {
+          setLateAfter(idAtSend);
+          refreshSoon();
+        }
+        if (outcome.announce) {
+          AccessibilityInfo.announceForAccessibility(outcome.announce);
+        }
+      },
+    });
 
   const startTurn = async (
     typed: string | undefined,
@@ -436,6 +437,8 @@ export function useCoachHomeTurn({
     sendFinderAction,
     sendFrom,
     isSendingPhoto,
+    /** From the camera or library opening until the send settles. */
+    photoUnderWay,
     /** The main Coach conversation, once known. */
     conversationId,
   };

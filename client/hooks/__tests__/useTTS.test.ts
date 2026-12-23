@@ -2,6 +2,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+import { useSpeaking } from "@/lib/speaking";
 import { useTTS, splitSentences } from "../useTTS";
 
 // Mock expo-speech
@@ -67,6 +68,20 @@ describe("useTTS", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStop.mockResolvedValue(undefined);
+  });
+
+  it("anyone can tell that something is being read, until the last ends", async () => {
+    const speaking = renderHook(() => useSpeaking()).result;
+    const step = renderHook(() => useTTS());
+    const alarm = renderHook(() => useTTS());
+    expect(speaking.current).toBe(false);
+    act(() => void step.result.current.speak(1, "Chop the onion."));
+    act(() => void alarm.result.current.speak(2, "Timer done."));
+    expect(speaking.current).toBe(true);
+    await act(async () => step.result.current.stop());
+    expect(speaking.current).toBe(true);
+    alarm.unmount();
+    expect(speaking.current).toBe(false);
   });
 
   it("starts with isSpeaking false and no speakingMessageId", () => {
