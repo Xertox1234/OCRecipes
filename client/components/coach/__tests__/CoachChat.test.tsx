@@ -1220,6 +1220,43 @@ describe("CoachChat — live barcode scanner", () => {
     expect(mockNavigate).toHaveBeenCalledExactlyOnceWith("CoachBarcodeScan");
   });
 
+  const scanReply = [
+    {
+      id: 3,
+      role: "assistant",
+      content: "Tap to scan it.",
+      metadata: {
+        blocks: [
+          {
+            type: "action_card",
+            title: "Scan a barcode",
+            subtitle: "The product comes back here",
+            action: { type: "open_scanner" },
+            actionLabel: "Open scanner",
+          },
+        ],
+      },
+    },
+  ];
+
+  it("a reply's Open scanner button starts a scan turn", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    renderCoachChat({ isCoachPro: true });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    expect(photoSendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+    expect(screen.queryByTestId("upgrade-modal")).toBeNull();
+  });
+
+  it("the button offers the upgrade once Coach Pro has ended", () => {
+    messagesState.data = scanReply as unknown as typeof messagesState.data;
+    renderCoachChat({ isCoachPro: false });
+    photoSendFrom.mockClear();
+    fireEvent.click(screen.getByLabelText("Open scanner"));
+    expect(photoSendFrom).not.toHaveBeenCalled();
+    expect(screen.getByTestId("upgrade-modal")).toBeDefined();
+  });
+
   it("shows the scan as the user's turn while it is on its way", () => {
     renderCoachChat({ isCoachPro: true });
     act(() => photoHook.args!.onStart("barcode"));

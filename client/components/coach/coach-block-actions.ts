@@ -17,9 +17,16 @@ export type BlockActionNavigation = Pick<CoachChatNavigationProp, "navigate">;
 export function runCoachBlockAction(
   action: Record<string, unknown>,
   navigation: BlockActionNavigation,
-  opts: { beforeCookMode?: () => void },
+  opts: {
+    beforeCookMode?: () => void;
+    /** Starts the chat's own scan turn (`sendFrom("scan")`). */
+    openScanner: () => void;
+  },
 ): void {
-  if (action.type === "log_food") {
+  if (action.type === "open_scanner") {
+    // Never a plain navigate: the scan would come back to no waiting turn.
+    opts.openScanner();
+  } else if (action.type === "log_food") {
     // Re-sending "Please log: …" only drew another unsaved proposal from
     // the coach's log tool, which pointed back at Quick Log — a loop.
     // Open Quick Log with the food filled in instead.

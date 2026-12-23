@@ -1464,8 +1464,15 @@ export default function CoachChat({
 
   const handleBlockAction = useCallback(
     (action: Record<string, unknown>) =>
-      runCoachBlockAction(action, navigation, { beforeCookMode: ttsStop }),
-    [navigation, ttsStop],
+      runCoachBlockAction(action, navigation, {
+        beforeCookMode: ttsStop,
+        // Coach Pro's, like the "+" menu: a card can outlive the plan.
+        openScanner: () => {
+          if (isCoachPro) void sendFrom("scan");
+          else setShowUpgrade(true);
+        },
+      }),
+    [navigation, ttsStop, isCoachPro, sendFrom],
   );
 
   const handleQuickReply = useCallback(

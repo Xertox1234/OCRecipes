@@ -370,9 +370,22 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  const openScanner = () => {
+    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    if (!isCoachPro) setShowUpgrade(true);
+    // The call is the turn, as for the "+" menu.
+    else if (voice.active) toast.info("End the voice call to scan");
+    else void sendFrom("scan");
+  };
+  const openScannerRef = useRef(openScanner);
+  useEffect(() => {
+    openScannerRef.current = openScanner;
+  });
   const onCardAction = useCallback(
     (action: Record<string, unknown>) =>
-      runCoachBlockAction(action, navigation, {}),
+      runCoachBlockAction(action, navigation, {
+        openScanner: () => openScannerRef.current(),
+      }),
     [navigation],
   );
   const sendRef = useRef(send);

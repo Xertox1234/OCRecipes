@@ -272,6 +272,14 @@ const LABEL_COMPARE_LINE =
   '- label_compare: { type: "label_compare", scanIds: [id, id] } (the app shows the two scanned products side by side, each per its own serving, from the scans themselves)';
 const LABEL_COMPARE_RULE =
   '- To compare two products the user scanned, call get_recent_scans (without a limit), then use one label_compare block with two different ids from that result, not an inline_chart or a stat_row; never write their numbers into the block, and never guess an id. If the result has fewer than two scans, or a product the user means is not in it, write no label_compare block: say which is missing and ask them to scan it. The card shows each product per its own serving, so do not repeat its numbers, convert them to per 100 g or another serving, or work out differences; say in words how they differ (such as "the first has less sugar per serving"), say so when the servings differ, and do not call one the better pick on a number the servings make unequal. A blank value means the label did not list it, not zero. Judge only against the goals and diet in your context, in plain nutrition terms, with no medical claims; with no goals, describe the differences and ask what they are after. The scans carry no allergen information, so never say a product is safe for an allergy';
+/**
+ * The scanner in this chat. Without the rule the Coach sent people who asked
+ * to scan to another screen, whose scan never comes back to the chat.
+ */
+const SCAN_BUTTON_RULE = [
+  "- This chat has its own barcode scanner. When the user asks to scan something or to open the camera, answer in one short sentence and add this card; the product they scan comes back to this chat. Tapping its button is what opens the scanner, so never say you opened the camera, and never send them to another screen to scan. If they want to send a photo, of a meal, a label, a receipt or a menu, tell them to tap the + button beside the message box instead. Do not add the card when they did not ask to scan or use the camera:",
+  '{"type":"action_card","title":"Scan a barcode","subtitle":"The product comes back to this chat","action":{"type":"open_scanner"},"actionLabel":"Open scanner"}',
+].join("\n");
 /** Coach roadmap A3: the user's weekly report as a card. */
 const WEEKLY_REPORT_LINE =
   '- weekly_report: { type: "weekly_report", reportId: id } (the app shows that week\'s report as a card: its headline, the days logged, the meals and the days the protein goal was met, with a link to the full report)';
@@ -354,6 +362,8 @@ export function getBlocksSystemPrompt(
     weeklyReport?: boolean;
     /** The app can draw a layout_panel card (C5). */
     layoutPanel?: boolean;
+    /** A card can open the chat's barcode scanner. */
+    scanButton?: boolean;
   } = {},
 ): string {
   // The progress cards go in first: they are placed after the inline_chart
@@ -367,7 +377,8 @@ export function getBlocksSystemPrompt(
   const reported = opts.weeklyReport ? withWeeklyReport(compared) : compared;
   const planned = opts.weekPlan ? withWeekPlan(reported) : reported;
   const listed = opts.groceryList ? withGroceryList(planned) : planned;
-  const withCards = opts.layoutPanel ? withLayoutPanel(listed) : listed;
+  const panelled = opts.layoutPanel ? withLayoutPanel(listed) : listed;
+  const withCards = opts.scanButton ? withScanButton(panelled) : panelled;
   if (!opts.notesPaused) return withCards;
   // Coach's notes are paused (no health consent on record): a commitment card
   // offers a check-in that nothing would save. Not offered, and said so.
@@ -431,6 +442,14 @@ function withLayoutPanel(prompt: string): string {
   return prompt
     .replace("\n\nRules:\n", `\n${LAYOUT_LINE}\n\nRules:\n`)
     .replace("\n\nExample response", `\n${LAYOUT_RULE}\n\nExample response`);
+}
+
+/** Tells the Coach where scanning is, with the card that opens it. */
+function withScanButton(prompt: string): string {
+  return prompt.replace(
+    "\n\nExample response",
+    `\n${SCAN_BUTTON_RULE}\n\nExample response`,
+  );
 }
 
 /** Lists the T4 chart kinds in the inline_chart line, with their rule. */

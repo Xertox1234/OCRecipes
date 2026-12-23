@@ -89,6 +89,7 @@ export interface CoachProFlags {
   dayProgress?: boolean;
   weekProgress?: boolean;
   weekPlan?: boolean;
+  scanButton?: boolean;
 }
 
 /** What a read tool with no fixture returns: no data, never the database. */
@@ -155,6 +156,7 @@ export async function coachProShownReply(
       ...(flags.dayProgress && { dayProgress: true }),
       ...(flags.weekProgress && { weekProgress: true }),
       ...(flags.weekPlan && { weekPlan: true }),
+      ...(flags.scanButton && { scanButton: true }),
     }),
   };
   const toolCalls: CoachProShownReply["toolCalls"] = [];

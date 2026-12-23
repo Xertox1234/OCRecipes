@@ -32,6 +32,7 @@ export const CARD_KINDS = [
   "reminders",
   "family",
   "family_allergy",
+  "scan_button",
 ] as const;
 
 export type CardKind = (typeof CARD_KINDS)[number];
@@ -94,6 +95,7 @@ export type CardTurnFlags = Pick<
   | "labelCompareCard"
   | "weeklyReportCard"
   | "layoutPanelCard"
+  | "scanButton"
 >;
 
 /** The turn's card flags from what the app declared and the user's plan. */
@@ -147,5 +149,7 @@ export function cardTurnFlags(
     weeklyReportCard: has("weekly_report"),
     // Coach roadmap C5: the app draws the layout panel.
     layoutPanelCard: has("layout_panel"),
+    // The app can open the chat's barcode scanner from a card.
+    scanButton: has("scan_button"),
   };
 }

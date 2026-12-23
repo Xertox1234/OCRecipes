@@ -161,6 +161,7 @@ async function* coachTurn(
     labelCompareCard: cards.labelCompare,
     weeklyReportCard: cards.weeklyReport,
     layoutPanelCard: cards.layoutPanel,
+    scanButton: cards.scanButton,
     intent,
     finderHistory: finder.history,
   });

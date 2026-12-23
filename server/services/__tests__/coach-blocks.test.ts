@@ -1045,3 +1045,54 @@ describe("a suggestion_list with one bad action", () => {
     expect(items.map((i) => i.action === null)).toEqual([false, true]);
   });
 });
+
+describe("the Open scanner button", () => {
+  const off = getBlocksSystemPrompt(false, { writeCards: true });
+  const on = getBlocksSystemPrompt(false, {
+    writeCards: true,
+    scanButton: true,
+  });
+
+  it("is offered only to an app that has it", () => {
+    expect(on).toContain('"open_scanner"');
+    expect(off).not.toContain("open_scanner");
+  });
+
+  it("says where scanning is, and that the Coach has not opened it", () => {
+    expect(on).toMatch(/this chat has its own barcode scanner/i);
+    expect(on).toMatch(/never send them to another screen to scan/i);
+    expect(on).toMatch(/never say you opened the camera/i);
+    expect(on).toMatch(/\+ button beside the message box/i);
+  });
+
+  it("keeps the anchors, with every other card on too", () => {
+    const all = getBlocksSystemPrompt(false, {
+      writeCards: true,
+      dayProgress: true,
+      weekProgress: true,
+      moreCharts: true,
+      labelCompare: true,
+      weeklyReport: true,
+      weekPlan: true,
+      groceryList: true,
+      layoutPanel: true,
+      scanButton: true,
+      notesPaused: true,
+    });
+    expect(all.split("\n\nExample response")).toHaveLength(2);
+    expect(all.split("\n\nRules:\n")).toHaveLength(2);
+    expect(all).toContain('"open_scanner"');
+  });
+
+  it("gives an example card the parser reads back", () => {
+    const example = on.match(/\{"type":"action_card".*\}/)?.[0];
+    expect(example).toBeDefined();
+    const { blocks } = parseBlocksFromContent(
+      "Here.\n```coach_blocks\n[" + example + "]\n```",
+    );
+    expect(blocks[0]).toMatchObject({
+      action: { type: "open_scanner" },
+      actionLabel: "Open scanner",
+    });
+  });
+});
