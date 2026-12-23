@@ -3,16 +3,33 @@
  * preview's one-line facts, the yield chips and the scaled ingredient lines.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
-import { scaleIngredientQuantity } from "@/lib/serving-scale";
+import { ownAmount, scaleIngredientQuantity } from "@/lib/serving-scale";
 
+/** The facts the recipe states; one it doesn't (null) is left out. */
 export function heroMeta(r: {
-  prepTime: string;
-  calories: number;
-  protein: number;
+  prepTime: string | null;
+  calories: number | null;
+  protein: number | null;
 }): { text: string; spoken: string } {
+  const line = (parts: (string | false | null)[], between: string) =>
+    parts.filter(Boolean).join(between);
   return {
-    text: `${r.prepTime} · ${r.calories} kcal · ${r.protein} g protein`,
-    spoken: `${r.prepTime}, ${r.calories} calories, ${r.protein} grams of protein`,
+    text: line(
+      [
+        r.prepTime,
+        r.calories !== null && `${r.calories} kcal`,
+        r.protein !== null && `${r.protein} g protein`,
+      ],
+      " · ",
+    ),
+    spoken: line(
+      [
+        r.prepTime,
+        r.calories !== null && `${r.calories} calories`,
+        r.protein !== null && `${r.protein} grams of protein`,
+      ],
+      ", ",
+    ),
   };
 }
 
@@ -24,17 +41,27 @@ export function yieldChoices(servings: number | null | undefined): number[] {
 }
 
 export function scaledIngredientLines(
-  ingredients: readonly { name: string; quantity: string; unit: string }[],
+  ingredients: readonly {
+    name: string;
+    quantity: string | null;
+    unit: string | null;
+  }[],
   baseServings: number,
   servings: number,
 ): string[] {
   const ratio = baseServings > 0 ? servings / baseServings : 1;
   return ingredients.map((i) => {
+    const { scaled } = scaleIngredientQuantity(i.quantity, ratio);
     const amount =
-      ratio === 1
+      scaled === null || i.quantity === null
         ? i.quantity
-        : (scaleIngredientQuantity(i.quantity, ratio).scaled ?? i.quantity);
-    return [amount, i.unit, i.name]
+        : ratio === 1
+          ? ownAmount(i.quantity, scaled)
+          : scaled;
+    // As in cook mode: "2-3" stays as it is, and says so; "a pinch" needs no word.
+    const unscaled =
+      scaled === null && ratio !== 1 && /\p{N}/u.test(i.quantity ?? "");
+    return [amount, i.unit, i.name, unscaled ? "(not adjusted)" : null]
       .map((p) => p?.trim())
       .filter(Boolean)
       .join(" ");
@@ -49,16 +76,32 @@ export function askAddToPlan(title: string): string {
   return `Add "${title}" to my meal plan`;
 }
 
-/** `servings` null: the recipe states no yield, so the ask names none. */
+/** The longest ask: a chat message may hold 2,000 characters. */
+const ASK_MAX = 1900;
+
+/**
+ * `servings` null: the recipe states no yield, so the ask names none. The ask
+ * carries the ingredients as the card shows them: the Coach can't look them
+ * up, and would make up a list from the title.
+ */
 export function askAddToGroceries(
   title: string,
   servings: number | null,
+  ingredients: readonly string[],
 ): string {
   const yieldText =
     servings == null
       ? ""
       : ` (${servings} ${servings === 1 ? "serving" : "servings"})`;
-  return `Add the ingredients for "${title}"${yieldText} to my grocery list`;
+  let ask = `Add the ingredients for "${title}"${yieldText} to my grocery list:`;
+  for (const [i, line] of ingredients.entries()) {
+    const next = `${ask}\n- ${line}`;
+    if (next.length > ASK_MAX) {
+      return `${ask}\nand ${ingredients.length - i} more`;
+    }
+    ask = next;
+  }
+  return ask;
 }
 
 /** The two things the recipe card can ask the Coach to do. */

@@ -196,6 +196,28 @@ describe("blockReceipt", () => {
     });
   });
 
+  it("names the user's own recipe, with its calories when it has them", () => {
+    const own = (calories: number | null) =>
+      blockReceipt({
+        type: "my_recipe",
+        recipe: {
+          recipeId: 9,
+          title: "Red curry tofu",
+          calories,
+          protein: null,
+          minutes: null,
+          imageUrl: null,
+        },
+      });
+    expect(own(550)).toEqual({
+      action: "Recipe",
+      subject: "Red curry tofu",
+      detail: "550 kcal",
+      spokenDetail: "550 calories",
+    });
+    expect(own(null)).toEqual({ action: "Recipe", subject: "Red curry tofu" });
+  });
+
   it("gives every other card a plain name", () => {
     expect(
       blockReceipt({ type: "day_progress" } as unknown as CoachBlock).action,

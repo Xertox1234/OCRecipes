@@ -520,6 +520,14 @@ const RECIPE_REQUEST_EXCLUSIONS: RegExp[] = [
     String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?${REFERENT_RECIPE}`,
     "i",
   ),
+  // One of their own by a longer name ("my chicken tikka masala recipe"), or
+  // one they say they saved. An article in between names a new one instead:
+  // "find my family a chicken recipe".
+  new RegExp(
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some)\b)[\w'’-]+\s+){0,6}recipes?\b`,
+    "i",
+  ),
+  /\brecipes?\s+(?:that\s+)?i(?:['’]ve|\s+have)?\s+saved\b/i,
   // Asking about one: "the calories in the recipe", "a shopping list for it".
   /\b(?:calories|macros|nutrition|nutrients|protein|carbs|fat|ingredients|grocery list|shopping list|substitutes?|substitutions?)\s+(?:in|of|for|from)\s+(?:the|this|that|these|those|my)\s+(?:[\w-]+\s+){0,2}recipes?\b/i,
   // Filing one: "add a recipe to my meal plan".

@@ -55,19 +55,72 @@ describe("scaledIngredientLines", () => {
   });
 });
 
+// As cook mode says it: a figure it can't scale is still the recipe's own.
+describe("scaledIngredientLines with an amount it can't scale", () => {
+  const eggs = [
+    { name: "eggs", quantity: "2-3", unit: null },
+    { name: "salt", quantity: "a pinch", unit: null },
+  ];
+
+  it("says a figure was not adjusted, and leaves words alone", () => {
+    expect(scaledIngredientLines(eggs, 2, 4)).toEqual([
+      "2-3 eggs (not adjusted)",
+      "a pinch salt",
+    ]);
+  });
+
+  it("says nothing at the recipe's own size", () => {
+    expect(scaledIngredientLines(eggs, 2, 2)[0]).toBe("2-3 eggs");
+  });
+});
+
+describe("scaledIngredientLines at the recipe's own size", () => {
+  it.each(["1/16", "3/16", "1/6", "1 1/16"])(
+    "shows %s as it was written",
+    (quantity) => {
+      expect(
+        scaledIngredientLines(
+          [{ name: "cayenne", quantity, unit: "tsp" }],
+          2,
+          2,
+        ),
+      ).toEqual([`${quantity} tsp cayenne`]);
+    },
+  );
+});
+
 describe("asks", () => {
+  // The Coach can't read a recipe's ingredients, so the ask carries them.
+  it("lists the ingredients on the card, so the Coach makes none up", () => {
+    expect(askAddToGroceries("Toast", 2, ["2 slices bread", "butter"])).toBe(
+      'Add the ingredients for "Toast" (2 servings) to my grocery list:\n- 2 slices bread\n- butter',
+    );
+  });
+
+  it("stays short enough to send, and says what it left out", () => {
+    const lines = Array.from(
+      { length: 60 },
+      (_, i) => `${i} ${"x".repeat(60)}`,
+    );
+    const ask = askAddToGroceries("Stew", 4, lines);
+    expect(ask.length).toBeLessThanOrEqual(2000);
+    const listed = ask.split("\n- ").length - 1;
+    expect(listed).toBeGreaterThan(20);
+    expect(ask).toMatch(new RegExp(`\\nand ${60 - listed} more$`));
+  });
+
   it("asks the Coach, which answers with a card to confirm", () => {
     expect(askAddToPlan("Berry smoothie")).toBe(
       'Add "Berry smoothie" to my meal plan',
     );
-    expect(askAddToGroceries("Berry smoothie", 4)).toBe(
-      'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list',
+    expect(askAddToGroceries("Berry smoothie", 4, ["1 cup berries"])).toBe(
+      'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list:\n- 1 cup berries',
     );
-    expect(askAddToGroceries("Toast", 1)).toBe(
-      'Add the ingredients for "Toast" (1 serving) to my grocery list',
+    expect(askAddToGroceries("Toast", 1, ["1 slice bread"])).toBe(
+      'Add the ingredients for "Toast" (1 serving) to my grocery list:\n- 1 slice bread',
     );
-    expect(askAddToGroceries("Toast", null)).toBe(
-      'Add the ingredients for "Toast" to my grocery list',
+    expect(askAddToGroceries("Toast", null, ["bread"])).toBe(
+      'Add the ingredients for "Toast" to my grocery list:\n- bread',
     );
   });
 });

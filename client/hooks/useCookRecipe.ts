@@ -8,7 +8,7 @@ import {
   type CookCard,
   type CookIngredient,
 } from "@/lib/cook-mode-utils";
-import { parseFraction, scaleIngredientQuantity } from "@/lib/serving-scale";
+import { ownAmount, scaleIngredientQuantity } from "@/lib/serving-scale";
 import type {
   CommunityRecipe,
   MealPlanRecipe,
@@ -32,20 +32,6 @@ export interface CookRecipe {
   isOffline: boolean;
   isError: boolean;
   refetch: () => void;
-}
-
-/**
- * An amount at the recipe's own size: "250.00" reads "250" and "0.50" reads
- * "1/2", but nothing is rounded ("0.04" is not "0").
- */
-function ownAmount(stored: string | number, tidy: string): string {
-  const value = Number(stored);
-  // Written as a fraction already.
-  if (Number.isNaN(value)) return tidy;
-  const shown = parseFraction(tidy);
-  return shown !== null && Math.abs(shown - value) < 0.001
-    ? tidy
-    : String(value);
 }
 
 /**

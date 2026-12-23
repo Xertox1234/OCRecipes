@@ -3,13 +3,22 @@ import React from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../../test/utils/render-component";
 import RecipeHero from "../RecipeHero";
-import type { RecipeCard } from "@shared/schemas/coach-blocks";
+import type { MyRecipeBlock, RecipeCard } from "@shared/schemas/coach-blocks";
 
 const { query, seen } = vi.hoisted(() => ({
   query: {
     current: { data: undefined, isError: false, isLoading: false } as unknown,
   },
-  seen: [] as { queryKey: unknown[]; enabled?: boolean }[],
+  seen: [] as {
+    queryKey: unknown[];
+    enabled?: boolean;
+    queryFn?: () => Promise<unknown>;
+  }[],
+}));
+const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+vi.mock("@/lib/query-client", async (orig) => ({
+  ...(await orig<typeof import("@/lib/query-client")>()),
+  apiRequest,
 }));
 vi.mock("@tanstack/react-query", async (orig) => ({
   ...(await orig<typeof import("@tanstack/react-query")>()),
@@ -64,6 +73,117 @@ beforeEach(() => {
   seen.length = 0;
 });
 
+// The user's own recipes are another table, with ids of their own.
+describe("the user's own recipe", () => {
+  const own: MyRecipeBlock = {
+    type: "my_recipe",
+    recipe: {
+      recipeId: 42,
+      title: "Red curry tofu",
+      calories: 550,
+      protein: null,
+      minutes: null,
+      imageUrl: null,
+    },
+  };
+  const open = (onAction = vi.fn()) => {
+    renderComponent(<RecipeHero block={own} onAction={onAction} />);
+    fireEvent.click(screen.getByLabelText("Full recipe, Red curry tofu"));
+    return onAction;
+  };
+
+  it("shows only the figures it was saved with", () => {
+    renderComponent(<RecipeHero block={own} />);
+    expect(screen.getByText("550 kcal")).toBeDefined();
+    expect(
+      screen.getByLabelText("Recipe: Red curry tofu. 550 calories"),
+    ).toBeDefined();
+  });
+
+  it("has no line of figures when it was saved with none", () => {
+    renderComponent(
+      <RecipeHero
+        block={{ ...own, recipe: { ...own.recipe, calories: null } }}
+      />,
+    );
+    expect(screen.getByLabelText("Recipe: Red curry tofu")).toBeDefined();
+  });
+
+  it("reads the user's recipe, not the community one with its number", async () => {
+    open();
+    const read = seen.filter((q) => q.enabled !== false);
+    expect(read.length).toBeGreaterThan(0);
+    for (const q of read) {
+      expect(q.queryKey).toEqual(["/api/meal-plan/recipes", 42]);
+    }
+    apiRequest.mockResolvedValue({ json: async () => full });
+    expect(await read[0].queryFn?.()).toEqual(full);
+    expect(apiRequest).toHaveBeenCalledWith("GET", "/api/meal-plan/recipes/42");
+  });
+
+  it("shows its stored amounts as a cook would write them", () => {
+    query.current = {
+      data: {
+        ...full,
+        ingredients: [
+          { name: "tofu", quantity: "250.00", unit: "g" },
+          { name: "basil", quantity: null, unit: null },
+        ],
+      },
+      isError: false,
+    };
+    open();
+    expect(screen.getByText("250 g tofu")).toBeDefined();
+    expect(screen.getByText("basil")).toBeDefined();
+  });
+
+  it("starts cooking the user's recipe", () => {
+    const onAction = open();
+    fireEvent.click(screen.getByLabelText("Start cooking Red curry tofu"));
+    expect(onAction).toHaveBeenCalledWith({
+      type: "navigate",
+      screen: "CookMode",
+      params: {
+        recipeId: 42,
+        recipeType: "mealPlan",
+        title: "Red curry tofu",
+        servings: 2,
+      },
+    });
+  });
+
+  it("has no headings or buttons for what it was saved without", () => {
+    query.current = {
+      data: { ...full, ingredients: [], instructions: [" "] },
+      isError: false,
+      isLoading: false,
+    };
+    renderComponent(
+      <RecipeHero block={own} onAction={vi.fn()} onAsk={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByText("Show recipe"));
+    expect(screen.queryByText("Ingredients")).toBeNull();
+    expect(screen.queryByText("Steps")).toBeNull();
+    expect(screen.queryByText("Start cooking")).toBeNull();
+    expect(screen.queryByText("Add to groceries")).toBeNull();
+    expect(screen.getByText("Add to plan")).toBeDefined();
+    expect(
+      screen.getByText("No ingredients or steps were saved with this one."),
+    ).toBeDefined();
+  });
+
+  it("opens the user's recipe page when it can't load here", () => {
+    query.current = { data: undefined, isError: true };
+    const onAction = open();
+    fireEvent.click(screen.getByLabelText("Open the recipe page"));
+    expect(onAction).toHaveBeenCalledWith({
+      type: "navigate",
+      screen: "FeaturedRecipeDetail",
+      params: { recipeId: 42, recipeType: "mealPlan" },
+    });
+  });
+});
+
 describe("RecipeHero", () => {
   it("previews the recipe and reads its facts in words", () => {
     setup();
@@ -98,7 +218,7 @@ describe("RecipeHero", () => {
     );
     fireEvent.click(screen.getByLabelText("Add to groceries"));
     expect(onAsk).toHaveBeenCalledWith(
-      'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list',
+      'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list:\n- 2 cup berries\n- 1 cup yogurt',
       "groceries",
     );
   });
@@ -168,7 +288,7 @@ describe("RecipeHero", () => {
     expect(screen.getByText("1 cup berries")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Add to groceries"));
     expect(onAsk).toHaveBeenCalledWith(
-      'Add the ingredients for "Berry smoothie" to my grocery list',
+      'Add the ingredients for "Berry smoothie" to my grocery list:\n- 1 cup berries\n- 1/2 cup yogurt',
       "groceries",
     );
   });

@@ -37,6 +37,7 @@ export const coachProCaseSchema = evalTestCaseSchema.extend({
       dayProgress: z.boolean().optional(),
       weekProgress: z.boolean().optional(),
       weekPlan: z.boolean().optional(),
+      myRecipe: z.boolean().optional(),
       scanButton: z.boolean().optional(),
     })
     .default({}),

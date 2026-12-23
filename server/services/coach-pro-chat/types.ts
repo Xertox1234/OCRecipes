@@ -104,6 +104,8 @@ export interface CoachChatParams {
   weekPlanCard?: boolean;
   /** Coach v2 Phase 4: the app can draw the grocery list card. */
   groceryListCard?: boolean;
+  /** Coach v2 Phase 4: the app can draw the user's own recipe. */
+  myRecipeCard?: boolean;
   /** Coach roadmap T4: the app draws ring, sparkline and heatmap charts. */
   moreCharts?: boolean;
   /** Coach roadmap T4: the app can draw the label compare card. */

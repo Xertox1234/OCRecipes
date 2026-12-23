@@ -25,6 +25,7 @@ export const CARD_KINDS = [
   "week_progress",
   "week_plan",
   "grocery_list",
+  "my_recipe",
   "more_charts",
   "label_compare",
   "weekly_report",
@@ -91,6 +92,7 @@ export type CardTurnFlags = Pick<
   | "weekProgressCard"
   | "weekPlanCard"
   | "groceryListCard"
+  | "myRecipeCard"
   | "moreCharts"
   | "labelCompareCard"
   | "weeklyReportCard"
@@ -141,6 +143,8 @@ export function cardTurnFlags(
     weekPlanCard: has("week_plan"),
     // Coach v2 Phase 4: the app draws one of the user's grocery lists.
     groceryListCard: has("grocery_list"),
+    // Coach v2 Phase 4: the app draws one of the user's own recipes.
+    myRecipeCard: has("my_recipe"),
     // Coach roadmap T4: the app draws ring, sparkline and heatmap charts.
     moreCharts: has("more_charts"),
     // T4: the app draws two scanned products side by side.

@@ -76,6 +76,11 @@ vi.mock("../WeekPlan", () => ({
     <div data-testid="r-week-plan" data-meals={p.snapshot.meals.length} />
   ),
 }));
+vi.mock("../RecipeHero", () => ({
+  default: ({ block }: { block: { type: string } }) => (
+    <div data-testid="r-hero" data-type={block.type} />
+  ),
+}));
 vi.mock("../RecipeCard", () => ({
   default: () => <div data-testid="r-recipe" />,
 }));
@@ -205,6 +210,26 @@ describe("BlockRenderer", () => {
     renderComponent(<BlockRenderer block={block} heroCards />);
     const card = screen.getByTestId("r-grocery-list");
     expect(card.getAttribute("data-list")).toBe("9");
+  });
+
+  it("draws the user's own recipe in the new home only", () => {
+    const block: CoachBlock = {
+      type: "my_recipe",
+      recipe: {
+        recipeId: 9,
+        title: "Red curry tofu",
+        calories: 550,
+        protein: 24,
+        minutes: 35,
+        imageUrl: null,
+      },
+    };
+    const old = renderComponent(<BlockRenderer block={block} />);
+    expect(old.container.firstChild).toBeNull();
+    renderComponent(<BlockRenderer block={block} heroCards />);
+    expect(screen.getByTestId("r-hero").getAttribute("data-type")).toBe(
+      "my_recipe",
+    );
   });
 
   it("renders nothing for an unknown block type (default branch)", () => {

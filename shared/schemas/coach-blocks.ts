@@ -334,6 +334,30 @@ export const recipeCardSchema = z.object({
   }),
 });
 
+/**
+ * One of the user's own recipes (Coach v2 Phase 4), as saved when the reply
+ * was made. A type of its own, not a `recipe_card`: its id is a meal plan
+ * recipe's, and the same number is another dish among community recipes. A
+ * figure the recipe doesn't state is null, not zero.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "my_recipe", recipeId }`
+ * (server/services/my-recipe-card.ts), which this schema rejects.
+ */
+export const myRecipeBlockSchema = z.object({
+  type: z.literal("my_recipe"),
+  recipe: z.object({
+    recipeId: z.number().int().positive(),
+    title: z.string().max(200),
+    /** Per serving. */
+    calories: z.number().nonnegative().nullable(),
+    protein: z.number().nonnegative().nullable(),
+    /** Preparing and cooking together. */
+    minutes: z.number().positive().nullable(),
+    imageUrl: z.string().max(2000).nullable(),
+  }),
+});
+export type MyRecipeBlock = z.infer<typeof myRecipeBlockSchema>;
+
 export const mealPlanCardSchema = z.object({
   type: z.literal("meal_plan_card"),
   title: z.string(),
@@ -693,6 +717,7 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   weekProgressBlockSchema,
   weekPlanBlockSchema,
   groceryListBlockSchema,
+  myRecipeBlockSchema,
   labelCompareBlockSchema,
   weeklyReportBlockSchema,
   layoutPanelBlockSchema,

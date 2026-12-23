@@ -34,6 +34,7 @@ function cap(kinds: OptionalCardKind[], enabled = true): CardCapability {
     weekProgress: false,
     weekPlan: false,
     groceryList: false,
+    myRecipe: false,
     moreCharts: false,
     labelCompare: false,
     weeklyReport: false,

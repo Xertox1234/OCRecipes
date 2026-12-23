@@ -77,6 +77,17 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
       spokenDetail: `${Math.round(r.calories)} calories`,
     };
   }
+  if (b.type === "my_recipe") {
+    const r = b.recipe as { title: string; calories: number | null };
+    return {
+      action: "Recipe",
+      subject: r.title,
+      ...(r.calories !== null && {
+        detail: `${r.calories} kcal`,
+        spokenDetail: `${r.calories} calories`,
+      }),
+    };
+  }
   if (b.type === "write_card") {
     const kind = String(b.kind);
     // A meal photo's card is an estimate (Coach v2 meal estimate).

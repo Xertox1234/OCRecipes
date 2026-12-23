@@ -82,13 +82,13 @@ const getMyRecipesTool = defineTool({
     function: {
       name: "get_my_recipes",
       description:
-        "List recipes saved in the user's own library (source 'mine' for add_to_meal_plan).",
+        "List recipes in the user's own library, newest first (source 'mine' for add_to_meal_plan). total is how many match, which can be more than are listed. allergens are the ones found in a recipe's ingredients; 'not checked' means they are unknown, not that there are none.",
       parameters: {
         type: "object",
         properties: {
           query: {
             type: "string",
-            description: "Optional words to match in the title.",
+            description: "Optional words the title must contain, in any order.",
           },
           limit: { type: "integer", description: "At most 10. Default 10." },
         },
@@ -99,19 +99,34 @@ const getMyRecipesTool = defineTool({
   run: async (args, { userId }) => {
     // The title filter runs in the query: filtering a fixed newest-50 window
     // in memory hid every older recipe from the Coach.
-    const { items } = await storage.getUserMealPlanRecipes(
+    const { items, total } = await storage.getUserMealPlanRecipes(
       userId,
       args.limit ?? 10,
       0,
       args.query || undefined,
     );
+    const checked = await storage.getRecipeIdsWithIngredients(
+      items.map((r) => r.id),
+    );
     return {
+      total,
       recipes: items.map((r) => ({
         id: r.id,
         // The user's own text, but still tool output read by the model.
         title: sanitizeUserInput(r.title),
-        calories: Math.round(Number(r.caloriesPerServing ?? 0)),
-        protein: Math.round(Number(r.proteinPerServing ?? 0)),
+        // Null when the recipe states none: 0 would be told as a fact.
+        calories:
+          r.caloriesPerServing === null
+            ? null
+            : Math.round(Number(r.caloriesPerServing)),
+        protein:
+          r.proteinPerServing === null
+            ? null
+            : Math.round(Number(r.proteinPerServing)),
+        allergens:
+          r.allergens && checked.has(r.id)
+            ? r.allergens.map((a) => (a.possible ? `possibly ${a.id}` : a.id))
+            : "not checked",
       })),
     };
   },
