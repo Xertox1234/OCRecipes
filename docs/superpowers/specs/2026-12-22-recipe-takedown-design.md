@@ -18,7 +18,7 @@ Not in this change: an admin login, a moderation screen in the app, messages to 
 
 1. **Link in the alert email (picked by the owner, 2026-12-22).** Works on a phone with no app update or admin account. Whoever holds the email can use the link.
 2. **Laptop command.** Least to build, but needs the laptop, and the live server's search copy would need its own refresh.
-3. **Moderation screen in the app.** Best with many reports, but needs admin accounts and an app update.
+3. **Moderation screen in the app.** Best with many reports. The server already has an admin list (`ADMIN_USER_IDS`), but the app has no admin screens, so this is the most work and needs an app update.
 
 ## What the owner sees
 
@@ -32,7 +32,7 @@ Opening the link changes nothing. Only the button does, because mail scanners op
 
 ## How it behaves
 
-- **Take down:** in one update, sets `is_public = false` and `taken_down_at = now()`, then removes the recipe from the search index. It uses the visibility rules the app already has, so other people's lists and saved recipes hide it too. The author keeps it in their own list.
+- **Take down:** in one update, sets `is_public = false` and `taken_down_at = now()`, then removes the recipe from the search index. It uses the visibility rules the app already has, so other people's lists, saved recipes and the business API (`/api/v1/recipes`) hide it too. The author keeps it in their own list.
 - **Put back:** clears `taken_down_at`, sets `is_public = true`, and adds it to the search index again.
 - **Sharing again:** `POST /api/recipes/:id/share` refuses to share a recipe that is down (403, code `RECIPE_TAKEN_DOWN`). The check is part of the same update, so two requests at once can't get past it. The app has no button for sharing an existing recipe today, so no app change is needed.
 - **Recipe deleted, or already private and not taken down:** the page says so and shows no button.
