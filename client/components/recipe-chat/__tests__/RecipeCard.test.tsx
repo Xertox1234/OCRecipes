@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { AccessibilityInfo } from "react-native";
 import { screen, fireEvent } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { RecipeCard } from "../RecipeCard";
@@ -259,5 +260,36 @@ describe("RecipeCard — favourite heart pop", () => {
     expect(onFavourite).toHaveBeenCalledTimes(1);
     expect(mockTriggerPop).not.toHaveBeenCalled();
     expect(mockImpact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RecipeCard announcements", () => {
+  const live = () => document.querySelectorAll("[aria-live]").length;
+
+  it("speaks when it appears, unless told to stay quiet", () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const { unmount } = renderComponent(
+      <RecipeCard recipe={recipe} allergenWarning="Contains milk" />,
+    );
+    expect(say.mock.calls.flat()).toEqual([
+      `Recipe ready: ${recipe.title}`,
+      "Allergen warning: Contains milk",
+    ]);
+    expect(live()).toBe(2);
+    unmount();
+    say.mockClear();
+
+    renderComponent(
+      <RecipeCard recipe={recipe} allergenWarning="Contains milk" quiet />,
+    );
+    expect(say).not.toHaveBeenCalled();
+    expect(live()).toBe(0);
+  });
+});
+
+describe("RecipeCard at the largest text", () => {
+  it("wraps Save's words inside the button, beside its icon", () => {
+    renderComponent(<RecipeCard recipe={recipe} onSave={vi.fn()} />);
+    expect(screen.getByText("Save Recipe").style.flexShrink).toBe("1");
   });
 });

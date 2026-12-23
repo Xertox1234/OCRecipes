@@ -5,6 +5,8 @@
  */
 export interface TimelineMessage {
   id: number;
+  /** The chat it was sent in: the timeline joins them all. */
+  conversationId: number;
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: string;

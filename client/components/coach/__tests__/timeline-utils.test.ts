@@ -19,7 +19,13 @@ const msg = (
   id: number,
   createdAt: string,
   role: "user" | "assistant" = "user",
-): TimelineMessage => ({ id, role, content: `m${id}`, createdAt });
+): TimelineMessage => ({
+  id,
+  conversationId: 7,
+  role,
+  content: `m${id}`,
+  createdAt,
+});
 
 // Noon in Edmonton (UTC-7 in December) on Wed 16 Dec 2026.
 const now = new Date("2026-12-16T19:00:00Z");

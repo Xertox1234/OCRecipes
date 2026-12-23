@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { useCoachHomeTurn } from "../useCoachHomeTurn";
@@ -414,12 +414,98 @@ describe("useCoachHomeTurn", () => {
   });
 
   it("waits for the saved copy of a reply that is only a card", async () => {
-    const { result } = setup();
+    let arrive = () => {};
+    const { result, client } = setup();
+    vi.mocked(refreshCoachTimeline).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          arrive = () => {
+            client.setQueryData(["/api/chat/timeline"], {
+              pages: [
+                {
+                  messages: [
+                    {
+                      id: 12,
+                      role: "assistant",
+                      content: "",
+                      createdAt: "2026-12-22T12:00:00Z",
+                    },
+                  ],
+                },
+              ],
+              pageParams: [undefined],
+            });
+            resolve(true);
+          };
+        }),
+    );
     await act(async () => void (await result.current.send("a soup")));
     await act(async () =>
       stream.options?.onDone("", [{ type: "recipe_results" }]),
     );
     expect(result.current.sentText).toBe("a soup");
     expect(result.current.pendingReply).toBe("");
+    await act(async () => arrive());
+    expect(result.current.error).toBeNull();
+  });
+
+  describe("when the chat can't be read after the answer came", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+    });
+
+    it("lets the chat go for a card on its own, and looks again", async () => {
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(false);
+      const { result } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () =>
+        stream.options?.onDone("", [{ type: "recipe_results" }]),
+      );
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.error).toBe(
+        "Couldn't load the reply. Check your connection.",
+      );
+      // It was answered: sending it again would spend another message.
+      expect(result.current.inputText).toBe("");
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(2);
+    });
+
+    // The stream gives no list at all for a reply without cards, such as a
+    // recipe the Coach wrote.
+    it.each([
+      ["alone", undefined],
+      ["with a card", [{ type: "recipe_results" }]],
+    ])("keeps a written answer %s, and looks again", async (_name, cards) => {
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(false);
+      const { result } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () => stream.options?.onDone("Try this soup.", cards));
+      expect(result.current.pendingReply).toBe("Try this soup.");
+      expect(result.current.error).toBeNull();
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(2);
+      // Still offline at the last look: the words stay.
+      await act(async () => vi.advanceTimersByTime(12000));
+      expect(refreshCoachTimeline).toHaveBeenCalledTimes(4);
+      expect(result.current.pendingReply).toBe("Try this soup.");
+    });
+
+    it("gives the question back when the server never kept the turn", async () => {
+      vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+      const { result } = setup();
+      await act(async () => void (await result.current.send("a soup")));
+      await act(async () => stream.options?.onDone("Try th"));
+      expect(result.current.sentText).toBe("a soup");
+      await act(async () => vi.advanceTimersByTime(15000));
+      expect(result.current.sentText).toBeNull();
+      expect(result.current.inputText).toBe("a soup");
+      expect(result.current.error).toBe(
+        "Couldn't load the reply. Check your connection.",
+      );
+    });
   });
 });
