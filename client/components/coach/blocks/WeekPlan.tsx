@@ -2,7 +2,8 @@
  * The Coach's week plan (Coach v2 Phase 4, step 5): the next planned meal as
  * a large picture and the following three days' as small ones. The new Coach
  * home draws it for a `week_plan` block, whose saved meals stand in until the
- * live plan loads.
+ * live plan loads. Those are always the seven days from today, as in the full
+ * week, so an old card opened again shows the meals coming up now.
  */
 import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
@@ -27,19 +28,17 @@ import { weekCardMeals, type WeekCardMeal } from "./week-plan-utils";
 import { stackCardRow } from "./write-cards/write-card-utils";
 
 interface Props {
-  /** The first of the seven days, `YYYY-MM-DD`. */
-  startDate: string;
   /** The meals saved with the Coach's reply. */
   snapshot?: WeekPlanBlock["snapshot"];
 }
 
-export default function WeekPlan({ startDate, snapshot }: Props) {
+export default function WeekPlan({ snapshot }: Props) {
   const { theme } = useTheme();
   const today = useLocalToday();
   // Beside each other at the accessibility text sizes, names would be one
   // letter wide; over the picture they would not fit it.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
-  const { meals, status, failed, retry } = useWeekPlanView(startDate, snapshot);
+  const { meals, status, failed, retry } = useWeekPlanView(today, snapshot);
   const card = [styles.card, coachCardSurface(theme)];
 
   const tryAgain = failed ? (

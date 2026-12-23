@@ -67,12 +67,8 @@ vi.mock("../FormBlock", () => ({
   ),
 }));
 vi.mock("../WeekPlan", () => ({
-  default: (p: { startDate: string; snapshot: { meals: unknown[] } }) => (
-    <div
-      data-testid="r-week-plan"
-      data-start={p.startDate}
-      data-meals={p.snapshot.meals.length}
-    />
+  default: (p: { snapshot: { meals: unknown[] } }) => (
+    <div data-testid="r-week-plan" data-meals={p.snapshot.meals.length} />
   ),
 }));
 vi.mock("../RecipeCard", () => ({
@@ -190,7 +186,6 @@ describe("BlockRenderer", () => {
     expect(old.container.firstChild).toBeNull();
     renderComponent(<BlockRenderer block={block} heroCards />);
     const card = screen.getByTestId("r-week-plan");
-    expect(card.getAttribute("data-start")).toBe("2026-12-22");
     expect(card.getAttribute("data-meals")).toBe("0");
   });
 

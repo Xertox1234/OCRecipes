@@ -60,7 +60,7 @@ beforeEach(() => {
 afterEach(() => onlineManager.setOnline(true));
 
 const show = (snapshot?: { meals: WeekPlanMeal[] }) =>
-  render(<WeekPlan startDate="2026-12-22" snapshot={snapshot} />, {
+  render(<WeekPlan snapshot={snapshot} />, {
     wrapper: createQueryWrapper().wrapper,
   });
 
@@ -82,6 +82,15 @@ describe("WeekPlan", () => {
     expect(await screen.findByText("Lemon salmon")).toBeTruthy();
     expect(screen.queryByText("Old soup")).toBeNull();
     expect(screen.queryByText("As of the Coach's reply")).toBeNull();
+  });
+
+  // From the day of the reply, a card two weeks old would find no meals.
+  it("reads the week from today, however old the reply", async () => {
+    show({ meals: [meal({ plannedDate: "2026-12-08", name: "Old soup" })] });
+    expect(await screen.findByText("Lemon salmon")).toBeTruthy();
+    expect(api.mock.calls).toEqual([
+      ["GET", "/api/meal-plan/week?start=2026-12-22"],
+    ]);
   });
 
   it("says so when no meal is left to eat", async () => {

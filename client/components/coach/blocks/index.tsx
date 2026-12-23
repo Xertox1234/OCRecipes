@@ -194,9 +194,7 @@ function renderBlock(
     case "week_plan":
       // Asked for by the new home only. Today's Coach has no card like it, so
       // it shows the reply's text alone.
-      return heroCards ? (
-        <WeekPlan startDate={block.startDate} snapshot={block.snapshot} />
-      ) : null;
+      return heroCards ? <WeekPlan snapshot={block.snapshot} /> : null;
     case "week_progress":
       return <WeekProgress block={block} />;
     case "layout_panel":
