@@ -71,6 +71,20 @@ describe("buildMyRecipeBlock", () => {
     expect(coachBlockSchema.safeParse(block).success).toBe(true);
   });
 
+  // One part of the time is not the whole: the app's own rule for total time.
+  it.each([
+    [10, null],
+    [null, 25],
+    [0, 0],
+  ])("states no time for prep %s and cook %s", async (prep, cook) => {
+    vi.mocked(storage.getMealPlanRecipe).mockResolvedValue({
+      ...curry,
+      prepTimeMinutes: prep,
+      cookTimeMinutes: cook,
+    });
+    expect((await buildMyRecipeBlock(9, "1")).recipe.minutes).toBeNull();
+  });
+
   it("makes no card for a recipe that isn't this user's", async () => {
     vi.mocked(storage.getMealPlanRecipe).mockResolvedValue(undefined);
     await expect(buildMyRecipeBlock(9, "1")).rejects.toThrow(

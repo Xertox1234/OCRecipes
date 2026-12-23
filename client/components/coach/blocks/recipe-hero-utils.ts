@@ -73,16 +73,32 @@ export function askAddToPlan(title: string): string {
   return `Add "${title}" to my meal plan`;
 }
 
-/** `servings` null: the recipe states no yield, so the ask names none. */
+/** The longest ask: a chat message may hold 2,000 characters. */
+const ASK_MAX = 1900;
+
+/**
+ * `servings` null: the recipe states no yield, so the ask names none. The ask
+ * carries the ingredients as the card shows them: the Coach can't look them
+ * up, and would make up a list from the title.
+ */
 export function askAddToGroceries(
   title: string,
   servings: number | null,
+  ingredients: readonly string[],
 ): string {
   const yieldText =
     servings == null
       ? ""
       : ` (${servings} ${servings === 1 ? "serving" : "servings"})`;
-  return `Add the ingredients for "${title}"${yieldText} to my grocery list`;
+  let ask = `Add the ingredients for "${title}"${yieldText} to my grocery list:`;
+  for (const [i, line] of ingredients.entries()) {
+    const next = `${ask}\n- ${line}`;
+    if (next.length > ASK_MAX) {
+      return `${ask}\nand ${ingredients.length - i} more`;
+    }
+    ask = next;
+  }
+  return ask;
 }
 
 /** The two things the recipe card can ask the Coach to do. */

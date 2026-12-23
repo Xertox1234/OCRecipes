@@ -140,6 +140,26 @@ describe("the user's own recipe", () => {
     });
   });
 
+  it("has no headings or buttons for what it was saved without", () => {
+    query.current = {
+      data: { ...full, ingredients: [], instructions: [" "] },
+      isError: false,
+      isLoading: false,
+    };
+    renderComponent(
+      <RecipeHero block={own} onAction={vi.fn()} onAsk={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByText("Show recipe"));
+    expect(screen.queryByText("Ingredients")).toBeNull();
+    expect(screen.queryByText("Steps")).toBeNull();
+    expect(screen.queryByText("Start cooking")).toBeNull();
+    expect(screen.queryByText("Add to groceries")).toBeNull();
+    expect(screen.getByText("Add to plan")).toBeDefined();
+    expect(
+      screen.getByText("No ingredients or steps were saved with this one."),
+    ).toBeDefined();
+  });
+
   it("opens the user's recipe page when it can't load here", () => {
     query.current = { data: undefined, isError: true };
     const onAction = open();
@@ -186,7 +206,7 @@ describe("RecipeHero", () => {
     );
     fireEvent.click(screen.getByLabelText("Add to groceries"));
     expect(onAsk).toHaveBeenCalledWith(
-      'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list',
+      'Add the ingredients for "Berry smoothie" (4 servings) to my grocery list:\n- 2 cup berries\n- 1 cup yogurt',
       "groceries",
     );
   });
@@ -256,7 +276,7 @@ describe("RecipeHero", () => {
     expect(screen.getByText("1 cup berries")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Add to groceries"));
     expect(onAsk).toHaveBeenCalledWith(
-      'Add the ingredients for "Berry smoothie" to my grocery list',
+      'Add the ingredients for "Berry smoothie" to my grocery list:\n- 1 cup berries\n- 1/2 cup yogurt',
       "groceries",
     );
   });

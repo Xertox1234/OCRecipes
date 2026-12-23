@@ -1851,7 +1851,44 @@ describe("write-card mode (spec 2026-11-09)", () => {
       { writeCards: true },
     );
     expect(result).toEqual({
-      recipes: [{ id: 3, title: "Lentil stew", calories: 480, protein: 38 }],
+      total: 1,
+      recipes: [
+        {
+          id: 3,
+          title: "Lentil stew",
+          calories: 480,
+          protein: 38,
+          allergens: [],
+        },
+      ],
+    });
+  });
+
+  it("get_my_recipes tells how many match, and which allergens each holds", async () => {
+    vi.mocked(storage.getUserMealPlanRecipes).mockResolvedValueOnce({
+      items: [
+        createMockMealPlanRecipe({
+          id: 4,
+          title: "Family noodles",
+          allergens: [
+            { id: "peanuts", viaDerived: false },
+            { id: "wheat", viaDerived: true, possible: true },
+          ],
+        }),
+        createMockMealPlanRecipe({ id: 5, title: "Pie", allergens: null }),
+      ],
+      total: 23,
+    });
+    expect(
+      await executeToolCall("get_my_recipes", {}, "user-1", {
+        writeCards: true,
+      }),
+    ).toMatchObject({
+      total: 23,
+      recipes: [
+        { id: 4, allergens: ["peanuts", "possibly wheat"] },
+        { id: 5, allergens: "not checked" },
+      ],
     });
   });
 
@@ -1872,7 +1909,16 @@ describe("write-card mode (spec 2026-11-09)", () => {
         writeCards: true,
       }),
     ).toEqual({
-      recipes: [{ id: 3, title: "Lentil stew", calories: null, protein: null }],
+      total: 1,
+      recipes: [
+        {
+          id: 3,
+          title: "Lentil stew",
+          calories: null,
+          protein: null,
+          allergens: [],
+        },
+      ],
     });
   });
 

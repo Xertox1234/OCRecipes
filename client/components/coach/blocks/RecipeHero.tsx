@@ -183,9 +183,17 @@ export default function RecipeHero({
       base == null || chosen == null
         ? scaledIngredientLines(full.data.ingredients, 1, 1)
         : scaledIngredientLines(full.data.ingredients, base, chosen);
+    // One of the user's own may have been saved without either.
+    const hasSteps = full.data.instructions.some((s) => s.trim().length > 0);
+    const hasIngredients = lines.length > 0;
     return (
       <Stack gap="md">
-        {base != null && chosen != null ? (
+        {!hasSteps && !hasIngredients ? (
+          <KitText variant="secondary">
+            No ingredients or steps were saved with this one.
+          </KitText>
+        ) : null}
+        {hasIngredients && base != null && chosen != null ? (
           <ChoiceChips
             label="Servings"
             choices={yieldChoices(base).map((n) => ({
@@ -196,35 +204,39 @@ export default function RecipeHero({
             onChange={(v) => setServings(Number(v))}
           />
         ) : null}
-        <Stack gap="xs">
-          <View accessibilityRole="header">
-            <KitText variant="caption">Ingredients</KitText>
-          </View>
-          {lines.map((line, i) => (
-            <KitText key={`${i}-${line}`}>{line}</KitText>
-          ))}
-        </Stack>
-        <Stack gap="xs">
-          <View accessibilityRole="header">
-            <KitText variant="caption">Steps</KitText>
-          </View>
-          {full.data.instructions.map((step, i) => (
-            <View
-              key={`${i}-${step}`}
-              style={styles.step}
-              accessible
-              accessibilityLabel={`Step ${i + 1}. ${step}`}
-            >
-              <KitText variant="secondary">{`${i + 1}`}</KitText>
-              <View style={styles.stepText}>
-                <KitText>{step}</KitText>
-              </View>
+        {hasIngredients ? (
+          <Stack gap="xs">
+            <View accessibilityRole="header">
+              <KitText variant="caption">Ingredients</KitText>
             </View>
-          ))}
-        </Stack>
+            {lines.map((line, i) => (
+              <KitText key={`${i}-${line}`}>{line}</KitText>
+            ))}
+          </Stack>
+        ) : null}
+        {hasSteps ? (
+          <Stack gap="xs">
+            <View accessibilityRole="header">
+              <KitText variant="caption">Steps</KitText>
+            </View>
+            {full.data.instructions.map((step, i) => (
+              <View
+                key={`${i}-${step}`}
+                style={styles.step}
+                accessible
+                accessibilityLabel={`Step ${i + 1}. ${step}`}
+              >
+                <KitText variant="secondary">{`${i + 1}`}</KitText>
+                <View style={styles.stepText}>
+                  <KitText>{step}</KitText>
+                </View>
+              </View>
+            ))}
+          </Stack>
+        ) : null}
         {onAsk || onAction ? (
           <Row wrap>
-            {onAction ? (
+            {onAction && hasSteps ? (
               <Button
                 size="compact"
                 onPress={() =>
@@ -254,16 +266,23 @@ export default function RecipeHero({
                 >
                   {asked("plan") ? "Asked the Coach" : "Add to plan"}
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  disabled={busy || asked("groceries")}
-                  onPress={() =>
-                    ask("groceries", askAddToGroceries(recipe.title, chosen))
-                  }
-                >
-                  {asked("groceries") ? "Asked the Coach" : "Add to groceries"}
-                </Button>
+                {hasIngredients ? (
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    disabled={busy || asked("groceries")}
+                    onPress={() =>
+                      ask(
+                        "groceries",
+                        askAddToGroceries(recipe.title, chosen, lines),
+                      )
+                    }
+                  >
+                    {asked("groceries")
+                      ? "Asked the Coach"
+                      : "Add to groceries"}
+                  </Button>
+                ) : null}
               </>
             ) : null}
           </Row>

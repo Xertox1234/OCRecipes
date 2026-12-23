@@ -5,6 +5,7 @@
  * them for the user.
  */
 import type { MyRecipeBlock } from "@shared/schemas/coach-blocks";
+import { toTotalTimeMinutes } from "@shared/lib/recipe-time";
 import { cutText } from "../lib/cut-text";
 import { storage } from "../storage";
 
@@ -37,8 +38,8 @@ export async function buildMyRecipeBlock(
       title: cutText(recipe.title, CARD_TITLE_MAX),
       calories: whole(recipe.caloriesPerServing),
       protein: whole(recipe.proteinPerServing),
-      minutes:
-        (recipe.prepTimeMinutes ?? 0) + (recipe.cookTimeMinutes ?? 0) || null,
+      // One part of the time is not the whole, and 0 is not a time.
+      minutes: toTotalTimeMinutes(recipe) || null,
       imageUrl:
         imageUrl && imageUrl.length <= CARD_IMAGE_URL_MAX ? imageUrl : null,
     },

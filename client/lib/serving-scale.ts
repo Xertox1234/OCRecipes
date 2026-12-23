@@ -122,8 +122,8 @@ function isShowableAmount(v: number): boolean {
  */
 export function ownAmount(stored: string | number, tidy: string): string {
   const value = Number(stored);
-  // Written as a fraction already.
-  if (Number.isNaN(value)) return tidy;
+  // A fraction stays as written: tidied, "1/16" would read "0.1".
+  if (Number.isNaN(value)) return String(stored);
   const shown = parseFraction(tidy);
   return shown !== null && Math.abs(shown - value) < 0.001
     ? tidy

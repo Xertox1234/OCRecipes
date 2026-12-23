@@ -263,6 +263,19 @@ describe("meal-plan-recipes storage", () => {
       expect(page.total).toBe(1);
     });
 
+    it("finds a title by its words in any order, and needs them all", async () => {
+      await seedRecipe(testUser.id, { title: "Red curry tofu" });
+      await seedRecipe(testUser.id, { title: "Tofu scramble" });
+      const page = await getUserMealPlanRecipes(
+        testUser.id,
+        10,
+        0,
+        " tofu  curry ",
+      );
+      expect(page.items.map((r) => r.title)).toEqual(["Red curry tofu"]);
+      expect(page.total).toBe(1);
+    });
+
     it("treats % and _ in the title filter as plain characters", async () => {
       await seedRecipe(testUser.id, { title: "Plain soup" });
       const page = await getUserMealPlanRecipes(testUser.id, 10, 0, "%");

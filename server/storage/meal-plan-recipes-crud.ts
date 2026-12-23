@@ -113,9 +113,11 @@ export async function getUserMealPlanRecipes(
   const live = and(
     eq(mealPlanRecipes.userId, userId),
     isNull(mealPlanRecipes.deletedAt),
-    titleQuery
-      ? ilike(mealPlanRecipes.title, `%${escapeLike(titleQuery)}%`)
-      : undefined,
+    // Every word, in any order: "tofu curry" finds "Red curry tofu".
+    ...(titleQuery ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => ilike(mealPlanRecipes.title, `%${escapeLike(word)}%`)),
   );
   const [items, countResult] = await Promise.all([
     db
