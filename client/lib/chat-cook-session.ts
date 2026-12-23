@@ -53,6 +53,8 @@ let session: ChatCookSession | null = null;
 // Saved inside the blob, so a phone shared by two accounts never shows one
 // person the other's recipe. Null: nobody is signed in, nothing is written.
 let owner: string | null = null;
+// Counts what was done here, so a slow read of the disk cannot undo it.
+let changes = 0;
 const listeners = new Set<() => void>();
 
 export function getChatCook(): ChatCookSession | null {
@@ -77,6 +79,7 @@ function show(next: ChatCookSession | null): void {
 }
 
 function save(next: ChatCookSession | null): void {
+  changes++;
   show(next);
   if (owner === null) return;
   const write =
@@ -92,6 +95,9 @@ function change(now: number, patch: Partial<ChatCookSession>): void {
   if (session) save({ ...session, ...patch, at: now });
 }
 
+const isCurrent = (cooking: ChatCookSession, now: number): boolean =>
+  now - cooking.at < KEEP_MS;
+
 function parseSaved(
   raw: string | null,
   userId: string,
@@ -101,7 +107,7 @@ function parseSaved(
   try {
     const saved = chatCookSavedSchema.safeParse(JSON.parse(raw));
     if (!saved.success || saved.data.owner !== userId) return null;
-    return now - saved.data.session.at < KEEP_MS ? saved.data.session : null;
+    return isCurrent(saved.data.session, now) ? saved.data.session : null;
   } catch {
     return null;
   }
@@ -112,19 +118,21 @@ export async function initChatCook(
   userId: string,
   now = Date.now(),
 ): Promise<void> {
-  if (owner !== userId) show(null);
+  if (owner !== userId || (session && !isCurrent(session, now))) show(null);
   owner = userId;
+  const before = changes;
   const raw = await AsyncStorage.getItem(KEY).catch(() => null);
-  // Someone else signed in, or a recipe was started, while it was read.
-  if (owner !== userId || session !== null) return;
+  // Someone else signed in, or cooking was started or ended, while it was read.
+  if (owner !== userId || session !== null || changes !== before) return;
   show(parseSaved(raw, userId, now));
 }
 
-/** Opens a recipe; the one already being cooked stays at its step. */
+/** Opens a recipe; the one being cooked today stays at its step. */
 export function startChatCook(recipe: ChatCookRecipe, now = Date.now()): void {
   if (
     session?.recipeId === recipe.recipeId &&
-    session.recipeType === recipe.recipeType
+    session.recipeType === recipe.recipeType &&
+    isCurrent(session, now)
   ) {
     return;
   }
@@ -174,6 +182,7 @@ export function endChatCook(): void {
  */
 export async function clearChatCook(): Promise<boolean> {
   owner = null;
+  changes++;
   show(null);
   try {
     await AsyncStorage.removeItem(KEY);

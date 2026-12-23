@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { notifyManager } from "@tanstack/react-query";
 import { AccessibilityInfo, Platform } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -305,7 +305,10 @@ export default function WriteCard({
   askAgain,
 }: Props) {
   const haptics = useHaptics();
-  const { save, undo, refresh } = useWriteCard(block.cardId, block.kind);
+  const { save, undo, refresh, reread } = useWriteCard(
+    block.cardId,
+    block.kind,
+  );
   // What this device just did (saved / undone). It wins over the block's
   // status until a refetch catches up — except that a newer card locking
   // this one (replaced / expired) always wins.
@@ -336,8 +339,7 @@ export default function WriteCard({
   // After a save whose outcome is unknown, what this phone did before (an
   // Undo) no longer counts, but only once the chat was really read: until
   // then the card on screen can still be the save before that Undo.
-  const trustServer = (read: boolean) => {
-    if (!read) return;
+  const trustServer = () => {
     // Queued behind the query's own news, so the new card is there first.
     notifyManager.schedule(() => {
       const { unsure, busy } = getWriteCardSession(block.cardId);
@@ -345,9 +347,13 @@ export default function WriteCard({
       update(READ_AGAIN);
     });
   };
-  // That read can fail as well; any later one that brings the card back
-  // different counts the same.
+  // Also when only the newest messages were read again and the card came back
+  // different.
   const said = blockState(block);
+  const latestSaid = useRef(said);
+  useEffect(() => {
+    latestSaid.current = said;
+  }, [said]);
   const { unsure, busy } = session;
   useEffect(() => {
     if (unsure === null || busy || unsure === said) return;
@@ -385,8 +391,14 @@ export default function WriteCard({
         // Refused, or no answer: read how the card really stands. Undo is
         // ready in case it turns out to be saved.
         if (stale) {
-          update({ unsure: said, receipt: undefined, undoVisible: true });
-          void refresh().then(trustServer);
+          // What it says now, not at the tap: a read that came while saving
+          // was not about this save.
+          update({
+            unsure: latestSaid.current,
+            receipt: undefined,
+            undoVisible: true,
+          });
+          void reread().then(trustServer);
         }
       } else {
         update({ error: saveErrorMessage(err) });

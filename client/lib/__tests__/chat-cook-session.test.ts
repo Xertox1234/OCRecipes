@@ -121,6 +121,26 @@ describe("chat cook session", () => {
     expect((await restart("u1", T0 + day)).getChatCook()).toBeNull();
   });
 
+  it("starts yesterday's recipe over when the app was never closed", async () => {
+    const m = await cooking();
+    m.setCookCard(2, T0);
+    m.tapCookTimer("2:0", EIGHT, 2, T0);
+    const day = 24 * 60 * 60 * 1000;
+    m.startChatCook(RECIPE, T0 + day - 1);
+    expect(m.getChatCook()?.card).toBe(2);
+    m.startChatCook(RECIPE, T0 + day);
+    expect(m.getChatCook()).toMatchObject({ card: 0, timers: [] });
+  });
+
+  it("drops yesterday's recipe still in memory when it reads again", async () => {
+    const m = await cooking();
+    const day = 24 * 60 * 60 * 1000;
+    await m.initChatCook("u1", T0 + day - 1);
+    expect(m.getChatCook()).not.toBeNull();
+    await m.initChatCook("u1", T0 + day);
+    expect(m.getChatCook()).toBeNull();
+  });
+
   it("never shows one account's recipe to another", async () => {
     await cooking();
     expect((await restart("u2")).getChatCook()).toBeNull();
@@ -163,6 +183,27 @@ describe("chat cook session", () => {
     );
     await reading;
     expect(m.getChatCook()?.title).toBe("Soup");
+  });
+
+  it("does not bring back a recipe when another was ended during the read", async () => {
+    let answer: (raw: string | null) => void = () => {};
+    storage.getItem.mockReturnValue(
+      new Promise<string | null>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const m = await load();
+    const reading = m.initChatCook("u1", T0);
+    m.startChatCook({ ...RECIPE, recipeId: 8, title: "Soup" }, T0);
+    m.endChatCook();
+    answer(
+      JSON.stringify({
+        owner: "u1",
+        session: { ...RECIPE, card: 2, timers: [], at: T0 },
+      }),
+    );
+    await reading;
+    expect(m.getChatCook()).toBeNull();
   });
 
   it("keeps cooking when the phone refuses to save", async () => {

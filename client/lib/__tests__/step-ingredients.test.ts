@@ -89,6 +89,65 @@ describe("stepIngredients", () => {
     expect(named("Add the salt", "salt", "salt")).toEqual(["salt"]);
   });
 
+  it.each([
+    ["Brown the chicken breasts", "boneless, skinless chicken breasts"],
+    ["Add the parsley", "fresh, chopped parsley"],
+    ["Slice the tomatoes", "large, ripe tomatoes"],
+    ["Brown the chicken", "bone-in, skin-on chicken thighs"],
+    ["Add the cloves", "ground cloves, divided"],
+    ["Season with pepper", "salt and pepper to taste"],
+    ["Add salt", "salt to taste"],
+    ["Melt the butter", "butter for greasing, softened"],
+    ["Heat the oil", "olive oil for frying"],
+    ["Add water", "water as needed"],
+    ["Add the chillies", "chilli"],
+    ["Add the chili", "green chilies"],
+    ["Slice the chilli", "red chillies"],
+    ["Add the chiles", "chile"],
+    ["Add the stock", "low-salt chicken stock."],
+  ])("sees past how the recipe writes it: %s / %s", (step, name) => {
+    expect(named(step, name)).toEqual([name]);
+  });
+
+  it.each(["half and half", "half-and-half", "half & half", "half/half"])(
+    "takes %s as one thing, however it is written",
+    (name) => {
+      expect(named("Season and serve", name)).toEqual([]);
+      expect(named("Cut it in half", name)).toEqual([]);
+      expect(named("Add half the beans", name)).toEqual([]);
+      expect(named("Pour in the half-and-half", name)).toEqual([name]);
+      expect(named("Pour in the half and half", name)).toEqual([name]);
+    },
+  );
+
+  it.each([
+    ["Brown the chicken", "chicken or vegetable stock"],
+    ["Brown the beef", "beef or chicken broth"],
+    ["Scatter the olives", "olive or vegetable oil"],
+    ["Fry until red", "red or green pepper"],
+  ])("does not take half of a shared name: %s / %s", (step, name) => {
+    expect(named(step, name)).toEqual([]);
+  });
+
+  it("still finds either of two names, and what they share", () => {
+    const stock = "chicken or vegetable stock";
+    expect(named("Pour in the stock", stock)).toEqual([stock]);
+    expect(named("Pour in the chicken stock", stock)).toEqual([stock]);
+    expect(named("Melt the butter", "butter or olive oil")).toEqual([
+      "butter or olive oil",
+    ]);
+    expect(named("Add the water", "water or chicken stock")).toEqual([
+      "water or chicken stock",
+    ]);
+  });
+
+  it("does not take garlic cloves for the spice", () => {
+    const both = ["ground cloves", "garlic"];
+    expect(named("Chop the garlic cloves", ...both)).toEqual(["garlic"]);
+    expect(named("Add the garlic and cloves", ...both)).toEqual(both);
+    expect(named("Add the garlic, cloves and cumin", ...both)).toEqual(both);
+  });
+
   it("is empty for a step that names nothing", () => {
     expect(named("Preheat the oven.", "beans")).toEqual([]);
     expect(named("Stir.", "")).toEqual([]);
