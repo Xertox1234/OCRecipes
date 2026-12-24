@@ -128,3 +128,111 @@ describe("useWriteCard", () => {
     await expect(result.current.reread()).resolves.toBeUndefined();
   });
 });
+
+// L1: a save must not refetch every page of history when the card is recent.
+describe("useWriteCard: which timeline pages a save refetches", () => {
+  const cardMessage = (id: number, cardId: string) => ({
+    id,
+    conversationId: 1,
+    role: "assistant",
+    content: "",
+    createdAt: "2026-12-22T12:00:00Z",
+    metadata: { blocks: [{ type: "write_card", cardId }] },
+  });
+  const pages = (cardOnNewest: boolean) => ({
+    pages: [
+      {
+        messages: [cardMessage(20, cardOnNewest ? "card-1" : "other")],
+        hasMore: true,
+      },
+      {
+        messages: [cardMessage(10, cardOnNewest ? "other" : "card-1")],
+        hasMore: false,
+      },
+    ],
+    pageParams: [undefined, 20],
+  });
+
+  function setup(cardOnNewest: boolean, newestRead: () => Promise<unknown>) {
+    mockApiRequest.mockReset();
+    mockApiRequest.mockImplementation((method: string) =>
+      method === "GET"
+        ? newestRead()
+        : Promise.resolve({
+            json: () => Promise.resolve({ receipt: "saved" }),
+          }),
+    );
+    const { wrapper, queryClient } = createQueryWrapper();
+    queryClient.setQueryData(COACH_TIMELINE_KEY, pages(cardOnNewest));
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hook = renderHook(() => useWriteCard("card-1", "food"), { wrapper });
+    return { ...hook, invalidate, queryClient };
+  }
+  const read = () =>
+    Promise.resolve({
+      json: () =>
+        Promise.resolve({
+          messages: [cardMessage(20, "card-1")],
+          hasMore: true,
+        }),
+    });
+  const reads = () => mockApiRequest.mock.calls.filter((c) => c[0] === "GET");
+  const wholeTimeline = { queryKey: ["/api/chat/timeline"] };
+
+  it("reads only the newest page for a card on a recent reply", async () => {
+    const { result, invalidate } = setup(true, read);
+    await act(async () => void (await result.current.save({})));
+    await vi.waitFor(() => expect(reads()).toHaveLength(1));
+    expect(reads()[0][1]).toBe("/api/chat/timeline?limit=50");
+    expect(invalidate).not.toHaveBeenCalledWith(wholeTimeline);
+    // A stretch of the past is marked stale all the same.
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["/api/chat/timeline", "past"],
+    });
+  });
+
+  it("refetches every page for a card on an older one", async () => {
+    const { result, invalidate } = setup(false, read);
+    await act(async () => void (await result.current.save({})));
+    expect(invalidate).toHaveBeenCalledWith(wholeTimeline);
+  });
+
+  it("falls back to the whole timeline when the newest page can't be read", async () => {
+    const { result, invalidate } = setup(true, () =>
+      Promise.reject(new TypeError("Network request failed")),
+    );
+    await act(async () => void (await result.current.save({})));
+    await vi.waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith(wholeTimeline),
+    );
+  });
+});
+
+describe("useWriteCard: a card far down the newest page", () => {
+  it("refetches every page", async () => {
+    mockApiRequest.mockReset();
+    mockApiRequest.mockResolvedValue({
+      json: () => Promise.resolve({ receipt: "saved" }),
+    });
+    const { wrapper, queryClient } = createQueryWrapper();
+    const messages = Array.from({ length: 30 }, (_, i) => ({
+      id: 100 - i,
+      metadata: {
+        blocks: [{ type: "write_card", cardId: i === 25 ? "card-1" : "x" }],
+      },
+    }));
+    queryClient.setQueryData(COACH_TIMELINE_KEY, {
+      pages: [{ messages, hasMore: false }],
+      pageParams: [undefined],
+    });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useWriteCard("card-1", "food"), {
+      wrapper,
+    });
+    await act(async () => void (await result.current.save({})));
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["/api/chat/timeline"],
+    });
+    expect(mockApiRequest.mock.calls.some((c) => c[0] === "GET")).toBe(false);
+  });
+});

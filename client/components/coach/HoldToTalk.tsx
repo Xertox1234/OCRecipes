@@ -85,13 +85,17 @@ export function useHoldToTalk({
     pendingSend.current = false;
     setMode("off");
     const text = transcriptRef.current.trim();
-    if (text && onSend(text) !== false) {
+    // The recognizer can also finish with no words and no error at all.
+    if (!text) onError?.("Didn't catch that. Try again.");
+    else if (onSend(text) !== false) {
       AccessibilityInfo.announceForAccessibility("Sent");
     }
   };
 
   useEffect(() => {
     if (!pendingSend.current || (isListening && !isFinal)) return;
+    // Nothing was heard: the error below ends the turn and says so.
+    if (errorKind === "no-speech" && !transcriptRef.current.trim()) return;
     deliver();
   });
 
@@ -117,6 +121,8 @@ export function useHoldToTalk({
       onError?.("Allow the microphone in Settings to talk to the Coach.");
     } else if (errorKind === "failed") {
       onError?.("Couldn't hear that. Try again.");
+    } else {
+      onError?.("Didn't catch that. Try again.");
     }
   }, [errorKind, onError]);
 
@@ -165,7 +171,10 @@ export function useHoldToTalk({
     const outcome = canceled
       ? "cancel"
       : releaseOutcome(phaseRef.current, transcriptRef.current);
-    if (outcome === "send") send();
+    // Let go before the first words showed, with the mic already on: they
+    // may still be on their way, so wait for the recognizer's last result.
+    if (outcome === "send" || (outcome === "nothing" && listeningRef.current))
+      send();
     else if (outcome !== "keep") cancel();
   };
 

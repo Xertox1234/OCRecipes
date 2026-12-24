@@ -4,6 +4,18 @@
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
 import { ownAmount, scaleIngredientQuantity } from "@/lib/serving-scale";
+import { fullRecipeSchema, type FullRecipe } from "@shared/schemas/full-recipe";
+
+export type { FullRecipe };
+
+/**
+ * Checked at render, not in a `queryFn`: the query's cache is shared with the
+ * recipe page and cook mode, which read more of it. Null: not a recipe.
+ */
+export function readFullRecipe(data: unknown): FullRecipe | null {
+  const parsed = fullRecipeSchema.safeParse(data);
+  return parsed.success ? parsed.data : null;
+}
 
 /** The facts the recipe states; one it doesn't (null) is left out. */
 export function heroMeta(r: {

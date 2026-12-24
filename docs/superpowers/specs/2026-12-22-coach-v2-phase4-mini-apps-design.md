@@ -143,9 +143,9 @@ Small PRs, each with a failing test first and one review pass.
 10. Side menu entries that open the views without the Coach.
 11. Hands-free words: the phone trial, then the build.
 
-Audit Low findings in the same files get fixed along the way
-(`todos/P3-2026-12-19-coach-v2-audit-low-findings.md`): L1 (every save re-reads the whole chat), L12
-to L15 and L18 with their cards, L22 to L24 with the accessibility work.
+The audit Low findings planned to be fixed along the way (L1, L12 to L15 and L22 to L24) are
+closed: `todos/archive/P3-2026-12-19-coach-v2-audit-low-findings.md`. L18 still needs a phone check:
+`todos/P3-2026-12-24-coach-v2-phone-checks.md`.
 
 ## Testing
 

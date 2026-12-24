@@ -252,9 +252,13 @@ export function useCoachHomeTurn({
   // Later refreshes for an answer that was not in the first refetch (an
   // upload with no reply, a refetch that failed).
   const refreshTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // An answer can arrive after the screen is gone: no new timers then.
+  const mountedRef = useRef(false);
   useEffect(() => {
+    mountedRef.current = true;
     const timers = refreshTimers.current;
     return () => {
+      mountedRef.current = false;
       if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
       timers.forEach(clearTimeout);
     };
@@ -271,6 +275,7 @@ export function useCoachHomeTurn({
   const refreshSoon = (
     onLast?: (outcome: "saved" | "nothing" | "unread") => void,
   ) => {
+    if (!mountedRef.current) return;
     LATE_REFRESH_MS.forEach((ms, i) => {
       const last = i === LATE_REFRESH_MS.length - 1;
       refreshTimers.current.push(
@@ -321,6 +326,10 @@ export function useCoachHomeTurn({
       },
       onSettled: async (_id, failure, _sentBrief, replyText) => {
         cancelPhotoAnnounce();
+        // As a typed send does: find a live main chat for the retry.
+        if (failure?.chatGone) {
+          void queryClient.invalidateQueries({ queryKey: MAIN_COACH_KEY });
+        }
         // Refetch on failure too: the server may have stored the turn.
         await refreshCoachTimeline(queryClient);
         setPhotoKind(null);

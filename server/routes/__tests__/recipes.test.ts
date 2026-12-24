@@ -17,6 +17,8 @@ import {
   createMockCommunityRecipe,
   createMockMealPlanRecipe,
 } from "../../__tests__/factories";
+import { fullRecipeSchema } from "@shared/schemas/full-recipe";
+import { expectResponseToMatch } from "../../../test/utils/expect-response-schema";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -527,6 +529,7 @@ describe("Recipes Routes", () => {
 
       expect(res.status).toBe(200);
       expect(res.body.authorId).toBeUndefined();
+      expectResponseToMatch(res.body, fullRecipeSchema);
     });
 
     it("returns 404 for private recipe of another user", async () => {

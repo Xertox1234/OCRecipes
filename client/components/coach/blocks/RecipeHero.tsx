@@ -35,20 +35,11 @@ import {
   askAddToGroceries,
   askAddToPlan,
   heroMeta,
+  readFullRecipe,
   scaledIngredientLines,
   yieldChoices,
   type RecipeAsk,
 } from "./recipe-hero-utils";
-
-interface FullRecipe {
-  servings: number | null;
-  ingredients: {
-    name: string;
-    quantity: string | null;
-    unit: string | null;
-  }[];
-  instructions: string[];
-}
 
 interface Props {
   block: RecipeCard | MyRecipeBlock;
@@ -82,12 +73,14 @@ export default function RecipeHero({
     tapped.has(which) || (sentAsks?.has(which) ?? false);
   // Every `recipe_card` source is a community recipe id (as in RecipeCard).
   const own = block.type === "my_recipe";
-  const full = useQuery<FullRecipe>({
+  // A card with no real id has no recipe to read, so no toggle either.
+  const readable = recipe.recipeId > 0;
+  const full = useQuery<unknown>({
     // The recipe page's and cook mode's own keys (see useCookRecipe).
     ...(own
       ? mealPlanRecipeDetailQueryOptions(recipe.recipeId)
       : { queryKey: [`/api/recipes/${recipe.recipeId}`] }),
-    enabled: open && recipe.recipeId > 0,
+    enabled: open && readable,
     meta: { silentError: true },
   });
   const meta = heroMeta(
@@ -106,11 +99,12 @@ export default function RecipeHero({
     recipeId: recipe.recipeId,
     recipeType: own ? "mealPlan" : "community",
   };
+  const fullRecipe = full.data ? readFullRecipe(full.data) : null;
   const status = !open
     ? "closed"
-    : full.isError
+    : full.isError || (full.data && !fullRecipe)
       ? "error"
-      : full.data
+      : fullRecipe
         ? "ready"
         : "loading";
 
@@ -165,18 +159,20 @@ export default function RecipeHero({
         </Stack>
       );
     }
-    if (!full.data)
+    if (!fullRecipe)
       return <SkeletonCard label="Getting the recipe" lines={4} />;
     // A recipe with no stated yield shows its own amounts, unscaled.
     const base =
-      full.data.servings && full.data.servings > 0 ? full.data.servings : null;
+      fullRecipe.servings && fullRecipe.servings > 0
+        ? fullRecipe.servings
+        : null;
     const chosen = base == null ? null : (servings ?? base);
     const lines =
       base == null || chosen == null
-        ? scaledIngredientLines(full.data.ingredients, 1, 1)
-        : scaledIngredientLines(full.data.ingredients, base, chosen);
+        ? scaledIngredientLines(fullRecipe.ingredients, 1, 1)
+        : scaledIngredientLines(fullRecipe.ingredients, base, chosen);
     // One of the user's own may have been saved without either.
-    const hasSteps = full.data.instructions.some((s) => s.trim().length > 0);
+    const hasSteps = fullRecipe.instructions.some((s) => s.trim().length > 0);
     const hasIngredients = lines.length > 0;
     return (
       <Stack gap="md">
@@ -211,7 +207,7 @@ export default function RecipeHero({
             <View accessibilityRole="header">
               <KitText variant="caption">Steps</KitText>
             </View>
-            {full.data.instructions.map((step, i) => (
+            {fullRecipe.instructions.map((step, i) => (
               <View
                 key={`${i}-${step}`}
                 style={styles.step}
@@ -283,6 +279,8 @@ export default function RecipeHero({
     );
   };
 
+  const toggleText = open ? "Show less" : "Show recipe";
+
   // The photo, title and toggle stay mounted; only the body morphs, so a
   // screen reader keeps its place on the toggle and the photo doesn't reload.
   return (
@@ -311,15 +309,17 @@ export default function RecipeHero({
         <Morph stage={status === "ready" ? "full" : status}>
           {open ? body() : null}
         </Morph>
-        <Button
-          variant="ghost"
-          size="compact"
-          onPress={() => setOpen(!open)}
-          expanded={open}
-          accessibilityLabel={`Full recipe, ${recipe.title}`}
-        >
-          {open ? "Show less" : "Show recipe"}
-        </Button>
+        {readable ? (
+          <Button
+            variant="ghost"
+            size="compact"
+            onPress={() => setOpen(!open)}
+            expanded={open}
+            accessibilityLabel={`${toggleText}, ${recipe.title}`}
+          >
+            {toggleText}
+          </Button>
+        ) : null}
       </Stack>
     </View>
   );

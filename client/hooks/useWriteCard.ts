@@ -1,13 +1,19 @@
 import {
   onlineManager,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 import { OfflineError } from "@/lib/api-error";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { writeCardRefreshKeys } from "@/lib/write-card-refresh";
-import { COACH_TIMELINE_KEY } from "@/hooks/useCoachTimeline";
+import {
+  COACH_TIMELINE_KEY,
+  TIMELINE_PAGE_SIZE,
+  refreshCoachTimeline,
+} from "@/hooks/useCoachTimeline";
+import type { TimelinePage } from "@/components/coach/timeline-utils";
 import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import type {
   WriteCardKind,
@@ -39,6 +45,45 @@ function nextTimelineRead(queryClient: QueryClient): Promise<void> {
 }
 
 /**
+ * The card's reply is so new that reading the newest page reads it again.
+ * Half a page, so it stays in that read unless more than 25 messages arrived.
+ */
+function cardIsRecent(queryClient: QueryClient, cardId: string): boolean {
+  const cached =
+    queryClient.getQueryData<InfiniteData<TimelinePage>>(COACH_TIMELINE_KEY);
+  const newest = cached?.pages[0]?.messages ?? [];
+  return newest.slice(0, TIMELINE_PAGE_SIZE / 2).some((m) => {
+    const blocks = (m.metadata as { blocks?: unknown } | null | undefined)
+      ?.blocks;
+    return (
+      Array.isArray(blocks) &&
+      blocks.some((b: { cardId?: unknown } | null) => b?.cardId === cardId)
+    );
+  });
+}
+
+/**
+ * Reads the card's new state into the timeline; false when it was not read.
+ * A recent card needs the newest page only. An older one can sit on any page,
+ * so every loaded page is refetched, as it is when that one read fails.
+ */
+async function refreshCardTimeline(
+  queryClient: QueryClient,
+  cardId: string,
+): Promise<boolean> {
+  if (cardIsRecent(queryClient, cardId)) {
+    void queryClient.invalidateQueries({
+      queryKey: [...COACH_TIMELINE_KEY, "past"],
+    });
+    if (await refreshCoachTimeline(queryClient)) return true;
+  }
+  await queryClient.invalidateQueries({ queryKey: [...COACH_TIMELINE_KEY] });
+  // Only a read that worked clears the mark; a failed or offline one
+  // resolves too.
+  return queryClient.getQueryState(COACH_TIMELINE_KEY)?.isInvalidated === false;
+}
+
+/**
  * Save and Undo for one Coach write card (spec 2026-11-09). The server saves
  * from the card it stored; this sends only the user's edits. On success the
  * chat's messages are refetched so every card shows its current state, and
@@ -57,23 +102,14 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
     }
     void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
     // The new Coach home (coachV2) reads cards from the timeline.
-    // Every page, not just the newest: the live card can sit on a reply far
-    // back in the timeline.
-    const timeline = queryClient.invalidateQueries({
-      queryKey: [...COACH_TIMELINE_KEY],
-    });
+    const timeline = refreshCardTimeline(queryClient, cardId);
     void queryClient.invalidateQueries({
       predicate: (q) =>
         typeof q.queryKey[0] === "string" &&
         q.queryKey[0].startsWith("/api/chat/conversations/") &&
         q.queryKey[0].endsWith("/messages"),
     });
-    await timeline;
-    // Only a read that worked clears the mark; a failed or offline one
-    // resolves too.
-    return (
-      queryClient.getQueryState(COACH_TIMELINE_KEY)?.isInvalidated === false
-    );
+    return timeline;
   };
 
   // Refreshes, and resolves once the chat was really read: now, or at a later

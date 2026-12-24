@@ -4,6 +4,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { Slider } from "../Slider";
+import { Colors } from "@/constants/theme";
+import { contrastRatio } from "../../../../test/utils/wcag-contrast";
 import { PortionRuler } from "../PortionRuler";
 import { Stepper } from "../Stepper";
 import { ChoiceChips } from "../ChoiceChips";
@@ -137,5 +139,49 @@ describe("ChoiceChips", () => {
     expect(screen.getByRole("radiogroup")).toBeDefined();
     fireEvent.click(screen.getByText("Lightly"));
     expect(onChange).toHaveBeenCalledWith("light");
+  });
+});
+
+describe("Slider contrast (WCAG 1.4.11, 3:1)", () => {
+  it.each(["light", "dark"] as const)(
+    "outlines the track and thumb in a colour seen on every %s surface",
+    (mode) => {
+      const c = Colors[mode];
+      for (const surface of [
+        c.backgroundRoot,
+        c.backgroundSecondary,
+        c.surface,
+      ]) {
+        expect(contrastRatio(c.textSecondary, surface)).toBeGreaterThanOrEqual(
+          3,
+        );
+      }
+    },
+  );
+
+  it("draws both outlines with that colour", () => {
+    renderComponent(
+      <Slider
+        label="Spice"
+        value={2}
+        min={0}
+        max={5}
+        step={1}
+        onChange={vi.fn()}
+      />,
+    );
+    const control = screen.getByLabelText("Spice");
+    const outlines = Array.from(control.querySelectorAll("*"))
+      .map((el) =>
+        Object.assign(
+          {},
+          ...[reactProps(el as HTMLElement).style].flat(Infinity),
+        ),
+      )
+      .filter((st: { borderColor?: string }) => st.borderColor);
+    expect(outlines).toHaveLength(2);
+    for (const st of outlines as { borderColor: string }[]) {
+      expect(st.borderColor).toBe(Colors.light.textSecondary);
+    }
   });
 });

@@ -154,3 +154,21 @@ it("follows a rating that reaches the reply from elsewhere", () => {
   rerender({ metadata: null });
   expect(result.current.rating).toBeNull();
 });
+
+// L11: the server's answer is checked before it goes into the caches.
+it("keeps the thumb and leaves the cache alone when the answer can't be read", async () => {
+  mockApiRequest.mockResolvedValue({
+    json: () => Promise.resolve({ feedback: { rating: "meh" } }),
+  });
+  const { result, queryClient } = setup();
+
+  await act(async () => {
+    await result.current.rate("up");
+  });
+
+  expect(result.current.rating).toBe("up");
+  expect(result.current.error).toBeNull();
+  expect(queryClient.getQueryData(chatMessagesKey(3))).toEqual([
+    { id: 9, metadata: null },
+  ]);
+});

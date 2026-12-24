@@ -19,6 +19,8 @@ export interface CoachPhotoFailure {
    * empty and can be removed. Unset for every other failure.
    */
   storedNothing?: true;
+  /** The chat is gone: look for the main one again before the next send. */
+  chatGone?: boolean;
 }
 
 /** What was sent: a photo, or a barcode read by the live scanner. */
@@ -58,6 +60,14 @@ export function coachPhotoFailure(
   const copy = COPY[kind];
   if (err instanceof ApiError) {
     switch (err.code) {
+      case ErrorCode.NOT_FOUND:
+        // The chat it was sent to was deleted.
+        return {
+          atDailyLimit: false,
+          message: copy.fallback,
+          maybeSaved: false,
+          chatGone: true,
+        };
       case ErrorCode.DAILY_LIMIT_REACHED:
         return {
           atDailyLimit: true,

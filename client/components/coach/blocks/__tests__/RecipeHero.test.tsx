@@ -88,7 +88,7 @@ describe("the user's own recipe", () => {
   };
   const open = (onAction = vi.fn()) => {
     renderComponent(<RecipeHero block={own} onAction={onAction} />);
-    fireEvent.click(screen.getByLabelText("Full recipe, Red curry tofu"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Red curry tofu"));
     return onAction;
   };
 
@@ -199,7 +199,7 @@ describe("RecipeHero", () => {
 
   it("grows into the full recipe: yield, ingredients and steps", () => {
     setup();
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     expect(screen.getByText("1 cup berries")).toBeDefined();
     expect(screen.getByText("Blend until smooth.")).toBeDefined();
     fireEvent.click(screen.getByLabelText("4 servings"));
@@ -209,7 +209,7 @@ describe("RecipeHero", () => {
 
   it("asks the Coach to add to the plan and groceries, so a card confirms", () => {
     const { onAsk } = setup();
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     fireEvent.click(screen.getByLabelText("4 servings"));
     fireEvent.click(screen.getByLabelText("Add to plan"));
     expect(onAsk).toHaveBeenCalledWith(
@@ -225,7 +225,7 @@ describe("RecipeHero", () => {
 
   it("starts cook mode on the recipe, for the servings picked", () => {
     const { onAction } = setup();
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     fireEvent.click(screen.getByLabelText("4 servings"));
     fireEvent.click(screen.getByLabelText("Start cooking Berry smoothie"));
     expect(onAction).toHaveBeenCalledWith({
@@ -243,7 +243,7 @@ describe("RecipeHero", () => {
   it("offers the recipe page when the full recipe can't load", () => {
     query.current = { data: undefined, isError: true, isLoading: false };
     const { onAction } = setup();
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     fireEvent.click(screen.getByLabelText("Open the recipe page"));
     expect(onAction).toHaveBeenCalledWith({
       type: "navigate",
@@ -254,7 +254,7 @@ describe("RecipeHero", () => {
 
   it("is read-only without actions: no add or cook buttons", () => {
     renderComponent(<RecipeHero block={block} />);
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     expect(screen.queryByLabelText("Add to plan")).toBeNull();
     expect(screen.queryByLabelText("Start cooking Berry smoothie")).toBeNull();
   });
@@ -265,14 +265,14 @@ describe("RecipeHero", () => {
       queryKey: ["/api/recipes/42"],
       enabled: false,
     });
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     expect(seen.at(-1)).toMatchObject({ enabled: true });
   });
 
   it("shows a skeleton while the recipe loads", () => {
     query.current = { data: undefined, isError: false, isLoading: true };
     setup();
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     expect(screen.getByLabelText("Getting the recipe")).toBeDefined();
   });
 
@@ -283,7 +283,7 @@ describe("RecipeHero", () => {
       isLoading: false,
     };
     const { onAsk } = setup();
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     expect(screen.queryByLabelText("2 servings")).toBeNull();
     expect(screen.getByText("1 cup berries")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Add to groceries"));
@@ -298,7 +298,7 @@ describe("RecipeHero", () => {
     const { rerender } = renderComponent(
       <RecipeHero block={block} onAsk={onAsk} busy />,
     );
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     fireEvent.click(screen.getByLabelText("Add to plan"));
     expect(onAsk).not.toHaveBeenCalled();
     rerender(<RecipeHero block={block} onAsk={onAsk} />);
@@ -311,7 +311,7 @@ describe("RecipeHero", () => {
   it("gives the ask back when the message could not be sent", async () => {
     const onAsk = vi.fn().mockResolvedValue(false);
     renderComponent(<RecipeHero block={block} onAsk={onAsk} />);
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     fireEvent.click(screen.getByLabelText("Add to plan"));
     // Not marked as asked: nothing went to the Coach.
     expect(await screen.findByLabelText("Add to plan")).toBeDefined();
@@ -328,10 +328,44 @@ describe("RecipeHero", () => {
     renderComponent(
       <RecipeHero block={block} onAsk={vi.fn()} asked={new Set(["plan"])} />,
     );
-    fireEvent.click(screen.getByLabelText("Full recipe, Berry smoothie"));
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
     // The spoken name is the visible text, not a fixed "Add to plan".
     expect(screen.getByLabelText("Asked the Coach")).toBeDefined();
     expect(screen.queryByLabelText("Add to plan")).toBeNull();
     expect(screen.getByLabelText("Add to groceries")).toBeDefined();
+  });
+});
+
+describe("a recipe that can't be read", () => {
+  it("shows the failure line when the answer is not a recipe", () => {
+    query.current = {
+      data: { error: "nope" },
+      isError: false,
+      isLoading: false,
+    };
+    setup();
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
+    expect(
+      screen.getByText("The full recipe didn't load here.", {
+        exact: false,
+      }),
+    ).toBeDefined();
+  });
+
+  it.each([0, -1])("offers no full recipe for id %i", (recipeId) => {
+    renderComponent(
+      <RecipeHero
+        block={{ ...block, recipe: { ...block.recipe, recipeId } }}
+      />,
+    );
+    expect(screen.queryByText("Show recipe")).toBeNull();
+  });
+});
+
+describe("the toggle's spoken name", () => {
+  it("starts with the words on it, closed and open", () => {
+    setup();
+    fireEvent.click(screen.getByLabelText("Show recipe, Berry smoothie"));
+    expect(screen.getByLabelText("Show less, Berry smoothie")).toBeDefined();
   });
 });

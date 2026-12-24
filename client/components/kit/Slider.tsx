@@ -144,7 +144,10 @@ export function Slider({
           <View
             style={[
               styles.track,
-              { backgroundColor: theme.backgroundTertiary },
+              {
+                backgroundColor: theme.backgroundTertiary,
+                borderColor: theme.textSecondary,
+              },
             ]}
           >
             <Animated.View
@@ -154,7 +157,10 @@ export function Slider({
           <Animated.View
             style={[
               styles.thumb,
-              { backgroundColor: theme.surface, borderColor: theme.border },
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.textSecondary,
+              },
               thumbStyle,
             ]}
           />
@@ -168,9 +174,11 @@ const styles = StyleSheet.create({
   wrap: { gap: Spacing.xs },
   header: { flexDirection: "row", justifyContent: "space-between" },
   hit: { height: 44, justifyContent: "center" },
+  // Outlines at 3:1 on every surface (WCAG 1.4.11); the fills alone are not.
   track: {
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
+    borderWidth: 1,
     marginHorizontal: THUMB / 2,
     overflow: "hidden",
   },
@@ -181,6 +189,6 @@ const styles = StyleSheet.create({
     width: THUMB,
     height: THUMB,
     borderRadius: THUMB / 2,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 2,
   },
 });

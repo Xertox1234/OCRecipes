@@ -269,3 +269,70 @@ describe("the mic while a step is open", () => {
     expect(speech.current.cancelListening).toHaveBeenCalled();
   });
 });
+
+describe("letting go quickly, or saying nothing", () => {
+  const noSpeech = () => {
+    speech.current = {
+      ...speech.current,
+      isListening: false,
+      errorKind: "no-speech",
+    } as typeof speech.current;
+  };
+
+  it("waits for the last words when let go before the first ones show", () => {
+    const onSend = vi.fn();
+    const { rerender } = renderComponent(<Harness onSend={onSend} />);
+    gesture("hold");
+    hear("", { isListening: true });
+    rerender(<Harness onSend={onSend} />);
+    gesture("let go");
+    expect(speech.current.stopListening).toHaveBeenCalled();
+    hear("a soup", { isListening: false, isFinal: true });
+    rerender(<Harness onSend={onSend} />);
+    expect(onSend).toHaveBeenCalledWith("a soup");
+  });
+
+  it("sends nothing and says so when nothing was heard after all", () => {
+    const onSend = vi.fn();
+    const onError = vi.fn();
+    const view = () => <Harness onSend={onSend} onError={onError} />;
+    const { rerender } = renderComponent(view());
+    gesture("hold");
+    hear("", { isListening: true });
+    rerender(view());
+    gesture("let go");
+    noSpeech();
+    rerender(view());
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith("Didn't catch that. Try again.");
+  });
+
+  it("says so when the recognizer just ends with no words", () => {
+    const onSend = vi.fn();
+    const onError = vi.fn();
+    const view = () => <Harness onSend={onSend} onError={onError} />;
+    const { rerender } = renderComponent(view());
+    gesture("hold");
+    hear("", { isListening: true });
+    rerender(view());
+    gesture("let go");
+    hear("", { isListening: false });
+    rerender(view());
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      "Didn't catch that. Try again.",
+    );
+  });
+
+  it("says so when a hands-free turn hears nothing", () => {
+    const onError = vi.fn();
+    const view = () => <Harness onSend={vi.fn()} onError={onError} />;
+    speech.current.isListening = true;
+    const { rerender } = renderComponent(view());
+    fireEvent.click(screen.getByLabelText("Talk to the Coach"));
+    noSpeech();
+    rerender(view());
+    expect(onError).toHaveBeenCalledWith("Didn't catch that. Try again.");
+    expect(screen.queryByText("Listening hands-free")).toBeNull();
+  });
+});

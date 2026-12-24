@@ -21,6 +21,8 @@ import {
   EmptyPantryError,
   type GeneratedMealPlan,
 } from "../../services/pantry-meal-plan";
+import { fullRecipeSchema } from "@shared/schemas/full-recipe";
+import { expectResponseToMatch } from "../../../test/utils/expect-response-schema";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -272,6 +274,7 @@ describe("Meal Plan Routes", () => {
 
       expect(res.status).toBe(200);
       expect(res.body.title).toBe("Chicken Salad");
+      expectResponseToMatch(res.body, fullRecipeSchema);
     });
 
     it("returns 404 for other user's recipe", async () => {
