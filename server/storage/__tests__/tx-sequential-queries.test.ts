@@ -72,7 +72,7 @@ vi.mock("../../lib/image-store", () => ({
 
 const { disableMfa } = await import("../mfa");
 const { deleteMealPlanRecipe } = await import("../meal-plan-recipes-crud");
-const { deleteCommunityRecipe } = await import("../community-recipes");
+const { deleteCommunityRecipe } = await import("../community-recipe-delete");
 const { countRecipeGenerationsToday } = await import("../chat-quota");
 type ChatTx = Parameters<typeof countRecipeGenerationsToday>[0];
 

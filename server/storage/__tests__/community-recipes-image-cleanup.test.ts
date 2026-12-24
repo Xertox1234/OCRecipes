@@ -44,9 +44,8 @@ vi.mock("../../lib/fire-and-forget", () => ({
   },
 }));
 
-const { deleteCommunityRecipe, updateCommunityRecipeImageUrl } = await import(
-  "../community-recipes"
-);
+const { deleteCommunityRecipe } = await import("../community-recipe-delete");
+const { updateCommunityRecipeImageUrl } = await import("../community-recipes");
 
 const CDN = "https://cdn.example.test";
 const SHARED_IMAGE = `${CDN}/recipe-images/shared.jpg`;
