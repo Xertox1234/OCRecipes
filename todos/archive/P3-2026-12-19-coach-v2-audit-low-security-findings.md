@@ -37,7 +37,7 @@ Deferred at triage (owner chose "Fix all Medium"). L6–L8 are reviewer reports 
 ### 2026-12-24
 
 - Criterion 1 evidence: route tests in chat-photo, chat-barcode and recipe-chat tests. recipe-chat's upload-image route returned a message row too and is covered.
-- Criterion 2 evidence: server/routes/coach-timeline.ts (inline `rateLimit`), server/routes/**tests**/chat-rate-limits.test.ts. Same limit, key and message; each route now counts on its own instead of sharing the factory's pool with the chat reads.
-- Criterion 3 evidence: scripts/**tests**/feedback-review.test.ts. Reproduced with a localhost URL and a server answering as another machine. A database inside a container, or a role that may not call pg_read_file, now needs --allow-prod.
+- Criterion 2 evidence: server/routes/coach-timeline.ts (inline `rateLimit`), `server/routes/__tests__/chat-rate-limits.test.ts`. Same limit, key and message; each route now counts on its own instead of sharing the factory's pool with the chat reads.
+- Criterion 3 evidence: `scripts/__tests__/feedback-review.test.ts`. Reproduced with a localhost URL and a server answering as another machine. A database inside a container, or a role that may not call pg_read_file, now needs --allow-prod.
 - Criterion 4 evidence: reproduced in chat-feedback-review.test.ts and feedback-review.test.ts. Enforced in code: Coach chats only, and stdout may not be a file. Not enforced: a pipe (`| tee`), and rewriting a case in your own words.
 - Criterion 5 evidence: reproduced in chat-message-feedback.test.ts. Only setting a rating is restricted; clearing is not.

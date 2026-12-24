@@ -6,7 +6,7 @@ module: server
 severity: medium
 tags: [security, ai-prompting, api, architecture]
 symptoms: [A coach or recipe-chat reply passes containsDangerousDietaryAdvice but the card on screen shows the phrase, A JSON escape such as   inside a fenced block hides a phrase from a regex screen, A reply with a stray fence marker or a trailing no-break space is decoded by the reader but not by the screen, A second feature reuses an AI generator and shows its output with no unsafe-advice screen]
-applies_to: ["server/lib/ai-safety.ts", "server/services/chat-turn.ts", "server/services/recipe-chat.ts", "server/services/recipe-finder/**/*.ts", "server/services/write-cards/**/*.ts"]
+applies_to: ["server/lib/ai-safety.ts", "server/services/chat-turn.ts", "server/services/chat-turn-recipe.ts", "server/services/recipe-chat.ts", "server/services/recipe-finder/**/*.ts", "server/services/write-cards/**/*.ts"]
 created: 2026-11-12
 ---
 
