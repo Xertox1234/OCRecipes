@@ -80,8 +80,13 @@ export async function getCoachDays(
     GROUP BY 2
   `);
 
+  const parsed = z.array(rowSchema).safeParse(rows);
+  // Not the ZodError itself: the route would answer 400 and log nothing.
+  if (!parsed.success)
+    throw new Error(`Unreadable coach days rows: ${parsed.error.message}`);
+
   const days = new Map<number, CoachDay>();
-  for (const { kind, day, n } of z.array(rowSchema).parse(rows)) {
+  for (const { kind, day, n } of parsed.data) {
     const entry = days.get(day) ?? {
       date: dates[day - 1],
       chat: false,

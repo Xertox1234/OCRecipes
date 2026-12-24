@@ -7,6 +7,7 @@ import {
   afterAll,
   vi,
 } from "vitest";
+import { ZodError } from "zod";
 import {
   setupTestTransaction,
   rollbackTestTransaction,
@@ -217,5 +218,16 @@ describe("getCoachDays", () => {
     await food("2026-12-05T20:00:00Z", "lunch", { userId: other.id });
     await saveAndPlan(other.id, "2026-12-05T20:00:00Z");
     expect(await getCoachDays(user.id, "2026-12", TZ)).toEqual([]);
+  });
+
+  it("calls a row it can't read our own error, not the caller's", async () => {
+    const execute = vi.spyOn(tx, "execute").mockResolvedValueOnce({
+      rows: [{ kind: "meals", day: 5, n: "2" }],
+    } as Awaited<ReturnType<typeof tx.execute>>);
+    const read = getCoachDays(user.id, "2026-12", TZ);
+    await expect(read).rejects.toThrow(/coach days/);
+    // The route answers a ZodError with 400 and logs nothing.
+    await expect(read).rejects.not.toBeInstanceOf(ZodError);
+    execute.mockRestore();
   });
 });
