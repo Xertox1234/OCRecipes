@@ -207,3 +207,32 @@ describe("useWriteCard: which timeline pages a save refetches", () => {
     );
   });
 });
+
+describe("useWriteCard: a card far down the newest page", () => {
+  it("refetches every page", async () => {
+    mockApiRequest.mockReset();
+    mockApiRequest.mockResolvedValue({
+      json: () => Promise.resolve({ receipt: "saved" }),
+    });
+    const { wrapper, queryClient } = createQueryWrapper();
+    const messages = Array.from({ length: 30 }, (_, i) => ({
+      id: 100 - i,
+      metadata: {
+        blocks: [{ type: "write_card", cardId: i === 25 ? "card-1" : "x" }],
+      },
+    }));
+    queryClient.setQueryData(COACH_TIMELINE_KEY, {
+      pages: [{ messages, hasMore: false }],
+      pageParams: [undefined],
+    });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useWriteCard("card-1", "food"), {
+      wrapper,
+    });
+    await act(async () => void (await result.current.save({})));
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["/api/chat/timeline"],
+    });
+    expect(mockApiRequest.mock.calls.some((c) => c[0] === "GET")).toBe(false);
+  });
+});

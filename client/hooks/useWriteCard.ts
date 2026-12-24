@@ -46,7 +46,7 @@ function nextTimelineRead(queryClient: QueryClient): Promise<void> {
 
 /**
  * The card's reply is so new that reading the newest page reads it again.
- * Half a page, so messages that arrived since cannot push it out of that read.
+ * Half a page, so it stays in that read unless more than 25 messages arrived.
  */
 function cardIsRecent(queryClient: QueryClient, cardId: string): boolean {
   const cached =

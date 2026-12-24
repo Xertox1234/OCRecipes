@@ -48,8 +48,14 @@ describe("chat feedback review reads", () => {
     const down = await say("assistant", "three");
     await setChatMessageFeedback(down.id, user.id, { rating: "down" });
 
-    const rated = await getDownRatedReplies(new Date(Date.now() - 60_000), 5);
-    expect(rated.map((r) => r.id)).toEqual([down.id]);
+    // The read spans every user, so look at this conversation's rows only.
+    const rated = await getDownRatedReplies(
+      new Date(Date.now() - 60_000),
+      1000,
+    );
+    expect(
+      rated.filter((r) => r.conversationId === conv.id).map((r) => r.id),
+    ).toEqual([down.id]);
 
     const before = await getMessagesBefore(conv.id, down.id, 1);
     expect(before.map((m) => m.content)).toEqual(["two"]);

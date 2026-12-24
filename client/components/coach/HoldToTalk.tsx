@@ -85,7 +85,9 @@ export function useHoldToTalk({
     pendingSend.current = false;
     setMode("off");
     const text = transcriptRef.current.trim();
-    if (text && onSend(text) !== false) {
+    // The recognizer can also finish with no words and no error at all.
+    if (!text) onError?.("Didn't catch that. Try again.");
+    else if (onSend(text) !== false) {
       AccessibilityInfo.announceForAccessibility("Sent");
     }
   };

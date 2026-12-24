@@ -307,6 +307,23 @@ describe("letting go quickly, or saying nothing", () => {
     expect(onError).toHaveBeenCalledWith("Didn't catch that. Try again.");
   });
 
+  it("says so when the recognizer just ends with no words", () => {
+    const onSend = vi.fn();
+    const onError = vi.fn();
+    const view = () => <Harness onSend={onSend} onError={onError} />;
+    const { rerender } = renderComponent(view());
+    gesture("hold");
+    hear("", { isListening: true });
+    rerender(view());
+    gesture("let go");
+    hear("", { isListening: false });
+    rerender(view());
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      "Didn't catch that. Try again.",
+    );
+  });
+
   it("says so when a hands-free turn hears nothing", () => {
     const onError = vi.fn();
     const view = () => <Harness onSend={vi.fn()} onError={onError} />;

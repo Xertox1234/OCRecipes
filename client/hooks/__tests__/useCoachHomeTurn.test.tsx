@@ -8,7 +8,17 @@ import { useCoachHomeTurn } from "../useCoachHomeTurn";
 import { refreshCoachTimeline } from "@/hooks/useCoachTimeline";
 import { QUERY_KEYS } from "@/lib/query-keys";
 
-const { stream, main } = vi.hoisted(() => ({
+const { stream, main, photo } = vi.hoisted(() => ({
+  photo: {
+    options: null as null | {
+      onSettled: (
+        conversationId: number,
+        failure: { atDailyLimit: boolean; chatGone?: boolean } | null,
+        sentBrief: unknown,
+        replyText?: string,
+      ) => Promise<void>;
+    },
+  },
   stream: {
     startStream: vi.fn(),
     options: null as null | {
@@ -34,11 +44,14 @@ vi.mock("@/hooks/useCoachStream", () => ({
   },
 }));
 vi.mock("@/hooks/useCoachPhotoSend", () => ({
-  useCoachPhotoSend: () => ({
-    sendFrom: vi.fn(),
-    isSendingPhoto: false,
-    isPhotoBusy: () => false,
-  }),
+  useCoachPhotoSend: (options: NonNullable<typeof photo.options>) => {
+    photo.options = options;
+    return {
+      sendFrom: vi.fn(),
+      isSendingPhoto: false,
+      isPhotoBusy: () => false,
+    };
+  },
 }));
 vi.mock("@/hooks/useCoachTimeline", () => ({
   COACH_TIMELINE_KEY: ["/api/chat/timeline"],
@@ -572,5 +585,27 @@ describe("useCoachHomeTurn after the screen is gone", () => {
     await act(async () => done?.("Try this soup."));
     expect(refreshCoachTimeline).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("useCoachHomeTurn: a photo sent to a deleted chat", () => {
+  it.each([
+    [true, 1],
+    [undefined, 0],
+  ])("with chatGone %s looks for the main chat again", async (chatGone, n) => {
+    const { client } = setup();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    await act(async () => {
+      await photo.options?.onSettled(
+        7,
+        { atDailyLimit: false, chatGone },
+        null,
+      );
+    });
+    expect(
+      invalidate.mock.calls.filter(
+        (c) => JSON.stringify(c[0]?.queryKey) === '["/api/chat/main"]',
+      ),
+    ).toHaveLength(n);
   });
 });
