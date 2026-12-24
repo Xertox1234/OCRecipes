@@ -45,6 +45,7 @@ export type ComposedRefusal =
   | "empty_section"
   | "choice_gone"
   | "button_gone"
+  | "unsafe_words"
   | "nothing_to_show"
   | "over_schema";
 

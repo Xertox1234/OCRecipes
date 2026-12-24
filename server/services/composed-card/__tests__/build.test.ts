@@ -6,8 +6,10 @@ import {
   createMockRecipeIngredient,
   createMockUserProfile,
 } from "../../../__tests__/factories";
+import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
 import { storage } from "../../../storage";
 import { readIntakeWindow, type IntakeWindow } from "../../intake-window";
+import { cardTurnFlags } from "../../coach-pro-chat/card-request";
 import { buildComposedCardBlock, composeCard } from "../index";
 import { readComposedRequest } from "../request";
 import { CHILI, PROTEIN, SATURDAY, TONIGHT } from "./approved-cards";
@@ -394,6 +396,33 @@ describe("the amounts", () => {
     const without = await card({ ...CHILI, parts: [CHILI.parts[1]] });
     expect(without.buttons.map((b) => b.action)).toEqual(["open_recipe"]);
   });
+
+  it("leave a button with nothing to buy out when the counter or the pick can't help", async () => {
+    const stock = (items: { name: string; unit: string | null }[]) =>
+      vi
+        .mocked(storage.getPantryItems)
+        .mockResolvedValue(
+          items.map(({ name, unit }) =>
+            createMockPantryItem({ name, quantity: "900", unit }),
+          ),
+        );
+    const buy = (recipe: unknown) => ({ action: "add_to_groceries", recipe });
+    stock(salmon.ingredients);
+    // The counter is the chili's.
+    const other = await card({
+      ...CHILI,
+      buttons: [buy({ source: "community", id: 21 })],
+    });
+    expect(other.buttons).toEqual([]);
+
+    // One pick has something to buy: the button stays, off for the other.
+    const mixed = await card({ ...SATURDAY, buttons: [buy("choice")] });
+    expect(mixed.buttons[0].options.map((o) => !!o.off)).toEqual([true, false]);
+
+    stock([...salmon.ingredients, ...chiliIngredients]);
+    const none = await card({ ...SATURDAY, buttons: [buy("choice")] });
+    expect(none.buttons).toEqual([]);
+  });
 });
 
 describe("a choice", () => {
@@ -433,6 +462,40 @@ describe("a choice", () => {
       "Lunch ideas",
       "Dinner ideas",
     ]);
+  });
+});
+
+describe("the model's sentence with a pick in it", () => {
+  it("is screened as the person would read and send it", async () => {
+    const asking = (text: string, options: string[]) =>
+      compose({
+        ...base,
+        parts: [{ part: "choice_chips", question: "Which one?", options }],
+        buttons: [{ action: "ask_coach", text }],
+      });
+    const text = "You should stop taking {choice}";
+    // The reply's own screen sees the halves apart, and passes both.
+    for (const half of [text, "insulin"]) {
+      expect(containsUnsafeCoachAdvice(half)).toBe(false);
+    }
+    // One bad choice is enough.
+    expect(await asking(text, ["breaks", "insulin"])).toEqual({
+      refused: "unsafe_words",
+    });
+    expect(
+      await asking("Show me {choice} ideas", ["Lunch", "Dinner"]),
+    ).toHaveProperty("block");
+  });
+});
+
+describe("the app's part", () => {
+  it("is to name the kind; no card is made without it", () => {
+    const features = { pantryTracking: true, familyProfiles: true };
+    const on = (cardKinds?: "composed_card"[]) =>
+      cardTurnFlags({ writeCards: true, cardKinds }, features, false)
+        .composedCard;
+    expect(on(["composed_card"])).toBe(true);
+    expect(on()).toBe(false);
   });
 });
 

@@ -18,6 +18,7 @@ import {
   type ComposedRecipeRef,
 } from "@shared/schemas/composed-card";
 import type { LayoutFigure } from "@shared/schemas/coach-blocks";
+import { containsUnsafeCoachAdvice } from "../../lib/ai-safety";
 import { addCivilDays } from "../../lib/civil-date";
 import { cutText } from "../../lib/cut-text";
 import { roundQuantity } from "../grocery-generation";
@@ -600,7 +601,8 @@ function fillButton(
       };
     }
     case "add_to_groceries": {
-      const options = buttonRecipes(f, b.recipe).map((s) => {
+      const sources = buttonRecipes(f, b.recipe);
+      const options = sources.map((s) => {
         const needs = countNeeds(f, s);
         if (!needs) throw new Refused("button_gone");
         // As on the plan card, an item the pantry can't be judged on is
@@ -614,9 +616,12 @@ function fillButton(
               target,
             };
       });
-      // Another pick, or more people, can give it something to do.
-      const canChange = options.length > 1 || f.people !== null;
-      if (!canChange && options[0].off) return null;
+      // Another pick can give it something to do, or more people for the
+      // recipe the counter belongs to.
+      const counts =
+        f.people !== null &&
+        sources.some((s) => recipeKey(s.recipe) === f.needsKey);
+      if (!counts && options.every((o) => o.off)) return null;
       return { id, action: b.action, options };
     }
     case "log_again": {
@@ -640,7 +645,18 @@ function fillButton(
         action: b.action,
         options:
           f.picks.length > 0
-            ? f.picks.map((pick) => askOption(b.text, pick))
+            ? f.picks.map((pick) => {
+                const option = askOption(b.text, pick);
+                // The reply's screen saw the model's sentence and its chips
+                // apart. A recipe's title is not the model's.
+                if (
+                  !pick.source &&
+                  containsUnsafeCoachAdvice(option.target.message)
+                ) {
+                  throw new Refused("unsafe_words");
+                }
+                return option;
+              })
             : [askOption(b.text, undefined)],
       };
   }
