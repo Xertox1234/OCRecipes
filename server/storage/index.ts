@@ -47,6 +47,7 @@ import * as profileHub from "./profile-hub";
 import * as coachNotebook from "./coach-notebook";
 import * as coachNotebookMemory from "./coach-notebook-memory";
 import * as coachWriteCards from "./coach-write-cards";
+import * as composedCardSaves from "./composed-card-saves";
 import * as recipeFromChat from "./recipe-from-chat";
 import * as pushTokensStorage from "./push-tokens";
 import * as remindersStorage from "./reminders";
@@ -471,6 +472,12 @@ export const storage = {
   getLatestLoggedFoodCard: coachWriteCards.getLatestLoggedFoodCard,
   getWriteCardsByIds: coachWriteCards.getWriteCardsByIds,
   withdrawWriteCard: coachWriteCards.withdrawWriteCard,
+  getOwnReply: composedCardSaves.getOwnReply,
+  getComposedSave: composedCardSaves.getComposedSave,
+  getComposedSaves: composedCardSaves.getComposedSaves,
+  saveFromComposedCard: composedCardSaves.saveFromComposedCard,
+  getEntriesToLogAgain: composedCardSaves.getEntriesToLogAgain,
+  logEntriesAgain: composedCardSaves.logEntriesAgain,
   getConfirmedNotebookEntries: coachNotebookMemory.getConfirmedNotebookEntries,
   clearNotebook: coachNotebookMemory.clearNotebook,
   updateMoodScore: coachNotebookMemory.updateMoodScore,

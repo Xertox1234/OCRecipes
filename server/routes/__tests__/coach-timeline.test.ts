@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
 import { storage } from "../../storage";
+import { withUsedButtons } from "../../services/composed-card/used";
 import { register } from "../coach-timeline";
 import {
   createMockChatConversation,
@@ -15,6 +16,9 @@ vi.mock("../../storage", () => ({
     getCoachTimeline: vi.fn(),
     getUser: vi.fn(),
   },
+}));
+vi.mock("../../services/composed-card/used", () => ({
+  withUsedButtons: vi.fn(async (messages: unknown) => messages),
 }));
 vi.mock("../../services/write-cards/enrich", () => ({
   enrichWriteCardBlocks: vi.fn(async (messages: unknown) => messages),
@@ -65,6 +69,21 @@ describe("GET /api/chat/timeline", () => {
       hasMore: true,
       hasNewer: false,
     });
+  });
+
+  it("marks the used buttons on cards the Coach put together", async () => {
+    vi.mocked(withUsedButtons).mockImplementationOnce(async (messages) =>
+      messages.map((m) => ({ ...m, content: "marked" })),
+    );
+    const res = await request(createApp())
+      .get("/api/chat/timeline")
+      .set("X-Timezone", "America/Phoenix");
+    expect(res.body.messages[0].content).toBe("marked");
+    expect(withUsedButtons).toHaveBeenCalledWith(
+      expect.any(Array),
+      "1",
+      "America/Phoenix",
+    );
   });
 
   it("returns a page of the user's coach messages, 50 by default", async () => {

@@ -13,7 +13,6 @@ import {
   type ComposedCardBlock,
   type ComposedLeaf,
   type ComposedListRow,
-  type ComposedNamedRecipe,
   type ComposedPart,
   type ComposedRecipeRef,
 } from "@shared/schemas/composed-card";
@@ -21,9 +20,9 @@ import type { LayoutFigure } from "@shared/schemas/coach-blocks";
 import { containsUnsafeCoachAdvice } from "../../lib/ai-safety";
 import { addCivilDays } from "../../lib/civil-date";
 import { cutText } from "../../lib/cut-text";
-import { roundQuantity } from "../grocery-generation";
 import { readFigure } from "../layout-panel";
-import { matchKey, pantryVerdict } from "../pantry-deduction";
+import { dayWords } from "./day-words";
+import { groceryWords, namedOf, needsFor, needsPart, refOf } from "./needs";
 import {
   CHOICE_SLOT,
   type ComposedButtonRequest,
@@ -57,25 +56,6 @@ class Refused extends Error {
   }
 }
 
-// ── Days in words ───────────────────────────────────────────────────
-
-/** A civil date in words; UTC math, so no zone shifts it. */
-const inWords = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
-    ...options,
-    timeZone: "UTC",
-  });
-
-/** "today", "tomorrow", "yesterday", "Saturday", "Jan 3". */
-function dayWords(date: string, today: string): string {
-  if (date === today) return "today";
-  if (date === addCivilDays(today, 1)) return "tomorrow";
-  if (date === addCivilDays(today, -1)) return "yesterday";
-  return date > addCivilDays(today, -7) && date < addCivilDays(today, 7)
-    ? inWords(date, { weekday: "long" })
-    : inWords(date, { month: "short", day: "numeric" });
-}
-
 // ── The fill ────────────────────────────────────────────────────────
 
 interface Picked {
@@ -95,17 +75,6 @@ interface Fill {
   rowButtons: number;
 }
 
-const refOf = ({ recipe }: RecipeSource): ComposedRecipeRef => ({
-  source: recipe.source,
-  id: recipe.id,
-});
-
-/** For a part that shows the recipe's numbers: they need its name beside them. */
-const namedOf = (source: RecipeSource): ComposedNamedRecipe => ({
-  ...refOf(source),
-  title: source.recipe.title,
-});
-
 const shortTitle = (source: RecipeSource) => {
   const { title } = source.recipe;
   return title.length <= LABEL_NAME_MAX
@@ -118,31 +87,8 @@ const unique = <T>(items: readonly T[], key: (item: T) => unknown): T[] => [
   ...new Map(items.map((i) => [key(i), i])).values(),
 ];
 
-const STATE = { covered: "have", unsure: "check", buy: "need" } as const;
-
-/** The recipe's ingredients against the pantry, for the people it is for. */
-function needsRows(f: Fill, source: RecipeSource) {
-  const people = peopleFor(f, source);
-  const scale = people && source.servings ? people / source.servings : 1;
-  return (source.ingredients ?? []).map((item) => ({
-    name: cardName(item.name),
-    quantity: item.quantity,
-    unit: item.unit && cutText(item.unit, 50),
-    state:
-      STATE[
-        pantryVerdict(
-          {
-            quantity:
-              item.quantity === null
-                ? null
-                : String(roundQuantity(item.quantity * scale)),
-            unit: item.unit,
-          },
-          f.from.pantry.get(matchKey(item.name)) ?? [],
-        )
-      ],
-  }));
-}
+const needsRows = (f: Fill, source: RecipeSource) =>
+  needsFor(source, peopleFor(f, source), f.from.pantry);
 
 /** The people a recipe is worked out for: the counter's, or its own servings. */
 const peopleFor = (f: Fill, source: RecipeSource) =>
@@ -422,13 +368,7 @@ function fillLeaf(f: Fill, leaf: ComposedLeafRequest): ComposedLeaf | null {
       if (leaf.of === "needs") {
         const source = recipes.get(recipeKey(leaf.recipe));
         if (!source?.ingredients) return null;
-        return {
-          part: "needs",
-          recipe: namedOf(source),
-          servings: source.servings,
-          people: peopleFor(f, source),
-          rows: needsRows(f, source).slice(0, COMPOSED_LIST_MAX_ROWS),
-        };
+        return needsPart(source, peopleFor(f, source), needsRows(f, source));
       }
       const rows = listRows(f, leaf).slice(0, COMPOSED_LIST_MAX_ROWS);
       return rows.length > 0 ? { part: "list", rows } : null;
@@ -519,6 +459,12 @@ function buttonRecipes(
   });
 }
 
+/** Quotes go too, but not the apostrophe inside a word ("don't"). */
+const withoutPunctuation = (text: string) =>
+  text
+    .replace(/[^\p{L}\p{N}'’]+/gu, " ")
+    .replace(/(?<!\p{L})['’]|['’](?!\p{L})/gu, " ");
+
 const MEAL_WORDS = /^(breakfast|lunch|dinner|snack)s?$/i;
 
 function askOption(text: string, pick: Picked | undefined) {
@@ -603,18 +549,11 @@ function fillButton(
     case "add_to_groceries": {
       const sources = buttonRecipes(f, b.recipe);
       const options = sources.map((s) => {
-        const needs = countNeeds(f, s);
-        if (!needs) throw new Refused("button_gone");
-        // As on the plan card, an item the pantry can't be judged on is
-        // bought: leaving out one that is needed costs more.
-        const buy = needs.need + needs.check;
-        const target = { recipe: refOf(s) };
-        return buy === 0
-          ? { label: "Nothing to buy", off: true as const, target }
-          : {
-              label: `Add ${buy} ${buy === 1 ? "item" : "items"} to groceries`,
-              target,
-            };
+        if (!s.ingredients) throw new Refused("button_gone");
+        return {
+          ...groceryWords(needsRows(f, s)),
+          target: { recipe: refOf(s) },
+        };
       });
       // Another pick can give it something to do, or more people for the
       // recipe the counter belongs to.
@@ -654,7 +593,7 @@ function fillButton(
                   // The screen stops at punctuation, so also without it.
                   [
                     option.target.message,
-                    option.target.message.replace(/[^\p{L}\p{N}'’]+/gu, " "),
+                    withoutPunctuation(option.target.message),
                   ].some(containsUnsafeCoachAdvice)
                 ) {
                   throw new Refused("unsafe_words");

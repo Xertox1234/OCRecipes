@@ -34,6 +34,7 @@ import { register as registerCoachTimeline } from "./routes/coach-timeline";
 import { register as registerCoachDays } from "./routes/coach-days";
 import { register as registerChatSearch } from "./routes/chat-search";
 import { register as registerCoachWriteCards } from "./routes/coach-write-cards";
+import { register as registerCoachComposed } from "./routes/coach-composed";
 import { register as registerChatPhoto } from "./routes/chat-photo";
 import { register as registerChatBarcode } from "./routes/chat-barcode";
 import { register as registerChatBarcodeFront } from "./routes/chat-barcode-front";
@@ -116,6 +117,7 @@ export function registerRoutes(app: Express): Server {
   registerCoachDays(app);
   registerChatSearch(app);
   registerCoachWriteCards(app);
+  registerCoachComposed(app);
   registerChatPhoto(app);
   registerChatBarcode(app);
   registerChatBarcodeFront(app);
