@@ -15,3 +15,10 @@ export const GROCERY_CARD_MAX_ITEMS = 20;
  * slice 3).
  */
 export const MAX_GROCERY_AMOUNT = 9999;
+
+/**
+ * Most remembered amounts (`user_grocery_defaults` rows) one user keeps.
+ * Saving one past it drops the least recently updated; the save is never
+ * refused.
+ */
+export const MAX_REMEMBERED_GROCERY_AMOUNTS = 500;
