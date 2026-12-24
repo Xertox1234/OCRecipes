@@ -331,6 +331,17 @@ function ComposedPartsLab() {
           spokenUnit="grams"
         />
         <Chart
+          label="A low goal"
+          points={WEEK.map(([label, spoken], i) => ({
+            label,
+            spoken,
+            value: [10, 25, null, 130, 40, 0, 32][i],
+          }))}
+          goal={30}
+          unit="g"
+          spokenUnit="grams"
+        />
+        <Chart
           label="Every day over"
           points={WEEK.map(([label, spoken], i) => ({
             label,

@@ -11,6 +11,7 @@ import {
   chartGeometry,
   chartSpoken,
   numberInset,
+  numberLift,
   type ChartPoint,
 } from "./chart-utils";
 
@@ -31,8 +32,8 @@ const NUMBER_MAX_SCALE = 1.2;
 
 /**
  * One bar a day, with the goal as a dashed line. A day with nothing recorded
- * has a dash, not a zero bar. One stop for screen readers, which hear the
- * days and their values.
+ * has a dash, not a zero bar. One stop for screen readers, which hear each
+ * day of a week, or the dates and range of a longer stretch.
  */
 export function Chart({
   label,
@@ -46,13 +47,13 @@ export function Chart({
   const { bars, goal: goalAt } = chartGeometry(points, goal, HEIGHT);
   const labelled = points.length <= CHART_LABELLED_BARS;
   const room = NUMBER_ROOM * Math.min(Math.max(fontScale, 1), NUMBER_MAX_SCALE);
-  const number = (text: string, colour: string) => (
+  const number = (text: string, colour: string, lift = 0) => (
     <ThemedText
       type="caption"
       maxScale={NUMBER_MAX_SCALE}
       numberOfLines={1}
       adjustsFontSizeToFit
-      style={[styles.number, { color: colour }]}
+      style={[styles.number, { color: colour, marginBottom: lift }]}
     >
       {text}
     </ThemedText>
@@ -89,6 +90,7 @@ export function Chart({
                 ? number(
                     p.value === null ? "–" : formatStat(p.value),
                     p.value === null ? theme.textSecondary : theme.text,
+                    numberLift(height ?? 0, goalAt, room),
                   )
                 : null}
               {height === null ? null : (

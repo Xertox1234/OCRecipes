@@ -2,6 +2,7 @@ import {
   chartGeometry,
   chartSpoken,
   numberInset,
+  numberLift,
   type ChartPoint,
 } from "../chart-utils";
 
@@ -43,6 +44,18 @@ describe("numberInset", () => {
   });
 });
 
+describe("numberLift", () => {
+  it.each([
+    ["no goal", 7, null, 0],
+    ["the goal well above its number", 7, 67, 0],
+    ["the goal just above its number", 7, 27, 0],
+    ["the goal where its number is", 7, 20, 15],
+    ["a goal it passes", 15, 10, 0],
+  ])("a short bar with %s", (_, height, goal, lift) => {
+    expect(numberLift(height, goal, 20)).toBe(lift);
+  });
+});
+
 describe("chartSpoken", () => {
   it("says each day of a week, and which have nothing logged", () => {
     expect(
@@ -64,14 +77,14 @@ describe("chartSpoken", () => {
       day("Tuesday", 60),
     ];
     expect(chartSpoken("Protein", points, null, "grams")).toBe(
-      "Protein. 2 of 8 days logged. Lowest 60 grams, Tuesday. Highest 90 grams, Monday",
+      "Protein. Sunday to Tuesday. 2 of 8 days logged. Lowest 60 grams, Tuesday. Highest 90 grams, Monday",
     );
   });
 
   it("has no range with nothing logged", () => {
     const points = Array.from({ length: 8 }, () => day("Sunday", null));
     expect(chartSpoken("Protein", points, null, "grams")).toBe(
-      "Protein. 0 of 8 days logged",
+      "Protein. Sunday to Sunday. 0 of 8 days logged",
     );
   });
 });

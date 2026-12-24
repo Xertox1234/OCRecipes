@@ -37,8 +37,8 @@ export function chartGeometry(
   };
 }
 
-/** Between the goal line and a number under it. */
-const UNDER_LINE = 2;
+/** Between the goal line and a number moved out of its way. */
+const OFF_LINE = 2;
 
 /**
  * How far down its bar a number sits: at the top, or under the goal line
@@ -50,7 +50,20 @@ export function numberInset(
   room: number,
 ): number {
   const crosses = goal !== null && goal < height && goal > height - room;
-  return crosses && goal >= room ? height - goal + UNDER_LINE : 0;
+  return crosses && goal >= room ? height - goal + OFF_LINE : 0;
+}
+
+/**
+ * How far above its bar a number sits when the bar is too low to hold it:
+ * right on it, or over the goal line where the line would run through it.
+ */
+export function numberLift(
+  height: number,
+  goal: number | null,
+  room: number,
+): number {
+  const crosses = goal !== null && goal >= height && goal < height + room;
+  return crosses ? goal - height + OFF_LINE : 0;
 }
 
 /** The whole chart in words: every bar, or the range when there are many. */
@@ -71,6 +84,7 @@ export function chartSpoken(
             `${p.spoken}, ${p.value === null ? "nothing logged" : amount(p.value)}`,
         )
       : [
+          `${points[0].spoken} to ${points[points.length - 1].spoken}`,
           `${logged.length} of ${points.length} days logged`,
           ...(logged.length > 0 ? range(logged, amount) : []),
         ];

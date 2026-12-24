@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, type ViewStyle } from "react-native";
 import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { contrastRatio } from "../../../../test/utils/wcag-contrast";
@@ -18,6 +18,23 @@ const week = [88, 104, null, 0].map((value, i) => ({
   spoken: ["Monday", "Tuesday", "Wednesday", "Thursday"][i],
   value,
 }));
+
+const device = vi.hoisted(() => ({ fontScale: 1 }));
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  useWindowDimensions: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: device.fontScale,
+  }),
+}));
+afterEach(() => {
+  device.fontScale = 1;
+});
+
+const directionOf = (element: Element) =>
+  StyleSheet.flatten(reactProps(element).style as ViewStyle)?.flexDirection;
 
 describe("Chart", () => {
   it("is one picture that says every day and the goal", () => {
@@ -116,17 +133,29 @@ describe("ListRow", () => {
     renderComponent(<ListRow title="2 onions" value="Have it" />);
     expect(screen.getByLabelText("2 onions, Have it")).toBeDefined();
   });
+
+  it.each([
+    [1, "row"],
+    [2, "column"],
+  ])("at text size %s lays its button out in a %s", (fontScale, direction) => {
+    device.fontScale = fontScale;
+    renderComponent(<ListRow title="2 onions" value="Have it" />);
+    const words = screen.getByLabelText("2 onions, Have it");
+    expect(directionOf(words.parentElement!)).toBe(direction);
+  });
 });
 
 describe("Picture", () => {
   it("is named only when nothing beside it says what it shows", () => {
-    const { unmount } = renderComponent(
+    const { container, unmount } = renderComponent(
       <Picture url={null} alt="Bean chili" />,
     );
     expect(screen.getByLabelText("Bean chili")).toBeDefined();
+    // The stand-in keeps React Native's role name, not the web's "img".
+    expect(container.querySelector('[role="image"]')).not.toBeNull();
     unmount();
-    renderComponent(<Picture url={null} />);
-    expect(screen.queryByRole("img")).toBeNull();
+    const bare = renderComponent(<Picture url={null} />);
+    expect(bare.container.querySelector('[role="image"]')).toBeNull();
   });
 });
 
@@ -164,9 +193,11 @@ describe("PictureChoice", () => {
   });
 
   it.each([
-    [2, "row"],
-    [3, "column"],
-  ])("lays %i out in a %s", (count, direction) => {
+    [2, 1, "row"],
+    [3, 1, "column"],
+    [2, 2, "column"],
+  ])("lays %i at text size %s out in a %s", (count, fontScale, direction) => {
+    device.fontScale = fontScale;
     renderComponent(
       <PictureChoice
         label="Dinner"
@@ -175,9 +206,6 @@ describe("PictureChoice", () => {
         onChange={vi.fn()}
       />,
     );
-    const style = StyleSheet.flatten(
-      reactProps(screen.getByRole("radiogroup")).style as object,
-    );
-    expect(style).toMatchObject({ flexDirection: direction });
+    expect(directionOf(screen.getByRole("radiogroup"))).toBe(direction);
   });
 });
