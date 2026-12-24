@@ -1,4 +1,9 @@
-import { chartGeometry, chartSpoken, type ChartPoint } from "../chart-utils";
+import {
+  chartGeometry,
+  chartSpoken,
+  numberInset,
+  type ChartPoint,
+} from "../chart-utils";
 
 const day = (spoken: string, value: number | null): ChartPoint => ({
   label: spoken.slice(0, 3),
@@ -23,6 +28,18 @@ describe("chartGeometry", () => {
   it("gives a day with nothing recorded no bar, and a zero one of no height", () => {
     const g = chartGeometry([day("Monday", null), day("Tuesday", 0)], null, 96);
     expect(g).toEqual({ bars: [null, 0], goal: null });
+  });
+});
+
+describe("numberInset", () => {
+  it.each([
+    ["no goal", 80, null, 0],
+    ["under the goal", 60, 80, 0],
+    ["passes the goal well below its number", 90, 40, 0],
+    ["passes the goal where its number is", 90, 80, 12],
+    ["passes a goal with no room under the line", 25, 10, 0],
+  ])("a bar that %s", (_, height, goal, inset) => {
+    expect(numberInset(height, goal, 20)).toBe(inset);
   });
 });
 

@@ -37,6 +37,22 @@ export function chartGeometry(
   };
 }
 
+/** Between the goal line and a number under it. */
+const UNDER_LINE = 2;
+
+/**
+ * How far down its bar a number sits: at the top, or under the goal line
+ * where the line would run through it.
+ */
+export function numberInset(
+  height: number,
+  goal: number | null,
+  room: number,
+): number {
+  const crosses = goal !== null && goal < height && goal > height - room;
+  return crosses && goal >= room ? height - goal + UNDER_LINE : 0;
+}
+
 /** The whole chart in words: every bar, or the range when there are many. */
 export function chartSpoken(
   label: string,

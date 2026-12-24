@@ -10,6 +10,7 @@ import {
   CHART_LABELLED_BARS,
   chartGeometry,
   chartSpoken,
+  numberInset,
   type ChartPoint,
 } from "./chart-utils";
 
@@ -77,17 +78,7 @@ export function Chart({
       </View>
       <View style={[styles.plot, { borderBottomColor: theme.border }]}>
         {goalAt === null ? null : (
-          <Svg style={[styles.goal, { bottom: goalAt }]}>
-            <Line
-              x1="0"
-              x2="100%"
-              y1={1}
-              y2={1}
-              stroke={theme.textSecondary}
-              strokeWidth={2}
-              strokeDasharray="5 4"
-            />
-          </Svg>
+          <GoalLine bottom={goalAt} colour={theme.textSecondary} />
         )}
         {points.map((p, i) => {
           const height = bars[i];
@@ -106,8 +97,19 @@ export function Chart({
                   style={[
                     styles.bar,
                     { height, backgroundColor: theme.successOnSecondary },
+                    inside && {
+                      paddingTop: numberInset(height, goalAt, room),
+                    },
                   ]}
                 >
+                  {/* The line behind is covered by a bar that passes it. */}
+                  {goalAt !== null && goalAt < height ? (
+                    <GoalLine
+                      bottom={goalAt}
+                      colour={theme.backgroundRoot}
+                      testID="chart-goal-on-bar"
+                    />
+                  ) : null}
                   {labelled && inside
                     ? number(formatStat(p.value ?? 0), theme.backgroundRoot)
                     : null}
@@ -141,6 +143,32 @@ export function Chart({
           </ThemedText>
         </View>
       )}
+    </View>
+  );
+}
+
+function GoalLine({
+  bottom,
+  colour,
+  testID,
+}: {
+  bottom: number;
+  colour: string;
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.goal, { bottom }]} testID={testID}>
+      <Svg width="100%" height={2}>
+        <Line
+          x1="0"
+          x2="100%"
+          y1={1}
+          y2={1}
+          stroke={colour}
+          strokeWidth={2}
+          strokeDasharray="5 4"
+        />
+      </Svg>
     </View>
   );
 }

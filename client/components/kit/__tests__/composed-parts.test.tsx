@@ -46,6 +46,16 @@ describe("Chart", () => {
     expect(screen.queryByText(/Goal/)).toBeNull();
   });
 
+  it("draws the goal across the bars that pass it, too", () => {
+    const { unmount } = renderComponent(
+      <Chart label="Protein" points={week} goal={90} unit="g" />,
+    );
+    expect(screen.getAllByTestId("chart-goal-on-bar")).toHaveLength(1);
+    unmount();
+    renderComponent(<Chart label="Protein" points={week} unit="g" />);
+    expect(screen.queryByTestId("chart-goal-on-bar")).toBeNull();
+  });
+
   it("names only the ends of a stretch longer than a week", () => {
     const points = Array.from({ length: 28 }, (_, i) => ({
       label: `Dec ${i + 1}`,
