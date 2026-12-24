@@ -283,7 +283,7 @@ function composedRow(row: ComposedListRow): string {
     case "planned":
       return `${clean(row.name, 80)} planned for ${weekdayOf(row.plannedDate)} ${row.plannedDate} ${clean(row.mealType, 40)}, ${maybe(row.calories)} cal`;
     case "logged":
-      return `${row.name ? clean(row.name, 80) : "unnamed item"}${row.mealType ? ` ${clean(row.mealType, 40)}` : ""}, ${maybe(row.calories)} cal`;
+      return `${row.name ? clean(row.name, 80) : "unnamed item"} logged on ${weekdayOf(row.loggedOn)} ${row.loggedOn}${row.mealType ? ` ${clean(row.mealType, 40)}` : ""}, ${maybe(row.calories)} cal`;
   }
 }
 
@@ -320,14 +320,16 @@ function composedPartText(part: ComposedPart): string {
     case "list":
       return firstRows(part.rows.map(composedRow));
     case "needs":
-      return `ingredients of ${namedText(part.recipe)} for ${num(part.people)} people: ${firstRows(
+      return `ingredients of ${namedText(part.recipe)}${part.people === null ? "" : ` for ${num(part.people)} people`}: ${firstRows(
         part.rows.map((r) => `${clean(r.name, 60)} (${NEED_WORDS[r.state]})`),
       )}`;
     case "choice":
       return `choose from: ${part.options
         .map(
           (o) =>
-            composedRecipe(o) + (o.toBuy === null ? "" : `, ${o.toBuy} to buy`),
+            composedRecipe(o) +
+            (o.toBuy === null ? "" : `, ${o.toBuy} to buy`) +
+            (o.toCheck ? `, ${o.toCheck} to check` : ""),
         )
         .join("; ")}`;
     case "choice_chips":

@@ -629,6 +629,7 @@ describe("composed_card line", () => {
                 {
                   kind: "logged",
                   name: null,
+                  loggedOn: "2026-12-22",
                   mealType: "lunch",
                   calories: null,
                   protein: null,
@@ -641,7 +642,7 @@ describe("composed_card line", () => {
       buttons: [open],
     };
     expect(describeShownBlock(card)).toBe(
-      'Card "Your protein", as shown on 2026-12-24: Average 101 g of 130 g goal; Days logged 6 of 7 days; Protein by day from 2026-12-22: 96, -, 133, goal 130 g; From your recipes: Both are quick; Bean chili, 480 cal, 50 min (recipe id 11, source \'mine\'), Spinach use by Friday 2026-12-25, Soup planned for Saturday 2026-12-26 dinner, 600 cal, unnamed item lunch, ? cal; buttons: "Open recipe"',
+      'Card "Your protein", as shown on 2026-12-24: Average 101 g of 130 g goal; Days logged 6 of 7 days; Protein by day from 2026-12-22: 96, -, 133, goal 130 g; From your recipes: Both are quick; Bean chili, 480 cal, 50 min (recipe id 11, source \'mine\'), Spinach use by Friday 2026-12-25, Soup planned for Saturday 2026-12-26 dinner, 600 cal, unnamed item logged on Tuesday 2026-12-22 lunch, ? cal; buttons: "Open recipe"',
     );
   });
 
@@ -676,6 +677,28 @@ describe("composed_card line", () => {
     );
   });
 
+  it("names no number of people when the recipe gives none", () => {
+    expect(
+      describeShownBlock({
+        type: "composed_card",
+        title: "Chili",
+        date: "2026-12-24",
+        parts: [
+          {
+            part: "needs",
+            recipe: { ...mine, title: "Bean chili" },
+            servings: null,
+            people: null,
+            rows: [{ name: "beans", quantity: 2, unit: "can", state: "have" }],
+          },
+        ],
+        buttons: [],
+      }),
+    ).toContain(
+      "ingredients of Bean chili (recipe id 11, source 'mine'): beans (have it)",
+    );
+  });
+
   it("names the choices, the amounts and how much of a long list it leaves out", () => {
     const line = describeShownBlock({
       type: "composed_card",
@@ -686,7 +709,7 @@ describe("composed_card line", () => {
           part: "choice",
           facts: ["to_buy"],
           options: [
-            { ...recipe, toBuy: 2, toCheck: 0 },
+            { ...recipe, toBuy: 0, toCheck: 3 },
             {
               ...recipe,
               source: "community",
@@ -714,7 +737,7 @@ describe("composed_card line", () => {
       buttons: [open],
     });
     expect(line).toContain("choose from: Bean chili");
-    expect(line).toContain("2 to buy");
+    expect(line).toContain("0 to buy, 3 to check");
     expect(line).toContain("(recipe id 21, source 'community')");
     expect(line).toContain(
       "ingredients of Bean chili (recipe id 11, source 'mine') for 6 people:",

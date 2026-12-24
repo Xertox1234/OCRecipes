@@ -119,9 +119,10 @@ const unique = <T>(items: readonly T[], key: (item: T) => unknown): T[] => [
 
 const STATE = { covered: "have", unsure: "check", buy: "need" } as const;
 
-/** The recipe's ingredients against the pantry, for `people`. */
-function needsRows(f: Fill, source: RecipeSource, people: number) {
-  const scale = people / (source.servings ?? people);
+/** The recipe's ingredients against the pantry, for the people it is for. */
+function needsRows(f: Fill, source: RecipeSource) {
+  const people = peopleFor(f, source);
+  const scale = people && source.servings ? people / source.servings : 1;
   return (source.ingredients ?? []).map((item) => ({
     name: cardName(item.name),
     quantity: item.quantity,
@@ -145,12 +146,11 @@ function needsRows(f: Fill, source: RecipeSource, people: number) {
 /** The people a recipe is worked out for: the counter's, or its own servings. */
 const peopleFor = (f: Fill, source: RecipeSource) =>
   (recipeKey(source.recipe) === f.needsKey ? f.people : null) ??
-  source.servings ??
-  1;
+  source.servings;
 
 function countNeeds(f: Fill, source: RecipeSource) {
   if (!source.ingredients) return null;
-  const rows = needsRows(f, source, peopleFor(f, source));
+  const rows = needsRows(f, source);
   return {
     need: rows.filter((r) => r.state === "need").length,
     check: rows.filter((r) => r.state === "check").length,
@@ -186,6 +186,15 @@ function recipeRowButton(
   }));
 }
 
+/** What a row's button can do; nothing without the recipe, or its steps. */
+const rowAction = (
+  action: "open_recipe" | "start_cooking" | undefined,
+  source: RecipeSource | undefined,
+) =>
+  !action || !source || (action === "start_cooking" && !source.hasSteps)
+    ? null
+    : { action, recipe: refOf(source) };
+
 function listRows(
   f: Fill,
   list: Exclude<
@@ -201,16 +210,13 @@ function listRows(
       return unique(list.recipes, recipeKey).flatMap((ref) => {
         const source = from.recipes.get(recipeKey(ref));
         if (!source) return [];
-        const button =
-          list.button === "start_cooking" && !source.hasSteps
-            ? undefined
-            : list.button;
+        const button = rowAction(list.button, source);
         return [
           {
             kind: "recipe" as const,
             recipe: source.recipe,
             ...(button && {
-              button: recipeRowButton(f, button, refOf(source)),
+              button: recipeRowButton(f, button.action, button.recipe),
             }),
           },
         ];
@@ -219,7 +225,13 @@ function listRows(
       return unique(list.ids, (id) => id).flatMap((id) => {
         const meal = from.planned.get(id);
         if (!meal) return [];
-        const { recipeId } = meal;
+        const source =
+          meal.recipeId === null
+            ? undefined
+            : from.recipes.get(
+                recipeKey({ source: "mine", id: meal.recipeId }),
+              );
+        const button = rowAction(list.button, source);
         return [
           {
             kind: "planned" as const,
@@ -227,13 +239,9 @@ function listRows(
             plannedDate: meal.plannedDate,
             mealType: meal.mealType,
             calories: wholeOrNull(meal.calories),
-            ...(list.button &&
-              recipeId !== null && {
-                button: recipeRowButton(f, list.button, {
-                  source: "mine",
-                  id: recipeId,
-                }),
-              }),
+            ...(button && {
+              button: recipeRowButton(f, button.action, button.recipe),
+            }),
           },
         ];
       });
@@ -242,7 +250,8 @@ function listRows(
         .filter((m) => !list.mealType || m.mealType === list.mealType)
         .map((meal) => ({
           kind: "logged" as const,
-          name: meal.name && cardName(meal.name),
+          name: meal.name?.trim() ? cardName(meal.name) : null,
+          loggedOn: list.date,
           mealType: meal.mealType,
           calories: wholeOrNull(meal.calories),
           protein: wholeOrNull(meal.protein),
@@ -412,13 +421,12 @@ function fillLeaf(f: Fill, leaf: ComposedLeafRequest): ComposedLeaf | null {
       if (leaf.of === "needs") {
         const source = recipes.get(recipeKey(leaf.recipe));
         if (!source?.ingredients) return null;
-        const people = peopleFor(f, source);
         return {
           part: "needs",
           recipe: namedOf(source),
-          servings: source.servings ?? people,
-          people,
-          rows: needsRows(f, source, people).slice(0, COMPOSED_LIST_MAX_ROWS),
+          servings: source.servings,
+          people: peopleFor(f, source),
+          rows: needsRows(f, source).slice(0, COMPOSED_LIST_MAX_ROWS),
         };
       }
       const rows = listRows(f, leaf).slice(0, COMPOSED_LIST_MAX_ROWS);
@@ -510,16 +518,19 @@ function buttonRecipes(
   });
 }
 
+const MEAL_WORDS = /^(breakfast|lunch|dinner|snack)s?$/i;
+
 function askOption(text: string, pick: Picked | undefined) {
   if (!pick) return { label: text, target: { message: text } };
   if (!text.includes(CHOICE_SLOT)) {
     return { label: text, target: { message: `${text}: ${pick.words}` } };
   }
-  // "Breakfast" on a chip is "breakfast" in a sentence; a dish keeps its name.
+  // "Breakfast" on a chip is "breakfast" in a sentence. Any other word stays as
+  // it is: it may be a name, or letters ("Italian", "BBQ").
   const label = text.replaceAll(CHOICE_SLOT, (_slot, at: number) =>
-    pick.source || at === 0
-      ? pick.words
-      : pick.words.charAt(0).toLowerCase() + pick.words.slice(1),
+    at > 0 && MEAL_WORDS.test(pick.words)
+      ? pick.words.toLowerCase()
+      : pick.words,
   );
   return { label, target: { message: label } };
 }
@@ -592,19 +603,16 @@ function fillButton(
       const options = buttonRecipes(f, b.recipe).map((s) => {
         const needs = countNeeds(f, s);
         if (!needs) throw new Refused("button_gone");
-        const { need, check } = needs;
+        // As on the plan card, an item the pantry can't be judged on is
+        // bought: leaving out one that is needed costs more.
+        const buy = needs.need + needs.check;
         const target = { recipe: refOf(s) };
-        if (need === 0) {
-          return {
-            label: check > 0 ? "Check your pantry first" : "Nothing to buy",
-            off: true as const,
-            target,
-          };
-        }
-        return {
-          label: `Add ${need} ${need === 1 ? "item" : "items"} to groceries`,
-          target,
-        };
+        return buy === 0
+          ? { label: "Nothing to buy", off: true as const, target }
+          : {
+              label: `Add ${buy} ${buy === 1 ? "item" : "items"} to groceries`,
+              target,
+            };
       });
       // Another pick, or more people, can give it something to do.
       const canChange = options.length > 1 || f.people !== null;

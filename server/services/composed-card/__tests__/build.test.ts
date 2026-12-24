@@ -17,6 +17,7 @@ vi.mock("../../../lib/logger", async (actual) => ({
   ...(await actual<typeof import("../../../lib/logger")>()),
   createServiceLogger: () => log,
 }));
+vi.mock("../../../storage/pantry", () => ({ MAX_PANTRY_ITEMS: 500 }));
 vi.mock("../../intake-window", () => ({ readIntakeWindow: vi.fn() }));
 vi.mock("../../../storage", () => ({
   storage: {
@@ -277,7 +278,8 @@ describe("the approved cards", () => {
       },
     ]);
     expect(block.buttons.map((b) => [b.id, b.options[0].label])).toEqual([
-      ["main", "Add 1 item to groceries"],
+      // The tomatoes, and the rice that can't be judged.
+      ["main", "Add 2 items to groceries"],
       ["second", "Open recipe"],
     ]);
   });
@@ -294,7 +296,7 @@ describe("the amounts", () => {
       people: 8,
       rows: [{ state: "need" }, { state: "need" }, { state: "check" }],
     });
-    expect(block.buttons[0].options[0].label).toBe("Add 2 items to groceries");
+    expect(block.buttons[0].options[0].label).toBe("Add 3 items to groceries");
   });
 
   it("follow the counter only for the recipe it stands beside", async () => {
@@ -327,7 +329,51 @@ describe("the amounts", () => {
       { ...chili, servings: null },
     ]);
     const block = await card(CHILI);
-    expect(block.parts.map((p) => p.part)).toEqual(["needs"]);
+    expect(block.parts).toMatchObject([
+      // Not one person: nobody said so.
+      {
+        part: "needs",
+        servings: null,
+        people: null,
+        rows: [{ state: "have" }, { state: "need" }, { state: "check" }],
+      },
+    ]);
+  });
+
+  it("keep an item the pantry can't be judged on, when it is all that's left", async () => {
+    vi.mocked(storage.getPantryItems).mockResolvedValue([
+      createMockPantryItem({ name: "beans", quantity: "9", unit: "can" }),
+      createMockPantryItem({ name: "tomatoes", quantity: "9", unit: "can" }),
+      createMockPantryItem({ name: "rice", quantity: "1", unit: "bag" }),
+    ]);
+    const block = await card({ ...CHILI, parts: [CHILI.parts[1]] });
+    expect(block.buttons[0].options).toEqual([
+      {
+        label: "Add 1 item to groceries",
+        target: { recipe: { source: "mine", id: 11 } },
+      },
+    ]);
+  });
+
+  it("count food as there to the end of its last day", async () => {
+    // It is 20:30 on the 24th for the user.
+    const beans = (expiresAt: string) =>
+      vi.mocked(storage.getPantryItems).mockResolvedValue([
+        createMockPantryItem({
+          name: "beans",
+          quantity: "9",
+          unit: "can",
+          expiresAt: new Date(expiresAt),
+        }),
+      ]);
+    const state = async () => {
+      const [, needs] = (await card(CHILI)).parts;
+      return needs.part === "needs" && needs.rows[0].state;
+    };
+    beans("2026-12-24T07:00:00Z");
+    expect(await state()).toBe("have");
+    beans("2026-12-24T06:59:00Z");
+    expect(await state()).toBe("need");
   });
 
   it("leave a button with nothing to buy off, and out when nothing can change it", async () => {
@@ -347,6 +393,46 @@ describe("the amounts", () => {
     });
     const without = await card({ ...CHILI, parts: [CHILI.parts[1]] });
     expect(without.buttons.map((b) => b.action)).toEqual(["open_recipe"]);
+  });
+});
+
+describe("a choice", () => {
+  it("says nothing about buying when nothing asked", async () => {
+    const block = await card({
+      ...SATURDAY,
+      parts: [{ part: "choice", recipes: SATURDAY.parts[0].recipes }],
+    });
+    // The pantry isn't read, so "two to buy" would be a guess.
+    expect(storage.getPantryItems).not.toHaveBeenCalled();
+    expect(block.parts[0]).toMatchObject({
+      options: [
+        { id: 21, toBuy: null, toCheck: null },
+        { id: 11, toBuy: null, toCheck: null },
+      ],
+    });
+  });
+
+  it("puts a pick in a sentence without spoiling a name", async () => {
+    const labels = async (
+      options: string[],
+      text = "Show me {choice} ideas",
+    ) => {
+      const block = await card({
+        ...base,
+        parts: [{ part: "choice_chips", question: "Which?", options }],
+        buttons: [{ action: "ask_coach", text }],
+      });
+      return block.buttons[0].options.map((o) => o.label);
+    };
+    expect(await labels(["Lunch", "BBQ", "Italian"])).toEqual([
+      "Show me lunch ideas",
+      "Show me BBQ ideas",
+      "Show me Italian ideas",
+    ]);
+    expect(await labels(["Lunch", "Dinner"], "{choice} ideas")).toEqual([
+      "Lunch ideas",
+      "Dinner ideas",
+    ]);
   });
 });
 
@@ -533,6 +619,8 @@ describe("meals", () => {
     vi.mocked(storage.getDailyLogItems).mockResolvedValue([
       eggs,
       { ...eggs, id: 6, name: null, calories: null },
+      // A product saved with no name at all.
+      { ...eggs, id: 8, name: " " },
       { ...eggs, id: 7, name: "Soup", mealType: "lunch" },
     ]);
     const block = await card({
@@ -555,17 +643,19 @@ describe("meals", () => {
         {
           kind: "logged",
           name: "Eggs on rye",
+          loggedOn: "2026-12-22",
           calories: 320,
           button: {
             options: [{ label: "Log again", target: { logIds: [5] } }],
           },
         },
         { kind: "logged", name: null, calories: null },
+        { kind: "logged", name: null, calories: 320 },
       ],
     });
     expect(block.buttons[0].options[0]).toEqual({
       label: "Log breakfast from Tuesday again",
-      target: { logIds: [5, 6] },
+      target: { logIds: [5, 6, 8] },
     });
     expect(storage.getDailyLogItems).toHaveBeenCalledTimes(1);
     expect(storage.getDailyLogItems).toHaveBeenCalledWith(
@@ -592,6 +682,43 @@ describe("meals", () => {
     );
   });
 
+  it("has no button on a planned meal whose recipe can't do it", async () => {
+    const meal = (id: number, recipeId: number | null) => ({
+      id,
+      plannedDate: "2026-12-26",
+      mealType: "dinner",
+      name: `Meal ${id}`,
+      servings: "2.00",
+      calories: null,
+      recipeId,
+      imageUrl: null,
+      prepTimeMinutes: null,
+      cookTimeMinutes: null,
+      audience: "self" as const,
+      familyProfileId: null,
+      eaten: false,
+    });
+    // The second recipe has no steps, the third is gone.
+    vi.mocked(storage.getPlannedMealsInRange).mockResolvedValue([
+      meal(3, 11),
+      meal(4, 12),
+      meal(5, 99),
+      meal(6, null),
+    ]);
+    const buttons = async (button: string) => {
+      const block = await card({
+        ...base,
+        parts: [{ part: "list", of: "planned", ids: [3, 4, 5, 6], button }],
+      });
+      const [part] = block.parts;
+      return part.part === "list"
+        ? part.rows.map((r) => "button" in r && !!r.button)
+        : [];
+    };
+    expect(await buttons("start_cooking")).toEqual([true, false, false, false]);
+    expect(await buttons("open_recipe")).toEqual([true, true, false, false]);
+  });
+
   it("lists planned meals by id, never one for a family member", async () => {
     vi.mocked(storage.getPlannedMealsInRange).mockResolvedValue([
       {
@@ -601,7 +728,7 @@ describe("meals", () => {
         name: "Lentil soup",
         servings: "2.00",
         calories: "600.4",
-        recipeId: 9,
+        recipeId: 11,
         imageUrl: null,
         prepTimeMinutes: null,
         cookTimeMinutes: null,
@@ -624,7 +751,7 @@ describe("meals", () => {
           plannedDate: "2026-12-26",
           calories: 600,
           button: {
-            options: [{ target: { recipe: { source: "mine", id: 9 } } }],
+            options: [{ target: { recipe: { source: "mine", id: 11 } } }],
           },
         },
       ],
@@ -647,7 +774,8 @@ describe("the reads", () => {
       [storage.getMealPlanRecipeWithIngredients, [11, "u1"]],
       [storage.getVisibleCommunityRecipesByIds, [[21], "u1"]],
       [storage.getUserProfile, ["u1"]],
-      [storage.getPantryItems, ["u1"]],
+      // All of it: a row past the default limit would read as "need it".
+      [storage.getPantryItems, ["u1", 500]],
     ] as const) {
       const { calls } = vi.mocked(read).mock;
       expect(calls.length).toBeGreaterThan(0);

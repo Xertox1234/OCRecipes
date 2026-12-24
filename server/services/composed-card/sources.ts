@@ -21,6 +21,7 @@ import {
 import { cutText } from "../../lib/cut-text";
 import { isSafeCommunityRecipe } from "../../lib/safe-community-recipe";
 import { storage } from "../../storage";
+import { MAX_PANTRY_ITEMS } from "../../storage/pantry";
 import {
   generateGroceryItems,
   normalizeIngredientName,
@@ -144,6 +145,7 @@ function wanted(request: ComposedRequest) {
   const compared = new Set<string>();
   const dates = new Set<string>();
   const planned = new Set<number>();
+  let plannedButtons = false;
   let intake = false;
   let expiring = false;
   const add = (ref: ComposedRecipeRef, compare = false) => {
@@ -169,7 +171,10 @@ function wanted(request: ComposedRequest) {
     if (leaf.of === "recipes") leaf.recipes.forEach((r) => add(r));
     if (leaf.of === "expiring_pantry") expiring = true;
     if (leaf.of === "logged") dates.add(leaf.date);
-    if (leaf.of === "planned") leaf.ids.forEach((id) => planned.add(id));
+    if (leaf.of === "planned") {
+      leaf.ids.forEach((id) => planned.add(id));
+      plannedButtons ||= !!leaf.button;
+    }
   }
   for (const b of request.buttons) {
     if ("recipe" in b && b.recipe !== "choice") {
@@ -177,7 +182,15 @@ function wanted(request: ComposedRequest) {
     }
     if (b.action === "log_again") dates.add(b.date);
   }
-  return { recipes, compared, dates, planned, intake, expiring };
+  return {
+    recipes,
+    compared,
+    dates,
+    planned,
+    plannedButtons,
+    intake,
+    expiring,
+  };
 }
 
 async function readRecipes(
@@ -211,18 +224,19 @@ async function readRecipes(
     ]);
     for (const r of rows) {
       if (!isSafeCommunityRecipe(r, profile?.allergies ?? [])) continue;
-      const items = toNeeds(
-        r.ingredients.map((i) => ({
-          name: i.name,
-          quantity: i.quantity || null,
-          unit: i.unit || null,
-          category: null,
-        })),
-      );
-      out.set(
-        recipeKey({ source: "community", id: r.id }),
-        toSource("community", r, items),
-      );
+      const key = recipeKey({ source: "community", id: r.id });
+      // Only when the pantry is read too: against none, all of it is missing.
+      const items = compared.has(key)
+        ? toNeeds(
+            r.ingredients.map((i) => ({
+              name: i.name,
+              quantity: i.quantity || null,
+              unit: i.unit || null,
+              category: null,
+            })),
+          )
+        : null;
+      out.set(key, toSource("community", r, items));
     }
   }
   return out;
@@ -257,7 +271,9 @@ export async function readSources(
       ? readIntakeWindow(userId, tz, today, WINDOW_DAYS[request.window])
       : null,
     readRecipes(userId, want.recipes, want.compared),
-    want.compared.size > 0 ? storage.getPantryItems(userId) : [],
+    want.compared.size > 0
+      ? storage.getPantryItems(userId, MAX_PANTRY_ITEMS)
+      : [],
     want.expiring
       ? storage.getPantryItemsExpiringBetween(
           userId,
@@ -276,11 +292,27 @@ export async function readSources(
     readDays(),
   ]);
 
+  const shown = planned.filter((m) => want.planned.has(m.id));
+  // A planned meal's button acts on its recipe: is it there, has it steps?
+  const behind = new Map<string, ComposedRecipeRef>();
+  for (const { recipeId } of want.plannedButtons ? shown : []) {
+    if (recipeId === null) continue;
+    const ref = { source: "mine" as const, id: recipeId };
+    if (!recipes.has(recipeKey(ref))) behind.set(recipeKey(ref), ref);
+  }
+  for (const [key, source] of await readRecipes(userId, behind, new Set())) {
+    recipes.set(key, source);
+  }
+
   return {
     today,
     intake,
     recipes,
-    pantry: groupPantryByKey(pantry, now),
+    // In stock to the end of its last day, as the "go off soon" list has it.
+    pantry: groupPantryByKey(
+      pantry,
+      new Date(civilDateToInstant(today, tz).getTime() - 1),
+    ),
     expiring: expiring.flatMap((item) =>
       item.expiresAt
         ? [
@@ -291,9 +323,7 @@ export async function readSources(
           ]
         : [],
     ),
-    planned: new Map(
-      planned.filter((m) => want.planned.has(m.id)).map((m) => [m.id, m]),
-    ),
+    planned: new Map(shown.map((m) => [m.id, m])),
     days,
   };
 }

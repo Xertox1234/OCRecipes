@@ -407,6 +407,7 @@ describe("searchLinesOf", () => {
                     {
                       kind: "logged",
                       name: "Eggs on rye",
+                      loggedOn: "2026-12-22",
                       mealType: "breakfast",
                       calories: null,
                       protein: null,
