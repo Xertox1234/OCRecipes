@@ -58,7 +58,7 @@ condition — the relationship row is the authorization, making the resolver sel
 against arbitrary-id misuse. This requires the relationship table be append-only for the id
 (don't delete the link when the resource goes private). Precedent:
 `getCommunityRecipeTitlesByIds` joins through `recipe_dismissals`
-(`server/storage/community-recipes.ts`).
+(`server/storage/community-recipe-queries.ts`).
 
 ### Cross-user resource is indistinguishable from missing
 A cross-user resource (session, record) must return the SAME response as a missing one —

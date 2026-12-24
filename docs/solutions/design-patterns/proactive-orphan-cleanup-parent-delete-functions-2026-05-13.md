@@ -87,7 +87,7 @@ Lazy cleanup (filtering orphans at read time) leaves orphaned rows in the databa
 
 ## Related Files
 
-- `server/storage/community-recipes.ts` — `deleteCommunityRecipe()` cleans up `cookbookRecipes`, `favouriteRecipes`, `savedItems`, and `recipeDismissals`
+- `server/storage/community-recipe-delete.ts` — `deleteCommunityRecipe()` cleans up `cookbookRecipes`, `favouriteRecipes`, `savedItems`, and `recipeDismissals`
 - `server/storage/meal-plan-recipes-crud.ts` — `deleteMealPlanRecipe()` cleans up `cookbookRecipes`, `favouriteRecipes`, and `savedItems`
 - `server/scripts/cleanup-seed-recipes.ts`, `scripts/cleanup-junk-recipes.ts`, `scripts/cleanup-junk-mealplan-recipes.ts` — the standalone cleanup scripts, brought in line with the storage-layer functions above (2026-09-29)
 - Audit #9 M5, M6
