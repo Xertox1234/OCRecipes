@@ -519,7 +519,11 @@ export default function CoachHomeScreen() {
     // Today is the newest messages themselves, with what is live in them.
     if (day === today) {
       if (past) closePast();
-      else listRef.current?.scrollToEnd(!reducedMotion);
+      else {
+        listRef.current?.scrollToEnd(!reducedMotion);
+        // Now, not when the scroll gets there: closing reads the day aloud.
+        setAwayFromEnd(false);
+      }
       closeCalendar();
       return "opened";
     }
