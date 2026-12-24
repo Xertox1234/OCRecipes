@@ -7,6 +7,9 @@ import { useTheme } from "@/hooks/useTheme";
 import { FontFamily } from "@/constants/theme";
 import { formatStat, ringState } from "./display-utils";
 
+/** The words inside don't grow past the ring. */
+const CENTRE_MAX_SCALE = 1.2;
+
 interface RingProps {
   label: string;
   value: number;
@@ -65,10 +68,18 @@ export function Ring({
         strokeColor={s.over ? theme.badgeWarningText : theme.link}
       >
         <View style={styles.centre}>
-          <ThemedText type="body" style={styles.value}>
+          <ThemedText
+            type="body"
+            maxScale={CENTRE_MAX_SCALE}
+            style={styles.value}
+          >
             {centre}
           </ThemedText>
-          <ThemedText type="caption" style={{ color: theme.textSecondary }}>
+          <ThemedText
+            type="caption"
+            maxScale={CENTRE_MAX_SCALE}
+            style={{ color: theme.textSecondary }}
+          >
             {caption}
           </ThemedText>
         </View>
