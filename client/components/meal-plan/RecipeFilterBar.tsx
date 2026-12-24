@@ -8,6 +8,7 @@ import { useTheme } from "@/hooks/useTheme";
 import {
   BorderRadius,
   FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
   Spacing,
   withOpacity,
 } from "@/constants/theme";
@@ -213,7 +214,11 @@ export function RecipeFilterBar({
         accessibilityLabel="Add recipe"
       >
         <Feather name="plus" size={14} color={theme.link} />
-        <ThemedText style={[styles.headerActionText, { color: theme.link }]}>
+        {/* Capped like the chips: the header row has a fixed height. */}
+        <ThemedText
+          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+          style={[styles.headerActionText, { color: theme.link }]}
+        >
           Add
         </ThemedText>
       </PressableScale>

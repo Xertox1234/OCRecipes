@@ -6,7 +6,7 @@ module: client
 tags: [react-native, accessibility, dynamic-type, fonts, themedtext]
 applies_to: [client/components/**/*.tsx, client/screens/**/*.tsx]
 created: '2026-05-13'
-last_updated: '2026-12-02'
+last_updated: '2026-12-24'
 ---
 
 # Dynamic Type overflow prevention with maxScale on fixed-height containers
@@ -35,6 +35,16 @@ import { MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
 - Never apply `maxScale` to body text in scrollable areas — that defeats the accessibility purpose
 - Only constrain text that lives in a genuinely fixed-height layout (tab bar, badge pill, chip, toast, progress bar label)
 
+## When the text cannot be capped from the caller
+
+`FocusField`'s floating label is absolutely positioned with only `left`, has no
+`right` bound and takes no scale cap, so at large text it runs under a trailing
+control. A caller that may not change the shared field can, from
+`stackCardRow(useWindowDimensions().fontScale)`, pass no `label` and put a short
+hint in the input's `placeholder`, which the input's own width bounds. Without a
+label `FocusField` also drops its 56pt minimum height and the input no longer
+needs `LABELLED_INPUT_TEXT`, so the caller sets both.
+
 ## Exceptions
 
 Where it's applied: Tab bar labels, CalorieBudgetBar, Chip, VerificationBadge, AllergenBadge, FastingStreakBadge (compact), Toast, OfflineBanner, ScanScreen reticle text, HistoryScreen stat values.
@@ -45,3 +55,5 @@ Where it's applied: Tab bar labels, CalorieBudgetBar, Chip, VerificationBadge, A
 
 - `client/constants/theme.ts` — `MAX_FONT_SCALE_CONSTRAINED`
 - `client/components/ThemedText.tsx`
+- `client/components/FocusField.tsx`
+- `client/screens/meal-plan/RecipeBrowserScreen.tsx` — large-text search hint

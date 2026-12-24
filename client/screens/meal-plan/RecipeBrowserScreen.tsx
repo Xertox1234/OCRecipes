@@ -12,6 +12,7 @@ import {
   SectionList,
   Pressable,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { FocusTextInput } from "@/components/FocusTextInput";
@@ -21,9 +22,11 @@ import { FocusField } from "@/components/FocusField";
 import { useFieldFocus } from "@/components/useFieldFocus";
 import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
 import {
+  LABELLED_INPUT_GEOMETRY,
   resolvePlaceholder,
   shouldFloatLabel,
 } from "@/components/text-input-utils";
+import { stackCardRow } from "@/components/kit/display-utils";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
@@ -111,6 +114,8 @@ const RECIPE_HEADER_COLLAPSED = 0;
 const RECIPE_COLLAPSE_THRESHOLD = 100;
 
 const SEARCH_LABEL = "Search recipes";
+// Short enough to fit beside the microphone at the largest text size.
+const SEARCH_LARGE_TEXT_HINT = "Search";
 const SEARCH_ICON_SIZE = 16;
 // The search bar's text starts past its left padding, the icon and the gap.
 const SEARCH_LABEL_LEFT = Spacing.md + SEARCH_ICON_SIZE + Spacing.sm;
@@ -161,6 +166,9 @@ export default function RecipeBrowserScreen() {
 
   const [searchText, setSearchText] = useState(searchQuery || "");
   const searchFocus = useFieldFocus();
+  // The floating label cannot be capped or bounded from here, so at large text
+  // the hint moves into the input, which ends before the microphone.
+  const largeText = stackCardRow(useWindowDimensions().fontScale);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [filters, setFilters] = useState<RecipeFilters>(DEFAULT_FILTERS);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -694,11 +702,12 @@ export default function RecipeBrowserScreen() {
         <FocusField
           focus={searchFocus}
           testID="recipe-search-bar"
-          label={SEARCH_LABEL}
+          label={largeText ? undefined : SEARCH_LABEL}
           hasValue={searchText.length > 0}
           labelLeft={SEARCH_LABEL_LEFT}
           style={[
             styles.searchBar,
+            largeText && styles.searchBarLargeText,
             {
               backgroundColor: withOpacity(theme.text, 0.06),
               marginHorizontal: Spacing.lg,
@@ -714,13 +723,21 @@ export default function RecipeBrowserScreen() {
             focusRing={false}
             onFocus={searchFocus.onFocus}
             onBlur={searchFocus.onBlur}
-            style={[styles.searchInput, { color: theme.text }]}
+            style={[
+              styles.searchInput,
+              largeText ? styles.searchInputLargeText : LABELLED_INPUT_TEXT,
+              { color: theme.text },
+            ]}
             // The label rests where the placeholder would; it shows once floated.
-            placeholder={resolvePlaceholder(
-              SEARCH_LABEL,
-              "e.g. pasta or high protein",
-              shouldFloatLabel(searchFocus.focused, searchText),
-            )}
+            placeholder={
+              largeText
+                ? SEARCH_LARGE_TEXT_HINT
+                : resolvePlaceholder(
+                    SEARCH_LABEL,
+                    "e.g. pasta or high protein",
+                    shouldFloatLabel(searchFocus.focused, searchText),
+                  )
+            }
             placeholderTextColor={theme.textSecondary}
             value={searchText}
             onChangeText={handleSearchChange}
@@ -975,6 +992,10 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
+  // FocusField sets this height itself only when it draws a label.
+  searchBarLargeText: {
+    minHeight: LABELLED_INPUT_GEOMETRY.containerMinHeight,
+  },
   // 44pt touch target for a 16pt icon — a real box, not a hitSlop, which RN
   // clips to the parent's bounds. It fits inside the labelled bar's 56pt
   // height (searchBar above), so the bar keeps its height when it appears.
@@ -993,7 +1014,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: FontFamily.regular,
     padding: 0,
-    ...LABELLED_INPUT_TEXT,
+  },
+  searchInputLargeText: {
+    paddingVertical: Spacing.sm,
   },
   loadingContainer: {
     paddingHorizontal: Spacing.lg,

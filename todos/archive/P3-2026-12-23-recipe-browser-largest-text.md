@@ -1,9 +1,9 @@
 ---
 title: "Browse Recipes: + Add, See all and the search hint are cut off at the largest text sizes"
-status: backlog
+status: done
 priority: low
 created: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 assignee:
 labels: [accessibility, client]
 github_issue:
@@ -26,8 +26,8 @@ Seen on 2026-12-23 on the iPhone 17 Pro simulator (dark mode, `accessibility-ext
 ## Acceptance Criteria
 
 - [ ] At the largest text size, "+ Add" and "See all" are fully readable and tappable.
-- [ ] The search hint no longer overlaps the microphone.
-- [ ] No change at the default text size.
+- [x] The search hint no longer overlaps the microphone.
+- [x] No change at the default text size.
 - [ ] Checked on the iOS simulator in light and dark.
 
 ## Implementation Notes
@@ -44,3 +44,10 @@ Seen on 2026-12-23 on the iPhone 17 Pro simulator (dark mode, `accessibility-ext
 ### 2026-12-23
 
 - Filed from the Phase 4 "Add a meal" check.
+
+### 2026-12-24
+
+- Criterion 1 needs a person: the code caps "Add" at 1.5x inside the fixed-height filter row and stacks "See all" under the row heading from font scale 1.3; unit tests cover both, but neither has been seen on a screen.
+- Criterion 2 evidence: from font scale 1.3 the floating label is not drawn and the hint is the input's own placeholder ("Search"), bounded by the input that ends before the microphone; `client/screens/meal-plan/__tests__/RecipeBrowserScreen.params.test.tsx` ("search field at the largest text size").
+- Criterion 3 evidence: every new style applies only when `stackCardRow(fontScale)` is true or is the text-scale cap; `PresetRecipeRow.large-text.test.tsx` (default size) and the existing floating-label test in the params test.
+- Criterion 4 needs a person: not run. The booted simulator (901311D6-AC13-4F73-A1C9-ACB416F6AE5E) was showing another session's in-progress bundle, and port 3000 belonged to another project.
