@@ -19,9 +19,13 @@ import { BorderRadius, Spacing } from "@/constants/theme";
 import type { KitHaptic, KitSpringName } from "@/constants/kit-motion";
 import {
   Button,
+  Chart,
   Chip,
   ChoiceChips,
   KitText,
+  ListRow,
+  Picture,
+  PictureChoice,
   PortionRuler,
   Receipt,
   SkeletonCard,
@@ -259,6 +263,127 @@ function InputsLab() {
   );
 }
 
+const WEEK = [
+  ["Thu", "Thursday", 88],
+  ["Fri", "Friday", 104],
+  ["Sat", "Saturday", 12],
+  ["Sun", "Sunday", null],
+  ["Mon", "Monday", 0],
+  ["Tue", "Tuesday", 133],
+  ["Wed", "Wednesday", 68],
+] as const;
+
+const DINNERS = [
+  ["Lemon salmon", "520", "38 g", "25 min", "2 items"],
+  ["Bean chili", "480", "24 g", "50 min", "Nothing"],
+  ["Mushroom and spinach pasta bake", "610", "21 g", "45 min", "1 item"],
+].map(([title, calories, protein, time, buy]) => ({
+  title,
+  imageUrl: null,
+  facts: [
+    { label: "Calories", value: calories },
+    { label: "Protein", value: protein },
+    { label: "Time", value: time },
+    { label: "To buy", value: buy },
+  ],
+}));
+
+function ComposedPartsLab() {
+  const [two, setTwo] = useState(0);
+  const [three, setThree] = useState(1);
+  return (
+    <>
+      <Section title="Rows">
+        <View>
+          <ListRow first title="Spinach" value="Tomorrow" />
+          <ListRow title="2 cans tomatoes" value="Need it" />
+          <ListRow title="2 onions" value="Have it" valueTone="good" />
+          <ListRow
+            title="Chicken spinach pasta"
+            detail="35 min · 610 cal a serving"
+            spoken="Chicken spinach pasta, 35 minutes, 610 calories a serving"
+            pictureUrl={null}
+            action={
+              <Button
+                variant="outline"
+                size="compact"
+                onSecondary
+                onPress={() => {}}
+                accessibilityLabel="Open Chicken spinach pasta"
+              >
+                Open
+              </Button>
+            }
+          />
+        </View>
+      </Section>
+
+      <Section title="Charts">
+        <Chart
+          label="Protein by day"
+          points={WEEK.map(([label, spoken, value]) => ({
+            label,
+            spoken,
+            value,
+          }))}
+          goal={130}
+          unit="g"
+          spokenUnit="grams"
+        />
+        <Chart
+          label="A low goal"
+          points={WEEK.map(([label, spoken], i) => ({
+            label,
+            spoken,
+            value: [10, 25, null, 130, 40, 0, 32][i],
+          }))}
+          goal={30}
+          unit="g"
+          spokenUnit="grams"
+        />
+        <Chart
+          label="Every day over"
+          points={WEEK.map(([label, spoken], i) => ({
+            label,
+            spoken,
+            value: 2050 + i * 140,
+          }))}
+          goal={2000}
+          unit="kcal"
+          spokenUnit="calories"
+        />
+        <Chart
+          label="Calories, four weeks"
+          points={Array.from({ length: 28 }, (_, i) => ({
+            label: `Dec ${i + 1}`,
+            spoken: `December ${i + 1}`,
+            value: i % 6 === 5 ? null : 1500 + ((i * 370) % 900),
+          }))}
+          goal={2000}
+          unit="kcal"
+          spokenUnit="calories"
+        />
+      </Section>
+
+      <Section title="Pictures">
+        <Picture url={null} alt="A recipe with no photo" />
+        <PictureChoice
+          label="Saturday dinner"
+          options={DINNERS.slice(0, 2)}
+          selected={two}
+          onChange={setTwo}
+        />
+        <PictureChoice
+          label="Sunday dinner"
+          options={DINNERS}
+          selected={three}
+          onChange={setThree}
+        />
+      </Section>
+    </>
+  );
+}
+
 export default function KitGalleryScreen() {
   const { theme } = useTheme();
   const headerInset = useHeaderContentInset(Spacing.lg);
@@ -380,6 +505,8 @@ export default function KitGalleryScreen() {
           <Chip label="Filled" variant="filled" onPress={() => {}} />
         </Row>
       </Section>
+
+      <ComposedPartsLab />
 
       <InputsLab />
 
