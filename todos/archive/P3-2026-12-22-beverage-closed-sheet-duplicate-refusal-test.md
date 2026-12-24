@@ -1,9 +1,9 @@
 ---
 title: "Test that a refused duplicate drink log stays quiet after the sheet closes"
-status: backlog
+status: done
 priority: low
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-24
 assignee:
 labels: [deferred, testing]
 github_issue:
@@ -21,8 +21,8 @@ Found by the confirmation review of PR #2438 and deferred, because a confirmatio
 
 ## Acceptance Criteria
 
-- [ ] A test closes the sheet, rejects the pending log with `new ApiError("409: {}", "REQUEST_IN_FLIGHT", 409)`, and asserts that the error toast was not called
-- [ ] The test fails when the `!isDuplicateInFlight(err)` guard is removed, and passes with it
+- [x] A test closes the sheet, rejects the pending log with `new ApiError("409: {}", "REQUEST_IN_FLIGHT", 409)`, and asserts that the error toast was not called
+- [x] The test fails when the `!isDuplicateInFlight(err)` guard is removed, and passes with it
 
 ## Implementation Notes
 
@@ -49,3 +49,8 @@ Found by the confirmation review of PR #2438 and deferred, because a confirmatio
 ### 2026-12-22
 
 - Initial creation
+
+### 2026-12-24
+
+- Added the closed-sheet refused-duplicate test. No production code change.
+- Criterion 2 evidence: with `if (!isDuplicateInFlight(err))` replaced by `if (true)` in `client/components/BeveragePickerSheet.tsx`, `npx vitest run client/components/__tests__/BeveragePickerSheet.test.tsx` gave 1 failed, 9 passed (the new test: toast called with "Water wasn't logged. Please try again."). With the guard restored it gave 10 passed.
