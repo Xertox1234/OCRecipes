@@ -97,6 +97,20 @@ describe("beverageLogErrorMessage", () => {
     ).toBe("Nutrition lookup is temporarily unavailable. Please try again.");
   });
 
+  it("does not blame the nutrition lookup for a 503 without its code", () => {
+    expect(
+      beverageLogErrorMessage(
+        new ApiError("503: <html></html>", undefined, 503),
+      ),
+    ).toBe("Couldn't log this drink. Please try again.");
+  });
+
+  it("does not blame the nutrition lookup for a 422 without its code", () => {
+    expect(
+      beverageLogErrorMessage(new ApiError("422: {}", undefined, 422)),
+    ).toBe("Couldn't log this drink. Please try again.");
+  });
+
   it("says the drink is already being logged when the first request is still running", () => {
     expect(
       beverageLogErrorMessage(
