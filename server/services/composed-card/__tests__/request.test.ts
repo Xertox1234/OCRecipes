@@ -190,6 +190,43 @@ describe("readComposedRequest", () => {
     ).toBe("two_controls");
   });
 
+  it("puts parts only where the card can lay them out", () => {
+    const row = (parts: unknown[]) => card({ parts: [{ part: "row", parts }] });
+    const chart = { part: "chart", figure: "protein_by_day" };
+    expect(refused(row([stat, stat, stat]))).toBeNull();
+    expect(refused(row([stat, stat, stat, stat]))).toBe("malformed");
+    // A chart needs the card's width, in a row or in a stack within one.
+    expect(refused(row([stat, chart]))).toBe("malformed");
+    expect(refused(row([stat, { part: "stack", parts: [chart] }]))).toBe(
+      "malformed",
+    );
+    const inSection = (part: string) =>
+      card({
+        parts: [{ part: "section", parts: [{ part, parts: [stat] }] }],
+      });
+    expect(refused(inSection("stack"))).toBeNull();
+    expect(refused(inSection("section"))).toBe("malformed");
+  });
+
+  it("refuses a part that names two things to show, or none", () => {
+    const recipe = { source: "mine", id: 11 };
+    const one = (part: unknown) => refused(card({ parts: [part] }));
+    expect(one({ part: "text" })).toBe("malformed");
+    expect(one({ part: "text", text: "Hi", figure: "best_day" })).toBe(
+      "malformed",
+    );
+    expect(one({ part: "stat", recipe, fact: "protein" })).toBeNull();
+    expect(one({ part: "stat", recipe })).toBe("malformed");
+    expect(one({ ...stat, recipe, fact: "protein" })).toBe("malformed");
+  });
+
+  it("refuses a slot in a button's words that nothing fills", () => {
+    const ask = (text: string) =>
+      refused({ ...PROTEIN, buttons: [{ action: "ask_coach", text }] });
+    expect(ask("More on {choice}")).toBeNull();
+    expect(ask("More on {meal}")).toBe("bad_text");
+  });
+
   it("refuses a stepper with no amounts to change", () => {
     expect(refused(card({ parts: [stat, { part: "stepper" }] }))).toBe(
       "unused_stepper",
