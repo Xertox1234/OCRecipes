@@ -12,6 +12,7 @@ import {
   useGroceryLists,
 } from "@/hooks/useGroceryList";
 import { ApiError } from "@/lib/api-error";
+import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import { lastPlanDay } from "@/components/coach/full-week-utils";
 import { ErrorCode } from "@shared/constants/error-codes";
 import type { GroceryListItem } from "@shared/schema";
@@ -119,6 +120,10 @@ export function useShopForWeek(
     setWorking(null);
   };
 
+  /** The calendar counts lists, and no sheet opens here to refresh it. */
+  const recount = () =>
+    void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
+
   const make = async (startDate: string, meals: string) => {
     try {
       const created = await create.mutateAsync({
@@ -143,6 +148,7 @@ export function useShopForWeek(
         at: Date.now(),
         contents: contents(created.items),
       });
+      recount();
       AccessibilityInfo.announceForAccessibility(
         `Grocery list made, ${itemCount(count)}`,
       );
@@ -172,6 +178,7 @@ export function useShopForWeek(
       }
     }
     setMade((now) => now && { ...now, undone: true });
+    recount();
   };
 
   // Sent offline, either would wait and run once back online, unasked.

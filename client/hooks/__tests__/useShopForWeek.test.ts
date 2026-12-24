@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { AccessibilityInfo } from "react-native";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "@/lib/api-error";
+import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { useShopForWeek } from "../useShopForWeek";
 
@@ -74,7 +75,26 @@ const made = async () => {
   return hook;
 };
 
+/** Whether the calendar's counts were asked for again. */
+const recounted = (queryClient: QueryClient) =>
+  queryClient.getQueryState(COACH_DAYS_KEY)?.isInvalidated;
+
 describe("useShopForWeek", () => {
+  it("has the calendar count the list, and count again once undone", async () => {
+    const hook = start();
+    hook.queryClient.setQueryData(COACH_DAYS_KEY, []);
+    act(() => hook.result.current.shop(START, "1,2"));
+    await waitFor(() => expect(hook.result.current.list).not.toBeNull());
+    expect(recounted(hook.queryClient)).toBe(true);
+    hook.queryClient.setQueryData(COACH_DAYS_KEY, []);
+    expect(recounted(hook.queryClient)).toBe(false);
+    act(() => {
+      hook.result.current.undo();
+    });
+    await waitFor(() => expect(hook.result.current.list?.undone).toBe(true));
+    expect(recounted(hook.queryClient)).toBe(true);
+  });
+
   it("makes one list for the seven days, however often it is tapped", async () => {
     const { result } = start();
     act(() => {
@@ -227,12 +247,14 @@ describe("useShopForWeek", () => {
   });
 
   it("counts a list already deleted elsewhere as undone", async () => {
-    const { result } = await made();
+    const { result, queryClient } = await made();
+    queryClient.setQueryData(COACH_DAYS_KEY, []);
     api.mockRejectedValue(new ApiError("404: gone", "NOT_FOUND", 404));
     act(() => {
       result.current.undo();
     });
     await waitFor(() => expect(result.current.list?.undone).toBe(true));
+    expect(recounted(queryClient)).toBe(true);
     expect(toast.error).not.toHaveBeenCalled();
   });
 

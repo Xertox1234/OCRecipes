@@ -837,6 +837,25 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("moves a screen reader to Today when that is where it goes", async () => {
+    const read: (string | null)[] = [];
+    const info = AccessibilityInfo as { sendAccessibilityEvent?: unknown };
+    const before = info.sendAccessibilityEvent;
+    info.sendAccessibilityEvent = () => read.push(pill().textContent);
+    render(<CoachHomeScreen />);
+    // Scrolled back; the list says it is at the end only once it gets there.
+    act(() => {
+      list.props.onAwayFromEndChange(true);
+      list.props.onTopDayChange("2026-12-15");
+    });
+    expect(pill().textContent).not.toContain("Today");
+    fireEvent.click(pill());
+    await act(async () => void (await calendar.props?.onGo("2026-12-22")));
+    info.sendAccessibilityEvent = before;
+    expect(read).toHaveLength(1);
+    expect(read[0]).toContain("Today");
+  });
+
   it("gives way to the day log of a day", () => {
     open();
     act(() => calendar.props?.onOpenLog("2026-12-05"));
