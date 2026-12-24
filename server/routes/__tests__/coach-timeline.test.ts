@@ -104,7 +104,8 @@ describe("GET /api/chat/timeline", () => {
   it("opens a day at its midnight where the phone is", async () => {
     await request(createApp())
       .get("/api/chat/timeline?from=2026-12-16")
-      .set("X-Timezone", "America/Edmonton")
+      // UTC-7 all year: no clock change for time zone data to differ on.
+      .set("X-Timezone", "America/Phoenix")
       .set("Authorization", "Bearer token");
     expect(storage.getCoachTimeline).toHaveBeenCalledWith("1", {
       from: new Date("2026-12-16T07:00:00Z"),

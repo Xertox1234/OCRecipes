@@ -329,6 +329,11 @@ describe("coach timeline storage", () => {
         await tx.delete(chatMessages).where(sql`id = ${all[4].id}`);
         expect((await read({ around: all[4].id }, 4))[0]).toBe("m7 m6 m4 m3");
         expect((await read({ after: all[4].id }))[0]).toBe("m8 m7 m6");
+        expect(await read({ before: all[4].id })).toEqual([
+          "m4 m3 m2",
+          true,
+          true,
+        ]);
 
         const other = await createTestUser(tx);
         const theirs = await conversation(other.id);
