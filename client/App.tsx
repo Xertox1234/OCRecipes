@@ -30,6 +30,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import RootStackNavigator from "@/navigation/RootStackNavigator";
 import { linking, flushPendingNotificationUrl } from "@/navigation/linking";
 import { navigationRef } from "@/navigation/navigationRef";
+import { navigationThemeFor } from "@/navigation/navigation-theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider } from "@/context/AuthContext";
 import { PremiumProvider } from "@/context/PremiumContext";
@@ -108,6 +109,7 @@ function AppContent() {
               <NavigationContainer
                 ref={navigationRef}
                 linking={linking}
+                theme={navigationThemeFor(isDark)}
                 onReady={flushPendingNotificationUrl}
               >
                 <RootStackNavigator />

@@ -116,7 +116,24 @@ vi.mock("react-native", async (importOriginal) => {
     },
   );
   CapturingView.displayName = "View";
-  return { ...actual, Pressable: CapturingPressable, View: CapturingView };
+  const CapturingScrollView = React.forwardRef<
+    unknown,
+    Record<string, unknown>
+  >((props, ref) => {
+    const testID = props.testID as string | undefined;
+    if (testID) capturedPressProps[`scroll:${testID}`] = props;
+    return React.createElement(
+      actual.ScrollView as React.ComponentType<Record<string, unknown>>,
+      { ...props, ref },
+    );
+  });
+  CapturingScrollView.displayName = "ScrollView";
+  return {
+    ...actual,
+    Pressable: CapturingPressable,
+    View: CapturingView,
+    ScrollView: CapturingScrollView,
+  };
 });
 
 // The search bar is a FocusField, whose root is an Animated.View — capture
@@ -347,5 +364,29 @@ describe("RecipeBrowserScreen — touch targets meet the 44pt minimum (P2-2026-0
       capturedPressProps["view:recipe-search-bar"]?.style,
     );
     expect(Number(bar.minHeight ?? 0)).toBeGreaterThanOrEqual(44);
+  });
+
+  it("the no-results message scrolls, so Clear Filters stays reachable at large text", async () => {
+    const withResults = mockSearchState.value;
+    mockSearchState.value = {
+      ...withResults,
+      data: { results: [], total: 0 },
+    };
+    try {
+      renderComponent(<RecipeBrowserScreen />);
+
+      await waitFor(() => {
+        expect(capturedPressProps["Clear Filters"]).toBeDefined();
+      });
+
+      const scroll = capturedPressProps["scroll:recipe-browser-empty"];
+      expect(scroll).toBeDefined();
+      // Grows to centre a short message; one tap on the button works while the
+      // search keyboard is up.
+      expect(flattenStyle(scroll?.contentContainerStyle).flexGrow).toBe(1);
+      expect(scroll?.keyboardShouldPersistTaps).toBe("handled");
+    } finally {
+      mockSearchState.value = withResults;
+    }
   });
 });

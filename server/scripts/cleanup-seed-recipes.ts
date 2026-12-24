@@ -279,7 +279,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)) {
 
       // Clear saved_items links (PR #1165's polymorphic recipe_id/recipe_type
       // link — no DB FK) before deleting the parent recipe. Mirrors
-      // deleteCommunityRecipe in server/storage/community-recipes.ts.
+      // deleteCommunityRecipe in server/storage/community-recipe-delete.ts.
       await tx
         .delete(savedItems)
         .where(

@@ -37,7 +37,7 @@ A multi-connection race test reproduced the favourite orphan on unfixed code (20
 
 ## Related Files
 
-- `server/storage/meal-plan-recipes-crud.ts` (`deleteMealPlanRecipe`), `server/storage/community-recipes.ts` (`deleteCommunityRecipe`)
+- `server/storage/meal-plan-recipes-crud.ts` (`deleteMealPlanRecipe`), `server/storage/community-recipe-delete.ts` (`deleteCommunityRecipe`)
 - `server/storage/meal-plan-analytics.ts` (readers skip deleted recipes)
 
 ## See Also

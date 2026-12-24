@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { StyleSheet, type TextStyle } from "react-native";
 import { describe, it, expect, vi } from "vitest";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
@@ -31,5 +32,25 @@ describe("RecipeFilterBar at large text", () => {
     );
 
     expect(textProps.Add?.maxScale).toBe(MAX_FONT_SCALE_CONSTRAINED);
+  });
+
+  it("does not let the active filter count grow out of its fixed-size circle", () => {
+    renderComponent(
+      <RecipeFilterBar
+        filters={DEFAULT_FILTERS}
+        onChange={vi.fn()}
+        activeFilterCount={3}
+        onOpenAdvancedFilters={vi.fn()}
+        onAddRecipe={vi.fn()}
+      />,
+    );
+
+    expect(textProps["3"]?.maxScale).toBe(MAX_FONT_SCALE_CONSTRAINED);
+    // Its own line height: the body text's 24pt line is taller than the 18pt
+    // circle, which pushed the number down and cut it off at every text size.
+    const style = StyleSheet.flatten(textProps["3"]?.style as TextStyle);
+    expect(
+      Number(style?.lineHeight) * MAX_FONT_SCALE_CONSTRAINED,
+    ).toBeLessThanOrEqual(18);
   });
 });

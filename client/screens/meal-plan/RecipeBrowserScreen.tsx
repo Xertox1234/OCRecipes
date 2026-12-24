@@ -11,6 +11,7 @@ import {
   View,
   SectionList,
   Pressable,
+  ScrollView,
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
@@ -881,7 +882,16 @@ export default function RecipeBrowserScreen() {
           </SkeletonLoadingRegion>
         </SkeletonProvider>
       ) : localResults.length === 0 && ideas.length === 0 ? (
-        <View style={styles.emptyContainer}>
+        // Scrolls: at large text the message is taller than the space left.
+        <ScrollView
+          testID="recipe-browser-empty"
+          contentContainerStyle={[
+            styles.emptyContainer,
+            // Clears the tab bar, as the results list does.
+            { paddingBottom: bottomBudget + Spacing.xl },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
           {debouncedQuery ||
           filters.activeCuisine ||
           filters.activeDiet ||
@@ -914,7 +924,7 @@ export default function RecipeBrowserScreen() {
               retryable={!ideasLimitReached}
             />
           )}
-        </View>
+        </ScrollView>
       ) : (
         <AnimatedSectionList
           {...FLATLIST_DEFAULTS}
@@ -1023,7 +1033,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
   },
   emptyContainer: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: Spacing.xl,
