@@ -4,7 +4,13 @@
  * has closed.
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
-import React, { useEffect, useEffectEvent, useMemo, useState } from "react";
+import React, {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   BackHandler,
@@ -253,8 +259,13 @@ export default function CoachSearch({
     }, SAY_AFTER_MS);
     return () => clearTimeout(timer);
   }, [status, kind]);
+  // Not one that had failed before the search was opened again.
+  const moreBefore = useRef(more);
   useEffect(() => {
-    if (more === "failed") announce(OLDER_NOT_LOADED);
+    if (more === "failed" && moreBefore.current !== "failed") {
+      announce(OLDER_NOT_LOADED);
+    }
+    moreBefore.current = more;
   }, [more]);
 
   /** The result being opened, and why the last one did not. */

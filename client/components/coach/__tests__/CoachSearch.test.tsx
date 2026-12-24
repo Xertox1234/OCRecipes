@@ -217,6 +217,11 @@ describe("CoachSearch", () => {
     expect(say).toHaveBeenCalledExactlyOnceWith("Older results didn't load.");
   });
 
+  it("doesn't say so again when the search is opened later", async () => {
+    await open({ ...found, hasMore: true, more: "failed" });
+    expect(say).not.toHaveBeenCalledWith("Older results didn't load.");
+  });
+
   it.each([
     [
       "the words",

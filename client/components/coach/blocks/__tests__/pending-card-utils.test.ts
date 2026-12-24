@@ -9,7 +9,7 @@ const quickReplies = {
 } as CoachBlock;
 const block = (type: string) => ({ type }) as unknown as CoachBlock;
 
-it.each(["day_log", "week_plan", "grocery_list"])(
+it.each(["day_log", "week_plan", "grocery_list", "composed_card"])(
   "holds a tall place for %s",
   (type) => {
     expect(pendingSlots([{ type } as unknown as CoachBlock])).toEqual(["tall"]);

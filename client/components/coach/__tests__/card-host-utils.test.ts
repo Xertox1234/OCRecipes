@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 import {
@@ -217,6 +218,12 @@ describe("blockReceipt", () => {
       spokenDetail: "550 calories",
     });
     expect(own(null)).toEqual({ action: "Recipe", subject: "Red curry tofu" });
+  });
+
+  it("calls a card the Coach put together by its title", () => {
+    expect(blockReceipt(COMPOSED_CARD_SAMPLES.SATURDAY)).toEqual({
+      action: "Saturday dinner",
+    });
   });
 
   it("gives every other card a plain name", () => {

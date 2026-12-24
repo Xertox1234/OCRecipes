@@ -13,6 +13,10 @@ const PLURALS: Record<string, string> = {
   box: "boxes",
 };
 
+/** A unit as it reads after `quantity`: "1 can", "2 cans". */
+export const unitLabel = (unit: string, quantity: number): string =>
+  quantity === 1 ? unit : (PLURALS[unit] ?? unit);
+
 /**
  * The one way a grocery amount is written: "2 L", "2 × 500 g", "3 cans", "12".
  * Null when the item has no amount. Used by the list row, its spoken label,
@@ -37,8 +41,7 @@ export function formatGroceryAmount(amount: {
   const unit = amount.unit || null;
   if (!unit) return String(quantity);
 
-  const label = quantity === 1 ? unit : (PLURALS[unit] ?? unit);
-  const size = `${quantity} ${label}`;
+  const size = `${quantity} ${unitLabel(unit, quantity)}`;
   const count = amount.count ?? 1;
   return count > 1 && isMeasuredUnit(unit) ? `${count} × ${size}` : size;
 }

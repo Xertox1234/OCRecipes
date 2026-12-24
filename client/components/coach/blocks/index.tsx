@@ -10,6 +10,7 @@ import DayProgress from "./DayProgress";
 import GroceryListCard from "./GroceryListCard";
 import WeekPlan from "./WeekPlan";
 import WeekProgress from "./WeekProgress";
+import ComposedCard from "./ComposedCard";
 import LayoutPanel from "./LayoutPanel";
 import LabelCompare from "./LabelCompare";
 import WeeklyReportCard from "./WeeklyReportCard";
@@ -208,6 +209,12 @@ function renderBlock(
       return <WeekProgress block={block} />;
     case "layout_panel":
       return <LayoutPanel block={block} />;
+    case "composed_card":
+      // As the week plan: the new home's only. No `onTap` until the server
+      // can act on a card's buttons, so it draws none.
+      return heroCards ? (
+        <ComposedCard block={block} cardKey={blockKey} />
+      ) : null;
     case "label_compare":
       return <LabelCompare block={block} />;
     case "weekly_report":

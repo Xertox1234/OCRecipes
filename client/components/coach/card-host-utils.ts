@@ -88,6 +88,8 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
       }),
     };
   }
+  // The Coach gave this one its own title.
+  if (b.type === "composed_card") return { action: String(b.title) };
   if (b.type === "write_card") {
     const kind = String(b.kind);
     // A meal photo's card is an estimate (Coach v2 meal estimate).
