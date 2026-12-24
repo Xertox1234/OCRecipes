@@ -27,6 +27,9 @@ import {
 
 export type { PastAnchor };
 
+/** How the messages past one end stand. */
+export type PastEnd = "idle" | "loading" | "failed";
+
 export interface CoachPast {
   /** Another one for each visit. */
   key: string;
@@ -35,6 +38,8 @@ export interface CoachPast {
   pages: readonly (readonly TimelineMessage[])[];
   hasOlder: boolean;
   hasNewer: boolean;
+  older: PastEnd;
+  newer: PastEnd;
   loadOlder: () => void;
   loadNewer: () => void;
 }
@@ -75,6 +80,15 @@ const pastQuery = (visit: Visit | null) =>
     meta: { silentError: true },
   });
 
+/** The page asked for, until it is here or failed. */
+interface Asked {
+  way: "older" | "newer";
+  visit: Visit | null;
+}
+/** Clears an ask that is over, but not one made since. */
+const unless = (over: Asked) => (now: Asked | null) =>
+  now === over ? null : now;
+
 export function useCoachPast() {
   const queryClient = useQueryClient();
   const [visit, setVisit] = useState<Visit | null>(null);
@@ -102,6 +116,10 @@ export function useCoachPast() {
     latest.current = nextVisit();
     setVisit(null);
   }, []);
+  /** Drops a jump still loading, and stays where the chat is. */
+  const cancel = useCallback(() => {
+    latest.current = nextVisit();
+  }, []);
 
   const {
     data,
@@ -110,16 +128,40 @@ export function useCoachPast() {
     fetchNextPage,
     fetchPreviousPage,
     isFetching,
+    isPaused,
+    isFetchingNextPage,
+    isFetchingPreviousPage,
+    isFetchNextPageError,
+    isFetchPreviousPageError,
   } = useInfiniteQuery(pastQuery(visit));
   // One read at a time: starting one stops the other. A page that failed is
   // asked for again when the user scrolls away from that end and back.
   const canLoad = !isFetching;
+  const [asked, setAsked] = useState<Asked | null>(null);
   const loadOlder = useCallback(() => {
-    if (canLoad && hasNextPage) void fetchNextPage();
-  }, [canLoad, hasNextPage, fetchNextPage]);
+    if (!canLoad || !hasNextPage) return;
+    const ask: Asked = { way: "older", visit };
+    setAsked(ask);
+    void fetchNextPage().finally(() => setAsked(unless(ask)));
+  }, [canLoad, hasNextPage, fetchNextPage, visit]);
   const loadNewer = useCallback(() => {
-    if (canLoad && hasPreviousPage) void fetchPreviousPage();
-  }, [canLoad, hasPreviousPage, fetchPreviousPage]);
+    if (!canLoad || !hasPreviousPage) return;
+    const ask: Asked = { way: "newer", visit };
+    setAsked(ask);
+    void fetchPreviousPage().finally(() => setAsked(unless(ask)));
+  }, [canLoad, hasPreviousPage, fetchPreviousPage, visit]);
+
+  // Offline, a page waits for the connection, and the query doesn't say which.
+  const waiting = isPaused && asked?.visit === visit ? asked?.way : null;
+  // An error stays on the query until a read succeeds, also while one runs.
+  const end = (way: Asked["way"], loading: boolean, error: boolean): PastEnd =>
+    loading
+      ? "loading"
+      : waiting === way || (error && !isFetching && !isPaused)
+        ? "failed"
+        : "idle";
+  const older = end("older", isFetchingNextPage, isFetchNextPageError);
+  const newer = end("newer", isFetchingPreviousPage, isFetchPreviousPageError);
 
   const past = useMemo((): CoachPast | null => {
     if (!visit || !data) return null;
@@ -132,10 +174,21 @@ export function useCoachPast() {
       pages,
       hasOlder: hasNextPage,
       hasNewer: hasPreviousPage,
+      older,
+      newer,
       loadOlder,
       loadNewer,
     };
-  }, [visit, data, hasNextPage, hasPreviousPage, loadOlder, loadNewer]);
+  }, [
+    visit,
+    data,
+    hasNextPage,
+    hasPreviousPage,
+    older,
+    newer,
+    loadOlder,
+    loadNewer,
+  ]);
 
-  return { past, open, close };
+  return { past, open, close, cancel };
 }

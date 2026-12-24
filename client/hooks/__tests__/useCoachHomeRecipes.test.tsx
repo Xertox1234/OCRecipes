@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCoachHomeRecipes } from "../useCoachHomeRecipes";
 import { SAVED_ITEMS_FULL_MESSAGE } from "@/lib/saved-items-full";
 
-const { navigate, save, toggle, add, toast, favourites, refresh } = vi.hoisted(
-  () => ({
+const { navigate, save, toggle, add, toast, favourites, refresh, invalidate } =
+  vi.hoisted(() => ({
     navigate: vi.fn(),
     save: vi.fn(),
     toggle: vi.fn(),
@@ -15,8 +15,8 @@ const { navigate, save, toggle, add, toast, favourites, refresh } = vi.hoisted(
     toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
     favourites: { data: { ids: [] as object[] } },
     refresh: vi.fn(async () => true),
-  }),
-);
+    invalidate: vi.fn(async () => {}),
+  }));
 
 vi.mock("@react-navigation/native", () => {
   const navigation = { navigate };
@@ -24,7 +24,7 @@ vi.mock("@react-navigation/native", () => {
 });
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQueryClient: () => ({}),
+  useQueryClient: () => ({ invalidateQueries: invalidate }),
 }));
 vi.mock("@/hooks/useChat", () => ({
   useSaveRecipeFromChat: () => ({ mutateAsync: save }),
@@ -76,6 +76,8 @@ describe("useCoachHomeRecipes", () => {
     expect(toast.success).toHaveBeenCalledWith("Recipe saved");
     // The chat's own copy learns it too, for the next time it is opened.
     expect(refresh).toHaveBeenCalled();
+    // And the day's count, also when the newest messages stay the same.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["/api/chat/days"] });
   });
 
   it("saves once for two quick taps", async () => {

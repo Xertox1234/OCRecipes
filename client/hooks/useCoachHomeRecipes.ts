@@ -13,6 +13,7 @@ import * as Haptics from "expo-haptics";
 import { useToast } from "@/context/ToastContext";
 import { useSaveRecipeFromChat } from "@/hooks/useChat";
 import { refreshCoachTimeline } from "@/hooks/useCoachTimeline";
+import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import {
   useAddFavouriteRecipe,
   useFavouriteRecipeIds,
@@ -109,6 +110,7 @@ export function useCoachHomeRecipes({
       toast.success("Recipe saved");
     }
     void refreshCoachTimeline(queryClient);
+    void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
     return saved.id;
   };
 

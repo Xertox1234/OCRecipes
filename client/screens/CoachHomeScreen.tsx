@@ -15,6 +15,7 @@ import React, {
 import {
   AccessibilityInfo,
   AppState,
+  Keyboard,
   Pressable,
   StyleSheet,
   View,
@@ -80,6 +81,9 @@ import { startCooking } from "@/navigation/openCooking";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
+import CoachCalendar from "@/components/coach/CoachCalendar";
+import { PastPageStatus } from "@/components/coach/PastPageStatus";
+import { rowMonths } from "@/components/coach/calendar-utils";
 import CoachTodayLine from "@/components/coach/CoachTodayLine";
 import { CoachGroceryContext } from "@/components/coach/coach-grocery-context";
 import CoachGrocerySheet from "@/components/coach/CoachGrocerySheet";
@@ -97,7 +101,8 @@ import {
 } from "@/components/coach/generated-recipe-utils";
 import { useCoachHomeRecipes } from "@/hooks/useCoachHomeRecipes";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
-import { useCoachPast } from "@/hooks/useCoachPast";
+import { useDayLines } from "@/hooks/useCoachDays";
+import { type PastOutcome, useCoachPast } from "@/hooks/useCoachPast";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
@@ -130,10 +135,17 @@ import {
   useChatCook,
   useCookStepOpen,
 } from "@/lib/chat-cook-session";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
-import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
+import {
+  MAX_FONT_SCALE_CONSTRAINED,
+  BorderRadius,
+  FontFamily,
+  Shadows,
+  Spacing,
+} from "@/constants/theme";
 
 function HeaderButton({
   icon,
@@ -248,7 +260,16 @@ export default function CoachHomeScreen() {
   const [topDay, setTopDay] = useState<string | null>(null);
   // The past, in place of the newest messages while it is open. What is live
   // (the turn, the open card, the AI notice) keeps to the newest ones.
-  const { past, close: closePast } = useCoachPast();
+  const {
+    past,
+    open: openPast,
+    close: closePast,
+    cancel: cancelJump,
+  } = useCoachPast();
+  // The calendar over the chat, from the day at the top.
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const dayPillRef = useRef<ViewInstance>(null);
+  const focusPill = useRef(false);
   const pastPages = past?.pages;
   const pastRows = useMemo(
     () => (pastPages ? buildTimelineRows(pastPages, labelDay, tz) : NO_ROWS),
@@ -361,6 +382,7 @@ export default function CoachHomeScreen() {
     openCard,
     scrollToEnd: () => {
       closePast();
+      setCalendarOpen(false);
       listRef.current?.scrollToEnd();
     },
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
@@ -370,9 +392,22 @@ export default function CoachHomeScreen() {
   });
 
   const isFocused = useIsFocused();
+  const { screenReaderEnabled, reducedMotion } = useAccessibility();
+  const months = useMemo(
+    () => rowMonths([...pastRows, ...rows]),
+    [pastRows, rows],
+  );
+  const dayLines = useDayLines({
+    months,
+    tz,
+    today,
+    newest: timeline.data?.pages[0],
+    away: !isFocused || sheets.anyOpen,
+  });
   const { user } = useAuthContext();
   const body = timelineBody({
-    rowCount: rows.length,
+    // The past is there also when today's messages didn't load.
+    rowCount: rows.length + pastRows.length,
     sending: sentText !== null,
     isPending: timeline.isPending,
     isError,
@@ -456,6 +491,46 @@ export default function CoachHomeScreen() {
     />
   ) : null;
 
+  // Whatever comes over the chat closes the calendar.
+  const calendarCovered =
+    atStep || !isFocused || menuOpen || plusMenu.open || sheets.anyOpen;
+  if (calendarOpen && calendarCovered) setCalendarOpen(false);
+  const closeCalendar = () => {
+    setCalendarOpen(false);
+    focusPill.current = true;
+  };
+  // Once drawn, so it is read with the day the chat went to.
+  useEffect(() => {
+    if (calendarOpen || !focusPill.current) return;
+    focusPill.current = false;
+    focusForScreenReader(dayPillRef);
+  }, [calendarOpen]);
+  const toggleCalendar = () => {
+    if (calendarOpen) return closeCalendar();
+    // The step waits docked, as when the Coach is asked something.
+    if (atStep) setCookStepOpen(false);
+    // The calendar takes the focus, not what steps aside for it.
+    setDockFocus(false);
+    if (plusMenu.open) plusMenu.close({ picked: true });
+    Keyboard.dismiss();
+    setCalendarOpen(true);
+  };
+  const goToDay = async (day: string): Promise<PastOutcome> => {
+    // Today is the newest messages themselves, with what is live in them.
+    if (day === today) {
+      if (past) closePast();
+      else listRef.current?.scrollToEnd(!reducedMotion);
+      closeCalendar();
+      return "opened";
+    }
+    const outcome = await openPast({ from: day });
+    if (outcome === "opened") closeCalendar();
+    return outcome;
+  };
+  const onFieldFocusChange = useCallback((focused: boolean) => {
+    if (focused) setCalendarOpen(false);
+  }, []);
+
   // Hold the mic to talk (Phase 3): the words show live, letting go sends.
   const micDisabled = composerBusy || menuOpen || !isFocused;
   // While a step is open, "next", "back" and "repeat" are for it (step 11).
@@ -506,6 +581,7 @@ export default function CoachHomeScreen() {
       !voice.noticeOpen &&
       !menuOpen &&
       !plusMenu.open &&
+      !calendarOpen &&
       !sheets.anyOpen,
     quiet: micOn,
     everyMs: aiNoticeEveryMs(user?.under18),
@@ -521,7 +597,6 @@ export default function CoachHomeScreen() {
   // the next tap. A screen reader would talk into it, so there a tap asks the
   // Coach as elsewhere.
   const speaking = useSpeaking();
-  const { screenReaderEnabled } = useAccessibility();
   const spoken = useSpokenWords({
     allowed: cook !== null && isFocused && !screenReaderEnabled,
     paused:
@@ -750,6 +825,7 @@ export default function CoachHomeScreen() {
       savedIds,
       savingIds,
       favouriteIds,
+      dayLines,
     }),
     [
       liveReplyId,
@@ -765,6 +841,7 @@ export default function CoachHomeScreen() {
       savedIds,
       savingIds,
       favouriteIds,
+      dayLines,
     ],
   );
 
@@ -798,6 +875,9 @@ export default function CoachHomeScreen() {
     </View>
   ) : null;
 
+  // The day the chat is at, or null at its newest messages.
+  const shownDate = awayFromEnd || past ? (pillDay ?? null) : null;
+  const shownDay = shownDate ? dayLabel(shownDate, labelDay, tz) : "Today";
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + Spacing.xs }]}>
       <HeaderButton
@@ -807,15 +887,40 @@ export default function CoachHomeScreen() {
         expanded={menuOpen}
         onPress={() => setMenuOpen(true)}
       />
-      <View
-        style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
+      <Pressable
+        ref={dayPillRef}
+        onPress={toggleCalendar}
+        accessibilityRole="button"
+        accessibilityLabel={shownDay}
+        accessibilityHint={
+          calendarOpen ? "Closes the calendar" : "Opens the calendar"
+        }
+        accessibilityState={{ expanded: calendarOpen }}
+        style={styles.dayButton}
+        testID="coach-day"
       >
-        <ThemedText type="small" style={styles.dayText}>
-          {pillDay && (awayFromEnd || past)
-            ? dayLabel(pillDay, labelDay, tz)
-            : "Today"}
-        </ThemedText>
-      </View>
+        <View
+          style={[
+            styles.dayPill,
+            { backgroundColor: theme.backgroundSecondary },
+          ]}
+        >
+          <ThemedText
+            type="small"
+            maxScale={MAX_FONT_SCALE_CONSTRAINED}
+            style={styles.dayText}
+          >
+            {shownDay}
+          </ThemedText>
+          <Feather
+            name={calendarOpen ? "chevron-up" : "chevron-down"}
+            size={14}
+            color={theme.text}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          />
+        </View>
+      </Pressable>
       <HeaderButton
         icon="search"
         label="Search the chat"
@@ -859,6 +964,7 @@ export default function CoachHomeScreen() {
           multilineInput
           submitOnReturn
           inputBarAlign="flex-end"
+          onFieldFocusChange={onFieldFocusChange}
           streamingError={error}
           inlineBanner={
             <>
@@ -876,6 +982,7 @@ export default function CoachHomeScreen() {
               <CoachTodayLine
                 hidden={hideToday}
                 open={sheets.dayOpen}
+                date={sheets.logDay}
                 onOpen={sheets.openDay}
                 onClosed={sheets.onDayClosed}
               />
@@ -901,9 +1008,9 @@ export default function CoachHomeScreen() {
               {/* Kept mounted under the step, so its place is not lost. */}
               <View
                 style={styles.root}
-                accessibilityElementsHidden={atStep}
+                accessibilityElementsHidden={atStep || calendarOpen}
                 importantForAccessibility={
-                  atStep ? "no-hide-descendants" : "auto"
+                  atStep || calendarOpen ? "no-hide-descendants" : "auto"
                 }
                 testID="coach-chat-area"
               >
@@ -938,6 +1045,7 @@ export default function CoachHomeScreen() {
                           rows={listRows}
                           renderMessage={renderMessage}
                           extraData={rowContext}
+                          dayLines={dayLines}
                           footer={past ? null : liveFooter}
                           onLoadOlder={past ? past.loadOlder : loadOlder}
                           past={
@@ -965,36 +1073,68 @@ export default function CoachHomeScreen() {
                   </OpenWeekContext.Provider>
                 )}
                 {past ? (
-                  <View style={styles.backRow}>
-                    {dueInPast ? <AiNotice /> : null}
-                    <Pressable
-                      onPress={() => {
-                        closePast();
-                        AccessibilityInfo.announceForAccessibility(
-                          "Back to today",
-                        );
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Back to today"
-                      style={[
-                        styles.back,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    >
-                      <Feather
-                        name="chevron-down"
-                        size={16}
-                        color={theme.text}
-                        accessible={false}
-                        importantForAccessibility="no-hide-descendants"
+                  <PastPageStatus
+                    end={past.older}
+                    which="Earlier"
+                    onRetry={past.loadOlder}
+                    style={styles.olderStatus}
+                  />
+                ) : null}
+                {past ? (
+                  // No padding on this one: "100%" leaves it out.
+                  <View>
+                    {/* Loading, over the list: in the row it would move the
+                        list at every page. */}
+                    {past.newer === "loading" ? (
+                      <PastPageStatus
+                        end="loading"
+                        which="Later"
+                        onRetry={past.loadNewer}
+                        style={styles.newerLoading}
                       />
-                      <ThemedText type="small" style={styles.dayText}>
-                        Back to today
-                      </ThemedText>
-                    </Pressable>
+                    ) : null}
+                    <View style={styles.backRow}>
+                      {past.newer === "failed" ? (
+                        <PastPageStatus
+                          end="failed"
+                          which="Later"
+                          onRetry={past.loadNewer}
+                        />
+                      ) : null}
+                      {dueInPast ? <AiNotice /> : null}
+                      <Pressable
+                        onPress={() => {
+                          closePast();
+                          AccessibilityInfo.announceForAccessibility(
+                            "Back to today",
+                          );
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Back to today"
+                        style={[
+                          styles.back,
+                          {
+                            backgroundColor: theme.surface,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      >
+                        <Feather
+                          name="chevron-down"
+                          size={16}
+                          color={theme.text}
+                          accessible={false}
+                          importantForAccessibility="no-hide-descendants"
+                        />
+                        <ThemedText
+                          type="small"
+                          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                          style={styles.dayText}
+                        >
+                          Back to today
+                        </ThemedText>
+                      </Pressable>
+                    </View>
                   </View>
                 ) : awayFromEnd ? (
                   <Pressable
@@ -1017,6 +1157,21 @@ export default function CoachHomeScreen() {
                   </Pressable>
                 ) : null}
               </View>
+              {calendarOpen ? (
+                <CoachCalendar
+                  startDay={shownDate === today ? null : shownDate}
+                  today={today}
+                  tz={tz}
+                  active={!showUpgrade && !voice.noticeOpen}
+                  onGo={goToDay}
+                  onCancel={cancelJump}
+                  onOpenLog={(day) => {
+                    setCalendarOpen(false);
+                    sheets.openDay(dayPillRef, day);
+                  }}
+                  onClose={closeCalendar}
+                />
+              ) : null}
               {cook && cookOpen ? (
                 <CoachCookPanel
                   cook={cook}
@@ -1105,12 +1260,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  dayButton: { flexShrink: 1, minHeight: 44, justifyContent: "center" },
   dayPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.chip,
   },
-  dayText: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+  dayText: {
+    flexShrink: 1,
+    fontFamily: FontFamily.semiBold,
+    fontWeight: "600",
+  },
   empty: {
     flex: 1,
     justifyContent: "flex-end",
@@ -1123,8 +1286,25 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     padding: Spacing.md,
   },
-  backRow: { alignItems: "center", paddingVertical: Spacing.sm },
+  backRow: {
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  newerLoading: {
+    position: "absolute",
+    bottom: "100%",
+    left: Spacing.lg,
+    right: Spacing.lg,
+  },
+  olderStatus: {
+    position: "absolute",
+    top: Spacing.sm,
+    left: Spacing.lg,
+    right: Spacing.lg,
+  },
   back: {
+    maxWidth: "100%",
     minHeight: 44,
     flexDirection: "row",
     alignItems: "center",

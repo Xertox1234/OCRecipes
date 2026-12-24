@@ -32,6 +32,7 @@ import { TODAY_LINE_FAILED, todayLine } from "./today-line-utils";
 export default function CoachTodayLine({
   hidden,
   open,
+  date = null,
   onOpen,
   onClosed,
 }: {
@@ -42,6 +43,8 @@ export default function CoachTodayLine({
    * from TalkBack, which has no accessibilityViewIsModal.
    */
   open: boolean;
+  /** The day opened, when it isn't today's. */
+  date?: string | null;
   /** With the line, which gets a screen reader's focus back afterwards. */
   onOpen: (line: RefObject<ViewInstance | null>) => void;
   onClosed: () => void;
@@ -121,8 +124,13 @@ export default function CoachTodayLine({
           </Pressable>
         </Animated.View>
       ) : null}
-      <CoachHomeSheet title="Today" open={open} onClosed={onClosed}>
-        <DayLog date={today} canAct />
+      <CoachHomeSheet
+        // The log names the day itself.
+        title={date && date !== today ? "Day log" : "Today"}
+        open={open}
+        onClosed={onClosed}
+      >
+        <DayLog date={date ?? today} canAct />
       </CoachHomeSheet>
     </>
   );

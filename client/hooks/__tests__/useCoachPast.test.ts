@@ -135,6 +135,113 @@ describe("useCoachPast", () => {
     });
   });
 
+  it("says which end is loading, and which failed", async () => {
+    const { result, open } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    const ends = () => [result.current.past?.older, result.current.past?.newer];
+    expect(ends()).toEqual(["idle", "idle"]);
+
+    let fail: (e: Error) => void = () => {};
+    apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ends()).toEqual(["loading", "idle"]));
+    await act(async () => fail(new Error("500: no")));
+    await waitFor(() => expect(ends()).toEqual(["failed", "idle"]));
+
+    apiRequest.mockRejectedValueOnce(new Error("500: no"));
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(ends()[1]).toBe("failed"));
+    answer(page([7], true, false));
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(ends()[1]).toBe("idle"));
+  });
+
+  it("counts a page waiting for a connection as failed", async () => {
+    const { result, open } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    onlineManager.setOnline(false);
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(result.current.past?.older).toBe("failed"));
+    expect(result.current.past?.newer).toBe("idle");
+  });
+
+  it("doesn't call an end failed while it, or the other one, loads", async () => {
+    const { result, open } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    const ends = () => [result.current.past?.older, result.current.past?.newer];
+    apiRequest.mockRejectedValueOnce(new Error("500: no"));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ends()).toEqual(["failed", "idle"]));
+
+    let fail: (e: Error) => void = () => {};
+    const hang = () =>
+      apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    hang();
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(ends()).toEqual(["idle", "loading"]));
+    await act(async () => fail(new Error("500: no")));
+    await waitFor(() => expect(ends()).toEqual(["idle", "failed"]));
+    hang();
+    act(() => result.current.past?.loadNewer());
+    // Tried again: it shows, and a second failure is said again.
+    await waitFor(() => expect(ends()[1]).toBe("loading"));
+    await act(async () => fail(new Error("500: no")));
+    await waitFor(() => expect(ends()[1]).toBe("failed"));
+  });
+
+  it("doesn't call an end failed when another read waits offline", async () => {
+    const { result, queryClient, open, ids } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    answer(page([4], false, true));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ids()).toEqual([[6, 5], [4]]));
+    onlineManager.setOnline(false);
+    act(
+      () =>
+        void queryClient.invalidateQueries({ queryKey: COACH_TIMELINE_KEY }),
+    );
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(result.current.past?.older).toBe("idle");
+  });
+
+  it("can take back a jump and stay in the past already open", async () => {
+    const { result, open, ids } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    let load: (v: unknown) => void = () => {};
+    apiRequest.mockReturnValueOnce(new Promise((done) => (load = done)));
+    let outcome: Promise<string> | undefined;
+    act(() => {
+      outcome = result.current.open({ around: 50 });
+    });
+    act(() => result.current.cancel());
+    await act(async () => {
+      load({ json: async () => page([50], true, true) });
+      expect(await outcome).toBe("left");
+    });
+    expect(ids()).toEqual([[6, 5]]);
+  });
+
+  it("goes on as before when there was no jump to take back", async () => {
+    const { result, open, ids } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    act(() => result.current.cancel());
+    answer(page([4], false, true));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ids()).toEqual([[6, 5], [4]]));
+    answer(page([7], true, false));
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(ids()).toEqual([[7], [6, 5], [4]]));
+    answer(page([50], true, true));
+    expect(await open({ around: 50 })).toBe("opened");
+    expect(ids()).toEqual([[50]]);
+  });
+
   it("keeps the app's time limit, which a signal would switch off", async () => {
     const { open } = setup();
     answer(page([6, 5], true, true));

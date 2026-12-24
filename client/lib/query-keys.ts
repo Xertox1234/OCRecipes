@@ -21,6 +21,14 @@ export const QUERY_KEYS = {
  */
 export const DAY_LOG_KEY = [...QUERY_KEYS.dailySummary, "log"] as const;
 
+/**
+ * What was done on each day, counted, in the Coach chat (useCoachDays). Refresh
+ * it wherever something is saved or undone inside the chat. Not under the
+ * timeline's key: a card saved there reads every page again. Not a QUERY_KEYS
+ * entry: App.tsx persists every QUERY_KEYS key.
+ */
+export const COACH_DAYS_KEY = ["/api/chat/days"] as const;
+
 /** Every query that shows planned meals: the plan's days and the day log. */
 export function isPlannedMealsQuery(query: { queryKey: readonly unknown[] }) {
   const [first, second] = query.queryKey;

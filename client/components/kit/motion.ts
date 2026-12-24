@@ -1,6 +1,7 @@
 import {
   FadeIn,
   FadeInDown,
+  FadeInUp,
   FadeOut,
   LinearTransition,
   ReduceMotion,
@@ -105,4 +106,17 @@ const DOCK_REDUCED = {
  */
 export function dockTransitions(reducedMotion: boolean) {
   return reducedMotion ? DOCK_REDUCED : DOCK_FULL;
+}
+
+const DROP_FULL = {
+  entering: FadeInUp.duration(MORPH_FADE_IN_MS),
+  exiting: DOCK_EXIT,
+};
+
+/**
+ * A panel dropping from the header over what is below it, or only fading
+ * under Reduce Motion, as in `dockTransitions`.
+ */
+export function dropTransitions(reducedMotion: boolean) {
+  return reducedMotion ? DOCK_REDUCED : DROP_FULL;
 }

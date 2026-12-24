@@ -10,6 +10,7 @@ import {
   QUERY_KEYS,
   RECIPE_SEARCH_KEYS,
   isPlannedMealsQuery,
+  COACH_DAYS_KEY,
 } from "@/lib/query-keys";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { setPendingAudience, takePendingAudience } from "@/lib/plan-audience";
@@ -207,6 +208,7 @@ function refreshAfterConfirm(queryClient: ReturnType<typeof useQueryClient>) {
   // and matching it twice would send its read twice.
   void queryClient.invalidateQueries({ queryKey: ["/api/meal-plan"] });
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyBudget });
+  void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
   // Returned, so the mutation stays pending until the day shows the change:
   // the button must not offer the same tap again in between.
   return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailySummary });

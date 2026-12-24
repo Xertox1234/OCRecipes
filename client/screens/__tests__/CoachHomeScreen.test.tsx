@@ -47,6 +47,9 @@ const {
   person,
   notices,
   past,
+  calendar,
+  days,
+  chat,
 } = vi.hoisted(() => ({
   person: { under18: false },
   /** The AI notices shown so far; the other tests never get an answer. */
@@ -106,7 +109,27 @@ const {
   },
   navigate: vi.fn(),
   timeline: { value: {} as Record<string, unknown> },
-  past: { value: null as object | null, close: vi.fn() },
+  past: {
+    value: null as object | null,
+    open: vi.fn(async (_anchor: object) => "opened"),
+    close: vi.fn(),
+    cancel: vi.fn(),
+  },
+  /** The calendar's props while it is open. */
+  calendar: {
+    props: null as null | {
+      startDay: string | null;
+      active: boolean;
+      onGo: (day: string) => Promise<string>;
+      onOpenLog: (day: string) => void;
+      onClose: () => void;
+    },
+  },
+  days: {
+    asked: {} as { months: string[]; away: boolean; newest?: object },
+    lines: {} as Record<string, string>,
+  },
+  chat: { focusField: (_focused: boolean) => {} },
   turn: {
     sentText: null as string | null,
     screenContext: undefined as string | undefined,
@@ -117,6 +140,7 @@ const {
     props: {} as {
       hidden: boolean;
       open: boolean;
+      date: string | null;
       onOpen: (button: { current: null }) => void;
       onClosed: () => void;
     },
@@ -135,7 +159,11 @@ const {
       onTopDayChange: (day: string | null) => void;
     },
   },
-  plus: { disabled: undefined as boolean | undefined, open: false },
+  plus: {
+    disabled: undefined as boolean | undefined,
+    open: false,
+    closed: vi.fn(),
+  },
   week: {
     props: {} as { open: boolean; onClosed: () => void },
   },
@@ -167,14 +195,18 @@ vi.mock("@/components/coach/CoachChatBase", () => ({
     inlineBanner?: React.ReactNode;
     placeholder?: string;
     fieldAdornment?: React.ReactNode;
-  }) => (
-    <div data-testid="chat" data-placeholder={props.placeholder}>
-      {props.header}
-      {props.children}
-      {props.inlineBanner}
-      {props.fieldAdornment}
-    </div>
-  ),
+    onFieldFocusChange?: (focused: boolean) => void;
+  }) => {
+    chat.focusField = props.onFieldFocusChange ?? (() => {});
+    return (
+      <div data-testid="chat" data-placeholder={props.placeholder}>
+        {props.header}
+        {props.children}
+        {props.inlineBanner}
+        {props.fieldAdornment}
+      </div>
+    );
+  },
 }));
 vi.mock("@/components/coach/HoldToTalk", () => ({
   HoldToTalkMic: (p: { listen?: { on: boolean; toggle: () => void } }) =>
@@ -308,6 +340,10 @@ vi.mock("@/components/coach/CoachPlusMenu", () => ({
     return {
       open: plus.open,
       toggle: vi.fn(),
+      close: (how?: { picked?: boolean }) => {
+        plus.open = false;
+        plus.closed(how);
+      },
       buttonRef: { current: null },
     };
   },
@@ -359,11 +395,24 @@ vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
 vi.mock("@/hooks/useCoachTimeline", () => ({
   useCoachTimeline: () => timeline.value,
 }));
+vi.mock("@/hooks/useCoachDays", () => ({
+  useDayLines: (asked: typeof days.asked) => {
+    days.asked = asked;
+    return days.lines;
+  },
+}));
+vi.mock("@/components/coach/CoachCalendar", () => ({
+  default: (p: NonNullable<typeof calendar.props>) => {
+    calendar.props = p;
+    return <p>calendar</p>;
+  },
+}));
 vi.mock("@/hooks/useCoachPast", () => ({
   useCoachPast: () => ({
     past: past.value,
-    open: vi.fn(),
+    open: past.open,
     close: past.close,
+    cancel: past.cancel,
   }),
 }));
 vi.mock("@/hooks/useCoachHomeTurn", () => ({
@@ -555,6 +604,8 @@ describe("CoachHomeScreen: in the past", () => {
     pages: [[old]],
     hasOlder: true,
     hasNewer: true,
+    older: "idle",
+    newer: "idle",
     loadOlder,
     loadNewer,
   };
@@ -665,6 +716,231 @@ describe("CoachHomeScreen: in the past", () => {
     past.value = null;
     view.rerender(<CoachHomeScreen />);
     expect(screen.queryByLabelText("Back to the newest message")).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the calendar", () => {
+  const pill = () => screen.getByTestId("coach-day");
+  const isOpen = () => screen.queryByText("calendar") !== null;
+  const area = () => screen.getByTestId("coach-chat-area");
+  const open = () => {
+    const view = render(<CoachHomeScreen />);
+    fireEvent.click(pill());
+    expect(isOpen()).toBe(true);
+    return view;
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    past.open.mockResolvedValue("opened");
+    timeline.value = loaded;
+  });
+  afterEach(() => {
+    past.value = null;
+    turn.sentText = null;
+    phone.focused = true;
+    plus.open = false;
+    days.lines = {};
+    endChatCook();
+  });
+
+  it("opens and closes at the day on top, over the chat", () => {
+    open();
+    expect(calendar.props).toMatchObject({ startDay: null, active: true });
+    expect(pill().getAttribute("aria-expanded")).toBe("true");
+    expect(area().getAttribute("aria-hidden")).toBe("true");
+    fireEvent.click(pill());
+    expect(isOpen()).toBe(false);
+    expect(area().getAttribute("aria-hidden")).not.toBe("true");
+  });
+
+  it("moves a screen reader to the day once it says the new one", async () => {
+    const read: (string | null)[] = [];
+    const info = AccessibilityInfo as { sendAccessibilityEvent?: unknown };
+    const before = info.sendAccessibilityEvent;
+    info.sendAccessibilityEvent = () => read.push(pill().textContent);
+    open();
+    past.open.mockImplementation(async () => {
+      past.value = {
+        key: "past-1",
+        anchor: { from: "2026-11-20" },
+        pages: [[{ ...reply, createdAt: "2026-11-20T18:00:00.000Z" }]],
+        hasOlder: false,
+        hasNewer: true,
+        older: "idle",
+        newer: "idle",
+        loadOlder: vi.fn(),
+        loadNewer: vi.fn(),
+      };
+      return "opened";
+    });
+    await act(async () => void (await calendar.props?.onGo("2026-11-20")));
+    info.sendAccessibilityEvent = before;
+    expect(read).toHaveLength(1);
+    expect(read[0]).toContain("20");
+  });
+
+  it("starts at the day the chat is at", () => {
+    past.value = {
+      key: "past-1",
+      anchor: { from: "2026-11-20" },
+      pages: [[{ ...reply, createdAt: "2026-11-20T18:00:00.000Z" }]],
+      hasOlder: false,
+      hasNewer: true,
+      older: "idle",
+      newer: "idle",
+      loadOlder: vi.fn(),
+      loadNewer: vi.fn(),
+    };
+    open();
+    expect(calendar.props).toMatchObject({ startDay: "2026-11-20" });
+  });
+
+  it("starts at the day the newest messages were scrolled back to", () => {
+    render(<CoachHomeScreen />);
+    act(() => {
+      list.props.onTopDayChange("2026-12-15");
+      list.props.onAwayFromEndChange(true);
+    });
+    fireEvent.click(pill());
+    expect(calendar.props).toMatchObject({ startDay: "2026-12-15" });
+  });
+
+  it("goes to a day, and closes only once it is there", async () => {
+    open();
+    past.open.mockResolvedValue("failed");
+    await act(async () => {
+      expect(await calendar.props?.onGo("2026-12-15")).toBe("failed");
+    });
+    expect(isOpen()).toBe(true);
+    past.open.mockResolvedValue("opened");
+    await act(async () => void (await calendar.props?.onGo("2026-12-15")));
+    expect(past.open).toHaveBeenLastCalledWith({ from: "2026-12-15" });
+    expect(isOpen()).toBe(false);
+  });
+
+  it("goes back to the newest messages for today, not to a stretch", async () => {
+    past.value = {
+      key: "past-3",
+      anchor: { from: "2026-11-20" },
+      pages: [[{ ...reply, createdAt: "2026-11-20T18:00:00.000Z" }]],
+      hasOlder: false,
+      hasNewer: true,
+      older: "idle",
+      newer: "idle",
+      loadOlder: vi.fn(),
+      loadNewer: vi.fn(),
+    };
+    open();
+    await act(async () => void (await calendar.props?.onGo("2026-12-22")));
+    expect(past.open).not.toHaveBeenCalled();
+    expect(past.close).toHaveBeenCalled();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("gives way to the day log of a day", () => {
+    open();
+    act(() => calendar.props?.onOpenLog("2026-12-05"));
+    expect(isOpen()).toBe(false);
+    expect(line.props).toMatchObject({ open: true, date: "2026-12-05" });
+  });
+
+  it.each([
+    ["the message box is used", () => act(() => chat.focusField(true))],
+    ["a message is sent", () => act(() => turn.scrollToEnd())],
+    ["the menu opens", () => fireEvent.click(screen.getByLabelText("Menu"))],
+    ["a sheet opens", () => act(() => line.props.onOpen({ current: null }))],
+  ])("closes when %s", (_, happen) => {
+    open();
+    happen();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("closes when the screen or the + menu covers it", () => {
+    const view = open();
+    phone.focused = false;
+    view.rerender(<CoachHomeScreen />);
+    expect(isOpen()).toBe(false);
+    phone.focused = true;
+    view.rerender(<CoachHomeScreen />);
+    expect(isOpen()).toBe(false);
+    fireEvent.click(pill());
+    plus.open = true;
+    view.rerender(<CoachHomeScreen />);
+    expect(isOpen()).toBe(false);
+  });
+
+  it("opens over the + menu and a cook step, which step aside", () => {
+    plus.open = true;
+    const view = open();
+    // The calendar takes the focus: the + must not take it back.
+    expect(plus.closed).toHaveBeenCalledExactlyOnceWith({ picked: true });
+    view.unmount();
+    act(() => {
+      startChatCook({
+        recipeId: 5,
+        recipeType: "community",
+        title: "Chili",
+        servings: 4,
+      });
+    });
+    open();
+    expect(screen.queryByText("step")).toBeNull();
+    expect(screen.getByText("docked")).toBeTruthy();
+    // And the step takes its place back.
+    fireEvent.click(screen.getByText("docked"));
+    expect(isOpen()).toBe(false);
+    // Docked by its own button, it takes the focus; by the calendar, never.
+    fireEvent.click(screen.getByText("step"));
+    expect(screen.getByText("docked").dataset.focus).toBe("true");
+    fireEvent.click(screen.getByText("docked"));
+    fireEvent.click(pill());
+    expect(screen.getByText("docked").dataset.focus).toBe("false");
+  });
+
+  it("can open while the Coach answers", () => {
+    turn.sentText = "and now?";
+    open();
+  });
+
+  it("opens the past also when today's chat didn't load", async () => {
+    timeline.value = { ...loaded, data: undefined, isError: true };
+    const view = open();
+    past.value = {
+      key: "past-2",
+      anchor: { from: "2026-11-20" },
+      pages: [[{ ...reply, createdAt: "2026-11-20T18:00:00.000Z" }]],
+      hasOlder: false,
+      hasNewer: true,
+      older: "failed",
+      newer: "loading",
+      loadOlder: vi.fn(),
+      loadNewer: vi.fn(),
+    };
+    view.rerender(<CoachHomeScreen />);
+    expect(screen.queryByText("Your chat didn't load")).toBeNull();
+    expect(list.props.rows.map((r) => r.key)).toContain("msg-4");
+    // Each end says how it stands.
+    expect(screen.getByText("Loading later messages…")).toBeTruthy();
+    fireEvent.click(
+      screen.getByLabelText("Earlier messages didn't load. Try again"),
+    );
+    expect(
+      (past.value as { loadOlder: () => void }).loadOlder,
+    ).toHaveBeenCalled();
+  });
+
+  it("draws the lines under the days, reading the months on screen", () => {
+    days.lines = { "2026-12-21": "2 meals logged" };
+    render(<CoachHomeScreen />);
+    expect(list.props).toMatchObject({ dayLines: days.lines });
+    // Or the rows drawn already would keep their old line.
+    expect(list.props.extraData).toMatchObject({ dayLines: days.lines });
+    expect(days.asked.away).toBe(false);
+    expect(days.asked.newest).toBe(
+      (timeline.value as { data: { pages: object[] } }).data.pages[0],
+    );
+    act(() => line.props.onOpen({ current: null }));
+    expect(days.asked.away).toBe(true);
   });
 });
 
