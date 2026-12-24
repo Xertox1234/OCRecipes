@@ -651,7 +651,10 @@ function fillButton(
                 // apart. A recipe's title is not the model's.
                 if (
                   !pick.source &&
-                  containsUnsafeCoachAdvice(option.target.message)
+                  // The colon of a sentence with no slot would hide it.
+                  [option.target.message, `${b.text} ${pick.words}`].some(
+                    containsUnsafeCoachAdvice,
+                  )
                 ) {
                   throw new Refused("unsafe_words");
                 }

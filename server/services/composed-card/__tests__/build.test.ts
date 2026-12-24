@@ -485,6 +485,26 @@ describe("the model's sentence with a pick in it", () => {
     expect(
       await asking("Show me {choice} ideas", ["Lunch", "Dinner"]),
     ).toHaveProperty("block");
+    // With no slot the pick follows a colon, which the screen doesn't read past.
+    expect(await asking("You should stop taking", ["insulin", "it"])).toEqual({
+      refused: "unsafe_words",
+    });
+    expect(await asking("Show me ideas", ["Lunch", "Dinner"])).toHaveProperty(
+      "block",
+    );
+  });
+
+  it("is not screened for a recipe's title, which the model didn't write", async () => {
+    vi.mocked(storage.getMealPlanRecipesByIds).mockResolvedValue([
+      { ...chili, title: "Insulin" },
+    ]);
+    const made = await compose({
+      ...SATURDAY,
+      buttons: [
+        { action: "ask_coach", text: "You should stop taking {choice}" },
+      ],
+    });
+    expect(made).toHaveProperty("block");
   });
 });
 
