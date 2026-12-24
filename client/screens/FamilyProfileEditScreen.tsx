@@ -31,6 +31,7 @@ import {
 import { useToast } from "@/context/ToastContext";
 import { HEALTH_CONSENT_PROMPT } from "@/lib/health-consent";
 import { Spacing } from "@/constants/theme";
+import { missingSeverityMessage } from "@/constants/dietary-options";
 import {
   FAMILY_NAME_MAX,
   FAMILY_NOTE_MAX,
@@ -152,6 +153,8 @@ function FamilyProfileForm({ profileId, initial }: FormProps) {
   const [allergies, setAllergies] = useState<Allergy[]>(
     initial?.allergies ?? [],
   );
+  // Tapped but without a severity, so not in `allergies` yet.
+  const [pendingAllergen, setPendingAllergen] = useState<string | null>(null);
   const [note, setNote] = useState(initial?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
@@ -187,13 +190,21 @@ function FamilyProfileForm({ profileId, initial }: FormProps) {
     }
   };
 
+  const reject = (message: string) => {
+    setError(message);
+    setShakeKey((k) => k + 1);
+    haptics.notification(Haptics.NotificationFeedbackType.Error);
+  };
+
   const handleSave = () => {
     if (savingRef.current) return;
     const result = validateFamilyProfile({ name, allergies, note });
     if (!result.ok) {
-      setError(result.message);
-      setShakeKey((k) => k + 1);
-      haptics.notification(Haptics.NotificationFeedbackType.Error);
+      reject(result.message);
+      return;
+    }
+    if (pendingAllergen) {
+      reject(missingSeverityMessage(pendingAllergen));
       return;
     }
     // On the parsed value, so it matches what the server counts as a detail.
@@ -256,6 +267,11 @@ function FamilyProfileForm({ profileId, initial }: FormProps) {
           <AllergenPicker
             value={allergies}
             onChange={setAllergies}
+            onPendingChange={(allergenId) => {
+              setPendingAllergen(allergenId);
+              // Leave "Enter a name" up: picking an allergy doesn't fix that.
+              if (error && name.trim() !== "") setError(null);
+            }}
             disabled={isSaving}
           />
         </View>

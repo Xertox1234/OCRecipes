@@ -25,12 +25,15 @@ import {
   WriteCardEditError,
   type WriteCardProposal,
 } from "../write-cards";
+import { closeIfDayOver } from "../write-cards/day-over";
 import { CONFIRM_CARD_TOOL } from "./session-config";
+import { mayFollowUp } from "./user-turn-state";
 import {
   clearLiveCard,
   getVoiceCardState,
   noteCardMade,
   readBackCardId,
+  takeCardBlocks,
   takeCardsOf,
 } from "./voice-card-state";
 import type { VoiceSession } from "./voice-session";
@@ -110,7 +113,10 @@ async function cardOnScreen(session: VoiceSession): Promise<boolean> {
     session.conversationId,
     session.userId,
   );
-  if (live) return true;
+  // One from an earlier day has closed; the new card takes its place.
+  if (live && closeIfDayOver(live, session.tz, new Date()).status === "live") {
+    return true;
+  }
   if (getVoiceCardState(session).liveCardId) clearLiveCard(session);
   return false;
 }
@@ -150,7 +156,8 @@ function replyIfSettled(
 ): void {
   if (!entry.done || entry.pending > 0) return;
   toolResponsesOf(session).delete(responseId);
-  if (!entry.dropped) session.requestReply();
+  // The newest user turn is answered on its own, once it is checked.
+  if (!entry.dropped && mayFollowUp(session)) session.requestReply();
 }
 
 /**
@@ -184,14 +191,42 @@ export async function withdrawCardsOf(
   responseId: string,
 ): Promise<void> {
   for (const block of takeCardsOf(session, responseId)) {
-    if (block.type !== "write_card") continue;
-    await storage.withdrawWriteCard({
-      cardId: block.cardId,
-      userId: session.userId,
-      previous: block.replacesCardId
-        ? { id: block.replacesCardId, status: "replaced" }
-        : null,
-    });
+    await withdrawBlock(session, block);
+  }
+}
+
+/** Takes back the row of a card no reply will show (only while it is live). */
+async function withdrawBlock(
+  session: VoiceSession,
+  block: CoachBlock,
+): Promise<void> {
+  if (block.type !== "write_card") return;
+  await storage.withdrawWriteCard({
+    cardId: block.cardId,
+    userId: session.userId,
+    previous: block.replacesCardId
+      ? { id: block.replacesCardId, status: "replaced" }
+      : null,
+  });
+}
+
+/**
+ * The call is over: takes back the cards no stored reply shows, as the chat
+ * does for a client that left. Left live, an unseen card would refuse every
+ * later voice write in the conversation. Storage errors are logged by kind.
+ */
+export async function withdrawUnshownCards(
+  session: VoiceSession,
+): Promise<void> {
+  for (const block of takeCardBlocks(session)) {
+    try {
+      await withdrawBlock(session, block);
+    } catch (error) {
+      logger.warn(
+        { sessionId: session.sessionId, kind: errorKind(error) },
+        "coach voice card not withdrawn",
+      );
+    }
   }
 }
 

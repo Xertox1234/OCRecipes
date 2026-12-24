@@ -11,6 +11,8 @@ export interface CoachStreamExtras {
   openingBrief?: BriefForm;
   /** Coach write cards (spec 2026-11-09): this app can show them. */
   writeCards?: boolean;
+  /** Sent from the new Coach home, which draws HOME_CARD_KINDS as well. */
+  homeCards?: boolean;
   /** The live card on screen and the user's edits to it. */
   liveCard?: { cardId: string; edits: WriteCardEdits };
   /**
@@ -40,7 +42,8 @@ export interface CoachStreamExtras {
  * adds one family member the user named. "layout_panel" (C5): the Coach's
  * panel of server-filled pieces for a review of a stretch of days.
  * "family_allergy" (A4): the family card that adds allergies to someone
- * already in the family.
+ * already in the family. "scan_button": a reply's card can open the chat's
+ * barcode scanner.
  */
 export const EXTRA_CARD_KINDS = [
   "pantry",
@@ -57,6 +60,22 @@ export const EXTRA_CARD_KINDS = [
   "family",
   "layout_panel",
   "family_allergy",
+  "scan_button",
+] as const;
+
+/**
+ * Kinds only the new Coach home draws (Coach v2 Phase 4). Today's Coach and
+ * the voice call share EXTRA_CARD_KINDS and must not name these. "day_log":
+ * the day card with its meals; the server sends it in place of day_progress.
+ * "week_plan": the meals planned for today and the next six days, which open
+ * into the full week. "grocery_list": one saved list, to tick and to open in
+ * full. "my_recipe": one of the user's own recipes, to read and to cook.
+ */
+const HOME_CARD_KINDS = [
+  "day_log",
+  "week_plan",
+  "grocery_list",
+  "my_recipe",
 ] as const;
 
 /** The POST body for a coach message; unset extras are left out. */
@@ -72,7 +91,10 @@ export function buildCoachStreamBody(
   if (extras?.openingBrief) body.openingBrief = extras.openingBrief;
   if (extras?.writeCards) {
     body.writeCards = true;
-    body.cardKinds = [...EXTRA_CARD_KINDS];
+    body.cardKinds = [
+      ...EXTRA_CARD_KINDS,
+      ...(extras.homeCards ? HOME_CARD_KINDS : []),
+    ];
   }
   if (extras?.liveCard) body.liveCard = extras.liveCard;
   if (extras?.regenerateOf) body.regenerateOf = extras.regenerateOf;

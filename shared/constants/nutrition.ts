@@ -21,3 +21,6 @@ export const NUTRITION_CAPS = {
   /** meal_plan_items.servings / daily_logs.servings are decimal(5,2). */
   servings: 999.99,
 } as const;
+
+/** Upper bound on one food's estimated weight — a whole large pizza is ~2 kg. */
+export const MAX_PORTION_GRAMS = 5000;

@@ -1,5 +1,11 @@
 # OCRecipes — Free tier after on-device AI
 
+> **Update (owner, Dec 22, 2026):** on-device AI in the Coach chat is not viable yet. At launch the
+> chat, quick actions included, uses cloud AI; what this note says about on-device chat is a later
+> goal. See the launch scope in [README.md](README.md).
+
+Not part of that update: the launch Free and Pro limits for a cloud chat have not been confirmed.
+
 Prepared Dec 17, 2026, from William's direction in chat that day.
 Status: strategy note, not implemented.
 
@@ -18,7 +24,7 @@ Status: strategy note, not implemented.
 
 A general chatbot can already estimate calories from a meal photo.
 OCRecipes free cannot win as "a recipe app with some AI" or on a single
-answer. It wins as a *system* the chatbot doesn't have:
+answer. It wins as a _system_ the chatbot doesn't have:
 
 - **Household context** — family members, allergies and severity, who is
   eating tonight.
@@ -28,12 +34,13 @@ answer. It wins as a *system* the chatbot doesn't have:
   copy numbers back.
 - **Privacy** — on-device processing vs a photo leaving the phone.
 
-Design test for every free feature: *does this use context a chatbot
-can't have?* If not, it's table stakes, not the moat.
+Design test for every free feature: _does this use context a chatbot
+can't have?_ If not, it's table stakes, not the moat.
 
 ## Free vs paid, by tier
 
 ### Free forever (on-device, zero marginal cost)
+
 - Smart Scan classification (meal / label / menu / receipt / barcode)
 - Barcode decode; product lookup cached on-device
 - Nutrition-label OCR + field extraction
@@ -48,6 +55,7 @@ can't have?* If not, it's table stakes, not the moat.
 - Voice logging: on-device speech-to-text + local intent
 
 ### Paid / trial (cloud, only with per-send consent)
+
 - Meal-photo nutrition estimation (portions + ingredients)
 - Full Coach: multi-step planning across family, pantry, plan
   (e.g. "plan next week around a peanut allergy, use up the chicken,

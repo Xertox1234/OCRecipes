@@ -5,11 +5,17 @@
  * from older replies: they belong to a moment that has passed.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
+import { splitFinderText } from "@shared/lib/finder-fallback-text";
+import {
+  isFinderBlockType,
+  type FinderBlock,
+} from "@shared/schemas/recipe-finder";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { ReceiptParts } from "@/components/kit/receipt-utils";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import type { TimelineRow } from "./timeline-utils";
 import {
+  isPhotoTurnText,
   latestLiveWriteCard,
   lockOlderWriteCards,
   readOnlyWriteCards,
@@ -41,6 +47,9 @@ const BLOCK_NAMES: Record<string, string> = {
   action_card: "Suggestion",
   commitment_card: "Commitment",
   day_progress: "Day progress",
+  day_log: "Day log",
+  week_plan: "Week plan",
+  grocery_list: "Grocery list",
   week_progress: "Week progress",
   inline_chart: "Chart",
   label_compare: "Label comparison",
@@ -68,6 +77,17 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
       spokenDetail: `${Math.round(r.calories)} calories`,
     };
   }
+  if (b.type === "my_recipe") {
+    const r = b.recipe as { title: string; calories: number | null };
+    return {
+      action: "Recipe",
+      subject: r.title,
+      ...(r.calories !== null && {
+        detail: `${r.calories} kcal`,
+        spokenDetail: `${r.calories} calories`,
+      }),
+    };
+  }
   if (b.type === "write_card") {
     const kind = String(b.kind);
     // A meal photo's card is an estimate (Coach v2 meal estimate).
@@ -87,10 +107,113 @@ export function blockReceipt(block: CoachBlock): ReceiptParts {
         return { action: `${name} card, not saved` };
     }
   }
+  if (b.type === "recipe_results" && Array.isArray(b.items)) {
+    const n = b.items.length;
+    if (n === 0) return { action: "No recipes found" };
+    return {
+      action:
+        b.source === "inspired"
+          ? `${n} idea${n === 1 ? "" : "s"}`
+          : `${n} recipe${n === 1 ? "" : "s"} found`,
+    };
+  }
+  if (b.type === "recipe_offer") {
+    const dish = (b.flow as { dish?: string } | undefined)?.dish;
+    return { action: "Recipe idea", ...(dish && { subject: dish }) };
+  }
   if (b.type === "meal_plan_card" && typeof b.title === "string") {
     return { action: "Meal plan", subject: b.title };
   }
   return { action: BLOCK_NAMES[b.type] ?? "Card" };
+}
+
+/** A save card with nothing left to do: it is drawn as one line already. */
+export function isClosedSaveCard(block: CoachBlock): boolean {
+  return (
+    block.type === "write_card" &&
+    (block.status === "expired" || block.status === "replaced")
+  );
+}
+
+/**
+ * A write card that draws itself as one line on an older reply. A saved one
+ * too: a receipt in its place would cut off the flash and take Undo away.
+ */
+export function drawsOwnLine(block: CoachBlock): boolean {
+  return block.type === "write_card" && block.status !== "live";
+}
+
+/**
+ * The reply asked for something: its last words, or a form. Not just any quick
+ * replies: the Coach adds those to nearly every reply, as suggestions
+ * (`pickedAnswer`).
+ */
+function asksUser(content: string, metadata: unknown): boolean {
+  // Only an emoji or a closing mark may follow the question mark.
+  if (/\?[^\p{L}\p{N}]*$/u.test(content)) return true;
+  const blocks = (metadata as { blocks?: unknown } | null | undefined)?.blocks;
+  return (
+    Array.isArray(blocks) &&
+    blocks.some((b: { type?: string } | null) => b?.type === "form")
+  );
+}
+
+/** "Lunch", "About 2 cups"; a longer button is a request of its own. */
+const ANSWER_WORDS = 3;
+
+/** The user's words are a short button of the reply before: an answer to it. */
+function pickedAnswer(words: string, replyMetadata: unknown): boolean {
+  const said = words.trim();
+  if (said.split(/\s+/).length > ANSWER_WORDS) return false;
+  const blocks = (replyMetadata as { blocks?: unknown } | null | undefined)
+    ?.blocks;
+  if (!Array.isArray(blocks)) return false;
+  return blocks.some(
+    (b: { type?: string; options?: { message?: string }[] } | null) =>
+      b?.type === "quick_replies" &&
+      Array.isArray(b.options) &&
+      b.options.some((o) => o?.message?.trim() === said),
+  );
+}
+
+/**
+ * What "Ask again" sends, by the reply it is under: the question that reply
+ * answered. A photo can't be sent again as words, and a reply whose question
+ * is on a page not loaded yet has none. Nor has one that followed the user's
+ * answer to the Coach the same day: "Breakfast" alone would spend a message
+ * and ask for nothing.
+ */
+export function askAgainTexts(
+  rows: readonly TimelineRow[],
+): ReadonlyMap<number, string> {
+  const texts = new Map<number, string>();
+  let question: string | null = null;
+  let asked = false;
+  // The reply just before, on the same day.
+  let before: unknown = null;
+  for (const row of rows) {
+    if (row.kind !== "message") {
+      asked = false;
+      before = null;
+      continue;
+    }
+    const { id, role, content, metadata } = row.message;
+    if (role === "user") {
+      question =
+        content.trim() &&
+        !asked &&
+        !isPhotoTurnText(content) &&
+        !pickedAnswer(content, before)
+          ? content
+          : null;
+    } else if (role === "assistant") {
+      asked = asksUser(content, metadata);
+      before = metadata;
+      if (question !== null) texts.set(id, question);
+      question = null;
+    }
+  }
+  return texts;
 }
 
 const ONE_TIME = new Set(["quick_replies", "form"]);
@@ -111,18 +234,25 @@ export function latestAssistantId(rows: readonly TimelineRow[]): number | null {
   return null;
 }
 
-// Finder cards need the recipe finder's handlers, which the new home does
-// not have yet: they show as receipts even on the newest reply.
-const NEEDS_FINDER = new Set([
-  "recipe_results",
-  "recipe_questions",
-  "recipe_offer",
-  "recipe_adjust",
-]);
+export function hasFinderCard(blocks: readonly CoachBlock[]): boolean {
+  return blocks.some((b) => isFinderBlockType(b.type));
+}
 
-/** Drawn in full on the newest reply (else a receipt there too). */
-export function openWhenLive(block: CoachBlock): boolean {
-  return !NEEDS_FINDER.has(block.type);
+/**
+ * A reply's text, parted into what its bubble says and what is left to its
+ * cards. With a recipe search card the saved text repeats that card in words,
+ * for apps that can't draw it: only the Coach's own words stay in the bubble.
+ */
+export function replyText(
+  content: string,
+  blocks: readonly CoachBlock[],
+): { bubble: string; card: string } {
+  for (const block of blocks) {
+    if (!isFinderBlockType(block.type)) continue;
+    const { lead, card } = splitFinderText(content, block as FinderBlock);
+    return { bubble: lead, card };
+  }
+  return { bubble: content, card: content };
 }
 
 /**

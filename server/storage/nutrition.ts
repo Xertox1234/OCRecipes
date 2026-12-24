@@ -306,6 +306,9 @@ export async function getDailyLogs(
 
 /** One logged food as the Coach reads it: a name and the row's resolved nutrition. */
 export interface DailyLogItem {
+  id: number;
+  /** The planned meal this log came from, if it did. */
+  mealPlanItemId: number | null;
   /** The scanned item's product name, else the recipe's title; null when neither is linked. */
   name: string | null;
   mealType: string | null;
@@ -334,6 +337,8 @@ export async function getDailyLogItems(
 
   return db
     .select({
+      id: dailyLogs.id,
+      mealPlanItemId: dailyLogs.mealPlanItemId,
       name: sql<
         string | null
       >`COALESCE(${scannedItems.productName}, ${mealPlanRecipes.title})`,

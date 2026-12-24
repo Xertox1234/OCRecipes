@@ -152,6 +152,36 @@ describe("FamilyProfileEditScreen — adding", () => {
     );
   });
 
+  it("refuses to save while an allergy still needs its severity", async () => {
+    state.consented = false;
+    renderComponent(<FamilyProfileEditScreen />);
+    typeName("Ivy");
+    fireEvent.change(screen.getByLabelText("Note (optional)"), {
+      target: { value: "Likes plain pasta" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Peanuts" }));
+    fireEvent.click(save());
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Choose a severity for Peanuts, or tap Peanuts again to cancel.",
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(mockNotification).toHaveBeenCalledWith(
+      Haptics.NotificationFeedbackType.Error,
+    );
+
+    // Answering clears the message, and the save then carries the allergy.
+    state.consented = true;
+    fireEvent.click(screen.getByRole("button", { name: /^Severe for / }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0].allergies).toEqual([
+      { name: "peanuts", severity: "severe" },
+    ]);
+  });
+
   it("asks for the health-data consent before saving allergies, then grants it and saves", async () => {
     state.consented = false;
     renderComponent(<FamilyProfileEditScreen />);

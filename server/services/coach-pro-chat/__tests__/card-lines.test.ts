@@ -1,3 +1,4 @@
+import { WEEK_PLAN_CARD_MAX_MEALS } from "@shared/schemas/week-plan";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
@@ -188,6 +189,246 @@ describe("describeShownBlock", () => {
     ).toBe(
       "Day progress for 2026-12-04, as shown then: 1400 of 2000 cal, protein 60 of 120g, carbs 150 of 220g, fat 40 of 70g",
     );
+  });
+
+  describe("a day log card", () => {
+    const meal = (over: Record<string, unknown>) => ({
+      id: 7,
+      mealPlanItemId: null,
+      name: "Oat bar",
+      mealType: "breakfast",
+      servings: 2,
+      calories: 400,
+      protein: 20,
+      carbs: 50,
+      fat: 16,
+      loggedAt: "2026-12-04T16:00:00.000Z",
+      ...over,
+    });
+    const planned = (over: Record<string, unknown>) => ({
+      id: 3,
+      name: "Lentil soup",
+      mealType: "dinner",
+      servings: 1,
+      calories: 300,
+      forFamily: false,
+      ...over,
+    });
+    const card = (items: unknown[], plannedMeals: unknown[]) =>
+      ({
+        type: "day_log",
+        date: "2026-12-04",
+        snapshot: {
+          totals: { calories: 400, protein: 20, carbs: 50, fat: 16 },
+          goals: { calories: 2000, protein: 120, carbs: 220, fat: 70 },
+          items,
+          planned: plannedMeals,
+        },
+      }) as Parameters<typeof describeShownBlock>[0];
+    const totals =
+      "Day log for 2026-12-04, as shown then: 400 of 2000 cal, protein 20 of 120g, carbs 50 of 220g, fat 16 of 70g";
+
+    it("gives the totals, what was eaten and what was still planned", () => {
+      expect(
+        describeShownBlock(
+          card([meal({}), meal({ name: null, calories: null })], [planned({})]),
+        ),
+      ).toBe(
+        `${totals}; eaten: 1. Oat bar, 400 cal; 2. unnamed item, ? cal; planned, not eaten: 1. Lentil soup, 300 cal`,
+      );
+    });
+
+    it("is the totals alone on an empty day", () => {
+      expect(describeShownBlock(card([], []))).toBe(totals);
+    });
+
+    // The line goes to the AI provider; a meal planned for one family member
+    // doesn't, as in getMealPlanItemSummaries.
+    it("never mentions a meal planned for a family member", () => {
+      expect(
+        describeShownBlock(
+          card([], [planned({ name: "Sam's porridge", forFamily: true })]),
+        ),
+      ).toBe(totals);
+    });
+  });
+
+  describe("a week plan card", () => {
+    const meal = (over: object) => ({
+      id: 3,
+      plannedDate: "2026-12-04",
+      mealType: "dinner",
+      name: "Lentil soup",
+      servings: 1,
+      calories: 300,
+      recipeId: 9,
+      imageUrl: null,
+      minutes: 35,
+      audience: "self",
+      familyProfileId: null,
+      eaten: false,
+      ...over,
+    });
+    const card = (...meals: object[]) =>
+      ({
+        type: "week_plan",
+        startDate: "2026-12-04",
+        snapshot: { meals },
+      }) as Parameters<typeof describeShownBlock>[0];
+
+    it("gives each meal's day, meal and calories, and which were eaten", () => {
+      expect(
+        describeShownBlock(
+          card(
+            meal({ eaten: true }),
+            meal({
+              plannedDate: "2026-12-05",
+              mealType: "lunch",
+              name: "Rice bowl",
+              calories: null,
+              audience: "shared",
+            }),
+          ),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: dinner Lentil soup, 300 cal, eaten; Saturday 2026-12-05: lunch Rice bowl, ? cal",
+      );
+    });
+
+    it("lists a day's meals together, under one date", () => {
+      expect(
+        describeShownBlock(
+          card(meal({ mealType: "lunch", name: "Rice bowl" }), meal({})),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: Friday 2026-12-04: lunch Rice bowl, 300 cal + dinner Lentil soup, 300 cal",
+      );
+    });
+
+    // As many meals as the card holds: too many to name, but no day is lost.
+    it("counts each day's meals when even short names don't fit", () => {
+      const days = Array.from(
+        { length: 7 },
+        (_, d) => `2026-12-${String(d + 4).padStart(2, "0")}`,
+      );
+      const line = describeShownBlock(
+        card(
+          ...days
+            .flatMap((plannedDate) => Array(8).fill(plannedDate))
+            .slice(0, WEEK_PLAN_CARD_MAX_MEALS)
+            .map((plannedDate) =>
+              meal({ plannedDate, name: "Slow roasted tomato soup" }),
+            ),
+        ),
+      );
+      expect(line).toContain("Friday 2026-12-04: 8 meals; ");
+      expect(line!.endsWith("Thursday 2026-12-10: 2 meals")).toBe(true);
+    });
+
+    // Cut short, the line would tell the Coach the last days are empty.
+    it.each([
+      [3, 11],
+      [3, 42],
+      [4, 42],
+      [4, 200],
+    ])(
+      "keeps every day of a full week, %i meals a day with names of %i",
+      (perDay, length) => {
+        const types = ["breakfast", "lunch", "dinner", "snack"];
+        const days = Array.from({ length: 7 }, (_, d) => `2026-12-0${d + 1}`);
+        const line = describeShownBlock(
+          card(
+            ...days.flatMap((plannedDate) =>
+              types.slice(0, perDay).map((mealType) =>
+                meal({
+                  plannedDate,
+                  mealType,
+                  name: "Soup ".repeat(50).slice(0, length),
+                  calories: 450,
+                }),
+              ),
+            ),
+          ),
+        );
+        expect(line!.length).toBeLessThanOrEqual(CARD_LINE_MAX);
+        expect(line!.endsWith("…")).toBe(false);
+        for (const day of days) expect(line).toContain(day);
+        expect(line!.match(/Soup/g)!.length).toBeGreaterThanOrEqual(7 * perDay);
+      },
+    );
+
+    // The line goes to the AI provider; one family member's meal doesn't.
+    it("says nothing is planned rather than mention a family member's meal", () => {
+      expect(
+        describeShownBlock(
+          card(
+            meal({
+              name: "Sam's porridge",
+              audience: "profile",
+              familyProfileId: 2,
+            }),
+          ),
+        ),
+      ).toBe(
+        "Week plan, seven days from 2026-12-04, as shown then: nothing planned for the user",
+      );
+    });
+  });
+
+  describe("a grocery list card", () => {
+    const item = (over: object) => ({
+      id: 1,
+      name: "Milk",
+      quantity: 2,
+      unit: "L",
+      count: 1,
+      ...over,
+    });
+    const card = (snapshot: object) =>
+      ({
+        type: "grocery_list",
+        listId: 5,
+        snapshot: { title: "Week", openCount: 0, boughtCount: 0, ...snapshot },
+      }) as Parameters<typeof describeShownBlock>[0];
+
+    it("gives the list, what is still to buy and how much is bought", () => {
+      expect(
+        describeShownBlock(
+          card({
+            openCount: 2,
+            boughtCount: 3,
+            items: [
+              item({}),
+              item({ name: "Salt", quantity: null, unit: null }),
+            ],
+          }),
+        ),
+      ).toBe(
+        'Grocery list "Week" (list id 5), as shown then: 3 bought, 2 to buy: Milk (2 L), Salt',
+      );
+    });
+
+    it("says when nothing is left to buy", () => {
+      expect(describeShownBlock(card({ boughtCount: 3, items: [] }))).toBe(
+        'Grocery list "Week" (list id 5), as shown then: 3 bought, 0 to buy',
+      );
+    });
+
+    // Cut short without saying so, the line would read as the whole list.
+    it("says how many it leaves out", () => {
+      const line = describeShownBlock(
+        card({
+          openCount: 46,
+          items: Array.from({ length: 20 }, () =>
+            item({ name: "Soup ".repeat(40), unit: "u".repeat(50) }),
+          ),
+        }),
+      )!;
+      expect(line.length).toBeLessThanOrEqual(CARD_LINE_MAX);
+      const named = line.match(/Soup Soup/g) ? line.split("), ").length - 1 : 0;
+      expect(named).toBeGreaterThan(5);
+      expect(line.endsWith(`and ${46 - named} more`)).toBe(true);
+    });
   });
 
   it("lists a week progress card's days, oldest first", () => {

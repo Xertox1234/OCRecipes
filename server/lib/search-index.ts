@@ -170,6 +170,9 @@ export function communityToSearchable(
 let index: MiniSearch<SearchableRecipe> | null = null;
 let documentStore: Map<string, SearchableRecipe> = new Map();
 let initialized = false;
+// Removed before the first load finished: that load may already have read them
+// from the database, so it must leave them out.
+let removedWhileLoading = new Set<string>();
 
 function createIndex(): MiniSearch<SearchableRecipe> {
   return new MiniSearch<SearchableRecipe>({
@@ -206,6 +209,12 @@ export function isIndexInitialized(): boolean {
 
 export function markIndexInitialized(): void {
   initialized = true;
+  removedWhileLoading.clear();
+}
+
+/** Whether a load in progress must leave this document out. */
+export function wasRemovedWhileLoading(id: string): boolean {
+  return removedWhileLoading.has(id);
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -213,6 +222,7 @@ export function markIndexInitialized(): void {
 // ────────────────────────────────────────────────────────────────────────────
 
 export function addToIndex(doc: SearchableRecipe): void {
+  removedWhileLoading.delete(doc.id);
   if (!index) return;
   // Remove existing before re-adding (update)
   if (documentStore.has(doc.id)) {
@@ -232,6 +242,7 @@ export function addToIndex(doc: SearchableRecipe): void {
 }
 
 export function removeFromIndex(id: string): void {
+  if (!initialized) removedWhileLoading.add(id);
   if (!index) return;
   if (documentStore.has(id)) {
     const doc = documentStore.get(id)!;
@@ -248,4 +259,5 @@ export function resetSearchIndex(): void {
   index = null;
   documentStore = new Map();
   initialized = false;
+  removedWhileLoading = new Set();
 }

@@ -27,6 +27,13 @@ import { randomUUID } from "node:crypto";
 import { logger } from "../../lib/logger";
 import type { ExecuteToolOptions } from "../coach-tools/types";
 import { SESSION_MAX_MINUTES, VOICE_LINES } from "./config";
+import {
+  TRANSCRIPT_WAIT_MS,
+  noteSpeechCleared,
+  noteSpeechStarted,
+  noteTurnCommitted,
+} from "./user-turn-state";
+import { getVoiceCardState, noteReplyStarted } from "./voice-card-state";
 
 /** The call's sideband, as the session sees it (a fake in tests). */
 export interface SidebandSocket {
@@ -59,6 +66,11 @@ export interface TurnHandlers {
     session: VoiceSession,
     event: ConversationItemInputAudioTranscriptionFailedEvent,
   ): MaybePromise;
+  /** A committed turn had no transcript or failure in TRANSCRIPT_WAIT_MS. */
+  onTranscriptTimeout?(
+    session: VoiceSession,
+    event: { item_id: string },
+  ): MaybePromise;
   onToolCall?(
     session: VoiceSession,
     event: ResponseFunctionCallArgumentsDoneEvent,
@@ -76,6 +88,8 @@ export interface TurnHandlers {
     session: VoiceSession,
     event: ResponseCreatedEvent,
   ): MaybePromise;
+  /** The call ended (once). `end()` waits for it. */
+  onEnd?(session: VoiceSession): MaybePromise;
 }
 
 type IntervalHandle = ReturnType<typeof setInterval>;
@@ -103,7 +117,7 @@ export interface VoiceSessionOptions {
   minutesLeftToday: number | null;
   /**
    * The session the route built for the call. A settings update that differs
-   * from it (instructions, tool names, create_response) hangs up; without it
+   * from it (instructions, tool names, create_response, text output) hangs up; without it
    * every settings update does (fails closed).
    */
   expectedSession?: RealtimeSessionCreateRequest;
@@ -163,11 +177,17 @@ function isForeignItem(
   return types.some((t) => t === "text" || t === "output_text");
 }
 
-/** The parts of a session a settings change may not touch. */
+/**
+ * The parts of a session a settings change may not touch. Text output is one:
+ * only the spoken reply's transcript is screened and stored. The route does
+ * not send `output_modalities`, and OpenAI echoes its default (["audio"]), so
+ * the digest asks only whether text is on.
+ */
 function sessionDigest(session: unknown): string {
   const s = (session ?? {}) as {
     instructions?: unknown;
     tools?: unknown;
+    output_modalities?: unknown;
     audio?: {
       input?: { turn_detection?: { create_response?: unknown } | null };
     };
@@ -179,6 +199,7 @@ function sessionDigest(session: unknown): string {
     s.instructions ?? null,
     tools,
     s.audio?.input?.turn_detection?.create_response ?? null,
+    Array.isArray(s.output_modalities) && s.output_modalities.includes("text"),
   ]);
 }
 
@@ -197,14 +218,22 @@ export class VoiceSession {
   private readonly handlers: TurnHandlers;
   private clock: IntervalHandle | null;
   private capTimer: IntervalHandle | null = null;
+  /** One wait per committed turn for its transcript (one-shots). */
+  private readonly transcriptTimers = new Set<IntervalHandle>();
   /** Connected minutes claimed: the route claimed the first. */
   private minutesClaimed = 1;
   private minutesLeftToday: number;
   private capEnding = false;
   private pendingCapReason: VoiceEndReason = "session_cap";
   private readonly expectedDigest: string | null;
-  /** One-time marks of replies asked for and not yet started → their kind. */
-  private readonly pendingReplies = new Map<string, string | null>();
+  /**
+   * One-time marks of replies asked for and not yet started → their kind, and
+   * the write card live when each was asked for (voice-card-state.ts).
+   */
+  private readonly pendingReplies = new Map<
+    string,
+    { kind: string | null; cardId: string | null }
+  >();
   /** Replies started with a valid mark → their kind (null: not scripted). */
   private readonly replyKinds = new Map<string, string | null>();
   /** Tool calls the server sent a result for. */
@@ -278,6 +307,16 @@ export class VoiceSession {
   }
 
   /**
+   * Deletes a user turn from the model's conversation, so no later reply can
+   * answer it. For a turn handed to the written Coach or not caught: the
+   * model has its audio either way (owner ruling, 2026-12-23).
+   */
+  forgetUserTurn(itemId: string | undefined): void {
+    if (itemId === undefined) return;
+    this.send({ type: "conversation.item.delete", item_id: itemId });
+  }
+
+  /**
    * Asks the model for a reply. Each carries a one-time mark (`ocr_nonce`)
    * the server records with the reply's kind: only a reply started with a
    * recorded mark is the server's.
@@ -285,7 +324,10 @@ export class VoiceSession {
   requestReply(extra: RealtimeResponseCreateParams = {}): void {
     if (this.isEnded) return;
     const nonce = randomUUID();
-    this.pendingReplies.set(nonce, extra.metadata?.ocr_kind ?? null);
+    this.pendingReplies.set(nonce, {
+      kind: extra.metadata?.ocr_kind ?? null,
+      cardId: getVoiceCardState(this).liveCardId,
+    });
     this.send({
       type: "response.create",
       response: {
@@ -326,16 +368,9 @@ export class VoiceSession {
       "coach voice call ended",
     );
     // Set before the socket closes: its own close event re-enters end().
-    this.ending = (async () => {
-      try {
-        await this.opts.hangup(this.callId);
-      } catch (error) {
-        logger.warn(
-          { sessionId: this.sessionId, kind: errorKind(error) },
-          "coach voice hangup failed",
-        );
-      }
-    })();
+    this.ending = Promise.all([this.hangUp(), this.runEndHandler()]).then(
+      () => undefined,
+    );
     try {
       this.socket.close();
     } catch (error) {
@@ -357,6 +392,28 @@ export class VoiceSession {
     return this.ending;
   }
 
+  private async hangUp(): Promise<void> {
+    try {
+      await this.opts.hangup(this.callId);
+    } catch (error) {
+      logger.warn(
+        { sessionId: this.sessionId, kind: errorKind(error) },
+        "coach voice hangup failed",
+      );
+    }
+  }
+
+  private async runEndHandler(): Promise<void> {
+    try {
+      await this.handlers.onEnd?.(this);
+    } catch (error) {
+      logger.warn(
+        { sessionId: this.sessionId, kind: errorKind(error) },
+        "coach voice end handler failed",
+      );
+    }
+  }
+
   private stopTimers(): void {
     if (this.clock !== null) {
       this.opts.clearInterval(this.clock);
@@ -366,6 +423,25 @@ export class VoiceSession {
       this.opts.clearInterval(this.capTimer);
       this.capTimer = null;
     }
+    for (const handle of this.transcriptTimers) this.opts.clearInterval(handle);
+    this.transcriptTimers.clear();
+  }
+
+  /**
+   * Waits TRANSCRIPT_WAIT_MS for a committed turn's transcript. A one-shot on
+   * the injected clock (as capEnd's), so tests stay deterministic.
+   */
+  private waitForTranscript(itemId: unknown): void {
+    if (typeof itemId !== "string" || !this.handlers.onTranscriptTimeout) {
+      return;
+    }
+    const handle = this.opts.setInterval(() => {
+      this.opts.clearInterval(handle);
+      this.transcriptTimers.delete(handle);
+      if (this.isEnded) return;
+      this.callHandler("onTranscriptTimeout", { item_id: itemId });
+    }, TRANSCRIPT_WAIT_MS);
+    this.transcriptTimers.add(handle);
   }
 
   private onMessage(data: unknown): void {
@@ -403,11 +479,11 @@ export class VoiceSession {
           }
         ).response;
         const nonce = response?.metadata?.ocr_nonce;
-        const kind =
+        const asked =
           typeof nonce === "string"
             ? this.pendingReplies.get(nonce)
             : undefined;
-        if (kind === undefined || !response?.id) {
+        if (asked === undefined || !response?.id) {
           this.socket.send(
             JSON.stringify({
               type: "response.cancel",
@@ -419,7 +495,10 @@ export class VoiceSession {
         }
         // A mark is good once.
         this.pendingReplies.delete(nonce as string);
-        this.replyKinds.set(response.id, kind);
+        this.replyKinds.set(response.id, asked.kind);
+        if (asked.kind === null) {
+          noteReplyStarted(this, response.id, asked.cardId);
+        }
         this.callHandler("onResponseCreated", event);
         return;
       }
@@ -433,6 +512,16 @@ export class VoiceSession {
         ) {
           void this.end("tamper");
         }
+        return;
+      case "input_audio_buffer.speech_started":
+        noteSpeechStarted(this);
+        return;
+      case "input_audio_buffer.cleared":
+        noteSpeechCleared(this);
+        return;
+      case "input_audio_buffer.committed":
+        noteTurnCommitted(this, event.item_id);
+        this.waitForTranscript(event.item_id);
         return;
       case "conversation.item.input_audio_transcription.completed":
         this.callHandler("onUserTranscript", event);
@@ -463,7 +552,10 @@ export class VoiceSession {
     }
   }
 
-  private callHandler(name: keyof TurnHandlers, event: object): void {
+  private callHandler(
+    name: Exclude<keyof TurnHandlers, "onEnd">,
+    event: object,
+  ): void {
     const fn = this.handlers[name] as
       | ((session: VoiceSession, event: object) => MaybePromise)
       | undefined;

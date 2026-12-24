@@ -1,5 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { db } from "../../db";
+import {
+  addToIndex,
+  communityToSearchable,
+  getDocumentStore,
+  getIndex,
+  markIndexInitialized,
+  resetSearchIndex,
+} from "../../lib/search-index";
+import { searchRecipes } from "../../services/recipe-search";
+import { createMockCommunityRecipe } from "../../__tests__/factories";
 
 import {
   incrementRecipePopularity,
@@ -47,6 +57,37 @@ describe("markCanonical", () => {
   it("sets isCanonical true and canonicalizedAt", async () => {
     await markCanonical(42);
     expect(db.update).toHaveBeenCalled();
+  });
+
+  describe("search index", () => {
+    beforeEach(() => {
+      resetSearchIndex();
+      getIndex(); // creates the index, so addToIndex is not a no-op
+      markIndexInitialized();
+    });
+    afterEach(() => resetSearchIndex());
+
+    it("puts the recipe into curated search without a rebuild", async () => {
+      addToIndex(
+        communityToSearchable(
+          createMockCommunityRecipe({ id: 42, title: "Lentil Soup" }),
+        ),
+      );
+      const curated = () =>
+        searchRecipes({ q: "lentil", curatedOnly: true }, "user-1");
+      expect((await curated()).total).toBe(0);
+
+      await markCanonical(42);
+
+      expect((await curated()).results.map((r) => r.id)).toEqual([
+        "community:42",
+      ]);
+    });
+
+    it("does not add a recipe that is not in the index", async () => {
+      await markCanonical(42);
+      expect(getDocumentStore().size).toBe(0);
+    });
   });
 });
 

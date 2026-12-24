@@ -9,6 +9,7 @@ import {
   uploadFrontLabelPhoto,
   confirmFrontLabel,
   lookupNutritionByPrep,
+  PREP_LOOKUP_TIMEOUT_MS,
   submitFollowUp,
   confirmPhotoAnalysis,
   mapPhotoResultToImportedRecipeData,
@@ -665,9 +666,9 @@ describe("lookupNutritionByPrep", () => {
   it("throws if not authenticated", async () => {
     vi.mocked(tokenStorage.get).mockResolvedValue(null);
 
-    await expect(lookupNutritionByPrep("broccoli")).rejects.toThrow(
-      "Not authenticated",
-    );
+    await expect(
+      lookupNutritionByPrep("broccoli", { quantity: "1 cup" }),
+    ).rejects.toThrow("Not authenticated");
   });
 
   it("returns nutrition data on success", async () => {
@@ -678,15 +679,34 @@ describe("lookupNutritionByPrep", () => {
       json: () => Promise.resolve(mockNutrition),
     });
 
-    const result = await lookupNutritionByPrep("steamed broccoli 1 cup");
+    const result = await lookupNutritionByPrep("broccoli, steamed", {
+      quantity: "1 cup",
+      grams: 90,
+    });
 
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://localhost:3000/api/nutrition/lookup?name=steamed%20broccoli%201%20cup",
-      {
+      "http://localhost:3000/api/nutrition/lookup?name=broccoli%2C%20steamed&quantity=1%20cup&grams=90",
+      expect.objectContaining({
         headers: { Authorization: "Bearer test-token" },
-      },
+      }),
     );
     expect(result).toEqual(mockNutrition);
+  });
+
+  it("still asks for a portion when the weight is unknown", async () => {
+    vi.mocked(tokenStorage.get).mockResolvedValue("test-token");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(mockNutrition),
+    });
+
+    await lookupNutritionByPrep("broccoli, steamed", { quantity: "1 cup" });
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:3000/api/nutrition/lookup?name=broccoli%2C%20steamed&quantity=1%20cup",
+      expect.anything(),
+    );
   });
 
   it("returns null on 404", async () => {
@@ -696,7 +716,9 @@ describe("lookupNutritionByPrep", () => {
       status: 404,
     });
 
-    const result = await lookupNutritionByPrep("unknownfood xyz");
+    const result = await lookupNutritionByPrep("unknownfood xyz", {
+      quantity: "1",
+    });
     expect(result).toBeNull();
   });
 
@@ -707,9 +729,41 @@ describe("lookupNutritionByPrep", () => {
       status: 500,
     });
 
-    await expect(lookupNutritionByPrep("broccoli")).rejects.toThrow(
-      "Nutrition lookup failed: 500",
-    );
+    await expect(
+      lookupNutritionByPrep("broccoli", { quantity: "1 cup" }),
+    ).rejects.toThrow("Nutrition lookup failed: 500");
+  });
+
+  // The Log button waits for this lookup, so it must always settle.
+  it.each([
+    ["never answers", () => new Promise(() => {})],
+    [
+      "stalls after the headers",
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => new Promise(() => {}),
+        }),
+    ],
+  ])("gives up when the server %s", async (_case, respond) => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(tokenStorage.get).mockResolvedValue("test-token");
+      mockFetch.mockImplementation(respond);
+      const failed = vi.fn();
+      lookupNutritionByPrep("broccoli", { quantity: "1 cup" }).catch(failed);
+      await vi.advanceTimersByTimeAsync(PREP_LOOKUP_TIMEOUT_MS - 1);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "TimeoutError" }),
+      );
+      const { signal } = mockFetch.mock.lastCall![1] as RequestInit;
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -1081,7 +1135,10 @@ describe("session expiry on photo uploads", () => {
   });
 
   it.each([
-    ["lookupNutritionByPrep", () => lookupNutritionByPrep("rice")],
+    [
+      "lookupNutritionByPrep",
+      () => lookupNutritionByPrep("rice", { quantity: "1 cup" }),
+    ],
     ["submitFollowUp", () => submitFollowUp("s1", "q", "a")],
     [
       "confirmPhotoAnalysis",

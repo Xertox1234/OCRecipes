@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import React from "react";
 import { renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRecipeSearch } from "../useRecipeSearch";
+import { RECIPE_SEARCH_KEYS } from "../../lib/query-keys";
 import { createQueryWrapper } from "../../../test/utils/query-wrapper";
 import { ApiError } from "../../lib/api-error";
 
@@ -117,5 +120,64 @@ describe("useRecipeSearch", () => {
       "INVALID_RESPONSE_SHAPE",
     );
     expect(result.current.data).toBeUndefined();
+  });
+
+  describe("staleTime", () => {
+    // The app's client sets a 5-minute default; createQueryWrapper sets none,
+    // so it cannot show whether the hook inherits it.
+    async function fetchesAfterRemount(
+      params: Parameters<typeof useRecipeSearch>[0],
+      options?: Parameters<typeof useRecipeSearch>[1],
+      betweenMounts?: (client: QueryClient) => Promise<void>,
+    ) {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 5 * 60_000 } },
+      });
+      const wrapper = ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client }, children);
+      for (let mount = 0; mount < 2; mount++) {
+        const { result, unmount } = renderHook(
+          () => useRecipeSearch(params, options),
+          { wrapper },
+        );
+        await waitFor(() => {
+          expect(result.current.isSuccess).toBe(true);
+          expect(result.current.fetchStatus).toBe("idle");
+        });
+        unmount();
+        if (mount === 0) await betweenMounts?.(client);
+      }
+      return mockApiRequest.mock.calls.length;
+    }
+
+    it("inherits the app-wide default when the caller passes none", async () => {
+      expect(await fetchesAfterRemount({ q: "test" })).toBe(1);
+    });
+
+    it("uses the caller's staleTime over the default", async () => {
+      expect(await fetchesAfterRemount({ q: "test" }, { staleTime: 0 })).toBe(
+        2,
+      );
+    });
+
+    // Pantry and allergy writes invalidate these (recipe-search-refresh.test.ts).
+    it.each([{ pantry: true }, { safeForMe: true }])(
+      "caches %o like any other search",
+      async (params) => {
+        expect(await fetchesAfterRemount(params)).toBe(1);
+      },
+    );
+
+    // The Discover row's own 5 minutes must not hide a first pantry item.
+    it("refetches on the next mount after a pantry write, whatever the staleTime", async () => {
+      expect(
+        await fetchesAfterRemount(
+          { pantry: true, limit: 10 },
+          { staleTime: 5 * 60_000 },
+          (client) =>
+            client.invalidateQueries({ queryKey: RECIPE_SEARCH_KEYS.pantry }),
+        ),
+      ).toBe(2);
+    });
   });
 });

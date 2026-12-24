@@ -636,6 +636,65 @@ Authorization: Bearer <token>
 
 ---
 
+#### Get Day Log
+
+The meals logged on one day, by name, oldest first. Open to every plan. Has its
+own rate limit (30 a minute).
+
+```http
+GET /api/daily-log?date=2026-12-22
+Authorization: Bearer <token>
+X-Timezone: America/Los_Angeles
+```
+
+`date` is `YYYY-MM-DD`; left out, it is today in `X-Timezone`.
+
+**Response** `200 OK`
+
+```json
+{
+  "date": "2026-12-22",
+  "items": [
+    {
+      "id": 7,
+      "mealPlanItemId": 3,
+      "name": "Oat bar",
+      "mealType": "breakfast",
+      "servings": 2,
+      "calories": 400,
+      "protein": 20,
+      "carbs": 50,
+      "fat": 16,
+      "loggedAt": "2026-12-22T16:00:00.000Z"
+    }
+  ],
+  "planned": [
+    {
+      "id": 4,
+      "name": "Lentil soup",
+      "mealType": "dinner",
+      "servings": 1,
+      "calories": 300,
+      "forFamily": false
+    }
+  ]
+}
+```
+
+`planned` is the meals planned for that day with no log yet; they are not in any
+total. `forFamily` is true for a meal planned for one family member, which can't
+be confirmed as the user's own.
+
+`mealPlanItemId` is the planned meal the log came from, or null. The numbers are
+for the servings eaten; null when unknown, except that a logged recipe reads 0
+for a value the recipe doesn't have.
+
+| Status | Description                   |
+| ------ | ----------------------------- |
+| 400    | `date` is not a calendar date |
+
+---
+
 #### Get Week Calories
 
 The calories of a day and the six days before it, oldest first, each read as
@@ -1285,6 +1344,60 @@ Authorization: Bearer <token>
 
 ---
 
+#### Get a Week of Planned Meals
+
+Seven days of planned meals, with only what a week view shows: the picture, the
+time it takes and whether it was eaten. For every plan. It has its own rate
+limit (30 a minute).
+
+```http
+GET /api/meal-plan/week?start=2026-12-21
+Authorization: Bearer <token>
+X-Timezone: America/Los_Angeles
+```
+
+`start` is `YYYY-MM-DD`; left out, it is today in `X-Timezone`. The week is
+`start` and the six days after it.
+
+**Response** `200 OK`
+
+```json
+{
+  "startDate": "2026-12-21",
+  "meals": [
+    {
+      "id": 3,
+      "plannedDate": "2026-12-22",
+      "mealType": "dinner",
+      "name": "Lemon salmon",
+      "servings": 1,
+      "calories": 520,
+      "recipeId": 9,
+      "imageUrl": "https://img.example.com/salmon.jpg",
+      "minutes": 25,
+      "audience": "self",
+      "familyProfileId": null,
+      "eaten": false
+    }
+  ]
+}
+```
+
+Meals are listed by day, then breakfast, lunch, dinner, snack, then their saved
+position. `calories` is for the servings planned. `calories`, `minutes`,
+`recipeId` and `imageUrl` are null when there is none; a scanned food has no
+recipe. `eaten` is true once the meal was logged with "Log it", on any day.
+
+`audience` is `self`, `shared` or `profile`. Meals for one family member
+(`profile`, with their `familyProfileId`) are there only while family planning
+is on. A meal whose recipe was deleted is left out.
+
+**Errors**
+
+- `400` - `start` is not a calendar date
+
+---
+
 #### Add Item to Meal Plan
 
 Adds a recipe or scanned item to a meal plan slot.
@@ -1391,7 +1504,7 @@ Content-Type: application/json
 
 #### Confirm Meal Plan Item
 
-Confirms a meal plan item as eaten, creating a daily log entry. Premium feature.
+Confirms a meal plan item as eaten, creating a daily log entry. Open to every plan.
 
 ```http
 POST /api/meal-plan/items/:id/confirm
@@ -1404,9 +1517,26 @@ Authorization: Bearer <token>
 
 | Status | Message                          |
 | ------ | -------------------------------- |
-| 403    | Premium required                 |
 | 404    | Meal plan item not found         |
 | 409    | Meal plan item already confirmed |
+
+---
+
+#### Undo a Confirmed Meal
+
+Deletes the log that confirming made. The meal is planned again and can be
+confirmed again. Open to every plan.
+
+```http
+DELETE /api/meal-plan/items/:id/confirm
+Authorization: Bearer <token>
+```
+
+**Response** `204 No Content`
+
+| Status | Message               |
+| ------ | --------------------- |
+| 404    | Logged meal not found |
 
 ---
 
@@ -2095,6 +2225,24 @@ Authorization: Bearer <token>
 ```
 
 **Response** `200 OK`
+
+---
+
+#### Add Ticked Grocery Items to Pantry
+
+Adds every ticked item that is not in the pantry yet, in one go. A full pantry
+takes what fits: `left` is how many did not.
+
+```http
+POST /api/meal-plan/grocery-lists/:id/add-ticked-to-pantry
+Authorization: Bearer <token>
+```
+
+**Response** `200 OK`
+
+```json
+{ "added": 3, "left": 1 }
+```
 
 ---
 
@@ -3494,10 +3642,17 @@ Barcodes are automatically expanded to common variants (zero-padded, check-digit
     "carbs": 24,
     "fat": 1.5,
     "source": "usda",
-    "verified": false
+    "verified": false,
+    "attribution": {
+      "text": "May include information from Open Food Facts, made available under the Open Database License (ODbL).",
+      "sourceUrl": "https://world.openfoodfacts.org",
+      "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+    }
   }
 }
 ```
+
+A product with no verification data, on any tier, comes with an `attribution` object. Keep this credit wherever you show or redistribute the data.
 
 **Response (Paid Tier)** `200 OK`
 

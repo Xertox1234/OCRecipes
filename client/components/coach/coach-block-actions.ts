@@ -14,12 +14,24 @@ import { parsePlanDays } from "@/components/coach/coach-chat-utils";
 /** The navigation calls an action makes (the Coach stack's navigator). */
 export type BlockActionNavigation = Pick<CoachChatNavigationProp, "navigate">;
 
+/** Said when a card's Open scanner button is tapped mid-turn. */
+export const SCAN_BUSY_MESSAGE = "Wait for this reply to finish, then scan";
+/** Said when it is tapped while dictating. */
+export const SCAN_MIC_MESSAGE = "Stop the mic first, then scan";
+
 export function runCoachBlockAction(
   action: Record<string, unknown>,
   navigation: BlockActionNavigation,
-  opts: { beforeCookMode?: () => void },
+  opts: {
+    beforeCookMode?: () => void;
+    /** Starts the chat's own scan turn (`sendFrom("scan")`). */
+    openScanner: () => void;
+  },
 ): void {
-  if (action.type === "log_food") {
+  if (action.type === "open_scanner") {
+    // Never a plain navigate: the scan would come back to no waiting turn.
+    opts.openScanner();
+  } else if (action.type === "log_food") {
     // Re-sending "Please log: …" only drew another unsaved proposal from
     // the coach's log tool, which pointed back at Quick Log — a loop.
     // Open Quick Log with the food filled in instead.

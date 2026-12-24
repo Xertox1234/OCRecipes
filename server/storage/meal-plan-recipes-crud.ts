@@ -12,6 +12,7 @@ import {
   savedItems,
 } from "@shared/schema";
 import { db } from "../db";
+import { lastPosition } from "./meal-plan-order";
 import { eq, desc, and, sql, isNull, inArray, ilike } from "drizzle-orm";
 import { escapeLike } from "./helpers";
 import {
@@ -112,9 +113,11 @@ export async function getUserMealPlanRecipes(
   const live = and(
     eq(mealPlanRecipes.userId, userId),
     isNull(mealPlanRecipes.deletedAt),
-    titleQuery
-      ? ilike(mealPlanRecipes.title, `%${escapeLike(titleQuery)}%`)
-      : undefined,
+    // Every word, in any order: "tofu curry" finds "Red curry tofu".
+    ...(titleQuery ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => ilike(mealPlanRecipes.title, `%${escapeLike(word)}%`)),
   );
   const [items, countResult] = await Promise.all([
     db
@@ -130,6 +133,22 @@ export async function getUserMealPlanRecipes(
       .where(live),
   ]);
   return { items, total: Number(countResult[0]?.count ?? 0) };
+}
+
+/**
+ * Which of these recipes have ingredients. One saved with none is stored as
+ * `allergens: []`, which reads as "checked, none found" though nothing was.
+ * The ids must come from a read already scoped to the user.
+ */
+export async function getRecipeIdsWithIngredients(
+  recipeIds: number[],
+): Promise<Set<number>> {
+  if (recipeIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ recipeId: recipeIngredients.recipeId })
+    .from(recipeIngredients)
+    .where(inArray(recipeIngredients.recipeId, recipeIds));
+  return new Set(rows.map((r) => r.recipeId));
 }
 
 /** Matches a clean decimal string like "2" or "1.5" that fits `recipeIngredients.quantity`
@@ -349,6 +368,7 @@ export async function createMealPlanFromSuggestions(
         recipes.map((recipe, i) => ({
           ...meals[i].planItem,
           recipeId: recipe.id,
+          sortOrder: lastPosition(meals[i].planItem),
         })),
       )
       .returning();

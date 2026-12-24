@@ -8,8 +8,16 @@ import {
   recordAtDone,
   screenDelta,
 } from "./backstop";
-import { handleTranscriptFailed, handleUserTranscript } from "./user-turn";
-import { replyAfterTools, runVoiceTool } from "./voice-tools";
+import {
+  handleTranscriptFailed,
+  handleTranscriptTimeout,
+  handleUserTranscript,
+} from "./user-turn";
+import {
+  replyAfterTools,
+  runVoiceTool,
+  withdrawUnshownCards,
+} from "./voice-tools";
 import type { TurnHandlers, VoiceSession } from "./voice-session";
 
 type ResponseDoneStep = (
@@ -34,8 +42,11 @@ const RESPONSE_DONE_STEPS: ResponseDoneStep[] = [
 export function buildTurnHandlers(): TurnHandlers {
   return {
     onUserTranscript: (session, event) =>
-      handleUserTranscript(session, event.transcript ?? ""),
-    onTranscriptFailed: (session) => handleTranscriptFailed(session),
+      handleUserTranscript(session, event.transcript ?? "", event.item_id),
+    onTranscriptFailed: (session, event) =>
+      handleTranscriptFailed(session, event.item_id),
+    onTranscriptTimeout: (session, event) =>
+      handleTranscriptTimeout(session, event.item_id),
     onToolCall: async (session, event) => {
       await runVoiceTool(session, {
         callId: event.call_id,
@@ -49,5 +60,6 @@ export function buildTurnHandlers(): TurnHandlers {
     onResponseDone: async (session, event) => {
       for (const step of RESPONSE_DONE_STEPS) await step(session, event);
     },
+    onEnd: (session) => withdrawUnshownCards(session),
   };
 }

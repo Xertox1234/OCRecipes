@@ -389,6 +389,7 @@ describe("useCoachPhotoSend", () => {
       done = buttons.find((b) => b.text === "Take Photo")?.onPress?.();
     });
     expect(result.current.isPhotoBusy()).toBe(true);
+    expect(result.current.photoUnderWay).toBe(true);
     expect(result.current.isSendingPhoto).toBe(false);
 
     await act(async () => {
@@ -396,6 +397,7 @@ describe("useCoachPhotoSend", () => {
       await done;
     });
     expect(result.current.isPhotoBusy()).toBe(false);
+    expect(result.current.photoUnderWay).toBe(false);
   });
 
   it("does not open while disabled", () => {

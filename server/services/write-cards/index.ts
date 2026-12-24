@@ -16,6 +16,7 @@ import type { AfterCommit } from "../../storage/meal-plan-recipes-crud";
 import { groceryReceipt } from "./grocery";
 import { pantryReceipt } from "./pantry";
 import { planReceipt, startPlanImageJobs } from "./plan";
+import { assertDayNotOver } from "./day-over";
 import { WriteCardEditError } from "./errors";
 import { readCardPayload, STALE_CARD_RECEIPT } from "./payload";
 import { describeFood, handlersFor } from "./registry";
@@ -53,6 +54,7 @@ export function storedEdits(card: CoachWriteCard): WriteCardEdits {
 /**
  * Parses the app's edits with the kind's STRICT schema (anything carrying
  * numbers, titles or ids of its own is refused), then runs the kind's save.
+ * A card from an earlier day is refused whatever its kind.
  */
 export async function performWriteCardSave(
   tx: WriteCardTx,
@@ -60,6 +62,7 @@ export async function performWriteCardSave(
   rawEdits: unknown,
   ctx: { userId: string; tz: string; now: Date; afterCommit?: AfterCommit },
 ): Promise<CoachWriteCardSavedRefs> {
+  assertDayNotOver(card, ctx.tz, ctx.now);
   const parsed = WRITE_CARD_EDITS_SCHEMAS[card.kind].safeParse(rawEdits ?? {});
   if (!parsed.success) {
     throw new WriteCardEditError("These changes can't be saved.");

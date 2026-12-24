@@ -439,6 +439,116 @@ describe("Recipe Generation", () => {
       expect(prompt).toContain("vegan");
       expect(prompt).toContain("gluten-free");
     });
+
+    it("gives the real time for a stored cooking-time id", async () => {
+      mockCreate.mockResolvedValue({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                title: "Bowl",
+                description: "A bowl.",
+                difficulty: "Easy",
+                timeEstimate: "15 min",
+                ingredients: [{ name: "rice", quantity: "1", unit: "cup" }],
+                instructions: ["Cook the rice"],
+                dietTags: [],
+              }),
+            },
+          },
+        ],
+      } as any);
+
+      await generateRecipeContent({
+        productName: "Rice",
+        userProfile: { cookingTimeAvailable: "quick" } as any,
+      });
+
+      const prompt = mockCreate.mock.calls[0][1].messages[1].content as string;
+      expect(prompt).toContain(
+        "Preferred cooking time: Quick (under 30 minutes)",
+      );
+    });
+
+    // Same rule as meal suggestions (#2416): sent to everyone, the note made
+    // the model write tamari for users with no gluten allergy (eval run
+    // 50588101036). Recipe generation also takes a gluten-free request with no
+    // allergy on the profile, which needs the note just as much.
+    describe("hidden gluten note", () => {
+      const HIDDEN_NOTE =
+        "soy sauce and most teriyaki sauces contain wheat/gluten (use tamari";
+      const systemPromptFor = async (
+        allergies: string[] | null,
+        extra: { dietType?: string; dietPreferences?: string[] } = {},
+      ): Promise<string> => {
+        mockCreate.mockResolvedValue({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: "Bowl",
+                  description: "A bowl.",
+                  difficulty: "Easy",
+                  timeEstimate: "15 min",
+                  ingredients: [{ name: "rice", quantity: "1", unit: "cup" }],
+                  instructions: ["Cook the rice"],
+                  dietTags: [],
+                }),
+              },
+            },
+          ],
+        } as any);
+        await generateRecipeContent({
+          productName: "Rice",
+          userProfile:
+            allergies || extra.dietType
+              ? ({
+                  allergies: (allergies ?? []).map((name) => ({
+                    name,
+                    severity: "moderate",
+                  })),
+                  dietType: extra.dietType ?? null,
+                } as any)
+              : null,
+          dietPreferences: extra.dietPreferences,
+        });
+        return mockCreate.mock.calls[0][1].messages[0].content as string;
+      };
+
+      it.each([
+        [["wheat"]],
+        [["Gluten"]],
+        [["milk", "wheat"]],
+        [["celiac disease"]],
+      ])("includes the note for allergies %j", async (allergies) => {
+        expect(await systemPromptFor(allergies)).toContain(HIDDEN_NOTE);
+      });
+
+      it.each([
+        [{ dietPreferences: ["gluten-free"] }],
+        [{ dietPreferences: ["Italian", "gluten_free"] }],
+        [{ dietType: "Gluten-free" }],
+      ])("includes the note for a gluten-free request %j", async (extra) => {
+        expect(await systemPromptFor(null, extra)).toContain(HIDDEN_NOTE);
+      });
+
+      it.each([
+        [null, {}],
+        [[], {}],
+        [["milk"], {}],
+        [["soy", "eggs"], { dietPreferences: ["vegan"] }],
+      ])(
+        "leaves the note out for allergies %j and %j",
+        async (allergies, extra) => {
+          const prompt = await systemPromptFor(allergies, extra);
+          expect(prompt).not.toContain(HIDDEN_NOTE);
+          expect(prompt).not.toContain("tamari");
+          expect(prompt).toContain(
+            "treat them as absolute exclusions.\n\nRespond with a single JSON object",
+          );
+        },
+      );
+    });
   });
 
   describe("generateRecipeImage", () => {

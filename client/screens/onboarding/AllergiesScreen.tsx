@@ -10,6 +10,7 @@ import {
 import type { ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ThemedText";
 import {
@@ -20,9 +21,12 @@ import {
 import { scrollToReveal } from "@/components/onboarding-scroll-utils";
 import { SelectableTile } from "@/components/SelectableTile";
 import { Button } from "@/components/Button";
+import { InlineError } from "@/components/InlineError";
+import { useHaptics } from "@/hooks/useHaptics";
 import { useTheme } from "@/hooks/useTheme";
 import { getSeveritySolidBadgeColors } from "@/components/allergen-badge-utils";
 import { useOnboarding } from "@/context/OnboardingContext";
+import { missingSeverityMessage } from "@/constants/dietary-options";
 import {
   Spacing,
   BorderRadius,
@@ -50,15 +54,20 @@ const SEVERITY_OPTIONS = [
 
 export default function AllergiesScreen() {
   const { theme, isDark } = useTheme();
+  const haptics = useHaptics();
   const insets = useSafeAreaInsets();
   const { data, updateData, nextStep, prevStep } = useOnboarding();
   const [selectedAllergen, setSelectedAllergen] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [shakeKey, setShakeKey] = useState(0);
   // Enough of the scroll state to bring the severity question into view when
   // it opens under one of the last allergens.
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollOffset = useRef(0);
   const viewportHeight = useRef(0);
   const gridTop = useRef(0);
+  // Each allergen row's top, measured from the grid.
+  const rowTops = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (Platform.OS === "ios" && selectedAllergen) {
@@ -80,6 +89,7 @@ export default function AllergiesScreen() {
     } else {
       // A second tap on the same allergen closes its question.
       setSelectedAllergen((open) => (open === allergenId ? null : allergenId));
+      setError(null);
     }
   };
 
@@ -92,7 +102,29 @@ export default function AllergiesScreen() {
         allergies: [...filtered, { name: selectedAllergen, severity }],
       });
       setSelectedAllergen(null);
+      setError(null);
     }
+  };
+
+  const handleContinue = () => {
+    // An allergen without a severity isn't saved yet, so moving on would
+    // drop it without a word.
+    if (selectedAllergen) {
+      setError(missingSeverityMessage(selectedAllergen));
+      setShakeKey((k) => k + 1);
+      haptics.notification(Haptics.NotificationFeedbackType.Error);
+      // To the allergen's own row, not its question: a second tap on the row
+      // is the way to cancel.
+      const rowTop = rowTops.current[selectedAllergen];
+      if (rowTop !== undefined) {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, gridTop.current + rowTop - Spacing.md),
+          animated: true,
+        });
+      }
+      return;
+    }
+    nextStep();
   };
 
   const getAllergenSeverity = (allergenId: string) => {
@@ -145,6 +177,9 @@ export default function AllergiesScreen() {
                 <SelectableTile
                   shape="row"
                   onPress={() => toggleAllergen(allergen.id)}
+                  onLayout={(e) => {
+                    rowTops.current[allergen.id] = e.nativeEvent.layout.y;
+                  }}
                   // Selection is spoken by the checkbox's checked state, not the label.
                   accessibilityLabel={`${allergen.name}${selected && severity ? `, severity: ${severity}` : ""}`}
                   accessibilityRole="checkbox"
@@ -302,6 +337,11 @@ export default function AllergiesScreen() {
         style={[styles.footer, { paddingBottom: insets.bottom + Spacing.xl }]}
       >
         <OnboardingFooterFade />
+        <InlineError
+          message={error}
+          shakeKey={shakeKey}
+          style={{ marginBottom: Spacing.md }}
+        />
         <View style={styles.footerButtons}>
           <Pressable
             onPress={prevStep}
@@ -318,8 +358,10 @@ export default function AllergiesScreen() {
           >
             <Feather name="arrow-left" size={24} color={theme.text} />
           </Pressable>
-          <Button onPress={nextStep} style={styles.continueButton}>
-            {data.allergies.length > 0 ? "Continue" : "No Allergies"}
+          <Button onPress={handleContinue} style={styles.continueButton}>
+            {data.allergies.length > 0 || selectedAllergen
+              ? "Continue"
+              : "No Allergies"}
           </Button>
         </View>
       </View>

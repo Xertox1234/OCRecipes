@@ -3,15 +3,21 @@ import {
   INITIAL_PACING,
   LOST_MS,
   REVEAL_MS,
-  SWEEP_MS,
+  READ_MS,
   labelSpoken,
   labelSummary,
-  pacingConfidence,
-  pacingHint,
+  getCoachFlowView,
+  getReticleStep,
+  getStepPrompt,
   pacingReducer,
+  toReticlePhase,
   type PacingState,
 } from "../coach-barcode-pacing-utils";
-import { LOCK_THRESHOLD_FRAMES } from "@/camera/components/ScanReticle-utils";
+import {
+  BARCODE_HOLD_MS,
+  BARCODE_LOST_MS,
+  UNPLACED_BARCODE_HOLD_MS,
+} from "../scan-screen-utils";
 
 const CODE = "4006381333931";
 const OTHER = "012345678905";
@@ -23,56 +29,140 @@ function run(
   return events.reduce(pacingReducer, from);
 }
 
-const reads = (n: number, code = CODE) =>
-  Array.from({ length: n }, () => ({ type: "read" as const, code }));
+const BOX = { x: 107, y: 366, width: 160, height: 80 };
+const readAt = (at: number, code = CODE, bounds: typeof BOX | null = BOX) => ({
+  type: "read" as const,
+  code,
+  at,
+  ...(bounds && { bounds }),
+});
+/** The code held in the frame from 0 until it locks. */
+const HOLD = [readAt(0), readAt(BARCODE_HOLD_MS)];
 
 describe("pacingReducer", () => {
   it("starts arming and ignores reads until armed", () => {
     expect(INITIAL_PACING).toEqual({ phase: "arming" });
-    expect(run(reads(20))).toEqual({ phase: "arming" });
+    expect(run(HOLD)).toEqual({ phase: "arming" });
+    expect(run([{ type: "aim", aim: "outside" }])).toEqual({
+      phase: "arming",
+    });
   });
 
-  it("hunts once armed, then tracks the first read", () => {
+  it("hunts once armed, then tracks the first read where it is", () => {
     expect(run([{ type: "armed" }])).toEqual({ phase: "hunting" });
-    expect(run([{ type: "armed" }, ...reads(1)])).toEqual({
+    expect(run([{ type: "armed" }, readAt(5)])).toEqual({
       phase: "tracking",
       code: CODE,
-      frames: 1,
+      startedAt: 5,
+      progress: 0,
+      bounds: BOX,
     });
   });
 
-  it("locks only after the same code holds for the lock threshold", () => {
+  it("locks on time held, not on how many frames were read", () => {
+    const many = Array.from({ length: 50 }, (_, i) => readAt(i));
     const almost = run([
       { type: "armed" },
-      ...reads(LOCK_THRESHOLD_FRAMES - 1),
+      ...many,
+      readAt(BARCODE_HOLD_MS - 1),
     ]);
     expect(almost.phase).toBe("tracking");
-    expect(pacingReducer(almost, { type: "read", code: CODE })).toEqual({
+    expect(pacingReducer(almost, readAt(BARCODE_HOLD_MS))).toEqual({
       phase: "scanning",
       code: CODE,
+      bounds: BOX,
     });
+  });
+
+  it("follows the code while it is held", () => {
+    const moved = { ...BOX, x: 115 };
+    expect(
+      run([{ type: "armed" }, readAt(0), readAt(400, CODE, moved)]),
+    ).toEqual({
+      phase: "tracking",
+      code: CODE,
+      startedAt: 0,
+      progress: 0.5,
+      bounds: moved,
+    });
+  });
+
+  it("holds a code with no known place for longer", () => {
+    const held = run([
+      { type: "armed" },
+      readAt(0, CODE, null),
+      readAt(BARCODE_HOLD_MS, CODE, null),
+    ]);
+    expect(held.phase).toBe("tracking");
+    expect(
+      pacingReducer(held, readAt(UNPLACED_BARCODE_HOLD_MS, CODE, null)),
+    ).toEqual({ phase: "scanning", code: CODE });
+  });
+
+  it("starts the hold again when the code first gets a place", () => {
+    const placed = run([
+      { type: "armed" },
+      readAt(0, CODE, null),
+      readAt(BARCODE_HOLD_MS + 1),
+    ]);
+    expect(placed).toMatchObject({
+      phase: "tracking",
+      startedAt: BARCODE_HOLD_MS + 1,
+      bounds: BOX,
+    });
+  });
+
+  it("keeps the last place through a read without one", () => {
+    expect(
+      run([{ type: "armed" }, readAt(0), readAt(400, CODE, null)]),
+    ).toMatchObject({ phase: "tracking", startedAt: 0, bounds: BOX });
   });
 
   it("starts over when a different code shows up mid-hold", () => {
-    const s = run([{ type: "armed" }, ...reads(5), ...reads(1, OTHER)]);
-    expect(s).toEqual({ phase: "tracking", code: OTHER, frames: 1 });
+    expect(
+      run([{ type: "armed" }, readAt(0), readAt(400, OTHER)]),
+    ).toMatchObject({ phase: "tracking", code: OTHER, startedAt: 400 });
   });
 
   it("goes back to hunting when the barcode leaves the frame", () => {
-    expect(run([{ type: "armed" }, ...reads(4), { type: "lost" }])).toEqual({
+    expect(run([{ type: "armed" }, readAt(0), { type: "lost" }])).toEqual({
       phase: "hunting",
     });
   });
 
-  it("ignores reads and losses once it has locked", () => {
-    const locked = run([{ type: "armed" }, ...reads(LOCK_THRESHOLD_FRAMES)]);
-    expect(run([...reads(3, OTHER), { type: "lost" }], locked)).toEqual(locked);
+  it("ends the hold and says how to aim while a code is out of the frame", () => {
+    const aiming = run([
+      { type: "armed" },
+      readAt(0),
+      { type: "aim", aim: "outside" },
+    ]);
+    expect(aiming).toEqual({ phase: "hunting", aim: "outside" });
+    // The same aim again changes nothing, so nothing re-renders.
+    expect(pacingReducer(aiming, { type: "aim", aim: "outside" })).toBe(aiming);
+    expect(pacingReducer(aiming, { type: "lost" })).toEqual({
+      phase: "hunting",
+    });
   });
 
-  it("reveals the digits after the sweep, then asks for the label", () => {
-    const locked = run([{ type: "armed" }, ...reads(LOCK_THRESHOLD_FRAMES)]);
-    const found = pacingReducer(locked, { type: "swept" });
-    expect(found).toEqual({ phase: "found", code: CODE });
+  it("ignores reads, aims and losses once it has locked", () => {
+    const locked = run([{ type: "armed" }, ...HOLD]);
+    expect(
+      run(
+        [
+          readAt(5000, OTHER),
+          { type: "aim", aim: "too-big" },
+          { type: "lost" },
+        ],
+        locked,
+      ),
+    ).toEqual(locked);
+  });
+
+  it("reveals the digits after a pause, then asks for the label", () => {
+    const locked = run([{ type: "armed" }, ...HOLD]);
+    const found = pacingReducer(locked, { type: "shown" });
+    // The frame stays on the code while its digits show.
+    expect(found).toEqual({ phase: "found", code: CODE, bounds: BOX });
     expect(pacingReducer(found, { type: "revealed" })).toEqual({
       phase: "label",
       code: CODE,
@@ -80,11 +170,11 @@ describe("pacingReducer", () => {
   });
 
   it("ignores timer events that arrive in the wrong phase", () => {
-    expect(run([{ type: "swept" }, { type: "revealed" }])).toEqual({
+    expect(run([{ type: "shown" }, { type: "revealed" }])).toEqual({
       phase: "arming",
     });
     const hunting = run([{ type: "armed" }]);
-    expect(run([{ type: "armed" }, { type: "swept" }], hunting)).toEqual(
+    expect(run([{ type: "armed" }, { type: "shown" }], hunting)).toEqual(
       hunting,
     );
   });
@@ -100,16 +190,16 @@ describe("pacingReducer: the label step", () => {
   };
   const atLabel: PacingState = { phase: "label", code: CODE };
 
-  it("reads the photo while the sweep plays, then shows what it read", () => {
+  it("reads the photo through a pause, then shows what it read", () => {
     const reading = pacingReducer(atLabel, { type: "shutter" });
-    expect(reading).toEqual({ phase: "reading", code: CODE, swept: false });
-    // A fast read still waits for the sweep, and the sweep for the read.
+    expect(reading).toEqual({ phase: "reading", code: CODE, shown: false });
+    // A fast read still waits for the pause, and the pause for the read.
     const read = pacingReducer(reading, { type: "labelRead", label: LABEL });
     expect(read).toMatchObject({ phase: "reading" });
-    const shown = pacingReducer(read, { type: "swept" });
+    const shown = pacingReducer(read, { type: "shown" });
     expect(shown).toEqual({ phase: "labelFound", code: CODE, label: LABEL });
     expect(
-      run([{ type: "swept" }, { type: "labelRead", label: LABEL }], reading),
+      run([{ type: "shown" }, { type: "labelRead", label: LABEL }], reading),
     ).toEqual(shown);
     expect(pacingReducer(shown, { type: "revealed" })).toEqual({
       phase: "done",
@@ -123,7 +213,7 @@ describe("pacingReducer: the label step", () => {
       [
         { type: "shutter" },
         { type: "labelRead", label: null },
-        { type: "swept" },
+        { type: "shown" },
       ],
       atLabel,
     );
@@ -131,7 +221,7 @@ describe("pacingReducer: the label step", () => {
     expect(pacingReducer(failed, { type: "shutter" })).toEqual({
       phase: "reading",
       code: CODE,
-      swept: false,
+      shown: false,
     });
   });
 
@@ -219,17 +309,6 @@ describe("pacingReducer: the front-of-pack step", () => {
       pacingReducer(atFront, { type: "frontTaken", uri: "file:///f.jpg" }),
     ).toEqual(atFront);
   });
-
-  it("says what the front step is for", () => {
-    expect(pacingHint(atFront).title).toBe("Add the front of the pack?");
-    expect(pacingHint(atFront).body).toMatch(/name/i);
-    // Also offered when the product was found but the label didn't fit it.
-    expect(pacingHint(atFront).body).not.toMatch(/don't have a name/i);
-    expect(pacingHint({ ...atFront, retry: true }).title).toBe(
-      "I couldn't take that photo",
-    );
-    expect(pacingHint(atFront).body).toMatch(/allerg/i);
-  });
 });
 
 describe("labelSummary / labelSpoken", () => {
@@ -250,71 +329,222 @@ describe("labelSummary / labelSpoken", () => {
   });
 });
 
-describe("pacingConfidence", () => {
-  it("grows with the hold and is full from the lock on", () => {
-    expect(pacingConfidence({ phase: "arming" })).toBe(0);
-    expect(pacingConfidence({ phase: "hunting" })).toBe(0);
-    const half = Math.ceil(LOCK_THRESHOLD_FRAMES / 2);
-    expect(
-      pacingConfidence({ phase: "tracking", code: CODE, frames: half }),
-    ).toBeCloseTo(half / LOCK_THRESHOLD_FRAMES);
-    expect(pacingConfidence({ phase: "scanning", code: CODE })).toBe(1);
-    expect(pacingConfidence({ phase: "found", code: CODE })).toBe(1);
+const LABEL_READ = {
+  calories: 120,
+  protein: 3,
+  carbs: 16,
+  fat: 5,
+  servingSize: "1 cup (240 ml)",
+};
+const AT = {
+  tracking: { phase: "tracking", code: CODE, startedAt: 0, progress: 0.5 },
+  scanning: { phase: "scanning", code: CODE, bounds: BOX },
+  found: { phase: "found", code: CODE, bounds: BOX },
+  label: { phase: "label", code: CODE },
+  reading: { phase: "reading", code: CODE, shown: false },
+  unreadable: { phase: "unreadable", code: CODE },
+  labelFound: { phase: "labelFound", code: CODE, label: LABEL_READ },
+  front: { phase: "front", code: CODE, label: LABEL_READ },
+  frontShot: { phase: "frontShot", code: CODE, label: LABEL_READ },
+} satisfies Record<string, PacingState>;
+
+describe("pacingReducer: a typed number", () => {
+  it("is found without a hold, and is marked as typed", () => {
+    const typed = { type: "typed", code: CODE } as const;
+    const locked = { phase: "scanning", code: CODE, typed: true };
+    expect(run([typed])).toEqual(locked);
+    expect(run([{ type: "armed" }, typed])).toEqual(locked);
+    expect(run([{ type: "armed" }, readAt(0, OTHER), typed])).toEqual(locked);
+  });
+
+  it("is ignored once a barcode has locked", () => {
+    expect(pacingReducer(AT.label, { type: "typed", code: OTHER })).toBe(
+      AT.label,
+    );
   });
 });
 
-describe("pacingHint", () => {
-  it("says what is happening at each step", () => {
-    expect(pacingHint({ phase: "arming" }).title).toBe(
-      "Point the camera at a barcode",
-    );
-    expect(pacingHint({ phase: "hunting" }).title).toBe(
-      "Point the camera at a barcode",
-    );
-    expect(pacingHint({ phase: "tracking", code: CODE, frames: 2 }).title).toBe(
-      "Hold steady…",
-    );
-    expect(pacingHint({ phase: "scanning", code: CODE }).title).toBe(
-      "Reading the barcode…",
-    );
-    expect(pacingHint({ phase: "found", code: CODE })).toEqual({
-      title: "Got it",
-      body: CODE,
+describe("pacingReducer: going back a step", () => {
+  it.each([AT.label, AT.unreadable, AT.front])(
+    "scans the barcode again from $phase, dropping what was read",
+    (from) => {
+      expect(pacingReducer(from, { type: "redo", step: "barcode" })).toEqual({
+        phase: "hunting",
+      });
+    },
+  );
+
+  it("photographs the label again from the front step only", () => {
+    const redo = { type: "redo", step: "nutrition" } as const;
+    expect(pacingReducer(AT.front, redo)).toEqual(AT.label);
+    expect(pacingReducer(AT.label, redo)).toBe(AT.label);
+  });
+
+  it("does nothing while a photo is taken or read", () => {
+    for (const busy of [AT.reading, AT.frontShot, AT.found]) {
+      expect(pacingReducer(busy, { type: "redo", step: "barcode" })).toBe(busy);
+    }
+  });
+});
+
+describe("getCoachFlowView", () => {
+  const tabs = (state: PacingState) =>
+    getCoachFlowView(state).tabs.map((t) => [t.state, t.tappable]);
+
+  it("shows the main scanner's three steps, the front only if needed", () => {
+    const view = getCoachFlowView({ phase: "hunting" });
+    expect(view.tabs.map((t) => t.label)).toEqual([
+      "Barcode",
+      "Nutrition",
+      "Front",
+    ]);
+    expect(view.tabs[2].sublabel).toBe("if needed");
+    expect(view).toMatchObject({
+      frame: "barcode",
+      hint: "Line the barcode up inside the frame",
+      note: null,
+      showShutter: false,
+      showSkip: false,
+      exampleKey: "barcode",
     });
-    expect(pacingHint({ phase: "label", code: CODE }).title).toBe(
-      "Now the nutrition label",
+  });
+
+  it("moves the active step along, and lets a finished one be redone", () => {
+    expect(tabs(AT.found)).toEqual([
+      ["active", false],
+      ["upcoming", false],
+      ["upcoming", false],
+    ]);
+    expect(tabs(AT.label)).toEqual([
+      ["done", true],
+      ["active", false],
+      ["upcoming", false],
+    ]);
+    expect(tabs(AT.front)).toEqual([
+      ["done", true],
+      ["done", true],
+      ["active", false],
+    ]);
+    // Nothing can be redone while a photo is taken or read.
+    expect(tabs(AT.reading)[0]).toEqual(["done", false]);
+    expect(tabs(AT.frontShot)[1]).toEqual(["done", false]);
+  });
+
+  it("never ticks a step that was skipped", () => {
+    expect(tabs({ phase: "done", code: CODE }).map(([s]) => s)).toEqual([
+      "done",
+      "upcoming",
+      "upcoming",
+    ]);
+  });
+
+  it("keeps the shutter and skip through a photo and its read", () => {
+    for (const state of [
+      AT.label,
+      AT.reading,
+      AT.unreadable,
+      AT.front,
+      AT.frontShot,
+    ]) {
+      expect(getCoachFlowView(state)).toMatchObject({
+        showShutter: true,
+        showSkip: true,
+      });
+    }
+    expect(getCoachFlowView(AT.labelFound).showShutter).toBe(false);
+  });
+
+  it("offers an example card only on a step waiting for the user", () => {
+    expect(getCoachFlowView(AT.label).exampleKey).toBe("barcode-nutrition");
+    expect(getCoachFlowView(AT.front).exampleKey).toBe("barcode-front");
+    expect(getCoachFlowView(AT.found).exampleKey).toBeNull();
+    expect(getCoachFlowView(AT.reading).exampleKey).toBeNull();
+  });
+
+  it("says what was read, and that the label photo stays on the phone", () => {
+    expect(getCoachFlowView(AT.found)).toMatchObject({
+      hint: "Got it",
+      note: CODE,
+    });
+    expect(getCoachFlowView(AT.label)).toMatchObject({
+      frame: "label",
+      hint: "Fit the whole panel in the frame",
+      note: "Read on your phone. The photo isn't sent.",
+    });
+    expect(getCoachFlowView(AT.reading).note).toBe(
+      "Read on your phone. The photo isn't sent.",
     );
-    expect(
-      pacingHint({ phase: "reading", code: CODE, swept: false }).title,
-    ).toBe("Reading the label…");
-    expect(pacingHint({ phase: "unreadable", code: CODE }).title).toBe(
+    expect(getCoachFlowView(AT.unreadable).hint).toBe(
       "I couldn't read that label",
     );
-    expect(
-      pacingHint({
-        phase: "labelFound",
-        code: CODE,
-        label: {
-          calories: 120,
-          protein: 3,
-          carbs: 16,
-          fat: 5,
-          servingSize: "1 cup (240 ml)",
-        },
-      }),
-    ).toEqual({
-      title: "Got the label",
-      body: "Per serving: 120 cal · 3 g protein · 16 g carbs · 5 g fat",
+    expect(getCoachFlowView(AT.labelFound)).toMatchObject({
+      hint: "Got the label",
+      note: "Per serving: 120 cal · 3 g protein · 16 g carbs · 5 g fat",
     });
+  });
+
+  it("says what the front photo is for", () => {
+    const { note, frame } = getCoachFlowView(AT.front);
+    expect(frame).toBe("front");
+    expect(note).toMatch(/name/i);
+    expect(note).toMatch(/allerg/i);
+    // Also offered when the product was found but the label didn't fit it.
+    expect(note).not.toMatch(/don't have a name/i);
+    expect(getCoachFlowView({ ...AT.front, retry: true }).hint).toBe(
+      "I couldn't take that photo",
+    );
+  });
+});
+
+describe("the frame", () => {
+  it("closes on the held code and stays on it once found", () => {
+    expect(toReticlePhase(getReticleStep(AT.tracking), BOX, 0.5)).toMatchObject(
+      { type: "BARCODE_TRACKING", bounds: BOX, progress: 0.5 },
+    );
+    expect(getReticleStep(AT.scanning)).toBe("BARCODE_LOCKED");
+    // The same step, so the lock's pop does not play twice.
+    expect(getReticleStep(AT.found)).toBe(getReticleStep(AT.scanning));
+  });
+
+  it("rests when a code has no place on screen", () => {
+    expect(toReticlePhase("BARCODE_LOCKED", undefined, 0)).toMatchObject({
+      bounds: { x: 0, y: 0, width: 0, height: 0 },
+    });
+  });
+
+  it("is white while a photo is wanted and green once it is in", () => {
+    expect(getReticleStep(AT.label)).toBe("LABEL_PROMPTED");
+    expect(getReticleStep(AT.labelFound)).toBe("STEP2_REVIEWING");
+    expect(getReticleStep(AT.front)).toBe("STEP2_CONFIRMED");
+    expect(
+      getReticleStep({
+        phase: "done",
+        code: CODE,
+        label: LABEL_READ,
+        frontUri: "file:///f.jpg",
+      }),
+    ).toBe("STEP3_REVIEWING");
+  });
+});
+
+describe("getStepPrompt", () => {
+  it("speaks only on the steps that wait for a photo", () => {
+    expect(getStepPrompt(AT.label)).toMatch(/nutrition label, or skip/);
+    expect(getStepPrompt(AT.unreadable)).toMatch(/Retake/);
+    expect(getStepPrompt(AT.front)).toMatch(/allergy statement/);
+    expect(getStepPrompt({ ...AT.front, retry: true })).toMatch(/Try again/);
+    expect(getStepPrompt(AT.reading)).toBeNull();
+    expect(getStepPrompt({ phase: "hunting" })).toBeNull();
   });
 });
 
 describe("timings", () => {
   it("paces the scan so it is seen, without dragging", () => {
     expect(ARM_MS).toBeGreaterThanOrEqual(500);
-    expect(SWEEP_MS).toBeGreaterThanOrEqual(800);
+    expect(READ_MS).toBeGreaterThanOrEqual(800);
     expect(REVEAL_MS).toBeGreaterThanOrEqual(500);
-    expect(ARM_MS + SWEEP_MS + REVEAL_MS).toBeLessThanOrEqual(3000);
-    expect(LOST_MS).toBeGreaterThan(0);
+    expect(ARM_MS + READ_MS + REVEAL_MS).toBeLessThanOrEqual(3000);
+    // As patient with a missed frame as the main scanner.
+    expect(LOST_MS).toBe(BARCODE_LOST_MS);
   });
 });

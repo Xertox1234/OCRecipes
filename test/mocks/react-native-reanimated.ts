@@ -64,6 +64,14 @@ export const scheduleOnUI = (
   ...args: unknown[]
 ) => fn(...args);
 export const useAnimatedRef = () => ({ current: null });
+// Nothing is laid out and no frame runs: a test that needs either mocks these.
+export const measure = (_ref: unknown) => null;
+export const scrollTo = () => {};
+export const useFrameCallback = (_fn: unknown, _autostart?: boolean) => ({
+  setActive: () => {},
+  isActive: false,
+  callbackId: 0,
+});
 export const useDerivedValue = (fn: () => unknown) => ({ value: fn() });
 
 // Easing functions (used by animations.ts)

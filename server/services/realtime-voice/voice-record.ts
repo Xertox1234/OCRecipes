@@ -8,7 +8,11 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import { storage } from "../../storage";
 import { parseBlocksFromContent } from "../coach-blocks";
 import { allergyCardFromBlocks } from "../coach-pro-chat/finalize-turn";
-import { getVoiceCardState, noteCardMade } from "./voice-card-state";
+import {
+  getVoiceCardState,
+  noteCardMade,
+  returnCardBlocks,
+} from "./voice-card-state";
 import type { VoiceSession } from "./voice-session";
 
 /** The user's last spoken line: the backstop hands it to the written Coach. */
@@ -56,6 +60,8 @@ export async function recordUserLine(
  * response made. An "Add X to your allergies" action block in the transcript
  * becomes the allergy card, as in the chat, when the app draws it and the
  * reply made no other card and none is on screen (one card at a time).
+ * Throws when the message is not stored; its write cards then wait for the
+ * next reply.
  */
 export async function recordAssistantReply(
   session: VoiceSession,
@@ -90,11 +96,20 @@ export async function recordAssistantReply(
   }
   const blocks = [...reply.blocks, ...allergyBlocks];
   if (!parsed.text && blocks.length === 0) return;
-  await storage.createChatMessage(
-    session.conversationId,
-    session.userId,
-    "assistant",
-    parsed.text,
-    { voice: true, ...(blocks.length > 0 && { blocks }) },
-  );
+  try {
+    await storage.createChatMessage(
+      session.conversationId,
+      session.userId,
+      "assistant",
+      parsed.text,
+      { voice: true, ...(blocks.length > 0 && { blocks }) },
+    );
+  } catch (error) {
+    returnCardBlocks(
+      session,
+      blocks.filter((b) => b.type === "write_card"),
+      reply.responseId,
+    );
+    throw error;
+  }
 }

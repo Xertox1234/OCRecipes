@@ -3,6 +3,7 @@ import * as Speech from "expo-speech";
 
 import { useToast } from "@/context/ToastContext";
 import { IMAGE_REGEX } from "@/components/markdown-text-utils";
+import { beginReading } from "@/lib/speaking";
 
 /**
  * Split text into sentences on `.`, `!`, `?` followed by whitespace or end-of-string.
@@ -67,6 +68,9 @@ export function useTTS(options: UseTTSOptions = {}): UseTTSReturn {
   const [speakingMessageId, setSpeakingMessageId] = useState<number | null>(
     null,
   );
+  useEffect(() => {
+    if (isSpeaking) return beginReading();
+  }, [isSpeaking]);
   const sentenceQueueRef = useRef<string[]>([]);
   const currentMessageIdRef = useRef<number | null>(null);
   const activeRef = useRef(false);
@@ -163,9 +167,11 @@ export function useTTS(options: UseTTSOptions = {}): UseTTSReturn {
     [stop, speakNextSentence],
   );
 
-  // Stop speech when the component using this hook unmounts
+  // Stop its own speech when the component using this hook unmounts: the
+  // phone has one voice, and another component may be the one speaking.
   useEffect(() => {
     return () => {
+      if (!activeRef.current) return;
       generationRef.current += 1;
       activeRef.current = false;
       sentenceQueueRef.current = [];

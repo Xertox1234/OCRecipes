@@ -120,6 +120,17 @@ describe("StepTabs", () => {
     expect(selection).toHaveBeenCalledTimes(1);
   });
 
+  it("announces nothing when the screen speaks each step itself", () => {
+    RN.Platform.OS = "ios";
+    const props = { onRedo: vi.fn(), announce: false };
+    const { rerender } = render(
+      <StepTabs tabs={tabs("active", "upcoming", "upcoming")} {...props} />,
+    );
+    rerender(<StepTabs tabs={tabs("done", "active", "upcoming")} {...props} />);
+    flush();
+    expect(announceSpy).not.toHaveBeenCalled();
+  });
+
   it("a non-tappable tab is disabled and its press does nothing", () => {
     const onRedo = vi.fn();
     render(

@@ -6,6 +6,9 @@
  */
 export const MAX_GROCERY_LIST_ITEMS = 500;
 
+/** The most items a saved grocery list card holds (Coach v2 Phase 4). */
+export const GROCERY_CARD_MAX_ITEMS = 20;
+
 /**
  * Highest amount (quantity or count) a grocery row takes: the routes refuse
  * more, and a re-add bump stops growing a row here (smarter grocery list,

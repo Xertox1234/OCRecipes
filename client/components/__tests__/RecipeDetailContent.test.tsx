@@ -6,22 +6,28 @@ import { RecipeDetailContent } from "../RecipeDetailContent";
 
 // The instructions section records what it was handed; every other heavy
 // child is a thin double so only RecipeDetailContent's own state is tested.
-const { instructionsProps, mockNavigate } = vi.hoisted(() => ({
-  mockNavigate: vi.fn(),
-  instructionsProps: {
-    current: null as {
-      expandable?: {
-        expandedStep: number | null;
-        onToggleStep: (index: number) => void;
-      };
-    } | null,
-  },
-}));
+const { instructionsProps, mockNavigate, coach, cookInChat } = vi.hoisted(
+  () => ({
+    coach: { v2: false },
+    cookInChat: vi.fn(),
+    mockNavigate: vi.fn(),
+    instructionsProps: {
+      current: null as {
+        expandable?: {
+          expandedStep: number | null;
+          onToggleStep: (index: number) => void;
+        };
+      } | null,
+    },
+  }),
+);
 
 vi.mock("@/components/recipe-detail", () => ({
   NutritionCard: () => null,
   RecipeMetaChips: () => null,
-  RecipeIngredientsList: () => null,
+  RecipeIngredientsList: (props: { headerAccessory?: React.ReactNode }) => (
+    <>{props.headerAccessory}</>
+  ),
   RecipeDietTags: () => null,
   FoodFacts: () => null,
   RecipeInstructions: (props: typeof instructionsProps.current) => {
@@ -38,6 +44,13 @@ vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
 }));
+vi.mock("@/hooks/useCoachV2", () => ({
+  useCoachV2: () => ({ enabled: coach.v2 }),
+}));
+vi.mock("@/context/AuthContext", () => ({
+  useAuthContext: () => ({ user: { id: "41" } }),
+}));
+vi.mock("@/navigation/openCooking", () => ({ openCookingInChat: cookInChat }));
 vi.mock("@/context/PremiumContext", () => ({
   usePremiumContext: () => ({
     isPremium: false,
@@ -121,6 +134,52 @@ describe("RecipeDetailContent — start cooking", () => {
       });
     },
   );
+
+  it("cooks in the chat with the new Coach", () => {
+    coach.v2 = true;
+    try {
+      renderComponent(ui("mealPlan", ["Chop", "Simmer"]));
+      fireEvent.click(screen.getByLabelText("Start cooking"));
+    } finally {
+      coach.v2 = false;
+    }
+    expect(cookInChat).toHaveBeenCalledExactlyOnceWith("41", {
+      recipeId: 5,
+      recipeType: "mealPlan",
+      title: "Soup",
+      servings: 1,
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("cooks for the servings the page shows, also back at the recipe's own", () => {
+    coach.v2 = true;
+    try {
+      renderComponent(
+        <RecipeDetailContent
+          recipeId={5}
+          recipeType="community"
+          title="Soup"
+          servings={4}
+          ingredients={[{ name: "beans", quantity: "2", unit: "cups" }]}
+          instructions={["Chop"]}
+        />,
+      );
+      const start = () =>
+        fireEvent.click(screen.getByLabelText("Start cooking"));
+      const sent = () => cookInChat.mock.lastCall?.[1].servings;
+      fireEvent.click(screen.getByLabelText("4 servings"));
+      fireEvent.click(screen.getByLabelText("Increase servings"));
+      start();
+      expect(sent()).toBe(5);
+      fireEvent.click(screen.getByLabelText("Decrease servings"));
+      start();
+      // Said, not left out: 5 would stand.
+      expect(sent()).toBe(4);
+    } finally {
+      coach.v2 = false;
+    }
+  });
 
   it("offers no cook mode for a recipe with no steps", () => {
     renderComponent(ui("community", []));

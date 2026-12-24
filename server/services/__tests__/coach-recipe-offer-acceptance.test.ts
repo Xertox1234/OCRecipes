@@ -20,7 +20,7 @@ import { consumeWarmUp } from "../coach-warm-up";
 import { findCommunity } from "../recipe-finder/find-community";
 import { classifyTurn } from "../recipe-finder/classify-turn";
 import { runCoachFinderTurn } from "../recipe-finder/coach-turn";
-import { OFFER_TEXT } from "../recipe-finder/fallback-text";
+import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 
 // ── Mocks (model calls and storage only) ────────────────────
 

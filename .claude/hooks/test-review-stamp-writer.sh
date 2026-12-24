@@ -1086,6 +1086,112 @@ wait
   && ok "late hand-back with the wait off writes no stamp (control)" \
   || bad "late hand-back with the wait off writes no stamp (control)"
 
+# DELIVERED HAND-BACK AS last_assistant_message (2026-12-21, Claude Code 2.1.354). That
+# release fills `last_assistant_message` with the hand-back BODY itself, so $MSG carries the
+# contract and guard (c) runs. Guard (c) read every hand-back body as a possible PRIOR
+# objection, including the one being delivered, so a report's own [WARNING]/[SUGGESTION]
+# lines vetoed its own record: every advisory review under 2.1.354 wrote nothing (6 in a row,
+# 4 of them on PR #2431), while clean ones still stamped. Earlier versions stamped them.
+DELIV_ADVISORY='REVIEWED-SHA: 1234567890abcdef1234567890abcdef12345678
+REVIEWED-FILES:
+client/hooks/useNutritionLookup.ts
+
+What checks out: the diff matches the generator output.
+
+[WARNING] client/hooks/useNutritionLookup.ts:12 — floor drops with no code change
+
+No blocking findings.'
+hb_line() {  # $1 = hand-back body -> one transcript line on stdout
+  jq -nc --arg m "$1" '{type:"assistant", message:{content:[
+    {type:"tool_use", name:"SubagentHandback", input:{message:$m}}]}}'
+}
+deliv_payload() {  # $1 = transcript path, $2 = last_assistant_message
+  jq -n --arg p "$1" --arg m "$2" '{hook_event_name:"SubagentStop", agent_id:"a1",
+    agent_type:"code-reviewer", agent_transcript_path:$p, last_assistant_message:$m}'
+}
+
+# 81. An advisory report delivered both ways (the one hand-back AND last_assistant_message)
+# records `advisory`.
+D81=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$DELIV_ADVISORY" >"$D81"
+deliv_payload "$D81" "$DELIV_ADVISORY" | run_hook 81
+[ "$(jq -r .verdict "$(case_stamp 81)" 2>/dev/null)" = "advisory" ] \
+  && ok "delivered advisory hand-back records advisory" \
+  || bad "delivered advisory hand-back records advisory"
+
+# 82. A blocking report delivered the same way records `findings` -- a record, not silence.
+D82=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$FINDINGS_MSG" >"$D82"
+deliv_payload "$D82" "$FINDINGS_MSG" | run_hook 82
+[ "$(jq -r .verdict "$(case_stamp 82)" 2>/dev/null)" = "findings" ] \
+  && ok "delivered findings hand-back records findings" \
+  || bad "delivered findings hand-back records findings"
+
+# 83. The transcript body keeps a trailing newline that `$(...)` strips from $MSG: still the
+# same delivery, still recorded (same normalisation PRIOR_REPORTS uses, cases 48-51).
+D83=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$DELIV_ADVISORY"$'\n' >"$D83"
+deliv_payload "$D83" "$DELIV_ADVISORY" | run_hook 83
+[ "$(jq -r .verdict "$(case_stamp 83)" 2>/dev/null)" = "advisory" ] \
+  && ok "delivered hand-back with a trailing newline still records" \
+  || bad "delivered hand-back with a trailing newline still records"
+
+# 84. CONTROL, guard (c) still holds: an EARLIER objection hand-back, then a clean one that is
+# delivered. Only the delivered body is excluded, so the objection still refuses the record.
+D84=$(mktemp "$ROOT/transcript-deliv-XXXX"); { hb_line "$FINDINGS_MSG"; hb_line "$CLEAN_MSG"; } >"$D84"
+deliv_payload "$D84" "$CLEAN_MSG" | run_hook 84
+[ ! -f "$(case_stamp 84)" ] \
+  && ok "earlier objection hand-back still refuses a delivered clean one (control)" \
+  || bad "earlier objection hand-back still refuses a delivered clean one (control)"
+
+# 85. CONTROL: one objection hand-back, a DIFFERENT clean contract text delivered -- the
+# laundering shape guard (c) exists for (case 36's family) still writes nothing.
+D85=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$FINDINGS_MSG" >"$D85"
+deliv_payload "$D85" "$CLEAN_MSG" | run_hook 85
+[ ! -f "$(case_stamp 85)" ] \
+  && ok "objection hand-back plus a different clean text writes nothing (control)" \
+  || bad "objection hand-back plus a different clean text writes nothing (control)"
+
+# SKIP-REASON LOG (2026-12-21, todo P1-2026-12-21). Every "no record" exit by a roster reviewer,
+# except the two that cannot resolve the stamp root, appends one tab-separated line to <stamp root>/skipped.log: time, agent type, sha (or -),
+# reason, transcript file name. Six silent misses (four on #2431) took hours to diagnose; the line
+# makes it seconds. Never the report text: the log only names the exit taken.
+skiplog() { cat "$ROOT/case-$1/skipped.log" 2>/dev/null; }
+
+# 86. Case 85's laundering shape: the guard (c) veto names itself.
+D86=$(mktemp "$ROOT/transcript-deliv-XXXX"); hb_line "$FINDINGS_MSG" >"$D86"
+deliv_payload "$D86" "$CLEAN_MSG" | run_hook 86
+skiplog 86 | grep -q $'\tcode-reviewer\t.*\tguard-c-prior-objection\t'"${D86##*/}"'$' \
+  && ok "guard (c) veto logs its reason and transcript" \
+  || { bad "guard (c) veto logs its reason and transcript"; skiplog 86 | sed 's/^/  got: /'; }
+
+# 87. A reply with no contract at all logs no-reviewed-sha.
+payload "code-reviewer" "I looked at the diff and it seems fine." | run_hook 87
+skiplog 87 | grep -q $'\tcode-reviewer\t-\tno-reviewed-sha' \
+  && ok "contract-less reply logs no-reviewed-sha" \
+  || { bad "contract-less reply logs no-reviewed-sha"; skiplog 87 | sed 's/^/  got: /'; }
+
+# 88. Contract present, no terminal literal: logs the sha it parsed and no-terminal-literal.
+payload "code-reviewer" "${CLEAN_MSG%No findings.}Looks good to me." | run_hook 88
+skiplog 88 | grep -q $'\tcode-reviewer\t'"$SHA"$'\tno-terminal-literal' \
+  && ok "missing terminal literal logs the sha and no-terminal-literal" \
+  || { bad "missing terminal literal logs the sha and no-terminal-literal"; skiplog 88 | sed 's/^/  got: /'; }
+
+# 89. CONTROL: a written record logs nothing.
+payload "code-reviewer" "$CLEAN_MSG" | run_hook 89
+[ -f "$(case_stamp 89)" ] && [ -z "$(skiplog 89)" ] \
+  && ok "a written record logs no skip (control)" || bad "a written record logs no skip (control)"
+
+# 90. CONTROL: a non-roster agent is expected to get no record and logs nothing.
+payload "general-purpose" "$CLEAN_MSG" | run_hook 90
+[ -z "$(skiplog 90)" ] && ok "non-roster agent logs no skip (control)" \
+                       || bad "non-roster agent logs no skip (control)"
+
+# 91. The line is exactly five tab-separated fields and carries none of the report text.
+f91=$(skiplog 88)
+[ "$(printf '%s\n' "$f91" | wc -l | tr -d ' ')" = 1 ] \
+  && [ "$(printf '%s' "$f91" | awk -F'\t' '{print NF}')" = 5 ] \
+  && ! grep -q 'useNutritionLookup\|Looks good' <<<"$f91" \
+  && ok "skip line is one 5-field line without report text" \
+  || { bad "skip line is one 5-field line without report text"; printf '  got: %s\n' "$f91"; }
+
 # Pin the assertion TOTAL, mirroring test-cmd-detect.sh's own EXPECTED_TOTAL pin. Without it a row that is
 # skipped -- a `command not found` on a tool a fixture needs, an early `exit` in a helper,
 # a truncated file -- subtracts silently and the suite still prints a clean pass/0 fail.
@@ -1131,7 +1237,9 @@ got=$(jq -r '.reviewed_files_digest // ""' "$(case_stamp locale)" 2>/dev/null)
 rm -rf "$LOCALE_BIN"
 
 # 117 -> 118 (2026-11-24, locale-independent digest): +1.
-EXPECTED_TOTAL=118
+# 118 -> 123 (2026-12-21): +5, the delivered hand-back excluded from guard (c) (cases 81-85).
+# 123 -> 129 (2026-12-21): +6, the skip-reason log (cases 86-91).
+EXPECTED_TOTAL=129
 if [ $((PASS + FAIL)) -ne "$EXPECTED_TOTAL" ]; then
   echo "FAIL: assertion total is $((PASS + FAIL)), expected $EXPECTED_TOTAL — an assertion was skipped, or the total changed without updating this pin"
   FAIL=$((FAIL + 1))

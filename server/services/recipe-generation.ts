@@ -18,6 +18,7 @@ import {
 } from "./image-art-direction";
 import {
   buildDietaryContext,
+  hasWheatOrGlutenAllergy,
   HIDDEN_ALLERGEN_SOURCES_NOTE,
 } from "../lib/dietary-context";
 import { createServiceLogger, toError } from "../lib/logger";
@@ -151,6 +152,20 @@ export async function generateRecipeContent(
     additionalPreferences: input.dietPreferences,
   });
 
+  // Sent only when the recipe must be gluten-free: a wheat or gluten allergy,
+  // or a gluten-free diet or request. Sent to everyone, it made the model
+  // write tamari for users with no such need (same rule as meal suggestions).
+  const glutenFreeAsked = [
+    input.userProfile?.dietType,
+    ...(input.dietPreferences ?? []),
+  ].some(
+    (value) => typeof value === "string" && /gluten|c[oe]?eliac/i.test(value),
+  );
+  const hiddenGlutenNote =
+    hasWheatOrGlutenAllergy(input.userProfile) || glutenFreeAsked
+      ? `${HIDDEN_ALLERGEN_SOURCES_NOTE}\n`
+      : "";
+
   const servingsText = input.servings ? `for ${input.servings} servings` : "";
   const timeText = input.timeConstraint
     ? `Time constraint: ${sanitizeUserInput(input.timeConstraint)} or less.`
@@ -196,8 +211,7 @@ Guidelines:
 - Judge spiceLevel from the heat the finished dish actually has, going by the ingredients you listed (fresh or dried chilies, cayenne, chili flakes, hot sauce, harissa, curry paste, jalapeños, black pepper in large amounts): "mild" = a gentle warmth, "medium" = clearly spicy, "hot" = very spicy. Use null when the dish has no meaningful heat. Never guess: if unsure, use null.
 
 ALLERGY SAFETY: If the user has listed allergens, NEVER include ingredients containing those allergens. Double-check every ingredient against the allergen list. Allergies are safety-critical — treat them as absolute exclusions.
-${HIDDEN_ALLERGEN_SOURCES_NOTE}
-
+${hiddenGlutenNote}
 Respond with a single JSON object matching this exact schema:
 {
   "title": "string",

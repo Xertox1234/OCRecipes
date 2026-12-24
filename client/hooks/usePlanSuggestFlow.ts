@@ -1,3 +1,4 @@
+import { isDuplicateInFlight } from "@/lib/api-error";
 import { useCallback, useState } from "react";
 import * as Haptics from "expo-haptics";
 
@@ -86,10 +87,12 @@ export function usePlanSuggestFlow({
           );
           setSuggestModalVisible(false);
         }
-      } catch {
-        toast.error(
-          "Couldn't add the suggestion to your plan. Please try again.",
-        );
+      } catch (error) {
+        if (!isDuplicateInFlight(error)) {
+          toast.error(
+            "Couldn't add the suggestion to your plan. Please try again.",
+          );
+        }
       }
     },
     [addMealPlanItem, confirmPick, dateStr, suggestMealType, toast],

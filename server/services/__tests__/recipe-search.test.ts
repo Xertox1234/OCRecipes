@@ -13,7 +13,10 @@ import {
   removeFromIndex,
 } from "../recipe-search";
 import { storage } from "../../storage";
-import { createMockUserProfile } from "../../__tests__/factories";
+import {
+  createMockPantryItem,
+  createMockUserProfile,
+} from "../../__tests__/factories";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -93,6 +96,8 @@ const baseCommunityRecipe: CommunityRecipe = {
   fatPerServing: "15",
   imageUrl: null,
   isPublic: true,
+  takenDownAt: null,
+  sharedWhenTakenDown: null,
   remixedFromId: null,
   remixedFromTitle: null,
   sourceMessageId: null,
@@ -467,6 +472,37 @@ describe("rebuildSearchIndex", () => {
     expect(mockedStorage.getAllPublicCommunityRecipes).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [
+      "community",
+      communityToSearchable(baseCommunityRecipe).id,
+      mealPlanToSearchable(baseMealPlanRecipe, []).id,
+    ],
+    [
+      "personal",
+      mealPlanToSearchable(baseMealPlanRecipe, []).id,
+      communityToSearchable(baseCommunityRecipe).id,
+    ],
+  ])(
+    "leaves out a %s recipe removed while the index is loading",
+    async (_kind, removed, kept) => {
+      const loading = initSearchIndex();
+      removeFromIndex(removed);
+      await loading;
+      const { results } = await searchRecipes({}, "user1");
+      expect(results.map((r) => r.id)).toEqual([kept]);
+    },
+  );
+
+  it("keeps one that was removed and added again while loading", async () => {
+    const doc = communityToSearchable(baseCommunityRecipe);
+    const loading = initSearchIndex();
+    removeFromIndex(doc.id);
+    addToIndex(doc);
+    await loading;
+    expect((await searchRecipes({}, "user1")).total).toBe(2);
+  });
+
   it("does not throw when a rebuild overlaps an in-flight (boot) init", async () => {
     // Fire-and-forget boot init still loading when an admin rebuild lands. The
     // rebuild must await it before resetting; otherwise both inits addAll the
@@ -570,6 +606,12 @@ describe("searchRecipes — filtering", () => {
     result.results.forEach((r) => {
       expect(r.difficulty).toBe("Easy");
     });
+  });
+
+  it("matches the lowercase difficulty the route accepts", async () => {
+    await initSearchIndex();
+    const result = await searchRecipes({ difficulty: "medium" }, "user1");
+    expect(result.results.map((r) => r.difficulty)).toEqual(["Medium"]);
   });
 
   it("filters by maxPrepTime", async () => {
@@ -934,6 +976,26 @@ describe("searchRecipes — ingredient search", () => {
     const result = await searchRecipes({ ingredients: "salmon" }, "user1");
     expect(result.results).toHaveLength(0);
   });
+
+  it("pantry mode matches recipes against the user's pantry items", async () => {
+    mockedStorage.getPantryItems.mockResolvedValueOnce([
+      createMockPantryItem({ name: "chicken" }),
+    ]);
+    await initSearchIndex();
+    const result = await searchRecipes({ pantry: true }, "user1");
+    expect(result.results.map((r) => r.id)).toEqual(["personal:1"]);
+  });
+
+  it.each([{ pantry: true }, { pantry: true, q: "chicken" }])(
+    "returns nothing for an empty pantry — %o",
+    async (params) => {
+      mockedStorage.getPantryItems.mockResolvedValueOnce([]);
+      await initSearchIndex();
+      const result = await searchRecipes(params, "user1");
+      expect(result.results).toEqual([]);
+      expect(result.total).toBe(0);
+    },
+  );
 });
 
 // ────────────────────────────────────────────────────────────────────────────

@@ -28,7 +28,11 @@ import type {
 // Types matching server response
 export interface FoodItem {
   name: string;
+  /** The food as a nutrition database lists it ("bananas, raw"). */
+  lookupName?: string;
   quantity: string;
+  /** Estimated weight of the portion; absent when the analysis had none. */
+  grams?: number;
   confidence: number;
   needsClarification: boolean;
   clarificationQuestion?: string;
@@ -315,34 +319,67 @@ function coachReplyText(body: string): string | null {
 }
 
 /**
- * Look up nutrition for a single item by query string (e.g., "steamed broccoli 1 cup").
- * Uses the existing GET /api/nutrition/lookup endpoint.
+ * The Log button waits for the prep lookup, so a hung one must end. Room for
+ * the server to try three slow food sources (10 s each); past that the caller
+ * falls back to the analyzed nutrition.
+ */
+export const PREP_LOOKUP_TIMEOUT_MS = 30_000;
+
+/**
+ * Look up nutrition for a food by name (e.g., "broccoli, steamed"), scaled by
+ * the server to the portion. Keep the quantity out of the name: it scales
+ * nothing there and stops the food from matching. `quantity` is always sent,
+ * so a food with no `grams` comes back marked as per 100 g.
  */
 export async function lookupNutritionByPrep(
-  query: string,
+  name: string,
+  portion: Pick<FoodItem, "quantity" | "grams">,
 ): Promise<NutritionData | null> {
   const token = await tokenStorage.get();
   if (!token) {
     throw new Error("Not authenticated");
   }
 
-  const response = await fetch(
-    `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(query)}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
+  const gramsParam =
+    portion.grams === undefined ? "" : `&grams=${portion.grams}`;
+  // Not fetchWithTimeout: its deadline ends at the headers, and a reply that
+  // stalls after them would still hold the Log button.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("Nutrition lookup timed out");
+      err.name = "TimeoutError";
+      reject(err);
+      controller.abort();
+    }, PREP_LOOKUP_TIMEOUT_MS);
+  });
+  const lookup = async (): Promise<NutritionData | null> => {
+    const response = await fetch(
+      `${getApiUrl()}/api/nutrition/lookup?name=${encodeURIComponent(name)}&quantity=${encodeURIComponent(portion.quantity)}${gramsParam}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
       },
-    },
-  );
+    );
 
-  await notifyIfSessionExpired(response, token);
+    await notifyIfSessionExpired(response, token);
 
-  if (!response.ok) {
-    if (response.status === 404) return null;
-    throw new Error(`Nutrition lookup failed: ${response.status}`);
+    if (!response.ok) {
+      if (response.status === 404) return null;
+      throw new Error(`Nutrition lookup failed: ${response.status}`);
+    }
+
+    return response.json();
+  };
+
+  try {
+    return await Promise.race([lookup(), deadline]);
+  } finally {
+    clearTimeout(timer);
   }
-
-  return response.json();
 }
 
 /**

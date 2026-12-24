@@ -1,8 +1,6 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import { ThemedText } from "@/components/ThemedText";
 import { Chip } from "@/components/Chip";
-import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
 import { foodCounts } from "@shared/lib/coach-write-card-math";
 import type {
@@ -12,7 +10,7 @@ import type {
   WriteCardMealType,
 } from "@shared/schemas/coach-write-cards";
 import { CardStepper } from "./CardStepper";
-import { rowDivider } from "./WriteCardShell";
+import { CardStepperRow } from "./CardStepperRow";
 import { dayChipLabel, mealChipLabel } from "./write-card-utils";
 
 const MEALS: WriteCardMealType[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -26,7 +24,6 @@ interface Props {
 
 /** The food card's controls: a stepper per item, then day and meal chips. */
 export function FoodWriteCard({ payload, edits, onEdit }: Props) {
-  const { theme } = useTheme();
   const counts = foodCounts(payload, edits);
   const meal = edits.mealType ?? payload.mealType;
   const day = edits.day ?? payload.day;
@@ -34,19 +31,12 @@ export function FoodWriteCard({ payload, edits, onEdit }: Props) {
   return (
     <View>
       {payload.items.map((item, i) => (
-        <View
+        <CardStepperRow
           key={`${item.name}-${i}`}
-          style={[
-            styles.row,
-            i < payload.items.length - 1 && rowDivider(theme.border),
-          ]}
+          label={item.name}
+          caption={`${Math.round(item.perUnit.calories)} cal per ${item.unitLabel}`}
+          divided={i < payload.items.length - 1}
         >
-          <View style={styles.itemText}>
-            <ThemedText type="body">{item.name}</ThemedText>
-            <ThemedText type="caption" style={{ color: theme.textSecondary }}>
-              {Math.round(item.perUnit.calories)} cal per {item.unitLabel}
-            </ThemedText>
-          </View>
           <CardStepper
             value={counts[i]}
             name={item.name}
@@ -56,7 +46,7 @@ export function FoodWriteCard({ payload, edits, onEdit }: Props) {
               onEdit({ ...edits, counts: next });
             }}
           />
-        </View>
+        </CardStepperRow>
       ))}
       {/* Named groups: TalkBack read "Lunch, radio button" with no sign it
           was the meal. iOS Fabric drops a group's label (accepted,
@@ -98,14 +88,6 @@ export function FoodWriteCard({ payload, edits, onEdit }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  itemText: { flex: 1 },
   chips: {
     flexDirection: "row",
     flexWrap: "wrap",

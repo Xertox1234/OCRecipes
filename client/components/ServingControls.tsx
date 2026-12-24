@@ -124,84 +124,86 @@ export const ServingControls = React.memo(function ServingControls({
 
   return (
     <View style={styles.container}>
-      {/* Serving Size */}
-      <View style={styles.servingSection}>
-        <ThemedText type="small" style={styles.servingSectionLabel}>
-          Serving Size
-        </ThemedText>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.servingChips}
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Serving size"
-        >
-          {servingOptions.map((opt) => {
-            const isActive =
-              !showCustomInput &&
-              servingSizeGrams !== null &&
-              Math.abs(servingSizeGrams - opt.grams) < OPTION_MATCH_TOLERANCE;
-            return (
-              <Chip
-                key={opt.grams}
-                label={opt.label}
-                variant="tab"
-                selected={isActive}
-                style={styles.servingChip}
-                onPress={() => {
-                  // The hidden field's refusal goes with it, so reopening
-                  // Custom starts clean.
-                  setCustomGramsError(null);
-                  setShowCustomInput(false);
-                  setServingSizeGrams(opt.grams);
-                  recalculateNutrition(opt.grams, servingQuantity);
-                }}
-                accessibilityLabel={`Set serving to ${opt.label}`}
-                accessibilityRole="radio"
-              />
-            );
-          })}
-          {/* Custom option */}
-          <Chip
-            label="Custom"
-            variant="tab"
-            selected={showCustomInput}
-            style={styles.servingChip}
-            onPress={() => {
-              setShowCustomInput(true);
-            }}
-            accessibilityLabel="Enter custom serving size"
-            accessibilityRole="radio"
-          />
-        </ScrollView>
-
-        {showCustomInput ? (
-          <View style={styles.customInputRow}>
-            <TextInput
-              containerStyle={styles.customInput}
-              value={customGramsInput}
-              onChangeText={setCustomGramsInput}
-              onBlur={commitCustomGrams}
-              // The InlineError below announces the message; repeating it as
-              // this field's errorMessage made VoiceOver read it twice.
-              error={customGramsError !== null}
-              placeholder="grams"
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-              accessibilityLabel="Custom serving size in grams"
+      {/* Serving Size — left out when no gram amount can be scaled to */}
+      {servingOptions.length > 0 ? (
+        <View style={styles.servingSection}>
+          <ThemedText type="small" style={styles.servingSectionLabel}>
+            Serving Size
+          </ThemedText>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.servingChips}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Serving size"
+          >
+            {servingOptions.map((opt) => {
+              const isActive =
+                !showCustomInput &&
+                servingSizeGrams !== null &&
+                Math.abs(servingSizeGrams - opt.grams) < OPTION_MATCH_TOLERANCE;
+              return (
+                <Chip
+                  key={opt.grams}
+                  label={opt.label}
+                  variant="tab"
+                  selected={isActive}
+                  style={styles.servingChip}
+                  onPress={() => {
+                    // The hidden field's refusal goes with it, so reopening
+                    // Custom starts clean.
+                    setCustomGramsError(null);
+                    setShowCustomInput(false);
+                    setServingSizeGrams(opt.grams);
+                    recalculateNutrition(opt.grams, servingQuantity);
+                  }}
+                  accessibilityLabel={`Set serving to ${opt.label}`}
+                  accessibilityRole="radio"
+                />
+              );
+            })}
+            {/* Custom option */}
+            <Chip
+              label="Custom"
+              variant="tab"
+              selected={showCustomInput}
+              style={styles.servingChip}
+              onPress={() => {
+                setShowCustomInput(true);
+              }}
+              accessibilityLabel="Enter custom serving size"
+              accessibilityRole="radio"
             />
-            <ThemedText type="small" style={{ color: theme.textSecondary }}>
-              g
-            </ThemedText>
-          </View>
-        ) : null}
-        {showCustomInput ? (
-          <InlineError
-            message={customGramsError}
-            style={styles.customInputError}
-          />
-        ) : null}
-      </View>
+          </ScrollView>
+
+          {showCustomInput ? (
+            <View style={styles.customInputRow}>
+              <TextInput
+                containerStyle={styles.customInput}
+                value={customGramsInput}
+                onChangeText={setCustomGramsInput}
+                onBlur={commitCustomGrams}
+                // The InlineError below announces the message; repeating it as
+                // this field's errorMessage made VoiceOver read it twice.
+                error={customGramsError !== null}
+                placeholder="grams"
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                accessibilityLabel="Custom serving size in grams"
+              />
+              <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                g
+              </ThemedText>
+            </View>
+          ) : null}
+          {showCustomInput ? (
+            <InlineError
+              message={customGramsError}
+              style={styles.customInputError}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Servings quantity */}
       <View style={styles.quantityRow}>

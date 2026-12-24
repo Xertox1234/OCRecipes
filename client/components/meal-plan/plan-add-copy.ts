@@ -46,3 +46,14 @@ export function formatPlanAddSuccess(
     ? formatPlanSaveSuccess(weekday, mealType as MealType)
     : `Added to ${weekday}`;
 }
+
+/** "Tap a recipe to add it to Friday Dinner" */
+export function formatPlanAddHint(
+  plannedDate: string,
+  mealType: string,
+): string {
+  return formatPlanAddSuccess(plannedDate, mealType).replace(
+    "Added",
+    "Tap a recipe to add it",
+  );
+}

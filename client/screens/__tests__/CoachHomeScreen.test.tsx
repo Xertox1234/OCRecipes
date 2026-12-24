@@ -1,0 +1,1121 @@
+// @vitest-environment jsdom
+/**
+ * How the new Coach home wires its docked "Today" line to the timeline, the
+ * day sheet and the "+" menu. The parts have their own tests.
+ */
+import React from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AccessibilityInfo, Alert, AppState } from "react-native";
+import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { ShopWeekContext } from "@/components/coach/shop-week-context";
+import CoachHomeScreen from "../CoachHomeScreen";
+import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
+import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  clearChatCook,
+  endChatCook,
+  getChatCook,
+  startChatCook,
+} from "@/lib/chat-cook-session";
+import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
+
+const {
+  timeline,
+  turn,
+  line,
+  list,
+  plus,
+  week,
+  grocery,
+  navigate,
+  voice,
+  finderOptions,
+  sendFinderAction,
+  sendFrom,
+  toastInfo,
+  toastError,
+  recipes,
+  pro,
+  cards,
+  cooked,
+  menu,
+  lists,
+  mic,
+  words,
+  phone,
+} = vi.hoisted(() => ({
+  /** What the recipe hook was asked for. */
+  cooked: { asked: [] as unknown[] },
+  mic: {
+    props: {} as { onSend: (text: string) => boolean | void },
+    send: vi.fn(async (_text: string) => true),
+    mode: "off",
+  },
+  /** Cook mode's listening, and what it was given. */
+  words: {
+    args: {} as {
+      allowed: boolean;
+      paused: boolean;
+      onPhrase: (said: string) => void;
+      onStopped: (why: "not-allowed" | "not-downloaded" | "failed") => void;
+    },
+    state: { available: true, on: false, start: vi.fn(), stop: vi.fn() },
+  },
+  phone: {
+    speaking: false,
+    screenReader: false,
+    focused: true,
+    picking: false,
+  },
+  menu: {
+    props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
+  },
+  lists: { value: { data: undefined as { id: number }[] | undefined } },
+  /** What a tap on the stand-in card asks for. */
+  cards: { action: null as Record<string, unknown> | null },
+  pro: { value: true },
+  sendFrom: vi.fn(),
+  toastInfo: vi.fn(),
+  toastError: vi.fn(),
+  recipes: {
+    options: {} as object,
+    card: null as null | object,
+    state: {
+      savedIds: new Map<number, number>(),
+      savingIds: new Set<number>(),
+      favouriteIds: new Set<number>(),
+      onSave: () => {},
+      onFavourite: () => {},
+      onOpen: () => {},
+    },
+  },
+  voice: { active: false, noticeOpen: false },
+  sendFinderAction: vi.fn(async () => true),
+  finderOptions: {
+    current: {} as {
+      send: (action: object, label: string) => Promise<boolean>;
+      onUpgrade: () => void;
+    },
+  },
+  navigate: vi.fn(),
+  timeline: { value: {} as Record<string, unknown> },
+  turn: {
+    sentText: null as string | null,
+    screenContext: undefined as string | undefined,
+  },
+  line: {
+    props: {} as {
+      hidden: boolean;
+      open: boolean;
+      onOpen: (button: { current: null }) => void;
+      onClosed: () => void;
+    },
+  },
+  list: {
+    props: {} as {
+      watchedId: number | null;
+      renderMessage: (row: { message: object }) => React.ReactNode;
+      onWatchedVisibleChange: (visible: boolean) => void;
+      onAwayFromEndChange: (away: boolean) => void;
+      extraData: object;
+    },
+  },
+  plus: { disabled: undefined as boolean | undefined, open: false },
+  week: {
+    props: {} as { open: boolean; onClosed: () => void },
+  },
+  grocery: {
+    props: {} as {
+      listId: number | null;
+      open: boolean;
+      onClosed: () => void;
+      onAllLists: () => void;
+    },
+  },
+}));
+
+vi.mock("@react-navigation/native", () => ({
+  useIsFocused: () => phone.focused,
+  useNavigation: () => ({
+    navigate,
+    addListener: () => () => {},
+    getParent: () => undefined,
+  }),
+}));
+vi.mock("@/navigation/navigationRef", () => ({
+  navigationRef: { isReady: () => false, navigate: vi.fn() },
+}));
+vi.mock("@/components/coach/CoachChatBase", () => ({
+  CoachChatBase: (props: {
+    children?: React.ReactNode;
+    inlineBanner?: React.ReactNode;
+    placeholder?: string;
+    fieldAdornment?: React.ReactNode;
+  }) => (
+    <div data-testid="chat" data-placeholder={props.placeholder}>
+      {props.children}
+      {props.inlineBanner}
+      {props.fieldAdornment}
+    </div>
+  ),
+}));
+vi.mock("@/components/coach/HoldToTalk", () => ({
+  HoldToTalkMic: (p: { listen?: { on: boolean; toggle: () => void } }) =>
+    p.listen ? (
+      <button onClick={p.listen.toggle} data-on={p.listen.on}>
+        listen
+      </button>
+    ) : null,
+  VoicePanel: () => null,
+  useHoldToTalk: (p: typeof mic.props) => {
+    mic.props = p;
+    return { mode: mic.mode };
+  },
+}));
+vi.mock("@/hooks/useSpokenWords", () => ({
+  useSpokenWords: (args: typeof words.args) => {
+    words.args = args;
+    return words.state;
+  },
+}));
+vi.mock("@/lib/speaking", () => ({ useSpeaking: () => phone.speaking }));
+vi.mock("@/hooks/useAccessibility", () => ({
+  useAccessibility: () => ({
+    reducedMotion: false,
+    screenReaderEnabled: phone.screenReader,
+  }),
+}));
+vi.mock("@/components/coach/CoachDrawer", () => ({
+  CoachDrawer: (props: typeof menu.props) => {
+    menu.props = props;
+    return null;
+  },
+}));
+vi.mock("@/hooks/useGroceryList", () => ({
+  useGroceryLists: () => lists.value,
+}));
+vi.mock("@/components/coach/CoachCardHost", () => ({
+  CoachCardHost: (p: {
+    content: string;
+    askText: string | null;
+    onAction: (action: Record<string, unknown>) => void;
+  }) => (
+    <div
+      onClick={() => cards.action && p.onAction(cards.action)}
+      data-testid="cards"
+      data-content={p.content}
+      data-ask={p.askText ?? "none"}
+    >
+      <button onClick={() => p.onAction({ type: "open_scanner" })}>
+        Open scanner
+      </button>
+    </div>
+  ),
+}));
+vi.mock("@/context/AuthContext", () => ({
+  useAuthContext: () => ({ user: { id: 41 } }),
+}));
+vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
+  default: (p: {
+    onDock: () => void;
+    heard: { word: string; n: number } | null;
+  }) => (
+    <button
+      onClick={p.onDock}
+      data-heard={p.heard?.word}
+      data-count={p.heard?.n}
+    >
+      step
+    </button>
+  ),
+}));
+vi.mock("@/components/coach/chat-cook/CoachCookDock", () => ({
+  CoachCookDock: (p: { onOpen: () => void; takeFocus: boolean }) => (
+    <button onClick={p.onOpen} data-focus={p.takeFocus}>
+      docked
+    </button>
+  ),
+}));
+vi.mock("@/components/coach/chat-cook/CoachCookAlarm", () => ({
+  CoachCookAlarm: () => <span>alarm</span>,
+}));
+// The real one, watched.
+vi.mock("@/components/coach/coach-block-actions", async (importOriginal) => {
+  const real =
+    await importOriginal<
+      typeof import("@/components/coach/coach-block-actions")
+    >();
+  return {
+    ...real,
+    runCoachBlockAction: vi.fn(real.runCoachBlockAction),
+  };
+});
+vi.mock("@/components/UpgradeModal", () => ({
+  UpgradeModal: (p: { visible: boolean }) =>
+    p.visible ? <p>upgrade</p> : null,
+}));
+vi.mock("@/components/ChatBubble", () => ({
+  ChatBubble: (p: { content: string }) => <p>{p.content}</p>,
+}));
+vi.mock("@/hooks/useCoachHomeRecipes", () => ({
+  useCoachHomeRecipes: (options: object) => {
+    recipes.options = options;
+    return recipes.state;
+  },
+}));
+vi.mock("@/components/coach/CoachGeneratedRecipe", () => ({
+  CoachGeneratedRecipe: (p: object) => {
+    recipes.card = p;
+    return <span>recipe card</span>;
+  },
+}));
+vi.mock("@/hooks/useCoachHomeFinder", () => ({
+  useCoachHomeFinder: (options: unknown) => {
+    finderOptions.current = options as typeof finderOptions.current;
+    return { finder: {}, adjustChoices: new Map() };
+  },
+}));
+vi.mock("@/components/coach/CoachVoiceCallBar", () => ({
+  default: () => <p>call bar</p>,
+}));
+vi.mock("@/components/coach/CoachLiveExchange", () => ({
+  CoachLiveExchange: () => null,
+}));
+vi.mock("@/components/coach/CoachPlusMenu", () => ({
+  default: () => null,
+  CoachPlusButton: () => null,
+  usePlusMenu: (disabled?: boolean) => {
+    plus.disabled = disabled;
+    return {
+      open: plus.open,
+      toggle: vi.fn(),
+      buttonRef: { current: null },
+    };
+  },
+}));
+vi.mock("@/components/coach/CoachTodayLine", () => ({
+  default: (props: typeof line.props) => {
+    line.props = props;
+    return null;
+  },
+}));
+vi.mock("@/components/coach/CoachWeekSheet", () => ({
+  default: (props: typeof week.props) => {
+    week.props = props;
+    return null;
+  },
+}));
+vi.mock("@/components/coach/CoachGrocerySheet", () => ({
+  default: (props: typeof grocery.props) => {
+    grocery.props = props;
+    return null;
+  },
+}));
+vi.mock("@/hooks/useGroceryRemoval", () => ({
+  useGroceryRemovals: () => ({ undo: null }),
+}));
+vi.mock("@/components/coach/TimelineList", () => ({
+  TimelineList: (props: typeof list.props) => {
+    list.props = props;
+    return (
+      <>
+        <OpenWeekButton />
+        <OpenListButton />
+      </>
+    );
+  },
+}));
+vi.mock("@/context/ToastContext", () => ({
+  useToast: () => ({ info: toastInfo, error: toastError, success: vi.fn() }),
+}));
+vi.mock("@/hooks/usePremiumFeatures", () => ({
+  usePremiumFeature: () => pro.value,
+}));
+vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
+vi.mock("@/hooks/useCoachTimeline", () => ({
+  useCoachTimeline: () => timeline.value,
+}));
+vi.mock("@/hooks/useCoachHomeTurn", () => ({
+  useCoachHomeTurn: (p: { screenContext?: string }) => {
+    turn.screenContext = p.screenContext;
+    return {
+      inputText: "",
+      setInputText: vi.fn(),
+      error: null,
+      atDailyLimit: false,
+      clearDailyLimit: vi.fn(),
+      sentText: turn.sentText,
+      pendingReply: null,
+      photoKind: null,
+      isStreaming: false,
+      textStore: {},
+      send: mic.send,
+      sendHandoff: vi.fn(),
+      sendFinderAction,
+      sendFrom,
+      isSendingPhoto: false,
+      photoUnderWay: phone.picking,
+      conversationId: 7,
+    };
+  },
+}));
+vi.mock("@/hooks/useCookRecipe", () => ({
+  useCookRecipe: (...asked: unknown[]) => {
+    cooked.asked = asked;
+    return {
+      title: "Bean chili",
+      cards: [{ kind: "step", number: 1, text: "Chop the onion." }],
+      ingredients: [],
+      scaledFrom: null,
+    };
+  },
+}));
+vi.mock("@/hooks/useShopForWeek", () => ({
+  useShopForWeek: (onOpen: (listId: number, opener: object) => void) => ({
+    open: (opener: object) => onOpen(9, opener),
+  }),
+}));
+vi.mock("@/hooks/useCoachHomeVoice", () => ({
+  useCoachHomeVoice: () => ({
+    active: voice.active,
+    noticeOpen: voice.noticeOpen,
+    canCall: false,
+    resend: vi.fn(),
+    VoiceNoticeModal: () => null,
+  }),
+}));
+
+/** Stands in for the week card's button, deep in the timeline. */
+function OpenWeekButton() {
+  const openWeek = React.useContext(OpenWeekContext);
+  const ref = React.useRef<never>(null);
+  return (
+    <button ref={ref} onClick={() => openWeek?.(ref)}>
+      Open the week
+    </button>
+  );
+}
+
+/** The same, for the list "Shop for it" made. */
+function OpenListButton() {
+  const shopping = React.useContext(ShopWeekContext);
+  const ref = React.useRef<never>(null);
+  return (
+    <button ref={ref} onClick={() => shopping?.open(ref)}>
+      Open the list
+    </button>
+  );
+}
+
+const totals = { calories: 590, protein: 20, carbs: 40, fat: 20 };
+const reply = {
+  id: 4,
+  role: "assistant",
+  content: "Here is today so far.",
+  createdAt: "2026-12-22T12:00:00Z",
+  metadata: {
+    blocks: [
+      {
+        type: "day_log",
+        date: "2026-12-22",
+        snapshot: { totals, goals: totals, items: [], planned: [] },
+      },
+    ],
+  },
+};
+const loaded = {
+  data: { pages: [{ messages: [reply] }] },
+  isPending: false,
+  isLoading: false,
+  isError: false,
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  fetchNextPage: vi.fn(),
+};
+
+beforeEach(() => {
+  timeline.value = loaded;
+  turn.sentText = null;
+  voice.active = false;
+  sendFinderAction.mockClear();
+});
+
+describe("CoachHomeScreen: the Today line", () => {
+  it("steps aside at the day log and follows it once scrolled back", () => {
+    render(<CoachHomeScreen />);
+    expect(list.props.watchedId).toBe(4);
+    expect(line.props.hidden).toBe(true);
+    act(() => list.props.onAwayFromEndChange(true));
+    expect(line.props.hidden).toBe(false);
+    act(() => list.props.onWatchedVisibleChange(true));
+    expect(line.props.hidden).toBe(true);
+  });
+
+  it("shows while a new answer pushes the day log up", () => {
+    turn.sentText = "and tomorrow?";
+    render(<CoachHomeScreen />);
+    expect(line.props.hidden).toBe(false);
+  });
+
+  it("waits for the chat to load, but not for a connection", () => {
+    const first = { ...loaded, data: undefined, isPending: true };
+    timeline.value = { ...first, isLoading: true, fetchStatus: "fetching" };
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(line.props.hidden).toBe(true);
+    // Offline: the read is paused, still pending.
+    timeline.value = { ...first, isLoading: false, fetchStatus: "paused" };
+    rerender(<CoachHomeScreen />);
+    act(() => list.props.onAwayFromEndChange?.(false));
+    expect(line.props.hidden).toBe(false);
+  });
+
+  it("hides the chat from screen readers and closes the + menu while the day is open", () => {
+    render(<CoachHomeScreen />);
+    const chatHidden = () =>
+      screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
+    expect(chatHidden()).toBeNull();
+    expect(plus.disabled).toBe(false);
+    act(() => line.props.onOpen({ current: null }));
+    expect(chatHidden()).toBe("true");
+    expect(plus.disabled).toBe(true);
+    act(() => line.props.onClosed());
+    expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the menu", () => {
+  const pick = (key: string) =>
+    act(() => menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === key)!));
+  beforeEach(() => {
+    navigate.mockClear();
+    lists.value = { data: [{ id: 12 }, { id: 9 }] };
+  });
+
+  it("opens the day and the week over the chat", () => {
+    render(<CoachHomeScreen />);
+    expect(menu.props.returnFocusRef).toBeTruthy();
+    pick("today");
+    expect(line.props.open).toBe(true);
+    // The menu slides away after this: the focus stays on what it opened.
+    expect(menu.props.returnFocusRef).toBeUndefined();
+    act(() => line.props.onClosed());
+    pick("plan");
+    expect(week.props.open).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the newest grocery list, from which all can be reached", () => {
+    render(<CoachHomeScreen />);
+    pick("grocery");
+    expect(grocery.props).toMatchObject({ open: true, listId: 12 });
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => grocery.props.onAllLists());
+    expect(grocery.props.open).toBe(false);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("GroceryLists");
+  });
+
+  it.each([[[]], [undefined]])(
+    "goes to the lists when there is none to open: %s",
+    (data) => {
+      lists.value = { data };
+      render(<CoachHomeScreen />);
+      pick("grocery");
+      expect(grocery.props.open).toBe(false);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith("GroceryLists");
+    },
+  );
+
+  it("still leads to the other areas", () => {
+    render(<CoachHomeScreen />);
+    pick("pantry");
+    expect(navigate).toHaveBeenLastCalledWith("Pantry");
+    pick("family");
+    expect(navigate).toHaveBeenLastCalledWith("MealPlanTab", {
+      screen: "FamilyProfiles",
+    });
+    pick("scan");
+    expect(navigate).toHaveBeenLastCalledWith("HomeTab");
+  });
+});
+
+describe("CoachHomeScreen: cooking", () => {
+  const tapCard = (action: Record<string, unknown>) => {
+    cards.action = action;
+    const view = render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    fireEvent.click(screen.getByTestId("cards"));
+    return view;
+  };
+  const start = {
+    type: "navigate",
+    screen: "CookMode",
+    params: { recipeId: 7, recipeType: "community", title: "Bean chili" },
+  };
+  const chat = () => screen.getByTestId("chat");
+  const chatHidden = () =>
+    screen.getByTestId("coach-chat-area").getAttribute("aria-hidden");
+  beforeEach(() => {
+    vi.mocked(runCoachBlockAction).mockClear();
+  });
+  afterEach(() => {
+    cards.action = null;
+    act(() => endChatCook());
+  });
+
+  it("opens the recipe in the chat, not on its own screen", () => {
+    tapCard(start);
+    expect(getChatCook()).toMatchObject({ recipeId: 7, title: "Bean chili" });
+    expect(screen.getByText("step")).toBeTruthy();
+    expect(screen.getByText("alarm")).toBeTruthy();
+    expect(screen.queryByText("docked")).toBeNull();
+    expect(runCoachBlockAction).not.toHaveBeenCalled();
+    expect(turn.screenContext).toBe(
+      "User is cooking this recipe right now: Bean chili\nOn step 1 of 1: Chop the onion.",
+    );
+    expect(cooked.asked).toEqual([7, "community", null]);
+    // The chat stays mounted under it, out of a screen reader's way.
+    expect(chatHidden()).toBe("true");
+    expect(chat().dataset.placeholder).toBe("Ask about this step");
+    // Scrolled away from the day log, only cooking hides the line.
+    act(() => list.props.onAwayFromEndChange(true));
+    expect(line.props.hidden).toBe(true);
+  });
+
+  it("leaves the call bar its own room, and hides behind the + menu", () => {
+    const view = tapCard(start);
+    const area = screen.getByTestId("coach-body");
+    expect(area.contains(screen.getByText("step"))).toBe(true);
+    expect(area.contains(screen.getByText("call bar"))).toBe(false);
+    expect(area.getAttribute("aria-hidden")).toBeNull();
+    plus.open = true;
+    view.rerender(<CoachHomeScreen />);
+    plus.open = false;
+    expect(area.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("docks and opens again, also after a question was sent", () => {
+    const view = tapCard(start);
+    fireEvent.click(screen.getByText("step"));
+    expect(chatHidden()).toBeNull();
+    expect(chat().dataset.placeholder).toBe("Ask your Coach");
+    expect(screen.getByText("docked").dataset.focus).toBe("true");
+    fireEvent.click(screen.getByText("docked"));
+    expect(screen.getByText("step")).toBeTruthy();
+    turn.sentText = "What can I use instead?";
+    view.rerender(<CoachHomeScreen />);
+    expect(screen.queryByText("step")).toBeNull();
+    // Whoever sent a message stays at the message box.
+    expect(screen.getByText("docked").dataset.focus).toBe("false");
+    // The step can be looked at while the answer is on its way.
+    fireEvent.click(screen.getByText("docked"));
+    expect(screen.getByText("step")).toBeTruthy();
+  });
+
+  it("opens at the step for a recipe started on another screen", () => {
+    render(<CoachHomeScreen />);
+    act(() =>
+      startChatCook({
+        recipeId: 9,
+        recipeType: "mealPlan",
+        title: "Soup",
+        servings: null,
+      }),
+    );
+    expect(screen.getByText("step")).toBeTruthy();
+    expect(chatHidden()).toBe("true");
+  });
+
+  it("keeps a cooking word said at the step from the Coach", () => {
+    mic.send.mockClear();
+    tapCard(start);
+    let used: boolean | void;
+    act(() => {
+      used = mic.props.onSend("Next.");
+    });
+    expect(used!).toBe(false);
+    expect(screen.getByText("step").dataset.heard).toBe("next");
+    // The same word again is a new one.
+    const first = screen.getByText("step").dataset.count;
+    act(() => void mic.props.onSend("Next."));
+    expect(screen.getByText("step").dataset.count).not.toBe(first);
+    expect(mic.send).not.toHaveBeenCalled();
+    // A question still goes.
+    act(() => void mic.props.onSend("What's next?"));
+    expect(mic.send).toHaveBeenCalledExactlyOnceWith("What's next?");
+    // In the chat, with the recipe docked, so does the word.
+    fireEvent.click(screen.getByText("step"));
+    act(() => void mic.props.onSend("next"));
+    expect(mic.send).toHaveBeenLastCalledWith("next");
+  });
+
+  describe("listening for the words", () => {
+    afterEach(() => {
+      Object.assign(words.state, { available: true, on: false });
+      Object.assign(phone, {
+        speaking: false,
+        screenReader: false,
+        focused: true,
+        picking: false,
+      });
+      Object.assign(voice, { active: false, noticeOpen: false });
+      mic.mode = "off";
+      plus.open = false;
+    });
+    const button = () => screen.queryByText("listen");
+
+    it("is offered at the step only, and waits while it is docked", () => {
+      const view = tapCard(start);
+      expect(words.args).toMatchObject({ allowed: true, paused: false });
+      fireEvent.click(button()!);
+      expect(words.state.start).toHaveBeenCalledOnce();
+      words.state.on = true;
+      view.rerender(<CoachHomeScreen />);
+      expect(chat().dataset.placeholder).toBe("Say “next” or “repeat”");
+      expect(button()!.dataset.on).toBe("true");
+      fireEvent.click(button()!);
+      expect(words.state.stop).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByText("step"));
+      // As when a question is sent: it goes on once the step is back.
+      expect(words.args).toMatchObject({ allowed: true, paused: true });
+      expect(button()).toBeNull();
+      expect(chat().dataset.placeholder).toBe("Ask your Coach");
+      fireEvent.click(screen.getByText("docked"));
+      expect(words.args).toMatchObject({ allowed: true, paused: false });
+      expect(button()!.dataset.on).toBe("true");
+      act(() => endChatCook());
+      expect(words.args.allowed).toBe(false);
+    });
+
+    it("moves the step on a word, and sends nothing it hears", () => {
+      mic.send.mockClear();
+      tapCard(start);
+      act(() => words.args.onPhrase("what's next?"));
+      expect(screen.getByText("step").dataset.heard).toBeUndefined();
+      act(() => words.args.onPhrase("Repeat."));
+      expect(screen.getByText("step").dataset.heard).toBe("repeat");
+      expect(mic.send).not.toHaveBeenCalled();
+    });
+
+    it("lets go of the microphone when another screen opens", () => {
+      const view = tapCard(start);
+      phone.focused = false;
+      view.rerender(<CoachHomeScreen />);
+      expect(words.args.allowed).toBe(false);
+    });
+
+    it("waits behind the upgrade screen", () => {
+      pro.value = false;
+      try {
+        tapCard(start);
+        expect(words.args.paused).toBe(false);
+        act(() => finderOptions.current.onUpgrade());
+        expect(screen.getByText("upgrade")).toBeTruthy();
+        expect(words.args).toMatchObject({ allowed: true, paused: true });
+      } finally {
+        pro.value = true;
+      }
+    });
+
+    it("waits while the phone speaks, the mic is held or a menu is open", () => {
+      const view = tapCard(start);
+      const again = () => {
+        view.rerender(<CoachHomeScreen />);
+        return words.args;
+      };
+      phone.speaking = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      phone.speaking = false;
+      expect(again().paused).toBe(false);
+      mic.mode = "hold";
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      mic.mode = "off";
+      expect(again().paused).toBe(false);
+      plus.open = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      plus.open = false;
+      expect(again().paused).toBe(false);
+      // The camera and the photo library, after the menu has closed.
+      phone.picking = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      phone.picking = false;
+      expect(again().paused).toBe(false);
+      // The first call's notice, before the call is under way.
+      voice.noticeOpen = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+      voice.noticeOpen = false;
+      expect(again().paused).toBe(false);
+      voice.active = true;
+      expect(again()).toMatchObject({ allowed: true, paused: true });
+    });
+
+    it("is not offered with a screen reader, or where the phone can't", () => {
+      phone.screenReader = true;
+      const view = tapCard(start);
+      expect(button()).toBeNull();
+      expect(words.args.allowed).toBe(false);
+      phone.screenReader = false;
+      words.state.available = false;
+      view.rerender(<CoachHomeScreen />);
+      expect(button()).toBeNull();
+    });
+
+    it("offers the speech files when the phone has none", () => {
+      const alert = vi.spyOn(Alert, "alert");
+      toastError.mockClear();
+      tapCard(start);
+      words.args.onStopped("not-downloaded");
+      expect(alert).toHaveBeenCalledExactlyOnceWith(
+        "Get English speech files?",
+        expect.any(String),
+        expect.any(Array),
+      );
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it("says why it ended", () => {
+      tapCard(start);
+      words.args.onStopped("failed");
+      words.args.onStopped("not-allowed");
+      expect(toastError.mock.calls.flat()).toEqual([
+        "Listening stopped. You can hold the mic and say “next”.",
+        "Allow the microphone in Settings to say “next” and “repeat”.",
+      ]);
+    });
+  });
+
+  it("leaves the chat as it was once cooking ends", () => {
+    tapCard(start);
+    act(() => endChatCook());
+    expect(screen.queryByText("step")).toBeNull();
+    expect(screen.queryByText("docked")).toBeNull();
+    expect(screen.queryByText("alarm")).toBeNull();
+    expect(turn.screenContext).toBeUndefined();
+    expect(chatHidden()).toBeNull();
+    expect(chat().dataset.placeholder).toBe("Ask your Coach");
+  });
+
+  it("drops yesterday's recipe when the app comes back", async () => {
+    const heard = vi.spyOn(AppState, "addEventListener");
+    vi.spyOn(AsyncStorage, "getItem").mockResolvedValue(null);
+    tapCard(start);
+    const comeBack = () =>
+      act(async () => heard.mock.calls.forEach(([, hear]) => hear("active")));
+    await comeBack();
+    expect(screen.getByText("step")).toBeTruthy();
+    const day = 24 * 60 * 60 * 1000;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + day });
+    try {
+      await comeBack();
+    } finally {
+      vi.useRealTimers();
+      heard.mockRestore();
+    }
+    expect(screen.queryByText("step")).toBeNull();
+    expect(getChatCook()).toBeNull();
+  });
+
+  it("brings back what this person was cooking, docked, after a restart", async () => {
+    await clearChatCook();
+    const saved = (owner: string) =>
+      JSON.stringify({
+        owner,
+        session: {
+          recipeId: 7,
+          recipeType: "community",
+          title: "Bean chili",
+          servings: null,
+          card: 2,
+          timers: [],
+          at: Date.now(),
+        },
+      });
+    const read = vi.spyOn(AsyncStorage, "getItem");
+    read.mockResolvedValue(saved("40"));
+    const other = render(<CoachHomeScreen />);
+    await act(async () => {});
+    expect(read).toHaveBeenCalledWith("@ocrecipes/chat_cook");
+    expect(screen.queryByText("docked")).toBeNull();
+    other.unmount();
+    read.mockResolvedValue(saved("41"));
+    render(<CoachHomeScreen />);
+    expect(await screen.findByText("docked")).toBeTruthy();
+    expect(screen.queryByText("step")).toBeNull();
+    // It must not pull a screen reader to it on opening the app.
+    expect(screen.getByText("docked").dataset.focus).toBe("false");
+    read.mockRestore();
+  });
+
+  it("sends every other card action on as before", () => {
+    const open = { type: "navigate", screen: "FeaturedRecipeDetail" };
+    tapCard(open);
+    expect(getChatCook()).toBeNull();
+    expect(runCoachBlockAction).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(open.screen, undefined);
+  });
+});
+
+describe("CoachHomeScreen: asking again", () => {
+  const question = {
+    ...reply,
+    id: 3,
+    role: "user",
+    content: "How is today going?",
+    metadata: null,
+  };
+  const asked = () => {
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [reply, question] }] },
+    };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    return screen.getByTestId("cards").getAttribute("data-ask");
+  };
+  afterEach(() => {
+    pro.value = true;
+  });
+
+  it("gives a reply's cards the question it answered", () => {
+    expect(asked()).toBe("How is today going?");
+  });
+
+  it("does not without Coach Pro: no card would come back", () => {
+    pro.value = false;
+    expect(asked()).toBe("none");
+  });
+});
+
+describe("CoachHomeScreen: a reply's Open scanner button", () => {
+  beforeEach(() => {
+    sendFrom.mockClear();
+    navigate.mockClear();
+    toastInfo.mockClear();
+  });
+  afterEach(() => {
+    pro.value = true;
+  });
+  const tap = () => {
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    fireEvent.click(screen.getByText("Open scanner"));
+  };
+
+  it("starts a scan turn, as the + menu does", () => {
+    tap();
+    expect(sendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("says to wait while a reply is on its way", () => {
+    turn.sentText = "and tomorrow?";
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Wait for this reply to finish, then scan",
+    );
+  });
+
+  it("says why it cannot during a voice call", () => {
+    voice.active = true;
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith("End the voice call to scan");
+  });
+
+  it("offers the upgrade once Coach Pro has ended", () => {
+    pro.value = false;
+    tap();
+    expect(sendFrom).not.toHaveBeenCalled();
+    expect(screen.getByText("upgrade")).toBeTruthy();
+  });
+});
+
+describe("CoachHomeScreen: recipe search cards", () => {
+  const search = {
+    ...reply,
+    content: "1. Tomato soup. Reply with a number.",
+    metadata: {
+      blocks: [
+        {
+          type: "recipe_results",
+          source: "community",
+          items: [],
+          actions: [],
+          notice: "no_matches",
+          flow: {
+            flowId: "2f1c2f52-7a4e-4a53-9f5e-6f3c1f0f2b11",
+            stage: "results",
+            request: "tomato soup",
+            query: { q: "tomato soup" },
+            round: 0,
+            shownIds: [],
+          },
+        },
+      ],
+    },
+  };
+  const draw = (message: typeof search | typeof reply) => {
+    timeline.value = { ...loaded, data: { pages: [{ messages: [message] }] } };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message })}</>);
+  };
+
+  it("leave out the text that only repeats them", () => {
+    draw(search);
+    expect(screen.queryByText(/Reply with a number/)).toBeNull();
+  });
+
+  it("keep the Coach's own words above the card", () => {
+    const flow = search.metadata.blocks[0].flow;
+    const message = {
+      ...reply,
+      content: `Good for a cold day.\n\n${OFFER_TEXT}`,
+      metadata: { blocks: [{ type: "recipe_offer", flow }] },
+    };
+    timeline.value = { ...loaded, data: { pages: [{ messages: [message] }] } };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message })}</>);
+    expect(screen.getByText("Good for a cold day.")).toBeTruthy();
+    // The offer itself is the card's to say.
+    expect(screen.queryByText(/make this into a recipe/)).toBeNull();
+    expect(screen.getByTestId("cards").getAttribute("data-content")).toBe(
+      OFFER_TEXT,
+    );
+  });
+
+  it("send their taps as a turn, but not while a voice call is on", async () => {
+    const action = { type: "none_of_these" };
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(await finderOptions.current.send(action, "None")).toBe(true);
+    expect(sendFinderAction).toHaveBeenCalledWith(action, "None");
+
+    sendFinderAction.mockClear();
+    voice.active = true;
+    rerender(<CoachHomeScreen />);
+    expect(await finderOptions.current.send(action, "None")).toBe(false);
+    expect(sendFinderAction).not.toHaveBeenCalled();
+  });
+
+  it("other replies keep their text", () => {
+    draw(reply);
+    expect(screen.getByText("Here is today so far.")).toBeTruthy();
+  });
+});
+
+describe("CoachHomeScreen: a recipe the Coach wrote", () => {
+  const written = (id: number, savedRecipeId?: number) => ({
+    id,
+    conversationId: 33,
+    role: "assistant",
+    content: "Here's a recipe for you!",
+    createdAt: "2026-12-22T12:00:00Z",
+    metadata: {
+      metadataVersion: 1,
+      recipe: {
+        title: "Soup",
+        description: "",
+        difficulty: "Easy",
+        timeEstimate: "30 minutes",
+        servings: 2,
+        ingredients: [],
+        instructions: [],
+        dietTags: [],
+      },
+      allergenWarning: "Contains milk",
+      imageUrl: null,
+      ...(savedRecipeId && { savedRecipeId }),
+    },
+  });
+  const show = (message: ReturnType<typeof written>) => {
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [written(9), message] }] },
+    };
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message })}</>);
+  };
+  const fresh = { ...recipes.state };
+  beforeEach(() => {
+    recipes.state = fresh;
+    recipes.card = null;
+  });
+
+  it("is drawn under its reply, with the chat it came from", () => {
+    show(written(8));
+    expect(screen.getByText("Here's a recipe for you!")).toBeTruthy();
+    expect(recipes.card).toMatchObject({
+      messageId: 8,
+      conversationId: 33,
+      live: false,
+      savedId: null,
+      saving: false,
+      favourited: false,
+    });
+    expect(recipes.options).toEqual({
+      loaded: true,
+      newestReplyId: 9,
+      newestRecipe: { title: "Soup", allergenWarning: "Contains milk" },
+    });
+  });
+
+  it("knows an earlier save from the reply alone, and its heart", () => {
+    recipes.state = { ...fresh, favouriteIds: new Set([90]) };
+    show(written(8, 90));
+    expect(recipes.card).toMatchObject({ savedId: 90, favourited: true });
+  });
+
+  // The list redraws its rows only when this changes.
+  it("tells the list when it is being saved, saved or a favourite", () => {
+    const state = {
+      savedIds: new Map([[8, 90]]),
+      savingIds: new Set([8]),
+      favouriteIds: new Set([90]),
+    };
+    recipes.state = { ...fresh, ...state };
+    show(written(8));
+    expect(list.props.extraData).toMatchObject(state);
+  });
+
+  it("other replies have none", () => {
+    timeline.value = loaded;
+    render(<CoachHomeScreen />);
+    render(<>{list.props.renderMessage({ message: reply })}</>);
+    expect(recipes.card).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the full week", () => {
+  it("opens over a chat hidden from screen readers, then gives the button back", () => {
+    const event = vi.fn();
+    (
+      AccessibilityInfo as { sendAccessibilityEvent?: unknown }
+    ).sendAccessibilityEvent = event;
+    render(<CoachHomeScreen />);
+    const chatHidden = () =>
+      screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
+    expect(week.props.open).toBe(false);
+    fireEvent.click(screen.getByText("Open the week"));
+    expect(week.props.open).toBe(true);
+    expect(chatHidden()).toBe("true");
+    expect(plus.disabled).toBe(true);
+    expect(event).not.toHaveBeenCalled();
+    act(() => week.props.onClosed());
+    expect(week.props.open).toBe(false);
+    expect(chatHidden()).toBeNull();
+    expect(event).toHaveBeenCalledWith(
+      screen.getByText("Open the week"),
+      "focus",
+    );
+  });
+
+  it("opens the grocery list over the chat, without leaving it", () => {
+    render(<CoachHomeScreen />);
+    expect(grocery.props).toMatchObject({ listId: null, open: false });
+    fireEvent.click(screen.getByText("Open the list"));
+    expect(grocery.props).toMatchObject({ listId: 9, open: true });
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => grocery.props.onClosed());
+    expect(grocery.props.open).toBe(false);
+  });
+});

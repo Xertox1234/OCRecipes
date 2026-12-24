@@ -59,6 +59,11 @@ interface RecipeCardProps {
   isFavourited?: boolean;
   /** Heart: the parent saves first when needed, then favourites (2026-09-29). */
   onFavourite?: () => void;
+  /**
+   * Says nothing as it appears: for a list that draws it again on every
+   * scroll, whose screen announces a new recipe once itself.
+   */
+  quiet?: boolean;
 }
 
 const IMAGE_HEIGHT = 180;
@@ -72,6 +77,7 @@ function RecipeCardInner({
   isSaving,
   isFavourited,
   onFavourite,
+  quiet = false,
 }: RecipeCardProps) {
   const { theme } = useTheme();
   const haptics = useHaptics();
@@ -82,7 +88,7 @@ function RecipeCardInner({
 
   // Announce recipe card appearance for screen readers (fires once on mount)
   useEffect(() => {
-    if (Platform.OS === "ios" && recipe.title) {
+    if (Platform.OS === "ios" && recipe.title && !quiet) {
       AccessibilityInfo.announceForAccessibility(
         `Recipe ready: ${recipe.title}`,
       );
@@ -90,10 +96,10 @@ function RecipeCardInner({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- announce once on mount only
 
   useEffect(() => {
-    if (allergenWarning) {
+    if (allergenWarning && !quiet) {
       announceAllergenWarning(allergenWarning);
     }
-  }, [allergenWarning]);
+  }, [allergenWarning, quiet]);
 
   const toggleIngredients = useCallback(() => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -162,7 +168,7 @@ function RecipeCardInner({
             type="h4"
             accessibilityRole="header"
             accessibilityLabel={`Recipe: ${recipe.title}. ${recipe.difficulty}, ${recipe.timeEstimate}, ${recipe.servings} servings`}
-            accessibilityLiveRegion="polite"
+            accessibilityLiveRegion={quiet ? undefined : "polite"}
           >
             {recipe.title}
           </ThemedText>
@@ -291,8 +297,8 @@ function RecipeCardInner({
       {allergenWarning ? (
         <View
           style={[styles.allergenBanner, { backgroundColor: cardColors.lift }]}
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
+          accessibilityRole={quiet ? undefined : "alert"}
+          accessibilityLiveRegion={quiet ? undefined : "polite"}
         >
           <Feather
             name="alert-triangle"
@@ -348,6 +354,9 @@ function RecipeCardInner({
                 style={{
                   color: isSaved ? theme.buttonText : cardColors.link,
                   marginLeft: Spacing.xs,
+                  // At the largest text the words wrap instead of pushing
+                  // the icon out of the button.
+                  flexShrink: 1,
                   fontFamily: FontFamily.semiBold,
                 }}
               >
@@ -485,6 +494,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
     borderRadius: BorderRadius.button,
     minHeight: 44,
   },

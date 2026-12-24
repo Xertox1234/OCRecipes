@@ -167,6 +167,9 @@ describe("Public API Routes", () => {
           fat: 1.5,
           source: "usda",
           verified: false,
+          attribution: expect.objectContaining({
+            sourceUrl: "https://world.openfoodfacts.org",
+          }),
         });
       });
 
@@ -309,6 +312,38 @@ describe("Public API Routes", () => {
         expect(res.body.data.verified).toBe(false);
         expect(res.body.data.source).toBe("openfoodfacts");
       });
+
+      // `source` names where the nutrition values came from. The name, brand
+      // and serving size can still be Open Food Facts', so the credit is on
+      // every unverified product, whatever `source` says.
+      it.each(["openfoodfacts", "usda", "cnf"])(
+        "credits Open Food Facts on an unverified product (source %s)",
+        async (source) => {
+          vi.mocked(storage.getVerificationByBarcodes).mockResolvedValue(null);
+          vi.mocked(storage.getBarcodeNutrition).mockResolvedValue({
+            id: 1,
+            barcode: "012345678901",
+            productName: "Oat Bar",
+            brandName: null,
+            servingSize: "40g",
+            calories: "200.00",
+            protein: "10.00",
+            carbs: "30.00",
+            fat: "5.00",
+            source,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+
+          const res = await request(app).get("/api/v1/products/012345678901");
+
+          expect(res.body.data.attribution).toEqual({
+            text: "May include information from Open Food Facts, made available under the Open Database License (ODbL).",
+            sourceUrl: "https://world.openfoodfacts.org",
+            licenseUrl: "https://opendatacommons.org/licenses/odbl/1-0/",
+          });
+        },
+      );
 
       it("handles null frontLabelData gracefully", async () => {
         vi.mocked(storage.getVerificationByBarcodes).mockResolvedValue({

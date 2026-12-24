@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { VOICE_LINES } from "../config";
+import { noteTurnCommitted } from "../user-turn-state";
 import type { VoiceSession } from "../voice-session";
 import {
   getVoiceCardState,
   noteCardMade,
   noteReplyDone,
+  noteReplyStarted,
 } from "../voice-card-state";
 
 import {
@@ -42,8 +44,13 @@ function fakeSession() {
   const calls: string[] = [];
   const requestReply = vi.fn(() => void calls.push("reply"));
   const speakLine = vi.fn(() => void calls.push("speak"));
-  const session = { requestReply, speakLine } as unknown as VoiceSession;
-  return { session, calls, requestReply, speakLine };
+  const forgetUserTurn = vi.fn(() => void calls.push("forget"));
+  const session = {
+    requestReply,
+    speakLine,
+    forgetUserTurn,
+  } as unknown as VoiceSession;
+  return { session, calls, requestReply, speakLine, forgetUserTurn };
 }
 
 describe("decideUserTurn", () => {
@@ -139,6 +146,16 @@ describe("handleUserTranscript", () => {
     });
     expect(f.requestReply).not.toHaveBeenCalled();
   });
+
+  it("deletes a handed-off, empty or failed turn from the model's conversation, never an ordinary one", async () => {
+    const f = fakeSession();
+    await handleUserTranscript(f.session, "What's a good snack?", "u0");
+    expect(f.forgetUserTurn).not.toHaveBeenCalled();
+    await handleUserTranscript(f.session, SAFETY, "u1");
+    await handleUserTranscript(f.session, "  ", "u2");
+    handleTranscriptFailed(f.session, "u3");
+    expect(f.forgetUserTurn.mock.calls).toEqual([["u1"], ["u2"], ["u3"]]);
+  });
 });
 
 // Task 6: confirm_card needs a user turn after the card was made.
@@ -151,6 +168,7 @@ describe("handleUserTranscript and the read-back card", () => {
   /** A card made in r1 and read back by r2: the next turn answers it. */
   function cardReadBack(session: VoiceSession) {
     noteCardMade(session, { cardId: "card", responseId: "r1" });
+    noteReplyStarted(session, "r2", "card");
     noteReplyDone(session, "r2");
   }
 
@@ -158,16 +176,18 @@ describe("handleUserTranscript and the read-back card", () => {
     const f = fakeSession();
     cardReadBack(f.session);
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
-    await handleUserTranscript(f.session, "Yes, save it.");
+    noteTurnCommitted(f.session, "u1");
+    await handleUserTranscript(f.session, "Yes, save it.", "u1");
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(true);
   });
 
   it("a handoff, an empty or a failed turn does not", async () => {
     const f = fakeSession();
     cardReadBack(f.session);
-    await handleUserTranscript(f.session, SAFETY);
-    await handleUserTranscript(f.session, "  ");
-    handleTranscriptFailed(f.session);
+    for (const id of ["u1", "u2", "u3"]) noteTurnCommitted(f.session, id);
+    await handleUserTranscript(f.session, SAFETY, "u1");
+    await handleUserTranscript(f.session, "  ", "u2");
+    handleTranscriptFailed(f.session, "u3");
     expect(getVoiceCardState(f.session).userSpokeSinceCard).toBe(false);
   });
 });

@@ -15,6 +15,7 @@ import {
 import { isOpeningBriefMessage } from "@shared/lib/opening-brief";
 import type { ChatMessage, CoachWriteCard } from "@shared/schema";
 import type { CoachIntent } from "../coach-intent-classifier";
+import { closeIfDayOver } from "../write-cards/day-over";
 import { applyWriteCardContext } from "./write-card-context";
 import { parseCardTaps } from "@shared/schemas/coach-card-taps";
 import {
@@ -79,6 +80,12 @@ export async function loadTurnContext(
     dayProgressCard?: boolean;
     /** The app can draw a week progress card (T3). */
     weekProgressCard?: boolean;
+    /** The app can draw the week plan card (Coach v2 Phase 4). */
+    weekPlanCard?: boolean;
+    /** The app can draw the grocery list card (Coach v2 Phase 4). */
+    groceryListCard?: boolean;
+    /** The app can draw the user's own recipe (Coach v2 Phase 4). */
+    myRecipeCard?: boolean;
     /** The app draws ring, sparkline and heatmap charts (T4). */
     moreCharts?: boolean;
     /** The app can draw the label compare card (T4). */
@@ -87,6 +94,8 @@ export async function loadTurnContext(
     weeklyReportCard?: boolean;
     /** The app can draw the layout panel (C5). */
     layoutPanelCard?: boolean;
+    /** A card can open the chat's barcode scanner. */
+    scanButton?: boolean;
     intent: CoachIntent;
     /** History the finder gate already read, if any. */
     finderHistory?: ChatMessage[];
@@ -164,14 +173,20 @@ export async function loadTurnContext(
     await applyWriteCardContext(context, {
       conversationId,
       userId,
+      tz,
+      now: today,
       liveCard,
       quickLog: a.quickLog,
       dayProgress: a.dayProgressCard,
       weekProgress: a.weekProgressCard,
+      weekPlan: a.weekPlanCard,
+      groceryList: a.groceryListCard,
+      myRecipe: a.myRecipeCard,
       moreCharts: a.moreCharts,
       labelCompare: a.labelCompareCard,
       weeklyReport: a.weeklyReportCard,
       layoutPanel: a.layoutPanelCard,
+      scanButton: a.scanButton,
     });
   }
 
@@ -200,6 +215,8 @@ export async function loadTurnContext(
   let replyHistory = isCoachPro
     ? await withStoredCardRecords(messageHistory, keptRows, {
         userId,
+        tz,
+        now: today,
         liveCardShown: a.writeCards,
       })
     : messageHistory;
@@ -291,7 +308,7 @@ export async function loadTurnContext(
 async function withStoredCardRecords(
   messageHistory: PromptMessage[],
   rows: ChatMessage[],
-  a: { userId: string; liveCardShown: boolean },
+  a: { userId: string; tz: string; now: Date; liveCardShown: boolean },
 ): Promise<PromptMessage[]> {
   const blocksOf = (m: ChatMessage): unknown =>
     m.role === "assistant" && typeof m.metadata === "object" && m.metadata
@@ -313,7 +330,9 @@ async function withStoredCardRecords(
   // The records are an extra: a stored row no code expects (an unknown card
   // kind, say) must not cost the user their reply.
   try {
-    const byId = new Map(cards.map((c) => [c.id, c]));
+    const byId = new Map(
+      cards.map((c) => [c.id, closeIfDayOver(c, a.tz, a.now)]),
+    );
     const lines = rows.map((m) =>
       cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
     );

@@ -245,6 +245,9 @@ async function startVoiceSession(
     quickLog: cap.quickLog,
     dayProgressCard: cap.dayProgress,
     weekProgressCard: cap.weekProgress,
+    // No scanButton: a spoken reply builds no card to tap.
+    // No weekPlanCard, groceryListCard or myRecipeCard: a spoken reply builds
+    // none of them, so the call would be told of a card that never shows.
     moreCharts: cap.moreCharts,
     labelCompareCard: cap.labelCompare,
     weeklyReportCard: cap.weeklyReport,

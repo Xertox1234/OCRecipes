@@ -194,20 +194,31 @@ export function AllergenGrid({
 interface AllergenPickerProps {
   value: Allergy[];
   onChange: (next: Allergy[]) => void;
+  /**
+   * The allergen whose severity question is open, or null once it is answered
+   * or cancelled. It is not in `value` yet, so a form must not save over it.
+   */
+  onPendingChange?: (allergenId: string | null) => void;
   disabled?: boolean;
 }
 
 /**
  * Allergy chips with a severity choice, for a form that keeps its own list
  * (the family-profile form). Tapping a chosen allergen removes it; tapping a
- * new one asks for the severity, and only then reports the new list.
+ * new one asks for the severity, and only then reports the new list. A second
+ * tap on that one closes its question.
  */
 export function AllergenPicker({
   value,
   onChange,
+  onPendingChange,
   disabled,
 }: AllergenPickerProps) {
   const [pending, setPending] = useState<string | null>(null);
+  const changePending = (next: string | null) => {
+    setPending(next);
+    onPendingChange?.(next);
+  };
 
   return (
     <AllergenGrid
@@ -217,9 +228,8 @@ export function AllergenPicker({
       onToggle={(allergenId) => {
         if (value.some((a) => a.name === allergenId)) {
           onChange(value.filter((a) => a.name !== allergenId));
-          setPending(null);
         } else {
-          setPending(allergenId);
+          changePending(pending === allergenId ? null : allergenId);
         }
       }}
       onSeverity={(severity) => {
@@ -228,7 +238,7 @@ export function AllergenPicker({
           ...value.filter((a) => a.name !== pending),
           { name: pending, severity },
         ]);
-        setPending(null);
+        changePending(null);
       }}
     />
   );

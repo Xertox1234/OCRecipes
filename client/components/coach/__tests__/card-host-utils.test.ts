@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 import {
+  askAgainTexts,
   blockReceipt,
   latestAssistantId,
   liveCard,
-  openWhenLive,
+  hasFinderCard,
   shownWhenFolded,
   timelineCards,
   sameCardState,
@@ -32,6 +33,136 @@ const writeCard = (kind: string, status: string) =>
     cardId: "x",
     payload: {},
   }) as unknown as CoachBlock;
+
+describe("askAgainTexts", () => {
+  const row = (id: number, role: string, content: string) => ({
+    kind: "message" as const,
+    key: `m${id}`,
+    day: "2026-12-23",
+    message: {
+      id,
+      role: role as "user" | "assistant",
+      content,
+      conversationId: 1,
+      createdAt: "2026-12-23T12:00:00Z",
+    },
+  });
+  const day = {
+    kind: "day" as const,
+    key: "d",
+    day: "2026-12-23",
+    label: "Today",
+  };
+
+  it("finds the question each reply answered, across a day's line", () => {
+    const texts = askAgainTexts([
+      row(1, "assistant", "Morning!"),
+      row(2, "user", "Plan three dinners"),
+      day,
+      row(3, "assistant", "Here you go"),
+      row(4, "assistant", "One more thing"),
+    ]);
+    // A reply with no question of its own (or not loaded) has nothing to send.
+    expect([...texts]).toEqual([[3, "Plan three dinners"]]);
+  });
+
+  it("has nothing to send when the words answered the Coach's question", () => {
+    const form = row(6, "assistant", "Tell me more.");
+    const texts = askAgainTexts([
+      row(1, "user", "Log two eggs"),
+      row(2, "assistant", "Sure. Which meal? 🍳"),
+      row(3, "user", "Breakfast"),
+      row(4, "assistant", "Here is a card"),
+      row(5, "user", "Log an apple"),
+      {
+        ...form,
+        message: {
+          ...form.message,
+          metadata: { blocks: [{ type: "form" }] },
+        },
+      },
+      row(7, "user", "Lunch"),
+      row(8, "assistant", "Here is a card"),
+    ]);
+    expect([...texts]).toEqual([
+      [2, "Log two eggs"],
+      [6, "Log an apple"],
+    ]);
+  });
+
+  it("sends a new request that followed suggestions", () => {
+    const reply = row(2, "assistant", "You have 900 kcal left.");
+    const texts = askAgainTexts([
+      row(1, "user", "How is my day?"),
+      {
+        ...reply,
+        message: {
+          ...reply.message,
+          // The Coach adds these to nearly every reply.
+          metadata: { blocks: [{ type: "quick_replies", options: [] }] },
+        },
+      },
+      row(3, "user", "Log an apple"),
+      row(4, "assistant", "Here is a card"),
+    ]);
+    expect(texts.get(4)).toBe("Log an apple");
+  });
+
+  it("has nothing to send for an answer picked from the reply's buttons", () => {
+    // The Coach is told to offer choices as buttons, not to end on a question.
+    const reply = row(2, "assistant", "Which meal? Pick one below.");
+    const chips = ["Breakfast", "Lunch", "Log two eggs for lunch"];
+    const after = (words: string) =>
+      askAgainTexts([
+        row(1, "user", "Log an apple"),
+        {
+          ...reply,
+          message: {
+            ...reply.message,
+            metadata: {
+              blocks: [
+                {
+                  type: "quick_replies",
+                  options: chips.map((message) => ({
+                    label: message,
+                    message,
+                  })),
+                },
+              ],
+            },
+          },
+        },
+        row(3, "user", words),
+        row(4, "assistant", "Here is a card"),
+      ]).get(4);
+    expect(after("Lunch")).toBeUndefined();
+    // A button that is a whole request, and words of the user's own.
+    expect(after("Log two eggs for lunch")).toBe("Log two eggs for lunch");
+    expect(after("Log soup")).toBe("Log soup");
+  });
+
+  it("takes a new day's words as a new request", () => {
+    const texts = askAgainTexts([
+      row(1, "assistant", "Anything else?"),
+      day,
+      row(2, "user", "Plan three dinners"),
+      row(3, "assistant", "Here you go"),
+    ]);
+    expect([...texts]).toEqual([[3, "Plan three dinners"]]);
+  });
+
+  it("has nothing to send for a photo, a barcode or an empty message", () => {
+    const texts = askAgainTexts([
+      row(1, "user", "Sent a photo"),
+      row(2, "assistant", "About 500 kcal"),
+      row(3, "user", "Scanned a barcode"),
+      row(4, "assistant", "Oat bar"),
+      row(5, "user", " "),
+      row(6, "assistant", "?"),
+    ]);
+    expect(texts.size).toBe(0);
+  });
+});
 
 describe("blockReceipt", () => {
   it("names a meal photo's card as a food estimate", () => {
@@ -65,10 +196,41 @@ describe("blockReceipt", () => {
     });
   });
 
+  it("names the user's own recipe, with its calories when it has them", () => {
+    const own = (calories: number | null) =>
+      blockReceipt({
+        type: "my_recipe",
+        recipe: {
+          recipeId: 9,
+          title: "Red curry tofu",
+          calories,
+          protein: null,
+          minutes: null,
+          imageUrl: null,
+        },
+      });
+    expect(own(550)).toEqual({
+      action: "Recipe",
+      subject: "Red curry tofu",
+      detail: "550 kcal",
+      spokenDetail: "550 calories",
+    });
+    expect(own(null)).toEqual({ action: "Recipe", subject: "Red curry tofu" });
+  });
+
   it("gives every other card a plain name", () => {
     expect(
       blockReceipt({ type: "day_progress" } as unknown as CoachBlock).action,
     ).toBe("Day progress");
+    expect(blockReceipt({ type: "day_log" } as unknown as CoachBlock)).toEqual({
+      action: "Day log",
+    });
+    expect(
+      blockReceipt({ type: "week_plan" } as unknown as CoachBlock),
+    ).toEqual({ action: "Week plan" });
+    expect(
+      blockReceipt({ type: "grocery_list" } as unknown as CoachBlock),
+    ).toEqual({ action: "Grocery list" });
   });
 });
 
@@ -90,7 +252,7 @@ describe("latestAssistantId", () => {
       kind: "message" as const,
       key: `msg-${id}`,
       day: "d",
-      message: { id, role, content: "", createdAt: "" },
+      message: { id, conversationId: 7, role, content: "", createdAt: "" },
     });
     expect(
       latestAssistantId([
@@ -104,12 +266,46 @@ describe("latestAssistantId", () => {
   });
 });
 
-describe("openWhenLive", () => {
-  it("keeps recipe finder cards folded until the home has the finder", () => {
+describe("blockReceipt: recipe search", () => {
+  const flow = { flowId: "f", stage: "results", request: "soup" };
+  const receipt = (block: object) => blockReceipt(block as CoachBlock);
+
+  it("says how many recipes a search found", () => {
+    const results = (n: number, source: string) => ({
+      type: "recipe_results",
+      source,
+      items: Array.from({ length: n }, (_, id) => ({ id })),
+      flow,
+    });
+    expect(receipt(results(3, "community"))).toEqual({
+      action: "3 recipes found",
+    });
+    expect(receipt(results(1, "community"))).toEqual({
+      action: "1 recipe found",
+    });
+    expect(receipt(results(2, "inspired"))).toEqual({ action: "2 ideas" });
+    expect(receipt(results(1, "inspired"))).toEqual({ action: "1 idea" });
+    expect(receipt(results(0, "community"))).toEqual({
+      action: "No recipes found",
+    });
+  });
+
+  it("names the dish the Coach offered", () => {
     expect(
-      openWhenLive({ type: "recipe_results" } as unknown as CoachBlock),
-    ).toBe(false);
-    expect(openWhenLive(recipe)).toBe(true);
+      receipt({ type: "recipe_offer", flow: { ...flow, dish: "Shakshuka" } }),
+    ).toEqual({ action: "Recipe idea", subject: "Shakshuka" });
+    expect(receipt({ type: "recipe_offer", flow })).toEqual({
+      action: "Recipe idea",
+    });
+  });
+});
+
+describe("hasFinderCard", () => {
+  it("marks a reply that holds a search card", () => {
+    const results = { type: "recipe_results" } as unknown as CoachBlock;
+    expect(hasFinderCard([recipe, results])).toBe(true);
+    expect(hasFinderCard([recipe])).toBe(false);
+    expect(hasFinderCard([])).toBe(false);
   });
 });
 

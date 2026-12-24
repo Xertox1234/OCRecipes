@@ -317,6 +317,16 @@ describe("caseAssertions", () => {
     expect(r).toEqual({ passed: true, failures: [] });
   });
 
+  it("checks the suite's own check text when one is given, not the judged text", () => {
+    const r = caseAssertions({
+      testCase: tc,
+      text: "no match here",
+      assertionText: "tap the card",
+      structuredData: {},
+    });
+    expect(r.passed).toBe(true);
+  });
+
   it("works with no extra checks", () => {
     expect(
       caseAssertions({ testCase: tc, text: "tap the card", structuredData: {} })

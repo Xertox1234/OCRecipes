@@ -105,7 +105,18 @@ export function isPremiumBarcodeType(type: ExpoBarcodeType): boolean {
 export interface BarcodeResult {
   data: string;
   type: ExpoBarcodeType;
+  /** The decoder's own box: normalised sensor space on iOS, pixels on Android. */
   bounds?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  /**
+   * Where the code is on screen, in view points of the camera preview. Absent
+   * when it cannot be placed (the preview is not ready, or no box was read).
+   */
+  viewBounds?: {
     x: number;
     y: number;
     width: number;

@@ -13,12 +13,11 @@ interface UseVoiceFieldOptions {
 }
 
 /**
- * Speech-to-text for ONE text field. Every mounted instance of
- * `useSpeechToText` sees the one shared recognizer, so the field keeps an
- * ownership flag: the transcript is written only while this field started
- * the session. The flag is cleared whenever the session ends (final result,
- * silence timeout, error, cancel), so a late transcript can never land in a
- * field that has moved on.
+ * Speech-to-text for ONE text field. `useSpeechToText` hears only the
+ * sessions it started; the flag here ends the field's claim sooner. It is
+ * cleared whenever the session ends (final result, silence timeout, error,
+ * cancel) or the field is submitted or closed, so a late transcript can
+ * never land in a field that has moved on.
  */
 export function useVoiceField({
   onTranscript,

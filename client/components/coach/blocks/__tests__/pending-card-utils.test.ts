@@ -9,6 +9,17 @@ const quickReplies = {
 } as CoachBlock;
 const block = (type: string) => ({ type }) as unknown as CoachBlock;
 
+it.each(["day_log", "week_plan", "grocery_list"])(
+  "holds a tall place for %s",
+  (type) => {
+    expect(pendingSlots([{ type } as unknown as CoachBlock])).toEqual(["tall"]);
+  },
+);
+
+it("holds a recipe's place for the user's own recipe", () => {
+  expect(pendingSlots([block("my_recipe")])).toEqual(["short"]);
+});
+
 describe("pendingSlots", () => {
   it("gives one slot per block the footer will show, in order", () => {
     expect(pendingSlots([trail, block("inline_chart"), quickReplies])).toEqual([

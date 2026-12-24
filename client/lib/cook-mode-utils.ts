@@ -188,10 +188,15 @@ export function remainingSeconds(endsAt: number, now: number): number {
   return Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
 
-interface CookIngredient {
+export interface CookIngredient {
   name: string;
   quantity?: string | number | null;
   unit?: string | null;
+}
+
+/** "2 cups kidney beans"; empty when there is nothing to say. */
+export function ingredientLine(i: CookIngredient): string {
+  return [i.quantity, i.unit?.trim(), i.name.trim()].filter(Boolean).join(" ");
 }
 
 /** The cards cook mode pages through; empty when the recipe has no steps. */
@@ -214,11 +219,7 @@ export function cookCards(recipe: {
     });
   });
   if (steps.length === 0) return [];
-  const ingredients = recipe.ingredients
-    .map((i) =>
-      [i.quantity, i.unit?.trim(), i.name.trim()].filter(Boolean).join(" "),
-    )
-    .filter(Boolean);
+  const ingredients = recipe.ingredients.map(ingredientLine).filter(Boolean);
   return ingredients.length > 0
     ? [{ kind: "ready", ingredients }, ...steps]
     : steps;

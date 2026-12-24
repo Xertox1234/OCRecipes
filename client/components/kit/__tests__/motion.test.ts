@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
 import { KIT_SPRINGS } from "@/constants/kit-motion";
-import { kitAnimate, useKitMotion } from "../motion";
+import { dockTransitions, kitAnimate, useKitMotion } from "../motion";
 
 describe("kitAnimate", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -39,5 +39,13 @@ describe("useKitMotion", () => {
     );
     const { result } = renderHook(() => useKitMotion());
     expect(result.current.reducedMotion).toBe(false);
+  });
+});
+
+describe("dockTransitions", () => {
+  it("slides a docked line up, and only fades it under Reduce Motion", () => {
+    expect(dockTransitions(false).entering).toBe(Reanimated.FadeInDown);
+    expect(dockTransitions(true).entering).toBe(Reanimated.FadeIn);
+    expect(dockTransitions(true).exiting).toBe(Reanimated.FadeOut);
   });
 });

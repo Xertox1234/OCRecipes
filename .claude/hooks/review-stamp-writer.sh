@@ -14,22 +14,53 @@
 # obtain a REVIEWED VALUE. A dispatched reviewer does not inherit the orchestrator's
 # worktree cwd (docs/AI_WORKFLOW.md:40) and this hook fires in that same ambient context,
 # so `git rev-parse HEAD` here would read the MAIN CHECKOUT — plausible-looking and
-# silently wrong. (One git call does happen, at the write step: review_stamp_dir derives
-# the repo KEY, not a reviewed value, and it is explicitly anchored to this script's own
-# directory there rather than to the ambient cwd. See the comment at that call.)
+# silently wrong. (One git call does happen, at the write step and in skip(): review_stamp_dir
+# derives the repo KEY, not a reviewed value, and both calls are explicitly anchored to this
+# script's own directory rather than to the ambient cwd. See the comment at the write step.)
 # Every field below is ASSERTED by the reviewer and BOUND by the merge
 # gate's comparison against the real PR head. That makes a stale or mis-scoped review
 # detectable; it does not make a fabricated one detectable.
 #
-# Fail-silent: any missing tool or unparseable payload exits 0 writing nothing. A missing
-# stamp denies the merge (fail-closed at the gate), so silence here is the safe direction.
+# Fail-closed, and no longer silent: any missing tool or unparseable payload exits 0 writing no
+# record, and for a roster reviewer one reason line goes to <stamp root>/skipped.log, except when
+# that root itself cannot be resolved (see skip() below). A missing stamp denies the merge
+# (fail-closed at the gate), so no-record is still the safe direction; the log only says which
+# exit was taken.
 set -uo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+case "${BASH_SOURCE[0]}" in */*) HERE="${BASH_SOURCE[0]%/*}" ;; *) HERE=. ;; esac
+AGENT_TYPE=""; SHA=""; TP=""; NHB=""
+
+# SKIP-REASON LOG. Every exit that leaves a roster reviewer WITHOUT a record goes through skip(),
+# which appends one tab-separated line to <stamp root>/skipped.log: UTC time, agent type, the
+# parsed sha (or -), a reason code, and the transcript FILE NAME. Never any report text -- the
+# line names the exit taken, nothing the reviewer wrote. Added 2026-12-21 after six silent
+# misses (four on #2431) took hours to diagnose (todo P1-2026-12-21); with the line it is one `tail`.
+# Best-effort and fail-closed: a log that cannot be written changes nothing, the exit is still
+# 0 with no record. The root comes from review_stamp_dir (same repo key, anchored to this
+# script's repo exactly as the write step below), so the reader and tests find it beside the
+# records; no reader lists the root's entries, and `find -name '*.json'` ignores this file.
+# NOT LOGGED, by construction: the stamp-path-lib-missing and stamp-dir-unresolved exits, because
+# the log lives in the root those exits failed to find (measured in #2434's review: no lib, no
+# line). Those mean the hook install itself is broken, not a review; absent log + absent record
+# therefore does NOT prove the hook never ran.
+skip() {  # $1 = reason code
+  local root
+  root=$( . "$HERE/lib/review-stamp-path.sh" 2>/dev/null && cd "$HERE/../.." 2>/dev/null \
+          && review_stamp_dir _ ) && root=${root%/_} && [ -n "$root" ] \
+    && mkdir -p "$root" 2>/dev/null \
+    && printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${AGENT_TYPE:--}" \
+         "${SHA:--}" "$1" "${TP:+${TP##*/}}" >>"$root/skipped.log" 2>/dev/null
+  exit 0
+}
+
+command -v jq >/dev/null 2>&1 || skip no-jq
 INPUT=$(cat)
 
-AGENT_TYPE=$(printf '%s' "$INPUT" | jq -r '.agent_type // empty' 2>/dev/null) || exit 0
-[ -n "$AGENT_TYPE" ] || exit 0
+AGENT_TYPE=$(printf '%s' "$INPUT" | jq -r '.agent_type // empty' 2>/dev/null) || skip bad-payload
+[ -n "$AGENT_TYPE" ] || skip no-agent-type
+# The two shape/roster exits below stay SILENT on purpose: a non-roster agent getting no record
+# is the expected outcome, not a miss worth a log line (case 90).
 # Defend the path segment: agent_type becomes a filename.
 case "$AGENT_TYPE" in *[!a-zA-Z0-9_-]*) exit 0 ;; esac
 # ROSTER ALLOW-LIST — spec §9 requires "a non-reviewer agent_type produces no stamp", and
@@ -113,7 +144,8 @@ fi
 #       transcripts, PR #1010 gate-lens review; pinned as cases 36-41), and a reviewer whose
 #       first report was itself a contract-bearing TEXT laundered the same way with no
 #       hand-back anywhere (PR #1012 confirmation review; cases 44-47). This guard keys on an
-#       OBJECTION in any hand-back body or any prior contract-bearing text, never on the mere
+#       OBJECTION in any hand-back body other than the delivered one, or in any prior
+#       contract-bearing text, never on the mere
 #       presence of one: one clean hand-back plus a clean text contradicts nothing and still
 #       stamps (case 40), a prior clean report text does not refuse (case 46), and an objection
 #       hand-back behind a plain WRAPPER still records `findings` through (b) below (case 36,
@@ -141,9 +173,20 @@ if [ -n "$TP" ] && [ -r "$TP" ] && grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
   # over an objection this hook could not read -- the fail-open direction, and the opposite of
   # guard (b), whose jq failure yields no substitution and no record. The cost is one
   # re-dispatch for a text-only review whose transcript is malformed (case 43).
-  HB_BODIES=$(jq -rs '[.[] | select(.type=="assistant") | .message.content[]?
+  # The DELIVERED hand-back is excluded by value, exactly as PRIOR_REPORTS excludes the
+  # delivered text below (same normalisation, same reasons). Claude Code 2.1.354 started
+  # filling `last_assistant_message` with the hand-back body itself, so $MSG and one of these
+  # bodies are the same report. Read unexcluded, that report's own [WARNING]/[SUGGESTION]
+  # lines counted as a PRIOR objection and vetoed its own record: every advisory review wrote
+  # nothing (6 in a row, 4 of them on PR #2431, 2026-12-21), while clean ones, carrying no severity word,
+  # still stamped (cases 81-83). Every OTHER hand-back is still read, so an earlier objection
+  # behind a delivered clean one still refuses (cases 84-85).
+  HB_BODIES=$(jq -rs --arg cur "$MSG" '[.[] | select(.type=="assistant") | .message.content[]?
                        | select(.type=="tool_use" and .name=="SubagentHandback")
-                       | .input.message // empty] | join("\n")' "$TP" 2>/dev/null) || exit 0
+                       | (.input.message // empty)
+                       | select((. | gsub("\r"; "") | sub("\\s+$"; ""))
+                                != ($cur | gsub("\r"; "") | sub("\\s+$"; "")))]
+                      | join("\n")' "$TP" 2>/dev/null) || skip guard-c-unreadable-transcript
   # PRIOR REPORTS DELIVERED AS TEXT COUNT TOO (confirmation review, 2026-09-22). A reviewer that
   # delivered its objection as a contract-bearing TEXT -- the majority delivery shape -- was
   # resumed, and re-issued a clean contract text launders exactly as the hand-back shape did,
@@ -164,10 +207,10 @@ if [ -n "$TP" ] && [ -r "$TP" ] && grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
                        | select(test("(^|\n)REVIEWED-SHA:"))
                        | select((. | gsub("\r"; "") | sub("\\s+$"; ""))
                                 != ($cur | gsub("\r"; "") | sub("\\s+$"; "")))]
-                      | join("\n")' "$TP" 2>/dev/null) || exit 0
+                      | join("\n")' "$TP" 2>/dev/null) || skip guard-c-unreadable-transcript
   if { [ -n "$HB_BODIES" ] && objection_in "$HB_BODIES"; } \
      || { [ -n "$PRIOR_REPORTS" ] && objection_in "$PRIOR_REPORTS"; }; then
-    exit 0
+    skip guard-c-prior-objection
   fi
 fi
 if [ -n "$TP" ] && [ -r "$TP" ] && ! grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
@@ -229,7 +272,7 @@ if [ -n "$TP" ] && [ -r "$TP" ] && ! grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
   # Both arms live in objection_in (defined above guard (c)), shared with that guard so the
   # two sites cannot drift on what an objection looks like.
   if objection_in "$MSG"; then
-    exit 0
+    skip guard-a-objection-in-delivered-text
   fi
   count_handbacks() {
     jq -rs '[.[] | select(.type=="assistant") | .message.content[]?
@@ -261,7 +304,7 @@ if [ -n "$TP" ] && [ -r "$TP" ] && ! grep -q '^REVIEWED-SHA:' <<<"$MSG"; then
     [ -n "$HANDBACK" ] && MSG="$HANDBACK"
   fi
 fi
-[ -n "$MSG" ] || exit 0
+[ -n "$MSG" ] || skip "empty-message${NHB:+ handbacks=$NHB}"
 
 # Normalize CRLF once, at ingest, rather than per-consumer. A CR that survives here is
 # not one symptom but three, and only the first was ever handled: (1) the verdict's
@@ -285,7 +328,7 @@ SHA=$(printf '%s\n' "$MSG" \
 # CRITICAL finding wrote <root>/1234567/security-auditor.json while the full-sha clean
 # review wrote <root>/<40-char>/code-reviewer.json, so the objection was invisible to
 # the gate. Refusing to write is the honest failure: the gate then says "no record".
-[ -n "$SHA" ] || exit 0
+[ -n "$SHA" ] || skip "no-reviewed-sha${NHB:+ handbacks=$NHB}"
 
 # Everything between REVIEWED-FILES: and the first line that is not a bare path. A blank
 # line inside the block is SKIPPED, not a terminator, and "blank" here means EMPTY OR
@@ -341,10 +384,10 @@ FILES=$(printf '%s\n' "$MSG" | awk '
   collecting && NF && /[[:space:]]/                  { collecting=0 }
   collecting && NF                                    { print }
 ' | LC_ALL=C sort -u)
-[ -n "$FILES" ] || exit 0
+[ -n "$FILES" ] || skip no-reviewed-files
 
 DIGEST=$(printf '%s\n' "$FILES" | shasum 2>/dev/null | cut -c1-16)
-[ -n "$DIGEST" ] || exit 0
+[ -n "$DIGEST" ] || skip digest-failed
 
 # --- union CRITICAL detection (over-detect on purpose) ------------------------
 # The five roster reviewer definitions (.claude/agents/{code-reviewer,server-reviewer,
@@ -468,7 +511,7 @@ elif [ "$LAST_LINE" = "No blocking findings." ] || [ "$LAST_LINE" = "No blocking
   # a truncated review never reaches this literal and writes nothing. Supersedes residual 3.
   VERDICT=advisory
 else
-  exit 0   # no findings section -> not a contract-compliant review -> write nothing
+  skip no-terminal-literal   # no findings section -> not a contract-compliant review -> write nothing
 fi
 
 # RESIDUALS — named explicitly, by CLASS, not by instance:
@@ -600,7 +643,7 @@ fi
 #    in a hand-back and then re-issued its report as plain text OVERWROTE its own `findings`
 #    record at that head (measured 2026-09-22 on constructed transcripts, PR #1010 review).
 #    Guard (c) above closes it on that path: whenever `$MSG` carries the contract, every
-#    hand-back body AND every prior contract-bearing text in the transcript is read through the
+#    hand-back body other than the delivered one AND every prior contract-bearing text in the transcript is read through the
 #    SAME two arms, and an objection in any of them writes nothing. So the set arm 2 can eat is
 #    still empty, AND a prior objection is no longer invisible in either delivery shape (the
 #    text-delivered shape was missed by the first version and caught in PR #1012's confirmation
@@ -640,9 +683,8 @@ fi
 #    and the dispatch prompt, which is outside this PR's two files.
 
 # --- write -------------------------------------------------------------------
-case "${BASH_SOURCE[0]}" in */*) HERE="${BASH_SOURCE[0]%/*}" ;; *) HERE=. ;; esac
-. "$HERE/lib/review-stamp-path.sh" 2>/dev/null || exit 0
-declare -F review_stamp_dir >/dev/null || exit 0
+. "$HERE/lib/review-stamp-path.sh" 2>/dev/null || skip stamp-path-lib-missing
+declare -F review_stamp_dir >/dev/null || skip stamp-path-lib-missing
 
 # ANCHOR THE LOOKUP TO THIS SCRIPT'S OWN REPO, NOT TO THE AMBIENT CWD. review_stamp_dir
 # runs `git rev-parse --git-common-dir` to derive its repo key, and this hook fires in the
@@ -656,9 +698,9 @@ declare -F review_stamp_dir >/dev/null || exit 0
 # switched off. `-global-` is also the one key two different repos can collide on.
 # The cd is confined to this subshell, so the header's "never run git against the ambient
 # cwd" invariant still holds for everything below.
-DIR=$(cd "$HERE/../.." 2>/dev/null && review_stamp_dir "$SHA") || exit 0
-[ -n "$DIR" ] || exit 0
-mkdir -p "$DIR" 2>/dev/null || exit 0
+DIR=$(cd "$HERE/../.." 2>/dev/null && review_stamp_dir "$SHA") || skip stamp-dir-unresolved
+[ -n "$DIR" ] || skip stamp-dir-unresolved
+mkdir -p "$DIR" 2>/dev/null || skip mkdir-failed
 
 # `unresolved` is kept as the field name the brief's Task 4/5 interface already documents
 # (Task 5 recomputes/consumes it under this name) — but its CONTENTS are wider than the
@@ -682,6 +724,6 @@ jq -n \
      unresolved: ($criticals | if . == "" then [] else split("\n") | map(select(. != "")) end),
      written_by: "review-stamp-writer.sh",
      written_at: $at
-   }' > "$DIR/${AGENT_TYPE}.json" 2>/dev/null || exit 0
+   }' > "$DIR/${AGENT_TYPE}.json" 2>/dev/null || skip write-failed
 
 exit 0

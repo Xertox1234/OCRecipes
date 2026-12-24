@@ -32,10 +32,14 @@ function cap(kinds: OptionalCardKind[], enabled = true): CardCapability {
     quickLog: false,
     dayProgress: false,
     weekProgress: false,
+    weekPlan: false,
+    groceryList: false,
+    myRecipe: false,
     moreCharts: false,
     labelCompare: false,
     weeklyReport: false,
     layoutPanel: false,
+    scanButton: false,
   };
 }
 

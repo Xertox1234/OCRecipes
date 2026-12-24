@@ -26,15 +26,18 @@ describe("writeCardRefreshKeys", () => {
       ["/api/meal-plan"],
       ["/api/meal-plan/recipes"],
       ["/api/recipes/browse"],
+      ["/api/recipes/search"],
       ["/api/daily-budget"],
       ["/api/meal-plan/grocery-lists"],
+      ["/api/daily-summary", "log"],
     ]);
   });
 
-  it("a pantry card refreshes the pantry and its expiring list", () => {
+  it("a pantry card refreshes the pantry and its expiring list, and pantry searches", () => {
     expect(writeCardRefreshKeys("pantry")).toEqual([
       ["/api/pantry"],
       ["/api/pantry/expiring"],
+      ["/api/recipes/search", { pantry: true }],
     ]);
   });
 
@@ -46,9 +49,10 @@ describe("writeCardRefreshKeys", () => {
     ]);
   });
 
-  it("an allergy card refreshes the dietary profile", () => {
+  it("an allergy card refreshes the dietary profile and Safe for me searches", () => {
     expect(writeCardRefreshKeys("allergy")).toEqual([
       ["/api/user/dietary-profile"],
+      ["/api/recipes/search", { safeForMe: true }],
     ]);
   });
 
@@ -62,6 +66,7 @@ describe("writeCardRefreshKeys", () => {
     expect(writeCardRefreshKeys("family")).toEqual([
       ["/api/family-profiles"],
       ["/api/meal-plan"],
+      ["/api/daily-summary", "log"],
     ]);
   });
 

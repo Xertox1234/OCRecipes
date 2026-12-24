@@ -36,6 +36,7 @@ import type { ChatConversation } from "@/types/api";
  *   - deletes: useDeleteGroceryList, useDeleteSavedItem, useDiscardItem
  *   - one-way actions, not on/off: useDismissCarouselRecipe, useAcknowledgeReminders,
  *     useAddGroceryItemToPantry, useMarkPendingRecipeTurn
+ *   - reports: useReportRecipe (offline it waits in offline-queue.ts, not here)
  *   - AI / upload / streaming calls (long-running, not replayable): chat send,
  *     label / menu / receipt / photo scans, nutrition lookup, food parse,
  *     meal suggestions, inspired suggestions, cook sessions

@@ -443,6 +443,7 @@ export const AccessibilityInfo = {
 };
 
 export const Keyboard = {
+  isVisible: () => false,
   dismiss: () => {},
   addListener: () => ({ remove: () => {} }),
 };

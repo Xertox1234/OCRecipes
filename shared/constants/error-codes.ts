@@ -10,6 +10,8 @@ export const ErrorCode = {
   RATE_LIMITED: "RATE_LIMITED",
   PREMIUM_REQUIRED: "PREMIUM_REQUIRED",
   LIMIT_REACHED: "LIMIT_REACHED",
+  /** The user has as many grocery lists as they can. */
+  GROCERY_LISTS_FULL: "GROCERY_LISTS_FULL",
   UNAUTHORIZED: "UNAUTHORIZED",
   EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",
   /** Uniform reset-password failure: wrong, expired, used-up, or no code — never says which. */
@@ -61,6 +63,8 @@ export const ErrorCode = {
   TIMEOUT: "TIMEOUT",
   PARSE_ERROR: "PARSE_ERROR",
   RESPONSE_TOO_LARGE: "RESPONSE_TOO_LARGE",
+  /** We stopped sharing this recipe after a report; its author can't share it again. */
+  RECIPE_TAKEN_DOWN: "RECIPE_TAKEN_DOWN",
   // Subscription / IAP entitlement errors
   MISSING_TRANSACTION_ID: "MISSING_TRANSACTION_ID",
   SUBSCRIPTION_ALREADY_LINKED: "SUBSCRIPTION_ALREADY_LINKED",

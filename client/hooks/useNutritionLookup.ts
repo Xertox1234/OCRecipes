@@ -25,7 +25,7 @@ import type { NutritionDetailScreenNavigationProp } from "@/types/navigation";
 import {
   scaleNutrition,
   getServingSizeOptions,
-  type ValidatedNutrition,
+  normalizeLookupBasis,
   type NutritionPer100g,
   type ServingSizeInfo,
 } from "@/lib/serving-size-utils";
@@ -186,6 +186,14 @@ export function useNutritionLookup(params: {
 
   // Build serving size options — works with or without validatedData
   const servingOptions = useMemo(() => {
+    // Every choice is in grams. A result with neither a serving weight nor
+    // per-100g values can't be scaled to any of them, only counted.
+    if (
+      lookup.validatedData?.servingInfo.grams === null &&
+      lookup.validatedData.per100g.calories === undefined
+    ) {
+      return [];
+    }
     const info: ServingSizeInfo = lookup.validatedData?.servingInfo ?? {
       displayLabel: lookup.nutrition?.servingSize || "100g",
       grams: lookup.servingSizeGrams || 100,
@@ -435,47 +443,32 @@ export function useNutritionLookup(params: {
         );
         if (res.ok) {
           const data = await res.json();
-          const manualNutrition: NutritionData = {
-            productName: data.name || query.trim(),
-            servingSize: data.servingSize || "100g",
-            calories: data.calories,
-            protein: data.protein,
-            carbs: data.carbs,
-            fat: data.fat,
-            fiber: data.fiber,
-            sugar: data.sugar,
-            sodium: data.sodium,
-            barcode: barcode || undefined,
-          };
-
-          // Set up per100g validated data for serving controls
-          const per100g: NutritionPer100g = {
-            calories: data.calories,
-            protein: data.protein,
-            carbs: data.carbs,
-            fat: data.fat,
-            fiber: data.fiber,
-            sugar: data.sugar,
-            sodium: data.sodium,
-          };
-          const manualValidated: ValidatedNutrition = {
-            per100g,
-            perServing: per100g,
-            servingInfo: {
-              displayLabel: "100g",
-              grams: 100,
-              wasCorrected: false,
+          const validated = normalizeLookupBasis(
+            {
+              calories: data.calories,
+              protein: data.protein,
+              carbs: data.carbs,
+              fat: data.fat,
+              fiber: data.fiber,
+              sugar: data.sugar,
+              sodium: data.sodium,
             },
-            isServingDataTrusted: false,
-          };
+            data.servingSize,
+          );
+          const { displayLabel, grams } = validated.servingInfo;
 
           setLookup((prev) => ({
             ...prev,
             showManualSearch: false,
-            servingSizeGrams: 100,
-            isPer100g: true,
-            nutrition: manualNutrition,
-            validatedData: manualValidated,
+            servingSizeGrams: grams,
+            isPer100g: grams === 100,
+            nutrition: {
+              ...validated.perServing,
+              productName: data.name || query.trim(),
+              servingSize: displayLabel,
+              barcode: barcode || undefined,
+            },
+            validatedData: validated,
           }));
         } else {
           setLookup((prev) => ({

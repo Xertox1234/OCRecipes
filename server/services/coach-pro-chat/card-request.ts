@@ -21,7 +21,11 @@ export const CARD_KINDS = [
   "plan_shop",
   "quick_log",
   "day_progress",
+  "day_log",
   "week_progress",
+  "week_plan",
+  "grocery_list",
+  "my_recipe",
   "more_charts",
   "label_compare",
   "weekly_report",
@@ -29,6 +33,7 @@ export const CARD_KINDS = [
   "reminders",
   "family",
   "family_allergy",
+  "scan_button",
 ] as const;
 
 export type CardKind = (typeof CARD_KINDS)[number];
@@ -83,11 +88,16 @@ export type CardTurnFlags = Pick<
   | "planShopCard"
   | "quickLog"
   | "dayProgressCard"
+  | "dayLogCard"
   | "weekProgressCard"
+  | "weekPlanCard"
+  | "groceryListCard"
+  | "myRecipeCard"
   | "moreCharts"
   | "labelCompareCard"
   | "weeklyReportCard"
   | "layoutPanelCard"
+  | "scanButton"
 >;
 
 /** The turn's card flags from what the app declared and the user's plan. */
@@ -123,8 +133,18 @@ export function cardTurnFlags(
     // Coach roadmap T2: the app shows a food log applied at once, with Undo.
     quickLog: has("quick_log"),
     // Coach roadmap T3: the app draws a day progress card and keeps it current.
-    dayProgressCard: has("day_progress"),
+    // The day log answers the same request, so an app that draws only that one
+    // still has the Coach told it can ask for the day.
+    dayProgressCard: has("day_progress") || has("day_log"),
+    // Coach v2 Phase 4: the app draws the day log, sent in its place.
+    dayLogCard: has("day_log"),
     weekProgressCard: has("week_progress"),
+    // Coach v2 Phase 4: the app draws the week of planned meals.
+    weekPlanCard: has("week_plan"),
+    // Coach v2 Phase 4: the app draws one of the user's grocery lists.
+    groceryListCard: has("grocery_list"),
+    // Coach v2 Phase 4: the app draws one of the user's own recipes.
+    myRecipeCard: has("my_recipe"),
     // Coach roadmap T4: the app draws ring, sparkline and heatmap charts.
     moreCharts: has("more_charts"),
     // T4: the app draws two scanned products side by side.
@@ -133,5 +153,7 @@ export function cardTurnFlags(
     weeklyReportCard: has("weekly_report"),
     // Coach roadmap C5: the app draws the layout panel.
     layoutPanelCard: has("layout_panel"),
+    // The app can open the chat's barcode scanner from a card.
+    scanButton: has("scan_button"),
   };
 }

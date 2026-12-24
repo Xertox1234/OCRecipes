@@ -67,6 +67,24 @@ describe("ServingControls — serving size radio semantics", () => {
 describe("ServingControls — serving of unknown weight", () => {
   const unknownWeightProps = { ...baseProps, servingSizeGrams: null };
 
+  it("offers only the servings count when there are no gram choices", () => {
+    const recalculateNutrition = vi.fn();
+    renderComponent(
+      <ServingControls
+        {...unknownWeightProps}
+        servingOptions={[]}
+        recalculateNutrition={recalculateNutrition}
+      />,
+    );
+
+    // Custom takes grams too, so it goes with the rest.
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByLabelText("Enter custom serving size")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Increase serving quantity"));
+    expect(recalculateNutrition).toHaveBeenCalledExactlyOnceWith(null, 1.5);
+  });
+
   it("marks no serving chip active when the serving weight is unknown", () => {
     renderComponent(<ServingControls {...unknownWeightProps} />);
 

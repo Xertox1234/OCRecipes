@@ -1,4 +1,4 @@
-// server/services/recipe-finder/fallback-text.ts
+// shared/lib/finder-fallback-text.ts
 // §3.2: every finder message's `content` must stand on its own — an app
 // build without the finder component shows exactly this text, and the typed
 // "generate" / "none of these" guard is how it keeps going.
@@ -78,4 +78,22 @@ export function finderFallbackText(block: FinderBlock): string {
       }
     }
   }
+}
+
+/**
+ * A reply with a search card is saved as the Coach's own opening words (if
+ * any), then the card in words for apps that can't draw it. Parts the two, so
+ * an app that draws the card can still show what the Coach said. Text it does
+ * not know (an older wording) counts as the card's.
+ */
+export function splitFinderText(
+  content: string,
+  block: FinderBlock,
+): { lead: string; card: string } {
+  const known = [finderFallbackText(block)];
+  // The Coach's offer is saved without the hint for older apps.
+  if (block.type === "recipe_offer") known.push(OFFER_TEXT);
+  const card = known.find((text) => content.endsWith(text));
+  if (card === undefined) return { lead: "", card: content };
+  return { lead: content.slice(0, -card.length).trim(), card };
 }

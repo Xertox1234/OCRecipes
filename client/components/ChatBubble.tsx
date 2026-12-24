@@ -162,6 +162,8 @@ const styles = StyleSheet.create({
   },
   bubbleRowUser: {
     justifyContent: "flex-end",
+    // Cards and reply chips have a gap above them but none below.
+    marginTop: Spacing.md,
   },
   bubbleRowAssistant: {
     justifyContent: "flex-start",

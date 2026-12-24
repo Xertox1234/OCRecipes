@@ -25,10 +25,15 @@ export interface CardCapability {
   quickLog: boolean;
   dayProgress: boolean;
   weekProgress: boolean;
+  weekPlan: boolean;
+  groceryList: boolean;
+  myRecipe: boolean;
   moreCharts: boolean;
   labelCompare: boolean;
   weeklyReport: boolean;
   layoutPanel: boolean;
+  /** A card can open the chat's barcode scanner. */
+  scanButton: boolean;
 }
 
 /** Write cards ride on Coach Pro's blocks; the free tier never gets them. */
@@ -48,10 +53,14 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
     quickLog: on(params.quickLog),
     dayProgress: on(params.dayProgressCard),
     weekProgress: on(params.weekProgressCard),
+    weekPlan: on(params.weekPlanCard),
+    groceryList: on(params.groceryListCard),
+    myRecipe: on(params.myRecipeCard),
     moreCharts: on(params.moreCharts),
     labelCompare: on(params.labelCompareCard),
     weeklyReport: on(params.weeklyReportCard),
     layoutPanel: on(params.layoutPanelCard),
+    scanButton: on(params.scanButton),
   };
 }
 

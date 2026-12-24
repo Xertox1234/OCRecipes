@@ -3,7 +3,28 @@ import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from "expo-speech-recognition";
+import { setMicLive } from "@/lib/mic-live";
+import {
+  abortSession,
+  claimMicrophone,
+  hasMicrophone,
+  onDeviceFailed,
+  releaseMicrophone,
+  sessionEnded,
+  setOnDeviceFailed,
+  type SpeechListener,
+} from "@/lib/speech-session";
 import { VOLUME_SILENT } from "@/lib/volume-scale";
+
+/** Ask for on-device recognition when the phone has it and it has not failed. */
+function wantsOnDevice(): boolean {
+  if (onDeviceFailed()) return false;
+  try {
+    return ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+  } catch {
+    return false;
+  }
+}
 
 /** Nothing was heard, the microphone was refused, or recognition failed. */
 export type SpeechErrorKind = "no-speech" | "not-allowed" | "failed";
@@ -24,15 +45,36 @@ export function useSpeechToText() {
   // window before the async "start" event sets activeRef, so unmount cleanup
   // still aborts a recognizer that is spinning up.
   const startedRef = useRef(false);
+  // Whether the running session asked for on-device recognition.
+  const onDeviceRef = useRef(false);
+  // The start() still wanted: a cancel or an unmount withdraws it while the
+  // permission or the old session's end is awaited.
+  const wantedRef = useRef<object | null>(null);
+
+  const me = useRef<SpeechListener>({ lost: () => {} });
+  useEffect(() => {
+    me.current.lost = () => {
+      setMicLive(false);
+      activeRef.current = false;
+      startedRef.current = false;
+      setIsListening(false);
+      setVolume(VOLUME_SILENT);
+    };
+  }, []);
 
   useSpeechRecognitionEvent("start", () => {
+    if (!hasMicrophone(me.current)) return;
     activeRef.current = true;
+    setMicLive(true);
     setIsListening(true);
     setError(null);
     setErrorKind(null);
   });
 
   useSpeechRecognitionEvent("end", () => {
+    sessionEnded();
+    if (!hasMicrophone(me.current)) return;
+    setMicLive(false);
     activeRef.current = false;
     startedRef.current = false;
     setIsListening(false);
@@ -47,12 +89,30 @@ export function useSpeechToText() {
   });
 
   useSpeechRecognitionEvent("error", (event) => {
+    if (!hasMicrophone(me.current)) return;
+    setMicLive(false);
     activeRef.current = false;
     startedRef.current = false;
     setIsListening(false);
     setVolume(VOLUME_SILENT);
 
-    switch (event.error) {
+    const wasOnDevice = onDeviceRef.current;
+    onDeviceRef.current = false;
+    if (
+      wasOnDevice &&
+      event.error !== "aborted" &&
+      event.error !== "no-speech" &&
+      event.error !== "speech-timeout"
+    ) {
+      setOnDeviceFailed(true);
+    }
+
+    // Permission was granted just before start(), so an on-device
+    // "not-allowed" is iOS saying the on-device model is missing: a retry
+    // (now on the speech service) works, so say so rather than blame the mic.
+    const kind =
+      wasOnDevice && event.error === "not-allowed" ? "failed" : event.error;
+    switch (kind) {
       case "aborted":
         // Our own abort() (cancelListening, unmount), not a failure.
         break;
@@ -79,6 +139,8 @@ export function useSpeechToText() {
   });
 
   const startListening = useCallback(async () => {
+    const wanted = {};
+    wantedRef.current = wanted;
     setTranscript("");
     setIsFinal(false);
     setError(null);
@@ -86,33 +148,48 @@ export function useSpeechToText() {
 
     const permissions =
       await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (wantedRef.current !== wanted) return;
     if (!permissions.granted) {
       setError("Microphone or speech recognition permission not granted.");
       setErrorKind("not-allowed");
       return;
     }
 
+    const mine = await claimMicrophone(
+      me.current,
+      () => wantedRef.current === wanted,
+    );
+    if (!mine) return;
     startedRef.current = true;
+    onDeviceRef.current = wantsOnDevice();
     ExpoSpeechRecognitionModule.start({
       lang: "en-US",
       interimResults: true,
       continuous: false,
       addsPunctuation: true,
+      // Keeps the audio on the phone where it can (owner 2026-12-20);
+      // Android's punctuation also only works on-device.
+      requiresOnDeviceRecognition: onDeviceRef.current,
       volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
     });
   }, []);
 
   const stopListening = useCallback(() => {
+    wantedRef.current = null;
     startedRef.current = false;
-    ExpoSpeechRecognitionModule.stop();
+    if (hasMicrophone(me.current)) ExpoSpeechRecognitionModule.stop();
   }, []);
 
   // Ends at once and throws away what was heard: stop() would still deliver
   // a final result, which a caller that auto-sends would send.
   const cancelListening = useCallback(() => {
+    wantedRef.current = null;
     activeRef.current = false;
     startedRef.current = false;
-    ExpoSpeechRecognitionModule.abort();
+    if (hasMicrophone(me.current)) {
+      setMicLive(false);
+      abortSession();
+    }
     setIsListening(false);
     setVolume(VOLUME_SILENT);
     setTranscript("");
@@ -125,10 +202,11 @@ export function useSpeechToText() {
   // startedRef (set synchronously at start()) so it also covers the window before
   // the async "start" event fires, and stays quiet on a truly idle unmount.
   useEffect(() => {
+    const mine = me.current;
     return () => {
-      if (startedRef.current) {
-        ExpoSpeechRecognitionModule.abort();
-      }
+      wantedRef.current = null;
+      if (startedRef.current) abortSession();
+      releaseMicrophone(mine);
     };
   }, []);
 

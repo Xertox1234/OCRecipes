@@ -15,8 +15,17 @@ vi.mock("@/components/coach/blocks", () => ({
     onWriteCardEdit?: (id: string, e: object) => void;
     onQuickReply?: (m: string, k?: string) => void;
     blockKey?: string;
+    askAgain?: { onPress: () => void; disabled: boolean };
+    finder?: { onLockedButton: () => void };
+    adjustChoices?: Map<string, unknown>;
   }) => (
     <span>
+      {p.finder ? (
+        <button onClick={p.finder.onLockedButton}>locked</button>
+      ) : null}
+      {p.adjustChoices && p.block.type === "recipe_results"
+        ? `choices ${p.adjustChoices.size} `
+        : null}
       {p.onQuickReply ? (
         <>
           <button onClick={() => p.onQuickReply?.("hi")}>
@@ -26,6 +35,11 @@ vi.mock("@/components/coach/blocks", () => ({
             {`ask ${p.blockKey}`}
           </button>
         </>
+      ) : null}
+      {p.askAgain ? (
+        <button disabled={p.askAgain.disabled} onClick={p.askAgain.onPress}>
+          ask again
+        </button>
       ) : null}
       {`card ${p.block.type} ${p.isActive ? "active" : "read-only"}`}
       {p.writeCardEdits ? ` edits ${p.writeCardEdits.counts?.join(",")}` : ""}
@@ -57,11 +71,17 @@ const blocks = [
     },
   },
   { type: "quick_replies", options: [{ label: "More", message: "More" }] },
-  { type: "recipe_results", results: [] },
 ] as unknown as CoachBlock[];
+
+const search = {
+  finder: { onAction: vi.fn(), onLockedButton: vi.fn(), onOpenItem: vi.fn() },
+  adjustChoices: new Map(),
+  finderPaused: false,
+};
 
 const host = (live: boolean) => (
   <CoachCardHost
+    {...search}
     messageId={5}
     blocks={blocks}
     content="Here you go"
@@ -83,11 +103,84 @@ describe("CoachCardHost", () => {
     expect(screen.getByText("card quick_replies active")).toBeTruthy();
   });
 
-  it("keeps recipe finder cards as a receipt that does not open", () => {
-    renderComponent(host(true));
-    expect(screen.queryByText(/card recipe_results/)).toBeNull();
-    expect(screen.getByLabelText("Recipes found")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Recipes found" })).toBeNull();
+  describe("recipe search cards", () => {
+    const results = {
+      type: "recipe_results",
+      source: "community",
+      items: [{ id: 1 }, { id: 2 }],
+      flow: { flowId: "f1" },
+    } as unknown as CoachBlock;
+    const finder = (onLockedButton = vi.fn()) => ({
+      ...search.finder,
+      onLockedButton,
+    });
+    const props = {
+      messageId: 5,
+      blocks: [results],
+      content: "1. Soup",
+      live: true,
+      liveCardId: null,
+      replyInFlight: false,
+      usedKeys: new Set<string>(),
+      onAction: vi.fn(),
+      onQuickReply: vi.fn(),
+      cardEdits: {},
+      onWriteCardEdit: vi.fn(),
+      adjustChoices: search.adjustChoices,
+      finderPaused: false,
+    };
+
+    it("act on the newest reply, with the screen's search handlers", () => {
+      const onLocked = vi.fn();
+      renderComponent(<CoachCardHost {...props} finder={finder(onLocked)} />);
+      expect(screen.getByText(/card recipe_results active/)).toBeTruthy();
+      expect(screen.getByText(/choices 0/)).toBeTruthy();
+      fireEvent.click(screen.getByText("locked"));
+      expect(onLocked).toHaveBeenCalledTimes(1);
+    });
+
+    it("stop acting while an answer is on its way", () => {
+      renderComponent(
+        <CoachCardHost {...props} replyInFlight finder={finder()} />,
+      );
+      expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
+    });
+
+    it("are off during a voice call", () => {
+      renderComponent(
+        <CoachCardHost {...props} finder={finder()} finderPaused />,
+      );
+      expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
+    });
+
+    it("go off when a voice call starts under them", () => {
+      const same = finder();
+      const { rerender } = renderComponent(
+        <CoachCardHost {...props} finder={same} />,
+      );
+      expect(screen.getByText(/card recipe_results active/)).toBeTruthy();
+      rerender(<CoachCardHost {...props} finder={same} finderPaused />);
+      expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
+    });
+
+    it("fold on an older reply and open read-only", () => {
+      renderComponent(
+        <CoachCardHost {...props} live={false} finder={finder()} />,
+      );
+      expect(screen.queryByText(/card recipe_results/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "2 recipes found" }));
+      expect(screen.getByText(/card recipe_results read-only/)).toBeTruthy();
+    });
+
+    it("follow a change to the handlers (an idea being made)", () => {
+      const next = vi.fn();
+      const { rerender } = renderComponent(
+        <CoachCardHost {...props} finder={finder()} />,
+      );
+      rerender(<CoachCardHost {...props} finder={finder(next)} />);
+      fireEvent.click(screen.getByText("locked"));
+      expect(next).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("folds an older reply's cards to receipts and drops one-time controls", () => {
@@ -102,9 +195,30 @@ describe("CoachCardHost", () => {
     expect(screen.getByText("card recipe_card read-only")).toBeTruthy();
   });
 
+  it("takes no space on an older reply with only one-time controls", () => {
+    const { container } = renderComponent(
+      <CoachCardHost
+        messageId={5}
+        blocks={[{ type: "quick_replies", options: [] }]}
+        content=""
+        live={false}
+        liveCardId={null}
+        replyInFlight={false}
+        usedKeys={new Set<string>()}
+        onAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+        {...search}
+      />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+
   it("draws nothing for a reply without cards", () => {
     const { container } = renderComponent(
       <CoachCardHost
+        {...search}
         messageId={6}
         blocks={[]}
         content="Just text"
@@ -131,6 +245,7 @@ describe("CoachCardHost", () => {
     } as unknown as CoachBlock;
     renderComponent(
       <CoachCardHost
+        {...search}
         messageId={7}
         blocks={[card]}
         content=""
@@ -159,6 +274,7 @@ describe("CoachCardHost", () => {
     } as unknown as CoachBlock;
     renderComponent(
       <CoachCardHost
+        {...search}
         messageId={7}
         blocks={[card, blocks[1]]}
         content=""
@@ -181,6 +297,7 @@ describe("CoachCardHost", () => {
     const onQuickReply = vi.fn();
     renderComponent(
       <CoachCardHost
+        {...search}
         messageId={5}
         blocks={blocks}
         content="Here you go"
@@ -198,6 +315,79 @@ describe("CoachCardHost", () => {
     expect(onQuickReply).toHaveBeenLastCalledWith("hi", "5-0");
     fireEvent.click(screen.getAllByText(/^ask 5-/)[0]);
     expect(onQuickReply).toHaveBeenLastCalledWith("hi", "5-0:plan");
+  });
+
+  describe("a save card that closed", () => {
+    const closed = (status: string) =>
+      [
+        {
+          type: "write_card",
+          kind: "food",
+          status,
+          cardId: "c1",
+          payload: {},
+        },
+      ] as unknown as CoachBlock[];
+    const old = {
+      ...search,
+      messageId: 7,
+      blocks: closed("expired"),
+      content: "",
+      live: false,
+      liveCardId: null,
+      replyInFlight: false,
+      usedKeys: new Set<string>(),
+      onAction: vi.fn(),
+      onQuickReply: vi.fn(),
+      cardEdits: {},
+      onWriteCardEdit: vi.fn(),
+      askText: "Log two eggs",
+    };
+
+    it("shows its line on an older reply, with nothing to open", () => {
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+      expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+      rerender(<CoachCardHost {...old} blocks={closed("replaced")} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+    });
+
+    it("keeps the line of a card saved on an older reply, for its Undo", () => {
+      const { rerender } = renderComponent(
+        <CoachCardHost {...old} blocks={closed("live")} liveCardId="c1" />,
+      );
+      expect(screen.getByText(/card write_card active/)).toBeTruthy();
+      rerender(<CoachCardHost {...old} blocks={closed("saved")} />);
+      expect(screen.getByText("card write_card read-only")).toBeTruthy();
+      expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+    });
+
+    it("sends the question again, once", () => {
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      fireEvent.click(screen.getByText("ask again"));
+      expect(old.onQuickReply.mock.calls).toEqual([
+        ["Log two eggs", "7-0:again"],
+      ]);
+      rerender(<CoachCardHost {...old} usedKeys={new Set(["7-0:again"])} />);
+      expect(screen.queryByText("ask again")).toBeNull();
+    });
+
+    it("waits for an answer on its way or a voice call", () => {
+      const off = () => screen.getByText("ask again").hasAttribute("disabled");
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      expect(off()).toBe(false);
+      rerender(<CoachCardHost {...old} replyInFlight />);
+      expect(off()).toBe(true);
+      rerender(<CoachCardHost {...old} />);
+      rerender(<CoachCardHost {...old} finderPaused />);
+      expect(off()).toBe(true);
+    });
+
+    it("is not offered without a question to send", () => {
+      const { rerender } = renderComponent(<CoachCardHost {...old} />);
+      rerender(<CoachCardHost {...old} askText={null} />);
+      expect(screen.queryByText("ask again")).toBeNull();
+    });
   });
 
   it("moves the screen reader to a card opened from its receipt", () => {

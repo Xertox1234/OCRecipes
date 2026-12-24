@@ -209,8 +209,11 @@ export default function HomeScreen() {
   const importSheetRef = useRef<BottomSheetModal>(null);
 
   // "Why hide this recipe?" — owned here for the same .present() reason.
-  const { open: openDismissReasonSheet, DismissReasonSheet } =
-    useDismissReasonSheet();
+  const {
+    open: openDismissReasonSheet,
+    isOpen: isDismissReasonSheetOpen,
+    DismissReasonSheet,
+  } = useDismissReasonSheet();
 
   // Imperative host — see useSheetBackHandler's JSDoc for onSheetChange/onSheetAnimate semantics.
   const {
@@ -228,6 +231,7 @@ export default function HomeScreen() {
   const handleImportSheetClosed = useCallback(() => {
     setIsImportSheetOpen(false);
   }, []);
+  const isSheetOpen = isImportSheetOpen || isDismissReasonSheetOpen;
 
   const renderImportSheetBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -624,8 +628,8 @@ export default function HomeScreen() {
         // hide it explicitly or screen readers focus an invisible button.
         accessibilityElementsHidden={!isBarVisible}
         // This bar is a SIBLING of the ScrollView below (not a descendant),
-        // so the ScrollView's own Android trap (isImportSheetOpen further
-        // down) does not cover it — it needs the same isImportSheetOpen
+        // so the ScrollView's own Android trap (isSheetOpen further
+        // down) does not cover it — it needs the same isSheetOpen
         // condition composed in directly. Found in review (2026-09-23):
         // the bar's own isBarVisible-driven exclusion is independent of
         // sheet state, so a TalkBack user could reach this Pressable behind
@@ -634,7 +638,7 @@ export default function HomeScreen() {
         // page, so isBarVisible is very likely already true by the time
         // this sheet opens in practice).
         importantForAccessibility={
-          isBarVisible && !isImportSheetOpen ? "auto" : "no-hide-descendants"
+          isBarVisible && !isSheetOpen ? "auto" : "no-hide-descendants"
         }
       >
         <Pressable
@@ -692,14 +696,12 @@ export default function HomeScreen() {
         scrollIndicatorInsets={{ bottom: insets.bottom }}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
-        // Android TalkBack background focus trap while the import sheet is
+        // Android TalkBack background focus trap while either sheet is
         // open — see docs/solutions/conventions/
         // in-screen-overlay-needs-android-focus-trap-2026-06-22.md. iOS is
         // already trapped separately via accessibilityViewIsModal on the
         // sheet's own content root, so no accessibilityElementsHidden here.
-        importantForAccessibility={
-          isImportSheetOpen ? "no-hide-descendants" : "auto"
-        }
+        importantForAccessibility={isSheetOpen ? "no-hide-descendants" : "auto"}
         onScroll={scrollHandler}
         onScrollBeginDrag={() => {
           if (switchTimerRef.current) {
@@ -854,6 +856,7 @@ export default function HomeScreen() {
         text={scanTipText}
         visible={scanTip.visible}
         onDismiss={scanTip.dismiss}
+        behindSheet={isSheetOpen}
         pointer="down"
         style={[
           styles.scanTip,

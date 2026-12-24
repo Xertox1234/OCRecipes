@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { invalidateFoodLogQueries } from "@/lib/food-log-invalidation";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type {
@@ -50,6 +51,9 @@ export function useBatchConfirm() {
         invalidateFoodLogQueries(queryClient);
       } else if (destination === "pantry") {
         void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
+        void queryClient.invalidateQueries({
+          queryKey: RECIPE_SEARCH_KEYS.pantry,
+        });
       } else if (destination === "grocery_list") {
         void queryClient.invalidateQueries({
           queryKey: ["/api/meal-plan/grocery-lists"],

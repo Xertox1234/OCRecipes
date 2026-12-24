@@ -34,6 +34,51 @@ export function isWeekProgressRequest(raw: unknown): boolean {
   return weekProgressRequestSchema.safeParse(raw).success;
 }
 
+// Coach v2 Phase 4, the week plan card: the request names nothing (always the
+// seven days from today). Not strict, like the rest.
+const weekPlanRequestSchema = z.object({ type: z.literal("week_plan") });
+
+/** Whether a model-authored block asks for the week plan card. */
+export function isWeekPlanRequest(raw: unknown): boolean {
+  return weekPlanRequestSchema.safeParse(raw).success;
+}
+
+// Coach v2 Phase 4, the grocery list card: the request names a list by the id
+// get_grocery_lists gave, or none for the newest. A bad id refuses the card,
+// since the newest list would be the wrong one. Not strict, like the rest.
+const groceryListRequestSchema = z.object({
+  type: z.literal("grocery_list"),
+  listId: z.number().int().positive().max(2147483647).nullish(),
+});
+
+export interface GroceryListRequest {
+  /** Absent: the newest list. */
+  listId?: number;
+}
+
+/** The list a model-authored grocery_list block asks for, if it is one. */
+export function readGroceryListRequest(
+  raw: unknown,
+): GroceryListRequest | undefined {
+  const parsed = groceryListRequestSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const { listId } = parsed.data;
+  return listId == null ? {} : { listId };
+}
+
+// Coach v2 Phase 4, the card for the user's own recipe: the request names it by
+// the id get_my_recipes gave, never its figures. Not strict, like the rest.
+const myRecipeRequestSchema = z.object({
+  type: z.literal("my_recipe"),
+  recipeId: z.number().int().positive().max(2147483647),
+});
+
+/** The recipe a model-authored my_recipe block names, if it is one. */
+export function readMyRecipeRequest(raw: unknown): number | undefined {
+  const parsed = myRecipeRequestSchema.safeParse(raw);
+  return parsed.success ? parsed.data.recipeId : undefined;
+}
+
 // Coach roadmap T4, the compare card: the request names two scans by the
 // ids get_recent_scans gave, never their numbers. Not strict, like the rest.
 // A scan id is a 32-bit serial: a bigger number is no scan, and would only

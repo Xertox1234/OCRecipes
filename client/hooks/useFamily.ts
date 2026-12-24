@@ -11,7 +11,11 @@ import {
   type FamilyProfileInput,
 } from "@shared/types/family";
 import { apiRequest } from "@/lib/query-client";
-import { QUERY_KEYS, familyProfilesKey } from "@/lib/query-keys";
+import {
+  QUERY_KEYS,
+  familyProfilesKey,
+  isPlannedMealsQuery,
+} from "@/lib/query-keys";
 import { dietaryProfileQueryOptions } from "@/hooks/useDietaryProfile";
 import { usePlanCheck } from "@/hooks/usePlanCheck";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
@@ -121,10 +125,6 @@ export function useFamilyProfilesList(): {
   };
 }
 
-function isMealPlanItemsQuery(query: { queryKey: readonly unknown[] }) {
-  return query.queryKey[0] === "/api/meal-plan";
-}
-
 export function useSetFamilyPlanning() {
   const queryClient = useQueryClient();
   return useMutation<{ enabled: boolean }, Error, boolean>({
@@ -141,7 +141,7 @@ export function useSetFamilyPlanning() {
         // the switch has not been refetched yet.
         queryClient.removeQueries({ queryKey: familyProfilesKey() });
       }
-      void queryClient.invalidateQueries({ predicate: isMealPlanItemsQuery });
+      void queryClient.invalidateQueries({ predicate: isPlannedMealsQuery });
       // Returned, so the mutation stays pending until the profile (which holds
       // the switch's value) has been refetched. Otherwise the switch drops
       // back to its old position for a moment after the server says yes.
@@ -191,7 +191,7 @@ export function useDeleteFamilyProfile() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: familyProfilesKey() });
-      void queryClient.invalidateQueries({ predicate: isMealPlanItemsQuery });
+      void queryClient.invalidateQueries({ predicate: isPlannedMealsQuery });
     },
   });
 }

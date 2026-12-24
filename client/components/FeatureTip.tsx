@@ -25,6 +25,8 @@ interface FeatureTipProps {
   pointerAlign?: "start" | "end";
   /** Position it next to its control; the parent decides where. */
   style?: StyleProp<ViewStyle>;
+  /** A sheet is open over the tip: hide it from TalkBack until it closes. */
+  behindSheet?: boolean;
   testID?: string;
 }
 
@@ -41,6 +43,7 @@ export function FeatureTip({
   pointer,
   pointerAlign = "end",
   style,
+  behindSheet = false,
   testID,
 }: FeatureTipProps) {
   const { theme } = useTheme();
@@ -68,6 +71,7 @@ export function FeatureTip({
   return (
     <Animated.View
       testID={testID}
+      importantForAccessibility={behindSheet ? "no-hide-descendants" : "auto"}
       entering={reducedMotion ? undefined : FadeIn.duration(180)}
       exiting={reducedMotion ? undefined : FadeOut.duration(120)}
       style={[styles.wrapper, style]}

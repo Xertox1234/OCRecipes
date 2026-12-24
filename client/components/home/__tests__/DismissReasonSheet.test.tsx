@@ -84,7 +84,11 @@ describe("DismissReasonSheet", () => {
     const sheetRef = React.createRef<BottomSheetModal>();
     const cardRef = { current: card as CarouselRecipeCard | null };
     renderComponent(
-      <DismissReasonSheet sheetRef={sheetRef} cardRef={cardRef} />,
+      <DismissReasonSheet
+        sheetRef={sheetRef}
+        cardRef={cardRef}
+        onClosed={vi.fn()}
+      />,
     );
   }
 
@@ -103,6 +107,20 @@ describe("DismissReasonSheet", () => {
     fireEvent.click(screen.getByLabelText("Keep this recipe"));
     expect(mockDismiss).not.toHaveBeenCalled();
     expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  it("scrolls, so large text never cuts off its last controls", () => {
+    renderSheet();
+    // jsdom has no layout: this pins the scroll container, not the fit.
+    const scroll = screen.getByTestId("dismiss-reason-scroll");
+    expect(scroll.contains(screen.getByText("Why hide this recipe?"))).toBe(
+      true,
+    );
+    expect(scroll.contains(screen.getByLabelText("Keep this recipe"))).toBe(
+      true,
+    );
+    // The VoiceOver trap must sit on the content's outermost element.
+    expect(scroll.getAttribute("aria-modal")).toBe("true");
   });
 
   it("keeps its content reachable by screen readers", () => {

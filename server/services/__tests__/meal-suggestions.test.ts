@@ -266,6 +266,51 @@ describe("meal-suggestions", () => {
       expect(mealSuggestionSchema.parse(valid)).toEqual(valid);
     });
 
+    // Since #2423 the model works macros out from ingredient amounts, which
+    // can give decimals (7.5 g fat on a small snack). Run 50668960676's
+    // 200-calorie snack case errored with "invalid meal suggestions".
+    it("rounds decimal calories and macros instead of rejecting them", () => {
+      const parsed = mealSuggestionSchema.parse({
+        title: "Apple with Peanut Butter",
+        description: "A light snack",
+        reasoning: "Fits the small budget",
+        calories: 187.5,
+        protein: 4.4,
+        carbs: 24.6,
+        fat: 7.5,
+        prepTimeMinutes: 2,
+        difficulty: "Easy",
+        ingredients: [{ name: "apple" }],
+        instructions: ["Slice"],
+        dietTags: [],
+      });
+      expect(parsed).toMatchObject({
+        calories: 188,
+        protein: 4,
+        carbs: 25,
+        fat: 8,
+      });
+    });
+
+    it("still rejects a negative macro", () => {
+      expect(() =>
+        mealSuggestionSchema.parse({
+          title: "Test",
+          description: "desc",
+          reasoning: "reason",
+          calories: 100,
+          protein: -1.2,
+          carbs: 10,
+          fat: 5,
+          prepTimeMinutes: 10,
+          difficulty: "Easy",
+          ingredients: [{ name: "rice" }],
+          instructions: ["cook"],
+          dietTags: [],
+        }),
+      ).toThrow();
+    });
+
     it("should reject suggestion without title", () => {
       expect(() =>
         mealSuggestionSchema.parse({
@@ -725,6 +770,51 @@ describe("meal-suggestions", () => {
           );
         },
       );
+
+      it.each([0, 700])(
+        "asks for macros worked out from each suggestion's own ingredients when %i calories remain",
+        async (remaining) => {
+          const userMessage = await userMessageFor(remaining);
+          expect(userMessage).toContain("MACROS:");
+          expect(userMessage).toContain(
+            "from its own ingredients and quantities",
+          );
+          expect(userMessage).toContain("never copy the remaining budget");
+        },
+      );
+
+      // Run 50663739452: three cases still copied the budget to the gram.
+      // Asking for the ingredients before the figures makes the model write
+      // the amounts it then adds up.
+      it("lists ingredients before the macro fields and asks for different sizes", async () => {
+        const userMessage = await userMessageFor(700);
+        const needs = userMessage.slice(
+          userMessage.indexOf("Each suggestion needs"),
+        );
+        expect(
+          needs.indexOf("ingredients (name, quantity, unit)"),
+        ).toBeGreaterThan(-1);
+        expect(
+          needs.indexOf("ingredients (name, quantity, unit)"),
+        ).toBeLessThan(needs.indexOf("calories"));
+        expect(userMessage).toContain("different sizes");
+      });
+
+      // Run 50677808639: the first suggestion on a 600 cal budget came back as
+      // exactly 600/45/80/20. Asking even the largest to leave room means a
+      // copied budget is never the right answer.
+      it("asks even the largest suggestion to come in under the budget", async () => {
+        const userMessage = await userMessageFor(700);
+        expect(userMessage).toContain(
+          "Even the largest suggestion should come in under the remaining budget",
+        );
+      });
+
+      it("leaves the under-budget line out of light options, where the budget is 0", async () => {
+        expect(await userMessageFor(0)).not.toContain(
+          "Even the largest suggestion should come in under",
+        );
+      });
 
       it("still rejects an empty list, which is what the model returned before the prompt line", async () => {
         mockCreate.mockResolvedValue(

@@ -424,21 +424,18 @@ describe("pantry write card", () => {
       expect(await pantryOf()).toHaveLength(MAX_PANTRY_ITEMS);
     });
 
-    it("refuses the save once the plan no longer includes the pantry, but Undo still works", async () => {
+    it("still saves and undoes after the user goes back to Free", async () => {
       const milk = await stock("Milk", { quantity: "2" });
       const payload = await buildPantryPayload(
         args([{ action: "remove", itemId: milk.id }]),
         user.id,
       );
-      const refs = await performPantrySave(tx, card(payload), {}, ctx());
-      expect(await pantryOf()).toHaveLength(0);
       await tx
         .update(schema.users)
         .set({ subscriptionTier: "free" })
         .where(eq(schema.users.id, user.id));
-      await expect(
-        performPantrySave(tx, card(payload), {}, ctx()),
-      ).rejects.toBeInstanceOf(WriteCardEditError);
+      const refs = await performPantrySave(tx, card(payload), {}, ctx());
+      expect(await pantryOf()).toHaveLength(0);
       await revertPantrySave(
         tx,
         card(payload, JSON.parse(JSON.stringify(refs))),
@@ -811,24 +808,6 @@ describe("pantry write card", () => {
         ),
         "Nothing to change.",
       );
-    });
-
-    it("refuses a save on a plan without the pantry, and says so", async () => {
-      const milk = await stock("Milk", { quantity: "2" });
-      await tx
-        .update(schema.users)
-        .set({ subscriptionTier: "free" })
-        .where(eq(schema.users.id, user.id));
-      await refused(
-        performPantrySave(
-          tx,
-          card({ rows: [removeRow(milk, "2.00")] }),
-          {},
-          ctx(),
-        ),
-        "Your plan no longer includes the pantry.",
-      );
-      expect(await names()).toEqual(["Milk"]);
     });
 
     it("a save that only adds records nothing to restore", async () => {

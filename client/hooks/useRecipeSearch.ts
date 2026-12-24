@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { ApiError } from "@/lib/api-error";
 import {
   recipeSearchResponseSchema,
@@ -22,10 +23,14 @@ export function useRecipeSearch(
   params: RecipeSearchParams | null,
   options?: { staleTime?: number },
 ) {
+  const staleTime = options?.staleTime;
+
   const query = useInfiniteQuery<RecipeSearchResponse>({
-    queryKey: ["/api/recipes/search", params ?? {}],
+    // A write that changes results invalidates this by RECIPE_SEARCH_KEYS.
+    queryKey: [...RECIPE_SEARCH_KEYS.all, params ?? {}],
     initialPageParam: 0,
-    staleTime: options?.staleTime,
+    // Omitted, not undefined: an explicit undefined overrides the app-wide default.
+    ...(staleTime !== undefined && { staleTime }),
     queryFn: async ({ pageParam }) => {
       const qs = buildQueryString(params!, pageParam as number);
       const res = await apiRequest("GET", `/api/recipes/search?${qs}`);

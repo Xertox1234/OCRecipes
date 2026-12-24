@@ -15,10 +15,12 @@
  * needs before render.
  */
 import React from "react";
+import { clearCardTaps } from "@/lib/coach-card-tap-store";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as RN from "react-native";
 import { act, screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { setMicLive } from "@/lib/mic-live";
 import CoachChat from "../CoachChat";
 import { renderOpeningBrief } from "@shared/lib/opening-brief";
 import type { ChatMessage } from "@/hooks/useChat";
@@ -111,12 +113,13 @@ const state = vi.hoisted(() => ({
 const photo = vi.hoisted(() => ({
   busy: false,
   args: null as { onIdle?: () => void } | null,
+  sendFrom: vi.fn(),
 }));
 vi.mock("@/hooks/useCoachPhotoSend", () => {
   // One object for every render: the real hook's callbacks are stable.
   const value = {
     openPhotoChooser: vi.fn(),
-    sendFrom: vi.fn(),
+    sendFrom: photo.sendFrom,
     isSendingPhoto: false,
     isPhotoBusy: () => photo.busy,
   };
@@ -612,6 +615,7 @@ function resetState() {
 beforeEach(() => {
   vi.clearAllMocks();
   resetState();
+  clearCardTaps();
 });
 
 // ── handleSend branches ──────────────────────────────────────────────────────
@@ -1357,8 +1361,11 @@ describe("CoachChat — hands-free", () => {
     },
   ) => {
     state.speech = { ...state.speech, ...change };
+    // As the real hook does.
+    act(() => setMicLive(state.speech.isListening));
     view.rerender(ui());
   };
+  afterEach(() => setMicLive(false));
   /** Start the loop and let the microphone open. */
   const begin = () => {
     state.hasVoice = true;
@@ -1372,6 +1379,36 @@ describe("CoachChat — hands-free", () => {
     speech(view, { isFinal: true, transcript: text });
     speech(view, { isListening: false });
   };
+
+  // Asked aloud, the loop is listening again when the user taps, and the
+  // send path refuses while the mic is open.
+  it("Open scanner stops the loop, then scans once the mic has closed", () => {
+    state.messages = [
+      {
+        id: 3,
+        role: "assistant",
+        content: "Tap to scan it.",
+        metadata: {
+          blocks: [
+            {
+              type: "action_card",
+              title: "Scan a barcode",
+              subtitle: "The product comes back here",
+              action: { type: "open_scanner" },
+              actionLabel: "Open scanner",
+            },
+          ],
+        },
+      },
+    ] as unknown as typeof state.messages;
+    const view = begin();
+    photo.sendFrom.mockClear();
+    act(() => state.onAction?.({ type: "open_scanner" }));
+    expect(state.speech.cancelListening).toHaveBeenCalledOnce();
+    expect(photo.sendFrom).not.toHaveBeenCalled();
+    speech(view, { isListening: false });
+    expect(photo.sendFrom).toHaveBeenCalledExactlyOnceWith("scan");
+  });
 
   it("is offered beside the mic to a user with voice", () => {
     state.hasVoice = true;

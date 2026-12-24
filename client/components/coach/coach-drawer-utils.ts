@@ -1,8 +1,9 @@
 /**
  * The Coach v2 side menu (Phase 2, PR 2): the app's areas, reached from the
- * chat now that the tab bar is gone. Library screens open inside the Coach
- * stack, so back returns to the chat; whole tabs (Today, Plan) and the
- * Profile-stack screens open in their own tab, with a Coach button to return.
+ * chat now that the tab bar is gone. Today, Plan and Grocery open full height
+ * over the chat (Phase 4, step 10); library screens open inside the Coach
+ * stack, so back returns to the chat; the rest open in their own tab, with a
+ * Coach button to return.
  */
 import type { ComponentProps } from "react";
 import type { Feather } from "@expo/vector-icons";
@@ -10,16 +11,10 @@ import type { Feather } from "@expo/vector-icons";
 type FeatherName = ComponentProps<typeof Feather>["name"];
 
 export type DrawerTarget =
-  | {
-      kind: "chat";
-      screen: "RecipeBrowser" | "GroceryLists" | "Pantry";
-    }
+  | { kind: "view"; view: "day" | "week" | "grocery" }
+  | { kind: "chat"; screen: "RecipeBrowser" | "Pantry" }
   | { kind: "tab"; tab: "HomeTab"; screen: "Home" }
-  | {
-      kind: "tab";
-      tab: "MealPlanTab";
-      screen: "MealPlanHome" | "FamilyProfiles";
-    }
+  | { kind: "tab"; tab: "MealPlanTab"; screen: "FamilyProfiles" }
   | { kind: "tab"; tab: "ProfileTab"; screen: "WeeklyReports" | "Settings" };
 
 export type DrawerArea = {
@@ -34,6 +29,14 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
     key: "today",
     label: "Today",
     icon: "sun",
+    target: { kind: "view", view: "day" },
+  },
+  {
+    // The day opens over the chat, so this is the way to Home's scanners and
+    // quick log: Free has no "+" button.
+    key: "scan",
+    label: "Scan & log",
+    icon: "maximize",
     target: { kind: "tab", tab: "HomeTab", screen: "Home" },
   },
   {
@@ -46,13 +49,13 @@ export const DRAWER_AREAS: readonly DrawerArea[] = [
     key: "plan",
     label: "Plan",
     icon: "calendar",
-    target: { kind: "tab", tab: "MealPlanTab", screen: "MealPlanHome" },
+    target: { kind: "view", view: "week" },
   },
   {
     key: "grocery",
     label: "Grocery",
     icon: "shopping-cart",
-    target: { kind: "chat", screen: "GroceryLists" },
+    target: { kind: "view", view: "grocery" },
   },
   {
     key: "pantry",

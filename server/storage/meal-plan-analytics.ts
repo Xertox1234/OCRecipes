@@ -1,4 +1,5 @@
 import {
+  dailyLogs,
   type RecipeIngredient,
   type MealPlanRecipe,
   scannedItems,
@@ -15,6 +16,7 @@ import {
   ne,
   sql,
   inArray,
+  notExists,
   notInArray,
   isNull,
   getTableColumns,
@@ -128,6 +130,7 @@ export async function getMealPlanIngredientsForDateRange(
   startDate: string,
   endDate: string,
   family?: { active: boolean; profileCount: number },
+  { skipEaten = false } = {},
 ): Promise<RecipeIngredient[]> {
   const familyActive = family?.active === true;
   const extraPortions = familyActive ? Math.max(0, family.profileCount) : 0;
@@ -146,6 +149,19 @@ export async function getMealPlanIngredientsForDateRange(
         eq(mealPlanItems.userId, userId),
         gte(mealPlanItems.plannedDate, startDate),
         lte(mealPlanItems.plannedDate, endDate),
+        skipEaten
+          ? notExists(
+              db
+                .select({ id: dailyLogs.id })
+                .from(dailyLogs)
+                .where(
+                  and(
+                    eq(dailyLogs.mealPlanItemId, mealPlanItems.id),
+                    eq(dailyLogs.userId, userId),
+                  ),
+                ),
+            )
+          : undefined,
       ),
     );
 

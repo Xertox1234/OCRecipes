@@ -90,6 +90,132 @@ describe("email service", () => {
     expect(mockSend).toHaveBeenCalledTimes(5);
   });
 
+  describe("recipe report email", () => {
+    const soup = {
+      recipeId: 7,
+      title: "Soup",
+      reason: "unsafe",
+      reviewToken: "tok.en-7",
+    } as const;
+
+    it("is a no-op when RESEND_API_KEY is absent", async () => {
+      vi.stubEnv("RESEND_API_KEY", "");
+      const { sendRecipeReportEmail } = await import("../email");
+      expect(await sendRecipeReportEmail(soup)).toBe(false);
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it("tells support which recipe and why, with the title escaped", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      const { sendRecipeReportEmail } = await import("../email");
+      expect(
+        await sendRecipeReportEmail({ ...soup, title: "<b>Soup</b>" }),
+      ).toBe(true);
+      const arg = mockSend.mock.calls[0][0];
+      expect(arg.to).toBe("support@ocrecipes.com");
+      expect(arg.subject).toBe("Recipe reported: Unsafe to make or eat");
+      expect(arg.html).toContain("&lt;b&gt;Soup&lt;/b&gt;");
+      expect(arg.html).not.toContain("<b>Soup");
+      expect(arg.html).toContain("recipe 7");
+      expect(arg.html).toContain("Unsafe to make or eat");
+      expect(arg.html).toMatch(
+        /<a href="https?:\/\/[^"/]+\/recipe-review\?token=tok\.en-7">Review this recipe<\/a>/,
+      );
+    });
+
+    // One person can report recipe after recipe: a flood must stop, and must
+    // not use up the allowance other mail to the same address has.
+    it("stops at 10 an hour, in its own budget", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      const email = await import("../email");
+      const sent = [];
+      for (let i = 0; i < 12; i++) {
+        sent.push(await email.sendRecipeReportEmail(soup));
+      }
+      expect(sent.filter(Boolean)).toHaveLength(10);
+      expect(mockSend).toHaveBeenCalledTimes(10);
+      expect(mockLoggerWarn).toHaveBeenCalledTimes(2);
+      await email.sendVerificationEmail("support@ocrecipes.com", "t", "alice");
+      expect(mockSend).toHaveBeenCalledTimes(11);
+    });
+
+    it("logs a failed send", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      mockSend.mockResolvedValue({
+        data: null,
+        error: { name: "validation_error", message: "no", statusCode: 422 },
+      });
+      const { sendRecipeReportEmail } = await import("../email");
+      expect(await sendRecipeReportEmail(soup)).toBe(false);
+      expect(mockLoggerError).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("recipe report summary email", () => {
+    const recipes = [
+      {
+        recipeId: 7,
+        title: "<b>Soup</b>",
+        reports: [
+          { reason: "unsafe", count: 2 },
+          { reason: "copied", count: 1 },
+        ],
+        reviewToken: "tok.en-7",
+      },
+      {
+        recipeId: 9,
+        title: "Pie",
+        reports: [{ reason: "other", count: 1 }],
+        reviewToken: "tok.en-9",
+      },
+    ] as const;
+
+    it("lists each recipe once with its reasons and its own link", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      const { sendRecipeReportSummaryEmail } = await import("../email");
+      expect(await sendRecipeReportSummaryEmail(recipes)).toBe(true);
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      const arg = mockSend.mock.calls[0][0];
+      expect(arg.to).toBe("support@ocrecipes.com");
+      expect(arg.subject).toBe("Recipe reports: 2 recipes to review");
+      expect(arg.html).toContain("&lt;b&gt;Soup&lt;/b&gt;");
+      expect(arg.html).not.toContain("<b>Soup");
+      expect(arg.html).toContain(
+        "Unsafe to make or eat (2), Copied without permission (1)",
+      );
+      expect(arg.html).toContain("/recipe-review?token=tok.en-7");
+      expect(arg.html).toContain("/recipe-review?token=tok.en-9");
+    });
+
+    // It is the catch-up for the capped emails, so their cap can't stop it.
+    it("still goes out when the single alerts have hit their cap", async () => {
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      const email = await import("../email");
+      for (let i = 0; i < 12; i++) {
+        await email.sendRecipeReportEmail({
+          recipeId: 7,
+          title: "Soup",
+          reason: "unsafe",
+          reviewToken: "t",
+        });
+      }
+      expect(await email.sendRecipeReportSummaryEmail(recipes)).toBe(true);
+    });
+
+    it("says so when it could not be sent", async () => {
+      vi.stubEnv("RESEND_API_KEY", "");
+      const email = await import("../email");
+      expect(await email.sendRecipeReportSummaryEmail(recipes)).toBe(false);
+      vi.stubEnv("RESEND_API_KEY", "re_test");
+      mockSend.mockResolvedValue({
+        data: null,
+        error: { name: "validation_error", message: "no", statusCode: 422 },
+      });
+      expect(await email.sendRecipeReportSummaryEmail(recipes)).toBe(false);
+      expect(mockLoggerError).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // Privacy audit 2026-11-10 M12: the throttle line used to carry the address.
   it("never logs the recipient's address when a send is throttled", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");

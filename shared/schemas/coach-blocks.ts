@@ -1,6 +1,13 @@
 // shared/schemas/coach-blocks.ts
 import { z } from "zod";
+import {
+  DAY_LOG_CARD_MAX_ROWS,
+  dayLogItemSchema,
+  dayPlannedMealSchema,
+} from "./day-log";
 import { mealPlanDaySchema, type MealPlanDay } from "./meal-plan";
+import { GROCERY_CARD_MAX_ITEMS } from "../constants/grocery";
+import { WEEK_PLAN_CARD_MAX_MEALS, weekPlanMealSchema } from "./week-plan";
 import { allergenIdSchema } from "../constants/allergen-schemas";
 import { mealTypeSchema } from "../constants/meal-types";
 import { writeCardBlockSchema } from "./coach-write-cards";
@@ -180,6 +187,16 @@ const addAllergyActionSchema = z.object({
   allergen: allergenIdSchema,
 });
 
+/**
+ * Start a barcode scan in this chat, as the "+" menu does. Not a `navigate`
+ * screen: the scanner answers a chat turn that is already waiting for it, so
+ * the chat has to start that turn. Offered only to an app that says it has
+ * the button ("scan_button"); an older build drops the card.
+ */
+const openScannerActionSchema = z.object({
+  type: z.literal("open_scanner"),
+});
+
 const blockActionSchema = z
   .discriminatedUnion("type", [
     logFoodActionSchema,
@@ -188,6 +205,7 @@ const blockActionSchema = z
     addMealPlanActionSchema,
     addGroceryListActionSchema,
     addAllergyActionSchema,
+    openScannerActionSchema,
   ])
   .superRefine((val, ctx) => {
     if (val.type === "navigate") {
@@ -316,6 +334,30 @@ export const recipeCardSchema = z.object({
   }),
 });
 
+/**
+ * One of the user's own recipes (Coach v2 Phase 4), as saved when the reply
+ * was made. A type of its own, not a `recipe_card`: its id is a meal plan
+ * recipe's, and the same number is another dish among community recipes. A
+ * figure the recipe doesn't state is null, not zero.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "my_recipe", recipeId }`
+ * (server/services/my-recipe-card.ts), which this schema rejects.
+ */
+export const myRecipeBlockSchema = z.object({
+  type: z.literal("my_recipe"),
+  recipe: z.object({
+    recipeId: z.number().int().positive(),
+    title: z.string().max(200),
+    /** Per serving. */
+    calories: z.number().nonnegative().nullable(),
+    protein: z.number().nonnegative().nullable(),
+    /** Preparing and cooking together. */
+    minutes: z.number().positive().nullable(),
+    imageUrl: z.string().max(2000).nullable(),
+  }),
+});
+export type MyRecipeBlock = z.infer<typeof myRecipeBlockSchema>;
+
 export const mealPlanCardSchema = z.object({
   type: z.literal("meal_plan_card"),
   title: z.string(),
@@ -372,6 +414,28 @@ export type DayProgressBlock = z.infer<typeof dayProgressBlockSchema>;
 export type DayTotals = z.infer<typeof dayTotalsSchema>;
 
 /**
+ * The day as a list (Coach v2 Phase 4): day_progress's numbers, the meals
+ * logged that day and the meals planned for it but not eaten. An app that
+ * draws it gets it in place of day_progress. The app keeps it current with
+ * GET /api/daily-log; `snapshot` is the day as the reply was made.
+ *
+ * SERVER-BUILT: the model still asks with a day_progress request
+ * (server/services/day-log.ts); a model-authored one is dropped.
+ */
+export const dayLogBlockSchema = z.object({
+  type: z.literal("day_log"),
+  /** The user's local calendar day, `YYYY-MM-DD`. */
+  date: z.iso.date(),
+  snapshot: z.object({
+    totals: dayTotalsSchema,
+    goals: dayTotalsSchema,
+    items: z.array(dayLogItemSchema).max(DAY_LOG_CARD_MAX_ROWS),
+    planned: z.array(dayPlannedMealSchema).max(DAY_LOG_CARD_MAX_ROWS),
+  }),
+});
+export type DayLogBlock = z.infer<typeof dayLogBlockSchema>;
+
+/**
  * The last seven days' calories against the calorie goal, kept current (Coach
  * roadmap T3). Like day_progress it stores the query: `endDate` and the six
  * days before it, which the app re-reads with one request to
@@ -392,6 +456,57 @@ export const weekProgressBlockSchema = z.object({
   }),
 });
 export type WeekProgressBlock = z.infer<typeof weekProgressBlockSchema>;
+
+/**
+ * The meals planned for seven days (Coach v2 Phase 4): `startDate`, the user's
+ * today when the reply was made, and the six days after it. The app keeps it
+ * current with GET /api/meal-plan/week; `snapshot` is the plan as the reply
+ * was made.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "week_plan" }`
+ * (server/services/week-plan.ts), which this schema rejects.
+ */
+export const weekPlanBlockSchema = z.object({
+  type: z.literal("week_plan"),
+  /** The first of the seven days, the user's local `YYYY-MM-DD`. */
+  startDate: z.iso.date(),
+  snapshot: z.object({
+    meals: z.array(weekPlanMealSchema).max(WEEK_PLAN_CARD_MAX_MEALS),
+  }),
+});
+export type WeekPlanBlock = z.infer<typeof weekPlanBlockSchema>;
+
+/**
+ * One of the user's grocery lists (Coach v2 Phase 4). The app keeps it current
+ * with GET /api/meal-plan/grocery-lists/:id; `snapshot` is the first items
+ * still to buy, in the list's own order, as the reply was made.
+ *
+ * SERVER-BUILT: the model asks with `{ type: "grocery_list", listId? }`
+ * (server/services/grocery-list-card.ts), which this schema rejects.
+ */
+export const groceryListBlockSchema = z.object({
+  type: z.literal("grocery_list"),
+  listId: z.number().int().positive(),
+  snapshot: z.object({
+    title: z.string().max(200),
+    /** All the items still to buy, and all those ticked off. */
+    openCount: z.number().int().nonnegative(),
+    boughtCount: z.number().int().nonnegative(),
+    items: z
+      .array(
+        z.object({
+          id: z.number().int().positive(),
+          name: z.string().max(200),
+          quantity: z.number().nonnegative().nullable(),
+          unit: z.string().max(50).nullable(),
+          /** Packs of a measured size: "2 × 500 g" is count 2, quantity 500. */
+          count: z.number().int().positive(),
+        }),
+      )
+      .max(GROCERY_CARD_MAX_ITEMS),
+  }),
+});
+export type GroceryListBlock = z.infer<typeof groceryListBlockSchema>;
 
 /** A nutrient per serving as the scan stored it; null where the label had none. */
 const perServing = z.number().nonnegative().nullable();
@@ -598,7 +713,11 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   writeCardBlockSchema,
   checkedTrailSchema,
   dayProgressBlockSchema,
+  dayLogBlockSchema,
   weekProgressBlockSchema,
+  weekPlanBlockSchema,
+  groceryListBlockSchema,
+  myRecipeBlockSchema,
   labelCompareBlockSchema,
   weeklyReportBlockSchema,
   layoutPanelBlockSchema,

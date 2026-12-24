@@ -39,7 +39,10 @@ const {
   addMealPlanItem,
   removeMealPlanItem,
   reorderMealPlanItems,
+  createMealPlanConfirmLog,
+  deleteMealPlanConfirmLog,
   getConfirmedMealPlanItemIds,
+  getUneatenPlannedMeals,
   updateMealPlanItemAudience,
   isMealPlanItemConfirmed,
   changeMealPlanItemSource,
@@ -575,6 +578,126 @@ describe("meal-plan-items storage", () => {
         .from(mealPlanItems)
         .where(eq(mealPlanItems.id, other.id));
       expect(otherAfter.sortOrder).toBe(0);
+    });
+  });
+
+  describe("deleteMealPlanConfirmLog", () => {
+    const logsOf = (itemId: number) =>
+      tx
+        .select({ source: dailyLogs.source })
+        .from(dailyLogs)
+        .where(eq(dailyLogs.mealPlanItemId, itemId));
+
+    async function planLunch() {
+      const recipe = await createRecipe(testUser.id);
+      const item = await addItem({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        plannedDate: "2026-05-15",
+        mealType: "lunch",
+      });
+      return { recipe, item };
+    }
+
+    it("takes back a Log it, keeps the plan, and lets it be logged again", async () => {
+      const { item } = await planLunch();
+      const first = await createMealPlanConfirmLog(item.id, testUser.id);
+      expect(first.status).toBe("created");
+
+      expect(await deleteMealPlanConfirmLog(item.id, testUser.id)).toBe(true);
+      expect(await logsOf(item.id)).toEqual([]);
+      const kept = await tx
+        .select({ id: mealPlanItems.id })
+        .from(mealPlanItems)
+        .where(eq(mealPlanItems.id, item.id));
+      expect(kept).toHaveLength(1);
+
+      const again = await createMealPlanConfirmLog(item.id, testUser.id);
+      expect(again.status).toBe("created");
+    });
+
+    it("says false when there is nothing to take back", async () => {
+      const { item } = await planLunch();
+      expect(await deleteMealPlanConfirmLog(item.id, testUser.id)).toBe(false);
+    });
+
+    it("leaves another user's log alone", async () => {
+      const { item } = await planLunch();
+      await createMealPlanConfirmLog(item.id, testUser.id);
+      const other = await createTestUser(tx);
+      expect(await deleteMealPlanConfirmLog(item.id, other.id)).toBe(false);
+      expect(await logsOf(item.id)).toHaveLength(1);
+    });
+
+    it("leaves a log that didn't come from Log it", async () => {
+      const { recipe, item } = await planLunch();
+      await tx.insert(dailyLogs).values({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        source: "scan",
+        mealPlanItemId: item.id,
+      });
+      expect(await deleteMealPlanConfirmLog(item.id, testUser.id)).toBe(false);
+      expect(await logsOf(item.id)).toHaveLength(1);
+    });
+  });
+
+  describe("getUneatenPlannedMeals", () => {
+    const DAY = "2026-05-15";
+    async function plan(over: Record<string, unknown> = {}) {
+      const recipe = await createRecipe(testUser.id);
+      await tx
+        .update(mealPlanRecipes)
+        .set({ title: "Lentil soup", caloriesPerServing: "300" })
+        .where(eq(mealPlanRecipes.id, recipe.id));
+      const item = await addItem({
+        userId: testUser.id,
+        recipeId: recipe.id,
+        plannedDate: DAY,
+        mealType: "dinner",
+        servings: "2",
+        ...over,
+      });
+      return { recipe, item };
+    }
+
+    it("lists the day's planned meals by name, with the calories for the servings planned", async () => {
+      const { item } = await plan();
+      await plan({ plannedDate: "2026-05-16" });
+      const meals = await getUneatenPlannedMeals(testUser.id, DAY);
+      expect(meals).toHaveLength(1);
+      expect(meals[0]).toMatchObject({
+        id: item.id,
+        name: "Lentil soup",
+        mealType: "dinner",
+        forFamily: false,
+      });
+      expect(Number(meals[0]!.servings)).toBe(2);
+      expect(Number(meals[0]!.calories)).toBe(600);
+    });
+
+    it("leaves out a meal already logged, whatever day it was logged on", async () => {
+      const { item } = await plan();
+      // Logged now, months away from the day it was planned for.
+      await createMealPlanConfirmLog(item.id, testUser.id);
+      expect(await getUneatenPlannedMeals(testUser.id, DAY)).toEqual([]);
+      await deleteMealPlanConfirmLog(item.id, testUser.id);
+      expect(await getUneatenPlannedMeals(testUser.id, DAY)).toHaveLength(1);
+    });
+
+    it("leaves out a meal whose recipe was deleted", async () => {
+      const { recipe } = await plan();
+      await tx
+        .update(mealPlanRecipes)
+        .set({ deletedAt: new Date() })
+        .where(eq(mealPlanRecipes.id, recipe.id));
+      expect(await getUneatenPlannedMeals(testUser.id, DAY)).toEqual([]);
+    });
+
+    it("never lists another user's meals", async () => {
+      await plan();
+      const other = await createTestUser(tx);
+      expect(await getUneatenPlannedMeals(other.id, DAY)).toEqual([]);
     });
   });
 

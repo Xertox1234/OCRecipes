@@ -623,6 +623,8 @@ describe("nutrition storage", () => {
 
       expect(items).toHaveLength(1);
       expect(items[0]).toMatchObject({
+        id: expect.any(Number),
+        mealPlanItemId: null,
         name: "Oat bar",
         mealType: "breakfast",
       });

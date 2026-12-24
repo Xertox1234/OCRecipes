@@ -1,5 +1,6 @@
 import {
   FadeIn,
+  FadeInDown,
   FadeOut,
   LinearTransition,
   ReduceMotion,
@@ -83,4 +84,25 @@ const MORPH_REDUCED = buildMorphTransitions(true);
  */
 export function morphTransitions(reducedMotion: boolean) {
   return reducedMotion ? MORPH_REDUCED : MORPH_FULL;
+}
+
+const DOCK_EXIT = FadeOut.duration(MORPH_FADE_OUT_MS).reduceMotion(
+  ReduceMotion.Never,
+);
+const DOCK_FULL = {
+  entering: FadeInDown.duration(MORPH_FADE_IN_MS),
+  exiting: DOCK_EXIT,
+};
+const DOCK_REDUCED = {
+  entering: FadeIn.duration(REDUCED_FADE_MS).reduceMotion(ReduceMotion.Never),
+  exiting: DOCK_EXIT,
+};
+
+/**
+ * A line docked above the message box coming and going: it slides up into
+ * place, or only fades under Reduce Motion (`ReduceMotion.Never` as in
+ * `morphTransitions`: the fade is the reduced version).
+ */
+export function dockTransitions(reducedMotion: boolean) {
+  return reducedMotion ? DOCK_REDUCED : DOCK_FULL;
 }

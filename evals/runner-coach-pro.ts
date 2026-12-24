@@ -105,6 +105,7 @@ runEvalSuite(
         structuredData: {
           toolCalls: reply.toolCalls,
           blockTypes: reply.blockTypes,
+          actionTypes: reply.actionTypes,
           proposals: reply.proposals,
           offer: reply.offer,
           flags: c.flags,

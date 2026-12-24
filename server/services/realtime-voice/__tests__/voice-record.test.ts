@@ -6,7 +6,7 @@ import {
   recordAssistantReply,
   recordUserLine,
 } from "../voice-record";
-import { getVoiceCardState } from "../voice-card-state";
+import { getVoiceCardState, takeCardBlocks } from "../voice-card-state";
 import type { VoiceSession } from "../voice-session";
 
 const mockStorage = vi.hoisted(() => ({
@@ -194,6 +194,30 @@ describe("recordAssistantReply", () => {
     );
     // The card is the call's live card: one card on screen at a time.
     expect(getVoiceCardState(session).liveCardId).toBe("card-allergy");
+  });
+
+  it("keeps the cards for the next reply when the message is not stored, the allergy card included", async () => {
+    mockStorage.createChatMessage.mockRejectedValue(new Error("db down"));
+    const session = makeSession();
+    await expect(
+      recordAssistantReply(session, {
+        transcript: withAllergyAction("It's on screen."),
+        blocks: [],
+        responseId: "r1",
+      }),
+    ).rejects.toThrow("db down");
+    expect(takeCardBlocks(session)).toEqual([ALLERGY_CARD]);
+
+    // An action card has no row: only write cards wait.
+    const other = makeSession({ allergyCard: false });
+    await expect(
+      recordAssistantReply(other, {
+        transcript: withAllergyAction("Add it in your profile."),
+        blocks: [FOOD_CARD],
+        responseId: "r1",
+      }),
+    ).rejects.toThrow("db down");
+    expect(takeCardBlocks(other)).toEqual([FOOD_CARD]);
   });
 
   it("keeps the action card when the app can't draw the allergy card", async () => {

@@ -56,6 +56,7 @@ const {
   getMealPlanRecipe,
   getMealPlanRecipeWithIngredients,
   getUserMealPlanRecipes,
+  getRecipeIdsWithIngredients,
   createMealPlanRecipe,
   createMealPlanFromSuggestions,
   updateMealPlanRecipe,
@@ -225,6 +226,21 @@ describe("meal-plan-recipes storage", () => {
     });
   });
 
+  describe("getRecipeIdsWithIngredients", () => {
+    it("names only the recipes that have ingredients", async () => {
+      const bare = await seedRecipe(testUser.id);
+      const full = await seedRecipe(testUser.id);
+      await tx.insert(recipeIngredients).values([
+        { recipeId: full.id, name: "rice", displayOrder: 0 },
+        { recipeId: full.id, name: "beans", displayOrder: 1 },
+      ]);
+      expect(await getRecipeIdsWithIngredients([bare.id, full.id])).toEqual(
+        new Set([full.id]),
+      );
+      expect(await getRecipeIdsWithIngredients([])).toEqual(new Set());
+    });
+  });
+
   // ==========================================================================
   // getUserMealPlanRecipes
   // ==========================================================================
@@ -260,6 +276,19 @@ describe("meal-plan-recipes storage", () => {
       for (let i = 0; i < 3; i++) await seedRecipe(testUser.id);
       const page = await getUserMealPlanRecipes(testUser.id, 1, 0, "lasagna");
       expect(page.items.map((r) => r.title)).toEqual(["Grandma's Lasagna"]);
+      expect(page.total).toBe(1);
+    });
+
+    it("finds a title by its words in any order, and needs them all", async () => {
+      await seedRecipe(testUser.id, { title: "Red curry tofu" });
+      await seedRecipe(testUser.id, { title: "Tofu scramble" });
+      const page = await getUserMealPlanRecipes(
+        testUser.id,
+        10,
+        0,
+        " tofu  curry ",
+      );
+      expect(page.items.map((r) => r.title)).toEqual(["Red curry tofu"]);
       expect(page.total).toBe(1);
     });
 

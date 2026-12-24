@@ -34,6 +34,8 @@ interface SwipeableRowProps {
   rightAction?: {
     icon: string;
     label: string;
+    /** For the inline button, when `label` alone does not say which row. */
+    spokenLabel?: string;
     backgroundColor: string;
     onAction: () => void;
   };
@@ -41,6 +43,7 @@ interface SwipeableRowProps {
   leftAction?: {
     icon: string;
     label: string;
+    spokenLabel?: string;
     backgroundColor: string;
     onAction: () => void;
   };
@@ -161,7 +164,7 @@ function ReducedMotionActions({
             action.onAction();
           }}
           accessibilityRole="button"
-          accessibilityLabel={action.label}
+          accessibilityLabel={action.spokenLabel ?? action.label}
           style={({ pressed }) => [
             styles.reducedMotionButton,
             {

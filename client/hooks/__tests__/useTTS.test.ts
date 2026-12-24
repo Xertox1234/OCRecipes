@@ -2,6 +2,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+import { useSpeaking } from "@/lib/speaking";
 import { useTTS, splitSentences } from "../useTTS";
 
 // Mock expo-speech
@@ -67,6 +68,20 @@ describe("useTTS", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStop.mockResolvedValue(undefined);
+  });
+
+  it("anyone can tell that something is being read, until the last ends", async () => {
+    const speaking = renderHook(() => useSpeaking()).result;
+    const step = renderHook(() => useTTS());
+    const alarm = renderHook(() => useTTS());
+    expect(speaking.current).toBe(false);
+    act(() => void step.result.current.speak(1, "Chop the onion."));
+    act(() => void alarm.result.current.speak(2, "Timer done."));
+    expect(speaking.current).toBe(true);
+    await act(async () => step.result.current.stop());
+    expect(speaking.current).toBe(true);
+    alarm.unmount();
+    expect(speaking.current).toBe(false);
   });
 
   it("starts with isSpeaking false and no speakingMessageId", () => {
@@ -345,5 +360,18 @@ describe("useTTS", () => {
     expect(mockToastError).toHaveBeenCalledTimes(1);
     expect(result.current.isSpeaking).toBe(false);
     expect(result.current.speakingMessageId).toBeNull();
+  });
+});
+
+describe("useTTS: two readers", () => {
+  it("leaving stops only its own reading", () => {
+    mockStop.mockClear();
+    const silent = renderHook(() => useTTS());
+    silent.unmount();
+    expect(mockStop).not.toHaveBeenCalled();
+    const reading = renderHook(() => useTTS());
+    act(() => void reading.result.current.speak(1, "Timer done."));
+    reading.unmount();
+    expect(mockStop).toHaveBeenCalledTimes(1);
   });
 });

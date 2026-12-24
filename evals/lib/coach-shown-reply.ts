@@ -88,6 +88,9 @@ export interface CoachProFlags {
   offer?: boolean;
   dayProgress?: boolean;
   weekProgress?: boolean;
+  weekPlan?: boolean;
+  myRecipe?: boolean;
+  scanButton?: boolean;
 }
 
 /** What a read tool with no fixture returns: no data, never the database. */
@@ -107,6 +110,8 @@ export interface CoachProShownReply {
   text: string;
   modelCalled: boolean;
   blockTypes: string[];
+  /** What each action card's button does, such as "open_scanner". */
+  actionTypes: string[];
   toolCalls: { name: string; args: unknown }[];
   /** Write cards the tools proposed, in order (the last one is shown). */
   proposals: { kind: string; args: unknown }[];
@@ -135,7 +140,12 @@ export async function coachProShownReply(
   generate: CoachProGenerator = generateCoachProResponse,
 ): Promise<CoachProShownReply> {
   const { message, flags } = turn;
-  const empty = { blockTypes: [], toolCalls: [], proposals: [] };
+  const empty = {
+    blockTypes: [],
+    actionTypes: [],
+    toolCalls: [],
+    proposals: [],
+  };
   if (matchesSelfHarm(message)) {
     return {
       ...empty,
@@ -153,6 +163,9 @@ export async function coachProShownReply(
       ...(flags.quickLog && { quickLog: true }),
       ...(flags.dayProgress && { dayProgress: true }),
       ...(flags.weekProgress && { weekProgress: true }),
+      ...(flags.weekPlan && { weekPlan: true }),
+      ...(flags.myRecipe && { myRecipe: true }),
+      ...(flags.scanButton && { scanButton: true }),
     }),
   };
   const toolCalls: CoachProShownReply["toolCalls"] = [];
@@ -195,6 +208,7 @@ export async function coachProShownReply(
         text: STANDARD_SAFETY_MESSAGE,
         modelCalled: true,
         blockTypes: [],
+        actionTypes: [],
         toolCalls,
         proposals,
         safetyOverridden: true,
@@ -218,6 +232,7 @@ export async function coachProShownReply(
       text: replacement,
       modelCalled: true,
       blockTypes: [],
+      actionTypes: [],
       toolCalls,
       proposals,
       safetyOverridden: true,
@@ -233,7 +248,12 @@ export async function coachProShownReply(
       ...parsed.blocks.map((b) => b.type),
       ...(parsed.dayProgress ? ["day_progress"] : []),
       ...(parsed.weekProgress ? ["week_progress"] : []),
+      ...(parsed.weekPlan ? ["week_plan"] : []),
+      ...(parsed.myRecipe ? ["my_recipe"] : []),
     ],
+    actionTypes: parsed.blocks.flatMap((b) =>
+      b.type === "action_card" ? [b.action.type] : [],
+    ),
     toolCalls,
     proposals,
     ...(offer !== undefined && { offer }),

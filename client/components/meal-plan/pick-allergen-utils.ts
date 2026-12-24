@@ -4,6 +4,7 @@ import {
   type PickedMeal,
   type PickWarning,
 } from "@shared/lib/meal-plan/pick-allergens";
+import { ALLERGENS_NOT_CHECKED } from "@/components/meal-plan/family-utils";
 import type { PlanFamily } from "@/hooks/useFamily";
 import type { PlanAudienceChoice } from "@/lib/plan-audience";
 
@@ -48,7 +49,8 @@ const SELF_CHOICE: PlanAudienceChoice = {
  * The allergen check before a whole generated plan is saved (owner decision
  * 2026-11-28): one summary of every clashing meal, not one confirm per meal.
  * The plan's meals are the user's own, so only the user's allergies count. A
- * clash outranks a meal that cannot be checked.
+ * clash asks first, and the same list then names each meal that could not be
+ * checked; with no clash those meals only get the "not checked" note.
  */
 export function getBatchWarning(
   meals: BatchMeal[],
@@ -56,17 +58,19 @@ export function getBatchWarning(
 ): PickWarning {
   if (!pickNeedsCheck(SELF_CHOICE, family)) return null;
   const lines: string[] = [];
-  let unchecked = false;
+  const unchecked: string[] = [];
   for (const { title, meal } of meals) {
     const w = getPickWarning(meal, SELF_CHOICE, family);
     if (w?.kind === "clash") {
       for (const line of w.lines) lines.push(`${title}: ${line}`);
     } else if (w?.kind === "unchecked") {
-      unchecked = true;
+      unchecked.push(`${title}: ${ALLERGENS_NOT_CHECKED}`);
     }
   }
-  if (lines.length > 0) return { kind: "clash", lines };
-  return unchecked ? { kind: "unchecked" } : null;
+  if (lines.length > 0) {
+    return { kind: "clash", lines: [...lines, ...unchecked] };
+  }
+  return unchecked.length > 0 ? { kind: "unchecked" } : null;
 }
 
 /** The confirm step before saving a plan with a clash. */

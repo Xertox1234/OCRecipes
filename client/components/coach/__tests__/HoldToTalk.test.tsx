@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { HoldToTalkMic, VoicePanel, useHoldToTalk } from "../HoldToTalk";
 
@@ -33,15 +34,17 @@ function Harness({
   onSend,
   onError,
   disabled = false,
+  listen,
 }: {
-  onSend: (t: string) => void;
+  onSend: (t: string) => boolean | void;
   onError?: (m: string) => void;
   disabled?: boolean;
+  listen?: { on: boolean; toggle: () => void };
 }) {
   const talk = useHoldToTalk({ onSend, onError, disabled });
   return (
     <>
-      <HoldToTalkMic talk={talk} disabled={disabled} />
+      <HoldToTalkMic talk={talk} disabled={disabled} listen={listen} />
       <VoicePanel talk={talk} />
       <button onClick={talk.begin}>gesture: hold</button>
       <button onClick={() => talk.move("lock")}>gesture: slide up</button>
@@ -98,6 +101,28 @@ describe("hold to talk", () => {
     rerender(<Harness onSend={onSend} />);
     expect(onSend).toHaveBeenCalledWith("a smoothie recipe please");
     expect(screen.queryByText("a smoothie recipe please")).toBeNull();
+  });
+
+  it("says nothing was sent when the words were used here", () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const talkAndLetGo = (answer: boolean | undefined) => {
+      say.mockClear();
+      const onSend = vi.fn(() => answer);
+      const { rerender, unmount } = renderComponent(
+        <Harness onSend={onSend} />,
+      );
+      gesture("hold");
+      hear("next", { isListening: true });
+      rerender(<Harness onSend={onSend} />);
+      gesture("let go");
+      hear("next", { isListening: false, isFinal: true });
+      rerender(<Harness onSend={onSend} />);
+      expect(onSend).toHaveBeenCalledWith("next");
+      unmount();
+      return say.mock.calls.flat();
+    };
+    expect(talkAndLetGo(undefined)).toContain("Sent");
+    expect(talkAndLetGo(false)).not.toContain("Sent");
   });
 
   it("sliding left and letting go throws the words away", () => {
@@ -212,5 +237,35 @@ describe("hold to talk", () => {
     hear("a smoothie", { isListening: false, isFinal: true });
     rerender(<Harness onSend={onSend} />);
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the mic while a step is open", () => {
+  it("a tap switches listening on and off; it does not talk to the Coach", () => {
+    const toggle = vi.fn();
+    const view = (on: boolean) => (
+      <Harness onSend={vi.fn()} listen={{ on, toggle }} />
+    );
+    const { rerender } = renderComponent(view(false));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Listen for next and repeat" }),
+    );
+    expect(toggle).toHaveBeenCalledOnce();
+    rerender(view(true));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Listening. Tap to stop" }),
+    );
+    expect(toggle).toHaveBeenCalledTimes(2);
+    expect(speech.current.startListening).not.toHaveBeenCalled();
+  });
+
+  it("can still be held to ask, and then its tap sends", () => {
+    const toggle = vi.fn();
+    renderComponent(<Harness onSend={vi.fn()} listen={{ on: true, toggle }} />);
+    gesture("hold");
+    gesture("slide up");
+    fireEvent.click(screen.getByRole("button", { name: "Send what you said" }));
+    expect(toggle).not.toHaveBeenCalled();
+    expect(speech.current.cancelListening).toHaveBeenCalled();
   });
 });

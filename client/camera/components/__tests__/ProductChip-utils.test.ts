@@ -25,7 +25,8 @@ describe("getProductChipVariant", () => {
         type: "BARCODE_TRACKING",
         barcode: "123",
         bounds: BOUNDS,
-        frameCount: 3,
+        startedAt: 0,
+        progress: 0.3,
       }),
     ).toBeNull();
   });

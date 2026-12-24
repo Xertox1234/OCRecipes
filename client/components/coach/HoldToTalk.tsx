@@ -36,7 +36,8 @@ export function useHoldToTalk({
   onError,
   disabled,
 }: {
-  onSend: (text: string) => void;
+  /** False: the words were used here, and nothing was sent. */
+  onSend: (text: string) => boolean | void;
   /** A failure worth telling the user (the mic permission was refused). */
   onError?: (message: string) => void;
   disabled: boolean;
@@ -84,8 +85,7 @@ export function useHoldToTalk({
     pendingSend.current = false;
     setMode("off");
     const text = transcriptRef.current.trim();
-    if (text) {
-      onSend(text);
+    if (text && onSend(text) !== false) {
       AccessibilityInfo.announceForAccessibility("Sent");
     }
   };
@@ -193,9 +193,12 @@ export type HoldToTalk = ReturnType<typeof useHoldToTalk>;
 export function HoldToTalkMic({
   talk,
   disabled,
+  listen,
 }: {
   talk: HoldToTalk;
   disabled: boolean;
+  /** At a cooking step a tap listens for its words instead. */
+  listen?: { on: boolean; toggle: () => void };
 }) {
   const { theme } = useTheme();
   const { begin, move, release, startLocked, send, mode } = talk;
@@ -224,6 +227,8 @@ export function HoldToTalkMic({
     },
   });
   const on = mode !== "off";
+  const listening = !on && listen?.on === true;
+  const filled = on || listening;
   return (
     <GestureDetector gesture={pan}>
       <Pressable
@@ -234,27 +239,45 @@ export function HoldToTalkMic({
             return;
           }
           if (on) send();
+          else if (listen) listen.toggle();
           else startLocked();
         }}
         onPressIn={() => {
           held.current = false;
         }}
         accessibilityRole="button"
-        accessibilityLabel={on ? "Send what you said" : "Talk to the Coach"}
+        accessibilityLabel={
+          on
+            ? "Send what you said"
+            : listening
+              ? "Listening. Tap to stop"
+              : listen
+                ? "Listen for next and repeat"
+                : "Talk to the Coach"
+        }
         accessibilityHint={
           on
             ? undefined
-            : "Starts listening. Or hold, talk, and let go to send."
+            : listen
+              ? "Or hold and talk to ask the Coach."
+              : "Starts listening. Or hold, talk, and let go to send."
         }
         style={[
           styles.mic,
-          { backgroundColor: on ? theme.errorSolid : "transparent" },
+          {
+            backgroundColor: on
+              ? theme.errorSolid
+              : listening
+                ? theme.successSolid
+                : "transparent",
+          },
+          listening && [styles.ring, { outlineColor: theme.successSolid }],
         ]}
       >
         <Feather
           name={on ? "arrow-up" : "mic"}
           size={20}
-          color={on ? theme.buttonText : theme.textSecondary}
+          color={filled ? theme.buttonText : theme.textSecondary}
           accessible={false}
         />
       </Pressable>
@@ -316,6 +339,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  ring: { outlineWidth: 2, outlineOffset: 2 },
   panel: {
     position: "absolute",
     left: Spacing.lg,

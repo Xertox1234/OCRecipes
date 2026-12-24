@@ -14,6 +14,7 @@ import { registerRoutes } from "./routes";
 import * as path from "path";
 import { pool } from "./db";
 import { startCacheCleanupJob } from "./storage/cache";
+import { startRecipeReportSummaryJob } from "./services/recipe-report-alerts";
 import { startCoverCandidatePurgeJob } from "./storage/cookbook-cover-candidates";
 import { sampleStoredAppleTokens } from "./storage/identities";
 import { runIdentityKeyBootCheck } from "./lib/social-identity/key-check";
@@ -332,6 +333,9 @@ function startServer() {
   // Start canonical recipe promotion job (every 6 hours)
   const promotionInterval = startPromotionJob();
 
+  // Hourly email of recipe reports that no single alert covered.
+  const recipeReportSummaryTask = startRecipeReportSummaryJob();
+
   // Daily retention cleanup at 03:00 UTC. Opt-in only — refuses to start in
   // NODE_ENV=production without RETENTION_CLEANUP_ENABLED=true so the
   // destructive job can never run by accident. The flag is also required to
@@ -391,6 +395,7 @@ function startServer() {
     clearInterval(cacheCleanupInterval);
     clearInterval(coverCandidatePurgeInterval);
     clearInterval(promotionInterval);
+    void recipeReportSummaryTask.stop();
     stopNotificationScheduler();
     if (retentionCleanupTask) {
       void retentionCleanupTask.stop();

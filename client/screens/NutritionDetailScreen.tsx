@@ -52,6 +52,7 @@ import { CapturedPhotos } from "@/components/nutrition/CapturedPhotos";
 import { VerificationPanel } from "@/components/nutrition/VerificationPanel";
 import { MicronutrientSection } from "@/components/MicronutrientSection";
 import { ServingControls } from "@/components/ServingControls";
+import { DataSourceCredit } from "@/components/nutrition/DataSourceCredit";
 import { ScanConflictPrompt } from "@/components/ScanConflictPrompt";
 import { useNutritionLookup } from "@/hooks/useNutritionLookup";
 import { useOfflineGuard } from "@/hooks/useOfflineGuard";
@@ -655,6 +656,7 @@ export default function NutritionDetailScreen() {
         >
           Informational only — not medical advice.
         </ThemedText>
+        {barcode ? <DataSourceCredit /> : null}
       </ScrollView>
 
       {/* The log action is sticky, not the last thing you scroll to — an
@@ -672,6 +674,10 @@ export default function NutritionDetailScreen() {
               verifyBarcode: barcode,
             })
           }
+          // Returns to the scanner this page was opened from, or opens one if
+          // there is none (from the Coach). No params: a scanner left in another
+          // mode comes back on its barcode step.
+          onScanBarcodeAgain={() => navigation.popTo("Scan")}
           onLayout={setBarHeight}
         />
       ) : (

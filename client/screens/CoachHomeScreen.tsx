@@ -33,6 +33,8 @@ import {
 import { CoachDrawer } from "@/components/coach/CoachDrawer";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
 import {
+  askAgainTexts,
+  replyText,
   latestAssistantId,
   liveCard,
   timelineCards,
@@ -40,18 +42,62 @@ import {
 import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
-import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import CoachCookPanel from "@/components/coach/chat-cook/CoachCookPanel";
+import { CoachCookAlarm } from "@/components/coach/chat-cook/CoachCookAlarm";
+import { CoachCookDock } from "@/components/coach/chat-cook/CoachCookDock";
+import {
+  cookQuestionContext,
+  cookRequest,
+  cookWord,
+  type CookWord,
+} from "@/components/coach/chat-cook/cook-panel-utils";
+import {
+  runCoachBlockAction,
+  SCAN_BUSY_MESSAGE,
+} from "@/components/coach/coach-block-actions";
 import type { DrawerArea } from "@/components/coach/coach-drawer-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText } from "@/components/kit";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { EmptyState } from "@/components/EmptyState";
+import { useAccessibility } from "@/hooks/useAccessibility";
+import { useSpokenWords } from "@/hooks/useSpokenWords";
+import { useSpeaking } from "@/lib/speaking";
+import { offerSpeechFiles } from "@/lib/speech-files";
 import { useTheme } from "@/hooks/useTheme";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useToast } from "@/context/ToastContext";
+import { useCoachHomeSheets } from "@/hooks/useCoachHomeSheets";
+import { useGroceryLists } from "@/hooks/useGroceryList";
+import { useGroceryRemovals } from "@/hooks/useGroceryRemoval";
+import { useShopForWeek } from "@/hooks/useShopForWeek";
+import { useCoachHomeFinder } from "@/hooks/useCoachHomeFinder";
 import { useCoachHomeTurn } from "@/hooks/useCoachHomeTurn";
+import { useAuthContext } from "@/context/AuthContext";
+import { useCookRecipe } from "@/hooks/useCookRecipe";
+import { startCooking } from "@/navigation/openCooking";
+import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
+import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
+import type { HandoffSend } from "@/components/coach/coach-voice-utils";
+import CoachTodayLine from "@/components/coach/CoachTodayLine";
+import { CoachGroceryContext } from "@/components/coach/coach-grocery-context";
+import CoachGrocerySheet from "@/components/coach/CoachGrocerySheet";
+import CoachWeekSheet from "@/components/coach/CoachWeekSheet";
+import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { ShopWeekContext } from "@/components/coach/shop-week-context";
+import {
+  todayLineHidden,
+  todayLogReply,
+} from "@/components/coach/today-line-utils";
+import { CoachGeneratedRecipe } from "@/components/coach/CoachGeneratedRecipe";
+import {
+  type GeneratedRecipe,
+  generatedRecipe,
+} from "@/components/coach/generated-recipe-utils";
+import { useCoachHomeRecipes } from "@/hooks/useCoachHomeRecipes";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
 import CoachPlusMenu, {
   CoachPlusButton,
@@ -66,7 +112,14 @@ import {
   buildTimelineRows,
   dayLabel,
   timelineBody,
+  type TimelineMessage,
 } from "@/components/coach/timeline-utils";
+import {
+  initChatCook,
+  setCookStepOpen,
+  useChatCook,
+  useCookStepOpen,
+} from "@/lib/chat-cook-session";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
@@ -107,6 +160,7 @@ function HeaderButton({
 }
 
 const NO_BLOCKS: readonly CoachBlock[] = [];
+const NO_TEXTS: ReadonlyMap<number, string> = new Map();
 
 export default function CoachHomeScreen() {
   const { theme } = useTheme();
@@ -173,15 +227,55 @@ export default function CoachHomeScreen() {
     return timelineCards(map, isCoachPro);
   }, [rows, isCoachPro]);
 
+  // What "Ask again" on a closed save card sends. Without Coach Pro the
+  // reply could not bring a card back.
+  const askTexts = useMemo(
+    () => (isCoachPro ? askAgainTexts(rows) : NO_TEXTS),
+    [rows, isCoachPro],
+  );
+
+  // The recipes the Coach wrote: saved on the reply itself, not as a block.
+  const recipesByMessage = useMemo(() => {
+    const map = new Map<number, GeneratedRecipe>();
+    for (const row of rows) {
+      if (row.kind !== "message" || row.message.role !== "assistant") continue;
+      const made = generatedRecipe(row.message.metadata);
+      if (made) map.set(row.message.id, made);
+    }
+    return map;
+  }, [rows]);
+
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
   const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
+  // The docked "Today" line steps aside while today's day log is on screen.
+  const today = useLocalToday();
+  const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
+  const [dayLogVisible, setDayLogVisible] = useState(false);
+  const sheets = useCoachHomeSheets();
+  const { openGrocery } = sheets;
+  const shopping = useShopForWeek(openGrocery);
+  const removal = useGroceryRemovals();
+  const groceries = useMemo(
+    () => ({ open: openGrocery, removal }),
+    [openGrocery, removal],
+  );
   const openCard = useMemo(
     () => liveCard(blocksByMessage, cardEdits),
     [blocksByMessage, cardEdits],
   );
   const liveCardId = openCard?.cardId ?? null;
 
+  // A voice call's refused Regenerate, sent again plain (set below, once the
+  // call's queue exists).
+  const handoffResendRef = useRef<(send: HandoffSend) => void>(() => {});
+  // A question asked while cooking tells the Coach the recipe and the step.
+  const cook = useChatCook();
+  const cookedRecipe = useCookRecipe(
+    cook?.recipeId ?? 0,
+    cook?.recipeType ?? "community",
+    cook?.servings,
+  );
   const {
     inputText,
     setInputText,
@@ -194,14 +288,20 @@ export default function CoachHomeScreen() {
     isStreaming,
     textStore,
     send,
+    sendHandoff,
+    sendFinderAction,
     sendFrom,
     isSendingPhoto,
+    photoUnderWay,
+    conversationId,
   } = useCoachHomeTurn({
     pages,
     openCard,
     scrollToEnd: () => listRef.current?.scrollToEnd(),
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onPickFailure: (message) => toast.error(message),
+    onHandoffResend: (resend) => handoffResendRef.current(resend),
+    screenContext: cook ? cookQuestionContext(cook, cookedRecipe) : undefined,
   });
 
   const body = timelineBody({
@@ -221,15 +321,66 @@ export default function CoachHomeScreen() {
     lastBody.current = body;
   }, [body]);
 
-  // The "+" in the message box: camera, photo library, barcode scanner.
-  // Coach Pro's, as in today's Coach: its reply is a write card.
-  const composerBusy = isStreaming || sentText !== null || isSendingPhoto;
-  const plusItems = useMemo(
-    () => plusMenuItems({ canScan: true, showVoiceCall: false }),
-    [],
-  );
+  // The recipe cooked in the chat has its step over the timeline, or is docked
+  // above the message box. Sending anything docks it, so the answer can be read.
+  const { user } = useAuthContext();
+  const userId = user?.id != null ? String(user.id) : null;
+  useEffect(() => {
+    // Docked where it was, if the app was closed while cooking. Again when the
+    // app comes back: yesterday's recipe goes.
+    if (userId) void initChatCook(userId, now.getTime());
+  }, [userId, now]);
+  const cookOpen = useCookStepOpen();
+  const [dockFocus, setDockFocus] = useState(false);
+  const [wasSending, setWasSending] = useState(false);
+  const sending = sentText !== null;
+  if (sending !== wasSending) {
+    setWasSending(sending);
+    if (sending) setDockFocus(false);
+  }
+  useEffect(() => {
+    if (sending) setCookStepOpen(false);
+  }, [sending]);
+  const atStep = cook !== null && cookOpen;
+
+  const hideToday = todayLineHidden({
+    cooking: cook !== null,
+    // Not isPending: offline, a first read waits for as long as that lasts.
+    loading: timeline.isLoading,
+    dayLogReplyId,
+    awayFromEnd,
+    turnLive: sentText !== null,
+    dayLogVisible,
+  });
+  const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
   const isFocused = useIsFocused();
-  const plusMenu = usePlusMenu(composerBusy || menuOpen || !isFocused);
+
+  // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
+  // with the bar and Stop above the message box while it runs.
+  const voice = useCoachHomeVoice({
+    conversationId,
+    isCoachPro,
+    focused: isFocused,
+    turnBusy,
+    sendHandoff,
+    onEndLine: (text) => toast.info(text),
+  });
+  useEffect(() => {
+    handoffResendRef.current = voice.resend;
+  });
+  const VoiceNoticeModal = voice.VoiceNoticeModal;
+
+  // The "+" in the message box: camera, photo library, barcode scanner, and
+  // the voice call. Coach Pro's, as in today's Coach: its reply is a write
+  // card. One voice at a time: nothing else while a call runs.
+  const composerBusy = turnBusy || voice.active;
+  const plusItems = useMemo(
+    () => plusMenuItems({ canScan: true, showVoiceCall: voice.canCall }),
+    [voice.canCall],
+  );
+  const plusMenu = usePlusMenu(
+    composerBusy || menuOpen || sheets.anyOpen || !isFocused,
+  );
   const plusButton = isCoachPro ? (
     <CoachPlusButton
       items={plusItems}
@@ -242,27 +393,94 @@ export default function CoachHomeScreen() {
 
   // Hold the mic to talk (Phase 3): the words show live, letting go sends.
   const micDisabled = composerBusy || menuOpen || !isFocused;
+  // While a step is open, "next", "back" and "repeat" are for it (step 11).
+  const [cookHeard, setCookHeard] = useState<{
+    word: CookWord;
+    n: number;
+  } | null>(null);
+  const obeyCookWord = (word: CookWord) =>
+    setCookHeard((prev) => ({ word, n: (prev?.n ?? 0) + 1 }));
   const talk = useHoldToTalk({
-    onSend: (text) =>
+    onSend: (text) => {
+      const word = atStep ? cookWord(text) : null;
+      if (word) {
+        obeyCookWord(word);
+        return false;
+      }
       void send(text).then((sent) => {
         // Refused (no chat to send to, another send under way): the mic has
         // already let go of the words, so put them in the message box.
         if (!sent) setInputText((prev) => keepUnsent(prev, text));
-      }),
+      });
+    },
     onError: (message) => toast.error(message),
     disabled: micDisabled,
   });
+  // Nothing is read aloud into it.
+  const micOn = talk.mode !== "off" || voice.active;
+
+  // A tap at the step keeps listening for the words, on the phone only, until
+  // the next tap. A screen reader would talk into it, so there a tap asks the
+  // Coach as elsewhere.
+  const speaking = useSpeaking();
+  const { screenReaderEnabled } = useAccessibility();
+  const spoken = useSpokenWords({
+    allowed: cook !== null && isFocused && !screenReaderEnabled,
+    paused:
+      // Docked, as after a question: it goes on once the step is back.
+      !cookOpen ||
+      speaking ||
+      micOn ||
+      composerBusy ||
+      photoUnderWay ||
+      showUpgrade ||
+      voice.noticeOpen ||
+      menuOpen ||
+      plusMenu.open ||
+      sheets.anyOpen,
+    words: ["next", "back", "repeat"],
+    onPhrase: (said) => {
+      const word = cookWord(said);
+      if (word) obeyCookWord(word);
+    },
+    onStopped: (why) => {
+      if (why === "not-downloaded") return offerSpeechFiles(toast);
+      toast.error(
+        why === "not-allowed"
+          ? "Allow the microphone in Settings to say “next” and “repeat”."
+          : "Listening stopped. You can hold the mic and say “next”.",
+      );
+    },
+  });
+  const listening = atStep && spoken.on;
+  const canListen = atStep && spoken.available && !screenReaderEnabled;
   const micButton =
-    inputText.trim() && talk.mode === "off" ? null : (
-      <HoldToTalkMic talk={talk} disabled={micDisabled} />
+    inputText.trim() && talk.mode === "off" && !listening ? null : (
+      <HoldToTalkMic
+        talk={talk}
+        disabled={micDisabled}
+        listen={
+          canListen
+            ? { on: listening, toggle: listening ? spoken.stop : spoken.start }
+            : undefined
+        }
+      />
     );
 
   const soon = (what: string) => toast.info(`${what} comes in the next step`);
 
+  const newestList = useGroceryLists().data?.[0]?.id;
   const openArea = (area: DrawerArea) => {
     setMenuOpen(false);
     const t = area.target;
-    if (t.kind === "chat") {
+    if (t.kind === "view") {
+      if (t.view === "day") sheets.openDay(menuButtonRef);
+      else if (t.view === "week") sheets.openWeek(menuButtonRef);
+      else if (newestList !== undefined)
+        sheets.openGrocery(newestList, menuButtonRef);
+      // None yet, or not read: that screen says so, and makes the first.
+      else navigation.navigate("GroceryLists");
+    } else if (t.kind === "chat") {
       // Library screens open inside the Coach, so back returns to the chat.
       if (t.screen === "RecipeBrowser")
         navigation.navigate("RecipeBrowser", {});
@@ -277,9 +495,28 @@ export default function CoachHomeScreen() {
   };
 
   const replyInFlight = sentText !== null;
+  const openScanner = () => {
+    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    if (!isCoachPro) setShowUpgrade(true);
+    // The call is the turn, as for the "+" menu.
+    else if (voice.active) toast.info("End the voice call to scan");
+    else if (turnBusy) toast.info(SCAN_BUSY_MESSAGE);
+    else void sendFrom("scan");
+  };
+  const openScannerRef = useRef(openScanner);
+  useEffect(() => {
+    openScannerRef.current = openScanner;
+  });
   const onCardAction = useCallback(
-    (action: Record<string, unknown>) =>
-      runCoachBlockAction(action, navigation, {}),
+    (action: Record<string, unknown>) => {
+      const recipe = cookRequest(action);
+      if (!recipe) {
+        return runCoachBlockAction(action, navigation, {
+          openScanner: () => openScannerRef.current(),
+        });
+      }
+      startCooking(recipe);
+    },
     [navigation],
   );
   const sendRef = useRef(send);
@@ -298,22 +535,54 @@ export default function CoachHomeScreen() {
     [],
   );
 
+  // The recipe search cards. Not during a voice call: the call is the turn.
+  const finderPaused = voice.active;
+  const { finder, adjustChoices } = useCoachHomeFinder({
+    send: async (action, label) =>
+      !finderPaused && (await sendFinderAction(action, label)),
+    onUpgrade: () => setShowUpgrade(true),
+  });
+
+  const newestMade =
+    liveReplyId === null ? undefined : recipesByMessage.get(liveReplyId);
+  const {
+    savedIds,
+    savingIds,
+    favouriteIds,
+    onSave: onSaveRecipe,
+    onFavourite: onFavouriteRecipe,
+    onOpen: onOpenRecipe,
+  } = useCoachHomeRecipes({
+    loaded: timeline.data !== undefined,
+    newestReplyId: liveReplyId,
+    newestRecipe: newestMade
+      ? {
+          title: newestMade.recipe.title,
+          allergenWarning: newestMade.allergenWarning,
+        }
+      : null,
+  });
+
   const renderMessage = useCallback(
-    (row: { message: { id: number; role: string; content: string } }) => {
+    (row: { message: TimelineMessage }) => {
       const m = row.message;
       if (m.role === "user") {
         return <ChatBubble role="user" content={m.content} />;
       }
       if (m.role !== "assistant") return null;
+      const blocks = blocksByMessage.get(m.id) ?? NO_BLOCKS;
+      const text = replyText(m.content, blocks);
+      const made = recipesByMessage.get(m.id);
+      const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
       return (
         <View>
-          {m.content.trim().length > 0 ? (
-            <ChatBubble role="assistant" content={m.content} />
+          {text.bubble.trim().length > 0 ? (
+            <ChatBubble role="assistant" content={text.bubble} />
           ) : null}
           <CoachCardHost
             messageId={m.id}
-            blocks={blocksByMessage.get(m.id) ?? NO_BLOCKS}
-            content={m.content}
+            blocks={blocks}
+            content={text.card}
             live={m.id === liveReplyId}
             liveCardId={liveCardId}
             replyInFlight={replyInFlight}
@@ -322,7 +591,25 @@ export default function CoachHomeScreen() {
             onQuickReply={onQuickReply}
             cardEdits={cardEdits}
             onWriteCardEdit={onWriteCardEdit}
+            finder={finder}
+            finderPaused={finderPaused}
+            adjustChoices={adjustChoices}
+            askText={askTexts.get(m.id) ?? null}
           />
+          {made ? (
+            <CoachGeneratedRecipe
+              messageId={m.id}
+              conversationId={m.conversationId}
+              made={made}
+              live={m.id === liveReplyId}
+              savedId={savedId}
+              saving={savingIds.has(m.id)}
+              favourited={savedId !== null && favouriteIds.has(savedId)}
+              onSave={onSaveRecipe}
+              onFavourite={onFavouriteRecipe}
+              onOpen={onOpenRecipe}
+            />
+          ) : null}
         </View>
       );
     },
@@ -336,6 +623,17 @@ export default function CoachHomeScreen() {
       onQuickReply,
       cardEdits,
       onWriteCardEdit,
+      finder,
+      finderPaused,
+      adjustChoices,
+      askTexts,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
+      onSaveRecipe,
+      onFavouriteRecipe,
+      onOpenRecipe,
     ],
   );
   // The list redraws a row only when its data or this changes.
@@ -347,6 +645,13 @@ export default function CoachHomeScreen() {
       usedKeys,
       blocksByMessage,
       cardEdits,
+      finder,
+      finderPaused,
+      askTexts,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
     }),
     [
       liveReplyId,
@@ -355,6 +660,13 @@ export default function CoachHomeScreen() {
       usedKeys,
       blocksByMessage,
       cardEdits,
+      finder,
+      finderPaused,
+      askTexts,
+      recipesByMessage,
+      savedIds,
+      savingIds,
+      favouriteIds,
     ],
   );
 
@@ -415,28 +727,60 @@ export default function CoachHomeScreen() {
   return (
     <View style={styles.root}>
       {/* TalkBack has no accessibilityViewIsModal: hide the chat itself
-          while the menu is open so focus stays in the menu. */}
+          while the menu, the day or the week is open so focus stays there. */}
       <View
         style={styles.root}
-        accessibilityElementsHidden={menuOpen}
-        importantForAccessibility={menuOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={menuOpen || sheets.anyOpen}
+        importantForAccessibility={
+          menuOpen || sheets.anyOpen ? "no-hide-descendants" : "auto"
+        }
       >
         <CoachChatBase
           containerStyle={{ backgroundColor: theme.backgroundRoot }}
           header={header}
           inputText={inputText}
           onChangeText={setInputText}
-          onSend={() => void send()}
+          onSend={() => {
+            // The call is the turn while it runs: its answers come in
+            // through the same send.
+            if (!voice.active) void send();
+          }}
           isStreaming={isStreaming || isSendingPhoto}
           leadingAdornment={plusButton}
           fieldAdornment={micButton}
-          placeholder="Ask your Coach"
+          placeholder={
+            listening
+              ? "Say “next” or “repeat”"
+              : atStep
+                ? "Ask about this step"
+                : "Ask your Coach"
+          }
           inputAccessibilityLabel="Message your Coach"
           multilineInput
           submitOnReturn
           inputBarAlign="flex-end"
           streamingError={error}
-          inlineBanner={limitBanner}
+          inlineBanner={
+            <>
+              {limitBanner}
+              {cook ? (
+                <CoachCookAlarm cook={cook} focused={isFocused} quiet={micOn} />
+              ) : null}
+              {cook && !cookOpen ? (
+                <CoachCookDock
+                  cook={cook}
+                  onOpen={() => setCookStepOpen(true)}
+                  takeFocus={dockFocus}
+                />
+              ) : null}
+              <CoachTodayLine
+                hidden={hideToday}
+                open={sheets.dayOpen}
+                onOpen={sheets.openDay}
+                onClosed={sheets.onDayClosed}
+              />
+            </>
+          }
           inputBarStyle={{
             paddingHorizontal: Spacing.lg,
             paddingTop: Spacing.sm,
@@ -445,76 +789,149 @@ export default function CoachHomeScreen() {
           }}
         >
           <View style={styles.root}>
-            {body === "error" ? (
-              <View style={styles.empty}>
-                <EmptyState
-                  variant="temporary"
-                  icon="alert-circle"
-                  title="Your chat didn't load"
-                  description="Check your connection and try again."
-                  actionLabel="Try again"
-                  onAction={() => void timeline.refetch()}
-                />
-              </View>
-            ) : body === "empty" ? (
-              <View style={styles.empty}>
-                <KitText variant="title">What are we cooking today?</KitText>
-                <KitText variant="secondary">
-                  Snap a meal, ask for a recipe, or plan the week.
-                </KitText>
-              </View>
-            ) : (
-              <TimelineList
-                ref={listRef}
-                rows={rows}
-                renderMessage={renderMessage}
-                extraData={rowContext}
-                footer={liveFooter}
-                onLoadOlder={loadOlder}
-                onAwayFromEndChange={setAwayFromEnd}
-                onTopDayChange={setTopDay}
-              />
-            )}
-            {awayFromEnd ? (
-              <Pressable
-                onPress={() => listRef.current?.scrollToEnd()}
-                accessibilityRole="button"
-                accessibilityLabel="Back to the newest message"
-                style={[
-                  styles.toNow,
-                  Shadows.medium,
-                  { backgroundColor: theme.surface },
-                ]}
+            {/* The step covers this, not the call bar under it. */}
+            <View
+              style={styles.root}
+              accessibilityElementsHidden={plusMenu.open}
+              importantForAccessibility={
+                plusMenu.open ? "no-hide-descendants" : "auto"
+              }
+              testID="coach-body"
+            >
+              {/* Kept mounted under the step, so its place is not lost. */}
+              <View
+                style={styles.root}
+                accessibilityElementsHidden={atStep}
+                importantForAccessibility={
+                  atStep ? "no-hide-descendants" : "auto"
+                }
+                testID="coach-chat-area"
               >
-                <Feather
-                  name="chevron-down"
-                  size={22}
-                  color={theme.text}
-                  accessible={false}
-                  importantForAccessibility="no-hide-descendants"
+                {body === "error" ? (
+                  <View style={styles.empty}>
+                    <EmptyState
+                      variant="temporary"
+                      icon="alert-circle"
+                      title="Your chat didn't load"
+                      description="Check your connection and try again."
+                      actionLabel="Try again"
+                      onAction={() => void timeline.refetch()}
+                    />
+                  </View>
+                ) : body === "empty" ? (
+                  <View style={styles.empty}>
+                    <KitText variant="title">
+                      What are we cooking today?
+                    </KitText>
+                    <KitText variant="secondary">
+                      Snap a meal, ask for a recipe, or plan the week.
+                    </KitText>
+                  </View>
+                ) : (
+                  <OpenWeekContext.Provider value={sheets.openWeek}>
+                    <ShopWeekContext.Provider value={shopping}>
+                      <CoachGroceryContext.Provider value={groceries}>
+                        <TimelineList
+                          ref={listRef}
+                          rows={rows}
+                          renderMessage={renderMessage}
+                          extraData={rowContext}
+                          footer={liveFooter}
+                          onLoadOlder={loadOlder}
+                          onAwayFromEndChange={setAwayFromEnd}
+                          onTopDayChange={setTopDay}
+                          watchedId={dayLogReplyId}
+                          onWatchedVisibleChange={setDayLogVisible}
+                        />
+                      </CoachGroceryContext.Provider>
+                    </ShopWeekContext.Provider>
+                  </OpenWeekContext.Provider>
+                )}
+                {awayFromEnd ? (
+                  <Pressable
+                    onPress={() => listRef.current?.scrollToEnd()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to the newest message"
+                    style={[
+                      styles.toNow,
+                      Shadows.medium,
+                      { backgroundColor: theme.surface },
+                    ]}
+                  >
+                    <Feather
+                      name="chevron-down"
+                      size={22}
+                      color={theme.text}
+                      accessible={false}
+                      importantForAccessibility="no-hide-descendants"
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+              {cook && cookOpen ? (
+                <CoachCookPanel
+                  cook={cook}
+                  onDock={() => {
+                    setCookStepOpen(false);
+                    setDockFocus(true);
+                  }}
+                  focused={isFocused}
+                  active={
+                    isFocused && !menuOpen && !plusMenu.open && !sheets.anyOpen
+                  }
+                  quiet={micOn}
+                  heard={cookHeard}
                 />
-              </Pressable>
-            ) : null}
+              ) : null}
+            </View>
             {isCoachPro ? (
               <CoachPlusMenu
                 open={plusMenu.open}
                 items={plusItems}
                 onSelect={(item) => {
-                  if (item !== "voice-call") void sendFrom(item);
+                  if (item === "voice-call") {
+                    if (talk.mode === "off") voice.begin();
+                  } else void sendFrom(item);
                 }}
                 onClose={plusMenu.close}
               />
             ) : null}
             <VoicePanel talk={talk} />
+            <CoachVoiceCallBar
+              status={voice.status}
+              minutesLeft={voice.minutesLeft}
+              onStop={voice.stop}
+              importantForAccessibility={
+                plusMenu.open ? "no-hide-descendants" : "auto"
+              }
+            />
           </View>
         </CoachChatBase>
       </View>
+      <CoachWeekSheet
+        open={sheets.weekOpen}
+        onClosed={sheets.onWeekClosed}
+        onAdd={sheets.addMeal}
+        startAt={sheets.weekDay}
+      />
+      <CoachGroceryContext.Provider value={groceries}>
+        <CoachGrocerySheet
+          listId={sheets.groceryListId}
+          open={sheets.groceryOpen}
+          onClosed={sheets.onGroceryClosed}
+          onAllLists={sheets.openAllLists}
+        />
+      </CoachGroceryContext.Provider>
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}
         onSelect={openArea}
-        returnFocusRef={menuButtonRef}
+        // Not behind a view it just opened.
+        returnFocusRef={sheets.anyOpen ? undefined : menuButtonRef}
       />
+      {/* Always mounted, as every confirmation host: an open sheet that
+          unmounted would never report its dismissal. */}
+      <VoiceNoticeModal />
       <UpgradeModal
         visible={showUpgrade}
         onClose={() => setShowUpgrade(false)}

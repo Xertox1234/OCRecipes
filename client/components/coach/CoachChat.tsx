@@ -70,6 +70,7 @@ import {
   type FinderItem,
 } from "@shared/schemas/recipe-finder";
 import { useSpeechToText } from "@/hooks/useSpeechToText";
+import { useMicLive } from "@/lib/mic-live";
 import { useHandsFree } from "@/hooks/useHandsFree";
 import CoachHandsFreeButton from "@/components/coach/CoachHandsFreeButton";
 import CoachHandsFreeBar from "@/components/coach/CoachHandsFreeBar";
@@ -132,7 +133,11 @@ import {
   refusedNewConversation,
   removeExchangeForRetry,
 } from "@/components/coach/coach-chat-utils";
-import { runCoachBlockAction } from "@/components/coach/coach-block-actions";
+import {
+  runCoachBlockAction,
+  SCAN_BUSY_MESSAGE,
+  SCAN_MIC_MESSAGE,
+} from "@/components/coach/coach-block-actions";
 import type { FinderContext } from "@/components/coach/blocks";
 import { CoachMessageRow } from "@/components/coach/CoachMessageRow";
 import { useCoachStream } from "@/hooks/useCoachStream";
@@ -448,6 +453,8 @@ export default function CoachChat({
     error: speechError,
     errorKind: speechErrorKind,
   } = useSpeechToText();
+  // Dictation too, which the message box's own mic hears, not this hook.
+  const micLive = useMicLive();
 
   // Hands-free turn-taking (Coach roadmap V2). The ref is how the hooks above
   // it reach the loop: it is created below them, from their own outputs.
@@ -466,8 +473,8 @@ export default function CoachChat({
       quietSpeechErrorRef.current = false;
       return;
     }
-    // Outside hands-free the only mic is the dictation mic, which toasts its
-    // own errors; the recognizer is shared, so this copy would double it.
+    // This chat's own sessions are the hands-free loop's; the dictation mic
+    // toasts its own errors.
     if (!hasVoice || handsFreeRef.current?.phaseRef.current === "off") return;
     if (
       speechErrorKind === "no-speech" &&
@@ -1008,9 +1015,8 @@ export default function CoachChat({
   }
 
   // Show the interim transcript in the field while hands-free listens. Only
-  // hands-free: the recognizer is shared, and the field mic dictates through
-  // its own hook (owner 2026-12-15: like Apple's dictation), so outside the
-  // loop this would copy its words over what was typed.
+  // hands-free: the field mic dictates through its own hook, which adds to
+  // what was typed (owner 2026-12-15: like Apple's dictation).
   useEffect(() => {
     if (
       hasVoice &&
@@ -1096,7 +1102,7 @@ export default function CoachChat({
   // Whether the turn on its way is a scanned barcode (else a photo).
   const [sendingBarcode, setSendingBarcode] = useState(false);
   const { sendFrom, isSendingPhoto, isPhotoBusy } = useCoachPhotoSend({
-    disabled: isStreaming || isListening,
+    disabled: isStreaming || micLive,
     canStart: () => !startingTurnRef.current,
     openingBriefForm:
       !conversationId && openingBrief ? openingBrief.form : undefined,
@@ -1462,9 +1468,41 @@ export default function CoachChat({
     onInitialMessageSent?.();
   }, [initialMessage, turnBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A reply's Open scanner button. The send path refuses while the mic is
+  // open, and someone who asked aloud taps while the hands-free loop listens
+  // again: stop the loop, then scan once the mic has closed.
+  const scanAfterMicRef = useRef(false);
+  const openScanner = () => {
+    // Coach Pro's, like the "+" menu: a card can outlive the plan.
+    if (!isCoachPro) setShowUpgrade(true);
+    else if (turnBlocked()) toast.info(SCAN_BUSY_MESSAGE);
+    else if (!micLive) void sendFrom("scan");
+    else if (handsFreePhaseRef.current === "listening") {
+      scanAfterMicRef.current = true;
+      stopHandsFree();
+    } else if (!scanAfterMicRef.current) {
+      // Dictation: a scan held until it ended would open by itself, long
+      // after the tap.
+      toast.info(SCAN_MIC_MESSAGE);
+    }
+  };
+  // A ref, so the message rows' handler keeps its identity.
+  const openScannerRef = useRef(openScanner);
+  useEffect(() => {
+    openScannerRef.current = openScanner;
+  });
+  useEffect(() => {
+    if (micLive || !scanAfterMicRef.current) return;
+    scanAfterMicRef.current = false;
+    void sendFrom("scan");
+  }, [micLive, sendFrom]);
+
   const handleBlockAction = useCallback(
     (action: Record<string, unknown>) =>
-      runCoachBlockAction(action, navigation, { beforeCookMode: ttsStop }),
+      runCoachBlockAction(action, navigation, {
+        beforeCookMode: ttsStop,
+        openScanner: () => openScannerRef.current(),
+      }),
     [navigation, ttsStop],
   );
 
@@ -1898,7 +1936,7 @@ export default function CoachChat({
     handsFreeOff: handsFreePhase === "off",
     voiceActive,
   });
-  const composerBusy = isStreaming || isSendingPhoto || isListening;
+  const composerBusy = isStreaming || isSendingPhoto || micLive;
   const plusItems = useMemo(
     () =>
       plusMenuItems({

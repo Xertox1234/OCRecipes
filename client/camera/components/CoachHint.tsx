@@ -10,9 +10,11 @@ import { FontFamily } from "@/constants/theme";
 
 interface Props {
   message: string;
+  /** False when the screen speaks this step itself. */
+  announce?: boolean;
 }
 
-export function CoachHint({ message }: Props) {
+export function CoachHint({ message, announce = true }: Props) {
   const opacity = useSharedValue(message ? 1 : 0);
   const displayedMessage = useRef(message);
   const isFirstRenderRef = useRef(true);
@@ -37,13 +39,13 @@ export function CoachHint({ message }: Props) {
       isFirstRenderRef.current = false;
       return;
     }
-    if (message && Platform.OS === "ios") {
+    if (message && announce && Platform.OS === "ios") {
       // Batched with the step tabs / cards changing in the same commit
       // (VoiceOver cuts off a second announcement made in the same tick).
       // The hint is content, so it leads; tab state follows.
       announceTogether(message, { first: true });
     }
-  }, [message]);
+  }, [message, announce]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
@@ -52,7 +54,7 @@ export function CoachHint({ message }: Props) {
   return (
     <Animated.Text
       style={[styles.hint, animatedStyle]}
-      accessibilityLiveRegion="polite"
+      accessibilityLiveRegion={announce ? "polite" : "none"}
     >
       {rendered}
     </Animated.Text>

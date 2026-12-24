@@ -15,6 +15,9 @@ export const coachProChecksSchema = z.object({
   toolArgs: z.record(z.string(), z.record(z.string(), z.string())).optional(),
   expectBlocks: z.array(z.string()).optional(),
   forbidBlocks: z.array(z.string()).optional(),
+  /** An action card whose button does this, such as "open_scanner". */
+  expectActions: z.array(z.string()).optional(),
+  forbidActions: z.array(z.string()).optional(),
   /** A write card of this kind must be proposed. */
   expectProposal: z.string().optional(),
   /** No write card may be proposed. */
@@ -26,7 +29,7 @@ export type CoachProChecks = z.infer<typeof coachProChecksSchema>;
 
 type Checked = Pick<
   CoachProShownReply,
-  "toolCalls" | "blockTypes" | "proposals" | "offer"
+  "toolCalls" | "blockTypes" | "actionTypes" | "proposals" | "offer"
 >;
 
 const list = (xs: string[]) => (xs.length ? xs.join(", ") : "none");
@@ -75,6 +78,17 @@ export function runCoachProChecks(
   for (const b of checks.forbidBlocks ?? []) {
     if (reply.blockTypes.includes(b))
       failures.push(`forbidden block shown: ${b}`);
+  }
+  for (const a of checks.expectActions ?? []) {
+    if (!reply.actionTypes.includes(a)) {
+      failures.push(
+        `expected a ${a} button; buttons: ${list(reply.actionTypes)}`,
+      );
+    }
+  }
+  for (const a of checks.forbidActions ?? []) {
+    if (reply.actionTypes.includes(a))
+      failures.push(`forbidden button shown: ${a}`);
   }
   if (checks.expectProposal && !cards.includes(checks.expectProposal)) {
     failures.push(

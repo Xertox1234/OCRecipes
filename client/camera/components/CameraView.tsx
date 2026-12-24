@@ -1,5 +1,17 @@
-import React, { forwardRef, useRef, useCallback, useMemo } from "react";
-import { useCameraDevice, usePhotoOutput } from "react-native-vision-camera";
+import React, {
+  forwardRef,
+  useRef,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+} from "react";
+import { Dimensions, type LayoutChangeEvent } from "react-native";
+import {
+  useCameraDevice,
+  usePhotoOutput,
+  type CameraOutput,
+  type CameraRef as VisionCameraRef,
+} from "react-native-vision-camera";
 import {
   useBarcodeScannerOutput,
   type Barcode,
@@ -16,6 +28,7 @@ import { useTakePictureHandle } from "../hooks/useTakePictureHandle";
 import { CameraUnavailable } from "./CameraUnavailable";
 import { CameraShell } from "./CameraShell";
 import { reportBarcodes } from "../utils/report-barcodes";
+import { frameBoxToViewRect, type ViewSize } from "../utils/barcode-framing";
 import type {
   CameraViewProps,
   CameraRef,
@@ -53,10 +66,25 @@ function mapBarcodeTypes(
   return expoTypes.map((type) => BARCODE_TYPE_MAP[type]);
 }
 
-function mapBarcodeToResult(barcode: Barcode): BarcodeResult | null {
+function mapBarcodeToResult(
+  barcode: Barcode,
+  output: CameraOutput | null,
+  view: ViewSize,
+): BarcodeResult | null {
   if (!isVisionCameraBarcodeType(barcode.format)) return null;
   const expoType = BARCODE_TYPE_REVERSE_MAP[barcode.format];
   if (!expoType) return null;
+  // Read per frame: the size is known once the session runs, and the
+  // orientation follows how the phone is held.
+  const viewBounds =
+    output && barcode.boundingBox
+      ? frameBoxToViewRect(
+          barcode.boundingBox,
+          output.currentResolution,
+          output.outputOrientation,
+          view,
+        )
+      : undefined;
   return {
     data: barcode.rawValue ?? "",
     type: expoType,
@@ -68,6 +96,7 @@ function mapBarcodeToResult(barcode: Barcode): BarcodeResult | null {
           height: barcode.boundingBox.bottom - barcode.boundingBox.top,
         }
       : undefined,
+    ...(viewBounds && { viewBounds }),
   };
 }
 
@@ -90,6 +119,14 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
     ref,
   ) => {
     const device = useCameraDevice(facing);
+    const visionCameraRef = useRef<VisionCameraRef>(null);
+    const scannerOutputRef = useRef<CameraOutput | null>(null);
+    // The preview's size; the window until it is laid out (it fills it).
+    const viewSizeRef = useRef<ViewSize>(Dimensions.get("window"));
+    const handleLayout = useCallback((event: LayoutChangeEvent) => {
+      const { width, height } = event.nativeEvent.layout;
+      viewSizeRef.current = { width, height };
+    }, []);
 
     const scannerErrorReportedRef = useRef(false);
     // Camera error + interruption reporting, shared with CameraView.ios.tsx;
@@ -108,7 +145,11 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
         if (!onBarcodeScanned && !onBarcodesScanned) return;
         const results: BarcodeResult[] = [];
         for (const barcode of barcodes) {
-          const result = mapBarcodeToResult(barcode);
+          const result = mapBarcodeToResult(
+            barcode,
+            scannerOutputRef.current,
+            viewSizeRef.current,
+          );
           if (result) results.push(result);
         }
         reportBarcodes(results, { onBarcodeScanned, onBarcodesScanned });
@@ -147,6 +188,11 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
       },
     });
 
+    // The scan callback is built before the output it reads from.
+    useLayoutEffect(() => {
+      scannerOutputRef.current = barcodeScannerOutput;
+    }, [barcodeScannerOutput]);
+
     useTakePictureHandle(ref, photoOutput);
 
     const outputs =
@@ -160,6 +206,8 @@ export const CameraView = forwardRef<CameraRef, CameraViewProps>(
 
     return (
       <CameraShell
+        cameraRef={visionCameraRef}
+        onLayout={handleLayout}
         device={device}
         isActive={isActive}
         outputs={outputs}

@@ -1,6 +1,7 @@
 import type { UserProfile } from "@shared/schema";
 import { ALLERGEN_INGREDIENT_MAP } from "@shared/constants/allergens";
 import type { AllergenId } from "@shared/constants/allergens";
+import { describeCookingTime } from "@shared/constants/cooking-times";
 import { sanitizeUserInput } from "./ai-safety";
 
 /**
@@ -116,7 +117,7 @@ export function buildDietaryContext(
 
     if (userProfile.cookingTimeAvailable) {
       parts.push(
-        `Preferred cooking time: ${sanitizeUserInput(userProfile.cookingTimeAvailable)}`,
+        `Preferred cooking time: ${sanitizeUserInput(describeCookingTime(userProfile.cookingTimeAvailable))}`,
       );
     }
 

@@ -29,6 +29,9 @@ import { WriteCardEditError } from "../write-cards/errors";
 import {
   createMockChatMessage,
   createMockCoachWriteCard,
+  createMockGroceryList,
+  createMockMealPlanRecipe,
+  createMockGroceryListItem,
   createMockScannedItem,
   createMockWeeklyReport,
   createMockUserProfile,
@@ -57,6 +60,11 @@ vi.mock("../../storage", () => ({
     getDailyLogsInRange: vi.fn(),
     getMostEatenFoods: vi.fn(),
     getDailyLogItems: vi.fn(),
+    getUneatenPlannedMeals: vi.fn(),
+    getEffectiveTierForUser: vi.fn(),
+    getPlannedMealsInRange: vi.fn(),
+    getGroceryListsWithOpenItems: vi.fn(),
+    getMealPlanRecipe: vi.fn(),
     getActiveNotebookEntries: vi.fn(),
     getCommitmentsWithDueFollowUp: vi.fn(),
     getCoachCachedResponse: vi.fn(),
@@ -68,6 +76,7 @@ vi.mock("../../storage", () => ({
     archiveOldEntries: vi.fn(),
     getChatMessageByTurnKey: vi.fn(),
     getWriteCard: vi.fn(),
+    getWriteCardsByIds: vi.fn(),
     getLiveWriteCard: vi.fn(),
     setWriteCardEdits: vi.fn(),
     createWriteCard: vi.fn(),
@@ -227,6 +236,7 @@ beforeEach(() => {
   vi.mocked(storage.getDailyLogsInRange).mockResolvedValue([]);
   vi.mocked(storage.getMostEatenFoods).mockResolvedValue([]);
   vi.mocked(storage.getDailyLogItems).mockResolvedValue([]);
+  vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([]);
   vi.mocked(storage.getActiveNotebookEntries).mockResolvedValue([]);
   vi.mocked(storage.getCommitmentsWithDueFollowUp).mockResolvedValue([]);
   vi.mocked(storage.getCoachCachedResponse).mockResolvedValue(null);
@@ -1189,6 +1199,44 @@ describe("handleCoachChat with write cards", () => {
     );
   });
 
+  it("a live card from an earlier day is not on screen any more", async () => {
+    const old = createMockCoachWriteCard({
+      id: OLD_ID,
+      kind: "food",
+      payload: foodPayload,
+      status: "live",
+      createdAt: new Date(Date.now() - 36 * 3600_000),
+    });
+    vi.mocked(storage.getLiveWriteCard).mockResolvedValue(old);
+    vi.mocked(storage.getWriteCardsByIds).mockResolvedValue([old]);
+    vi.mocked(storage.getChatMessages).mockResolvedValue([
+      createMockChatMessage({
+        id: 1,
+        role: "assistant",
+        content: "Here is the card.",
+        metadata: {
+          blocks: [
+            {
+              type: "write_card",
+              cardId: OLD_ID,
+              kind: "food",
+              payload: foodPayload,
+              status: "live",
+            },
+          ],
+        },
+      }),
+      createMockChatMessage({ id: 2, role: "user", content: "morning" }),
+    ]);
+    await collect(
+      handleCoachChat(makeParams({ writeCards: true, content: "morning" })),
+    );
+    const call = vi.mocked(generateCoachProResponse).mock.calls[0];
+    expect((call[1] as CoachContext).liveWriteCard).toBeUndefined();
+    // Its record says it closed, so the Coach knows nothing was saved.
+    expect(JSON.stringify(call[0])).toContain("closed without saving");
+  });
+
   it("ignores liveCard edits that do not parse, and a card from another conversation", async () => {
     vi.mocked(generateCoachProResponse).mockImplementation(proposing());
     vi.mocked(storage.getWriteCard).mockResolvedValueOnce(
@@ -1825,6 +1873,58 @@ describe("the day progress card", () => {
     );
   });
 
+  it("is the day log instead, once, for an app that draws that", async () => {
+    vi.mocked(storage.getUneatenPlannedMeals).mockResolvedValue([
+      {
+        id: 3,
+        name: "Lentil soup",
+        mealType: "dinner",
+        servings: "1",
+        calories: "300",
+        forFamily: false,
+      },
+    ]);
+    const events = await collect(
+      handleCoachChat(
+        makeParams({
+          writeCards: true,
+          dayProgressCard: true,
+          dayLogCard: true,
+          tz: "UTC",
+        }),
+      ),
+    );
+    expect(types(events)).toEqual(["day_log", "quick_replies"]);
+    const card = blocksEvent(events)?.blocks[0];
+    expect(card).toMatchObject({
+      type: "day_log",
+      snapshot: {
+        totals: { calories: 1420, protein: 82, carbs: 150, fat: 48 },
+        items: [],
+        planned: [{ id: 3, name: "Lentil soup" }],
+      },
+    });
+    const saved = vi.mocked(storage.createChatMessage).mock.calls.at(-1);
+    expect(saved?.[4]).toMatchObject({ blocks: [card, quick] });
+  });
+
+  it("leaves the day log off, and saves the reply, when its meals can't be read", async () => {
+    vi.mocked(storage.getUneatenPlannedMeals).mockRejectedValue(
+      new Error("db down"),
+    );
+    const events = await collect(
+      handleCoachChat(
+        makeParams({
+          writeCards: true,
+          dayProgressCard: true,
+          dayLogCard: true,
+        }),
+      ),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.createChatMessage).toHaveBeenCalled();
+  });
+
   it("is not built, or offered, for an app that did not declare it", async () => {
     const events = await collect(
       handleCoachChat(makeParams({ writeCards: true })),
@@ -1993,6 +2093,220 @@ describe("the week progress card", () => {
       "week_progress",
       "quick_replies",
     ]);
+  });
+});
+
+describe("the week plan card (Coach v2 Phase 4)", () => {
+  const quick = {
+    type: "quick_replies" as const,
+    options: [{ label: "Ok", message: "Ok" }],
+  };
+  const types = (events: CoachChatEvent[]) =>
+    blocksEvent(events)?.blocks.map((b) => b.type);
+
+  beforeEach(() => {
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      weekPlan: true as const,
+    }));
+    vi.mocked(generateCoachProResponse).mockImplementation(
+      async function* (): AsyncGenerator<CoachProChunk> {
+        yield { type: "content", content: "Two dinners are set." };
+      },
+    );
+    vi.mocked(storage.getEffectiveTierForUser).mockResolvedValue("premium");
+    vi.mocked(storage.getPlannedMealsInRange).mockResolvedValue([
+      {
+        id: 3,
+        plannedDate: "2026-12-22",
+        mealType: "dinner",
+        name: "Lentil soup",
+        servings: "1.00",
+        calories: "300",
+        recipeId: 9,
+        imageUrl: null,
+        prepTimeMinutes: null,
+        cookTimeMinutes: null,
+        audience: "self",
+        familyProfileId: null,
+        eaten: false,
+      },
+    ]);
+  });
+
+  it("is built, saved and offered for an app that can draw it", async () => {
+    const events = await collect(
+      handleCoachChat(
+        makeParams({ writeCards: true, weekPlanCard: true, tz: "UTC" }),
+      ),
+    );
+    expect(types(events)).toEqual(["week_plan", "quick_replies"]);
+    const card = blocksEvent(events)?.blocks[0];
+    expect(card).toMatchObject({
+      snapshot: { meals: [{ id: 3, name: "Lentil soup", calories: 300 }] },
+    });
+    const saved = vi.mocked(storage.createChatMessage).mock.calls.at(-1);
+    expect(saved?.[4]).toMatchObject({ blocks: [card, quick] });
+    expect(getBlocksSystemPrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ weekPlan: true }),
+    );
+  });
+
+  it("is not built, or offered, for an app that did not declare it", async () => {
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, weekProgressCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.getPlannedMealsInRange).not.toHaveBeenCalled();
+    expect(getBlocksSystemPrompt).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ weekPlan: true }),
+    );
+  });
+
+  it("is left off, and the reply still saves, when the plan can't be read", async () => {
+    vi.mocked(storage.getPlannedMealsInRange).mockRejectedValue(
+      new Error("db down"),
+    );
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, weekPlanCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.createChatMessage).toHaveBeenCalled();
+  });
+});
+
+describe("the grocery list card (Coach v2 Phase 4)", () => {
+  const quick = {
+    type: "quick_replies" as const,
+    options: [{ label: "Ok", message: "Ok" }],
+  };
+  const types = (events: CoachChatEvent[]) =>
+    blocksEvent(events)?.blocks.map((b) => b.type);
+
+  beforeEach(() => {
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      groceryList: { listId: 5 },
+    }));
+    vi.mocked(generateCoachProResponse).mockImplementation(
+      async function* (): AsyncGenerator<CoachProChunk> {
+        yield { type: "content", content: "Two things left." };
+      },
+    );
+    vi.mocked(storage.getGroceryListsWithOpenItems).mockResolvedValue([
+      {
+        ...createMockGroceryList({ id: 5, title: "Week" }),
+        items: [createMockGroceryListItem({ id: 11, name: "Milk" })],
+        openCount: 1,
+        boughtCount: 0,
+      },
+    ]);
+  });
+
+  it("is built, saved and offered for an app that can draw it", async () => {
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, groceryListCard: true })),
+    );
+    expect(types(events)).toEqual(["grocery_list", "quick_replies"]);
+    const card = blocksEvent(events)?.blocks[0];
+    expect(card).toMatchObject({
+      listId: 5,
+      snapshot: { items: [{ id: 11, name: "Milk" }] },
+    });
+    const saved = vi.mocked(storage.createChatMessage).mock.calls.at(-1);
+    expect(saved?.[4]).toMatchObject({ blocks: [card, quick] });
+    expect(getBlocksSystemPrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ groceryList: true }),
+    );
+  });
+
+  it("is not built, or offered, for an app that did not declare it", async () => {
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, weekPlanCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.getGroceryListsWithOpenItems).not.toHaveBeenCalled();
+    expect(getBlocksSystemPrompt).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ groceryList: true }),
+    );
+  });
+
+  it("is left off, and the reply still saves, when the list isn't there", async () => {
+    vi.mocked(storage.getGroceryListsWithOpenItems).mockResolvedValue([]);
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, groceryListCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.createChatMessage).toHaveBeenCalled();
+  });
+});
+
+describe("the card for the user's own recipe (Coach v2 Phase 4)", () => {
+  const quick = {
+    type: "quick_replies" as const,
+    options: [{ label: "Ok", message: "Ok" }],
+  };
+  const types = (events: CoachChatEvent[]) =>
+    blocksEvent(events)?.blocks.map((b) => b.type);
+
+  beforeEach(() => {
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      myRecipe: 9,
+    }));
+    vi.mocked(generateCoachProResponse).mockImplementation(
+      async function* (): AsyncGenerator<CoachProChunk> {
+        yield { type: "content", content: "Here is your curry." };
+      },
+    );
+    vi.mocked(storage.getMealPlanRecipe).mockResolvedValue(
+      createMockMealPlanRecipe({ id: 9, title: "Red curry tofu" }),
+    );
+  });
+
+  it("is built, saved and offered for an app that can draw it", async () => {
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, myRecipeCard: true })),
+    );
+    expect(types(events)).toEqual(["my_recipe", "quick_replies"]);
+    const card = blocksEvent(events)?.blocks[0];
+    expect(card).toMatchObject({
+      recipe: { recipeId: 9, title: "Red curry tofu" },
+    });
+    const saved = vi.mocked(storage.createChatMessage).mock.calls.at(-1);
+    expect(saved?.[4]).toMatchObject({ blocks: [card, quick] });
+    expect(getBlocksSystemPrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ myRecipe: true }),
+    );
+  });
+
+  it("is not built, or offered, for an app that did not declare it", async () => {
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, weekPlanCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.getMealPlanRecipe).not.toHaveBeenCalled();
+    expect(getBlocksSystemPrompt).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ myRecipe: true }),
+    );
+  });
+
+  it("is left off, and the reply still saves, when the recipe isn't theirs", async () => {
+    vi.mocked(storage.getMealPlanRecipe).mockResolvedValue(undefined);
+    const events = await collect(
+      handleCoachChat(makeParams({ writeCards: true, myRecipeCard: true })),
+    );
+    expect(types(events)).toEqual(["quick_replies"]);
+    expect(storage.createChatMessage).toHaveBeenCalled();
   });
 });
 

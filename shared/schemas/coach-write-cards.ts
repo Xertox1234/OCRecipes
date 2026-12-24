@@ -100,12 +100,17 @@ export const groceryCardPayloadSchema = z.object({
 });
 export type GroceryCardPayload = z.infer<typeof groceryCardPayloadSchema>;
 
+/** A longer picture address is left off the card. */
+export const PLAN_IMAGE_URL_MAX = 2000;
+
 export const planRecipeRefSchema = z.object({
   source: z.enum(["community", "mine"]),
   id: z.number().int(),
   title: z.string(),
   calories: nonNegative,
   protein: nonNegative,
+  /** Missing on cards made before 2026-12-23 and on recipes with no picture. */
+  imageUrl: z.string().max(PLAN_IMAGE_URL_MAX).optional(),
 });
 export type PlanRecipeRef = z.infer<typeof planRecipeRefSchema>;
 

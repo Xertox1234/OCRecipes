@@ -34,6 +34,16 @@ vi.mock("../SuggestionList", () => ({
 vi.mock("../InlineChart", () => ({
   default: () => <div data-testid="r-chart" />,
 }));
+vi.mock("../DayLog", () => ({
+  default: (p: { date: string; canAct?: boolean }) => (
+    <div data-testid="r-daylog" data-date={p.date} data-act={`${p.canAct}`} />
+  ),
+}));
+vi.mock("../DayProgress", () => ({
+  default: (p: { block: { type: string; date: string } }) => (
+    <div data-testid="r-dayprogress" data-date={p.block.date} />
+  ),
+}));
 vi.mock("../CommitmentCard", () => ({
   default: () => <div data-testid="r-commitment" />,
 }));
@@ -54,6 +64,21 @@ vi.mock("../FormBlock", () => ({
       data-busy={String(!!p.busy)}
       data-key={p.blockKey ?? ""}
     />
+  ),
+}));
+vi.mock("../GroceryListCard", () => ({
+  default: ({ listId }: { listId: number }) => (
+    <div data-testid="r-grocery-list" data-list={listId} />
+  ),
+}));
+vi.mock("../WeekPlan", () => ({
+  default: (p: { snapshot: { meals: unknown[] } }) => (
+    <div data-testid="r-week-plan" data-meals={p.snapshot.meals.length} />
+  ),
+}));
+vi.mock("../RecipeHero", () => ({
+  default: ({ block }: { block: { type: string } }) => (
+    <div data-testid="r-hero" data-type={block.type} />
   ),
 }));
 vi.mock("../RecipeCard", () => ({
@@ -159,6 +184,53 @@ describe("BlockRenderer", () => {
       );
     },
   );
+
+  // Both Coaches read one chat, and only the new home asks for this card.
+  it("draws the week plan in the new home only", () => {
+    const block: CoachBlock = {
+      type: "week_plan",
+      startDate: "2026-12-22",
+      snapshot: { meals: [] },
+    };
+    const old = renderComponent(<BlockRenderer block={block} />);
+    expect(old.container.firstChild).toBeNull();
+    renderComponent(<BlockRenderer block={block} heroCards />);
+    const card = screen.getByTestId("r-week-plan");
+    expect(card.getAttribute("data-meals")).toBe("0");
+  });
+
+  it("draws the grocery list in the new home only", () => {
+    const block: CoachBlock = {
+      type: "grocery_list",
+      listId: 9,
+      snapshot: { title: "This week", openCount: 0, boughtCount: 0, items: [] },
+    };
+    const old = renderComponent(<BlockRenderer block={block} />);
+    expect(old.container.firstChild).toBeNull();
+    renderComponent(<BlockRenderer block={block} heroCards />);
+    const card = screen.getByTestId("r-grocery-list");
+    expect(card.getAttribute("data-list")).toBe("9");
+  });
+
+  it("draws the user's own recipe in the new home only", () => {
+    const block: CoachBlock = {
+      type: "my_recipe",
+      recipe: {
+        recipeId: 9,
+        title: "Red curry tofu",
+        calories: 550,
+        protein: 24,
+        minutes: 35,
+        imageUrl: null,
+      },
+    };
+    const old = renderComponent(<BlockRenderer block={block} />);
+    expect(old.container.firstChild).toBeNull();
+    renderComponent(<BlockRenderer block={block} heroCards />);
+    expect(screen.getByTestId("r-hero").getAttribute("data-type")).toBe(
+      "my_recipe",
+    );
+  });
 
   it("renders nothing for an unknown block type (default branch)", () => {
     const { container } = renderComponent(
@@ -386,6 +458,38 @@ describe("BlockRenderer — layout_panel", () => {
 
 describe("BlockRenderer — in the card sheet (Coach roadmap M1)", () => {
   const plan = { type: "meal_plan_card", title: "m", days: [] } as CoachBlock;
+
+  describe("day_log", () => {
+    const totals = { calories: 1, protein: 1, carbs: 1, fat: 1 };
+    const dayLog: CoachBlock = {
+      type: "day_log",
+      date: "2026-12-22",
+      snapshot: { totals, goals: totals, items: [], planned: [] },
+    };
+
+    it("is the day log in the new home, acting only on the live card", () => {
+      renderComponent(<BlockRenderer block={dayLog} heroCards isActive />);
+      expect(screen.getByTestId("r-daylog").dataset).toMatchObject({
+        date: "2026-12-22",
+        act: "true",
+      });
+    });
+
+    it("only shows on an older reply", () => {
+      renderComponent(
+        <BlockRenderer block={dayLog} heroCards isActive={false} />,
+      );
+      expect(screen.getByTestId("r-daylog").dataset.act).toBe("false");
+    });
+
+    it("is the plain day card in today's Coach", () => {
+      renderComponent(<BlockRenderer block={dayLog} isActive />);
+      expect(screen.queryByTestId("r-daylog")).toBeNull();
+      expect(screen.getByTestId("r-dayprogress").dataset.date).toBe(
+        "2026-12-22",
+      );
+    });
+  });
 
   it("opens a meal plan with every day shown", () => {
     renderComponent(<BlockRenderer block={plan} presentation="sheet" />);

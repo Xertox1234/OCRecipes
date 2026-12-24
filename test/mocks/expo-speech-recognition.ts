@@ -9,6 +9,7 @@ export const ExpoSpeechRecognitionModule = {
   start: () => undefined,
   stop: () => undefined,
   abort: () => undefined,
+  supportsOnDeviceRecognition: () => false,
 };
 
 export function useSpeechRecognitionEvent(

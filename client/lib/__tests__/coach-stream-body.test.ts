@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCoachStreamBody } from "../coach-stream-body";
+import { buildCoachStreamBody, EXTRA_CARD_KINDS } from "../coach-stream-body";
 
 describe("buildCoachStreamBody", () => {
   it("startStream body carries writeCards and liveCard", () => {
@@ -30,12 +30,27 @@ describe("buildCoachStreamBody", () => {
         "family",
         "layout_panel",
         "family_allergy",
+        "scan_button",
       ],
       liveCard: {
         cardId: "11111111-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
         edits: { counts: [3] },
       },
     });
+  });
+
+  it("names the new home's cards only for the new home", () => {
+    const kinds = (extras: object) =>
+      buildCoachStreamBody("hi", "tk", extras).cardKinds;
+    expect(kinds({ writeCards: true })).toEqual([...EXTRA_CARD_KINDS]);
+    expect(kinds({ writeCards: true, homeCards: true })).toEqual([
+      ...EXTRA_CARD_KINDS,
+      "day_log",
+      "week_plan",
+      "grocery_list",
+      "my_recipe",
+    ]);
+    expect(kinds({ homeCards: true })).toBeUndefined();
   });
 
   it("keeps today's fields and omits what is unset", () => {
@@ -86,6 +101,7 @@ describe("buildCoachStreamBody", () => {
         "family",
         "layout_panel",
         "family_allergy",
+        "scan_button",
       ],
     });
     expect(buildCoachStreamBody("hi", "tk", {})).not.toHaveProperty(

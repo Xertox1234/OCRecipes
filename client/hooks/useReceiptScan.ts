@@ -5,6 +5,7 @@ import {
   apiRequest,
   notifyIfSessionExpired,
 } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import { tokenStorage } from "@/lib/token-storage";
 import { createUploadFilePart } from "@/lib/upload-file-part";
 import { compressImage, cleanupImage } from "@/lib/image-compression";
@@ -178,6 +179,9 @@ export function useReceiptConfirm() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.pantry,
+      });
       void queryClient.invalidateQueries({
         queryKey: ["/api/pantry/expiring"],
       });

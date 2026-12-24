@@ -8,7 +8,8 @@
  * Plan and grocery adds are writes: they ask the Coach, which answers with
  * its plan or grocery card for the user to confirm. Like today's recipe
  * card, no allergen label (the block carries no ingredient data; see
- * RecipeCard.tsx).
+ * RecipeCard.tsx). Draws a community recipe (`recipe_card`) and one of the
+ * user's own (`my_recipe`), which are read and opened by different ids.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
 import React, { useEffect, useState } from "react";
@@ -26,9 +27,10 @@ import {
   Stack,
 } from "@/components/kit";
 import { BorderRadius, Spacing } from "@/constants/theme";
+import { mealPlanRecipeDetailQueryOptions } from "@/hooks/useMealPlanRecipes";
 import { useTheme } from "@/hooks/useTheme";
 import { resolveImageUrl } from "@/lib/query-client";
-import type { RecipeCard } from "@shared/schemas/coach-blocks";
+import type { MyRecipeBlock, RecipeCard } from "@shared/schemas/coach-blocks";
 import {
   askAddToGroceries,
   askAddToPlan,
@@ -40,12 +42,16 @@ import {
 
 interface FullRecipe {
   servings: number | null;
-  ingredients: { name: string; quantity: string; unit: string }[];
+  ingredients: {
+    name: string;
+    quantity: string | null;
+    unit: string | null;
+  }[];
   instructions: string[];
 }
 
 interface Props {
-  block: RecipeCard;
+  block: RecipeCard | MyRecipeBlock;
   /** Opens screens (cook mode, the recipe page). Absent: read-only. */
   onAction?: (action: Record<string, unknown>) => void;
   /**
@@ -74,15 +80,32 @@ export default function RecipeHero({
   const [tapped, setTapped] = useState<ReadonlySet<RecipeAsk>>(new Set());
   const asked = (which: RecipeAsk) =>
     tapped.has(which) || (sentAsks?.has(which) ?? false);
-  // Every card source is a community recipe id (as in RecipeCard).
+  // Every `recipe_card` source is a community recipe id (as in RecipeCard).
+  const own = block.type === "my_recipe";
   const full = useQuery<FullRecipe>({
-    queryKey: [`/api/recipes/${recipe.recipeId}`],
+    // The recipe page's and cook mode's own keys (see useCookRecipe).
+    ...(own
+      ? mealPlanRecipeDetailQueryOptions(recipe.recipeId)
+      : { queryKey: [`/api/recipes/${recipe.recipeId}`] }),
     enabled: open && recipe.recipeId > 0,
     meta: { silentError: true },
   });
-  const meta = heroMeta(recipe);
+  const meta = heroMeta(
+    block.type === "my_recipe"
+      ? {
+          ...block.recipe,
+          prepTime:
+            block.recipe.minutes === null
+              ? null
+              : `${block.recipe.minutes} min`,
+        }
+      : block.recipe,
+  );
   const image = resolveImageUrl(recipe.imageUrl);
-  const params = { recipeId: recipe.recipeId, recipeType: "community" };
+  const params = {
+    recipeId: recipe.recipeId,
+    recipeType: own ? "mealPlan" : "community",
+  };
   const status = !open
     ? "closed"
     : full.isError
@@ -152,9 +175,17 @@ export default function RecipeHero({
       base == null || chosen == null
         ? scaledIngredientLines(full.data.ingredients, 1, 1)
         : scaledIngredientLines(full.data.ingredients, base, chosen);
+    // One of the user's own may have been saved without either.
+    const hasSteps = full.data.instructions.some((s) => s.trim().length > 0);
+    const hasIngredients = lines.length > 0;
     return (
       <Stack gap="md">
-        {base != null && chosen != null ? (
+        {!hasSteps && !hasIngredients ? (
+          <KitText variant="secondary">
+            No ingredients or steps were saved with this one.
+          </KitText>
+        ) : null}
+        {hasIngredients && base != null && chosen != null ? (
           <ChoiceChips
             label="Servings"
             choices={yieldChoices(base).map((n) => ({
@@ -165,39 +196,52 @@ export default function RecipeHero({
             onChange={(v) => setServings(Number(v))}
           />
         ) : null}
-        <Stack gap="xs">
-          <View accessibilityRole="header">
-            <KitText variant="caption">Ingredients</KitText>
-          </View>
-          {lines.map((line, i) => (
-            <KitText key={`${i}-${line}`}>{line}</KitText>
-          ))}
-        </Stack>
-        <Stack gap="xs">
-          <View accessibilityRole="header">
-            <KitText variant="caption">Steps</KitText>
-          </View>
-          {full.data.instructions.map((step, i) => (
-            <View
-              key={`${i}-${step}`}
-              style={styles.step}
-              accessible
-              accessibilityLabel={`Step ${i + 1}. ${step}`}
-            >
-              <KitText variant="secondary">{`${i + 1}`}</KitText>
-              <View style={styles.stepText}>
-                <KitText>{step}</KitText>
-              </View>
+        {hasIngredients ? (
+          <Stack gap="xs">
+            <View accessibilityRole="header">
+              <KitText variant="caption">Ingredients</KitText>
             </View>
-          ))}
-        </Stack>
+            {lines.map((line, i) => (
+              <KitText key={`${i}-${line}`}>{line}</KitText>
+            ))}
+          </Stack>
+        ) : null}
+        {hasSteps ? (
+          <Stack gap="xs">
+            <View accessibilityRole="header">
+              <KitText variant="caption">Steps</KitText>
+            </View>
+            {full.data.instructions.map((step, i) => (
+              <View
+                key={`${i}-${step}`}
+                style={styles.step}
+                accessible
+                accessibilityLabel={`Step ${i + 1}. ${step}`}
+              >
+                <KitText variant="secondary">{`${i + 1}`}</KitText>
+                <View style={styles.stepText}>
+                  <KitText>{step}</KitText>
+                </View>
+              </View>
+            ))}
+          </Stack>
+        ) : null}
         {onAsk || onAction ? (
           <Row wrap>
-            {onAction ? (
+            {onAction && hasSteps ? (
               <Button
                 size="compact"
                 onPress={() =>
-                  onAction({ type: "navigate", screen: "CookMode", params })
+                  onAction({
+                    type: "navigate",
+                    screen: "CookMode",
+                    // The amounts follow the yield picked here.
+                    params: {
+                      ...params,
+                      title: recipe.title,
+                      servings: chosen,
+                    },
+                  })
                 }
                 accessibilityLabel={`Start cooking ${recipe.title}`}
               >
@@ -214,16 +258,23 @@ export default function RecipeHero({
                 >
                   {asked("plan") ? "Asked the Coach" : "Add to plan"}
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  disabled={busy || asked("groceries")}
-                  onPress={() =>
-                    ask("groceries", askAddToGroceries(recipe.title, chosen))
-                  }
-                >
-                  {asked("groceries") ? "Asked the Coach" : "Add to groceries"}
-                </Button>
+                {hasIngredients ? (
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    disabled={busy || asked("groceries")}
+                    onPress={() =>
+                      ask(
+                        "groceries",
+                        askAddToGroceries(recipe.title, chosen, lines),
+                      )
+                    }
+                  >
+                    {asked("groceries")
+                      ? "Asked the Coach"
+                      : "Add to groceries"}
+                  </Button>
+                ) : null}
               </>
             ) : null}
           </Row>
@@ -248,10 +299,14 @@ export default function RecipeHero({
         <View
           accessible
           accessibilityRole="header"
-          accessibilityLabel={`Recipe: ${recipe.title}. ${meta.spoken}`}
+          accessibilityLabel={[`Recipe: ${recipe.title}`, meta.spoken]
+            .filter(Boolean)
+            .join(". ")}
         >
           <KitText variant="title">{recipe.title}</KitText>
-          <KitText variant="secondary">{meta.text}</KitText>
+          {meta.text ? (
+            <KitText variant="secondary">{meta.text}</KitText>
+          ) : null}
         </View>
         <Morph stage={status === "ready" ? "full" : status}>
           {open ? body() : null}

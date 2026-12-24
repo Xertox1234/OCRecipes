@@ -13,6 +13,7 @@ import {
   markIndexInitialized,
   mealPlanToSearchable,
   resetSearchIndex as resetSearchIndexPrimitive,
+  wasRemovedWhileLoading,
 } from "../lib/search-index";
 import {
   parseUserAllergies,
@@ -75,12 +76,14 @@ export async function initSearchIndex(): Promise<void> {
           recipe,
           ingredients.map((i) => i.name),
         );
+        if (wasRemovedWhileLoading(doc.id)) continue;
         docs.push(doc);
         documentStore.set(doc.id, doc);
       }
 
       for (const recipe of communityRecipes) {
         const doc = communityToSearchable(recipe);
+        if (wasRemovedWhileLoading(doc.id)) continue;
         docs.push(doc);
         documentStore.set(doc.id, doc);
       }
@@ -225,6 +228,10 @@ export async function searchRecipes(
     const ingQuery = ingredientTerms.join(" ");
     const ingResults = idx.search(ingQuery, { fields: ["ingredients"] });
     ingredientMatchIds = new Set(ingResults.map((r) => String(r.id)));
+  } else if (pantry) {
+    // An empty pantry matches nothing. Left null, it would mean "no ingredient
+    // filter" and return every recipe.
+    ingredientMatchIds = new Set();
   }
 
   // ── Candidate pool ───────────────────────────────────────────────────────
@@ -305,7 +312,8 @@ export async function searchRecipes(
 
   if (difficulty) {
     filters.difficulty = difficulty;
-    predicates.push((r) => r.difficulty === difficulty);
+    const lc = difficulty.toLowerCase();
+    predicates.push((r) => r.difficulty?.toLowerCase() === lc);
   }
 
   if (maxPrepTime !== undefined) {

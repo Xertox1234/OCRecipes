@@ -40,9 +40,7 @@ export function useAppendVoiceInput({
     },
   });
 
-  // Only this mic's own capture reports its error: the recognizer is
-  // shared, so an error already set (another field's, or hands-free's quiet
-  // stop) is not this mic's to show.
+  // Only a capture started here reports its error, and once.
   const startedRef = useRef(false);
   const wasListeningRef = useRef(false);
   useEffect(() => {

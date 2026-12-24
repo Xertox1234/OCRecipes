@@ -130,8 +130,9 @@ export function useConfirmPlanPick(): (
 
 /**
  * The same check for a generated plan saved in one go (owner decision
- * 2026-11-28): one "Save anyway?" listing every clashing meal. The meals are
- * the user's own, so the user's allergies are checked, family planning or not.
+ * 2026-11-28): one "Save anyway?" listing every clashing meal, and any that
+ * could not be checked. The meals are the user's own, so the user's allergies
+ * are checked, family planning or not.
  */
 export function useConfirmPlanBatch(): (
   meals: BatchMeal[],

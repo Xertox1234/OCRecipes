@@ -29,6 +29,7 @@ import * as RN from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import FeaturedRecipeDetailScreen from "../FeaturedRecipeDetailScreen";
 import { ApiError } from "@/lib/api-error";
+import { recipeStatsKey } from "@/lib/query-keys";
 import { ErrorCode } from "@shared/constants/error-codes";
 import {
   getUnreadGeneratedRecipeIds,
@@ -91,9 +92,17 @@ vi.mock("@/lib/query-client", async (importOriginal) => ({
 vi.mock("@/components/RecipeDetailContent", () => ({
   RecipeDetailContent: (props: { title: string } & Record<string, unknown>) => {
     mockDetailProps.current = props;
-    return <div data-testid="recipe-detail-content">{props.title}</div>;
+    return (
+      <div data-testid="recipe-detail-content">
+        {props.title}
+        {props.afterInstructions as React.ReactNode}
+      </div>
+    );
   },
 }));
+
+// Its own test covers it; here only its place on the page matters.
+vi.mock("@/components/RecipeTriedBar", () => ({ RecipeTriedBar: () => null }));
 
 vi.mock("@/components/recipe-detail", () => ({
   RecipeDetailSkeleton: () => <div data-testid="recipe-detail-skeleton" />,
@@ -448,5 +457,95 @@ describe("FeaturedRecipeDetailScreen — generated recipe unread mark", () => {
     await screen.findByText("Pancakes");
 
     expect(getUnreadGeneratedRecipeIds(queryClient)).toEqual([42]);
+  });
+});
+
+describe("FeaturedRecipeDetailScreen — reporting a shared recipe", () => {
+  function renderCommunityRecipe() {
+    mockRouteParams.current = { recipeId: 42, recipeType: "community" };
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          queryFn: () =>
+            Promise.resolve({ id: 42, title: "Pancakes", ingredients: [] }),
+        },
+      },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <FeaturedRecipeDetailScreen />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("offers a report on a recipe other people can see", async () => {
+    mockApiRequest.mockResolvedValue({
+      json: () =>
+        Promise.resolve({
+          triedCount: 0,
+          triedByMe: false,
+          favouritedCount: 0,
+          variantCount: 0,
+        }),
+    });
+    renderCommunityRecipe();
+    expect(
+      await screen.findByRole("button", { name: "Report this recipe" }),
+    ).toBeTruthy();
+  });
+
+  // "Remixed from X" swaps recipeId on this same screen. With the next recipe
+  // already cached nothing unmounts in between, so state could carry over.
+  it("starts fresh when the screen moves to another recipe", async () => {
+    const stats = {
+      triedCount: 0,
+      triedByMe: false,
+      favouritedCount: 0,
+      variantCount: 0,
+    };
+    mockApiRequest.mockResolvedValue({ json: () => Promise.resolve(stats) });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    for (const id of [42, 43]) {
+      queryClient.setQueryData([`/api/recipes/${id}`], {
+        id,
+        title: `Recipe ${id}`,
+        ingredients: [],
+      });
+      queryClient.setQueryData(recipeStatsKey(id), stats);
+    }
+    const screenAt = (recipeId: number) => {
+      mockRouteParams.current = { recipeId, recipeType: "community" };
+      return (
+        <QueryClientProvider client={queryClient}>
+          <FeaturedRecipeDetailScreen />
+        </QueryClientProvider>
+      );
+    };
+    const { rerender } = render(screenAt(42));
+    fireEvent.click(screen.getByRole("button", { name: "Report this recipe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Offensive" }));
+    await screen.findByText("Reported. Thank you.");
+
+    rerender(screenAt(43));
+
+    expect(screen.getByText("Recipe 43")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Report this recipe" }),
+    ).toBeTruthy();
+  });
+
+  it("offers none on a private recipe (the stats request answers 404)", async () => {
+    mockApiRequest.mockRejectedValue(
+      new ApiError("404: Recipe not found", ErrorCode.NOT_FOUND, 404),
+    );
+    renderCommunityRecipe();
+    await screen.findByText("Pancakes");
+    await waitFor(() => expect(mockApiRequest).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: "Report this recipe" }),
+    ).toBeNull();
   });
 });

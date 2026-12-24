@@ -219,6 +219,17 @@ describe("useConfirmPlanBatch (allergen check before a generated plan is saved)"
     expect(haptics.notification).toHaveBeenCalled();
   });
 
+  it("the one alert also names a meal that could not be checked", async () => {
+    answerAlert("Save anyway");
+    const confirm = setupBatch(null, {
+      allergies: [{ name: "peanuts", severity: "mild" }],
+    });
+    const stew = { title: "Stew", meal: { allergens: null } };
+    expect((await confirm([stew, satay])).proceed).toBe(true);
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+    expect(mockAlert.mock.calls[0][1]).toContain("Stew: Allergens not checked");
+  });
+
   it("Cancel and dismiss stop the save", async () => {
     const confirm = setupBatch(null, {
       allergies: [{ name: "peanuts", severity: "mild" }],

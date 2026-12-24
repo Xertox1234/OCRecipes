@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
+import { RECIPE_SEARCH_KEYS } from "@/lib/query-keys";
 import type { PantryItem } from "@shared/schema";
 
 export function usePantryItems() {
@@ -40,6 +41,9 @@ export function useCreatePantryItem() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
       void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.pantry,
+      });
+      void queryClient.invalidateQueries({
         queryKey: ["/api/pantry/expiring"],
       });
     },
@@ -69,6 +73,9 @@ export function useUpdatePantryItem() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
       void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.pantry,
+      });
+      void queryClient.invalidateQueries({
         queryKey: ["/api/pantry/expiring"],
       });
     },
@@ -88,6 +95,9 @@ export function useDeletePantryItem() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/pantry"] });
+      void queryClient.invalidateQueries({
+        queryKey: RECIPE_SEARCH_KEYS.pantry,
+      });
       void queryClient.invalidateQueries({
         queryKey: ["/api/pantry/expiring"],
       });

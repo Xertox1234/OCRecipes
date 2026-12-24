@@ -12,14 +12,11 @@ import {
   Alert,
   StyleSheet,
   View,
-  TouchableOpacity,
   Text,
-  Pressable,
   useWindowDimensions,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { deleteAsync } from "expo-file-system/legacy";
-import { Feather } from "@expo/vector-icons";
 import {
   useNavigation,
   useIsFocused,
@@ -41,9 +38,19 @@ import {
 import { useAutoAdvanceTimer } from "@/camera/hooks/useAutoAdvanceTimer";
 
 import { scanPhaseReducer } from "@/camera/reducers/scan-phase-reducer";
-import type { ScanAction, ScanPhase } from "@/camera/types/scan-phase";
+import {
+  MANUAL_ENTRY_BOUNDS,
+  type ScanAction,
+  type ScanPhase,
+} from "@/camera/types/scan-phase";
 import { CoachHint } from "@/camera/components/CoachHint";
 import { ScanReticle } from "@/camera/components/ScanReticle";
+import { getReticleTarget } from "@/camera/components/ScanReticle-utils";
+import {
+  getRestFrameRect,
+  isPlaced,
+  pickBarcodeSighting,
+} from "@/camera/utils/barcode-framing";
 import {
   LOOKUP_ERROR_TEXT,
   ProductChip,
@@ -52,8 +59,17 @@ import {
 import { getProductChipVariant } from "@/camera/components/ProductChip-utils";
 import { ScanFlashOverlay } from "@/camera/components/ScanFlashOverlay";
 import { ScanSonarRing } from "@/camera/components/ScanSonarRing";
-import { getFlowCoachMessage } from "@/camera/components/CoachHint-utils";
+import {
+  getFlowCoachMessage,
+  type BarcodeAim,
+} from "@/camera/components/CoachHint-utils";
 import { CameraShell } from "@/camera/shell/CameraShell";
+import {
+  ShutterButton,
+  SkipButton,
+  TorchButton,
+  TypeNumberButton,
+} from "@/camera/shell/ScanControls";
 import { StepTabs } from "@/camera/shell/StepTabs";
 import { ExampleCard, EXAMPLE_CONTENT } from "@/camera/shell/ExampleCard";
 import { HelpSheet } from "@/camera/shell/HelpSheet";
@@ -63,10 +79,10 @@ import { normalizeTypedBarcode } from "@/camera/shell/manual-barcode-utils";
 import {
   getBarcodeFlowView,
   getPhotosDiscardedByCommit,
+  getStepExampleKey,
   type FlowView,
 } from "@/camera/shell/barcode-flow";
 import { useScanOnboarding } from "@/camera/shell/useScanOnboarding";
-import type { ScanExampleKey } from "@/lib/feature-tips-storage";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/query-client";
 import { ApiError } from "@/lib/api-error";
@@ -79,6 +95,10 @@ import {
   resolveSmartConfirmAction,
   resolveMenuLocalOCRText,
   getRouteForPickedIntent,
+  BARCODE_HOLD_MS,
+  BARCODE_LOST_MS,
+  TOO_BIG_LOST_MS,
+  UNPLACED_BARCODE_HOLD_MS,
   evaluateBarcodeDetection,
   buildProductSummary,
   buildNutritionDetailParams,
@@ -86,7 +106,6 @@ import {
   getShutterBlockedReason,
   getScanFlow,
   getGenericFlowView,
-  type BarcodeTrackingState,
   type CaptureMode,
 } from "@/screens/scan-screen-utils";
 import {
@@ -104,7 +123,6 @@ import { ScanConfirmOverlay } from "@/components/scan/ScanConfirmOverlay";
 import { CameraPermissionGate } from "@/components/scan/CameraPermissionGate";
 import { useToast } from "@/context/ToastContext";
 import { announceTogether } from "@/lib/announce-together";
-import { CameraColors, FontFamily } from "@/constants/theme";
 import type { ScanScreenNavigationProp } from "@/types/navigation";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { safeGoBack } from "@/navigation/safeGoBack";
@@ -114,24 +132,9 @@ import { pickTopSafetyFlag } from "@shared/types/scan-flags";
 import type { ScanFlag } from "@shared/types/scan-flags";
 import { useMarkFeatureUsed } from "@/hooks/useFeatureTip";
 
-const TORCH_ICON_COLOR = "#FFFFFF"; // hardcoded — camera overlay
-
 const PHOTOS_CLEARED_NOTICE = "New product: earlier photos cleared";
 const NOT_IN_DATABASE_TEXT =
   "We don't know this one yet. The label and front photos will fill it in";
-
-// The help sheet's step title / example card for each step tab.
-const TAB_EXAMPLE: Record<FlowView["tabs"][number]["id"], ScanExampleKey> = {
-  barcode: "barcode",
-  nutrition: "barcode-nutrition",
-  front: "barcode-front",
-};
-
-/** The example card for the step in progress ("?" and its sheet title). */
-function getStepExampleKey(view: FlowView): ScanExampleKey {
-  const active = view.tabs.find((tab) => tab.state === "active");
-  return active ? TAB_EXAMPLE[active.id] : (view.exampleKey ?? "barcode");
-}
 
 /** Phases where a barcode the camera reads (or one typed in) can lock. */
 function acceptsBarcode(phase: ScanPhase): boolean {
@@ -241,6 +244,8 @@ export default function ScanScreen() {
     barcode: string;
     kind: LookupErrorKind;
   } | null>(null);
+  // A barcode is in view but not in the frame: the hint says how to fix it.
+  const [barcodeAim, setBarcodeAim] = useState<BarcodeAim | null>(null);
   const [helpVisible, setHelpVisible] = useState(false);
   const [manualVisible, setManualVisible] = useState(false);
   // True while the carousel, an example card or a sheet covers the camera:
@@ -282,7 +287,7 @@ export default function ScanScreen() {
     });
     pendingTempUrisRef.current.clear();
   }, []);
-  // Dispatch wrapper (docs/rules/hooks.md "wrap the setter"): onBarcodeScanned
+  // Dispatch wrapper (docs/rules/hooks.md "wrap the setter"): onBarcodesScanned
   // reads scanPhaseRef synchronously at native-camera-frame cadence, so the ref
   // must advance at dispatch time — neither an effect mirror (post-paint lag)
   // nor a render-body write (opts the component out of React Compiler) works.
@@ -310,6 +315,8 @@ export default function ScanScreen() {
     [discardTempUri],
   );
   const reducedMotionRef = useRef(reducedMotion);
+  const screenReaderEnabledRef = useRef(screenReaderEnabled);
+  const unplacedLockReportedRef = useRef(false);
   const isCapturingRef = useRef(false);
   // Leaving Scan abandons any in-flight capture. The blur effect aborts the
   // classification upload's controller if there is one, releases
@@ -357,10 +364,11 @@ export default function ScanScreen() {
 
   const { permission, requestPermission } = useCameraPermissions();
 
-  // Keep reducedMotionRef current so onBarcodeScanned can read it without being in deps
+  // Keep these refs current so onBarcodesScanned can read them without deps
   useEffect(() => {
     reducedMotionRef.current = reducedMotion;
-  }, [reducedMotion]);
+    screenReaderEnabledRef.current = screenReaderEnabled;
+  }, [reducedMotion, screenReaderEnabled]);
 
   // Dispatch CAMERA_READY when screen gains focus
   useEffect(() => {
@@ -666,27 +674,14 @@ export default function ScanScreen() {
     [dispatch, haptics, returnAfterLog, navigation],
   );
 
-  const onBarcodeScanned = useCallback(
-    (result: BarcodeResult) => {
+  const onBarcodesScanned = useCallback(
+    (results: BarcodeResult[]) => {
       if (!isFocused || hasLockedRef.current || scanPausedRef.current) return;
-
-      if (barcodeAbsentTimerRef.current) {
-        clearTimeout(barcodeAbsentTimerRef.current);
-        barcodeAbsentTimerRef.current = null;
-      }
-
-      const barcode = result.data;
-      const bounds = result.bounds ?? {
-        x: 0.3,
-        y: 0.4,
-        width: 0.4,
-        height: 0.2,
-      };
 
       // Read from the ref, not the closed-over `scanPhase` — this callback can
       // still be attached to the native camera output for a frame or two after
       // a dispatch, before React re-renders and re-attaches the latest closure.
-      // Reading `scanPhase` directly would replay that stale frameCount forever
+      // Reading `scanPhase` directly would replay a stale hold forever
       // (see docs/solutions for the same fix on onShutterPress/scanPhaseRef).
       const currentPhase = scanPhaseRef.current;
       if (
@@ -695,42 +690,103 @@ export default function ScanScreen() {
       ) {
         return;
       }
+      const heldCode =
+        currentPhase.type === "BARCODE_TRACKING" ? currentPhase.barcode : null;
 
-      const tracking: BarcodeTrackingState =
-        currentPhase.type === "BARCODE_TRACKING"
-          ? {
-              status: "tracking",
-              barcode: currentPhase.barcode,
-              frameCount: currentPhase.frameCount,
-            }
-          : { status: "idle" };
+      const sighting = pickBarcodeSighting(
+        results,
+        getRestFrameRect({ width: screenWidth, height: screenHeight }),
+        heldCode,
+      );
+      if (!sighting) return;
+      const { read, framing } = sighting;
 
-      const decision = evaluateBarcodeDetection(tracking, barcode);
-
-      // Armed here, before the branches, so the first frame of a sighting
-      // gets it too: a code seen for one frame must still time out to
-      // HUNTING. Every later frame clears it at the top of this callback, and
-      // a lock (hasLockedRef) clears it below.
-      barcodeAbsentTimerRef.current = setTimeout(() => {
+      // The user lines the barcode up in the frame first: a code seen anywhere
+      // else never starts or keeps a hold, it only changes the hint. A screen
+      // reader user cannot see the frame, so for them any code in view counts.
+      if (
+        (framing === "outside" || framing === "too-big") &&
+        !screenReaderEnabledRef.current
+      ) {
+        // The held code may just be missing from this frame (its own timer
+        // runs); only the held code itself moving out ends the hold.
+        if (heldCode !== null && read.data !== heldCode) return;
+        if (barcodeAbsentTimerRef.current) {
+          clearTimeout(barcodeAbsentTimerRef.current);
+        }
+        barcodeAbsentTimerRef.current = setTimeout(
+          () => setBarcodeAim(null),
+          framing === "too-big" ? TOO_BIG_LOST_MS : BARCODE_LOST_MS,
+        );
+        setBarcodeAim(framing);
         dispatch({ type: "BARCODE_LOST" });
-      }, 800);
-
-      if (decision.action === "start") {
-        dispatch({ type: "FIRST_BARCODE_DETECTED", barcode, bounds });
         return;
       }
 
-      dispatch({ type: "BARCODE_UPDATED", bounds });
+      const barcode = read.data;
+      const heldBounds =
+        currentPhase.type === "BARCODE_TRACKING" && heldCode === barcode
+          ? currentPhase.bounds
+          : MANUAL_ENTRY_BOUNDS;
+      // A read with no box leaves the held code where it was last seen.
+      const bounds = read.viewBounds ?? heldBounds;
+      // Time held before the code had a place was not time in the frame: the
+      // hold starts again, so the frame is seen closing before the lock.
+      const firstPlaced = isPlaced(bounds) && !isPlaced(heldBounds);
+      const now = Date.now();
+      const decision = evaluateBarcodeDetection(
+        currentPhase.type === "BARCODE_TRACKING" && !firstPlaced
+          ? {
+              status: "tracking",
+              barcode: currentPhase.barcode,
+              startedAt: currentPhase.startedAt,
+            }
+          : { status: "idle" },
+        barcode,
+        now,
+        framing === "unplaced" ? UNPLACED_BARCODE_HOLD_MS : BARCODE_HOLD_MS,
+      );
+
+      // Armed on every read, the first included: a code seen for one frame
+      // must still time out to HUNTING. A lock clears it below.
+      if (barcodeAbsentTimerRef.current) {
+        clearTimeout(barcodeAbsentTimerRef.current);
+      }
+      barcodeAbsentTimerRef.current = setTimeout(() => {
+        dispatch({ type: "BARCODE_LOST" });
+      }, BARCODE_LOST_MS);
+      setBarcodeAim(null);
+
+      if (decision.action === "start") {
+        dispatch({ type: "FIRST_BARCODE_DETECTED", barcode, bounds, at: now });
+        return;
+      }
+
+      dispatch({
+        type: "BARCODE_UPDATED",
+        bounds,
+        progress: decision.action === "lock" ? 1 : decision.progress,
+      });
 
       if (decision.action === "lock") {
         hasLockedRef.current = true;
+        // An error, not a warning: only errors leave a release build, and a
+        // phone that cannot place codes scans slowly with no other sign.
+        if (framing === "unplaced" && !unplacedLockReportedRef.current) {
+          unplacedLockReportedRef.current = true;
+          logger.error("[ScanScreen] locked a barcode with no place on screen");
+        }
         haptics.notification(Haptics.NotificationFeedbackType.Success);
         if (!reducedMotionRef.current) {
           setFlashCount((c) => c + 1);
-          setSonarPos({
-            cx: (bounds.x + bounds.width / 2) * screenWidth,
-            cy: (bounds.y + bounds.height / 2) * screenHeight,
-          });
+          // The ring starts from the frame, wherever it is.
+          const { cx, cy } = getReticleTarget(
+            scanPhaseRef.current,
+            screenWidth,
+            screenHeight,
+            "barcode",
+          );
+          setSonarPos({ cx, cy });
           setSonarVisible(true);
         }
         clearTimeout(barcodeAbsentTimerRef.current);
@@ -741,7 +797,6 @@ export default function ScanScreen() {
         if (scanPhaseRef.current.type === "BARCODE_LOCKED") {
           void fetchProductInfo(barcode);
         }
-        return;
       }
     },
     [isFocused, screenWidth, screenHeight, fetchProductInfo, haptics, dispatch],
@@ -1031,6 +1086,8 @@ export default function ScanScreen() {
         clearTimeout(barcodeAbsentTimerRef.current);
         barcodeAbsentTimerRef.current = null;
       }
+      // That timer would have cleared the aim hint.
+      setBarcodeAim(null);
       hasLockedRef.current = true;
       haptics.notification(Haptics.NotificationFeedbackType.Success);
       dispatch({ type: "MANUAL_BARCODE_ENTERED", barcode });
@@ -1096,6 +1153,7 @@ export default function ScanScreen() {
         view.hint,
         elapsedSeconds,
         isBarcodeFlow ? "barcode" : "generic",
+        barcodeAim,
       );
 
   // Android TalkBack focus trap for the overlays (no-op on iOS). The static
@@ -1137,85 +1195,33 @@ export default function ScanScreen() {
       ? lookupError.kind
       : null;
 
+  // Known tradeoff: iOS reads a hint at focus time and does not re-announce it
+  // if the phase changes while focus stays parked here (e.g. IDLE → HUNTING
+  // seconds after mount), so a parked user can hold a stale hint. Accepted
+  // because the press-time announce above always reports the ACTUAL outcome;
+  // the hint is first-contact orientation, not the source of truth.
   const shutter = view.showShutter ? (
-    <Pressable
-      style={[styles.shutter, shutterArmed && styles.shutterArmed]}
+    <ShutterButton
+      armed={shutterArmed}
       onPress={onShutterPress}
-      accessibilityLabel="Take photo"
-      accessibilityRole="button"
-      // Mirrors the armed state into the a11y tree from the SAME
-      // `shutterArmed` the yellow border reads, so the two can't diverge.
-      // Set explicitly rather than via `disabled`: the file deliberately
-      // gates capture on a synchronous ref (see `onShutterPress`) because
-      // `disabled` lags behind fast input, and a real `disabled` would also
-      // swallow the press before the announcement above could explain it.
-      accessibilityState={{ disabled: !shutterArmed }}
-      // Known tradeoff: iOS reads a hint at focus time and does not
-      // re-announce it if the phase changes while focus stays parked here
-      // (e.g. IDLE → HUNTING seconds after mount), so a parked user can
-      // hold a stale hint. Accepted because the press-time announce above
-      // always reports the ACTUAL outcome; the hint is first-contact
-      // orientation, not the source of truth.
-      accessibilityHint={
-        shutterBlockedReason ?? "Captures a photo of what the camera sees"
-      }
+      hint={shutterBlockedReason ?? "Captures a photo of what the camera sees"}
     />
   ) : null;
 
   const torch = (
-    <TouchableOpacity
-      style={[styles.iconBtn, styles.iconBtnVisible]}
-      onPress={() => {
-        haptics.selection();
-        setTorchEnabled((t) => !t);
-      }}
-      accessibilityLabel="Flashlight"
-      accessibilityRole="switch"
-      accessibilityState={{ checked: torchEnabled }}
-    >
-      <Feather
-        name={torchEnabled ? "zap" : "zap-off"}
-        size={20}
-        color={TORCH_ICON_COLOR}
-        accessible={false}
-      />
-    </TouchableOpacity>
+    <TorchButton
+      enabled={torchEnabled}
+      onToggle={() => setTorchEnabled((t) => !t)}
+    />
   );
 
   let rightControl: React.ReactNode = null;
   if (view.showSkip) {
     rightControl = (
-      <TouchableOpacity
-        style={styles.skipBtn}
-        onPress={() => {
-          haptics.selection();
-          dispatch({ type: "SKIP_STEP" });
-        }}
-        accessibilityLabel="Skip"
-        accessibilityRole="button"
-      >
-        <Text style={styles.skipText}>Skip</Text>
-      </TouchableOpacity>
+      <SkipButton onPress={() => dispatch({ type: "SKIP_STEP" })} />
     );
   } else if (onBarcodeStep) {
-    rightControl = (
-      <TouchableOpacity
-        style={[styles.iconBtn, styles.iconBtnVisible]}
-        onPress={() => {
-          haptics.selection();
-          setManualVisible(true);
-        }}
-        accessibilityLabel="Type the barcode number"
-        accessibilityRole="button"
-      >
-        <Feather
-          name="hash"
-          size={20}
-          color={TORCH_ICON_COLOR}
-          accessible={false}
-        />
-      </TouchableOpacity>
-    );
+    rightControl = <TypeNumberButton onPress={() => setManualVisible(true)} />;
   }
 
   return (
@@ -1228,7 +1234,7 @@ export default function ScanScreen() {
               ? ["ean13", "ean8", "upc_e", "code128", "code39", "qr"]
               : []
           }
-          onBarcodeScanned={scansBarcodes ? onBarcodeScanned : undefined}
+          onBarcodesScanned={scansBarcodes ? onBarcodesScanned : undefined}
           enableTorch={torchEnabled}
           isActive={isFocused && !confirmCard}
         />
@@ -1333,7 +1339,7 @@ export default function ScanScreen() {
         phase={scanPhase}
         onConfirm={() => dispatch({ type: "CONFIRM_PRODUCT" })}
         // "Not this": drop the lock and resume scanning. Clear the lock gate
-        // first so the next sighting can lock (onBarcodeScanned returns early
+        // first so the next sighting can lock (onBarcodesScanned returns early
         // while it is set).
         onRescan={() => {
           hasLockedRef.current = false;
@@ -1553,46 +1559,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 20,
-  },
-  iconBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconBtnVisible: {
-    backgroundColor: "rgba(255,255,255,0.12)",
-  },
-  skipBtn: {
-    minHeight: 44,
-    minWidth: 64,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    backgroundColor: CameraColors.overlayMedium,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  skipText: {
-    color: CameraColors.text,
-    fontFamily: FontFamily.semiBold,
-    fontSize: 14,
-  },
-  shutter: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#FFF", // hardcoded — camera overlay
-    borderWidth: 4,
-    borderColor: "rgba(255,255,255,0.3)",
-  },
-  shutterArmed: {
-    borderColor: "#FFD60A", // hardcoded — matches FocusRing's focus-ring yellow (Task 6)
-    shadowColor: "#FFD60A", // hardcoded — same focus-ring yellow, for the shadow glow
-    shadowOpacity: 0.6,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 6,
   },
   scanCountPill: {
     backgroundColor: "rgba(0,0,0,0.4)",

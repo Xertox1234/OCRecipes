@@ -7,7 +7,11 @@ import { deleteAsync } from "expo-file-system/legacy";
 
 import { useHaptics } from "@/hooks/useHaptics";
 import { getConfidenceTier, getConfidenceHapticType } from "@/lib/confidence";
-import { INTENT_CONFIG, type PhotoIntent } from "@shared/constants/preparation";
+import {
+  INTENT_CONFIG,
+  prepLookupName,
+  type PhotoIntent,
+} from "@shared/constants/preparation";
 import { useBeverageSheet } from "@/hooks/useBeverageSheet";
 import { formatBeverageConfirmation } from "@/components/beverage-picker-utils";
 import type { BeverageSize } from "@shared/constants/beverages";
@@ -88,6 +92,18 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   // Preparation methods per food item (index → method string)
   const [prepMethods, setPrepMethods] = useState<Record<number, string>>({});
   const [prepLoading, setPrepLoading] = useState<Record<number, boolean>>({});
+  // Number of the latest pick per food, so a slow lookup can't overwrite a newer
+  // one. Not the method: picking Fried, Grilled, Fried makes two "Fried" lookups.
+  const latestPrepRef = useRef<Record<number, number>>({});
+  // A selected food still shows its old prep's numbers: don't log it yet.
+  const isPrepPending = [...selectedItems].some((i) => prepLoading[i]);
+
+  // The Log button goes busy from a tap elsewhere, and no live region says so.
+  useEffect(() => {
+    if (isPrepPending) {
+      AccessibilityInfo.announceForAccessibility("Updating nutrition");
+    }
+  }, [isPrepPending]);
 
   // Recipe modal visibility
   const [showRecipeModal, setShowRecipeModal] = useState(false);
@@ -235,6 +251,11 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     setFoods((prev) => {
       const updated = [...prev];
       updated[index] = { ...updated[index], [field]: value };
+      // The lookup name describes the food the analysis saw, not a renamed one.
+      // The card's Save sends the name even when only the quantity changed.
+      if (field === "name" && value !== prev[index].name) {
+        delete updated[index].lookupName;
+      }
       return updated;
     });
   };
@@ -255,33 +276,45 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   const handlePrepMethodChange = useCallback(
     async (index: number, method: string) => {
       setPrepMethods((prev) => ({ ...prev, [index]: method }));
+      const pick = (latestPrepRef.current[index] ?? 0) + 1;
+      latestPrepRef.current[index] = pick;
 
-      // "As Served" means use the original nutrition — no re-lookup needed
-      if (method === "As Served") return;
+      const isLatest = () => latestPrepRef.current[index] === pick;
+      const analyzed = analysisResult?.foods[index]?.nutrition ?? null;
+      const finish = (nutrition: FoodItem["nutrition"]) => {
+        if (!isLatest()) return;
+        setFoods((prev) => {
+          const updated = [...prev];
+          updated[index] = { ...updated[index], nutrition };
+          return updated;
+        });
+        setPrepLoading((prev) => ({ ...prev, [index]: false }));
+      };
 
       const food = foods[index];
       if (!food) return;
 
-      const query = `${method.toLowerCase()} ${food.quantity} ${food.name}`;
+      // "As Served" means use the original nutrition — no re-lookup needed
+      if (method === "As Served") {
+        finish(analyzed);
+        return;
+      }
 
       setPrepLoading((prev) => ({ ...prev, [index]: true }));
       try {
-        const nutrition = await lookupNutritionByPrep(query);
-        if (nutrition) {
-          setFoods((prev) => {
-            const updated = [...prev];
-            updated[index] = { ...updated[index], nutrition };
-            return updated;
-          });
-        }
+        const nutrition = await lookupNutritionByPrep(
+          prepLookupName(food, method),
+          { quantity: food.quantity, grams: food.grams },
+        );
+        // On a miss, never keep the numbers of the method picked before.
+        finish(nutrition ?? analyzed);
       } catch (err) {
-        // Keep previous nutrition on error, but report it (R48).
+        // Same on an error, but report it (R48).
         logger.error("Prep-method lookup failed", err);
-      } finally {
-        setPrepLoading((prev) => ({ ...prev, [index]: false }));
+        finish(analyzed);
       }
     },
-    [foods],
+    [foods, analysisResult],
   );
 
   const handleFollowUpAnswer = async (question: string, answer: string) => {
@@ -324,7 +357,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   };
 
   const handleLogSelected = async () => {
-    if (!analysisResult || selectedItems.size === 0) return;
+    if (!analysisResult || selectedItems.size === 0 || isPrepPending) return;
     if (!analysisResult.sessionId) {
       setError("Analysis session expired. Please retake the photo.");
       haptics.notification(Haptics.NotificationFeedbackType.Error);
@@ -432,6 +465,7 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
     selectedItems,
     prepMethods,
     prepLoading,
+    isPrepPending,
     showRecipeModal,
     setShowRecipeModal,
     beverageConfirmation,

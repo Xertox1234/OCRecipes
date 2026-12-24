@@ -74,9 +74,9 @@ export function CardStepper({
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={name}
-      accessibilityValue={
-        display ? { text: display } : { min, max, now: value }
-      }
+      // Always in words: with only min, max and now, iOS reads a percentage
+      // ("10%" for 2 of 20).
+      accessibilityValue={{ text: display ?? String(value) }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={(e) =>
         step(e.nativeEvent.actionName === "increment" ? 1 : -1)

@@ -1043,6 +1043,120 @@ describe("useNutritionLookup — correctionNotice/isPer100g reset per lookup (P2
   });
 });
 
+// The lookup answers per 100 g (CNF, USDA) or per serving (API Ninjas, or a
+// cached copy of it); only `servingSize` tells them apart.
+describe("useNutritionLookup — manual search reads the answer's serving size", () => {
+  const ROW = {
+    name: "chili",
+    calories: 340,
+    protein: 17,
+    carbs: 34,
+    fat: 8.5,
+    fiber: 6.8,
+    sugar: 5.1,
+    sodium: 680,
+    source: "cache",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: async () => ({ notInDatabase: true }),
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function searchFor(row: Record<string, unknown>) {
+    mockApiRequest.mockResolvedValue({ ok: true, json: async () => row });
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(
+      () => useNutritionLookup({ barcode: "11111111" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.showManualSearch).toBe(true));
+    await act(() => result.current.handleManualSearch("chili"));
+    return result;
+  }
+
+  it("keeps a known serving and derives per 100 g from it", async () => {
+    const result = await searchFor({ ...ROW, servingSize: "170g" });
+
+    // Per 100 g drives the colour bands and every other gram amount.
+    expect(result.current.validatedData?.per100g.calories).toBeCloseTo(200);
+    expect(result.current.validatedData?.per100g.sodium).toBeCloseTo(400);
+
+    // The serving itself is what is shown first, and what Add logs.
+    expect(result.current.nutrition).toMatchObject({
+      calories: 340,
+      protein: 17,
+      sodium: 680,
+      servingSize: "170g",
+    });
+    expect(result.current.servingSizeGrams).toBe(170);
+    expect(result.current.isPer100g).toBe(false);
+    expect(result.current.servingOptions[0]).toMatchObject({
+      label: "170g",
+      grams: 170,
+      isDefault: true,
+    });
+
+    act(() => result.current.recalculateNutrition(100, 1));
+    expect(result.current.nutrition?.calories).toBeCloseTo(200);
+    act(() => result.current.recalculateNutrition(170, 2));
+    expect(result.current.nutrition?.calories).toBeCloseTo(680);
+  });
+
+  it("leaves a per-100 g answer unchanged", async () => {
+    const result = await searchFor({ ...ROW, servingSize: "100g" });
+
+    expect(result.current.nutrition).toMatchObject({
+      calories: 340,
+      protein: 17,
+      carbs: 34,
+      fat: 8.5,
+      fiber: 6.8,
+      sugar: 5.1,
+      sodium: 680,
+      servingSize: "100g",
+    });
+    expect(result.current.validatedData?.per100g.calories).toBe(340);
+    expect(result.current.servingSizeGrams).toBe(100);
+    expect(result.current.isPer100g).toBe(true);
+  });
+
+  it.each([
+    ["1 serving", "1 serving"],
+    ["0g", "1 serving"],
+    [undefined, "1 serving"],
+  ])(
+    "does not call a serving of unknown weight (%s) 100 g",
+    async (servingSize, label) => {
+      const result = await searchFor({ ...ROW, servingSize });
+
+      expect(result.current.nutrition?.calories).toBe(340);
+      expect(result.current.nutrition?.servingSize).toBe(label);
+      expect(result.current.isPer100g).toBe(false);
+      expect(result.current.servingSizeGrams).toBeNull();
+      expect(result.current.validatedData?.per100g.calories).toBeUndefined();
+      // No weight to scale from, so no gram choices either.
+      expect(result.current.servingOptions).toEqual([]);
+
+      // Counting servings still works.
+      act(() => result.current.recalculateNutrition(null, 2));
+      expect(result.current.nutrition?.calories).toBe(680);
+      expect(result.current.nutrition?.servingSize).toBe(label);
+    },
+  );
+});
+
 // Characterization test added for P1-2026-09-23 (atomic lookup state
 // refactor): the front-label verification call is non-critical — a failure
 // there must not block or corrupt the rest of an otherwise-successful lookup.

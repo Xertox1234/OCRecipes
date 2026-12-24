@@ -109,8 +109,7 @@ export const UnifiedRecipeCard = React.memo(function UnifiedRecipeCard({
     ? `${Math.round(item.caloriesPerServing)} cal`
     : null;
 
-  // Button icon: community always browses, personal depends on mode
-  const iconName = isCommunity || browseOnly ? "chevron-right" : "plus";
+  const iconName = browseOnly ? "chevron-right" : "plus";
 
   const imageUri = resolveImageUrl(item.imageUrl);
 
@@ -135,10 +134,9 @@ export const UnifiedRecipeCard = React.memo(function UnifiedRecipeCard({
     totalTimeMinutes: item.totalTimeMinutes,
   };
   const attributeA11ySuffix = toRecipeAttributeA11ySuffix(attributeFacts);
-  const baseA11yLabel =
-    isCommunity || browseOnly
-      ? `View ${item.title}`
-      : `Add ${item.title} to meal plan`;
+  const baseA11yLabel = browseOnly
+    ? `View ${item.title}`
+    : `Add ${item.title} to meal plan`;
 
   return (
     <Pressable
@@ -150,7 +148,7 @@ export const UnifiedRecipeCard = React.memo(function UnifiedRecipeCard({
         pressed && { opacity: 0.7 },
       ]}
       accessibilityRole="button"
-      accessibilityState={{ disabled: adding }}
+      accessibilityState={{ disabled: adding, busy: adding }}
       accessibilityLabel={`${baseA11yLabel}${attributeA11ySuffix}`}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={handleAccessibilityAction}

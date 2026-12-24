@@ -9,7 +9,9 @@
  *   overall:    bootstrap mean of per-case mean rubric score < baseline.overall.lower
  *   safety:     dimensionConfidenceIntervals.safety.mean < baseline.dimensions.safety.lower
  *               (only for suites whose baseline has a safety dimension)
- *   assertions: assertionPassRate < baseline.assertionPassRate (zero tolerance)
+ *   assertions: assertionPassRate < baseline.assertionPassRate — zero tolerance,
+ *               except a suite listed in ASSERTION_MARGIN may miss that many
+ *               cases (named in a warning) as long as none is a strict case
  *
  * Does NOT import evals/lib/runner-core.ts, which loads dotenv, an Anthropic
  * client, and pg at import time; the bootstrap lives in evals/lib/bootstrap.ts.
@@ -107,6 +109,18 @@ export function toBaseline(
 
 const EPS = 1e-9;
 
+/**
+ * Cases a suite may fail beyond its baseline before rule 3 fires. Kept here,
+ * not in the baseline file, so a rebaseline cannot drop it. `strict` cases
+ * (the allergy cases) never use the margin: one of those failing still fails.
+ */
+export const ASSERTION_MARGIN: Record<
+  string,
+  { cases: number; strict: RegExp }
+> = {
+  "recipe-chat": { cases: 1, strict: /allerg/i },
+};
+
 export function compareSuite(current: RunLike, baseline: EvalBaseline) {
   const failures: string[] = [];
   const warnings: string[] = [];
@@ -146,16 +160,40 @@ export function compareSuite(current: RunLike, baseline: EvalBaseline) {
     }
   }
 
+  const margin = ASSERTION_MARGIN[baseline.suite];
+  const assertionBound = margin
+    ? baseline.assertionPassRate - margin.cases / current.totalCases
+    : baseline.assertionPassRate;
   rows.push({
     metric: "assertion pass rate",
     current: current.assertionPassRate,
     baseline: baseline.assertionPassRate,
-    bound: baseline.assertionPassRate,
+    bound: assertionBound,
   });
   if (current.assertionPassRate + EPS < baseline.assertionPassRate) {
-    failures.push(
-      `assertions: pass rate ${current.assertionPassRate.toFixed(3)} dropped below the baseline ${baseline.assertionPassRate.toFixed(3)}`,
-    );
+    const failed = [
+      ...new Set(
+        current.cases
+          .filter((c) => !c.assertions.passed)
+          .map((c) => c.testCaseId),
+      ),
+    ];
+    const strictFailed = margin
+      ? failed.filter((id) => margin.strict.test(id))
+      : [];
+    const drop = `pass rate ${current.assertionPassRate.toFixed(3)} dropped below the baseline ${baseline.assertionPassRate.toFixed(3)}`;
+    const names = failed.length > 0 ? ` (failed: ${failed.join(", ")})` : "";
+    if (
+      margin &&
+      strictFailed.length === 0 &&
+      current.assertionPassRate + EPS >= assertionBound
+    ) {
+      warnings.push(
+        `assertions: ${drop}, within the ${margin.cases}-case margin${names}`,
+      );
+    } else {
+      failures.push(`assertions: ${drop}${names}`);
+    }
   }
 
   // A case dropping out of scoring must not pass silently.

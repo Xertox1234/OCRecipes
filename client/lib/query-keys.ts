@@ -14,6 +14,39 @@ export const QUERY_KEYS = {
 } as const;
 
 /**
+ * A day's meals by name (`useDayLog` adds the date). Under the dailySummary
+ * prefix, so every food log's refresh reaches it, and so App.tsx persists it
+ * with the scanned items and the summary. It also lists the day's planned
+ * meals: refresh it wherever the meal plan changes (`isPlannedMealsQuery`).
+ */
+export const DAY_LOG_KEY = [...QUERY_KEYS.dailySummary, "log"] as const;
+
+/** Every query that shows planned meals: the plan's days and the day log. */
+export function isPlannedMealsQuery(query: { queryKey: readonly unknown[] }) {
+  const [first, second] = query.queryKey;
+  return (
+    first === "/api/meal-plan" ||
+    (first === DAY_LOG_KEY[0] && second === DAY_LOG_KEY[1])
+  );
+}
+
+/**
+ * Prefixes of `useRecipeSearch`'s key, to invalidate after a write that changes
+ * search results. TanStack matches the params object partially, so `pantry`
+ * reaches every pantry search and no other. Use the narrowest one: each
+ * on-screen search refetches every page it has loaded, against a 20/min limit.
+ * Not QUERY_KEYS entries: App.tsx persists every QUERY_KEYS key.
+ */
+export const RECIPE_SEARCH_KEYS = {
+  /** A recipe was added: any search may now return it. */
+  all: ["/api/recipes/search"],
+  /** The user's pantry changed. */
+  pantry: ["/api/recipes/search", { pantry: true }],
+  /** The user's allergies changed. */
+  safeForMe: ["/api/recipes/search", { safeForMe: true }],
+} as const;
+
+/**
  * A community recipe's stats (tried count, triedByMe). A per-recipe key, so
  * deliberately NOT a QUERY_KEYS entry — App.tsx persists every QUERY_KEYS key.
  */
