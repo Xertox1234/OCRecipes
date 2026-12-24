@@ -66,6 +66,8 @@ export type RunRecord = {
   caseKeys?: Record<string, string>;
   /** Hash of the labels the judge was given: they change what counts as noise. */
   labelsKey?: string;
+  /** Hash of the judge's prompt, schema and arguments (judgeKeyOf). */
+  judgeKey?: string;
   /** Models named in the reviewer and judge replies, sorted. */
   models?: string[];
 };

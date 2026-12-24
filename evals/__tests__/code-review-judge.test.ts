@@ -4,8 +4,10 @@ import { describe, it, expect } from "vitest";
 import {
   JUDGE_SCHEMA,
   buildJudgePrompt,
+  judgeKeyOf,
   parseJudgeReply,
 } from "../code-review/judge";
+import { judgeArgs } from "../code-review/prompt";
 import type { EvalCase, Label } from "../code-review/types";
 
 // A real `claude -p --output-format json --json-schema` envelope, trimmed.
@@ -165,5 +167,43 @@ describe("buildJudgePrompt", () => {
 
   it("schema requires both lists", () => {
     expect(JUDGE_SCHEMA).toMatchObject({ required: ["matches", "extras"] });
+  });
+});
+
+describe("judgeKeyOf", () => {
+  const key = judgeKeyOf();
+
+  it("is stable while the judge is unchanged", () => {
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(judgeKeyOf()).toBe(key);
+  });
+
+  it("moves when the instructions change", () => {
+    const build: typeof buildJudgePrompt = (...a) =>
+      buildJudgePrompt(...a).replace("When in doubt, do not match", "Match");
+    expect(judgeKeyOf({ build })).not.toBe(key);
+  });
+
+  it("moves when only the wording for a labelled or a healthy case changes", () => {
+    const edits: [string | RegExp, string][] = [
+      [/How it fails:/, "Failure:"],
+      ["(none — this PR has no known bug", "(nothing expected"],
+      [/^(\S+): (\S+:\d+) — /m, "$1 at $2 — "],
+      [/<review reviewer=/, "<review by="],
+    ];
+    for (const [from, to] of edits) {
+      const build: typeof buildJudgePrompt = (...a) =>
+        buildJudgePrompt(...a).replace(from, to);
+      expect(judgeKeyOf({ build }), String(from)).not.toBe(key);
+    }
+  });
+
+  it("moves when the reply schema or the judge's model changes", () => {
+    expect(
+      judgeKeyOf({ schema: { ...JUDGE_SCHEMA, required: ["matches"] } }),
+    ).not.toBe(key);
+    const args: typeof judgeArgs = (...a) =>
+      judgeArgs(...a).map((x) => (x === "sonnet" ? "opus" : x));
+    expect(judgeKeyOf({ args })).not.toBe(key);
   });
 });

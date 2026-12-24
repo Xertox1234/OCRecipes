@@ -7,9 +7,12 @@
 //   npm run eval:code-review -- run --continue <run id> [--yes]   (retry its errored reps)
 //     Reruns only the run's errored or never-run reps into the same run. It
 //     refuses if a reviewer file (docs/AI_WORKFLOW.md included: worktrees get
-//     a copy), a case or the labels changed since the run, and needs the owner's yes.
+//     a copy), a case, the labels or the judge's instructions changed since the
+//     run, and needs the owner's yes.
 //   npm run eval:code-review -- report [run-id]
 //   npm run eval:code-review -- compare <run-a> <run-b>
+//     Refuses if the cases, frozen reviewers, labels or the judge's
+//     instructions differ. Runs from before the judge was recorded only get a note.
 //   npm run eval:code-review -- label <real|not_worth_raising> <extra-id>...
 //   npm run eval:code-review -- intake [--yes]
 //   npm run eval:code-review -- cleanup <run-id> | --all   (--all also removes a live run's worktrees)
@@ -47,6 +50,7 @@ import { intakeCandidates } from "./code-review/intake";
 import {
   JUDGE_SCHEMA,
   buildJudgePrompt,
+  judgeKeyOf,
   parseJudgeReply,
 } from "./code-review/judge";
 import {
@@ -332,6 +336,11 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
         `the labels changed since run ${prior.id}: start a new run`,
       );
     }
+    if (prior.judgeKey && prior.judgeKey !== judgeKeyOf()) {
+      throw new Refusal(
+        `the judge's instructions changed since run ${prior.id}: start a new run`,
+      );
+    }
   } else {
     cases = sample === null ? all : sampleCases(all, sample);
   }
@@ -415,6 +424,7 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
         results: [],
         caseKeys: caseKeysOf(cases, state),
         labelsKey: labelsKeyOf(state),
+        judgeKey: judgeKeyOf(),
       };
   const models = new Set(record.models ?? []);
   const save = () =>
@@ -716,6 +726,12 @@ async function compare(argv: string[], deps: CliDeps): Promise<number> {
     );
     return 1;
   }
+  if (ra.judgeKey && rb.judgeKey && ra.judgeKey !== rb.judgeKey) {
+    deps.out(
+      "Not compared: the judge's instructions changed between the runs, which changes what counts as caught or noise. Run a new baseline with today's judge.",
+    );
+    return 1;
+  }
   const show = (group: string, ds: typeof c.tuning) => {
     for (const d of ds) {
       deps.out(
@@ -741,6 +757,12 @@ async function compare(argv: string[], deps: CliDeps): Promise<number> {
   if (used(ra) !== used(rb)) {
     deps.out(
       `Models differ: ${used(ra)} → ${used(rb)}. The verdict may show the model change, not the rule.`,
+    );
+  }
+  const noJudge = [ra, rb].filter((r) => !r.judgeKey).map((r) => r.id);
+  if (noJudge.length) {
+    deps.out(
+      `Judge instructions not recorded for ${noJudge.join(", ")}: a change to them between the runs would not show here.`,
     );
   }
   const covered = cases.filter((x) => ra.cases.includes(x.name));
