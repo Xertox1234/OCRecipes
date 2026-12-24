@@ -1,6 +1,6 @@
 # Coach v2, Phase 5: the Coach composes and remembers
 
-Status: mockups approved by the owner 2026-12-24; this spec waits for approval. No app code before it.
+Status: mockups and spec approved by the owner 2026-12-24.
 Mockups: https://claude.ai/artifact/7PeRMQCyxa7YvwQFPtdtJ3. Plan: "How we build the new Coach chat",
 Phase 5 (https://claude.ai/artifact/BhgNVLTriAC2xyTcwSqFXQ). Builds on the layout panel
 (`2026-12-06-coach-layout-block-design.md`) and Phase 4 (`2026-12-22-coach-v2-phase4-mini-apps-design.md`).
