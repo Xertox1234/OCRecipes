@@ -445,7 +445,10 @@ describe("updateGroceryListItemAmountForUser", () => {
 });
 
 describe("the cap on remembered amounts", () => {
-  /** `seed-0` is the least recently updated, a minute before `seed-1`. */
+  /**
+   * `seed-0` is the least recently updated, a minute before `seed-1`. Rows go
+   * in newest first, so a prune ordered by id would drop the wrong one.
+   */
   async function fillToCap(userId: string) {
     const start = Date.parse("2026-01-01T00:00:00Z");
     await db.insert(userGroceryDefaults).values(
@@ -454,7 +457,7 @@ describe("the cap on remembered amounts", () => {
         nameKey: `seed-${i}`,
         quantity: "1",
         updatedAt: new Date(start + i * 60_000),
-      })),
+      })).reverse(),
     );
   }
 
