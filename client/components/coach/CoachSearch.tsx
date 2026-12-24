@@ -27,6 +27,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { Button, KitText } from "@/components/kit";
 import { useKitMotion } from "@/components/kit/motion";
 import { useFieldFocus } from "@/components/useFieldFocus";
+import { FLATLIST_DEFAULTS } from "@/constants/performance";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import type { PastOutcome } from "@/hooks/useCoachPast";
 import type { CoachSearchState } from "@/hooks/useCoachSearch";
@@ -52,6 +53,8 @@ import {
 const NOT_OPENED = "That didn't open. Check your connection and try again.";
 const NOT_LOADED =
   "The search didn't load. Check your connection and try again.";
+const OLDER_NOT_LOADED = "Older results didn't load.";
+const SAY_AFTER_MS = 500;
 const GONE = "That message isn't there any more.";
 
 const announce = (words: string) =>
@@ -116,7 +119,13 @@ function Row({
       <View
         style={[styles.icon, { backgroundColor: theme.backgroundSecondary }]}
       >
-        <Feather name={icon} size={16} color={theme.text} />
+        <Feather
+          name={icon}
+          size={16}
+          color={theme.text}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        />
       </View>
       <View style={styles.words}>
         <ThemedText type="small" numberOfLines={3}>
@@ -235,10 +244,18 @@ export default function CoachSearch({
     );
   });
   useEffect(() => {
-    if (status === "ready") sayFound();
-    // On Android the message says it itself.
-    if (status === "failed" && Platform.OS === "ios") announce(NOT_LOADED);
+    // A moment later: the field takes the focus as the search opens, and
+    // would talk over it.
+    const timer = setTimeout(() => {
+      if (status === "ready") sayFound();
+      // On Android the message says it itself.
+      if (status === "failed" && Platform.OS === "ios") announce(NOT_LOADED);
+    }, SAY_AFTER_MS);
+    return () => clearTimeout(timer);
   }, [status, kind]);
+  useEffect(() => {
+    if (more === "failed") announce(OLDER_NOT_LOADED);
+  }, [more]);
 
   /** The result being opened, and why the last one did not. */
   const [opening, setOpening] = useState<number | null>(null);
@@ -260,6 +277,7 @@ export default function CoachSearch({
 
   /** Looking for something else: a result still opening is not wanted. */
   const dropOpening = () => {
+    setProblem(null);
     if (opening === null) return;
     onCancel();
     setOpening(null);
@@ -314,11 +332,13 @@ export default function CoachSearch({
         <KitText variant="secondary">Searching…</KitText>
       </View>
     ) : status === "failed" ? (
-      <View style={styles.middle} accessibilityLiveRegion="polite">
-        <KitText variant="title">{"The search didn't load."}</KitText>
-        <KitText variant="secondary">
-          Check your connection and try again.
-        </KitText>
+      <View style={styles.middle}>
+        <View style={styles.message} accessibilityLiveRegion="assertive">
+          <KitText variant="title">{"The search didn't load."}</KitText>
+          <KitText variant="secondary">
+            Check your connection and try again.
+          </KitText>
+        </View>
         <Button
           variant="secondary"
           onPress={search.retry}
@@ -431,6 +451,9 @@ export default function CoachSearch({
         </View>
       ) : null}
       <FlatList<SearchRow>
+        {...FLATLIST_DEFAULTS}
+        // A screen reader can't reach a clipped row.
+        removeClippedSubviews={false}
         data={rows}
         keyExtractor={(row) => row.key}
         renderItem={({ item }) =>
@@ -454,9 +477,7 @@ export default function CoachSearch({
             </View>
           ) : more === "failed" ? (
             <View style={styles.middle}>
-              <KitText variant="secondary">
-                {"Older results didn't load."}
-              </KitText>
+              <KitText variant="secondary">{OLDER_NOT_LOADED}</KitText>
               <Button
                 variant="secondary"
                 size="compact"
@@ -567,4 +588,5 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingVertical: Spacing["3xl"],
   },
+  message: { alignItems: "center", gap: Spacing.sm },
 });

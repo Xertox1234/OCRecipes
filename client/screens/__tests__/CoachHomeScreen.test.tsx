@@ -334,10 +334,14 @@ vi.mock("@/components/coach/CoachGeneratedRecipe", () => ({
     return <span>recipe card</span>;
   },
 }));
+// The same objects each time: new ones would redraw the rows by themselves.
+const { noFinder } = vi.hoisted(() => ({
+  noFinder: { finder: {}, adjustChoices: new Map() },
+}));
 vi.mock("@/hooks/useCoachHomeFinder", () => ({
   useCoachHomeFinder: (options: unknown) => {
     finderOptions.current = options as typeof finderOptions.current;
-    return { finder: {}, adjustChoices: new Map() };
+    return noFinder;
   },
 }));
 vi.mock("@/components/coach/CoachVoiceCallBar", () => ({

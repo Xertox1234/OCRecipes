@@ -85,6 +85,11 @@ const open = async (over: Partial<CoachSearchState> = {}) => {
 };
 const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
+const settle = () => act(() => void vi.advanceTimersByTime(500));
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 beforeEach(() => {
   vi.clearAllMocks();
   recent.list = [];
@@ -127,7 +132,9 @@ describe("CoachSearch", () => {
   });
 
   it("tells VoiceOver that a search failed", async () => {
+    vi.useFakeTimers();
     await open({ typed: "salmon", status: "failed" });
+    settle();
     expect(say).toHaveBeenCalledExactlyOnceWith(
       "The search didn't load. Check your connection and try again.",
     );
@@ -203,6 +210,34 @@ describe("CoachSearch", () => {
     expect(screen.queryByLabelText("Search everything")).toBeNull();
   });
 
+  it("says when older results don't load", async () => {
+    const { search, rerender } = await open({ ...found, hasMore: true });
+    say.mockClear();
+    rerender(panel({ ...search, more: "failed" }));
+    expect(say).toHaveBeenCalledExactlyOnceWith("Older results didn't load.");
+  });
+
+  it.each([
+    [
+      "the words",
+      () =>
+        fireEvent.change(screen.getByLabelText("Search your chat"), {
+          target: { value: "rice" },
+        }),
+    ],
+    ["the kind", () => fireEvent.click(screen.getByText("Plans"))],
+  ])("forgets a result that didn't open when %s change", async (_, change) => {
+    handlers.onOpen.mockResolvedValue("nothing");
+    await open(found);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Lemon salmon. Plan"));
+    });
+    const words = "That message isn't there any more.";
+    expect(screen.getByText(words)).toBeTruthy();
+    change();
+    expect(screen.queryByText(words)).toBeNull();
+  });
+
   it("says when a search failed, and tries again", async () => {
     const { search } = await open({ typed: "salmon", status: "failed" });
     expect(screen.getByText("The search didn't load.")).toBeTruthy();
@@ -211,12 +246,18 @@ describe("CoachSearch", () => {
   });
 
   it("tells a screen reader how many it found, once per answer", async () => {
+    vi.useFakeTimers();
     const { search, rerender } = await open(found);
+    // Not over the field, which takes the focus as the search opens.
+    expect(say).not.toHaveBeenCalled();
+    settle();
     expect(say.mock.calls).toEqual([["2 results"]]);
     rerender(panel({ ...search, status: "loading", results: [] }));
     rerender(panel({ ...search, status: "ready", results: [] }));
+    settle();
     expect(say).toHaveBeenLastCalledWith("Nothing found");
     rerender(panel({ ...search, hasMore: true }));
+    settle();
     expect(say).toHaveBeenCalledTimes(2);
   });
 
