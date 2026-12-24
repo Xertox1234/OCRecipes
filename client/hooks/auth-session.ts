@@ -29,6 +29,7 @@ import { clearCoachDisclaimerDismissed } from "@/lib/coach-disclaimer-storage";
 import { clearVoiceNoticeSeen } from "@/components/coach/coach-voice-utils";
 import { clearCoachCameraMark } from "@/lib/coach-camera-mark";
 import { clearAllFormAnswers } from "@/components/coach/blocks/write-cards/write-card-session";
+import { clearChatSearches } from "@/lib/recent-chat-searches";
 import { clearRecentSearches } from "@/lib/recent-recipe-searches-storage";
 import { clearScheduledCoachReminders } from "@/hooks/useNotebookNotifications";
 import { reconcileDurableOwner, AUTH_STORAGE_KEY } from "@/lib/durable-owner";
@@ -207,6 +208,8 @@ export async function clearDurableLocalState(): Promise<boolean> {
     if (!(await clearChatCook())) ok = false;
     // When "Your Coach is AI" was last shown: the next person is told too.
     if (!(await clearAiNotices())) ok = false;
+    // What was looked for in the Coach chat.
+    if (!(await clearChatSearches())) ok = false;
     // The Coach AI disclaimer's dismissal: one global key, so the next account
     // on this phone would otherwise never see the disclaimer.
     if (!(await clearCoachDisclaimerDismissed())) ok = false;

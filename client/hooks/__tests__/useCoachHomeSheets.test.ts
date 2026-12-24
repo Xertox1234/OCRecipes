@@ -32,6 +32,20 @@ describe("useCoachHomeSheets", () => {
     expect(focusForScreenReader).toHaveBeenCalledExactlyOnceWith(menu);
   });
 
+  it("gives the focus back after a search, unless the chat went to a result", () => {
+    const search = { current: {} as ViewInstance };
+    const { result } = renderHook(() => useCoachHomeSheets());
+    act(() => result.current.openSearch(search));
+    expect(result.current).toMatchObject({ searchOpen: true, anyOpen: true });
+    act(() => result.current.closeSearch({ picked: true }));
+    expect(result.current.anyOpen).toBe(false);
+    expect(focusForScreenReader).not.toHaveBeenCalled();
+
+    act(() => result.current.openSearch(search));
+    act(() => result.current.closeSearch());
+    expect(focusForScreenReader).toHaveBeenCalledExactlyOnceWith(search);
+  });
+
   it("closes the list for all the lists, once, and keeps the focus there", () => {
     const { result } = renderHook(() => useCoachHomeSheets());
     act(() => result.current.openGrocery(9, { current: {} as ViewInstance }));

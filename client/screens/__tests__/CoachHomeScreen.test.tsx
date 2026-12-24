@@ -50,7 +50,20 @@ const {
   calendar,
   days,
   chat,
+  finding,
 } = vi.hoisted(() => ({
+  /** The search, and the panel's props while it is open. */
+  finding: {
+    neighbour: vi.fn(
+      async (_way: string): Promise<number | null | "failed"> => null,
+    ),
+    ended: vi.fn(),
+    props: null as null | {
+      active: boolean;
+      onOpen: (id: number) => Promise<string>;
+      onClose: () => void;
+    },
+  },
   person: { under18: false },
   /** The AI notices shown so far; the other tests never get an answer. */
   notices: { read: () => new Promise<object[]>(() => {}) },
@@ -405,6 +418,38 @@ vi.mock("@/components/coach/CoachCalendar", () => ({
   default: (p: NonNullable<typeof calendar.props>) => {
     calendar.props = p;
     return <p>calendar</p>;
+  },
+}));
+vi.mock("@/components/coach/CoachSearch", () => ({
+  default: (p: NonNullable<typeof finding.props>) => {
+    finding.props = p;
+    return <p>search panel</p>;
+  },
+}));
+// Three results, the newest first.
+vi.mock("@/hooks/useCoachSearch", () => ({
+  useCoachSearch: () => {
+    const [at, setAt] = React.useState<number | null>(null);
+    const ids = [9, 4, 2];
+    const index = at === null ? -1 : ids.indexOf(at);
+    return {
+      typed: "salmon",
+      hasMore: false,
+      results: ids.map((messageId) => ({
+        messageId,
+        role: "user",
+        text: `salmon ${messageId}`,
+        lines: [],
+      })),
+      at,
+      setAt,
+      place: index < 0 ? null : { index, newer: index > 0, older: index < 2 },
+      neighbour: finding.neighbour,
+      end: () => {
+        finding.ended();
+        setAt(null);
+      },
+    };
   },
 }));
 vi.mock("@/hooks/useCoachPast", () => ({
@@ -960,6 +1005,179 @@ describe("CoachHomeScreen: the calendar", () => {
     );
     act(() => line.props.onOpen({ current: null }));
     expect(days.asked.away).toBe(true);
+  });
+});
+
+describe("CoachHomeScreen: the search", () => {
+  const isOpen = () => screen.queryByText("search panel") !== null;
+  const bar = () => screen.queryByTestId("coach-search-bar");
+  const button = (label: string) => screen.getByLabelText(label);
+  const chatHidden = () =>
+    screen.getByTestId("chat").parentElement?.getAttribute("aria-hidden");
+  const openPanel = () => {
+    const view = render(<CoachHomeScreen />);
+    fireEvent.click(button("Search the chat"));
+    expect(isOpen()).toBe(true);
+    return view;
+  };
+  const goTo = async (id: number) => {
+    const view = openPanel();
+    await act(async () => void (await finding.props?.onOpen(id)));
+    return view;
+  };
+  const step = async (label: string) =>
+    act(async () => void fireEvent.click(button(label)));
+  const drawn = (id: number) =>
+    render(
+      <>{list.props.renderMessage({ message: { ...reply, id } })}</>,
+    ).container.querySelector('[data-testid="coach-found"]') !== null;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    past.open.mockResolvedValue("opened");
+    finding.neighbour.mockResolvedValue(null);
+    timeline.value = loaded;
+  });
+  afterEach(() => {
+    past.value = null;
+    phone.focused = true;
+    endChatCook();
+  });
+
+  it("opens over the chat, from the header and from the menu", () => {
+    openPanel();
+    expect(chatHidden()).toBe("true");
+    expect(days.asked.away).toBe(true);
+    act(() => finding.props?.onClose());
+    expect(isOpen()).toBe(false);
+    expect(chatHidden()).not.toBe("true");
+    expect(finding.ended).toHaveBeenCalled();
+    act(() =>
+      menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === "search")!),
+    );
+    expect(isOpen()).toBe(true);
+  });
+
+  it("leaves Android's Back alone while another screen is in front", () => {
+    const { rerender } = openPanel();
+    expect(finding.props?.active).toBe(true);
+    phone.focused = false;
+    rerender(<CoachHomeScreen />);
+    expect(finding.props?.active).toBe(false);
+  });
+
+  it("takes the chat to a result and outlines it", async () => {
+    await goTo(4);
+    expect(past.open).toHaveBeenCalledWith({ around: 4 });
+    expect(isOpen()).toBe(false);
+    expect(bar()?.textContent).toContain("2 of 3");
+    expect(drawn(4)).toBe(true);
+    expect(drawn(9)).toBe(false);
+  });
+
+  it("redraws the rows when the outline moves", async () => {
+    openPanel();
+    const before = list.props.extraData;
+    await act(async () => void (await finding.props?.onOpen(4)));
+    expect(list.props.extraData).not.toBe(before);
+  });
+
+  it("stays open when a result doesn't", async () => {
+    past.open.mockResolvedValue("failed");
+    openPanel();
+    let outcome: string | undefined;
+    await act(async () => {
+      outcome = await finding.props?.onOpen(4);
+    });
+    expect(outcome).toBe("failed");
+    expect(isOpen()).toBe(true);
+    expect(bar()).toBeNull();
+  });
+
+  it("puts a cooking step aside for the result", async () => {
+    act(() => {
+      startChatCook({
+        recipeId: 5,
+        recipeType: "community",
+        title: "Chili",
+        servings: 4,
+      });
+    });
+    await goTo(4);
+    expect(screen.getByText("docked").getAttribute("data-focus")).toBe("false");
+  });
+
+  it("steps to the next result", async () => {
+    await goTo(4);
+    finding.neighbour.mockResolvedValue(2);
+    await step("Older result");
+    expect(finding.neighbour).toHaveBeenCalledWith("older");
+    expect(past.open).toHaveBeenLastCalledWith({ around: 2 });
+    expect(bar()?.textContent).toContain("3 of 3");
+  });
+
+  it.each(["failed", "nothing"])("says a step that ends %s", async (how) => {
+    await goTo(4);
+    finding.neighbour.mockResolvedValue(how === "failed" ? "failed" : 2);
+    past.open.mockResolvedValue(how);
+    await step("Older result");
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(bar()?.textContent).toContain("2 of 3");
+  });
+
+  it("ends for good, also while a step loads", async () => {
+    await goTo(4);
+    let found: (id: number) => void = () => {};
+    finding.neighbour.mockReturnValue(new Promise((r) => (found = r)));
+    await step("Older result");
+    past.open.mockClear();
+    fireEvent.click(button("End the search"));
+    await act(async () => found(2));
+    expect(past.open).not.toHaveBeenCalled();
+    expect(past.cancel).toHaveBeenCalled();
+    expect(bar()).toBeNull();
+    // Where the chat is, it stays.
+    expect(past.close).not.toHaveBeenCalled();
+  });
+
+  it("ends when the chat goes elsewhere", async () => {
+    await goTo(4);
+    act(() => turn.scrollToEnd());
+    expect(bar()).toBeNull();
+  });
+
+  it("ends when a day is picked", async () => {
+    await goTo(4);
+    fireEvent.click(screen.getByTestId("coach-day"));
+    await act(async () => void (await calendar.props?.onGo("2026-11-20")));
+    expect(bar()).toBeNull();
+  });
+
+  it("ends with Back to today, not by scrolling down to it", async () => {
+    past.value = {
+      key: "past-1",
+      anchor: { around: 4 },
+      pages: [[reply]],
+      hasOlder: false,
+      hasNewer: false,
+      older: "idle",
+      newer: "idle",
+      loadOlder: vi.fn(),
+      loadNewer: vi.fn(),
+    };
+    await goTo(4);
+    act(() => list.props.past?.onEnd());
+    expect(past.close).toHaveBeenCalledTimes(1);
+    expect(bar()).not.toBeNull();
+    fireEvent.click(button("Back to today"));
+    expect(bar()).toBeNull();
+  });
+
+  it("is not thrown out by a voice call's answer while typing", () => {
+    openPanel();
+    act(() => turn.scrollToEnd());
+    expect(isOpen()).toBe(true);
+    expect(finding.ended).not.toHaveBeenCalled();
   });
 });
 

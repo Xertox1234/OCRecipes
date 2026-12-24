@@ -11,7 +11,7 @@ import type { Feather } from "@expo/vector-icons";
 type FeatherName = ComponentProps<typeof Feather>["name"];
 
 export type DrawerTarget =
-  | { kind: "view"; view: "day" | "week" | "grocery" }
+  | { kind: "view"; view: "day" | "week" | "grocery" | "search" }
   | { kind: "chat"; screen: "RecipeBrowser" | "Pantry" }
   | { kind: "tab"; tab: "HomeTab"; screen: "Home" }
   | { kind: "tab"; tab: "MealPlanTab"; screen: "FamilyProfiles" }
@@ -25,6 +25,12 @@ export type DrawerArea = {
 };
 
 export const DRAWER_AREAS: readonly DrawerArea[] = [
+  {
+    key: "search",
+    label: "Search the chat",
+    icon: "search",
+    target: { kind: "view", view: "search" },
+  },
   {
     key: "today",
     label: "Today",

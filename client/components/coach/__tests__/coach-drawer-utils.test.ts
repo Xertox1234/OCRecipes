@@ -9,6 +9,7 @@ import {
 describe("DRAWER_AREAS", () => {
   it("lists the app's areas in order, with Settings last", () => {
     expect(DRAWER_AREAS.map((a) => a.label)).toEqual([
+      "Search the chat",
       "Today",
       "Scan & log",
       "Recipes",
@@ -28,11 +29,12 @@ describe("DRAWER_AREAS", () => {
     expect(inChat).toEqual(["recipes", "pantry"]);
   });
 
-  it("opens the day, the week and the list over the chat, not in a tab", () => {
+  it("opens search, the day, the week and the list over the chat, not in a tab", () => {
     const views = DRAWER_AREAS.flatMap((a) =>
       a.target.kind === "view" ? [[a.key, a.target.view]] : [],
     );
     expect(views).toEqual([
+      ["search", "search"],
       ["today", "day"],
       ["plan", "week"],
       ["grocery", "grocery"],

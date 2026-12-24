@@ -15,8 +15,8 @@ import { SHEET_ROUTE } from "@/navigation/coach-sheet-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
 
 /**
- * Which full-height sheet is open over the new Coach home: the day, the week
- * or a grocery list, one at a time. The screen hides the chat from TalkBack meanwhile.
+ * Which full-height sheet is open over the new Coach home: the day, the week,
+ * a grocery list or the search, one at a time. The screen hides the chat from TalkBack meanwhile.
  *
  * Two quick taps can ask for both before the first covers the chat. The second
  * is ignored: gorhom would only minimise the first sheet and bring it back
@@ -25,7 +25,9 @@ import type { CoachChatNavigationProp } from "@/types/navigation";
  */
 export function useCoachHomeSheets() {
   const navigation = useNavigation<CoachChatNavigationProp>();
-  const [sheet, setSheet] = useState<"day" | "week" | "grocery" | null>(null);
+  const [sheet, setSheet] = useState<
+    "day" | "week" | "grocery" | "search" | null
+  >(null);
   const weekOpen = sheet === "week";
   const opener = useRef<RefObject<ViewInstance | null> | null>(null);
   // `sheet` as of now, so that an ignored tap changes nothing else either.
@@ -68,6 +70,22 @@ export function useCoachHomeSheets() {
       opener.current = button;
     },
     [show],
+  );
+  const openSearch = useCallback(
+    (button: RefObject<ViewInstance | null>) => {
+      if (!show("search")) return;
+      opener.current = button;
+    },
+    [show],
+  );
+  /** `picked`: the chat went to a result, which takes the focus itself. */
+  const closeSearch = useCallback(
+    (how?: { picked: boolean }) => {
+      if (current.current !== "search") return;
+      if (how?.picked) opener.current = null;
+      hide("search");
+    },
+    [hide],
   );
   const [groceryListId, setGroceryListId] = useState<number | null>(null);
   const openGrocery = useCallback(
@@ -187,6 +205,9 @@ export function useCoachHomeSheets() {
     /** The day a meal was just looked for: the week starts there. */
     weekDay,
     addMeal,
+    searchOpen: sheet === "search",
+    openSearch,
+    closeSearch,
     groceryOpen: sheet === "grocery",
     /** Kept after the list closes: it is still drawn on its way out. */
     groceryListId,
