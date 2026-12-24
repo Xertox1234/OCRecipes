@@ -52,8 +52,10 @@ const pastQuery = (visit: Visit | null) =>
   infiniteQueryOptions({
     queryKey: [...COACH_TIMELINE_KEY, "past", visit?.n ?? 0],
     initialPageParam: (visit?.anchor ?? { around: 0 }) as TimelinePlace,
+    // No signal: with one, apiRequest drops its time limit, and a read that
+    // hangs would lose the tap or stop the paging.
     queryFn: visit
-      ? ({ pageParam, signal }) => fetchTimelinePage(pageParam, signal)
+      ? ({ pageParam }) => fetchTimelinePage(pageParam)
       : skipToken,
     getNextPageParam: (lastPage): TimelinePlace | undefined => {
       const before = olderPageCursor(lastPage);
@@ -101,11 +103,10 @@ export function useCoachPast() {
     fetchNextPage,
     fetchPreviousPage,
     isFetching,
-    isError,
   } = useInfiniteQuery(pastQuery(visit));
-  // One read at a time: starting one stops the other. Not after a failed
-  // page: the list would ask again on every scroll.
-  const canLoad = !isFetching && !isError;
+  // One read at a time: starting one stops the other. A page that failed is
+  // asked for again when the user scrolls away from that end and back.
+  const canLoad = !isFetching;
   const loadOlder = useCallback(() => {
     if (canLoad && hasNextPage) void fetchNextPage();
   }, [canLoad, hasNextPage, fetchNextPage]);

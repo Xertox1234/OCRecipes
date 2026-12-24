@@ -32,6 +32,7 @@ import { BorderRadius, Spacing } from "@/constants/theme";
 import { AI_NOTICE_TEXT, type TimelineListRow } from "./ai-notice-utils";
 import {
   type TimelineRow,
+  isAtEnd,
   isAwayFromEnd,
   topVisibleDay,
   visibleMessageIds,
@@ -82,6 +83,8 @@ export function TimelineList({
   past?: {
     startAt: { index: number; viewPosition: number };
     onLoadNewer: () => void;
+    /** A scroll stopped at the end of what is loaded. */
+    onEnd: () => void;
   };
 }) {
   const listRef = useRef<LegendListRef>(null);
@@ -105,6 +108,14 @@ export function TimelineList({
       }
     },
     [onAwayFromEndChange],
+  );
+
+  const onPastEnd = past?.onEnd;
+  const onScrollStop = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isAtEnd(e.nativeEvent)) onPastEnd?.();
+    },
+    [onPastEnd],
   );
 
   const visibleRef = useRef<ReadonlySet<number>>(new Set());
@@ -160,6 +171,8 @@ export function TimelineList({
       onStartReachedThreshold={0.5}
       onEndReached={past?.onLoadNewer}
       onScroll={onScroll}
+      onScrollEndDrag={onScrollStop}
+      onMomentumScrollEnd={onScrollStop}
       viewabilityConfig={ON_SCREEN}
       onViewableItemsChanged={onViewableItemsChanged}
       ListFooterComponent={footer ?? null}
@@ -185,7 +198,7 @@ function DayDivider({ label }: { label: string }) {
 }
 
 /** Always drawn, never folded or switched off (owner ruling 2026-12-24). */
-function AiNotice() {
+export function AiNotice() {
   const { theme } = useTheme();
   return (
     <View style={styles.noticeRow}>

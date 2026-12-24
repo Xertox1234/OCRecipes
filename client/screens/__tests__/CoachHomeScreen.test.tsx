@@ -130,7 +130,7 @@ const {
       onAwayFromEndChange: (away: boolean) => void;
       extraData: object;
       footer: React.ReactNode;
-      past?: { startAt: object; onLoadNewer: () => void };
+      past?: { startAt: object; onLoadNewer: () => void; onEnd: () => void };
       onLoadOlder: () => void;
       onTopDayChange: (day: string | null) => void;
     },
@@ -332,6 +332,7 @@ vi.mock("@/hooks/useGroceryRemoval", () => ({
   useGroceryRemovals: () => ({ undo: null }),
 }));
 vi.mock("@/components/coach/TimelineList", () => ({
+  AiNotice: () => <span>Your Coach is AI, not a person.</span>,
   TimelineList: (props: typeof list.props) => {
     list.props = props;
     return (
@@ -560,7 +561,7 @@ describe("CoachHomeScreen: in the past", () => {
       "day-2026-11-20",
       "msg-2",
     ]);
-    expect(list.props.past).toEqual({
+    expect(list.props.past).toMatchObject({
       startAt: { index: 1, viewPosition: 0.3 },
       onLoadNewer: loadNewer,
     });
@@ -590,16 +591,31 @@ describe("CoachHomeScreen: in the past", () => {
     act(() => turn.scrollToEnd());
     expect(past.close).toHaveBeenCalledTimes(2);
     // The end of what is loaded is not the end of the chat.
-    act(() => list.props.onAwayFromEndChange(false));
+    act(() => list.props.past?.onEnd());
     expect(past.close).toHaveBeenCalledTimes(2);
     past.value = { ...stretch, hasNewer: false };
     view.rerender(<CoachHomeScreen />);
+    // Near it is not there: the last lines may still be unread.
     act(() => list.props.onAwayFromEndChange(false));
+    expect(past.close).toHaveBeenCalledTimes(2);
+    act(() => list.props.past?.onEnd());
     expect(past.close).toHaveBeenCalledTimes(3);
     past.value = null;
     view.rerender(<CoachHomeScreen />);
     expect(back()).toBeNull();
     expect(list.props.past).toBeUndefined();
+  });
+
+  it("says the Coach is AI there too when it is due", async () => {
+    notices.read = async () => [];
+    render(<CoachHomeScreen />);
+    expect(
+      await screen.findByText("Your Coach is AI, not a person."),
+    ).toBeTruthy();
+    expect(list.props.rows.map((r) => r.key)).toEqual([
+      "day-2026-11-20",
+      "msg-2",
+    ]);
   });
 
   it("starts today's list fresh: at its end, no day log seen yet", () => {

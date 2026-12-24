@@ -107,6 +107,7 @@ import CoachPlusMenu, {
 } from "@/components/coach/CoachPlusMenu";
 import { plusMenuItems } from "@/components/coach/coach-composer-utils";
 import {
+  AiNotice,
   TimelineList,
   type TimelineListHandle,
 } from "@/components/coach/TimelineList";
@@ -306,14 +307,10 @@ export default function CoachHomeScreen() {
     setTopDay(null);
     setDayLogVisible(false);
   }
-  const onAwayFromEnd = useCallback(
-    (away: boolean) => {
-      // Scrolled all the way down: that is today again.
-      if (past && !away && !past.hasNewer) closePast();
-      else setAwayFromEnd(away);
-    },
-    [past, closePast],
-  );
+  // Scrolled all the way down: that is today again.
+  const onPastEnd = useCallback(() => {
+    if (past && !past.hasNewer) closePast();
+  }, [past, closePast]);
   const sheets = useCoachHomeSheets();
   const { openGrocery } = sheets;
   const shopping = useShopForWeek(openGrocery);
@@ -494,7 +491,7 @@ export default function CoachHomeScreen() {
       },
     [past, pastRows],
   );
-  const listRows = useAiNoticeRows({
+  const { rows: listRows, dueInPast } = useAiNoticeRows({
     rows,
     loaded: timeline.data !== undefined,
     hasOlder: hasNextPage,
@@ -951,10 +948,11 @@ export default function CoachHomeScreen() {
                                       "around" in past.anchor ? 0.3 : 0,
                                   },
                                   onLoadNewer: past.loadNewer,
+                                  onEnd: onPastEnd,
                                 }
                               : undefined
                           }
-                          onAwayFromEndChange={onAwayFromEnd}
+                          onAwayFromEndChange={setAwayFromEnd}
                           onTopDayChange={setTopDay}
                           watchedId={dayLogReplyId}
                           onWatchedVisibleChange={setDayLogVisible}
@@ -965,6 +963,7 @@ export default function CoachHomeScreen() {
                 )}
                 {past ? (
                   <View style={styles.backRow}>
+                    {dueInPast ? <AiNotice /> : null}
                     <Pressable
                       onPress={() => {
                         closePast();

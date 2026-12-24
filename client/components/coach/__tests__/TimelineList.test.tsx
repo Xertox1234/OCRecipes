@@ -172,6 +172,7 @@ describe("TimelineList", () => {
 describe("TimelineList in the past", () => {
   it("opens at the row asked for, pages both ways and never follows the end", () => {
     const onLoadNewer = vi.fn();
+    const onEnd = vi.fn();
     const draw = (index: number) => (
       <TimelineList
         rows={rows}
@@ -179,7 +180,7 @@ describe("TimelineList in the past", () => {
         onLoadOlder={vi.fn()}
         onAwayFromEndChange={vi.fn()}
         onTopDayChange={vi.fn()}
-        past={{ startAt: { index, viewPosition: 0.3 }, onLoadNewer }}
+        past={{ startAt: { index, viewPosition: 0.3 }, onLoadNewer, onEnd }}
       />
     );
     const view = renderComponent(draw(1));
@@ -193,5 +194,20 @@ describe("TimelineList in the past", () => {
     // Older messages came in above: where it opened stays where it was.
     view.rerender(draw(51));
     expect(listProps.current.initialScrollIndex).toEqual(start);
+    // Told of the end once a scroll stops there, not on the way.
+    const stop = (name: string, y: number) =>
+      (listProps.current[name] as (e: unknown) => void)({
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 800 },
+        },
+      });
+    stop("onMomentumScrollEnd", 1100);
+    stop("onScroll", 1200);
+    expect(onEnd).not.toHaveBeenCalled();
+    stop("onMomentumScrollEnd", 1199);
+    stop("onScrollEndDrag", 1200);
+    expect(onEnd).toHaveBeenCalledTimes(2);
   });
 });

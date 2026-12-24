@@ -121,6 +121,27 @@ describe("useCoachPast", () => {
     expect(result.current.past).toBeNull();
   });
 
+  it("tries a failed page again the next time it is reached", async () => {
+    const { result, open, ids } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    apiRequest.mockRejectedValueOnce(new Error("500: no"));
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+    answer(page([7], true, false));
+    await waitFor(() => {
+      act(() => result.current.past?.loadNewer());
+      expect(ids()).toEqual([[7], [6, 5]]);
+    });
+  });
+
+  it("keeps the app's time limit, which a signal would switch off", async () => {
+    const { open } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    expect(apiRequest.mock.calls[0][3]?.signal).toBeUndefined();
+  });
+
   it("drops a jump that was left before it loaded", async () => {
     const { result } = setup();
     let load: (v: unknown) => void = () => {};

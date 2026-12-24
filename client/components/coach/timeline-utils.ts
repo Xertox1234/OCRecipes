@@ -174,6 +174,13 @@ export function isAwayFromEnd(e: {
   return fromEnd > e.layoutMeasurement.height / 3;
 }
 
+/** At the very end, give or take a rounding. */
+export function isAtEnd(e: Parameters<typeof isAwayFromEnd>[0]): boolean {
+  return (
+    e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y <= 4
+  );
+}
+
 /** The calendar day of the topmost visible row, for the day pill. */
 export function topVisibleDay(
   visible: readonly { index: number; item: { day: string } }[],
