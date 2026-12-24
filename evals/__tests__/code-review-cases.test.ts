@@ -138,4 +138,12 @@ describe("code-review eval cases", () => {
       assignSplit([...cases, ...makeCases(1, 0, "late")], s1).split,
     ).toMatchObject(s1.split);
   });
+
+  it("moves a held-out case to tuning once a rule was written from it", () => {
+    const cases = makeCases(21, 21);
+    const s1 = assignSplit(cases, loadHarnessState(null));
+    expect(s1.split["bug-8"]).toBe("test");
+    const s2 = assignSplit(cases, { ...s1, trainedOn: { "bug-8": ["x.md"] } });
+    expect(s2.split).toEqual({ ...s1.split, "bug-8": "tuning" });
+  });
 });

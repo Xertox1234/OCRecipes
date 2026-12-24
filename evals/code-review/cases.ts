@@ -103,15 +103,15 @@ function hashBucket(name: string): number {
 /**
  * Freezes each case's split. Nothing is held out below 20 bug cases; from
  * there a new case goes to `test` by a seeded hash (about a third) unless a
- * rule was written from it. Earlier choices never change.
+ * rule was written from it. Earlier choices never change, except that a
+ * held-out case moves to tuning once a rule was written from it.
  */
 export function assignSplit(cases: EvalCase[], s: HarnessState): HarnessState {
   if (bugCaseCount(cases) < TEST_SPLIT_MIN_BUG_CASES) return s;
   const split = { ...s.split };
   for (const c of cases) {
-    if (split[c.name]) continue;
-    split[c.name] =
-      hashBucket(c.name) === 0 && !s.trainedOn[c.name] ? "test" : "tuning";
+    if (s.trainedOn[c.name]) split[c.name] = "tuning";
+    else split[c.name] ??= hashBucket(c.name) === 0 ? "test" : "tuning";
   }
   return { ...s, split };
 }

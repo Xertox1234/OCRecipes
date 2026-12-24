@@ -43,8 +43,8 @@ export function intakeCandidates(
   const tooling: Candidate[] = [];
 
   for (const c of parsed.candidates) {
-    // `since` is the last intake's date: a fix that landed that day was seen.
-    if (since !== null && c.fix.landed_at.slice(0, 10) <= since.slice(0, 10)) {
+    // `since` is when the last intake looked: only what landed by then was seen.
+    if (since !== null && Date.parse(c.fix.landed_at) <= Date.parse(since)) {
       continue;
     }
     const suspects = c.suspects

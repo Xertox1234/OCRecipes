@@ -201,8 +201,8 @@ Any review finding that reveals a reusable rule feeds back — via `/codify` (`.
 
 - `assign [--yes] [--trained-on <case>=<rule file>]` freezes each case's reviewers in `harness.yaml`. Mark the case a rule was written from, so it is never held out.
 - `run [--sample N] [--reps N]` prints its size and waits for `--yes`. **Runs bill the Max subscription (API keys are stripped) and need the owner's yes first.** Worktrees go on U34Bolt, and it refuses to run if the drive is unmounted.
-- `report`, `compare <a> <b>`, `label <real|not_worth_raising> <id>`, `intake`, `cleanup`.
-- Below 20 bug cases, `compare` can only say **drop** (a loss beyond chance) or **not proven yet**, never keep. From 20 on, a third of new cases are held out as a test set, and they are reported only as totals.
+- `report`, `compare <a> <b>`, `label <real|not_worth_raising> <id> [--run <run id>]`, `intake`, `cleanup <run id>`. `compare` refuses two runs whose cases, frozen reviewers or labels differ, so make a new baseline after labelling.
+- Below 20 bug cases, `compare` can only say **drop** (a loss beyond chance) or **not proven yet**, never keep. Keep also needs held-out results and 3 reps. From 20 on, a third of new cases are held out as a test set, and they are reported only as totals.
 
 ### CI (GitHub Actions)
 

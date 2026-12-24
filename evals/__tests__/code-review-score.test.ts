@@ -153,6 +153,10 @@ const BETTER_BEYOND_CHANCE: Comparison = {
   tuning: [delta("caught", "better", true), delta("noise", "same", false)],
   test: null,
 };
+const BETTER_WITH_TEST_UNCHANGED: Comparison = {
+  ...BETTER_BEYOND_CHANCE,
+  test: [delta("caught", "same", false), delta("noise", "same", false)],
+};
 const NOISE_WORSE_BEYOND_CHANCE: Comparison = {
   refused: null,
   tuning: [delta("caught", "same", false), delta("noise", "worse", true)],
@@ -255,6 +259,19 @@ describe("compareRuns", () => {
     ).toBe(false);
   });
 
+  it("never calls a difference beyond chance on fewer than 3 reps", () => {
+    for (const [a, b] of [
+      [[39], [42]],
+      [
+        [1, 1],
+        [4, 4],
+      ],
+    ]) {
+      const c = compareRuns(sumWith([0], a), sumWith([0], b));
+      expect(c.tuning[1].beyondChance).toBe(false);
+    }
+  });
+
   it("calls separated ranges beyond chance, and less noise better", () => {
     const c = compareRuns(
       sumWith([1, 1, 2], [5, 6, 6]),
@@ -275,11 +292,15 @@ describe("compareRuns", () => {
 
 describe("verdict", () => {
   it("never says keep below 20 bug cases", () => {
-    expect(verdict(BETTER_BEYOND_CHANCE, 19)).toBe("not proven yet");
+    expect(verdict(BETTER_WITH_TEST_UNCHANGED, 19)).toBe("not proven yet");
   });
 
   it("says keep from 20 bug cases on a gain beyond chance", () => {
-    expect(verdict(BETTER_BEYOND_CHANCE, 20)).toBe("keep");
+    expect(verdict(BETTER_WITH_TEST_UNCHANGED, 20)).toBe("keep");
+  });
+
+  it("never says keep without held-out results", () => {
+    expect(verdict(BETTER_BEYOND_CHANCE, 20)).toBe("not proven yet");
   });
 
   it("says drop on a loss beyond chance at any size", () => {

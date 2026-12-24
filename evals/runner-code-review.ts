@@ -7,12 +7,12 @@
 //   npm run eval:code-review -- run --continue <run id> [--yes]   (retry its errored reps)
 //     Reruns only the run's errored or never-run reps into the same run. It
 //     refuses if a reviewer file (docs/AI_WORKFLOW.md included: worktrees get
-//     a copy) or a case changed since the run, and needs the owner's yes.
+//     a copy), a case or the labels changed since the run, and needs the owner's yes.
 //   npm run eval:code-review -- report [run-id]
 //   npm run eval:code-review -- compare <run-a> <run-b>
 //   npm run eval:code-review -- label <real|not_worth_raising> <extra-id>...
 //   npm run eval:code-review -- intake [--yes]
-//   npm run eval:code-review -- cleanup [run-id]
+//   npm run eval:code-review -- cleanup <run-id> | --all   (--all also removes a live run's worktrees)
 //
 // Runs bill the Max subscription (API keys are stripped) and need the owner's OK.
 import { execFile } from "node:child_process";
@@ -37,6 +37,7 @@ import {
 import {
   JUDGE_TIMEOUT_MS,
   REVIEW_TIMEOUT_MS,
+  killTree,
   liveChildren,
   pool,
   runClaude as realRunClaude,
@@ -169,6 +170,16 @@ const caseKeysOf = (cases: EvalCase[], state: HarnessState) =>
     cases.map((c) => [c.name, caseKey(c, state.reviewers[c.name])]),
   );
 
+/** The labels a judge was given: they decide which extras count as noise. */
+const labelsKeyOf = (state: HarnessState) =>
+  hashOf(
+    JSON.stringify(
+      state.labels
+        .map((l) => [l.id, l.file, l.line, l.summary, l.verdict].join("\u0000"))
+        .sort(),
+    ),
+  );
+
 /** ⌈N/2⌉ bug and ⌊N/2⌋ healthy cases, in a fixed hash order. */
 function sampleCases(cases: EvalCase[], n: number): EvalCase[] {
   const byHash = (a: EvalCase, b: EvalCase) =>
@@ -255,6 +266,19 @@ function reviewText(r: ClaudeResult): { text: string } | { error: string } {
   }
 }
 
+/** Model ids the reply's envelope says the session used. */
+function modelsIn(r: ClaudeResult): string[] {
+  if (!r.ok) return [];
+  try {
+    const e = JSON.parse(r.stdout) as { modelUsage?: unknown } | null;
+    return e?.modelUsage && typeof e.modelUsage === "object"
+      ? Object.keys(e.modelUsage)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
   const { cases: all, state } = load(deps);
   const unfrozen = all.filter((c) => !state.reviewers[c.name]);
@@ -293,14 +317,19 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
         throw new Refusal(`${name} from run ${prior.id} is not a saved case`);
       return c;
     });
-    // Runs from before caseKeys existed: the case and harness files
-    // committed at the run's candidate are what that run reviewed.
-    const then = prior.caseKeys ?? (await committedCaseKeys(deps, prior));
+    const then = await setupOf(deps, prior);
     const nowKeys = caseKeysOf(cases, state);
-    const moved = cases.filter((c) => then[c.name] !== nowKeys[c.name]);
+    const moved = cases.filter(
+      (c) => then.caseKeys[c.name] !== nowKeys[c.name],
+    );
     if (moved.length) {
       throw new Refusal(
         `${moved.map((c) => c.name).join(", ")} changed since run ${prior.id} (case or frozen reviewers): start a new run`,
+      );
+    }
+    if (then.labelsKey !== labelsKeyOf(state)) {
+      throw new Refusal(
+        `the labels changed since run ${prior.id}: start a new run`,
       );
     }
   } else {
@@ -385,7 +414,9 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
         sample,
         results: [],
         caseKeys: caseKeysOf(cases, state),
+        labelsKey: labelsKeyOf(state),
       };
+  const models = new Set(record.models ?? []);
   const save = () =>
     deps.writeFile(
       path.join(resultsDir, "run.json"),
@@ -438,7 +469,9 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
           rep,
           resultsDir,
           stop,
+          models,
         );
+        record.models = [...models].sort();
         record.results.push(result);
         save();
         deps.out(
@@ -459,21 +492,26 @@ async function runCmd(argv: string[], deps: CliDeps): Promise<number> {
   return errors ? 1 : 0;
 }
 
-async function committedCaseKeys(
-  deps: CliDeps,
-  run: RunRecord,
-): Promise<Record<string, string>> {
+type RunSetup = { caseKeys: Record<string, string>; labelsKey: string };
+
+/** What a run reviewed and was judged with. Runs from before these keys were
+ * recorded fall back to the files committed at the run's candidate. */
+async function setupOf(deps: CliDeps, run: RunRecord): Promise<RunSetup> {
+  if (run.caseKeys && run.labelsKey) {
+    return { caseKeys: run.caseKeys, labelsKey: run.labelsKey };
+  }
   const p = paths(deps.root);
   const at = (file: string) =>
     deps.git(["show", `${run.candidateSha}:${path.relative(deps.root, file)}`]);
   try {
-    return caseKeysOf(
-      loadCases(await at(p.cases)),
-      loadHarnessState(await at(p.state)),
-    );
+    const state = loadHarnessState(await at(p.state));
+    return {
+      caseKeys: run.caseKeys ?? caseKeysOf(loadCases(await at(p.cases)), state),
+      labelsKey: run.labelsKey ?? labelsKeyOf(state),
+    };
   } catch {
     throw new Refusal(
-      `run ${run.id} predates case checks and its candidate ${run.candidateSha.slice(0, 9)} has no readable cases: start a new run`,
+      `run ${run.id} predates setup checks and its candidate ${run.candidateSha.slice(0, 9)} has no readable cases: start a new run`,
     );
   }
 }
@@ -486,6 +524,7 @@ async function runUnit(
   rep: number,
   resultsDir: string,
   stop: { aborted: boolean },
+  models: Set<string>,
 ): Promise<RepResult> {
   const fail = (error: string): RepResult => ({
     case: p.c.name,
@@ -503,13 +542,13 @@ async function runUnit(
       reviewer,
       files: p.files,
     });
-    const got = reviewText(
-      await deps.runClaude(reviewerArgs(reviewer, prompt), {
-        cwd: p.dir,
-        timeoutMs: REVIEW_TIMEOUT_MS,
-      }),
-    );
+    const reply = await deps.runClaude(reviewerArgs(reviewer, prompt), {
+      cwd: p.dir,
+      timeoutMs: REVIEW_TIMEOUT_MS,
+    });
+    const got = reviewText(reply);
     if ("error" in got) return fail(`${reviewer}: ${got.error}`);
+    for (const m of modelsIn(reply)) models.add(m);
     deps.writeFile(
       path.join(resultsDir, `${p.c.name}.r${rep}.${reviewer}.txt`),
       got.text,
@@ -531,6 +570,7 @@ async function runUnit(
     }
     try {
       const { matches, extras } = parseJudgeReply(r.stdout, p.c, state.labels);
+      for (const m of modelsIn(r)) models.add(m);
       return { case: p.c.name, rep, status: "ok", matches, extras };
     } catch (e) {
       lastError = (e as Error).message;
@@ -566,6 +606,9 @@ function readRun(deps: CliDeps, id: string | undefined): RunRecord {
   if (text === null) throw new Refusal(`no run ${pick}`);
   return JSON.parse(text) as RunRecord;
 }
+
+/** An extra's label id. Every run reuses `case.rep.index`, so the run is in it. */
+const labelId = (run: RunRecord, extraId: string) => `${run.id}:${extraId}`;
 
 const caughtLine = (g: GroupStats) =>
   `${g.caught} of ${g.findings} findings caught (${g.suggestionOnly} only as a suggestion)`;
@@ -620,7 +663,7 @@ function report(argv: string[], deps: CliDeps): number {
     if (r.status !== "ok" || !healthy.has(r.case)) continue;
     r.extras.forEach((e, i) => {
       const id = `${r.case}.${r.rep}.${i}`;
-      const tag = labelled.has(id)
+      const tag = labelled.has(labelId(run, id))
         ? " (labelled)"
         : e.same_as_label
           ? ` (= ${e.same_as_label})`
@@ -641,7 +684,7 @@ function report(argv: string[], deps: CliDeps): number {
 
 // ---------------------------------------------------------------- compare
 
-function compare(argv: string[], deps: CliDeps): number {
+async function compare(argv: string[], deps: CliDeps): Promise<number> {
   const [a, b] = positionals(argv);
   if (!a || !b) throw new Refusal("compare needs two run ids");
   const { cases, state } = load(deps);
@@ -653,6 +696,24 @@ function compare(argv: string[], deps: CliDeps): number {
   );
   if (c.refused) {
     deps.out(`Not compared: ${c.refused}`);
+    return 1;
+  }
+  // The rule under test must be the only thing that moved between the runs.
+  const [sa, sb] = [await setupOf(deps, ra), await setupOf(deps, rb)];
+  const nowKeys = caseKeysOf(cases, state);
+  const moved = ra.cases.filter(
+    (n) => sa.caseKeys[n] !== sb.caseKeys[n] || sb.caseKeys[n] !== nowKeys[n],
+  );
+  if (moved.length) {
+    deps.out(
+      `Not compared: ${moved.join(", ")} changed (case or frozen reviewers)`,
+    );
+    return 1;
+  }
+  if (sa.labelsKey !== sb.labelsKey) {
+    deps.out(
+      "Not compared: the runs were judged with different labels, which changes what counts as noise. Run a new baseline with today's labels.",
+    );
     return 1;
   }
   const show = (group: string, ds: typeof c.tuning) => {
@@ -676,7 +737,14 @@ function compare(argv: string[], deps: CliDeps): number {
       ? `Changed prompt/rule files:\n${changed.map((k) => `  ${k}`).join("\n")}`
       : "Changed prompt/rule files: none",
   );
-  deps.out(`Verdict: ${verdict(c, bugCaseCount(cases))}`);
+  const used = (r: RunRecord) => r.models?.join(", ") || "not recorded";
+  if (used(ra) !== used(rb)) {
+    deps.out(
+      `Models differ: ${used(ra)} → ${used(rb)}. The verdict may show the model change, not the rule.`,
+    );
+  }
+  const covered = cases.filter((x) => ra.cases.includes(x.name));
+  deps.out(`Verdict: ${verdict(c, bugCaseCount(covered))}`);
   return 0;
 }
 
@@ -698,14 +766,14 @@ function label(argv: string[], deps: CliDeps): number {
     const e = r?.status === "ok" ? r.extras[Number(idx)] : undefined;
     if (!e) throw new Refusal(`no extra ${id} in run ${run.id}`);
     const entry = {
-      id,
+      id: labelId(run, id),
       case: caseName,
       file: e.file,
       line: e.line,
       summary: e.summary,
       verdict: kind,
     } as const;
-    const at = labels.findIndex((l) => l.id === id);
+    const at = labels.findIndex((l) => l.id === entry.id);
     if (at >= 0) labels[at] = entry;
     else labels.push(entry);
   }
@@ -718,6 +786,7 @@ function label(argv: string[], deps: CliDeps): number {
 
 async function intake(argv: string[], deps: CliDeps): Promise<number> {
   const { cases, state } = load(deps);
+  const lookedAt = deps.now().toISOString(); // before the search, so none slip by
   const r = await deps.runClaude(
     ["code-review", "eval", "find", "--limit", "60"],
     { cwd: deps.root, timeoutMs: 5 * 60_000 },
@@ -744,7 +813,7 @@ async function intake(argv: string[], deps: CliDeps): Promise<number> {
   if (argv.includes("--yes")) {
     saveState(deps, {
       ...state,
-      lastIntake: deps.now().toISOString().slice(0, 10),
+      lastIntake: lookedAt,
     });
     deps.out("lastIntake updated");
   }
@@ -763,13 +832,18 @@ export async function main(argv: string[], deps: CliDeps): Promise<number> {
       case "report":
         return report(argv, deps);
       case "compare":
-        return compare(argv, deps);
+        return await compare(argv, deps);
       case "label":
         return label(argv, deps);
       case "intake":
         return await intake(argv, deps);
       case "cleanup": {
         const id = positionals(argv)[0];
+        if (!id && !argv.includes("--all")) {
+          throw new Refusal(
+            "cleanup needs a run id, or --all (which also removes a live run's worktrees)",
+          );
+        }
         const n = await deps.cleanupRun(
           id ? path.join(RUNS_ROOT, checkRunId(id)) : RUNS_ROOT,
         );
@@ -830,11 +904,11 @@ function realDeps(): CliDeps {
     },
     onInterrupt: (cb) => {
       const stop = async () => {
-        for (const c of liveChildren) c.kill("SIGTERM");
+        for (const c of liveChildren) killTree(c, "SIGTERM");
         await cb();
         // A unit that was between calls when the signal came is caught by the
         // abort flag; this catches one that started a child during cb().
-        for (const c of liveChildren) c.kill("SIGTERM");
+        for (const c of liveChildren) killTree(c, "SIGTERM");
         process.exit(130);
       };
       process.once("SIGINT", () => void stop());

@@ -455,7 +455,7 @@ describe("code-review eval CLI", () => {
     const s1 = loadHarnessState(f.files.get(STATE) ?? null);
     expect(s1.labels).toEqual([
       {
-        id: "pr-1.0.0",
+        id: expect.stringMatching(/^2026-12-20T[\d-]+Z:pr-1\.0\.0$/),
         case: "pr-1",
         file: "b.ts",
         line: 9,
@@ -498,6 +498,149 @@ describe("code-review eval CLI", () => {
     expect(loadHarnessState(f.files.get(STATE) ?? null).labels[0].summary).toBe(
       "OLD finding",
     );
+  });
+
+  const EXTRA = (summary: string): ClaudeResult => ({
+    ok: true,
+    stdout: env({
+      matches: [],
+      extras: [
+        {
+          file: "b.ts",
+          line: 9,
+          severity: "WARNING",
+          summary,
+          same_as_label: null,
+        },
+      ],
+    }),
+  });
+  const HEALTHY = CASES_YAML.replace(
+    /expected_findings:[\s\S]*$/,
+    "expected_findings: []\n",
+  );
+  const ids = (f: Fake) =>
+    runJsons(f)
+      .map((p) => path.basename(path.dirname(p)))
+      .sort();
+
+  it("labels from two runs never replace each other or mark the other's extras", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      judge: () => EXTRA(n++ === 0 ? "OLD finding" : "NEW finding"),
+    });
+    f.files.set(CASES, HEALTHY);
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    await main(["run", "--reps", "1", "--yes"], f.deps);
+    const [a, b] = ids(f);
+    await main(["label", "real", "pr-1.0.0", "--run", a], f.deps);
+    f.out.length = 0;
+    await main(["report", b], f.deps);
+    expect(text(f)).toMatch(/NEW finding$/m);
+    f.out.length = 0;
+    await main(["report", a], f.deps);
+    expect(text(f)).toMatch(/OLD finding \(labelled\)$/m);
+    await main(["label", "not_worth_raising", "pr-1.0.0", "--run", b], f.deps);
+    const { loadHarnessState } = await import("../code-review/cases");
+    expect(
+      loadHarnessState(f.files.get(STATE) ?? null).labels.map((l) => [
+        l.summary,
+        l.verdict,
+      ]),
+    ).toEqual([
+      ["OLD finding", "real"],
+      ["NEW finding", "not_worth_raising"],
+    ]);
+  });
+
+  it("compare refuses runs judged with different labels, and accepts equal ones", async () => {
+    const f = fake({ state: FROZEN, judge: () => EXTRA("x") });
+    f.files.set(CASES, HEALTHY);
+    await main(["run", "--yes"], f.deps);
+    await main(["run", "--yes"], f.deps);
+    const [a, b] = ids(f);
+    expect(await main(["compare", a, b], f.deps)).toBe(0);
+    await main(["label", "real", "pr-1.0.0", "--run", b], f.deps);
+    await main(["run", "--yes"], f.deps);
+    const c = ids(f)[2];
+    f.out.length = 0;
+    expect(await main(["compare", b, c], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/different labels/);
+    expect(text(f)).not.toMatch(/Verdict/);
+  });
+
+  it("compare refuses when a case or its reviewers changed", async () => {
+    for (const change of [
+      (f: Fake) =>
+        f.files.set(CASES, CASES_YAML.replace("line: 3", "line: 900")),
+      (f: Fake) =>
+        f.files.set(
+          STATE,
+          "reviewers:\n  pr-1: [code-reviewer, mobile-reviewer]\n",
+        ),
+    ]) {
+      const f = fake({ state: FROZEN });
+      await main(["run", "--yes"], f.deps);
+      change(f);
+      await main(["run", "--yes"], f.deps);
+      const [a, b] = ids(f);
+      f.out.length = 0;
+      expect(await main(["compare", a, b], f.deps)).toBe(1);
+      expect(text(f)).toMatch(/pr-1 changed/);
+      expect(text(f)).not.toMatch(/Verdict/);
+    }
+  });
+
+  it("run --continue refuses when labels changed since the run", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "boom" } : REVIEW_OK),
+      judge: () => EXTRA("x"),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    const [id] = ids(f);
+    await main(["label", "real", "pr-1.1.0"], f.deps);
+    f.calls.length = 0;
+    expect(await main(["run", "--continue", id, "--yes"], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/labels changed since run/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("records the models a run used, and compare says when they differ", async () => {
+    let model = "claude-a";
+    const withModel = (r: ClaudeResult): ClaudeResult =>
+      r.ok
+        ? {
+            ok: true,
+            stdout: JSON.stringify({
+              ...JSON.parse(r.stdout),
+              modelUsage: { [model]: {} },
+            }),
+          }
+        : r;
+    const f = fake({
+      state: FROZEN,
+      review: () => withModel(REVIEW_OK),
+      judge: () => withModel(JUDGE_OK),
+    });
+    await main(["run", "--yes"], f.deps);
+    model = "claude-b";
+    await main(["run", "--yes"], f.deps);
+    const [a, b] = ids(f);
+    f.out.length = 0;
+    await main(["compare", a, b], f.deps);
+    expect(text(f)).toMatch(/Models differ: claude-a → claude-b/);
+  });
+
+  it("cleanup needs a run id or --all", async () => {
+    const seen: string[] = [];
+    const f = fake({ cleanupRun: async (d) => (seen.push(d), 0) });
+    expect(await main(["cleanup"], f.deps)).toBe(1);
+    expect(seen).toEqual([]);
+    expect(await main(["cleanup", "--all"], f.deps)).toBe(0);
+    expect(seen).toHaveLength(1);
   });
 
   it("assign freezes reviewers and trained-on marks only with --yes", async () => {

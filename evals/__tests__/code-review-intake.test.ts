@@ -27,13 +27,29 @@ describe("intakeCandidates", () => {
   });
 
   it("drops fixes that landed on or before the last intake", () => {
-    const { app, tooling } = intakeCandidates(FIND, new Set(), "2026-12-05");
+    const { app, tooling } = intakeCandidates(
+      FIND,
+      new Set(),
+      "2026-12-05T00:00:00.000Z",
+    );
     expect(prs(app)).toEqual([2266]);
     expect(prs(tooling)).toEqual([2412, 2310, 2302]);
-    // #2266 landed on 2026-12-06 itself.
-    expect(prs(intakeCandidates(FIND, new Set(), "2026-12-06").app)).toEqual(
-      [],
-    );
+    expect(
+      prs(intakeCandidates(FIND, new Set(), "2026-12-07T00:00:00.000Z").app),
+    ).toEqual([]);
+  });
+
+  it("keeps a fix that landed later on the day of the last intake", () => {
+    const find = structuredClone(FIND) as unknown as {
+      candidates: { fix: { pr: number; landed_at: string } }[];
+    };
+    const fix = find.candidates.find((c) => c.fix.pr === 2266);
+    if (!fix) throw new Error("fixture has no #2266");
+    fix.fix.landed_at = "2026-12-20T23:00:00.000Z";
+    const since = (s: string) =>
+      prs(intakeCandidates(find, new Set(), s).app).includes(2266);
+    expect(since("2026-12-20T10:00:00.000Z")).toBe(true);
+    expect(since("2026-12-20T23:30:00.000Z")).toBe(false);
   });
 
   it("drops suspects already in the set, and a fix left with none", () => {

@@ -67,6 +67,14 @@ describe("runClaude", () => {
       error: /timed out/,
     });
   });
+  it("ends at the timeout even when a grandchild holds the pipe", async () => {
+    const t = Date.now();
+    expect(await sh("sleep 5 & wait", 100)).toMatchObject({
+      ok: false,
+      error: /timed out/,
+    });
+    expect(Date.now() - t).toBeLessThan(3000);
+  });
   it("never passes an API key to the child", async () => {
     process.env.ANTHROPIC_API_KEY = "should-not-leak";
     try {

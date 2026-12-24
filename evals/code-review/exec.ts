@@ -9,6 +9,16 @@ export const JUDGE_TIMEOUT_MS = 3 * 60_000;
 /** Live children, so an interrupt can stop them. */
 export const liveChildren = new Set<ChildProcess>();
 
+/** Signals a child and everything it started (each child leads its own group). */
+export function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // The whole group is already gone.
+  }
+}
+
 export type ClaudeResult =
   | { ok: true; stdout: string }
   | { ok: false; error: string };
@@ -23,6 +33,7 @@ export function runClaude(
       cwd: opts.cwd,
       env: childEnv(process.env),
       stdio: ["ignore", "pipe", "pipe"],
+      detached: true, // its own process group, so killTree reaches descendants
     });
     liveChildren.add(child);
     let stdout = "";
@@ -33,8 +44,12 @@ export function runClaude(
     child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGTERM");
-      killTimer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+      killTree(child, "SIGTERM");
+      killTimer = setTimeout(() => {
+        killTree(child, "SIGKILL");
+        // "close" waits for every holder of the pipes; do not wait past here.
+        done({ ok: false, error: `timed out after ${opts.timeoutMs} ms` });
+      }, 5_000);
     }, opts.timeoutMs);
     const done = (r: ClaudeResult) => {
       clearTimeout(timer);

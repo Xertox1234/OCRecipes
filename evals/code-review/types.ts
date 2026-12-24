@@ -34,7 +34,7 @@ export type HarnessState = {
   split: Record<string, "tuning" | "test">; // frozen once assigned
   trainedOn: Record<string, string[]>; // case name -> rule files written from it
   labels: Label[];
-  lastIntake: string | null; // ISO date
+  lastIntake: string | null; // ISO timestamp
 };
 export type JudgeMatch = { expected_index: number; severity: Severity };
 export type JudgeExtra = {
@@ -64,4 +64,8 @@ export type RunRecord = {
   results: RepResult[];
   /** Per case: hash of base, head, expected findings and frozen reviewers at run start. */
   caseKeys?: Record<string, string>;
+  /** Hash of the labels the judge was given: they change what counts as noise. */
+  labelsKey?: string;
+  /** Models named in the reviewer and judge replies, sorted. */
+  models?: string[];
 };

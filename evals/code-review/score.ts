@@ -186,6 +186,9 @@ export function missedTuning(
   return out;
 }
 
+/** Fewer reps than this show no spread, so no difference can be called real. */
+const MIN_REPS = 3;
+
 const mean = (xs: number[]) =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 
@@ -195,8 +198,8 @@ function delta(
   after: number[],
 ): Delta {
   const beyondChance =
-    before.length > 0 &&
-    after.length > 0 &&
+    before.length >= MIN_REPS &&
+    after.length >= MIN_REPS &&
     (Math.max(...before) < Math.min(...after) ||
       Math.max(...after) < Math.min(...before));
   const diff = mean(after) - mean(before);
@@ -234,6 +237,7 @@ export function compareRuns(a: RunSummary, b: RunSummary): Comparison {
   };
 }
 
+/** `bugCases` is how many the two runs covered, not how many are saved. */
 export function verdict(
   c: Comparison,
   bugCases: number,
@@ -243,6 +247,8 @@ export function verdict(
   if (all.some((d) => d.direction === "worse" && d.beyondChance)) return "drop";
   if (bugCases < TEST_SPLIT_MIN_BUG_CASES) return "not proven yet";
   const gain = all.some((d) => d.direction === "better" && d.beyondChance);
-  const testWorse = (c.test ?? []).some((d) => d.direction === "worse");
-  return gain && !testWorse ? "keep" : "not proven yet";
+  // Without held-out results there is no independent check, so never keep.
+  const testHeld =
+    c.test !== null && !c.test.some((d) => d.direction === "worse");
+  return gain && testHeld ? "keep" : "not proven yet";
 }
