@@ -8,19 +8,44 @@ import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
-import { parseTimezone } from "../lib/civil-date";
+import { civilDateToInstant, parseTimezone } from "../lib/civil-date";
 import { chatReadRateLimit } from "./_rate-limiters";
-import { PG_INTEGER_MAX, formatZodError, handleRouteError } from "./_helpers";
+import {
+  PG_INTEGER_MAX,
+  formatZodError,
+  handleRouteError,
+  parseQueryDateString,
+} from "./_helpers";
 
 const DEFAULT_PAGE = 50;
 const MAX_PAGE = 100;
 
+const messageId = z.coerce
+  .number()
+  .int()
+  .positive()
+  .max(PG_INTEGER_MAX)
+  .optional();
+
 const timelineQuery = z
   .object({
-    before: z.coerce.number().int().positive().max(PG_INTEGER_MAX).optional(),
+    before: messageId,
+    after: messageId,
+    around: messageId,
+    from: z
+      .string()
+      .refine((day) => parseQueryDateString(day) !== undefined, {
+        error: "must be a valid yyyy-mm-dd calendar date",
+      })
+      .optional(),
     limit: z.coerce.number().int().min(1).max(MAX_PAGE).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ limit: _, ...place }) =>
+      Object.values(place).filter((v) => v !== undefined).length <= 1,
+    { error: "Give only one of before, after, around and from" },
+  );
 
 /**
  * Coach v2 one continuous chat (Phase 2). Spec:
@@ -31,7 +56,10 @@ const timelineQuery = z
  *
  * GET /api/chat/timeline?before=<messageId>&limit=<1-100> — the user's coach
  * messages across all their coach conversations, newest first, a cursor page
- * at a time. `hasMore` says an older page waits.
+ * at a time. `hasMore` says an older page waits, `hasNewer` a newer one.
+ * In place of `before`: `after=<messageId>` pages forward, `around=<messageId>`
+ * opens at a message, `from=YYYY-MM-DD` at the first message on or after a day
+ * where the phone is (Phase 5).
  */
 export function register(app: Express): void {
   app.post(
@@ -72,9 +100,16 @@ export function register(app: Express): void {
             ErrorCode.VALIDATION_ERROR,
           );
         }
+        const { from, limit = DEFAULT_PAGE, ...place } = parsed.data;
         const page = await storage.getCoachTimeline(req.userId, {
-          before: parsed.data.before,
-          limit: parsed.data.limit ?? DEFAULT_PAGE,
+          ...place,
+          ...(from !== undefined && {
+            from: civilDateToInstant(
+              from,
+              parseTimezone(req.headers["x-timezone"]),
+            ),
+          }),
+          limit,
         });
         // Same card status and receipts as the messages route.
         const messages = await enrichWriteCardBlocks(
@@ -89,6 +124,7 @@ export function register(app: Express): void {
         res.json({
           messages: messages.map(toClientChatMessage),
           hasMore: page.hasMore,
+          hasNewer: page.hasNewer,
         });
       } catch (error) {
         handleRouteError(res, error, "fetch coach timeline");

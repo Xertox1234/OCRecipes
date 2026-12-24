@@ -63,6 +63,7 @@ describe("GET /api/chat/timeline", () => {
     vi.mocked(storage.getCoachTimeline).mockResolvedValue({
       messages: [createMockChatMessage({ id: 3, content: "hi" })],
       hasMore: true,
+      hasNewer: false,
     });
   });
 
@@ -72,6 +73,7 @@ describe("GET /api/chat/timeline", () => {
       .set("Authorization", "Bearer token");
     expect(res.status).toBe(200);
     expect(res.body.hasMore).toBe(true);
+    expect(res.body.hasNewer).toBe(false);
     expect(res.body.messages[0].id).toBe(3);
     expect(storage.getCoachTimeline).toHaveBeenCalledWith("1", {
       before: undefined,
@@ -89,16 +91,46 @@ describe("GET /api/chat/timeline", () => {
     });
   });
 
-  it.each(["before=abc", "before=0", "limit=0", "limit=101", "limit=x"])(
-    "rejects %s (400)",
-    async (query) => {
-      const res = await request(createApp())
-        .get(`/api/chat/timeline?${query}`)
-        .set("Authorization", "Bearer token");
-      expect(res.status).toBe(400);
-      expect(storage.getCoachTimeline).not.toHaveBeenCalled();
-    },
-  );
+  it.each(["after", "around"])("passes %s through", async (param) => {
+    await request(createApp())
+      .get(`/api/chat/timeline?${param}=42`)
+      .set("Authorization", "Bearer token");
+    expect(storage.getCoachTimeline).toHaveBeenCalledWith("1", {
+      [param]: 42,
+      limit: 50,
+    });
+  });
+
+  it("opens a day at its midnight where the phone is", async () => {
+    await request(createApp())
+      .get("/api/chat/timeline?from=2026-12-16")
+      .set("X-Timezone", "America/Edmonton")
+      .set("Authorization", "Bearer token");
+    expect(storage.getCoachTimeline).toHaveBeenCalledWith("1", {
+      from: new Date("2026-12-16T07:00:00Z"),
+      limit: 50,
+    });
+  });
+
+  it.each([
+    "before=abc",
+    "before=0",
+    "after=0",
+    "around=x",
+    "from=2026-02-30",
+    "from=today",
+    "before=9&after=3",
+    "around=9&from=2026-12-16",
+    "limit=0",
+    "limit=101",
+    "limit=x",
+  ])("rejects %s (400)", async (query) => {
+    const res = await request(createApp())
+      .get(`/api/chat/timeline?${query}`)
+      .set("Authorization", "Bearer token");
+    expect(res.status).toBe(400);
+    expect(storage.getCoachTimeline).not.toHaveBeenCalled();
+  });
 
   it("never sends metadata.ai to the app (Coach v2 step 1)", async () => {
     vi.mocked(storage.getCoachTimeline).mockResolvedValue({
@@ -115,6 +147,7 @@ describe("GET /api/chat/timeline", () => {
         }),
       ],
       hasMore: false,
+      hasNewer: false,
     });
     const res = await request(createApp())
       .get("/api/chat/timeline")
