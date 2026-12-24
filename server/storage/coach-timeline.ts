@@ -107,12 +107,15 @@ export async function getCoachTimeline(
     return page(newer.ids, older.more, newer.more);
   }
   if (after !== undefined) {
-    const place = await placeOf(userId, after);
+    const { found, place } = await placeOf(userId, after);
     const newer = await readSlice(userId, "newer", place(sql`>`), limit);
-    return page(newer.ids, true, newer.more);
+    // The message itself is older; with it gone, there may be none.
+    const hasMore =
+      found || (await readSlice(userId, "older", place(sql`<`), 0)).more;
+    return page(newer.ids, hasMore, newer.more);
   }
   if (around !== undefined) {
-    const place = await placeOf(userId, around);
+    const { place } = await placeOf(userId, around);
     const half = Math.floor(limit / 2);
     const [newer, older] = await Promise.all([
       readSlice(userId, "newer", place(sql`>`), half),
@@ -121,9 +124,11 @@ export async function getCoachTimeline(
     return page([...newer.ids, ...older.ids], older.more, newer.more);
   }
   if (before !== undefined) {
-    const place = await placeOf(userId, before);
+    const { found, place } = await placeOf(userId, before);
     const older = await readSlice(userId, "older", place(sql`<`), limit);
-    return page(older.ids, older.more, true);
+    const hasNewer =
+      found || (await readSlice(userId, "newer", place(sql`>`), 0)).more;
+    return page(older.ids, older.more, hasNewer);
   }
   const newest = await readSlice(userId, "older", sql``, limit);
   return page(newest.ids, newest.more, false);
@@ -133,7 +138,7 @@ export async function getCoachTimeline(
 async function placeOf(
   userId: string,
   messageId: number,
-): Promise<(compare: SQL) => SQL> {
+): Promise<{ found: boolean; place: (compare: SQL) => SQL }> {
   const [anchor] = await db
     .select({ id: chatMessages.id })
     .from(chatMessages)
@@ -151,10 +156,13 @@ async function placeOf(
     );
   // Compared in SQL: the column keeps microseconds that a JS Date drops,
   // so a round-tripped timestamp could skip rows in the same millisecond.
-  return anchor
-    ? (compare) =>
-        sql`AND (m.created_at, m.id) ${compare} (SELECT a.created_at, a.id FROM chat_messages a WHERE a.id = ${messageId})`
-    : (compare) => sql`AND m.id ${compare} ${messageId}`;
+  return {
+    found: anchor !== undefined,
+    place: anchor
+      ? (compare) =>
+          sql`AND (m.created_at, m.id) ${compare} (SELECT a.created_at, a.id FROM chat_messages a WHERE a.id = ${messageId})`
+      : (compare) => sql`AND m.id ${compare} ${messageId}`,
+  };
 }
 
 /**

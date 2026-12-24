@@ -307,6 +307,23 @@ describe("coach timeline storage", () => {
         expect((await read({ around: ids[1] }, 4))[0]).toBe("u3 u2 u1");
       });
 
+      it("promises nothing beyond a deleted message at either end", async () => {
+        const all = await hourly();
+        await tx
+          .delete(chatMessages)
+          .where(sql`id IN (${all[0].id}, ${all[8].id})`);
+        expect(await read({ before: all[8].id })).toEqual([
+          "m8 m7 m6",
+          true,
+          false,
+        ]);
+        expect(await read({ after: all[0].id })).toEqual([
+          "m4 m3 m2",
+          false,
+          true,
+        ]);
+      });
+
       it("opens where a deleted message was, and never shows another user's", async () => {
         const all = await hourly();
         await tx.delete(chatMessages).where(sql`id = ${all[4].id}`);
