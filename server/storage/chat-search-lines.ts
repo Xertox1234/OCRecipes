@@ -68,7 +68,8 @@ export async function backfillChatSearchLines({
           and(
             gt(chatMessages.id, last),
             eq(chatConversations.type, "coach"),
-            sql`jsonb_typeof(${chatMessages.metadata} -> 'blocks') = 'array'`,
+            sql`(jsonb_typeof(${chatMessages.metadata} -> 'blocks') = 'array'
+              OR jsonb_typeof(${chatMessages.metadata} -> 'recipe') = 'object')`,
           ),
         )
         .orderBy(asc(chatMessages.id))

@@ -156,6 +156,36 @@ describe("backfillChatSearchLines", () => {
     ]);
   });
 
+  it("finds a recipe the Coach wrote, which is on no card", async () => {
+    const [m] = await tx
+      .insert(chatMessages)
+      .values({
+        conversationId: chatId,
+        role: "assistant",
+        content: "Here you go",
+        metadata: {
+          metadataVersion: 1,
+          recipe: {
+            title: "Smoky beans",
+            description: "",
+            difficulty: "easy",
+            timeEstimate: "20 min",
+            servings: 2,
+            ingredients: [],
+            instructions: [],
+            dietTags: [],
+          },
+          allergenWarning: null,
+          imageUrl: null,
+        },
+      })
+      .returning();
+    await backfillChatSearchLines({ after: start });
+    expect(await linesOf(m.id)).toEqual([
+      { kind: "recipes", text: "Smoky beans", cardId: null },
+    ]);
+  });
+
   it("reads Coach chats only", async () => {
     const [recipeChat] = await tx
       .insert(chatConversations)

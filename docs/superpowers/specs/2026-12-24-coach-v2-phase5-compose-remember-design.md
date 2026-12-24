@@ -113,7 +113,8 @@ OpenRouter key is refused. Both models must pass before the app asks for compose
 
 **How card lines are found.** Cards are saved as JSON, and searching that as text would match hidden
 words such as field names. So each visible line gets a row in a new table, `chat_search_lines`: message,
-kind and text, the save card it is on (so an undone meal drops out), and whether it is one family
+kind and text, its place on a save card (so an undone meal, a food set to 0 or a dish swapped for
+another drops out), and whether it is one family
 member's planned meal (so `search_history` can leave it out). Rows go when their message goes.
 
 | Kind    | Lines come from                                                                                     |

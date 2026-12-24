@@ -1654,10 +1654,16 @@ export const chatSearchLines = pgTable(
     messageId: integer("message_id")
       .references(() => chatMessages.id, { onDelete: "cascade" })
       .notNull(),
-    /** Set on a food save card's lines, which count only while it is saved. */
+    /**
+     * The food or plan save card it is on, its row there, and a dish's place
+     * among the row's alternatives (null: the one suggested first). The names
+     * are the card's as offered: a search checks the card's status and edits.
+     */
     cardId: uuid("card_id").references(() => coachWriteCards.id, {
       onDelete: "cascade",
     }),
+    cardRow: integer("card_row"),
+    cardOption: integer("card_option"),
     kind: text("kind").notNull().$type<ChatSearchKind>(),
     text: text("text").notNull(),
     /** One family member's planned meal: never sent to an AI model. */

@@ -7,12 +7,22 @@ import {
   foodCardPayloadSchema,
   planCardPayloadSchema,
 } from "@shared/schemas/coach-write-cards";
+import { recipeChatMetadataSchema } from "@shared/schemas/recipe-chat";
 
 export interface SearchLine {
   kind: ChatSearchKind;
   text: string;
-  /** The food save card it is on: found only while that card is saved. */
+  /**
+   * The save card it is on. The names come from the card as it was offered, so
+   * whoever searches checks the card's own record: a food counts only while the
+   * card is saved and its count isn't 0, a dish only while it is the one chosen.
+   */
   cardId: string | null;
+  /** Its row on that card. */
+  cardRow: number | null;
+  /** A dish's place among the row's alternatives, as `edits.chosen` counts
+   *  them; null for the one suggested first. */
+  cardOption: number | null;
   /** One family member's planned meal: never sent to an AI model. */
   forFamily: boolean;
 }
@@ -20,23 +30,39 @@ export interface SearchLine {
 const line = (
   kind: ChatSearchKind,
   text: string,
-  { cardId = null, forFamily = false }: Partial<SearchLine> = {},
-): SearchLine => ({ kind, text, cardId, forFamily });
+  rest: Partial<SearchLine> = {},
+): SearchLine => ({
+  kind,
+  text,
+  cardId: null,
+  cardRow: null,
+  cardOption: null,
+  forFamily: false,
+  ...rest,
+});
 
 function linesOfBlock(block: CoachBlock): SearchLine[] {
   switch (block.type) {
     case "write_card": {
+      const { cardId } = block;
       if (block.kind === "food") {
         const { items, fromPhoto } = foodCardPayloadSchema.parse(block.payload);
         return [
-          ...items.map((i) => line("meals", i.name, { cardId: block.cardId })),
+          ...items.map((i, cardRow) =>
+            line("meals", i.name, { cardId, cardRow }),
+          ),
           // The photo reading named these, saved or not.
           ...(fromPhoto ? items.map((i) => line("photos", i.name)) : []),
         ];
       }
       if (block.kind === "plan") {
         const { rows } = planCardPayloadSchema.parse(block.payload);
-        return rows.map((row) => line("plans", row.recipe.title));
+        return rows.flatMap((row, cardRow) => [
+          line("plans", row.recipe.title, { cardId, cardRow }),
+          ...row.alternatives.map((r, cardOption) =>
+            line("plans", r.title, { cardId, cardRow, cardOption }),
+          ),
+        ]);
       }
       return [];
     }
@@ -74,22 +100,19 @@ function linesOfBlock(block: CoachBlock): SearchLine[] {
  */
 export function searchLinesOf(metadata: unknown): SearchLine[] {
   const blocks = (metadata as { blocks?: unknown } | null | undefined)?.blocks;
-  if (!Array.isArray(blocks)) return [];
-  const lines = new Map<string, SearchLine>();
-  for (const raw of blocks) {
+  const found = (Array.isArray(blocks) ? blocks : []).flatMap((raw) => {
     // An old or newer card that no longer reads is one the app can't show.
     const parsed = coachBlockSchema.safeParse(raw);
-    if (!parsed.success) continue;
-    for (const found of linesOfBlock(parsed.data)) {
-      const text = found.text.replace(/\s+/g, " ").trim();
-      const key = JSON.stringify([
-        found.kind,
-        found.cardId,
-        found.forFamily,
-        text,
-      ]);
-      if (text && !lines.has(key)) lines.set(key, { ...found, text });
-    }
+    return parsed.success ? linesOfBlock(parsed.data) : [];
+  });
+  // A recipe the Coach wrote is saved beside the blocks, not among them.
+  const written = recipeChatMetadataSchema.safeParse(metadata);
+  if (written.success) found.push(line("recipes", written.data.recipe.title));
+
+  const lines = new Map<string, SearchLine>();
+  for (const one of found) {
+    const tidy = { ...one, text: one.text.replace(/\s+/g, " ").trim() };
+    if (tidy.text) lines.set(JSON.stringify(tidy), tidy);
   }
   return [...lines.values()];
 }

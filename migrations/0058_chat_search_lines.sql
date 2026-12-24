@@ -1,6 +1,7 @@
 -- What the Coach chat's search reads on cards (Coach v2 Phase 5): one row per
 -- name a person can see on a card. A row goes when its message goes, or when
--- the food save card it is on is deleted.
+-- the save card it is on is deleted. card_row and card_option say where on that
+-- card, so a search can follow what the user changed on it.
 --
 -- ORDERING — APPLY TO PROD BEFORE THE PR THAT WRITES THESE ROWS MERGES (the one
 -- after the PR that ships this file): that server writes them with every Coach
@@ -18,6 +19,8 @@ CREATE TABLE IF NOT EXISTS chat_search_lines (
   id serial PRIMARY KEY,
   message_id integer NOT NULL CONSTRAINT chat_search_lines_message_id_chat_messages_id_fk REFERENCES chat_messages(id) ON DELETE CASCADE,
   card_id uuid CONSTRAINT chat_search_lines_card_id_coach_write_cards_id_fk REFERENCES coach_write_cards(id) ON DELETE CASCADE,
+  card_row integer,
+  card_option integer,
   kind text NOT NULL,
   text text NOT NULL,
   for_family boolean NOT NULL DEFAULT false,
