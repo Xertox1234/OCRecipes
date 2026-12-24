@@ -30,6 +30,7 @@ export function useAiNoticeRows({
   everyMs,
   now,
   tz,
+  past,
 }: {
   rows: TimelineRow[];
   /** The chat was read. */
@@ -46,6 +47,15 @@ export function useAiNoticeRows({
   /** For the day labels. */
   now: Date;
   tz: string;
+  /**
+   * The stretch of the past on screen instead, drawn with the notices shown
+   * there. None is due in it: a notice goes after the newest message.
+   */
+  past: {
+    rows: TimelineRow[];
+    hasOlder: boolean;
+    hasNewer: boolean;
+  } | null;
 }): TimelineListRow[] {
   // Null until read from the phone.
   const [shown, setShown] = useState<readonly ShownAiNotice[] | null>(null);
@@ -61,7 +71,7 @@ export function useAiNoticeRows({
 
   const lastRow = rows.at(-1);
   const newestId = lastRow?.kind === "message" ? lastRow.message.id : null;
-  const ready = loaded && visible && !sending;
+  const ready = loaded && visible && !sending && past === null;
   const unsaid = useRef(false);
   useEffect(() => {
     if (shown === null || !ready) return;
@@ -104,9 +114,14 @@ export function useAiNoticeRows({
     });
   }, [shown, quiet]);
 
-  return useMemo(
-    () =>
-      shown && loaded ? withAiNotices(rows, shown, hasOlder, now, tz) : rows,
-    [rows, shown, loaded, hasOlder, now, tz],
-  );
+  return useMemo(() => {
+    if (past) {
+      return shown
+        ? withAiNotices(past.rows, shown, past.hasOlder, now, tz, past.hasNewer)
+        : past.rows;
+    }
+    return shown && loaded
+      ? withAiNotices(rows, shown, hasOlder, now, tz)
+      : rows;
+  }, [rows, shown, loaded, hasOlder, now, tz, past]);
 }

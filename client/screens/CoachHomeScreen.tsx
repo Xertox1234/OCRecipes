@@ -37,6 +37,7 @@ import {
   replyText,
   latestAssistantId,
   liveCard,
+  pastCards,
   timelineCards,
 } from "@/components/coach/card-host-utils";
 import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
@@ -96,6 +97,7 @@ import {
 } from "@/components/coach/generated-recipe-utils";
 import { useCoachHomeRecipes } from "@/hooks/useCoachHomeRecipes";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
+import { useCoachPast } from "@/hooks/useCoachPast";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
@@ -116,8 +118,10 @@ import { useAiNoticeRows } from "@/hooks/useAiNoticeRows";
 import {
   buildTimelineRows,
   dayLabel,
+  pastStartIndex,
   timelineBody,
   type TimelineMessage,
+  type TimelineRow,
 } from "@/components/coach/timeline-utils";
 import {
   initChatCook,
@@ -166,6 +170,35 @@ function HeaderButton({
 
 const NO_BLOCKS: readonly CoachBlock[] = [];
 const NO_TEXTS: ReadonlyMap<number, string> = new Map();
+const NO_ROWS: TimelineRow[] = [];
+
+/** The cards saved with each Coach reply, oldest first. */
+function savedBlocks(rows: readonly TimelineRow[]): Map<number, CoachBlock[]> {
+  const map = new Map<number, CoachBlock[]>();
+  for (const row of rows) {
+    if (row.kind !== "message") continue;
+    const raw = (
+      row.message.metadata as { blocks?: unknown } | null | undefined
+    )?.blocks;
+    if (!Array.isArray(raw)) continue;
+    const valid = filterValidBlocks(raw);
+    if (valid.length > 0) map.set(row.message.id, valid);
+  }
+  return map;
+}
+
+/** The recipes the Coach wrote: saved on the reply itself, not as a block. */
+function savedRecipes(
+  rows: readonly TimelineRow[],
+): Map<number, GeneratedRecipe> {
+  const map = new Map<number, GeneratedRecipe>();
+  for (const row of rows) {
+    if (row.kind !== "message" || row.message.role !== "assistant") continue;
+    const made = generatedRecipe(row.message.metadata);
+    if (made) map.set(row.message.id, made);
+  }
+  return map;
+}
 
 export default function CoachHomeScreen() {
   const { theme } = useTheme();
@@ -212,46 +245,51 @@ export default function CoachHomeScreen() {
   const listRef = useRef<TimelineListHandle>(null);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
   const [topDay, setTopDay] = useState<string | null>(null);
+  // The past, in place of the newest messages while it is open. What is live
+  // (the turn, the open card, the AI notice) keeps to the newest ones.
+  const { past, close: closePast } = useCoachPast();
+  const pastPages = past?.pages;
+  const pastRows = useMemo(
+    () => (pastPages ? buildTimelineRows(pastPages, labelDay, tz) : NO_ROWS),
+    [pastPages, labelDay, tz],
+  );
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isError } = timeline;
   const loadOlder = useCallback(() => {
     // Not after a failed page: the list would ask again on every scroll.
     if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
-  // The cards saved with each Coach reply, oldest first. A write card stays
-  // live until a newer one replaces it; without Coach Pro all are read-only
-  // (card-host-utils, as today's Coach).
+  // A write card stays live until a newer one replaces it; without Coach Pro
+  // all are read-only (card-host-utils, as today's Coach).
   const isCoachPro = usePremiumFeature("coachPro");
-  const blocksByMessage = useMemo(() => {
-    const map = new Map<number, CoachBlock[]>();
-    for (const row of rows) {
-      if (row.kind !== "message") continue;
-      const raw = (
-        row.message.metadata as { blocks?: unknown } | null | undefined
-      )?.blocks;
-      if (!Array.isArray(raw)) continue;
-      const valid = filterValidBlocks(raw);
-      if (valid.length > 0) map.set(row.message.id, valid);
-    }
-    return timelineCards(map, isCoachPro);
-  }, [rows, isCoachPro]);
+  const blocksByMessage = useMemo(
+    () => timelineCards(savedBlocks(rows), isCoachPro),
+    [rows, isCoachPro],
+  );
+  // Those drawn: the past's too, but the newest messages know best how a
+  // card both hold stands.
+  const drawnBlocks = useMemo(
+    () =>
+      new Map([
+        ...pastCards(savedBlocks(pastRows), isCoachPro),
+        ...blocksByMessage,
+      ]),
+    [pastRows, blocksByMessage, isCoachPro],
+  );
 
   // What "Ask again" on a closed save card sends. Without Coach Pro the
   // reply could not bring a card back.
   const askTexts = useMemo(
-    () => (isCoachPro ? askAgainTexts(rows) : NO_TEXTS),
-    [rows, isCoachPro],
+    () =>
+      isCoachPro
+        ? new Map([...askAgainTexts(pastRows), ...askAgainTexts(rows)])
+        : NO_TEXTS,
+    [pastRows, rows, isCoachPro],
   );
 
-  // The recipes the Coach wrote: saved on the reply itself, not as a block.
-  const recipesByMessage = useMemo(() => {
-    const map = new Map<number, GeneratedRecipe>();
-    for (const row of rows) {
-      if (row.kind !== "message" || row.message.role !== "assistant") continue;
-      const made = generatedRecipe(row.message.metadata);
-      if (made) map.set(row.message.id, made);
-    }
-    return map;
-  }, [rows]);
+  const recipesByMessage = useMemo(
+    () => new Map([...savedRecipes(pastRows), ...savedRecipes(rows)]),
+    [pastRows, rows],
+  );
 
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
@@ -259,6 +297,23 @@ export default function CoachHomeScreen() {
   // The docked "Today" line steps aside while today's day log is on screen.
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
+  // Another list is drawn: what the last one reported is over.
+  const listKey = past?.key ?? "now";
+  const [reportedBy, setReportedBy] = useState(listKey);
+  if (reportedBy !== listKey) {
+    setReportedBy(listKey);
+    setAwayFromEnd(false);
+    setTopDay(null);
+    setDayLogVisible(false);
+  }
+  const onAwayFromEnd = useCallback(
+    (away: boolean) => {
+      // Scrolled all the way down: that is today again.
+      if (past && !away && !past.hasNewer) closePast();
+      else setAwayFromEnd(away);
+    },
+    [past, closePast],
+  );
   const sheets = useCoachHomeSheets();
   const { openGrocery } = sheets;
   const shopping = useShopForWeek(openGrocery);
@@ -304,7 +359,10 @@ export default function CoachHomeScreen() {
   } = useCoachHomeTurn({
     pages,
     openCard,
-    scrollToEnd: () => listRef.current?.scrollToEnd(),
+    scrollToEnd: () => {
+      closePast();
+      listRef.current?.scrollToEnd();
+    },
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
     onPickFailure: (message) => toast.error(message),
     onHandoffResend: (resend) => handoffResendRef.current(resend),
@@ -356,7 +414,7 @@ export default function CoachHomeScreen() {
     // Not isPending: offline, a first read waits for as long as that lasts.
     loading: timeline.isLoading,
     dayLogReplyId,
-    awayFromEnd,
+    awayFromEnd: awayFromEnd || past !== null,
     turnLive: sentText !== null,
     dayLogVisible,
   });
@@ -427,6 +485,15 @@ export default function CoachHomeScreen() {
   const micOn = talk.mode !== "off" || voice.active;
 
   // Only the list draws the notices: everything else reads the plain rows.
+  const pastStretch = useMemo(
+    () =>
+      past && {
+        rows: pastRows,
+        hasOlder: past.hasOlder,
+        hasNewer: past.hasNewer,
+      },
+    [past, pastRows],
+  );
   const listRows = useAiNoticeRows({
     rows,
     loaded: timeline.data !== undefined,
@@ -444,7 +511,11 @@ export default function CoachHomeScreen() {
     everyMs: aiNoticeEveryMs(user?.under18),
     now: labelDay,
     tz,
+    past: pastStretch,
   });
+  const startIndex = past ? pastStartIndex(listRows, past.anchor) : 0;
+  // The day at the top, unless it is today's end that is on screen.
+  const pillDay = past ? (topDay ?? listRows[startIndex]?.day) : topDay;
 
   // A tap at the step keeps listening for the words, on the phone only, until
   // the next tap. A screen reader would talk into it, so there a tap asks the
@@ -597,7 +668,7 @@ export default function CoachHomeScreen() {
         return <ChatBubble role="user" content={m.content} />;
       }
       if (m.role !== "assistant") return null;
-      const blocks = blocksByMessage.get(m.id) ?? NO_BLOCKS;
+      const blocks = drawnBlocks.get(m.id) ?? NO_BLOCKS;
       const text = replyText(m.content, blocks);
       const made = recipesByMessage.get(m.id);
       const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
@@ -641,7 +712,7 @@ export default function CoachHomeScreen() {
       );
     },
     [
-      blocksByMessage,
+      drawnBlocks,
       liveReplyId,
       liveCardId,
       replyInFlight,
@@ -670,7 +741,7 @@ export default function CoachHomeScreen() {
       liveCardId,
       replyInFlight,
       usedKeys,
-      blocksByMessage,
+      drawnBlocks,
       cardEdits,
       finder,
       finderPaused,
@@ -685,7 +756,7 @@ export default function CoachHomeScreen() {
       liveCardId,
       replyInFlight,
       usedKeys,
-      blocksByMessage,
+      drawnBlocks,
       cardEdits,
       finder,
       finderPaused,
@@ -740,7 +811,9 @@ export default function CoachHomeScreen() {
         style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
       >
         <ThemedText type="small" style={styles.dayText}>
-          {topDay && awayFromEnd ? dayLabel(topDay, labelDay, tz) : "Today"}
+          {pillDay && (awayFromEnd || past)
+            ? dayLabel(pillDay, labelDay, tz)
+            : "Today"}
         </ThemedText>
       </View>
       <HeaderButton
@@ -860,13 +933,28 @@ export default function CoachHomeScreen() {
                     <ShopWeekContext.Provider value={shopping}>
                       <CoachGroceryContext.Provider value={groceries}>
                         <TimelineList
+                          key={listKey}
                           ref={listRef}
                           rows={listRows}
                           renderMessage={renderMessage}
                           extraData={rowContext}
-                          footer={liveFooter}
-                          onLoadOlder={loadOlder}
-                          onAwayFromEndChange={setAwayFromEnd}
+                          footer={past ? null : liveFooter}
+                          onLoadOlder={past ? past.loadOlder : loadOlder}
+                          past={
+                            past
+                              ? {
+                                  // A day opens at the top, a message with
+                                  // what came before it above.
+                                  startAt: {
+                                    index: startIndex,
+                                    viewPosition:
+                                      "around" in past.anchor ? 0.3 : 0,
+                                  },
+                                  onLoadNewer: past.loadNewer,
+                                }
+                              : undefined
+                          }
+                          onAwayFromEndChange={onAwayFromEnd}
                           onTopDayChange={setTopDay}
                           watchedId={dayLogReplyId}
                           onWatchedVisibleChange={setDayLogVisible}
@@ -875,7 +963,33 @@ export default function CoachHomeScreen() {
                     </ShopWeekContext.Provider>
                   </OpenWeekContext.Provider>
                 )}
-                {awayFromEnd ? (
+                {past ? (
+                  <View style={styles.backRow}>
+                    <Pressable
+                      onPress={closePast}
+                      accessibilityRole="button"
+                      accessibilityLabel="Back to today"
+                      style={[
+                        styles.back,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    >
+                      <Feather
+                        name="chevron-down"
+                        size={16}
+                        color={theme.text}
+                        accessible={false}
+                        importantForAccessibility="no-hide-descendants"
+                      />
+                      <ThemedText type="small" style={styles.dayText}>
+                        Back to today
+                      </ThemedText>
+                    </Pressable>
+                  </View>
+                ) : awayFromEnd ? (
                   <Pressable
                     onPress={() => listRef.current?.scrollToEnd()}
                     accessibilityRole="button"
@@ -1001,6 +1115,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
     padding: Spacing.md,
+  },
+  backRow: { alignItems: "center", paddingVertical: Spacing.sm },
+  back: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.lg,
+    borderWidth: 1,
+    borderRadius: 28,
   },
   toNow: {
     position: "absolute",

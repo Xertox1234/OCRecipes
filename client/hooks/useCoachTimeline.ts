@@ -11,7 +11,9 @@ import {
 } from "@tanstack/react-query";
 
 import { apiRequest } from "@/lib/query-client";
+import { getDeviceTimezone } from "@/lib/timezone";
 import {
+  type PastAnchor,
   type TimelinePage,
   mergeNewestPage,
   olderPageCursor,
@@ -34,17 +36,29 @@ export function useMainCoachConversation() {
   });
 }
 
-async function fetchTimelinePage(
-  before?: number,
+/** Where a page is read from; the newest messages without one. */
+export type TimelinePlace = { before: number } | { after: number } | PastAnchor;
+
+export async function fetchTimelinePage(
+  place?: TimelinePlace,
   signal?: AbortSignal,
 ): Promise<TimelinePage> {
   const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-  if (before !== undefined) params.set("before", String(before));
+  for (const [key, value] of Object.entries(place ?? {})) {
+    params.set(key, String(value));
+  }
   const res = await apiRequest(
     "GET",
     `/api/chat/timeline?${params}`,
     undefined,
-    { signal },
+    // A day starts at midnight where the phone is.
+    {
+      signal,
+      ...(place &&
+        "from" in place && {
+          headers: { "X-Timezone": getDeviceTimezone() },
+        }),
+    },
   );
   return res.json();
 }
@@ -54,7 +68,11 @@ export function useCoachTimeline() {
   return useInfiniteQuery({
     queryKey: COACH_TIMELINE_KEY,
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam, signal }) => fetchTimelinePage(pageParam, signal),
+    queryFn: ({ pageParam, signal }) =>
+      fetchTimelinePage(
+        pageParam === undefined ? undefined : { before: pageParam },
+        signal,
+      ),
     getNextPageParam: (lastPage) => olderPageCursor(lastPage),
     meta: { silentError: true },
   });
@@ -78,10 +96,12 @@ export async function refreshCoachTimeline(
   if (
     !cached ||
     cached.pages.length <= 1 ||
-    queryClient.isFetching({ queryKey: COACH_TIMELINE_KEY }) > 0
+    // Exact, here and below: a stretch of the past (useCoachPast) is keyed
+    // under this one.
+    queryClient.isFetching({ queryKey: COACH_TIMELINE_KEY, exact: true }) > 0
   ) {
     await queryClient
-      .invalidateQueries({ queryKey: COACH_TIMELINE_KEY })
+      .invalidateQueries({ queryKey: COACH_TIMELINE_KEY, exact: true })
       .catch(() => undefined);
     // Only a read that worked clears the mark; a failed or offline one
     // resolves too.

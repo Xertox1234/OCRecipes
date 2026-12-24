@@ -34,6 +34,7 @@ const base = {
   everyMs: 3 * HOUR,
   now: new Date(start),
   tz,
+  past: null as Parameters<typeof useAiNoticeRows>[0]["past"],
 };
 const say = vi.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
 const read = vi.spyOn(log, "readAiNotices");
@@ -161,5 +162,20 @@ describe("useAiNoticeRows", () => {
     expect(say).not.toHaveBeenCalled();
     rerender(base);
     expect(say).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useAiNoticeRows in the past", () => {
+  it("draws the past with its notices, and logs none against it", async () => {
+    read.mockResolvedValue([{ after: 1, at: start - 9 * HOUR }]);
+    const past = { rows: chat(2), hasOlder: false, hasNewer: true };
+    const hook = await open({ rows: chat(60), past });
+    expect(hook.keys().slice(1)).toEqual(["msg-1", "ai-after-1", "msg-2"]);
+    expect(save).not.toHaveBeenCalled();
+    // Back at today it is due, after the newest message.
+    hook.rerender({ ...base, rows: chat(60), past: null });
+    await pass(0);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0].at(-1)).toMatchObject({ after: 60 });
   });
 });

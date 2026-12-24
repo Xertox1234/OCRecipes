@@ -27,11 +27,11 @@ const shownAt = (after: number | null, at: string): ShownAiNotice => ({
 function drawn(
   messages: TimelineMessage[],
   shown: ShownAiNotice[],
-  { hasOlder = false, now = "2026-12-16T19:00:00Z" } = {},
+  { hasOlder = false, hasNewer = false, now = "2026-12-16T19:00:00Z" } = {},
 ) {
   const at = new Date(now);
   const rows = buildTimelineRows([[...messages].reverse()], at, tz);
-  return withAiNotices(rows, shown, hasOlder, at, tz);
+  return withAiNotices(rows, shown, hasOlder, at, tz, hasNewer);
 }
 const keys = (...args: Parameters<typeof drawn>) =>
   drawn(...args).map((r) => r.key);
@@ -146,5 +146,22 @@ describe("withAiNotices", () => {
       "day-2026-12-16",
       "ai-after-start",
     ]);
+  });
+});
+
+describe("withAiNotices in the past", () => {
+  it("leaves out a notice that belongs after messages not loaded yet", () => {
+    const messages = [
+      msg(1, "2026-12-16T17:00:00Z"),
+      msg(2, "2026-12-16T17:01:00Z"),
+    ];
+    const shown = [
+      shownAt(1, "2026-12-16T17:00:30Z"),
+      shownAt(50, "2026-12-16T18:00:00Z"),
+    ];
+    const at = (hasNewer: boolean) =>
+      keys(messages, shown, { hasNewer }).filter((k) => k.startsWith("ai-"));
+    expect(at(true)).toEqual(["ai-after-1"]);
+    expect(at(false)).toEqual(["ai-after-1", "ai-after-50"]);
   });
 });

@@ -9,7 +9,9 @@ import {
   liveExchangeSaved,
   mergeNewestPage,
   newestMessageId,
+  newerPageCursor,
   olderPageCursor,
+  pastStartIndex,
   replySavedAfter,
   timelineBody,
   topVisibleDay,
@@ -283,5 +285,46 @@ describe("mergeNewestPage", () => {
     const fresh = page([1], false);
     expect(mergeNewestPage([], fresh)).toEqual([fresh]);
     expect(mergeNewestPage([page([], false)], fresh)).toEqual([fresh]);
+  });
+});
+
+describe("newerPageCursor", () => {
+  const messages = [msg(4, now.toISOString()), msg(3, now.toISOString())];
+  it("is the newest message while newer ones wait", () => {
+    expect(newerPageCursor({ messages, hasMore: true, hasNewer: true })).toBe(
+      4,
+    );
+    expect(
+      newerPageCursor({ messages, hasMore: true, hasNewer: false }),
+    ).toBeUndefined();
+    // An older server doesn't say.
+    expect(newerPageCursor({ messages, hasMore: true })).toBeUndefined();
+    expect(
+      newerPageCursor({ messages: [], hasMore: true, hasNewer: true }),
+    ).toBeUndefined();
+  });
+});
+
+describe("pastStartIndex", () => {
+  const rows = buildTimelineRows(
+    [
+      [
+        msg(9, "2026-12-16T19:00:00Z"),
+        msg(5, "2026-12-15T19:00:00Z"),
+        msg(4, "2026-12-15T18:00:00Z"),
+      ],
+    ],
+    now,
+    tz,
+  );
+  it("is a day's divider, or the first later one", () => {
+    // Divider, 4, 5, divider, 9.
+    expect(pastStartIndex(rows, { from: "2026-12-16" })).toBe(3);
+    expect(pastStartIndex(rows, { from: "2026-12-10" })).toBe(0);
+  });
+  it("is the message, or the one before where it was", () => {
+    expect(pastStartIndex(rows, { around: 5 })).toBe(2);
+    expect(pastStartIndex(rows, { around: 7 })).toBe(2);
+    expect(pastStartIndex(rows, { around: 1 })).toBe(0);
   });
 });

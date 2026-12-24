@@ -11,6 +11,7 @@ import React, {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
 } from "react";
 import {
   type NativeScrollEvent,
@@ -53,6 +54,7 @@ export function TimelineList({
   watchedId = null,
   onWatchedVisibleChange,
   extraData,
+  past,
 }: {
   ref?: React.Ref<TimelineListHandle>;
   /** Anything outside `rows` that rows draw from: a change redraws them. */
@@ -67,6 +69,14 @@ export function TimelineList({
   /** A message to watch: told when it comes on or leaves the screen. */
   watchedId?: number | null;
   onWatchedVisibleChange?: (visible: boolean) => void;
+  /**
+   * A stretch of the past: opens at a row and loads newer messages at its
+   * end, which it never follows. Give each stretch its own `key`.
+   */
+  past?: {
+    startAt: { index: number; viewPosition: number };
+    onLoadNewer: () => void;
+  };
 }) {
   const listRef = useRef<LegendListRef>(null);
   useImperativeHandle(ref, () => ({
@@ -74,6 +84,9 @@ export function TimelineList({
       void listRef.current?.scrollToEnd({ animated });
     },
   }));
+
+  // As it opened: the row's index grows as older messages load above it.
+  const [startAt] = useState(past?.startAt);
 
   // Report only changes, not every scroll event.
   const awayRef = useRef(false);
@@ -133,11 +146,13 @@ export function TimelineList({
       // would carry that into another message.
       recycleItems={false}
       alignItemsAtEnd
-      maintainScrollAtEnd
+      maintainScrollAtEnd={!past}
       maintainVisibleContentPosition
-      initialScrollAtEnd
+      initialScrollAtEnd={!past}
+      initialScrollIndex={startAt}
       onStartReached={onLoadOlder}
       onStartReachedThreshold={0.5}
+      onEndReached={past?.onLoadNewer}
       onScroll={onScroll}
       onViewableItemsChanged={onViewableItemsChanged}
       ListFooterComponent={footer ?? null}

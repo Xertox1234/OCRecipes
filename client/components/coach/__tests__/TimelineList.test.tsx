@@ -151,3 +151,30 @@ describe("TimelineList", () => {
     expect(onWatched).toHaveBeenLastCalledWith(false);
   });
 });
+
+describe("TimelineList in the past", () => {
+  it("opens at the row asked for, pages both ways and never follows the end", () => {
+    const onLoadNewer = vi.fn();
+    const draw = (index: number) => (
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+        past={{ startAt: { index, viewPosition: 0.3 }, onLoadNewer }}
+      />
+    );
+    const view = renderComponent(draw(1));
+    const start = { index: 1, viewPosition: 0.3 };
+    expect(listProps.current).toMatchObject({
+      initialScrollAtEnd: false,
+      maintainScrollAtEnd: false,
+      initialScrollIndex: start,
+      onEndReached: onLoadNewer,
+    });
+    // Older messages came in above: where it opened stays where it was.
+    view.rerender(draw(51));
+    expect(listProps.current.initialScrollIndex).toEqual(start);
+  });
+});

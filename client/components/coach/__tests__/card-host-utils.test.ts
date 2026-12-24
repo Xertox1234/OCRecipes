@@ -7,6 +7,7 @@ import {
   latestAssistantId,
   liveCard,
   hasFinderCard,
+  pastCards,
   shownWhenFolded,
   timelineCards,
   sameCardState,
@@ -306,6 +307,25 @@ describe("hasFinderCard", () => {
     expect(hasFinderCard([recipe, results])).toBe(true);
     expect(hasFinderCard([recipe])).toBe(false);
     expect(hasFinderCard([])).toBe(false);
+  });
+});
+
+describe("pastCards", () => {
+  const status = (b: CoachBlock) => (b as { status: string }).status;
+  const raw = new Map<number, CoachBlock[]>([
+    [1, [writeCard("food", "saved")]],
+    [2, [recipe, writeCard("food", "live")]],
+  ]);
+
+  it("offers no Save on an old card, though it is the last one there", () => {
+    const out = pastCards(raw, true);
+    expect(status(out.get(2)![1])).toBe("expired");
+    expect(status(out.get(1)![0])).toBe("saved");
+    expect(out.get(2)![0]).toBe(recipe);
+  });
+
+  it("is read-only without Coach Pro", () => {
+    expect(status(pastCards(raw, false).get(2)![1])).toBe("expired");
   });
 });
 

@@ -126,7 +126,10 @@ describe("refreshCoachTimeline", () => {
   it("marks the query stale when one page or none is loaded", async () => {
     const invalidate = vi.spyOn(client, "invalidateQueries");
     await refreshCoachTimeline(client);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: COACH_TIMELINE_KEY });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: COACH_TIMELINE_KEY,
+      exact: true,
+    });
     expect(apiRequest).not.toHaveBeenCalled();
   });
 
@@ -144,7 +147,10 @@ describe("refreshCoachTimeline", () => {
 
     await refreshCoachTimeline(client);
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: COACH_TIMELINE_KEY });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: COACH_TIMELINE_KEY,
+      exact: true,
+    });
     expect(apiRequest).not.toHaveBeenCalled();
   });
 });
