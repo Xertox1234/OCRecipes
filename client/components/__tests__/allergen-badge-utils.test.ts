@@ -3,9 +3,20 @@ import {
   getAllergenBadgeLabel,
   getAllergenBannerMessage,
   getAllergenBadgeVisuals,
+  getSeverityBadgeLabel,
 } from "../allergen-badge-utils";
 
 describe("allergen-badge-utils", () => {
+  describe("getSeverityBadgeLabel", () => {
+    it.each([
+      ["mild", "Mild"],
+      ["moderate", "Moderate"],
+      ["severe", "Severe"],
+    ] as const)("spells out %s as %s", (severity, label) => {
+      expect(getSeverityBadgeLabel(severity)).toBe(label);
+    });
+  });
+
   describe("getAllergenBadgeVisuals", () => {
     it("returns the error token + alert-triangle icon for severe", () => {
       const visuals = getAllergenBadgeVisuals("severe");

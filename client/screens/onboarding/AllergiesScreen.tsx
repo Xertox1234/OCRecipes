@@ -24,7 +24,10 @@ import { Button } from "@/components/Button";
 import { InlineError } from "@/components/InlineError";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useTheme } from "@/hooks/useTheme";
-import { getSeveritySolidBadgeColors } from "@/components/allergen-badge-utils";
+import {
+  getSeverityBadgeLabel,
+  getSeveritySolidBadgeColors,
+} from "@/components/allergen-badge-utils";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { missingSeverityMessage } from "@/constants/dietary-options";
 import {
@@ -227,7 +230,7 @@ export default function AllergiesScreen() {
                             fontFamily: FontFamily.semiBold,
                           }}
                         >
-                          {severity.charAt(0).toUpperCase() + severity.slice(1)}
+                          {getSeverityBadgeLabel(severity)}
                         </ThemedText>
                       </View>
                       <Feather name="check" size={18} color={theme.link} />

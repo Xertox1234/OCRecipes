@@ -137,6 +137,24 @@ describe("AllergenPicker", () => {
     expect(screen.getByRole("checkbox", { name: "Eggs" })).toBeTruthy();
   });
 
+  // WCAG 1.4.1: Mild and Moderate shared the letter "M", so only the badge
+  // colour told them apart.
+  it("spells out each chosen chip's severity on its badge", () => {
+    renderComponent(
+      <AllergenPicker
+        value={[
+          { name: "shellfish", severity: "mild" },
+          { name: "milk", severity: "moderate" },
+          { name: "peanuts", severity: "severe" },
+        ]}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Mild")).toBeTruthy();
+    expect(screen.getByText("Moderate")).toBeTruthy();
+    expect(screen.getByText("Severe")).toBeTruthy();
+  });
+
   // M1: the severity choice mounts below the whole grid; a screen-reader user
   // heard nothing after tapping the chip.
   it("announces the severity question when it opens", () => {

@@ -54,6 +54,20 @@ export function getSeveritySolidBadgeColors(
   }
 }
 
+const SEVERITY_BADGE_LABELS: Record<AllergySeverity, string> = {
+  mild: "Mild",
+  moderate: "Moderate",
+  severe: "Severe",
+};
+
+/**
+ * Text on a solid severity badge: the whole word, so severities differ without
+ * colour (WCAG 1.4.1). A first letter gave Mild and Moderate the same "M".
+ */
+export function getSeverityBadgeLabel(severity: AllergySeverity): string {
+  return SEVERITY_BADGE_LABELS[severity];
+}
+
 /**
  * Screen-reader label for an ingredient's allergen badge. A possible match
  * says "possible" at every severity: the ingredient may or may not carry the
