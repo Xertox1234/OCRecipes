@@ -47,7 +47,7 @@ Each item is done when fixed with a test, or closed with a one-line reason it is
 ## Implementation Notes
 
 - L2's `CoachHomeScreen.tsx` part was fixed by the audit (820 → 569 lines, `useCoachHomeTurn`).
-- Security-flavoured Low findings (L4–L8) are in `todos/P3-2026-12-19-coach-v2-audit-low-security-findings.md`.
+- Security-flavoured Low findings (L4–L8) are in `todos/archive/P3-2026-12-19-coach-v2-audit-low-security-findings.md`.
 
 ## Updates
 

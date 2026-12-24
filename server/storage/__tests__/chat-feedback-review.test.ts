@@ -72,4 +72,24 @@ describe("chat feedback review reads", () => {
     const before = await getMessagesBefore(conv.id, down.id, 1);
     expect(before.map((m) => m.content)).toEqual(["two"]);
   });
+
+  it("leaves out rated replies from recipe and remix chats", async () => {
+    const user = await createTestUser(getTestTx());
+    const at = new Date().toISOString();
+    const ratedIn = async (type: "coach" | "recipe" | "remix") => {
+      const conv = await createChatConversation(user.id, type, type);
+      return createChatMessage(conv.id, user.id, "assistant", "reply", {
+        feedback: { rating: "down", at },
+      });
+    };
+    const coach = await ratedIn("coach");
+    const others = [await ratedIn("recipe"), await ratedIn("remix")];
+
+    const ids = (
+      await getDownRatedReplies(new Date(Date.now() - 60_000), 1000)
+    ).map((r) => r.id);
+
+    expect(ids).toContain(coach.id);
+    for (const other of others) expect(ids).not.toContain(other.id);
+  });
 });

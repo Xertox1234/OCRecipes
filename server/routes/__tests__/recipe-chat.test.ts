@@ -477,6 +477,28 @@ describe("Recipe Chat Routes", () => {
       expect(storage.createChatMessage).toHaveBeenCalled();
     });
 
+    it("never sends metadata.ai back with the stored message", async () => {
+      mockFile.current = Buffer.concat([VALID_JPEG_HEADER, Buffer.alloc(200)]);
+      vi.mocked(storage.getChatConversation).mockResolvedValue(
+        createMockChatConversation({ id: 5 }),
+      );
+      vi.mocked(analyzeImageForRecipe).mockResolvedValue("basil");
+      vi.mocked(storage.createChatMessage).mockResolvedValue(
+        createMockChatMessage({
+          id: 77,
+          role: "user",
+          metadata: { imageAnalysis: true, ai: { calls: [] } },
+        }),
+      );
+
+      const res = await request(app)
+        .post("/api/chat/conversations/5/upload-image")
+        .set("Authorization", "Bearer token")
+        .attach("photo", Buffer.alloc(200), "ingredients.jpg");
+
+      expect(res.body.message.metadata).toEqual({ imageAnalysis: true });
+    });
+
     it("returns 500 when image analysis throws", async () => {
       mockFile.current = Buffer.concat([VALID_JPEG_HEADER, Buffer.alloc(200)]);
       vi.mocked(storage.getChatConversation).mockResolvedValue(

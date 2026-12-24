@@ -3,6 +3,7 @@
  * `./chat`, which re-exports both functions.
  */
 import { chatConversations, chatMessages } from "@shared/schema";
+import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import type {
   ChatMessageFeedback,
   ChatMessageFeedbackReason,
@@ -28,8 +29,10 @@ function ownAssistantMessage(messageId: number, userId: string) {
 /**
  * Save a person's thumbs on a Coach reply (Coach v2 step 1) as
  * `metadata.feedback`, replacing any earlier rating and keeping every other
- * metadata key. The ownership check is part of the UPDATE; null when the
- * reply is not an assistant message in one of this person's conversations.
+ * metadata key. The ownership check is part of the UPDATE. Null when the
+ * reply is not an assistant message in one of this person's Coach chats, or
+ * is a fixed safety reply: the app offers no thumbs on either. Clearing is
+ * not restricted, so an older rating can always be taken back.
  */
 export async function setChatMessageFeedback(
   messageId: number,
@@ -38,6 +41,17 @@ export async function setChatMessageFeedback(
     | { rating: "up" }
     | { rating: "down"; reason?: ChatMessageFeedbackReason },
 ): Promise<ChatMessageFeedback | null> {
+  const [reply] = await db
+    .select({ content: chatMessages.content, type: chatConversations.type })
+    .from(chatMessages)
+    .innerJoin(
+      chatConversations,
+      eq(chatConversations.id, chatMessages.conversationId),
+    )
+    .where(ownAssistantMessage(messageId, userId));
+  if (!reply || reply.type !== "coach" || isSafetyReplyText(reply.content))
+    return null;
+
   const feedback: ChatMessageFeedback = {
     rating: input.rating,
     ...(input.rating === "down" && input.reason && { reason: input.reason }),

@@ -14,6 +14,17 @@ import {
   createTestUser,
   getTestTx,
 } from "../../test/db-test-utils";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// What the server says about itself; each test decides whether it matches a
+// data directory on this machine (CI's own Postgres files are not readable).
+const identity = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("../../server/storage/chat-feedback-review", async (orig) => ({
+  ...(await orig<object>()),
+  getDatabaseServerIdentity: identity.get,
+}));
 
 vi.mock("../../server/db", () => ({
   get db() {
@@ -23,6 +34,10 @@ vi.mock("../../server/db", () => ({
 }));
 
 const { main } = await import("../feedback-review");
+
+const dataDirectory = mkdtempSync(join(tmpdir(), "feedback-review-pg-"));
+const PID_FILE = "123\n/data\n1797000000\n5432\n";
+writeFileSync(join(dataDirectory, "postmaster.pid"), PID_FILE);
 const { chatMessages } = await import("@shared/schema");
 const { eq } = await import("drizzle-orm");
 const { createChatConversation, createChatMessage, setChatMessageFeedback } =
@@ -30,7 +45,7 @@ const { createChatConversation, createChatMessage, setChatMessageFeedback } =
 
 async function run(argv: string[]) {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  await main(argv);
+  await main(argv, () => false);
   const out = JSON.parse(String(log.mock.calls.at(-1)?.[0]));
   log.mockRestore();
   return out as {
@@ -44,6 +59,8 @@ describe("feedback-review (Coach v2 step 1)", () => {
   beforeEach(async () => {
     await setupTestTransaction();
     process.env.DATABASE_URL = "postgresql://localhost/test";
+    identity.get.mockReset();
+    identity.get.mockResolvedValue({ dataDirectory, pidFile: PID_FILE });
   });
   afterEach(async () => {
     process.env.DATABASE_URL = realUrl;
@@ -54,6 +71,7 @@ describe("feedback-review (Coach v2 step 1)", () => {
     await rollbackTestTransaction();
   });
   afterAll(async () => {
+    rmSync(dataDirectory, { recursive: true, force: true });
     await closeTestPool();
   });
 
@@ -94,7 +112,39 @@ describe("feedback-review (Coach v2 step 1)", () => {
     process.env.DATABASE_URL = "postgresql://u:p@host.rlwy.net:1/railway";
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await main([]);
+    await main([], () => false);
+    expect(err.mock.calls[0]?.[0]).toMatch(/Refusing/);
+    expect(log).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
+
+  it.each([
+    [
+      "its data directory is not on this machine",
+      { dataDirectory: "/nonexistent/pgdata", pidFile: PID_FILE },
+    ],
+    [
+      "another server's files sit at the same path here",
+      { dataDirectory, pidFile: "999\n/data\n1700000000\n5432\n" },
+    ],
+    ["it will not say where it is", null],
+  ])(
+    "refuses a localhost URL (a port-forward) when %s",
+    async (_why, answer) => {
+      identity.get.mockResolvedValue(answer);
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      await main([], () => false);
+      expect(err.mock.calls[0]?.[0]).toMatch(/Refusing/);
+      expect(log).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+    },
+  );
+
+  it("refuses to write the report into a file", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await main(["--allow-prod"], () => true);
     expect(err.mock.calls[0]?.[0]).toMatch(/Refusing/);
     expect(log).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(1);
