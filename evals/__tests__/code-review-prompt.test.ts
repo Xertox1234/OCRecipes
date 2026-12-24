@@ -76,9 +76,11 @@ describe("child process invocations", () => {
     const env = childEnv({
       ANTHROPIC_API_KEY: "k",
       ANTHROPIC_AUTH_TOKEN: "t",
+      NODE_ENV: "test",
       PATH: "/bin",
     });
     expect(env).toEqual({
+      NODE_ENV: "test",
       PATH: "/bin",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     });

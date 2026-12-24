@@ -116,7 +116,7 @@ function fake(opts: {
     out: (s) => void out.push(s),
     confirm: async () => opts.confirm ?? false,
     onInterrupt: opts.onInterrupt ?? (() => undefined),
-    env: {},
+    env: { NODE_ENV: "test" },
   };
   return { deps, files, out, calls };
 }
