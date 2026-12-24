@@ -1,0 +1,15 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "terminal_reason": "completed",
+  "num_turns": 2,
+  "result": "{\"matches\":[{\"expected_index\":0}]}",
+  "structured_output": {
+    "matches": [
+      {
+        "expected_index": 0
+      }
+    ]
+  }
+}

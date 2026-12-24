@@ -195,6 +195,15 @@ Every review includes `code-reviewer` (baseline); the domain reviewers below are
 
 Any review finding that reveals a reusable rule feeds back — via `/codify` (`.claude/skills/codify/SKILL.md`) — into exactly **one** owning reviewer file (single-write; the routing table lives in codify Step 5), so the roster sharpens over time without dual-write drift. For a quick, generic, non-pattern-aware diff pass, the built-in `/code-review` skill is also available.
 
+#### Code-review eval
+
+`npm run eval:code-review` checks whether a codified rule helps: it runs this roster, with the dispatch template above, on saved PRs at their merge head (bug PRs from `.claude/code-review/eval/cases.yaml` plus healthy ones), and a judge scores the expected findings caught and the noise. Design: `docs/superpowers/specs/2026-12-20-code-review-eval-harness-design.md`.
+
+- `assign [--yes] [--trained-on <case>=<rule file>]` freezes each case's reviewers in `harness.yaml`. Mark the case a rule was written from, so it is never held out.
+- `run [--sample N] [--reps N]` prints its size and waits for `--yes`. **Runs bill the Max subscription (API keys are stripped) and need the owner's yes first.** Worktrees go on U34Bolt, and it refuses to run if the drive is unmounted.
+- `report`, `compare <a> <b>`, `label <real|not_worth_raising> <id> [--run <run id>]`, `intake`, `cleanup <run id>`. `compare` refuses two runs whose cases, frozen reviewers or labels differ, so make a new baseline after labelling.
+- Below 20 bug cases, `compare` can only say **drop** (a loss beyond chance) or **not proven yet**, never keep. Keep also needs held-out results and 3 reps. From 20 on, a third of new cases are held out as a test set, and they are reported only as totals.
+
 ### CI (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests. It also cancels superseded in-progress runs for the same ref, which avoids burning Actions minutes on stale commits.
