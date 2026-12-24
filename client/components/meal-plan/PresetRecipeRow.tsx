@@ -150,7 +150,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: Spacing.lg,
-    // Same height with or without the 44pt See all button (no layout jump).
+    // Side by side, same height with or without the 44pt See all button (no
+    // layout jump).
     minHeight: 44,
   },
   headerRowStacked: { flexDirection: "column", alignItems: "flex-start" },

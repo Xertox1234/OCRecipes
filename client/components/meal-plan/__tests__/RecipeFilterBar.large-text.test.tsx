@@ -10,7 +10,7 @@ const { textProps } = vi.hoisted(() => ({
   textProps: {} as Record<string, Record<string, unknown>>,
 }));
 
-// The shared mock drops `maxFontSizeMultiplier`, so capture the props here.
+// Capture the props ThemedText receives.
 vi.mock("@/components/ThemedText", () => ({
   ThemedText: (props: Record<string, unknown>) => {
     textProps[String(props.children)] = props;
