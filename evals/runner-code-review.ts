@@ -251,7 +251,11 @@ async function assign(argv: string[], deps: CliDeps): Promise<number> {
 function reviewText(r: ClaudeResult): { text: string } | { error: string } {
   if (!r.ok) return { error: r.error };
   try {
-    const e = JSON.parse(r.stdout) as { is_error?: boolean; result?: unknown };
+    const e = JSON.parse(r.stdout) as {
+      is_error?: boolean;
+      result?: unknown;
+      earlier_results?: unknown;
+    };
     if (e.is_error) return { error: `reviewer error: ${String(e.result)}` };
     if (typeof e.result !== "string" || !e.result.trim()) {
       return { error: "reviewer returned no text" };
@@ -259,12 +263,19 @@ function reviewText(r: ClaudeResult): { text: string } | { error: string } {
     // The dispatch template opens every real review with this line; a reply
     // without it is a STOP ("wrong working tree", "empty diff ...") or a
     // broken session, and scoring it would count a miss that never ran.
-    if (!/^REVIEWED-SHA: [0-9a-f]{7,40}\s*$/m.test(e.result)) {
+    // A background command that ends after the review starts one more turn, so
+    // `result` is then a short note and the review is in `earlier_results`.
+    const earlier = Array.isArray(e.earlier_results) ? e.earlier_results : [];
+    const review = [...earlier, e.result].findLast(
+      (t): t is string =>
+        typeof t === "string" && /^REVIEWED-SHA: [0-9a-f]{7,40}\s*$/m.test(t),
+    );
+    if (review === undefined) {
       return {
         error: `reviewer did not review: ${e.result.trim().slice(0, 120)}`,
       };
     }
-    return { text: e.result };
+    return { text: review };
   } catch {
     return { error: "reviewer output is not a JSON envelope" };
   }
