@@ -196,7 +196,7 @@ describe("CoachCalendar", () => {
 
   it("scrolls to what the day holds, below the month in large text", async () => {
     open();
-    pick("Tuesday, December 15");
+    pick("Sunday, December 6, chat");
     await waitFor(() => expect(scrollToEnd).toHaveBeenCalled());
   });
 
