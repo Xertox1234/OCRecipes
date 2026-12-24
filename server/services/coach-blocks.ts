@@ -12,6 +12,10 @@ import {
   stripCitationMarkers,
 } from "./coach-reply-text";
 import {
+  readComposedRequest,
+  type ComposedRead,
+} from "./composed-card/request";
+import {
   isWeekPlanRequest,
   isWeekProgressRequest,
   readDayProgressRequest,
@@ -97,7 +101,10 @@ export function validateBlocks(rawBlocks: unknown[]): CoachBlock[] {
         (block as { type?: unknown }).type === "weekly_report" ||
         // And the layout panel (C5): the model asks with a `layout` request,
         // the server fills the figures in.
-        (block as { type?: unknown }).type === "layout_panel")
+        (block as { type?: unknown }).type === "layout_panel" ||
+        // And the composed card (Coach v2 Phase 5): what the model writes is
+        // a request (composed-card/request.ts), never a card.
+        (block as { type?: unknown }).type === "composed_card")
     ) {
       logger.debug(
         { type: (block as { type?: unknown }).type },
@@ -144,6 +151,8 @@ export function parseBlocksFromContent(content: string): {
   weeklyReport?: number;
   /** The first layout request the reply made (C5). */
   layout?: LayoutRequest;
+  /** The first composed card the reply asked for, or why it can't be made. */
+  composed?: ComposedRead;
 } {
   const fences = extractBlockFences(content);
   // A card record the model copied from its history is not prose (C1).
@@ -159,6 +168,7 @@ export function parseBlocksFromContent(content: string): {
   let labelCompare: [number, number] | undefined;
   let weeklyReport: number | undefined;
   let layout: LayoutRequest | undefined;
+  let composed: ComposedRead | undefined;
 
   // warn, not debug: persistent model drift here silently strips every
   // interactive block, and debug is off in production.
@@ -182,6 +192,7 @@ export function parseBlocksFromContent(content: string): {
           labelCompare ??= readLabelCompareRequest(raw);
           weeklyReport ??= readWeeklyReportRequest(raw);
           layout ??= readLayoutRequest(raw);
+          composed ??= readComposedRequest(raw);
         }
       }
     } catch (err) {
@@ -200,6 +211,7 @@ export function parseBlocksFromContent(content: string): {
     ...(labelCompare && { labelCompare }),
     ...(weeklyReport && { weeklyReport }),
     ...(layout && { layout }),
+    ...(composed && { composed }),
   };
 }
 

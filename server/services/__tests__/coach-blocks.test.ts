@@ -626,6 +626,38 @@ describe("week_progress requests", () => {
     expect(parseBlocksFromContent("Plain text.").layout).toBeUndefined();
   });
 
+  it("never draws a composed_card the model wrote, and reads the first as a request", () => {
+    const debug = vi.spyOn(logger, "debug");
+    const asked = (title: string) => ({
+      type: "composed_card",
+      title,
+      parts: [{ part: "stat", figure: "days_logged", value: 7 }],
+    });
+    const parsed = parseBlocksFromContent(
+      fence([asked("Your week"), asked("Another")]),
+    );
+    expect(parsed.blocks).toEqual([]);
+    expect(parsed.composed).toMatchObject({ request: { title: "Your week" } });
+    // The user's words stay out of the server's log.
+    expect(JSON.stringify(debug.mock.calls)).not.toContain("Your week");
+    expect(parseBlocksFromContent(fence([asked("9 days")])).composed).toEqual({
+      refused: "bad_text",
+    });
+    expect(parseBlocksFromContent("Plain text.").composed).toBeUndefined();
+    // Even one in the saved card's exact shape goes through the reader only.
+    const saved = {
+      type: "composed_card",
+      title: "Hello",
+      date: "2026-12-24",
+      parts: [{ part: "chip", text: "Protein 40 g" }],
+      buttons: [],
+    };
+    expect(coachBlockSchema.safeParse(saved).success).toBe(true);
+    const copied = parseBlocksFromContent(fence([saved]));
+    expect(copied.blocks).toEqual([]);
+    expect(copied.composed).toEqual({ refused: "bad_text" });
+  });
+
   it("is offered in the prompt only to an app that can draw it", () => {
     const on = getBlocksSystemPrompt(false, {
       writeCards: true,

@@ -1249,6 +1249,10 @@ describe("Chat Routes", () => {
       expect(vi.mocked(getBlocksSystemPrompt).mock.calls.at(-1)?.[1]).toEqual(
         expect.objectContaining({ writeCards: true, layoutPanel: true }),
       );
+      // 'composed_card' (Coach v2 Phase 5) is known before any app sends it.
+      mockStreamingSetup();
+      vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());
+      expect((await send({ cardKinds: ["composed_card"] })).status).toBe(200);
       // 'scan_button': the app can open its scanner from a card.
       mockStreamingSetup();
       vi.mocked(generateCoachProResponse).mockReturnValue(fakeStream());

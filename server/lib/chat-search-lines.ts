@@ -3,6 +3,7 @@ import {
   coachBlockSchema,
   type CoachBlock,
 } from "@shared/schemas/coach-blocks";
+import type { ComposedPart } from "@shared/schemas/composed-card";
 import {
   foodCardPayloadSchema,
   pantryCardPayloadSchema,
@@ -61,6 +62,32 @@ function photoLinesOf(block: CoachBlock): SearchLine[] {
   return names().map((name) => line("photos", name));
 }
 
+/** The dishes and foods a composed card names, however deep. */
+function composedLines(part: ComposedPart): SearchLine[] {
+  if ("parts" in part) return part.parts.flatMap(composedLines);
+  // A picture is always a recipe's, described by its name.
+  if (part.part === "image") return [line("recipes", part.alt)];
+  if ("recipe" in part && part.recipe) {
+    return [line("recipes", part.recipe.title)];
+  }
+  if (part.part === "choice") {
+    return part.options.map((r) => line("recipes", r.title));
+  }
+  if (part.part !== "list") return [];
+  return part.rows.flatMap((row) => {
+    switch (row.kind) {
+      case "recipe":
+        return [line("recipes", row.recipe.title)];
+      case "planned":
+        return [line("plans", row.name)];
+      case "logged":
+        return [line("meals", row.name ?? "")];
+      case "pantry":
+        return [];
+    }
+  });
+}
+
 function linesOfBlock(block: CoachBlock): SearchLine[] {
   switch (block.type) {
     case "write_card": {
@@ -106,6 +133,8 @@ function linesOfBlock(block: CoachBlock): SearchLine[] {
     case "recipe_card":
     case "my_recipe":
       return [line("recipes", block.recipe.title)];
+    case "composed_card":
+      return block.parts.flatMap(composedLines);
     case "recipe_results":
       return block.items.map((i) => line("recipes", i.title));
     default:

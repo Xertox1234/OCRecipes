@@ -46,7 +46,18 @@ describe("readComposedRequest", () => {
     const read = readComposedRequest(
       card({ parts: [{ ...stat, value: 999, goal: 5 }] }),
     );
+    expect(read).toMatchObject({ request: { parts: [stat] } });
     expect(JSON.stringify(read)).not.toMatch(/999|goal/);
+  });
+
+  it("drops a people count that is out of range, and keeps the card", () => {
+    for (const people of [0, 25, 2.5, "six"]) {
+      const read = readComposedRequest({
+        ...CHILI,
+        parts: [{ part: "stepper", people }, CHILI.parts[1]],
+      });
+      expect(read).toHaveProperty("request.parts.0", { part: "stepper" });
+    }
   });
 
   it("reads four levels and refuses a fifth", () => {

@@ -15,6 +15,7 @@ import { extractAndStoreNotebook } from "./notebook";
 import type { TurnContext } from "./load-turn-context";
 import type { ReplyResult } from "./stream-reply";
 import type { CoachChatEvent, CoachChatParams } from "./types";
+import { buildComposedCardBlock } from "../composed-card";
 import { buildDayLogBlock } from "../day-log";
 import { buildDayProgressBlock } from "../day-progress";
 import { buildGroceryListBlock } from "../grocery-list-card";
@@ -64,7 +65,8 @@ async function withProgressCard(
     | "My recipe"
     | "Label compare"
     | "Weekly report"
-    | "Layout panel",
+    | "Layout panel"
+    | "Composed",
 ): Promise<CoachBlock[]> {
   let card: CoachBlock | null;
   try {
@@ -146,6 +148,17 @@ async function proReplyBlocks(
     // not under a safety message that replaced the reply.
     const cardsShown =
       params.writeCards && !reply.safetyOverridden && !isAborted();
+    // Coach v2 Phase 5: the card the reply composed. First, so that it stands
+    // in for a panel or week card asked for beside it only when it was made.
+    const { composed } = parsedBlocks;
+    if (cardsShown && composed && params.composedCard) {
+      blocks = await withProgressCard(
+        blocks,
+        () => buildComposedCardBlock(composed, { userId, tz: turn.tz }),
+        "Composed",
+      );
+    }
+    const composedShown = blocks.some((b) => b.type === "composed_card");
     const { dayProgress } = parsedBlocks;
     if (cardsShown && dayProgress && params.dayProgressCard) {
       const buildDay = params.dayLogCard
@@ -170,7 +183,8 @@ async function proReplyBlocks(
       cardsShown &&
       parsedBlocks.weekProgress &&
       params.weekProgressCard &&
-      !panelShown
+      !panelShown &&
+      !composedShown
     ) {
       blocks = await withProgressCard(
         blocks,
@@ -225,7 +239,7 @@ async function proReplyBlocks(
     }
     // Coach roadmap C5: the panel the reply laid out, read for this user.
     const { layout } = parsedBlocks;
-    if (cardsShown && layout && params.layoutPanelCard) {
+    if (cardsShown && layout && params.layoutPanelCard && !composedShown) {
       blocks = await withProgressCard(
         blocks,
         () => buildLayoutPanelBlock(layout, { userId, tz: turn.tz }),
