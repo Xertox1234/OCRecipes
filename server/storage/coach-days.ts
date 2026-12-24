@@ -4,10 +4,18 @@
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
 import { type SQL, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import type { CoachDay } from "@shared/schemas/coach-days";
 import { db } from "../db";
 import { addCivilDays, civilDateToInstant } from "../lib/civil-date";
+
+const rowSchema = z.object({
+  kind: z.enum(["chat", "meals", "recipes", "planned", "lists"]),
+  /** The day of the month. */
+  day: z.number().int().min(1).max(31),
+  n: z.number().int().positive(),
+});
 
 /** The month's dates, and the moment each starts in `tz`, then the next's. */
 function monthDays(month: string, tz: string) {
@@ -38,11 +46,7 @@ export async function getCoachDays(
   const dayOf = (at: SQL) => sql`width_bucket(${at}, ${bounds})`;
   const inMonth = (at: SQL) => sql`${at} >= ${first} AND ${at} < ${end}`;
 
-  const { rows } = await db.execute<{
-    kind: "chat" | "meals" | "recipes" | "planned" | "lists";
-    day: number;
-    n: number;
-  }>(sql`
+  const { rows } = await db.execute(sql`
     SELECT 'chat' AS kind, ${dayOf(sql`m.created_at`)} AS day, count(*)::int AS n
     FROM chat_conversations c
     JOIN chat_messages m ON m.conversation_id = c.id
@@ -77,7 +81,7 @@ export async function getCoachDays(
   `);
 
   const days = new Map<number, CoachDay>();
-  for (const { kind, day, n } of rows) {
+  for (const { kind, day, n } of z.array(rowSchema).parse(rows)) {
     const entry = days.get(day) ?? {
       date: dates[day - 1],
       chat: false,
