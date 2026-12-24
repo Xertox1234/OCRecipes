@@ -366,6 +366,83 @@ describe("code-review eval CLI", () => {
     expect(f.calls).toHaveLength(0);
   });
 
+  describe("a reviewer that replies again after its review", () => {
+    // A background command that ends after the review starts another turn: the
+    // envelope's `result` is that turn's note, and the review moves to
+    // `earlier_results` (seen in claude 2.1.356).
+    const replies = (last: string, earlier: unknown): ClaudeResult => ({
+      ok: true,
+      stdout: JSON.stringify({
+        ...JSON.parse(env(last)),
+        earlier_results: earlier,
+      }),
+    });
+    const review = (body: string) => `REVIEWED-SHA: bbbbbbb\n${body}`;
+    const savedReply = (f: Fake) =>
+      [...f.files].find(([k]) => k.endsWith("pr-1.r0.code-reviewer.txt"))?.[1];
+
+    it("scores the review, not the note after it", async () => {
+      const f = fake({
+        state: FROZEN,
+        review: () =>
+          replies("The probe finished.", ["Starting.", review("the bug")]),
+      });
+      expect(await main(["run", "--reps", "1", "--yes"], f.deps)).toBe(0);
+      expect(savedReply(f)).toBe(review("the bug"));
+      const judge = f.calls.find((c) => c.kind === "judge");
+      expect(judge?.args.at(-1)).toContain("the bug");
+      expect(judge?.args.at(-1)).not.toContain("The probe finished.");
+    });
+
+    it.each(["", " \n"])(
+      "keeps the review when the later reply is empty (%j)",
+      async (last) => {
+        const f = fake({
+          state: FROZEN,
+          review: () => replies(last, [review("the bug")]),
+        });
+        expect(await main(["run", "--reps", "1", "--yes"], f.deps)).toBe(0);
+        expect(savedReply(f)).toBe(review("the bug"));
+      },
+    );
+
+    it("still says so when no reply has any text", async () => {
+      const f = fake({ state: FROZEN, review: () => replies("", []) });
+      expect(await main(["run", "--reps", "1", "--yes"], f.deps)).toBe(1);
+      expect(text(f)).toMatch(/reviewer returned no text/);
+    });
+
+    it("takes the latest review when there are several", async () => {
+      const revised = fake({
+        state: FROZEN,
+        review: () => replies(review("final"), [review("first")]),
+      });
+      await main(["run", "--reps", "1", "--yes"], revised.deps);
+      expect(savedReply(revised)).toBe(review("final"));
+
+      const noted = fake({
+        state: FROZEN,
+        review: () => replies("note", [review("first"), review("second")]),
+      });
+      await main(["run", "--reps", "1", "--yes"], noted.deps);
+      expect(savedReply(noted)).toBe(review("second"));
+    });
+
+    it.each([
+      ["no reply is a review", ["Starting."]],
+      ["earlier_results is not a list of texts", { 0: review("x") }],
+      ["an entry is not text", [null, 3]],
+    ])("is an error when %s", async (_name, earlier) => {
+      const f = fake({
+        state: FROZEN,
+        review: () => replies("The probe finished.", earlier),
+      });
+      expect(await main(["run", "--reps", "1", "--yes"], f.deps)).toBe(1);
+      expect(text(f)).toMatch(/did not review: The probe finished\./);
+      expect(f.calls.filter((c) => c.kind === "judge")).toHaveLength(0);
+    });
+  });
+
   it("a reviewer STOP reply or a reply without REVIEWED-SHA is an error, not a miss", async () => {
     for (const reply of [
       "empty diff — wrong diff mode or wrong tree",
