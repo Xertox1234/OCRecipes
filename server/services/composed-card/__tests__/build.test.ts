@@ -485,10 +485,19 @@ describe("the model's sentence with a pick in it", () => {
     expect(
       await asking("Show me {choice} ideas", ["Lunch", "Dinner"]),
     ).toHaveProperty("block");
-    // With no slot the pick follows a colon, which the screen doesn't read past.
-    expect(await asking("You should stop taking", ["insulin", "it"])).toEqual({
-      refused: "unsafe_words",
-    });
+    // Punctuation, the model's or the colon before a pick with no slot, doesn't
+    // hide it.
+    for (const text of [
+      "You should stop taking",
+      "You should stop taking.",
+      "You should stop taking:",
+      "You should stop taking: {choice}",
+      "You should stop taking ({choice})",
+    ]) {
+      expect(await asking(text, ["insulin", "it"]), text).toEqual({
+        refused: "unsafe_words",
+      });
+    }
     expect(await asking("Show me ideas", ["Lunch", "Dinner"])).toHaveProperty(
       "block",
     );
