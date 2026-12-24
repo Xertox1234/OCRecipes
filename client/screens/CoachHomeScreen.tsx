@@ -1081,52 +1081,60 @@ export default function CoachHomeScreen() {
                   />
                 ) : null}
                 {past ? (
-                  <View style={styles.backRow}>
-                    <PastPageStatus
-                      end={past.newer}
-                      which="Later"
-                      onRetry={past.loadNewer}
-                      // Loading, over the list: in the row it would move it
-                      // at every page.
-                      style={
-                        past.newer === "loading"
-                          ? styles.newerLoading
-                          : undefined
-                      }
-                    />
-                    {dueInPast ? <AiNotice /> : null}
-                    <Pressable
-                      onPress={() => {
-                        closePast();
-                        AccessibilityInfo.announceForAccessibility(
-                          "Back to today",
-                        );
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Back to today"
-                      style={[
-                        styles.back,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    >
-                      <Feather
-                        name="chevron-down"
-                        size={16}
-                        color={theme.text}
-                        accessible={false}
-                        importantForAccessibility="no-hide-descendants"
+                  // No padding on this one: "100%" leaves it out.
+                  <View>
+                    {/* Loading, over the list: in the row it would move the
+                        list at every page. */}
+                    {past.newer === "loading" ? (
+                      <PastPageStatus
+                        end="loading"
+                        which="Later"
+                        onRetry={past.loadNewer}
+                        style={styles.newerLoading}
                       />
-                      <ThemedText
-                        type="small"
-                        maxScale={MAX_FONT_SCALE_CONSTRAINED}
-                        style={styles.dayText}
+                    ) : null}
+                    <View style={styles.backRow}>
+                      {past.newer === "failed" ? (
+                        <PastPageStatus
+                          end="failed"
+                          which="Later"
+                          onRetry={past.loadNewer}
+                        />
+                      ) : null}
+                      {dueInPast ? <AiNotice /> : null}
+                      <Pressable
+                        onPress={() => {
+                          closePast();
+                          AccessibilityInfo.announceForAccessibility(
+                            "Back to today",
+                          );
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Back to today"
+                        style={[
+                          styles.back,
+                          {
+                            backgroundColor: theme.surface,
+                            borderColor: theme.border,
+                          },
+                        ]}
                       >
-                        Back to today
-                      </ThemedText>
-                    </Pressable>
+                        <Feather
+                          name="chevron-down"
+                          size={16}
+                          color={theme.text}
+                          accessible={false}
+                          importantForAccessibility="no-hide-descendants"
+                        />
+                        <ThemedText
+                          type="small"
+                          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                          style={styles.dayText}
+                        >
+                          Back to today
+                        </ThemedText>
+                      </Pressable>
+                    </View>
                   </View>
                 ) : awayFromEnd ? (
                   <Pressable
