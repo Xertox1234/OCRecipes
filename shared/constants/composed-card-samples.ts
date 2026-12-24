@@ -306,3 +306,99 @@ export const COMPOSED_CARD_SAMPLES = {
     ],
   },
 } satisfies Record<string, ComposedCardBlock>;
+
+/** By hand: the parts the four don't use, and the longest name a button has. */
+export const COMPOSED_CARD_OTHER_PARTS: ComposedCardBlock = {
+  type: "composed_card",
+  title: "The other parts",
+  date: "2026-12-24",
+  parts: [
+    {
+      part: "row",
+      parts: [
+        { part: "ring", label: "Protein", value: 88, goal: 130, unit: "g" },
+        { part: "stat", label: "Average a day", value: 1840, unit: "kcal" },
+        { part: "stat", label: "Days logged", value: 5, of: 7, unit: "days" },
+      ],
+    },
+    {
+      part: "row",
+      parts: [
+        { part: "stat", label: "Protein", value: 101, goal: 130, unit: "g" },
+        {
+          part: "stat",
+          label: "Calories",
+          value: 1840,
+          goal: 2000,
+          unit: "kcal",
+        },
+      ],
+    },
+    {
+      part: "days",
+      label: "Days you met your protein goal",
+      dates: ["2026-12-20", "2026-12-22", "2026-12-23"],
+    },
+    {
+      part: "macro_bar",
+      label: "Daily average",
+      protein: 101,
+      carbs: 190,
+      fat: 62,
+    },
+    {
+      part: "section",
+      title: "Planned and logged",
+      parts: [
+        {
+          part: "list",
+          rows: [
+            {
+              kind: "planned",
+              name: "Bean chili",
+              plannedDate: "2026-12-25",
+              mealType: "dinner",
+              calories: 480,
+            },
+            {
+              kind: "logged",
+              name: "Eggs and rye toast",
+              loggedOn: "2026-12-23",
+              mealType: "breakfast",
+              calories: 410,
+              protein: 24,
+              button: {
+                id: "row-1",
+                action: "log_again",
+                options: [{ label: "Log again", target: { logIds: [1] } }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+    { part: "chip", text: "High protein" },
+  ],
+  buttons: [
+    {
+      id: "main",
+      action: "plan_recipe",
+      options: [
+        {
+          label:
+            "Plan Roasted Butternut Squash Lasagna with Sage and Walnut Pesto for breakfast tomorrow",
+          target: {
+            recipe: { source: "mine", id: 1 },
+            date: "2026-12-25",
+            mealType: "breakfast",
+          },
+        },
+      ],
+    },
+    {
+      id: "second",
+      action: "open_view",
+      options: [{ label: "Open your week", target: { view: "week" } }],
+    },
+  ],
+};

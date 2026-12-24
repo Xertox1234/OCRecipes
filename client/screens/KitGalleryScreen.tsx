@@ -45,7 +45,10 @@ import {
   useKitHaptics,
   useKitMotion,
 } from "@/components/kit";
-import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
+import {
+  COMPOSED_CARD_OTHER_PARTS,
+  COMPOSED_CARD_SAMPLES,
+} from "@shared/constants/composed-card-samples";
 import type { ComposedCardBlock } from "@shared/schemas/composed-card";
 
 const SPRINGS: KitSpringName[] = ["snappy", "settle", "morph", "celebrate"];
@@ -315,13 +318,15 @@ function ComposedCardsLab() {
       <KitText variant="secondary">
         Cards the Coach puts together. Their buttons do nothing here.
       </KitText>
-      {[TONIGHT, PROTEIN, SATURDAY, CHILI].map((card) => (
-        <ComposedCard
-          key={card.title}
-          block={madeOn(card, today)}
-          onTap={() => {}}
-        />
-      ))}
+      {[TONIGHT, PROTEIN, SATURDAY, CHILI, COMPOSED_CARD_OTHER_PARTS].map(
+        (card) => (
+          <ComposedCard
+            key={card.title}
+            block={madeOn(card, today)}
+            onTap={() => {}}
+          />
+        ),
+      )}
       <KitText variant="secondary">One from an earlier day:</KitText>
       <ComposedCard
         block={madeOn(TONIGHT, dayBefore(today))}

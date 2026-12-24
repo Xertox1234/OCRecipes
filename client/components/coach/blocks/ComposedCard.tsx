@@ -29,6 +29,11 @@ import { stackCardRow } from "@/components/kit/display-utils";
 import { Spacing } from "@/constants/theme";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import {
+  keepComposedPicks,
+  readComposedPicks,
+  type ComposedPicks,
+} from "@/lib/composed-card-picks";
+import {
   COMPOSED_MAX_PEOPLE,
   type ComposedButton,
   type ComposedCardBlock,
@@ -44,7 +49,9 @@ import {
   leavesOf,
   LIST_ROWS_SHOWN,
   listRowWords,
+  namedOnCard,
   needRowWords,
+  peopleMoved,
   UNITS,
   type CardNow,
   type ComposedTap,
@@ -52,6 +59,8 @@ import {
 
 interface Props {
   block: ComposedCardBlock;
+  /** Which card this is, so its picks outlive its row in the list. */
+  cardKey?: string;
   /** Absent: read-only, with no buttons. */
   onTap?: (tap: ComposedTap) => void;
   /** A reply or another tap is on its way. */
@@ -66,17 +75,24 @@ interface CardState extends CardNow {
   busy?: boolean;
 }
 
-export default function ComposedCard({ block, onTap, busy }: Props) {
+export default function ComposedCard({ block, cardKey, onTap, busy }: Props) {
   const today = useLocalToday();
-  const [choice, onChoice] = useState(0);
-  const [people, onPeople] = useState(() => startPeople(block));
+  const [picks, setPicks] = useState<ComposedPicks>(
+    () =>
+      readComposedPicks(cardKey) ?? { choice: 0, people: startPeople(block) },
+  );
+  const { choice, people } = picks;
+  const pick = (next: ComposedPicks) => {
+    keepComposedPicks(cardKey, next);
+    setPicks(next);
+  };
   const state: CardState = {
     card: block,
     today,
     choice,
     people,
-    onChoice,
-    onPeople,
+    onChoice: (next) => pick({ ...picks, choice: next }),
+    onPeople: (next) => pick({ ...picks, people: next }),
     onTap,
     busy,
   };
@@ -218,7 +234,13 @@ function Leaf({
         </KitText>
       );
     case "stat":
-      return <StatPart part={part} inRow={inRow} />;
+      return (
+        <StatPart
+          part={part}
+          inRow={inRow}
+          named={part.recipe?.title === under || namedOnCard(state.card)}
+        />
+      );
     case "ring": {
       const unit = UNITS[part.unit];
       return (
@@ -320,7 +342,13 @@ function Leaf({
           options={part.options.map((o) => ({
             title: o.title,
             imageUrl: o.imageUrl,
-            facts: choiceFacts(o, part.facts),
+            // What is to buy was counted for the server's number of people.
+            facts: choiceFacts(
+              peopleMoved(state.card, state.people, o)
+                ? { ...o, toBuy: null }
+                : o,
+              part.facts,
+            ),
           }))}
           selected={state.choice}
           onChange={state.onChoice}
@@ -347,15 +375,22 @@ function Leaf({
 function StatPart({
   part,
   inRow,
+  named,
 }: {
   part: Extract<ComposedLeaf, { part: "stat" }>;
   inRow?: boolean;
+  /** The card already shows whose figure it is. */
+  named: boolean;
 }) {
   const unit = UNITS[part.unit];
+  // A recipe's figure says whose it is.
+  const whose = part.recipe
+    ? `${part.recipe.title}, ${part.label}`
+    : part.label;
   const stat = (
     <Stat
-      // A recipe's figure says whose it is.
-      label={part.recipe ? `${part.recipe.title}, ${part.label}` : part.label}
+      label={part.recipe && !named ? whose : part.label}
+      spokenLabel={whose}
       value={part.value}
       unit={part.of === undefined ? unit.shown : `of ${part.of} days`}
       spokenUnit={part.of === undefined ? unit.spoken : undefined}

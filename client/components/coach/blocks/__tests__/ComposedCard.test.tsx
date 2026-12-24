@@ -8,7 +8,10 @@ import {
   composedCardBlockSchema,
   type ComposedCardBlock,
 } from "@shared/schemas/composed-card";
-import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
+import {
+  COMPOSED_CARD_OTHER_PARTS,
+  COMPOSED_CARD_SAMPLES,
+} from "@shared/constants/composed-card-samples";
 import BlockRenderer from "..";
 import ComposedCard from "../ComposedCard";
 
@@ -128,6 +131,30 @@ describe("the approved cards", () => {
   });
 });
 
+describe("what was picked", () => {
+  it("is still there when the row comes back", () => {
+    const draws = (block: ComposedCardBlock, cardKey: string) =>
+      renderComponent(
+        <ComposedCard block={block} cardKey={cardKey} onTap={vi.fn()} />,
+      );
+    const first = draws(CHILI, "9-0");
+    fireEvent.click(screen.getByLabelText("More People eating"));
+    first.unmount();
+    const second = draws(CHILI, "9-0");
+    expect(screen.getByLabelText("3 1/2 cans beans")).toBeDefined();
+    second.unmount();
+    // Another card starts from its own.
+    const other = draws(CHILI, "10-0");
+    expect(screen.getByLabelText("3 cans beans, have it")).toBeDefined();
+    other.unmount();
+    const pick = draws(SATURDAY, "11-0");
+    fireEvent.click(screen.getByRole("radio", { name: /^Bean chili/ }));
+    pick.unmount();
+    draws(SATURDAY, "11-0");
+    expect(button("Plan Bean chili for dinner on Saturday")).toBeDefined();
+  });
+});
+
 describe("a card later on", () => {
   it("says which day it is from and moves its days", () => {
     device.today = "2026-12-25";
@@ -191,6 +218,16 @@ describe("a long list", () => {
 });
 
 describe("the other parts", () => {
+  it("are all drawn, from a card the phone accepts", () => {
+    draw(composedCardBlockSchema.parse(COMPOSED_CARD_OTHER_PARTS));
+    expect(screen.getByLabelText("Days logged, 5 of 7 days")).toBeDefined();
+    expect(
+      screen.getByLabelText("Bean chili, Tomorrow, dinner, 480 calories"),
+    ).toBeDefined();
+    expect(button("Log again, Eggs and rye toast")).toBeDefined();
+    expect(screen.getByText("High protein")).toBeDefined();
+  });
+
   const recipe = { source: "mine" as const, id: 1, title: "Bean chili" };
 
   it("say whose figure it is, how many days, and which", () => {
@@ -229,6 +266,33 @@ describe("the other parts", () => {
     unmount();
     draw(cardOf({ title: "Bean chili", parts: [chiliNeeds] }));
     expect(screen.getAllByText("Bean chili")).toHaveLength(1);
+  });
+
+  it("show a name once when the card is about one recipe, and still say it", () => {
+    draw(
+      cardOf({
+        title: "Bean chili",
+        parts: [
+          { part: "stat", label: "Protein", recipe, value: 24, unit: "g" },
+        ],
+      }),
+    );
+    expect(screen.getByText("Protein")).toBeDefined();
+    expect(
+      screen.getByLabelText("Bean chili, Protein, 24 grams"),
+    ).toBeDefined();
+  });
+
+  it("stop saying what to buy for the recipe whose people changed", () => {
+    const [choice] = SATURDAY.parts;
+    draw(cardOf({ parts: [...CHILI.parts, choice] }));
+    fireEvent.click(screen.getByLabelText("More People eating"));
+    expect(
+      screen.getByRole("radio", { name: /^Bean chili.*To buy not known$/ }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("radio", { name: /^Lemon salmon.*2 items to buy$/ }),
+    ).toBeDefined();
   });
 
   it("stand side by side, and under each other at large text", () => {

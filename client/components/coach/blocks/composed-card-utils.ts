@@ -9,7 +9,9 @@ import type {
   ComposedFact,
   ComposedLeaf,
   ComposedListRow,
+  ComposedNamedRecipe,
   ComposedPart,
+  ComposedRecipeRef,
 } from "@shared/schemas/composed-card";
 
 type Leaf<P extends ComposedLeaf["part"]> = Extract<ComposedLeaf, { part: P }>;
@@ -288,6 +290,43 @@ export function leavesOf(parts: readonly ComposedPart[]): ComposedLeaf[] {
   return parts.flatMap((p) => ("parts" in p ? leavesOf(p.parts) : [p]));
 }
 
+const sameRecipe = (a: ComposedRecipeRef, b: ComposedRecipeRef) =>
+  a.id === b.id && a.source === b.source;
+
+/** What the server counted for this recipe was for other people than now. */
+export function peopleMoved(
+  card: ComposedCardBlock,
+  people: number | null,
+  recipe: ComposedRecipeRef,
+): boolean {
+  return leavesOf(card.parts).some(
+    (p) =>
+      p.part === "needs" && sameRecipe(p.recipe, recipe) && people !== p.people,
+  );
+}
+
+/**
+ * The card is about one recipe and shows its name, so a figure need not
+ * repeat it on screen. Screen readers still hear whose it is.
+ */
+export function namedOnCard(card: ComposedCardBlock): boolean {
+  const leaves = leavesOf(card.parts);
+  const recipes: ComposedNamedRecipe[] = leaves.flatMap((p) => {
+    if (p.part === "choice") return p.options;
+    if (p.part === "list") {
+      return p.rows.flatMap((r) => (r.kind === "recipe" ? [r.recipe] : []));
+    }
+    return "recipe" in p && p.recipe ? [p.recipe] : [];
+  });
+  const [first, ...rest] = recipes;
+  return (
+    first !== undefined &&
+    rest.every((r) => sameRecipe(r, first)) &&
+    (card.title === first.title ||
+      leaves.some((p) => p.part !== "stat" && "recipe" in p && !!p.recipe))
+  );
+}
+
 /** A button's words and whether it can be used, as the card stands. */
 export function buttonNow(
   button: ComposedButton,
@@ -297,17 +336,12 @@ export function buttonNow(
   const index = button.options.length > 1 ? now.choice : 0;
   const option = button.options[index];
   if (!option) return { label: "", off: true };
-  if (button.action === "add_to_groceries") {
-    const { recipe } = button.options[index].target;
-    const counted = leavesOf(now.card.parts).some(
-      (p) =>
-        p.part === "needs" &&
-        p.recipe.id === recipe.id &&
-        p.recipe.source === recipe.source &&
-        now.people !== p.people,
-    );
+  if (
+    button.action === "add_to_groceries" &&
+    peopleMoved(now.card, now.people, button.options[index].target.recipe)
+  ) {
     // The count in the server's words was for another number of people.
-    if (counted) return { label: "Add to groceries", off: false };
+    return { label: "Add to groceries", off: false };
   }
   const past =
     button.action === "plan_recipe" &&
@@ -319,25 +353,39 @@ export function buttonNow(
 }
 
 const NEAR = { yesterday: -1, today: 0, tomorrow: 1 } as const;
+const WEEKDAYS = "Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday";
+/** The day a label ends in, as the server writes it. */
+const LAST_DAY = new RegExp(
+  `(?:\\bon )?\\b(yesterday|today|tomorrow|${WEEKDAYS})( again)?$`,
+);
+
+/** The day a word meant when the card was made. */
+function dayMeant(button: ComposedButton, word: string, made: string): string {
+  if (button.action === "open_day") return button.options[0].target.date;
+  if (button.action === "plan_recipe") return button.options[0].target.date;
+  if (word in NEAR) return addDays(made, NEAR[word as keyof typeof NEAR]);
+  // A meal logged in the week before the card.
+  const back =
+    [1, 2, 3, 4, 5, 6].find(
+      (n) => inWords(addDays(made, -n), { weekday: "long" }) === word,
+    ) ?? 0;
+  return addDays(made, -back);
+}
 
 /**
- * The server's "for dinner today" is wrong once the card's day is over: the
- * same day, named from today.
+ * The server's "for dinner today" is wrong once the card's day is over, and
+ * "Tuesday" is another one a week later: the same day, named from today.
  */
 function dayMoved(button: ComposedButton, label: string, now: CardNow): string {
   if (!["plan_recipe", "open_day", "log_again"].includes(button.action)) {
     return label;
   }
-  return label.replace(
-    /\b(yesterday|today|tomorrow)( again)?$/,
-    (_all, word: keyof typeof NEAR, again = "") => {
-      const date = addDays(now.card.date, NEAR[word]);
-      const day =
-        button.action === "plan_recipe"
-          ? comingDay(date, now.today)
-          : dayName(date, now.today);
-      const near = day.toLowerCase();
-      return `${near in NEAR ? near : button.action === "plan_recipe" ? `on ${day}` : day}${again}`;
-    },
-  );
+  return label.replace(LAST_DAY, (_all, word: string, again = "") => {
+    const date = dayMeant(button, word, now.card.date);
+    const planned = button.action === "plan_recipe";
+    const day = (planned ? comingDay : dayName)(date, now.today);
+    const near = day.toLowerCase();
+    const said = near in NEAR ? near : planned ? `on ${day}` : day;
+    return `${said}${again}`;
+  });
 }

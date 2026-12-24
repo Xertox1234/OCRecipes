@@ -1,3 +1,4 @@
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import type {
   ComposedButton,
   ComposedCardBlock,
@@ -10,7 +11,9 @@ import {
   choiceFacts,
   dayName,
   listRowWords,
+  namedOnCard,
   needRowWords,
+  peopleMoved,
   type NeedsPart,
 } from "../composed-card-utils";
 
@@ -236,6 +239,50 @@ describe("choiceFacts", () => {
   });
 });
 
+describe("peopleMoved", () => {
+  const card = { ...COMPOSED_CARD_SAMPLES.CHILI };
+  const mine = { source: "mine" as const, id: 11 };
+  it("is true only for the recipe the counter is for, once it has moved", () => {
+    expect(peopleMoved(card, 8, mine)).toBe(true);
+    expect(peopleMoved(card, 6, mine)).toBe(false);
+    expect(peopleMoved(card, 8, { ...mine, source: "community" })).toBe(false);
+  });
+});
+
+describe("namedOnCard", () => {
+  const { CHILI, TONIGHT } = COMPOSED_CARD_SAMPLES;
+  const chili = CHILI.parts[1];
+  const bar = (id: number, title: string) => ({
+    part: "macro_bar" as const,
+    label: title,
+    recipe: { source: "mine" as const, id, title },
+    protein: 1,
+    carbs: 1,
+    fat: 1,
+  });
+  it("is true when the card is about one recipe and shows its name", () => {
+    expect(namedOnCard({ ...CHILI, parts: [chili] })).toBe(true);
+    expect(namedOnCard({ ...CHILI, parts: [bar(1, "Pasta")] })).toBe(true);
+  });
+  it("is false with two recipes, or when nothing shows the name", () => {
+    expect(namedOnCard(TONIGHT)).toBe(false);
+    expect(
+      namedOnCard({ ...CHILI, parts: [bar(1, "Pasta"), bar(2, "Soup")] }),
+    ).toBe(false);
+    const stat = {
+      part: "stat" as const,
+      label: "Protein",
+      recipe: { source: "mine" as const, id: 1, title: "Pasta" },
+      value: 1,
+      unit: "g" as const,
+    };
+    expect(namedOnCard({ ...CHILI, title: "Quick", parts: [stat] })).toBe(
+      false,
+    );
+    expect(namedOnCard({ ...CHILI, title: "Pasta", parts: [stat] })).toBe(true);
+  });
+});
+
 describe("buttonNow", () => {
   const card = (date = TODAY): ComposedCardBlock => ({
     type: "composed_card",
@@ -342,6 +389,34 @@ describe("buttonNow", () => {
     expect(buttonNow(again, now(old)).label).toBe(
       "Log lunch from Monday again",
     );
+  });
+
+  it("never names the wrong week's day on a card from long ago", () => {
+    const old = { card: card("2026-12-10") };
+    expect(buttonNow(plan("on Saturday", "2026-12-12"), now(old)).label).toBe(
+      "Plan Chili for dinner on Dec 12",
+    );
+    const go: ComposedButton = {
+      id: "main",
+      action: "open_day",
+      options: [{ label: "Go to Tuesday", target: { date: "2026-12-08" } }],
+    };
+    expect(buttonNow(go, now(old)).label).toBe("Go to Dec 8");
+    const again: ComposedButton = {
+      id: "main",
+      action: "log_again",
+      options: [
+        { label: "Log lunch from Tuesday again", target: { logIds: [1] } },
+      ],
+    };
+    expect(buttonNow(again, now(old)).label).toBe("Log lunch from Dec 8 again");
+    // Only six days before the card, and still a Tuesday of the past week.
+    expect(
+      buttonNow(
+        plan("on Saturday", "2026-12-26"),
+        now({ card: card("2026-12-23") }),
+      ).label,
+    ).toBe("Plan Chili for dinner on Saturday");
   });
 
   it("leaves a recipe's own words alone", () => {

@@ -10,6 +10,8 @@ export type StatAccent = "none" | "calories" | "protein" | "carbs" | "fat";
 
 interface StatProps {
   label: string;
+  /** Read aloud instead of `label`. */
+  spokenLabel?: string;
   value: number;
   unit?: string;
   /** Spoken unit when it differs from the shown one ("grams" for "g"). */
@@ -24,6 +26,7 @@ interface StatProps {
 /** One number with its unit and label, e.g. "~650 kcal" or "Protein 30 g". */
 export function Stat({
   label,
+  spokenLabel = label,
   value,
   unit,
   spokenUnit,
@@ -49,8 +52,8 @@ export function Stat({
       accessible
       accessibilityLabel={
         Number.isFinite(value)
-          ? `${label}, ${shown}${unit ? ` ${spokenUnit ?? unit}` : ""}`
-          : `${label}, no value`
+          ? `${spokenLabel}, ${shown}${unit ? ` ${spokenUnit ?? unit}` : ""}`
+          : `${spokenLabel}, no value`
       }
       style={[
         styles.stat,

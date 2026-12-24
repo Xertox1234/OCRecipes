@@ -212,7 +212,9 @@ function renderBlock(
     case "composed_card":
       // As the week plan: the new home's only. No `onTap` until the server
       // can act on a card's buttons, so it draws none.
-      return heroCards ? <ComposedCard block={block} /> : null;
+      return heroCards ? (
+        <ComposedCard block={block} cardKey={blockKey} />
+      ) : null;
     case "label_compare":
       return <LabelCompare block={block} />;
     case "weekly_report":
