@@ -7,9 +7,11 @@ import { mealTypeSchema } from "../constants/meal-types";
  * docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md.
  *
  * SERVER-BUILT: the model asks with a request that only names things (figures,
- * recipe ids, days: server/services/composed-card/request.ts), which this
- * schema rejects. Every number, date and saving button's words below were
- * filled in by the server, so a card holds none the model made up.
+ * recipe ids, days: server/services/composed-card/request.ts). Both have the
+ * same `type`, so a block the model wrote only ever goes through that reader:
+ * this schema can't tell the two apart. The server fills in every figure and
+ * every saving button's words. The model's own are the texts, the days it names
+ * and where the people counter starts, all checked by the reader.
  *
  * It is the answer to one question: it keeps the reply's numbers and says
  * from which day they are (`date`).

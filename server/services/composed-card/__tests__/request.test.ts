@@ -15,6 +15,19 @@ const card = (over: Record<string, unknown>) => ({
 });
 const stat = { part: "stat", figure: "days_logged" };
 
+const PICTURES = {
+  part: "choice",
+  recipes: [
+    { source: "mine", id: 1 },
+    { source: "mine", id: 2 },
+  ],
+};
+const CHIPS = {
+  part: "choice_chips",
+  question: "Which one?",
+  options: ["Eggs", "Tofu", "Fish"],
+};
+
 describe("readComposedRequest", () => {
   it.each(Object.entries(APPROVED))("reads the approved %s card", (_n, raw) => {
     const read = readComposedRequest(raw);
@@ -85,6 +98,24 @@ describe("readComposedRequest", () => {
     expect(refused(listed(15))).toBe("too_many_parts");
   });
 
+  it.each([
+    ["planned meals", { part: "list", of: "planned", ids: [1, 2, 3] }, 3],
+    ["picture choices", PICTURES, PICTURES.recipes.length],
+    ["chips", CHIPS, CHIPS.options.length],
+  ])("counts %s among the 24 parts", (_what, part, entries) => {
+    // The part itself, what it lists and one button.
+    const filled = (extra: number) =>
+      card({
+        parts: [
+          part,
+          ...Array.from({ length: 24 - 2 - entries + extra }, () => stat),
+        ],
+        buttons: [{ action: "ask_coach", text: "Tell me more" }],
+      });
+    expect(refused(filled(0))).toBeNull();
+    expect(refused(filled(1))).toBe("too_many_parts");
+  });
+
   it("refuses a part, figure or action that isn't on the list", () => {
     expect(refused(card({ parts: [{ part: "slider" }] }))).toBe("unknown_part");
     expect(refused(card({ parts: [{ part: "stat", figure: "bmi" }] }))).toBe(
@@ -129,6 +160,11 @@ describe("readComposedRequest", () => {
     ["a character that turns the text around", "Your \u202Ecard"],
     ["a space nobody sees", "\u200B"],
     ["only a joiner", "\u200D"],
+    ["only an emoji's style mark", "\uFE0F"],
+    ["only a blank letter", "\u3164"],
+    ["only a blank braille cell", "\u2800"],
+    ["a blank letter inside a word", "Five hun\u3164dred calories"],
+    ["a mark nobody sees inside a word", "Five hun\u034Fdred calories"],
     ["a slot only a button's words can fill", "Plan {choice}"],
     ["nothing", "   "],
   ])("refuses %s in the Coach's own words", (_what, title) => {
@@ -155,6 +191,21 @@ describe("readComposedRequest", () => {
       "Hundreds of calories",
       // Joined by a character nobody sees.
       "Five hun\u200Ddred calories",
+      "Five hun\uFE0Fdred calories",
+      // A dash that isn't a hyphen.
+      "Five\u2011hundred\u2011calorie dinner",
+      "Zero calories",
+      "Half the sugar",
+      "Five hundred kilocalories",
+      "Eighty grammes of it",
+      "Eat fifty g of protein",
+      "Thirty-five g protein",
+      "Ten milligrams of sodium",
+      "Twenty mg",
+      "Five hundred kJ",
+      "Lose five lbs",
+      "Six oz",
+      "Five kg",
     ]) {
       expect(refused(card({ title }))).toBe("amount_in_words");
     }
@@ -165,6 +216,12 @@ describe("readComposedRequest", () => {
     expect(refused(card({ title: "Which one is quicker?" }))).toBeNull();
     // An emoji made of joined ones.
     expect(refused(card({ title: "Dinner 👩‍🍳" }))).toBeNull();
+    // An emoji with its style mark.
+    expect(refused(card({ title: "Dinner \u2764\uFE0F" }))).toBeNull();
+  });
+
+  it("refuses a text far too long without searching it for amounts", () => {
+    expect(refused(card({ title: "one ".repeat(30_000) }))).toBe("bad_text");
   });
 
   it("refuses a choice nothing on the card uses", () => {
@@ -202,6 +259,14 @@ describe("readComposedRequest", () => {
         parts: [CHILI.parts[0], CHILI.parts[0], CHILI.parts[1]],
       }),
     ).toBe("two_controls");
+    // Two lists of amounts for one counter.
+    const needs = {
+      part: "list",
+      of: "needs",
+      recipe: { source: "mine", id: 1 },
+    };
+    expect(refused(card({ parts: [needs] }))).toBeNull();
+    expect(refused(card({ parts: [needs, needs] }))).toBe("two_controls");
   });
 
   it("puts parts only where the card can lay them out", () => {

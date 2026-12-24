@@ -1,11 +1,12 @@
 /**
  * The model's request for a composed card (Coach v2 Phase 5): it names parts,
- * figures, recipes and days, and never a value. Kept apart from the code that
- * reads storage, so the block parser stays storage-free.
+ * figures, recipes and days, and no figure's value. Kept apart from the code
+ * that reads storage, so the block parser stays storage-free.
  *
  * Unlike the layout panel's reader this one is strict: anything off the list,
  * over a limit or worded with a number refuses the whole card, and the reply's
- * text stands alone. Extra keys (a number the model added) are only dropped.
+ * text stands alone. Extra keys (a number the model added) are only dropped, as
+ * is a stepper's starting count that is out of range.
  */
 import { z } from "zod";
 import {
@@ -53,19 +54,25 @@ export const CHOICE_SLOT = "{choice}";
 // ── The model's own words ───────────────────────────────────────────
 
 const NUMBER_WORDS =
-  "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|half|third|quarter|dozens?|double|twice|triple";
+  "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|half|third|quarter|dozens?|double|twice|triple";
 const MEASURES =
-  "calories?|kcals?|cals?|kilojoules?|grams?|percent|pounds?|kilos?|kilograms?|ounces?|protein|carbs?|fat";
+  "(?:kilo)?calories?|kcals?|cals?|kilojoules?|kj|(?:kilo|milli)?gram(?:me)?s?|kilos?|kgs?|mgs?|g|percent|pounds?|lbs?|ounces?|oz|protein|carbs?|fat|sugars?|sodium|fib(?:er|re)";
 /** "five hundred calories", "half the fat", "twice as much protein". */
 const AMOUNT_IN_WORDS = new RegExp(
   `\\b(?:${NUMBER_WORDS})\\b(?:[\\s-]+(?:${NUMBER_WORDS}|and|a|as|of|the|your|much|many|more|less|fewer|extra)\\b)*[\\s-]+(?:${MEASURES})\\b`,
   "i",
 );
 
+/** A text as a person sees it: nothing invisible, every dash a hyphen. */
+const seen = (s: string) =>
+  s
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "")
+    .replace(/\p{Pd}/gu, "-");
+
 /**
- * Words on a card hold no digit, no written-out amount and nothing unseen; the
- * joiner that builds some emoji is let through. `slot` is the one piece in
- * braces they may hold: anywhere else a brace would show as it is.
+ * Words on a card hold no digit, none of the usual ways to write an amount out,
+ * and nothing unseen but the two marks emoji are built with. `slot` is the one
+ * piece in braces they may hold: anywhere else a brace would show as it is.
  */
 const words = (max: number, slot = "") =>
   z
@@ -73,15 +80,19 @@ const words = (max: number, slot = "") =>
     .transform((s) => s.replace(/\s+/g, " ").trim())
     .refine(
       (s) =>
-        /[^\s\p{Cf}]/u.test(s) &&
         s.length <= max &&
-        !/[\p{N}\p{Cc}]/u.test(s) &&
-        !/\p{Cf}/u.test(s.replaceAll("\u200D", "")) &&
+        seen(s).trim() !== "" &&
+        !/[\p{N}\p{Cc}\u2800]/u.test(s) &&
+        !/[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(
+          s.replace(/[\u200D\uFE0F]/g, ""),
+        ) &&
         !/[{}]/.test(s.replaceAll(slot, "")),
       { params: { reason: "bad_text" satisfies ComposedRefusal } },
     )
     // Its own reason: "one protein swap" is refused too, so count these apart.
-    .refine((s) => !AMOUNT_IN_WORDS.test(s.replaceAll("\u200D", "")), {
+    // Refused above when too long, which this search would be slow on. (Not
+    // `abort`: the union of parts then hides the reason.)
+    .refine((s) => s.length > max || !AMOUNT_IN_WORDS.test(seen(s)), {
       params: { reason: "amount_in_words" satisfies ComposedRefusal },
     });
 
