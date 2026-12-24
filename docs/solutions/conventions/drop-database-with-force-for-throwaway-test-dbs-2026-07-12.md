@@ -34,8 +34,8 @@ throwaway DB is left behind — silently, because cleanup traps universally redi
 
 ## Why
 
-Empirically verified on local PG18 (matches CI's `postgres:16` service — `WITH (FORCE)` is
-PG13+, so both are covered): a plain `DROP DATABASE` against a DB held open by an active
+Empirically verified on local PG18 (CI runs PG18 too, started by
+`scripts/ci/start-postgres.sh` — `WITH (FORCE)` is PG13+, so both are covered): a plain `DROP DATABASE` against a DB held open by an active
 `pg_sleep`-style connection did not error immediately. It blocked for the connection's
 remaining lifetime; when that lifetime (15s in the reproduction) exceeded Postgres's
 internal retry window (~10-11s measured here), the drop gave up and the target database
@@ -58,9 +58,9 @@ floor, upgrade, or use the `pg_terminate_backend` alternative under Exceptions b
 works on any version.
 
 **CI coverage caveat:** none of these hook self-tests run against Postgres in CI — the
-`checks` job that executes `scripts/run-hook-tests.sh` has no `postgres:` service (see each
+`checks` job that executes `scripts/run-hook-tests.sh` starts no Postgres (see each
 test file's own header comment); only the separate `test`/`integration-http`/`coverage` jobs
-run `postgres:16`, and they don't execute `.claude/hooks/test-*.sh`. So this fix, and any
+start one (PG18), and they don't execute `.claude/hooks/test-*.sh`. So this fix, and any
 regression test for it, is verified locally by whoever touches the file — not by CI on every
 push.
 
