@@ -651,7 +651,11 @@ function fillButton(
                 // apart. A recipe's title is not the model's.
                 if (
                   !pick.source &&
-                  containsUnsafeCoachAdvice(option.target.message)
+                  // The screen stops at punctuation, so also without it.
+                  [
+                    option.target.message,
+                    option.target.message.replace(/[^\p{L}\p{N}'’]+/gu, " "),
+                  ].some(containsUnsafeCoachAdvice)
                 ) {
                   throw new Refused("unsafe_words");
                 }
