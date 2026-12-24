@@ -80,7 +80,8 @@ automatically once the rerun is green — no re-push, no re-review.
 
 ## Related Files
 
-- `.github/workflows/ci.yml` — the `Tests` job and its `postgres` service container.
+- `.github/workflows/ci.yml` — the `Tests` job.
+- `scripts/ci/start-postgres.sh` — starts the runner's own Postgres.
 - `scripts/ci-failed-logs.sh` — backs `npm run ci:failed-logs` (scoped failed-step log
   extraction).
 
@@ -91,3 +92,12 @@ step with `429 Too Many Requests` from `auth.docker.io` (anonymous Docker Hub ra
 limit). The workflows now pull the same official image from AWS's public mirror,
 `public.ecr.aws/docker/library/postgres:16`, so the service container no longer
 depends on Docker Hub. If a pull still fails there, the rerun advice above still holds.
+
+## Prevention (2026-12-24)
+
+The mirror rate limited us too (`Data limit exceeded`), so the Linux jobs no longer pull
+an image. `scripts/ci/start-postgres.sh` starts the Postgres 18 that ships on the
+`ubuntu-26.04` runner, the same major version as production. The diagnosis above now
+applies only to jobs that still use a `services:` container; there are none today. Don't
+answer a registry rate limit by moving to another registry when the runner already has
+the software.
