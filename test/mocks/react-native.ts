@@ -20,7 +20,12 @@ export const StyleSheet = {
 };
 export const Appearance = { getColorScheme: () => "light" };
 export const Dimensions = { get: () => ({ width: 375, height: 812 }) };
-export const useWindowDimensions = () => ({ width: 375, height: 812 });
+export const useWindowDimensions = () => ({
+  width: 375,
+  height: 812,
+  scale: 2,
+  fontScale: 1,
+});
 // vi.fn() so tests can assert calls via `vi.spyOn(RN.Alert, "alert")` or
 // import `Alert` and spy directly. Default impl is a no-op.
 export const Alert = { alert: vi.fn() };

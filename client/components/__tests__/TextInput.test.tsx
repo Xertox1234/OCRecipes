@@ -291,6 +291,12 @@ describe("TextInput label and text inset", () => {
     expect(g.labelLeft).toBe(Spacing.md + 20 + Spacing.sm);
   });
 
+  it("stops the label before a right icon", () => {
+    renderComponent(<TextInput label="Password" rightIcon="eye" />);
+    // The 20px icon and its 8px gap, inside the row's padding.
+    expect(flat(captured.label.style).right).toBe(Spacing.md + 20 + Spacing.sm);
+  });
+
   it("lays out an unlabelled field as before", () => {
     renderComponent(<TextInput placeholder="Email" />);
     const g = geometry();

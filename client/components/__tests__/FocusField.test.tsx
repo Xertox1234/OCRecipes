@@ -8,7 +8,11 @@ import { Colors } from "@/constants/theme";
 import { renderComponent } from "../../../test/utils/render-component";
 import { FocusField } from "../FocusField";
 import { useFieldFocus } from "../useFieldFocus";
-import { shouldFloatLabel } from "../text-input-utils";
+import {
+  LABEL_MAX_FONT_SCALE,
+  scaledLabelGeometry,
+  shouldFloatLabel,
+} from "../text-input-utils";
 
 // Spies at the mock boundary: jsdom cannot read an animated style array or
 // `pointerEvents` off the DOM (React drops the camelCase prop), so the tests
@@ -44,6 +48,24 @@ vi.mock("react-native-reanimated", async (importOriginal) => {
     ),
   };
 });
+
+const windowScale = vi.hoisted(() => ({ font: 1 }));
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
+  return {
+    ...actual,
+    useWindowDimensions: () => ({
+      ...actual.useWindowDimensions(),
+      fontScale: windowScale.font,
+    }),
+  };
+});
+
+function mergeStyle(s: unknown): Record<string, unknown> {
+  return Array.isArray(s)
+    ? Object.assign({}, ...s.map(mergeStyle))
+    : ((s as Record<string, unknown>) ?? {});
+}
 
 function Field(props: {
   label?: string;
@@ -168,6 +190,59 @@ describe("FocusField", () => {
       <Field label="Recipe title" paddingLeft={12} labelLeft={28} />,
     );
     expect(labelLeftOf()).toBe(28);
+  });
+
+  describe("at large text", () => {
+    afterEach(() => {
+      windowScale.font = 1;
+    });
+
+    function Padded(props: { label?: string; labelRight?: number }) {
+      const focus = useFieldFocus();
+      return (
+        <FocusField
+          focus={focus}
+          testID="padded-field"
+          style={{ paddingVertical: 4, paddingHorizontal: 12 }}
+          label={props.label}
+          labelRight={props.labelRight}
+        >
+          <RNTextInput placeholder="Type here" />
+        </FocusField>
+      );
+    }
+    const fieldStyle = () => mergeStyle(viewProps.get("padded-field")?.style);
+    const labelStyle = () =>
+      mergeStyle(viewProps.get("focus-field-label")?.style);
+
+    it("adds room for the label above the value, on top of the caller's padding", () => {
+      windowScale.font = 2;
+      renderComponent(<Padded label="Username" />);
+      const { extraTop, labelRestTop } = scaledLabelGeometry(2);
+      expect(extraTop).toBeGreaterThan(0);
+      expect(fieldStyle().paddingTop).toBe(4 + extraTop);
+      expect(labelStyle().top).toBe(labelRestTop);
+      expect(viewProps.get("focus-field-label")?.maxFontSizeMultiplier).toBe(
+        LABEL_MAX_FONT_SCALE,
+      );
+    });
+
+    it("leaves the padding alone at normal text, and on an unlabelled field", () => {
+      renderComponent(<Padded label="Username" />);
+      expect(fieldStyle().paddingTop).toBeUndefined();
+      viewProps.clear();
+      windowScale.font = 2;
+      renderComponent(<Padded />);
+      expect(fieldStyle().paddingTop).toBeUndefined();
+    });
+
+    it("stops the label at the field's right padding, or at labelRight when given", () => {
+      renderComponent(<Padded label="Confirm password" />);
+      expect(labelStyle().right).toBe(12);
+      viewProps.clear();
+      renderComponent(<Padded label="Confirm password" labelRight={40} />);
+      expect(labelStyle().right).toBe(40);
+    });
   });
 
   it("starts the label floated when the field already has a value", () => {

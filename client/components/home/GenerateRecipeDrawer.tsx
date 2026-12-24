@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { InlineMicButton } from "@/components/InlineMicButton";
+import { INLINE_MIC_SIZE, InlineMicButton } from "@/components/InlineMicButton";
 import { InlineError } from "@/components/InlineError";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { FocusTextInput } from "@/components/FocusTextInput";
@@ -30,6 +30,7 @@ import {
 import type { HomeScreenNavigationProp } from "@/types/navigation";
 
 const PROMPT_LABEL = "Recipe idea";
+const GO_BUTTON_SIZE = 44;
 
 interface GenerateRecipeDrawerProps {
   /** The drawer stays mounted when collapsed; closing it ends a dictation. */
@@ -74,6 +75,10 @@ export function GenerateRecipeDrawer({
       <FocusField
         focus={promptFocus}
         label={PROMPT_LABEL}
+        // Stops before the mic and the go button.
+        labelRight={
+          Spacing.sm + INLINE_MIC_SIZE + GO_BUTTON_SIZE + Spacing.xs * 2
+        }
         hasValue={text.length > 0}
         style={[
           styles.inputRow,
@@ -175,8 +180,8 @@ const styles = StyleSheet.create({
     ...LABELLED_INPUT_TEXT,
   },
   goButton: {
-    width: 44,
-    height: 44,
+    width: GO_BUTTON_SIZE,
+    height: GO_BUTTON_SIZE,
     borderRadius: 22,
     justifyContent: "center",
     alignItems: "center",

@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { InlineMicButton } from "@/components/InlineMicButton";
+import { INLINE_MIC_SIZE, InlineMicButton } from "@/components/InlineMicButton";
 import { InlineError } from "@/components/InlineError";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { FocusTextInput } from "@/components/FocusTextInput";
@@ -134,6 +134,8 @@ export function RecipeSearchDrawer({
       <FocusField
         focus={searchFocus}
         label={SEARCH_LABEL}
+        // Stops before the mic.
+        labelRight={Spacing.sm + INLINE_MIC_SIZE}
         hasValue={text.length > 0}
         style={[
           styles.inputRow,

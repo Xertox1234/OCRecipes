@@ -397,6 +397,9 @@ const styles = StyleSheet.create({
   },
   allergenItem: {
     flexDirection: "row",
+    // At large text the severity drops under the name.
+    flexWrap: "wrap",
+    gap: Spacing.sm,
     alignItems: "center",
     justifyContent: "space-between",
     padding: Spacing.lg,

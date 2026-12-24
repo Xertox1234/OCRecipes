@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
+import { stackCardRow } from "@/components/kit/display-utils";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -63,6 +69,8 @@ export function AllergenGrid({
     askedRef.current = pendingName ?? null;
   }, [pendingName]);
 
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
+
   const severityColor = (severity: Severity | undefined) =>
     severity === "severe"
       ? theme.error
@@ -92,6 +100,7 @@ export function AllergenGrid({
               accessibilityState={{ checked: selected, disabled: !!disabled }}
               style={[
                 styles.optionChip,
+                stacked && selected && styles.optionChipStacked,
                 {
                   backgroundColor: selected
                     ? withOpacity(severityColor(allergy?.severity), 0.12)
@@ -160,7 +169,12 @@ export function AllergenGrid({
           >
             Severity for {pendingName}?
           </ThemedText>
-          <View style={styles.severityOptions}>
+          <View
+            style={[
+              styles.severityOptions,
+              stacked && styles.severityOptionsStacked,
+            ]}
+          >
             {SEVERITY_OPTIONS.map((option) => (
               <SelectableTile
                 key={option.value}
@@ -170,6 +184,7 @@ export function AllergenGrid({
                 accessibilityRole="button"
                 style={[
                   styles.severityOption,
+                  !stacked && styles.severityOptionInRow,
                   {
                     backgroundColor: withOpacity(
                       severityColor(option.value),
@@ -255,12 +270,21 @@ const styles = StyleSheet.create({
   },
   optionChip: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    maxWidth: "100%",
     alignItems: "center",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.full,
     borderWidth: 1,
     gap: Spacing.xs,
+  },
+  // At large text the severity goes under the name instead of off the screen;
+  // two lines in a full pill would run over its rounded ends.
+  optionChipStacked: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    borderRadius: BorderRadius.card,
   },
   // Sized by its text, so a larger font setting never clips the word.
   severityBadge: {
@@ -280,8 +304,10 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginTop: Spacing.sm,
   },
+  // One choice per line at large text: side by side they broke mid-word.
+  severityOptionsStacked: { flexDirection: "column" },
+  severityOptionInRow: { flex: 1 },
   severityOption: {
-    flex: 1,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.sm,

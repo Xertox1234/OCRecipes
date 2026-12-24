@@ -1,5 +1,10 @@
 import React, { useEffect } from "react";
-import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import Animated, {
   interpolate,
   interpolateColor,
@@ -12,7 +17,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { AbsoluteFill, FontFamily, Spacing } from "@/constants/theme";
 import { focusTimingConfig } from "@/constants/animations";
-import { LABELLED_INPUT_GEOMETRY, shouldFloatLabel } from "./text-input-utils";
+import {
+  LABEL_MAX_FONT_SCALE,
+  LABELLED_INPUT_GEOMETRY,
+  scaledLabelGeometry,
+  shouldFloatLabel,
+} from "./text-input-utils";
 import {
   FOCUS_RING_WIDTH,
   labelledMinHeight,
@@ -43,6 +53,12 @@ interface FocusFieldProps {
    * field's numeric left padding.
    */
   labelLeft?: number;
+  /**
+   * Space the label leaves at the field's right edge, for a field with a
+   * control there (a mic, a right icon). Defaults to the field's numeric right
+   * padding.
+   */
+  labelRight?: number;
   /** Ring width; defaults to the shared FOCUS_RING_WIDTH (1.5px). */
   ringWidth?: number;
   /** Test id for the field container (the element that draws the field). */
@@ -64,12 +80,14 @@ export function FocusField({
   hasValue,
   error,
   labelLeft,
+  labelRight,
   ringWidth = FOCUS_RING_WIDTH,
   testID,
   children,
 }: FocusFieldProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useAccessibility();
+  const { fontScale } = useWindowDimensions();
 
   const flat: ViewStyle = StyleSheet.flatten(style) ?? {};
   const radius = resolveFieldRadius(flat);
@@ -84,7 +102,8 @@ export function FocusField({
   const errorColor = theme.error;
   const labelRestColor = theme.textSecondary;
   const labelFocusColor = theme.focusRing;
-  const labelFloatTranslateY = LABELLED_INPUT_GEOMETRY.labelFloatTranslateY;
+  const { extraTop, labelRestTop, labelFloatTranslateY } =
+    scaledLabelGeometry(fontScale);
   const labelFloatScale = LABELLED_INPUT_GEOMETRY.labelFloatScale;
   const progress = focus.progress;
 
@@ -138,6 +157,20 @@ export function FocusField({
     flat.paddingLeft ?? flat.paddingHorizontal ?? flat.padding;
   const resolvedLabelLeft =
     labelLeft ?? (typeof paddingLeft === "number" ? paddingLeft : Spacing.lg);
+  const paddingRight =
+    flat.paddingRight ?? flat.paddingHorizontal ?? flat.padding;
+  const resolvedLabelRight =
+    labelRight ??
+    (typeof paddingRight === "number" ? paddingRight : Spacing.lg);
+  // At large text the label's row needs more height than the input reserves.
+  const paddingTop = flat.paddingTop ?? flat.paddingVertical ?? flat.padding;
+  const largeTextRoom =
+    label && extraTop > 0
+      ? {
+          paddingTop:
+            (typeof paddingTop === "number" ? paddingTop : 0) + extraTop,
+        }
+      : null;
 
   return (
     <Animated.View
@@ -145,6 +178,7 @@ export function FocusField({
       style={[
         style,
         label ? { minHeight: labelledMinHeight(flat.minHeight) } : null,
+        largeTextRoom,
       ]}
     >
       <Animated.View
@@ -166,7 +200,16 @@ export function FocusField({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           numberOfLines={1}
-          style={[styles.label, { left: resolvedLabelLeft }, labelStyle]}
+          maxFontSizeMultiplier={LABEL_MAX_FONT_SCALE}
+          style={[
+            styles.label,
+            {
+              top: labelRestTop,
+              left: resolvedLabelLeft,
+              right: resolvedLabelRight,
+            },
+            labelStyle,
+          ]}
         >
           {label}
         </Animated.Text>
@@ -190,7 +233,6 @@ export function FocusField({
 const styles = StyleSheet.create({
   label: {
     position: "absolute",
-    top: LABELLED_INPUT_GEOMETRY.labelRestTop,
     fontSize: 14,
     lineHeight: LABELLED_INPUT_GEOMETRY.labelLineHeight,
     fontFamily: FontFamily.regular,

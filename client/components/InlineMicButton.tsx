@@ -5,6 +5,9 @@ import Animated from "react-native-reanimated";
 import { useTheme } from "@/hooks/useTheme";
 import { useMicPulse } from "@/hooks/useMicPulse";
 
+/** The button's width: its icon, with no padding of its own. */
+export const INLINE_MIC_SIZE = 20;
+
 interface InlineMicButtonProps {
   isListening: boolean;
   volume: number;
@@ -40,7 +43,7 @@ export const InlineMicButton = React.memo(function InlineMicButton({
       >
         <Feather
           name="mic"
-          size={20}
+          size={INLINE_MIC_SIZE}
           color={isListening ? theme.error : theme.textSecondary}
         />
       </Pressable>

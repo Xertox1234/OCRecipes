@@ -114,6 +114,8 @@ export function SimpleEntryExtras({
         <FocusField
           focus={fieldFocus}
           label={FIELD_LABEL}
+          // Stops before the 36pt add button.
+          labelRight={Spacing.sm + 36 + Spacing.sm}
           hasValue={text.length > 0}
           style={[
             styles.field,

@@ -873,3 +873,11 @@ describe("LoginScreen — Return keys", () => {
     expect(mockRegister).not.toHaveBeenCalled();
   });
 });
+
+describe("LoginScreen — large text", () => {
+  it("lets the Sign Up link wrap under its question instead of running off both edges", () => {
+    renderComponent(<LoginScreen />);
+    const link = screen.getByRole("button", { name: "Switch to sign up" });
+    expect(link.parentElement?.style.flexWrap).toBe("wrap");
+  });
+});

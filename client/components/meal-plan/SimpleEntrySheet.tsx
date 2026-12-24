@@ -27,7 +27,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
 import { SheetHeader } from "@/components/sheet/SheetChrome";
 import { InlineError } from "@/components/InlineError";
-import { InlineMicButton } from "@/components/InlineMicButton";
+import { INLINE_MIC_SIZE, InlineMicButton } from "@/components/InlineMicButton";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { announceTogether } from "@/lib/announce-together";
 import { useTheme } from "@/hooks/useTheme";
@@ -95,6 +95,8 @@ const DISH_LABEL = "Dish name";
 const DISH_ICON_SIZE = 16;
 // The input box's text starts past its left padding, the icon and the gap.
 const DISH_LABEL_LEFT = Spacing.md + DISH_ICON_SIZE + Spacing.sm;
+/** Stops the label before the mic. */
+const DISH_LABEL_RIGHT = Spacing.md + INLINE_MIC_SIZE + Spacing.sm;
 
 interface SimpleEntrySheetContentProps {
   mealType: MealType | null;
@@ -518,6 +520,7 @@ function SimpleEntrySheetContentInner(
               // Listening floats the label too, so "Listening..." can show.
               hasValue={dishName.length > 0 || isListening}
               labelLeft={DISH_LABEL_LEFT}
+              labelRight={DISH_LABEL_RIGHT}
               style={[
                 styles.inputBox,
                 { backgroundColor: withOpacity(theme.text, 0.05) },

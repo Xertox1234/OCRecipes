@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { FocusBottomSheetTextInput } from "@/components/FocusBottomSheetTextInput";
-import { InlineMicButton } from "@/components/InlineMicButton";
+import { INLINE_MIC_SIZE, InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { FocusField } from "@/components/FocusField";
 import { useFieldFocus } from "@/components/useFieldFocus";
@@ -59,6 +59,8 @@ const SEARCH_LABEL = "Search recipes";
 const SEARCH_ICON_SIZE = 16;
 // The search box's text starts past its left padding, the icon and the gap.
 const SEARCH_LABEL_LEFT = Spacing.md + SEARCH_ICON_SIZE + Spacing.sm;
+/** Stops the label before the mic. */
+const SEARCH_LABEL_RIGHT = Spacing.md + INLINE_MIC_SIZE + Spacing.sm;
 
 interface QuickAddSheetContentProps {
   mealType: MealType | null;
@@ -458,6 +460,7 @@ function QuickAddSheetContentInner(
           label={SEARCH_LABEL}
           hasValue={searchQuery.length > 0}
           labelLeft={SEARCH_LABEL_LEFT}
+          labelRight={SEARCH_LABEL_RIGHT}
           style={[
             styles.searchBox,
             { backgroundColor: withOpacity(theme.text, 0.05) },
