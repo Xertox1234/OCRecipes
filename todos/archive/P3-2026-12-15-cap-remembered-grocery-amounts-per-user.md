@@ -1,9 +1,9 @@
 ---
 title: "Cap remembered grocery amounts per user"
-status: backlog
+status: done
 priority: low
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-24
 assignee:
 labels: [deferred, database]
 github_issue:
@@ -21,9 +21,9 @@ Found by `/code-review medium` on the grocery amounts PR (slice 3a, 2026-12-15).
 
 ## Acceptance Criteria
 
-- [ ] A user can hold at most N remembered amounts. N is a named constant in `shared/constants/grocery.ts`.
-- [ ] Saving one past the cap drops the least recently updated row (by `updated_at`) in the same transaction as the upsert. It does not refuse the save: the picker must keep working.
-- [ ] A real-Postgres storage test fills to the cap, saves one more, and checks the oldest row is gone and the new one is kept.
+- [x] A user can hold at most N remembered amounts. N is a named constant in `shared/constants/grocery.ts`.
+- [x] Saving one past the cap drops the least recently updated row (by `updated_at`) in the same transaction as the upsert. It does not refuse the save: the picker must keep working.
+- [x] A real-Postgres storage test fills to the cap, saves one more, and checks the oldest row is gone and the new one is kept.
 
 ## Implementation Notes
 
@@ -35,3 +35,9 @@ Found by `/code-review medium` on the grocery amounts PR (slice 3a, 2026-12-15).
 - `server/storage/grocery-list-amounts.ts`
 - `server/storage/__tests__/grocery-list-amounts.concurrent.test.ts`
 - `shared/constants/grocery.ts`
+
+## Updates
+
+### 2026-12-24
+
+- Cap set to 500 (`MAX_REMEMBERED_GROCERY_AMOUNTS`), matching the grocery list item cap. The todo gave no value, so this is the implementer's pick.

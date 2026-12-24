@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   type GroceryListItem,
   groceryLists,
@@ -9,7 +9,10 @@ import { decideGroceryBump } from "@shared/lib/grocery-bump";
 import { groceryAmountGrows } from "@shared/lib/grocery-amount";
 import { isMeasuredUnit } from "@shared/lib/grocery-parser";
 import { matchKey } from "@shared/lib/grocery-match";
-import { MAX_GROCERY_AMOUNT } from "@shared/constants/grocery";
+import {
+  MAX_GROCERY_AMOUNT,
+  MAX_REMEMBERED_GROCERY_AMOUNTS,
+} from "@shared/constants/grocery";
 import { db } from "../db";
 import { lockGroceryListAndGetRoom } from "./grocery-lists";
 
@@ -145,6 +148,34 @@ export async function addGroceryItemWithBump(
   });
 }
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Delete the user's least recently updated remembered amounts past the cap.
+ * The row just saved (`savedId`) is never one of them. The caller holds the
+ * `grocery-defaults:<userId>` lock, or two saves at once both get past it.
+ */
+async function pruneRememberedAmounts(
+  tx: Tx,
+  userId: string,
+  savedId: number,
+): Promise<void> {
+  const excess = tx
+    .select({ id: userGroceryDefaults.id })
+    .from(userGroceryDefaults)
+    .where(
+      and(
+        eq(userGroceryDefaults.userId, userId),
+        ne(userGroceryDefaults.id, savedId),
+      ),
+    )
+    .orderBy(desc(userGroceryDefaults.updatedAt), desc(userGroceryDefaults.id))
+    .offset(MAX_REMEMBERED_GROCERY_AMOUNTS - 1);
+  await tx
+    .delete(userGroceryDefaults)
+    .where(inArray(userGroceryDefaults.id, excess));
+}
+
 export interface GroceryAmount {
   quantity: number;
   unit: string | null;
@@ -156,7 +187,8 @@ export interface GroceryAmount {
  * absolute new value, so a retried request cannot double-apply). With
  * `remember`, the amount is also saved as the user's default for that item,
  * overwriting an earlier one (owner ruling E: only the picker remembers).
- * Null when the item isn't on this user's list.
+ * A user keeps at most `MAX_REMEMBERED_GROCERY_AMOUNTS`; past that the least
+ * recently updated one is dropped. Null when the item isn't on this user's list.
  */
 export async function updateGroceryListItemAmountForUser(
   itemId: number,
@@ -167,6 +199,12 @@ export async function updateGroceryListItemAmountForUser(
 ): Promise<GroceryListItem | null> {
   const next = { ...amount, count: packsFor(amount.unit, amount.count) };
   return db.transaction(async (tx) => {
+    // One remember at a time per user: the prune below counts their rows.
+    if (opts.remember) {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${"grocery-defaults:" + userId}, 0))`,
+      );
+    }
     // The row as it stands, locked, and only on the user's own list.
     const [current] = await tx
       .select({
@@ -221,13 +259,15 @@ export async function updateGroceryListItemAmountForUser(
         count: next.count,
         updatedAt: new Date(),
       };
-      await tx
+      const [remembered] = await tx
         .insert(userGroceryDefaults)
         .values({ userId, nameKey: matchKey(updated.name), ...saved })
         .onConflictDoUpdate({
           target: [userGroceryDefaults.userId, userGroceryDefaults.nameKey],
           set: saved,
-        });
+        })
+        .returning({ id: userGroceryDefaults.id });
+      await pruneRememberedAmounts(tx, userId, remembered.id);
     }
     return updated;
   });
