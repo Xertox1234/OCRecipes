@@ -318,8 +318,7 @@ jobs:
           key: ${{ env.PODS_CACHE_KEY }}
 
       # macOS runners do NOT ship a startable Postgres — install it explicitly
-      # (matches the Postgres 16 used by the Android job's service container and
-      # ci.yml), then start it and provision the role + database the server
+      # (the Linux jobs use scripts/ci/start-postgres.sh instead), then start it and provision the role + database the server
       # expects. postgresql@16 is keg-only, so its bin/ isn't on PATH by default.
       - name: Start Postgres
         run: |
@@ -745,7 +744,8 @@ jobs:
 
   e2e-android:
     name: Maestro regression (Android emulator)
-    runs-on: ubuntu-latest
+    # Pinned: scripts/ci/start-postgres.sh uses this image's own Postgres 18.
+    runs-on: ubuntu-26.04
     # Bumped from 60 (2026-08-29, run 33280577594): the job was killed by
     # this exact timeout at 60m03s with Android still mid-retry -- a
     # *timeout*, not a real result, so it couldn't say whether the
@@ -756,23 +756,6 @@ jobs:
     # margin. 110 keeps the property the original bump bought: reach an
     # actual Pass/Fail summary instead of another ambiguous timeout.
     timeout-minutes: 110
-
-    services:
-      postgres:
-        # Docker's official image via AWS's public mirror: anonymous Docker Hub
-        # pulls from shared runners get rate limited (429) and fail the job.
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_USER: ocrecipes
-          POSTGRES_PASSWORD: ocrecipes
-          POSTGRES_DB: ocrecipes_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     # Backend/credential env (DATABASE_URL, USERNAME/PASSWORD,
     # E2E_RELAXED_RATE_LIMITS, etc.) lives in the workflow-level `env:` block
@@ -794,8 +777,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Enable pg_trgm extension
-        run: psql "$DATABASE_URL" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+      - name: Start Postgres
+        run: bash scripts/ci/start-postgres.sh
 
       - name: Push database schema
         run: npm run db:push
@@ -821,7 +804,7 @@ jobs:
       # every other AI call gets the same 401 sk-stub got from the real API.
       # LOG_LEVEL info, as in the iOS job: per-request response times here are
       # the control for the iOS job's slow requests (same server, same flows,
-      # Linux host with a Postgres service container;
+      # Linux host with a local Postgres;
       # todos/archive/P2-2026-11-10-e2e-ios-ci-postgres-saturation.md).
       - name: Start backend
         env:

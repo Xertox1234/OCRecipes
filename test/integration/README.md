@@ -52,9 +52,9 @@ raised explicitly.
 A manual-only suite closes the auth-wiring gap only in theory — nobody runs
 it on the push that actually introduces a regression. So this suite IS wired
 into CI, as its own `integration-http` job in `.github/workflows/ci.yml`
-(`needs: checks`, provisioning its own Postgres service container that
-mirrors the `test`/`coverage` jobs' configuration — GitHub Actions service
-containers are job-scoped, so this is a fresh instance, not a shared one).
+(`needs: checks`, starting the runner's own Postgres the same
+way the `test`/`coverage` jobs do; every job gets a fresh runner, so this is a
+fresh instance, not a shared one).
 It is a **plain job — real pass/fail, fully visible
 in the PR checks list** — kept non-blocking by exactly one mechanism: it is
 **not** added to branch protection's required status checks, so its result
