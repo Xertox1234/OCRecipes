@@ -1,11 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   assertDriveMounted,
   createCaseWorktree,
+  overlayHashes,
   removeCaseWorktree,
 } from "../code-review/worktree";
 import { pool, runClaude } from "../code-review/exec";
@@ -85,6 +94,93 @@ describe("runClaude", () => {
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
     }
+  });
+});
+
+describe("overlay copy (throwaway repo)", () => {
+  let parent = "";
+  let repo = "";
+  let dir = "";
+  let head = "";
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+  const put = (rel: string, body: string) => {
+    mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    writeFileSync(path.join(repo, rel), body);
+  };
+  const inCase = (rel: string) => readFileSync(path.join(dir, rel), "utf8");
+
+  beforeEach(() => {
+    // A git hook (pre-push) exports GIT_DIR and friends, which beat `git -C`.
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GIT_")) vi.stubEnv(k, undefined);
+    }
+    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+    vi.stubEnv("GIT_CONFIG_SYSTEM", "/dev/null");
+    vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
+    parent = realpathSync(mkdtempSync(path.join(tmpdir(), "cr-overlay-")));
+    repo = path.join(parent, "repo");
+    dir = path.join(parent, "case");
+    mkdirSync(repo);
+    git("init", "-q");
+
+    // The old PR's head: no .claude/agents or docs/solutions yet.
+    put("CLAUDE.md", "old");
+    put("docs/AI_WORKFLOW.md", "old");
+    put("docs/rules/kept.md", "old");
+    put("docs/rules/dropped.md", "old");
+    put("client/app.ts", "old");
+    git("add", "-A");
+    git(
+      ...["-c", "user.name=t", "-c", "user.email=t@example.invalid"],
+      ...["commit", "-q", "--no-verify", "-m", "head"],
+    );
+    head = git("rev-parse", "HEAD");
+
+    // The candidate: uncommitted edits in the working tree.
+    rmSync(path.join(repo, "docs/rules/dropped.md"));
+    rmSync(path.join(repo, "docs/AI_WORKFLOW.md"));
+    put("CLAUDE.md", "new");
+    put("docs/rules/kept.md", "new");
+    put("docs/solutions/deep/added.md", "new");
+    put(".claude/agents/code-reviewer.md", "new");
+    put("client/app.ts", "new");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(parent, { recursive: true, force: true });
+  });
+
+  it("gives the case the candidate's rules, additions and deletions included", async () => {
+    await createCaseWorktree(repo, dir, head);
+    expect(inCase("CLAUDE.md")).toBe("new");
+    expect(inCase("docs/rules/kept.md")).toBe("new");
+    expect(inCase("docs/solutions/deep/added.md")).toBe("new");
+    expect(inCase(".claude/agents/code-reviewer.md")).toBe("new");
+    expect(existsSync(path.join(dir, "docs/rules/dropped.md"))).toBe(false);
+    expect(existsSync(path.join(dir, "docs/AI_WORKFLOW.md"))).toBe(false);
+    // What the run records is what the reviewers were given.
+    expect(Object.keys(overlayHashes(dir))).toHaveLength(4);
+    expect(overlayHashes(dir)).toEqual(overlayHashes(repo));
+  });
+
+  it("leaves the code under review as the PR had it, and the candidate untouched", async () => {
+    await createCaseWorktree(repo, dir, head);
+    expect(inCase("client/app.ts")).toBe("old");
+    expect(readFileSync(path.join(repo, "client/app.ts"), "utf8")).toBe("new");
+    await removeCaseWorktree(repo, dir);
+    expect(existsSync(dir)).toBe(false);
+    expect(git("worktree", "list")).not.toContain(dir);
+  });
+
+  it("removes the half-built case when a later step fails", async () => {
+    // With a session id it runs scripts/declare-worktree.sh, absent here.
+    vi.stubEnv("CLAUDE_CODE_SESSION_ID", "test");
+    await expect(createCaseWorktree(repo, dir, head)).rejects.toThrow(
+      /declare-worktree/,
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(git("worktree", "list")).not.toContain(dir);
   });
 });
 

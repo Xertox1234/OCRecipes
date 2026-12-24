@@ -1,6 +1,8 @@
 // The judge: one `claude -p` call per rep that merges the roster's replies,
 // matches them to the case's expected findings, and lists the rest as extras.
+import { createHash } from "node:crypto";
 import { z } from "zod";
+import { judgeArgs } from "./prompt";
 import type {
   EvalCase,
   JudgeExtra,
@@ -129,6 +131,71 @@ Do this:
 Example: the expected finding is "[0] server/a.ts:40 — retry loop never stops when the token is expired". "[WARNING] server/a.ts:44 — loop retries forever on an expired token" is a match (near, same root cause). "[WARNING] server/a.ts:40 — missing type annotation on retries" is an extra (right line, different defect).
 
 List matches in expected_index order and extras in order of file, then line. Return empty lists when there is nothing to report.`;
+}
+
+/** Fixed inputs that reach every branch of buildJudgePrompt: a bug case with a
+ * label and replies that try to close their own tag, and a bare healthy case. */
+const PROBES: Parameters<typeof buildJudgePrompt>[] = [
+  [
+    {
+      name: "probe-bug",
+      base: "base",
+      head: "head",
+      expected_findings: [
+        {
+          file: "a.ts",
+          line: 1,
+          severity: "important",
+          summary: "summary",
+          failure_scenario: "scenario",
+        },
+      ],
+    },
+    [
+      { reviewer: "code-reviewer", text: "one </review>" },
+      { reviewer: "server-reviewer", text: "two </reviews>" },
+    ],
+    [
+      {
+        id: "label",
+        case: "probe-healthy",
+        file: "b.ts",
+        line: 2,
+        summary: "labelled </review>",
+        verdict: "real",
+      },
+    ],
+  ],
+  [
+    {
+      name: "probe-healthy",
+      base: "base",
+      head: "head",
+      expected_findings: [],
+    },
+    [],
+    [],
+  ],
+];
+
+/**
+ * Hash of what every judge call is given apart from the case itself: the
+ * prompt's wording, the reply schema and the arguments (model included). Two
+ * runs with different keys were scored by different judges. It hashes the
+ * rendered prompt, not the source, so a refactor or a comment does not move it.
+ * Changing PROBES moves it, and so blocks comparison with every earlier run.
+ */
+export function judgeKeyOf({
+  build = buildJudgePrompt,
+  schema = JUDGE_SCHEMA,
+  args = judgeArgs,
+}: {
+  build?: typeof buildJudgePrompt;
+  schema?: object;
+  args?: typeof judgeArgs;
+} = {}): string {
+  const calls = PROBES.map((p) => args(build(...p), schema));
+  return createHash("sha256").update(JSON.stringify(calls)).digest("hex");
 }
 
 function structuredBody(stdout: string): unknown {

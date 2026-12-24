@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import { main, type CliDeps } from "../runner-code-review";
@@ -56,6 +57,8 @@ function fake(opts: {
   state?: string;
   review?: () => ClaudeResult;
   judge?: () => ClaudeResult;
+  /** Reply to `claude code-review eval find` (what intake calls). */
+  find?: () => ClaudeResult;
   df?: string;
   missingHead?: boolean;
   confirm?: boolean;
@@ -99,7 +102,7 @@ function fake(opts: {
         return (opts.judge ?? (() => JUDGE_OK))();
       }
       calls.push({ kind: "other", args });
-      return { ok: false, error: "unexpected" };
+      return (opts.find ?? (() => ({ ok: false, error: "unexpected" })))();
     },
     createWorktree: async () => undefined,
     removeWorktree: async () => undefined,
@@ -632,6 +635,232 @@ describe("code-review eval CLI", () => {
     f.out.length = 0;
     await main(["compare", a, b], f.deps);
     expect(text(f)).toMatch(/Models differ: claude-a → claude-b/);
+  });
+
+  const editRun = (
+    f: Fake,
+    id: string,
+    edit: (r: Record<string, unknown>) => void,
+  ) => {
+    const file = path.join(RESULTS, id, "run.json");
+    const run = JSON.parse(f.files.get(file) ?? "{}");
+    edit(run);
+    f.files.set(file, JSON.stringify(run));
+  };
+
+  it("compare refuses runs scored by judges with different instructions", async () => {
+    const f = fake({ state: FROZEN });
+    await main(["run", "--yes"], f.deps);
+    await main(["run", "--yes"], f.deps);
+    const [a, b] = ids(f);
+    f.out.length = 0;
+    expect(await main(["compare", a, b], f.deps)).toBe(0);
+    expect(text(f)).toMatch(/Verdict/);
+    expect(text(f)).not.toMatch(/judge/i);
+
+    editRun(f, a, (r) => (r.judgeKey = "older"));
+    f.out.length = 0;
+    expect(await main(["compare", a, b], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/Not compared: the judge's instructions changed/);
+    expect(text(f)).not.toMatch(/Verdict|Tuning/);
+  });
+
+  it("compare still reads runs from before the judge was recorded, and says so", async () => {
+    const f = fake({ state: FROZEN });
+    await main(["run", "--yes"], f.deps);
+    await main(["run", "--yes"], f.deps);
+    const [a, b] = ids(f);
+    for (const gone of [[a], [a, b]]) {
+      for (const id of gone) editRun(f, id, (r) => delete r.judgeKey);
+      f.out.length = 0;
+      expect(await main(["compare", a, b], f.deps)).toBe(0);
+      expect(text(f)).toContain(
+        `Judge instructions not recorded for ${gone.join(", ")}`,
+      );
+      expect(text(f)).toMatch(/Verdict/);
+    }
+  });
+
+  it("run --continue refuses when the judge's instructions changed since the run", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "boom" } : REVIEW_OK),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    const [id] = ids(f);
+    editRun(f, id, (r) => (r.judgeKey = "older"));
+    f.calls.length = 0;
+    f.out.length = 0;
+    expect(await main(["run", "--continue", id, "--yes"], f.deps)).toBe(1);
+    expect(text(f)).toMatch(/judge's instructions changed since run/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("run --continue never stamps today's judge on a run that recorded none", async () => {
+    let n = 0;
+    const f = fake({
+      state: FROZEN,
+      review: () => (n++ === 0 ? { ok: false, error: "boom" } : REVIEW_OK),
+    });
+    await main(["run", "--reps", "2", "--yes"], f.deps);
+    const [id] = ids(f);
+    editRun(f, id, (r) => delete r.judgeKey);
+    expect(await main(["run", "--continue", id, "--yes"], f.deps)).toBe(0);
+    const run = JSON.parse(f.files.get(runJsons(f)[0]) ?? "{}");
+    expect(run.results).toHaveLength(2);
+    expect(run).not.toHaveProperty("judgeKey");
+  });
+
+  describe("run --sample", () => {
+    const bug = (n: number) =>
+      CASES_YAML.slice(CASES_YAML.indexOf("  - name")).replace(
+        "pr-1",
+        `pr-${n}`,
+      );
+    const healthy = (n: number) =>
+      bug(n).replace(/expected_findings:[\s\S]*$/, "expected_findings: []\n");
+    const BUGS = [1, 2, 3, 4];
+    const CLEAN = [11, 12, 13, 14];
+    const ALL = [...BUGS.map(bug), ...CLEAN.map(healthy)];
+    const STATE_ALL =
+      "reviewers:\n" +
+      [...BUGS, ...CLEAN].map((n) => `  pr-${n}: [code-reviewer]\n`).join("");
+    const sampled = async (argv: string[], blocks = ALL) => {
+      const f = fake({
+        state: STATE_ALL,
+        judge: () => ({ ok: true, stdout: env({ matches: [], extras: [] }) }),
+      });
+      f.files.set(CASES, `cases:\n${blocks.join("")}`);
+      const code = await main(["run", "--reps", "1", ...argv], f.deps);
+      const [file] = runJsons(f);
+      return { f, code, run: JSON.parse(f.files.get(file) ?? "null") };
+    };
+    const split = (names: string[]) => {
+      const bugs = names.filter((n) => BUGS.some((b) => n === `pr-${b}`));
+      return [bugs.length, names.length - bugs.length];
+    };
+
+    it("takes half bug and half healthy cases, the odd one a bug", async () => {
+      for (const [n, want] of [
+        [1, [1, 0]],
+        [4, [2, 2]],
+        [5, [3, 2]],
+      ] as const) {
+        const { code, run, f } = await sampled(["--sample", `${n}`, "--yes"]);
+        expect(code).toBe(0);
+        expect(split(run.cases), `sample ${n}`).toEqual(want);
+        expect(run.sample).toBe(n);
+        expect(text(f)).toContain(`cases: ${n} (sample of 8)`);
+        expect(f.calls.filter((c) => c.kind === "review")).toHaveLength(n);
+        expect(run.results.map((r: { case: string }) => r.case).sort()).toEqual(
+          [...run.cases].sort(),
+        );
+      }
+    });
+
+    it("picks the same cases whatever their order in the file", async () => {
+      const a = await sampled(["--sample", "4", "--yes"]);
+      const b = await sampled(["--sample", "4", "--yes"], [...ALL].reverse());
+      expect([...b.run.cases].sort()).toEqual([...a.run.cases].sort());
+    });
+
+    it("runs every case without the flag, and records no sample", async () => {
+      const { run } = await sampled(["--yes"]);
+      expect(run.cases).toHaveLength(8);
+      expect(run.sample).toBeNull();
+    });
+
+    it("refuses a size that is not a positive whole number", async () => {
+      for (const bad of ["0", "-2", "1.5", "six"]) {
+        const { f, code, run } = await sampled(["--sample", bad, "--yes"]);
+        expect(code, bad).toBe(1);
+        expect(text(f)).toMatch(/--sample needs a positive whole number/);
+        expect(run).toBeNull();
+        expect(f.calls).toHaveLength(0);
+      }
+    });
+
+    it("is never compared with a run of other cases", async () => {
+      const { f } = await sampled(["--sample", "4", "--yes"]);
+      await main(["run", "--reps", "1", "--yes"], f.deps);
+      const [a, b] = ids(f);
+      f.out.length = 0;
+      expect(await main(["compare", a, b], f.deps)).toBe(1);
+      expect(text(f)).toMatch(/different cases/);
+    });
+  });
+
+  describe("intake", () => {
+    const FIND = readFileSync(
+      path.join(__dirname, "fixtures/code-review-find.json"),
+      "utf8",
+    );
+    const STATE_WITH_LABEL = `${FROZEN}split:
+  pr-1: tuning
+labels:
+  - id: 2026-12-20T10-00-00-000Z:pr-1.0.0
+    case: pr-1
+    file: b.ts
+    line: 9
+    summary: missing await
+    verdict: real
+`;
+
+    it("lists app and tooling fixes apart, and saves nothing without --yes", async () => {
+      const f = fake({
+        state: FROZEN,
+        find: () => ({ ok: true, stdout: FIND }),
+      });
+      expect(await main(["intake"], f.deps)).toBe(0);
+      expect(f.calls.map((c) => c.args)).toEqual([
+        ["code-review", "eval", "find", "--limit", "60"],
+      ]);
+      const [app, tooling] = text(f).split("Tooling fixes (3):");
+      expect(app).toMatch(/^App fixes \(4\):/);
+      expect(app).toMatch(/ {2}#2266 \d{4}-\d{2}-\d{2} \S/);
+      expect(app).toMatch(/ {6}suspect #\d+ \(\w+\) \S/);
+      expect(tooling).toMatch(/#2412 /);
+      expect(f.files.get(STATE)).toBe(FROZEN);
+    });
+
+    it("--yes saves the time from before the search and keeps the rest", async () => {
+      const { loadHarnessState } = await import("../code-review/cases");
+      let searchedAt = "";
+      const f: Fake = fake({
+        state: STATE_WITH_LABEL,
+        find: () => {
+          searchedAt = f.deps.now().toISOString();
+          return { ok: true, stdout: FIND };
+        },
+      });
+      expect(await main(["intake", "--yes"], f.deps)).toBe(0);
+      const before = loadHarnessState(STATE_WITH_LABEL);
+      const after = loadHarnessState(f.files.get(STATE) ?? null);
+      expect(Date.parse(after.lastIntake ?? "")).toBeLessThan(
+        Date.parse(searchedAt),
+      );
+      expect(before.labels).toHaveLength(1);
+      expect({ ...after, lastIntake: null }).toEqual(before);
+
+      // Everything in the fixture landed before that, so nothing is new now.
+      f.out.length = 0;
+      expect(await main(["intake"], f.deps)).toBe(0);
+      expect(text(f)).toBe("App fixes (0):\nTooling fixes (0):");
+    });
+
+    it("leaves the last intake alone when the search fails or is unreadable", async () => {
+      for (const [reply, message] of [
+        [{ ok: false, error: "timed out" }, /eval find failed: timed out/],
+        [{ ok: true, stdout: "not json" }, /JSON/],
+        [{ ok: true, stdout: '{"nope":1}' }, /candidates/],
+      ] as [ClaudeResult, RegExp][]) {
+        const f = fake({ state: FROZEN, find: () => reply });
+        expect(await main(["intake", "--yes"], f.deps)).toBe(1);
+        expect(text(f)).toMatch(message);
+        expect(f.files.get(STATE)).toBe(FROZEN);
+      }
+    });
   });
 
   it("cleanup needs a run id or --all", async () => {
