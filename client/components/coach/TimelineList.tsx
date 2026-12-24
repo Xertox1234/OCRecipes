@@ -28,6 +28,7 @@ import {
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, Spacing } from "@/constants/theme";
+import { AI_NOTICE_TEXT, type TimelineListRow } from "./ai-notice-utils";
 import {
   type TimelineRow,
   isAwayFromEnd,
@@ -56,7 +57,7 @@ export function TimelineList({
   ref?: React.Ref<TimelineListHandle>;
   /** Anything outside `rows` that rows draw from: a change redraws them. */
   extraData?: unknown;
-  rows: TimelineRow[];
+  rows: TimelineListRow[];
   renderMessage: (row: MessageRow) => React.ReactElement | null;
   /** The live exchange (a question just sent, the reply streaming in). */
   footer?: React.ReactElement | null;
@@ -99,7 +100,7 @@ export function TimelineList({
   useEffect(reportWatched, [reportWatched]);
 
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: OnViewableItemsChangedInfo<TimelineRow>) => {
+    ({ viewableItems }: OnViewableItemsChangedInfo<TimelineListRow>) => {
       onTopDayChange(topVisibleDay(viewableItems));
       visibleRef.current = visibleMessageIds(viewableItems);
       reportWatched();
@@ -108,9 +109,11 @@ export function TimelineList({
   );
 
   const renderItem = useCallback(
-    ({ item }: LegendListRenderItemProps<TimelineRow>) =>
+    ({ item }: LegendListRenderItemProps<TimelineListRow>) =>
       item.kind === "day" ? (
         <DayDivider label={item.label} />
+      ) : item.kind === "notice" ? (
+        <AiNotice />
       ) : (
         renderMessage(item)
       ),
@@ -159,12 +162,29 @@ function DayDivider({ label }: { label: string }) {
   );
 }
 
+/** Always drawn, never folded or switched off (owner ruling 2026-12-24). */
+function AiNotice() {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.noticeRow}>
+      <ThemedText
+        type="caption"
+        style={[styles.noticeText, { color: theme.textSecondary }]}
+      >
+        {AI_NOTICE_TEXT}
+      </ThemedText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
   dayRow: { alignItems: "center", paddingVertical: Spacing.md },
+  noticeRow: { alignItems: "center", paddingBottom: Spacing.md },
+  noticeText: { textAlign: "center" },
   dayChip: {
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,

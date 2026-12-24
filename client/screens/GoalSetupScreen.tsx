@@ -272,7 +272,7 @@ export default function GoalSetupScreen() {
   const { consented, grant: grantConsent } = useHealthConsent();
   const { confirm, ConfirmationModal, behindContentA11yProps } =
     useConfirmationModal();
-  const { updateUser } = useAuthContext();
+  const { updateUser, checkAuth } = useAuthContext();
   const canSetMacros = usePremiumFeature("macroGoals");
   // While the plan is unknown the fields stay read-only (a free user's typed
   // macros would not save) but say nothing about Premium: the user may be
@@ -396,6 +396,9 @@ export default function GoalSetupScreen() {
       return response.json() as Promise<CalculatedGoals>;
     },
     onSuccess: (data) => {
+      // The age is saved now, also if the goals never are: the Coach's AI
+      // notice goes by whether the user is under 18.
+      void checkAuth();
       setCalculatedGoals(data);
       caloriesField.setValue(data.dailyCalories.toString());
       proteinField.setValue(data.dailyProtein.toString());

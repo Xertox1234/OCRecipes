@@ -16,6 +16,8 @@ export interface User {
   onboardingCompleted?: boolean;
   subscriptionTier?: SubscriptionTier;
   measurementUnit?: MeasurementUnit;
+  /** The profile holds an age under 18. Missing from an older server. */
+  under18?: boolean;
 }
 
 /**

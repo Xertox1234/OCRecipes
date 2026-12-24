@@ -109,6 +109,11 @@ import {
   type TimelineListHandle,
 } from "@/components/coach/TimelineList";
 import {
+  AI_NOTICE_TEXT,
+  aiNoticeEveryMs,
+} from "@/components/coach/ai-notice-utils";
+import { useAiNoticeRows } from "@/hooks/useAiNoticeRows";
+import {
   buildTimelineRows,
   dayLabel,
   timelineBody,
@@ -184,8 +189,11 @@ export default function CoachHomeScreen() {
 
   const timeline = useCoachTimeline();
   const tz = getDeviceTimezone();
-  // "Now" for the day labels, refreshed when the app comes back, so Today
-  // and Yesterday stay right across midnight.
+  // Noon today, for the day labels: Today and Yesterday stay right across
+  // midnight, also in a chat left open.
+  const today = useLocalToday();
+  const labelDay = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  // When the app last came to the front.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -198,8 +206,8 @@ export default function CoachHomeScreen() {
     [timeline.data],
   );
   const rows = useMemo(
-    () => buildTimelineRows(pages, now, tz),
-    [pages, now, tz],
+    () => buildTimelineRows(pages, labelDay, tz),
+    [pages, labelDay, tz],
   );
   const listRef = useRef<TimelineListHandle>(null);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -249,7 +257,6 @@ export default function CoachHomeScreen() {
   // card wherever it is. Older cards fold to receipts.
   const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
   // The docked "Today" line steps aside while today's day log is on screen.
-  const today = useLocalToday();
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
   const sheets = useCoachHomeSheets();
@@ -304,6 +311,8 @@ export default function CoachHomeScreen() {
     screenContext: cook ? cookQuestionContext(cook, cookedRecipe) : undefined,
   });
 
+  const isFocused = useIsFocused();
+  const { user } = useAuthContext();
   const body = timelineBody({
     rowCount: rows.length,
     sending: sentText !== null,
@@ -323,7 +332,6 @@ export default function CoachHomeScreen() {
 
   // The recipe cooked in the chat has its step over the timeline, or is docked
   // above the message box. Sending anything docks it, so the answer can be read.
-  const { user } = useAuthContext();
   const userId = user?.id != null ? String(user.id) : null;
   useEffect(() => {
     // Docked where it was, if the app was closed while cooking. Again when the
@@ -353,7 +361,6 @@ export default function CoachHomeScreen() {
     dayLogVisible,
   });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
-  const isFocused = useIsFocused();
 
   // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
   // with the bar and Stop above the message box while it runs.
@@ -418,6 +425,26 @@ export default function CoachHomeScreen() {
   });
   // Nothing is read aloud into it.
   const micOn = talk.mode !== "off" || voice.active;
+
+  // Only the list draws the notices: everything else reads the plain rows.
+  const listRows = useAiNoticeRows({
+    rows,
+    loaded: timeline.data !== undefined,
+    hasOlder: hasNextPage,
+    sending: sentText !== null,
+    visible:
+      isFocused &&
+      !atStep &&
+      !showUpgrade &&
+      !voice.noticeOpen &&
+      !menuOpen &&
+      !plusMenu.open &&
+      !sheets.anyOpen,
+    quiet: micOn,
+    everyMs: aiNoticeEveryMs(user?.under18),
+    now: labelDay,
+    tz,
+  });
 
   // A tap at the step keeps listening for the words, on the phone only, until
   // the next tap. A screen reader would talk into it, so there a tap asks the
@@ -713,7 +740,7 @@ export default function CoachHomeScreen() {
         style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
       >
         <ThemedText type="small" style={styles.dayText}>
-          {topDay && awayFromEnd ? dayLabel(topDay, now, tz) : "Today"}
+          {topDay && awayFromEnd ? dayLabel(topDay, labelDay, tz) : "Today"}
         </ThemedText>
       </View>
       <HeaderButton
@@ -826,6 +853,7 @@ export default function CoachHomeScreen() {
                     <KitText variant="secondary">
                       Snap a meal, ask for a recipe, or plan the week.
                     </KitText>
+                    <KitText variant="secondary">{AI_NOTICE_TEXT}</KitText>
                   </View>
                 ) : (
                   <OpenWeekContext.Provider value={sheets.openWeek}>
@@ -833,7 +861,7 @@ export default function CoachHomeScreen() {
                       <CoachGroceryContext.Provider value={groceries}>
                         <TimelineList
                           ref={listRef}
-                          rows={rows}
+                          rows={listRows}
                           renderMessage={renderMessage}
                           extraData={rowContext}
                           footer={liveFooter}

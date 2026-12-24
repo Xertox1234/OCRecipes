@@ -22,6 +22,7 @@ import { registerPushToken } from "@/lib/push-token-registration";
 import { clearOfflineQueue } from "@/lib/offline-queue";
 import { clearHomeActionsState } from "@/lib/home-actions-storage";
 import { clearFeatureTipsState } from "@/lib/feature-tips-storage";
+import { clearAiNotices } from "@/lib/ai-notice-log";
 import { clearChatCook } from "@/lib/chat-cook-session";
 import { clearBriefSeen } from "@/lib/coach-brief-seen";
 import { clearCoachDisclaimerDismissed } from "@/lib/coach-disclaimer-storage";
@@ -204,6 +205,8 @@ export async function clearDurableLocalState(): Promise<boolean> {
     if (!(await clearBriefSeen())) ok = false;
     // The recipe being cooked in the chat, its step and timers.
     if (!(await clearChatCook())) ok = false;
+    // When "Your Coach is AI" was last shown: the next person is told too.
+    if (!(await clearAiNotices())) ok = false;
     // The Coach AI disclaimer's dismissal: one global key, so the next account
     // on this phone would otherwise never see the disclaimer.
     if (!(await clearCoachDisclaimerDismissed())) ok = false;
