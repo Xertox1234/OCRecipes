@@ -394,6 +394,24 @@ describe("code-review eval CLI", () => {
       expect(judge?.args.at(-1)).not.toContain("The probe finished.");
     });
 
+    it.each(["", " \n"])(
+      "keeps the review when the later reply is empty (%j)",
+      async (last) => {
+        const f = fake({
+          state: FROZEN,
+          review: () => replies(last, [review("the bug")]),
+        });
+        expect(await main(["run", "--reps", "1", "--yes"], f.deps)).toBe(0);
+        expect(savedReply(f)).toBe(review("the bug"));
+      },
+    );
+
+    it("still says so when no reply has any text", async () => {
+      const f = fake({ state: FROZEN, review: () => replies("", []) });
+      expect(await main(["run", "--reps", "1", "--yes"], f.deps)).toBe(1);
+      expect(text(f)).toMatch(/reviewer returned no text/);
+    });
+
     it("takes the latest review when there are several", async () => {
       const revised = fake({
         state: FROZEN,
