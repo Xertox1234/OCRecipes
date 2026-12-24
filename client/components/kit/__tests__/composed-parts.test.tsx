@@ -1,0 +1,173 @@
+// @vitest-environment jsdom
+import React from "react";
+import { StyleSheet } from "react-native";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderComponent } from "../../../../test/utils/render-component";
+import { contrastRatio } from "../../../../test/utils/wcag-contrast";
+import { reactProps } from "../../../../test/utils/react-props";
+import { Colors } from "@/constants/theme";
+import { Button, Chart, ListRow, Picture, PictureChoice } from "..";
+
+const { selection } = vi.hoisted(() => ({ selection: vi.fn() }));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({ selection, impact: vi.fn(), notification: vi.fn() }),
+}));
+
+const week = [88, 104, null, 0].map((value, i) => ({
+  label: ["Mon", "Tue", "Wed", "Thu"][i],
+  spoken: ["Monday", "Tuesday", "Wednesday", "Thursday"][i],
+  value,
+}));
+
+describe("Chart", () => {
+  it("is one picture that says every day and the goal", () => {
+    renderComponent(
+      <Chart
+        label="Protein by day"
+        points={week}
+        goal={130}
+        unit="g"
+        spokenUnit="grams"
+      />,
+    );
+    expect(
+      screen.getByLabelText(
+        "Protein by day. Monday, 88 grams. Tuesday, 104 grams. Wednesday, nothing logged. Thursday, 0 grams. Goal 130 grams",
+      ),
+    ).toBeDefined();
+    expect(screen.getByText("Goal 130 g")).toBeDefined();
+  });
+
+  it("shows a dash, not a bar, for a day with nothing recorded", () => {
+    renderComponent(<Chart label="Protein" points={week} unit="g" />);
+    expect(screen.getAllByTestId("chart-bar")).toHaveLength(3);
+    expect(screen.getByText("–")).toBeDefined();
+    expect(screen.getByText("0")).toBeDefined();
+    expect(screen.queryByText(/Goal/)).toBeNull();
+  });
+
+  it("names only the ends of a stretch longer than a week", () => {
+    const points = Array.from({ length: 28 }, (_, i) => ({
+      label: `Dec ${i + 1}`,
+      spoken: `December ${i + 1}`,
+      value: 1000 + i,
+    }));
+    renderComponent(<Chart label="Calories" points={points} unit="kcal" />);
+    expect(screen.getByText("Dec 1")).toBeDefined();
+    expect(screen.getByText("Dec 28")).toBeDefined();
+    expect(screen.queryByText("Dec 2")).toBeNull();
+    expect(screen.queryByText("1,001")).toBeNull();
+  });
+
+  it.each(["light", "dark"] as const)(
+    "has readable numbers in the bars in %s mode",
+    (mode) => {
+      const c = Colors[mode];
+      expect(
+        contrastRatio(c.backgroundRoot, c.successOnSecondary),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(c.successOnSecondary, c.backgroundSecondary),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+describe("ListRow", () => {
+  it("reads its words as one, with the button apart", () => {
+    const onPress = vi.fn();
+    renderComponent(
+      <ListRow
+        title="Chicken pasta"
+        detail="35 min · 610 cal"
+        spoken="Chicken pasta, 35 minutes, 610 calories"
+        pictureUrl={null}
+        action={
+          <Button
+            size="compact"
+            onPress={onPress}
+            accessibilityLabel="Open Chicken pasta"
+          >
+            Open
+          </Button>
+        }
+      />,
+    );
+    const words = screen.getByLabelText(
+      "Chicken pasta, 35 minutes, 610 calories",
+    );
+    const button = screen.getByLabelText("Open Chicken pasta");
+    expect(words.contains(button)).toBe(false);
+    fireEvent.click(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what it shows when no other words are given", () => {
+    renderComponent(<ListRow title="2 onions" value="Have it" />);
+    expect(screen.getByLabelText("2 onions, Have it")).toBeDefined();
+  });
+});
+
+describe("Picture", () => {
+  it("is named only when nothing beside it says what it shows", () => {
+    const { unmount } = renderComponent(
+      <Picture url={null} alt="Bean chili" />,
+    );
+    expect(screen.getByLabelText("Bean chili")).toBeDefined();
+    unmount();
+    renderComponent(<Picture url={null} />);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+});
+
+describe("PictureChoice", () => {
+  const options = ["Lemon salmon", "Bean chili", "Pasta"].map((title) => ({
+    title,
+    imageUrl: null,
+    facts: [
+      { label: "Protein", value: "38 g", spoken: "38 grams of protein" },
+      { label: "To buy", value: "Nothing" },
+    ],
+  }));
+
+  it("is a radio group that ticks and reports the place picked", () => {
+    const onChange = vi.fn();
+    renderComponent(
+      <PictureChoice
+        label="Saturday dinner"
+        options={options.slice(0, 2)}
+        selected={0}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("radiogroup")).toBeDefined();
+    const salmon = screen.getByLabelText(
+      "Lemon salmon, 38 grams of protein, To buy Nothing",
+    );
+    expect(salmon.getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByLabelText(/^Bean chili/).getAttribute("aria-checked"),
+    ).toBe("false");
+    fireEvent.click(screen.getByLabelText(/^Bean chili/));
+    expect(onChange).toHaveBeenCalledWith(1);
+    expect(selection).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [2, "row"],
+    [3, "column"],
+  ])("lays %i out in a %s", (count, direction) => {
+    renderComponent(
+      <PictureChoice
+        label="Dinner"
+        options={options.slice(0, count)}
+        selected={0}
+        onChange={vi.fn()}
+      />,
+    );
+    const style = StyleSheet.flatten(
+      reactProps(screen.getByRole("radiogroup")).style as object,
+    );
+    expect(style).toMatchObject({ flexDirection: direction });
+  });
+});

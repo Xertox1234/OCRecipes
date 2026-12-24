@@ -1,0 +1,60 @@
+import { chartGeometry, chartSpoken, type ChartPoint } from "../chart-utils";
+
+const day = (spoken: string, value: number | null): ChartPoint => ({
+  label: spoken.slice(0, 3),
+  spoken,
+  value,
+});
+
+describe("chartGeometry", () => {
+  it("scales the bars and the goal line together, with room on top", () => {
+    const g = chartGeometry([day("Monday", 50), day("Tuesday", 100)], 200, 110);
+    expect(g.bars[0]).toBeCloseTo(25);
+    expect(g.bars[1]).toBeCloseTo(50);
+    expect(g.goal).toBeCloseTo(100);
+  });
+
+  it("keeps a bar over the goal on the chart", () => {
+    const g = chartGeometry([day("Monday", 400)], 100, 110);
+    expect(g.bars[0]).toBeCloseTo(100);
+    expect(g.goal).toBeCloseTo(25);
+  });
+
+  it("gives a day with nothing recorded no bar, and a zero one of no height", () => {
+    const g = chartGeometry([day("Monday", null), day("Tuesday", 0)], null, 96);
+    expect(g).toEqual({ bars: [null, 0], goal: null });
+  });
+});
+
+describe("chartSpoken", () => {
+  it("says each day of a week, and which have nothing logged", () => {
+    expect(
+      chartSpoken(
+        "Protein",
+        [day("Monday", 1088.4), day("Tuesday", null), day("Wednesday", 0)],
+        130,
+        "grams",
+      ),
+    ).toBe(
+      "Protein. Monday, 1,088 grams. Tuesday, nothing logged. Wednesday, 0 grams. Goal 130 grams",
+    );
+  });
+
+  it("says the range of a longer stretch", () => {
+    const points = [
+      ...Array.from({ length: 6 }, () => day("Sunday", null)),
+      day("Monday", 90),
+      day("Tuesday", 60),
+    ];
+    expect(chartSpoken("Protein", points, null, "grams")).toBe(
+      "Protein. 2 of 8 days logged. Lowest 60 grams, Tuesday. Highest 90 grams, Monday",
+    );
+  });
+
+  it("has no range with nothing logged", () => {
+    const points = Array.from({ length: 8 }, () => day("Sunday", null));
+    expect(chartSpoken("Protein", points, null, "grams")).toBe(
+      "Protein. 0 of 8 days logged",
+    );
+  });
+});
