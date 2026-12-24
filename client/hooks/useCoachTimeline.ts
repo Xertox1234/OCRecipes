@@ -21,7 +21,7 @@ import {
 
 export const MAIN_COACH_KEY = ["/api/chat/main"] as const;
 export const COACH_TIMELINE_KEY = ["/api/chat/timeline"] as const;
-const PAGE_SIZE = 50;
+export const TIMELINE_PAGE_SIZE = 50;
 
 /** The id of the user's main coach conversation (found or made once). */
 export function useMainCoachConversation() {
@@ -43,7 +43,7 @@ export async function fetchTimelinePage(
   place?: TimelinePlace,
   signal?: AbortSignal,
 ): Promise<TimelinePage> {
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  const params = new URLSearchParams({ limit: String(TIMELINE_PAGE_SIZE) });
   for (const [key, value] of Object.entries(place ?? {})) {
     params.set(key, String(value));
   }

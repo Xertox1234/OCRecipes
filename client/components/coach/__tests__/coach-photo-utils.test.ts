@@ -139,3 +139,11 @@ describe("coachPhotoFailure", () => {
     });
   });
 });
+
+describe("coachPhotoFailure for a chat that is gone", () => {
+  it.each(["photo", "barcode"] as const)("says so for a %s", (kind) => {
+    const gone = new ApiError("x", ErrorCode.NOT_FOUND);
+    expect(coachPhotoFailure(gone, kind).chatGone).toBe(true);
+    expect(coachPhotoFailure(new Error("x"), kind).chatGone).toBeUndefined();
+  });
+});

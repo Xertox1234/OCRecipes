@@ -101,6 +101,18 @@ describe("useCoachPhotoSend", () => {
       expect(uploadPhotoToCoach).not.toHaveBeenCalled();
     });
 
+    it("deletes the recovered photo on Discard", async () => {
+      vi.mocked(deleteAsync).mockResolvedValue(undefined);
+      const { call } = await mountWithRecovered("file:///lost.jpg");
+      const discard = ((call?.[2] ?? []) as AlertButton[]).find(
+        (b) => b.text === "Discard",
+      );
+      act(() => void discard?.onPress?.());
+      expect(deleteAsync).toHaveBeenCalledWith("file:///lost.jpg", {
+        idempotent: true,
+      });
+    });
+
     it("sends the recovered photo like a picked one on Send", async () => {
       vi.mocked(uploadPhotoToCoach).mockResolvedValue("I found 1 food.");
       const { call, args, result } =

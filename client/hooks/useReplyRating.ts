@@ -9,7 +9,6 @@ import {
 } from "@/components/coach/reply-feedback-utils";
 import {
   readChatMessageFeedback,
-  type ChatMessageFeedback,
   type ChatMessageFeedbackRating,
   type ChatMessageFeedbackReason,
 } from "@shared/constants/chat-message-feedback";
@@ -73,16 +72,17 @@ export function useReplyRating({
     const result = await (
       body
         ? apiRequest("PUT", url, body).then(
+            // Undefined: saved, but the answer can't be read.
             async (res) =>
-              ((await res.json()) as { feedback: ChatMessageFeedback })
-                .feedback,
+              readChatMessageFeedback(await res.json()) ?? undefined,
           )
         : apiRequest("DELETE", url).then(() => null)
     ).then(
       (feedback) => ({ ok: true as const, feedback }),
       () => ({ ok: false as const, feedback: null }),
     );
-    if (result.ok)
+    // An unreadable answer is not written in: the next read brings the rating.
+    if (result.ok && result.feedback !== undefined)
       patchFeedbackInCaches(
         queryClient,
         conversationId,

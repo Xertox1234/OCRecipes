@@ -554,3 +554,23 @@ describe("useCoachHomeTurn", () => {
     });
   });
 });
+
+describe("useCoachHomeTurn after the screen is gone", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+  });
+
+  it("starts no later refresh", async () => {
+    vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(false);
+    main.data = { id: 7 };
+    const { result, unmount } = setup();
+    await act(async () => void (await result.current.send("a soup")));
+    const done = stream.options?.onDone;
+    unmount();
+    await act(async () => done?.("Try this soup."));
+    expect(refreshCoachTimeline).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

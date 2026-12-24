@@ -282,7 +282,14 @@ export function useCoachPhotoSend(args: Args) {
         "Send the photo you just took?",
         "The app closed while the camera was open, but your photo was saved.",
         [
-          { text: "Discard", style: "cancel" },
+          {
+            text: "Discard",
+            style: "cancel",
+            // The picker's copy would otherwise stay in the cache.
+            onPress: () => {
+              deleteAsync(uri, { idempotent: true }).catch(() => {});
+            },
+          },
           {
             text: "Send",
             onPress: () => {

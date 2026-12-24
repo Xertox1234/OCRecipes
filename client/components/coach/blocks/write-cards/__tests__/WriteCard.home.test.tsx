@@ -29,6 +29,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({
     invalidateQueries: invalidate,
+    // No timeline cached: a save refetches all of it.
+    getQueryData: () => undefined,
     getQueryState: () => ({ isInvalidated: !chat.read }),
     getQueryCache: () => ({
       subscribe: (hear: (event: unknown) => void) => {
