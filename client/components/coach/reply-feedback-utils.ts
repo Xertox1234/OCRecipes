@@ -64,8 +64,9 @@ export function patchFeedbackInCaches(
     chatMessagesKey(conversationId),
     (old) => (old ? patchList(old, messageId, feedback) : old),
   );
-  queryClient.setQueryData<InfiniteData<TimelinePage>>(
-    COACH_TIMELINE_KEY,
+  // And in a stretch of the past, keyed under it.
+  queryClient.setQueriesData<InfiniteData<TimelinePage>>(
+    { queryKey: COACH_TIMELINE_KEY },
     (old) =>
       old
         ? {

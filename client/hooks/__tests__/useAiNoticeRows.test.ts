@@ -34,6 +34,7 @@ const base = {
   everyMs: 3 * HOUR,
   now: new Date(start),
   tz,
+  past: null as Parameters<typeof useAiNoticeRows>[0]["past"],
 };
 const say = vi.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
 const read = vi.spyOn(log, "readAiNotices");
@@ -46,7 +47,7 @@ async function open(props: Partial<typeof base> = {}) {
   // The log is read, then the notice is due.
   await pass(0);
   await pass(0);
-  return { ...hook, keys: () => hook.result.current.map((r) => r.key) };
+  return { ...hook, keys: () => hook.result.current.rows.map((r) => r.key) };
 }
 const pass = (ms: number) =>
   act(async () => {
@@ -160,6 +161,50 @@ describe("useAiNoticeRows", () => {
     expect(keys().at(-1)).toBe("ai-after-1");
     expect(say).not.toHaveBeenCalled();
     rerender(base);
+    expect(say).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useAiNoticeRows in the past", () => {
+  it("draws the past with its notices, and one due now outside the rows", async () => {
+    read.mockResolvedValue([{ after: 1, at: start - 2 * HOUR }]);
+    const past = { rows: chat(2), hasOlder: false, hasNewer: true };
+    const hook = await open({ rows: chat(60), past });
+    const drawn = ["day-2026-12-16", "msg-1", "ai-after-1", "msg-2"];
+    expect(hook.keys()).toEqual(drawn);
+    expect(hook.result.current.dueInPast).toBe(false);
+
+    await pass(HOUR);
+    expect(hook.keys()).toEqual(drawn);
+    expect(hook.result.current.dueInPast).toBe(true);
+    expect(say).toHaveBeenCalledTimes(1);
+    // Written down where the chat stood: after the newest message.
+    expect(save.mock.calls[0][0].at(-1)).toMatchObject({ after: 60 });
+
+    hook.rerender({ ...base, rows: chat(60), past: null });
+    await pass(0);
+    expect(hook.result.current.dueInPast).toBe(false);
+    expect(hook.keys().at(-1)).toBe("ai-after-60");
+    // The next look at the past starts without it.
+    hook.rerender({ ...base, rows: chat(60), past });
+    expect(hook.result.current.dueInPast).toBe(false);
+  });
+
+  it("doesn't show the same one twice at the end of the past", async () => {
+    read.mockResolvedValue([{ after: 2, at: start - 3 * HOUR }]);
+    const past = { rows: chat(2), hasOlder: false, hasNewer: false };
+    const hook = await open({ rows: chat(2), past });
+    expect(hook.result.current.dueInPast).toBe(true);
+    expect(hook.keys()).not.toContain("ai-after-2");
+    hook.rerender({ ...base, rows: chat(2), past: null });
+    expect(hook.keys().at(-1)).toBe("ai-after-2");
+  });
+
+  it("says it again when today's end already has one", async () => {
+    read.mockResolvedValue([{ after: 60, at: start - 3 * HOUR }]);
+    const past = { rows: chat(2), hasOlder: false, hasNewer: true };
+    const hook = await open({ rows: chat(60), past });
+    expect(hook.result.current.dueInPast).toBe(true);
     expect(say).toHaveBeenCalledTimes(1);
   });
 });

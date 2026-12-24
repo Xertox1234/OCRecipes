@@ -275,6 +275,25 @@ export function timelineCards(
 }
 
 /**
+ * The cards in a stretch of the past, all read-only: that is also so for a
+ * live one so far back that the newest messages loaded don't hold it.
+ */
+export function pastCards(
+  raw: ReadonlyMap<number, CoachBlock[]>,
+  isCoachPro: boolean,
+): Map<number, CoachBlock[]> {
+  const closed = [...raw].map(([id, blocks]): [number, CoachBlock[]] => [
+    id,
+    blocks.map((b) =>
+      b.type === "write_card" && b.status === "live"
+        ? { ...b, status: "expired" as const }
+        : b,
+    ),
+  ]);
+  return timelineCards(new Map(closed), isCoachPro);
+}
+
+/**
  * The live write card across the timeline (null: none) and the user's edits
  * to it, sent with the next message so the Coach answers about the card as
  * it stands.

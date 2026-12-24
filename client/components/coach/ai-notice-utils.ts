@@ -35,7 +35,8 @@ export type TimelineListRow =
 /**
  * The notices this phone showed, each where it was: after the message that
  * was the newest then, and before whatever came next. One that belongs above
- * the loaded messages (`hasOlder`) is left out until they load.
+ * the loaded messages (`hasOlder`) or below them (`hasNewer`) is left out
+ * until they load.
  */
 export function withAiNotices(
   rows: readonly TimelineRow[],
@@ -43,6 +44,7 @@ export function withAiNotices(
   hasOlder: boolean,
   now: Date,
   tz: string,
+  hasNewer = false,
 ): TimelineListRow[] {
   const out: TimelineListRow[] = [];
   const waiting = [...shown];
@@ -65,7 +67,7 @@ export function withAiNotices(
   }
 
   const last = waiting.at(-1);
-  if (last) {
+  if (last && !hasNewer) {
     const lastDay = rows.at(-1)?.day ?? "";
     const shownOn = dayKey(new Date(last.at), tz);
     // This phone's clock can be behind the server's: never go back a day.

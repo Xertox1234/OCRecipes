@@ -11,6 +11,7 @@ import React, {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
 } from "react";
 import {
   type NativeScrollEvent,
@@ -31,6 +32,7 @@ import { BorderRadius, Spacing } from "@/constants/theme";
 import { AI_NOTICE_TEXT, type TimelineListRow } from "./ai-notice-utils";
 import {
   type TimelineRow,
+  isAtEnd,
   isAwayFromEnd,
   topVisibleDay,
   visibleMessageIds,
@@ -39,6 +41,12 @@ import {
 export interface TimelineListHandle {
   scrollToEnd: (animated?: boolean) => void;
 }
+
+/**
+ * At the list's default of 0, a row that only touches the edge counts as on
+ * screen, and the row above a day opened at the top names the day before.
+ */
+const ON_SCREEN = { viewAreaCoveragePercentThreshold: 1 };
 
 type MessageRow = Extract<TimelineRow, { kind: "message" }>;
 
@@ -53,6 +61,7 @@ export function TimelineList({
   watchedId = null,
   onWatchedVisibleChange,
   extraData,
+  past,
 }: {
   ref?: React.Ref<TimelineListHandle>;
   /** Anything outside `rows` that rows draw from: a change redraws them. */
@@ -67,6 +76,16 @@ export function TimelineList({
   /** A message to watch: told when it comes on or leaves the screen. */
   watchedId?: number | null;
   onWatchedVisibleChange?: (visible: boolean) => void;
+  /**
+   * A stretch of the past: opens at a row and loads newer messages at its
+   * end, which it never follows. Give each stretch its own `key`.
+   */
+  past?: {
+    startAt: { index: number; viewPosition: number };
+    onLoadNewer: () => void;
+    /** A scroll stopped at the end of what is loaded. */
+    onEnd: () => void;
+  };
 }) {
   const listRef = useRef<LegendListRef>(null);
   useImperativeHandle(ref, () => ({
@@ -74,6 +93,9 @@ export function TimelineList({
       void listRef.current?.scrollToEnd({ animated });
     },
   }));
+
+  // As it opened: the row's index grows as older messages load above it.
+  const [startAt] = useState(past?.startAt);
 
   // Report only changes, not every scroll event.
   const awayRef = useRef(false);
@@ -86,6 +108,14 @@ export function TimelineList({
       }
     },
     [onAwayFromEndChange],
+  );
+
+  const onPastEnd = past?.onEnd;
+  const onScrollStop = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isAtEnd(e.nativeEvent)) onPastEnd?.();
+    },
+    [onPastEnd],
   );
 
   const visibleRef = useRef<ReadonlySet<number>>(new Set());
@@ -133,12 +163,17 @@ export function TimelineList({
       // would carry that into another message.
       recycleItems={false}
       alignItemsAtEnd
-      maintainScrollAtEnd
+      maintainScrollAtEnd={!past}
       maintainVisibleContentPosition
-      initialScrollAtEnd
+      initialScrollAtEnd={!past}
+      initialScrollIndex={startAt}
       onStartReached={onLoadOlder}
       onStartReachedThreshold={0.5}
+      onEndReached={past?.onLoadNewer}
       onScroll={onScroll}
+      onScrollEndDrag={onScrollStop}
+      onMomentumScrollEnd={onScrollStop}
+      viewabilityConfig={ON_SCREEN}
       onViewableItemsChanged={onViewableItemsChanged}
       ListFooterComponent={footer ?? null}
       contentContainerStyle={styles.content}
@@ -163,7 +198,7 @@ function DayDivider({ label }: { label: string }) {
 }
 
 /** Always drawn, never folded or switched off (owner ruling 2026-12-24). */
-function AiNotice() {
+export function AiNotice() {
   const { theme } = useTheme();
   return (
     <View style={styles.noticeRow}>

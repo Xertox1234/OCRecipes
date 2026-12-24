@@ -46,6 +46,7 @@ const {
   phone,
   person,
   notices,
+  past,
 } = vi.hoisted(() => ({
   person: { under18: false },
   /** The AI notices shown so far; the other tests never get an answer. */
@@ -105,9 +106,12 @@ const {
   },
   navigate: vi.fn(),
   timeline: { value: {} as Record<string, unknown> },
+  past: { value: null as object | null, close: vi.fn() },
   turn: {
     sentText: null as string | null,
     screenContext: undefined as string | undefined,
+    pages: [] as { id: number }[][],
+    scrollToEnd: () => {},
   },
   line: {
     props: {} as {
@@ -125,6 +129,10 @@ const {
       onWatchedVisibleChange: (visible: boolean) => void;
       onAwayFromEndChange: (away: boolean) => void;
       extraData: object;
+      footer: React.ReactNode;
+      past?: { startAt: object; onLoadNewer: () => void; onEnd: () => void };
+      onLoadOlder: () => void;
+      onTopDayChange: (day: string | null) => void;
     },
   },
   plus: { disabled: undefined as boolean | undefined, open: false },
@@ -154,12 +162,14 @@ vi.mock("@/navigation/navigationRef", () => ({
 }));
 vi.mock("@/components/coach/CoachChatBase", () => ({
   CoachChatBase: (props: {
+    header?: React.ReactNode;
     children?: React.ReactNode;
     inlineBanner?: React.ReactNode;
     placeholder?: string;
     fieldAdornment?: React.ReactNode;
   }) => (
     <div data-testid="chat" data-placeholder={props.placeholder}>
+      {props.header}
       {props.children}
       {props.inlineBanner}
       {props.fieldAdornment}
@@ -205,9 +215,11 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
   CoachCardHost: (p: {
     content: string;
     askText: string | null;
+    blocks: readonly { type: string; status?: string }[];
     onAction: (action: Record<string, unknown>) => void;
   }) => (
     <div
+      data-status={p.blocks.map((b) => b.status ?? b.type).join()}
       onClick={() => cards.action && p.onAction(cards.action)}
       data-testid="cards"
       data-content={p.content}
@@ -322,6 +334,7 @@ vi.mock("@/hooks/useGroceryRemoval", () => ({
   useGroceryRemovals: () => ({ undo: null }),
 }));
 vi.mock("@/components/coach/TimelineList", () => ({
+  AiNotice: () => <span>Your Coach is AI, not a person.</span>,
   TimelineList: (props: typeof list.props) => {
     list.props = props;
     return (
@@ -346,9 +359,22 @@ vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
 vi.mock("@/hooks/useCoachTimeline", () => ({
   useCoachTimeline: () => timeline.value,
 }));
+vi.mock("@/hooks/useCoachPast", () => ({
+  useCoachPast: () => ({
+    past: past.value,
+    open: vi.fn(),
+    close: past.close,
+  }),
+}));
 vi.mock("@/hooks/useCoachHomeTurn", () => ({
-  useCoachHomeTurn: (p: { screenContext?: string }) => {
+  useCoachHomeTurn: (p: {
+    screenContext?: string;
+    pages: { id: number }[][];
+    scrollToEnd: () => void;
+  }) => {
     turn.screenContext = p.screenContext;
+    turn.pages = p.pages;
+    turn.scrollToEnd = p.scrollToEnd;
     return {
       inputText: "",
       setInputText: vi.fn(),
@@ -491,6 +517,154 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onClosed());
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: in the past", () => {
+  const save = {
+    type: "write_card",
+    kind: "food",
+    cardId: "3f0f8a52-6a53-4a86-9a5e-0b8d2f4f7c11",
+    status: "live",
+    payload: {
+      items: [
+        {
+          name: "Eggs",
+          unitLabel: "egg",
+          perUnit: { calories: 70, protein: 6, carbs: 0, fat: 5 },
+          count: 2,
+          source: "lookup",
+        },
+      ],
+      mealType: "dinner",
+      day: "today",
+    },
+  };
+  const old = {
+    id: 2,
+    role: "assistant",
+    content: "Dinner then.",
+    createdAt: "2026-11-20T19:00:00Z",
+    metadata: { blocks: [save] },
+  };
+  const loadOlder = vi.fn();
+  const loadNewer = vi.fn();
+  const stretch = {
+    key: "past-1",
+    anchor: { around: 2 },
+    pages: [[old]],
+    hasOlder: true,
+    hasNewer: true,
+    loadOlder,
+    loadNewer,
+  };
+  const back = () => screen.queryByText("Back to today");
+  beforeEach(() => {
+    past.close.mockClear();
+    past.value = stretch;
+  });
+  afterEach(() => {
+    past.value = null;
+    turn.sentText = null;
+  });
+
+  it("draws only that stretch, and what is live stays with today's", () => {
+    turn.sentText = "and now?";
+    render(<CoachHomeScreen />);
+    expect(list.props.rows.map((r) => r.key)).toEqual([
+      "day-2026-11-20",
+      "msg-2",
+    ]);
+    expect(list.props.past).toMatchObject({
+      startAt: { index: 1, viewPosition: 0.3 },
+      onLoadNewer: loadNewer,
+    });
+    expect(list.props.onLoadOlder).toBe(loadOlder);
+    // The answer under way belongs under the newest message.
+    expect(list.props.footer).toBeNull();
+    expect(turn.pages).toEqual([[reply]]);
+    expect(list.props.extraData).toMatchObject({ liveReplyId: 4 });
+    expect(recipes.options).toMatchObject({ newestReplyId: 4 });
+  });
+
+  it("names the day on screen, and keeps the Today line in reach", () => {
+    render(<CoachHomeScreen />);
+    act(() => list.props.onTopDayChange("2026-11-20"));
+    expect(screen.getByText("Fri, Nov 20")).toBeTruthy();
+    expect(line.props.hidden).toBe(false);
+  });
+
+  it("goes back by the button, by sending, or by scrolling to the very end", () => {
+    const view = render(<CoachHomeScreen />);
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    fireEvent.click(back()!);
+    expect(past.close).toHaveBeenCalledTimes(1);
+    // The button is gone from under a screen reader's finger.
+    expect(say).toHaveBeenCalledWith("Back to today");
+    act(() => turn.scrollToEnd());
+    expect(past.close).toHaveBeenCalledTimes(2);
+    // The end of what is loaded is not the end of the chat.
+    act(() => list.props.past?.onEnd());
+    expect(past.close).toHaveBeenCalledTimes(2);
+    past.value = { ...stretch, hasNewer: false };
+    view.rerender(<CoachHomeScreen />);
+    // Near it is not there: the last lines may still be unread.
+    act(() => list.props.onAwayFromEndChange(false));
+    expect(past.close).toHaveBeenCalledTimes(2);
+    act(() => list.props.past?.onEnd());
+    expect(past.close).toHaveBeenCalledTimes(3);
+    // The list is drawn anew under a screen reader here too.
+    expect(say).toHaveBeenCalledTimes(2);
+    expect(say).toHaveBeenLastCalledWith("Back to today");
+    say.mockRestore();
+    past.value = null;
+    view.rerender(<CoachHomeScreen />);
+    expect(back()).toBeNull();
+    expect(list.props.past).toBeUndefined();
+  });
+
+  it("draws a save card there closed, unless the newest messages hold it", () => {
+    const drawn = () => {
+      const view = render(<CoachHomeScreen />);
+      const card = render(<>{list.props.renderMessage({ message: old })}</>);
+      const status = screen.getByTestId("cards").dataset.status;
+      card.unmount();
+      view.unmount();
+      return status;
+    };
+    expect(drawn()).toBe("expired");
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [reply, old] }] },
+    };
+    expect(drawn()).toBe("live");
+  });
+
+  it("says the Coach is AI there too when it is due", async () => {
+    notices.read = async () => [];
+    render(<CoachHomeScreen />);
+    expect(
+      await screen.findByText("Your Coach is AI, not a person."),
+    ).toBeTruthy();
+    expect(list.props.rows.map((r) => r.key)).toEqual([
+      "day-2026-11-20",
+      "msg-2",
+    ]);
+  });
+
+  it("starts today's list fresh: at its end, no day log seen yet", () => {
+    past.value = null;
+    const view = render(<CoachHomeScreen />);
+    act(() => {
+      list.props.onAwayFromEndChange(true);
+      list.props.onWatchedVisibleChange(true);
+    });
+    past.value = stretch;
+    view.rerender(<CoachHomeScreen />);
+    expect(line.props.hidden).toBe(false);
+    past.value = null;
+    view.rerender(<CoachHomeScreen />);
+    expect(screen.queryByLabelText("Back to the newest message")).toBeNull();
   });
 });
 

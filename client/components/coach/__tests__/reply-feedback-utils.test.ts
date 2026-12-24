@@ -71,6 +71,21 @@ describe("patchFeedbackInCaches", () => {
     });
   });
 
+  it("updates it in a stretch of the past too", () => {
+    const qc = new QueryClient();
+    const key = [...COACH_TIMELINE_KEY, "past", 1];
+    qc.setQueryData(key, {
+      pages: [{ messages: [{ id: 2, metadata: null }], hasMore: false }],
+      pageParams: [undefined],
+    });
+    patchFeedbackInCaches(qc, 3, 2, { rating: "down", at });
+    expect(qc.getQueryData(key)).toMatchObject({
+      pages: [
+        { messages: [{ metadata: { feedback: { rating: "down", at } } }] },
+      ],
+    });
+  });
+
   it("leaves caches that are not loaded alone", () => {
     const qc = new QueryClient();
     patchFeedbackInCaches(qc, 3, 2, null);

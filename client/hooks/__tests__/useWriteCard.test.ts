@@ -96,6 +96,15 @@ describe("useWriteCard", () => {
       queryClient.setQueryData(COACH_TIMELINE_KEY, (old: unknown) => old);
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    // Nor is a look at the past.
+    await act(
+      async () =>
+        void (await queryClient.fetchQuery({
+          queryKey: [...COACH_TIMELINE_KEY, "past", 1],
+          queryFn: () => Promise.resolve({ past: true }),
+        })),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(reread).not.toHaveBeenCalled();
 
     await act(async () => void (await result.current.chat.refetch()));

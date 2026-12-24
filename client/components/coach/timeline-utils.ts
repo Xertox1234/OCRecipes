@@ -101,12 +101,44 @@ export interface TimelinePage {
   /** Newest first. */
   messages: TimelineMessage[];
   hasMore: boolean;
+  /** Newer messages wait; an older server doesn't say. */
+  hasNewer?: boolean;
 }
+
+/** Where a look at the past opens: around a message, or from a day on. */
+export type PastAnchor = { around: number } | { from: string };
 
 /** The `before` cursor for the next older page, or undefined at the start. */
 export function olderPageCursor(page: TimelinePage): number | undefined {
   if (!page.hasMore || page.messages.length === 0) return undefined;
   return page.messages[page.messages.length - 1].id;
+}
+
+/** The `after` cursor for the next newer page, or undefined at the end. */
+export function newerPageCursor(page: TimelinePage): number | undefined {
+  return page.hasNewer ? page.messages[0]?.id : undefined;
+}
+
+/**
+ * The row a look at the past opens at: the day's divider (or the next day
+ * with messages), or the message (or, with it gone, the one before it).
+ */
+export function pastStartIndex(
+  rows: readonly (TimelineRow | { kind: "notice"; day: string })[],
+  anchor: PastAnchor,
+): number {
+  if ("from" in anchor) {
+    return Math.max(
+      0,
+      rows.findIndex((r) => r.kind === "day" && r.day >= anchor.from),
+    );
+  }
+  return Math.max(
+    0,
+    rows.findLastIndex(
+      (r) => r.kind === "message" && r.message.id <= anchor.around,
+    ),
+  );
 }
 
 /**
@@ -140,6 +172,13 @@ export function isAwayFromEnd(e: {
   const fromEnd =
     e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y;
   return fromEnd > e.layoutMeasurement.height / 3;
+}
+
+/** At the very end, give or take a rounding. */
+export function isAtEnd(e: Parameters<typeof isAwayFromEnd>[0]): boolean {
+  return (
+    e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y <= 4
+  );
 }
 
 /** The calendar day of the topmost visible row, for the day pill. */

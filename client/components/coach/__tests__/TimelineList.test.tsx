@@ -60,6 +60,23 @@ describe("TimelineList", () => {
     expect(screen.getByText("live exchange")).toBeTruthy();
   });
 
+  it("doesn't count a row that only touches the edge as on screen", () => {
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    // The list's own 0 does: the row above a day opened at the top would
+    // name the day before.
+    expect(listProps.current.viewabilityConfig).toEqual({
+      viewAreaCoveragePercentThreshold: 1,
+    });
+  });
+
   it("says the Coach is AI in plain, readable text", () => {
     const renderMessage = vi.fn(() => null);
     renderComponent(
@@ -149,5 +166,48 @@ describe("TimelineList", () => {
     // Another message is watched: the last report is judged again for it.
     rerender(list(2));
     expect(onWatched).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("TimelineList in the past", () => {
+  it("opens at the row asked for, pages both ways and never follows the end", () => {
+    const onLoadNewer = vi.fn();
+    const onEnd = vi.fn();
+    const draw = (index: number) => (
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+        past={{ startAt: { index, viewPosition: 0.3 }, onLoadNewer, onEnd }}
+      />
+    );
+    const view = renderComponent(draw(1));
+    const start = { index: 1, viewPosition: 0.3 };
+    expect(listProps.current).toMatchObject({
+      initialScrollAtEnd: false,
+      maintainScrollAtEnd: false,
+      initialScrollIndex: start,
+      onEndReached: onLoadNewer,
+    });
+    // Older messages came in above: where it opened stays where it was.
+    view.rerender(draw(51));
+    expect(listProps.current.initialScrollIndex).toEqual(start);
+    // Told of the end once a scroll stops there, not on the way.
+    const stop = (name: string, y: number) =>
+      (listProps.current[name] as (e: unknown) => void)({
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 800 },
+        },
+      });
+    stop("onMomentumScrollEnd", 1100);
+    stop("onScroll", 1200);
+    expect(onEnd).not.toHaveBeenCalled();
+    stop("onMomentumScrollEnd", 1199);
+    stop("onScrollEndDrag", 1200);
+    expect(onEnd).toHaveBeenCalledTimes(2);
   });
 });

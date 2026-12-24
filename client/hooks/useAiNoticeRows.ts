@@ -30,6 +30,7 @@ export function useAiNoticeRows({
   everyMs,
   now,
   tz,
+  past,
 }: {
   rows: TimelineRow[];
   /** The chat was read. */
@@ -46,7 +47,20 @@ export function useAiNoticeRows({
   /** For the day labels. */
   now: Date;
   tz: string;
-}): TimelineListRow[] {
+  /**
+   * The stretch of the past on screen instead, drawn with the notices shown
+   * there. One due now goes after the newest message, so not in these rows.
+   */
+  past: {
+    rows: TimelineRow[];
+    hasOlder: boolean;
+    hasNewer: boolean;
+  } | null;
+}): {
+  rows: TimelineListRow[];
+  /** One came due while in the past: draw it outside the rows. */
+  dueInPast: boolean;
+} {
   // Null until read from the phone.
   const [shown, setShown] = useState<readonly ShownAiNotice[] | null>(null);
   useEffect(() => {
@@ -62,6 +76,9 @@ export function useAiNoticeRows({
   const lastRow = rows.at(-1);
   const newestId = lastRow?.kind === "message" ? lastRow.message.id : null;
   const ready = loaded && visible && !sending;
+  const inPast = past !== null;
+  const [dueInPast, setDueInPast] = useState(false);
+  if (dueInPast && !inPast) setDueInPast(false);
   const unsaid = useRef(false);
   useEffect(() => {
     if (shown === null || !ready) return;
@@ -78,9 +95,14 @@ export function useAiNoticeRows({
       if (AppState.currentState === "background") return;
       const next = withShownNotice(shown, { after: newestId, at });
       // Still the last thing in a chat left open: nothing new to say.
-      if (shown.at(-1)?.after !== newestId || shown.length === 0) {
+      if (
+        shown.at(-1)?.after !== newestId ||
+        shown.length === 0 ||
+        (inPast && !dueInPast)
+      ) {
         unsaid.current = true;
       }
+      if (inPast) setDueInPast(true);
       setShown(next);
       saveAiNotices(next);
     };
@@ -92,7 +114,7 @@ export function useAiNoticeRows({
       clearTimeout(timer);
       sub.remove();
     };
-  }, [shown, ready, newestId, everyMs]);
+  }, [shown, ready, newestId, everyMs, inPast, dueInPast]);
 
   // It appears on a chat already open, so say it out loud too, after
   // anything being read now, such as the reply it waited for.
@@ -104,9 +126,23 @@ export function useAiNoticeRows({
     });
   }, [shown, quiet]);
 
-  return useMemo(
-    () =>
-      shown && loaded ? withAiNotices(rows, shown, hasOlder, now, tz) : rows,
-    [rows, shown, loaded, hasOlder, now, tz],
-  );
+  const drawn = useMemo(() => {
+    if (past) {
+      // The one drawn outside the rows is not drawn at their end as well.
+      return shown
+        ? withAiNotices(
+            past.rows,
+            shown,
+            past.hasOlder,
+            now,
+            tz,
+            past.hasNewer || dueInPast,
+          )
+        : past.rows;
+    }
+    return shown && loaded
+      ? withAiNotices(rows, shown, hasOlder, now, tz)
+      : rows;
+  }, [rows, shown, loaded, hasOlder, now, tz, past, dueInPast]);
+  return { rows: drawn, dueInPast: dueInPast && inPast };
 }

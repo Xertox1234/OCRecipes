@@ -28,7 +28,8 @@ function nextTimelineRead(queryClient: QueryClient): Promise<void> {
     const stop = queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "success") return;
       const { queryKey, state } = event.query;
-      if (queryKey[0] !== COACH_TIMELINE_KEY[0]) return;
+      // The newest messages only, not a stretch of the past.
+      if (queryKey[0] !== COACH_TIMELINE_KEY[0] || queryKey.length > 1) return;
       if (event.action.manual || state.fetchMeta?.fetchMore) return;
       stop();
       resolve();
