@@ -1,9 +1,9 @@
 ---
 title: "Drink log: blame the nutrition lookup only when the lookup failed"
-status: backlog
+status: done
 priority: low
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-24
 assignee:
 labels: [deferred, client]
 github_issue:
@@ -21,11 +21,11 @@ Found by the confirmation review of PR #2438 and deferred, because a confirmatio
 
 ## Acceptance Criteria
 
-- [ ] A 503 without the `NUTRITION_LOOKUP_FAILED` code shows the generic "Couldn't log this drink. Please try again."
-- [ ] A 422 without that code also shows the generic message
-- [ ] A 422 and a 503 with that code keep their current messages
-- [ ] The network, duplicate-in-flight and 429 messages are unchanged
-- [ ] Tests cover the two no-code cases and fail before the fix
+- [x] A 503 without the `NUTRITION_LOOKUP_FAILED` code shows the generic "Couldn't log this drink. Please try again."
+- [x] A 422 without that code also shows the generic message
+- [x] A 422 and a 503 with that code keep their current messages
+- [x] The network, duplicate-in-flight and 429 messages are unchanged
+- [x] Tests cover the two no-code cases and fail before the fix
 
 ## Implementation Notes
 
@@ -52,3 +52,8 @@ Found by the confirmation review of PR #2438 and deferred, because a confirmatio
 ### 2026-12-22
 
 - Initial creation
+
+### 2026-12-24
+
+- `beverageLogErrorMessage` now gates the 422 and 503 messages on `NUTRITION_LOOKUP_FAILED`.
+- Criterion 5 evidence: with the two new tests added and the helper unchanged, `npx vitest run client/components/__tests__/beverage-picker-utils.test.ts` failed both (2 failed, 18 passed); after the fix it and `BeveragePickerSheet.test.tsx` pass (29 passed).

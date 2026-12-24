@@ -4,6 +4,7 @@ import {
   type BeverageType,
   type BeverageSize,
 } from "@shared/constants/beverages";
+import { ErrorCode } from "@shared/constants/error-codes";
 
 /**
  * Check if user input is a raw calorie number (e.g., "150" or "200.5").
@@ -36,15 +37,18 @@ export function capitalize(str: string): string {
 export function beverageLogErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "Network error. Please try again.";
   if (isDuplicateInFlight(err)) return "This drink is already being logged.";
-  // By status: "not found" (422) and "lookup is down" (503) share one code.
-  switch (err.status) {
-    case 422:
-      return "Couldn't find nutrition data for this drink. Choose Custom and enter its calories instead.";
-    case 429:
-      return "Too many requests. Please wait a moment and try again.";
-    case 503:
-      return "Nutrition lookup is temporarily unavailable. Please try again.";
-    default:
-      return "Couldn't log this drink. Please try again.";
+  if (err.status === 429) {
+    return "Too many requests. Please wait a moment and try again.";
   }
+  // "Not found" (422) and "lookup is down" (503) share one code. Without it,
+  // the status came from something else (a proxy, a deploy), so blame nothing.
+  if (err.code === ErrorCode.NUTRITION_LOOKUP_FAILED) {
+    if (err.status === 422) {
+      return "Couldn't find nutrition data for this drink. Choose Custom and enter its calories instead.";
+    }
+    if (err.status === 503) {
+      return "Nutrition lookup is temporarily unavailable. Please try again.";
+    }
+  }
+  return "Couldn't log this drink. Please try again.";
 }
