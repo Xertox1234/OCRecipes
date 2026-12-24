@@ -581,8 +581,12 @@ describe("CoachHomeScreen: in the past", () => {
 
   it("goes back by the button, by sending, or by scrolling to the very end", () => {
     const view = render(<CoachHomeScreen />);
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     fireEvent.click(back()!);
     expect(past.close).toHaveBeenCalledTimes(1);
+    // The button is gone from under a screen reader's finger.
+    expect(say).toHaveBeenCalledWith("Back to today");
+    say.mockRestore();
     act(() => turn.scrollToEnd());
     expect(past.close).toHaveBeenCalledTimes(2);
     // The end of what is loaded is not the end of the chat.

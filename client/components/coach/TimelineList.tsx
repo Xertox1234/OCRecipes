@@ -41,6 +41,12 @@ export interface TimelineListHandle {
   scrollToEnd: (animated?: boolean) => void;
 }
 
+/**
+ * At the list's default of 0, a row that only touches the edge counts as on
+ * screen, and the row above a day opened at the top names the day before.
+ */
+const ON_SCREEN = { viewAreaCoveragePercentThreshold: 1 };
+
 type MessageRow = Extract<TimelineRow, { kind: "message" }>;
 
 export function TimelineList({
@@ -154,6 +160,7 @@ export function TimelineList({
       onStartReachedThreshold={0.5}
       onEndReached={past?.onLoadNewer}
       onScroll={onScroll}
+      viewabilityConfig={ON_SCREEN}
       onViewableItemsChanged={onViewableItemsChanged}
       ListFooterComponent={footer ?? null}
       contentContainerStyle={styles.content}

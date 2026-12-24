@@ -60,6 +60,23 @@ describe("TimelineList", () => {
     expect(screen.getByText("live exchange")).toBeTruthy();
   });
 
+  it("doesn't count a row that only touches the edge as on screen", () => {
+    renderComponent(
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    // The list's own 0 does: the row above a day opened at the top would
+    // name the day before.
+    expect(listProps.current.viewabilityConfig).toEqual({
+      viewAreaCoveragePercentThreshold: 1,
+    });
+  });
+
   it("says the Coach is AI in plain, readable text", () => {
     const renderMessage = vi.fn(() => null);
     renderComponent(

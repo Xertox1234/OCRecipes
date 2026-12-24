@@ -966,7 +966,12 @@ export default function CoachHomeScreen() {
                 {past ? (
                   <View style={styles.backRow}>
                     <Pressable
-                      onPress={closePast}
+                      onPress={() => {
+                        closePast();
+                        AccessibilityInfo.announceForAccessibility(
+                          "Back to today",
+                        );
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel="Back to today"
                       style={[
