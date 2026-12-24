@@ -139,7 +139,13 @@ import { focusForScreenReader } from "@/lib/a11y-focus";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
 import type { CoachChatNavigationProp } from "@/types/navigation";
-import { BorderRadius, FontFamily, Shadows, Spacing } from "@/constants/theme";
+import {
+  MAX_FONT_SCALE_CONSTRAINED,
+  BorderRadius,
+  FontFamily,
+  Shadows,
+  Spacing,
+} from "@/constants/theme";
 
 function HeaderButton({
   icon,
@@ -860,10 +866,9 @@ export default function CoachHomeScreen() {
     </View>
   ) : null;
 
-  const shownDay =
-    pillDay && (awayFromEnd || past)
-      ? dayLabel(pillDay, labelDay, tz)
-      : "Today";
+  // The day the chat is at, or null at its newest messages.
+  const shownDate = awayFromEnd || past ? (pillDay ?? null) : null;
+  const shownDay = shownDate ? dayLabel(shownDate, labelDay, tz) : "Today";
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + Spacing.xs }]}>
       <HeaderButton
@@ -891,7 +896,11 @@ export default function CoachHomeScreen() {
             { backgroundColor: theme.backgroundSecondary },
           ]}
         >
-          <ThemedText type="small" style={styles.dayText}>
+          <ThemedText
+            type="small"
+            maxScale={MAX_FONT_SCALE_CONSTRAINED}
+            style={styles.dayText}
+          >
             {shownDay}
           </ThemedText>
           <Feather
@@ -1094,7 +1103,11 @@ export default function CoachHomeScreen() {
                         accessible={false}
                         importantForAccessibility="no-hide-descendants"
                       />
-                      <ThemedText type="small" style={styles.dayText}>
+                      <ThemedText
+                        type="small"
+                        maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                        style={styles.dayText}
+                      >
                         Back to today
                       </ThemedText>
                     </Pressable>
@@ -1122,7 +1135,7 @@ export default function CoachHomeScreen() {
               </View>
               {calendarOpen ? (
                 <CoachCalendar
-                  startDay={past && pillDay ? pillDay : null}
+                  startDay={shownDate === today ? null : shownDate}
                   today={today}
                   tz={tz}
                   active={!showUpgrade && !voice.noticeOpen}
@@ -1223,7 +1236,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dayButton: { minHeight: 44, justifyContent: "center" },
+  dayButton: { flexShrink: 1, minHeight: 44, justifyContent: "center" },
   dayPill: {
     flexDirection: "row",
     alignItems: "center",

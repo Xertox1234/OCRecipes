@@ -185,6 +185,22 @@ describe("useCoachPast", () => {
     expect(ids()).toEqual([[6, 5]]);
   });
 
+  it("goes on as before when there was no jump to take back", async () => {
+    const { result, open, ids } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    act(() => result.current.cancel());
+    answer(page([4], false, true));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ids()).toEqual([[6, 5], [4]]));
+    answer(page([7], true, false));
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(ids()).toEqual([[7], [6, 5], [4]]));
+    answer(page([50], true, true));
+    expect(await open({ around: 50 })).toBe("opened");
+    expect(ids()).toEqual([[50]]);
+  });
+
   it("keeps the app's time limit, which a signal would switch off", async () => {
     const { open } = setup();
     answer(page([6, 5], true, true));

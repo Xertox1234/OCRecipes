@@ -764,6 +764,16 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(calendar.props).toMatchObject({ startDay: "2026-11-20" });
   });
 
+  it("starts at the day the newest messages were scrolled back to", () => {
+    render(<CoachHomeScreen />);
+    act(() => {
+      list.props.onTopDayChange("2026-12-15");
+      list.props.onAwayFromEndChange(true);
+    });
+    fireEvent.click(pill());
+    expect(calendar.props).toMatchObject({ startDay: "2026-12-15" });
+  });
+
   it("goes to a day, and closes only once it is there", async () => {
     open();
     past.open.mockResolvedValue("failed");
