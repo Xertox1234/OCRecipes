@@ -30,6 +30,7 @@ export const CARD_KINDS = [
   "label_compare",
   "weekly_report",
   "layout_panel",
+  "composed_card",
   "reminders",
   "family",
   "family_allergy",
@@ -97,6 +98,7 @@ export type CardTurnFlags = Pick<
   | "labelCompareCard"
   | "weeklyReportCard"
   | "layoutPanelCard"
+  | "composedCard"
   | "scanButton"
 >;
 
@@ -153,6 +155,8 @@ export function cardTurnFlags(
     weeklyReportCard: has("weekly_report"),
     // Coach roadmap C5: the app draws the layout panel.
     layoutPanelCard: has("layout_panel"),
+    // Coach v2 Phase 5: the app draws a card the Coach composed.
+    composedCard: has("composed_card"),
     // The app can open the chat's barcode scanner from a card.
     scanButton: has("scan_button"),
   };

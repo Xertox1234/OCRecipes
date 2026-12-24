@@ -52,6 +52,7 @@ export type ComposedRecipeRef = z.infer<typeof composedRecipeRefSchema>;
 
 /** With its name, so a part that shows its numbers says whose they are. */
 const namedRecipe = composedRecipeRefSchema.extend({ title: name });
+export type ComposedNamedRecipe = z.infer<typeof namedRecipe>;
 
 /** A recipe as read for the card. What it doesn't state is null, not zero. */
 const recipeFactsSchema = namedRecipe.extend({
@@ -125,7 +126,11 @@ export const composedButtonSchema = z.discriminatedUnion("action", [
   z.object({
     id: buttonId,
     action: z.literal("log_again"),
-    options: optionsOf(z.object({ logIds: z.array(rowId).min(1).max(40) })),
+    options: optionsOf(
+      z.object({
+        logIds: z.array(rowId).min(1).max(COMPOSED_LIST_MAX_ROWS),
+      }),
+    ),
   }),
   z.object({
     id: buttonId,
@@ -182,6 +187,8 @@ const imagePart = z.object({
 const macroBarPart = z.object({
   part: z.literal("macro_bar"),
   label: name,
+  /** Whose macros these are; absent for the user's own average. */
+  recipe: namedRecipe.optional(),
   protein: amount,
   carbs: amount,
   fat: amount,
@@ -225,6 +232,8 @@ const listRowSchema = z.discriminatedUnion("kind", [
     kind: z.literal("logged"),
     /** Null: a logged item with no name. */
     name: name.nullable(),
+    /** The user's calendar day; the card's `date` is when it was made. */
+    loggedOn: z.iso.date(),
     mealType: z.string().max(50).nullable(),
     calories: amount.nullable(),
     protein: amount.nullable(),
@@ -242,15 +251,15 @@ export const COMPOSED_NEED_STATES = ["have", "need", "check"] as const;
 const needsPart = z.object({
   part: z.literal("needs"),
   recipe: namedRecipe,
-  /** The people the recipe's amounts are for. */
-  servings: z.number().positive(),
-  /** The people `state` was worked out for. */
-  people: z.number().positive(),
+  /** The people the recipe's amounts are for; null when it doesn't say. */
+  servings: z.number().positive().nullable(),
+  /** The people `state` was worked out for; null with no servings. */
+  people: z.number().positive().nullable(),
   rows: z
     .array(
       z.object({
         name,
-        /** For `servings` people; null when the recipe gives no amount. */
+        /** As the recipe has it; null when it gives no amount. */
         quantity: amount.nullable(),
         unit: z.string().max(50).nullable(),
         state: z.enum(COMPOSED_NEED_STATES),

@@ -6,7 +6,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CoachChatEvent, CoachChatParams } from "../coach-pro-chat";
 import { handleCoachChat } from "../coach-pro-chat";
 import { storage } from "../../storage";
-import { generateCoachProResponse } from "../nutrition-coach";
+import {
+  generateCoachProResponse,
+  generateCoachResponse,
+} from "../nutrition-coach";
 import type { CoachProChunk } from "../nutrition-coach";
 import type { CoachContext } from "../coach-prompt";
 import { getBlocksSystemPrompt, parseBlocksFromContent } from "../coach-blocks";
@@ -22,7 +25,9 @@ import {
   planPantryCard,
 } from "../write-cards";
 import { extractNotebookEntries } from "../notebook-extraction";
+import { buildComposedCardBlock } from "../composed-card";
 import { buildLayoutPanelBlock } from "../layout-panel";
+import type { ComposedCardBlock } from "@shared/schemas/composed-card";
 import type { LayoutPanelBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardProposal } from "../write-cards";
 import { WriteCardEditError } from "../write-cards/errors";
@@ -124,6 +129,10 @@ vi.mock("../write-cards", async (orig) => ({
   buildFamilyPayload: vi.fn(),
   buildFamilyAllergyPayload: vi.fn(),
   performWriteCardSave: vi.fn(),
+}));
+
+vi.mock("../composed-card", () => ({
+  buildComposedCardBlock: vi.fn(),
 }));
 
 vi.mock("../layout-panel", () => ({
@@ -2624,5 +2633,115 @@ describe("the layout panel (Coach roadmap C5)", () => {
       expect.anything(),
       expect.objectContaining({ layoutPanel: true }),
     );
+  });
+});
+
+describe("the composed card (Coach v2 Phase 5)", () => {
+  const quick = {
+    type: "quick_replies" as const,
+    options: [{ label: "Ok", message: "Ok" }],
+  };
+  const composed = {
+    request: {
+      title: "Your week",
+      window: "7d" as const,
+      parts: [{ part: "stat" as const, figure: "days_logged" as const }],
+      buttons: [],
+    },
+  };
+  const card: ComposedCardBlock = {
+    type: "composed_card",
+    title: "Your week",
+    date: "2026-12-24",
+    parts: [
+      { part: "stat", label: "Days logged", value: 5, of: 7, unit: "days" },
+    ],
+    buttons: [],
+  };
+  const panel: LayoutPanelBlock = {
+    type: "layout_panel",
+    title: "Your week",
+    window: "7d",
+    endDate: "2026-12-24",
+    pieces: [
+      {
+        piece: "headline",
+        figure: "days_logged",
+        label: "Days logged",
+        value: { kind: "count", value: 5, of: 7 },
+      },
+    ],
+  };
+  const all = {
+    writeCards: true,
+    composedCard: true,
+    layoutPanelCard: true,
+    weekProgressCard: true,
+    tz: "UTC",
+  } as const;
+  const types = (events: CoachChatEvent[]) =>
+    blocksEvent(events)?.blocks.map((b) => b.type);
+
+  beforeEach(() => {
+    vi.mocked(buildComposedCardBlock).mockReset();
+    vi.mocked(buildComposedCardBlock).mockResolvedValue(card);
+    vi.mocked(buildLayoutPanelBlock).mockReset();
+    vi.mocked(buildLayoutPanelBlock).mockResolvedValue(panel);
+    vi.mocked(parseBlocksFromContent).mockImplementation((t: string) => ({
+      text: t,
+      blocks: [quick],
+      composed,
+      layout: { title: "Your week", window: "7d" as const, pieces: [] },
+      weekProgress: true as const,
+    }));
+    vi.mocked(generateCoachProResponse).mockImplementation(
+      async function* (): AsyncGenerator<CoachProChunk> {
+        yield { type: "content", content: "Here is your week." };
+      },
+    );
+  });
+
+  it("stands in for a panel and a week card asked for beside it", async () => {
+    const events = await collect(handleCoachChat(makeParams(all)));
+    expect(types(events)).toEqual(["composed_card", "quick_replies"]);
+    expect(buildComposedCardBlock).toHaveBeenCalledWith(composed, {
+      userId: "user-42",
+      tz: "UTC",
+    });
+    expect(buildLayoutPanelBlock).not.toHaveBeenCalled();
+    // An app that can't draw the panel gets no week card beside it either.
+    const noPanel = makeParams({ ...all, layoutPanelCard: false });
+    expect(types(await collect(handleCoachChat(noPanel)))).toEqual([
+      "composed_card",
+      "quick_replies",
+    ]);
+  });
+
+  it("leaves the panel in place when it can't be made", async () => {
+    vi.mocked(buildComposedCardBlock).mockResolvedValue(null);
+    expect(types(await collect(handleCoachChat(makeParams(all))))).toEqual([
+      "layout_panel",
+      "quick_replies",
+    ]);
+    vi.mocked(buildComposedCardBlock).mockRejectedValue(new Error("db down"));
+    expect(types(await collect(handleCoachChat(makeParams(all))))).toEqual([
+      "layout_panel",
+      "quick_replies",
+    ]);
+    expect(svcLog.warn).toHaveBeenCalledWith(
+      expect.anything(),
+      "Composed card could not be built",
+    );
+  });
+
+  it("is never made for an app that did not ask for it, or for Free", async () => {
+    await collect(handleCoachChat(makeParams({ ...all, composedCard: false })));
+    vi.mocked(generateCoachResponse).mockImplementation(
+      async function* (): AsyncGenerator<string> {
+        yield "Here is your week.";
+      },
+    );
+    await collect(handleCoachChat(makeParams({ ...all, isCoachPro: false })));
+    expect(buildComposedCardBlock).not.toHaveBeenCalled();
   });
 });
