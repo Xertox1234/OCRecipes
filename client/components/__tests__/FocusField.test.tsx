@@ -197,13 +197,21 @@ describe("FocusField", () => {
       windowScale.font = 1;
     });
 
-    function Padded(props: { label?: string; labelRight?: number }) {
+    function Padded(props: {
+      label?: string;
+      labelRight?: number;
+      height?: number;
+    }) {
       const focus = useFieldFocus();
       return (
         <FocusField
           focus={focus}
           testID="padded-field"
-          style={{ paddingVertical: 4, paddingHorizontal: 12 }}
+          style={{
+            paddingVertical: 4,
+            paddingHorizontal: 12,
+            height: props.height,
+          }}
           label={props.label}
           labelRight={props.labelRight}
         >
@@ -234,6 +242,30 @@ describe("FocusField", () => {
       windowScale.font = 2;
       renderComponent(<Padded />);
       expect(fieldStyle().paddingTop).toBeUndefined();
+    });
+
+    it("lets a labelled field with a fixed height grow, never below that height", () => {
+      windowScale.font = 2;
+      for (const [height, minHeight] of [
+        [44, 56],
+        [120, 120],
+      ]) {
+        viewProps.clear();
+        const { unmount } = renderComponent(
+          <Padded label="Cuisine" height={height} />,
+        );
+        expect(fieldStyle()).toMatchObject({ height: "auto", minHeight });
+        unmount();
+      }
+    });
+
+    it("keeps a fixed height at normal text, and on an unlabelled field", () => {
+      renderComponent(<Padded label="Cuisine" height={44} />);
+      expect(fieldStyle().height).toBe(44);
+      viewProps.clear();
+      windowScale.font = 2;
+      renderComponent(<Padded height={44} />);
+      expect(fieldStyle().height).toBe(44);
     });
 
     it("stops the label at the field's right padding, or at labelRight when given", () => {

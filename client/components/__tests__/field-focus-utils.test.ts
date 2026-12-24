@@ -8,6 +8,8 @@ import {
 import {
   FOCUS_RING_WIDTH,
   labelFieldText,
+  LABELLED_INPUT_TEXT,
+  labelledInputText,
   resolveFieldColors,
   resolveFieldRadius,
   splitFieldStyle,
@@ -150,6 +152,19 @@ describe("focus tokens", () => {
   );
 });
 
+describe("labelledInputText", () => {
+  // An 18pt line fits 14pt type; at 16pt it cut the top off the value.
+  it("gives larger type a taller line without making the field taller", () => {
+    expect(labelledInputText(14)).toEqual(LABELLED_INPUT_TEXT);
+    expect(labelledInputText(16).lineHeight).toBe(21);
+    for (const size of [12, 14, 15, 16, 18]) {
+      const { paddingTop, lineHeight, paddingBottom } = labelledInputText(size);
+      expect(lineHeight).toBeGreaterThanOrEqual((size * 18) / 14 - 0.5);
+      expect(paddingTop + lineHeight + paddingBottom).toBe(54);
+    }
+  });
+});
+
 describe("labelFieldText", () => {
   it("drops the value under the floated label, over the caller's own padding", () => {
     const { text } = labelFieldText({
@@ -162,8 +177,8 @@ describe("labelFieldText", () => {
       fontSize: 15,
       padding: 12,
       paddingTop: 26,
-      paddingBottom: 10,
-      lineHeight: 18,
+      paddingBottom: 9,
+      lineHeight: 19,
     });
   });
 

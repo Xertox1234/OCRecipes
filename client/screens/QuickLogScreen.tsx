@@ -12,7 +12,7 @@ import {
 import { FocusTextInput } from "@/components/FocusTextInput";
 import { FocusField } from "@/components/FocusField";
 import { useFieldFocus } from "@/components/useFieldFocus";
-import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
+import { labelledInputText } from "@/components/field-focus-utils";
 import {
   resolvePlaceholder,
   shouldFloatLabel,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
   textInput: {
     flexGrow: 1,
     paddingHorizontal: Spacing.md,
-    ...LABELLED_INPUT_TEXT,
+    ...labelledInputText(16),
     fontSize: 16,
     fontFamily: FontFamily.regular,
     textAlignVertical: "top",

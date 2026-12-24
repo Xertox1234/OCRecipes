@@ -18,7 +18,7 @@ import { INLINE_MIC_SIZE, InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { FocusField } from "@/components/FocusField";
 import { useFieldFocus } from "@/components/useFieldFocus";
-import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
+import { labelledInputText } from "@/components/field-focus-utils";
 import {
   resolvePlaceholder,
   shouldFloatLabel,
@@ -545,7 +545,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontFamily: FontFamily.regular,
-    ...LABELLED_INPUT_TEXT,
+    ...labelledInputText(15),
   },
   listContent: {
     paddingHorizontal: Spacing.lg,

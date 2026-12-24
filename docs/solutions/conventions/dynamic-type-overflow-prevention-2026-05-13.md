@@ -35,15 +35,26 @@ import { MAX_FONT_SCALE_CONSTRAINED } from "@/constants/theme";
 - Never apply `maxScale` to body text in scrollable areas — that defeats the accessibility purpose
 - Only constrain text that lives in a genuinely fixed-height layout (tab bar, badge pill, chip, toast, progress bar label)
 
-## When the text cannot be capped from the caller
+## Fixed numbers around text that scales
 
-`FocusField`'s floating label is absolutely positioned with only `left`, has no
-`right` bound and takes no scale cap, so at large text it runs under a trailing
-control. A caller that may not change the shared field can, from
-`stackCardRow(useWindowDimensions().fontScale)`, pass no `label` and put a short
-hint in the input's `placeholder`, which the input's own width bounds. Without a
-label `FocusField` also drops its 56pt minimum height and the input no longer
-needs `LABELLED_INPUT_TEXT`, so the caller sets both.
+Text grows with the system setting; a hard-coded row, height or line does not.
+`FocusField`'s floating label showed three forms of this (2026-12-24):
+
+- **A fixed row.** The label's 26pt row put it over the value from about 1.15x.
+  `scaledLabelGeometry(fontScale)` now grows the row; the label stops at 2x and
+  ends at `labelRight`, which a caller with a trailing control must pass.
+- **A fixed `height` on the box.** Added padding then comes out of the value's
+  space. A labelled field treats `height` as a minimum at large text.
+- **A line height for one type size.** 18pt suits 14pt type and cut the top off
+  16pt type, even at normal text. Use `labelledInputText(fontSize)`;
+  `LABELLED_INPUT_TEXT` is its 14pt value.
+
+Rows of choices or a name plus badge need a stacked layout instead: branch on
+`stackCardRow(useWindowDimensions().fontScale)`, as `AllergenPicker` does. A
+pill that becomes two lines also needs card corners.
+
+Unit tests check these numbers but not whether glyphs are clipped or overlap.
+Look at the screen with text typed in the field, at normal and largest sizes.
 
 ## Exceptions
 
@@ -56,4 +67,6 @@ Where it's applied: Tab bar labels, CalorieBudgetBar, Chip, VerificationBadge, A
 - `client/constants/theme.ts` — `MAX_FONT_SCALE_CONSTRAINED`
 - `client/components/ThemedText.tsx`
 - `client/components/FocusField.tsx`
+- `client/components/text-input-utils.ts` — `scaledLabelGeometry`
+- `client/components/field-focus-utils.ts` — `labelledInputText`
 - `client/screens/meal-plan/RecipeBrowserScreen.tsx` — large-text search hint

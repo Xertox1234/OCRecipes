@@ -169,6 +169,11 @@ export function FocusField({
       ? {
           paddingTop:
             (typeof paddingTop === "number" ? paddingTop : 0) + extraTop,
+          // A fixed height would take that room from the value instead.
+          ...(typeof flat.height === "number" && {
+            height: "auto" as const,
+            minHeight: Math.max(labelledMinHeight(flat.minHeight), flat.height),
+          }),
         }
       : null;
 

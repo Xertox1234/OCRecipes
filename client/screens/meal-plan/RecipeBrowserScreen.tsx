@@ -20,7 +20,7 @@ import { InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { FocusField } from "@/components/FocusField";
 import { useFieldFocus } from "@/components/useFieldFocus";
-import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
+import { labelledInputText } from "@/components/field-focus-utils";
 import {
   LABELLED_INPUT_GEOMETRY,
   resolvePlaceholder,
@@ -725,7 +725,7 @@ export default function RecipeBrowserScreen() {
             onBlur={searchFocus.onBlur}
             style={[
               styles.searchInput,
-              largeText ? styles.searchInputLargeText : LABELLED_INPUT_TEXT,
+              largeText ? styles.searchInputLargeText : labelledInputText(15),
               { color: theme.text },
             ]}
             // The label rests where the placeholder would; it shows once floated.

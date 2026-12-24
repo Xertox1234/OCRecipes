@@ -8,7 +8,7 @@ import { FocusField } from "@/components/FocusField";
 import { InlineError } from "@/components/InlineError";
 import { ThemedText } from "@/components/ThemedText";
 import { useFieldFocus } from "@/components/useFieldFocus";
-import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
+import { labelledInputText } from "@/components/field-focus-utils";
 import { announceTogether } from "@/lib/announce-together";
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontFamily: FontFamily.regular,
-    ...LABELLED_INPUT_TEXT,
+    ...labelledInputText(15),
   },
   submit: {
     width: 36,

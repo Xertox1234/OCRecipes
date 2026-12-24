@@ -59,15 +59,29 @@ function openQuestion(fontScale: number) {
   return merge(tileStyles[option ?? "missing"]);
 }
 
+function severityRowDirection() {
+  return screen.getByRole("button", { name: /^Moderate for Peanuts/ })
+    .parentElement?.style.flexDirection;
+}
+
 describe("AllergenPicker at large text", () => {
   it("shares one row between the severity choices at normal text", () => {
     expect(openQuestion(1).flex).toBe(1);
+    expect(severityRowDirection()).toBe("row");
   });
 
   it("gives each severity choice its own full-width line at large text", () => {
     const style = openQuestion(3.12);
     expect(style.paddingVertical).toBeDefined();
     expect(style.flex).toBeUndefined();
+    expect(severityRowDirection()).toBe("column");
+  });
+
+  it("keeps a chosen allergen's chip a one-line pill at normal text", () => {
+    openQuestion(1);
+    const chip = merge(tileStyles["Dairy/Milk, moderate"]);
+    expect(chip.flexDirection).toBe("row");
+    expect(chip.borderRadius).toBe(BorderRadius.full);
   });
 
   it("keeps a chosen allergen's chip on the screen, its severity under the name", () => {
