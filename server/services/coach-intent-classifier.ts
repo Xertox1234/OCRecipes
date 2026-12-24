@@ -499,6 +499,8 @@ const RECIPE_REQUEST_PATTERNS: { pattern: RegExp; name: string }[] = [
 // never a referent determiner, so "a name for my recipe" is not one.
 const REFERENT_DETERMINER = String.raw`(?:this|that|these|those|my)`;
 const INDEFINITE_RECIPE = String.raw`\b(?:a|an|any|another|new|different|some)\s+(?:(?!${REFERENT_DETERMINER}\b)[\w-]+\s+){0,3}recipes?\b(?!\s+(?:on|in|into)\b)`;
+// The same, ending at the first "recipe": not all of "a recipe unlike the recipes".
+const FIRST_INDEFINITE_RECIPE = String.raw`\b(?:a|an|any|another|new|different|some)\s+(?:(?!(?:${REFERENT_DETERMINER}|recipes?)\b)[\w-]+\s+){0,3}recipes?\b`;
 // "this recipe", "my lasagna recipe".
 const REFERENT_RECIPE = String.raw`\b${REFERENT_DETERMINER}\s+(?:[\w-]+\s+){0,2}recipes?\b`;
 
@@ -520,14 +522,27 @@ const RECIPE_REQUEST_EXCLUSIONS: RegExp[] = [
     String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?${REFERENT_RECIPE}`,
     "i",
   ),
-  // One of their own by a longer name ("my chicken tikka masala recipe"), or
-  // one they say they saved. An article in between names a new one instead:
-  // "find my family a chicken recipe".
+  // One of their own by a longer name ("my chicken tikka masala recipe"). An
+  // article or a request verb in between asks for a new one: "based on my
+  // goals suggest a dinner recipe". Singular, because "my chicken masala
+  // recipes" reads the same as "find my kids easy lunch recipes", which routes.
   new RegExp(
-    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some)\b)[\w'’-]+\s+){0,6}recipes?\b`,
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some|find|give|show|suggest|recommend|send|share|get|need|want|search|looking)\b)[\w'’-]+\s+){0,6}recipe\b`,
     "i",
   ),
-  /\brecipes?\s+(?:that\s+)?i(?:['’]ve|\s+have)?\s+saved\b/i,
+  // "my grandma's recipes", unless a new one comes first.
+  new RegExp(
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+[\w-]+['’]s\s+(?:[\w-]+\s+){0,2}recipes\b`,
+    "i",
+  ),
+  // Picking from the saved ones: "a dinner recipe from the recipes I saved".
+  /\b(?:from|among|out of)\s+(?:the\s+)?recipes?\s+(?:that\s+)?i(?:['’]ve|\s+have)?\s+saved\b/i,
+  // One they say they saved: "the curry recipe I saved", "a recipe I saved",
+  // but not "a new recipe, unlike the recipes I saved".
+  new RegExp(
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?(?:${FIRST_INDEFINITE_RECIPE}|\brecipes?)\s+(?:that\s+)?i(?:['’]ve|\s+have)?\s+saved\b`,
+    "i",
+  ),
   // Asking about one: "the calories in the recipe", "a shopping list for it".
   /\b(?:calories|macros|nutrition|nutrients|protein|carbs|fat|ingredients|grocery list|shopping list|substitutes?|substitutions?)\s+(?:in|of|for|from)\s+(?:the|this|that|these|those|my)\s+(?:[\w-]+\s+){0,2}recipes?\b/i,
   // Filing one: "add a recipe to my meal plan".
