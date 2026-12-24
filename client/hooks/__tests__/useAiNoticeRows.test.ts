@@ -190,6 +190,16 @@ describe("useAiNoticeRows in the past", () => {
     expect(hook.result.current.dueInPast).toBe(false);
   });
 
+  it("doesn't show the same one twice at the end of the past", async () => {
+    read.mockResolvedValue([{ after: 2, at: start - 3 * HOUR }]);
+    const past = { rows: chat(2), hasOlder: false, hasNewer: false };
+    const hook = await open({ rows: chat(2), past });
+    expect(hook.result.current.dueInPast).toBe(true);
+    expect(hook.keys()).not.toContain("ai-after-2");
+    hook.rerender({ ...base, rows: chat(2), past: null });
+    expect(hook.keys().at(-1)).toBe("ai-after-2");
+  });
+
   it("says it again when today's end already has one", async () => {
     read.mockResolvedValue([{ after: 60, at: start - 3 * HOUR }]);
     const past = { rows: chat(2), hasOlder: false, hasNewer: true };

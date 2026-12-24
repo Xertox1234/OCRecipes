@@ -128,13 +128,21 @@ export function useAiNoticeRows({
 
   const drawn = useMemo(() => {
     if (past) {
+      // The one drawn outside the rows is not drawn at their end as well.
       return shown
-        ? withAiNotices(past.rows, shown, past.hasOlder, now, tz, past.hasNewer)
+        ? withAiNotices(
+            past.rows,
+            shown,
+            past.hasOlder,
+            now,
+            tz,
+            past.hasNewer || dueInPast,
+          )
         : past.rows;
     }
     return shown && loaded
       ? withAiNotices(rows, shown, hasOlder, now, tz)
       : rows;
-  }, [rows, shown, loaded, hasOlder, now, tz, past]);
+  }, [rows, shown, loaded, hasOlder, now, tz, past, dueInPast]);
   return { rows: drawn, dueInPast: dueInPast && inPast };
 }
