@@ -40,6 +40,7 @@ function slotFor(block: CoachBlock): PendingSlot {
     case "week_progress":
     case "weekly_report":
     case "layout_panel":
+    case "composed_card":
       return "tall";
     default:
       return "medium";

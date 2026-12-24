@@ -11,9 +11,11 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 
+import ComposedCard from "@/components/coach/blocks/ComposedCard";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import type { KitHaptic, KitSpringName } from "@/constants/kit-motion";
@@ -43,6 +45,8 @@ import {
   useKitHaptics,
   useKitMotion,
 } from "@/components/kit";
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
+import type { ComposedCardBlock } from "@shared/schemas/composed-card";
 
 const SPRINGS: KitSpringName[] = ["snappy", "settle", "morph", "celebrate"];
 const HAPTICS: KitHaptic[] = [
@@ -288,6 +292,45 @@ const DINNERS = [
   ],
 }));
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const midnight = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+const dayBefore = (iso: string) => isoDay(midnight(iso) - DAY_MS);
+
+/** A sample with every date moved, as if the Coach had made it that day. */
+function madeOn(card: ComposedCardBlock, date: string): ComposedCardBlock {
+  const moved = midnight(date) - midnight(card.date);
+  return JSON.parse(
+    JSON.stringify(card).replace(/\d{4}-\d\d-\d\d/g, (iso) =>
+      isoDay(midnight(iso) + moved),
+    ),
+  );
+}
+
+function ComposedCardsLab() {
+  const today = useLocalToday();
+  const { TONIGHT, PROTEIN, SATURDAY, CHILI } = COMPOSED_CARD_SAMPLES;
+  return (
+    <>
+      <KitText variant="secondary">
+        Cards the Coach puts together. Their buttons do nothing here.
+      </KitText>
+      {[TONIGHT, PROTEIN, SATURDAY, CHILI].map((card) => (
+        <ComposedCard
+          key={card.title}
+          block={madeOn(card, today)}
+          onTap={() => {}}
+        />
+      ))}
+      <KitText variant="secondary">One from an earlier day:</KitText>
+      <ComposedCard
+        block={madeOn(TONIGHT, dayBefore(today))}
+        onTap={() => {}}
+      />
+    </>
+  );
+}
+
 function ComposedPartsLab() {
   const [two, setTwo] = useState(0);
   const [three, setThree] = useState(1);
@@ -506,6 +549,7 @@ export default function KitGalleryScreen() {
         </Row>
       </Section>
 
+      <ComposedCardsLab />
       <ComposedPartsLab />
 
       <InputsLab />

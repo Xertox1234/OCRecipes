@@ -6,6 +6,7 @@ import {
   createMockRecipeIngredient,
   createMockUserProfile,
 } from "../../../__tests__/factories";
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import { containsUnsafeCoachAdvice } from "../../../lib/ai-safety";
 import { storage } from "../../../storage";
 import { readIntakeWindow, type IntakeWindow } from "../../intake-window";
@@ -147,6 +148,16 @@ const base = { type: "composed_card", title: "A card" };
 const daysLogged = { part: "stat", figure: "days_logged" };
 
 describe("the approved cards", () => {
+  it.each([
+    ["TONIGHT", TONIGHT],
+    ["PROTEIN", PROTEIN],
+    ["SATURDAY", SATURDAY],
+    ["CHILI", CHILI],
+  ] as const)("%s is the sample the app draws", async (name, request) => {
+    // toEqual, not the saved text: this is what the phone's schema accepts.
+    expect(await card(request)).toEqual(COMPOSED_CARD_SAMPLES[name]);
+  });
+
   it("use these first: the pantry, two recipes to open, one to plan", async () => {
     const block = await card(TONIGHT);
     expect(block).toMatchObject({
