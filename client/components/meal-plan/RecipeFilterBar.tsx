@@ -196,6 +196,7 @@ export function RecipeFilterBar({
               ]}
             >
               <ThemedText
+                maxScale={MAX_FONT_SCALE_CONSTRAINED}
                 style={[styles.filterBadgeText, { color: theme.buttonText }]}
               >
                 {activeFilterCount}
@@ -251,6 +252,8 @@ const styles = StyleSheet.create({
   },
   filterRow: {
     gap: Spacing.xs,
+    // Room for the count badge, which overhangs the last button.
+    paddingRight: Spacing.xs,
     paddingBottom: Spacing.xs,
     alignItems: "center",
   },
@@ -271,14 +274,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -4,
     right: -4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
   },
   filterBadgeText: {
     fontSize: 10,
+    lineHeight: 12,
     fontFamily: FontFamily.semiBold,
   },
 });

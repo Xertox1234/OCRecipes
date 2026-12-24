@@ -67,12 +67,13 @@ See `server/storage/__tests__/tx-sequential-queries.test.ts`.
 - Rule: `docs/rules/database.md` — "On one transaction client (`tx`), `await` queries one after another … `Promise.all` only across pool `db` reads."
 - Re-check, any array position, across `server/**/*.ts` outside tests: find each `Promise.all|allSettled|race|any([` … `])`, split the array on top-level commas, and flag arrays with two or more elements containing `\btx\b`. A single-line `grep 'tx\.'` misses every multi-line builder (it found 1 of 4 sites on 2026-10-12); the first multi-line scan only matched a `tx` **first** element.
 - A helper that receives `tx` (`countClaimsToday(tx, …)`) is a `tx` query too.
+- The warning in a **test** log is usually not this bug. `setupTestTransaction()` stands one transaction client in for the pool `db`, so a correct `Promise.all` over pool reads shares that client and warns (`account-images.test.ts`: `collectUserImageUrls`, `filterUnreferencedImageUrls`). Check whether production passes `db` or `tx` before changing the storage code; pool reads stay parallel. The pg@9 upgrade has to handle these tests too.
 
 ## Related Files
 
 - `server/storage/mfa.ts` — `disableMfa`
 - `server/storage/meal-plan-recipes-crud.ts` — `deleteMealPlanRecipe`
-- `server/storage/community-recipes.ts` — `deleteCommunityRecipe`
+- `server/storage/community-recipe-delete.ts` — `deleteCommunityRecipe`
 - `server/storage/chat-quota.ts` — `countRecipeGenerationsToday`
 - `server/storage/favourite-recipes.ts` — the compliant one-`tx`-plus-one-`db` shape
 - `server/storage/__tests__/tx-sequential-queries.test.ts` — the in-flight gauge test
