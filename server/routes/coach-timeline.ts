@@ -1,5 +1,6 @@
 // server/routes/coach-timeline.ts
-import type { Express, Response } from "express";
+import type { Express, Request, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
@@ -9,7 +10,7 @@ import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
 import { civilDateToInstant, parseTimezone } from "../lib/civil-date";
-import { chatReadRateLimit } from "./_rate-limiters";
+import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 import {
   PG_INTEGER_MAX,
   formatZodError,
@@ -66,8 +67,20 @@ export function register(app: Express): void {
     "/api/chat/main",
     requireAuth,
     // Idempotent and unpaid, and the app opens it on every Coach visit: the
-    // read budget, so it never eats into sends.
-    chatReadRateLimit,
+    // read limits, so it never eats into sends. Inline, not the
+    // chatReadRateLimit factory const: CodeQL's js/missing-rate-limiting
+    // query cannot trace the factory. 60/min, counted on its own.
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: resolveRateLimitMax(60, process.env),
+      message: {
+        error: "Too many chat requests. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         res.json(await storage.getOrCreateMainCoachConversation(req.userId));
@@ -88,7 +101,18 @@ export function register(app: Express): void {
   app.get(
     "/api/chat/timeline",
     requireAuth,
-    chatReadRateLimit,
+    // Inline for CodeQL, as above.
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: resolveRateLimitMax(60, process.env),
+      message: {
+        error: "Too many chat requests. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         const parsed = timelineQuery.safeParse(req.query);

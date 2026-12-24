@@ -1,9 +1,12 @@
 /**
- * Pure helpers for scripts/feedback-review.ts (Coach v2 step 1): the
- * argument parser, the local-database check that gates `--allow-prod`, and
- * the shape of one reviewed reply. Kept apart so tests import them without
+ * Helpers for scripts/feedback-review.ts (Coach v2 step 1): the argument
+ * parser, the two local-database checks that gate `--allow-prod`, and the
+ * shape of one reviewed reply. Kept apart so tests import them without
  * opening a database pool.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { readChatMessageFeedback } from "@shared/constants/chat-message-feedback";
 
 export interface FeedbackReviewArgs {
@@ -45,6 +48,25 @@ export function isLocalDatabaseUrl(
   return host
     .split(",")
     .every((h) => h === "" || h.startsWith("/") || LOCAL_HOSTS.has(h));
+}
+
+/**
+ * A port-forward to a remote database has a local URL, so the URL alone proves
+ * nothing. True only when the server's own `postmaster.pid` (process id, start
+ * time, data directory) is the file at that path on this machine. Anything
+ * that cannot be proved is false: no answer, an unreadable file, or a database
+ * inside a container. Those need `--allow-prod`.
+ */
+export function isServerOnThisMachine(
+  server: { dataDirectory: string; pidFile: string } | null,
+): boolean {
+  if (!server?.pidFile) return false;
+  try {
+    const path = join(server.dataDirectory, "postmaster.pid");
+    return readFileSync(path, "utf8") === server.pidFile;
+  } catch {
+    return false;
+  }
 }
 
 function intFlag(

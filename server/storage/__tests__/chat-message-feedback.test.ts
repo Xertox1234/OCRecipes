@@ -18,6 +18,11 @@ import {
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "@shared/schema";
 import { chatMessages } from "@shared/schema";
+import {
+  SAFETY_CRISIS_FALLBACK_MESSAGE,
+  SAFETY_REFUSAL_FALLBACK_MESSAGE,
+  STANDARD_SAFETY_MESSAGE,
+} from "@shared/constants/coach-safety-messages";
 
 vi.mock("../../db", () => ({
   get db() {
@@ -208,5 +213,53 @@ describe("chat message feedback (Coach v2 step 1)", () => {
     expect(await metadataOf(msg.id)).toEqual({
       blocks: [{ type: "recipe_adjust", avoiding: [], noted: {} }],
     });
+  });
+
+  async function replyIn(type: "coach" | "recipe" | "remix", content: string) {
+    const conv = await createChatConversation(user.id, "Chat", type);
+    return createChatMessage(conv.id, user.id, "assistant", content, {
+      feedback: { rating: "up", at: "2026-01-01T00:00:00.000Z" },
+    });
+  }
+
+  it.each(["recipe", "remix"] as const)(
+    "refuses a new rating on a %s chat reply, but still clears an old one",
+    async (type) => {
+      const msg = await replyIn(type, "Eat more fibre.");
+
+      expect(
+        await setChatMessageFeedback(msg.id, user.id, { rating: "down" }),
+      ).toBeNull();
+      expect(await metadataOf(msg.id)).toMatchObject({
+        feedback: { rating: "up" },
+      });
+      expect(await clearChatMessageFeedback(msg.id, user.id)).toBe(true);
+      expect(await metadataOf(msg.id)).toBeNull();
+    },
+  );
+
+  it.each([
+    STANDARD_SAFETY_MESSAGE,
+    SAFETY_REFUSAL_FALLBACK_MESSAGE,
+    `\n ${SAFETY_CRISIS_FALLBACK_MESSAGE} \n`,
+  ])(
+    "refuses a new rating on a safety reply, but still clears an old one",
+    async (content) => {
+      const msg = await replyIn("coach", content);
+
+      expect(
+        await setChatMessageFeedback(msg.id, user.id, { rating: "down" }),
+      ).toBeNull();
+      expect(await clearChatMessageFeedback(msg.id, user.id)).toBe(true);
+      expect(await metadataOf(msg.id)).toBeNull();
+    },
+  );
+
+  it("still rates a Coach reply that only quotes a safety message", async () => {
+    const msg = await replyIn("coach", `${STANDARD_SAFETY_MESSAGE} Try oats.`);
+
+    expect(
+      await setChatMessageFeedback(msg.id, user.id, { rating: "down" }),
+    ).toMatchObject({ rating: "down" });
   });
 });
