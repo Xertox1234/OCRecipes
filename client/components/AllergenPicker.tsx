@@ -4,7 +4,10 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { SelectableTile } from "@/components/SelectableTile";
 import { useTheme } from "@/hooks/useTheme";
-import { getSeveritySolidBadgeColors } from "@/components/allergen-badge-utils";
+import {
+  getSeverityBadgeLabel,
+  getSeveritySolidBadgeColors,
+} from "@/components/allergen-badge-utils";
 import {
   Spacing,
   BorderRadius,
@@ -79,7 +82,7 @@ export function AllergenGrid({
               key={allergen.id}
               onPress={() => onToggle(allergen.id)}
               disabled={disabled}
-              // Severity is otherwise only colour and a one-letter badge.
+              // The badge is hidden from screen readers, so say the severity here.
               accessibilityLabel={
                 allergy
                   ? `${allergen.name}, ${allergy.severity}`
@@ -131,10 +134,10 @@ export function AllergenGrid({
                         allergy.severity,
                         theme,
                       ).text,
-                      fontSize: 10,
+                      fontFamily: FontFamily.semiBold,
                     }}
                   >
-                    {allergy.severity.charAt(0).toUpperCase()}
+                    {getSeverityBadgeLabel(allergy.severity)}
                   </ThemedText>
                 </View>
               )}
@@ -259,10 +262,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: Spacing.xs,
   },
+  // Sized by its text, so a larger font setting never clips the word.
   severityBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    minHeight: 18,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: BorderRadius.full,
     alignItems: "center",
     justifyContent: "center",
   },
