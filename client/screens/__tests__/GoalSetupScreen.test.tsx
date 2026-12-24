@@ -12,6 +12,7 @@ const {
   mockGoBack,
   mockApiRequest,
   mockUpdateUser,
+  mockCheckAuth,
   mockNotification,
   mockToastSuccess,
   mockSelection,
@@ -20,6 +21,7 @@ const {
   mockGoBack: vi.fn(),
   mockApiRequest: vi.fn(),
   mockUpdateUser: vi.fn().mockResolvedValue(undefined),
+  mockCheckAuth: vi.fn(async () => {}),
   mockNotification: vi.fn(),
   mockToastSuccess: vi.fn(),
   mockSelection: vi.fn(),
@@ -34,6 +36,7 @@ vi.mock("@/context/AuthContext", () => ({
   useAuthContext: () => ({
     user: { measurementUnit: "metric" },
     updateUser: mockUpdateUser,
+    checkAuth: mockCheckAuth,
   }),
 }));
 
@@ -461,6 +464,27 @@ describe("GoalSetupScreen — number fields say why they refuse a value", () => 
         expect.objectContaining({ age: 30, weight: 70.5, height: 170 }),
       );
     });
+  });
+
+  // Calculating already saves the age; the Coach's AI notice comes hourly for
+  // a user under 18, also when the goals are never saved.
+  it("refreshes the signed-in user once the age is saved", async () => {
+    renderComponent(<GoalSetupScreen />);
+    fireEvent.change(screen.getByLabelText("Age, years"), {
+      target: { value: "16" },
+    });
+    fireEvent.change(screen.getByLabelText("Weight, kilograms"), {
+      target: { value: "70" },
+    });
+    fireEvent.change(screen.getByLabelText("Height, centimetres"), {
+      target: { value: "170" },
+    });
+    fireEvent.click(screen.getByLabelText("Male"));
+    fireEvent.click(screen.getByLabelText("Sedentary"));
+    fireEvent.click(screen.getByLabelText("Lose Weight"));
+    expect(mockCheckAuth).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Calculate my goals"));
+    await waitFor(() => expect(mockCheckAuth).toHaveBeenCalledTimes(1));
   });
 
   it("refuses to save an out-of-range calorie target and says why", async () => {

@@ -4,71 +4,109 @@ import { AccessibilityInfo, AppState } from "react-native";
 import {
   AI_NOTICE_TEXT,
   type TimelineListRow,
+  msUntilAiNotice,
   withAiNotices,
 } from "@/components/coach/ai-notice-utils";
 import type { TimelineRow } from "@/components/coach/timeline-utils";
+import {
+  type ShownAiNotice,
+  readAiNotices,
+  saveAiNotices,
+  withShownNotice,
+} from "@/lib/ai-notice-log";
 
 /**
- * The chat's rows with the "Coach is AI" notices in them, kept current while
- * the chat stays open: a notice appears when its time comes, also with
- * nobody typing, and after the app comes back.
+ * The chat's rows with the "Coach is AI" notices in them. One is shown, and
+ * written down, when it is due and the chat can be seen: on opening, after
+ * the app comes back, or with the chat simply left open.
  */
 export function useAiNoticeRows({
   rows,
   loaded,
   hasOlder,
   sending,
-  focused,
+  visible,
+  quiet,
   everyMs,
+  now,
   tz,
 }: {
   rows: TimelineRow[];
-  /** The chat was read: until then nobody knows when the last notice was. */
+  /** The chat was read. */
   loaded: boolean;
   /** Older messages are still to load. */
   hasOlder: boolean;
-  /** A question is on its way: a notice must not land above it. */
+  /** A question is on its way: a notice must not land before its answer. */
   sending: boolean;
-  focused: boolean;
+  /** Nothing covers the chat. */
+  visible: boolean;
+  /** The microphone is on: say nothing into it. */
+  quiet: boolean;
   everyMs: number;
+  /** For the day labels. */
+  now: Date;
   tz: string;
 }): TimelineListRow[] {
-  const [now, setNow] = useState(() => new Date());
+  // Null until read from the phone.
+  const [shown, setShown] = useState<readonly ShownAiNotice[] | null>(null);
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (next) => {
-      if (next === "active") setNow(new Date());
+    let gone = false;
+    void readAiNotices().then((read) => {
+      if (!gone) setShown(read);
     });
-    return () => sub.remove();
+    return () => {
+      gone = true;
+    };
   }, []);
 
-  const noticed = useMemo(
+  const lastRow = rows.at(-1);
+  const newestId = lastRow?.kind === "message" ? lastRow.message.id : null;
+  const ready = loaded && visible && !sending;
+  const unsaid = useRef(false);
+  useEffect(() => {
+    if (shown === null || !ready) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      const at = Date.now();
+      const wait = msUntilAiNotice(shown, at, everyMs);
+      if (wait > 0) {
+        timer = setTimeout(check, wait);
+        return;
+      }
+      // Coming back to the front checks again.
+      if (AppState.currentState === "background") return;
+      const next = withShownNotice(shown, { after: newestId, at });
+      // Still the last thing in a chat left open: nothing new to say.
+      if (shown.at(-1)?.after !== newestId || shown.length === 0) {
+        unsaid.current = true;
+      }
+      setShown(next);
+      saveAiNotices(next);
+    };
+    timer = setTimeout(check, 0);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [shown, ready, newestId, everyMs]);
+
+  // It appears on a chat already open, so say it out loud too, after
+  // anything being read now, such as the reply it waited for.
+  useEffect(() => {
+    if (!unsaid.current || quiet) return;
+    unsaid.current = false;
+    AccessibilityInfo.announceForAccessibilityWithOptions(AI_NOTICE_TEXT, {
+      queue: true,
+    });
+  }, [shown, quiet]);
+
+  return useMemo(
     () =>
-      loaded
-        ? withAiNotices(rows, now, everyMs, tz, hasOlder)
-        : { rows, due: false, nextAt: null },
-    [rows, loaded, now, everyMs, tz, hasOlder],
+      shown && loaded ? withAiNotices(rows, shown, hasOlder, now, tz) : rows,
+    [rows, shown, loaded, hasOlder, now, tz],
   );
-  const { due, nextAt } = noticed;
-
-  useEffect(() => {
-    if (nextAt === null || sending) return;
-    const timer = setTimeout(
-      () => setNow(new Date()),
-      Math.max(0, nextAt - Date.now()),
-    );
-    return () => clearTimeout(timer);
-    // `now` too: a timer that fired early set a time still short of nextAt.
-  }, [nextAt, sending, now]);
-
-  // It appears on a chat already open, so say it out loud too, once.
-  const said = useRef(false);
-  useEffect(() => {
-    if (!due) said.current = false;
-    else if (focused && !said.current) {
-      said.current = true;
-      AccessibilityInfo.announceForAccessibility(AI_NOTICE_TEXT);
-    }
-  }, [due, focused]);
-
-  return noticed.rows;
 }

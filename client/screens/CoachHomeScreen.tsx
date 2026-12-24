@@ -189,8 +189,11 @@ export default function CoachHomeScreen() {
 
   const timeline = useCoachTimeline();
   const tz = getDeviceTimezone();
-  // "Now" for the day labels, refreshed when the app comes back, so Today
-  // and Yesterday stay right across midnight.
+  // Noon today, for the day labels: Today and Yesterday stay right across
+  // midnight, also in a chat left open.
+  const today = useLocalToday();
+  const labelDay = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  // When the app last came to the front.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -203,8 +206,8 @@ export default function CoachHomeScreen() {
     [timeline.data],
   );
   const rows = useMemo(
-    () => buildTimelineRows(pages, now, tz),
-    [pages, now, tz],
+    () => buildTimelineRows(pages, labelDay, tz),
+    [pages, labelDay, tz],
   );
   const listRef = useRef<TimelineListHandle>(null);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -254,7 +257,6 @@ export default function CoachHomeScreen() {
   // card wherever it is. Older cards fold to receipts.
   const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
   // The docked "Today" line steps aside while today's day log is on screen.
-  const today = useLocalToday();
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
   const sheets = useCoachHomeSheets();
@@ -311,17 +313,6 @@ export default function CoachHomeScreen() {
 
   const isFocused = useIsFocused();
   const { user } = useAuthContext();
-  // Only the list draws the notices: everything else reads the plain rows.
-  const listRows = useAiNoticeRows({
-    rows,
-    loaded: timeline.data !== undefined,
-    hasOlder: hasNextPage,
-    sending: sentText !== null,
-    focused: isFocused,
-    everyMs: aiNoticeEveryMs(user?.under18),
-    tz,
-  });
-
   const body = timelineBody({
     rowCount: rows.length,
     sending: sentText !== null,
@@ -434,6 +425,19 @@ export default function CoachHomeScreen() {
   });
   // Nothing is read aloud into it.
   const micOn = talk.mode !== "off" || voice.active;
+
+  // Only the list draws the notices: everything else reads the plain rows.
+  const listRows = useAiNoticeRows({
+    rows,
+    loaded: timeline.data !== undefined,
+    hasOlder: hasNextPage,
+    sending: sentText !== null,
+    visible: isFocused && !atStep && !menuOpen && !sheets.anyOpen,
+    quiet: micOn,
+    everyMs: aiNoticeEveryMs(user?.under18),
+    now: labelDay,
+    tz,
+  });
 
   // A tap at the step keeps listening for the words, on the phone only, until
   // the next tap. A screen reader would talk into it, so there a tap asks the
@@ -729,7 +733,7 @@ export default function CoachHomeScreen() {
         style={[styles.dayPill, { backgroundColor: theme.backgroundSecondary }]}
       >
         <ThemedText type="small" style={styles.dayText}>
-          {topDay && awayFromEnd ? dayLabel(topDay, now, tz) : "Today"}
+          {topDay && awayFromEnd ? dayLabel(topDay, labelDay, tz) : "Today"}
         </ThemedText>
       </View>
       <HeaderButton

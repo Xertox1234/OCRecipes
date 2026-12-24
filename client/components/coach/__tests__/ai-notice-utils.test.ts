@@ -1,142 +1,133 @@
 import { describe, expect, it } from "vitest";
 
-import { aiNoticeEveryMs, withAiNotices } from "../ai-notice-utils";
+import type { ShownAiNotice } from "@/lib/ai-notice-log";
+import {
+  aiNoticeEveryMs,
+  msUntilAiNotice,
+  withAiNotices,
+} from "../ai-notice-utils";
 import { type TimelineMessage, buildTimelineRows } from "../timeline-utils";
 
+const HOUR = 60 * 60 * 1000;
 const tz = "America/Edmonton";
-const EVERY = aiNoticeEveryMs(false);
 
-const msg = (
-  id: number,
-  createdAt: string,
-  role: "user" | "assistant" = "user",
-): TimelineMessage => ({
+const msg = (id: number, createdAt: string): TimelineMessage => ({
   id,
   conversationId: 7,
-  role,
+  role: "user",
   content: `m${id}`,
   createdAt,
 });
+const shownAt = (after: number | null, at: string): ShownAiNotice => ({
+  after,
+  at: Date.parse(at),
+});
 
-/** Messages oldest first, as the chat reads, seen at `at`. */
-function seen(
+/** Messages oldest first, as the chat reads. */
+function drawn(
   messages: TimelineMessage[],
-  at: string,
-  every = EVERY,
-  hasOlder = false,
+  shown: ShownAiNotice[],
+  { hasOlder = false, now = "2026-12-16T19:00:00Z" } = {},
 ) {
-  const now = new Date(at);
-  const rows = buildTimelineRows([[...messages].reverse()], now, tz);
-  const out = withAiNotices(rows, now, every, tz, hasOlder);
-  return { ...out, keys: out.rows.map((r) => r.key) };
+  const at = new Date(now);
+  const rows = buildTimelineRows([[...messages].reverse()], at, tz);
+  return withAiNotices(rows, shown, hasOlder, at, tz);
 }
+const keys = (...args: Parameters<typeof drawn>) =>
+  drawn(...args).map((r) => r.key);
 
 describe("aiNoticeEveryMs", () => {
   it("is three hours, and one for a person known to be under 18", () => {
-    expect(aiNoticeEveryMs(false)).toBe(3 * 60 * 60 * 1000);
-    expect(aiNoticeEveryMs(undefined)).toBe(3 * 60 * 60 * 1000);
-    expect(aiNoticeEveryMs(true)).toBe(60 * 60 * 1000);
+    expect(aiNoticeEveryMs(false)).toBe(3 * HOUR);
+    expect(aiNoticeEveryMs(undefined)).toBe(3 * HOUR);
+    expect(aiNoticeEveryMs(true)).toBe(HOUR);
+  });
+});
+
+describe("msUntilAiNotice", () => {
+  it("is due with none shown, then counts from the last one", () => {
+    expect(msUntilAiNotice([], 5, 3 * HOUR)).toBe(0);
+    const shown = [
+      { after: null, at: 0 },
+      { after: 4, at: HOUR },
+    ];
+    expect(msUntilAiNotice(shown, 2 * HOUR, 3 * HOUR)).toBe(2 * HOUR);
+    expect(msUntilAiNotice(shown, 4 * HOUR, 3 * HOUR)).toBe(0);
+    expect(msUntilAiNotice(shown, 9 * HOUR, 3 * HOUR)).toBe(0);
+  });
+
+  it("is due when the phone's clock was set back", () => {
+    expect(msUntilAiNotice([{ after: 1, at: 9 * HOUR }], HOUR, 3 * HOUR)).toBe(
+      0,
+    );
   });
 });
 
 describe("withAiNotices", () => {
-  it("opens the chat's first sitting, under the day", () => {
-    const out = seen(
-      [
-        msg(1, "2026-12-16T17:00:00Z"),
-        msg(2, "2026-12-16T17:01:00Z", "assistant"),
-      ],
-      "2026-12-16T17:02:00Z",
-    );
-    expect(out.keys).toEqual([
+  const two = [msg(3, "2026-12-16T15:00:00Z"), msg(5, "2026-12-16T18:00:00Z")];
+
+  it("puts each one where it was shown", () => {
+    const shown = [
+      shownAt(null, "2026-12-16T14:59:00Z"),
+      shownAt(3, "2026-12-16T17:59:00Z"),
+      shownAt(5, "2026-12-16T21:00:00Z"),
+    ];
+    expect(keys(two, shown)).toEqual([
       "day-2026-12-16",
       "ai-after-start",
-      "msg-1",
-      "msg-2",
-    ]);
-    expect(out.due).toBe(false);
-    expect(out.nextAt).toBe(Date.parse("2026-12-16T20:00:00Z"));
-  });
-
-  it("claims no start while older messages are still to load", () => {
-    const out = seen(
-      [msg(8, "2026-12-16T15:00:00Z"), msg(9, "2026-12-16T18:00:00Z")],
-      "2026-12-16T18:01:00Z",
-      EVERY,
-      true,
-    );
-    expect(out.keys).toEqual([
-      "day-2026-12-16",
-      "msg-8",
-      "ai-after-8",
-      "msg-9",
+      "msg-3",
+      "ai-after-3",
+      "msg-5",
+      "ai-after-5",
     ]);
   });
 
-  it("opens each later sitting", () => {
-    const out = seen(
-      [msg(1, "2026-12-16T15:00:00Z"), msg(2, "2026-12-16T18:00:00Z")],
-      "2026-12-16T18:01:00Z",
-    );
-    expect(out.keys).toEqual([
+  it("keeps its place when the message before it is gone", () => {
+    expect(keys(two, [shownAt(4, "2026-12-16T17:59:00Z")])).toEqual([
       "day-2026-12-16",
-      "ai-after-start",
-      "msg-1",
-      "ai-after-1",
-      "msg-2",
-    ]);
-  });
-
-  it("comes back during a long sitting, before a question and never before its answer", () => {
-    const out = seen(
-      [
-        msg(1, "2026-12-16T15:00:00Z"),
-        msg(2, "2026-12-16T16:30:00Z"),
-        msg(3, "2026-12-16T17:59:59Z"),
-        msg(4, "2026-12-16T18:00:05Z", "assistant"),
-        msg(5, "2026-12-16T18:01:00Z"),
-      ],
-      "2026-12-16T18:02:00Z",
-    );
-    expect(out.keys.filter((k) => k.startsWith("ai"))).toEqual([
-      "ai-after-start",
+      "msg-3",
       "ai-after-4",
+      "msg-5",
     ]);
-    expect(out.keys.indexOf("ai-after-4")).toBe(out.keys.indexOf("msg-5") - 1);
   });
 
-  it("comes every hour when asked to", () => {
-    const out = seen(
-      [msg(1, "2026-12-16T15:00:00Z"), msg(2, "2026-12-16T16:00:00Z")],
-      "2026-12-16T16:01:00Z",
-      aiNoticeEveryMs(true),
+  it("draws one, not two, between the same messages", () => {
+    const shown = [
+      shownAt(3, "2026-12-16T16:00:00Z"),
+      shownAt(4, "2026-12-16T17:00:00Z"),
+    ];
+    expect(keys(two, shown)).toEqual([
+      "day-2026-12-16",
+      "msg-3",
+      "ai-after-4",
+      "msg-5",
+    ]);
+  });
+
+  it("leaves out those above the loaded messages while there are older ones", () => {
+    const shown = [shownAt(1, "2026-12-15T15:00:00Z")];
+    expect(keys(two, shown, { hasOlder: true })).toEqual([
+      "day-2026-12-16",
+      "msg-3",
+      "msg-5",
+    ]);
+  });
+
+  it("puts one shown on a new day under that day", () => {
+    const rows = drawn(
+      [msg(1, "2026-12-15T17:00:00Z")],
+      [shownAt(1, "2026-12-16T17:00:00Z")],
     );
-    expect(out.keys).toContain("ai-after-1");
-  });
-
-  it("waits at the end of the chat when due, and keeps its place once a question follows", () => {
-    const before = [msg(1, "2026-12-16T15:00:00Z")];
-    const waiting = seen(before, "2026-12-16T18:00:00Z");
-    expect(waiting.keys.at(-1)).toBe("ai-after-1");
-    expect(waiting.due).toBe(true);
-    expect(waiting.nextAt).toBeNull();
-
-    const sent = seen(
-      [...before, msg(2, "2026-12-16T18:05:00Z")],
-      "2026-12-16T18:05:01Z",
-    );
-    expect(sent.keys.slice(-2)).toEqual(["ai-after-1", "msg-2"]);
-  });
-
-  it("puts a waiting notice under Today on a new day", () => {
-    const out = seen([msg(1, "2026-12-15T17:00:00Z")], "2026-12-16T17:00:00Z");
-    expect(out.keys.slice(-2)).toEqual(["day-2026-12-16", "ai-after-1"]);
-    expect(out.rows.at(-2)).toMatchObject({ kind: "day", label: "Today" });
+    expect(rows.slice(-2)).toEqual([
+      { kind: "day", key: "day-2026-12-16", day: "2026-12-16", label: "Today" },
+      { kind: "notice", key: "ai-after-1", day: "2026-12-16" },
+    ]);
   });
 
   it("is there before the very first question", () => {
-    const out = seen([], "2026-12-16T17:00:00Z");
-    expect(out.keys).toEqual(["day-2026-12-16", "ai-after-start"]);
-    expect(out.due).toBe(true);
+    expect(keys([], [shownAt(null, "2026-12-16T17:00:00Z")])).toEqual([
+      "day-2026-12-16",
+      "ai-after-start",
+    ]);
   });
 });

@@ -45,8 +45,11 @@ const {
   words,
   phone,
   person,
+  notices,
 } = vi.hoisted(() => ({
   person: { under18: false },
+  /** The AI notices shown so far; the other tests never get an answer. */
+  notices: { read: () => new Promise<object[]>(() => {}) },
   /** What the recipe hook was asked for. */
   cooked: { asked: [] as unknown[] },
   mic: {
@@ -335,6 +338,10 @@ vi.mock("@/context/ToastContext", () => ({
 vi.mock("@/hooks/usePremiumFeatures", () => ({
   usePremiumFeature: () => pro.value,
 }));
+vi.mock("@/lib/ai-notice-log", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai-notice-log")>()),
+  readAiNotices: () => notices.read(),
+}));
 vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => "2026-12-22" }));
 vi.mock("@/hooks/useCoachTimeline", () => ({
   useCoachTimeline: () => timeline.value,
@@ -490,52 +497,49 @@ describe("CoachHomeScreen: the Today line", () => {
 describe("CoachHomeScreen: the AI notice", () => {
   const NOTICE = "Your Coach is AI, not a person.";
   const keys = () => list.props.rows.map((r) => r.key);
-  const at = (minutesAgo: number, id: number) => ({
-    id,
-    role: "user",
-    content: "hi",
-    createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
-  });
-  const chat = (...messages: object[]) => {
-    timeline.value = { ...loaded, data: { pages: [{ messages }] } };
+  /** Opens the chat, the last notice shown this long ago. */
+  const open = async (minutesAgo: number | null) => {
+    const shown =
+      minutesAgo === null
+        ? []
+        : [{ after: null, at: Date.now() - minutesAgo * 60_000 }];
+    notices.read = async () => shown;
+    const view = render(<CoachHomeScreen />);
+    // The log is read, then the notice is due.
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 5));
+      });
+    }
+    return view;
   };
   afterEach(() => {
     person.under18 = false;
+    notices.read = () => new Promise(() => {});
   });
 
-  it("is in the list, and waits at its end after three hours", () => {
-    chat(at(181, 1));
-    render(<CoachHomeScreen />);
-    expect(keys().slice(-1)).toEqual(["ai-after-1"]);
-    expect(keys()).toContain("ai-after-start");
+  it("is in the list on opening, unless shown within three hours", async () => {
+    (await open(179)).unmount();
+    expect(keys()).not.toContain("ai-after-4");
+    await open(181);
+    expect(keys().at(-1)).toBe("ai-after-4");
   });
 
-  it("is not drawn above the oldest message while there are older ones", () => {
-    chat(at(1, 1));
-    timeline.value = { ...loaded, ...timeline.value, hasNextPage: true };
-    render(<CoachHomeScreen />);
-    expect(keys()).not.toContain("ai-after-start");
-  });
-
-  it("comes back after an hour for a person under 18 only", () => {
-    chat(at(61, 1));
-    const adult = render(<CoachHomeScreen />);
-    expect(keys()).not.toContain("ai-after-1");
-    adult.unmount();
+  it("comes back after an hour for a person under 18", async () => {
     person.under18 = true;
-    render(<CoachHomeScreen />);
-    expect(keys()).toContain("ai-after-1");
+    await open(61);
+    expect(keys().at(-1)).toBe("ai-after-4");
   });
 
-  it("joins the greeting on an empty chat, and stays above the first question", () => {
-    chat();
-    const { rerender } = render(<CoachHomeScreen />);
+  it("joins the greeting on an empty chat, and stays above the first question", async () => {
+    timeline.value = { ...loaded, data: { pages: [{ messages: [] }] } };
+    const { rerender } = await open(null);
     expect(screen.getByText("What are we cooking today?")).toBeTruthy();
     expect(screen.getByText(NOTICE)).toBeTruthy();
     turn.sentText = "Hi";
     rerender(<CoachHomeScreen />);
     expect(screen.queryByText("What are we cooking today?")).toBeNull();
-    expect(keys().slice(-1)).toEqual(["ai-after-start"]);
+    expect(keys().at(-1)).toBe("ai-after-start");
   });
 });
 

@@ -3,6 +3,7 @@
  * 2026-12-24, for Washington's HB 2225). Worked out on the phone, with no AI.
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
+import type { ShownAiNotice } from "@/lib/ai-notice-log";
 import { type TimelineRow, dayKey, dayLabel } from "./timeline-utils";
 
 export const AI_NOTICE_TEXT = "Your Coach is AI, not a person.";
@@ -14,66 +15,66 @@ export function aiNoticeEveryMs(under18: boolean | undefined): number {
   return under18 ? HOUR_MS : 3 * HOUR_MS;
 }
 
+/** How long until the next notice; 0 when it is due. */
+export function msUntilAiNotice(
+  shown: readonly ShownAiNotice[],
+  now: number,
+  everyMs: number,
+): number {
+  const last = shown.at(-1);
+  // A last notice in the future: the phone's clock was set back.
+  if (!last || last.at > now) return 0;
+  return Math.max(0, last.at + everyMs - now);
+}
+
 /** What the list draws: the chat's rows, with the notices put in. */
 export type TimelineListRow =
   | { kind: "notice"; key: string; day: string }
   | TimelineRow;
 
-/** Named for the message before it, so it keeps its key once one follows. */
-const noticeRow = (after: number | null, day: string): TimelineListRow => ({
-  kind: "notice",
-  key: `ai-after-${after ?? "start"}`,
-  day,
-});
-
 /**
- * A notice before the first message, and before each question sent `everyMs`
- * or more after the last notice. That covers a new sitting too: after a gap
- * that long, the last notice is at least as old. Never between a question
- * and its answer. With older messages still to load (`hasOlder`), the first
- * one here is not where the chat starts, so nothing is drawn above it.
- *
- * When one would come before a question sent `now`, it is `due` and waits at
- * the end of the chat. Otherwise `nextAt` is when that will happen.
+ * The notices this phone showed, each where it was: after the message that
+ * was the newest then, and before whatever came next. One that belongs above
+ * the loaded messages (`hasOlder`) is left out until they load.
  */
 export function withAiNotices(
   rows: readonly TimelineRow[],
-  now: Date,
-  everyMs: number,
-  tz: string,
+  shown: readonly ShownAiNotice[],
   hasOlder: boolean,
-): { rows: TimelineListRow[]; due: boolean; nextAt: number | null } {
+  now: Date,
+  tz: string,
+): TimelineListRow[] {
   const out: TimelineListRow[] = [];
-  let noticeAt: number | null = null;
-  let after: number | null = null;
+  const waiting = [...shown];
+  let before: number | null = null;
   for (const row of rows) {
     if (row.kind === "message") {
-      const at = Date.parse(row.message.createdAt);
-      if (
-        noticeAt === null ||
-        (row.message.role === "user" && at - noticeAt >= everyMs)
-      ) {
-        if (noticeAt !== null || !hasOlder) out.push(noticeRow(after, row.day));
-        noticeAt = at;
+      const { id } = row.message;
+      let here: ShownAiNotice | null = null;
+      // Ids only grow. By id and not "right after it", as a message can be
+      // gone since: a reply made again gets a new one.
+      while (waiting.length > 0 && (waiting[0].after ?? 0) < id) {
+        here = waiting.shift() ?? null;
       }
-      after = row.message.id;
+      if (here && !(before === null && hasOlder)) {
+        out.push({ kind: "notice", key: noticeKey(here), day: row.day });
+      }
+      before = id;
     }
     out.push(row);
   }
 
-  const nextAt = noticeAt === null ? null : noticeAt + everyMs;
-  if (nextAt !== null && now.getTime() < nextAt) {
-    return { rows: out, due: false, nextAt };
+  const last = waiting.at(-1);
+  if (last) {
+    const day = dayKey(new Date(last.at), tz);
+    if (day !== rows.at(-1)?.day) {
+      const label = dayLabel(day, now, tz);
+      out.push({ kind: "day", key: `day-${day}`, day, label });
+    }
+    out.push({ kind: "notice", key: noticeKey(last), day });
   }
-  const day = dayKey(now, tz);
-  if (rows.at(-1)?.day !== day) {
-    out.push({
-      kind: "day",
-      key: `day-${day}`,
-      day,
-      label: dayLabel(day, now, tz),
-    });
-  }
-  out.push(noticeRow(after, day));
-  return { rows: out, due: true, nextAt: null };
+  return out;
 }
+
+const noticeKey = (n: ShownAiNotice): string =>
+  `ai-after-${n.after ?? "start"}`;

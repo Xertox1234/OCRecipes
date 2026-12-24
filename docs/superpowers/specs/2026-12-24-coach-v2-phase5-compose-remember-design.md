@@ -165,10 +165,13 @@ notes may well count. **This is not legal advice: a lawyer should say whether it
 
 **Built in this phase:** a quiet line in the chat, "Your Coach is AI, not a person."
 
-- Before the first message, and before any question sent three hours or more after the last notice.
-  That covers every new sitting too. When one is due it waits at the end of the chat, so it is there
-  before the first word is typed. The empty chat shows it under the greeting. While older messages
-  are still to load, none is drawn above the oldest one.
+- When the chat is opened, or left open, and three hours have passed since the phone last showed it.
+  It comes at the end of the chat, before the first word is typed, and stays at that place afterwards.
+  The empty chat shows it under the greeting.
+- The phone writes down when it showed one and after which message. The loaded part of the chat can't
+  tell: it moves on as people write. The record is wiped at sign-out, so the next person is told too,
+  and a new phone starts with a notice. One that nobody could see, under a sheet or the cooking step,
+  doesn't count. It never lands between a question and its answer.
 - The law asks for every hour when the app knows the user is under 18. Our minimum age is 14 and the
   profile can hold an age, so those users get it hourly. The server tells the phone only "under 18",
   yes or no, never the age. No age on record counts as an adult.
