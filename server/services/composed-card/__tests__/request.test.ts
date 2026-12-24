@@ -1,0 +1,207 @@
+import { describe, it, expect } from "vitest";
+import { composedCardBlockSchema } from "@shared/schemas/composed-card";
+import { readComposedRequest } from "../request";
+import { APPROVED, CHILI, PROTEIN, SATURDAY } from "./approved-cards";
+
+const refused = (raw: unknown) => {
+  const read = readComposedRequest(raw);
+  return read && "refused" in read ? read.refused : null;
+};
+const card = (over: Record<string, unknown>) => ({
+  type: "composed_card",
+  title: "A card",
+  parts: [{ part: "stat", figure: "days_logged" }],
+  ...over,
+});
+const stat = { part: "stat", figure: "days_logged" };
+
+describe("readComposedRequest", () => {
+  it.each(Object.entries(APPROVED))("reads the approved %s card", (_n, raw) => {
+    const read = readComposedRequest(raw);
+    expect(read).toHaveProperty("request");
+    // What the model wrote is never itself a card the app would draw.
+    expect(composedCardBlockSchema.safeParse(raw).success).toBe(false);
+  });
+
+  it("ignores any other block", () => {
+    for (const raw of [null, 3, [], { type: "layout" }, "composed_card"]) {
+      expect(readComposedRequest(raw)).toBeUndefined();
+    }
+  });
+
+  it("drops a number the model added to a part", () => {
+    const read = readComposedRequest(
+      card({ parts: [{ ...stat, value: 999, goal: 5 }] }),
+    );
+    expect(JSON.stringify(read)).not.toMatch(/999|goal/);
+  });
+
+  it("reads four levels and refuses a fifth", () => {
+    const four = card({
+      parts: [
+        { part: "section", parts: [{ part: "row", parts: [stat, stat] }] },
+      ],
+    });
+    expect(refused(four)).toBeNull();
+    const five = card({
+      parts: [
+        {
+          part: "section",
+          parts: [
+            { part: "row", parts: [{ part: "stack", parts: [stat] }, stat] },
+          ],
+        },
+      ],
+    });
+    expect(refused(five)).toBe("too_deep");
+  });
+
+  it("does not recurse through a tree built to be endless", () => {
+    let node: unknown = stat;
+    for (let i = 0; i < 20_000; i++) node = { part: "stack", parts: [node] };
+    expect(refused(card({ parts: [node] }))).toBe("too_deep");
+  });
+
+  it("reads 24 parts and refuses 25, list entries and buttons counted", () => {
+    const parts = (n: number) => Array.from({ length: n }, () => stat);
+    expect(refused(card({ parts: parts(24) }))).toBeNull();
+    expect(refused(card({ parts: parts(25) }))).toBe("too_many_parts");
+    const listed = (n: number) =>
+      card({
+        parts: [
+          {
+            part: "list",
+            of: "recipes",
+            recipes: Array.from({ length: 8 }, (_, i) => ({
+              source: "mine",
+              id: i + 1,
+            })),
+          },
+          ...parts(n),
+        ],
+        buttons: [{ action: "open_view", view: "week" }],
+      });
+    expect(refused(listed(14))).toBeNull();
+    expect(refused(listed(15))).toBe("too_many_parts");
+  });
+
+  it("refuses a part, figure or action that isn't on the list", () => {
+    expect(refused(card({ parts: [{ part: "slider" }] }))).toBe("unknown_part");
+    expect(refused(card({ parts: [{ part: "stat", figure: "bmi" }] }))).toBe(
+      "malformed",
+    );
+    expect(refused(card({ buttons: [{ action: "delete_account" }] }))).toBe(
+      "unknown_action",
+    );
+    expect(refused(card({ parts: [{ part: "list", of: "all_users" }] }))).toBe(
+      "malformed",
+    );
+  });
+
+  it("refuses more than one main and one second button", () => {
+    const b = { action: "open_view", view: "week" };
+    expect(refused(card({ buttons: [b, b] }))).toBeNull();
+    expect(refused(card({ buttons: [b, b, b] }))).toBe("too_many_buttons");
+  });
+
+  it("refuses more than three picture choices, or a lone one", () => {
+    const choice = (n: number) => ({
+      ...SATURDAY,
+      parts: [
+        {
+          part: "choice",
+          recipes: Array.from({ length: n }, (_, i) => ({
+            source: "mine",
+            id: i + 1,
+          })),
+        },
+      ],
+    });
+    expect(refused(choice(3))).toBeNull();
+    expect(refused(choice(4))).toBe("malformed");
+    expect(refused(choice(1))).toBe("malformed");
+  });
+
+  it.each([
+    ["a digit", "Save 500 calories"],
+    ["another script's digit", "Save ٥٠٠ calories"],
+    ["an amount in words", "About five hundred calories"],
+    ["a share in words", "Half the calories"],
+    ["a control character", "Your\u0000card"],
+    ["nothing", "   "],
+  ])("refuses %s in the Coach's own words", (_what, title) => {
+    expect(refused(card({ title }))).toBe("bad_text");
+    if (title.trim()) {
+      expect(
+        refused(card({ parts: [stat, { part: "text", text: title }] })),
+      ).toBe("bad_text");
+      expect(refused(card({ parts: [{ ...stat, label: title }] }))).toBe(
+        "bad_text",
+      );
+      expect(
+        refused(card({ buttons: [{ action: "ask_coach", text: title }] })),
+      ).toBe("bad_text");
+    }
+  });
+
+  it("keeps ordinary words that happen to count something", () => {
+    expect(refused(card({ title: "One easy fix for protein" }))).toBeNull();
+    expect(refused(card({ title: "Which one is quicker?" }))).toBeNull();
+  });
+
+  it("refuses a choice nothing on the card uses", () => {
+    expect(refused({ ...SATURDAY, buttons: undefined })).toBe("unused_choice");
+    expect(
+      refused({ ...PROTEIN, buttons: [{ action: "open_view", view: "week" }] }),
+    ).toBe("unused_choice");
+  });
+
+  it("refuses a button about a choice the card doesn't have", () => {
+    expect(
+      refused(card({ buttons: [{ action: "open_recipe", recipe: "choice" }] })),
+    ).toBe("no_choice");
+    expect(
+      refused(
+        card({ buttons: [{ action: "ask_coach", text: "Try {choice}" }] }),
+      ),
+    ).toBe("no_choice");
+    // Chips are words, not recipes.
+    expect(
+      refused({
+        ...PROTEIN,
+        buttons: [{ action: "open_recipe", recipe: "choice" }],
+      }),
+    ).toBe("no_choice");
+  });
+
+  it("refuses two choices or two steppers on one card", () => {
+    expect(
+      refused({ ...SATURDAY, parts: [...SATURDAY.parts, ...PROTEIN.parts] }),
+    ).toBe("two_controls");
+    expect(
+      refused({
+        ...CHILI,
+        parts: [CHILI.parts[0], CHILI.parts[0], CHILI.parts[1]],
+      }),
+    ).toBe("two_controls");
+  });
+
+  it("refuses a stepper with no amounts to change", () => {
+    expect(refused(card({ parts: [stat, { part: "stepper" }] }))).toBe(
+      "unused_stepper",
+    );
+  });
+
+  it("refuses an id that can't be a row, and a day that isn't one", () => {
+    const open = (id: unknown) =>
+      card({
+        buttons: [{ action: "open_recipe", recipe: { source: "mine", id } }],
+      });
+    expect(refused(open(2147483647))).toBeNull();
+    expect(refused(open(2147483648))).toBe("malformed");
+    expect(refused(open("9"))).toBe("malformed");
+    expect(
+      refused(card({ buttons: [{ action: "open_day", date: "2026-02-30" }] })),
+    ).toBe("malformed");
+  });
+});
