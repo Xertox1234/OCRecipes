@@ -215,9 +215,11 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
   CoachCardHost: (p: {
     content: string;
     askText: string | null;
+    blocks: readonly { type: string; status?: string }[];
     onAction: (action: Record<string, unknown>) => void;
   }) => (
     <div
+      data-status={p.blocks.map((b) => b.status ?? b.type).join()}
       onClick={() => cards.action && p.onAction(cards.action)}
       data-testid="cards"
       data-content={p.content}
@@ -522,9 +524,21 @@ describe("CoachHomeScreen: in the past", () => {
   const save = {
     type: "write_card",
     kind: "food",
-    cardId: "old",
+    cardId: "3f0f8a52-6a53-4a86-9a5e-0b8d2f4f7c11",
     status: "live",
-    payload: {},
+    payload: {
+      items: [
+        {
+          name: "Eggs",
+          unitLabel: "egg",
+          perUnit: { calories: 70, protein: 6, carbs: 0, fat: 5 },
+          count: 2,
+          source: "lookup",
+        },
+      ],
+      mealType: "dinner",
+      day: "today",
+    },
   };
   const old = {
     id: 2,
@@ -587,7 +601,6 @@ describe("CoachHomeScreen: in the past", () => {
     expect(past.close).toHaveBeenCalledTimes(1);
     // The button is gone from under a screen reader's finger.
     expect(say).toHaveBeenCalledWith("Back to today");
-    say.mockRestore();
     act(() => turn.scrollToEnd());
     expect(past.close).toHaveBeenCalledTimes(2);
     // The end of what is loaded is not the end of the chat.
@@ -600,10 +613,31 @@ describe("CoachHomeScreen: in the past", () => {
     expect(past.close).toHaveBeenCalledTimes(2);
     act(() => list.props.past?.onEnd());
     expect(past.close).toHaveBeenCalledTimes(3);
+    // The list is drawn anew under a screen reader here too.
+    expect(say).toHaveBeenCalledTimes(2);
+    expect(say).toHaveBeenLastCalledWith("Back to today");
+    say.mockRestore();
     past.value = null;
     view.rerender(<CoachHomeScreen />);
     expect(back()).toBeNull();
     expect(list.props.past).toBeUndefined();
+  });
+
+  it("draws a save card there closed, unless the newest messages hold it", () => {
+    const drawn = () => {
+      const view = render(<CoachHomeScreen />);
+      const card = render(<>{list.props.renderMessage({ message: old })}</>);
+      const status = screen.getByTestId("cards").dataset.status;
+      card.unmount();
+      view.unmount();
+      return status;
+    };
+    expect(drawn()).toBe("expired");
+    timeline.value = {
+      ...loaded,
+      data: { pages: [{ messages: [reply, old] }] },
+    };
+    expect(drawn()).toBe("live");
   });
 
   it("says the Coach is AI there too when it is due", async () => {

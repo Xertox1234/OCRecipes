@@ -309,7 +309,10 @@ export default function CoachHomeScreen() {
   }
   // Scrolled all the way down: that is today again.
   const onPastEnd = useCallback(() => {
-    if (past && !past.hasNewer) closePast();
+    if (!past || past.hasNewer) return;
+    closePast();
+    // The list is drawn anew: the row under a screen reader's finger is gone.
+    AccessibilityInfo.announceForAccessibility("Back to today");
   }, [past, closePast]);
   const sheets = useCoachHomeSheets();
   const { openGrocery } = sheets;

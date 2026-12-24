@@ -27,9 +27,9 @@ const answer = (body: unknown) =>
   apiRequest.mockResolvedValueOnce({ json: async () => body });
 const urls = () => apiRequest.mock.calls.map((c) => c[1]);
 
-function setup() {
-  const { wrapper, queryClient } = createQueryWrapper();
-  const { result } = renderHook(() => useCoachPast(), { wrapper });
+function setup(kept = createQueryWrapper()) {
+  const { wrapper, queryClient } = kept;
+  const { result, unmount } = renderHook(() => useCoachPast(), { wrapper });
   const open = async (anchor: PastAnchor) => {
     let outcome: string | undefined;
     await act(async () => {
@@ -39,7 +39,7 @@ function setup() {
   };
   const ids = () =>
     result.current.past?.pages.map((p) => p.map((m) => m.id)) ?? null;
-  return { result, queryClient, open, ids };
+  return { result, queryClient, open, ids, unmount };
 }
 
 beforeEach(() => {
@@ -156,6 +156,18 @@ describe("useCoachPast", () => {
       expect(await outcome).toBe("left");
     });
     expect(result.current.past).toBeNull();
+  });
+
+  it("reads again after the screen was opened anew", async () => {
+    const kept = createQueryWrapper();
+    const first = setup(kept);
+    answer(page([6, 5], true, true));
+    await first.open({ around: 5 });
+    first.unmount();
+    const second = setup(kept);
+    answer(page([40, 39], true, true));
+    expect(await second.open({ around: 39 })).toBe("opened");
+    expect(second.ids()).toEqual([[40, 39]]);
   });
 
   it("never touches the newest messages, nor they it", async () => {

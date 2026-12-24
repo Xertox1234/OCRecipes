@@ -275,8 +275,8 @@ export function timelineCards(
 }
 
 /**
- * The cards in a stretch of the past. None is live there: the live card is
- * the newest one, which the newest messages hold.
+ * The cards in a stretch of the past, all read-only: that is also so for a
+ * live one so far back that the newest messages loaded don't hold it.
  */
 export function pastCards(
   raw: ReadonlyMap<number, CoachBlock[]>,

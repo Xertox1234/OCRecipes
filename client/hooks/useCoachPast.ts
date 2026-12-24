@@ -47,6 +47,11 @@ interface Visit {
   anchor: PastAnchor;
 }
 
+// Counted for the whole app: the pages read outlive the screen, and a count
+// begun again would find an earlier visit's.
+let visitCount = 0;
+const nextVisit = () => ++visitCount;
+
 /** Under the timeline's own key, so a card saved there is read again too. */
 const pastQuery = (visit: Visit | null) =>
   infiniteQueryOptions({
@@ -73,17 +78,19 @@ const pastQuery = (visit: Visit | null) =>
 export function useCoachPast() {
   const queryClient = useQueryClient();
   const [visit, setVisit] = useState<Visit | null>(null);
-  const visits = useRef(0);
+  // The visit asked for last; closing counts as one too.
+  const latest = useRef(0);
 
   const open = useCallback(
     async (anchor: PastAnchor): Promise<PastOutcome> => {
-      const next = { n: ++visits.current, anchor };
+      const next = { n: nextVisit(), anchor };
+      latest.current = next.n;
       // The read would wait for a connection, and the tap seem lost.
       if (!onlineManager.isOnline()) return "failed";
       const read = await queryClient
         .fetchInfiniteQuery(pastQuery(next))
         .catch(() => null);
-      if (visits.current !== next.n) return "left";
+      if (latest.current !== next.n) return "left";
       if (!read) return "failed";
       if (read.pages[0].messages.length === 0) return "nothing";
       setVisit(next);
@@ -92,7 +99,7 @@ export function useCoachPast() {
     [queryClient],
   );
   const close = useCallback(() => {
-    visits.current += 1;
+    latest.current = nextVisit();
     setVisit(null);
   }, []);
 
