@@ -283,6 +283,12 @@ describe("the other parts", () => {
     ).toBeDefined();
   });
 
+  it("keep the count on a card with an ingredient list and no counter", () => {
+    draw(cardOf({ parts: [CHILI.parts[1]], buttons: CHILI.buttons }));
+    expect(button("Add 2 items to groceries")).toBeDefined();
+    expect(screen.getByLabelText("3 cans beans, have it")).toBeDefined();
+  });
+
   it("stop saying what to buy for the recipe whose people changed", () => {
     const [choice] = SATURDAY.parts;
     draw(cardOf({ parts: [...CHILI.parts, choice] }));

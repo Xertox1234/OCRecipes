@@ -193,7 +193,9 @@ export function needRowWords(
 function amountFor(row: NeedRow, part: NeedsPart, people: number | null) {
   if (row.quantity === null) return row.unit;
   const ratio = people && part.servings ? people / part.servings : 1;
-  const { scaled } = scaleIngredientQuantity(row.quantity, ratio);
+  const { scaled: rounded } = scaleIngredientQuantity(row.quantity, ratio);
+  // Rounded to "0", it would say to leave the ingredient out.
+  const scaled = rounded === "0" && row.quantity > 0 ? "under 1/8" : rounded;
   const amount =
     ratio === 1 || scaled === null
       ? ownAmount(row.quantity, scaled ?? "")
@@ -299,6 +301,7 @@ export function peopleMoved(
   people: number | null,
   recipe: ComposedRecipeRef,
 ): boolean {
+  if (people === null) return false;
   return leavesOf(card.parts).some(
     (p) =>
       p.part === "needs" && sameRecipe(p.recipe, recipe) && people !== p.people,

@@ -177,6 +177,26 @@ describe("needRowWords", () => {
     expect(titles(needs, 1)[0]).toBe("1/2 can beans");
   });
 
+  it("never scales an amount down to nothing", () => {
+    const cayenne = {
+      ...needs,
+      rows: [
+        {
+          name: "cayenne",
+          quantity: 0.25,
+          unit: "tsp",
+          state: "have" as const,
+        },
+        { name: "saffron", quantity: 0, unit: "g", state: "have" as const },
+      ],
+      servings: 6,
+    };
+    expect(titles(cayenne, 1)).toEqual([
+      "under 1/8 tsp cayenne",
+      "0 g saffron",
+    ]);
+  });
+
   it("shows the recipe's own amounts when it doesn't say how many it feeds", () => {
     const unknown = { ...needs, servings: null, people: null };
     expect(titles(unknown, null)[0]).toBe("2 cans beans");
@@ -245,6 +265,8 @@ describe("peopleMoved", () => {
   it("is true only for the recipe the counter is for, once it has moved", () => {
     expect(peopleMoved(card, 8, mine)).toBe(true);
     expect(peopleMoved(card, 6, mine)).toBe(false);
+    // With no counter nothing can have moved it.
+    expect(peopleMoved(card, null, mine)).toBe(false);
     expect(peopleMoved(card, 8, { ...mine, source: "community" })).toBe(false);
   });
 });
