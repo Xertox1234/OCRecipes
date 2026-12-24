@@ -196,7 +196,11 @@ export default function CoachCalendar({
     return () => sub.remove();
   }, [active]);
   useEffect(() => {
-    if (status === "failed") announce(NOT_LOADED);
+    if (status !== "failed") return;
+    // It can have failed when the calendar opens: said at once, the move to
+    // the title would cut it off.
+    const timer = setTimeout(() => announce(NOT_LOADED), 500);
+    return () => clearTimeout(timer);
   }, [status]);
 
   // A day picked before its month was read.
@@ -236,6 +240,7 @@ export default function CoachCalendar({
     asked.current += 1;
     const n = asked.current;
     setGoing("loading");
+    announce("Opening…");
     const outcome = await onGo(date);
     if (asked.current !== n) return;
     if (outcome !== "failed" && outcome !== "nothing") return setGoing(null);

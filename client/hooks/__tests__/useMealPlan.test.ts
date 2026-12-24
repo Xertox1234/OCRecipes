@@ -385,6 +385,17 @@ describe("useMealPlan", () => {
       return { result, invalidateSpy };
     };
 
+    it.each([useConfirmMealPlanItem, useUndoConfirmMealPlanItem])(
+      "counts the day again in the Coach chat (%#)",
+      async (hook) => {
+        mockApiRequest.mockResolvedValue({ ok: true });
+        const { invalidateSpy } = await run(hook);
+        expect(invalidateSpy).toHaveBeenCalledWith({
+          queryKey: ["/api/chat/days"],
+        });
+      },
+    );
+
     it("undo removes the log and refreshes the day", async () => {
       mockApiRequest.mockResolvedValue({ ok: true });
       const { result, invalidateSpy } = await run(useUndoConfirmMealPlanItem);

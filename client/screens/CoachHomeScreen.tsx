@@ -269,6 +269,7 @@ export default function CoachHomeScreen() {
   // The calendar over the chat, from the day at the top.
   const [calendarOpen, setCalendarOpen] = useState(false);
   const dayPillRef = useRef<ViewInstance>(null);
+  const focusPill = useRef(false);
   const pastPages = past?.pages;
   const pastRows = useMemo(
     () => (pastPages ? buildTimelineRows(pastPages, labelDay, tz) : NO_ROWS),
@@ -496,8 +497,14 @@ export default function CoachHomeScreen() {
   if (calendarOpen && calendarCovered) setCalendarOpen(false);
   const closeCalendar = () => {
     setCalendarOpen(false);
-    focusForScreenReader(dayPillRef);
+    focusPill.current = true;
   };
+  // Once drawn, so it is read with the day the chat went to.
+  useEffect(() => {
+    if (calendarOpen || !focusPill.current) return;
+    focusPill.current = false;
+    focusForScreenReader(dayPillRef);
+  }, [calendarOpen]);
   const toggleCalendar = () => {
     if (calendarOpen) return closeCalendar();
     // The step waits docked, as when the Coach is asked something.

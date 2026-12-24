@@ -181,9 +181,9 @@ describe("useCoachPast", () => {
       apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
     hang();
     act(() => result.current.past?.loadNewer());
-    await waitFor(() => expect(ends()[1]).toBe("loading"));
+    await waitFor(() => expect(ends()).toEqual(["idle", "loading"]));
     await act(async () => fail(new Error("500: no")));
-    await waitFor(() => expect(ends()[1]).toBe("failed"));
+    await waitFor(() => expect(ends()).toEqual(["idle", "failed"]));
     hang();
     act(() => result.current.past?.loadNewer());
     // Tried again: it shows, and a second failure is said again.

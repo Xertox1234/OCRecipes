@@ -37,6 +37,10 @@ describe("useWriteCard", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/pantry/expiring"],
     });
+    // Also when the chat's newest messages stay as they are.
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ["/api/chat/days"],
+    });
     // The new Coach home's timeline shows the card's new state too.
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/chat/timeline"],
@@ -59,6 +63,9 @@ describe("useWriteCard", () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["/api/meal-plan/grocery-lists"],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ["/api/chat/days"],
     });
   });
 

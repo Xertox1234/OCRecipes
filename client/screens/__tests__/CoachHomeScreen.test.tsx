@@ -753,6 +753,32 @@ describe("CoachHomeScreen: the calendar", () => {
     expect(area().getAttribute("aria-hidden")).not.toBe("true");
   });
 
+  it("moves a screen reader to the day once it says the new one", async () => {
+    const read: (string | null)[] = [];
+    const info = AccessibilityInfo as { sendAccessibilityEvent?: unknown };
+    const before = info.sendAccessibilityEvent;
+    info.sendAccessibilityEvent = () => read.push(pill().textContent);
+    open();
+    past.open.mockImplementation(async () => {
+      past.value = {
+        key: "past-1",
+        anchor: { from: "2026-11-20" },
+        pages: [[{ ...reply, createdAt: "2026-11-20T18:00:00.000Z" }]],
+        hasOlder: false,
+        hasNewer: true,
+        older: "idle",
+        newer: "idle",
+        loadOlder: vi.fn(),
+        loadNewer: vi.fn(),
+      };
+      return "opened";
+    });
+    await act(async () => void (await calendar.props?.onGo("2026-11-20")));
+    info.sendAccessibilityEvent = before;
+    expect(read).toHaveLength(1);
+    expect(read[0]).toContain("20");
+  });
+
   it("starts at the day the chat is at", () => {
     past.value = {
       key: "past-1",

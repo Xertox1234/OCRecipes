@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { AccessibilityInfo, BackHandler } from "react-native";
 import type { CoachDay } from "@shared/schemas/coach-days";
 import type { CoachMonth } from "@/hooks/useCoachDays";
@@ -39,18 +39,21 @@ const handlers = {
   onOpenLog: vi.fn(),
   onClose: vi.fn(),
 };
-const calendar = (startDay: string | null) => (
+const calendar = (startDay: string | null, active = true) => (
   <CoachCalendar
     startDay={startDay}
     today="2026-12-24"
     tz="America/Edmonton"
-    active
+    active={active}
     {...handlers}
   />
 );
 const open = (startDay: string | null = null) =>
   renderComponent(calendar(startDay));
 const pick = (label: string) => fireEvent.click(screen.getByLabelText(label));
+/** The test's ScrollView is a plain element, without this. */
+const scrollToEnd = vi.fn();
+Object.assign(HTMLElement.prototype, { scrollToEnd });
 const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
 beforeEach(() => {
@@ -137,6 +140,7 @@ describe("CoachCalendar", () => {
     handlers.onGo.mockReturnValue(new Promise((done) => (opened = done)));
     open("2026-12-15");
     pick("Go to Tuesday, December 15");
+    expect(say).toHaveBeenLastCalledWith("Opening…");
     pick("Go to Tuesday, December 15");
     expect(handlers.onGo).toHaveBeenCalledTimes(1);
     pick("Sunday, December 6, chat");
@@ -171,6 +175,7 @@ describe("CoachCalendar", () => {
   });
 
   it("says when the month is loading or failed", () => {
+    vi.useFakeTimers();
     month.value = { status: "loading", days: null, retry };
     const view = open("2026-12-15");
     expect(screen.getByText("Loading…")).toBeTruthy();
@@ -178,9 +183,28 @@ describe("CoachCalendar", () => {
     month.value = { status: "failed", days: null, retry };
     open();
     expect(screen.getByText("Your days didn't load.")).toBeTruthy();
+    // Not at once: the move to the title would cut it off.
+    expect(say).not.toHaveBeenCalledWith("Your days didn't load.");
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(say).toHaveBeenLastCalledWith("Your days didn't load.");
+    vi.useRealTimers();
     fireEvent.click(screen.getByText("Try again"));
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolls to what the day holds, below the month in large text", async () => {
+    open();
+    pick("Tuesday, December 15");
+    await waitFor(() => expect(scrollToEnd).toHaveBeenCalled());
+  });
+
+  it("leaves Android's Back to what is over it", () => {
+    const listen = vi.spyOn(BackHandler, "addEventListener");
+    listen.mockClear();
+    renderComponent(calendar(null, false));
+    expect(listen).not.toHaveBeenCalled();
   });
 
   it("closes with Android's Back and a tap beside it", () => {

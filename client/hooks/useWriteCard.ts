@@ -8,6 +8,7 @@ import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { writeCardRefreshKeys } from "@/lib/write-card-refresh";
 import { COACH_TIMELINE_KEY } from "@/hooks/useCoachTimeline";
+import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import type {
   WriteCardKind,
   WriteCardStatus,
@@ -54,6 +55,7 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
     for (const queryKey of writeCardRefreshKeys(kind)) {
       void queryClient.invalidateQueries({ queryKey });
     }
+    void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
     // The new Coach home (coachV2) reads cards from the timeline.
     // Every page, not just the newest: the live card can sit on a reply far
     // back in the timeline.

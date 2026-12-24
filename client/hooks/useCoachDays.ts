@@ -15,10 +15,8 @@ import {
 
 import { dayLine, monthOf } from "@/components/coach/calendar-utils";
 import { apiRequest } from "@/lib/query-client";
+import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import type { CoachDay, CoachDaysResponse } from "@shared/schemas/coach-days";
-
-// Not under the timeline's key: a card saved there reads every page again.
-const COACH_DAYS_KEY = ["/api/chat/days"] as const;
 
 const monthQuery = (month: string, tz: string) =>
   queryOptions({
@@ -78,10 +76,10 @@ const linesByDay = (
 };
 
 /**
- * The counted line of each day in the months on screen, by date. What is done
- * in the chat counts for today, so only this month is read again after it. On
- * another screen a day of the past can change too: all are read on the way
- * back.
+ * The counted line of each day in the months on screen, by date. A new message
+ * counts for today, so only this month is read again after it. On another
+ * screen a day of the past can change too: all are read on the way back. What
+ * is saved on a card refreshes COACH_DAYS_KEY itself.
  */
 export function useDayLines({
   months,
