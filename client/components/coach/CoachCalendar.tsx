@@ -331,7 +331,7 @@ export default function CoachCalendar({
             ))}
           </View>
           {monthGrid(month).map((week, w) => (
-            <View key={`${month}-${w}`} style={styles.week}>
+            <View key={`${month}-${w}`} style={[styles.week, styles.days]}>
               {week.map((date, i) =>
                 date ? (
                   <DayCell
@@ -422,8 +422,11 @@ const styles = StyleSheet.create({
   monthTitle: { flex: 1, alignItems: "center" },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
   week: { flexDirection: "row" },
+  // The gap keeps weeks from overlapping by a rounded pixel: TalkBack would
+  // then read two of them as one row.
+  days: { marginBottom: 1 },
   weekday: { flex: 1, alignItems: "center", paddingVertical: Spacing.xs },
-  cell: { flex: 1, minHeight: 46, alignItems: "center", gap: 2 },
+  cell: { flex: 1, minHeight: 45, alignItems: "center", gap: 2 },
   circle: {
     width: 34,
     height: 34,
