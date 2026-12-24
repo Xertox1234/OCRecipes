@@ -281,4 +281,17 @@ describe("BeveragePickerSheet — logging", () => {
       "Water wasn't logged. Please try again.",
     );
   });
+
+  it("a duplicate refused after the sheet was closed stays quiet, since the first request is still saving it", async () => {
+    const request = deferred();
+    mockApi.mockReturnValue(request.promise);
+    const { close } = renderLogSheet();
+    await logWater();
+    close();
+    await act(async () =>
+      request.reject(new ApiError("409: {}", "REQUEST_IN_FLIGHT", 409)),
+    );
+
+    expect(mockToast.error).not.toHaveBeenCalled();
+  });
 });
