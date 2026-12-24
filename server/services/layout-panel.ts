@@ -34,7 +34,7 @@ const MAX_STAT_ITEMS = 3;
 const TITLE_MAX = 40;
 const LABEL_MAX = 30;
 
-const WINDOW_DAYS: Record<Window, number> = {
+export const WINDOW_DAYS: Record<Window, number> = {
   today: 1,
   "7d": 7,
   "14d": 14,
@@ -320,21 +320,41 @@ function fillPiece(f: Filler, req: LayoutRequestPiece): LayoutPiece | null {
   return single(f, req);
 }
 
+function fillerFor(window: Window, data: IntakeWindow, today: string): Filler {
+  const complete =
+    window === "today" ? data.days : data.days.filter((d) => d.date !== today);
+  return {
+    ctx: { days: data.days, complete, goals: data.goals },
+    window,
+    sensitive: data.sensitive,
+  };
+}
+
+/**
+ * One figure from a window read, with its own label, for a composed card.
+ * The panel's rules hold, the low-intake guard's among them: null is a figure
+ * that can't, or mustn't, be shown.
+ */
+export function readFigure(
+  figure: LayoutFigure,
+  window: Window,
+  data: IntakeWindow,
+  today: string,
+): { label: string; value: FigureValue } | null {
+  const { kind } = CATALOGUE[figure];
+  const filled = fillFigure(fillerFor(window, data, today), figure, undefined, [
+    kind,
+  ]);
+  return filled && { label: filled.label, value: filled.value };
+}
+
 /** Pure: fills the request from one window read; null when no piece is left. */
 export function fillLayout(
   req: LayoutRequest,
   data: IntakeWindow,
   today: string,
 ): LayoutPanelBlock | null {
-  const complete =
-    req.window === "today"
-      ? data.days
-      : data.days.filter((d) => d.date !== today);
-  const f: Filler = {
-    ctx: { days: data.days, complete, goals: data.goals },
-    window: req.window,
-    sensitive: data.sensitive,
-  };
+  const f = fillerFor(req.window, data, today);
 
   const pieces: LayoutPiece[] = [];
   for (const asked of req.pieces) {

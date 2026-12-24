@@ -560,6 +560,170 @@ describe("describeShownBlock", () => {
   });
 });
 
+describe("composed_card line", () => {
+  const mine = { source: "mine" as const, id: 11 };
+  const recipe = {
+    ...mine,
+    title: "Bean chili",
+    calories: 480,
+    protein: null,
+    minutes: 50,
+    imageUrl: null,
+  };
+  const open = {
+    id: "main",
+    action: "open_recipe" as const,
+    options: [{ label: "Open recipe", target: { recipe: mine } }],
+  };
+
+  it("says what every part showed, by day, and what its buttons do", () => {
+    const card: CoachBlock = {
+      type: "composed_card",
+      title: "Your protein",
+      date: "2026-12-24",
+      parts: [
+        {
+          part: "row",
+          parts: [
+            {
+              part: "stat",
+              label: "Average",
+              value: 101,
+              goal: 130,
+              unit: "g",
+            },
+            {
+              part: "stat",
+              label: "Days logged",
+              value: 6,
+              of: 7,
+              unit: "days",
+            },
+          ],
+        },
+        {
+          part: "chart",
+          label: "Protein by day",
+          unit: "g",
+          startDate: "2026-12-22",
+          points: [96, null, 133],
+          goal: 130,
+        },
+        {
+          part: "section",
+          title: "From your recipes",
+          parts: [
+            { part: "text", text: "Both are quick" },
+            {
+              part: "list",
+              rows: [
+                { kind: "recipe", recipe },
+                { kind: "pantry", name: "Spinach", expiresOn: "2026-12-25" },
+                {
+                  kind: "planned",
+                  name: "Soup",
+                  plannedDate: "2026-12-26",
+                  mealType: "dinner",
+                  calories: 600,
+                },
+                {
+                  kind: "logged",
+                  name: null,
+                  mealType: "lunch",
+                  calories: null,
+                  protein: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      buttons: [open],
+    };
+    expect(describeShownBlock(card)).toBe(
+      'Card "Your protein", as shown on 2026-12-24: Average 101 g of 130 g goal; Days logged 6 of 7 days; Protein by day from 2026-12-22: 96, -, 133, goal 130 g; From your recipes: Both are quick; Bean chili, 480 cal, 50 min (recipe id 11, source \'mine\'), Spinach use by Friday 2026-12-25, Soup planned for Saturday 2026-12-26 dinner, 600 cal, unnamed item lunch, ? cal; buttons: "Open recipe"',
+    );
+  });
+
+  it("names the recipe beside its own numbers", () => {
+    const named = { ...mine, title: "Bean chili" };
+    expect(
+      describeShownBlock({
+        type: "composed_card",
+        title: "Is it enough?",
+        date: "2026-12-24",
+        parts: [
+          {
+            part: "stat",
+            label: "Protein",
+            recipe: named,
+            value: 24,
+            unit: "g",
+          },
+          {
+            part: "macro_bar",
+            label: "Bean chili",
+            recipe: named,
+            protein: 24,
+            carbs: 60,
+            fat: 12,
+          },
+        ],
+        buttons: [],
+      }),
+    ).toBe(
+      "Card \"Is it enough?\", as shown on 2026-12-24: Protein 24 g in Bean chili (recipe id 11, source 'mine'); Bean chili (recipe id 11, source 'mine'): protein 24g, carbs 60g, fat 12g",
+    );
+  });
+
+  it("names the choices, the amounts and how much of a long list it leaves out", () => {
+    const line = describeShownBlock({
+      type: "composed_card",
+      title: "Saturday dinner",
+      date: "2026-12-24",
+      parts: [
+        {
+          part: "choice",
+          facts: ["to_buy"],
+          options: [
+            { ...recipe, toBuy: 2, toCheck: 0 },
+            {
+              ...recipe,
+              source: "community",
+              id: 21,
+              title: "Salmon",
+              toBuy: null,
+              toCheck: null,
+            },
+          ],
+        },
+        { part: "stepper", value: 6 },
+        {
+          part: "needs",
+          recipe: { ...mine, title: "Bean chili" },
+          servings: 4,
+          people: 6,
+          rows: Array.from({ length: 12 }, (_, i) => ({
+            name: `item ${i}`,
+            quantity: null,
+            unit: null,
+            state: i === 0 ? ("need" as const) : ("have" as const),
+          })),
+        },
+      ],
+      buttons: [open],
+    });
+    expect(line).toContain("choose from: Bean chili");
+    expect(line).toContain("2 to buy");
+    expect(line).toContain("(recipe id 21, source 'community')");
+    expect(line).toContain(
+      "ingredients of Bean chili (recipe id 11, source 'mine') for 6 people:",
+    );
+    expect(line).toContain("for 6 people: item 0 (need it), item 1 (have it)");
+    expect(line).toContain("and 4 more");
+  });
+});
+
 describe("layout_panel line", () => {
   const week: CoachBlock = {
     type: "layout_panel",

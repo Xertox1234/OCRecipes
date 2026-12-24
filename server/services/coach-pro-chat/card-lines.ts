@@ -7,6 +7,13 @@ import {
   type LayoutPiece,
   type WeekPlanBlock,
 } from "@shared/schemas/coach-blocks";
+import type {
+  ComposedCardBlock,
+  ComposedListRow,
+  ComposedNamedRecipe,
+  ComposedPart,
+  ComposedRecipe,
+} from "@shared/schemas/composed-card";
 import {
   controlFitsBlock,
   type CardTap,
@@ -236,6 +243,115 @@ function groceryListLine(block: GroceryListBlock): string {
   return naming(shown);
 }
 
+/** How many rows of a composed card's list its line names. */
+const COMPOSED_ROWS_MAX = 8;
+
+const COMPOSED_UNITS = { kcal: "cal", g: "g", min: "min", days: "days" };
+const NEED_WORDS = {
+  have: "have it",
+  need: "need it",
+  check: "may not have enough",
+};
+
+function firstRows(rows: string[]): string {
+  const more = rows.length - COMPOSED_ROWS_MAX;
+  return `${rows.slice(0, COMPOSED_ROWS_MAX).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** Both, as the tools ask for them: the two libraries' ids overlap. */
+const refText = (r: Pick<ComposedNamedRecipe, "id" | "source">) =>
+  `(recipe id ${r.id}, source '${r.source}')`;
+const namedText = (r: ComposedNamedRecipe) =>
+  `${clean(r.title, 80)} ${refText(r)}`;
+
+function composedRecipe(r: ComposedRecipe): string {
+  const facts = [
+    clean(r.title, 80),
+    r.calories !== null && `${num(r.calories)} cal`,
+    r.protein !== null && `${num(r.protein)}g protein`,
+    r.minutes !== null && `${num(r.minutes)} min`,
+  ].filter(Boolean);
+  return `${facts.join(", ")} ${refText(r)}`;
+}
+
+function composedRow(row: ComposedListRow): string {
+  switch (row.kind) {
+    case "recipe":
+      return composedRecipe(row.recipe);
+    case "pantry":
+      return `${clean(row.name, 60)} use by ${weekdayOf(row.expiresOn)} ${row.expiresOn}`;
+    case "planned":
+      return `${clean(row.name, 80)} planned for ${weekdayOf(row.plannedDate)} ${row.plannedDate} ${clean(row.mealType, 40)}, ${maybe(row.calories)} cal`;
+    case "logged":
+      return `${row.name ? clean(row.name, 80) : "unnamed item"}${row.mealType ? ` ${clean(row.mealType, 40)}` : ""}, ${maybe(row.calories)} cal`;
+  }
+}
+
+/** What one part of a composed card showed; "" for one that adds nothing. */
+function composedPartText(part: ComposedPart): string {
+  switch (part.part) {
+    case "row":
+    case "stack":
+      return composedPartsText(part.parts);
+    case "section":
+      return `${part.title ? `${clean(part.title, 60)}: ` : ""}${composedPartsText(part.parts)}`;
+    case "text":
+    case "chip":
+      return clean(part.text);
+    case "days":
+      return `${clean(part.label, 40)}: ${part.dates.map((d) => `${weekdayOf(d)} ${d}`).join(", ")}`;
+    case "stat":
+    case "ring": {
+      const unit = COMPOSED_UNITS[part.unit];
+      const of = "of" in part && part.of ? ` of ${part.of}` : "";
+      const goal = part.goal ? ` of ${num(part.goal)} ${unit} goal` : "";
+      const whose =
+        "recipe" in part && part.recipe ? ` in ${namedText(part.recipe)}` : "";
+      return `${clean(part.label, 40)} ${num(part.value)}${of} ${unit}${goal}${whose}`;
+    }
+    case "macro_bar":
+      return `${part.recipe ? namedText(part.recipe) : clean(part.label, 80)}: protein ${num(part.protein)}g, carbs ${num(part.carbs)}g, fat ${num(part.fat)}g`;
+    case "chart": {
+      const goal = part.goal
+        ? `, goal ${num(part.goal)} ${COMPOSED_UNITS[part.unit]}`
+        : "";
+      return `${clean(part.label, 40)} from ${part.startDate}: ${part.points.map((p) => (p === null ? "-" : num(p))).join(", ")}${goal}`;
+    }
+    case "list":
+      return firstRows(part.rows.map(composedRow));
+    case "needs":
+      return `ingredients of ${namedText(part.recipe)} for ${num(part.people)} people: ${firstRows(
+        part.rows.map((r) => `${clean(r.name, 60)} (${NEED_WORDS[r.state]})`),
+      )}`;
+    case "choice":
+      return `choose from: ${part.options
+        .map(
+          (o) =>
+            composedRecipe(o) + (o.toBuy === null ? "" : `, ${o.toBuy} to buy`),
+        )
+        .join("; ")}`;
+    case "choice_chips":
+      return `${clean(part.question, 60)} ${part.options.map((o) => clean(o, 40)).join(" / ")}`;
+    case "image":
+    case "stepper":
+      return "";
+  }
+}
+
+function composedPartsText(parts: readonly ComposedPart[]): string {
+  return parts.map(composedPartText).filter(Boolean).join("; ");
+}
+
+/** A composed card as one line: what it showed on its day, then its buttons. */
+function composedCardLine(block: ComposedCardBlock): string {
+  const buttons = block.buttons.map(
+    (b) => `"${clean(b.options[0].label, 80)}"`,
+  );
+  return `Card "${clean(block.title, 60)}", as shown on ${block.date}: ${composedPartsText(block.parts)}${
+    buttons.length > 0 ? `; buttons: ${buttons.join(", ")}` : ""
+  }`;
+}
+
 function lineFor(block: CoachBlock): string | null {
   switch (block.type) {
     case "suggestion_list":
@@ -312,6 +428,8 @@ function lineFor(block: CoachBlock): string | null {
       return `Recipes found: ${numbered(block.items.map((i) => clean(i.title)))}`;
     case "layout_panel":
       return layoutPanelLine(block);
+    case "composed_card":
+      return composedCardLine(block);
     // A write card's line needs its row (describeWriteCard). The user's
     // answer to quick replies or a form arrives as their own message. The
     // rest are not cards the user reads as content.

@@ -114,6 +114,8 @@ export interface CoachChatParams {
   weeklyReportCard?: boolean;
   /** Coach roadmap C5: the app can draw the layout panel. */
   layoutPanelCard?: boolean;
+  /** Coach v2 Phase 5: the app can draw a card the Coach composed. */
+  composedCard?: boolean;
   /** The app can open the chat's barcode scanner from a card. */
   scanButton?: boolean;
   /** The card on screen and the user's edits to it, sent with this message. */

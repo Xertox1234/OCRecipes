@@ -17,7 +17,6 @@ import {
   planShoppingOn,
   writeCardReceipt,
 } from "@shared/lib/coach-write-card-math";
-import { isRecipeSafeForAllergies } from "@shared/constants/allergens";
 import {
   getProfileAllergies,
   getUserProfile,
@@ -52,6 +51,7 @@ import { generateGroceryItems } from "../grocery-generation";
 import { groupPantryByKey, matchKey, pantryVerdict } from "../pantry-deduction";
 import { autoGenerateRecipeImage } from "../recipe-auto-image";
 import { fireAndForget } from "../../lib/fire-and-forget";
+import { isSafeCommunityRecipe } from "../../lib/safe-community-recipe";
 import { LISTS_OFFERED, MAX_GROCERY_LISTS, lineKey } from "./grocery";
 import { WriteCardEditError } from "./errors";
 import {
@@ -105,23 +105,6 @@ function toRef(
       ? { imageUrl: r.imageUrl }
       : {}),
   };
-}
-
-/**
- * The same "safe for me" rule recipe search applies (recipe-search.ts): a
- * community recipe with no ingredient data, or one unsafe for the user's
- * allergies (an underived cache fails closed), never reaches the card — even
- * if the model names its id from earlier in the chat. The user's own recipes
- * are theirs to plan, as on the Plan tab.
- */
-function isSafeCommunityRecipe(
-  r: CommunityRecipe,
-  allergies: Parameters<typeof isRecipeSafeForAllergies>[1],
-): boolean {
-  if (allergies.length === 0) return true;
-  return (
-    r.ingredients.length > 0 && isRecipeSafeForAllergies(r.allergens, allergies)
-  );
 }
 
 /** Swap shows two or three choices (owner decision 2026-11-09). */

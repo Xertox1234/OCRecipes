@@ -315,4 +315,119 @@ describe("searchLinesOf", () => {
       expect(searchLinesOf(metadata)).toEqual([]);
     }
   });
+
+  it("finds the recipe whose numbers a composed card shows", () => {
+    const recipe = (title: string) => ({ source: "mine", id: 1, title });
+    const card = {
+      type: "composed_card",
+      title: "Is it enough?",
+      date: "2026-12-24",
+      parts: [
+        {
+          part: "stat",
+          label: "Protein",
+          recipe: recipe("Chili"),
+          value: 24,
+          unit: "g",
+        },
+        { part: "stat", label: "Average", value: 101, unit: "g" },
+        {
+          part: "macro_bar",
+          label: "Curry",
+          recipe: recipe("Curry"),
+          protein: 1,
+          carbs: 2,
+          fat: 3,
+        },
+        {
+          part: "macro_bar",
+          label: "Daily average",
+          protein: 1,
+          carbs: 2,
+          fat: 3,
+        },
+        { part: "image", url: "https://img.test/a.jpg", alt: "Salmon" },
+        {
+          part: "needs",
+          recipe: recipe("Soup"),
+          servings: 4,
+          people: 4,
+          rows: [{ name: "Peas", quantity: null, unit: null, state: "have" }],
+        },
+      ],
+      buttons: [],
+    };
+    // The schema drops a block it doesn't accept, and this would find nothing.
+    expect(
+      searchLinesOf({ metadataVersion: 1, blocks: [card] }).map((l) => l.text),
+    ).toEqual(["Chili", "Curry", "Salmon", "Soup"]);
+  });
+
+  it("finds the dishes and foods named on a composed card, at any depth", () => {
+    const recipe = (id: number, title: string) => ({
+      source: "mine",
+      id,
+      title,
+      calories: null,
+      protein: null,
+      minutes: null,
+      imageUrl: null,
+    });
+    const card = {
+      type: "composed_card",
+      title: "Saturday dinner",
+      date: "2026-12-24",
+      parts: [
+        {
+          part: "choice",
+          facts: [],
+          options: [
+            { ...recipe(1, "Lemon salmon"), toBuy: null, toCheck: null },
+            { ...recipe(2, "Bean chili"), toBuy: null, toCheck: null },
+          ],
+        },
+        {
+          part: "section",
+          title: "Already there",
+          parts: [
+            {
+              part: "stack",
+              parts: [
+                {
+                  part: "list",
+                  rows: [
+                    { kind: "recipe", recipe: recipe(3, "Spinach curry") },
+                    {
+                      kind: "planned",
+                      name: "Lentil soup",
+                      plannedDate: "2026-12-26",
+                      mealType: "dinner",
+                      calories: null,
+                    },
+                    {
+                      kind: "logged",
+                      name: "Eggs on rye",
+                      mealType: "breakfast",
+                      calories: null,
+                      protein: null,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      buttons: [],
+    };
+    expect(
+      searchLinesOf({ blocks: [card] }).map((l) => [l.kind, l.text]),
+    ).toEqual([
+      ["recipes", "Lemon salmon"],
+      ["recipes", "Bean chili"],
+      ["recipes", "Spinach curry"],
+      ["plans", "Lentil soup"],
+      ["meals", "Eggs on rye"],
+    ]);
+  });
 });

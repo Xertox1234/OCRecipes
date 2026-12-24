@@ -1,4 +1,5 @@
 // shared/schemas/coach-blocks.ts
+import { composedCardBlockSchema } from "./composed-card";
 import { z } from "zod";
 import {
   DAY_LOG_CARD_MAX_ROWS,
@@ -721,6 +722,7 @@ export const coachBlockSchema = z.discriminatedUnion("type", [
   labelCompareBlockSchema,
   weeklyReportBlockSchema,
   layoutPanelBlockSchema,
+  composedCardBlockSchema,
 ]);
 
 export type CoachBlock = z.infer<typeof coachBlockSchema>;

@@ -52,6 +52,7 @@ export type ComposedRecipeRef = z.infer<typeof composedRecipeRefSchema>;
 
 /** With its name, so a part that shows its numbers says whose they are. */
 const namedRecipe = composedRecipeRefSchema.extend({ title: name });
+export type ComposedNamedRecipe = z.infer<typeof namedRecipe>;
 
 /** A recipe as read for the card. What it doesn't state is null, not zero. */
 const recipeFactsSchema = namedRecipe.extend({
@@ -125,7 +126,11 @@ export const composedButtonSchema = z.discriminatedUnion("action", [
   z.object({
     id: buttonId,
     action: z.literal("log_again"),
-    options: optionsOf(z.object({ logIds: z.array(rowId).min(1).max(40) })),
+    options: optionsOf(
+      z.object({
+        logIds: z.array(rowId).min(1).max(COMPOSED_LIST_MAX_ROWS),
+      }),
+    ),
   }),
   z.object({
     id: buttonId,
@@ -182,6 +187,8 @@ const imagePart = z.object({
 const macroBarPart = z.object({
   part: z.literal("macro_bar"),
   label: name,
+  /** Whose macros these are; absent for the user's own average. */
+  recipe: namedRecipe.optional(),
   protein: amount,
   carbs: amount,
   fat: amount,
