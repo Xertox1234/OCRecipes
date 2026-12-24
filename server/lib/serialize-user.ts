@@ -18,6 +18,7 @@ export function serializeUser(user: {
   onboardingCompleted: boolean | null;
   subscriptionTier: string | null;
   measurementUnit: MeasurementUnit;
+  age: number | null;
 }) {
   return {
     id: user.id,
@@ -30,5 +31,8 @@ export function serializeUser(user: {
     onboardingCompleted: user.onboardingCompleted,
     subscriptionTier: user.subscriptionTier || "free",
     measurementUnit: user.measurementUnit,
+    // For the Coach's hourly "this is AI" notice. The age itself is health
+    // data and is not sent. No age on record reads as an adult.
+    under18: user.age !== null && user.age < 18,
   };
 }

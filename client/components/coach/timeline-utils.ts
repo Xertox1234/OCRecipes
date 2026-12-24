@@ -144,16 +144,16 @@ export function isAwayFromEnd(e: {
 
 /** The calendar day of the topmost visible row, for the day pill. */
 export function topVisibleDay(
-  visible: readonly { index: number; item: TimelineRow }[],
+  visible: readonly { index: number; item: { day: string } }[],
 ): string | null {
-  let top: { index: number; item: TimelineRow } | null = null;
+  let top: { index: number; item: { day: string } } | null = null;
   for (const v of visible) if (!top || v.index < top.index) top = v;
   return top ? top.item.day : null;
 }
 
 /** The messages on screen, by id. */
 export function visibleMessageIds(
-  visible: readonly { item: TimelineRow }[],
+  visible: readonly { item: TimelineRow | { kind: "notice" } }[],
 ): ReadonlySet<number> {
   const ids = new Set<number>();
   for (const { item } of visible) {

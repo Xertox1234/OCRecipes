@@ -44,7 +44,9 @@ const {
   mic,
   words,
   phone,
+  person,
 } = vi.hoisted(() => ({
+  person: { under18: false },
   /** What the recipe hook was asked for. */
   cooked: { asked: [] as unknown[] },
   mic: {
@@ -114,6 +116,7 @@ const {
   },
   list: {
     props: {} as {
+      rows: { key: string }[];
       watchedId: number | null;
       renderMessage: (row: { message: object }) => React.ReactNode;
       onWatchedVisibleChange: (visible: boolean) => void;
@@ -214,7 +217,7 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
   ),
 }));
 vi.mock("@/context/AuthContext", () => ({
-  useAuthContext: () => ({ user: { id: 41 } }),
+  useAuthContext: () => ({ user: { id: 41, under18: person.under18 } }),
 }));
 vi.mock("@/components/coach/chat-cook/CoachCookPanel", () => ({
   default: (p: {
@@ -481,6 +484,58 @@ describe("CoachHomeScreen: the Today line", () => {
     expect(plus.disabled).toBe(true);
     act(() => line.props.onClosed());
     expect(chatHidden()).toBeNull();
+  });
+});
+
+describe("CoachHomeScreen: the AI notice", () => {
+  const NOTICE = "Your Coach is AI, not a person.";
+  const keys = () => list.props.rows.map((r) => r.key);
+  const at = (minutesAgo: number, id: number) => ({
+    id,
+    role: "user",
+    content: "hi",
+    createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  });
+  const chat = (...messages: object[]) => {
+    timeline.value = { ...loaded, data: { pages: [{ messages }] } };
+  };
+  afterEach(() => {
+    person.under18 = false;
+  });
+
+  it("is in the list, and waits at its end after three hours", () => {
+    chat(at(181, 1));
+    render(<CoachHomeScreen />);
+    expect(keys().slice(-1)).toEqual(["ai-after-1"]);
+    expect(keys()).toContain("ai-after-start");
+  });
+
+  it("is not drawn above the oldest message while there are older ones", () => {
+    chat(at(1, 1));
+    timeline.value = { ...loaded, ...timeline.value, hasNextPage: true };
+    render(<CoachHomeScreen />);
+    expect(keys()).not.toContain("ai-after-start");
+  });
+
+  it("comes back after an hour for a person under 18 only", () => {
+    chat(at(61, 1));
+    const adult = render(<CoachHomeScreen />);
+    expect(keys()).not.toContain("ai-after-1");
+    adult.unmount();
+    person.under18 = true;
+    render(<CoachHomeScreen />);
+    expect(keys()).toContain("ai-after-1");
+  });
+
+  it("joins the greeting on an empty chat, and stays above the first question", () => {
+    chat();
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(screen.getByText("What are we cooking today?")).toBeTruthy();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    turn.sentText = "Hi";
+    rerender(<CoachHomeScreen />);
+    expect(screen.queryByText("What are we cooking today?")).toBeNull();
+    expect(keys().slice(-1)).toEqual(["ai-after-start"]);
   });
 });
 

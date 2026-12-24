@@ -129,7 +129,8 @@ user data.
   each day the user chatted. It runs under the existing AI permission and health-data consent, with a
   switch to turn it off and a delete button for every note.
 - **The AI notice is built into the new Coach** (2026-12-24, for Washington's HB 2225, in force
-  2027-01-01): "this is AI, not a person", at the start and every three hours, for everyone. Whether
+  2027-01-01): "this is AI, not a person", at the start and every three hours, for everyone, and every hour for
+  users known to be under 18. Whether
   the law applies, and its other duties, wait for a lawyer. Spec for both:
   `docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md`.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at

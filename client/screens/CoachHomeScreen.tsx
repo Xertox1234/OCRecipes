@@ -109,6 +109,11 @@ import {
   type TimelineListHandle,
 } from "@/components/coach/TimelineList";
 import {
+  AI_NOTICE_TEXT,
+  aiNoticeEveryMs,
+} from "@/components/coach/ai-notice-utils";
+import { useAiNoticeRows } from "@/hooks/useAiNoticeRows";
+import {
   buildTimelineRows,
   dayLabel,
   timelineBody,
@@ -304,6 +309,19 @@ export default function CoachHomeScreen() {
     screenContext: cook ? cookQuestionContext(cook, cookedRecipe) : undefined,
   });
 
+  const isFocused = useIsFocused();
+  const { user } = useAuthContext();
+  // Only the list draws the notices: everything else reads the plain rows.
+  const listRows = useAiNoticeRows({
+    rows,
+    loaded: timeline.data !== undefined,
+    hasOlder: hasNextPage,
+    sending: sentText !== null,
+    focused: isFocused,
+    everyMs: aiNoticeEveryMs(user?.under18),
+    tz,
+  });
+
   const body = timelineBody({
     rowCount: rows.length,
     sending: sentText !== null,
@@ -323,7 +341,6 @@ export default function CoachHomeScreen() {
 
   // The recipe cooked in the chat has its step over the timeline, or is docked
   // above the message box. Sending anything docks it, so the answer can be read.
-  const { user } = useAuthContext();
   const userId = user?.id != null ? String(user.id) : null;
   useEffect(() => {
     // Docked where it was, if the app was closed while cooking. Again when the
@@ -353,7 +370,6 @@ export default function CoachHomeScreen() {
     dayLogVisible,
   });
   const turnBusy = isStreaming || sentText !== null || isSendingPhoto;
-  const isFocused = useIsFocused();
 
   // The realtime voice call (V3), as today's Coach has it: in the "+" menu,
   // with the bar and Stop above the message box while it runs.
@@ -826,6 +842,7 @@ export default function CoachHomeScreen() {
                     <KitText variant="secondary">
                       Snap a meal, ask for a recipe, or plan the week.
                     </KitText>
+                    <KitText variant="secondary">{AI_NOTICE_TEXT}</KitText>
                   </View>
                 ) : (
                   <OpenWeekContext.Provider value={sheets.openWeek}>
@@ -833,7 +850,7 @@ export default function CoachHomeScreen() {
                       <CoachGroceryContext.Provider value={groceries}>
                         <TimelineList
                           ref={listRef}
-                          rows={rows}
+                          rows={listRows}
                           renderMessage={renderMessage}
                           extraData={rowContext}
                           footer={liveFooter}

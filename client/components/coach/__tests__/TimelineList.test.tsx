@@ -60,6 +60,21 @@ describe("TimelineList", () => {
     expect(screen.getByText("live exchange")).toBeTruthy();
   });
 
+  it("says the Coach is AI in plain, readable text", () => {
+    const renderMessage = vi.fn(() => null);
+    renderComponent(
+      <TimelineList
+        rows={[{ kind: "notice", key: "ai-after-start", day: "2026-12-15" }]}
+        renderMessage={renderMessage}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Your Coach is AI, not a person.")).toBeTruthy();
+    expect(renderMessage).not.toHaveBeenCalled();
+  });
+
   it("is a bottom-aligned chat list that pages older messages from the top", () => {
     const onLoadOlder = vi.fn();
     const ctx = { liveReplyId: 1 };
