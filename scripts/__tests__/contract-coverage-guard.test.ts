@@ -35,6 +35,8 @@ const CONTRACT_ALLOWLIST: ReadonlySet<string> = new Set<string>([]);
  * response schema here to silence the guard.
  */
 const NON_RESPONSE_SCHEMAS: ReadonlySet<string> = new Set<string>([
+  // The last chat searches, kept in the phone's own storage; never sent.
+  "chatSearchesOnPhoneSchema",
   // Client reads .shape.mealType to validate a local UI value; not a response.
   "createListingBodySchema",
   // Request-body rule: the import browser checks its page URL against

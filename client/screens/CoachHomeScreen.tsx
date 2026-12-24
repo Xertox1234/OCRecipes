@@ -19,6 +19,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type TextInputInstance,
   type ViewInstance,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -81,6 +82,14 @@ import { startCooking } from "@/navigation/openCooking";
 import { useCoachHomeVoice } from "@/hooks/useCoachHomeVoice";
 import CoachVoiceCallBar from "@/components/coach/CoachVoiceCallBar";
 import type { HandoffSend } from "@/components/coach/coach-voice-utils";
+import CoachSearch from "@/components/coach/CoachSearch";
+import CoachSearchBar from "@/components/coach/CoachSearchBar";
+import { FoundMark } from "@/components/coach/FoundMark";
+import {
+  placeWords,
+  resultView,
+  spokenLine,
+} from "@/components/coach/chat-search-utils";
 import CoachCalendar from "@/components/coach/CoachCalendar";
 import { PastPageStatus } from "@/components/coach/PastPageStatus";
 import { rowMonths } from "@/components/coach/calendar-utils";
@@ -103,6 +112,7 @@ import { useCoachHomeRecipes } from "@/hooks/useCoachHomeRecipes";
 import { CoachLiveExchange } from "@/components/coach/CoachLiveExchange";
 import { useDayLines } from "@/hooks/useCoachDays";
 import { type PastOutcome, useCoachPast } from "@/hooks/useCoachPast";
+import { useCoachSearch } from "@/hooks/useCoachSearch";
 import { useCoachTimeline } from "@/hooks/useCoachTimeline";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { ChatBubble } from "@/components/ChatBubble";
@@ -337,6 +347,28 @@ export default function CoachHomeScreen() {
   }, [past, closePast]);
   const sheets = useCoachHomeSheets();
   const { openGrocery } = sheets;
+  // Held here: the chat steps through the results once the search has closed.
+  const search = useCoachSearch();
+  const searchButtonRef = useRef<ViewInstance>(null);
+  const searchFieldRef = useRef<TextInputInstance>(null);
+  // Counts the steps dropped, so one still loading isn't taken after.
+  const stepsDropped = useRef(0);
+  const [stepping, setStepping] = useState(false);
+  /** Drops a step or a jump still loading. */
+  const dropStep = () => {
+    stepsDropped.current += 1;
+    cancelJump();
+  };
+  const endSearch = () => {
+    dropStep();
+    search.end();
+  };
+  const jumped = useRef(false);
+  const claimFocus = useCallback(() => {
+    const first = jumped.current;
+    jumped.current = false;
+    return first;
+  }, []);
   const shopping = useShopForWeek(openGrocery);
   const removal = useGroceryRemovals();
   const groceries = useMemo(
@@ -383,6 +415,8 @@ export default function CoachHomeScreen() {
     scrollToEnd: () => {
       closePast();
       setCalendarOpen(false);
+      // A voice call's answer comes in here too, also while one is typing.
+      if (!sheets.searchOpen) endSearch();
       listRef.current?.scrollToEnd();
     },
     openScanner: () => navigation.navigate("CoachBarcodeScan"),
@@ -512,8 +546,46 @@ export default function CoachHomeScreen() {
     // The calendar takes the focus, not what steps aside for it.
     setDockFocus(false);
     if (plusMenu.open) plusMenu.close({ picked: true });
+    dropStep();
     Keyboard.dismiss();
     setCalendarOpen(true);
+  };
+  const openSearch = (button: React.RefObject<ViewInstance | null>) => {
+    // The words stay, to look at the results again.
+    dropStep();
+    // Else what is typed next goes to the message box behind it.
+    Keyboard.dismiss();
+    search.setAt(null);
+    if (plusMenu.open) plusMenu.close({ picked: true });
+    sheets.openSearch(button);
+  };
+  const goToResult = async (messageId: number): Promise<PastOutcome> => {
+    const outcome = await openPast({ around: messageId });
+    if (outcome !== "opened") return outcome;
+    jumped.current = true;
+    search.setAt(messageId);
+    // As for the calendar: the step waits docked, without the focus.
+    if (atStep) setCookStepOpen(false);
+    setDockFocus(false);
+    sheets.closeSearch({ picked: true });
+    return outcome;
+  };
+  const stepResult = async (way: "older" | "newer") => {
+    if (stepping) return;
+    const ended = stepsDropped.current;
+    setStepping(true);
+    const next = await search.neighbour(way);
+    const outcome =
+      next === null || stepsDropped.current !== ended
+        ? "left"
+        : next === "failed"
+          ? next
+          : await goToResult(next);
+    setStepping(false);
+    if (outcome === "failed")
+      toast.error("That didn't open. Check your connection and try again.");
+    else if (outcome === "nothing")
+      toast.error("That message isn't there any more.");
   };
   const goToDay = async (day: string): Promise<PastOutcome> => {
     // Today is the newest messages themselves, with what is live in them.
@@ -524,11 +596,15 @@ export default function CoachHomeScreen() {
         // Now, not when the scroll gets there: closing reads the day aloud.
         setAwayFromEnd(false);
       }
+      endSearch();
       closeCalendar();
       return "opened";
     }
     const outcome = await openPast({ from: day });
-    if (outcome === "opened") closeCalendar();
+    if (outcome === "opened") {
+      endSearch();
+      closeCalendar();
+    }
     return outcome;
   };
   const onFieldFocusChange = useCallback((focused: boolean) => {
@@ -644,14 +720,13 @@ export default function CoachHomeScreen() {
       />
     );
 
-  const soon = (what: string) => toast.info(`${what} comes in the next step`);
-
   const newestList = useGroceryLists().data?.[0]?.id;
   const openArea = (area: DrawerArea) => {
     setMenuOpen(false);
     const t = area.target;
     if (t.kind === "view") {
-      if (t.view === "day") sheets.openDay(menuButtonRef);
+      if (t.view === "search") openSearch(menuButtonRef);
+      else if (t.view === "day") sheets.openDay(menuButtonRef);
       else if (t.view === "week") sheets.openWeek(menuButtonRef);
       else if (newestList !== undefined)
         sheets.openGrocery(newestList, menuButtonRef);
@@ -740,7 +815,14 @@ export default function CoachHomeScreen() {
       : null,
   });
 
-  const renderMessage = useCallback(
+  const foundId = search.at;
+  const found = search.results.find((r) => r.messageId === foundId);
+  const foundCount = search.place
+    ? placeWords(search.place.index, search.results.length, search.hasMore)
+    : null;
+  const foundLine = found ? resultView(found).line : "Found";
+  const foundLabel = foundCount ? spokenLine(foundLine, foundCount) : foundLine;
+  const drawMessage = useCallback(
     (row: { message: TimelineMessage }) => {
       const m = row.message;
       if (m.role === "user") {
@@ -813,9 +895,27 @@ export default function CoachHomeScreen() {
       onOpenRecipe,
     ],
   );
+  const renderMessage = useCallback(
+    (row: { message: TimelineMessage }) => {
+      const drawn = drawMessage(row);
+      // Around every message: one that came and went with the outline would
+      // draw the message's cards anew, and close those the user opened.
+      return drawn ? (
+        <View>
+          {row.message.id === foundId ? (
+            <FoundMark label={foundLabel} claimFocus={claimFocus} />
+          ) : null}
+          {drawn}
+        </View>
+      ) : null;
+    },
+    [drawMessage, foundId, foundLabel, claimFocus],
+  );
   // The list redraws a row only when its data or this changes.
   const rowContext = useMemo(
     () => ({
+      foundId,
+      foundLabel,
       liveReplyId,
       liveCardId,
       replyInFlight,
@@ -832,6 +932,8 @@ export default function CoachHomeScreen() {
       dayLines,
     }),
     [
+      foundId,
+      foundLabel,
       liveReplyId,
       liveCardId,
       replyInFlight,
@@ -926,9 +1028,10 @@ export default function CoachHomeScreen() {
         </View>
       </Pressable>
       <HeaderButton
+        ref={searchButtonRef}
         icon="search"
         label="Search the chat"
-        onPress={() => soon("Search")}
+        onPress={() => openSearch(searchButtonRef)}
       />
     </View>
   );
@@ -1059,6 +1162,8 @@ export default function CoachHomeScreen() {
                                   // what came before it above.
                                   startAt: {
                                     index: startIndex,
+                                    // A message taller than the screen opens at its top.
+                                    viewPositionFallback: "start",
                                     viewPosition:
                                       "around" in past.anchor ? 0.3 : 0,
                                   },
@@ -1109,6 +1214,7 @@ export default function CoachHomeScreen() {
                       <Pressable
                         onPress={() => {
                           closePast();
+                          endSearch();
                           AccessibilityInfo.announceForAccessibility(
                             "Back to today",
                           );
@@ -1159,6 +1265,17 @@ export default function CoachHomeScreen() {
                       importantForAccessibility="no-hide-descendants"
                     />
                   </Pressable>
+                ) : null}
+                {foundId !== null ? (
+                  <CoachSearchBar
+                    typed={search.typed.trim()}
+                    count={foundCount}
+                    newer={search.place?.newer ?? false}
+                    older={search.place?.older ?? false}
+                    busy={stepping}
+                    onStep={(way) => void stepResult(way)}
+                    onEnd={endSearch}
+                  />
                 ) : null}
               </View>
               {calendarOpen ? (
@@ -1230,12 +1347,34 @@ export default function CoachHomeScreen() {
           onAllLists={sheets.openAllLists}
         />
       </CoachGroceryContext.Provider>
+      {sheets.searchOpen ? (
+        <CoachSearch
+          fieldRef={searchFieldRef}
+          search={search}
+          active={isFocused}
+          today={today}
+          tz={tz}
+          userId={userId}
+          onOpen={goToResult}
+          onCancel={cancelJump}
+          onClose={() => {
+            endSearch();
+            sheets.closeSearch();
+          }}
+        />
+      ) : null}
       <CoachDrawer
         open={menuOpen}
         onClose={closeMenu}
         onSelect={openArea}
         // Not behind a view it just opened.
-        returnFocusRef={sheets.anyOpen ? undefined : menuButtonRef}
+        returnFocusRef={
+          sheets.searchOpen
+            ? searchFieldRef
+            : sheets.anyOpen
+              ? undefined
+              : menuButtonRef
+        }
       />
       {/* Always mounted, as every confirmation host: an open sheet that
           unmounted would never report its dismissal. */}

@@ -106,7 +106,13 @@ export function useCoachPast() {
         .catch(() => null);
       if (latest.current !== next.n) return "left";
       if (!read) return "failed";
-      if (read.pages[0].messages.length === 0) return "nothing";
+      const [{ messages }] = read.pages;
+      // For a message that is gone the server sends the ones around it.
+      const there =
+        "around" in anchor
+          ? messages.some((m) => m.id === anchor.around)
+          : messages.length > 0;
+      if (!there) return "nothing";
       setVisit(next);
       return "opened";
     },
