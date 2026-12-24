@@ -2,7 +2,7 @@
 title: "A <script> inside <svg> is not raw text: cheerio .text() on it can overflow the stack"
 track: bug
 category: runtime-errors
-tags: [security, api, cheerio, html-parsing]
+tags: [security, api, architecture, cheerio, html-parsing]
 module: server
 applies_to: ["server/services/recipe-import.ts"]
 symptoms: ["RangeError Maximum call stack size exceeded from $(el).text() on a small deeply nested page", "A reachability note says an advisory cannot fire because script elements hold only raw text"]

@@ -32,8 +32,8 @@ the file at the same path on this machine.
 
 ## Exceptions
 
-`pg_read_file` needs a superuser (or `pg_read_server_files`), and the data
-directory must be readable. A database in a container, or a restricted role, is
+`pg_read_file` needs a superuser, or a role granted EXECUTE on it (membership of
+`pg_read_server_files` does not grant that), and the data directory must be readable. A database in a container, or a restricted role, is
 refused and needs the script's explicit override flag. Tests mock the query: CI
 cannot be assumed to read its Postgres data directory.
 
