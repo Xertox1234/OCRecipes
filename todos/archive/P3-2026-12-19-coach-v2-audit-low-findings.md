@@ -41,7 +41,7 @@ Each item is done when fixed with a test, or closed with a one-line reason it is
 - [x] L22 — `RecipeHero.tsx`: toggle shows "Show recipe"/"Show less" but is spoken "Full recipe, <title>"; start the label with the visible words.
 - [x] L23 — `client/components/coach/TimelineList.tsx:126`: the day separator's header role sits on a View that is not accessible.
 - [x] L24 — `client/components/kit/Slider.tsx:147,156-157`, `kit/Ring.tsx:63`: track and thumb are about 1.2–1.5:1 against the background (3:1 needed). Ratios not recomputed; stay within `theme.ts` tokens.
-- [ ] L2 (rest) — files over 600 lines: `server/storage/chat.ts` 774, `server/services/chat-turn.ts` 631, `server/services/coach-context-builder.ts` 628. Split only where a clean seam exists (the feedback functions in `storage/chat.ts` are one).
+- [x] L2 (rest) — files over 600 lines: `server/storage/chat.ts` 774, `server/services/chat-turn.ts` 631, `server/services/coach-context-builder.ts` 628. Split only where a clean seam exists (the feedback functions in `storage/chat.ts` are one).
 - [ ] Review notes from the audit's fixes: a photo or barcode send that hits a deleted main chat does not look for a new one itself (a typed send does); the daily-limit banner is cleared only by a new send; screen-reader focus on an opened card and on the menu (`client/lib/a11y-focus.ts`) has not been checked on a phone.
 
 ## Implementation Notes
@@ -62,9 +62,12 @@ Each item is done when fixed with a test, or closed with a one-line reason it is
 - Criterion 9 evidence: not a defect. `performFoodSave` does no whole-calorie rounding: counts are whole and the portion moves in quarters, per-unit values are stored to 2 decimals, and the day total is one SQL `SUM`.
 - Criterion 10 evidence: not a defect. No other `chatMessages` update writes `metadata.blocks` (feedback and `savedRecipeId` writers only touch their own keys).
 - Criterion 11 evidence: not a defect. The Coach's line above the card says "I left out N items I couldn't find nutrition for" (`photoReplyText`, `server/services/coach-photo.ts`).
-- Criterion 12 needs a person: whether the layout animations cost anything has not been measured on a device; the wrapper has to stay mounted for a card to fold without remounting.
+- Criterion 12 needs a person: whether the layout animations cost anything has not been measured on a device; the wrapper has to stay mounted for a card to fold without remounting. Tracked in `todos/P3-2026-12-24-coach-v2-phone-checks.md`.
 - Criterion 13 evidence: not a defect. The read is one user's one local day (`getDailyLogItems`), and every row is needed for the "and N more" count.
 - Criterion 17 evidence: already fixed on main: `DayDivider` in `TimelineList.tsx` is `accessible` with the header role.
 - Criterion 18 evidence: `client/components/kit/__tests__/input-parts.test.tsx` ("Slider contrast"). `Ring` is not a defect: its value is written in the centre and the arc (`link`) is over 3:1.
-- Criterion 19 not met: `server/storage/chat.ts` was excluded from splitting for this run; `chat-turn.ts` and `coach-context-builder.ts` were left whole (about 30 lines over).
-- Criterion 20 needs a person: screen-reader focus on an opened card and the menu needs a phone. The photo/barcode send to a deleted chat is fixed (`coach-photo-utils.test.ts`); the daily-limit banner is not a defect (it shows the server's last answer, and the next send or an upgrade clears it).
+- Criterion 19 evidence: `server/storage/chat.ts` (769 lines) is now under the 500-line storage limit: the thumbs ratings and their ownership helper are in `chat-ratings.ts`, the limit-checked send in `chat-limited-send.ts`, the Coach answer cache in `coach-response-cache.ts`. `chat.ts` re-exports them, so `server/storage/index.ts` and every import path are unchanged.
+- Criterion 19 evidence: `reportChatMessage` stays in `chat.ts`: it is a report, not a rating, and shares neither the ratings' helper nor their column (it inserts into `chatMessageReports`).
+- Criterion 19 evidence: `server/services/chat-turn.ts`: the recipe and remix loop is in `chat-turn-recipe.ts`. `server/services/coach-context-builder.ts`: the per-turn context assembly is in `coach-turn-context.ts` and re-exported; the context panel and suggestion chips stay.
+- Criterion 19 evidence: all moved bodies are verbatim. No new module imports the one it came from at runtime (`chat-turn-recipe.ts` imports only the `TurnContext` type).
+- Criterion 20 needs a person: screen-reader focus on an opened card and the menu needs a phone. The photo/barcode send to a deleted chat is fixed (`coach-photo-utils.test.ts`); the daily-limit banner is not a defect (it shows the server's last answer, and the next send or an upgrade clears it). The phone check is tracked in `todos/P3-2026-12-24-coach-v2-phone-checks.md`.

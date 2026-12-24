@@ -45,8 +45,20 @@ describe("chat feedback review reads", () => {
       createChatMessage(conv.id, user.id, role, text, null);
     await say("user", "one");
     await say("assistant", "two");
+
+    // Rows each filter must leave out. The other chat's message is written
+    // here so its id falls between "two" and the thumbs-down reply.
+    const other = await createChatConversation(user.id, "Other chat");
+    await createChatMessage(other.id, user.id, "assistant", "elsewhere", null);
     const down = await say("assistant", "three");
     await setChatMessageFeedback(down.id, user.id, { rating: "down" });
+    const up = await say("assistant", "liked");
+    await setChatMessageFeedback(up.id, user.id, { rating: "up" });
+    const rating = (at: string) => ({ feedback: { rating: "down", at } });
+    const sayRated = (role: "user" | "assistant", text: string, at: string) =>
+      createChatMessage(conv.id, user.id, role, text, rating(at));
+    await sayRated("assistant", "rated long ago", "2000-01-01T00:00:00.000Z");
+    await sayRated("user", "not a reply", new Date().toISOString());
 
     // The read spans every user, so look at this conversation's rows only.
     const rated = await getDownRatedReplies(
