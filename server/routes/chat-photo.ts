@@ -216,7 +216,8 @@ export function register(app: Express): void {
           req.userId,
           "assistant",
           text,
-          blocks.length > 0 ? { blocks } : null,
+          // Marked, so a search among photos finds it.
+          blocks.length > 0 ? { blocks, photo: true } : null,
         );
         res.status(201).json({ userMessage, assistantMessage });
       } catch (error) {

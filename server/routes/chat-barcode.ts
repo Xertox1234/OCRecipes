@@ -271,7 +271,13 @@ export async function answerPhoneRead(
     req.userId,
     "assistant",
     text,
-    blocks.length > 0 ? { blocks } : null,
+    blocks.length > 0
+      ? {
+          blocks,
+          // Marked, so a search among photos finds it.
+          ...(turn.userText === COACH_PHOTO_USER_TEXT && { photo: true }),
+        }
+      : null,
   );
   res.status(201).json({ userMessage, assistantMessage });
 }

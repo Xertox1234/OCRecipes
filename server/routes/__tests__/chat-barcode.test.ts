@@ -464,7 +464,7 @@ describe("POST /api/chat/conversations/:id/label (a label read on the phone)", (
       "1",
       "assistant",
       "I read that label on your phone, per serving.",
-      { blocks: [cardBlock] },
+      { blocks: [cardBlock], photo: true },
     );
     expect(storage.claimDailyAiCall).toHaveBeenCalledExactlyOnceWith(
       "1",

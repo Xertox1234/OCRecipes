@@ -62,6 +62,43 @@ describe("searchLinesOf", () => {
     ]);
   });
 
+  it("finds what a photo named on any card: a label, a receipt, a menu", () => {
+    const pantry = {
+      type: "write_card",
+      cardId: CARD,
+      status: "live",
+      kind: "pantry",
+      payload: {
+        rows: [
+          {
+            action: "add",
+            name: "Bread",
+            quantity: null,
+            unit: null,
+            itemId: null,
+            held: null,
+            all: false,
+            expiresInDays: null,
+          },
+        ],
+      },
+    };
+    const picks = {
+      type: "suggestion_list",
+      items: [{ title: "Grilled fish", subtitle: "Light", action: null }],
+    };
+    const blocks = [foodCard(["Granola"]), pantry, picks];
+    const photos = (metadata: unknown) =>
+      searchLinesOf(metadata).filter((l) => l.kind === "photos");
+    expect(photos({ blocks, photo: true })).toEqual([
+      { ...plain, kind: "photos", text: "Granola" },
+      { ...plain, kind: "photos", text: "Bread" },
+      { ...plain, kind: "photos", text: "Grilled fish" },
+    ]);
+    // The same cards, typed for.
+    expect(photos({ blocks })).toEqual([]);
+  });
+
   it("reads a day log: eaten as meals, still planned as plans", () => {
     const lines = searchLinesOf(
       reply({
