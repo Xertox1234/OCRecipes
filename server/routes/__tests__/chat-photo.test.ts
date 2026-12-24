@@ -169,7 +169,7 @@ describe("POST /api/chat/conversations/:id/photo", () => {
       "1",
       "assistant",
       expect.stringMatching(/portion/i),
-      { blocks: [cardBlock] },
+      { blocks: [cardBlock], photo: true },
     );
     expect(res.body.userMessage.id).toBe(10);
     expect(res.body.assistantMessage.metadata.blocks[0].cardId).toBe(CARD_ID);
@@ -221,7 +221,7 @@ describe("POST /api/chat/conversations/:id/photo", () => {
       "1",
       "assistant",
       "Here's what I read from your receipt.",
-      { blocks: [cardBlock] },
+      { blocks: [cardBlock], photo: true },
     );
 
     vi.mocked(createWriteCardBlock).mockResolvedValue(null);
@@ -255,7 +255,7 @@ describe("POST /api/chat/conversations/:id/photo", () => {
       "1",
       "assistant",
       "Here are my picks from that menu.",
-      { blocks: [suggestions] },
+      { blocks: [suggestions], photo: true },
     );
   });
 

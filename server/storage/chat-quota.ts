@@ -12,6 +12,7 @@ import { db } from "../db";
 import { eq, and, gte, lt, sql, inArray, desc } from "drizzle-orm";
 import { quotaDayBounds } from "./quota-day";
 import { RegenerateTargetError } from "./chat-errors";
+import { insertChatMessage } from "./chat-search-lines";
 
 export type ChatTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -158,18 +159,15 @@ export async function createFinderUserMessage(
       }
     }
 
-    const [message] = await tx
-      .insert(chatMessages)
-      .values({
-        conversationId,
-        role: "user",
-        content,
-        metadata: {
-          finderInput: true,
-          ...(opts.action ? { finderAction: opts.action } : {}),
-        },
-      })
-      .returning();
+    const message = await insertChatMessage(tx, {
+      conversationId,
+      role: "user",
+      content,
+      metadata: {
+        finderInput: true,
+        ...(opts.action ? { finderAction: opts.action } : {}),
+      },
+    });
     // A tap that was checked against the Coach limit records its own claim,
     // so deleting it does not hand the slot back.
     if (opts.coachDailyLimit !== undefined) {

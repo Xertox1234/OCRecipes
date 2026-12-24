@@ -3,7 +3,9 @@
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import type { PgInsertValue } from "drizzle-orm/pg-core";
 import {
+  type ChatMessage,
   chatConversations,
   chatMessages,
   chatSearchLines,
@@ -11,6 +13,7 @@ import {
 } from "@shared/schema";
 import { db } from "../db";
 import { searchLinesOf } from "../lib/chat-search-lines";
+import { logger, toError } from "../lib/logger";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -41,6 +44,35 @@ async function replaceSearchLines(
   );
   if (kept.length) await tx.insert(chatSearchLines).values(kept);
   return kept.length;
+}
+
+/**
+ * Saves a chat message, and the lines a search finds its cards by. Every
+ * message is inserted here. A fault in the lines is logged and costs only
+ * them, never the message: the backfill script can write them later.
+ */
+export async function insertChatMessage( // idor-safe: callers must pre-verify conversation ownership
+  tx: Tx,
+  values: PgInsertValue<typeof chatMessages>,
+): Promise<ChatMessage> {
+  const [message] = await tx.insert(chatMessages).values(values).returning();
+  try {
+    if (searchLinesOf(message.metadata).length === 0) return message;
+    // A savepoint: a failed statement would otherwise undo the message too.
+    await tx.transaction(async (sp) => {
+      const [chat] = await sp
+        .select({ type: chatConversations.type })
+        .from(chatConversations)
+        .where(eq(chatConversations.id, message.conversationId));
+      if (chat?.type === "coach") await replaceSearchLines(sp, [message]);
+    });
+  } catch (err) {
+    logger.error(
+      { err: toError(err), messageId: message.id },
+      "chat search lines not saved",
+    );
+  }
+  return message;
 }
 
 /**

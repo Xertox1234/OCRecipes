@@ -5,6 +5,7 @@ import {
 } from "@shared/schemas/coach-blocks";
 import {
   foodCardPayloadSchema,
+  pantryCardPayloadSchema,
   planCardPayloadSchema,
 } from "@shared/schemas/coach-write-cards";
 import { recipeChatMetadataSchema } from "@shared/schemas/recipe-chat";
@@ -40,6 +41,25 @@ const line = (
   forFamily: false,
   ...rest,
 });
+
+/** What the reading of a photo named on a card, whether or not it was saved. */
+function photoLinesOf(block: CoachBlock): SearchLine[] {
+  const names = () => {
+    if (block.type === "suggestion_list")
+      return block.items.map((i) => i.title);
+    if (block.type !== "write_card") return [];
+    if (block.kind === "food")
+      return foodCardPayloadSchema
+        .parse(block.payload)
+        .items.map((i) => i.name);
+    if (block.kind === "pantry")
+      return pantryCardPayloadSchema
+        .parse(block.payload)
+        .rows.map((r) => r.name);
+    return [];
+  };
+  return names().map((name) => line("photos", name));
+}
 
 function linesOfBlock(block: CoachBlock): SearchLine[] {
   switch (block.type) {
@@ -99,11 +119,18 @@ function linesOfBlock(block: CoachBlock): SearchLine[] {
  * as "recipe id" that nobody sees.
  */
 export function searchLinesOf(metadata: unknown): SearchLine[] {
-  const blocks = (metadata as { blocks?: unknown } | null | undefined)?.blocks;
+  const { blocks, photo } = (metadata ?? {}) as {
+    blocks?: unknown;
+    photo?: unknown;
+  };
   const found = (Array.isArray(blocks) ? blocks : []).flatMap((raw) => {
     // An old or newer card that no longer reads is one the app can't show.
     const parsed = coachBlockSchema.safeParse(raw);
-    return parsed.success ? linesOfBlock(parsed.data) : [];
+    if (!parsed.success) return [];
+    return [
+      ...linesOfBlock(parsed.data),
+      ...(photo === true ? photoLinesOf(parsed.data) : []),
+    ];
   });
   // A recipe the Coach wrote is saved beside the blocks, not among them.
   const written = recipeChatMetadataSchema.safeParse(metadata);

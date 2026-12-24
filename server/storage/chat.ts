@@ -32,6 +32,7 @@ import {
   REMIX_REFINEMENTS_PER_GENERATION,
   type MessageClaimKind,
 } from "./chat-quota";
+import { insertChatMessage } from "./chat-search-lines";
 
 type ChatMessageRole = "user" | "assistant" | "system";
 
@@ -206,7 +207,7 @@ export async function createConversationWithAssistantMessage(
       .insert(chatConversations)
       .values({ userId, title, type: "coach", metadata: null })
       .returning();
-    await tx.insert(chatMessages).values({
+    await insertChatMessage(tx, {
       conversationId: conversation.id,
       role: "assistant",
       content,
@@ -294,16 +295,13 @@ export async function createChatMessage(
       throw new Error("Conversation not found");
     }
 
-    const [message] = await tx
-      .insert(chatMessages)
-      .values({
-        conversationId,
-        role,
-        content,
-        metadata: metadata ?? null,
-        ...(turnKey ? { turnKey } : {}),
-      })
-      .returning();
+    const message = await insertChatMessage(tx, {
+      conversationId,
+      role,
+      content,
+      metadata: metadata ?? null,
+      ...(turnKey ? { turnKey } : {}),
+    });
 
     // Update conversation timestamp atomically
     await tx
@@ -667,7 +665,7 @@ export async function createChatMessageWithLimitCheck(
         .where(eq(chatMessages.conversationId, conversationId))
         .limit(1);
       if (!existing) {
-        await tx.insert(chatMessages).values({
+        await insertChatMessage(tx, {
           conversationId,
           role: "assistant",
           content: opts.openingBrief.content,
@@ -688,15 +686,12 @@ export async function createChatMessageWithLimitCheck(
       }
     }
 
-    const [message] = await tx
-      .insert(chatMessages)
-      .values({
-        conversationId,
-        role: "user",
-        content,
-        metadata: opts?.userMetadata ?? null,
-      })
-      .returning();
+    const message = await insertChatMessage(tx, {
+      conversationId,
+      role: "user",
+      content,
+      metadata: opts?.userMetadata ?? null,
+    });
 
     await recordMessageClaim(tx, userId, message.id, claimKind);
 
