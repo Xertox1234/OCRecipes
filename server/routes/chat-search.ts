@@ -1,5 +1,6 @@
 // server/routes/chat-search.ts
-import type { Express, Response } from "express";
+import type { Express, Request, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { CHAT_SEARCH_KINDS } from "@shared/constants/chat-search";
 import { ErrorCode } from "@shared/constants/error-codes";
@@ -8,7 +9,7 @@ import type { ChatSearchResponse } from "@shared/schemas/chat-search";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { storage } from "../storage";
-import { chatReadRateLimit } from "./_rate-limiters";
+import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 import { PG_INTEGER_MAX, formatZodError, handleRouteError } from "./_helpers";
 
 const searchQuery = z
@@ -43,7 +44,20 @@ export function register(app: Express): void {
   app.get(
     "/api/chat/search",
     requireAuth,
-    chatReadRateLimit,
+    // Inline, not the chatReadRateLimit factory const: CodeQL's
+    // js/missing-rate-limiting query cannot trace the factory. Same limits,
+    // counted on its own: 60/min, keyed by user with the IP fallback.
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: resolveRateLimitMax(60, process.env),
+      message: {
+        error: "Too many searches. Please wait.",
+        code: ErrorCode.RATE_LIMITED,
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req: Request) => req.userId || ipKeyGenerator(req),
+    }),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         const parsed = searchQuery.safeParse(req.query);

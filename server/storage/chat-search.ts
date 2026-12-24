@@ -58,6 +58,20 @@ const hasWords = (text: SQL, words: readonly string[]) =>
   );
 
 /**
+ * What was said, less the markup that can stand inside a word the bubble shows
+ * whole: "**dairy**-free", "[dairy](address)-free". What the user typed keeps
+ * its links, as its bubble does. This may find too much, never too little:
+ * `toResult` decides by what is shown (`shared/lib/markdown-text.ts`).
+ */
+const plainContent = sql`replace(
+  CASE WHEN m.role = 'assistant' AND m.content LIKE '%](%' THEN
+    regexp_replace(
+      regexp_replace(m.content, '!\\[[^]\\n]*\\]\\([^)\\n]*\\)', '', 'g'),
+      '\\[([^]\\n]*)\\]\\([^)\\n]*\\)', '\\1', 'g')
+  ELSE m.content END,
+  '*', '')`;
+
+/**
  * A name on a save card counts while it stands there: a food once saved and
  * not set to 0, a dish while its row is kept and it is the one chosen. The
  * card's own row says so; the line holds the name as it was offered.
@@ -79,13 +93,12 @@ async function readHits(
   kinds: readonly ChatSearchKind[],
   older: SQL,
 ): Promise<Hit[]> {
-  // A word can be partly bold ("**dairy**-free") and still be shown whole.
-  // Stars go from both sides here; `toResult` decides by what is shown.
+  // As in `plainContent`.
   const unstarred = words.map((w) => w.replaceAll("*", ""));
   const said = kinds.length
     ? sql`false`
     : sql`(m.content NOT IN (${COACH_PHOTO_USER_TEXT}, ${COACH_BARCODE_USER_TEXT})
-        AND ${hasWords(sql`replace(m.content, '*', '')`, unstarred)})`;
+        AND ${hasWords(plainContent, unstarred)})`;
   const ofKind = kinds.length
     ? sql`AND l.kind IN (${sql.join(
         kinds.map((k) => sql`${k}`),

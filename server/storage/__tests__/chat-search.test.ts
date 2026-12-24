@@ -25,6 +25,7 @@ import {
 import type { ChatSearchKind } from "@shared/constants/chat-search";
 import { OFFER_TEXT } from "@shared/lib/finder-fallback-text";
 import { searchWords } from "@shared/lib/chat-search";
+import { shownText } from "../../lib/chat-search-text";
 import { finderBlockSchema } from "@shared/schemas/recipe-finder";
 import { chatSearchResponseSchema } from "@shared/schemas/chat-search";
 
@@ -163,6 +164,29 @@ describe("searchCoachChat", () => {
     const typed = await say("2*3 eggs", { role: "user" });
     expect(await ids("2*3")).toEqual([typed]);
     expect(await ids("23")).toEqual([]);
+  });
+
+  it.each([
+    "Try [dairy](https://x.co/a)-free soup",
+    "Try dairy[-free](https://x.co/a) soup",
+    "Try **[dairy](https://x.co/a)**-free soup",
+    "Try [**dairy**](https://x.co/a)-free soup",
+    "Try dairy![a](https://x.co/a.png)-free soup",
+    "- *dairy*![a](b)[-fr](c)**ee** soup",
+  ])("finds a word that markup splits, as it is shown: %s", async (content) => {
+    expect(shownText({ role: "assistant", content, metadata: null })).toContain(
+      "dairy-free",
+    );
+    const reply = await say(content);
+    expect(await ids("dairy-free")).toEqual([reply]);
+  });
+
+  it("takes a link the user typed as typed", async () => {
+    const typed = await say("Is [this](https://x.co/dal)-ish OK?", {
+      role: "user",
+    });
+    expect(await ids("x.co/dal")).toEqual([typed]);
+    expect(await ids("this-ish")).toEqual([]);
   });
 
   it("takes nothing but an apostrophe for an apostrophe, on a card too", async () => {
