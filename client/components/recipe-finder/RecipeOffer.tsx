@@ -2,7 +2,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { MarkdownText } from "@/components/MarkdownText";
-import { spokenMarkdown } from "@/components/markdown-text-utils";
+import { spokenMarkdown } from "@shared/lib/markdown-text";
 import { PressableScale } from "@/components/PressableScale";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";

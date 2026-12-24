@@ -1,19 +1,30 @@
 import { finderBlockFromMetadata } from "@shared/schemas/recipe-finder";
 import { splitFinderText } from "@shared/lib/finder-fallback-text";
+import { spokenMarkdown } from "@shared/lib/markdown-text";
 import { searchWordsPattern } from "@shared/lib/chat-search";
 
 /** What a saved reply's cards are fenced with, should one be left in its text. */
 const CARD_FENCE = "```coach_blocks";
 
 /**
- * The words of a message that its bubble shows. A reply with a recipe search
- * card is saved with that card in words too, for older apps; the bubble leaves
- * those out (`replyText` in the app), so a search must not find them.
+ * The words of a message that its bubble shows. What the user typed is shown
+ * as typed. A reply's markup is not shown, link addresses among it; and one
+ * with a recipe search card is saved with that card in words too, for older
+ * apps, which the bubble leaves out (`replyText` in the app).
  */
-export function shownText(content: string, metadata: unknown): string {
+export function shownText({
+  role,
+  content,
+  metadata,
+}: {
+  role: "user" | "assistant";
+  content: string;
+  metadata: unknown;
+}): string {
+  if (role === "user") return content;
   const text = content.split(CARD_FENCE, 1)[0];
   const finder = finderBlockFromMetadata(metadata);
-  return finder ? splitFinderText(text, finder).lead : text;
+  return spokenMarkdown(finder ? splitFinderText(text, finder).lead : text);
 }
 
 export function hasEveryWord(text: string, words: readonly string[]): boolean {
@@ -25,11 +36,7 @@ const LENGTH = 160;
 
 /** A stretch of a message around the first word found, on one line. */
 export function searchSnippet(text: string, words: readonly string[]): string {
-  const plain = text
-    .replace(/^\s*(?:#{1,6}|[-*>])\s+/gm, "")
-    .replace(/\*\*|`/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const plain = text.replace(/\s+/g, " ").trim();
   if (plain.length <= LENGTH) return plain;
   const found = searchWordsPattern(words).exec(plain);
   const at = found?.index ?? 0;

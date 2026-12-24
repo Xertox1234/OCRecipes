@@ -3,7 +3,7 @@ import {
   BULLET_REGEX,
   NUMBERED_REGEX,
   spokenMarkdown,
-} from "../markdown-text-utils";
+} from "../markdown-text";
 
 describe("parseInline", () => {
   it("returns plain text unchanged", () => {

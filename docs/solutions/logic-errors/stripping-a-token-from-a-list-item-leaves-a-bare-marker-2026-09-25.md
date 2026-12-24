@@ -77,7 +77,7 @@ introduced or copied elsewhere.
 ## Related Files
 
 - `client/components/MarkdownText.tsx` — the strip/drop loop (list of raw lines → classified
-  elements) and `BULLET_REGEX`/`NUMBERED_REGEX` (imported from `markdown-text-utils.ts`)
+  elements) and `BULLET_REGEX`/`NUMBERED_REGEX` (imported from `markdown-text.ts`)
 - `client/components/__tests__/MarkdownText.test.tsx` — regression tests for the bulleted and
   numbered image-only-item cases
 

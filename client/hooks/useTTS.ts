@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import * as Speech from "expo-speech";
 
 import { useToast } from "@/context/ToastContext";
-import { IMAGE_REGEX } from "@/components/markdown-text-utils";
+import { IMAGE_REGEX } from "@shared/lib/markdown-text";
 import { beginReading } from "@/lib/speaking";
 
 /**

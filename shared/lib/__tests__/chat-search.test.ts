@@ -9,6 +9,9 @@ describe("searchWords", () => {
     ["chick chicken chicken", ["chicken"]],
     ["50% off_", ["50%", "off_"]],
     ["crème", ["crème"]],
+    ['"chicken soup"', ["chicken", "soup"]],
+    ["(“soup”), 'rice'.", ["soup", "rice"]],
+    ["mom's c.d", ["mom's", "c.d"]],
     ["鶏肉", ["鶏肉"]],
     ["a", []],
     ["a !", []],
@@ -30,7 +33,7 @@ describe("searchWordsPattern", () => {
     ]);
   });
   it("takes signs as plain characters", () => {
-    expect(marked("a (c.d) 50% [x]", "(c.d) 50%")).toEqual(["(c.d)", "50%"]);
+    expect(marked("a (c.d) 50% [x]", "c.d 50%")).toEqual(["c.d", "50%"]);
     expect(marked("cxd", "c.d")).toBeNull();
   });
   it("finds either apostrophe by the other", () => {

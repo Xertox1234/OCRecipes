@@ -10,6 +10,9 @@ const LETTER = /[\p{L}\p{N}]/gu;
 /** Phones type a curly apostrophe where a reply may hold a straight one. */
 export const APOSTROPHES = /['’]/g;
 
+/** Signs around a word that are not part of it: quotes, brackets, stops. */
+const AROUND = /^["'“”‘’«»()[\]{}]+|["'“”‘’«»()[\]{},.;:!?]+$/g;
+
 /**
  * The words a search looks for: all must be there, in any order. Empty when
  * there is too little to look for (under two letters or digits).
@@ -20,7 +23,7 @@ export function searchWords(typed: string): string[] {
     .normalize("NFC")
     .toLowerCase()
     .split(/\s+/)
-    .map((w) => w.replace(/[,.;:!?]+$/, ""))
+    .map((w) => w.replace(AROUND, ""))
     .filter((w) => w.search(LETTER) >= 0);
   // "chick chicken": the longer one finds the shorter too.
   return [...new Set(words)].filter(

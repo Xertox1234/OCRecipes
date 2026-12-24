@@ -6,7 +6,7 @@ import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { ThemedText } from "@/components/ThemedText";
 import CoachMark, { COACH_MARK_GAP } from "@/components/coach/CoachMark";
 import { MarkdownText } from "@/components/MarkdownText";
-import { spokenMarkdown } from "@/components/markdown-text-utils";
+import { spokenMarkdown } from "@shared/lib/markdown-text";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { Spacing, FontFamily, BorderRadius } from "@/constants/theme";

@@ -37,7 +37,10 @@ interface Hit extends Record<string, unknown> {
   lines: { kind: ChatSearchKind; text: string }[] | null;
 }
 
-/** Every word is in the text. An apostrophe finds a curly one too. */
+/**
+ * Every word is in the text. An apostrophe matches any one character here, so
+ * that it finds a curly one; `toResult` leaves out what else that finds.
+ */
 const hasWords = (text: SQL, words: readonly string[]) =>
   sql.join(
     words.map(
@@ -104,18 +107,19 @@ async function readHits(
 }
 
 function toResult(hit: Hit, words: readonly string[]): ChatSearchResult | null {
-  const text = hit.content === null ? "" : shownText(hit.content, hit.metadata);
+  const { role, content, metadata } = hit;
+  const text = content === null ? "" : shownText({ role, content, metadata });
   const seen = new Set<string>();
   // A photo's food is under two kinds; one line says it.
   const lines = (hit.lines ?? []).filter(
-    (l) => !seen.has(l.text) && seen.add(l.text),
+    (l) => hasEveryWord(l.text, words) && !seen.has(l.text) && seen.add(l.text),
   );
   const said = text !== "" && hasEveryWord(text, words);
   if (!said && lines.length === 0) return null;
   return {
     messageId: hit.id,
     createdAt: new Date(hit.created_at).toISOString(),
-    role: hit.role,
+    role,
     text: said ? searchSnippet(text, words) : null,
     lines,
   };

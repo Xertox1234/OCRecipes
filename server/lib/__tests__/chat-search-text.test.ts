@@ -1,11 +1,29 @@
 import { describe, it, expect } from "vitest";
-import { searchSnippet } from "../chat-search-text";
+import { searchSnippet, shownText } from "../chat-search-text";
+
+describe("shownText", () => {
+  const reply = (content: string) =>
+    shownText({ role: "assistant", content, metadata: null });
+
+  it("is a reply as its bubble shows it, without link addresses or pictures", () => {
+    expect(
+      reply(
+        "- **Try** [this *guide*](https://example.com/chicken-soup)\n![Rice](https://example.com/r.png)\nEnjoy",
+      ),
+    ).toBe("Try this guide\nEnjoy");
+  });
+
+  it("is what the user typed, as typed", () => {
+    const content = "- **Try** [this](x)";
+    expect(shownText({ role: "user", content, metadata: null })).toBe(content);
+  });
+});
 
 describe("searchSnippet", () => {
-  it("is the whole of a short message, without its markup", () => {
-    expect(
-      searchSnippet("## Dinner\n- **Chicken** soup\n- `Rice`", ["soup"]),
-    ).toBe("Dinner Chicken soup Rice");
+  it("is the whole of a short message, on one line", () => {
+    expect(searchSnippet("Dinner\n\nChicken  soup\nRice", ["soup"])).toBe(
+      "Dinner Chicken soup Rice",
+    );
   });
 
   it("is the stretch around the first word found, on whole words", () => {

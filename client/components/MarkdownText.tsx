@@ -13,7 +13,7 @@ import {
   NUMBERED_REGEX,
   type InlineSegment,
   stripImageLines,
-} from "@/components/markdown-text-utils";
+} from "@shared/lib/markdown-text";
 
 interface MarkdownTextProps {
   children: string;

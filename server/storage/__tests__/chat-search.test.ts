@@ -156,6 +156,14 @@ describe("searchCoachChat", () => {
     expect(await ids("mom’s")).toEqual([moms]);
   });
 
+  it("takes nothing but an apostrophe for an apostrophe, on a card too", async () => {
+    const salad = await say("Chef salad");
+    await line(salad, "meals", "Chef salad");
+    const chefs = await say("Card");
+    await line(chefs, "meals", "Chef’s salad");
+    expect(await ids("chef's")).toEqual([chefs]);
+  });
+
   it("reads only the user's own Coach chats", async () => {
     const other = await createTestUser(tx);
     for (const conversationId of [
