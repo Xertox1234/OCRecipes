@@ -14,6 +14,7 @@ import {
   claimAiCallOrReject,
 } from "./_helpers";
 import { sendError } from "../lib/api-errors";
+import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { detectImageMimeType } from "../lib/image-mime";
 import {
@@ -254,7 +255,7 @@ export function register(app: Express): void {
         );
 
         res.status(201).json({
-          message,
+          message: toClientChatMessage(message),
           ingredientAnalysis,
         });
       } catch (error) {

@@ -4,8 +4,31 @@
  */
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 
-import { chatMessages } from "@shared/schema";
+import { chatConversations, chatMessages } from "@shared/schema";
 import { db } from "../db";
+
+/**
+ * Where the connected Postgres says its own files are, and what its
+ * `postmaster.pid` holds. The script compares that with the file on this
+ * machine: a port-forwarded server answers with another machine's. Null when
+ * the role may not ask (`pg_read_file` needs a superuser) or the query fails.
+ */
+export async function getDatabaseServerIdentity(): Promise<{
+  dataDirectory: string;
+  pidFile: string;
+} | null> {
+  try {
+    const { rows } = await db.execute(
+      sql`select current_setting('data_directory') as data_directory, pg_read_file('postmaster.pid') as pid_file`,
+    );
+    const { data_directory: dataDirectory, pid_file: pidFile } = rows[0] ?? {};
+    return typeof dataDirectory === "string" && typeof pidFile === "string"
+      ? { dataDirectory, pidFile }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Coach replies rated down since `since`, newest rating first. */
 export async function /* idor-safe: all users */ getDownRatedReplies(
@@ -25,8 +48,14 @@ export async function /* idor-safe: all users */ getDownRatedReplies(
       metadata: chatMessages.metadata,
     })
     .from(chatMessages)
+    .innerJoin(
+      chatConversations,
+      eq(chatConversations.id, chatMessages.conversationId),
+    )
     .where(
       and(
+        // Coach chats only: recipe and remix replies are not reviewed here.
+        eq(chatConversations.type, "coach"),
         eq(chatMessages.role, "assistant"),
         sql`${chatMessages.metadata} -> 'feedback' ->> 'rating' = 'down'`,
         sql`${ratedAt} >= ${since.toISOString()}::timestamptz`,

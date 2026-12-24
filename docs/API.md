@@ -2678,7 +2678,7 @@ Thumbs on one of the person's own saved AI replies (Coach v2 step 1). `PUT` save
 | rating | string | Yes      | `up` or `down`                                                                           |
 | reason | string | No       | Thumbs down only: `wrong_info`, `not_helpful`, `ignored_my_profile`, `unsafe` or `other` |
 
-**Response** — `PUT`: 200 `{ feedback: { rating, reason?, at } }`. `DELETE`: 204. 404 when the message is not an AI reply in one of the person's conversations; 400 for a bad id or body; 429 past 30 a minute each. The read routes return `metadata.feedback` with the message.
+**Response** — `PUT`: 200 `{ feedback: { rating, reason?, at } }`. `DELETE`: 204. 404 when the message is not an AI reply in one of the person's conversations (`PUT` also 404s outside Coach chats and on a fixed safety reply; `DELETE` still clears an older rating there); 400 for a bad id or body; 429 past 30 a minute each. The read routes return `metadata.feedback` with the message.
 
 ---
 

@@ -16,6 +16,9 @@ vi.mock("../../storage", () => ({
     getChatConversation: vi.fn(),
     getChatMessages: vi.fn(),
     getChatMessageCount: vi.fn(),
+    getOrCreateMainCoachConversation: vi.fn(),
+    getCoachTimeline: vi.fn(),
+    getUser: vi.fn(),
     pinChatConversation: vi.fn(),
     archiveOldEntries: vi.fn().mockResolvedValue(0),
   },
@@ -93,5 +96,40 @@ describe("chat rate limits — reads and writes are budgeted separately", () => 
     }
     expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
     expect(statuses[60]).toBe(429);
+  });
+});
+
+// Inline limiters (CodeQL) with the read budget the factory one gave them.
+describe("coach timeline rate limits", () => {
+  it.each([
+    ["post", "/api/chat/main"],
+    ["get", "/api/chat/timeline"],
+  ] as const)("%s %s allows 60 a minute", async (method, url) => {
+    vi.resetModules();
+    const { register: timeline } = await import("../coach-timeline");
+    const app = express();
+    app.use(express.json());
+    timeline(app);
+    vi.mocked(storage.getOrCreateMainCoachConversation).mockResolvedValue(
+      conversation,
+    );
+    vi.mocked(storage.getCoachTimeline).mockResolvedValue({
+      messages: [],
+      hasMore: false,
+      hasNewer: false,
+    });
+
+    const statuses: number[] = [];
+    let last;
+    for (let i = 0; i < 61; i++) {
+      last = await request(app)[method](url);
+      statuses.push(last.status);
+    }
+    expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
+    expect(statuses[60]).toBe(429);
+    expect(last?.body).toEqual({
+      error: "Too many chat requests. Please wait.",
+      code: "RATE_LIMITED",
+    });
   });
 });

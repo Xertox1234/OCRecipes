@@ -15,6 +15,7 @@ import { sendError } from "../lib/api-errors";
 import { logger, toError } from "../lib/logger";
 import { rejectOverlappingChatTurn } from "../lib/in-flight";
 import { parseTimezone } from "../lib/civil-date";
+import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { ErrorCode } from "@shared/constants/error-codes";
 import {
   handleRouteError,
@@ -219,7 +220,10 @@ export function register(app: Express): void {
           // Marked, so a search among photos finds it.
           blocks.length > 0 ? { blocks, photo: true } : null,
         );
-        res.status(201).json({ userMessage, assistantMessage });
+        res.status(201).json({
+          userMessage: toClientChatMessage(userMessage),
+          assistantMessage: toClientChatMessage(assistantMessage),
+        });
       } catch (error) {
         handleRouteError(res, error, "send coach photo");
       }

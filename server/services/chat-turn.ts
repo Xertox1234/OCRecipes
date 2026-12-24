@@ -16,7 +16,6 @@ import type { AuthenticatedRequest } from "../middleware/auth";
 import { parseTimezone } from "../lib/civil-date";
 import { SseSink, openSse } from "../lib/sse";
 import type { PremiumFeatures } from "@shared/types/premium";
-import { fireAndForget } from "../lib/fire-and-forget";
 import {
   getAiCallContext,
   openTurnAiCallContext,

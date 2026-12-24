@@ -144,6 +144,27 @@ describe("POST /api/chat/conversations/:id/photo", () => {
     app = createApp();
   });
 
+  it("never sends metadata.ai to the app, whichever row carries it", async () => {
+    const row = (id: number) =>
+      createMockChatMessage({
+        id,
+        metadata: {
+          blocks: [],
+          ai: { requestId: "r", calls: [], totalCostUsd: 0 },
+        },
+      });
+    vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
+      row(10),
+    );
+    vi.mocked(storage.createChatMessage).mockResolvedValue(row(11));
+
+    const res = await post(app);
+
+    expect(res.status).toBe(201);
+    expect(res.body.userMessage.metadata).toEqual({ blocks: [] });
+    expect(res.body.assistantMessage.metadata).toEqual({ blocks: [] });
+  });
+
   it("stores the user's turn and a reply carrying a food card", async () => {
     const res = await post(app);
 

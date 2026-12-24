@@ -25,6 +25,7 @@ import { sendError } from "../lib/api-errors";
 import { logger, toError } from "../lib/logger";
 import { rejectOverlappingChatTurn } from "../lib/in-flight";
 import { parseTimezone } from "../lib/civil-date";
+import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { isValidBarcode } from "@shared/constants/classification";
 import { AI_DAILY_CAPS, type AiCallKind } from "@shared/types/premium";
@@ -279,7 +280,10 @@ export async function answerPhoneRead(
         }
       : null,
   );
-  res.status(201).json({ userMessage, assistantMessage });
+  res.status(201).json({
+    userMessage: toClientChatMessage(userMessage),
+    assistantMessage: toClientChatMessage(assistantMessage),
+  });
 }
 
 export function register(app: Express): void {
