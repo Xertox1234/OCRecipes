@@ -197,5 +197,150 @@ describe("coach timeline storage", () => {
       const page = await getCoachTimeline(user.id, { before: m.id, limit: 5 });
       expect(page.messages.map((row) => row.id)).toEqual([mine.id]);
     });
+
+    describe("jumping into the past", () => {
+      /** Nine hourly messages, by turns in two conversations: m1 to m9. */
+      async function hourly() {
+        const a = await conversation(user.id);
+        const b = await conversation(user.id);
+        const all = [];
+        for (let h = 1; h <= 9; h++) {
+          all.push(
+            await message(
+              h % 2 ? a.id : b.id,
+              h % 2 ? "user" : "assistant",
+              `m${h}`,
+              `2026-12-16T0${h}:00:00Z`,
+            ),
+          );
+        }
+        return all;
+      }
+      const read = async (
+        opts: Omit<Parameters<typeof getCoachTimeline>[1], "limit">,
+        limit = 3,
+      ) => {
+        const page = await getCoachTimeline(user.id, { ...opts, limit });
+        return [
+          page.messages.map((m) => m.content).join(" "),
+          page.hasMore,
+          page.hasNewer,
+        ];
+      };
+
+      it("says whether newer messages wait, also for the pages there were", async () => {
+        const all = await hourly();
+        expect(await read({})).toEqual(["m9 m8 m7", true, false]);
+        expect(await read({ before: all[3].id })).toEqual([
+          "m3 m2 m1",
+          false,
+          true,
+        ]);
+      });
+
+      it("reads the messages right after one, newest first", async () => {
+        const all = await hourly();
+        expect(await read({ after: all[2].id })).toEqual([
+          "m6 m5 m4",
+          true,
+          true,
+        ]);
+        expect(await read({ after: all[5].id })).toEqual([
+          "m9 m8 m7",
+          true,
+          false,
+        ]);
+        expect(await read({ after: all[8].id })).toEqual(["", true, false]);
+      });
+
+      it("opens around a message, with it in the page", async () => {
+        const all = await hourly();
+        expect(await read({ around: all[4].id }, 4)).toEqual([
+          "m7 m6 m5 m4",
+          true,
+          true,
+        ]);
+        expect(await read({ around: all[0].id }, 4)).toEqual([
+          "m3 m2 m1",
+          false,
+          true,
+        ]);
+        expect(await read({ around: all[8].id }, 4)).toEqual([
+          "m9 m8",
+          true,
+          false,
+        ]);
+        expect(await read({ around: all[4].id }, 1)).toEqual([
+          "m5",
+          true,
+          true,
+        ]);
+      });
+
+      it("opens at the first message from a moment on", async () => {
+        await hourly();
+        const from = (at: string) => read({ from: new Date(at) });
+        expect(await from("2026-12-16T04:00:00Z")).toEqual([
+          "m6 m5 m4",
+          true,
+          true,
+        ]);
+        expect(await from("2026-12-16T00:00:00Z")).toEqual([
+          "m3 m2 m1",
+          false,
+          true,
+        ]);
+        expect(await from("2026-12-17T00:00:00Z")).toEqual(["", true, false]);
+      });
+
+      it("keeps rows that differ from the anchor only by microseconds", async () => {
+        const c = await conversation(user.id);
+        const ids = [];
+        for (const n of [1, 2, 3]) {
+          const m = await message(c.id, "user", `u${n}`, "2026-12-16T09:00Z");
+          await tx.execute(
+            sql`UPDATE chat_messages SET created_at = '2026-12-16 09:00:00.00000'::timestamptz + ${n} * interval '1 microsecond' WHERE id = ${m.id}`,
+          );
+          ids.push(m.id);
+        }
+        expect((await read({ after: ids[0] }))[0]).toBe("u3 u2");
+        expect((await read({ around: ids[1] }, 4))[0]).toBe("u3 u2 u1");
+      });
+
+      it("promises nothing beyond a deleted message at either end", async () => {
+        const all = await hourly();
+        await tx
+          .delete(chatMessages)
+          .where(sql`id IN (${all[0].id}, ${all[8].id})`);
+        expect(await read({ before: all[8].id })).toEqual([
+          "m8 m7 m6",
+          true,
+          false,
+        ]);
+        expect(await read({ after: all[0].id })).toEqual([
+          "m4 m3 m2",
+          false,
+          true,
+        ]);
+      });
+
+      it("opens where a deleted message was, and never shows another user's", async () => {
+        const all = await hourly();
+        await tx.delete(chatMessages).where(sql`id = ${all[4].id}`);
+        expect((await read({ around: all[4].id }, 4))[0]).toBe("m7 m6 m4 m3");
+        expect((await read({ after: all[4].id }))[0]).toBe("m8 m7 m6");
+        expect(await read({ before: all[4].id })).toEqual([
+          "m4 m3 m2",
+          true,
+          true,
+        ]);
+
+        const other = await createTestUser(tx);
+        const theirs = await conversation(other.id);
+        const x = await message(theirs.id, "user", "x", "2026-12-16T05:00:00Z");
+        expect(await read({ around: x.id }, 4)).toEqual(["m9 m8", true, false]);
+        expect(await read({ after: x.id })).toEqual(["", true, false]);
+      });
+    });
   });
 });

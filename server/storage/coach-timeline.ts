@@ -9,7 +9,7 @@ import {
   chatConversations,
   chatMessages,
 } from "@shared/schema";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { type SQL, and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { isMainCoachConversation } from "@shared/lib/main-coach-conversation";
 import { db } from "../db";
@@ -71,52 +71,121 @@ export interface TimelinePage {
   messages: ChatMessage[];
   /** More, older messages wait before the last one here. */
   hasMore: boolean;
+  /** Newer messages wait after the first one here. */
+  hasNewer: boolean;
 }
 
 const TIMELINE_ROLES = ["user", "assistant"];
 
+export interface TimelineRequest {
+  limit: number;
+  /** At most one of these; none reads the newest messages. */
+  before?: number;
+  after?: number;
+  around?: number;
+  from?: Date;
+}
+
 /**
  * The user's coach messages across all their coach conversations, newest
- * first by (createdAt, id). `before` is a message id from an earlier page.
- * When that message is gone (deleted since, or never this user's), paging
- * carries on from its id instead of failing: ids rise with time, and only
- * this user's rows are ever read.
+ * first by (createdAt, id): the newest ones, those `before` or `after` a
+ * message, those `around` one (half of them it and older), or the first ones
+ * `from` a moment on.
+ * When the message named is gone (deleted since, or never this user's),
+ * reading carries on from its id instead of failing: ids rise with time, and
+ * only this user's rows are ever read.
  */
 export async function getCoachTimeline(
   userId: string,
-  opts: { before?: number; limit: number },
+  { limit, before, after, around, from }: TimelineRequest,
 ): Promise<TimelinePage> {
-  const take = opts.limit + 1;
-
-  let cursor = sql``;
-  if (opts.before !== undefined) {
-    const [anchor] = await db
-      .select({ id: chatMessages.id })
-      .from(chatMessages)
-      .innerJoin(
-        chatConversations,
-        eq(chatMessages.conversationId, chatConversations.id),
-      )
-      .where(
-        and(
-          eq(chatConversations.userId, userId),
-          eq(chatConversations.type, "coach"),
-          inArray(chatMessages.role, TIMELINE_ROLES),
-          eq(chatMessages.id, opts.before),
-        ),
-      );
-    // Compared in SQL: the column keeps microseconds that a JS Date drops,
-    // so a round-tripped timestamp could skip rows in the same millisecond.
-    cursor = anchor
-      ? sql`AND (m.created_at, m.id) < (SELECT a.created_at, a.id FROM chat_messages a WHERE a.id = ${anchor.id})`
-      : sql`AND m.id < ${opts.before}`;
+  if (from) {
+    const [newer, older] = await Promise.all([
+      readSlice(userId, "newer", sql`AND m.created_at >= ${from}`, limit),
+      readSlice(userId, "older", sql`AND m.created_at < ${from}`, 0),
+    ]);
+    return page(newer.ids, older.more, newer.more);
   }
+  if (after !== undefined) {
+    const { found, place } = await placeOf(userId, after);
+    const newer = await readSlice(userId, "newer", place(sql`>`), limit);
+    // The message itself is older; with it gone, there may be none.
+    const hasMore =
+      found || (await readSlice(userId, "older", place(sql`<`), 0)).more;
+    return page(newer.ids, hasMore, newer.more);
+  }
+  if (around !== undefined) {
+    const { place } = await placeOf(userId, around);
+    const half = Math.floor(limit / 2);
+    const [newer, older] = await Promise.all([
+      readSlice(userId, "newer", place(sql`>`), half),
+      readSlice(userId, "older", place(sql`<=`), limit - half),
+    ]);
+    return page([...newer.ids, ...older.ids], older.more, newer.more);
+  }
+  if (before !== undefined) {
+    const { found, place } = await placeOf(userId, before);
+    const older = await readSlice(userId, "older", place(sql`<`), limit);
+    const hasNewer =
+      found || (await readSlice(userId, "newer", place(sql`>`), 0)).more;
+    return page(older.ids, older.more, hasNewer);
+  }
+  const newest = await readSlice(userId, "older", sql``, limit);
+  return page(newest.ids, newest.more, false);
+}
 
-  // The newest rows of each of the user's coach conversations, then the
-  // newest of those. chat_messages has no user column, so one ORDER BY over
-  // the join would sort every coach message the user has on each page; per
-  // conversation, chat_messages_conv_created_id_idx hands back the top rows
-  // already in order (audit 2026-12-19, M8).
+/** Compares a row's place in the timeline with a message's. */
+async function placeOf(
+  userId: string,
+  messageId: number,
+): Promise<{ found: boolean; place: (compare: SQL) => SQL }> {
+  const [anchor] = await db
+    .select({ id: chatMessages.id })
+    .from(chatMessages)
+    .innerJoin(
+      chatConversations,
+      eq(chatMessages.conversationId, chatConversations.id),
+    )
+    .where(
+      and(
+        eq(chatConversations.userId, userId),
+        eq(chatConversations.type, "coach"),
+        inArray(chatMessages.role, TIMELINE_ROLES),
+        eq(chatMessages.id, messageId),
+      ),
+    );
+  // Compared in SQL: the column keeps microseconds that a JS Date drops,
+  // so a round-tripped timestamp could skip rows in the same millisecond.
+  return {
+    found: anchor !== undefined,
+    place: anchor
+      ? (compare) =>
+          sql`AND (m.created_at, m.id) ${compare} (SELECT a.created_at, a.id FROM chat_messages a WHERE a.id = ${messageId})`
+      : (compare) => sql`AND m.id ${compare} ${messageId}`,
+  };
+}
+
+/**
+ * The ids of the `limit` rows nearest to `where`, going older or newer, and
+ * whether more wait beyond them. Newest first either way.
+ *
+ * The nearest rows of each of the user's coach conversations, then the
+ * nearest of those. chat_messages has no user column, so one ORDER BY over
+ * the join would sort every coach message the user has on each page; per
+ * conversation, chat_messages_conv_created_id_idx hands back the top rows
+ * already in order (audit 2026-12-19, M8), read backwards for newer ones.
+ */
+async function readSlice(
+  userId: string,
+  going: "older" | "newer",
+  where: SQL,
+  limit: number,
+): Promise<{ ids: number[]; more: boolean }> {
+  const take = limit + 1;
+  const order =
+    going === "older"
+      ? sql`ORDER BY m.created_at DESC, m.id DESC`
+      : sql`ORDER BY m.created_at ASC, m.id ASC`;
   const top = await db.execute<{ id: number }>(sql`
     SELECT m.id
     FROM chat_conversations c
@@ -125,25 +194,33 @@ export async function getCoachTimeline(
       FROM chat_messages m
       WHERE m.conversation_id = c.id
         AND m.role IN ('user', 'assistant')
-        ${cursor}
-      ORDER BY m.created_at DESC, m.id DESC
+        ${where}
+      ${order}
       LIMIT ${take}
     ) m
     WHERE c.user_id = ${userId} AND c.type = 'coach'
-    ORDER BY m.created_at DESC, m.id DESC
+    ${order}
     LIMIT ${take}
   `);
-  const ids = top.rows.map((r) => r.id);
-  if (ids.length === 0) return { messages: [], hasMore: false };
-
-  const rows = await db
-    .select()
-    .from(chatMessages)
-    .where(inArray(chatMessages.id, ids))
-    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id));
-
+  const ids = top.rows.slice(0, limit).map((r) => r.id);
   return {
-    messages: rows.slice(0, opts.limit),
-    hasMore: rows.length > opts.limit,
+    ids: going === "older" ? ids : ids.reverse(),
+    more: top.rows.length > limit,
   };
+}
+
+async function page(
+  ids: number[],
+  hasMore: boolean,
+  hasNewer: boolean,
+): Promise<TimelinePage> {
+  const messages =
+    ids.length === 0
+      ? []
+      : await db
+          .select()
+          .from(chatMessages)
+          .where(inArray(chatMessages.id, ids))
+          .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id));
+  return { messages, hasMore, hasNewer };
 }
