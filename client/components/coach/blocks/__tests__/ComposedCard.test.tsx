@@ -217,6 +217,13 @@ describe("a long list", () => {
   });
 });
 
+/** The style of the nearest box that holds both words. */
+function around(one: string, other: string) {
+  let at: Element | null = screen.getByText(one);
+  while (at && !at.contains(screen.getByText(other))) at = at.parentElement;
+  return at ? StyleSheet.flatten(reactProps(at).style as ViewStyle) : undefined;
+}
+
 describe("the other parts", () => {
   it("are all drawn, from a card the phone accepts", () => {
     draw(composedCardBlockSchema.parse(COMPOSED_CARD_OTHER_PARTS));
@@ -226,6 +233,8 @@ describe("the other parts", () => {
     ).toBeDefined();
     expect(button("Log again, Eggs and rye toast")).toBeDefined();
     expect(screen.getByText("High protein")).toBeDefined();
+    expect(screen.getByLabelText("Spinach curry")).toBeDefined();
+    expect(screen.getByText("Ready in 20 minutes")).toBeDefined();
   });
 
   const recipe = { source: "mine" as const, id: 1, title: "Bean chili" };
@@ -313,21 +322,31 @@ describe("the other parts", () => {
         },
       ],
     });
-    const direction = () => {
-      let at: Element | null = screen.getByText("Left");
-      while (at && !at.contains(screen.getByText("Right"))) {
-        at = at.parentElement;
-      }
-      return at
-        ? StyleSheet.flatten(reactProps(at).style as ViewStyle)?.flexDirection
-        : null;
-    };
+    const direction = () => around("Left", "Right")?.flexDirection;
     const { unmount } = draw(pair);
     expect(direction()).toBe("row");
     unmount();
     device.fontScale = 1.5;
     draw(pair);
     expect(direction()).toBeUndefined();
+  });
+
+  it("take a second line when long labels don't fit on one", () => {
+    draw(
+      cardOf({
+        parts: [
+          {
+            part: "row",
+            parts: ["High protein and fibre", "Ready in half an hour"].map(
+              (text) => ({ part: "chip" as const, text }),
+            ),
+          },
+        ],
+      }),
+    );
+    expect(
+      around("High protein and fibre", "Ready in half an hour")?.flexWrap,
+    ).toBe("wrap");
   });
 });
 
@@ -340,5 +359,19 @@ describe("in the chat", () => {
     unmount();
     renderComponent(<BlockRenderer block={TONIGHT} isActive />);
     expect(screen.queryByText("Use these first")).toBeNull();
+  });
+
+  it("keeps its counter when the row comes back, and has no buttons yet", () => {
+    const row = () =>
+      renderComponent(
+        <BlockRenderer block={CHILI} blockKey="77-0" heroCards isActive />,
+      );
+    const { unmount } = row();
+    fireEvent.click(screen.getByLabelText("More People eating"));
+    unmount();
+    row();
+    expect(screen.getByLabelText("3 1/2 cans beans")).toBeDefined();
+    expect(screen.queryByText("Open recipe")).toBeNull();
+    expect(screen.queryByText(/groceries/)).toBeNull();
   });
 });

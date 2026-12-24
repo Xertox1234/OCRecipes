@@ -177,6 +177,16 @@ describe("needRowWords", () => {
     expect(titles(needs, 1)[0]).toBe("1/2 can beans");
   });
 
+  it("picks one or many from the amount it shows", () => {
+    const cups = (quantity: number, servings: number) => ({
+      ...needs,
+      rows: [{ name: "rice", quantity, unit: "cup", state: "need" as const }],
+      servings,
+    });
+    expect(titles(cups(0.67, 4), 6)).toEqual(["1 cup rice"]);
+    expect(titles(cups(0.67, 4), 12)).toEqual(["2 cups rice"]);
+  });
+
   it("never scales an amount down to nothing", () => {
     const cayenne = {
       ...needs,

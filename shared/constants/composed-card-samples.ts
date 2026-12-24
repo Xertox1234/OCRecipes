@@ -377,7 +377,31 @@ export const COMPOSED_CARD_OTHER_PARTS: ComposedCardBlock = {
         },
       ],
     },
-    { part: "chip", text: "High protein" },
+    {
+      part: "row",
+      parts: [
+        { part: "chip", text: "High protein" },
+        { part: "chip", text: "Plenty of vegetables" },
+        { part: "chip", text: "Ready in half an hour" },
+      ],
+    },
+    {
+      part: "row",
+      parts: [
+        {
+          part: "image",
+          url: "/api/recipe-images/none.png",
+          alt: "Spinach curry",
+        },
+        {
+          part: "stack",
+          parts: [
+            { part: "text", text: "Ready in 20 minutes" },
+            { part: "chip", text: "Quick" },
+          ],
+        },
+      ],
+    },
   ],
   buttons: [
     {

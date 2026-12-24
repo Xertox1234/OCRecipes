@@ -203,7 +203,14 @@ function Part({
       </Section>
     );
   }
-  return beside ? <Row gap="md">{inside}</Row> : <Stack>{inside}</Stack>;
+  // Three long chips don't fit side by side on a phone.
+  return beside ? (
+    <Row gap="md" wrap>
+      {inside}
+    </Row>
+  ) : (
+    <Stack>{inside}</Stack>
+  );
 }
 
 const KEEPS_ITS_WIDTH = new Set<ComposedPart["part"]>([
@@ -486,7 +493,8 @@ function Rows({ children }: { children: React.ReactElement[] }) {
 }
 
 const styles = StyleSheet.create({
-  share: { flex: 1 },
+  // The width a short figure needs, before it goes to the next line.
+  share: { flex: 1, minWidth: 72 },
   // One label may wrap to two lines.
   numbersLevel: { alignItems: "flex-end" },
   half: { flexGrow: 1, flexBasis: "40%" },

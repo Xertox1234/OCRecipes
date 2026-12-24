@@ -201,7 +201,8 @@ function amountFor(row: NeedRow, part: NeedsPart, people: number | null) {
       ? ownAmount(row.quantity, scaled ?? "")
       : scaled;
   return row.unit
-    ? `${amount} ${unitLabel(row.unit, Math.max(row.quantity * ratio, 1))}`
+    ? // One or many goes by the amount shown: 1.005 cups reads "1 cup".
+      `${amount} ${unitLabel(row.unit, amount === "1" ? 1 : Math.max(row.quantity * ratio, 1))}`
     : amount;
 }
 
