@@ -21,6 +21,7 @@ import {
   updateGroceryListItemAmountForUser,
 } from "../grocery-list-amounts";
 import { MAX_GROCERY_LIST_ITEMS } from "../grocery-lists";
+import { MAX_REMEMBERED_GROCERY_AMOUNTS } from "@shared/constants/grocery";
 import { GroceryListNotFoundError } from "../grocery-list-errors";
 
 const createdUserIds: string[] = [];
@@ -440,5 +441,122 @@ describe("updateGroceryListItemAmountForUser", () => {
         .from(userGroceryDefaults)
         .where(eq(userGroceryDefaults.userId, intruder)),
     ).toHaveLength(0);
+  });
+});
+
+describe("the cap on remembered amounts", () => {
+  /**
+   * `seed-0` is the least recently updated, a minute before `seed-1`. Rows go
+   * in newest first, so a prune ordered by id would drop the wrong one.
+   */
+  async function fillToCap(userId: string) {
+    const start = Date.parse("2026-01-01T00:00:00Z");
+    await db.insert(userGroceryDefaults).values(
+      Array.from({ length: MAX_REMEMBERED_GROCERY_AMOUNTS }, (_, i) => ({
+        userId,
+        nameKey: `seed-${i}`,
+        quantity: "1",
+        updatedAt: new Date(start + i * 60_000),
+      })).reverse(),
+    );
+  }
+
+  async function rememberedKeys(userId: string) {
+    const saved = await db
+      .select({ nameKey: userGroceryDefaults.nameKey })
+      .from(userGroceryDefaults)
+      .where(eq(userGroceryDefaults.userId, userId));
+    return new Set(saved.map((row) => row.nameKey));
+  }
+
+  async function remember(userId: string, listId: number, name: string) {
+    const added = await addGroceryItemWithBump(listId, userId, {
+      ...milk2L,
+      name,
+    });
+    if (added.kind === "full") throw new Error("list is full");
+    return updateGroceryListItemAmountForUser(
+      added.item.id,
+      listId,
+      userId,
+      { quantity: 3, unit: "L", count: 1 },
+      { remember: true },
+    );
+  }
+
+  it("drops the least recently updated amount and keeps the new one", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await fillToCap(userId);
+
+    expect(await remember(userId, listId, "Milk")).not.toBeNull();
+
+    const keys = await rememberedKeys(userId);
+    expect(keys.size).toBe(MAX_REMEMBERED_GROCERY_AMOUNTS);
+    expect(keys.has("milk")).toBe(true);
+    expect(keys.has("seed-0")).toBe(false);
+    expect(keys.has("seed-1")).toBe(true);
+  });
+
+  it("drops nothing when a name already held is saved again", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await fillToCap(userId);
+
+    await remember(userId, listId, "seed-7");
+
+    const keys = await rememberedKeys(userId);
+    expect(keys.size).toBe(MAX_REMEMBERED_GROCERY_AMOUNTS);
+    expect(keys.has("seed-0")).toBe(true);
+  });
+
+  it("never drops another user's amounts", async () => {
+    const other = await createUser();
+    await fillToCap(other);
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await fillToCap(userId);
+
+    await remember(userId, listId, "Milk");
+
+    const keys = await rememberedKeys(other);
+    expect(keys.size).toBe(MAX_REMEMBERED_GROCERY_AMOUNTS);
+    expect(keys.has("seed-0")).toBe(true);
+  });
+
+  it("stays at the cap when several new amounts are saved at once", async () => {
+    const userId = await createUser();
+    const listId = await createList(userId);
+    await fillToCap(userId);
+    const items = await db
+      .insert(groceryListItems)
+      .values(
+        Array.from({ length: 8 }, (_, i) => ({
+          groceryListId: listId,
+          name: `Fresh ${i}`,
+        })),
+      )
+      .returning({ id: groceryListItems.id });
+    // Open the connections first, or the saves never overlap.
+    const clients = await Promise.all(
+      Array.from({ length: 8 }, () => pool.connect()),
+    );
+    clients.forEach((c) => c.release());
+
+    await Promise.all(
+      items.map((item) =>
+        updateGroceryListItemAmountForUser(
+          item.id,
+          listId,
+          userId,
+          { quantity: 3, unit: "L", count: 1 },
+          { remember: true },
+        ),
+      ),
+    );
+
+    expect((await rememberedKeys(userId)).size).toBe(
+      MAX_REMEMBERED_GROCERY_AMOUNTS,
+    );
   });
 });
