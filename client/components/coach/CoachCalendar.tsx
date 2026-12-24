@@ -13,6 +13,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
   type ViewInstance,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -182,6 +183,7 @@ export default function CoachCalendar({
   // Also when a sheet or a message sent closes it.
   useEffect(() => onCancel, [onCancel]);
 
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const titleRef = useRef<ViewInstance>(null);
   useEffect(() => focusForScreenReader(titleRef), []);
   const close = useEffectEvent(() => onClose());
@@ -208,6 +210,10 @@ export default function CoachCalendar({
     leave();
     setPicked(date);
     if (days) announce(said(days.get(date)));
+    // At the largest text sizes what it says is below the month.
+    requestAnimationFrame(() =>
+      scrollRef.current?.scrollToEnd({ animated: !reducedMotion }),
+    );
   };
   const show = (next: string) => {
     leave();
@@ -276,6 +282,7 @@ export default function CoachCalendar({
       >
         {/* Scrolls at the largest text sizes, and on a small phone. */}
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.content}
           bounces={false}
           keyboardShouldPersistTaps="handled"
@@ -293,7 +300,12 @@ export default function CoachCalendar({
               accessibilityLabel={monthTitle(month)}
               style={styles.monthTitle}
             >
-              <ThemedText style={styles.strong}>{monthTitle(month)}</ThemedText>
+              <ThemedText
+                maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                style={styles.strong}
+              >
+                {monthTitle(month)}
+              </ThemedText>
             </View>
             <MonthButton
               icon="chevron-right"

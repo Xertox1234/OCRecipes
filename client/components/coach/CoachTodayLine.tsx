@@ -27,7 +27,6 @@ import { CoachHomeSheet } from "./CoachHomeSheet";
 import DayLog from "./blocks/DayLog";
 import { liveGoals, liveTotals } from "./blocks/day-progress-utils";
 import { stackCardRow } from "./blocks/write-cards/write-card-utils";
-import { fullDay } from "./calendar-utils";
 import { TODAY_LINE_FAILED, todayLine } from "./today-line-utils";
 
 export default function CoachTodayLine({
@@ -126,7 +125,8 @@ export default function CoachTodayLine({
         </Animated.View>
       ) : null}
       <CoachHomeSheet
-        title={date && date !== today ? fullDay(date, today) : "Today"}
+        // The log names the day itself.
+        title={date && date !== today ? "Day log" : "Today"}
         open={open}
         onClosed={onClosed}
       >

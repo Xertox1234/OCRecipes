@@ -201,11 +201,11 @@ describe("CoachTodayLine", () => {
     expect(openChanges.mock.calls).toEqual([[false], [true], [false]]);
   });
 
-  it("opens a day of the past under its own name, then today's again", async () => {
+  it("opens a day of the past as a day log, then today's again", async () => {
     draw();
     await screen.findByRole("button", { name: LINE });
     fireEvent.click(screen.getByLabelText("From the calendar"));
-    expect(screen.getByText("Tuesday, December 15")).toBeTruthy();
+    expect(screen.getByText("Day log")).toBeTruthy();
     expect(screen.getByTestId("full-day").textContent).toContain("2026-12-15");
     act(() => sheet.onDismiss?.());
     fireEvent.click(screen.getByLabelText("From the menu"));

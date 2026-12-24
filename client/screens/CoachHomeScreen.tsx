@@ -1232,7 +1232,11 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.chip,
   },
-  dayText: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+  dayText: {
+    flexShrink: 1,
+    fontFamily: FontFamily.semiBold,
+    fontWeight: "600",
+  },
   empty: {
     flex: 1,
     justifyContent: "flex-end",
@@ -1257,6 +1261,7 @@ const styles = StyleSheet.create({
     right: Spacing.lg,
   },
   back: {
+    maxWidth: "100%",
     minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
