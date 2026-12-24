@@ -122,7 +122,11 @@ member's planned meal (so `search_history` can leave it out). Rows go when their
 | Meals   | Food save cards that were saved and not undone (checked when searching), and meals on day log cards |
 | Recipes | Titles on recipe cards, recipe results and your-own-recipe cards                                    |
 | Plans   | Dish names on plan save cards and week cards, and grocery list names                                |
-| Photos  | Messages with a photo: what the user wrote and the foods the photo reading named                    |
+| Photos  | What the reading of a photo named                                                                   |
+
+Photos are meals, labels, receipts and menus sent as pictures; a barcode scan is not one. The chat keeps
+only "Sent a photo" for the user's side, so the names come from the reply. Labels, receipts and menus
+sent before the lines went live were not marked as photos, so this filter leaves them out.
 
 Lines are written when a reply is saved. A script fills in older chats. **The table and that script are
 a production database change, run by the owner before search goes live.** Order: the table, then the
