@@ -424,6 +424,34 @@ export async function deleteGroceryListItem(
   return result.length > 0;
 }
 
+/**
+ * Undo of a Coach save that added items: takes back those items, and the list
+ * it made for them once nothing else is on it (another save, or the user, may
+ * have added to it since). Nothing to do when the list is gone.
+ */
+export async function undoGroceryAdd(
+  refs: { listId: number; groceryItemIds: number[]; createdList: boolean },
+  userId: string,
+  executor: Executor = db,
+): Promise<void> {
+  await executor.transaction(async (tx) => {
+    // The lock every add takes, so none lands on a list about to go.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${"grocery-list-items:" + refs.listId}, 0))`,
+    );
+    for (const id of refs.groceryItemIds) {
+      await deleteGroceryListItem(id, refs.listId, userId, tx);
+    }
+    if (!refs.createdList) return;
+    const [left] = await tx
+      .select({ id: groceryListItems.id })
+      .from(groceryListItems)
+      .where(eq(groceryListItems.groceryListId, refs.listId))
+      .limit(1);
+    if (!left) await deleteGroceryList(refs.listId, userId, tx);
+  });
+}
+
 export async function updateGroceryListItemPantryFlag(
   id: number,
   groceryListId: number,

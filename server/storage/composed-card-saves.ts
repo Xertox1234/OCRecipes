@@ -151,7 +151,8 @@ type LoggedEntry = {
 /**
  * Logged entries as they were eaten, to log again. Those deleted since, or not
  * this user's, are missing. A recipe's figures are the ones copied when it was
- * logged. A photo is left out: its file belongs to the first entry.
+ * logged. Its picture and a photo are left out: those files go with the recipe
+ * and the first entry.
  */
 export async function getEntriesToLogAgain(
   userId: string,
@@ -195,7 +196,6 @@ export async function getEntriesToLogAgain(
           protein: log.protein ?? recipe.proteinPerServing,
           carbs: log.carbs ?? recipe.carbsPerServing,
           fat: log.fat ?? recipe.fatPerServing,
-          imageUrl: recipe.imageUrl,
           sourceType: "coach",
         },
         servings,

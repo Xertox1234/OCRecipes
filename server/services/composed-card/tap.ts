@@ -107,6 +107,11 @@ async function readNeeds(
   if (!source?.ingredients) {
     throw new WriteCardEditError("That recipe isn't available any more.");
   }
+  if (people !== null && source.servings === null) {
+    throw new WriteCardEditError(
+      "That recipe no longer says how many it serves.",
+    );
+  }
   const forPeople = people ?? source.servings;
   const rows = needsFor(source, forPeople, from.pantry);
   return { source, forPeople, rows };

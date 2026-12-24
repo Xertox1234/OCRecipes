@@ -166,6 +166,7 @@ beforeEach(async () => {
       proteinPerServing: "24",
       carbsPerServing: "60",
       fatPerServing: "12",
+      imageUrl: "/api/recipe-images/x.png",
     })
     .returning();
   recipeId = made.id;
@@ -343,6 +344,51 @@ describe("Add to groceries", () => {
     );
   });
 
+  it("keeps a second save's items when the one that made the list is undone", async () => {
+    const button = groceryButton();
+    if (button.action !== "add_to_groceries") throw new Error("not groceries");
+    const [soup] = await tx
+      .insert(schema.mealPlanRecipes)
+      .values({ userId: user.id, title: "Soup", servings: 2 })
+      .returning();
+    await tx
+      .insert(schema.recipeIngredients)
+      .values([{ recipeId: soup.id, name: "leeks", quantity: "3" }]);
+    const message = await reply([
+      {
+        ...button,
+        options: [
+          ...button.options,
+          {
+            label: "Add 1 item to groceries",
+            target: { recipe: { source: "mine", id: soup.id } },
+          },
+        ],
+      },
+    ]);
+    const first = await tap(message, { buttonId: "second", choice: 0 });
+    const second = await tap(message, { buttonId: "second", choice: 1 });
+    await undo(first.used.cardId);
+    expect((await groceries()).map((g) => g.name)).toEqual(["leeks"]);
+    await undo(second.used.cardId);
+    expect(await groceries()).toEqual([]);
+  });
+
+  it("refuses to scale a recipe that no longer says how many it serves", async () => {
+    const message = await reply([groceryButton()], needs(4));
+    await tx
+      .update(schema.mealPlanRecipes)
+      .set({ servings: null })
+      .where(eq(schema.mealPlanRecipes.id, recipeId));
+    await expect(
+      tap(message, { buttonId: "second", people: 8 }),
+    ).rejects.toThrow("no longer says how many it serves");
+    await expect(
+      readNeedsNow({ messageId: message.id, blockIndex: 1, people: 8 }, ctx()),
+    ).rejects.toThrow("no longer says how many it serves");
+    expect(await groceries()).toEqual([]);
+  });
+
   it("says so when there is nothing left to buy", async () => {
     await tx.insert(schema.pantryItems).values([
       { userId: user.id, name: "tomatoes", quantity: "9", unit: "can" },
@@ -427,6 +473,8 @@ describe("Log again", () => {
         scanned_items: expect.objectContaining({
           productName: "Bean chili",
           calories: "300.00",
+          // The recipe's picture file goes when the recipe's picture changes.
+          imageUrl: null,
         }),
       },
     ]);
