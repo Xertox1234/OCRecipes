@@ -1147,6 +1147,8 @@ export default function CoachHomeScreen() {
                                   // what came before it above.
                                   startAt: {
                                     index: startIndex,
+                                    // A message taller than the screen opens at its top.
+                                    viewPositionFallback: "start",
                                     viewPosition:
                                       "around" in past.anchor ? 0.3 : 0,
                                   },

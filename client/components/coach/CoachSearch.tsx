@@ -147,7 +147,7 @@ function Result({
   return (
     <Row
       icon={icon}
-      label={`${line}. ${kind}`}
+      label={`${line}${/[.!?…]$/.test(line) ? "" : "."} ${kind}`}
       caption={opening ? "Opening…" : kind}
       onPress={() => onOpen(result.messageId)}
     >
@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
   filters: {
     flexDirection: "row",
     flexWrap: "wrap",
-    columnGap: Spacing.sm,
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
   },

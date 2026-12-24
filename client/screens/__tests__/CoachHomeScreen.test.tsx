@@ -672,7 +672,7 @@ describe("CoachHomeScreen: in the past", () => {
       "msg-2",
     ]);
     expect(list.props.past).toMatchObject({
-      startAt: { index: 1, viewPosition: 0.3 },
+      startAt: { index: 1, viewPosition: 0.3, viewPositionFallback: "start" },
       onLoadNewer: loadNewer,
     });
     expect(list.props.onLoadOlder).toBe(loadOlder);

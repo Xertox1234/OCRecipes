@@ -104,7 +104,7 @@ describe("CoachSearch", () => {
     await open(found);
     expect(screen.getByText("Today")).toBeTruthy();
     expect(screen.getByText("Thursday, December 10")).toBeTruthy();
-    expect(screen.getByLabelText("You: Any salmon?. Message")).toBeTruthy();
+    expect(screen.getByLabelText("You: Any salmon? Message")).toBeTruthy();
     expect(screen.getByLabelText("Lemon salmon. Plan")).toBeTruthy();
     expect(screen.getAllByText("salmon")).toHaveLength(2);
   });
@@ -136,7 +136,7 @@ describe("CoachSearch", () => {
     handlers.onOpen.mockReturnValue(new Promise((r) => (done = r)));
     await open(found);
     fireEvent.click(screen.getByLabelText("Lemon salmon. Plan"));
-    fireEvent.click(screen.getByLabelText("You: Any salmon?. Message"));
+    fireEvent.click(screen.getByLabelText("You: Any salmon? Message"));
     expect(handlers.onOpen).toHaveBeenCalledTimes(1);
     await act(async () => done("opened"));
   });

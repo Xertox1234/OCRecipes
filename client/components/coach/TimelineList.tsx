@@ -89,7 +89,12 @@ export function TimelineList({
    * end, which it never follows. Give each stretch its own `key`.
    */
   past?: {
-    startAt: { index: number; viewPosition: number };
+    startAt: {
+      index: number;
+      viewPosition: number;
+      /** Where a message taller than the screen is shown from. */
+      viewPositionFallback?: "start";
+    };
     onLoadNewer: () => void;
     /** A scroll stopped at the end of what is loaded. */
     onEnd: () => void;

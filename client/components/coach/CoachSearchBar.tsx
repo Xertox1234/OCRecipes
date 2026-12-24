@@ -7,7 +7,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
-import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
+  Spacing,
+} from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 
 function BarButton({
@@ -75,14 +80,22 @@ export default function CoachSearchBar({
         accessible
         accessibilityLabel={count ? `${typed}, ${count}` : typed}
       >
-        <ThemedText type="small" numberOfLines={1} style={styles.typed}>
+        <ThemedText
+          type="small"
+          numberOfLines={1}
+          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+          style={styles.typed}
+        >
           {typed}
         </ThemedText>
         {count ? (
           <ThemedText
             type="small"
             numberOfLines={1}
-          >{` · ${count}`}</ThemedText>
+            maxScale={MAX_FONT_SCALE_CONSTRAINED}
+          >
+            {` · ${count}`}
+          </ThemedText>
         ) : null}
       </View>
       <BarButton
