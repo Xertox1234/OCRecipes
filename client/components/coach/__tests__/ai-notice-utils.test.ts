@@ -124,6 +124,23 @@ describe("withAiNotices", () => {
     ]);
   });
 
+  it("stays under the last day when the phone's clock is behind the server's", () => {
+    // The message is just past local midnight, the notice just before it.
+    const messages = [
+      msg(1, "2026-12-15T17:00:00Z"),
+      msg(2, "2026-12-16T07:00:30Z"),
+    ];
+    const rows = drawn(messages, [shownAt(2, "2026-12-16T06:59:00Z")]);
+    expect(rows.map((r) => r.key)).toEqual([
+      "day-2026-12-15",
+      "msg-1",
+      "day-2026-12-16",
+      "msg-2",
+      "ai-after-2",
+    ]);
+    expect(rows.at(-1)?.day).toBe("2026-12-16");
+  });
+
   it("is there before the very first question", () => {
     expect(keys([], [shownAt(null, "2026-12-16T17:00:00Z")])).toEqual([
       "day-2026-12-16",

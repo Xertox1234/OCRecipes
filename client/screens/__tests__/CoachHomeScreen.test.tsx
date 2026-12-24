@@ -515,6 +515,8 @@ describe("CoachHomeScreen: the AI notice", () => {
   };
   afterEach(() => {
     person.under18 = false;
+    voice.noticeOpen = false;
+    turn.sentText = null;
     notices.read = () => new Promise(() => {});
   });
 
@@ -528,6 +530,38 @@ describe("CoachHomeScreen: the AI notice", () => {
   it("comes back after an hour for a person under 18", async () => {
     person.under18 = true;
     await open(61);
+    expect(keys().at(-1)).toBe("ai-after-4");
+  });
+
+  it("waits while something covers the chat", async () => {
+    voice.noticeOpen = true;
+    const { rerender } = await open(null);
+    expect(keys()).not.toContain("ai-after-4");
+    voice.noticeOpen = false;
+    // The day's sheet takes over from the voice notice.
+    const day = DRAWER_AREAS.find((area) => area.key === "today")!;
+    act(() => menu.props.onSelect(day));
+    rerender(<CoachHomeScreen />);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 5));
+    });
+    expect(keys()).not.toContain("ai-after-4");
+    act(() => line.props.onClosed());
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 5));
+    });
+    expect(keys().at(-1)).toBe("ai-after-4");
+  });
+
+  it("waits for a question on its way", async () => {
+    turn.sentText = "Hi";
+    const { rerender } = await open(null);
+    expect(keys()).not.toContain("ai-after-4");
+    turn.sentText = null;
+    rerender(<CoachHomeScreen />);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 5));
+    });
     expect(keys().at(-1)).toBe("ai-after-4");
   });
 

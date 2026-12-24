@@ -171,7 +171,7 @@ notes may well count. **This is not legal advice: a lawyer should say whether it
 - The phone writes down when it showed one and after which message. The loaded part of the chat can't
   tell: it moves on as people write. The record is wiped at sign-out, so the next person is told too,
   and a new phone starts with a notice. One that nobody could see, under a sheet or the cooking step,
-  doesn't count. It never lands between a question and its answer.
+  doesn't count. One that comes due while a question is being answered waits for the answer.
 - The law asks for every hour when the app knows the user is under 18. Our minimum age is 14 and the
   profile can hold an age, so those users get it hourly. The server tells the phone only "under 18",
   yes or no, never the age. No age on record counts as an adult.

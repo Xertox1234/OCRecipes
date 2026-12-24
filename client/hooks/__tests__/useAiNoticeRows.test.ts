@@ -139,6 +139,14 @@ describe("useAiNoticeRows", () => {
     expect(keys().at(-1)).toBe("ai-after-1");
   });
 
+  it("does not count one that came due with the app in the background", async () => {
+    Object.assign(AppState, { currentState: "background" });
+    read.mockResolvedValue([]);
+    await open();
+    expect(save).not.toHaveBeenCalled();
+    Object.assign(AppState, { currentState: "active" });
+  });
+
   it("waits for the chat to load", async () => {
     read.mockResolvedValue([]);
     const { keys } = await open({ rows: [], loaded: false });

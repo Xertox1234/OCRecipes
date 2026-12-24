@@ -66,8 +66,11 @@ export function withAiNotices(
 
   const last = waiting.at(-1);
   if (last) {
-    const day = dayKey(new Date(last.at), tz);
-    if (day !== rows.at(-1)?.day) {
+    const lastDay = rows.at(-1)?.day ?? "";
+    const shownOn = dayKey(new Date(last.at), tz);
+    // This phone's clock can be behind the server's: never go back a day.
+    const day = shownOn > lastDay ? shownOn : lastDay;
+    if (day !== lastDay) {
       const label = dayLabel(day, now, tz);
       out.push({ kind: "day", key: `day-${day}`, day, label });
     }

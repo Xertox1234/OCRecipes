@@ -432,7 +432,14 @@ export default function CoachHomeScreen() {
     loaded: timeline.data !== undefined,
     hasOlder: hasNextPage,
     sending: sentText !== null,
-    visible: isFocused && !atStep && !menuOpen && !sheets.anyOpen,
+    visible:
+      isFocused &&
+      !atStep &&
+      !showUpgrade &&
+      !voice.noticeOpen &&
+      !menuOpen &&
+      !plusMenu.open &&
+      !sheets.anyOpen,
     quiet: micOn,
     everyMs: aiNoticeEveryMs(user?.under18),
     now: labelDay,
