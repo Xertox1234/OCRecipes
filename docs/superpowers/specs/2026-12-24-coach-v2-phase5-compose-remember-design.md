@@ -113,7 +113,9 @@ OpenRouter key is refused. Both models must pass before the app asks for compose
 
 **How card lines are found.** Cards are saved as JSON, and searching that as text would match hidden
 words such as field names. So each visible line gets a row in a new table, `chat_search_lines`: message,
-kind and text. Rows go when their message goes.
+kind and text, its place on a save card (so an undone meal, a food set to 0 or a dish swapped for
+another drops out), and whether it is one family
+member's planned meal (so `search_history` can leave it out). Rows go when their message goes.
 
 | Kind    | Lines come from                                                                                     |
 | ------- | --------------------------------------------------------------------------------------------------- |
@@ -123,7 +125,8 @@ kind and text. Rows go when their message goes.
 | Photos  | Messages with a photo: what the user wrote and the foods the photo reading named                    |
 
 Lines are written when a reply is saved. A script fills in older chats. **The table and that script are
-a production database change, run by the owner before search goes live.**
+a production database change, run by the owner before search goes live.** Order: the table, then the
+server that writes the lines, then the script, so no reply falls in between.
 
 **Asking instead.** `get_daily_log_details` can already read any day's food, so "What did I have for
 lunch on Tuesday?" mostly needs the card. A new tool, `search_history`, takes words and a date range

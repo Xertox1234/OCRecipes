@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import type { ChatSearchKind } from "./constants/chat-search";
 import { DEFAULT_NUTRITION_GOALS } from "./constants/nutrition";
 import {
   ALLERGY_NAME_MAX_LENGTH,
@@ -1637,6 +1638,47 @@ export const coachWriteCards = pgTable(
       table.conversationId,
       table.createdAt,
     ),
+  ],
+);
+
+/**
+ * What the Coach chat's search reads on cards (Coach v2 Phase 5): one row per
+ * name a person can see on a card. Cards are saved as JSON, and searching that
+ * as text would also find field names. A message's own words are not copied
+ * here. Lines go when their message goes.
+ */
+export const chatSearchLines = pgTable(
+  "chat_search_lines",
+  {
+    id: serial("id").primaryKey(),
+    messageId: integer("message_id")
+      .references(() => chatMessages.id, { onDelete: "cascade" })
+      .notNull(),
+    /**
+     * The food or plan save card it is on, its row there, and a dish's place
+     * among the row's alternatives (null: the one suggested first). The names
+     * are the card's as offered: a search checks the card's status and edits.
+     */
+    cardId: uuid("card_id").references(() => coachWriteCards.id, {
+      onDelete: "cascade",
+    }),
+    cardRow: integer("card_row"),
+    cardOption: integer("card_option"),
+    kind: text("kind").notNull().$type<ChatSearchKind>(),
+    text: text("text").notNull(),
+    /** One family member's planned meal: never sent to an AI model. */
+    forFamily: boolean("for_family").notNull().default(false),
+  },
+  (table) => [
+    check(
+      "chat_search_lines_kind_check",
+      sql`${table.kind} IN ('meals', 'recipes', 'plans', 'photos')`,
+    ),
+    index("chat_search_lines_message_idx").on(table.messageId),
+    // For the cascade: a card that is deleted takes its lines with it.
+    index("chat_search_lines_card_idx")
+      .on(table.cardId)
+      .where(sql`${table.cardId} IS NOT NULL`),
   ],
 );
 
