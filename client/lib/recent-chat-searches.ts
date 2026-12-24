@@ -12,7 +12,7 @@ const KEY = "@ocrecipes/chat_searches";
 const KEEP = 5;
 
 /** Kept with whose they are: a sign-out whose clearing failed leaves them. */
-const savedSchema = z.object({
+const chatSearchesOnPhoneSchema = z.object({
   userId: z.string(),
   searches: z.array(z.string()),
 });
@@ -23,7 +23,9 @@ export async function readChatSearches(
 ): Promise<string[]> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    const saved = savedSchema.safeParse(JSON.parse(raw ?? "null"));
+    const saved = chatSearchesOnPhoneSchema.safeParse(
+      JSON.parse(raw ?? "null"),
+    );
     return saved.success && saved.data.userId === userId
       ? saved.data.searches
       : [];
