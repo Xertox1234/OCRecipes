@@ -119,6 +119,9 @@ const {
   };
 });
 
+// The system text size the screen sees; `useWindowDimensions` reports it.
+const systemText = vi.hoisted(() => ({ fontScale: 1 }));
+
 // L9 (2026-09-23 front-end audit): the search-results `AnimatedSectionList`
 // must spread FLATLIST_DEFAULTS. The shared jsdom `SectionList` test mock
 // (test/mocks/react-native.ts) deliberately destructures only the props
@@ -138,7 +141,16 @@ vi.mock("react-native", async (importOriginal) => {
     },
   );
   SectionList.displayName = "SectionList";
-  return { ...actual, SectionList };
+  return {
+    ...actual,
+    SectionList,
+    useWindowDimensions: () => ({
+      width: 402,
+      height: 874,
+      scale: 3,
+      fontScale: systemText.fontScale,
+    }),
+  };
 });
 
 // Wraps the shared BottomSheetModal mock (test/mocks/gorhom-bottom-sheet.ts,
@@ -686,5 +698,25 @@ describe("RecipeBrowserScreen — search field label", () => {
     expect(input.getAttribute("placeholder")).toBe(
       "e.g. pasta or high protein",
     );
+  });
+});
+
+describe("RecipeBrowserScreen — search field at the largest text size", () => {
+  beforeEach(() => {
+    mockRouteParams.value = {};
+    systemText.fontScale = 3.1;
+  });
+  afterEach(() => {
+    systemText.fontScale = 1;
+  });
+
+  it("puts a short hint inside the input instead of the floating label, which runs under the microphone", () => {
+    renderComponent(<RecipeBrowserScreen />);
+
+    expect(screen.queryByTestId("focus-field-label")).toBeNull();
+    const input = screen.getByLabelText("Search recipes");
+    expect(input.getAttribute("placeholder")).toBe("Search");
+    fireEvent.focus(input);
+    expect(input.getAttribute("placeholder")).toBe("Search");
   });
 });

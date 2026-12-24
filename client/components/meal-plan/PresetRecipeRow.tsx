@@ -4,6 +4,7 @@ import {
   StyleSheet,
   View,
   Pressable,
+  useWindowDimensions,
   type ListRenderItemInfo,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -14,6 +15,7 @@ import {
 } from "@/components/home/CarouselRecipeCard";
 import { CarouselSkeleton } from "@/components/home/CarouselSkeleton";
 import { CarouselError } from "@/components/home/CarouselError";
+import { stackCardRow } from "@/components/kit/display-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, FontFamily } from "@/constants/theme";
@@ -106,8 +108,13 @@ export function PresetRecipeRow({
 
 function Header({ title, onSeeAll }: { title: string; onSeeAll?: () => void }) {
   const { theme } = useTheme();
+  // Side by side, a large heading pushes See all off the screen.
+  const stacked = stackCardRow(useWindowDimensions().fontScale);
   return (
-    <View style={styles.headerRow}>
+    <View
+      testID="preset-row-header"
+      style={[styles.headerRow, stacked && styles.headerRowStacked]}
+    >
       <ThemedText type="body" style={[styles.header, { color: theme.text }]}>
         {title}
       </ThemedText>
@@ -146,6 +153,7 @@ const styles = StyleSheet.create({
     // Same height with or without the 44pt See all button (no layout jump).
     minHeight: 44,
   },
+  headerRowStacked: { flexDirection: "column", alignItems: "flex-start" },
   header: { fontFamily: FontFamily.semiBold, fontSize: 17 },
   // 44pt box, not hitSlop (clipped to the header row on Android).
   seeAll: {
