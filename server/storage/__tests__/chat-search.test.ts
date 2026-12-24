@@ -156,6 +156,15 @@ describe("searchCoachChat", () => {
     expect(await ids("mom’s")).toEqual([moms]);
   });
 
+  it("finds a word that is only partly bold, as it is shown", async () => {
+    const soup = await say("Try a **dairy**-free soup with *30*g protein");
+    expect(await ids("dairy-free")).toEqual([soup]);
+    expect(await ids("30g")).toEqual([soup]);
+    const typed = await say("2*3 eggs", { role: "user" });
+    expect(await ids("2*3")).toEqual([typed]);
+    expect(await ids("23")).toEqual([]);
+  });
+
   it("takes nothing but an apostrophe for an apostrophe, on a card too", async () => {
     const salad = await say("Chef salad");
     await line(salad, "meals", "Chef salad");

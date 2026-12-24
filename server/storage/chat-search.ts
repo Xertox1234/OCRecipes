@@ -4,7 +4,11 @@
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
 import { type SQL, sql } from "drizzle-orm";
-import type { ChatSearchKind } from "@shared/constants/chat-search";
+import { z } from "zod";
+import {
+  CHAT_SEARCH_KINDS,
+  type ChatSearchKind,
+} from "@shared/constants/chat-search";
 import { APOSTROPHES } from "@shared/lib/chat-search";
 import {
   COACH_BARCODE_USER_TEXT,
@@ -27,15 +31,18 @@ const PAGE = 30;
 /** Read at a time: more than a page, for the few whose words aren't shown. */
 const BATCH = 60;
 
-interface Hit extends Record<string, unknown> {
-  id: number;
-  role: "user" | "assistant";
-  created_at: Date;
+const hitSchema = z.object({
+  id: z.number(),
+  role: z.enum(["user", "assistant"]),
+  created_at: z.coerce.date(),
   /** Null when only its cards have the words. */
-  content: string | null;
-  metadata: unknown;
-  lines: { kind: ChatSearchKind; text: string }[] | null;
-}
+  content: z.string().nullable(),
+  metadata: z.unknown(),
+  lines: z
+    .array(z.object({ kind: z.enum(CHAT_SEARCH_KINDS), text: z.string() }))
+    .nullable(),
+});
+type Hit = z.infer<typeof hitSchema>;
 
 /**
  * Every word is in the text. An apostrophe matches any one character here, so
@@ -72,17 +79,20 @@ async function readHits(
   kinds: readonly ChatSearchKind[],
   older: SQL,
 ): Promise<Hit[]> {
+  // A word can be partly bold ("**dairy**-free") and still be shown whole.
+  // Stars go from both sides here; `toResult` decides by what is shown.
+  const unstarred = words.map((w) => w.replaceAll("*", ""));
   const said = kinds.length
     ? sql`false`
     : sql`(m.content NOT IN (${COACH_PHOTO_USER_TEXT}, ${COACH_BARCODE_USER_TEXT})
-        AND ${hasWords(sql`m.content`, words)})`;
+        AND ${hasWords(sql`replace(m.content, '*', '')`, unstarred)})`;
   const ofKind = kinds.length
     ? sql`AND l.kind IN (${sql.join(
         kinds.map((k) => sql`${k}`),
         sql`, `,
       )})`
     : sql``;
-  const { rows } = await db.execute<Hit>(sql`
+  const { rows } = await db.execute(sql`
     SELECT m.id, m.role, m.created_at, found.lines,
       CASE WHEN ${said} THEN m.content END AS content,
       CASE WHEN ${said} THEN m.metadata END AS metadata
@@ -103,7 +113,11 @@ async function readHits(
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT ${BATCH}
   `);
-  return rows;
+  const parsed = z.array(hitSchema).safeParse(rows);
+  // Not the ZodError itself: the route would answer 400 and log nothing.
+  if (!parsed.success)
+    throw new Error(`Unreadable chat search rows: ${parsed.error.message}`);
+  return parsed.data;
 }
 
 function toResult(hit: Hit, words: readonly string[]): ChatSearchResult | null {
@@ -118,7 +132,7 @@ function toResult(hit: Hit, words: readonly string[]): ChatSearchResult | null {
   if (!said && lines.length === 0) return null;
   return {
     messageId: hit.id,
-    createdAt: new Date(hit.created_at).toISOString(),
+    createdAt: hit.created_at.toISOString(),
     role,
     text: said ? searchSnippet(text, words) : null,
     lines,
