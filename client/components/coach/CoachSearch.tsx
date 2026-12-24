@@ -52,6 +52,7 @@ import {
   markWords,
   resultView,
   searchRows,
+  spokenLine,
 } from "./chat-search-utils";
 
 const NOT_OPENED = "That didn't open. Check your connection and try again.";
@@ -147,7 +148,7 @@ function Result({
   return (
     <Row
       icon={icon}
-      label={`${line}${/[.!?…]$/.test(line) ? "" : "."} ${kind}`}
+      label={spokenLine(line, kind)}
       caption={opening ? "Opening…" : kind}
       onPress={() => onOpen(result.messageId)}
     >

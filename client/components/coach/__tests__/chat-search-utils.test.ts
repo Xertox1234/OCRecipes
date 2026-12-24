@@ -4,6 +4,7 @@ import {
   placeWords,
   resultView,
   searchRows,
+  spokenLine,
 } from "../chat-search-utils";
 
 const result = (over: Partial<ChatSearchResult>): ChatSearchResult => ({
@@ -120,5 +121,14 @@ describe("placeWords", () => {
   it("counts only when every result is known", () => {
     expect(placeWords(2, 5, false)).toBe("3 of 5");
     expect(placeWords(2, 30, true)).toBe("Result 3");
+  });
+});
+
+describe("spokenLine", () => {
+  it("ends the line with one stop", () => {
+    expect(spokenLine("Lemon salmon", "Plan")).toBe("Lemon salmon. Plan");
+    expect(spokenLine("You: Any salmon?", "2 of 5")).toBe(
+      "You: Any salmon? 2 of 5",
+    );
   });
 });

@@ -84,7 +84,11 @@ import type { HandoffSend } from "@/components/coach/coach-voice-utils";
 import CoachSearch from "@/components/coach/CoachSearch";
 import CoachSearchBar from "@/components/coach/CoachSearchBar";
 import { FoundMark } from "@/components/coach/FoundMark";
-import { placeWords, resultView } from "@/components/coach/chat-search-utils";
+import {
+  placeWords,
+  resultView,
+  spokenLine,
+} from "@/components/coach/chat-search-utils";
 import CoachCalendar from "@/components/coach/CoachCalendar";
 import { PastPageStatus } from "@/components/coach/PastPageStatus";
 import { rowMonths } from "@/components/coach/calendar-utils";
@@ -807,9 +811,8 @@ export default function CoachHomeScreen() {
   const foundCount = search.place
     ? placeWords(search.place.index, search.results.length, search.hasMore)
     : null;
-  const foundLabel = [found ? resultView(found).line : "Found", foundCount]
-    .filter(Boolean)
-    .join(", ");
+  const foundLine = found ? resultView(found).line : "Found";
+  const foundLabel = foundCount ? spokenLine(foundLine, foundCount) : foundLine;
   const drawMessage = useCallback(
     (row: { message: TimelineMessage }) => {
       const m = row.message;

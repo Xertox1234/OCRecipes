@@ -108,3 +108,7 @@ export const placeWords = (
   loaded: number,
   hasMore: boolean,
 ): string => (hasMore ? `Result ${index + 1}` : `${index + 1} of ${loaded}`);
+
+/** A result's line and what follows it, for a screen reader. */
+export const spokenLine = (line: string, then: string) =>
+  `${line}${/[.!?…]$/.test(line) ? "" : "."} ${then}`;
