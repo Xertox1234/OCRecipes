@@ -27,6 +27,9 @@ import {
 
 export type { PastAnchor };
 
+/** How the messages past one end stand. */
+export type PastEnd = "idle" | "loading" | "failed";
+
 export interface CoachPast {
   /** Another one for each visit. */
   key: string;
@@ -35,6 +38,8 @@ export interface CoachPast {
   pages: readonly (readonly TimelineMessage[])[];
   hasOlder: boolean;
   hasNewer: boolean;
+  older: PastEnd;
+  newer: PastEnd;
   loadOlder: () => void;
   loadNewer: () => void;
 }
@@ -102,6 +107,10 @@ export function useCoachPast() {
     latest.current = nextVisit();
     setVisit(null);
   }, []);
+  /** Drops a jump still loading, and stays where the chat is. */
+  const cancel = useCallback(() => {
+    latest.current = nextVisit();
+  }, []);
 
   const {
     data,
@@ -110,16 +119,36 @@ export function useCoachPast() {
     fetchNextPage,
     fetchPreviousPage,
     isFetching,
+    isPaused,
+    isFetchingNextPage,
+    isFetchingPreviousPage,
+    isFetchNextPageError,
+    isFetchPreviousPageError,
   } = useInfiniteQuery(pastQuery(visit));
   // One read at a time: starting one stops the other. A page that failed is
   // asked for again when the user scrolls away from that end and back.
   const canLoad = !isFetching;
+  const [asked, setAsked] = useState<"older" | "newer" | null>(null);
   const loadOlder = useCallback(() => {
-    if (canLoad && hasNextPage) void fetchNextPage();
+    if (!canLoad || !hasNextPage) return;
+    setAsked("older");
+    void fetchNextPage();
   }, [canLoad, hasNextPage, fetchNextPage]);
   const loadNewer = useCallback(() => {
-    if (canLoad && hasPreviousPage) void fetchPreviousPage();
+    if (!canLoad || !hasPreviousPage) return;
+    setAsked("newer");
+    void fetchPreviousPage();
   }, [canLoad, hasPreviousPage, fetchPreviousPage]);
+
+  // Offline, a page waits for the connection, and the query doesn't say which.
+  const end = (way: typeof asked, loading: boolean, error: boolean): PastEnd =>
+    error || (isPaused && asked === way)
+      ? "failed"
+      : loading
+        ? "loading"
+        : "idle";
+  const older = end("older", isFetchingNextPage, isFetchNextPageError);
+  const newer = end("newer", isFetchingPreviousPage, isFetchPreviousPageError);
 
   const past = useMemo((): CoachPast | null => {
     if (!visit || !data) return null;
@@ -132,10 +161,21 @@ export function useCoachPast() {
       pages,
       hasOlder: hasNextPage,
       hasNewer: hasPreviousPage,
+      older,
+      newer,
       loadOlder,
       loadNewer,
     };
-  }, [visit, data, hasNextPage, hasPreviousPage, loadOlder, loadNewer]);
+  }, [
+    visit,
+    data,
+    hasNextPage,
+    hasPreviousPage,
+    older,
+    newer,
+    loadOlder,
+    loadNewer,
+  ]);
 
-  return { past, open, close };
+  return { past, open, close, cancel };
 }

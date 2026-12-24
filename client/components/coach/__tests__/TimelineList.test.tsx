@@ -60,6 +60,24 @@ describe("TimelineList", () => {
     expect(screen.getByText("live exchange")).toBeTruthy();
   });
 
+  it("draws what was done under a day, and says it with the day", () => {
+    const list = (dayLines: Record<string, string>) => (
+      <TimelineList
+        rows={rows}
+        renderMessage={() => null}
+        dayLines={dayLines}
+        onLoadOlder={vi.fn()}
+        onAwayFromEndChange={vi.fn()}
+        onTopDayChange={vi.fn()}
+      />
+    );
+    const view = renderComponent(list({ "2026-12-14": "1 meal logged" }));
+    expect(screen.getByLabelText("Yesterday")).toBeTruthy();
+    view.rerender(list({ "2026-12-15": "2 meals logged" }));
+    expect(screen.getByText("2 meals logged")).toBeTruthy();
+    expect(screen.getByLabelText("Yesterday. 2 meals logged")).toBeTruthy();
+  });
+
   it("doesn't count a row that only touches the edge as on screen", () => {
     renderComponent(
       <TimelineList

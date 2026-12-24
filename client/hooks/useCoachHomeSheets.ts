@@ -42,13 +42,21 @@ export function useCoachHomeSheets() {
     setSheet(null);
   }, []);
 
-  const onDayClosed = useCallback(() => hide("day"), [hide]);
-  /** From the Today line or the menu: whichever it was gets the focus back. */
+  const [logDay, setLogDay] = useState<string | null>(null);
+  const onDayClosed = useCallback(() => {
+    hide("day");
+    setLogDay(null);
+  }, [hide]);
+  /**
+   * Today's, or a day picked in the calendar. From the Today line, the menu or
+   * the day at the top: whichever it was gets the focus back.
+   */
   const openDay = useCallback(
-    (button: RefObject<ViewInstance | null>) => {
+    (button: RefObject<ViewInstance | null>, date?: string) => {
       if (!show("day")) return;
       Keyboard.dismiss();
       opener.current = button;
+      setLogDay(date ?? null);
     },
     [show],
   );
@@ -170,6 +178,8 @@ export function useCoachHomeSheets() {
     anyOpen,
     dayOpen: sheet === "day",
     openDay,
+    /** The day it shows, or null for today, also past midnight. */
+    logDay,
     onDayClosed,
     weekOpen,
     openWeek,

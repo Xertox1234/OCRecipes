@@ -223,7 +223,11 @@ describe("getCoachDays", () => {
   it("calls a row it can't read our own error, not the caller's", async () => {
     const execute = vi.spyOn(tx, "execute").mockResolvedValueOnce({
       rows: [{ kind: "meals", day: 5, n: "2" }],
-    } as Awaited<ReturnType<typeof tx.execute>>);
+      command: "SELECT",
+      rowCount: 1,
+      oid: 0,
+      fields: [],
+    });
     const read = getCoachDays(user.id, "2026-12", TZ);
     await expect(read).rejects.toThrow(/coach days/);
     // The route answers a ZodError with 400 and logs nothing.

@@ -19,9 +19,14 @@ function Line({ hidden = false }: { hidden?: boolean }) {
         onPress={() => sheets.openDay(menu)}
         accessibilityLabel="From the menu"
       />
+      <Pressable
+        onPress={() => sheets.openDay(menu, "2026-12-15")}
+        accessibilityLabel="From the calendar"
+      />
       <CoachTodayLine
         hidden={hidden}
         open={sheets.dayOpen}
+        date={sheets.logDay}
         onOpen={sheets.openDay}
         onClosed={sheets.onDayClosed}
       />
@@ -194,6 +199,17 @@ describe("CoachTodayLine", () => {
     expect(openChanges).toHaveBeenCalledTimes(2);
     act(() => sheet.onDismiss?.());
     expect(openChanges.mock.calls).toEqual([[false], [true], [false]]);
+  });
+
+  it("opens a day of the past under its own name, then today's again", async () => {
+    draw();
+    await screen.findByRole("button", { name: LINE });
+    fireEvent.click(screen.getByLabelText("From the calendar"));
+    expect(screen.getByText("Tuesday, December 15")).toBeTruthy();
+    expect(screen.getByTestId("full-day").textContent).toContain("2026-12-15");
+    act(() => sheet.onDismiss?.());
+    fireEvent.click(screen.getByLabelText("From the menu"));
+    expect(screen.getByTestId("full-day").textContent).toContain("2026-12-22");
   });
 
   it.each([

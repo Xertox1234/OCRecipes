@@ -48,6 +48,8 @@ export interface TimelineListHandle {
  */
 const ON_SCREEN = { viewAreaCoveragePercentThreshold: 1 };
 
+const NO_LINES: Readonly<Record<string, string>> = {};
+
 type MessageRow = Extract<TimelineRow, { kind: "message" }>;
 
 export function TimelineList({
@@ -61,6 +63,7 @@ export function TimelineList({
   watchedId = null,
   onWatchedVisibleChange,
   extraData,
+  dayLines = NO_LINES,
   past,
 }: {
   ref?: React.Ref<TimelineListHandle>;
@@ -68,6 +71,11 @@ export function TimelineList({
   extraData?: unknown;
   rows: TimelineListRow[];
   renderMessage: (row: MessageRow) => React.ReactElement | null;
+  /**
+   * What was done on a day, under its divider, by date. A new object when one
+   * changes: put it in `extraData` too, or the rows drawn already keep theirs.
+   */
+  dayLines?: Readonly<Record<string, string>>;
   /** The live exchange (a question just sent, the reply streaming in). */
   footer?: React.ReactElement | null;
   onLoadOlder: () => void;
@@ -141,13 +149,13 @@ export function TimelineList({
   const renderItem = useCallback(
     ({ item }: LegendListRenderItemProps<TimelineListRow>) =>
       item.kind === "day" ? (
-        <DayDivider label={item.label} />
+        <DayDivider label={item.label} line={dayLines[item.day]} />
       ) : item.kind === "notice" ? (
         <AiNotice />
       ) : (
         renderMessage(item)
       ),
-    [renderMessage],
+    [renderMessage, dayLines],
   );
 
   return (
@@ -182,10 +190,15 @@ export function TimelineList({
   );
 }
 
-function DayDivider({ label }: { label: string }) {
+function DayDivider({ label, line }: { label: string; line?: string }) {
   const { theme } = useTheme();
   return (
-    <View style={styles.dayRow} accessibilityRole="header">
+    <View
+      style={styles.dayRow}
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={line ? `${label}. ${line}` : label}
+    >
       <View
         style={[styles.dayChip, { backgroundColor: theme.backgroundSecondary }]}
       >
@@ -193,6 +206,14 @@ function DayDivider({ label }: { label: string }) {
           {label}
         </ThemedText>
       </View>
+      {line ? (
+        <ThemedText
+          type="caption"
+          style={[styles.noticeText, { color: theme.textSecondary }]}
+        >
+          {line}
+        </ThemedText>
+      ) : null}
     </View>
   );
 }
@@ -217,7 +238,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
-  dayRow: { alignItems: "center", paddingVertical: Spacing.md },
+  dayRow: {
+    alignItems: "center",
+    paddingVertical: Spacing.md,
+    gap: Spacing.xs,
+  },
   noticeRow: { alignItems: "center", paddingBottom: Spacing.md },
   noticeText: { textAlign: "center" },
   dayChip: {
