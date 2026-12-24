@@ -125,6 +125,13 @@ user data.
   yet." It is a later goal, not launch scope. Cloud and on-device scope:
   `docs/coach-chat-v2/README.md`; the build follows the Coach v2 phase specs in
   `docs/superpowers/specs/`.
+- **Coach day notes: yes, with Coach Pro only** (2026-12-24). The Coach writes a short AI note about
+  each day the user chatted. It runs under the existing AI permission and health-data consent, with a
+  switch to turn it off and a delete button for every note.
+- **The AI notice is built into the new Coach** (2026-12-24, for Washington's HB 2225, in force
+  2027-01-01): "this is AI, not a person", at the start and every three hours, for everyone. Whether
+  the law applies, and its other duties, wait for a lawyer. Spec for both:
+  `docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md`.
 - **Auth** (2026-10-12): password minimum is 8 for everyone (breach check stays); no forced stop at
   sign-in, ever; two-step is optional and by emailed code only. Don't re-propose authenticator
   apps, recovery codes or a 15-character policy. A wrong identity-token key keeps the server running
