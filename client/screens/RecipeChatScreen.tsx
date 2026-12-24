@@ -53,7 +53,7 @@ import { SendButton } from "@/components/SendButton";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { useAppendVoiceInput } from "@/hooks/useAppendVoiceInput";
 import { MarkdownText } from "@/components/MarkdownText";
-import { spokenMarkdown } from "@/components/markdown-text-utils";
+import { spokenMarkdown } from "@shared/lib/markdown-text";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { safeGoBack } from "@/navigation/safeGoBack";
 import type { RecipeChatScreenNavigationProp } from "@/types/navigation";

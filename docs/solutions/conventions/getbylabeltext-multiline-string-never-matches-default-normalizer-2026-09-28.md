@@ -43,7 +43,7 @@ Measured in `client/screens/__tests__/RecipeChatScreen.test.tsx` (recipe-chat ra
 ## Related Files
 
 - `client/screens/__tests__/RecipeChatScreen.test.tsx` — the two assistant-markdown label assertions
-- `client/components/markdown-text-utils.ts` — `spokenMarkdown()` produces the multi-line label
+- `shared/lib/markdown-text.ts` — `spokenMarkdown()` produces the multi-line label
 - `client/components/ChatBubble.tsx` — the Coach precedent for the same label shape
 
 ## See Also

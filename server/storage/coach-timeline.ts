@@ -134,8 +134,11 @@ export async function getCoachTimeline(
   return page(newest.ids, newest.more, false);
 }
 
-/** Compares a row's place in the timeline with a message's. */
-async function placeOf(
+/**
+ * Compares a row's place in the timeline with a message's. The rows compared
+ * are of a query that calls chat_messages `m`.
+ */
+export async function placeOf(
   userId: string,
   messageId: number,
 ): Promise<{ found: boolean; place: (compare: SQL) => SQL }> {

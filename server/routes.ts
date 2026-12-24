@@ -32,6 +32,7 @@ import { register as registerFood } from "./routes/food";
 import { register as registerChat } from "./routes/chat";
 import { register as registerCoachTimeline } from "./routes/coach-timeline";
 import { register as registerCoachDays } from "./routes/coach-days";
+import { register as registerChatSearch } from "./routes/chat-search";
 import { register as registerCoachWriteCards } from "./routes/coach-write-cards";
 import { register as registerChatPhoto } from "./routes/chat-photo";
 import { register as registerChatBarcode } from "./routes/chat-barcode";
@@ -113,6 +114,7 @@ export function registerRoutes(app: Express): Server {
   registerChat(app);
   registerCoachTimeline(app);
   registerCoachDays(app);
+  registerChatSearch(app);
   registerCoachWriteCards(app);
   registerChatPhoto(app);
   registerChatBarcode(app);
