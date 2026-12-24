@@ -3,29 +3,10 @@
  * preview's one-line facts, the yield chips and the scaled ingredient lines.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase3-showoff-design.md
  */
-import { z } from "zod";
-
 import { ownAmount, scaleIngredientQuantity } from "@/lib/serving-scale";
+import { fullRecipeSchema, type FullRecipe } from "@shared/schemas/full-recipe";
 
-/** An amount or unit; older rows hold a number or nothing. */
-const amountSchema = z
-  .union([z.string(), z.number().transform(String)])
-  .nullish()
-  .transform((v) => v ?? null);
-
-/** What the card draws from the recipe page's answer. */
-const fullRecipeSchema = z.object({
-  servings: z
-    .number()
-    .nullish()
-    .transform((v) => v ?? null),
-  ingredients: z.array(
-    z.object({ name: z.string(), quantity: amountSchema, unit: amountSchema }),
-  ),
-  instructions: z.array(z.string()),
-});
-
-export type FullRecipe = z.infer<typeof fullRecipeSchema>;
+export type { FullRecipe };
 
 /**
  * Checked at render, not in a `queryFn`: the query's cache is shared with the
