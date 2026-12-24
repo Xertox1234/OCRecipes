@@ -27,6 +27,7 @@ import * as pantry from "./pantry";
 import * as familyProfiles from "./family-profiles";
 import * as chat from "./chat";
 import * as coachTimeline from "./coach-timeline";
+import * as coachDays from "./coach-days";
 import * as chatQuota from "./chat-quota";
 import * as cache from "./cache";
 import * as community from "./community";
@@ -297,6 +298,7 @@ export const storage = {
   getOrCreateMainCoachConversation:
     coachTimeline.getOrCreateMainCoachConversation,
   getCoachTimeline: coachTimeline.getCoachTimeline,
+  getCoachDays: coachDays.getCoachDays,
   createChatMessageWithLimitCheck: chat.createChatMessageWithLimitCheck,
   createFinderUserMessage: chatQuota.createFinderUserMessage,
   claimRecipeGeneration: chatQuota.claimRecipeGeneration,
