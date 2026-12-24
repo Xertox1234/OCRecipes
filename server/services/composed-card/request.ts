@@ -34,6 +34,7 @@ export type ComposedRefusal =
   | "too_many_parts"
   | "too_many_buttons"
   | "bad_text"
+  | "amount_in_words"
   | "two_controls"
   | "unused_choice"
   | "unused_stepper"
@@ -71,10 +72,13 @@ const words = (max: number) =>
         s.length > 0 &&
         s.length <= max &&
         !/\p{N}/u.test(s) &&
-        !/\p{Cc}/u.test(s) &&
-        !AMOUNT_IN_WORDS.test(s),
+        !/\p{Cc}/u.test(s),
       { params: { reason: "bad_text" satisfies ComposedRefusal } },
-    );
+    )
+    // Its own reason: "one protein swap" is refused too, so count these apart.
+    .refine((s) => !AMOUNT_IN_WORDS.test(s), {
+      params: { reason: "amount_in_words" satisfies ComposedRefusal },
+    });
 
 const optionalLabel = words(COMPOSED_TEXT_MAX.label).optional();
 
@@ -291,10 +295,12 @@ class Refused extends Error {
 function read<T>(schema: z.ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw);
   if (parsed.success) return parsed.data;
-  const named = parsed.error.issues.some(
-    (i) => i.code === "custom" && i.params?.reason === "bad_text",
+  const named = (["bad_text", "amount_in_words"] as const).find((reason) =>
+    parsed.error.issues.some(
+      (i) => i.code === "custom" && i.params?.reason === reason,
+    ),
   );
-  throw new Refused(named ? "bad_text" : "malformed");
+  throw new Refused(named ?? "malformed");
 }
 
 const GROUPS = ["row", "stack", "section"] as const;

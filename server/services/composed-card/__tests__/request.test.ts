@@ -125,8 +125,6 @@ describe("readComposedRequest", () => {
   it.each([
     ["a digit", "Save 500 calories"],
     ["another script's digit", "Save ٥٠٠ calories"],
-    ["an amount in words", "About five hundred calories"],
-    ["a share in words", "Half the calories"],
     ["a control character", "Your\u0000card"],
     ["nothing", "   "],
   ])("refuses %s in the Coach's own words", (_what, title) => {
@@ -141,6 +139,12 @@ describe("readComposedRequest", () => {
       expect(
         refused(card({ buttons: [{ action: "ask_coach", text: title }] })),
       ).toBe("bad_text");
+    }
+  });
+
+  it("refuses an amount written out, by its own reason", () => {
+    for (const title of ["About five hundred calories", "Half the calories"]) {
+      expect(refused(card({ title }))).toBe("amount_in_words");
     }
   });
 

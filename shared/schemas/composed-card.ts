@@ -48,9 +48,11 @@ export const composedRecipeRefSchema = z.object({
 });
 export type ComposedRecipeRef = z.infer<typeof composedRecipeRefSchema>;
 
+/** With its name, so a part that shows its numbers says whose they are. */
+const namedRecipe = composedRecipeRefSchema.extend({ title: name });
+
 /** A recipe as read for the card. What it doesn't state is null, not zero. */
-const recipeFactsSchema = composedRecipeRefSchema.extend({
-  title: name,
+const recipeFactsSchema = namedRecipe.extend({
   /** Per serving. */
   calories: amount.nullable(),
   protein: amount.nullable(),
@@ -149,6 +151,8 @@ const daysPart = z.object({
 const statPart = z.object({
   part: z.literal("stat"),
   label,
+  /** The recipe this is a fact of; absent for the user's own figures. */
+  recipe: namedRecipe.optional(),
   value: amount,
   unit,
   /** The user's own goal, shown beside the value. */
@@ -235,7 +239,7 @@ const listPart = z.object({
 export const COMPOSED_NEED_STATES = ["have", "need", "check"] as const;
 const needsPart = z.object({
   part: z.literal("needs"),
-  recipe: composedRecipeRefSchema,
+  recipe: namedRecipe,
   /** The people the recipe's amounts are for. */
   servings: z.number().positive(),
   /** The people `state` was worked out for. */
