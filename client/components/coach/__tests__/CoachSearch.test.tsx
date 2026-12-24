@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  type TextInputInstance,
+} from "react-native";
 import type { CoachSearchState } from "@/hooks/useCoachSearch";
 import type { PastOutcome } from "@/hooks/useCoachPast";
 import { renderComponent } from "../../../../test/utils/render-component";
@@ -61,8 +65,10 @@ const handlers = {
   onCancel: vi.fn(),
   onClose: vi.fn(),
 };
+const fieldRef = React.createRef<TextInputInstance>();
 const panel = (search: CoachSearchState, active = true) => (
   <CoachSearch
+    fieldRef={fieldRef}
     search={search}
     active={active}
     today="2026-12-24"
@@ -94,6 +100,39 @@ describe("CoachSearch", () => {
     expect(search.setTyped).toHaveBeenCalledWith("grocery list");
   });
 
+  it.each([
+    [
+      "the words",
+      () =>
+        fireEvent.change(screen.getByLabelText("Search your chat"), {
+          target: { value: "rice" },
+        }),
+    ],
+    ["the kind", () => fireEvent.click(screen.getByText("Plans"))],
+  ])("drops a result still opening when %s change", async (_, change) => {
+    let first: (o: PastOutcome) => void = () => {};
+    handlers.onOpen.mockReturnValueOnce(new Promise((r) => (first = r)));
+    await open(found);
+    fireEvent.click(screen.getByLabelText("You: Any salmon? Message"));
+    expect(screen.getByText("Opening…")).toBeTruthy();
+    change();
+    expect(handlers.onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Opening…")).toBeNull();
+    // Another can be opened, and the first one's end leaves it alone.
+    handlers.onOpen.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByLabelText("Lemon salmon. Plan"));
+    expect(handlers.onOpen).toHaveBeenLastCalledWith(4);
+    await act(async () => first("left"));
+    expect(screen.getByText("Opening…")).toBeTruthy();
+  });
+
+  it("tells VoiceOver that a search failed", async () => {
+    await open({ typed: "salmon", status: "failed" });
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      "The search didn't load. Check your connection and try again.",
+    );
+  });
+
   it("has no empty heading without any", async () => {
     await open();
     expect(screen.queryByText("Recent searches")).toBeNull();
@@ -116,7 +155,7 @@ describe("CoachSearch", () => {
       fireEvent.click(screen.getByLabelText("Lemon salmon. Plan"));
     });
     expect(handlers.onOpen).toHaveBeenCalledWith(4);
-    expect(recent.saved).toHaveBeenCalledWith(["salmon", "rice"]);
+    expect(recent.saved).toHaveBeenCalledWith("41", ["salmon", "rice"]);
   });
 
   it("says when a result doesn't open, and stays", async () => {

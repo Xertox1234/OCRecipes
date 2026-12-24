@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { AccessibilityInfo, Alert, AppState } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
@@ -60,6 +60,7 @@ const {
     ended: vi.fn(),
     props: null as null | {
       active: boolean;
+      fieldRef: React.RefObject<unknown>;
       onOpen: (id: number) => Promise<string>;
       onClose: () => void;
     },
@@ -1138,6 +1139,67 @@ describe("CoachHomeScreen: the search", () => {
     expect(bar()).toBeNull();
     // Where the chat is, it stays.
     expect(past.close).not.toHaveBeenCalled();
+  });
+
+  it.each(["Search the chat", "coach-day"])(
+    "drops a step still opening when %s opens",
+    async (what) => {
+      await goTo(4);
+      finding.neighbour.mockResolvedValue(2);
+      let opened: (how: string) => void = () => {};
+      past.open.mockReturnValue(new Promise((r) => (opened = r)));
+      await step("Older result");
+      past.cancel.mockClear();
+      fireEvent.click(
+        what === "coach-day" ? screen.getByTestId(what) : button(what),
+      );
+      expect(past.cancel).toHaveBeenCalledTimes(1);
+      await act(async () => opened("left"));
+      expect(isOpen()).toBe(what !== "coach-day");
+      expect(toastError).not.toHaveBeenCalled();
+    },
+  );
+
+  it("drops a step whose next page is loading when the calendar opens", async () => {
+    await goTo(4);
+    let found: (id: number) => void = () => {};
+    finding.neighbour.mockReturnValue(new Promise((r) => (found = r)));
+    await step("Older result");
+    past.open.mockClear();
+    fireEvent.click(screen.getByTestId("coach-day"));
+    await act(async () => found(2));
+    expect(past.open).not.toHaveBeenCalled();
+  });
+
+  it("puts the chat's keyboard away as it opens", () => {
+    const dismiss = vi.spyOn(Keyboard, "dismiss");
+    openPanel();
+    expect(dismiss).toHaveBeenCalled();
+  });
+
+  it("keeps the message's cards as they are when the outline goes", async () => {
+    await goTo(4);
+    const row = () => (
+      <>{list.props.renderMessage({ message: { ...reply, id: 4 } })}</>
+    );
+    const { container, rerender } = render(row());
+    const outline = () =>
+      container.querySelector('[data-testid="coach-found"]');
+    const body = outline()?.parentElement?.lastElementChild;
+    expect(body).toBeTruthy();
+    fireEvent.click(button("End the search"));
+    rerender(row());
+    expect(outline()).toBeNull();
+    expect(container.contains(body ?? null)).toBe(true);
+  });
+
+  it("takes the focus from the menu, once that is gone", () => {
+    render(<CoachHomeScreen />);
+    act(() =>
+      menu.props.onSelect(DRAWER_AREAS.find((a) => a.key === "search")!),
+    );
+    expect(finding.props?.fieldRef).toBeTruthy();
+    expect(menu.props.returnFocusRef).toBe(finding.props?.fieldRef);
   });
 
   it("ends when the chat goes elsewhere", async () => {

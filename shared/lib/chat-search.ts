@@ -18,7 +18,6 @@ const AROUND = /^["'“”‘’«»()[\]{}]+|["'“”‘’«»()[\]{},.;:!?]+
  * there is too little to look for (under two letters or digits).
  */
 export function searchWords(typed: string): string[] {
-  if ((typed.match(LETTER) ?? []).length < 2) return [];
   const words = typed
     .normalize("NFC")
     .toLowerCase()
@@ -26,9 +25,11 @@ export function searchWords(typed: string): string[] {
     .map((w) => w.replace(AROUND, ""))
     .filter((w) => w.search(LETTER) >= 0);
   // "chick chicken": the longer one finds the shorter too.
-  return [...new Set(words)].filter(
+  const kept = [...new Set(words)].filter(
     (w, _, all) => !all.some((other) => other !== w && other.includes(w)),
   );
+  // Counted last: "a a" is one letter to look for.
+  return (kept.join("").match(LETTER) ?? []).length < 2 ? [] : kept;
 }
 
 /** Finds any of the words, for marking them; ask only with words to find. */

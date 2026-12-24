@@ -5,28 +5,28 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { z } from "zod";
 
-import { getDurableOwner } from "@/lib/durable-owner";
 import { logger } from "@/lib/logger";
 import { searchWords } from "@shared/lib/chat-search";
 
 const KEY = "@ocrecipes/chat_searches";
 const KEEP = 5;
 
-/**
- * Newest first. None unless this phone's saved data is known to be this
- * user's: a sign-out whose clearing failed leaves the last one's behind.
- */
+/** Kept with whose they are: a sign-out whose clearing failed leaves them. */
+const savedSchema = z.object({
+  userId: z.string(),
+  searches: z.array(z.string()),
+});
+
+/** Newest first; none but this user's own. */
 export async function readChatSearches(
   userId: string | null,
 ): Promise<string[]> {
   try {
-    const [raw, owner] = await Promise.all([
-      AsyncStorage.getItem(KEY),
-      getDurableOwner(),
-    ]);
-    if (userId === null || owner !== userId) return [];
-    const parsed = z.array(z.string()).safeParse(JSON.parse(raw ?? "[]"));
-    return parsed.success ? parsed.data : [];
+    const raw = await AsyncStorage.getItem(KEY);
+    const saved = savedSchema.safeParse(JSON.parse(raw ?? "null"));
+    return saved.success && saved.data.userId === userId
+      ? saved.data.searches
+      : [];
   } catch {
     return [];
   }
@@ -43,9 +43,14 @@ export function withChatSearch(
   return [text, ...others].slice(0, KEEP);
 }
 
-export function saveChatSearches(recent: readonly string[]): void {
-  AsyncStorage.setItem(KEY, JSON.stringify(recent)).catch((err: unknown) =>
-    logger.warn("Failed to save the recent chat searches", err),
+export function saveChatSearches(
+  userId: string | null,
+  searches: readonly string[],
+): void {
+  if (userId === null) return;
+  AsyncStorage.setItem(KEY, JSON.stringify({ userId, searches })).catch(
+    (err: unknown) =>
+      logger.warn("Failed to save the recent chat searches", err),
   );
 }
 

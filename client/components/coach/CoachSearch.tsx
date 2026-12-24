@@ -4,13 +4,7 @@
  * has closed.
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
-import React, {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   AccessibilityInfo,
   BackHandler,
@@ -56,6 +50,8 @@ import {
 } from "./chat-search-utils";
 
 const NOT_OPENED = "That didn't open. Check your connection and try again.";
+const NOT_LOADED =
+  "The search didn't load. Check your connection and try again.";
 const GONE = "That message isn't there any more.";
 
 const announce = (words: string) =>
@@ -170,6 +166,7 @@ function Result({
 }
 
 export default function CoachSearch({
+  fieldRef: field,
   search,
   active,
   today,
@@ -179,6 +176,8 @@ export default function CoachSearch({
   onCancel,
   onClose,
 }: {
+  /** The field: a screen reader goes there from the menu too. */
+  fieldRef: React.RefObject<TextInputInstance | null>;
   search: CoachSearchState;
   /** Its screen is in front: Android's Back is the search's. */
   active: boolean;
@@ -196,9 +195,7 @@ export default function CoachSearch({
   const insets = useSafeAreaInsets();
   const { reducedMotion } = useKitMotion();
   const focus = useFieldFocus();
-  const field = useRef<TextInputInstance>(null);
-  const { typed, setTyped, kind, setKind, status, results, hasMore, more } =
-    search;
+  const { typed, kind, status, results, hasMore, more } = search;
 
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => {
@@ -211,10 +208,10 @@ export default function CoachSearch({
   const remember = () => {
     const next = withChatSearch(recent, typed);
     setRecent(next);
-    saveChatSearches(next);
+    saveChatSearches(userId, next);
   };
 
-  useEffect(() => focusForScreenReader(field), []);
+  useEffect(() => focusForScreenReader(field), [field]);
   // Also when something else closes it.
   useEffect(() => onCancel, [onCancel]);
   const close = useEffectEvent(() => onClose());
@@ -239,6 +236,8 @@ export default function CoachSearch({
   });
   useEffect(() => {
     if (status === "ready") sayFound();
+    // On Android the message says it itself.
+    if (status === "failed" && Platform.OS === "ios") announce(NOT_LOADED);
   }, [status, kind]);
 
   /** The result being opened, and why the last one did not. */
@@ -251,11 +250,27 @@ export default function CoachSearch({
     setProblem(null);
     setOpening(messageId);
     const outcome = await onOpen(messageId);
-    setOpening(null);
+    // Another may be opening by now.
+    setOpening((now) => (now === messageId ? null : now));
     if (outcome !== "failed" && outcome !== "nothing") return;
     const words = outcome === "failed" ? NOT_OPENED : GONE;
     setProblem(words);
     announce(words);
+  };
+
+  /** Looking for something else: a result still opening is not wanted. */
+  const dropOpening = () => {
+    if (opening === null) return;
+    onCancel();
+    setOpening(null);
+  };
+  const setTyped = (words: string) => {
+    dropOpening();
+    search.setTyped(words);
+  };
+  const setKind = (next: CoachSearchState["kind"]) => {
+    dropOpening();
+    search.setKind(next);
   };
 
   const rows = useMemo(

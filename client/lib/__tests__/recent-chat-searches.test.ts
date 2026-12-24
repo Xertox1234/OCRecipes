@@ -9,7 +9,6 @@ import {
 const store = new Map<string, string>();
 beforeEach(() => {
   store.clear();
-  store.set("@ocrecipes_durable_owner", "41");
   vi.spyOn(AsyncStorage, "getItem").mockImplementation(
     async (k) => store.get(k) ?? null,
   );
@@ -26,7 +25,7 @@ afterEach(() => {
 
 describe("recent-chat-searches", () => {
   it("reads back what was looked for, until sign-out", async () => {
-    saveChatSearches(["salmon"]);
+    saveChatSearches("41", ["salmon"]);
     expect(await readChatSearches("41")).toEqual(["salmon"]);
     expect(await clearChatSearches()).toBe(true);
     expect(await readChatSearches("41")).toEqual([]);
@@ -34,14 +33,18 @@ describe("recent-chat-searches", () => {
 
   // A sign-out whose clearing failed leaves them there.
   it("shows them to nobody else", async () => {
-    saveChatSearches(["salmon"]);
+    saveChatSearches("41", ["salmon"]);
     expect(await readChatSearches("42")).toEqual([]);
-    store.delete("@ocrecipes_durable_owner");
+    expect(await readChatSearches(null)).toEqual([]);
+    // Nor do the next user's go to the first one.
+    saveChatSearches("42", ["rice"]);
     expect(await readChatSearches("41")).toEqual([]);
+    saveChatSearches(null, ["tofu"]);
+    expect(await readChatSearches("42")).toEqual(["rice"]);
   });
 
   it("reads a broken list as empty", async () => {
-    for (const raw of ["{", '{"a":1}', "[1]"]) {
+    for (const raw of ["{", '{"a":1}', '["salmon"]']) {
       store.set("@ocrecipes/chat_searches", raw);
       expect(await readChatSearches("41")).toEqual([]);
     }

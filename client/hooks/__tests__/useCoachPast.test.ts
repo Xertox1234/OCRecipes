@@ -111,6 +111,13 @@ describe("useCoachPast", () => {
     expect(result.current.past).toBeNull();
   });
 
+  it("stays where it is when the message is gone, though others are near", async () => {
+    const { result, open } = setup();
+    answer(page([7, 4], true, true));
+    expect(await open({ around: 5 })).toBe("nothing");
+    expect(result.current.past).toBeNull();
+  });
+
   it("says so when it can't be read, offline at once", async () => {
     const { result, open } = setup();
     apiRequest.mockRejectedValueOnce(new Error("500: no"));
