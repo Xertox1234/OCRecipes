@@ -502,7 +502,9 @@ export default function CoachHomeScreen() {
     if (calendarOpen) return closeCalendar();
     // The step waits docked, as when the Coach is asked something.
     if (atStep) setCookStepOpen(false);
-    if (plusMenu.open) plusMenu.close();
+    // The calendar takes the focus, not what steps aside for it.
+    setDockFocus(false);
+    if (plusMenu.open) plusMenu.close({ picked: true });
     Keyboard.dismiss();
     setCalendarOpen(true);
   };
@@ -1077,6 +1079,13 @@ export default function CoachHomeScreen() {
                       end={past.newer}
                       which="Later"
                       onRetry={past.loadNewer}
+                      // Loading, over the list: in the row it would move it
+                      // at every page.
+                      style={
+                        past.newer === "loading"
+                          ? styles.newerLoading
+                          : undefined
+                      }
                     />
                     {dueInPast ? <AiNotice /> : null}
                     <Pressable
@@ -1266,6 +1275,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.sm,
     paddingVertical: Spacing.sm,
+  },
+  newerLoading: {
+    position: "absolute",
+    bottom: "100%",
+    left: Spacing.lg,
+    right: Spacing.lg,
   },
   olderStatus: {
     position: "absolute",

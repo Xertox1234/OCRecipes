@@ -39,16 +39,17 @@ const handlers = {
   onOpenLog: vi.fn(),
   onClose: vi.fn(),
 };
+const calendar = (startDay: string | null) => (
+  <CoachCalendar
+    startDay={startDay}
+    today="2026-12-24"
+    tz="America/Edmonton"
+    active
+    {...handlers}
+  />
+);
 const open = (startDay: string | null = null) =>
-  renderComponent(
-    <CoachCalendar
-      startDay={startDay}
-      today="2026-12-24"
-      tz="America/Edmonton"
-      active
-      {...handlers}
-    />,
-  );
+  renderComponent(calendar(startDay));
 const pick = (label: string) => fireEvent.click(screen.getByLabelText(label));
 const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
@@ -151,6 +152,22 @@ describe("CoachCalendar", () => {
     expect(handlers.onCancel).not.toHaveBeenCalled();
     view.unmount();
     expect(handlers.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what a day holds once its month is here", () => {
+    month.value = { status: "loading", days: null, retry };
+    const view = open();
+    pick("Tuesday, December 15");
+    expect(say).not.toHaveBeenCalled();
+    month.value = ready;
+    view.rerender(calendar(null));
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      "2 meals logged · 1 recipe saved",
+    );
+    // Read again: not said twice.
+    month.value = { ...ready, days: new Map(ready.days) };
+    view.rerender(calendar(null));
+    expect(say).toHaveBeenCalledTimes(1);
   });
 
   it("says when the month is loading or failed", () => {

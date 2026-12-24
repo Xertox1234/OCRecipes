@@ -167,6 +167,47 @@ describe("useCoachPast", () => {
     expect(result.current.past?.newer).toBe("idle");
   });
 
+  it("doesn't call an end failed while it, or the other one, loads", async () => {
+    const { result, open } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    const ends = () => [result.current.past?.older, result.current.past?.newer];
+    apiRequest.mockRejectedValueOnce(new Error("500: no"));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ends()).toEqual(["failed", "idle"]));
+
+    let fail: (e: Error) => void = () => {};
+    const hang = () =>
+      apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    hang();
+    act(() => result.current.past?.loadNewer());
+    await waitFor(() => expect(ends()[1]).toBe("loading"));
+    await act(async () => fail(new Error("500: no")));
+    await waitFor(() => expect(ends()[1]).toBe("failed"));
+    hang();
+    act(() => result.current.past?.loadNewer());
+    // Tried again: it shows, and a second failure is said again.
+    await waitFor(() => expect(ends()[1]).toBe("loading"));
+    await act(async () => fail(new Error("500: no")));
+    await waitFor(() => expect(ends()[1]).toBe("failed"));
+  });
+
+  it("doesn't call an end failed when another read waits offline", async () => {
+    const { result, queryClient, open, ids } = setup();
+    answer(page([6, 5], true, true));
+    await open({ around: 5 });
+    answer(page([4], false, true));
+    act(() => result.current.past?.loadOlder());
+    await waitFor(() => expect(ids()).toEqual([[6, 5], [4]]));
+    onlineManager.setOnline(false);
+    act(
+      () =>
+        void queryClient.invalidateQueries({ queryKey: COACH_TIMELINE_KEY }),
+    );
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(result.current.past?.older).toBe("idle");
+  });
+
   it("can take back a jump and stay in the past already open", async () => {
     const { result, open, ids } = setup();
     answer(page([6, 5], true, true));

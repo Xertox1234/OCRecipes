@@ -78,9 +78,10 @@ const linesByDay = (
 };
 
 /**
- * The counted line of each day in the months on screen, by date. Counts
- * change only for today, so only this month is read again: after a change to
- * the chat's newest messages, and on the way back to the chat.
+ * The counted line of each day in the months on screen, by date. What is done
+ * in the chat counts for today, so only this month is read again after it. On
+ * another screen a day of the past can change too: all are read on the way
+ * back.
  */
 export function useDayLines({
   months,
@@ -113,7 +114,7 @@ export function useDayLines({
     // The first answer brings the months, which are read then anyway.
     if (away || !last.newest) return;
     void queryClient.invalidateQueries({
-      queryKey: [...COACH_DAYS_KEY, month],
+      queryKey: last.away ? COACH_DAYS_KEY : [...COACH_DAYS_KEY, month],
     });
   }, [queryClient, month, newest, away]);
 

@@ -80,6 +80,15 @@ const pastQuery = (visit: Visit | null) =>
     meta: { silentError: true },
   });
 
+/** The page asked for, until it is here or failed. */
+interface Asked {
+  way: "older" | "newer";
+  visit: Visit | null;
+}
+/** Clears an ask that is over, but not one made since. */
+const unless = (over: Asked) => (now: Asked | null) =>
+  now === over ? null : now;
+
 export function useCoachPast() {
   const queryClient = useQueryClient();
   const [visit, setVisit] = useState<Visit | null>(null);
@@ -128,24 +137,28 @@ export function useCoachPast() {
   // One read at a time: starting one stops the other. A page that failed is
   // asked for again when the user scrolls away from that end and back.
   const canLoad = !isFetching;
-  const [asked, setAsked] = useState<"older" | "newer" | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const loadOlder = useCallback(() => {
     if (!canLoad || !hasNextPage) return;
-    setAsked("older");
-    void fetchNextPage();
-  }, [canLoad, hasNextPage, fetchNextPage]);
+    const ask: Asked = { way: "older", visit };
+    setAsked(ask);
+    void fetchNextPage().finally(() => setAsked(unless(ask)));
+  }, [canLoad, hasNextPage, fetchNextPage, visit]);
   const loadNewer = useCallback(() => {
     if (!canLoad || !hasPreviousPage) return;
-    setAsked("newer");
-    void fetchPreviousPage();
-  }, [canLoad, hasPreviousPage, fetchPreviousPage]);
+    const ask: Asked = { way: "newer", visit };
+    setAsked(ask);
+    void fetchPreviousPage().finally(() => setAsked(unless(ask)));
+  }, [canLoad, hasPreviousPage, fetchPreviousPage, visit]);
 
   // Offline, a page waits for the connection, and the query doesn't say which.
-  const end = (way: typeof asked, loading: boolean, error: boolean): PastEnd =>
-    error || (isPaused && asked === way)
-      ? "failed"
-      : loading
-        ? "loading"
+  const waiting = isPaused && asked?.visit === visit ? asked?.way : null;
+  // An error stays on the query until a read succeeds, also while one runs.
+  const end = (way: Asked["way"], loading: boolean, error: boolean): PastEnd =>
+    loading
+      ? "loading"
+      : waiting === way || (error && !isFetching && !isPaused)
+        ? "failed"
         : "idle";
   const older = end("older", isFetchingNextPage, isFetchNextPageError);
   const newer = end("newer", isFetchingPreviousPage, isFetchPreviousPageError);

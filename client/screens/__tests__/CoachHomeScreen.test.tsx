@@ -159,7 +159,11 @@ const {
       onTopDayChange: (day: string | null) => void;
     },
   },
-  plus: { disabled: undefined as boolean | undefined, open: false },
+  plus: {
+    disabled: undefined as boolean | undefined,
+    open: false,
+    closed: vi.fn(),
+  },
   week: {
     props: {} as { open: boolean; onClosed: () => void },
   },
@@ -336,8 +340,9 @@ vi.mock("@/components/coach/CoachPlusMenu", () => ({
     return {
       open: plus.open,
       toggle: vi.fn(),
-      close: () => {
+      close: (how?: { picked?: boolean }) => {
         plus.open = false;
+        plus.closed(how);
       },
       buttonRef: { current: null },
     };
@@ -841,6 +846,8 @@ describe("CoachHomeScreen: the calendar", () => {
   it("opens over the + menu and a cook step, which step aside", () => {
     plus.open = true;
     const view = open();
+    // The calendar takes the focus: the + must not take it back.
+    expect(plus.closed).toHaveBeenCalledExactlyOnceWith({ picked: true });
     view.unmount();
     act(() => {
       startChatCook({
@@ -856,7 +863,12 @@ describe("CoachHomeScreen: the calendar", () => {
     // And the step takes its place back.
     fireEvent.click(screen.getByText("docked"));
     expect(isOpen()).toBe(false);
-    expect(screen.getByText("step")).toBeTruthy();
+    // Docked by its own button, it takes the focus; by the calendar, never.
+    fireEvent.click(screen.getByText("step"));
+    expect(screen.getByText("docked").dataset.focus).toBe("true");
+    fireEvent.click(screen.getByText("docked"));
+    fireEvent.click(pill());
+    expect(screen.getByText("docked").dataset.focus).toBe("false");
   });
 
   it("can open while the Coach answers", () => {

@@ -199,6 +199,14 @@ export default function CoachCalendar({
     if (status === "failed") announce(NOT_LOADED);
   }, [status]);
 
+  // A day picked before its month was read.
+  const unsaid = useRef(false);
+  useEffect(() => {
+    if (!days || !picked || !unsaid.current) return;
+    unsaid.current = false;
+    announce(said(days.get(picked)));
+  }, [days, picked]);
+
   // Counts the days asked for, so a late answer isn't taken for a newer one's.
   const asked = useRef(0);
   const leave = () => {
@@ -210,6 +218,7 @@ export default function CoachCalendar({
     leave();
     setPicked(date);
     if (days) announce(said(days.get(date)));
+    unsaid.current = !days;
     // At the largest text sizes what it says is below the month.
     requestAnimationFrame(() =>
       scrollRef.current?.scrollToEnd({ animated: !reducedMotion }),
@@ -218,6 +227,7 @@ export default function CoachCalendar({
   const show = (next: string) => {
     leave();
     setPicked(null);
+    unsaid.current = false;
     setMonth(next);
     announce(monthTitle(next));
   };

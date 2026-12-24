@@ -136,6 +136,18 @@ describe("useDayLines", () => {
     expect(urls().slice(2)).toEqual([url("2026-12")]);
   });
 
+  it("reads every month again on the way back, as an old day can change", async () => {
+    const props = { months: ["2026-11", "2026-12"], newest: {}, away: false };
+    const view = setup(props);
+    await waitFor(() => expect(urls()).toHaveLength(2));
+    view.rerender({ ...props, away: true });
+    held["2026-11"] = [];
+    view.rerender(props);
+    await waitFor(() =>
+      expect(view.result.current).toEqual({ "2026-12-15": "2 meals logged" }),
+    );
+  });
+
   it("reads this month again on the way back from a sheet or a screen", async () => {
     const props = { months: ["2026-12"], newest: {}, away: false };
     const view = setup(props);
