@@ -126,6 +126,10 @@ describe("readComposedRequest", () => {
     ["a digit", "Save 500 calories"],
     ["another script's digit", "Save ٥٠٠ calories"],
     ["a control character", "Your\u0000card"],
+    ["a character that turns the text around", "Your \u202Ecard"],
+    ["a space nobody sees", "\u200B"],
+    ["only a joiner", "\u200D"],
+    ["a slot only a button's words can fill", "Plan {choice}"],
     ["nothing", "   "],
   ])("refuses %s in the Coach's own words", (_what, title) => {
     expect(refused(card({ title }))).toBe("bad_text");
@@ -138,12 +142,20 @@ describe("readComposedRequest", () => {
       );
       expect(
         refused(card({ buttons: [{ action: "ask_coach", text: title }] })),
-      ).toBe("bad_text");
+      ).toBe(title.includes("{choice}") ? "no_choice" : "bad_text");
     }
   });
 
   it("refuses an amount written out, by its own reason", () => {
-    for (const title of ["About five hundred calories", "Half the calories"]) {
+    for (const title of [
+      "About five hundred calories",
+      "Half the calories",
+      "Fourteen grams",
+      "Five hundred fewer calories",
+      "Hundreds of calories",
+      // Joined by a character nobody sees.
+      "Five hun\u200Ddred calories",
+    ]) {
       expect(refused(card({ title }))).toBe("amount_in_words");
     }
   });
@@ -151,6 +163,8 @@ describe("readComposedRequest", () => {
   it("keeps ordinary words that happen to count something", () => {
     expect(refused(card({ title: "One easy fix for protein" }))).toBeNull();
     expect(refused(card({ title: "Which one is quicker?" }))).toBeNull();
+    // An emoji made of joined ones.
+    expect(refused(card({ title: "Dinner 👩‍🍳" }))).toBeNull();
   });
 
   it("refuses a choice nothing on the card uses", () => {
@@ -218,6 +232,24 @@ describe("readComposedRequest", () => {
     expect(one({ part: "stat", recipe, fact: "protein" })).toBeNull();
     expect(one({ part: "stat", recipe })).toBe("malformed");
     expect(one({ ...stat, recipe, fact: "protein" })).toBe("malformed");
+    // The user's own figure under a recipe's name.
+    expect(one({ ...stat, recipe })).toBe("malformed");
+    expect(one({ ...stat, fact: "protein" })).toBe("malformed");
+  });
+
+  it("reads a null as a field left out", () => {
+    const read = readComposedRequest(
+      card({
+        window: null,
+        parts: [{ ...stat, label: null, recipe: null, fact: null }],
+        buttons: null,
+      }),
+    );
+    expect(read).toEqual({
+      request: { title: "A card", window: "7d", parts: [stat], buttons: [] },
+    });
+    // A field it can't do without is still missing.
+    expect(refused(card({ title: null }))).toBe("malformed");
   });
 
   it("refuses a slot in a button's words that nothing fills", () => {

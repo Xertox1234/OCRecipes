@@ -53,30 +53,35 @@ export const CHOICE_SLOT = "{choice}";
 // ── The model's own words ───────────────────────────────────────────
 
 const NUMBER_WORDS =
-  "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|half|third|quarter|dozen|double|twice|triple";
+  "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|half|third|quarter|dozens?|double|twice|triple";
 const MEASURES =
   "calories?|kcals?|cals?|kilojoules?|grams?|percent|pounds?|kilos?|kilograms?|ounces?|protein|carbs?|fat";
 /** "five hundred calories", "half the fat", "twice as much protein". */
 const AMOUNT_IN_WORDS = new RegExp(
-  `\\b(?:${NUMBER_WORDS})\\b(?:[\\s-]+(?:${NUMBER_WORDS}|and|a|as|of|the|your|much|many)\\b)*[\\s-]+(?:${MEASURES})\\b`,
+  `\\b(?:${NUMBER_WORDS})\\b(?:[\\s-]+(?:${NUMBER_WORDS}|and|a|as|of|the|your|much|many|more|less|fewer|extra)\\b)*[\\s-]+(?:${MEASURES})\\b`,
   "i",
 );
 
-/** Words on a card hold no digit, no written-out amount, nothing unprintable. */
-const words = (max: number) =>
+/**
+ * Words on a card hold no digit, no written-out amount and nothing unseen; the
+ * joiner that builds some emoji is let through. `slot` is the one piece in
+ * braces they may hold: anywhere else a brace would show as it is.
+ */
+const words = (max: number, slot = "") =>
   z
     .string()
     .transform((s) => s.replace(/\s+/g, " ").trim())
     .refine(
       (s) =>
-        s.length > 0 &&
+        /[^\s\p{Cf}]/u.test(s) &&
         s.length <= max &&
-        !/\p{N}/u.test(s) &&
-        !/\p{Cc}/u.test(s),
+        !/[\p{N}\p{Cc}]/u.test(s) &&
+        !/\p{Cf}/u.test(s.replaceAll("\u200D", "")) &&
+        !/[{}]/.test(s.replaceAll(slot, "")),
       { params: { reason: "bad_text" satisfies ComposedRefusal } },
     )
     // Its own reason: "one protein swap" is refused too, so count these apart.
-    .refine((s) => !AMOUNT_IN_WORDS.test(s), {
+    .refine((s) => !AMOUNT_IN_WORDS.test(s.replaceAll("\u200D", "")), {
       params: { reason: "amount_in_words" satisfies ComposedRefusal },
     });
 
@@ -261,7 +266,7 @@ const button = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("ask_coach"),
-    text: words(COMPOSED_TEXT_MAX.ask),
+    text: words(COMPOSED_TEXT_MAX.ask, CHOICE_SLOT),
   }),
 ]);
 export type ComposedButtonRequest = z.infer<typeof button>;
@@ -291,9 +296,15 @@ class Refused extends Error {
   }
 }
 
+/** Models write null for a field they mean to leave out. */
+const withoutNulls = (raw: unknown): unknown =>
+  typeof raw === "object" && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null))
+    : raw;
+
 /** Parses, turning the first issue that names a reason into that refusal. */
 function read<T>(schema: z.ZodType<T>, raw: unknown): T {
-  const parsed = schema.safeParse(raw);
+  const parsed = schema.safeParse(withoutNulls(raw));
   if (parsed.success) return parsed.data;
   const named = (["bad_text", "amount_in_words"] as const).find((reason) =>
     parsed.error.issues.some(
@@ -407,8 +418,11 @@ function readPart(
     throw new Refused("malformed");
   }
   // A stat is one of the figures, or one fact of one recipe.
-  if (one.part === "stat" && !one.figure === !(one.recipe && one.fact)) {
-    throw new Refused("malformed");
+  if (one.part === "stat") {
+    const { figure, recipe, fact } = one;
+    if (figure ? recipe || fact : !(recipe && fact)) {
+      throw new Refused("malformed");
+    }
   }
   walk.leaves.push(one);
   return one;
@@ -441,10 +455,6 @@ function checkControls(
     if (b.action === "ask_coach") {
       if (b.text.includes(CHOICE_SLOT) && !picker) {
         throw new Refused("no_choice");
-      }
-      // Any other brace is a slot the server can't fill.
-      if (/[{}]/.test(b.text.replaceAll(CHOICE_SLOT, ""))) {
-        throw new Refused("bad_text");
       }
       // Its words go out with the pick, named in them or not.
       used ||= !!picker;
