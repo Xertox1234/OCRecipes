@@ -183,6 +183,21 @@ describe("coach step labels (show-the-work spec 2026-11-09)", () => {
     );
   });
 
+  it("looking back has a step label and a trail entry", () => {
+    expect(
+      toolStep(call("search_history", { words: "soup" }), { writeCards: true }),
+    ).toEqual({
+      label: "Looking back for soup…",
+      trail: "your history for soup",
+    });
+    expect(
+      toolStep(call("search_history", { from: "2026-12-01" }), {
+        writeCards: true,
+      }),
+    ).toEqual({ label: "Looking back…", trail: "your history" });
+    expect(plainStatusLabel("search_history")).toBe("Looking back…");
+  });
+
   it("the pantry card has a step label and a trail entry", () => {
     expect(toolStep(call("update_pantry", {}), { writeCards: true })).toEqual({
       label: "Preparing a pantry card…",

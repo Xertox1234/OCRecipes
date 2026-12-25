@@ -35,15 +35,19 @@ const BEFORE = 40;
 const LENGTH = 160;
 
 /** A stretch of a message around the first word found, on one line. */
-export function searchSnippet(text: string, words: readonly string[]): string {
+export function searchSnippet(
+  text: string,
+  words: readonly string[],
+  length = LENGTH,
+): string {
   const plain = text.replace(/\s+/g, " ").trim();
-  if (plain.length <= LENGTH) return plain;
+  if (plain.length <= length) return plain;
   const found = searchWordsPattern(words).exec(plain);
   const at = found?.index ?? 0;
   // Whole words only where there is a space to cut at, the found one inside.
   const space = at <= BEFORE ? -1 : plain.indexOf(" ", at - BEFORE - 1);
   const start = at <= BEFORE ? 0 : space >= 0 && space < at ? space + 1 : at;
-  let end = Math.min(plain.length, start + LENGTH);
+  let end = Math.min(plain.length, start + length);
   if (end < plain.length) {
     const cut = plain.lastIndexOf(" ", end);
     if (cut >= at + (found?.[0].length ?? 1)) end = cut;

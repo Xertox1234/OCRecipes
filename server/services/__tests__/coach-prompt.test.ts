@@ -343,10 +343,6 @@ describe("coach prompt: profile health conditions", () => {
   });
 });
 
-// Audit 2026-11-24 (L73): the Pro tool-confirm rule said "tell the user where
-// they can do it themselves" and "do not point them to a button that is not
-// in your reply" — wrong in write-card mode, where the tool result says a card
-// is on screen to tap. The rule now defers to the tool result in both modes.
 describe("the Coach says it is AI", () => {
   const intents: CoachIntent[] = [
     "safety_refusal",
@@ -380,6 +376,10 @@ describe("the Coach says it is AI", () => {
   });
 });
 
+// Audit 2026-11-24 (L73): the Pro tool-confirm rule said "tell the user where
+// they can do it themselves" and "do not point them to a button that is not
+// in your reply" — wrong in write-card mode, where the tool result says a card
+// is on screen to tap. The rule now defers to the tool result in both modes.
 describe("Pro tool-confirm rule", () => {
   const ctx: CoachContext = {
     goals: { calories: 2000, protein: 150, carbs: 250, fat: 65 },

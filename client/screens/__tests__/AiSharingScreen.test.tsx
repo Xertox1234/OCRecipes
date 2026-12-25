@@ -75,6 +75,16 @@ describe("AiSharingScreen", () => {
     expect(nav.goBack).toHaveBeenCalledTimes(1);
   });
 
+  it("Not now moves on when the question is a step of onboarding", () => {
+    sharing.status = { allowed: true, answered: true, version: "2026-12-06.2" };
+    nav.canGoBack.mockReturnValue(false);
+    const onAnswered = vi.fn();
+    renderComponent(<AiSharingScreen onAnswered={onAnswered} />);
+    fireEvent.click(screen.getByText("Not now"));
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+    expect(mockAnswer).not.toHaveBeenCalled();
+  });
+
   it("records a yes", async () => {
     renderComponent(<AiSharingScreen />);
 

@@ -64,6 +64,7 @@ vi.mock("../../services/coach-brief", () => ({
 
 vi.mock("../../storage", () => ({
   storage: {
+    getAiSharingStatus: vi.fn(),
     getSubscriptionStatus: vi.fn(),
     getEffectiveTierForUser: vi.fn(),
     getChatConversations: vi.fn(),
@@ -986,6 +987,56 @@ describe("Chat Routes", () => {
         .send({ content: "Hello", openingBrief: "<script>alert(1)</script>" });
       expect(res.status).toBe(400);
       expect(buildCoachBrief).not.toHaveBeenCalled();
+    });
+
+    // The Coach looks back only for someone whose yes was to a list naming it.
+    it.each([
+      ["2026-12-24", true],
+      ["2027-05-01", true],
+      ["2026-12-06.2", false],
+      [null, false],
+    ])("look back, after a yes to list %s: %s", async (version, on) => {
+      mockStreamingSetup();
+      vi.mocked(storage.getAiSharingStatus).mockResolvedValue({
+        allowed: true,
+        answered: true,
+        version,
+      });
+      vi.mocked(generateCoachProResponse).mockClear();
+      vi.mocked(generateCoachProResponse).mockReturnValue(
+        (async function* () {
+          yield { type: "content" as const, content: "Hi." };
+        })(),
+      );
+      const res = await request(app)
+        .post("/api/chat/conversations/1/messages")
+        .set("Authorization", "Bearer token")
+        .send({ content: "What did I say about soup?" });
+      expect(res.status).toBe(200);
+      expect(
+        !!vi.mocked(generateCoachProResponse).mock.calls[0][7]?.historySearch,
+      ).toBe(on);
+    });
+
+    it("a failed read of the permission leaves look back off, and the turn goes on", async () => {
+      mockStreamingSetup();
+      vi.mocked(storage.getAiSharingStatus).mockRejectedValue(
+        new Error("db down"),
+      );
+      vi.mocked(generateCoachProResponse).mockClear();
+      vi.mocked(generateCoachProResponse).mockReturnValue(
+        (async function* () {
+          yield { type: "content" as const, content: "Hi." };
+        })(),
+      );
+      const res = await request(app)
+        .post("/api/chat/conversations/1/messages")
+        .set("Authorization", "Bearer token")
+        .send({ content: "What did I say about soup?" });
+      expect(res.status).toBe(200);
+      expect(
+        vi.mocked(generateCoachProResponse).mock.calls[0][7]?.historySearch,
+      ).toBeFalsy();
     });
 
     it("forwards writeCards and liveCard to the coach turn", async () => {

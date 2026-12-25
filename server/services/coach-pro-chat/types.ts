@@ -79,6 +79,9 @@ export interface CoachChatParams {
   /** The Coach may read the family (A4): the plan has family profiles and the
    *  user's family-planning switch is on. A read tool, not a card. */
   familyRead?: boolean;
+  /** The Coach may look back at earlier messages and meals: the user's AI
+   *  permission names them. A read tool; never set for a voice call. */
+  historySearch?: boolean;
   /** Plan card's shopping section (Coach roadmap A1): the app can draw it. */
   planShopCard?: boolean;
   /** Allergy card (Coach roadmap T1): the app declared it can draw the card. */
