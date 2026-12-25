@@ -4,6 +4,7 @@ import { sanitizeContextField } from "../../lib/ai-safety";
 import { isRecipeFinderEnabled } from "../recipe-finder/config";
 import { getBlocksSystemPrompt } from "../coach-blocks";
 import type { CoachContext } from "../coach-prompt";
+import type { CardCapability } from "./card-capability";
 import {
   buildWriteCardPayload,
   describeLiveCard,
@@ -25,6 +26,37 @@ import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 const log = createServiceLogger("coach-pro-chat");
 
+/** The cards a reply can ask for by a block, which the prompt lists. */
+type BlockCards = Partial<
+  Omit<CardCapability, "enabled" | "kinds" | "planShop">
+>;
+
+/**
+ * What the Coach is told it can show in write-card mode. The card eval
+ * (evals/lib/card-turn.ts) gets it through loadTurnContext, as the app does.
+ */
+export function cardBlocksPrompt(
+  cards: BlockCards,
+  notesPaused?: boolean,
+): string {
+  return getBlocksSystemPrompt(isRecipeFinderEnabled(), {
+    writeCards: true,
+    notesPaused,
+    ...(cards.quickLog && { quickLog: true }),
+    ...(cards.dayProgress && { dayProgress: true }),
+    ...(cards.weekProgress && { weekProgress: true }),
+    ...(cards.weekPlan && { weekPlan: true }),
+    ...(cards.groceryList && { groceryList: true }),
+    ...(cards.myRecipe && { myRecipe: true }),
+    ...(cards.moreCharts && { moreCharts: true }),
+    ...(cards.labelCompare && { labelCompare: true }),
+    ...(cards.weeklyReport && { weeklyReport: true }),
+    ...(cards.layoutPanel && { layoutPanel: true }),
+    ...(cards.composedCard && { composedCard: true }),
+    ...(cards.scanButton && { scanButton: true }),
+  });
+}
+
 /**
  * Write-card mode's prompt context: store the edits the app sent for the live
  * card (only if they parse and the card is this conversation's live card),
@@ -39,36 +71,9 @@ export async function applyWriteCardContext(
     tz: string;
     now: Date;
     liveCard?: { cardId: string; edits: Record<string, unknown> };
-    quickLog?: boolean;
-    dayProgress?: boolean;
-    weekProgress?: boolean;
-    weekPlan?: boolean;
-    groceryList?: boolean;
-    myRecipe?: boolean;
-    moreCharts?: boolean;
-    labelCompare?: boolean;
-    weeklyReport?: boolean;
-    layoutPanel?: boolean;
-    composedCard?: boolean;
-    scanButton?: boolean;
-  },
+  } & BlockCards,
 ): Promise<void> {
-  context.blocksPrompt = getBlocksSystemPrompt(isRecipeFinderEnabled(), {
-    writeCards: true,
-    notesPaused: context.notesPaused,
-    ...(a.quickLog && { quickLog: true }),
-    ...(a.dayProgress && { dayProgress: true }),
-    ...(a.weekProgress && { weekProgress: true }),
-    ...(a.weekPlan && { weekPlan: true }),
-    ...(a.groceryList && { groceryList: true }),
-    ...(a.myRecipe && { myRecipe: true }),
-    ...(a.moreCharts && { moreCharts: true }),
-    ...(a.labelCompare && { labelCompare: true }),
-    ...(a.weeklyReport && { weeklyReport: true }),
-    ...(a.layoutPanel && { layoutPanel: true }),
-    ...(a.composedCard && { composedCard: true }),
-    ...(a.scanButton && { scanButton: true }),
-  });
+  context.blocksPrompt = cardBlocksPrompt(a, context.notesPaused);
   if (a.liveCard) {
     const card = await storage.getWriteCard(a.liveCard.cardId, a.userId);
     if (

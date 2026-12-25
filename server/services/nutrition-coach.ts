@@ -312,8 +312,8 @@ export async function* generateCoachProResponse(
     now?: Date;
     /**
      * Coach Pro eval only (audit 2026-11-24, M30): a read tool's result from
-     * the case's fixtures, so no database is needed. Return undefined to run
-     * the tool. Never consulted for a write-card tool, which always runs its
+     * the case's fixtures, so no database is needed; a promise is waited
+     * for. Return undefined to run the tool. Never consulted for a write-card tool, which always runs its
      * real argument checks and result wording.
      */
     readToolResult?: (name: string, args: Record<string, unknown>) => unknown;
@@ -629,7 +629,7 @@ export async function* generateCoachProResponse(
           options?.readToolResult &&
           !WRITE_CARD_TOOL_NAMES.has(tc.function.name)
         ) {
-          const fixture = options.readToolResult(
+          const fixture = await options.readToolResult(
             tc.function.name,
             args as Record<string, unknown>,
           );

@@ -2173,6 +2173,27 @@ describe("Coach Pro eval seams", () => {
     expect(toolContent("call_write")).toEqual({ real: true });
   });
 
+  it("waits for a read tool's result that comes later", async () => {
+    lookupThenText();
+    vi.mocked(executeToolCall).mockResolvedValue({ real: true });
+    await collectStream(
+      generateCoachProResponse(
+        [{ role: "user", content: "log 2 eggs" }],
+        DEFAULT_CONTEXT,
+        "user-1",
+        undefined,
+        undefined,
+        undefined,
+        "UTC",
+        {
+          writeCards: true,
+          readToolResult: () => Promise.resolve({ fixture: "egg" }),
+        },
+      ),
+    );
+    expect(toolContent("call_read")).toEqual({ fixture: "egg" });
+  });
+
   it("a read tool with no fixture runs as before", async () => {
     lookupThenText();
     vi.mocked(executeToolCall).mockResolvedValue({ real: true });
