@@ -393,12 +393,30 @@ describe("logger + AsyncLocalStorage integration", () => {
       const failed = Object.assign(await providerError(moderationBlock), {
         cause: new DOMException("aborted due to timeout", "TimeoutError"),
       });
-      // The caller's toError, then the serializer: the copy is copied again.
+      // The caller's toError, then the serializer: the second pass reads the copy.
       const logged = await viaRootLogger(toError(failed));
       expect(logged).toContain("aborted due to timeout");
       expect(logged).toContain("403");
       expect(logged).not.toContain("ZZMARKER");
       expect(toError(failed).cause).toMatchObject({ name: "TimeoutError" });
+    });
+
+    it("an error met twice, or pointing back at itself, is stripped each time", async () => {
+      const { toError } = await import("../logger");
+      const inner = await providerError(moderationBlock);
+      const outer = Object.assign(new Error("both", { cause: inner }), {
+        errors: [inner],
+      });
+      expect(await viaRootLogger(outer)).not.toContain("ZZMARKER");
+      const safe = toError(outer) as Error & { errors: Error[] };
+      expect(safe.errors[0]).toBe(safe.cause);
+      expect(safe.errors[0]).not.toHaveProperty("error");
+
+      const loop = await providerError(moderationBlock);
+      Object.assign(loop, { cause: new Error("under", { cause: loop }) });
+      const looped = toError(loop) as Error & { cause: Error };
+      expect(looped.cause.cause).toBe(looped);
+      expect(looped).not.toHaveProperty("error");
     });
 
     it("an APIError whose message is the JSON body gets a fixed message", async () => {

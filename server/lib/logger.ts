@@ -152,7 +152,7 @@ function redactedError(value: unknown): unknown {
   if (!(value instanceof Error)) return value;
   if (needsRedaction(value, new Set())) return redactChain(value, new Set());
   if (chainCarriesPayload(value, new Set()))
-    return withoutPayloadChain(value, new Set());
+    return withoutPayloadChain(value, new Map());
   return value;
 }
 
@@ -169,25 +169,29 @@ function chainCarriesPayload(error: Error, seen: Set<Error>): boolean {
 /**
  * The payload strip applied at every level: pino walks `cause` itself and
  * appends each cause's message, so a provider error wrapped by another one
- * (voice-transcription.ts) must lose its body there too.
+ * (voice-transcription.ts) must lose its body there too. `copies` holds the
+ * safe copy of each error met, so one met again never falls back to the raw one.
  */
-function withoutPayloadChain(error: ErrorFields, seen: Set<Error>): Error {
-  seen.add(error);
+function withoutPayloadChain(
+  error: ErrorFields,
+  copies: Map<Error, Error>,
+): Error {
+  const copied = copies.get(error);
+  if (copied) return copied;
   const safe = withoutPayload(error, carriesPayload(error)) as ErrorFields;
+  copies.set(error, safe);
   const hidden = { writable: true, configurable: true, enumerable: false };
-  if (error.cause instanceof Error && !seen.has(error.cause)) {
+  if (error.cause instanceof Error) {
     Object.defineProperty(safe, "cause", {
       ...hidden,
-      value: withoutPayloadChain(error.cause, seen),
+      value: withoutPayloadChain(error.cause, copies),
     });
   }
   if (Array.isArray(error.errors)) {
     Object.defineProperty(safe, "errors", {
       ...hidden,
       value: error.errors.map((item: unknown) =>
-        item instanceof Error && !seen.has(item)
-          ? withoutPayloadChain(item, seen)
-          : item,
+        item instanceof Error ? withoutPayloadChain(item, copies) : item,
       ),
     });
   }
@@ -243,7 +247,8 @@ function safePayloadMessage(error: PayloadFields): string {
 /**
  * A copy of the error, same prototype (so `instanceof` and pino's `type`
  * still name the class), with the payload fields gone and every other own
- * field (status, code, type, cause...) kept.
+ * field (status, code, type, cause...) kept. A DOMException becomes a plain
+ * Error that keeps its name.
  */
 function withoutPayload(error: PayloadFields, strip = true): Error {
   const message = strip ? safePayloadMessage(error) : error.message;
