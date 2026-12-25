@@ -97,6 +97,19 @@ const getGroceryListsTool = defineTool({
       limit: GROCERY_LISTS_RETURNED,
       itemsPerList: GROCERY_ITEMS_PER_LIST,
     });
+    if (lists.length === 0 && args.listName) {
+      const others = await storage.getGroceryListsWithOpenItems(userId, {
+        limit: GROCERY_LISTS_RETURNED,
+        itemsPerList: GROCERY_ITEMS_PER_LIST,
+      });
+      if (others.length > 0) {
+        return {
+          message:
+            "No list has that name. These are the user's most recent lists; say so if you show one.",
+          lists: others.map(compactGroceryList),
+        };
+      }
+    }
     return { lists: lists.map(compactGroceryList) };
   },
 });

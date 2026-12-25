@@ -57,6 +57,15 @@ describe("offer tool schema", () => {
     },
   );
 
+  it("is not for a recipe the user already has", () => {
+    const { description } = (
+      OFFER_RECIPE_TOOL as unknown as { function: { description: string } }
+    ).function;
+    expect(description).toMatch(
+      /do NOT call it .*a recipe the user already has \(showing or cooking it, its amounts for more or fewer people/i,
+    );
+  });
+
   it("ingredients says not to list the dish's usual ingredients", () => {
     const props = (
       OFFER_RECIPE_TOOL as unknown as {
