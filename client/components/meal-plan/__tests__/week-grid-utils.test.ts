@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   GRID_COLUMN_GAP,
   GRID_LABEL_COLUMN_WIDTH,
+  GRID_WIDE_MIN_WIDTH,
   SLOTS_PER_WEEK,
   buildWeekGrid,
   getGridColumnWidth,
@@ -128,13 +129,14 @@ describe("getGridLayout", () => {
       stride: 102,
       endPadding: 26,
     });
-    expect(getGridLayout(507).visibleColumns).toBe(3);
+    expect(getGridLayout(GRID_WIDE_MIN_WIDTH - 1).visibleColumns).toBe(3);
   });
 
   it("shows four columns in the tablet's content column", () => {
     // (560 - 76 - 20 - 4 × 6) / 4 = 110. Read from the cap itself: a cap below
     // the threshold would leave this layout unreachable.
     expect(getGridLayout(MAX_CONTENT_WIDTH).visibleColumns).toBe(4);
+    expect(getGridLayout(GRID_WIDE_MIN_WIDTH).visibleColumns).toBe(4);
     expect(getGridColumnWidth(MAX_CONTENT_WIDTH)).toBe(110);
   });
 
