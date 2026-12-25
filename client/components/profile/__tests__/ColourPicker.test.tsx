@@ -2,7 +2,7 @@
 import React from "react";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
-import { ACCENT_IDS, ACCENT_NAMES } from "@/constants/accents";
+import { ACCENT_IDS, ACCENT_NAMES, themeFor } from "@/constants/accents";
 import { ColourPicker } from "../ColourPicker";
 
 const { haptic } = vi.hoisted(() => ({ haptic: vi.fn() }));
@@ -22,6 +22,18 @@ describe("ColourPicker", () => {
     expect(names).toEqual(ACCENT_IDS.map((id) => ACCENT_NAMES[id]));
     expect(names[0]).toBe("Original orange");
     expect(names).toHaveLength(7);
+  });
+
+  it("draws each circle in its own colour, not the chosen one", () => {
+    renderComponent(<ColourPicker value="herb" onChange={vi.fn()} />);
+    const expected = document.createElement("i").style;
+    screen.getAllByRole("radio").forEach((radio, i) => {
+      expected.backgroundColor = themeFor("light", ACCENT_IDS[i]).accentSolid;
+      const fills = [...radio.querySelectorAll<HTMLElement>("*")]
+        .map((el) => el.style.backgroundColor)
+        .filter(Boolean);
+      expect(fills, ACCENT_IDS[i]).toEqual([expected.backgroundColor]);
+    });
   });
 
   it("checks only the chosen one and shows its name", () => {

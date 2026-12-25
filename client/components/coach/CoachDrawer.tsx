@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   type ViewInstance,
@@ -22,6 +23,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Logo } from "@/components/Logo";
 import { ThemedText } from "@/components/ThemedText";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { kitAnimate, useKitMotion } from "@/components/kit/motion";
@@ -186,18 +188,17 @@ export function CoachDrawer({
             panelStyle,
           ]}
         >
-          <View ref={titleRef} accessible accessibilityRole="header">
-            <ThemedText type="h4" style={styles.title}>
-              OCRecipes
-            </ThemedText>
-          </View>
-          {main.map((area) => (
-            <DrawerRow key={area.key} area={area} onPress={pick} />
-          ))}
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
-          {settings.map((area) => (
-            <DrawerRow key={area.key} area={area} onPress={pick} />
-          ))}
+          {/* At large text sizes the rows are taller than the screen. */}
+          <ScrollView alwaysBounceVertical={false}>
+            <Logo ref={titleRef} style={styles.title} />
+            {main.map((area) => (
+              <DrawerRow key={area.key} area={area} onPress={pick} />
+            ))}
+            <View style={[styles.divider, { backgroundColor: theme.border }]} />
+            {settings.map((area) => (
+              <DrawerRow key={area.key} area={area} onPress={pick} />
+            ))}
+          </ScrollView>
         </Animated.View>
       </GestureDetector>
     </View>

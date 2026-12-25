@@ -961,11 +961,11 @@ const noShadowedRouteParamList = {
 };
 
 // ─── no-fontweight-without-fontfamily ───────────────────────────────────────
-// Each Poppins weight is a separate font (Poppins_600SemiBold, …), so a style
+// Each weight of the app's font is a separate font (FamiljenGrotesk_600SemiBold, …), so a style
 // that asks for a heavy fontWeight without naming one of them can draw in the
-// system font — iOS fell back when ThemedText's Poppins_400Regular met
+// system font — iOS fell back when ThemedText's regular face met
 // fontWeight "600". The weight belongs in `fontFamily: FontFamily.*`.
-// A style that names a Poppins face of another weight is reported too: the face
+// A style that names a face of another weight is reported too: the face
 // wins and the weight is dropped. Any other fontFamily (a system font on
 // purpose, a variable) is left alone.
 const HEAVY_WEIGHT_FAMILY = {
@@ -990,7 +990,7 @@ const FAMILY_RANK = { medium: 1, semiBold: 2, bold: 3 };
 const heavier = (a, b) =>
   !a ? b : !b ? a : FAMILY_RANK[a] >= FAMILY_RANK[b] ? a : b;
 
-/** The Poppins family for the heaviest weight this expression can yield. */
+/** The FontFamily key for the heaviest weight this expression can yield. */
 const heavyFamilyOf = (node) => {
   if (!node) return null;
   if (node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression")
@@ -1012,7 +1012,7 @@ const noFontWeightWithoutFontFamily = {
     type: "problem",
     docs: {
       description:
-        "Disallow a heavy fontWeight in a style with no fontFamily — use FontFamily.* so the text stays in Poppins",
+        "Disallow a heavy fontWeight in a style with no fontFamily — use FontFamily.* so the text stays in the app's font",
     },
     messages: {
       useFontFamily:

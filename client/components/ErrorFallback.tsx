@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     fontFamily: FontFamily.semiBold,
-    // Kept beside the family: if Poppins failed to load, this crash
+    // Kept beside the family: if the font failed to load, this crash
     // screen still draws its button text in bold system font.
     fontWeight: "600",
     textAlign: "center",

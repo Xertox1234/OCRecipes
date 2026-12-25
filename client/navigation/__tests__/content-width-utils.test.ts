@@ -25,10 +25,10 @@ describe("MAX_CONTENT_WIDTH", () => {
     expect(MAX_CONTENT_WIDTH).toBeGreaterThan(WIDEST_PHONE);
   });
 
-  it("keeps body text near a 65–75 character line (Poppins 16pt ≈ 8.8pt a character, 24pt side padding)", () => {
-    const chars = (MAX_CONTENT_WIDTH - 2 * 24) / 8.8;
+  it("keeps body text near a 65–80 character line (Familjen Grotesk 16pt ≈ 6.4pt a character, 24pt side padding)", () => {
+    const chars = (MAX_CONTENT_WIDTH - 2 * 24) / 6.4;
     expect(chars).toBeGreaterThanOrEqual(65);
-    expect(chars).toBeLessThanOrEqual(75);
+    expect(chars).toBeLessThanOrEqual(80);
   });
 });
 

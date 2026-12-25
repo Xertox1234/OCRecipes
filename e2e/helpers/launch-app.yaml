@@ -111,7 +111,7 @@ appId: com.ocrecipes.app
 #
 # 7. Closing the dev menu must be VERIFIED, not assumed. In run 41960367024
 #    ("Home - View item detail from history", both attempts) the app was
-#    signed out on "Welcome! Sign in to continue" with the dev-client menu
+#    signed out on "OCRecipes, Sign in to continue" with the dev-client menu
 #    sheet ("Runtime version: 5.0.0", Reload, Go home, TOOLS) still covering
 #    it. The gated `tapOn: Close` ran and reported COMPLETED in commands.json,
 #    yet the next screenshot (step-018) still showed the menu, so

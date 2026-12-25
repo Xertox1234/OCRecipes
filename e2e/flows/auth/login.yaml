@@ -19,7 +19,7 @@ env:
 
 # Verify the login screen's own furniture (strings confirmed against the
 # dispatch-9 hierarchy dump of this screen)
-- assertVisible: "Welcome!"
+- assertVisible: "OCRecipes"
 - assertVisible:
     id: "input-username"
 - assertVisible:

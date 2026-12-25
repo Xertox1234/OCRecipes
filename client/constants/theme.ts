@@ -41,11 +41,11 @@ export const MAX_FONT_SCALE_CONSTRAINED = 1.5;
 /**
  * Widest a screen's content grows on a tablet or unfolded phone; it is centred, and the
  * screen background fills the sides. Above the widest phone (440pt), so phones never
- * change, and near a 72-character line of body text. Applied by every stack navigator's
+ * change, and near an 80-character line of body text. Applied by every stack navigator's
  * `screenLayout` (client/navigation/ContentWidthLayout.tsx); size content from
  * `useContentWidth()`, never from the window width.
  */
-export const MAX_CONTENT_WIDTH = 680;
+export const MAX_CONTENT_WIDTH = 560;
 
 /**
  * Pins an element to all four edges of its parent. Spread it into a style
@@ -97,12 +97,12 @@ export const BorderRadius = {
   avatar: 9999,
 };
 
-// Poppins font family names (loaded in App.tsx)
+// Familjen Grotesk font family names (loaded in App.tsx)
 export const FontFamily = {
-  regular: "Poppins_400Regular",
-  medium: "Poppins_500Medium",
-  semiBold: "Poppins_600SemiBold",
-  bold: "Poppins_700Bold",
+  regular: "FamiljenGrotesk_400Regular",
+  medium: "FamiljenGrotesk_500Medium",
+  semiBold: "FamiljenGrotesk_600SemiBold",
+  bold: "FamiljenGrotesk_700Bold",
 };
 
 export const Typography = {

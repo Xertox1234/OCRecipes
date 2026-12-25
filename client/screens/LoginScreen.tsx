@@ -7,6 +7,7 @@ import * as Haptics from "expo-haptics";
 import { Feather } from "@expo/vector-icons";
 
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
+import { Logo } from "@/components/Logo";
 import { ThemedText } from "@/components/ThemedText";
 import { LegalConsentCaption } from "@/components/LegalConsentCaption";
 import { InlineError } from "@/components/InlineError";
@@ -295,9 +296,7 @@ export default function LoginScreen() {
         ]}
       >
         <View style={styles.header}>
-          <ThemedText type="h2" style={styles.title}>
-            Welcome!
-          </ThemedText>
+          <Logo style={styles.title} />
           <ThemedText
             testID="auth-form-subtitle"
             type="body"
