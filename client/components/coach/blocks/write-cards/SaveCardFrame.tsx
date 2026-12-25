@@ -6,23 +6,18 @@
  * keeps `WriteCardShell`.) Spec:
  * docs/superpowers/specs/2026-12-22-coach-v2-phase4-mini-apps-design.md, 4.
  */
-import React, { useEffect, useRef, useState, type Ref } from "react";
-import {
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 
 import { InlineError } from "@/components/InlineError";
 import { Button, KitText, Morph, Stack } from "@/components/kit";
-import { stackCardRow } from "@/components/kit/display-utils";
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/useTheme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { CardLine } from "../CardLine";
 import { coachCardSurface } from "../coach-card-style";
 import type { SaveCardView } from "./save-card-utils";
 
@@ -30,65 +25,6 @@ import type { SaveCardView } from "./save-card-utils";
 const FLASH_MS = 1000;
 // A fade is the reduced version, so it also runs under Reduce Motion.
 const FLASH_IN = FadeIn.duration(150).reduceMotion(ReduceMotion.Never);
-
-interface LineProps {
-  icon: "check" | "rotate-ccw" | "clock";
-  text: string;
-  caption?: string;
-  button?: {
-    label: string;
-    onPress: () => void;
-    disabled?: boolean;
-    /** What it acts on, for screen readers; default is the line's text. */
-    about?: string;
-  };
-  error?: string | null;
-  textRef: Ref<ViewInstance>;
-}
-
-function CardLine({ icon, text, caption, button, error, textRef }: LineProps) {
-  const { theme } = useTheme();
-  // Beside a button at the largest text sizes, words broke in the middle.
-  const stacked = stackCardRow(useWindowDimensions().fontScale);
-  return (
-    <View style={styles.line}>
-      <View style={[styles.row, stacked && styles.rowStacked]}>
-        <View
-          ref={textRef}
-          accessible
-          accessibilityLabel={caption ? `${text}. ${caption}` : text}
-          style={[styles.words, stacked ? styles.wordsStacked : styles.fill]}
-        >
-          <Feather
-            name={icon}
-            size={16}
-            color={
-              icon === "check" ? theme.successOnSecondary : theme.textSecondary
-            }
-          />
-          <View style={styles.shrink}>
-            <ThemedText type="small">{text}</ThemedText>
-            {caption ? <KitText variant="caption">{caption}</KitText> : null}
-          </View>
-        </View>
-        {button ? (
-          <Button
-            variant="ghost"
-            size="compact"
-            onSecondary
-            onPress={button.onPress}
-            disabled={button.disabled}
-            // Older cards in the chat can show the same button.
-            accessibilityLabel={`${button.label}: ${button.about ?? text}`}
-          >
-            {button.label}
-          </Button>
-        ) : null}
-      </View>
-      {error ? <InlineError message={error} onSecondary /> : null}
-    </View>
-  );
-}
 
 interface Props {
   view: SaveCardView;
@@ -299,25 +235,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   flashText: { textAlign: "center" },
-  line: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    minHeight: 44,
-  },
-  rowStacked: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-    justifyContent: "center",
-  },
-  words: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  wordsStacked: { alignSelf: "stretch" },
-  fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
 });

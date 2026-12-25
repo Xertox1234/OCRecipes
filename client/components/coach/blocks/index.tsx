@@ -10,7 +10,8 @@ import DayProgress from "./DayProgress";
 import GroceryListCard from "./GroceryListCard";
 import WeekPlan from "./WeekPlan";
 import WeekProgress from "./WeekProgress";
-import ComposedCard from "./ComposedCard";
+import LiveComposedCard from "./LiveComposedCard";
+import type { ComposedPlace } from "@/lib/composed-uses";
 import LayoutPanel from "./LayoutPanel";
 import LabelCompare from "./LabelCompare";
 import WeeklyReportCard from "./WeeklyReportCard";
@@ -126,7 +127,12 @@ export default function BlockRenderer({
         : undefined,
     [onCardTap, messageId, blockIndex],
   );
-  const content = renderBlock(props, animate, entryDelayMs, onTap);
+  // As for a tap: a card with no saved message has nowhere to point.
+  const place =
+    messageId !== undefined && blockIndex !== undefined
+      ? { messageId, blockIndex }
+      : undefined;
+  const content = renderBlock(props, animate, entryDelayMs, onTap, place);
 
   // A quick-reply row staggers its own chips; everything else enters whole.
   if (!content || !animate || props.block.type === "quick_replies") {
@@ -165,6 +171,7 @@ function renderBlock(
   animateEntry: boolean,
   entryDelayMs: number,
   onTap: CardTapReporter | undefined,
+  place: ComposedPlace | undefined,
 ) {
   switch (block.type) {
     case "action_card":
@@ -210,10 +217,17 @@ function renderBlock(
     case "layout_panel":
       return <LayoutPanel block={block} />;
     case "composed_card":
-      // As the week plan: the new home's only. No `onTap` until the server
-      // can act on a card's buttons, so it draws none.
-      return heroCards ? (
-        <ComposedCard block={block} cardKey={blockKey} />
+      // As the week plan: the new home's only, where every card is saved.
+      return heroCards && place && blockKey ? (
+        <LiveComposedCard
+          block={block}
+          cardKey={blockKey}
+          place={place}
+          onAction={onAction}
+          onQuickReply={onQuickReply}
+          usedKeys={usedKeys}
+          replyInFlight={replyInFlight}
+        />
       ) : null;
     case "label_compare":
       return <LabelCompare block={block} />;

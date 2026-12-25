@@ -1,0 +1,203 @@
+/**
+ * The saving buttons on a card the Coach put together (Coach v2 Phase 5):
+ * the tap, its receipt and its Undo. The phone sends which button; what to
+ * save the server reads from the card it stored, and saves once.
+ */
+import * as Haptics from "expo-haptics";
+import {
+  onlineManager,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+
+import {
+  alreadyUndone,
+  SAVE_CARD_WORDS,
+  saveFailure,
+  undoFailure,
+} from "@/components/coach/blocks/write-cards/save-card-utils";
+import { useHaptics } from "@/hooks/useHaptics";
+import { refreshAfterSave } from "@/hooks/useWriteCard";
+import { ApiError, OfflineError } from "@/lib/api-error";
+import {
+  readUse,
+  updateUse,
+  useButtonUses,
+  buttonKey,
+  usedNow,
+  type ComposedPlace,
+} from "@/lib/composed-uses";
+import { apiRequest } from "@/lib/query-client";
+import { getDeviceTimezone } from "@/lib/timezone";
+import {
+  composedUsedSchema,
+  type ComposedButton,
+  type ComposedCardBlock,
+  type ComposedUsed,
+} from "@shared/schemas/composed-card";
+import type { ComposedTapRequest } from "@shared/schemas/composed-tap";
+
+const SAVES = {
+  plan_recipe: "plan",
+  add_to_groceries: "grocery",
+  log_again: "food",
+} as const;
+type SavedKind = (typeof SAVES)[keyof typeof SAVES];
+
+/** What a button saves; null for one that only opens something or asks. */
+export const savedKind = (button: ComposedButton): SavedKind | null =>
+  button.action in SAVES ? SAVES[button.action as keyof typeof SAVES] : null;
+
+async function post(path: string, body?: ComposedTapRequest): Promise<unknown> {
+  // Refused before sending: the card can then say that nothing changed.
+  if (!onlineManager.isOnline()) throw new OfflineError();
+  const res = await apiRequest("POST", path, body, {
+    headers: { "X-Timezone": getDeviceTimezone() },
+  });
+  return res.json();
+}
+
+const refresh = (
+  queryClient: QueryClient,
+  kind: SavedKind,
+  { messageId }: ComposedPlace,
+) => void refreshAfterSave(queryClient, kind, (m) => m.id === messageId);
+
+/** Whether it saved; null when a tap on this button is still on its way. */
+async function save(
+  queryClient: QueryClient,
+  key: string,
+  kind: SavedKind,
+  tap: ComposedTapRequest,
+): Promise<boolean | null> {
+  // The store, not a render's copy: two taps can come before a redraw.
+  if (readUse(key).busy) return null;
+  updateUse(key, { busy: "save", error: null, undone: false });
+  try {
+    const used = composedUsedSchema.parse(
+      await post("/api/coach/composed/tap", tap),
+    );
+    updateUse(key, { busy: null, used, undoError: null, undoOver: false });
+    refresh(queryClient, kind, tap);
+    return true;
+  } catch (err) {
+    const { message, stale } = saveFailure(err);
+    const gone = err instanceof ApiError && err.status === 404;
+    updateUse(key, {
+      busy: null,
+      error: gone ? "This button no longer works. Ask Coach again." : message,
+    });
+    // It may have been saved: the chat then says so, with its receipt.
+    if (stale) refresh(queryClient, kind, tap);
+    return false;
+  }
+}
+
+/** Whether it failed. */
+async function undo(
+  queryClient: QueryClient,
+  key: string,
+  kind: SavedKind,
+  { cardId }: ComposedUsed,
+  place: ComposedPlace,
+): Promise<boolean> {
+  if (readUse(key).busy) return false;
+  updateUse(key, { busy: "undo", undoError: null });
+  const undone = {
+    busy: null,
+    used: null,
+    undoneId: cardId,
+    undone: true,
+    error: null,
+  };
+  try {
+    await post(`/api/coach/cards/${cardId}/undo`);
+  } catch (err) {
+    if (!alreadyUndone(err)) {
+      const { message, retry, stale } = undoFailure(err);
+      updateUse(key, { busy: null, undoError: message, undoOver: !retry });
+      if (stale) refresh(queryClient, kind, place);
+      return true;
+    }
+  }
+  updateUse(key, undone);
+  refresh(queryClient, kind, place);
+  return false;
+}
+
+/** How one button stands. */
+export interface ButtonShown {
+  saving: boolean;
+  /** Used: this line is drawn in its place. */
+  line: {
+    receipt: string;
+    onUndo?: () => void;
+    undoing: boolean;
+    error: string | null;
+  } | null;
+  /** What Undo did, above the button that is back. */
+  undone: string | null;
+  error: string | null;
+}
+
+export function useComposedButtons(
+  block: ComposedCardBlock,
+  place: ComposedPlace,
+  /** The newest reply's card, with nothing sent since. */
+  canUndo: boolean,
+) {
+  const queryClient = useQueryClient();
+  const haptics = useHaptics();
+  const uses = useButtonUses();
+
+  const onUndo = async (key: string, kind: SavedKind, used: ComposedUsed) => {
+    if (await undo(queryClient, key, kind, used, place)) {
+      haptics.notification(Haptics.NotificationFeedbackType.Error);
+    }
+  };
+
+  const shown = (button: ComposedButton, choice: number): ButtonShown => {
+    const kind = savedKind(button);
+    if (!kind) return { saving: false, line: null, undone: null, error: null };
+    const key = buttonKey(place, button.id, choice);
+    const use = uses.get(key);
+    const used = usedNow(block, button.id, choice, use);
+    return {
+      saving: use?.busy === "save",
+      line: used && {
+        receipt: used.receipt,
+        onUndo:
+          canUndo && used.canUndo && !use?.undoOver
+            ? () => void onUndo(key, kind, used)
+            : undefined,
+        undoing: use?.busy === "undo",
+        error: use?.undoError ?? null,
+      },
+      undone: use?.undone ? SAVE_CARD_WORDS[kind].undone : null,
+      error: use?.error ?? null,
+    };
+  };
+
+  const onSave = async (
+    button: ComposedButton,
+    choice: number,
+    people: number | null,
+  ) => {
+    const kind = savedKind(button);
+    if (!kind) return;
+    const saved = await save(
+      queryClient,
+      buttonKey(place, button.id, choice),
+      kind,
+      { ...place, buttonId: button.id, choice, people },
+    );
+    if (saved === null) return;
+    haptics.notification(
+      saved
+        ? Haptics.NotificationFeedbackType.Success
+        : Haptics.NotificationFeedbackType.Error,
+    );
+  };
+
+  return { shown, onSave };
+}

@@ -8,6 +8,7 @@ import {
   stripCoachBlocksFenceIncremental,
   createFenceScanState,
   filterValidBlocks,
+  storedPlaces,
   latestLiveWriteCard,
   lockOlderWriteCards,
   readOnlyWriteCards,
@@ -271,6 +272,18 @@ describe("stripCoachBlocksFenceIncremental", () => {
       full,
       Array.from({ length: full.length }, () => 1),
     );
+  });
+});
+
+describe("storedPlaces", () => {
+  it("counts the blocks this app can't read, as the server does", () => {
+    const reply = {
+      type: "quick_replies",
+      options: [{ label: "More", message: "More" }],
+    };
+    const raw = [{ type: "from_the_future" }, reply, null, reply];
+    expect(filterValidBlocks(raw)).toHaveLength(2);
+    expect(storedPlaces(raw)).toEqual([1, 3]);
   });
 });
 

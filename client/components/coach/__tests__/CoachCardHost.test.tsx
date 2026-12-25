@@ -15,11 +15,12 @@ vi.mock("@/components/coach/blocks", () => ({
     onWriteCardEdit?: (id: string, e: object) => void;
     onQuickReply?: (m: string, k?: string) => void;
     blockKey?: string;
+    blockIndex?: number;
     askAgain?: { onPress: () => void; disabled: boolean };
     finder?: { onLockedButton: () => void };
     adjustChoices?: Map<string, unknown>;
   }) => (
-    <span>
+    <span data-place={p.blockIndex}>
       {p.finder ? (
         <button onClick={p.finder.onLockedButton}>locked</button>
       ) : null}
@@ -79,11 +80,12 @@ const search = {
   finderPaused: false,
 };
 
-const host = (live: boolean) => (
+const host = (live: boolean, places?: number[]) => (
   <CoachCardHost
     {...search}
     messageId={5}
     blocks={blocks}
+    places={places}
     content="Here you go"
     live={live}
     liveCardId={null}
@@ -101,6 +103,15 @@ describe("CoachCardHost", () => {
     renderComponent(host(true));
     expect(screen.getByText("card recipe_card active")).toBeTruthy();
     expect(screen.getByText("card quick_replies active")).toBeTruthy();
+  });
+
+  it("tells a card its place in the stored message", () => {
+    const place = () =>
+      screen.getByText("card quick_replies active").dataset.place;
+    const { rerender } = renderComponent(host(true));
+    expect(place()).toBe("1");
+    rerender(host(true, [1, 3]));
+    expect(place()).toBe("3");
   });
 
   describe("recipe search cards", () => {

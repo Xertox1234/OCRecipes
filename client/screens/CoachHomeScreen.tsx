@@ -42,8 +42,12 @@ import {
   pastCards,
   timelineCards,
 } from "@/components/coach/card-host-utils";
-import { filterValidBlocks } from "@/components/coach/coach-chat-utils";
+import {
+  filterValidBlocks,
+  storedPlaces,
+} from "@/components/coach/coach-chat-utils";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
+import type { COMPOSED_VIEWS } from "@shared/schemas/composed-card";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import CoachCookPanel from "@/components/coach/chat-cook/CoachCookPanel";
 import { CoachCookAlarm } from "@/components/coach/chat-cook/CoachCookAlarm";
@@ -97,6 +101,7 @@ import CoachTodayLine from "@/components/coach/CoachTodayLine";
 import { CoachGroceryContext } from "@/components/coach/coach-grocery-context";
 import CoachGrocerySheet from "@/components/coach/CoachGrocerySheet";
 import CoachWeekSheet from "@/components/coach/CoachWeekSheet";
+import { ComposedOpenContext } from "@/components/coach/composed-open-context";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import {
@@ -191,19 +196,26 @@ function HeaderButton({
   );
 }
 
+type ComposedView = (typeof COMPOSED_VIEWS)[number];
+
 const NO_BLOCKS: readonly CoachBlock[] = [];
 const NO_TEXTS: ReadonlyMap<number, string> = new Map();
 const NO_ROWS: TimelineRow[] = [];
+
+/** The cards as the message was stored, readable here or not. */
+function rawBlocks(message: TimelineMessage): unknown[] | null {
+  const raw = (message.metadata as { blocks?: unknown } | null | undefined)
+    ?.blocks;
+  return Array.isArray(raw) ? raw : null;
+}
 
 /** The cards saved with each Coach reply, oldest first. */
 function savedBlocks(rows: readonly TimelineRow[]): Map<number, CoachBlock[]> {
   const map = new Map<number, CoachBlock[]>();
   for (const row of rows) {
     if (row.kind !== "message") continue;
-    const raw = (
-      row.message.metadata as { blocks?: unknown } | null | undefined
-    )?.blocks;
-    if (!Array.isArray(raw)) continue;
+    const raw = rawBlocks(row.message);
+    if (!raw) continue;
     const valid = filterValidBlocks(raw);
     if (valid.length > 0) map.set(row.message.id, valid);
   }
@@ -346,7 +358,7 @@ export default function CoachHomeScreen() {
     AccessibilityInfo.announceForAccessibility("Back to today");
   }, [past, closePast]);
   const sheets = useCoachHomeSheets();
-  const { openGrocery } = sheets;
+  const { openDay, openWeek, openGrocery } = sheets;
   // Held here: the chat steps through the results once the search has closed.
   const search = useCoachSearch();
   const searchButtonRef = useRef<ViewInstance>(null);
@@ -721,17 +733,33 @@ export default function CoachHomeScreen() {
     );
 
   const newestList = useGroceryLists().data?.[0]?.id;
+  const openView = useCallback(
+    (view: ComposedView, opener: React.RefObject<ViewInstance | null>) => {
+      if (view === "today") openDay(opener);
+      else if (view === "week") openWeek(opener);
+      else if (view === "pantry") navigation.navigate("Pantry");
+      else if (newestList !== undefined) openGrocery(newestList, opener);
+      // None yet, or not read: that screen says so, and makes the first.
+      else navigation.navigate("GroceryLists");
+    },
+    [openDay, openWeek, openGrocery, newestList, navigation],
+  );
+  const cardOpens = useMemo(
+    () => ({
+      view: openView,
+      day: (date: string, opener: React.RefObject<ViewInstance | null>) =>
+        openDay(opener, date),
+    }),
+    [openView, openDay],
+  );
   const openArea = (area: DrawerArea) => {
     setMenuOpen(false);
     const t = area.target;
     if (t.kind === "view") {
       if (t.view === "search") openSearch(menuButtonRef);
-      else if (t.view === "day") sheets.openDay(menuButtonRef);
-      else if (t.view === "week") sheets.openWeek(menuButtonRef);
-      else if (newestList !== undefined)
-        sheets.openGrocery(newestList, menuButtonRef);
-      // None yet, or not read: that screen says so, and makes the first.
-      else navigation.navigate("GroceryLists");
+      else if (t.view === "day") openView("today", menuButtonRef);
+      else if (t.view === "week") openView("week", menuButtonRef);
+      else openView("groceries", menuButtonRef);
     } else if (t.kind === "chat") {
       // Library screens open inside the Coach, so back returns to the chat.
       if (t.screen === "RecipeBrowser")
@@ -830,6 +858,7 @@ export default function CoachHomeScreen() {
       }
       if (m.role !== "assistant") return null;
       const blocks = drawnBlocks.get(m.id) ?? NO_BLOCKS;
+      const raw = rawBlocks(m);
       const text = replyText(m.content, blocks);
       const made = recipesByMessage.get(m.id);
       const savedId = savedIds.get(m.id) ?? made?.savedRecipeId ?? null;
@@ -841,6 +870,11 @@ export default function CoachHomeScreen() {
           <CoachCardHost
             messageId={m.id}
             blocks={blocks}
+            places={
+              raw && raw.length !== blocks.length
+                ? storedPlaces(raw)
+                : undefined
+            }
             content={text.card}
             live={m.id === liveReplyId}
             liveCardId={liveCardId}
@@ -1143,43 +1177,45 @@ export default function CoachHomeScreen() {
                     <KitText variant="secondary">{AI_NOTICE_TEXT}</KitText>
                   </View>
                 ) : (
-                  <OpenWeekContext.Provider value={sheets.openWeek}>
-                    <ShopWeekContext.Provider value={shopping}>
-                      <CoachGroceryContext.Provider value={groceries}>
-                        <TimelineList
-                          key={listKey}
-                          ref={listRef}
-                          rows={listRows}
-                          renderMessage={renderMessage}
-                          extraData={rowContext}
-                          dayLines={dayLines}
-                          footer={past ? null : liveFooter}
-                          onLoadOlder={past ? past.loadOlder : loadOlder}
-                          past={
-                            past
-                              ? {
-                                  // A day opens at the top, a message with
-                                  // what came before it above.
-                                  startAt: {
-                                    index: startIndex,
-                                    // A message taller than the screen opens at its top.
-                                    viewPositionFallback: "start",
-                                    viewPosition:
-                                      "around" in past.anchor ? 0.3 : 0,
-                                  },
-                                  onLoadNewer: past.loadNewer,
-                                  onEnd: onPastEnd,
-                                }
-                              : undefined
-                          }
-                          onAwayFromEndChange={setAwayFromEnd}
-                          onTopDayChange={setTopDay}
-                          watchedId={dayLogReplyId}
-                          onWatchedVisibleChange={setDayLogVisible}
-                        />
-                      </CoachGroceryContext.Provider>
-                    </ShopWeekContext.Provider>
-                  </OpenWeekContext.Provider>
+                  <ComposedOpenContext.Provider value={cardOpens}>
+                    <OpenWeekContext.Provider value={sheets.openWeek}>
+                      <ShopWeekContext.Provider value={shopping}>
+                        <CoachGroceryContext.Provider value={groceries}>
+                          <TimelineList
+                            key={listKey}
+                            ref={listRef}
+                            rows={listRows}
+                            renderMessage={renderMessage}
+                            extraData={rowContext}
+                            dayLines={dayLines}
+                            footer={past ? null : liveFooter}
+                            onLoadOlder={past ? past.loadOlder : loadOlder}
+                            past={
+                              past
+                                ? {
+                                    // A day opens at the top, a message with
+                                    // what came before it above.
+                                    startAt: {
+                                      index: startIndex,
+                                      // A message taller than the screen opens at its top.
+                                      viewPositionFallback: "start",
+                                      viewPosition:
+                                        "around" in past.anchor ? 0.3 : 0,
+                                    },
+                                    onLoadNewer: past.loadNewer,
+                                    onEnd: onPastEnd,
+                                  }
+                                : undefined
+                            }
+                            onAwayFromEndChange={setAwayFromEnd}
+                            onTopDayChange={setTopDay}
+                            watchedId={dayLogReplyId}
+                            onWatchedVisibleChange={setDayLogVisible}
+                          />
+                        </CoachGroceryContext.Provider>
+                      </ShopWeekContext.Provider>
+                    </OpenWeekContext.Provider>
+                  </ComposedOpenContext.Provider>
                 )}
                 {past ? (
                   <PastPageStatus

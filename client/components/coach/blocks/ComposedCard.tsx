@@ -5,9 +5,15 @@
  * the people counter, and keeps which choice is picked.
  * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md
  */
-import React, { useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import React, { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
 
+import { InlineError } from "@/components/InlineError";
 import {
   Button,
   Chart,
@@ -27,7 +33,9 @@ import {
 } from "@/components/kit";
 import { stackCardRow } from "@/components/kit/display-utils";
 import { Spacing } from "@/constants/theme";
+import type { ButtonShown } from "@/hooks/useComposedButtons";
 import { useLocalToday } from "@/hooks/useLocalToday";
+import { focusForScreenReader } from "@/lib/a11y-focus";
 import {
   keepComposedPicks,
   readComposedPicks,
@@ -40,6 +48,8 @@ import {
   type ComposedLeaf,
   type ComposedPart,
 } from "@shared/schemas/composed-card";
+import type { ComposedNeedsNow } from "@shared/schemas/composed-tap";
+import { CardLine } from "./CardLine";
 import {
   asOf,
   buttonNow,
@@ -51,51 +61,75 @@ import {
   listRowWords,
   namedOnCard,
   needRowWords,
+  optionNow,
   peopleMoved,
   UNITS,
   type CardNow,
   type ComposedTap,
 } from "./composed-card-utils";
 
+/** A tap, its button, and that button's view: the focus goes back to it. */
+type OnTap = (
+  tap: ComposedTap,
+  button: ComposedButton,
+  opener: RefObject<ViewInstance | null>,
+) => void;
+
 interface Props {
   block: ComposedCardBlock;
-  /** Which card this is, so its picks outlive its row in the list. */
-  cardKey?: string;
+  picks: ComposedPicks;
+  onPick: (next: ComposedPicks) => void;
   /** Absent: read-only, with no buttons. */
-  onTap?: (tap: ComposedTap) => void;
-  /** A reply or another tap is on its way. */
-  busy?: boolean;
+  onTap?: OnTap;
+  /** What a saving button did; it is drawn on a read-only card too. */
+  shown?: (button: ComposedButton, choice: number) => ButtonShown;
+  /** Can't be used now: a question with an answer on its way. */
+  isOff?: (button: ComposedButton) => boolean;
+  /** The ingredients read again for the counter's people. */
+  needsNow?: ComposedNeedsNow;
 }
 
 /** What every part reads from the card around it. */
-interface CardState extends CardNow {
+interface CardState extends CardNow, Pick<Props, "onTap" | "shown" | "isOff"> {
   onChoice: (index: number) => void;
   onPeople: (people: number) => void;
-  onTap?: (tap: ComposedTap) => void;
-  busy?: boolean;
 }
 
-export default function ComposedCard({ block, cardKey, onTap, busy }: Props) {
-  const today = useLocalToday();
+/** `cardKey`: which card this is, so its picks outlive its row in the list. */
+export function useComposedPicks(block: ComposedCardBlock, cardKey?: string) {
   const [picks, setPicks] = useState<ComposedPicks>(
     () =>
       readComposedPicks(cardKey) ?? { choice: 0, people: startPeople(block) },
   );
-  const { choice, people } = picks;
-  const pick = (next: ComposedPicks) => {
+  const onPick = (next: ComposedPicks) => {
     keepComposedPicks(cardKey, next);
     setPicks(next);
   };
+  return { picks, onPick };
+}
+
+export default function ComposedCard({
+  block,
+  picks,
+  onPick,
+  onTap,
+  shown,
+  isOff,
+  needsNow,
+}: Props) {
+  const today = useLocalToday();
   const state: CardState = {
     card: block,
     today,
-    choice,
-    people,
-    onChoice: (next) => pick({ ...picks, choice: next }),
-    onPeople: (next) => pick({ ...picks, people: next }),
+    ...picks,
+    needsNow,
+    onChoice: (choice) => onPick({ ...picks, choice }),
+    onPeople: (people) => onPick({ ...picks, people }),
     onTap,
-    busy,
+    shown,
+    isOff,
   };
+  const open = block.buttons.filter((b) => !usedLine(b, state));
   const age = asOf(block.date, today);
   return (
     <Section>
@@ -111,9 +145,16 @@ export default function ComposedCard({ block, cardKey, onTap, busy }: Props) {
         {block.parts.map((part, i) => (
           <Part key={i} part={part} state={state} />
         ))}
-        {onTap && block.buttons.length > 0 ? (
+        {block.buttons.map((button) => (
+          <ButtonNews
+            key={newsKey(button, state)}
+            button={button}
+            state={state}
+          />
+        ))}
+        {onTap && open.length > 0 ? (
           <View style={styles.buttons}>
-            {block.buttons.map((button) => (
+            {open.map((button) => (
               <CardButton key={button.id} button={button} state={state} />
             ))}
           </View>
@@ -128,6 +169,66 @@ function startPeople(block: ComposedCardBlock): number | null {
   return stepper?.part === "stepper" ? stepper.value : null;
 }
 
+const shownNow = (button: ComposedButton, state: CardState) =>
+  state.shown?.(button, optionNow(button, state.choice));
+const usedLine = (button: ComposedButton, state: CardState) =>
+  shownNow(button, state)?.line ?? null;
+/** Another pick is another save: its news is not this one's changing. */
+const newsKey = (button: ComposedButton, state: CardState) =>
+  `${button.id}:${optionNow(button, state.choice)}`;
+
+/** What came of a saving button: its receipt in its place, or why not. */
+function ButtonNews({
+  button,
+  state,
+}: {
+  button: ComposedButton;
+  state: CardState;
+}) {
+  const news = shownNow(button, state);
+  const line = news?.line ?? null;
+  const undone = state.onTap ? news?.undone : null;
+  const error = state.onTap ? news?.error : null;
+  // The button that was pressed is gone: a screen reader follows to the line
+  // that took its place.
+  const lineRef = useRef<ViewInstance>(null);
+  const stage = line ? "used" : undone ? "undone" : "button";
+  const before = useRef(stage);
+  useEffect(() => {
+    if (before.current === stage) return;
+    before.current = stage;
+    if (stage !== "button") focusForScreenReader(lineRef);
+  }, [stage]);
+
+  if (line) {
+    return (
+      <CardLine
+        within
+        icon="check"
+        textRef={lineRef}
+        text={line.receipt}
+        error={line.error}
+        button={
+          line.onUndo && {
+            label: "Undo",
+            onPress: line.onUndo,
+            disabled: line.undoing,
+          }
+        }
+      />
+    );
+  }
+  if (!undone && !error) return null;
+  return (
+    <View>
+      {undone ? (
+        <CardLine within icon="rotate-ccw" textRef={lineRef} text={undone} />
+      ) : null}
+      {error ? <InlineError message={error} onSecondary /> : null}
+    </View>
+  );
+}
+
 function CardButton({
   button,
   state,
@@ -139,18 +240,26 @@ function CardButton({
   about?: string;
 }) {
   const { label, off } = buttonNow(button, state);
+  const ref = useRef<ViewInstance>(null);
   return (
     <Button
+      ref={ref}
       size="compact"
       variant={button.id === "main" ? "primary" : "outline"}
       onSecondary={button.id !== "main"}
-      disabled={off || state.busy}
+      disabled={off || state.isOff?.(button)}
+      loading={shownNow(button, state)?.saving}
+      loadingText="Saving…"
       onPress={() =>
-        state.onTap?.({
-          buttonId: button.id,
-          choice: state.choice,
-          people: state.people,
-        })
+        state.onTap?.(
+          {
+            buttonId: button.id,
+            choice: state.choice,
+            people: state.people,
+          },
+          button,
+          ref,
+        )
       }
       accessibilityLabel={about ? `${label}, ${about}` : label}
       style={about ? undefined : styles.button}
@@ -301,7 +410,7 @@ function Leaf({
           {part.rows.map((row, i) => {
             const words = listRowWords(row, state.today);
             const button = "button" in row ? row.button : undefined;
-            return (
+            const listRow = (
               <ListRow
                 key={i}
                 first={i === 0}
@@ -310,7 +419,7 @@ function Leaf({
                   row.kind === "recipe" ? row.recipe.imageUrl : undefined
                 }
                 action={
-                  button && state.onTap ? (
+                  button && state.onTap && !usedLine(button, state) ? (
                     <CardButton
                       button={button}
                       state={state}
@@ -320,10 +429,30 @@ function Leaf({
                 }
               />
             );
+            return button ? (
+              <View key={i}>
+                {listRow}
+                <ButtonNews
+                  key={newsKey(button, state)}
+                  button={button}
+                  state={state}
+                />
+              </View>
+            ) : (
+              listRow
+            );
           })}
         </Rows>
       );
-    case "needs":
+    case "needs": {
+      const again = state.needsNow?.needs;
+      const now =
+        again &&
+        again.people === state.people &&
+        again.recipe.id === part.recipe.id &&
+        again.recipe.source === part.recipe.source
+          ? again
+          : part;
       return (
         <Stack gap="xs">
           {part.recipe.title === state.card.title ||
@@ -331,17 +460,18 @@ function Leaf({
             <KitText variant="caption">{part.recipe.title}</KitText>
           )}
           <Rows>
-            {part.rows.map((row, i) => (
+            {now.rows.map((row, i) => (
               <ListRow
                 key={i}
                 first={i === 0}
-                {...needRowWords(row, part, state.people ?? part.people)}
+                {...needRowWords(row, now, state.people ?? now.people)}
                 valueTone={row.state === "have" ? "good" : "plain"}
               />
             ))}
           </Rows>
         </Stack>
       );
+    }
     case "choice":
       return (
         <PictureChoice

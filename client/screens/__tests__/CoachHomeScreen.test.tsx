@@ -7,6 +7,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { ComposedOpenContext } from "@/components/coach/composed-open-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
 import { DRAWER_AREAS } from "@/components/coach/coach-drawer-utils";
@@ -262,12 +263,14 @@ vi.mock("@/components/coach/CoachCardHost", () => ({
     content: string;
     askText: string | null;
     blocks: readonly { type: string; status?: string }[];
+    places?: readonly number[];
     onAction: (action: Record<string, unknown>) => void;
   }) => (
     <div
       data-status={p.blocks.map((b) => b.status ?? b.type).join()}
       onClick={() => cards.action && p.onAction(cards.action)}
       data-testid="cards"
+      data-places={p.places?.join()}
       data-content={p.content}
       data-ask={p.askText ?? "none"}
     >
@@ -395,6 +398,7 @@ vi.mock("@/components/coach/TimelineList", () => ({
       <>
         <OpenWeekButton />
         <OpenListButton />
+        <CardButtons />
       </>
     );
   },
@@ -540,6 +544,22 @@ function OpenListButton() {
     <button ref={ref} onClick={() => shopping?.open(ref)}>
       Open the list
     </button>
+  );
+}
+
+/** The same, for a composed card's buttons. */
+function CardButtons() {
+  const opens = React.useContext(ComposedOpenContext);
+  const ref = React.useRef<never>(null);
+  return (
+    <>
+      {(["today", "week", "groceries", "pantry"] as const).map((view) => (
+        <button key={view} ref={ref} onClick={() => opens?.view(view, ref)}>
+          {`card: ${view}`}
+        </button>
+      ))}
+      <button onClick={() => opens?.day("2026-12-20", ref)}>card: a day</button>
+    </>
   );
 }
 
@@ -1963,5 +1983,53 @@ describe("CoachHomeScreen: the full week", () => {
     expect(navigate).not.toHaveBeenCalled();
     act(() => grocery.props.onClosed());
     expect(grocery.props.open).toBe(false);
+  });
+});
+
+describe("a composed card's buttons", () => {
+  const press = (name: string) => fireEvent.click(screen.getByText(name));
+  beforeEach(() => navigate.mockClear());
+
+  it("open the week, today, a past day and the newest list over the chat", () => {
+    lists.value = { data: [{ id: 12 }] };
+    render(<CoachHomeScreen />);
+    press("card: week");
+    expect(week.props.open).toBe(true);
+    act(() => week.props.onClosed());
+    press("card: groceries");
+    expect([grocery.props.open, grocery.props.listId]).toEqual([true, 12]);
+    act(() => grocery.props.onClosed());
+    press("card: a day");
+    expect([line.props.open, line.props.date]).toEqual([true, "2026-12-20"]);
+    act(() => line.props.onClosed());
+    press("card: today");
+    expect([line.props.open, line.props.date]).toEqual([true, null]);
+    act(() => line.props.onClosed());
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("open the pantry, and the lists' screen when there is none yet", () => {
+    lists.value = { data: [] };
+    render(<CoachHomeScreen />);
+    press("card: pantry");
+    expect(navigate).toHaveBeenLastCalledWith("Pantry");
+    press("card: groceries");
+    expect(navigate).toHaveBeenLastCalledWith("GroceryLists");
+  });
+
+  it("know their card's place past one this app can't read", () => {
+    const places = (blocks: object[]) => {
+      const message = { ...reply, metadata: { blocks } };
+      timeline.value = {
+        ...loaded,
+        data: { pages: [{ messages: [message] }] },
+      };
+      render(<CoachHomeScreen />);
+      render(<>{list.props.renderMessage({ message })}</>);
+      return screen.getByTestId("cards").dataset.places;
+    };
+    expect(
+      places([{ type: "from_the_future" }, ...reply.metadata.blocks]),
+    ).toBe("1");
   });
 });
