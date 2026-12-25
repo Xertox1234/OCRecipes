@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { AiSentKind } from "@shared/lib/ai-sends";
 import { photoSentKinds } from "../../lib/ai-sent-kinds";
+import { replayedMessages } from "../recipe-chat";
 import type { ChatMessage, UserProfile } from "@shared/schema";
 import {
   INSPIRED_DAILY_CARD_CAP,
@@ -209,7 +210,7 @@ async function executeFinderStepUnscreened(
         alsoHolds: [
           "earlier_messages",
           ...(step.flow.details?.fromConversation
-            ? photoSentKinds(ctx.history)
+            ? photoSentKinds(replayedMessages(ctx.history))
             : []),
         ],
         messages: buildFinderGenerationMessages({

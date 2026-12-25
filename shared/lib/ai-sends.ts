@@ -23,7 +23,10 @@ export type AiSendOccasion = (typeof AI_SEND_OCCASIONS)[number];
  */
 export const AI_SENT_KINDS = [
   "message",
-  /** The chat before it, with what its cards showed. */
+  /**
+   * The chat before it, with what its cards showed. The recipe finder's short
+   * helper requests put what was read from a photo here too.
+   */
   "earlier_messages",
   /** What the user asked for, typed or picked, outside a chat. */
   "request",

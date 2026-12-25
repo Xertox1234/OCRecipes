@@ -464,7 +464,7 @@ describe("executeFinderStep: offer steps", () => {
         metadata: { imageAnalysis: true },
       }),
     ];
-    const kinds = async (fromConversation: boolean) => {
+    const kinds = async (fromConversation: boolean, newer = 0) => {
       const block = {
         ...adjustBlock,
         flow: {
@@ -479,12 +479,22 @@ describe("executeFinderStep: offer steps", () => {
           settings: adjustBlock.prefill,
           answers: [],
         },
-        ctx({ offer: true, latest: block, history }),
+        ctx({
+          offer: true,
+          latest: block,
+          history: [
+            ...history,
+            ...Array.from({ length: newer }, () => createMockChatMessage()),
+          ],
+        }),
       );
       return out.kind === "generate" ? out.alsoHolds : out.kind;
     };
     expect(await kinds(true)).toEqual(["earlier_messages", "photo_result"]);
     expect(await kinds(false)).toEqual(["earlier_messages"]);
+    // Only the last 10 messages are sent.
+    expect(await kinds(true, 9)).toContain("photo_result");
+    expect(await kinds(true, 10)).toEqual(["earlier_messages"]);
   });
 
   it("generate_with_settings with an un-offered answer → ignored, no claim", async () => {
