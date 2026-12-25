@@ -19,8 +19,9 @@ because a light accent such as lemon can't do every job orange did.
 
 - Colour values come from the spec's two tables, character for character.
 - Text pairs reach 4.5:1; marks that carry meaning with no text on them reach 3:1.
-- Never change with the accent: errors, warnings, success, allergy badges, macro and calorie colours,
-  Nutri-Score, Google's button, photo scrims, cookbook covers.
+- Never change with the accent: errors, warnings, success, allergy badges, macro and calorie colours
+  (numbers and charts; a ring or bar of progress to the goal is a mark, so it does follow), Nutri-Score, Google's
+  button, photo scrims, cookbook covers (their cloth was `accentSolid`: pin it to `#B5451C` with white ink).
 - No layout or text-size change in this stage. Settings are free: no plan check.
 - Never edit `ios/` or `android/`. No app update or build is started by an agent.
 - The logo's orange is fixed. It never follows the accent.
@@ -126,7 +127,7 @@ expect(contrast(t.text, t.accentWash)).toBeGreaterThanOrEqual(4.5);
 ```
 
       Also: `themeFor("light", "orange")` is the same object twice and equals `Colors.light`;
-      `linkLooksLikeText` is true only for lemon light and black in both schemes; `isAccentId("pink")` and
+      `linkLooksLikeText` is true only for lemon and black, in both schemes; `isAccentId("pink")` and
       `isAccentId(null)` are false; `error`, `success`, `warning`, `proteinAccent`, `badgeErrorText` are
       identical across all seven sets.
 

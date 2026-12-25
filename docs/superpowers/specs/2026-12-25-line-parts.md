@@ -137,7 +137,7 @@ Seven round swatches on Profile, right under Appearance. One tap recolours the w
 - Orange is the start. The choice is saved on the phone; an unknown saved value falls back to orange.
 - Each swatch shows `accentSolid` with the mic in `onAccent`. The chosen one has a ring in `text`, and its name is written underneath.
 - It is a radio group to a screen reader. Haptic: `detent`.
-- **Lemon in light and all black have black words**, so colour alone can't say "tap me" there: outline suggestions, underline links inside a sentence.
+- **Lemon and all black have words in the text colour**, so colour alone can't say "tap me" there: outline suggestions, underline links inside a sentence.
 - Errors, allergy badges, protein, carbs, fat, calories and food photos never change with it.
 
 ## Food
