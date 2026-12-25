@@ -108,7 +108,10 @@ async function* streamProReply(
       offerRecipe: offerOn,
       // A4: a read tool, so it does not depend on write-card mode.
       ...(params.familyRead && { familyRead: true }),
-      ...(params.historySearch && { historySearch: true }),
+      ...(params.historySearch && {
+        historySearch: true,
+        seenMessageIds: turn.replyMessageIds,
+      }),
       // Only in write-card mode, so the options are unchanged without it.
       ...(cards.enabled && {
         ...cardToolOptions(cards, intent),

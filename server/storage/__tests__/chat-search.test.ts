@@ -333,19 +333,22 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
   afterEach(rollbackTestTransaction);
   afterAll(closeTestPool);
 
-  /** The question itself, saved before the Coach looks. */
-  const ask = (text = "What about soup?") => say(text, { role: "user" });
   const look = (
     typed: string,
-    over: { from?: Date; until?: Date; limit?: number } = {},
+    over: {
+      from?: Date;
+      until?: Date;
+      limit?: number;
+      except?: number[];
+    } = {},
   ) =>
     findInCoachChat(user.id, { words: searchWords(typed), limit: 10, ...over });
 
-  it("finds what was said before the question, not the question", async () => {
-    const mine = await ask("I like soup");
+  it("finds what the caller doesn't already have", async () => {
+    const mine = await say("I like soup", { role: "user" });
     const reply = await say("Soup it is");
-    await ask();
-    const { results, hasMore } = await look("soup");
+    const seen = [await say("Soup again"), await say("What about soup?")];
+    const { results, hasMore } = await look("soup", { except: seen });
     expect(results.map((r) => r.messageId)).toEqual([reply, mine]);
     expect(hasMore).toBe(false);
   });
@@ -356,7 +359,6 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
     await line(id, "plans", "Soup for you");
     const only = await say("And this");
     await line(only, "plans", "Soup two", { forFamily: true });
-    await ask();
     // The person's own search still finds both.
     expect(await ids("soup two")).toEqual([only]);
     const { results } = await look("soup");
@@ -368,7 +370,6 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
   it("leaves food names to the food log, which knows what was deleted", async () => {
     const id = await say("Saved");
     await line(id, "meals", "Soup");
-    await ask();
     expect((await look("soup")).results).toEqual([]);
   });
 
@@ -378,7 +379,6 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
     const first = await say("First", { createdAt: at(6) });
     const last = await say("Last", { createdAt: at(9) });
     await say("Late", { createdAt: at(10) });
-    await ask();
     const { results } = await look("", { from: at(6), until: at(10) });
     expect(results.map((r) => r.messageId)).toEqual([last, first]);
     expect(results[1].text).toBe("First");
@@ -387,7 +387,6 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
   it("leaves out what the caller says to, by the whole message", async () => {
     const kept = await say("Soup tonight");
     await say(`Soup ${"and more ".repeat(80)} secret`);
-    await ask();
     const { results } = await findInCoachChat(user.id, {
       words: ["soup"],
       limit: 10,
@@ -398,7 +397,6 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
 
   it("says when there is more", async () => {
     for (let i = 0; i < 3; i++) await say(`Soup ${i}`);
-    await ask();
     const { results, hasMore } = await look("soup", { limit: 2 });
     expect(results.map((r) => r.text)).toEqual(["Soup 2", "Soup 1"]);
     expect(hasMore).toBe(true);
@@ -408,7 +406,6 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
     const other = await createTestUser(tx);
     await say("Soup", { conversationId: await chat(other) });
     await say("Soup", { conversationId: await chat(user, "recipe") });
-    await ask();
     expect((await look("soup")).results).toEqual([]);
   });
 });

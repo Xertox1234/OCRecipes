@@ -25,7 +25,6 @@ import {
 } from "drizzle-orm";
 import { getDayBounds, hasWords } from "./helpers";
 import { quotaDayBounds } from "./quota-day";
-import { hasEveryWord } from "../lib/chat-search-text";
 import { isUniqueViolation } from "../lib/db-errors";
 
 // ============================================================================
@@ -409,11 +408,7 @@ export async function findLoggedFood(
     )
     .orderBy(desc(dailyLogs.loggedAt), desc(dailyLogs.id))
     .limit(limit + 1);
-  return {
-    // The query's apostrophe matches any one character.
-    foods: rows.slice(0, limit).filter((r) => hasEveryWord(r.name, words)),
-    hasMore: rows.length > limit,
-  };
+  return { foods: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
 /**

@@ -201,9 +201,8 @@ const COACH_SNIPPET = 400;
  * What the Coach may read of its earlier chats with the user (search_history):
  * the messages with every word, or all with none, from `from` up to `until`,
  * newest first. All of it is sent to an AI model, so it leaves out a family
- * member's planned meals. The question being answered is already saved, so it
- * reads only what is before the user's newest message. `leaveOut` is asked of
- * each whole message.
+ * member's planned meals. `except` is the messages the model already has, the
+ * question itself among them; `leaveOut` is asked of each whole message.
  */
 export async function findInCoachChat(
   userId: string,
@@ -212,20 +211,26 @@ export async function findInCoachChat(
     from,
     until,
     limit,
+    except = [],
     leaveOut,
   }: {
     words: readonly string[];
     from?: Date;
     until?: Date;
     limit: number;
+    except?: readonly number[];
     leaveOut?: (message: string) => boolean;
   },
 ): Promise<ChatSearchResponse> {
   const stretch = sql`
-    AND m.id < (
-      SELECT max(q.id) FROM chat_messages q
-      JOIN chat_conversations qc ON qc.id = q.conversation_id
-      WHERE qc.user_id = ${userId} AND qc.type = 'coach' AND q.role = 'user')
+    ${
+      except.length
+        ? sql`AND m.id NOT IN (${sql.join(
+            except.map((id) => sql`${id}`),
+            sql`, `,
+          )})`
+        : sql``
+    }
     ${from ? sql`AND m.created_at >= ${from.toISOString()}` : sql``}
     ${until ? sql`AND m.created_at < ${until.toISOString()}` : sql``}`;
   return newestFirst(limit, undefined, async (last) => {

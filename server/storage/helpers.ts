@@ -8,15 +8,16 @@ export function escapeLike(str: string): string {
 }
 
 /**
- * Every word (from `searchWords`) is in the text; true of any with none. An
- * apostrophe matches any one character, so that it finds a curly one.
+ * Every word (from `searchWords`) is in the text; true of any with none. The
+ * two apostrophes count as one: phones type the curly one.
  */
 export function hasWords(text: SQL, words: readonly string[]): SQL {
   if (words.length === 0) return sql`true`;
+  const plain = sql`replace(${text}, ${"’"}, ${"'"})`;
   return sql.join(
     words.map(
       (w) =>
-        sql`${text} ILIKE ${`%${escapeLike(w).replace(APOSTROPHES, "_")}%`} ESCAPE '\\'`,
+        sql`${plain} ILIKE ${`%${escapeLike(w.replace(APOSTROPHES, "'"))}%`} ESCAPE '\\'`,
     ),
     sql` AND `,
   );

@@ -304,6 +304,8 @@ export async function* generateCoachProResponse(
     familyRead?: boolean;
     /** The Coach may look back at earlier messages and meals; a read tool too. */
     historySearch?: boolean;
+    /** The saved messages that `messages` holds, for looking back at others. */
+    seenMessageIds?: readonly number[];
     onWriteCardProposal?: ExecuteToolOptions["onWriteCardProposal"];
     planRecipePool?: ExecuteToolOptions["planRecipePool"];
     /** The prompt's clock; defaults to the real one. The Coach Pro eval pins it per case. */
@@ -641,7 +643,9 @@ export async function* generateCoachProResponse(
             tz,
             // Read tools: offered outside write-card mode too.
             ...(options?.familyRead ? { familyRead: true } : {}),
-            ...(options?.historySearch ? { historySearch: true } : {}),
+            ...(options?.historySearch
+              ? { historySearch: true, seenMessageIds: options.seenMessageIds }
+              : {}),
             // Write-card fields only in write-card mode.
             ...(options?.writeCards
               ? {

@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { executeToolCall, getToolDefinitions } from "../coach-tools";
 import { storage } from "../../storage";
 import { sanitizeUserInput } from "../../lib/ai-safety";
-import { SAFETY_CRISIS_FALLBACK_MESSAGE } from "@shared/constants/coach-safety-messages";
+import {
+  SAFETY_CRISIS_FALLBACK_MESSAGE,
+  SAFETY_REFUSAL_FALLBACK_MESSAGE,
+} from "@shared/constants/coach-safety-messages";
 
 vi.mock("../../storage", () => ({
   storage: { findInCoachChat: vi.fn(), findLoggedFood: vi.fn() },
@@ -17,7 +20,14 @@ const names = (opts: Parameters<typeof getToolDefinitions>[0]) =>
   getToolDefinitions(opts).map((t) => ("function" in t ? t.function.name : ""));
 
 describe("search_history (Coach v2 Phase 5)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-24T19:00:00Z"),
+    });
     vi.mocked(storage.findInCoachChat).mockReset();
     vi.mocked(storage.findInCoachChat).mockResolvedValue({
       results: [],
@@ -103,11 +113,37 @@ describe("search_history (Coach v2 Phase 5)", () => {
     );
   });
 
+  it.each(["2026-12-24", "2027-01-01", "9999-12-31"])(
+    "reads up to now when the last day is %s",
+    async (to) => {
+      expect(await look({ words: "soup", to })).not.toMatchObject({
+        error: true,
+      });
+      expect(
+        vi.mocked(storage.findLoggedFood).mock.calls[0][1].until,
+      ).toBeUndefined();
+    },
+  );
+
+  it("leaves out the messages the model already has", async () => {
+    await executeToolCall("search_history", { words: "soup" }, "user-1", {
+      tz: TZ,
+      historySearch: true,
+      seenMessageIds: [7, 9],
+    });
+    expect(storage.findInCoachChat).toHaveBeenCalledWith(
+      "user-1",
+      expect.objectContaining({ except: [7, 9] }),
+    );
+  });
+
   it("doesn't bring back a crisis message, or its reply", async () => {
     await look({ words: "soup" });
     const { leaveOut } = vi.mocked(storage.findInCoachChat).mock.calls[0][1];
     expect(leaveOut?.("No soup for me, I want to kill myself")).toBe(true);
     expect(leaveOut?.(SAFETY_CRISIS_FALLBACK_MESSAGE)).toBe(true);
+    expect(leaveOut?.("I made myself throw up after dinner")).toBe(true);
+    expect(leaveOut?.(SAFETY_REFUSAL_FALLBACK_MESSAGE)).toBe(true);
     expect(leaveOut?.("Soup tonight")).toBe(false);
   });
 

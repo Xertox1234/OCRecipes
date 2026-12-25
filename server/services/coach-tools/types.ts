@@ -98,6 +98,8 @@ export interface ExecuteToolOptions {
    * is refused without it; no write-card mode needed.
    */
   historySearch?: boolean;
+  /** The messages already in the prompt, which search_history leaves out. */
+  seenMessageIds?: readonly number[];
   /** Receives each validated write-tool call in write-card mode. */
   onWriteCardProposal?: (
     p: WriteCardProposal,

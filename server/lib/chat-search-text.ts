@@ -34,7 +34,27 @@ export function hasEveryWord(text: string, words: readonly string[]): boolean {
 const BEFORE = 40;
 const LENGTH = 160;
 
-/** A stretch of a message around the first word found, on one line. */
+/** The first place whose stretch has the most of the words. */
+function bestMatch(plain: string, words: readonly string[], length: number) {
+  const found = [...plain.matchAll(searchWordsPattern(words))];
+  let best = found[0];
+  let most = 0;
+  for (const [i, match] of found.entries()) {
+    const end = match.index + length - BEFORE;
+    const near = new Set<string>();
+    for (let j = i; j < found.length; j++) {
+      if (found[j].index + found[j][0].length > end) break;
+      near.add(found[j][0].toLowerCase());
+    }
+    if (near.size > most) {
+      most = near.size;
+      best = match;
+    }
+  }
+  return best;
+}
+
+/** A stretch of a message around the words found, on one line. */
 export function searchSnippet(
   text: string,
   words: readonly string[],
@@ -42,7 +62,7 @@ export function searchSnippet(
 ): string {
   const plain = text.replace(/\s+/g, " ").trim();
   if (plain.length <= length) return plain;
-  const found = searchWordsPattern(words).exec(plain);
+  const found = bestMatch(plain, words, length);
   const at = found?.index ?? 0;
   // Whole words only where there is a space to cut at, the found one inside.
   const space = at <= BEFORE ? -1 : plain.indexOf(" ", at - BEFORE - 1);

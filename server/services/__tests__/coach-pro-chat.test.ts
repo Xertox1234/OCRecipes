@@ -626,6 +626,45 @@ describe("handleCoachChat", () => {
       expect(passed).toEqual([{ role: "user", content: "What about dinner?" }]);
     });
 
+    it("tells the look back which messages the model already has", async () => {
+      const [asked, answered, now] = sitting();
+      // Too long to keep: trimmed from the prompt, so the look back may find it.
+      const long = createMockChatMessage({
+        role: "assistant",
+        content: "a long list ".repeat(4000),
+        createdAt: new Date("2026-12-16T17:58:00Z"),
+      });
+      const before = createMockChatMessage({
+        role: "user",
+        content: "List everything",
+        createdAt: new Date("2026-12-16T17:57:00Z"),
+      });
+      const rows = [asked, answered, before, long, now].map((m, i) => ({
+        ...m,
+        id: 10 + i,
+      }));
+      vi.mocked(storage.getChatMessages).mockResolvedValue(rows);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "What about dinner?",
+            isCoachPro: true,
+            mainConversation: true,
+            historySearch: true,
+          }),
+        ),
+      );
+      const call = vi.mocked(generateCoachProResponse).mock.calls[0];
+      expect(call[0].map((m) => m.content)).toEqual([
+        "List everything",
+        "What about dinner?",
+      ]);
+      expect(call[7]).toMatchObject({
+        historySearch: true,
+        seenMessageIds: [12, 14],
+      });
+    });
+
     it("keeps the main conversation's title on its first turn", async () => {
       vi.mocked(storage.getChatMessages).mockResolvedValue([
         createMockChatMessage({ role: "user", content: "Hi Coach" }),

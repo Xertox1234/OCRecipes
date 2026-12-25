@@ -387,7 +387,7 @@ describe("generateCoachProResponse", () => {
           undefined,
           undefined,
           undefined,
-          { writeCards, historySearch: true },
+          { writeCards, historySearch: true, seenMessageIds: [4, 5] },
         ),
       );
       expect(getToolDefinitions).toHaveBeenCalledWith(
@@ -397,7 +397,10 @@ describe("generateCoachProResponse", () => {
         "search_history",
         { words: "soup" },
         "user-1",
-        expect.objectContaining({ historySearch: true }),
+        expect.objectContaining({
+          historySearch: true,
+          seenMessageIds: [4, 5],
+        }),
       );
     },
   );

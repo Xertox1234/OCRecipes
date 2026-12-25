@@ -33,6 +33,16 @@ describe("searchSnippet", () => {
     expect(snippet.length).toBeLessThanOrEqual(162);
   });
 
+  it("is the first stretch with the most of the words", () => {
+    const text = `Soup is good. ${"before ".repeat(40)}red lentil soup ${"after ".repeat(40)}lentil soup`;
+    const snippet = searchSnippet(text, ["lentil", "soup"]);
+    expect(snippet).toMatch(/^…(before )+red lentil soup (after )+after…$/);
+    // One word often doesn't beat two once.
+    expect(
+      searchSnippet(`${"soup ".repeat(60)}lentil soup`, ["lentil", "soup"]),
+    ).toContain("lentil");
+  });
+
   it("keeps a word found at the very end", () => {
     const snippet = searchSnippet(`${"before ".repeat(40)}chicken`, [
       "chicken",

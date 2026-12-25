@@ -721,6 +721,10 @@ describe("nutrition storage", () => {
       await logFood("Mom's stew", 2);
       await logFood("Momos stew", 3);
       expect(await names(["mom's"])).toEqual(["Mom's stew", "Mom’s stew"]);
+      // What it doesn't match takes no place in the list.
+      expect(
+        await findLoggedFood(testUser.id, { words: ["mom's"], limit: 1 }),
+      ).toMatchObject({ foods: [{ name: "Mom's stew" }], hasMore: true });
     });
 
     it("says when there is more", async () => {
