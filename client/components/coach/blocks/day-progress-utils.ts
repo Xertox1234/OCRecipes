@@ -16,6 +16,7 @@ export interface DayProgressRow {
   text: string;
   /** How full the bar is, 0 to 1. */
   fraction: number;
+  /** Calories: more than 10% over the goal. A macro: over it at all. */
   over: boolean;
   /** For VoiceOver: "Protein: 82 of 150 grams". */
   spoken: string;
@@ -27,6 +28,14 @@ const ROWS = [
   { key: "carbs", label: "Carbs", unit: "g", unitWord: " grams" },
   { key: "fat", label: "Fat", unit: "g", unitWord: " grams" },
 ] as const;
+
+/** The weekly report's rule for a met calorie goal (weekly-report/facts.ts). */
+const CALORIES_TOLERANCE = 0.1;
+
+/** More than 10% over the goal: closer than that counts as on it. */
+export function caloriesOver(value: number, goal: number): boolean {
+  return Math.round(value) - goal > CALORIES_TOLERANCE * goal;
+}
 
 /** 1420.4 → "1,420". */
 function whole(n: number): string {
@@ -50,7 +59,10 @@ export function dayProgressRows(
         spoken: `${label}: ${whole(value)}${unitWord}, no goal set`,
       };
     }
-    const over = Math.round(value) > Math.round(goal);
+    const over =
+      key === "calories"
+        ? caloriesOver(value, goal)
+        : Math.round(value) > Math.round(goal);
     const fraction = Math.min(Math.round((value / goal) * 100) / 100, 1);
     return {
       label,

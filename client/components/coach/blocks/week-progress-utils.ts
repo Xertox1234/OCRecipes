@@ -8,6 +8,7 @@
  */
 import { toLocalDateString } from "@shared/lib/date";
 import type { WeekCaloriesResponse } from "@/hooks/useWeekCalories";
+import { caloriesOver } from "./day-progress-utils";
 
 export interface WeekBar {
   date: string;
@@ -24,9 +25,6 @@ export interface WeekBar {
   /** For VoiceOver: "Friday: 1,850 calories". */
   spoken: string;
 }
-
-/** The weekly report's rule for a met calorie goal (weekly-report/facts.ts). */
-const OVER_TOLERANCE = 0.1;
 
 /** 1420.4 → "1,420". */
 function whole(n: number): string {
@@ -94,7 +92,7 @@ export function weekBars(
       ? "Today"
       : d.toLocaleDateString("en-US", { weekday: "long" });
     const logged = value > 0;
-    const over = Math.round(value) - goal > OVER_TOLERANCE * goal;
+    const over = caloriesOver(value, goal);
     return {
       date,
       label,

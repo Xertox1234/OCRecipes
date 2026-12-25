@@ -34,6 +34,25 @@ describe("dayProgressRows", () => {
     expect(fat.over).toBe(true);
   });
 
+  it("counts calories as over only past 10% over, as the week card does", () => {
+    const at = (calories: number) =>
+      dayProgressRows({ ...TOTALS, calories }, { ...GOALS, calories: 1900 })[0];
+    expect(at(1960)).toMatchObject({
+      over: false,
+      spoken: "Calories: 1,960 of 1,900",
+    });
+    expect(at(2090.4).over).toBe(false);
+    expect(at(2091)).toMatchObject({
+      over: true,
+      spoken: "Calories: 2,091 of 1,900, over the goal",
+    });
+  });
+
+  it("counts a macro as over from the first gram", () => {
+    const rows = dayProgressRows({ ...TOTALS, fat: 68 }, GOALS);
+    expect(rows[3].over).toBe(true);
+  });
+
   it("shows a total with no goal (0) as just the total, never over", () => {
     const row = dayProgressRows(TOTALS, { ...GOALS, protein: 0 })[1];
     expect(row).toMatchObject({
