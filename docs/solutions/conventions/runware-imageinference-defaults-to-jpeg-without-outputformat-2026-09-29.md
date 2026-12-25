@@ -85,8 +85,9 @@ key with PNG bytes, the same defect this rule exists to prevent, just inverted. 
 - `server/lib/runware.ts` — `generateImage()` takes an optional `outputFormat?: "PNG"` (per-call,
   not a global default) vs. `removeBackground()` (always sets it, line 138); `saveImageBuffer()`
   takes and forwards an optional `ext`
-- `scripts/generate-app-assets.ts` — writes `generateImage()`'s buffer to `assets/images/icon.png`
-  and copies it to `assets/images/android-icon-foreground.png`; now requests `outputFormat: "PNG"`
+- `scripts/generate-app-assets.ts` — wrote `generateImage()`'s buffer to `assets/images/icon.png`
+  and copied it to `assets/images/android-icon-foreground.png`. Since 2026-12-25 it draws the logo
+  with `sharp` and no longer calls Runware
 - `server/services/cookbook-cover.ts` — `generateCookbookCover()`'s Runware branch passes
   `saveCookbookCover(buffer, "jpg")`
 - `server/scripts/backfill-recipe-images.ts` — `refreshInPlace()` derives the request via

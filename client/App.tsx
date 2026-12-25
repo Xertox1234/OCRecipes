@@ -1,5 +1,6 @@
-import React, { useEffect } from "react";
-import { StyleSheet, ActivityIndicator, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { StyleSheet, useColorScheme } from "react-native";
+import * as SplashScreen from "expo-splash-screen";
 import { NavigationContainer } from "@react-navigation/native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -32,7 +33,10 @@ import { linking, flushPendingNotificationUrl } from "@/navigation/linking";
 import { navigationRef } from "@/navigation/navigationRef";
 import { navigationThemeFor } from "@/navigation/navigation-theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { AuthProvider } from "@/context/AuthContext";
+import { Opening } from "@/components/Opening";
+import { Colors } from "@/constants/theme";
+import { AuthProvider, useAuthContext } from "@/context/AuthContext";
+import { useTheme } from "@/hooks/useTheme";
 import { PremiumProvider } from "@/context/PremiumContext";
 import { ThemeProvider, useThemePreference } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
@@ -50,6 +54,11 @@ import {
 } from "@/lib/notifications";
 import { initReporter, reportError } from "@/lib/reporter";
 import { logger } from "@/lib/logger";
+
+// The still picture stays until the moving opening is on screen in its place.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+// Android would fade it out over the opening, which has already begun to move.
+SplashScreen.setOptions({ duration: 0 });
 
 initReporter();
 installForegroundNotificationHandler();
@@ -127,6 +136,18 @@ function AppContent() {
   );
 }
 
+/** Tells the opening that the first screen is ready, and in which colour. */
+function OpeningGate({ onReady }: { onReady: (pageColour: string) => void }) {
+  const { isLoading } = useAuthContext();
+  const { theme } = useTheme();
+  useEffect(() => {
+    if (!isLoading) onReady(theme.backgroundRoot);
+  }, [isLoading, theme.backgroundRoot, onReady]);
+  return null;
+}
+
+const NoFallback = () => null;
+
 export default function App() {
   // Set up the Android notification channel once at app startup (no-op on
   // iOS). Coach reminder taps are routed through the `linking` config's
@@ -150,19 +171,28 @@ export default function App() {
     if (fontError) logger.error("Font loading failed:", fontError);
   }, [fontError]);
 
-  // A failed font load must not leave the spinner up forever — continue with
-  // the system fonts.
-  if (!fontsLoaded && !fontError) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  const systemPage =
+    Colors[useColorScheme() === "dark" ? "dark" : "light"].backgroundRoot;
+  const [page, setPage] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  const endOpening = useCallback(() => {
+    SplashScreen.hide();
+    setOpened(true);
+  }, []);
 
-  return (
+  // A failed or endless font load must not keep anyone out: continue with the
+  // system fonts.
+  const showApp = fontsLoaded || fontError !== null || opened;
+
+  const app = (
     <SafeAreaProvider>
-      <ErrorBoundary onError={(err) => reportError(err, "ErrorBoundary")}>
+      <ErrorBoundary
+        onError={(err) => {
+          reportError(err, "ErrorBoundary");
+          // The error screen is what there is to show.
+          setPage(systemPage);
+        }}
+      >
         <PersistQueryClientProvider
           client={queryClient}
           persistOptions={{
@@ -192,6 +222,7 @@ export default function App() {
             <PremiumProvider>
               <ThemeProvider>
                 <AppContent />
+                <OpeningGate onReady={setPage} />
               </ThemeProvider>
             </PremiumProvider>
           </AuthProvider>
@@ -199,15 +230,31 @@ export default function App() {
       </ErrorBoundary>
     </SafeAreaProvider>
   );
+
+  return (
+    <>
+      {showApp && app}
+      {!opened && (
+        <ErrorBoundary
+          FallbackComponent={NoFallback}
+          onError={(err) => {
+            reportError(err, "Opening");
+            endOpening();
+          }}
+        >
+          <Opening
+            ready={page !== null}
+            pageColour={page ?? systemPage}
+            onDone={endOpening}
+          />
+        </ErrorBoundary>
+      )}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
   },
 });

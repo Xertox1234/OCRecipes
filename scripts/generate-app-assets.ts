@@ -1,139 +1,108 @@
 /**
- * Generates OCRecipes app icon and splash screen using the Runware API.
+ * Draws the app icon and splash pictures from the logo (client/constants/logo.ts).
+ * No network, no key: the same files every time.
  *
  * Usage:
  *   npx tsx scripts/generate-app-assets.ts
- *
- * Outputs:
- *   assets/images/icon.png             (1024×1024, iOS app icon)
- *   assets/images/android-icon-foreground.png  (copy of icon)
- *   assets/images/favicon.png          (copy of icon)
- *   assets/images/splash-icon.png      (512×512, centered splash symbol)
  */
 
-import fs from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, "..");
-const ASSETS = path.join(ROOT, "assets/images");
+import { LOGO_BOWL, LOGO_COLOURS, LOGO_LINES } from "../client/constants/logo";
 
-// PNG magic bytes (89 50 4E 47) — validate before writing to disk to prevent
-// a corrupted API response from silently overwriting app assets.
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
-// 1 KB floor — rejects near-empty or truncated API responses
-const MIN_PNG_SIZE_BYTES = 1_024;
+const ASSETS_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../assets/images",
+);
 
-async function loadEnv(): Promise<void> {
-  try {
-    const { default: dotenv } = await import("dotenv");
-    dotenv.config({ path: path.join(ROOT, ".env") });
-  } catch {
-    // dotenv unavailable — rely on env being pre-set
-  }
+type Drawing = {
+  colours: keyof typeof LOGO_COLOURS;
+  /** Paint the set's background; without it the picture is see-through. */
+  background?: boolean;
+  /** Everything in white, for Android's themed icon. */
+  white?: boolean;
+  /** Size of the drawing in its box, around the middle. */
+  scale?: number;
+};
+
+type Asset = Drawing & { file: string; size: number };
+
+// Android's launchers cut the icon to a circle 33 from the middle of a 100 box.
+const ANDROID_SCALE = 0.74;
+
+export const ASSETS: Asset[] = [
+  { file: "icon.png", size: 1024, colours: "icon", background: true },
+  { file: "icon-dark.png", size: 1024, colours: "iconDark", background: true },
+  {
+    file: "icon-tinted.png",
+    size: 1024,
+    colours: "iconTinted",
+    background: true,
+  },
+  {
+    file: "android-icon-foreground.png",
+    size: 1024,
+    colours: "icon",
+    scale: ANDROID_SCALE,
+  },
+  {
+    file: "android-icon-monochrome.png",
+    size: 432,
+    colours: "icon",
+    white: true,
+    scale: ANDROID_SCALE,
+  },
+  { file: "splash-icon.png", size: 1024, colours: "icon" },
+  { file: "splash-icon-dark.png", size: 1024, colours: "iconDark" },
+  { file: "favicon.png", size: 48, colours: "icon", background: true },
+];
+
+export function iconSvg({
+  colours,
+  background = false,
+  white = false,
+  scale = 1,
+}: Drawing): string {
+  const set = LOGO_COLOURS[colours];
+  const lines = white ? "#FFFFFF" : set.lines;
+  const bowl = white ? "#FFFFFF" : set.bowl;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`,
+    background && set.background
+      ? `<rect width="100" height="100" fill="${set.background}"/>`
+      : "",
+    `<g transform="translate(50 50) scale(${scale}) translate(-50 -50)">`,
+    ...LOGO_LINES.map(
+      ({ x, y, width, height, radius }) =>
+        `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="${lines}"/>`,
+    ),
+    `<path d="${LOGO_BOWL}" fill="${bowl}"/>`,
+    `</g></svg>`,
+  ].join("");
 }
 
-async function loadRunware(): Promise<typeof import("../server/lib/runware")> {
-  return import("../server/lib/runware");
+export function renderAsset(asset: Asset): Promise<Buffer> {
+  const image = sharp(Buffer.from(iconSvg(asset)), {
+    // The SVG is 100 wide at 72 dpi, so this draws it at its final size.
+    density: (72 * asset.size) / 100,
+  }).resize(asset.size, asset.size);
+  // The App Store refuses an icon with an alpha channel.
+  return (asset.background ? image.removeAlpha() : image).png().toBuffer();
 }
 
 async function main(): Promise<void> {
-  await loadEnv();
-  const { generateImage, isRunwareConfigured } = await loadRunware();
-
-  if (!isRunwareConfigured) {
-    throw new Error("RUNWARE_API_KEY is not set in .env");
+  for (const asset of ASSETS) {
+    await fs.writeFile(
+      path.join(ASSETS_DIR, asset.file),
+      await renderAsset(asset),
+    );
+    console.log(`✓ ${asset.file}`);
   }
-
-  async function generate(opts: {
-    prompt: string;
-    negativePrompt?: string;
-    width: number;
-    height: number;
-    outputPath: string;
-  }): Promise<Buffer> {
-    console.log(`\n→ Generating: ${path.basename(opts.outputPath)}`);
-    console.log(`  ${opts.prompt.slice(0, 120)}...`);
-
-    const buf = await generateImage({
-      prompt: opts.prompt,
-      negativePrompt: opts.negativePrompt,
-      width: opts.width,
-      height: opts.height,
-      // Every asset this script writes goes to a `.png` path — request real
-      // PNG bytes rather than let Runware's un-set default (JPEG) mismatch
-      // the extension (this is what the PNG_MAGIC check below now enforces).
-      outputFormat: "PNG",
-    });
-    if (!buf)
-      throw new Error(
-        `Runware returned no image for ${path.basename(opts.outputPath)}`,
-      );
-
-    // Validate PNG magic bytes and minimum size before writing to disk.
-    // A corrupted or malformed API response would otherwise silently overwrite app assets.
-    if (buf.length < 4 || !buf.slice(0, 4).equals(PNG_MAGIC)) {
-      throw new Error(
-        `Runware response for ${path.basename(opts.outputPath)} is not a valid PNG (bad magic bytes)`,
-      );
-    }
-    if (buf.length < MIN_PNG_SIZE_BYTES) {
-      throw new Error(
-        `Runware response for ${path.basename(opts.outputPath)} is too small (${buf.length} bytes) — likely corrupted`,
-      );
-    }
-
-    // Guard against path traversal: outputPath must resolve within ASSETS (L18).
-    const resolvedOutput = path.resolve(opts.outputPath);
-    if (
-      !resolvedOutput.startsWith(ASSETS + path.sep) &&
-      resolvedOutput !== ASSETS
-    ) {
-      throw new Error(
-        `Output path ${opts.outputPath} is outside the assets directory — refusing to write`,
-      );
-    }
-
-    fs.writeFileSync(resolvedOutput, buf);
-    console.log(`  ✓ Saved (${(buf.length / 1024).toFixed(0)} KB)`);
-    return buf;
-  }
-
-  // Main app icon: food photography + scan element
-  const iconBuf = await generate({
-    prompt:
-      "Professional mobile app icon, top-down overhead shot of a beautiful terracotta ceramic bowl overflowing with vibrant fresh ingredients — cherry tomatoes, fresh basil leaves, lemon wedge, golden grains — arranged on warm parchment linen, thin burnt-orange circular scan-frame lines overlaid suggesting a camera viewfinder, clean editorial food photography, sharp focus, warm natural light, no text, perfectly centered, square composition",
-    negativePrompt:
-      "text, watermark, logo, labels, letters, words, blurry, cartoon, illustration, purple, pink, cold blue, dark background, multiple bowls, cutlery, human hands, border, frame box",
-    width: 1024,
-    height: 1024,
-    outputPath: path.join(ASSETS, "icon.png"),
-  });
-
-  // Android foreground and favicon are same image
-  fs.writeFileSync(path.join(ASSETS, "android-icon-foreground.png"), iconBuf);
-  console.log("  ✓ Copied → android-icon-foreground.png");
-  fs.writeFileSync(path.join(ASSETS, "favicon.png"), iconBuf);
-  console.log("  ✓ Copied → favicon.png");
-
-  // Splash screen icon: minimal centered symbol, works on both light and dark splash BG
-  await generate({
-    prompt:
-      "Minimal flat icon on pure white background, a clean elegant symbol combining a camera aperture with fork tines arranged in a starburst, warm terracotta burnt-orange color, flat vector-style illustration, perfectly centered, bold graphic mark, no gradients, no shadows, no text, isolated symbol, lots of white space around it",
-    negativePrompt:
-      "text, watermark, letters, words, multiple objects, photograph, realistic photo, purple, blue, green, complex background, gradient, shadow, dark background",
-    width: 512,
-    height: 512,
-    outputPath: path.join(ASSETS, "splash-icon.png"),
-  });
-
-  console.log(
-    "\n✓ All assets generated. Rebuild with `npx expo run:ios` to see splash changes.",
-  );
 }
 
-main().catch((err: unknown) => {
-  console.error("Generation failed:", err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (process.argv[1]?.endsWith("generate-app-assets.ts")) {
+  void main();
+}
