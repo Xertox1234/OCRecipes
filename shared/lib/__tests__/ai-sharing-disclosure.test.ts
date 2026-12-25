@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { AI_SHARED_DATA, AI_SHARING_VERSION } from "../ai-sharing";
+import {
+  AI_SHARED_DATA,
+  AI_SHARING_VERSION,
+  UNVERSIONED_AI_SHARING_VERSION,
+  isAiSharingOutdated,
+} from "../ai-sharing";
 
 describe("AI-sharing disclosure", () => {
   it("names the weekly report's week of food totals and recipe titles", () => {
@@ -30,6 +35,26 @@ describe("AI-sharing disclosure", () => {
       "For Coach voice calls: your voice as audio, with what you say and what Coach knows about you, sent to OpenAI",
     );
     expect(AI_SHARING_VERSION).not.toBe("2026-12-06");
-    expect(AI_SHARING_VERSION).toBe("2026-12-06.2");
+  });
+
+  // Owner, 2026-12-24: the exact words, and everyone is asked once more.
+  it("names looking back and the day notes, and is versioned after them", () => {
+    expect(AI_SHARED_DATA).toContain(
+      "Your earlier Coach messages and meals, when Coach looks back at them, and short notes about the days you've chatted",
+    );
+    expect(AI_SHARING_VERSION).toBe("2026-12-24");
+    expect(UNVERSIONED_AI_SHARING_VERSION).toBe("2026-12-06.2");
+  });
+
+  it.each([
+    ["a yes to the older list", true, "2026-12-06.2", true],
+    ["a yes with no version on record", true, null, true],
+    ["a yes to this list", true, AI_SHARING_VERSION, false],
+    ["a yes to a newer list", true, "2999-01-01", false],
+    ["a no", false, null, false],
+  ])("asks again after %s: %s", (_name, allowed, version, outdated) => {
+    expect(isAiSharingOutdated({ allowed, answered: true, version })).toBe(
+      outdated,
+    );
   });
 });

@@ -1,19 +1,25 @@
 // @vitest-environment jsdom
 import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { AI_RECIPIENTS, AI_SHARED_DATA } from "@shared/lib/ai-sharing";
+import {
+  AI_RECIPIENTS,
+  AI_SHARED_DATA,
+  AI_SHARING_VERSION,
+  type AiSharingStatus,
+} from "@shared/lib/ai-sharing";
 
 import { renderComponent } from "../../../test/utils/render-component";
 import AiSharingScreen from "../AiSharingScreen";
 
-const { mockAnswer, mockToast, nav } = vi.hoisted(() => ({
+const { mockAnswer, mockToast, nav, sharing } = vi.hoisted(() => ({
   mockAnswer: vi.fn(),
   mockToast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   nav: { canGoBack: vi.fn(), goBack: vi.fn() },
+  sharing: { status: undefined as AiSharingStatus | undefined },
 }));
 
 vi.mock("@/hooks/useAiSharing", () => ({
-  useAiSharing: () => ({ status: undefined, answer: mockAnswer }),
+  useAiSharing: () => ({ status: sharing.status, answer: mockAnswer }),
 }));
 vi.mock("@/context/ToastContext", () => ({ useToast: () => mockToast }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => nav }));
@@ -25,6 +31,7 @@ vi.mock("@/lib/logger", () => ({
 describe("AiSharingScreen", () => {
   beforeEach(() => {
     mockAnswer.mockReset().mockResolvedValue(undefined);
+    sharing.status = undefined;
     nav.canGoBack.mockReset().mockReturnValue(false);
     nav.goBack.mockReset();
     mockToast.info.mockReset();
@@ -40,6 +47,32 @@ describe("AiSharingScreen", () => {
     for (const item of AI_SHARED_DATA) {
       expect(screen.getByText(`• ${item}`)).toBeDefined();
     }
+  });
+
+  it("says why it asks again, only to someone who said yes to an older list", () => {
+    const changed = /this list has changed since you said yes/i;
+    const yes = { allowed: true, answered: true };
+    sharing.status = { ...yes, version: "2026-12-06.2" };
+    const { unmount } = renderComponent(<AiSharingScreen />);
+    expect(screen.getByText(changed)).toBeDefined();
+    unmount();
+
+    sharing.status = { ...yes, version: AI_SHARING_VERSION };
+    renderComponent(<AiSharingScreen />);
+    expect(screen.queryByText(changed)).toBeNull();
+  });
+
+  // AI is on for this person: the second button must not turn it off.
+  it("offers Not now to someone who said yes to an older list, which changes nothing", () => {
+    sharing.status = { allowed: true, answered: true, version: "2026-12-06.2" };
+    nav.canGoBack.mockReturnValue(true);
+    renderComponent(<AiSharingScreen />);
+    expect(screen.queryByText("Keep AI off")).toBeNull();
+    expect(screen.queryByText(/before anything is sent/i)).toBeNull();
+
+    fireEvent.click(screen.getByText("Not now"));
+    expect(mockAnswer).not.toHaveBeenCalled();
+    expect(nav.goBack).toHaveBeenCalledTimes(1);
   });
 
   it("records a yes", async () => {

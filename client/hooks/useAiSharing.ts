@@ -1,6 +1,9 @@
 import { useCallback } from "react";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AiSharingStatus } from "@shared/lib/ai-sharing";
+import {
+  AI_SHARING_VERSION,
+  type AiSharingStatus,
+} from "@shared/lib/ai-sharing";
 
 import { apiRequest } from "@/lib/query-client";
 import { QUERY_KEYS } from "@/lib/query-keys";
@@ -50,7 +53,11 @@ export function useAiSharing(enabled = true) {
   /** Records the answer. Rejects when the request fails. */
   const answer = useCallback(
     async (allowed: boolean) => {
-      const res = await apiRequest("PUT", "/api/user/ai-sharing", { allowed });
+      const res = await apiRequest("PUT", "/api/user/ai-sharing", {
+        allowed,
+        // The list this app shows, which may be older than the server's.
+        version: AI_SHARING_VERSION,
+      });
       const next = (await res.json()) as AiSharingStatus;
       queryClient.setQueryData(QUERY_KEYS.aiSharing, next);
       // Turning it on unblocks every AI-backed query that failed while off.
