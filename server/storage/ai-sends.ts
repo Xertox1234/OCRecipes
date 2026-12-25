@@ -1,6 +1,11 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { type AiSend, type InsertAiSend, aiSends } from "@shared/schema";
+import {
+  type AiSend,
+  type InsertAiSend,
+  aiSends,
+  chatMessages,
+} from "@shared/schema";
 import { db } from "../db";
 import { AI_SENDS_RETENTION_DAYS, cutoffFor } from "../lib/retention-policy";
 
@@ -31,10 +36,18 @@ export async function recordAiSend(
 ): Promise<void> {
   await db
     .insert(aiSends)
-    .values(send)
+    .values({
+      ...send,
+      // Null when the message is already deleted: that must not cost the
+      // entry. The lock holds off a delete until this row is in.
+      messageId:
+        send.messageId === null
+          ? null
+          : sql`(SELECT ${chatMessages.id} FROM ${chatMessages} WHERE ${chatMessages.id} = ${send.messageId} FOR KEY SHARE)`,
+    })
     .onConflictDoUpdate({
       target: [aiSends.userId, aiSends.requestId, aiSends.occasion],
-      // Not message_id: the message may have been deleted since.
+      // Not message_id: the event keeps the one it began with.
       set: {
         sent: merged(aiSends.sent, "sent"),
         lookedUp: merged(aiSends.lookedUp, "looked_up"),

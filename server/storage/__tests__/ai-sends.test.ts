@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "@shared/schema";
 import { aiSends, chatConversations, chatMessages } from "@shared/schema";
@@ -139,5 +140,19 @@ describe("ai_sends (real DB)", () => {
     expect(sends).toHaveLength(1);
     expect(sends[0].messageId).toBeNull();
     expect(sends[0].sent).toHaveLength(2);
+
+    // Nor does it cost a new event its entry.
+    await send({ messageId: message.id, occasion: "picture" });
+    const [picture] = (await listAiSends(user.id)).sends;
+    expect(picture).toMatchObject({ occasion: "picture", messageId: null });
+  });
+
+  it("orders its index as the page and the migration do", () => {
+    const { indexes } = getTableConfig(aiSends);
+    const byUser = indexes.find((i) => i.config.name === "ai_sends_user_idx");
+    expect(byUser?.config.columns.at(-1)).toMatchObject({
+      name: "id",
+      indexConfig: { order: "desc", nulls: "first" },
+    });
   });
 });

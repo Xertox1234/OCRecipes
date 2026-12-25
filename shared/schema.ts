@@ -2962,7 +2962,9 @@ export const aiSends = pgTable(
       table.requestId,
       table.occasion,
     ),
-    index("ai_sends_user_idx").on(table.userId, table.id.desc()),
+    // `.nullsFirst()`: the order `desc()` gives the page (see
+    // chat_messages_conv_created_id_idx).
+    index("ai_sends_user_idx").on(table.userId, table.id.desc().nullsFirst()),
     // Deleting a message looks for its entry.
     index("ai_sends_message_idx")
       .on(table.messageId)
