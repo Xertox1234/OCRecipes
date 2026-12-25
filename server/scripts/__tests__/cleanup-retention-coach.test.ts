@@ -16,7 +16,7 @@ import {
 } from "../../../test/db-test-utils";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "@shared/schema";
-import { coachWeeklyReports, pendingReminders } from "@shared/schema";
+import { aiSends, coachWeeklyReports, pendingReminders } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import {
   createMockWeeklyFacts,
@@ -33,6 +33,7 @@ const { purgeCoachRows } = await import("../cleanup-retention");
 const {
   COACH_WEEKLY_REPORTS_RETENTION_DAYS,
   ACKNOWLEDGED_REMINDERS_RETENTION_DAYS,
+  AI_SENDS_RETENTION_DAYS,
 } = await import("../../lib/retention-policy");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -55,6 +56,27 @@ describe("purgeCoachRows (real DB)", () => {
   it("uses the windows the owner chose", () => {
     expect(COACH_WEEKLY_REPORTS_RETENTION_DAYS).toBe(730);
     expect(ACKNOWLEDGED_REMINDERS_RETENTION_DAYS).toBe(90);
+    expect(AI_SENDS_RETENTION_DAYS).toBe(90);
+  });
+
+  it("drops what was sent to AI after 90 days, for active users too", async () => {
+    const active = await createTestUser(tx);
+    const now = new Date();
+    const row = (requestId: string, days: number) => ({
+      userId: active.id,
+      requestId,
+      occasion: "coach" as const,
+      createdAt: new Date(now.getTime() - days * DAY_MS),
+    });
+    await tx.insert(aiSends).values([row("old", 91), row("recent", 89)]);
+
+    await purgeCoachRows(tx, now, [active.id], 1);
+
+    const left = await tx
+      .select({ requestId: aiSends.requestId })
+      .from(aiSends)
+      .where(eq(aiSends.userId, active.id));
+    expect(left).toEqual([{ requestId: "recent" }]);
   });
 
   it("drops weekly reports older than 2 years, sparing active users", async () => {

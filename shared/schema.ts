@@ -39,6 +39,7 @@ import type {
   ReminderType,
   NotificationPrefs,
 } from "./types/reminders";
+import type { AiSendOccasion } from "./lib/ai-sends";
 import type { MeasurementUnit } from "./lib/units";
 import type { HealthConsentEvent } from "./lib/health-consent";
 import type { AiSharingEvent } from "./lib/ai-sharing";
@@ -2927,6 +2928,50 @@ export const notificationSends = pgTable(
 
 export type NotificationSend = typeof notificationSends.$inferSelect;
 export type InsertNotificationSend = typeof notificationSends.$inferInsert;
+
+/**
+ * The log of what was sent to AI companies: one row per event, naming kinds of
+ * data and companies, never the words, photos or figures. Kept 90 days.
+ * Spec: docs/superpowers/specs/2026-12-25-ai-send-log-design.md.
+ */
+export const aiSends = pgTable(
+  "ai_sends",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    /** The HTTP request, or an id of its own for work that has none. */
+    requestId: text("request_id").notNull(),
+    occasion: text("occasion").notNull().$type<AiSendOccasion>(),
+    sent: text("sent").array().default([]).notNull(),
+    /** What the Coach looked up with its tools. */
+    lookedUp: text("looked_up").array().default([]).notNull(),
+    companies: text("companies").array().default([]).notNull(),
+    /** The user's chat message, to open the chat there. */
+    messageId: integer("message_id").references(() => chatMessages.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("ai_sends_event_idx").on(
+      table.userId,
+      table.requestId,
+      table.occasion,
+    ),
+    index("ai_sends_user_idx").on(table.userId, table.id.desc()),
+    // Deleting a message looks for its entry.
+    index("ai_sends_message_idx")
+      .on(table.messageId)
+      .where(sql`${table.messageId} IS NOT NULL`),
+  ],
+);
+
+export type AiSend = typeof aiSends.$inferSelect;
+export type InsertAiSend = typeof aiSends.$inferInsert;
 
 /**
  * Coach weekly report — one row per (user, week). Facts are frozen when the

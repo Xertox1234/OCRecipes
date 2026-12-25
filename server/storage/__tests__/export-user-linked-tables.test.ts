@@ -17,6 +17,7 @@ import {
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type * as schema from "@shared/schema";
 import {
+  aiSends,
   chatConversations,
   coachResponseCache,
   coachWriteCards,
@@ -111,6 +112,13 @@ async function seed(owner: schema.User, tag: string) {
     category: "weekly_report",
     sentAt: new Date(),
   });
+  await tx.insert(aiSends).values({
+    userId: owner.id,
+    requestId: `request-${tag}`,
+    occasion: "coach",
+    sent: [`goals ${tag}`],
+    companies: ["OpenRouter"],
+  });
   await tx.insert(userGroceryDefaults).values({
     userId: owner.id,
     nameKey: `sauce ${tag}`,
@@ -162,6 +170,13 @@ describe("data export — user-linked tables added for privacy audit M6", () => 
       category: "weekly_report",
     });
 
+    expect(data.sentToAi).toHaveLength(1);
+    expect(data.sentToAi[0]).toMatchObject({
+      occasion: "coach",
+      sent: ["goals mine"],
+      companies: ["OpenRouter"],
+    });
+
     expect(data.groceryLists.defaults).toHaveLength(1);
     expect(data.groceryLists.defaults[0]).toMatchObject({
       nameKey: "sauce mine",
@@ -182,6 +197,7 @@ describe("data export — user-linked tables added for privacy audit M6", () => 
     });
     expect(text).not.toContain("token-mine");
     expect(text).not.toContain("subject-mine");
+    expect(text).not.toContain("request-mine");
     expect(text).not.toContain("profile-mine");
     expect(text).not.toContain("meal-key-mine");
     expect(text).not.toContain("question-hash-mine");

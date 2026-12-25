@@ -42,6 +42,11 @@ export const COACH_WEEKLY_REPORTS_RETENTION_DAYS = DAILY_LOGS_RETENTION_DAYS;
  * unacknowledged one is never purged here (owner ruling 2026-11-29).
  */
 export const ACKNOWLEDGED_REMINDERS_RETENTION_DAYS = 90;
+/**
+ * The log of what was sent to AI companies goes after 90 days by `created_at`,
+ * with no active-user exemption (owner ruling 2026-12-25).
+ */
+export const AI_SENDS_RETENTION_DAYS = 90;
 
 /**
  * Interaction note — daily_logs ↔ scanned_items cascade:

@@ -51,6 +51,7 @@ function buildExport() {
     cookbookCoverCandidates: [],
     usageLogs: { recipeFinderClaims: [], cookbookCoverGenerations: [] },
     notificationsSent: [],
+    sentToAi: [],
     chatMessageReports: [],
     recipeReports: [],
   };
