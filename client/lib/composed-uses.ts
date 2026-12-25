@@ -82,7 +82,7 @@ export const tapped = (key: string, patch: Partial<ButtonUse>): void =>
 
 /**
  * The next message went out from the chat, which ends every Undo, sent or
- * failed. Words spoken in a voice call don't come through here.
+ * failed. What a voice call answers by itself doesn't come through here.
  */
 export const messageSent = (): void =>
   setState({ ...state, sends: state.sends + 1 });

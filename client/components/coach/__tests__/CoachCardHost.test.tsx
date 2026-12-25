@@ -429,7 +429,8 @@ describe("CoachCardHost", () => {
         onWriteCardEdit={vi.fn()}
       />
     );
-    const open = () => screen.queryByText("card composed_card read-only");
+    // Not only drawn: "try again" needs its button.
+    const open = () => screen.queryByText(/card composed_card active/);
     const key = buttonKey({ messageId: 5, blockIndex: 1 }, "main", 0);
 
     it("folds on an older reply", () => {
@@ -438,7 +439,7 @@ describe("CoachCardHost", () => {
       expect(screen.getByRole("button")).toBeTruthy();
     });
 
-    it("stays open for what a tap during the answer did, until the next message", () => {
+    it("stays open and acts after a tap during the answer, until the next message", () => {
       act(() => messageSent());
       const { rerender } = renderComponent(composed(true));
       act(() => tapped(key, { busy: "save" }));

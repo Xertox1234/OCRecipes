@@ -97,8 +97,8 @@ function CoachCardHostInner({
     if (justOpened !== null) focusForScreenReader(openedRef);
   }, [justOpened]);
 
-  // Tapped while the Coach answered: it stays open for what came of that,
-  // and its Undo, until the next message.
+  // Tapped while the Coach answered: it stays open and acts until the next
+  // message, for its Undo, or to try again after a failure.
   const tappedPlaces = useTappedPlaces(messageId);
   const isTapped = (block: CoachBlock, index: number) =>
     block.type === "composed_card" &&
@@ -206,10 +206,10 @@ function CoachCardHostInner({
         if (isLiveCard(block)) {
           return slot("card", card(block, index, true));
         }
-        if (live) {
+        if (live || isTapped(block, index)) {
           return slot("card", card(block, index, true));
         }
-        if (drawsOwnLine(block) || isTapped(block, index)) {
+        if (drawsOwnLine(block)) {
           return slot("card", card(block, index, false));
         }
         if (!shownWhenFolded(block)) return null;
