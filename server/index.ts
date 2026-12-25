@@ -40,6 +40,7 @@ import {
 import { corsMiddleware } from "./lib/cors";
 import { requestContextMiddleware } from "./lib/request-context";
 import { installAiSharingLookup } from "./lib/ai-sharing-gate";
+import { installAiSendWriter } from "./lib/ai-send-log";
 import { storage } from "./storage";
 import { bodyShapeBudget } from "./middleware/body-shape-budget";
 import { installContractSnapshotMiddleware } from "./lib/contract-snapshot";
@@ -195,6 +196,8 @@ function startServer() {
   // sharing. The gate lives in lib/ (a leaf), so storage is handed to it here,
   // next to the request context it reads the user from.
   installAiSharingLookup(storage.isAiSharingAllowed);
+  // The same for the log of what was sent to AI companies.
+  installAiSendWriter(storage.recordAiSend);
   // Dev-only, opt-in (CONTRACT_SNAPSHOT=1) — see server/lib/contract-snapshot.ts and
   // docs/research/2026-07-05-pg-lab-roadmap.md (PG Lab Batch C).
   installContractSnapshotMiddleware(app);

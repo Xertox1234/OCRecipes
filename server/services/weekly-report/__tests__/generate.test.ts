@@ -5,6 +5,7 @@ import { writeWeeklyReport } from "../writer";
 import { createMockWeeklyFacts } from "../../../__tests__/factories";
 import { isAiSharingAllowedFor } from "../../../lib/ai-sharing-gate";
 import { logger } from "../../../lib/logger";
+import { getRequestContext } from "../../../lib/request-context";
 import {
   generateWeeklyReportForUser,
   sendDueWeeklyReportPushes,
@@ -108,6 +109,22 @@ beforeEach(() => {
 const inserted = () => s.insertWeeklyReport.mock.calls[0][1];
 
 describe("generateWeeklyReportForUser", () => {
+  // Nobody is signed in here, and the log of what was sent needs the owner.
+  it("writes each report as its own user, with an id of its own", async () => {
+    const seen: (string | null | undefined)[][] = [];
+    vi.mocked(writeWeeklyReport).mockImplementation(async () => {
+      const ctx = getRequestContext();
+      seen.push([ctx?.userId, ctx?.requestId]);
+      return { content, source: "ai", aiFault: null };
+    });
+    await generateWeeklyReportForUser("u1", NOW, TZ);
+    await generateWeeklyReportForUser("u2", NOW, TZ);
+    expect(seen.map(([userId]) => userId)).toEqual(["u1", "u2"]);
+    expect(seen[0][1]).toBeTruthy();
+    expect(seen[0][1]).not.toBe(seen[1][1]);
+    expect(getRequestContext()).toBeUndefined();
+  });
+
   it("skips a free user without writing anything", async () => {
     s.getEffectiveTierForUser.mockResolvedValue("free");
     expect(await generateWeeklyReportForUser("u1", NOW, TZ)).toBe(

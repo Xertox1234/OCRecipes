@@ -1,6 +1,7 @@
 import { toFile } from "openai";
 import { getOpenAI, OPENAI_TIMEOUT_HEAVY_MS } from "../lib/openai";
 import { assertAiSharingAllowed } from "../lib/ai-sharing-gate";
+import { logAiSend } from "../lib/ai-send-log";
 
 /**
  * Transcribes an audio buffer using OpenAI Whisper API.
@@ -18,6 +19,7 @@ export async function transcribeAudio(
 
   let text: string;
   try {
+    logAiSend("transcription", ["openai"]);
     const transcription = await getOpenAI().audio.transcriptions.create(
       {
         file,

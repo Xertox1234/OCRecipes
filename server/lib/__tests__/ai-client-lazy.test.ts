@@ -110,4 +110,32 @@ describe("aiChat AI-sharing permission", () => {
     expect(result).toBeInstanceOf(AiSharingRequiredError);
     expect(create).not.toHaveBeenCalled();
   });
+
+  it("logs a signed-in user's request, and nothing when it is refused", async () => {
+    const { runForUser } = await import("../request-context");
+    const { installAiSharingLookup } = await import("../ai-sharing-gate");
+    const { installAiSendWriter } = await import("../ai-send-log");
+    const { aiChat } = await import("../ai-client");
+    const saved = { ...process.env };
+    process.env.OPENROUTER_API_KEY = "sk-stub";
+    create.mockResolvedValue({ choices: [{ message: { content: "hi" } }] });
+    const writer = vi.fn().mockResolvedValue(undefined);
+    installAiSendWriter(writer);
+
+    installAiSharingLookup(async () => false);
+    await expect(
+      runForUser("user-1", () => aiChat(FEATURE, PARAMS)),
+    ).rejects.toThrow();
+    expect(writer).not.toHaveBeenCalled();
+
+    installAiSharingLookup(async () => true);
+    writer.mockRejectedValue(new Error("db down"));
+    await expect(
+      runForUser("user-1", () => aiChat(FEATURE, PARAMS)),
+    ).resolves.toBeDefined();
+    expect(writer).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1", occasion: "photo_scan" }),
+    );
+    process.env = saved;
+  });
 });
