@@ -140,6 +140,25 @@ describe("useAiSends", () => {
     expect(result.current.isOutdated).toBe(false);
   });
 
+  it("a refresh by itself that fails isn't blamed on the older entries", async () => {
+    answer(page([5], 5));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    answer(page([4]));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.sends).toHaveLength(2));
+
+    let fail = (_: Error) => {};
+    apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3));
+    expect(result.current.more).toBe("idle");
+    act(() => fail(new Error("no")));
+    await waitFor(() => expect(result.current.isOutdated).toBe(true));
+    expect(result.current.more).toBe("idle");
+  });
+
   it("is not kept on the phone", async () => {
     answer(page([1]));
     const { result, queryClient } = setup();
