@@ -139,14 +139,15 @@ const styles = StyleSheet.create({
   },
   swatches: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "space-between",
-    // The circles, not their targets, reach the row's edges. It also makes
-    // room for all seven on a 375pt phone.
+    // The circles, not their targets, reach the row's edges.
     marginHorizontal: -(TARGET - CIRCLE) / 2 + RING,
   },
   target: {
-    width: TARGET,
+    // Narrower than 44 on a phone under about 374 wide, so all seven stay on
+    // one row (42 at 360).
+    flex: 1,
+    maxWidth: TARGET,
     height: TARGET,
     alignItems: "center",
     justifyContent: "center",
