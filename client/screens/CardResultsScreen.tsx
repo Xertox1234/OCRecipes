@@ -41,6 +41,16 @@ const FINDER: FinderContext = {
 };
 const CHOICES: AdjustChoicesStore = new Map();
 
+/** What to draw next, or null when the script does not answer. */
+async function fetchStep(query: string): Promise<PictureStep | null> {
+  try {
+    const res = await fetch(STEP_URL + query);
+    return (await res.json()) as PictureStep;
+  } catch {
+    return null;
+  }
+}
+
 /** Every read stays off, the ones that bring their own fetch too. */
 function quietClient(): QueryClient {
   const client = new QueryClient({
@@ -71,17 +81,15 @@ export default function CardResultsScreen() {
   const undoClock = useRef<(() => void) | null>(null);
 
   const ask = useCallback(async (query: string) => {
-    try {
-      const res = await fetch(STEP_URL + query);
-      const next = (await res.json()) as PictureStep;
-      if (!open.current) return;
-      // Before the first card is drawn, so none sees the real day.
-      if (!next.done) undoClock.current ??= startClockAt(new Date(next.now));
-      setFailed(false);
-      setStep(next);
-    } catch {
-      if (open.current) setFailed(true);
+    const next = await fetchStep(query);
+    if (!open.current) return;
+    setFailed(!next);
+    if (!next) return;
+    // Before the first card is drawn, so none sees the real day.
+    if (!next.done && !undoClock.current) {
+      undoClock.current = startClockAt(new Date(next.now));
     }
+    setStep(next);
   }, []);
 
   useEffect(() => {
