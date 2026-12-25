@@ -8,6 +8,7 @@
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -23,7 +24,12 @@ import {
   type ViewInstance,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useIsFocused, useNavigation } from "@react-navigation/native";
+import {
+  type RouteProp,
+  useIsFocused,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CoachChatBase } from "@/components/coach/CoachChatBase";
@@ -154,6 +160,7 @@ import {
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { getDeviceTimezone } from "@/lib/timezone";
 import { keepUnsent } from "@/screens/coach-home-utils";
+import type { ChatStackParamList } from "@/navigation/ChatStackNavigator";
 import type { CoachChatNavigationProp } from "@/types/navigation";
 import {
   MAX_FONT_SCALE_CONSTRAINED,
@@ -241,6 +248,7 @@ export default function CoachHomeScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const navigation = useNavigation<CoachChatNavigationProp>();
+  const route = useRoute<RouteProp<ChatStackParamList, "CoachPro">>();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const menuButtonRef = useRef<ViewInstance>(null);
@@ -376,6 +384,8 @@ export default function CoachHomeScreen() {
     dropStep();
     search.end();
   };
+  // The message another screen opened the chat on, outlined like a result.
+  const [openedId, setOpenedId] = useState<number | null>(null);
   const jumped = useRef(false);
   const claimFocus = useCallback(() => {
     const first = jumped.current;
@@ -575,17 +585,48 @@ export default function CoachHomeScreen() {
     if (plusMenu.open) plusMenu.close({ picked: true });
     sheets.openSearch(button);
   };
-  const goToResult = async (messageId: number): Promise<PastOutcome> => {
+  const goToMessage = async (messageId: number): Promise<PastOutcome> => {
     const outcome = await openPast({ around: messageId });
     if (outcome !== "opened") return outcome;
     jumped.current = true;
-    search.setAt(messageId);
     // As for the calendar: the step waits docked, without the focus.
     if (atStep) setCookStepOpen(false);
     setDockFocus(false);
     sheets.closeSearch({ picked: true });
     return outcome;
   };
+  const sayNotOpened = (outcome: PastOutcome) => {
+    if (outcome === "failed")
+      toast.error("That didn't open. Check your connection and try again.");
+    else if (outcome === "nothing")
+      toast.error("That message isn't there any more.");
+  };
+  const goToResult = async (messageId: number): Promise<PastOutcome> => {
+    const outcome = await goToMessage(messageId);
+    if (outcome === "opened") search.setAt(messageId);
+    return outcome;
+  };
+  // Opened on a message from another screen ("What was sent to AI").
+  const askedFor: unknown = route.params?.messageId;
+  const openAsked = useEffectEvent(async (messageId: number) => {
+    dropStep();
+    const outcome = await goToMessage(messageId);
+    if (outcome === "opened") {
+      search.end();
+      setCalendarOpen(false);
+      setMenuOpen(false);
+      setOpenedId(messageId);
+    }
+    sayNotOpened(outcome);
+  });
+  useEffect(() => {
+    if (askedFor === undefined) return;
+    // Once: coming back to the chat later must not go there again.
+    navigation.setParams({ messageId: undefined });
+    // A link can put anything here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets state only once the messages have been read
+    if (typeof askedFor === "number" && askedFor > 0) void openAsked(askedFor);
+  }, [askedFor, navigation]);
   const stepResult = async (way: "older" | "newer") => {
     if (stepping) return;
     const ended = stepsDropped.current;
@@ -598,10 +639,7 @@ export default function CoachHomeScreen() {
           ? next
           : await goToResult(next);
     setStepping(false);
-    if (outcome === "failed")
-      toast.error("That didn't open. Check your connection and try again.");
-    else if (outcome === "nothing")
-      toast.error("That message isn't there any more.");
+    sayNotOpened(outcome);
   };
   const goToDay = async (day: string): Promise<PastOutcome> => {
     // Today is the newest messages themselves, with what is live in them.
@@ -847,7 +885,9 @@ export default function CoachHomeScreen() {
       : null,
   });
 
-  const foundId = search.at;
+  const openedHere =
+    past && "around" in past.anchor && past.anchor.around === openedId;
+  const foundId = search.at ?? (openedHere ? openedId : null);
   const found = search.results.find((r) => r.messageId === foundId);
   const foundCount = search.place
     ? placeWords(search.place.index, search.results.length, search.hasMore)
@@ -1307,7 +1347,7 @@ export default function CoachHomeScreen() {
                     />
                   </Pressable>
                 ) : null}
-                {foundId !== null ? (
+                {search.at !== null ? (
                   <CoachSearchBar
                     typed={search.typed.trim()}
                     count={foundCount}

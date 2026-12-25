@@ -31,6 +31,7 @@ const {
   week,
   grocery,
   navigate,
+  route,
   voice,
   finderOptions,
   sendFinderAction,
@@ -124,6 +125,8 @@ const {
     },
   },
   navigate: vi.fn(),
+  /** What the screen was opened with. */
+  route: { params: undefined as object | undefined, setParams: vi.fn() },
   timeline: { value: {} as Record<string, unknown> },
   past: {
     value: null as object | null,
@@ -201,9 +204,11 @@ vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => phone.focused,
   useNavigation: () => ({
     navigate,
+    setParams: route.setParams,
     addListener: () => () => {},
     getParent: () => undefined,
   }),
+  useRoute: () => ({ params: route.params }),
 }));
 vi.mock("@/navigation/navigationRef", () => ({
   navigationRef: { isReady: () => false, navigate: vi.fn() },
@@ -1103,6 +1108,57 @@ describe("CoachHomeScreen: the search", () => {
     expect(bar()?.textContent).toContain("2 of 3");
     expect(drawn(4)).toBe(true);
     expect(drawn(9)).toBe(false);
+  });
+
+  describe("opened on a message from another screen", () => {
+    const openOn = async (messageId: unknown) => {
+      route.params = { messageId };
+      route.setParams.mockImplementation(() => {
+        route.params = undefined;
+      });
+      await act(async () => void render(<CoachHomeScreen />));
+    };
+    afterEach(() => {
+      route.params = undefined;
+      past.value = null;
+    });
+
+    it("goes there once and outlines it, without the search's bar", async () => {
+      past.value = {
+        key: "past-1",
+        anchor: { around: 4 },
+        pages: [[{ ...reply, id: 4 }]],
+        hasOlder: false,
+        hasNewer: true,
+        older: "idle",
+        newer: "idle",
+        loadOlder: vi.fn(),
+        loadNewer: vi.fn(),
+      };
+      await openOn(4);
+      expect(past.open).toHaveBeenCalledTimes(1);
+      expect(past.open).toHaveBeenCalledWith({ around: 4 });
+      expect(route.setParams).toHaveBeenCalledWith({ messageId: undefined });
+      expect(drawn(4)).toBe(true);
+      expect(drawn(9)).toBe(false);
+      expect(bar()).toBeNull();
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["failed", /didn't open/],
+      ["nothing", /isn't there any more/],
+    ] as const)("says it when that ends %s", async (how, words) => {
+      past.open.mockResolvedValueOnce(how);
+      await openOn(4);
+      expect(toastError).toHaveBeenCalledWith(expect.stringMatching(words));
+    });
+
+    it("ignores what is no message id", async () => {
+      await openOn("4");
+      expect(past.open).not.toHaveBeenCalled();
+      expect(route.setParams).toHaveBeenCalledWith({ messageId: undefined });
+    });
   });
 
   it("redraws the rows when the outline moves", async () => {

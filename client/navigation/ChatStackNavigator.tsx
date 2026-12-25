@@ -54,7 +54,12 @@ type LibraryRoutes = Pick<
 
 export type ChatStackParamList = LibraryRoutes & {
   CoachPro:
-    | { selectedConversationId?: number; initialMessage?: string }
+    | {
+        selectedConversationId?: number;
+        initialMessage?: string;
+        /** New Coach only: opens the chat at this message, once. */
+        messageId?: number;
+      }
     | undefined;
   /** Also in the Profile stack; opened here from the Coach menu so back
    * returns to the chat with the sheet still up. */
