@@ -137,6 +137,16 @@ export function filterValidBlocks(raw: unknown[]): CoachBlock[] {
 }
 
 /**
+ * Where each of `filterValidBlocks`' blocks is in the stored message. A block
+ * this app can't read is left out there, and the server counts it.
+ */
+export function storedPlaces(raw: readonly unknown[]): number[] {
+  return raw.flatMap((b, i) =>
+    coachBlockSchema.safeParse(b).success ? [i] : [],
+  );
+}
+
+/**
  * Where VoiceOver's sentence-by-sentence reading of a streaming reply should
  * continue from. Tracking the announced TEXT rather than an index lets a
  * safety override, which replaces the reply mid-stream, start over at 0

@@ -13,7 +13,10 @@ import {
   TIMELINE_PAGE_SIZE,
   refreshCoachTimeline,
 } from "@/hooks/useCoachTimeline";
-import type { TimelinePage } from "@/components/coach/timeline-utils";
+import type {
+  TimelineMessage,
+  TimelinePage,
+} from "@/components/coach/timeline-utils";
 import { COACH_DAYS_KEY } from "@/lib/query-keys";
 import type {
   WriteCardKind,
@@ -44,22 +47,29 @@ function nextTimelineRead(queryClient: QueryClient): Promise<void> {
   });
 }
 
-/**
- * The card's reply is so new that reading the newest page reads it again.
- * Half a page, so it stays in that read unless more than 25 messages arrived.
- */
-function cardIsRecent(queryClient: QueryClient, cardId: string): boolean {
-  const cached =
-    queryClient.getQueryData<InfiniteData<TimelinePage>>(COACH_TIMELINE_KEY);
-  const newest = cached?.pages[0]?.messages ?? [];
-  return newest.slice(0, TIMELINE_PAGE_SIZE / 2).some((m) => {
+/** Picks out the message the card is in. */
+type HoldsCard = (message: TimelineMessage) => boolean;
+
+const holdsWriteCard =
+  (cardId: string): HoldsCard =>
+  (m) => {
     const blocks = (m.metadata as { blocks?: unknown } | null | undefined)
       ?.blocks;
     return (
       Array.isArray(blocks) &&
       blocks.some((b: { cardId?: unknown } | null) => b?.cardId === cardId)
     );
-  });
+  };
+
+/**
+ * The card's reply is so new that reading the newest page reads it again.
+ * Half a page, so it stays in that read unless more than 25 messages arrived.
+ */
+function cardIsRecent(queryClient: QueryClient, holds: HoldsCard): boolean {
+  const cached =
+    queryClient.getQueryData<InfiniteData<TimelinePage>>(COACH_TIMELINE_KEY);
+  const newest = cached?.pages[0]?.messages ?? [];
+  return newest.slice(0, TIMELINE_PAGE_SIZE / 2).some(holds);
 }
 
 /**
@@ -69,9 +79,9 @@ function cardIsRecent(queryClient: QueryClient, cardId: string): boolean {
  */
 async function refreshCardTimeline(
   queryClient: QueryClient,
-  cardId: string,
+  holds: HoldsCard,
 ): Promise<boolean> {
-  if (cardIsRecent(queryClient, cardId)) {
+  if (cardIsRecent(queryClient, holds)) {
     void queryClient.invalidateQueries({
       queryKey: [...COACH_TIMELINE_KEY, "past"],
     });
@@ -84,6 +94,47 @@ async function refreshCardTimeline(
 }
 
 /**
+ * After a card saved or undid something: what the rest of the app reads it
+ * from, the calendar's days, and the chat. Resolves to whether the new Coach
+ * home's timeline was really read.
+ */
+export async function refreshAfterSave(
+  queryClient: QueryClient,
+  kind: WriteCardKind | undefined,
+  holds: HoldsCard,
+): Promise<boolean> {
+  for (const queryKey of writeCardRefreshKeys(kind)) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+  void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
+  // The new Coach home (coachV2) reads cards from the timeline.
+  const timeline = refreshCardTimeline(queryClient, holds);
+  // The chat's messages query is keyed `/api/chat/conversations/<id>/messages`
+  // (one string), so a prefix key would miss it.
+  void queryClient.invalidateQueries({
+    predicate: (q) =>
+      typeof q.queryKey[0] === "string" &&
+      q.queryKey[0].startsWith("/api/chat/conversations/") &&
+      q.queryKey[0].endsWith("/messages"),
+  });
+  return timeline;
+}
+
+/**
+ * The same, and resolves once the chat was really read: now, or at a later
+ * read when this one fails. Outside React, as the card can scroll away.
+ */
+export async function rereadAfterSave(
+  queryClient: QueryClient,
+  kind: WriteCardKind | undefined,
+  holds: HoldsCard,
+): Promise<void> {
+  if (!(await refreshAfterSave(queryClient, kind, holds))) {
+    await nextTimelineRead(queryClient);
+  }
+}
+
+/**
  * Save and Undo for one Coach write card (spec 2026-11-09). The server saves
  * from the card it stored; this sends only the user's edits. On success the
  * chat's messages are refetched so every card shows its current state, and
@@ -93,30 +144,11 @@ async function refreshCardTimeline(
 export function useWriteCard(cardId: string, kind?: WriteCardKind) {
   const queryClient = useQueryClient();
 
-  // The chat's messages query is keyed `/api/chat/conversations/<id>/messages`
-  // (one string), so a prefix key would miss it.
-  // Resolves to whether the new Coach home's timeline was really read.
-  const refresh = async (): Promise<boolean> => {
-    for (const queryKey of writeCardRefreshKeys(kind)) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-    void queryClient.invalidateQueries({ queryKey: COACH_DAYS_KEY });
-    // The new Coach home (coachV2) reads cards from the timeline.
-    const timeline = refreshCardTimeline(queryClient, cardId);
-    void queryClient.invalidateQueries({
-      predicate: (q) =>
-        typeof q.queryKey[0] === "string" &&
-        q.queryKey[0].startsWith("/api/chat/conversations/") &&
-        q.queryKey[0].endsWith("/messages"),
-    });
-    return timeline;
-  };
+  const refresh = () =>
+    refreshAfterSave(queryClient, kind, holdsWriteCard(cardId));
 
-  // Refreshes, and resolves once the chat was really read: now, or at a later
-  // read when this one fails. Outside React, as the card can scroll away.
-  const reread = async (): Promise<void> => {
-    if (!(await refresh())) await nextTimelineRead(queryClient);
-  };
+  const reread = () =>
+    rereadAfterSave(queryClient, kind, holdsWriteCard(cardId));
 
   async function save(
     edits: Record<string, unknown>,

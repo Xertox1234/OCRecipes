@@ -13,6 +13,7 @@ import type {
   ComposedPart,
   ComposedRecipeRef,
 } from "@shared/schemas/composed-card";
+import type { ComposedNeedsNow } from "@shared/schemas/composed-tap";
 
 type Leaf<P extends ComposedLeaf["part"]> = Extract<ComposedLeaf, { part: P }>;
 export type NeedsPart = Leaf<"needs">;
@@ -279,6 +280,8 @@ export interface CardNow {
   choice: number;
   /** The counter; null on a card without one. */
   people: number | null;
+  /** The ingredients read again for `people`. */
+  needsNow?: ComposedNeedsNow;
 }
 
 /** What a tap names; the server looks the rest up in the saved card. */
@@ -287,6 +290,10 @@ export interface ComposedTap {
   choice: number;
   people: number | null;
 }
+
+/** Which of a button's entries the pick means; the server counts the same. */
+export const optionNow = (button: ComposedButton, choice: number): number =>
+  button.options.length > 1 ? choice : 0;
 
 /** Every part that isn't there only to hold others. */
 export function leavesOf(parts: readonly ComposedPart[]): ComposedLeaf[] {
@@ -309,20 +316,62 @@ export function peopleMoved(
   );
 }
 
-/**
- * The card is about one recipe and shows its name, so a figure need not
- * repeat it on screen. Screen readers still hear whose it is.
- */
-export function namedOnCard(card: ComposedCardBlock): boolean {
+/** The ingredients the people counter scales; undefined without both. */
+export function countedNeeds(card: ComposedCardBlock): NeedsPart | undefined {
   const leaves = leavesOf(card.parts);
-  const recipes: ComposedNamedRecipe[] = leaves.flatMap((p) => {
+  if (!leaves.some((p) => p.part === "stepper")) return undefined;
+  return leaves.find((p) => p.part === "needs");
+}
+
+/**
+ * The chat's own action for a button that opens or cooks a recipe; null for
+ * any other button.
+ */
+export function recipeAction(
+  button: ComposedButton,
+  { card, choice, people }: CardNow,
+): Record<string, unknown> | null {
+  if (button.action !== "open_recipe" && button.action !== "start_cooking") {
+    return null;
+  }
+  const { recipe } = button.options[optionNow(button, choice)].target;
+  const params = {
+    recipeId: recipe.id,
+    recipeType: recipe.source === "mine" ? "mealPlan" : "community",
+  };
+  if (button.action === "open_recipe") {
+    return { type: "navigate", screen: "FeaturedRecipeDetail", params };
+  }
+  const counted = countedNeeds(card);
+  return {
+    type: "navigate",
+    screen: "CookMode",
+    params: {
+      ...params,
+      title: recipesOn(card).find((r) => sameRecipe(r, recipe))?.title ?? "",
+      // The counter is this recipe's; another one keeps its own amounts.
+      servings: counted && sameRecipe(counted.recipe, recipe) ? people : null,
+    },
+  };
+}
+
+/** Every recipe the card's parts name. */
+const recipesOn = (card: ComposedCardBlock): ComposedNamedRecipe[] =>
+  leavesOf(card.parts).flatMap((p) => {
     if (p.part === "choice") return p.options;
     if (p.part === "list") {
       return p.rows.flatMap((r) => (r.kind === "recipe" ? [r.recipe] : []));
     }
     return "recipe" in p && p.recipe ? [p.recipe] : [];
   });
-  const [first, ...rest] = recipes;
+
+/**
+ * The card is about one recipe and shows its name, so a figure need not
+ * repeat it on screen. Screen readers still hear whose it is.
+ */
+export function namedOnCard(card: ComposedCardBlock): boolean {
+  const leaves = leavesOf(card.parts);
+  const [first, ...rest] = recipesOn(card);
   return (
     first !== undefined &&
     rest.every((r) => sameRecipe(r, first)) &&
@@ -337,15 +386,18 @@ export function buttonNow(
   now: CardNow,
 ): { label: string; off: boolean } {
   // One set of words for each choice, or one for all of them.
-  const index = button.options.length > 1 ? now.choice : 0;
+  const index = optionNow(button, now.choice);
   const option = button.options[index];
   if (!option) return { label: "", off: true };
+  const { needsNow } = now;
   if (
     button.action === "add_to_groceries" &&
     peopleMoved(now.card, now.people, button.options[index].target.recipe)
   ) {
-    // The count in the server's words was for another number of people.
-    return { label: "Add to groceries", off: false };
+    return needsNow
+      ? { label: needsNow.groceries.label, off: !!needsNow.groceries.off }
+      : // The count in the card's words was for another number of people.
+        { label: "Add to groceries", off: false };
   }
   const past =
     button.action === "plan_recipe" &&

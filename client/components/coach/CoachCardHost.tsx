@@ -43,6 +43,7 @@ import {
 function CoachCardHostInner({
   messageId,
   blocks,
+  places,
   content,
   live,
   liveCardId,
@@ -59,6 +60,11 @@ function CoachCardHostInner({
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
+  /**
+   * Each block's place in the stored message, where that is not its own
+   * index: the server counts the cards this app can't read (`storedPlaces`).
+   */
+  places?: readonly number[];
   content: string;
   /** The newest Coach reply: its cards are open and act. */
   live: boolean;
@@ -106,7 +112,7 @@ function CoachCardHostInner({
         block={block}
         blockKey={key}
         messageId={messageId}
-        blockIndex={index}
+        blockIndex={places?.[index] ?? index}
         messageContent={content}
         // A search button is one use: off as soon as an answer is on its way.
         isActive={

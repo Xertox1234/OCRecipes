@@ -5,7 +5,12 @@ import {
   onlineManager,
 } from "@tanstack/react-query";
 
-import { COACH_TIMELINE_KEY, refreshCoachTimeline } from "../useCoachTimeline";
+import { getDeviceTimezone } from "@/lib/timezone";
+import {
+  COACH_TIMELINE_KEY,
+  fetchTimelinePage,
+  refreshCoachTimeline,
+} from "../useCoachTimeline";
 
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 vi.mock("@/lib/query-client", () => ({ apiRequest }));
@@ -49,6 +54,22 @@ describe("refreshCoachTimeline", () => {
       [2, 1],
     ]);
     expect(data?.pageParams).toEqual([undefined, 3]);
+  });
+
+  // A used button's receipt says "tomorrow" or "Saturday": the phone's days.
+  it("says where the phone is on every read, not only for a day", async () => {
+    for (const place of [undefined, { before: 9 }, { from: "2026-12-24" }]) {
+      answer(page([4, 3], false));
+      await fetchTimelinePage(place);
+      expect(apiRequest).toHaveBeenLastCalledWith(
+        "GET",
+        expect.any(String),
+        undefined,
+        expect.objectContaining({
+          headers: { "X-Timezone": getDeviceTimezone() },
+        }),
+      );
+    }
   });
 
   it("drops the older pages' cursors when the list starts over", async () => {

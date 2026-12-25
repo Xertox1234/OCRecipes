@@ -51,14 +51,9 @@ export async function fetchTimelinePage(
     "GET",
     `/api/chat/timeline?${params}`,
     undefined,
-    // A day starts at midnight where the phone is.
-    {
-      signal,
-      ...(place &&
-        "from" in place && {
-          headers: { "X-Timezone": getDeviceTimezone() },
-        }),
-    },
+    // A day starts at midnight where the phone is, and a used button's
+    // receipt names days ("planned for tomorrow").
+    { signal, headers: { "X-Timezone": getDeviceTimezone() } },
   );
   return res.json();
 }

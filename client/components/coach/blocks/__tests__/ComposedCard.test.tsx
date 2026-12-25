@@ -13,7 +13,8 @@ import {
   COMPOSED_CARD_SAMPLES,
 } from "@shared/constants/composed-card-samples";
 import BlockRenderer from "..";
-import ComposedCard from "../ComposedCard";
+import ComposedCard, { useComposedPicks } from "../ComposedCard";
+import type { ComposedTap } from "../composed-card-utils";
 
 const device = vi.hoisted(() => ({ fontScale: 1, today: "2026-12-24" }));
 vi.mock("react-native", async (importOriginal) => ({
@@ -45,12 +46,27 @@ const cardOf = (over: Partial<ComposedCardBlock>): ComposedCardBlock =>
     buttons: [],
     ...over,
   });
-const draw = (block: ComposedCardBlock, busy = false) => {
-  const onTap = vi.fn();
-  const view = renderComponent(
-    <ComposedCard block={block} onTap={onTap} busy={busy} />,
+function Card({
+  block,
+  cardKey,
+  onTap,
+}: {
+  block: ComposedCardBlock;
+  cardKey?: string;
+  onTap?: (tap: ComposedTap) => void;
+}) {
+  const picks = useComposedPicks(block, cardKey);
+  return (
+    <ComposedCard
+      block={block}
+      {...picks}
+      onTap={onTap && ((tap) => onTap(tap))}
+    />
   );
-  return { onTap, ...view };
+}
+const draw = (block: ComposedCardBlock) => {
+  const onTap = vi.fn();
+  return { onTap, ...renderComponent(<Card block={block} onTap={onTap} />) };
 };
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
@@ -134,9 +150,7 @@ describe("the approved cards", () => {
 describe("what was picked", () => {
   it("is still there when the row comes back", () => {
     const draws = (block: ComposedCardBlock, cardKey: string) =>
-      renderComponent(
-        <ComposedCard block={block} cardKey={cardKey} onTap={vi.fn()} />,
-      );
+      renderComponent(<Card block={block} cardKey={cardKey} onTap={vi.fn()} />);
     const first = draws(CHILI, "9-0");
     fireEvent.click(screen.getByLabelText("More People eating"));
     first.unmount();
@@ -170,18 +184,11 @@ describe("a card later on", () => {
   });
 
   it("has no buttons when it is read-only, but keeps its numbers", () => {
-    renderComponent(<ComposedCard block={TONIGHT} />);
+    renderComponent(<Card block={TONIGHT} />);
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     expect(
       screen.getByLabelText("Bean chili, 50 minutes, 480 calories a serving"),
     ).toBeDefined();
-  });
-
-  it("waits while a reply is on its way", () => {
-    const { onTap } = draw(TONIGHT, true);
-    fireEvent.click(button("Open, Bean chili"));
-    fireEvent.click(button("Plan Bean chili for dinner today"));
-    expect(onTap).not.toHaveBeenCalled();
   });
 });
 
@@ -351,21 +358,20 @@ describe("the other parts", () => {
 });
 
 describe("in the chat", () => {
+  const place = { messageId: 77, blockIndex: 0, blockKey: "77-0" };
   it("is drawn by the new home only", () => {
     const { unmount } = renderComponent(
-      <BlockRenderer block={TONIGHT} heroCards isActive />,
+      <BlockRenderer block={TONIGHT} {...place} heroCards isActive />,
     );
     expect(screen.getByText("Use these first")).toBeDefined();
     unmount();
-    renderComponent(<BlockRenderer block={TONIGHT} isActive />);
+    renderComponent(<BlockRenderer block={TONIGHT} {...place} isActive />);
     expect(screen.queryByText("Use these first")).toBeNull();
   });
 
-  it("keeps its counter when the row comes back, and has no buttons yet", () => {
+  it("keeps its counter when the row comes back, and is read-only when old", () => {
     const row = () =>
-      renderComponent(
-        <BlockRenderer block={CHILI} blockKey="77-0" heroCards isActive />,
-      );
+      renderComponent(<BlockRenderer block={CHILI} {...place} heroCards />);
     const { unmount } = row();
     fireEvent.click(screen.getByLabelText("More People eating"));
     unmount();

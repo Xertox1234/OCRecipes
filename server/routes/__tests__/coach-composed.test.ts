@@ -8,6 +8,8 @@ import {
 } from "../../services/composed-card/tap";
 import { WriteCardEditError } from "../../services/write-cards";
 import { register } from "../coach-composed";
+import { composedUsedSchema } from "@shared/schemas/composed-card";
+import { composedNeedsNowSchema } from "@shared/schemas/composed-tap";
 
 vi.mock("../../services/composed-card/tap", async (actual) => ({
   ...(await actual<typeof import("../../services/composed-card/tap")>()),
@@ -57,6 +59,8 @@ describe("POST /api/coach/composed/tap", () => {
       .mockResolvedValueOnce({ status: "already_saved", used });
     const first = await send("tap", tap);
     expect([first.status, first.body]).toEqual([201, used]);
+    // What the phone reads it with.
+    expect(composedUsedSchema.parse(first.body)).toEqual(used);
     expect(order).toEqual(["saved", "after commit"]);
     expect((await send("tap", tap)).status).toBe(200);
     expect(tapComposedCard).toHaveBeenLastCalledWith(
@@ -115,6 +119,7 @@ describe("POST /api/coach/composed/needs", () => {
     vi.mocked(readNeedsNow).mockResolvedValueOnce(now);
     const res = await send("needs", needs);
     expect([res.status, res.body]).toEqual([200, now]);
+    expect(composedNeedsNowSchema.parse(res.body)).toEqual(now);
     expect((await send("needs", { ...needs, people: 0 })).status).toBe(400);
     vi.mocked(readNeedsNow).mockRejectedValueOnce(new ComposedButtonNotFound());
     expect((await send("needs", needs)).status).toBe(404);
