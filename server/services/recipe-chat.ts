@@ -120,6 +120,26 @@ export {
 // ============================================================================
 
 /**
+ * The messages of a chat that go to the AI again. Shared with the AI-send log,
+ * so an entry names only what these hold.
+ */
+export function replayedMessages(
+  messages: ChatMessage[],
+  maxMessages = 10,
+): ChatMessage[] {
+  // Only user/assistant turns are replayed. A remix conversation stores its
+  // source recipe — another user's public recipe — as a "system" row; the
+  // remix system prompt already carries a sanitized copy, and replaying the
+  // raw row would give that third-party text system authority. If the source
+  // recipe was since made private or deleted, the prompt can't load it and
+  // the remix continues without it — intended: a withdrawn recipe stops
+  // reaching the model.
+  return messages
+    .filter((msg) => msg.role === "user" || msg.role === "assistant")
+    .slice(-maxMessages);
+}
+
+/**
  * Build the OpenAI message array from conversation history.
  * Pure function — unit testable.
  *
@@ -131,16 +151,7 @@ export function buildRecipeContext(
   messages: ChatMessage[],
   maxMessages = 10,
 ): { role: "user" | "assistant" | "system"; content: string }[] {
-  // Only user/assistant turns are replayed. A remix conversation stores its
-  // source recipe — another user's public recipe — as a "system" row; the
-  // remix system prompt already carries a sanitized copy, and replaying the
-  // raw row would give that third-party text system authority. If the source
-  // recipe was since made private or deleted, the prompt can't load it and
-  // the remix continues without it — intended: a withdrawn recipe stops
-  // reaching the model.
-  const recent = messages
-    .filter((msg) => msg.role === "user" || msg.role === "assistant")
-    .slice(-maxMessages);
+  const recent = replayedMessages(messages, maxMessages);
   let foundLatestRecipe = false;
 
   // Process in reverse to find the most recent recipe first

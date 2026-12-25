@@ -7,6 +7,7 @@ import { register as registerAuthMfa } from "./routes/auth-mfa";
 import { register as registerAuthPassword } from "./routes/auth-password";
 import { register as registerProfile } from "./routes/profile";
 import { register as registerAiSharing } from "./routes/ai-sharing";
+import { register as registerAiSends } from "./routes/ai-sends";
 import { register as registerNutrition } from "./routes/nutrition";
 import { register as registerWeekSummary } from "./routes/week-summary";
 import { register as registerDayLog } from "./routes/day-log";
@@ -87,6 +88,7 @@ export function registerRoutes(app: Express): Server {
   registerAuthPassword(app);
   registerProfile(app);
   registerAiSharing(app);
+  registerAiSends(app);
   registerNutrition(app);
   registerWeekSummary(app);
   registerDayLog(app);
