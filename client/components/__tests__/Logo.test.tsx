@@ -107,6 +107,9 @@ describe("the drawing", () => {
     expect(
       Number(container.querySelector("svg")?.getAttribute("height")),
     ).toBeCloseTo(24 * 1.15 * 1.4);
+    expect(
+      screen.getByText("OCRecipes").getAttribute("maxfontsizemultiplier"),
+    ).toBe("1.4");
     size.mockRestore();
   });
 });
