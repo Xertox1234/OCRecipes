@@ -31,7 +31,9 @@ const PRIVACY_POLICY_URL =
  * features send data to and what is sent, and asks before the first request.
  * A new account sees it as an onboarding step (`onAnswered` moves on); any
  * other account sees it on top of the app the first time an AI request is
- * refused, and from Settings. The server refuses AI requests until the answer
+ * refused, and from Settings. Someone who said yes to an older list sees it
+ * when the app starts, and "Not now" leaves their AI features as they were.
+ * The server refuses AI requests until the answer
  * is yes.
  */
 export default function AiSharingScreen({
@@ -46,6 +48,14 @@ export default function AiSharingScreen({
   const navigation = useNavigation();
   const { status, answer } = useAiSharing();
   const [saving, setSaving] = useState(false);
+  // AI is on for this person, by a yes to an older list. As it was on opening:
+  // the words must not change while a new yes closes the screen.
+  const [asksAgain] = useState(() => !!status && isAiSharingOutdated(status));
+
+  // On top of the app, it closes itself.
+  const close = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+  };
 
   // Promise handlers, not try/finally: React Compiler does not compile a
   // component whose callback has a `finally` block.
@@ -55,8 +65,7 @@ export default function AiSharingScreen({
       () => {
         setSaving(false);
         if (onAnswered) onAnswered();
-        // On top of the app, it closes itself.
-        else if (navigation.canGoBack()) navigation.goBack();
+        else close();
       },
       (err: unknown) => {
         setSaving(false);
@@ -115,10 +124,12 @@ export default function AiSharingScreen({
             style={[styles.centered, { color: theme.textSecondary }]}
           >
             Photo scanning, typed food logging, Coach and recipe ideas are run
-            by AI companies outside OCRecipes. Before anything is sent, here is
-            who they are and what they receive.
+            by AI companies outside OCRecipes.{" "}
+            {asksAgain
+              ? "Here is who they are and what they receive."
+              : "Before anything is sent, here is who they are and what they receive."}
           </ThemedText>
-          {status && isAiSharingOutdated(status) ? (
+          {asksAgain ? (
             <ThemedText type="body" style={styles.centered}>
               This list has changed since you said yes, so we&apos;re asking
               again.
@@ -203,15 +214,19 @@ export default function AiSharingScreen({
         </Button>
         <Pressable
           testID="ai-sharing-decline"
-          onPress={() => handleAnswer(false)}
+          onPress={asksAgain ? close : () => handleAnswer(false)}
           disabled={saving}
           accessibilityRole="button"
-          accessibilityLabel="Keep AI features off"
-          accessibilityHint="Nothing is sent to AI companies; you can turn AI features on later in Settings"
+          accessibilityLabel={asksAgain ? "Not now" : "Keep AI features off"}
+          accessibilityHint={
+            asksAgain
+              ? "AI features keep working as before; you can turn them off in Settings"
+              : "Nothing is sent to AI companies; you can turn AI features on later in Settings"
+          }
           style={styles.decline}
         >
           <ThemedText type="body" style={{ color: theme.textSecondary }}>
-            Keep AI off
+            {asksAgain ? "Not now" : "Keep AI off"}
           </ThemedText>
         </Pressable>
       </View>

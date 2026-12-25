@@ -62,6 +62,19 @@ describe("AiSharingScreen", () => {
     expect(screen.queryByText(changed)).toBeNull();
   });
 
+  // AI is on for this person: the second button must not turn it off.
+  it("offers Not now to someone who said yes to an older list, which changes nothing", () => {
+    sharing.status = { allowed: true, answered: true, version: "2026-12-06.2" };
+    nav.canGoBack.mockReturnValue(true);
+    renderComponent(<AiSharingScreen />);
+    expect(screen.queryByText("Keep AI off")).toBeNull();
+    expect(screen.queryByText(/before anything is sent/i)).toBeNull();
+
+    fireEvent.click(screen.getByText("Not now"));
+    expect(mockAnswer).not.toHaveBeenCalled();
+    expect(nav.goBack).toHaveBeenCalledTimes(1);
+  });
+
   it("records a yes", async () => {
     renderComponent(<AiSharingScreen />);
 

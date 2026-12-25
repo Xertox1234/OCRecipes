@@ -96,7 +96,19 @@ describe("AI-sharing routes", () => {
     );
   });
 
-  it("PUT refuses a version that was never shown", async () => {
+  it("PUT always takes a no, whatever version the app names", async () => {
+    vi.mocked(storage.setAiSharing).mockResolvedValue({
+      allowed: false,
+      answered: true,
+      version: null,
+    });
+    const res = await request(app)
+      .put("/api/user/ai-sharing")
+      .send({ allowed: false, version: "2999-01-01" });
+    expect(res.status).toBe(200);
+  });
+
+  it("PUT refuses a yes to a newer or malformed version", async () => {
     for (const version of ["2999-01-01", "latest", "", 3]) {
       const res = await request(app)
         .put("/api/user/ai-sharing")
