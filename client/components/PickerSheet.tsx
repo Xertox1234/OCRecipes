@@ -145,7 +145,6 @@ interface PickerCreateFooterProps {
   createAccessibilityLabel: string;
   /** "New …" button border, icon and text. */
   accentColor: string;
-  /** Create button fill (carries `theme.buttonText`). */
 }
 
 /** The pickers' create-new footer: a "New …" button that opens a name input. */

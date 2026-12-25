@@ -78,6 +78,31 @@ function check(offenders: { rel: string }[], allowed: Set<string>) {
   expect([...allowed].filter((rel) => !found.includes(rel))).toEqual([]);
 }
 
+/** The opening tag of every `<Button>` in a file. */
+function buttonTags(code: string): string[] {
+  return [...code.matchAll(/<Button\b/g)].map(({ index }) => {
+    let depth = 0;
+    let end = index;
+    for (; end < code.length; end++) {
+      const c = code[end];
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === ">" && depth === 0) break;
+    }
+    return code.slice(index, end + 1);
+  });
+}
+
+/** Whether a tag sets a fill, inline or through the file's own `styles`. */
+function setsFill(tag: string, code: string): boolean {
+  return (
+    tag.includes("backgroundColor") ||
+    [...tag.matchAll(/\bstyles\.(\w+)/g)].some(([, name]) =>
+      new RegExp(`\\b${name}:\\s*\\{[^}]*backgroundColor`).test(code),
+    )
+  );
+}
+
 describe("fill roles", () => {
   it("reads the client source", () => {
     expect(files.length).toBeGreaterThan(300);
@@ -98,5 +123,26 @@ describe("fill roles", () => {
 
   it("reads no theme directly outside the listed files", () => {
     check(using(/\bColors\.(?:light|dark)\./), DIRECT_THEME_ALLOWED);
+  });
+
+  // `Button` picks its fill and its words as a pair. A caller that replaces
+  // only the fill can end up with near-black words on near-black.
+  it("lets no Button replace its own fill", () => {
+    const tags = files.flatMap(({ rel, code }) =>
+      buttonTags(code).map((tag) => ({ rel, fill: setsFill(tag, code) })),
+    );
+    expect(tags.length).toBeGreaterThan(100);
+    expect(tags.filter(({ fill }) => fill).map(({ rel }) => rel)).toEqual([]);
+  });
+
+  it("sees a fill set inline or in the file's styles", () => {
+    const code = `<Button onPress={() => go()} style={[styles.a, { backgroundColor: x }]}>
+      <Button style={styles.b}> <Button style={styles.a}>
+      const styles = { a: { flex: 1 }, b: { flex: 1, backgroundColor: x } }`;
+    expect(buttonTags(code).map((tag) => setsFill(tag, code))).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });

@@ -264,7 +264,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
             <View
               style={[
                 styles.remixBadge,
-                // Near-opaque (0.9) fill under a white icon — accentSolid (not
+                // Near-opaque (0.9) fill under the `onAccent` icon — accentSolid (not
                 // link) so the glyph clears contrast; the one withOpacity exception.
                 { backgroundColor: withOpacity(theme.accentSolid, 0.9) },
               ]}
@@ -386,7 +386,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: BorderRadius.card,
     overflow: "hidden",
-    // Shadow
   },
   imageContainer: {
     position: "relative",

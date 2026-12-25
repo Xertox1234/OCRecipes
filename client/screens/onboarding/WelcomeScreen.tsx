@@ -161,12 +161,13 @@ export default function WelcomeScreen() {
           Get Started
         </Button>
         <Button
+          variant="ghost"
           onPress={handleSkip}
           disabled={isSubmitting}
           accessibilityLabel={
             isSubmitting ? "Skipping setup" : "Skip personalization for now"
           }
-          style={[styles.skipButton, { backgroundColor: "transparent" }]}
+          style={styles.skipButton}
         >
           <ThemedText type="body" style={{ color: theme.textSecondary }}>
             Skip for now
