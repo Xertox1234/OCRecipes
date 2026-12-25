@@ -1384,7 +1384,7 @@ export async function generateIcon(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// scripts/generate-app-assets.ts
+// In a script
 import { loadEnv } from "vite";
 import { generateIcon } from "../server/services/image-generation";
 
@@ -1402,7 +1402,7 @@ export async function generateIcon(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// scripts/generate-app-assets.ts
+// In a script
 import { loadEnv } from "vite";
 
 loadEnv("production", process.cwd());
@@ -1487,8 +1487,7 @@ try {
 **References:**
 
 - `server/lib/runware.ts` — reads `process.env.RUNWARE_API_KEY` at module load
-- `scripts/generate-app-assets.ts` — uses dynamic import after `loadEnv()`
-- `scripts/generate-ingredient-icons.ts` — same pattern
+- `scripts/generate-ingredient-icons.ts` — uses dynamic import after loading `.env`
 - Audit finding M10 (2026-04-26)
 
 ---

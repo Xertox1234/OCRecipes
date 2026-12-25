@@ -2394,7 +2394,7 @@ async function generateAssetImage(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// In scripts/generate-app-assets.ts
+// In a script
 import { loadEnv } from "vite";
 loadEnv("production", process.cwd());
 
@@ -2432,7 +2432,7 @@ const imageUrl = await generateAssetImage(prompt);
 
 - `server/services/recipe-generation.ts` — `generateAndPatchRecipeImage`
 - `server/routes/recipes.ts` — fire-and-forget trigger after response
-- `scripts/generate-app-assets.ts` — dynamic import pattern
+- `scripts/generate-ingredient-icons.ts` — dynamic import pattern
 
 ### Atomic Operations in Single Request (No Two-Step Race Condition)
 

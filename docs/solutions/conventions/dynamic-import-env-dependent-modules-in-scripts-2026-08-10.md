@@ -36,7 +36,7 @@ async function generateAssetImage(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// In scripts/generate-app-assets.ts
+// In a script
 import { loadEnv } from "vite";
 loadEnv("production", process.cwd());
 
@@ -49,7 +49,7 @@ If you own the module, the better fix is to make it lazy at the source — const
 
 ## Related Files
 
-- `scripts/generate-app-assets.ts` — dynamic import after `loadEnv()`
+- `scripts/generate-ingredient-icons.ts` — dynamic import after loading `.env`
 
 ## See Also
 
