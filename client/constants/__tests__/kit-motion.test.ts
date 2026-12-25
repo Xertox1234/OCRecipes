@@ -10,7 +10,7 @@ import {
   type KitSpringName,
 } from "../kit-motion";
 
-const NAMES: KitSpringName[] = ["snappy", "settle", "morph", "celebrate"];
+const NAMES: KitSpringName[] = ["snappy", "settle", "morph", "string"];
 
 describe("KIT_SPRINGS", () => {
   it("names the four springs every kit part uses", () => {
@@ -25,15 +25,23 @@ describe("KIT_SPRINGS", () => {
     expect(s.mass).toEqual(expect.any(Number));
   });
 
-  it("only celebrate is allowed to bounce noticeably", () => {
+  it("gives the slider line its own quick shiver", () => {
+    expect(KIT_SPRINGS.string).toEqual({
+      damping: 7,
+      stiffness: 900,
+      mass: 1,
+    });
+  });
+
+  it("only the slider line is allowed to bounce", () => {
     // damping ratio = damping / (2 * sqrt(stiffness * mass))
     const ratio = (n: KitSpringName) => {
       const s = KIT_SPRINGS[n];
       return s.damping! / (2 * Math.sqrt(s.stiffness! * s.mass!));
     };
-    expect(ratio("celebrate")).toBeLessThan(0.5);
+    expect(ratio("string")).toBeLessThan(0.5);
     for (const n of ["snappy", "settle", "morph"] as const) {
-      expect(ratio(n)).toBeGreaterThanOrEqual(0.6);
+      expect(ratio(n)).toBeGreaterThanOrEqual(0.79);
     }
   });
 });

@@ -17,6 +17,7 @@ import ComposedCard, {
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { usePressFeel } from "@/hooks/usePressFeel";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { BorderRadius, Spacing } from "@/constants/theme";
@@ -39,6 +40,7 @@ import {
   MacroBar,
   Morph,
   Ring,
+  RollingNumber,
   Row,
   Section,
   Stack,
@@ -53,7 +55,8 @@ import {
 } from "@shared/constants/composed-card-samples";
 import type { ComposedCardBlock } from "@shared/schemas/composed-card";
 
-const SPRINGS: KitSpringName[] = ["snappy", "settle", "morph", "celebrate"];
+const SPRINGS: KitSpringName[] = ["snappy", "settle", "morph", "string"];
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const HAPTICS: KitHaptic[] = [
   "tap",
   "detent",
@@ -71,15 +74,22 @@ function GalleryButton({
   onPress: () => void;
 }) {
   const { theme } = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = usePressFeel();
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.button, { backgroundColor: theme.backgroundTertiary }]}
+      style={[
+        styles.button,
+        { backgroundColor: theme.backgroundTertiary },
+        animatedStyle,
+      ]}
     >
       <ThemedText type="small">{label}</ThemedText>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -121,6 +131,36 @@ function MotionLab() {
         {HAPTICS.map((h) => (
           <GalleryButton key={h} label={h} onPress={() => haptic(h)} />
         ))}
+      </Row>
+    </Section>
+  );
+}
+
+function NumbersLab() {
+  const [left, setLeft] = useState(1170);
+  const [servings, setServings] = useState(1.5);
+  return (
+    <Section title="Rolling numbers">
+      <RollingNumber type="h1" value={left} spoken={`${left} calories left`} />
+      <Row wrap>
+        {[-540, -90, 90, 540].map((by) => (
+          <GalleryButton
+            key={by}
+            label={by > 0 ? `+${by}` : `−${-by}`}
+            onPress={() => setLeft(Math.max(0, left + by))}
+          />
+        ))}
+      </Row>
+      <RollingNumber type="h3" value={servings} decimals={1} />
+      <Row wrap>
+        <GalleryButton
+          label="Less"
+          onPress={() => setServings(Math.max(0, servings - 0.5))}
+        />
+        <GalleryButton
+          label="More"
+          onPress={() => setServings(servings + 0.5)}
+        />
       </Row>
     </Section>
   );
@@ -557,6 +597,7 @@ export default function KitGalleryScreen() {
       <ComposedCardsLab />
       <ComposedPartsLab />
 
+      <NumbersLab />
       <InputsLab />
 
       <FeedbackLab />

@@ -7,6 +7,7 @@
 export { Stack, Row, Section } from "./Layout";
 export { KitText, type KitTextVariant } from "./KitText";
 export { Stat, type StatAccent } from "./Stat";
+export { RollingNumber } from "./RollingNumber";
 export { Ring } from "./Ring";
 export { MacroBar } from "./MacroBar";
 export { Chart } from "./Chart";
