@@ -5,6 +5,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { ACCENT_IDS, themeFor, type AccentId } from "@/constants/accents";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
+import { contrastRatio as contrast } from "../../../../test/utils/wcag-contrast";
 import { CheckCircle } from "../CheckCircle";
 import { CountStepper } from "../CountStepper";
 import { Heart } from "../Heart";
@@ -75,6 +76,7 @@ describe("Toggle", () => {
     draw();
     const control = screen.getByRole("switch");
     expect(control.getAttribute("aria-label")).toBe("Remind me");
+    expect(control.getAttribute("aria-hint")).toBe("At 6 pm");
     expect(control.getAttribute("aria-checked")).toBe("false");
     expect(screen.getAllByRole("switch")).toHaveLength(1);
   });
@@ -241,6 +243,29 @@ describe("Tabs", () => {
         maxFontSizeMultiplier: 1.5,
       });
     }
+  });
+
+  it.each(LOOKS)("has words you can read ($scheme $accent)", (next) => {
+    const theme = wear(next);
+    renderComponent(
+      <Tabs
+        label="Meal"
+        options={[...MEALS]}
+        value="lunch"
+        onChange={vi.fn()}
+      />,
+    );
+    const [below, onBlock] = screen.getAllByText("Breakfast");
+    expect(below.style.color).toBe(rgb(theme.textSecondary));
+    expect(onBlock.style.color).toBe(rgb(theme.onControl));
+    const block = onBlock.closest<HTMLElement>('[aria-hidden="true"]')!;
+    expect(block.style.backgroundColor).toBe(rgb(theme.control));
+    expect(
+      contrast(theme.textSecondary, theme.backgroundTertiary),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(theme.onControl, theme.control)).toBeGreaterThanOrEqual(
+      4.5,
+    );
   });
 
   it("ticks and reports a new choice, and ignores the one it has", () => {

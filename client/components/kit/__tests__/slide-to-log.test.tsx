@@ -1,0 +1,236 @@
+// @vitest-environment jsdom
+import React from "react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
+
+import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
+import { SlideToLog } from "../SlideToLog";
+import { WaitingLine } from "../WaitingLine";
+
+interface Pan {
+  enabled: boolean;
+  onBegin: () => void;
+  onActivate: (e: object) => void;
+  onUpdate: (e: object) => void;
+  onFinalize: (e: object) => void;
+}
+const { impact, notification, pan } = vi.hoisted(() => ({
+  impact: vi.fn(),
+  notification: vi.fn(),
+  pan: { current: null as unknown },
+}));
+vi.mock("@/hooks/useHaptics", () => ({
+  useHaptics: () => ({ selection: vi.fn(), impact, notification }),
+}));
+vi.mock("react-native-gesture-handler", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  usePanGesture: (config: unknown) => (pan.current = config),
+}));
+// Shared values that last from one render to the next, as the real ones do.
+vi.mock("react-native-reanimated", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("react-native-reanimated")>();
+  const { useRef } = await import("react");
+  return {
+    ...actual,
+    useSharedValue: (init: number) => {
+      const ref = useRef<unknown>(null);
+      ref.current ??= actual.useSharedValue(init);
+      return ref.current;
+    },
+  };
+});
+
+const NAME = "Log Greek yoghurt, 150 calories";
+/** The rail is 264 wide, so the handle travels 200. */
+const WIDTH = 264;
+const rail = () => screen.getByRole("button");
+const gesture = () => pan.current as Pan;
+const slide = (by: number, velocityX = 0) => {
+  act(() => {
+    gesture().onBegin();
+    gesture().onActivate({ translationX: 0 });
+    gesture().onUpdate({ translationX: by });
+  });
+  act(() => gesture().onFinalize({ translationX: by, velocityX }));
+};
+/** As VoiceOver sends it, then as TalkBack does. */
+const pressByReader = {
+  ios: () => (reactProps(rail()).onAccessibilityTap as () => void)(),
+  android: () =>
+    (reactProps(rail()).onAccessibilityAction as (e: object) => void)({
+      nativeEvent: { actionName: "activate" },
+    }),
+};
+
+const draw = (props: Partial<React.ComponentProps<typeof SlideToLog>> = {}) => {
+  const onLog = vi.fn();
+  const all = {
+    state: "ready" as const,
+    onLog,
+    accessibilityLabel: NAME,
+    ...props,
+  };
+  const view = renderComponent(<SlideToLog {...all} />);
+  act(() =>
+    (reactProps(rail()).onLayout as (e: object) => void)({
+      nativeEvent: { layout: { width: WIDTH, height: 64 } },
+    }),
+  );
+  const change = (next: Partial<React.ComponentProps<typeof SlideToLog>>) =>
+    view.rerender(<SlideToLog {...all} {...next} />);
+  return { onLog, change };
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  impact.mockClear();
+  notification.mockClear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("SlideToLog", () => {
+  it.each(["ios", "android"] as const)(
+    "is one named button that a screen reader presses once (%s)",
+    (platform) => {
+      const { onLog } = draw();
+      expect(rail().getAttribute("aria-label")).toBe(NAME);
+      act(pressByReader[platform]);
+      expect(onLog).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("shows how on the first tap, and logs on a second within 3 seconds", () => {
+    const { onLog } = draw();
+    fireEvent.click(rail());
+    expect(onLog).not.toHaveBeenCalled();
+    expect(screen.getByText("Tap again to log")).toBeDefined();
+    act(() => void vi.advanceTimersByTime(2999));
+    fireEvent.click(rail());
+    expect(onLog).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets the first tap after 3 seconds", () => {
+    const { onLog } = draw();
+    fireEvent.click(rail());
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.getByText("Slide to log")).toBeDefined();
+    fireEvent.click(rail());
+    expect(onLog).not.toHaveBeenCalled();
+  });
+
+  it("logs a slide past halfway or a flick, and nothing less", () => {
+    const { onLog } = draw();
+    slide(99);
+    expect(onLog).not.toHaveBeenCalled();
+    slide(101);
+    expect(onLog).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't take the end of a slide for a tap", () => {
+    // The phone sends the press as well, when the finger lifts on the rail.
+    const { onLog } = draw();
+    slide(60);
+    fireEvent.click(rail());
+    expect(screen.getByText("Slide to log")).toBeDefined();
+    act(() => gesture().onBegin());
+    fireEvent.click(rail());
+    expect(screen.getByText("Tap again to log")).toBeDefined();
+    expect(onLog).not.toHaveBeenCalled();
+  });
+
+  it("logs a flick that let go early", () => {
+    const { onLog } = draw();
+    slide(40, 400);
+    expect(onLog).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing when the drag never began, as when the chat scrolls", () => {
+    const { onLog } = draw();
+    act(() => gesture().onFinalize({ translationX: 0, velocityX: 900 }));
+    expect(onLog).not.toHaveBeenCalled();
+  });
+
+  it("can't log twice while it saves", () => {
+    const { onLog, change } = draw();
+    change({ state: "saving" });
+    expect(gesture().enabled).toBe(false);
+    fireEvent.click(rail());
+    act(pressByReader.ios);
+    act(pressByReader.android);
+    expect(onLog).not.toHaveBeenCalled();
+  });
+
+  it("can be used again after a save that failed", () => {
+    const { onLog, change } = draw();
+    slide(150);
+    change({ state: "saving" });
+    change({ state: "ready" });
+    slide(101);
+    expect(onLog).toHaveBeenCalledTimes(2);
+  });
+
+  it("plays success when it is logged, not when the finger lifts", () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const { change } = draw();
+    slide(150);
+    change({ state: "saving" });
+    expect(notification).not.toHaveBeenCalled();
+    change({ state: "logged" });
+    expect(notification).toHaveBeenCalledExactlyOnceWith("success");
+    expect(say).toHaveBeenCalledExactlyOnceWith("Logged");
+  });
+
+  it("is silent when it is first drawn as logged, as in an old chat", () => {
+    draw({ state: "logged" });
+    expect(notification).not.toHaveBeenCalled();
+  });
+
+  it("slides or presses back to undo while it can", () => {
+    const onUndo = vi.fn();
+    draw({ state: "logged", onUndo });
+    expect(screen.getByText("Slide back to undo")).toBeDefined();
+    slide(-99);
+    expect(onUndo).not.toHaveBeenCalled();
+    slide(-101);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    act(pressByReader.ios);
+    expect(onUndo).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays put once Undo is over", () => {
+    const { onLog } = draw({ state: "logged" });
+    expect(screen.getByText("Logged")).toBeDefined();
+    expect(gesture().enabled).toBe(false);
+    fireEvent.click(rail());
+    expect(onLog).not.toHaveBeenCalled();
+  });
+});
+
+describe("WaitingLine", () => {
+  it("says what is happening, and hides the drawing from a screen reader", () => {
+    const { container } = renderComponent(
+      <WaitingLine words="Looking in your pantry" shape="jar" />,
+    );
+    const words = screen.getByText("Looking in your pantry");
+    expect(words.getAttribute("aria-live")).toBe("polite");
+    expect(container.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+  });
+
+  it("announces new words once, and not the first ones", () => {
+    const say = vi.spyOn(
+      AccessibilityInfo,
+      "announceForAccessibilityWithOptions",
+    );
+    const view = renderComponent(<WaitingLine words="One" shape="jar" />);
+    expect(say).not.toHaveBeenCalled();
+    view.rerender(<WaitingLine words="Two" shape="pan" />);
+    view.rerender(<WaitingLine words="Two" shape="pan" />);
+    expect(say).toHaveBeenCalledExactlyOnceWith("Two", { queue: true });
+    expect(screen.getByText("Two")).toBeDefined();
+  });
+});

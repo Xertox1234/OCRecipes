@@ -6,6 +6,7 @@ import * as Reanimated from "react-native-reanimated";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { LineDrawing } from "../LineDrawing";
+import { Slider } from "../Slider";
 import { StringSlider } from "../StringSlider";
 
 interface Pan {
@@ -135,6 +136,25 @@ describe("StringSlider", () => {
     onChange.mockClear();
     act(() => gesture().onUpdate(at(226)));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["StringSlider", StringSlider],
+    ["Slider", Slider],
+  ])("%s puts its value on a second line when the text is large", (_, Part) => {
+    renderComponent(
+      <Part
+        label="Protein"
+        value={110}
+        min={0}
+        max={200}
+        step={5}
+        format={(v: number) => `${v} g`}
+        onChange={vi.fn()}
+      />,
+    );
+    const row = screen.getByText("110 g").parentElement as HTMLElement;
+    expect(row.style.flexWrap).toBe("wrap");
   });
 
   it("has a dot for each step, unless there are too many to see", () => {

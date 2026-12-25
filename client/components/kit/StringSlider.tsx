@@ -357,7 +357,13 @@ function Dot({
 
 const styles = StyleSheet.create({
   wrap: { gap: Spacing.xs },
-  header: { flexDirection: "row", justifyContent: "space-between" },
+  // Large text has no room for both, so the value drops to a second line.
+  header: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: Spacing.sm,
+  },
   // The line counts from the left in every language.
   hit: { height: HEIGHT, justifyContent: "center", direction: "ltr" },
   line: { position: "absolute", left: 0, top: -BEND_ROOM },
