@@ -8,10 +8,12 @@ import { renderComponent } from "../../../test/utils/render-component";
 import { LOGO_COLOURS } from "@/constants/logo";
 import { Opening } from "../Opening";
 
-type Frame = { timeSinceFirstFrame: number };
+type Frame = { timestamp: number; timeSinceFirstFrame: number };
 const clock = vi.hoisted(() => ({
   tick: undefined as ((frame: Frame) => void) | undefined,
   autostart: undefined as boolean | undefined,
+  /** When the callback now registered first ran. */
+  firstFrame: undefined as number | undefined,
   setActive: vi.fn(),
 }));
 
@@ -31,6 +33,8 @@ vi.mock("react-native-reanimated", async (importOriginal) => {
       }).current;
     },
     useFrameCallback: (fn: (frame: Frame) => void, autostart?: boolean) => {
+      // The real one starts counting again for every new function.
+      if (clock.tick !== fn) clock.firstFrame = undefined;
       clock.tick = fn;
       clock.autostart = autostart;
       return { setActive: clock.setActive };
@@ -43,7 +47,12 @@ vi.mock("expo-splash-screen", () => splash);
 
 const at = (seconds: number) =>
   act(() => {
-    clock.tick?.({ timeSinceFirstFrame: seconds * 1000 });
+    const timestamp = 50_000 + seconds * 1000;
+    clock.firstFrame ??= timestamp;
+    clock.tick?.({
+      timestamp,
+      timeSinceFirstFrame: timestamp - clock.firstFrame,
+    });
   });
 const wait = (ms: number) =>
   act(() => {
@@ -103,7 +112,9 @@ describe("Opening", () => {
     at(0);
     at(1.5);
     expect(onDone).not.toHaveBeenCalled();
+    // Turning touches off renders it again: the clock must carry on from there.
     at(1.57);
+    expect(onDone).toHaveBeenCalledTimes(1);
     at(1.6);
     wait(20000);
     expect(onDone).toHaveBeenCalledTimes(1);

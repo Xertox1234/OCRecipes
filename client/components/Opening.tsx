@@ -135,8 +135,12 @@ export function Opening({
   const frame = useSharedValue<OpeningFrame>(STILL);
   const leave = useSharedValue(Infinity);
   const told = useSharedValue<"nothing" | "shown" | "done">("nothing");
-  const clock = useFrameCallback(({ timeSinceFirstFrame }) => {
-    const t = timeSinceFirstFrame / 1000;
+  // Not the frame's own `timeSinceFirstFrame`: that starts again at 0 whenever
+  // this component renders, and the opening would play twice.
+  const startedAt = useSharedValue(-1);
+  const clock = useFrameCallback(({ timestamp }) => {
+    if (startedAt.get() < 0) startedAt.set(timestamp);
+    const t = (timestamp - startedAt.get()) / 1000;
     if (isReady.get() && leave.get() === Infinity) {
       leave.set(reducedMotion ? t : leaveAt(t));
     }
