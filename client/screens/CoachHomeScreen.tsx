@@ -589,6 +589,8 @@ export default function CoachHomeScreen() {
     const outcome = await openPast({ around: messageId });
     if (outcome !== "opened") return outcome;
     jumped.current = true;
+    // Else a search that goes to the same message leaves its outline behind.
+    setOpenedId(null);
     // As for the calendar: the step waits docked, without the focus.
     if (atStep) setCookStepOpen(false);
     setDockFocus(false);
