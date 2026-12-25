@@ -69,8 +69,8 @@ Dec 17, 2026. Built from four Mobbin/Refero inspiration batches ([batch 1](chat-
 ### 9. Privacy
 
 - Onboarding consent screen in plain language: which companies run the AI, what each receives, and a way to keep AI off (today's AI features screen). **Later:** nothing leaves the device unless approved per send.
-- Settings cards: AI features, cloud-send log (every cloud send listed with time and what was sent), export, delete.
-- Cloud-send log is a headline trust feature (Dec 17 spec, not re-confirmed for launch).
+- Settings cards: AI features, "What was sent to AI" (each send with its time and the kinds of data in it), export, delete.
+- The log is in at launch (owner, 2026-12-25). Spec: `docs/superpowers/specs/2026-12-25-ai-send-log-design.md`.
 
 ### 10. Paywall
 
@@ -99,7 +99,7 @@ The table below is the **Later** target.
 ## Open decisions
 
 - Free and Pro limits for a chat that runs on cloud AI.
-- Re-confirm for launch: the cloud-send log, and per-send approval for meal photos.
+- Re-confirm for launch: per-send approval for meal photos.
 - **Later:** older-phone fallback when on-device models unavailable (cloud with consent, or reduced features).
 - Trial shape for Pro.
 - Family-profile sync scope.
@@ -109,7 +109,7 @@ The table below is the **Later** target.
 
 1. Empty state + suggestion cards. (Composer toggle: **Later**.)
 2. Confirm-to-act card + tool-step narration.
-3. Photo consent preview + cloud-send log. (Re-confirm for launch.)
+3. Photo consent preview (re-confirm for launch) + the log of what was sent (in, 2026-12-25).
 4. Memory screen.
 5. Voice mode.
 6. History-as-diary, proactive sheet, paywall inversion.

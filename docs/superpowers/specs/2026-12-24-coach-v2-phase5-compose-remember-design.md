@@ -215,6 +215,8 @@ Small PRs, each with a failing test first and one review pass.
 8. Prompt, examples, the "never human" line, `search_history` and the new permission text.
 9. Eval set and the screenshot screen. Paid run, then fixes, on both models.
 10. The app starts asking for composed cards.
+    The log of what was sent to AI comes here, before day notes (owner, 2026-12-25; its own spec,
+    `2026-12-25-ai-send-log-design.md`).
 11. Day notes: the table, the writer, the prompt, and the "What Coach knows" section.
 
 Steps 1 to 4 need no AI and can reach the owner's phone while the rest is built.
@@ -245,9 +247,13 @@ and one with TalkBack.
 - **Production OpenRouter key:** still refused. Until it is replaced, the backup model is the one
   people get.
 - **Privacy page and permission text:** wording for looking back and for day notes.
-- **A choice before step 11:** should launch include the log of what was sent to the cloud? It starts to
-  matter here, because a day note is sent when the chat
-  opens, not when the user presses send.
+- **Decided 2026-12-25:** launch includes the log of what was sent, and the privacy page's day-notes
+  wording is approved. It goes live with day notes:
+  - Privacy page: "When you open the Coach on a later day, it sends that earlier day's messages to the AI to
+    write a short note about what you decided or liked. The Coach receives its latest notes when you chat.
+    We tell it to leave out numbers, health conditions, medicines and allergies, and we check each note
+    before saving it. You can read, delete or turn off these notes in What Coach knows."
+  - Health data page, in what is shared: "its short notes about the days you've chatted".
 - **A lawyer's answer** on the Washington law, then the missing rows above.
 - **App updates:** one after step 4, one before the gate. No new native build expected.
 
