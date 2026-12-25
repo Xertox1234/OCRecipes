@@ -17,9 +17,10 @@ env:
 # the dev client on both platforms (see e2e/helpers/ensure-logged-out.yaml)
 - runFlow: ../../helpers/ensure-logged-out.yaml
 
-# Verify the login screen's own furniture (strings confirmed against the
-# dispatch-9 hierarchy dump of this screen)
-- assertVisible: "OCRecipes"
+# Verify the login screen's own furniture. Not the logo's "OCRecipes": on iOS
+# the app's root element has that label on every screen.
+- assertVisible:
+    id: "auth-form-subtitle"
 - assertVisible:
     id: "input-username"
 - assertVisible:

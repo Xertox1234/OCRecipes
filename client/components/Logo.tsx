@@ -16,8 +16,8 @@ import { useTheme } from "@/hooks/useTheme";
 const NAME_SIZE = 24;
 const MARK_SIZE = NAME_SIZE * 1.15;
 const GAP = NAME_SIZE * 0.2;
-// Past this the logo is wider than the Coach's side menu on a small phone.
-const MAX_SCALE = 1.5;
+// The Coach's side menu has 222pt for the logo on a 320pt screen: 216 at 1.4.
+const MAX_SCALE = 1.4;
 
 /** The drawing alone, `size` high. Decorative: screen readers skip it. */
 export function LogoMark({ size }: { size: number }) {

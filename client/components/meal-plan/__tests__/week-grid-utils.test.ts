@@ -12,6 +12,7 @@ import {
   getWeekTitle,
   getWeekTitleLabel,
 } from "../week-grid-utils";
+import { MAX_CONTENT_WIDTH } from "@/constants/theme";
 
 // The grid's own logic is tested where it lives, in
 // shared/lib/meal-plan/__tests__/grid.test.ts. This file covers what stays on
@@ -102,7 +103,7 @@ describe("getInitialScrollOffset", () => {
   });
 
   it("opens on a whole column with today fully in view, on every width and weekday", () => {
-    for (const width of [320, 375, 402, 430, 507, 600, 680]) {
+    for (const width of [320, 375, 402, 430, 507, MAX_CONTENT_WIDTH]) {
       const layout = getGridLayout(width);
       for (let day = 15; day <= 21; day++) {
         const offset = getInitialScrollOffset(
@@ -127,18 +128,18 @@ describe("getGridLayout", () => {
       stride: 102,
       endPadding: 26,
     });
-    expect(getGridLayout(599).visibleColumns).toBe(3);
+    expect(getGridLayout(507).visibleColumns).toBe(3);
   });
 
-  it("shows five columns once the content is tablet wide", () => {
-    expect(getGridLayout(600).visibleColumns).toBe(5);
-    // The 680pt tablet column: (680 - 76 - 20 - 5 × 6) / 5 = 110.8.
-    expect(getGridLayout(680).columnWidth).toBe(110);
-    expect(getGridColumnWidth(680)).toBe(110);
+  it("shows four columns in the tablet's content column", () => {
+    // (560 - 76 - 20 - 4 × 6) / 4 = 110. Read from the cap itself: a cap below
+    // the threshold would leave this layout unreachable.
+    expect(getGridLayout(MAX_CONTENT_WIDTH).visibleColumns).toBe(4);
+    expect(getGridColumnWidth(MAX_CONTENT_WIDTH)).toBe(110);
   });
 
   it("sizes the content so its scroll end is a whole number of columns", () => {
-    for (const width of [320, 375, 402, 430, 507, 600, 680]) {
+    for (const width of [320, 375, 402, 430, 507, MAX_CONTENT_WIDTH]) {
       const { columnWidth, stride, endPadding, visibleColumns } =
         getGridLayout(width);
       const content = 7 * columnWidth + 6 * GRID_COLUMN_GAP + endPadding;

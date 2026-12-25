@@ -44,6 +44,9 @@ describe("Logo", () => {
     const name = screen.getByText("OCRecipes");
     expect(name.style.fontFamily).toBe("Lexend_600SemiBold");
     expect(name.style.fontSize).toBe("24px");
+    const expected = document.createElement("i").style;
+    expected.color = themeFor("light", "orange").text;
+    expect(name.style.color).toBe(expected.color);
   });
 
   it.each(["light", "dark"] as const)(

@@ -16,7 +16,7 @@ export const LOGO_LINES: {
 export const LOGO_BOWL =
   "M16 52.5H84C86.2 52.5 88 54.3 87.8 56.5C86 74 70 86 50 86S14 74 12.2 56.5C12 54.3 13.8 52.5 16 52.5Z";
 
-/** Its own colours, never the chosen accent's: the logo matches the icon. */
+/** Its own colours, never the chosen accent's. The icon ones are for the app icon. */
 export const LOGO_COLOURS: Record<
   "icon" | "iconDark" | "iconTinted" | "light" | "dark",
   { background: string | null; bowl: string; lines: string }

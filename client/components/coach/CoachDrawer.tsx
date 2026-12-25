@@ -7,6 +7,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -102,6 +103,8 @@ export function CoachDrawer({
   useEffect(() => {
     if (open && mounted && !wasOpen.current) {
       wasOpen.current = true;
+      // It would cover the lower rows.
+      Keyboard.dismiss();
       focusForScreenReader(titleRef);
     } else if (!open && !mounted && wasOpen.current) {
       // Only once the panel is gone: while it slides out it is still a
@@ -189,7 +192,10 @@ export function CoachDrawer({
           ]}
         >
           {/* At large text sizes the rows are taller than the screen. */}
-          <ScrollView alwaysBounceVertical={false}>
+          <ScrollView
+            alwaysBounceVertical={false}
+            keyboardShouldPersistTaps="handled"
+          >
             <Logo ref={titleRef} style={styles.title} />
             {main.map((area) => (
               <DrawerRow key={area.key} area={area} onPress={pick} />
