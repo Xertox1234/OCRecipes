@@ -13,7 +13,7 @@ interface Pan {
   onBegin: () => void;
   onActivate: (e: object) => void;
   onUpdate: (e: object) => void;
-  onFinalize: (e: object) => void;
+  onDeactivate: (e: object) => void;
 }
 const { impact, notification, pan } = vi.hoisted(() => ({
   impact: vi.fn(),
@@ -47,13 +47,13 @@ const NAME = "Log Greek yoghurt, 150 calories";
 const WIDTH = 264;
 const rail = () => screen.getByRole("button");
 const gesture = () => pan.current as Pan;
-const slide = (by: number, velocityX = 0) => {
+const slide = (by: number, velocityX = 0, canceled = false) => {
   act(() => {
     gesture().onBegin();
     gesture().onActivate({ translationX: 0 });
     gesture().onUpdate({ translationX: by });
   });
-  act(() => gesture().onFinalize({ translationX: by, velocityX }));
+  act(() => gesture().onDeactivate({ canceled, velocityX }));
 };
 /** As VoiceOver sends it, then as TalkBack does. */
 const pressByReader = {
@@ -149,10 +149,12 @@ describe("SlideToLog", () => {
     expect(onLog).toHaveBeenCalledTimes(1);
   });
 
-  it("does nothing when the drag never began, as when the chat scrolls", () => {
+  it("goes back when the phone takes the drag away, as for a call", () => {
     const { onLog } = draw();
-    act(() => gesture().onFinalize({ translationX: 0, velocityX: 900 }));
+    slide(180, 900, true);
     expect(onLog).not.toHaveBeenCalled();
+    slide(180);
+    expect(onLog).toHaveBeenCalledTimes(1);
   });
 
   it("can't log twice while it saves", () => {

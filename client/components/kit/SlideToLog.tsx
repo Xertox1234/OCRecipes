@@ -144,13 +144,14 @@ export function SlideToLog({
     onUpdate: (e) => {
       x.set(Math.min(travel, Math.max(0, start.get() + e.translationX)));
     },
-    onFinalize: (e) => {
-      if (!dragging.get()) return;
+    onDeactivate: (e) => {
       dragging.set(false);
+      // Cancelled is the phone taking the touch, not a person letting go.
       const done =
-        state === "ready"
+        !e.canceled &&
+        (state === "ready"
           ? slideFinishes(x.get(), e.velocityX, travel)
-          : canUndo && slideFinishes(travel - x.get(), -e.velocityX, travel);
+          : canUndo && slideFinishes(travel - x.get(), -e.velocityX, travel));
       const to = done ? travel - home : home;
       x.set(
         reducedMotion
