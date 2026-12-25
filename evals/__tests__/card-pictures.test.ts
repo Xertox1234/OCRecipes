@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { picturesOf, type SavedCardRun } from "../lib/card-pictures";
+
+const chips = { type: "quick_replies" as const, options: [] };
+const chart = {
+  type: "action_card" as const,
+  title: "Scan a barcode",
+  subtitle: "It comes back here",
+  action: { type: "open_scanner" as const },
+  actionLabel: "Open scanner",
+};
+const row = { sample: 1, message: "m", text: "t", blocks: [] };
+const run = (
+  results: SavedCardRun["results"],
+  noReply: SavedCardRun["noReply"] = [],
+): SavedCardRun => ({ model: "x", results, noReply });
+
+describe("picturesOf", () => {
+  it("leaves out words and suggested replies alone", () => {
+    const ids = picturesOf(
+      run([
+        { ...row, id: "words" },
+        { ...row, id: "chips", blocks: [chips] },
+        { ...row, id: "card", blocks: [chart, chips] },
+        { ...row, id: "card", sample: 2, blocks: [chart] },
+      ]),
+      String,
+    ).map((p) => p.id);
+    expect(ids).toEqual(["card", "card-2"]);
+  });
+
+  it("shows a refused card and why, and a message with no reply", () => {
+    const pictures = picturesOf(
+      run(
+        [
+          {
+            ...row,
+            id: "bad",
+            composed: { made: false, refused: "bad_text" },
+          },
+        ],
+        [{ id: "lost" }],
+      ),
+      (id) => `asked ${id}`,
+    );
+    expect(pictures).toEqual([
+      expect.objectContaining({
+        id: "bad",
+        note: "The server left a card out: bad_text",
+      }),
+      {
+        id: "lost",
+        message: "asked lost",
+        text: "",
+        blocks: [],
+        note: "This message got no reply",
+      },
+    ]);
+  });
+});

@@ -26,6 +26,7 @@ import FamilyProfileEditScreen from "@/screens/FamilyProfileEditScreen";
 import WeeklyReportScreen from "@/screens/WeeklyReportScreen";
 import WeeklyReportsScreen from "@/screens/WeeklyReportsScreen";
 import RealtimeVoiceTestScreen from "@/screens/RealtimeVoiceTestScreen";
+import CardResultsScreen from "@/screens/CardResultsScreen";
 import KitGalleryScreen from "@/screens/KitGalleryScreen";
 import { HeaderTitle } from "@/components/HeaderTitle";
 import {
@@ -80,6 +81,7 @@ export type ProfileStackParamList = LibraryRoutes & {
   WeeklyReports: undefined;
   /** Dev-only realtime voice test (Coach roadmap V3, step 1). */
   RealtimeVoiceTest: undefined;
+  CardResults: undefined;
   KitGallery: undefined;
 };
 
@@ -276,6 +278,18 @@ export default function ProfileStackNavigator() {
             title: "Realtime voice test",
             headerTitle: () => (
               <HeaderTitle title="Realtime voice test" showIcon={false} />
+            ),
+          }}
+        />
+      ) : null}
+      {__DEV__ ? (
+        <Stack.Screen
+          name="CardResults"
+          component={CardResultsScreen}
+          options={{
+            title: "Card results",
+            headerTitle: () => (
+              <HeaderTitle title="Card results" showIcon={false} />
             ),
           }}
         />
