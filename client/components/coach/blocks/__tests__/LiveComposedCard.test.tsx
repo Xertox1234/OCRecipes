@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { onlineManager } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { renderComponent } from "../../../../../test/utils/render-component";
 import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import {
@@ -14,6 +18,7 @@ import { composedTapSchema } from "@shared/schemas/composed-tap";
 import { ErrorCode } from "@shared/constants/error-codes";
 import { ApiError } from "@/lib/api-error";
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { COACH_TIMELINE_KEY } from "@/hooks/useCoachTimeline";
 import { resetButtonUses } from "@/lib/composed-uses";
 import { ComposedOpenContext } from "../../composed-open-context";
 import BlockRenderer from "..";
@@ -230,6 +235,37 @@ describe("a save that fails", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("does not claim that nothing changed when no answer came", async () => {
+    const client = new QueryClient();
+    // Two pages, so the newest is read by itself, drawn or not.
+    client.setQueryData(COACH_TIMELINE_KEY, {
+      pages: [
+        { messages: [{ id: lastMessage }], hasMore: true },
+        { messages: [{ id: 1 }], hasMore: false },
+      ],
+      pageParams: [undefined, lastMessage],
+    });
+    const inChat = (block: ComposedCardBlock) => (
+      <QueryClientProvider client={client}>{row(block)}</QueryClientProvider>
+    );
+    api.mockRejectedValueOnce(new TypeError("Network request failed"));
+    api.mockResolvedValue(answer({ messages: [], hasMore: false }));
+    const { rerender } = renderComponent(inChat(SATURDAY));
+    fireEvent.click(button(PLAN));
+    await screen.findByText(/^Can't tell if that saved/);
+    expect(screen.queryByText(/Nothing changed/)).toBeNull();
+    // The chat is read again: it knows, and its receipt settles it.
+    await waitFor(() =>
+      expect(
+        api.mock.calls.some(([, path]) => /chat\/timeline/.test(path)),
+      ).toBe(true),
+    );
+    rerender(inChat({ ...SATURDAY, used: [PLANNED] }));
+    expect(screen.getByText(PLANNED.receipt)).toBeDefined();
+    expect(screen.queryByText(/^Can't tell/)).toBeNull();
+    noButton(PLAN);
+  });
+
   it("sends nothing offline", async () => {
     onlineManager.setOnline(false);
     renderComponent(row(SATURDAY));
@@ -437,41 +473,65 @@ describe("a button that opens or asks", () => {
 });
 
 describe("a saving button on a list's row", () => {
-  it("shows its receipt under the row", async () => {
-    const used = {
-      ...PLANNED,
-      buttonId: "row-1",
-      receipt: "Logged eggs again",
-    };
-    api.mockResolvedValue(answer(used));
-    renderComponent(
-      row({
-        ...CHILI,
-        parts: [
+  const used: ComposedUsed = {
+    ...PLANNED,
+    buttonId: "row-1",
+    receipt: "Logged eggs again",
+  };
+  const withRow = (buttons: ComposedButton[]): ComposedCardBlock => ({
+    ...CHILI,
+    parts: [
+      {
+        part: "list",
+        rows: [
           {
-            part: "list",
-            rows: [
-              {
-                kind: "logged",
-                name: "Eggs",
-                loggedOn: "2026-12-23",
-                mealType: "breakfast",
-                calories: 180,
-                protein: 12,
-                button: {
-                  id: "row-1",
-                  action: "log_again",
-                  options: [{ label: "Log again", target: { logIds: [5] } }],
-                },
-              },
-            ],
+            kind: "logged",
+            name: "Eggs",
+            loggedOn: "2026-12-23",
+            mealType: "breakfast",
+            calories: 180,
+            protein: 12,
+            button: {
+              id: "row-1",
+              action: "log_again",
+              options: [{ label: "Log again", target: { logIds: [5] } }],
+            },
           },
         ],
-        buttons: [],
-      }),
-    );
+      },
+    ],
+    buttons,
+  });
+
+  it("shows its receipt under the row", async () => {
+    api.mockResolvedValue(answer(used));
+    renderComponent(row(withRow([])));
     fireEvent.click(button("Log again, Eggs"));
     expect(await screen.findByText("Logged eggs again")).toBeDefined();
     noButton("Log again, Eggs");
+  });
+
+  it("does not hold up the card's other button, before or after its answer", async () => {
+    const card = withRow([CHILI.buttons[0]]);
+    const added = { ...PLANNED, receipt: "Added 2 items to This week" };
+    const sent = () =>
+      posted(TAP).map((b) => composedTapSchema.parse(b).buttonId);
+    for (const answered of [false, true]) {
+      api.mockReset();
+      resetButtonUses();
+      let logged = (_: unknown) => {};
+      api
+        .mockReturnValueOnce(new Promise((resolve) => (logged = resolve)))
+        .mockResolvedValueOnce(answer(added));
+      const { unmount } = renderComponent(row(card));
+      fireEvent.click(button("Log again, Eggs"));
+      if (answered) await act(async () => logged(answer(used)));
+      fireEvent.click(button("Add 2 items to groceries"));
+      expect(sent()).toEqual(["row-1", "main"]);
+      await act(async () => logged(answer(used)));
+      expect(screen.getByText("Logged eggs again")).toBeDefined();
+      expect(screen.getByText(added.receipt)).toBeDefined();
+      unmount();
+    }
   });
 });
