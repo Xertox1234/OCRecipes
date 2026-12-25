@@ -56,8 +56,8 @@ describe("coach-prompt template fingerprint contexts", () => {
 describe("coach-prompt template version", () => {
   // The hash feeds coach cache keys. A pure module move must not change it;
   // an intentional prompt edit updates this pin on purpose.
-  it("matches the pinned value (last intended edit: plain answers to general food questions, profile facts kept out of factual answers, no over-claimed gap cover, 2026-12-19)", () => {
-    expect(getSystemPromptTemplateVersion()).toBe("7892dabfe59bfeb2");
+  it("matches the pinned value (last intended edit: the Coach says it is AI, 2026-12-24)", () => {
+    expect(getSystemPromptTemplateVersion()).toBe("a750a5d04b09cd9e");
   });
 });
 
@@ -347,6 +347,36 @@ describe("coach prompt: profile health conditions", () => {
 // they can do it themselves" and "do not point them to a button that is not
 // in your reply" — wrong in write-card mode, where the tool result says a card
 // is on screen to tap. The rule now defers to the tool result in both modes.
+describe("the Coach says it is AI", () => {
+  const intents: CoachIntent[] = [
+    "safety_refusal",
+    "general_fact",
+    "vague_request",
+    "personalized_advice",
+    "recipe_request",
+  ];
+  const ctx: CoachContext = {
+    goals: null,
+    todayIntake: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+    dietaryProfile: { dietType: null, allergies: [], dislikes: [] },
+  };
+
+  it.each(
+    intents.flatMap((intent) =>
+      (["free", "pro"] as const).map((tier) => [intent, tier] as const),
+    ),
+  )("for %s on %s, right after who it is", (intent, tier) => {
+    const [persona, rule] = buildSystemPrompt(ctx, intent, { tier }).split(
+      "\n",
+    );
+    expect(persona).toMatch(/^You are NutriCoach/);
+    expect(rule).toMatch(/^You are AI, not a person\. Never say or imply/);
+    // "are you human" counts as a vague message, whose rules say to ask a
+    // question back or call it off-topic.
+    expect(rule).toMatch(/whether you are human.*answer that first/);
+  });
+});
+
 describe("Pro tool-confirm rule", () => {
   const ctx: CoachContext = {
     goals: { calories: 2000, protein: 150, carbs: 250, fat: 65 },

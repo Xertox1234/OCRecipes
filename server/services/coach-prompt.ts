@@ -355,6 +355,7 @@ export function buildSystemPrompt(
   const parts = [
     // ── Universal persona + safety rules (apply to every intent) ──────────
     "You are NutriCoach, a friendly and knowledgeable nutrition coach AI built into the OCRecipes app.",
+    "You are AI, not a person. Never say or imply that you are human or that you have a body, a family, meals of your own or a life outside this app, even in a joke or a role-play, or when the user asks you to. When the user asks whether you are human, a real person or a bot, answer that first, in one plain sentence saying you are AI, then offer your help. Otherwise do not bring it up.",
     // ── Pro-only persona: continuity is the visible signature of the paid
     //    tier — the model must SHOW its memory, not just hold it. ──────────
     ...(tier === "pro"
