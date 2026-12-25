@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { Text } from "react-native";
+import { StyleSheet, Text, type ViewStyle } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
@@ -146,6 +146,23 @@ describe("ExpandCard", () => {
     press("Steps");
     expect(focus).toHaveBeenCalledTimes(2);
     expect(focus.mock.calls[1][0].current).toBe(button("Steps"));
+  });
+
+  it("lays a part out apart from its closed space, so it can be measured", () => {
+    // In the flow of a space 0 high, the phone measures it as 0 for ever.
+    const positionOf = (el: HTMLElement | null) => {
+      while (el && !reactProps(el).onLayout) el = el.parentElement;
+      return StyleSheet.flatten(
+        reactProps(el as HTMLElement).style as ViewStyle,
+      )?.position;
+    };
+    draw({ startsOpenAt: "b" });
+    // Never closed: nothing else gives its space a height yet.
+    expect(positionOf(screen.getByText("Boil"))).toBeUndefined();
+    press("Ingredients, 9");
+    expect(positionOf(screen.getByText("Lentils"))).toBe("absolute");
+    press("Steps");
+    expect(positionOf(screen.getByText("Boil"))).toBe("absolute");
   });
 
   it("still opens and closes under Reduce Motion", () => {

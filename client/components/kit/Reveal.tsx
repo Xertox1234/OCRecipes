@@ -23,7 +23,14 @@ interface RevealProps {
 export function Reveal({ open, onOpened, children }: RevealProps) {
   const { reducedMotion } = useKitMotion();
   const [mounted, setMounted] = useState(open);
-  if (open && !mounted) setMounted(true);
+  // Inside a space 0 high, the phone measures its children as 0 too, so they
+  // are laid out apart from it. One that starts open stays in the flow until
+  // it has closed: taken out while open, its space would drop shut.
+  const [apart, setApart] = useState(!open);
+  if (open && !mounted) {
+    setMounted(true);
+    setApart(true);
+  }
   // One that starts open has its natural height until it first closes, so it
   // is never drawn empty. Never the other way: Reanimated keeps an old height.
   const [free, setFree] = useState(open);
@@ -64,6 +71,7 @@ export function Reveal({ open, onOpened, children }: RevealProps) {
     >
       <View
         collapsable={false}
+        style={apart && styles.apart}
         onLayout={(e) => {
           const next = e.nativeEvent.layout.height;
           if (next > 0) setFull(next);
@@ -75,4 +83,7 @@ export function Reveal({ open, onOpened, children }: RevealProps) {
   );
 }
 
-const styles = StyleSheet.create({ clip: { overflow: "hidden" } });
+const styles = StyleSheet.create({
+  clip: { overflow: "hidden" },
+  apart: { position: "absolute", top: 0, left: 0, right: 0 },
+});
