@@ -60,6 +60,20 @@ describe("readComposedRequest", () => {
     }
   });
 
+  it("reads the name of a days figure written as words as that figure", () => {
+    for (const figure of ["missed_days", "best_day"]) {
+      expect(
+        readComposedRequest(card({ parts: [{ part: "text", text: figure }] })),
+      ).toHaveProperty("request.parts", [{ part: "text", figure }]);
+    }
+  });
+
+  it("refuses any other name from the code written as words", () => {
+    const parts = [stat, { part: "text", text: "Your protein_avg" }];
+    expect(refused(card({ parts }))).toBe("bad_text");
+    expect(refused(card({ title: "days_logged" }))).toBe("bad_text");
+  });
+
   it("reads four levels and refuses a fifth", () => {
     const four = card({
       parts: [

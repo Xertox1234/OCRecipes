@@ -690,6 +690,52 @@ describe("generateCoachProResponse", () => {
     expect(result).toBe("I couldn't process that.");
   });
 
+  it("puts a break between the words before a lookup and those after it", async () => {
+    const lookup = (id: string) => ({
+      tool_calls: [
+        {
+          index: 0,
+          id,
+          function: { name: "lookup_nutrition", arguments: '{"query":"rice"}' },
+        },
+      ],
+    });
+    vi.mocked(aiChat)
+      .mockResolvedValueOnce(
+        createMockStream([
+          { content: "I couldn't rank it." },
+          lookup("call_1"),
+          { finish_reason: "tool_calls" },
+        ]) as any,
+      )
+      // A round with no words adds no break of its own.
+      .mockResolvedValueOnce(
+        createMockStream([
+          lookup("call_2"),
+          { finish_reason: "tool_calls" },
+        ]) as any,
+      )
+      .mockResolvedValueOnce(
+        createMockStream([
+          { content: "Here are " },
+          { content: "your two." },
+          { finish_reason: "stop" },
+        ]) as any,
+      );
+    vi.mocked(executeToolCall)
+      .mockResolvedValueOnce({ name: "rice", calories: 130 })
+      .mockResolvedValueOnce({ name: "rice", calories: 130 });
+
+    const result = await collectStream(
+      generateCoachProResponse(
+        [{ role: "user" as const, content: "Rank them" }],
+        DEFAULT_CONTEXT,
+        "user-1",
+      ),
+    );
+    expect(result).toBe("I couldn't rank it.\n\nHere are your two.");
+  });
+
   it("builds multi-round conversation with tool results", async () => {
     // Round 1: tool call with partial text
     const round1Stream = createMockStream([

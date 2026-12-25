@@ -425,7 +425,7 @@ export async function* generateCoachProResponse(
     // a finished sentence at a time, each release checked together with
     // everything before it (coach-sentence-release.ts).
     let releasedInRound = 0;
-    const textBeforeRound = fullResponse;
+    let textBeforeRound = fullResponse;
 
     try {
       for await (const chunk of stream) {
@@ -439,6 +439,16 @@ export async function* generateCoachProResponse(
         // Stream text to the caller a vetted sentence at a time
         const textDelta = choice.delta?.content;
         if (textDelta) {
+          // Words from before a lookup don't run into the ones after it.
+          if (
+            !contentInThisRound &&
+            /\S$/.test(textBeforeRound) &&
+            /^\S/.test(textDelta)
+          ) {
+            yield { type: "content", content: "\n\n" };
+            fullResponse += "\n\n";
+            textBeforeRound = fullResponse;
+          }
           contentInThisRound += textDelta;
           fullResponse += textDelta;
           const pending = contentInThisRound.slice(releasedInRound);

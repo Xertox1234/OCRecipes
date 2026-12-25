@@ -87,6 +87,8 @@ const words = (max: number, slot = "") =>
         !/[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(
           s.replace(/[\u200D\uFE0F]/g, ""),
         ) &&
+        // A name from the code ("protein_avg") is no word for a person.
+        !/\p{L}_\p{L}/u.test(s) &&
         !/[{}]/.test(s.replaceAll(slot, "")),
       { params: { reason: "bad_text" satisfies ComposedRefusal } },
     )
@@ -137,11 +139,20 @@ const STATS = [
 
 // ── Parts ───────────────────────────────────────────────────────────
 
+const daysFigure = z.enum(["missed_days", "best_day"]);
+/** The model sometimes writes a days figure's name where the words go. */
+const daysAsText = z.looseObject({ text: daysFigure });
+function daysNamedAsText(raw: unknown): unknown {
+  const named = daysAsText.safeParse(raw);
+  if (!named.success) return raw;
+  const { text: figure, ...rest } = named.data;
+  return { ...rest, figure };
+}
 const text = z.object({
   part: z.literal("text"),
   text: words(COMPOSED_TEXT_MAX.text).optional(),
   /** Days by name (missed_days, best_day), in place of words. */
-  figure: z.enum(["missed_days", "best_day"]).optional(),
+  figure: daysFigure.optional(),
   label: optionalLabel,
 });
 const stat = z.object({
@@ -415,7 +426,7 @@ function readPart(
     throw new Refused("unknown_part");
   }
   if (narrow && !SMALL_NAMES.has(part)) throw new Refused("malformed");
-  const one = read(leaf, raw);
+  const one = read(leaf, part === "text" ? daysNamedAsText(raw) : raw);
   // Rows and choices the model listed are parts it put on the card.
   if (one.part === "list" && one.of === "recipes") {
     countPart(walk, one.recipes.length);

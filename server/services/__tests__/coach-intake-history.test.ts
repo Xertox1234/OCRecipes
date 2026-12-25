@@ -26,6 +26,7 @@ type History = {
   to: string;
   goals: Record<string, number | null>;
   sensitive: boolean;
+  averages: Record<string, number | null>;
   days: Day[];
 };
 
@@ -126,6 +127,35 @@ describe("get_intake_history (Coach: several days in one call)", () => {
     expect(out.days.at(-2)).toMatchObject({ protein: 40, proteinMet: false });
   });
 
+  it("hands back the cards' averages: logged days, without today", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-20T15:00:00Z") });
+    try {
+      vi.mocked(storage.getDailySummary).mockImplementation(
+        async (_u, date) => {
+          const day = date.getUTCDate();
+          if (day === 20) return summary(300, 10, 1);
+          if (day === 18) return summary(0, 0, 0);
+          return day === 19 ? summary(1901, 90) : summary(2000, 101);
+        },
+      );
+      const out = await run({ days: 4 });
+      expect(out.averages).toEqual({
+        calories: 1951,
+        protein: 96,
+        carbs: 100,
+        fat: 50,
+      });
+      // An earlier last day is over, so it counts.
+      const past = await run({ days: 1, endDate: "2026-11-19" });
+      expect(past.averages).toMatchObject({ calories: 1901, protein: 90 });
+      // Only today: nothing is finished yet.
+      const today = await run({ days: 1 });
+      expect(today.averages).toMatchObject({ calories: null, protein: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("marks a day with nothing logged as not logged, with no goal flags", async () => {
     vi.mocked(storage.getDailySummary).mockResolvedValue(summary(0, 0, 0));
     const out = await run({ days: 1, endDate: "2026-11-20" });
@@ -204,6 +234,7 @@ describe("get_intake_history (Coach: several days in one call)", () => {
     expect(out.days).toHaveLength(1);
     expect(out.from).toBe("2026-11-20");
     expect(out.sensitive).toBe(true);
+    expect(Object.values(out.averages)).toEqual([null, null, null, null]);
     expect(out.days[0].calories).toBeNull();
   });
 
