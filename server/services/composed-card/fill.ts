@@ -6,6 +6,7 @@
  * on, or leaves nothing but words.
  */
 import {
+  COMPOSED_PLAN_AHEAD_DAYS,
   COMPOSED_LIST_MAX_ROWS,
   COMPOSED_MAX_PEOPLE,
   composedCardBlockSchema,
@@ -40,8 +41,6 @@ import {
   type RecipeSource,
 } from "./sources";
 
-/** How far ahead a button may plan a meal, as far as a plan is made. */
-const PLAN_AHEAD_DAYS = 28;
 /** A recipe's name inside a button's words. */
 const LABEL_NAME_MAX = 60;
 
@@ -532,7 +531,10 @@ function fillButton(
       };
     case "plan_recipe": {
       const { date, mealType } = b;
-      if (date < today || date > addCivilDays(today, PLAN_AHEAD_DAYS)) {
+      if (
+        date < today ||
+        date > addCivilDays(today, COMPOSED_PLAN_AHEAD_DAYS)
+      ) {
         throw new Refused("bad_day");
       }
       const day = dayWords(date, today);

@@ -39,6 +39,7 @@ function cap(kinds: OptionalCardKind[], enabled = true): CardCapability {
     labelCompare: false,
     weeklyReport: false,
     layoutPanel: false,
+    composedCard: false,
     scanButton: false,
   };
 }

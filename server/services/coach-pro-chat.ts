@@ -162,6 +162,7 @@ async function* coachTurn(
     labelCompareCard: cards.labelCompare,
     weeklyReportCard: cards.weeklyReport,
     layoutPanelCard: cards.layoutPanel,
+    composedCard: cards.composedCard,
     scanButton: cards.scanButton,
     intent,
     finderHistory: finder.history,

@@ -248,6 +248,7 @@ async function startVoiceSession(
     // No scanButton: a spoken reply builds no card to tap.
     // No weekPlanCard, groceryListCard or myRecipeCard: a spoken reply builds
     // none of them, so the call would be told of a card that never shows.
+    // No composedCard, for the same reason.
     moreCharts: cap.moreCharts,
     labelCompareCard: cap.labelCompare,
     weeklyReportCard: cap.weeklyReport,

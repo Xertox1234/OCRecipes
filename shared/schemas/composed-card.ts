@@ -27,6 +27,8 @@ export const COMPOSED_MAX_ACROSS = 3;
 export const COMPOSED_LIST_MAX_ROWS = 40;
 export const COMPOSED_MAX_CHIPS = 5;
 export const COMPOSED_MAX_PEOPLE = 24;
+/** How far ahead a button may plan a meal. */
+export const COMPOSED_PLAN_AHEAD_DAYS = 28;
 
 /** The longest texts the model may write, by where they go. */
 export const COMPOSED_TEXT_MAX = {

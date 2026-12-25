@@ -370,13 +370,20 @@ describe("POST /api/coach/voice/session", () => {
   it("does not offer the week plan, grocery list or recipe card in a call", async () => {
     await postSession({
       writeCards: true,
-      cardKinds: ["week_plan", "grocery_list", "my_recipe", "week_progress"],
+      cardKinds: [
+        "week_plan",
+        "grocery_list",
+        "my_recipe",
+        "composed_card",
+        "week_progress",
+      ],
     });
     const options = vi.mocked(loadTurnContext).mock.calls[0][1];
     expect(options.weekProgressCard).toBe(true);
     expect(options.weekPlanCard ?? false).toBe(false);
     expect(options.groceryListCard ?? false).toBe(false);
     expect(options.myRecipeCard ?? false).toBe(false);
+    expect(options.composedCard ?? false).toBe(false);
   });
 
   it("tells the sideband the app draws the allergy card only when it says so", async () => {

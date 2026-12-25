@@ -1,3 +1,4 @@
+import { withUsedButtons } from "../composed-card/used";
 import { storage } from "../../storage";
 import type { CoachContext } from "../coach-prompt";
 import { assembleCoachContext } from "../coach-context-builder";
@@ -94,6 +95,7 @@ export async function loadTurnContext(
     weeklyReportCard?: boolean;
     /** The app can draw the layout panel (C5). */
     layoutPanelCard?: boolean;
+    composedCard?: boolean;
     /** A card can open the chat's barcode scanner. */
     scanButton?: boolean;
     intent: CoachIntent;
@@ -186,6 +188,7 @@ export async function loadTurnContext(
       labelCompare: a.labelCompareCard,
       weeklyReport: a.weeklyReportCard,
       layoutPanel: a.layoutPanelCard,
+      composedCard: a.composedCard,
       scanButton: a.scanButton,
     });
   }
@@ -327,13 +330,26 @@ async function withStoredCardRecords(
       );
     }
   }
+  // What the buttons of a composed card saved, for that card's line.
+  let marked = rows;
+  try {
+    marked = await withUsedButtons(rows, a.userId, a.tz, {
+      now: a.now,
+      exactDates: true,
+    });
+  } catch (err) {
+    log.warn(
+      { err: toError(err) },
+      "coach card record: used buttons read failed",
+    );
+  }
   // The records are an extra: a stored row no code expects (an unknown card
   // kind, say) must not cost the user their reply.
   try {
     const byId = new Map(
       cards.map((c) => [c.id, closeIfDayOver(c, a.tz, a.now)]),
     );
-    const lines = rows.map((m) =>
+    const lines = marked.map((m) =>
       cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
     );
     // Coach roadmap C2: a tap is a pointer the app sent. It resolves only

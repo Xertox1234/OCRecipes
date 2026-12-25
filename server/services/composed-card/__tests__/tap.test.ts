@@ -584,6 +584,28 @@ describe("the ingredients for another number of people", () => {
 });
 
 describe("a card read back later", () => {
+  it("gives the Coach the date itself, whenever it reads it", async () => {
+    const button = planButton();
+    const message = await reply([button]);
+    await tap(message);
+    const target = button.options[0].target as {
+      date: string;
+      mealType: string;
+    };
+    const [m] = await withUsedButtons([message], user.id, "America/Phoenix", {
+      now: new Date(Date.now() + 5 * 86_400_000),
+      exactDates: true,
+    });
+    const [, card] = (m.metadata as { blocks: { used?: unknown }[] }).blocks;
+    expect(card.used).toEqual([
+      expect.objectContaining({
+        receipt: expect.stringMatching(
+          new RegExp(` is planned for ${target.date} ${target.mealType}$`),
+        ),
+      }),
+    ]);
+  });
+
   it("says which buttons were used, and drops one that was undone", async () => {
     const message = await reply([planButton()]);
     const { used } = await tap(message);
