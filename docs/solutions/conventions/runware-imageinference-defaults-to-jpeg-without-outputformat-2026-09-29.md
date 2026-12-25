@@ -6,7 +6,7 @@ tags: [api, harness, typescript, runware, image-generation, assets]
 module: server
 applies_to: ["server/lib/runware.ts", "scripts/generate-*.ts"]
 created: 2026-09-29
-last_updated: 2026-09-29
+last_updated: 2026-12-25
 ---
 
 # Runware imageInference defaults to JPEG unless outputFormat is set explicitly
@@ -25,9 +25,9 @@ phones and a 1024² JPEG is several times smaller than the same PNG, so keep JPE
 
 ## Why
 
-`generateImage()` (`server/lib/runware.ts`) never sets `outputFormat` on its `imageInference`
-request, so every image it returns is JPEG-encoded regardless of what the caller does with the
-bytes. Until 2026-12-25 `scripts/generate-app-assets.ts` wrote that buffer straight to `assets/images/icon.png`
+Before 2026-09-29 (#1177) `generateImage()` (`server/lib/runware.ts`) never set `outputFormat` on
+its `imageInference` request, so every image it returned was JPEG-encoded regardless of what the
+caller did with the bytes. `scripts/generate-app-assets.ts` wrote that buffer straight to `assets/images/icon.png`
 and (via a byte-for-byte copy) `assets/images/android-icon-foreground.png`, producing files that
 are genuinely JPEG data under a `.png` name — `expo-doctor`'s config-schema check fails on the
 extension/content mismatch, and any consumer that reads magic bytes (not just the extension) will
@@ -37,7 +37,7 @@ choke on them. The same defect independently affected `assets/images/favicon.png
 Contrast with `removeBackground()` in the same file, which calls the `imageBackgroundRemoval`
 task and explicitly sets `outputFormat: "PNG"` (`server/lib/runware.ts:138`) — its own doc comment
 promises "a transparent-background PNG." That call site proves the API respects the field when
-given it; `generateImage()` simply never passes it.
+given it; `generateImage()` simply never passed it. It now takes it as an option.
 
 A `.png`-magic-byte guard added later to that script (`PNG_MAGIC`, `MIN_PNG_SIZE_BYTES`) did not
 fix this: it validated the buffer Runware returned. It missed the original icon assets only because

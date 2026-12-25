@@ -86,6 +86,19 @@ describe("the asset files", () => {
     }
   });
 
+  /** Each colour that fills more than 3% of the picture; an edge's never does. */
+  const flatColours = (pixels: Buffer) => {
+    const counts = new Map<string, number>();
+    for (let i = 0; i < pixels.length; i += 4) {
+      const colour = pixels.toString("hex", i, i + 4);
+      counts.set(colour, (counts.get(colour) ?? 0) + 1);
+    }
+    return [...counts]
+      .filter(([, count]) => count > (pixels.length / 4) * 0.03)
+      .map(([colour]) => colour)
+      .sort();
+  };
+
   // After changing the logo or its colours: npx tsx scripts/generate-app-assets.ts
   it.each(ASSETS)("$file is what the script draws today", async (a) => {
     const pixels = (image: string | Buffer) =>
@@ -99,6 +112,8 @@ describe("the asset files", () => {
       if (Math.abs(saved[i] - drawn[i]) > 40) different++;
     }
     expect(different / drawn.length).toBeLessThan(0.0005);
+    // That lets a small change of colour through, so the flat colours must match.
+    expect(flatColours(saved)).toEqual(flatColours(drawn));
   });
 
   it("gives the same bytes every time", async () => {

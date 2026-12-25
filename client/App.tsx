@@ -33,10 +33,10 @@ import { linking, flushPendingNotificationUrl } from "@/navigation/linking";
 import { navigationRef } from "@/navigation/navigationRef";
 import { navigationThemeFor } from "@/navigation/navigation-theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { OpeningGate } from "@/components/OpeningGate";
 import { OpeningShell } from "@/components/OpeningShell";
 import { Colors } from "@/constants/theme";
-import { AuthProvider, useAuthContext } from "@/context/AuthContext";
-import { useTheme } from "@/hooks/useTheme";
+import { AuthProvider } from "@/context/AuthContext";
 import { PremiumProvider } from "@/context/PremiumContext";
 import { ThemeProvider, useThemePreference } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
@@ -134,16 +134,6 @@ function AppContent() {
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
-}
-
-/** Tells the opening that the first screen is ready, and in which colour. */
-function OpeningGate({ onReady }: { onReady: (pageColour: string) => void }) {
-  const { isLoading } = useAuthContext();
-  const { theme } = useTheme();
-  useEffect(() => {
-    if (!isLoading) onReady(theme.backgroundRoot);
-  }, [isLoading, theme.backgroundRoot, onReady]);
-  return null;
 }
 
 export default function App() {
