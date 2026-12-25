@@ -26,7 +26,8 @@ instead of hand-rolling this.
   longer exists.)
 - Give the content wrapper `position: "absolute"` with a full width. In the flow of a parent 0 high
   it measures as 0, so a section that starts closed never opens. jsdom tests pass anyway, because
-  they supply the height themselves: open it on a simulator.
+  they supply the height themselves: open it on a simulator. (`MicronutrientSection`
+  had this fault until 2026-12-25: its heading said "expanded" and nothing opened.)
 - Measure the content wrapper with `onLayout`. Ignore zero-height measurements, and keep the
   latest measurement in a shared value so a later toggle animates to the current size.
 - On the first non-zero measurement, snap (no animation) to `isExpanded ? measured : 0`. After

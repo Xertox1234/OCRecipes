@@ -190,7 +190,12 @@ export function MicronutrientSection({
         </Animated.View>
       </Pressable>
 
-      <Animated.View style={animatedStyle}>
+      <Animated.View
+        style={[animatedStyle, styles.clip]}
+        // Clipped is not hidden: a screen reader could still go inside.
+        aria-hidden={!isExpanded}
+        importantForAccessibility={isExpanded ? "auto" : "no-hide-descendants"}
+      >
         <View style={styles.contentWrapper} onLayout={onContentLayout}>
           {isLoading ? (
             <View style={styles.loadingContainer}>
@@ -226,7 +231,10 @@ export function MicronutrientSection({
 }
 
 const styles = StyleSheet.create({
-  contentWrapper: {},
+  clip: { overflow: "hidden" },
+  // Laid out apart: in the flow of a space 0 high it is measured as 0, and the
+  // section never opens.
+  contentWrapper: { position: "absolute", top: 0, left: 0, right: 0 },
   header: {
     flexDirection: "row",
     alignItems: "center",
