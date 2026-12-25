@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -37,6 +37,11 @@ export function Reveal({ open, onOpened, children }: RevealProps) {
   if (free && !open) setFree(false);
   const [full, setFull] = useState(0);
   const height = useSharedValue(0);
+  // The latest one, so a new `onOpened` doesn't start the opening again.
+  const opened = useRef(onOpened);
+  useEffect(() => {
+    opened.current = onOpened;
+  }, [onOpened]);
 
   // From an effect, not `onLayout`: a write before the first commit is lost.
   useEffect(() => {
@@ -45,16 +50,16 @@ export function Reveal({ open, onOpened, children }: RevealProps) {
       return;
     }
     if (open && full === 0) return;
-    const unmount = () => setMounted(false);
+    const finish = () => {
+      if (open) opened.current?.();
+      else setMounted(false);
+    };
     height.set(
       kitAnimate(open ? full : 0, "settle", reducedMotion, (finished) => {
         "worklet";
-        if (!finished) return;
-        if (!open) scheduleOnRN(unmount);
-        else if (onOpened) scheduleOnRN(onOpened);
+        if (finished) scheduleOnRN(finish);
       }),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `onOpened` must not start it again
   }, [free, full, height, open, reducedMotion]);
 
   const style = useAnimatedStyle(() =>
