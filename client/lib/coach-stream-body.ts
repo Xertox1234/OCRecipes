@@ -70,12 +70,14 @@ export const EXTRA_CARD_KINDS = [
  * "week_plan": the meals planned for today and the next six days, which open
  * into the full week. "grocery_list": one saved list, to tick and to open in
  * full. "my_recipe": one of the user's own recipes, to read and to cook.
+ * "composed_card": a card the Coach puts together itself (Phase 5).
  */
 const HOME_CARD_KINDS = [
   "day_log",
   "week_plan",
   "grocery_list",
   "my_recipe",
+  "composed_card",
 ] as const;
 
 /** The POST body for a coach message; unset extras are left out. */

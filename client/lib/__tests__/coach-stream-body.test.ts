@@ -49,6 +49,7 @@ describe("buildCoachStreamBody", () => {
       "week_plan",
       "grocery_list",
       "my_recipe",
+      "composed_card",
     ]);
     expect(kinds({ homeCards: true })).toBeUndefined();
   });

@@ -103,6 +103,16 @@ describe("CardResultsScreen", () => {
     expect(screen.getByText(/No picture script/)).toBeTruthy();
   });
 
+  it.each([
+    ["a time but no picture", { ...step("one"), picture: undefined }],
+    ["a picture but a time it can't read", { ...step("one"), now: "soon" }],
+  ])("does not move the clock for %s", async (_, body) => {
+    fetched.mockResolvedValueOnce({ json: async () => body });
+    renderComponent(<CardResultsScreen />);
+    await wait(0);
+    expect(globalThis.Date).toBe(realDate);
+  });
+
   it("lets no tap change a card, and marks what was read meanwhile as old", async () => {
     answer(step("week", { blocks: [WEEK] }));
     const client = new QueryClient();
