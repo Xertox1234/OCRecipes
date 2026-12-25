@@ -74,7 +74,7 @@ describe("liveWeek", () => {
 describe("weekBars", () => {
   const dates = weekDates("2026-11-26");
 
-  it("labels each day, names today, and marks a day over the goal", () => {
+  it("labels each day, names today, and marks a day well over the goal", () => {
     const bars = weekBars(
       [1800, 2100, 0, 1950, 2400, 1700, 1420],
       2000,
@@ -92,7 +92,7 @@ describe("weekBars", () => {
     ]);
     expect(bars.map((b) => b.over)).toEqual([
       false,
-      true,
+      false,
       false,
       false,
       true,
@@ -111,10 +111,16 @@ describe("weekBars", () => {
     expect(under[0].height).toBe(0.5);
   });
 
-  it("does not count a day as over for a fraction of a calorie", () => {
-    expect(weekBars([2000.4, 0, 0, 0, 0, 0, 0], 2000, dates, "x")[0].over).toBe(
-      false,
-    );
+  it("counts a day as over only past 10% over, as the weekly report does", () => {
+    const over = (value: number) =>
+      weekBars([value, 0, 0, 0, 0, 0, 0], 1900, dates, "x")[0];
+    expect(over(1960).over).toBe(false);
+    expect(over(1960).spoken).toBe("Friday: 1,960 calories");
+    expect(over(2090).over).toBe(false);
+    // Not for a fraction of a calorie.
+    expect(over(2090.4).over).toBe(false);
+    expect(over(2091).over).toBe(true);
+    expect(over(2091).spoken).toBe("Friday: 2,091 calories, over the goal");
   });
 });
 
@@ -163,8 +169,9 @@ describe("weekTitle and weekSpoken", () => {
     const live = weekSpoken("Last 7 days", bars, summary.text, true);
     expect(live).toContain("Last 7 days. ");
     expect(live).toContain("Friday: 1,800 calories");
-    expect(live).toContain("Saturday: 2,100 calories, over the goal");
+    expect(live).toContain("Saturday: 2,100 calories. ");
     expect(live).toContain("Sunday: nothing logged");
+    expect(live).toContain("Tuesday: 2,400 calories, over the goal");
     expect(live).toContain("Today: 1,420 calories");
     expect(live).not.toContain("As of the Coach's reply");
     expect(weekSpoken("Last 7 days", bars, summary.text, false)).toMatch(
