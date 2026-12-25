@@ -31,8 +31,8 @@ export interface ButtonUse {
   undoError: string | null;
   /** The server refused: Undo can't work any more. */
   undoOver: boolean;
-  /** Saved after the next message was sent, which ends only earlier Undos. */
-  late: boolean;
+  /** How many messages had been sent at its last tap: the next ends Undo. */
+  tappedAt: number;
 }
 
 const UNUSED: ButtonUse = {
@@ -43,11 +43,16 @@ const UNUSED: ButtonUse = {
   error: null,
   undoError: null,
   undoOver: false,
-  late: false,
+  tappedAt: 0,
 };
 
-export type ButtonUses = ReadonlyMap<string, ButtonUse>;
-let uses: ButtonUses = new Map();
+interface ButtonUses {
+  uses: ReadonlyMap<string, ButtonUse>;
+  /** Messages sent since the app opened. */
+  sends: number;
+}
+const NOTHING: ButtonUses = { uses: new Map(), sends: 0 };
+let state = NOTHING;
 const listeners = new Set<() => void>();
 
 export const buttonKey = (
@@ -56,12 +61,28 @@ export const buttonKey = (
   choice: number,
 ) => `${messageId}:${blockIndex}:${buttonId}:${choice}`;
 
-export const readUse = (key: string): ButtonUse => uses.get(key) ?? UNUSED;
+export const readUse = (key: string): ButtonUse =>
+  state.uses.get(key) ?? UNUSED;
 
-export function updateUse(key: string, patch: Partial<ButtonUse>): void {
-  uses = new Map(uses).set(key, { ...readUse(key), ...patch });
+function setState(next: ButtonUses): void {
+  state = next;
   listeners.forEach((tell) => tell());
 }
+
+export function updateUse(key: string, patch: Partial<ButtonUse>): void {
+  setState({
+    ...state,
+    uses: new Map(state.uses).set(key, { ...readUse(key), ...patch }),
+  });
+}
+
+/** A button is tapped: what it saves can be undone until the next message. */
+export const tapped = (key: string, patch: Partial<ButtonUse>): void =>
+  updateUse(key, { ...patch, tappedAt: state.sends });
+
+/** The chat's next message went out, which ends every Undo, sent or failed. */
+export const messageSent = (): void =>
+  setState({ ...state, sends: state.sends + 1 });
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -69,7 +90,7 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-const current = () => uses;
+const current = () => state;
 
 export const useButtonUses = (): ButtonUses =>
   useSyncExternalStore(subscribe, current);
@@ -89,5 +110,5 @@ export function usedNow(
 
 /** Tests only: the store lives as long as the app. */
 export function resetButtonUses(): void {
-  uses = new Map();
+  state = NOTHING;
 }

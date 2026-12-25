@@ -19,7 +19,7 @@ import { ErrorCode } from "@shared/constants/error-codes";
 import { ApiError } from "@/lib/api-error";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { COACH_TIMELINE_KEY } from "@/hooks/useCoachTimeline";
-import { resetButtonUses } from "@/lib/composed-uses";
+import { messageSent, resetButtonUses } from "@/lib/composed-uses";
 import { ComposedOpenContext } from "../../composed-open-context";
 import BlockRenderer from "..";
 
@@ -250,39 +250,59 @@ describe("Undo", () => {
     });
     await waitFor(() => expect(button(PLAN)).toBeDefined());
     expect(screen.queryByText(PLANNED.receipt)).toBeNull();
+    expect(screen.getByText("Taken back out of your plan")).toBeDefined();
+    expect(focusForScreenReader).toHaveBeenCalledTimes(2);
   });
 
-  it("stays for a save made while the Coach answers", async () => {
-    const { inChat } = chat();
+  const older = { onAction: undefined, onQuickReply: undefined };
+  const send = () => act(() => messageSent());
+
+  it("stays for a save made while the Coach answers, until the next message", async () => {
     api.mockResolvedValueOnce(answer(PLANNED));
-    api.mockResolvedValue(answer({ messages: [], hasMore: false }));
+    api.mockResolvedValue(answer({ status: "expired" }));
+    send();
     const { rerender } = renderComponent(
-      inChat(SATURDAY, { replyInFlight: true }),
+      row(SATURDAY, { replyInFlight: true }),
     );
     fireEvent.click(button(PLAN));
     await screen.findByText(PLANNED.receipt);
-    expect(button(/^Undo/)).toBeDefined();
     // The answer is there: this is an older reply's card now.
-    const older = { onAction: undefined };
-    const read = (canUndo: boolean) => ({
-      ...SATURDAY,
-      used: [{ ...PLANNED, canUndo }],
-    });
-    rerender(inChat(read(true), older));
-    expect(button(/^Undo/)).toBeDefined();
-    rerender(inChat(read(false), older));
-    noButton(/^Undo/);
+    const read = { ...SATURDAY, used: [PLANNED] };
+    rerender(row(read, older));
+    fireEvent.click(button(/^Undo/));
+    // It says so here too, and the screen reader follows.
+    await screen.findByText("Taken back out of your plan");
+    expect(focusForScreenReader).toHaveBeenCalledTimes(2);
   });
 
-  it("ends with the next message, and on older cards", () => {
+  it("of such a save ends with the message after it", async () => {
+    api.mockResolvedValue(answer(PLANNED));
+    send();
+    const { rerender } = renderComponent(
+      row(SATURDAY, { replyInFlight: true }),
+    );
+    fireEvent.click(button(PLAN));
+    await screen.findByText(PLANNED.receipt);
+    rerender(row({ ...SATURDAY, used: [PLANNED] }, older));
+    expect(button(/^Undo/)).toBeDefined();
+    send();
+    noButton(/^Undo/);
+    expect(screen.getByText(PLANNED.receipt)).toBeDefined();
+  });
+
+  it("ends with the next message, also when that fails, and on older cards", () => {
     const used = { ...SATURDAY, used: [PLANNED] };
     const { rerender } = renderComponent(row(used));
     expect(button(/^Undo/)).toBeDefined();
-    rerender(row(used, { replyInFlight: true }));
-    noButton(/^Undo/);
-    rerender(row(used, { onAction: undefined, onQuickReply: undefined }));
+    rerender(row(used, older));
     expect(screen.getByText(PLANNED.receipt)).toBeDefined();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
+    rerender(row(used));
+    send();
+    noButton(/^Undo/);
+    // Nothing in flight any more, and still the newest reply.
+    rerender(row(used, { replyInFlight: false }));
+    noButton(/^Undo/);
   });
 });
 
@@ -319,6 +339,19 @@ describe("a save that fails", () => {
     expect(screen.getByText(PLANNED.receipt)).toBeDefined();
     expect(screen.queryByText(/^Can't tell/)).toBeNull();
     noButton(PLAN);
+  });
+
+  it("says so on an older card too, when it was tapped during the answer", async () => {
+    let fail = (_: Error) => {};
+    api.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    act(() => messageSent());
+    const { rerender } = renderComponent(
+      row(SATURDAY, { replyInFlight: true }),
+    );
+    fireEvent.click(button(PLAN));
+    rerender(row(SATURDAY, { onAction: undefined }));
+    await act(async () => fail(new ApiError("500: no", undefined, 500)));
+    expect(screen.getByRole("alert").textContent).toMatch(/didn't save/);
   });
 
   it("sends nothing offline", async () => {

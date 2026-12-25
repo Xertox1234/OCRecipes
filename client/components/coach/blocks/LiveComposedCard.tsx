@@ -47,13 +47,7 @@ export default function LiveComposedCard({
   const { choice, people } = picks;
   const opens = useContext(ComposedOpenContext);
   const live = onAction !== undefined;
-  // Sending the next message ends Undo, as on a save card.
-  const { shown, onSave } = useComposedButtons(
-    block,
-    place,
-    live && !replyInFlight,
-    replyInFlight,
-  );
+  const { shown, onSave } = useComposedButtons(block, place, live);
   const counted = countedNeeds(block);
   const needsNow = useNeedsNow(
     place,

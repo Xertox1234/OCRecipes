@@ -7,6 +7,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { AccessibilityInfo, Alert, AppState, Keyboard } from "react-native";
 import { OpenWeekContext } from "@/components/coach/open-week-context";
+import { messageSent } from "@/lib/composed-uses";
 import { ComposedOpenContext } from "@/components/coach/composed-open-context";
 import { ShopWeekContext } from "@/components/coach/shop-week-context";
 import CoachHomeScreen from "../CoachHomeScreen";
@@ -192,6 +193,10 @@ const {
   },
 }));
 
+vi.mock("@/lib/composed-uses", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/composed-uses")>()),
+  messageSent: vi.fn(),
+}));
 vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => phone.focused,
   useNavigation: () => ({
@@ -2031,5 +2036,21 @@ describe("a composed card's buttons", () => {
     expect(
       places([{ type: "from_the_future" }, ...reply.metadata.blocks]),
     ).toBe("1");
+  });
+});
+
+describe("a composed card's Undo", () => {
+  it("is told of each message once, as it goes out", () => {
+    turn.sentText = null;
+    vi.mocked(messageSent).mockClear();
+    const { rerender } = render(<CoachHomeScreen />);
+    expect(messageSent).not.toHaveBeenCalled();
+    turn.sentText = "and now?";
+    rerender(<CoachHomeScreen />);
+    rerender(<CoachHomeScreen />);
+    expect(messageSent).toHaveBeenCalledTimes(1);
+    turn.sentText = null;
+    rerender(<CoachHomeScreen />);
+    expect(messageSent).toHaveBeenCalledTimes(1);
   });
 });

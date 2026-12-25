@@ -21,6 +21,7 @@ import { refreshAfterSave, rereadAfterSave } from "@/hooks/useWriteCard";
 import { ApiError, OfflineError } from "@/lib/api-error";
 import {
   readUse,
+  tapped,
   updateUse,
   useButtonUses,
   buttonKey,
@@ -69,11 +70,10 @@ async function save(
   key: string,
   kind: SavedKind,
   tap: ComposedTapRequest,
-  late: boolean,
 ): Promise<boolean | null> {
   // The store, not a render's copy: two taps can come before a redraw.
   if (readUse(key).busy) return null;
-  updateUse(key, { busy: "save", error: null, undone: false, late });
+  tapped(key, { busy: "save", error: null, undone: false });
   try {
     const used = composedUsedSchema.parse(
       await post("/api/coach/composed/tap", tap),
@@ -122,7 +122,10 @@ async function undo(
         const holds = (m: { id: number }) => m.id === place.messageId;
         void rereadAfterSave(queryClient, kind, holds).then(() => {
           const { busy: again, used } = readUse(key);
-          if (!again && used?.cardId === cardId) updateUse(key, { used: null });
+          // Shown only if the chat no longer lists the save.
+          if (!again && used?.cardId === cardId) {
+            updateUse(key, { used: null, undone: true });
+          }
         });
       }
       return true;
@@ -146,18 +149,19 @@ export interface ButtonShown {
   /** What Undo did, above the button that is back. */
   undone: string | null;
   error: string | null;
+  /** Tapped since the last message: its news shows on an older card too. */
+  recent: boolean;
 }
 
 export function useComposedButtons(
   block: ComposedCardBlock,
   place: ComposedPlace,
-  /** The newest reply's card, with nothing sent since. */
-  canUndo: boolean,
-  replyInFlight: boolean,
+  /** The newest reply's card. */
+  live: boolean,
 ) {
   const queryClient = useQueryClient();
   const haptics = useHaptics();
-  const uses = useButtonUses();
+  const { uses, sends } = useButtonUses();
 
   const onUndo = async (key: string, kind: SavedKind, used: ComposedUsed) => {
     if (await undo(queryClient, key, kind, used, place)) {
@@ -167,16 +171,27 @@ export function useComposedButtons(
 
   const shown = (button: ComposedButton, choice: number): ButtonShown => {
     const kind = savedKind(button);
-    if (!kind) return { saving: false, line: null, undone: null, error: null };
+    if (!kind) {
+      return {
+        saving: false,
+        line: null,
+        undone: null,
+        error: null,
+        recent: false,
+      };
+    }
     const key = buttonKey(place, button.id, choice);
     const use = uses.get(key);
     const used = usedNow(block, button.id, choice, use);
+    const recent = use?.tappedAt === sends;
+    // Not tapped since the app opened: the server knows the save.
+    const undoOpen = use ? recent : live && sends === 0;
     return {
       saving: use?.busy === "save",
       line: used && {
         receipt: used.receipt,
         onUndo:
-          (canUndo || use?.late) && used.canUndo && !use?.undoOver
+          undoOpen && used.canUndo && !use?.undoOver
             ? () => void onUndo(key, kind, used)
             : undefined,
         undoing: use?.busy === "undo",
@@ -184,6 +199,7 @@ export function useComposedButtons(
       },
       undone: use?.undone ? SAVE_CARD_WORDS[kind].undone : null,
       error: use?.error ?? null,
+      recent,
     };
   };
 
@@ -199,7 +215,6 @@ export function useComposedButtons(
       buttonKey(place, button.id, choice),
       kind,
       { ...place, buttonId: button.id, choice, people },
-      replyInFlight,
     );
     if (saved === null) return;
     haptics.notification(

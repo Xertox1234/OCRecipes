@@ -187,8 +187,9 @@ function ButtonNews({
 }) {
   const news = shownNow(button, state);
   const line = news?.line ?? null;
-  const undone = state.onTap ? news?.undone : null;
-  const error = state.onTap ? news?.error : null;
+  const told = state.onTap || news?.recent;
+  const undone = told ? news?.undone : null;
+  const error = told ? news?.error : null;
   // The button that was pressed is gone: a screen reader follows to the line
   // that took its place.
   const lineRef = useRef<ViewInstance>(null);

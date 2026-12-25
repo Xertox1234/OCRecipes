@@ -69,6 +69,7 @@ import { UpgradeModal } from "@/components/UpgradeModal";
 import { EmptyState } from "@/components/EmptyState";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useSpokenWords } from "@/hooks/useSpokenWords";
+import { messageSent } from "@/lib/composed-uses";
 import { useSpeaking } from "@/lib/speaking";
 import { offerSpeechFiles } from "@/lib/speech-files";
 import { useTheme } from "@/hooks/useTheme";
@@ -486,7 +487,9 @@ export default function CoachHomeScreen() {
     if (sending) setDockFocus(false);
   }
   useEffect(() => {
-    if (sending) setCookStepOpen(false);
+    if (!sending) return;
+    setCookStepOpen(false);
+    messageSent();
   }, [sending]);
   const atStep = cook !== null && cookOpen;
 
