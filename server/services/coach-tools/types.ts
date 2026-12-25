@@ -124,8 +124,8 @@ export interface CoachToolEntry {
   name: string;
   /**
    * The kinds of data its result can hold, which the AI then receives: for
-   * the log of AI sends. Empty when the result only repeats the AI's own
-   * words back.
+   * the log of AI sends. Where it looked, so it stays when nothing was found
+   * there. Empty when the result only repeats the AI's own words back.
    */
   looksUp: readonly AiLookedUpKind[];
   /** Whether this tool is offered AND executable for this turn. */

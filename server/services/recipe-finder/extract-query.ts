@@ -1,5 +1,6 @@
 // server/services/recipe-finder/extract-query.ts
 import { aiChat } from "../../lib/ai-client";
+import { chatSentKinds } from "../../lib/ai-sent-kinds";
 import { z } from "zod";
 import { OPENAI_TIMEOUT_FAST_MS } from "../../lib/openai";
 import {
@@ -74,7 +75,10 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
           { role: "user", content: sanitized },
         ],
       },
-      { timeout: OPENAI_TIMEOUT_FAST_MS },
+      {
+        timeout: OPENAI_TIMEOUT_FAST_MS,
+        logged: { sent: context.dietType ? ["message", "diet"] : ["message"] },
+      },
     );
     content = response.choices[0]?.message?.content;
   } catch (error) {
@@ -163,7 +167,10 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
           },
         ],
       },
-      { timeout: OPENAI_TIMEOUT_FAST_MS },
+      {
+        timeout: OPENAI_TIMEOUT_FAST_MS,
+        logged: { sent: chatSentKinds(history.length) },
+      },
     );
     const content = response.choices[0]?.message?.content;
     if (!content) return failed();

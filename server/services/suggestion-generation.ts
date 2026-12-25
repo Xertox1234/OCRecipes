@@ -1,4 +1,5 @@
 import { aiChat } from "../lib/ai-client";
+import { sentWithProfile } from "../lib/ai-sent-kinds";
 import { z } from "zod";
 import type { UserProfile } from "@shared/schema";
 import { OPENAI_TIMEOUT_FAST_MS } from "../lib/openai";
@@ -98,7 +99,12 @@ Keep descriptions concise. Make recipes practical and kid activities fun and saf
       response_format: { type: "json_object" },
       max_completion_tokens: 1024,
     },
-    { timeout: OPENAI_TIMEOUT_FAST_MS },
+    {
+      timeout: OPENAI_TIMEOUT_FAST_MS,
+      logged: {
+        sent: sentWithProfile("suggestion-generate", input.userProfile),
+      },
+    },
   );
 
   const responseText = completion.choices[0]?.message?.content || "{}";
@@ -190,7 +196,12 @@ Format as plain text with clear sections.`;
       ],
       max_completion_tokens: 1500,
     },
-    { timeout: OPENAI_TIMEOUT_FAST_MS },
+    {
+      timeout: OPENAI_TIMEOUT_FAST_MS,
+      logged: {
+        sent: sentWithProfile("suggestion-instructions", input.userProfile),
+      },
+    },
   );
 
   return (

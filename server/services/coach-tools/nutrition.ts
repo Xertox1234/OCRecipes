@@ -304,7 +304,7 @@ const logFoodItemTool = defineTool({
 const getSubstitutionsTool = defineTool({
   name: "get_substitutions",
   // Its summary of the profile.
-  looksUp: ["allergies", "diet"],
+  looksUp: ["allergies", "diet", "goals"],
   definition: () => ({
     type: "function",
     function: {

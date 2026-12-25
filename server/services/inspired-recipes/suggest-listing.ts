@@ -3,6 +3,8 @@
 // dishes out. Never pass ingredients, steps, images, ids or healthConditions.
 import { z } from "zod";
 import { aiChat } from "../../lib/ai-client";
+import type { AiSentKind } from "@shared/lib/ai-sends";
+import { profileSentKinds } from "../../lib/ai-sent-kinds";
 import { OPENAI_TIMEOUT_FAST_MS } from "../../lib/openai";
 import {
   sanitizeContextField,
@@ -90,6 +92,21 @@ export function dropAllergenConflicts(
 
 const looseResponseSchema = z.object({ suggestions: z.array(z.unknown()) });
 
+/** What the request below holds, for the log of AI sends. */
+function listingSentKinds(input: {
+  inspirationTitles: string[];
+  profile: UserProfile | null | undefined;
+}): AiSentKind[] {
+  const sent = new Set<AiSentKind>([
+    "request",
+    ...profileSentKinds(input.profile),
+  ]);
+  if (input.inspirationTitles.length > 0) sent.add("recipe_titles");
+  if (input.profile?.householdSize) sent.add("cooking_habits");
+  if (input.profile?.primaryGoal) sent.add("goals");
+  return [...sent];
+}
+
 export async function suggestListing(input: {
   request: string;
   inspirationTitles: string[];
@@ -137,7 +154,10 @@ ${titles || "(none)"}`,
           },
         ],
       },
-      { timeout: OPENAI_TIMEOUT_FAST_MS },
+      {
+        timeout: OPENAI_TIMEOUT_FAST_MS,
+        logged: { sent: listingSentKinds(input) },
+      },
     );
     content = response.choices[0]?.message?.content;
     if (response.choices[0]?.finish_reason === "length") {

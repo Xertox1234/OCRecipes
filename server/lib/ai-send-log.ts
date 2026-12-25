@@ -40,7 +40,7 @@ export type AiSendHost = (typeof AI_RECIPIENTS)[number]["host"];
 /** What one request holds, from a caller that knows it exactly. */
 export interface AiSendDetail {
   sent: AiSentKind[];
-  lookedUp: AiLookedUpKind[];
+  lookedUp?: AiLookedUpKind[];
 }
 
 interface SourceEntry {

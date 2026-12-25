@@ -1,4 +1,5 @@
 import { aiChat } from "../lib/ai-client";
+import { sentWithProfile } from "../lib/ai-sent-kinds";
 import { z } from "zod";
 import type { UserProfile } from "@shared/schema";
 import type {
@@ -230,7 +231,10 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
         ],
         response_format: { type: "json_object" },
       },
-      { timeout: OPENAI_TIMEOUT_HEAVY_MS },
+      {
+        timeout: OPENAI_TIMEOUT_HEAVY_MS,
+        logged: { sent: sentWithProfile("recipe-generate", input.userProfile) },
+      },
     );
   } catch (error) {
     log.error({ err: toError(error) }, "recipe generation API error");

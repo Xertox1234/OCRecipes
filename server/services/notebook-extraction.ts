@@ -1,5 +1,6 @@
 // server/services/notebook-extraction.ts
 import { aiChat } from "../lib/ai-client";
+import { chatSentKinds } from "../lib/ai-sent-kinds";
 import { OPENAI_TIMEOUT_HEAVY_MS } from "../lib/openai";
 import { civilDateString } from "../lib/civil-date";
 import {
@@ -270,7 +271,15 @@ export async function extractNotebookEntries(
         temperature: 0.3,
       },
       // Without it the SDK default is 600 s for this background call.
-      { timeout: OPENAI_TIMEOUT_HEAVY_MS },
+      {
+        timeout: OPENAI_TIMEOUT_HEAVY_MS,
+        logged: {
+          sent: [
+            ...chatSentKinds(messages.findLastIndex((m) => m.role === "user")),
+            ...(savedNotes.length > 0 ? (["coach_notes"] as const) : []),
+          ],
+        },
+      },
     );
 
     const content = response.choices[0]?.message?.content;

@@ -82,7 +82,7 @@ describe("what each tool lets the AI see, for the log of AI sends", () => {
     ["get_meal_plan", ["meal_plan"]],
     ["add_to_meal_plan", ["my_recipes", "shared_recipes"]],
     ["add_to_grocery_list", ["pantry"]],
-    ["get_substitutions", ["allergies", "diet"]],
+    ["get_substitutions", ["allergies", "diet", "goals"]],
     ["get_my_recipes", ["my_recipes"]],
     ["find_plan_recipes", ["shared_recipes"]],
     ["get_recent_scans", ["scans"]],

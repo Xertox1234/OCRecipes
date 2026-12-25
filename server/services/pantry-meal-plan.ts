@@ -1,4 +1,5 @@
 import { aiChat } from "../lib/ai-client";
+import { sentWithProfile } from "../lib/ai-sent-kinds";
 import { z } from "zod";
 import type { PantryItem, UserProfile } from "@shared/schema";
 import { OPENAI_TIMEOUT_HEAVY_MS } from "../lib/openai";
@@ -245,7 +246,12 @@ Each meal needs: mealType, title, description, servings, prepTimeMinutes, cookTi
         temperature: 0.7,
         max_completion_tokens: 8000,
       },
-      { timeout: OPENAI_TIMEOUT_HEAVY_MS },
+      {
+        timeout: OPENAI_TIMEOUT_HEAVY_MS,
+        logged: {
+          sent: sentWithProfile("pantry-meal-plan", input.userProfile),
+        },
+      },
     );
   } catch (error) {
     log.error({ err: toError(error) }, "pantry meal plan generation API error");
