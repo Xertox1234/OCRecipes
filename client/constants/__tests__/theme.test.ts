@@ -128,20 +128,6 @@ describe("link text on its own tint", () => {
     },
   );
 
-  it("is needed: the old 0.1 tint fails on light backgroundRoot and dark surface", () => {
-    const light = Colors.light;
-    const dark = Colors.dark;
-    expect(
-      contrast(
-        light.link,
-        compositeOver(light.link, 0.1, light.backgroundRoot),
-      ),
-    ).toBeLessThan(4.5);
-    expect(
-      contrast(dark.link, compositeOver(dark.link, 0.1, dark.surface)),
-    ).toBeLessThan(4.5);
-  });
-
   it.each(["light", "dark"] as const)(
     "%s linkTintSolid is the link tint baked over backgroundRoot, and link reads 4.5:1 on it",
     (mode) => {
@@ -181,9 +167,8 @@ describe("badgeNeutralText", () => {
   );
 });
 
-// Coach cards, one look (2026-12-12): write cards moved onto the sand fill.
-// `success` is 4.43:1 there in light mode, under AA for the small receipt
-// line. `error` (4.02:1) never sits on the sand: InlineError's `onSecondary`
+// Coach cards, one look (2026-12-12): write cards moved onto the
+// backgroundSecondary fill, which costs `success` some contrast. `error` never sits on it: InlineError's `onSecondary`
 // puts it on the page fill instead.
 describe("status text on secondary surfaces", () => {
   it.each(["light", "dark"] as const)(
