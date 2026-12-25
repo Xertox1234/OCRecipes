@@ -481,6 +481,8 @@ export const userProfiles = pgTable("user_profiles", {
   familyPlanningEnabled: boolean("family_planning_enabled")
     .default(false)
     .notNull(),
+  /** The user's own switch for the Coach's notes about past days (Pro). */
+  dayNotesEnabled: boolean("day_notes_enabled").default(true).notNull(),
   reminderMutes: jsonb("reminder_mutes")
     .$type<ReminderMutes>()
     .default(sql`'{}'::jsonb`)
@@ -2383,6 +2385,51 @@ export const coachNotebook = pgTable(
     ),
   ],
 );
+
+/**
+ * The Coach's short note about a day the user chatted ("the story so far").
+ * One row per user and day, made before the AI is asked, so a day is asked
+ * about once. `none`: the AI was asked and no note is kept (nothing worth one,
+ * or it failed our checks). `deleted`: the user deleted it; the row stays so
+ * the day isn't written again.
+ * Spec: docs/superpowers/specs/2026-12-24-coach-v2-phase5-compose-remember-design.md.
+ */
+export const chatDaySummaries = pgTable(
+  "chat_day_summaries",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    /** The day in the user's time zone when it was written. */
+    day: date("day").notNull(),
+    state: text("state")
+      .notNull()
+      .$type<"writing" | "ready" | "none" | "deleted">(),
+    text: text("text"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("chat_day_summaries_user_day_idx").on(table.userId, table.day),
+    check(
+      "chat_day_summaries_state_check",
+      sql`${table.state} IN ('writing', 'ready', 'none', 'deleted')`,
+    ),
+    // Words only on a written day: a deleted one can't keep them.
+    check(
+      "chat_day_summaries_text_check",
+      sql`(${table.state} = 'ready') = (${table.text} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type ChatDaySummary = typeof chatDaySummaries.$inferSelect;
+export type InsertChatDaySummary = typeof chatDaySummaries.$inferInsert;
 
 export const coachNotebookRelations = relations(coachNotebook, ({ one }) => ({
   user: one(users, {
