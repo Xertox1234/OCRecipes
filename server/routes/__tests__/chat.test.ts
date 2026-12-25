@@ -6,6 +6,7 @@ import express, { type Request, type Response } from "express";
 import request from "supertest";
 import { buildCoachBrief } from "../../services/coach-brief";
 
+import { readLookingBackAllowed } from "../../services/coach-pro-chat/card-request";
 import { storage } from "../../storage";
 import { logger } from "../../lib/logger";
 import { sendError } from "../../lib/api-errors";
@@ -1016,6 +1017,19 @@ describe("Chat Routes", () => {
       expect(
         !!vi.mocked(generateCoachProResponse).mock.calls[0][7]?.historySearch,
       ).toBe(on);
+    });
+
+    it("the look back needs Coach Pro", async () => {
+      const yes = {
+        allowed: true,
+        answered: true,
+        version: "2026-12-24",
+      };
+      vi.mocked(storage.getAiSharingStatus).mockResolvedValue(yes);
+      expect(await readLookingBackAllowed("1", { coachPro: true })).toBe(true);
+      expect(await readLookingBackAllowed("1", { coachPro: false })).toBe(
+        false,
+      );
     });
 
     it("a failed read of the permission leaves look back off, and the turn goes on", async () => {

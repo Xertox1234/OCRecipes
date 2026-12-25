@@ -202,7 +202,8 @@ const COACH_SNIPPET = 400;
  * the messages with every word, or all with none, from `from` up to `until`,
  * newest first. All of it is sent to an AI model, so it leaves out a family
  * member's planned meals. The question being answered is already saved, so it
- * reads only what is before the user's newest message.
+ * reads only what is before the user's newest message. `leaveOut` is asked of
+ * each whole message.
  */
 export async function findInCoachChat(
   userId: string,
@@ -211,7 +212,14 @@ export async function findInCoachChat(
     from,
     until,
     limit,
-  }: { words: readonly string[]; from?: Date; until?: Date; limit: number },
+    leaveOut,
+  }: {
+    words: readonly string[];
+    from?: Date;
+    until?: Date;
+    limit: number;
+    leaveOut?: (message: string) => boolean;
+  },
 ): Promise<ChatSearchResponse> {
   const stretch = sql`
     AND m.id < (
@@ -233,7 +241,10 @@ export async function findInCoachChat(
     );
     return hits.map((hit) => ({
       id: hit.id,
-      result: toResult(hit, words, COACH_SNIPPET),
+      result:
+        hit.content !== null && leaveOut?.(hit.content)
+          ? null
+          : toResult(hit, words, COACH_SNIPPET),
     }));
   });
 }

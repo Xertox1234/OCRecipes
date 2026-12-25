@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { executeToolCall, getToolDefinitions } from "../coach-tools";
 import { storage } from "../../storage";
 import { sanitizeUserInput } from "../../lib/ai-safety";
+import { SAFETY_CRISIS_FALLBACK_MESSAGE } from "@shared/constants/coach-safety-messages";
 
 vi.mock("../../storage", () => ({
   storage: { findInCoachChat: vi.fn(), findLoggedFood: vi.fn() },
@@ -100,6 +101,14 @@ describe("search_history (Coach v2 Phase 5)", () => {
       "user-1",
       expect.objectContaining(stretch),
     );
+  });
+
+  it("doesn't bring back a crisis message, or its reply", async () => {
+    await look({ words: "soup" });
+    const { leaveOut } = vi.mocked(storage.findInCoachChat).mock.calls[0][1];
+    expect(leaveOut?.("No soup for me, I want to kill myself")).toBe(true);
+    expect(leaveOut?.(SAFETY_CRISIS_FALLBACK_MESSAGE)).toBe(true);
+    expect(leaveOut?.("Soup tonight")).toBe(false);
   });
 
   it("says that finding nothing is not proof", async () => {

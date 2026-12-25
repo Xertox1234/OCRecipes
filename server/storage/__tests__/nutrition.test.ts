@@ -716,6 +716,13 @@ describe("nutrition storage", () => {
       ).toEqual(["Day 3", "Day 2"]);
     });
 
+    it("takes nothing but an apostrophe for an apostrophe", async () => {
+      await logFood("Mom’s stew", 1);
+      await logFood("Mom's stew", 2);
+      await logFood("Momos stew", 3);
+      expect(await names(["mom's"])).toEqual(["Mom's stew", "Mom’s stew"]);
+    });
+
     it("says when there is more", async () => {
       await logFood("Soup one", 1);
       await logFood("Soup two", 2);

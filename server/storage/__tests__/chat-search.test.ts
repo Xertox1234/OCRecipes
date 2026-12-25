@@ -384,6 +384,18 @@ describe("findInCoachChat, what the Coach's look back reads", () => {
     expect(results[1].text).toBe("First");
   });
 
+  it("leaves out what the caller says to, by the whole message", async () => {
+    const kept = await say("Soup tonight");
+    await say(`Soup ${"and more ".repeat(80)} secret`);
+    await ask();
+    const { results } = await findInCoachChat(user.id, {
+      words: ["soup"],
+      limit: 10,
+      leaveOut: (text) => text.includes("secret"),
+    });
+    expect(results.map((r) => r.messageId)).toEqual([kept]);
+  });
+
   it("says when there is more", async () => {
     for (let i = 0; i < 3; i++) await say(`Soup ${i}`);
     await ask();
