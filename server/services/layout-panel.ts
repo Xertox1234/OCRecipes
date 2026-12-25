@@ -83,12 +83,30 @@ interface FigureDef {
 }
 
 /** Mean over logged complete days, whole numbers; null with none. */
-function average(ctx: FillContext, macro: Macro): number | null {
-  const logged = ctx.complete.filter((d) => d.meals > 0);
+function average(complete: IntakeDay[], macro: Macro): number | null {
+  const logged = complete.filter((d) => d.meals > 0);
   if (logged.length === 0) return null;
   return Math.round(
     logged.reduce((sum, d) => sum + d[macro], 0) / logged.length,
   );
+}
+
+const finishedDays = (days: IntakeDay[], today: string) =>
+  days.filter((d) => d.date !== today);
+
+/** The averages a card over these same days shows, for the Coach to quote. A
+ * card for today alone is the exception: it counts today. */
+export function cardAverages(
+  days: IntakeDay[],
+  today: string,
+): Record<Macro, number | null> {
+  const finished = finishedDays(days, today);
+  return {
+    calories: average(finished, "calories"),
+    protein: average(finished, "protein"),
+    carbs: average(finished, "carbs"),
+    fat: average(finished, "fat"),
+  };
 }
 
 function avgFigure(macro: Macro, label: string): FigureDef {
@@ -96,7 +114,7 @@ function avgFigure(macro: Macro, label: string): FigureDef {
     kind: "scalar",
     label,
     fill: (ctx) => {
-      const value = average(ctx, macro);
+      const value = average(ctx.complete, macro);
       return value === null
         ? null
         : { kind: "scalar", value, unit: UNIT[macro] };
@@ -110,7 +128,7 @@ function vsGoalFigure(macro: Macro, label: string): FigureDef {
     label,
     fill: (ctx) => {
       const goal = ctx.goals[macro];
-      const value = average(ctx, macro);
+      const value = average(ctx.complete, macro);
       if (goal === null || value === null) return null;
       return { kind: "ratio", value, goal, unit: UNIT[macro] };
     },
@@ -322,7 +340,7 @@ function fillPiece(f: Filler, req: LayoutRequestPiece): LayoutPiece | null {
 
 function fillerFor(window: Window, data: IntakeWindow, today: string): Filler {
   const complete =
-    window === "today" ? data.days : data.days.filter((d) => d.date !== today);
+    window === "today" ? data.days : finishedDays(data.days, today);
   return {
     ctx: { days: data.days, complete, goals: data.goals },
     window,
