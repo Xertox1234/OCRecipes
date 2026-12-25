@@ -1,0 +1,78 @@
+import React, { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { kitAnimate, useKitMotion } from "./motion";
+
+interface RevealProps {
+  open: boolean;
+  /** Fully open, so a screen reader can be sent inside. */
+  onOpened?: () => void;
+  children: React.ReactNode;
+}
+
+/**
+ * Space that opens and closes with `settle`. Its real height changes, so what
+ * is below travels with it. Its children are mounted from the moment it opens
+ * until it has closed. Don't nest one in another: the outer would trail behind.
+ */
+export function Reveal({ open, onOpened, children }: RevealProps) {
+  const { reducedMotion } = useKitMotion();
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  // One that starts open has its natural height until it first closes, so it
+  // is never drawn empty. Never the other way: Reanimated keeps an old height.
+  const [free, setFree] = useState(open);
+  if (free && !open) setFree(false);
+  const [full, setFull] = useState(0);
+  const height = useSharedValue(0);
+
+  // From an effect, not `onLayout`: a write before the first commit is lost.
+  useEffect(() => {
+    if (free) {
+      height.set(full);
+      return;
+    }
+    if (open && full === 0) return;
+    const unmount = () => setMounted(false);
+    height.set(
+      kitAnimate(open ? full : 0, "settle", reducedMotion, (finished) => {
+        "worklet";
+        if (!finished) return;
+        if (!open) scheduleOnRN(unmount);
+        else if (onOpened) scheduleOnRN(onOpened);
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `onOpened` must not start it again
+  }, [free, full, height, open, reducedMotion]);
+
+  const style = useAnimatedStyle(() =>
+    free ? {} : { height: Math.max(0, height.get()) },
+  );
+
+  if (!mounted) return null;
+  return (
+    <Animated.View
+      style={[styles.clip, style]}
+      pointerEvents={open ? "auto" : "none"}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+    >
+      <View
+        collapsable={false}
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height;
+          if (next > 0) setFull(next);
+        }}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({ clip: { overflow: "hidden" } });

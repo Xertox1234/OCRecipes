@@ -1,14 +1,28 @@
 // @vitest-environment jsdom
 import React from "react";
 import { Text } from "react-native";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
 import { ExpandCard, type ExpandCardPart } from "../ExpandCard";
 
 const { focus } = vi.hoisted(() => ({ focus: vi.fn() }));
 vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: focus }));
+// Animations that finish, so what closed is taken away.
+vi.mock("../motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../motion")>()),
+  kitAnimate: (
+    to: number,
+    _name: string,
+    _reduced: boolean,
+    done?: (finished: boolean) => void,
+  ) => {
+    done?.(true);
+    return to;
+  },
+}));
 
 const PARTS: ExpandCardPart[] = [
   { id: "a", title: "Ingredients", count: "9", content: <Text>Lentils</Text> },
@@ -24,6 +38,15 @@ const press = (name: string | RegExp) => fireEvent.click(button(name));
 const isOpen = (name: string | RegExp) =>
   button(name).getAttribute("aria-expanded");
 const ROW = "Lemon dal, 35 min";
+/** Gives the space around `el` its height, as the phone does once drawn. */
+const measure = (el: HTMLElement | null, height: number) => {
+  while (el && !reactProps(el).onLayout) el = el.parentElement;
+  act(() =>
+    (reactProps(el as HTMLElement).onLayout as (e: object) => void)({
+      nativeEvent: { layout: { height } },
+    }),
+  );
+};
 
 beforeEach(() => focus.mockClear());
 
@@ -114,6 +137,9 @@ describe("ExpandCard", () => {
     press(ROW);
     expect(focus).not.toHaveBeenCalled();
     press("Steps");
+    // Not before it has a height: a reader can't land on an empty space.
+    expect(focus).not.toHaveBeenCalled();
+    measure(screen.getByText("Boil"), 80);
     expect(focus).toHaveBeenCalledTimes(1);
     const inside = focus.mock.calls[0][0].current as HTMLElement;
     expect(inside.textContent).toBe("Boil");

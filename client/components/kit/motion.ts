@@ -128,11 +128,7 @@ const MAX_LANDING_ROWS = 12;
 const { damping, stiffness, mass } = KIT_SPRINGS.settle as Required<
   Pick<WithSpringConfig, "damping" | "stiffness" | "mass">
 >;
-const EXPAND_LAYOUT = LinearTransition.springify()
-  .damping(damping)
-  .stiffness(stiffness)
-  .mass(mass);
-const EXPAND_ROWS = Array.from({ length: MAX_LANDING_ROWS }, (_, i) =>
+const LANDING_ROWS = Array.from({ length: MAX_LANDING_ROWS }, (_, i) =>
   FadeInDown.springify()
     .damping(damping)
     .stiffness(stiffness)
@@ -140,16 +136,9 @@ const EXPAND_ROWS = Array.from({ length: MAX_LANDING_ROWS }, (_, i) =>
     .delay(i * ROW_GAP_MS),
 );
 
-/**
- * A card opening a part (`ExpandCard`): the outline grows with `settle` and
- * the part's rows land one after another. Nothing under Reduce Motion.
- */
-export function expandTransitions(reducedMotion: boolean) {
-  return {
-    layout: reducedMotion ? undefined : EXPAND_LAYOUT,
-    row: (index: number) =>
-      reducedMotion
-        ? undefined
-        : EXPAND_ROWS[Math.min(index, MAX_LANDING_ROWS - 1)],
-  };
+/** A row of a part that just opened (`ExpandCard`), each after the last. */
+export function rowLanding(index: number, reducedMotion: boolean) {
+  return reducedMotion
+    ? undefined
+    : LANDING_ROWS[Math.min(index, MAX_LANDING_ROWS - 1)];
 }

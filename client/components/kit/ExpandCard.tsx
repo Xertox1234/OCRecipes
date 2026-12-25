@@ -19,7 +19,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
 import { stackCardRow } from "./display-utils";
 import { nextOpen, savesAreSeen, type OpenAction } from "./expand-card-utils";
-import { expandTransitions, kitAnimate, useKitMotion } from "./motion";
+import { kitAnimate, rowLanding, useKitMotion } from "./motion";
+import { Reveal } from "./Reveal";
 import { useKitHaptics } from "./useKitHaptics";
 
 export interface ExpandCardPart {
@@ -62,13 +63,12 @@ export function ExpandCard({
 }: ExpandCardProps) {
   const { theme } = useTheme();
   const haptic = useKitHaptics();
-  const { reducedMotion } = useKitMotion();
   const stacked = stackCardRow(useWindowDimensions().fontScale);
   const [open, setOpen] = useState({
     rowOpen: startsOpenAt !== undefined,
     partId: startsOpenAt ?? null,
   });
-  // Nothing moves until the first press: a card that starts open is just there.
+  // No row lands until the first press: a card that starts open is just there.
   const [touched, setTouched] = useState(false);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set<string>());
 
@@ -85,13 +85,9 @@ export function ExpandCard({
     onOpenChange?.();
   };
 
-  const motion = expandTransitions(reducedMotion || !touched);
   return (
-    <Animated.View layout={motion.layout} style={styles.wrap}>
-      <Animated.View
-        layout={motion.layout}
-        style={[styles.outline, { borderColor: theme.border }]}
-      >
+    <View>
+      <View style={[styles.outline, { borderColor: theme.border }]}>
         <Pressable
           onPress={() => press({ type: "row" })}
           accessibilityRole="button"
@@ -117,81 +113,82 @@ export function ExpandCard({
           </View>
           <Arrow open={open.rowOpen} />
         </Pressable>
-        {open.rowOpen
-          ? parts.map((part, i) => (
-              <Animated.View
-                key={part.id}
-                layout={motion.layout}
-                entering={motion.row(i)}
-              >
-                <Part
-                  part={part}
-                  open={open.partId === part.id}
-                  animate={touched}
-                  onPress={() => press({ type: "part", id: part.id })}
-                />
-              </Animated.View>
-            ))
-          : null}
-      </Animated.View>
-      {actions && savesAreSeen(needsSeen, seen) ? (
-        <Animated.View layout={motion.layout} entering={motion.row(0)}>
-          {actions}
-        </Animated.View>
+        {parts.map((part) => (
+          <Part
+            key={part.id}
+            part={part}
+            shown={open.rowOpen}
+            open={open.partId === part.id}
+            animate={touched}
+            onPress={() => press({ type: "part", id: part.id })}
+          />
+        ))}
+      </View>
+      {actions ? (
+        <Reveal open={savesAreSeen(needsSeen, seen)}>
+          <View style={styles.actions}>{actions}</View>
+        </Reveal>
       ) : null}
-    </Animated.View>
+    </View>
   );
 }
 
 interface PartProps {
   part: ExpandCardPart;
+  /** The card is open, so the heading shows. */
+  shown: boolean;
   open: boolean;
   animate: boolean;
   onPress: () => void;
 }
 
-function Part({ part, open, animate, onPress }: PartProps) {
+function Part({ part, shown, open, animate, onPress }: PartProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
-  const motion = expandTransitions(reducedMotion || !animate);
   const heading = useRef<ViewInstance>(null);
   const inside = useRef<ViewInstance>(null);
   /** Only a press on this heading moves the screen reader. */
   const pressed = useRef(false);
-
-  useEffect(() => {
+  const follow = (to: typeof inside) => {
     if (!pressed.current) return;
     pressed.current = false;
-    focusForScreenReader(open ? inside : heading);
-  }, [open]);
+    focusForScreenReader(to);
+  };
 
+  const line = { borderTopColor: theme.border, borderTopWidth: 1 };
   return (
-    <View style={{ borderTopColor: theme.border, borderTopWidth: 1 }}>
-      <Pressable
-        ref={heading}
-        onPress={() => {
-          pressed.current = true;
-          onPress();
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={[part.title, part.count].filter(Boolean).join(", ")}
-        accessibilityState={{ expanded: open }}
-        style={({ pressed: down }) => [
-          styles.heading,
-          down && { backgroundColor: theme.backgroundSecondary },
-        ]}
-      >
-        <ThemedText type="small" style={[styles.share, styles.partTitle]}>
-          {part.title}
-        </ThemedText>
-        {part.count ? (
-          <ThemedText type="small" style={{ color: theme.textSecondary }}>
-            {part.count}
+    <>
+      <Reveal open={shown}>
+        <Pressable
+          ref={heading}
+          onPress={() => {
+            pressed.current = true;
+            if (open) follow(heading);
+            onPress();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={[part.title, part.count]
+            .filter(Boolean)
+            .join(", ")}
+          accessibilityState={{ expanded: open }}
+          style={({ pressed: down }) => [
+            styles.heading,
+            line,
+            down && { backgroundColor: theme.backgroundSecondary },
+          ]}
+        >
+          <ThemedText type="small" style={[styles.share, styles.partTitle]}>
+            {part.title}
           </ThemedText>
-        ) : null}
-        <Arrow open={open} />
-      </Pressable>
-      {open ? (
+          {part.count ? (
+            <ThemedText type="small" style={{ color: theme.textSecondary }}>
+              {part.count}
+            </ThemedText>
+          ) : null}
+          <Arrow open={open} />
+        </Pressable>
+      </Reveal>
+      <Reveal open={open} onOpened={() => follow(inside)}>
         <View ref={inside} collapsable={false} style={styles.content}>
           {part.state === "loading" ? (
             <View
@@ -222,14 +219,17 @@ function Part({ part, open, animate, onPress }: PartProps) {
             </Pressable>
           ) : (
             rowsOf(part.content).map((row, i) => (
-              <Animated.View key={i} entering={motion.row(i)}>
+              <Animated.View
+                key={i}
+                entering={rowLanding(i, reducedMotion || !animate)}
+              >
                 {row}
               </Animated.View>
             ))
           )}
         </View>
-      ) : null}
-    </View>
+      </Reveal>
+    </>
   );
 }
 
@@ -262,7 +262,7 @@ function Arrow({ open }: { open: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: Spacing.sm },
+  actions: { paddingTop: Spacing.sm },
   outline: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
   row: {
     flexDirection: "row",
