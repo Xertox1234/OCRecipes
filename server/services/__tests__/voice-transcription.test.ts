@@ -1,7 +1,9 @@
 import { transcribeAudio } from "../voice-transcription";
 
+import { logAiSend } from "../../lib/ai-send-log";
 import { getOpenAI } from "../../lib/openai";
 
+vi.mock("../../lib/ai-send-log", () => ({ logAiSend: vi.fn() }));
 // Mock the openai module
 vi.mock("../../lib/openai", () => {
   const client = {
@@ -30,6 +32,19 @@ describe("Voice Transcription", () => {
   });
 
   describe("transcribeAudio", () => {
+    it("is logged before the audio leaves, also when it fails", async () => {
+      mockTranscribe.mockImplementation(() => {
+        expect(logAiSend).toHaveBeenCalledExactlyOnceWith("transcription", [
+          "openai",
+        ]);
+        throw new Error("offline");
+      });
+      await expect(transcribeAudio(Buffer.from("x"))).rejects.toThrow(
+        "offline",
+      );
+      expect(mockTranscribe).toHaveBeenCalledTimes(1);
+    });
+
     it("returns transcribed text from Whisper API", async () => {
       mockTranscribe.mockResolvedValue({
         text: "I had two eggs and toast for breakfast",

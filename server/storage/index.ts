@@ -504,10 +504,11 @@ export const storage = {
   getPushTokensForUsers: pushTokensStorage.getPushTokensForUsers,
   deletePushToken: pushTokensStorage.deletePushToken,
 
-  // Notification governance ledger
+  // The log of what was sent to AI companies
   recordAiSend: aiSendsStorage.recordAiSend,
   listAiSends: aiSendsStorage.listAiSends,
 
+  // Notification governance ledger
   recordNotificationSend: notificationSendsStorage.recordNotificationSend,
   claimNotificationSend: notificationSendsStorage.claimNotificationSend,
   getLastNotificationSend: notificationSendsStorage.getLastNotificationSend,

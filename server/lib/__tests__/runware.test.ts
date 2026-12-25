@@ -192,4 +192,38 @@ describe("runware", () => {
       expect(saveRecipeImageMock).toHaveBeenCalledWith(buffer, undefined);
     });
   });
+
+  describe("the log of what was sent", () => {
+    it.each(["generateImage", "removeBackground"] as const)(
+      "%s is recorded before the request leaves, also when it fails",
+      async (name) => {
+        const runware = await load();
+        const { runForUser } = await import("../request-context");
+        const { installAiSharingLookup } = await import("../ai-sharing-gate");
+        const { installAiSendWriter } = await import("../ai-send-log");
+        installAiSharingLookup(async () => true);
+        const writer = vi.fn().mockResolvedValue(undefined);
+        installAiSendWriter(writer);
+        mockFetch.mockImplementation(async () => {
+          expect(writer).toHaveBeenCalledTimes(1);
+          throw new Error("offline");
+        });
+
+        await runForUser("user-1", () =>
+          name === "generateImage"
+            ? runware.generateImage({ prompt: "soup" })
+            : runware.removeBackground(JPEG_BYTES),
+        );
+
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(writer).toHaveBeenCalledWith(
+          expect.objectContaining({
+            userId: "user-1",
+            occasion: "picture",
+            companies: ["Runware"],
+          }),
+        );
+      },
+    );
+  });
 });

@@ -8,8 +8,10 @@ import {
   startSideband,
 } from "../place-call";
 import { get, hangUpAll } from "../registry";
+import { logAiSend } from "../../../lib/ai-send-log";
 import type { SidebandSocket } from "../voice-session";
 
+vi.mock("../../../lib/ai-send-log", () => ({ logAiSend: vi.fn() }));
 vi.mock("../../../storage", () => ({
   storage: { claimDailyAiCall: vi.fn().mockResolvedValue(true) },
 }));
@@ -51,6 +53,18 @@ describe("placeCall", () => {
     expect(JSON.parse(form.get("session") as string)).toEqual({
       type: "realtime",
     });
+  });
+
+  it("is logged before the call leaves, also when it is refused", async () => {
+    vi.mocked(logAiSend).mockClear();
+    const fetchImpl = vi.fn().mockImplementation(async () => {
+      expect(logAiSend).toHaveBeenCalledExactlyOnceWith("voice-call", [
+        "openai",
+      ]);
+      return answer(null, { status: 401 });
+    });
+    await expect(placeCall("offer", {}, fetchImpl)).rejects.toThrow("401");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("returns the answer SDP and the call id from Location", async () => {

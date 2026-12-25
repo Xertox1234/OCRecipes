@@ -1,6 +1,6 @@
 # What was sent to AI: the log
 
-Status: **draft, waits for the owner's approval.** The look, "kinds of data, not the words" and the
+Status: **approved by the owner, 2026-12-25.** The look, "kinds of data, not the words" and the
 90 days were approved on 2026-12-25 from the mockup ("What was sent mockup", a private Claude artifact).
 
 ## Why
