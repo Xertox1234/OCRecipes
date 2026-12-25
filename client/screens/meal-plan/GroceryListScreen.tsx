@@ -12,6 +12,7 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { FocusTextInput } from "@/components/FocusTextInput";
+import { renderKeyboardAwareScroll } from "@/components/KeyboardAwareScrollViewCompat";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { useHeaderHeight } from "@react-navigation/elements";
@@ -711,6 +712,7 @@ export default function GroceryListScreen() {
       <SectionList
         {...FLATLIST_DEFAULTS}
         removeClippedSubviews={false}
+        renderScrollComponent={renderKeyboardAwareScroll}
         sections={sections}
         keyExtractor={(item) => String(item.id)}
         renderItem={({ item }) => (

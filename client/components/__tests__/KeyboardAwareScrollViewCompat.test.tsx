@@ -2,7 +2,10 @@
 import React from "react";
 import { screen } from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
-import { KeyboardAwareScrollViewCompat } from "../KeyboardAwareScrollViewCompat";
+import {
+  KeyboardAwareScrollViewCompat,
+  renderKeyboardAwareScroll,
+} from "../KeyboardAwareScrollViewCompat";
 
 vi.mock("react-native-keyboard-controller", () => ({
   KeyboardAwareScrollView: ({
@@ -36,5 +39,17 @@ describe("KeyboardAwareScrollViewCompat", () => {
       </KeyboardAwareScrollViewCompat>,
     );
     expect(screen.getByTestId("keyboard-scroll")).toBeDefined();
+  });
+
+  it("scrolls a list, passing on the list's own scroll props", () => {
+    renderComponent(
+      renderKeyboardAwareScroll({
+        nativeID: "list",
+        children: <span>Row</span>,
+      }),
+    );
+    const scroll = screen.getByTestId("keyboard-scroll");
+    expect(scroll.getAttribute("nativeid")).toBe("list");
+    expect(scroll.textContent).toBe("Row");
   });
 });

@@ -153,6 +153,10 @@ export default defineConfig({
         import.meta.dirname,
         "./test/mocks/react-native-safe-area-context.ts",
       ),
+      "react-native-keyboard-controller": path.resolve(
+        import.meta.dirname,
+        "./test/mocks/react-native-keyboard-controller.ts",
+      ),
       "react-native-screens": path.resolve(
         import.meta.dirname,
         "./test/mocks/react-native-screens.ts",
