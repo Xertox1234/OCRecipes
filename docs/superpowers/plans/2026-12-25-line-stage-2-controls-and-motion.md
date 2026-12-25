@@ -8,8 +8,9 @@
 depends on it.
 
 **Architecture:** Everything lives in `client/components/kit/` and is shown in the Kit Gallery. The sums (how far,
-how fast, what it snaps to) are plain functions with tests; the parts only draw them. Existing parts keep their
-names and props where they can, so the screens that use them change without being edited.
+how fast, what it snaps to) are plain functions with tests; the parts only draw them.
+**PRs 1 to 4 change nothing people see:** a part that is live today is left alone, and its new version is built beside it. PR 5
+puts them in the app, after both phones and the owner have said yes.
 
 **Tech stack:** Reanimated 4.7, Gesture Handler 3.3, `react-native-svg` 15.16, all installed. Nothing new.
 
@@ -25,7 +26,8 @@ names and props where they can, so the screens that use them change without bein
 - Targets at least 44 by 44, drag handles 56. Nothing overshoots but the slider line.
 - Colours by role: `control` and `onControl` for marks, `accentSolid` and `onAccent` for chips and the mic,
   `text` and `backgroundRoot` for main buttons.
-- Data, saving, Undo and limits of today's cards don't change in this stage.
+- No Coach card file changes in this stage: another session is still working in them, and cards take the new parts in
+  stage 4. Buttons inside cards do press differently after PR 5, because they are the shared `Button`.
 
 ## Review focus
 
@@ -38,21 +40,25 @@ names and props where they can, so the screens that use them change without bein
 
 ## Files
 
-| File in `client/components/kit/`                      | Job                                           |
-| ----------------------------------------------------- | --------------------------------------------- |
-| Modify `../../constants/kit-motion.ts`, `motion.ts`   | `string` in, `celebrate` out                  |
-| Create `../../hooks/usePressFeel.ts`                  | Sink and tip toward the thumb                 |
-| Create `line-shapes.ts`                               | The drawings, and turning each into 96 points |
-| Create `LineDrawing.tsx`                              | One stroke that changes shape and runs        |
-| Create `RollingNumber.tsx`, `rolling-number-utils.ts` | Digits that roll                              |
-| Modify `Toggle.tsx`                                   | Our own switch                                |
-| Create `CheckCircle.tsx`, `Heart.tsx`, `Tabs.tsx`     | Tick, heart, sliding choice                   |
-| Modify `Stepper.tsx`, `write-cards/CardStepper.tsx`   | Rolls; tips at the end of its range           |
-| Modify `Slider.tsx`; create `slider-line-utils.ts`    | The string                                    |
-| Create `SlideToLog.tsx`, `slide-to-log-utils.ts`      | Throw to log, slide back to undo              |
-| Create `WaitingLine.tsx`                              | A drawing with words beside it                |
-| Create `ExpandCard.tsx`, `expand-card-utils.ts`       | Row, parts, buttons                           |
-| Modify `client/screens/KitGalleryScreen.tsx`          | Every part, in every state                    |
+| File in `client/components/kit/`                                             | Job                                                       |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Modify `../../constants/kit-motion.ts`, `motion.ts`                          | `string` in, `celebrate` out                              |
+| Create `../../hooks/usePressFeel.ts`                                         | Sink and tip toward the thumb                             |
+| Create `line-shapes.ts`                                                      | The drawings, and turning each into 96 points             |
+| Create `LineDrawing.tsx`                                                     | One stroke that changes shape and runs                    |
+| Create `RollingNumber.tsx`, `rolling-number-utils.ts`                        | Digits that roll                                          |
+| Modify `Toggle.tsx`                                                          | Our own switch. Only the Kit Gallery uses this file today |
+| Create `CheckCircle.tsx`, `Heart.tsx`, `Tabs.tsx`                            | Tick, heart, sliding choice                               |
+| Create `CountStepper.tsx`                                                    | Beside `Stepper`, which `ComposedCard` uses               |
+| Create `StringSlider.tsx`, `slider-line-utils.ts`                            | Beside `Slider` and `PortionRuler`, which are live too    |
+| Create `SlideToLog.tsx`, `slide-to-log-utils.ts`                             | Throw to log, slide back to undo                          |
+| Create `WaitingLine.tsx`                                                     | A drawing with words beside it                            |
+| Create `ExpandCard.tsx`, `expand-card-utils.ts`                              | Row, parts, buttons                                       |
+| Modify `client/screens/KitGalleryScreen.tsx`                                 | Every part, in every state                                |
+| PR 5 only: `Button.tsx`, the text fields, five switches, `SearchFilterSheet` | The parts reach the app                                   |
+
+The old `Slider`, `PortionRuler` (with `rulerTicks` and `valueFromRulerDrag`), `Stepper` and `CardStepper` stay with their
+tests. When stage 4 has moved the last card off them, list them for the owner; don't delete them.
 
 ---
 
@@ -99,14 +105,8 @@ expect(pressTilt(360, 24, 360, 48).rotateY).toBeCloseTo(2.25); // a wide button 
 
 - [ ] **Step 2: Watch it fail. Step 3: Implement.** Scale to 0.94 and tilt by `9 × min(1, 90 / width)` degrees left and
       right, 9 up and down, `perspective: 500`, spring `snappy`.
-- [ ] **Step 4: `Button` uses it,** and plays `tap` on the way down. Failing test first in `Button.test.tsx`: one `tap` per
-      press, none when disabled or loading. Then find `Button`s whose `onPress` also plays a light impact
-      (`grep -rn "impact(" client --include='*.tsx'`, then read the handler) and remove that second one. Success, warning
-      and medium haptics stay.
-- [ ] **Step 5: `loading`** keeps the words beside a short running line instead of `ActivityIndicator`: `loadingText`, or
-      the button's own words when there is none. The line is Task 6's `LineDrawing` with `shape="flat"`; until then keep
-      the spinner.
-- [ ] **Step 6: Watch both pass. Commit** `feat(kit): buttons sink toward the thumb`.
+- [ ] **Step 4: Watch it pass.** Use it on the Kit Gallery's own `GalleryButton`, to feel it. `Button` waits for Task 12.
+- [ ] **Step 5: Commit** `feat(kit): a press that sinks toward the thumb`.
 
 ### Task 3: Rolling numbers
 
@@ -153,18 +153,16 @@ button. `Heart({ saved }: { saved: boolean })` also draws only.
     screen readers, because the row says it.
 - [ ] **Step 2: Watch them fail. Step 3: Implement.** Switch 60 by 34 in a row at least 44 tall. The knob is 28, widens to
       34 while pressed, and slides with `settle`. The tick draws itself in 180 ms. The heart fills from its middle, `morph`.
-- [ ] **Step 4: Use them** in the seven switches stage 1 listed, and draw `CheckCircle` in `CardCheckRow` and
-      `GroceryRows`. The other tick boxes change with their own screens in stage 6.
-- [ ] **Step 5: Watch them pass. Commit** `feat(kit): solid switch, tick and heart`.
+- [ ] **Step 4: Watch them pass. Commit** `feat(kit): solid switch, tick and heart`.
 
 ### Task 5: Tabs, and the stepper's wall
 
 **Interfaces — produces:**
 `Tabs<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (next: T) => void })`,
-two to four options. `Stepper` and `CardStepper` keep their props.
+two to four options. `CountStepper` takes the same props as today's `Stepper`.
 
 - [ ] **Step 1: Failing tests:** `Tabs` is a `radiogroup` of `radio`s; pressing the chosen one does nothing; pressing
-      another plays `detent` and calls `onChange` once. `Stepper` at its maximum: the plus stays pressable, calls nothing,
+      another plays `detent` and calls `onChange` once. `CountStepper` at its maximum: the plus stays pressable, calls nothing,
       and plays `tap` twice, 90 ms apart; a screen reader still gets one adjustable control, and "increment" at the maximum
       does nothing.
 - [ ] **Step 2: Watch them fail. Step 3: Implement.** The `Tabs` block is `control` with `onControl` words, 50 tall. Its front
@@ -221,8 +219,8 @@ export function LineDrawing(props: {
 
 ### Task 7: The string slider
 
-**Interfaces — produces:** `Slider` keeps its props and gains `onCommit?: (value: number) => void`, called once when the finger
-lifts. `slider-line-utils.ts`:
+**Interfaces — produces:** `StringSlider` takes `Slider`'s props, plus `onCommit?: (value: number) => void`, called once when
+the finger lifts, and `labels?: (value: number) => string | undefined` for words under some of the dots. `slider-line-utils.ts`:
 
 ```ts
 export function rubber(over: number, room?: number): number; // sign × room × (1 − 1 / (|over| × 0.55 / room + 1)); room 60
@@ -238,7 +236,7 @@ export function stringPaths(
 - [ ] **Step 1: Failing test** `__tests__/slider-line-utils.test.ts`: `rubber(0)` is 0; `rubber(-40)` is `-rubber(40)`;
       `rubber(10000, 46)` is under 46. `stringPaths(100, 0, 16, 300, 50)` starts at 16,50, both halves meet at 100,50 and
       end at 300,50; with a bend of 20 they meet at 100,70 and the ends don't move.
-- [ ] **Step 2: Failing test** in `input-parts.test.tsx`, beside today's `Slider` cases, which all stay: `onCommit` fires once
+- [ ] **Step 2: Failing test** in a new `string-slider.test.tsx`. Copy today's `Slider` cases, then add: `onCommit` fires once
       with the last value; a new `value` during a drag doesn't move the handle; the control has one element, and speaks
       `format(value)`.
 - [ ] **Step 3: Watch both fail. Step 4: Implement.** Handle 30, growing to 42 while held; line 5 thick; a dot under each step, or
@@ -246,9 +244,7 @@ export function stringPaths(
       bend per second. Past either end the handle follows by `rubber(over, 12)`. Keep today's
       `activeOffsetX: [-4, 4]` and `failOffsetY: [-12, 12]`: the chat keeps its up-and-down drags, so the bend only shows
       once a sideways drag has begun. Reduce Motion: the handle follows, the line stays straight.
-- [ ] **Step 5: `PortionRuler` becomes a thin wrapper** on `Slider` with its present props, so `MealEstimateBody` and its tests
-      stay as they are. `majorEvery` and `formatMajor` label the dots. The value beside the label is a `RollingNumber`
-      when `format` gives a plain number, otherwise text.
+- [ ] **Step 5: Beside the label** the value is a `RollingNumber` when `format` gives a plain number, otherwise text.
 - [ ] **Step 6: Watch it pass. Commit** `feat(kit): the slider line bends and shivers`.
 
 ### Task 8: Slide to log
@@ -297,7 +293,7 @@ The parent owns the state, so today's write-card session keeps deciding what was
       screen readers; Reduce Motion still changes the words.
 - [ ] **Step 2: Watch it fail. Step 3: Implement** on `LineDrawing`, 96 wide, words 14 in `textSecondary` under it. Which words and
       shapes come from the server's reports, and the pill, belong to stage 3.
-- [ ] **Step 4: Finish Task 2's step 5** (`Button` loading). Watch both pass. Commit, review, open PR 3.
+- [ ] **Step 4: Watch it pass. Commit, review, open PR 3.**
 
 ---
 
@@ -362,8 +358,37 @@ export function ExpandCard(props: {
   - the slider, the flick and the waiting line hold the phone's own rate, with no visible stutter, on the Samsung;
   - 20 up-and-down drags that begin on the slider scroll the page, and none changes the amount;
   - 20 short flicks to log, and none is missed or doubled.
-- [ ] **Step 5: The owner tries it** on their own phone. What feels wrong is changed here, in one place, before stage 3 starts. If the
+- [ ] **Step 5: The owner tries it** on their own phone. What feels wrong is changed here, in one place, before PR 5. If the
       Samsung drops frames, first cut the drawing's points from 96 to 48, then stop the running copy's dash.
+
+---
+
+## PR 5: into the app — **after the owner's yes to Task 11**
+
+This one is seen everywhere at once.
+
+### Task 12: Every button
+
+- [ ] **Step 1: Failing tests** in `Button.test.tsx`: one `tap` per press, none when disabled or loading; `loading` shows
+      `loadingText`, or the button's own words when there is none, beside a running `LineDrawing` with `shape="flat"`, and no
+      `ActivityIndicator`; it still says it is busy. A 2.5 ring in `control` shows after `onFocus`, which a phone only sends
+      for a real keyboard, and goes on blur or on a press.
+- [ ] **Step 2: Watch them fail. Step 3: Implement,** with `usePressFeel` in place of `usePressScale`.
+- [ ] **Step 4: One haptic, not two.** Find `Button`s whose `onPress` also plays a light impact
+      (`grep -rn "impact(" client --include='*.tsx'`, then read the handler) and remove that second one. Success, warning
+      and medium haptics stay.
+- [ ] **Step 5: Watch them pass,** with the tests of every file changed in Step 4. Commit `feat(ui): buttons sink toward the thumb`.
+
+### Task 13: Fields, switches and one slider
+
+- [ ] **Step 1: Failing test** in `field-focus-utils.test.ts`: at rest the outline is `controlOff`; while typing it is `control`,
+      2.5 thick, drawn without moving the words; wrong is `error` with its sign and words. `FocusTextInput`, `FocusField` and
+      `FocusBottomSheetTextInput` all follow it.
+- [ ] **Step 2: Watch it fail. Step 3: Implement.** No field changes size here; the 52 height comes with each screen.
+- [ ] **Step 4: Swap in** `Toggle` on `InlineSettings`, `CoachRemindersScreen`, `RealtimeVoiceTestScreen`, `TwoStepCodeScreen`
+      and `WeeklyReportsScreen`, and `StringSlider` in `SearchFilterSheet`. Same labels, same saving. `RemindersWriteCard`
+      waits for stage 4.
+- [ ] **Step 5: Watch it pass. Look** at each on both platforms, light and dark, largest text. Commit, review, open PR 5.
 
 ---
 

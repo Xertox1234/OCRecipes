@@ -301,8 +301,9 @@ systems. The app then takes over the same picture, in the same place and size, a
 | 1.06 to 1.41                     | The bowl grows into the page colour                                 |
 | 1.26 to 1.56                     | The first screen is there, and can be tapped from 1.26              |
 
-- If the app isn't ready, the lines keep writing (0.08 to 0.68, again and again). It never adds a wait: when the
-  app is ready early, the current round finishes and moves on.
+- If the app isn't ready, the lines keep writing (0.08 to 0.68, again and again). When it is ready, the current round
+  finishes and moves on.
+- **It costs a little time.** Even when the app is ready at once, the first tap is possible after 1.26 seconds.
 - Coming back to the app does not play it. Only a cold start does.
 - Reduce Motion: the still picture fades out in 200 ms.
 - If anything in the animation fails, the app shows. It must never keep someone out.
@@ -494,10 +495,23 @@ is nearly done, so it matches the code as it is then.
 
 - Stage 1's colour steps reach phones together: between them, white words would sit on the lighter dark-mode orange.
 - The icon and the opening wait for a new store build. The rest of stage 1 does not wait for them.
+- In stage 2 nothing people see changes until both phones and the owner have said yes. Then buttons, fields and switches change
+  everywhere at once.
 - Report in the new Coach doesn't depend on the new look. If launch comes first, it is built by itself.
 - Each stage can go to the owner's phone by itself.
 
-**With Phase 5.** Another session is finishing the Coach's composed cards. Stages 1 and 2 don't touch how cards work. Stage 4
+**Where each part arrives**
+
+| Stage | Parts                                                                                                                                                                                               |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `ColourPicker`; the colours of `Chip`                                                                                                                                                               |
+| 2     | `Springs`, `LineShapes`, `Button`, `Tabs`, `Switch`, `Checkbox`, `Heart`, `Stepper`, `TextField`, `PortionSlider`, `SlideToLog`, `WaitingLine`, `ExpandCard`, `CardStates`; the keyboard focus ring |
+| 3     | `MessageLine`, `SendLift`, `TalkBloom`, `Messages`, the pill of `WaitingLine`                                                                                                                       |
+| 4     | `OneLine`, `SwipeList`; the stage 2 parts reach the Coach's cards                                                                                                                                   |
+| 5     | `CookThread`, `TimerLine`                                                                                                                                                                           |
+| 6     | `PageStack`, `GrowCard`, `DayHill`, `ScanHug`, `OfflineSag`, `WinLine`; the 16 gap beside back buttons, on each page as it is redrawn                                                               |
+
+**With Phase 5.** Another session is finishing the Coach's composed cards. Stage 1 changes the cards' colours and lettering only, and stage 2 leaves their files alone; only the buttons inside them press differently. Stage 4
 starts from whatever is merged by then.
 
 **Rulings.** This document's PR also updates `docs/OWNER_RULINGS.md`, `DESIGN.md` and `PRODUCT.md`.
@@ -520,7 +534,9 @@ parts on both phones, and why the recipe card goes there before the other cards 
 ## 10. What needs the owner
 
 - **Approval of this document,** then of the plan made from it.
-- **App updates, and the new store build** for the icon and the opening: the owner runs these.
+- **App updates, and the new store build** for the icon and the opening: the owner runs these. The build's merge waits for
+  the owner's word, because phones without the new build stop getting updates.
+- **One production database change** for avatar colours, in stage 6: the owner applies it.
 - **Paid AI:** the pantry card (stage 5) teaches the Coach about a new card. Testing that costs money, so it waits for a quote
   and an OK.
 - **App Store pictures** if they should match the new look. Not in this design.
@@ -537,10 +553,13 @@ parts on both phones, and why the recipe card goes there before the other cards 
 8. Main buttons are black (white in dark) on every screen, not in the chosen colour.
 9. Family switches and dish pictures wait for their own short designs, because they touch allergies.
 10. The logo stays orange whatever colour you pick, so it matches the icon.
-11. The opening plays only on a cold start, and never makes anyone wait for it.
+11. The opening plays only on a cold start. It holds the app back about a second and a quarter, even when the app is ready.
 12. Only logging food is a slide. Everything else you save is a button.
 13. The controls are built and tried on both phones before the chat uses them.
 14. Tapping the log handle twice logs too, for anyone who can't slide.
+15. The icon and opening raise the runtime version. After that merge, today's iPhone and Samsung apps get no more updates until
+    the new build is installed.
+16. Avatar colours wait for the family screen, and need one new column in the production database.
 
 ## Not settled
 

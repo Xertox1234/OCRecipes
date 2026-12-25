@@ -93,7 +93,7 @@ export function themeFor(scheme: "light" | "dark", accent: AccentId): AppTheme; 
 
 `AppTheme` is today's token shape plus `onAccent`, `control`, `onControl`, `controlOff`, `accentWash` (strings) and
 `linkLooksLikeText` (boolean). `Colors` stays exported from `theme.ts` with the same shape, equal to the
-orange pair, so the 17 direct importers still compile.
+orange pair, so the 19 direct importers still compile.
 
 - [ ] **Step 1: Write the failing test** `client/constants/__tests__/accents.test.ts`. Reuse the
       `contrast` helper already used by `theme.test.ts`. For each `AccentId` × scheme:
@@ -164,7 +164,8 @@ hold at least one: `EmptyState`, `ErrorFallback`, `CameraPermissionGate`, `Upgra
 `DietType`, `Goals`.
 
 - [ ] **Step 1: Failing test** in the existing Button test file, primary variant: fill is `theme.text`, label
-      is `theme.backgroundRoot`; disabled keeps those colours at the opacity `Button` uses today. In
+      is `theme.backgroundRoot`; disabled is the same colours at 40%, in every variant. In `button-utils.test.ts`:
+      `disabledLook` gives `"dim"` for a disabled primary button too, instead of today's grey fill. In
       `confirmation-modal-utils.test.ts`: the plain confirm is `text` on `backgroundRoot`; the destructive
       one stays `errorSolid` with `buttonText`.
 - [ ] **Step 2: Watch both fail.**
@@ -218,7 +219,7 @@ then it is undefined and gives orange.)
       `status-text-colour-guard.test.ts`:
   - A file may use `theme.buttonText` (the token, not the 19 styles that share its name) only if it also uses
     `successSolid` or `errorSolid`, or is on a list with a reason. Two are known: `SwipeAction` (the caller
-    passes the fill) and `ProfileCard` (a spinner over the photo). 80 files fail this today.
+    passes the fill) and `ProfileCard` (a spinner over the photo). 78 files fail this today.
   - No `color: "#FFFFFF"` or `"#FFF"` outside an allowlist with a reason for each file: camera overlays,
     photo scrims in `CarouselRecipeCard`, the menu rating badges in `MenuScanResultScreen`.
   - No use of `Colors.light.` or `Colors.dark.` outside `client/constants/`, except
@@ -245,7 +246,7 @@ then it is undefined and gives orange.)
       `npm run build:copilot-instructions`, and commit both.
 - [ ] **Step 9: Cards on white.** A card that was white on cream now needs its line: in `Card.tsx` and
       `card-utils.ts`, a `surface` card in light mode gets a 1px `border`. Test it in `card-utils.test.ts`.
-      Then check hand-drawn `theme.surface` boxes (82 files name the token) on the simulator, not by reading.
+      Then check hand-drawn `theme.surface` boxes (52 files use the token) on the simulator, not by reading.
 - [ ] **Step 10: Look.** iOS Simulator and Android emulator, light and dark, in orange, then in lemon by
       changing `DEFAULT_ACCENT` locally (don't commit that): Home, Coach (new and old), Plan, Groceries,
       Recipe, Scan, Profile, Settings, sign-in, a confirm box, a toast. Largest text on Home and Coach.
@@ -385,9 +386,10 @@ until the owner says they are building.
 - [ ] **Step 4: `app.json`.** `ios.icon` becomes `{ light, dark, tinted }`; `android.adaptiveIcon.backgroundColor` `#B5451C`;
       in the `expo-splash-screen` plugin `backgroundColor` `#B5451C`, `imageWidth` 200, `dark` with its own `image` and
       `backgroundColor` `#141312`. Raise `runtimeVersion` by one minor version.
-- [ ] **Step 5: Watch it pass. Look** at each file at 1024 and at 60, on white and on black. Correct
-      `docs/solutions/conventions/runware-imageinference-defaults-to-jpeg-without-outputformat-2026-09-29.md` where it
-      names this script. Commit `feat(app): the Words icon and splash`.
+      Android draws the splash picture at 200 in a 288 square and trims it to a circle 96 from the middle. The mark reaches 85, so
+      nothing is cut; the test in Step 1 also checks that number.
+- [ ] **Step 5: Watch it pass. Look** at each file at 1024 and at 60, on white and on black. Correct the four documents
+      that name this script as a Runware or dynamic-import example (`grep -rln generate-app-assets docs`, leaving this plan out). Commit `feat(app): the Words icon and splash`.
 
 ### Task 10: The moving opening
 

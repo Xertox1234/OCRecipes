@@ -88,7 +88,7 @@ user data.
   starting one. Text stays small. Controls hidden in rolling sentences are rejected: don't propose them
   again. **Picked 2026-12-24 and 25:** calm motion (no bounce, no confetti); one line that waits, fills
   and ticks, with solid small controls; food is logged with a slide; the logo is "Words" (two lines above
-  a bowl) with the name in Lexend, always orange; pages have a Coach button, not a message line; scanning is
+  a bowl) with the name in Lexend; pages have a Coach button, not a message line; scanning is
   an icon, not a wide button; the recipe page keeps a full-width photo and all of today's functions; each
   person's avatar is a different colour; the rebuilt Coach's cards are restyled, not rebuilt. Order:
   colours, lettering and logo, then the shared controls, the chat, the cards, new mini apps, then the other
