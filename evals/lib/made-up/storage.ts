@@ -7,6 +7,7 @@
  * chose not to use a card".
  */
 import "./no-database";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { RecipeIngredient } from "@shared/schema";
 import {
   createMockGroceryList,
@@ -93,6 +94,8 @@ const madeUp = {
     );
     return { items: found.slice(offset, offset + limit), total: found.length };
   },
+  getMealPlanRecipe: (id, userId) =>
+    personOf(userId).recipes.find((r) => r.id === id),
   getMealPlanRecipesByIds: (ids, userId) =>
     personOf(userId).recipes.filter((r) => ids.includes(r.id)),
   getMealPlanRecipeWithIngredients: (id, userId) =>
@@ -185,7 +188,10 @@ const madeUp = {
         times.set(l.name, (times.get(l.name) ?? 0) + 1);
     return [...times]
       .map(([name, timesLogged]) => ({ name, timesLogged }))
-      .sort((a, b) => b.timesLogged - a.timesLogged)
+      .filter((f) => f.timesLogged >= 3)
+      .sort(
+        (a, b) => b.timesLogged - a.timesLogged || a.name.localeCompare(b.name),
+      )
       .slice(0, limit);
   },
 
@@ -227,6 +233,17 @@ const madeUp = {
       eaten: false,
     })),
 
+  // No made-up log came from the plan, so every planned meal is still to eat.
+  getUneatenPlannedMeals: (userId, date) =>
+    plannedMeals(userId, date, date).map(({ meal, recipe }) => ({
+      id: meal.id,
+      name: recipe.title,
+      mealType: meal.mealType,
+      servings: "1",
+      calories: recipe.caloriesPerServing,
+      forFamily: false,
+    })),
+
   getGroceryListsWithOpenItems: (userId, opts = {}) =>
     personOf(userId)
       .groceries.filter(
@@ -253,6 +270,8 @@ const madeUp = {
         boughtCount: l.bought,
       })),
 
+  getScannedItemsByIds: (ids, userId) =>
+    personOf(userId).scans.filter((s) => ids.includes(s.id)),
   getScannedItems: (userId, limit = 50, offset = 0) => {
     const { scans } = personOf(userId);
     return {
@@ -280,17 +299,19 @@ const madeUp = {
     personOf(userId).reports.find((r) => r.id === id) ?? null,
 } satisfies MadeUp;
 
-const missed = new Set<string>();
+/** What each run below asked for in vain; runs can go side by side. */
+const misses = new AsyncLocalStorage<Set<string>>();
 
 /**
- * Stops the run if the app asked for something the made-up people don't have.
- * Much of the app catches a failed read and goes on with less, so the throw
- * alone would not be seen.
+ * Runs a turn, and fails it if the app asked for something the made-up people
+ * don't have. Much of the app catches a failed read and goes on with less, so
+ * the throw alone would not be seen.
  */
-export function assertNothingMissed(): void {
-  if (missed.size === 0) return;
+export async function stopOnMiss<T>(run: () => Promise<T>): Promise<T> {
+  const missed = new Set<string>();
+  const result = await misses.run(missed, run);
+  if (missed.size === 0) return result;
   const names = [...missed].join(", ");
-  missed.clear();
   throw new Error(`The card eval has no made-up answer for storage.${names}`);
 }
 
@@ -298,12 +319,11 @@ export function assertNothingMissed(): void {
 export async function useMadeUpStorage(): Promise<() => void> {
   const real = { ...storage };
   const refuse = (name: string) => () => {
-    missed.add(name);
+    misses.getStore()?.add(name);
     throw new Error(`The card eval has no made-up answer for storage.${name}`);
   };
   const answers: Partial<Record<string, (...args: never[]) => unknown>> =
     madeUp;
-  missed.clear();
   for (const [name, call] of Object.entries(real)) {
     // The cooking sessions are an object, kept in memory already.
     if (typeof call !== "function") continue;

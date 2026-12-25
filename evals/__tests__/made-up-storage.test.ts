@@ -56,6 +56,15 @@ describe("the made-up people's storage", () => {
     expect(await ask("sam", "get_meal_plan")).toContain("Turkey bean chili");
   });
 
+  it("calls a food frequent from the third time, as the app does", async () => {
+    const often = await storage.getMostEatenFoods(
+      PEOPLE.ada.user.id,
+      new Date(0),
+      EVAL_NOW,
+    );
+    expect(often.map((f) => f.name)).toEqual(["Porridge"]);
+  });
+
   it("adds a day's food up as the app does", async () => {
     const sum = await storage.getDailySummary(
       PEOPLE.sam.user.id,
