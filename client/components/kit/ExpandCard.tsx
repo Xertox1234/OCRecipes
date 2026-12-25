@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -161,6 +162,23 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
     focusForScreenReader(to);
   };
 
+  const state = part.state ?? "ready";
+  const before = useRef(state);
+  useEffect(() => {
+    if (before.current === state) return;
+    before.current = state;
+    if (!open) return;
+    // No live region says this too, so both phones are told.
+    AccessibilityInfo.announceForAccessibilityWithOptions(
+      state === "loading"
+        ? `Loading ${part.title}`
+        : state === "failed"
+          ? `${part.title} didn't load`
+          : `${part.title} loaded`,
+      { queue: true },
+    );
+  }, [open, part.title, state]);
+
   const line = { borderTopColor: theme.border, borderTopWidth: 1 };
   return (
     <>
@@ -201,7 +219,7 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
       </Reveal>
       <Reveal open={open} onOpened={() => follow(inside)}>
         <View ref={inside} collapsable={false} style={styles.content}>
-          {part.state === "loading" ? (
+          {state === "loading" ? (
             <View
               accessible
               accessibilityLabel={`Loading ${part.title}`}
@@ -214,9 +232,13 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
                 <SkeletonBox width="70%" height={12} />
               </SkeletonProvider>
             </View>
-          ) : part.state === "failed" ? (
+          ) : state === "failed" ? (
             <Pressable
-              onPress={part.onRetry}
+              onPress={() => {
+                // This button is about to go; the heading stays.
+                focusForScreenReader(heading);
+                part.onRetry?.();
+              }}
               accessibilityRole="button"
               accessibilityLabel="This didn't load. Try again"
               style={styles.failed}
@@ -267,7 +289,12 @@ function Arrow({ open }: { open: boolean }) {
   }));
   return (
     <Animated.View style={style}>
-      <Feather name="chevron-down" size={20} color={theme.textSecondary} />
+      <Feather
+        name="chevron-down"
+        size={20}
+        color={theme.textSecondary}
+        accessible={false}
+      />
     </Animated.View>
   );
 }

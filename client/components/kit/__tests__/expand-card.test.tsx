@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import React from "react";
-import { StyleSheet, Text, type ViewStyle } from "react-native";
+import {
+  AccessibilityInfo,
+  StyleSheet,
+  Text,
+  type ViewStyle,
+} from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
@@ -196,11 +201,48 @@ describe("ExpandCard", () => {
     expect(headingRuns()).toBe("column");
   });
 
+  it("says how a retry went, and keeps the screen reader's place", () => {
+    const say = vi.spyOn(
+      AccessibilityInfo,
+      "announceForAccessibilityWithOptions",
+    );
+    say.mockClear();
+    const parts = (state: ExpandCardPart["state"]) => [
+      { ...PARTS[1], state, onRetry: vi.fn() },
+      { ...PARTS[0], state },
+    ];
+    const { all, rerender } = draw({
+      startsOpenAt: "b",
+      parts: parts("failed"),
+    });
+    const next = (state: ExpandCardPart["state"]) =>
+      rerender(<ExpandCard {...all} parts={parts(state)} />);
+    // Nothing as it arrives, and never for a part that is closed.
+    expect(say).not.toHaveBeenCalled();
+    press("This didn't load. Try again");
+    // The button is about to go; its heading stays.
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls[0][0].current).toBe(button("Steps"));
+    next("loading");
+    next("failed");
+    next("loading");
+    next("ready");
+    expect(say.mock.calls.map(([words]) => words)).toEqual([
+      "Loading Steps",
+      "Steps didn't load",
+      "Loading Steps",
+      "Steps loaded",
+    ]);
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
   it("still opens and closes under Reduce Motion", () => {
     vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
     draw();
     press(ROW);
     press("Steps");
     expect(screen.getByText("Boil")).toBeDefined();
+    press("Steps");
+    expect(screen.queryByText("Boil")).toBeNull();
   });
 });
