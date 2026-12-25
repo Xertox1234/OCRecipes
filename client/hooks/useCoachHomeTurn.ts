@@ -22,6 +22,7 @@ import {
   type TimelinePage,
   liveExchangeSaved,
   newestMessageId,
+  questionSavedAfter,
   replySavedAfter,
 } from "@/components/coach/timeline-utils";
 import { useCoachPhotoSend } from "@/hooks/useCoachPhotoSend";
@@ -53,6 +54,9 @@ import {
 // When to look again for an answer the first refetch missed.
 const LATE_REFRESH_MS = [3000, 8000, 15000];
 const REPLY_NOT_LOADED = "Couldn't load the reply. Check your connection.";
+
+/** What a fresh read of the chat found of the turn. */
+type RefreshOutcome = "saved" | "question" | "nothing" | "unread";
 
 export function useCoachHomeTurn({
   pages,
@@ -101,9 +105,14 @@ export function useCoachHomeTurn({
   const finderTapRef = useRef(false);
   // The streamed reply, held on screen until the saved copy is fetched.
   const [pendingReply, setPendingReply] = useState<string | null>(null);
+  // The photo or barcode on its way: its named steps stand in for the stream.
+  const [photoKind, setPhotoKind] = useState<CoachSendKind | null>(null);
   // The newest saved message when the question went out; the live exchange
   // is drawn by the screen until something newer reaches the timeline.
   const [idAtSend, setIdAtSend] = useState<number | null>(null);
+  // Without the chat at send time, an old question can't be told from the new
+  // one: the live copy then stays.
+  const [loadedAtSend, setLoadedAtSend] = useState(false);
   const newestId = newestMessageId(pages);
 
   const invalidateAll = (keys: readonly QueryKey[]) => {
@@ -116,7 +125,8 @@ export function useCoachHomeTurn({
   // a dead socket, brings no cards, though the server may have logged a food:
   // only the saved reply says so. "unread": the chat could not be fetched, so
   // whether the server kept the question is not known.
-  const refreshTurn = async (): Promise<"saved" | "nothing" | "unread"> => {
+  // "question": it was kept, its answer was not.
+  const refreshTurn = async (): Promise<RefreshOutcome> => {
     const read = await refreshCoachTimeline(queryClient);
     const fresh = queryClient.getQueryData<{ pages: TimelinePage[] }>(
       COACH_TIMELINE_KEY,
@@ -129,13 +139,10 @@ export function useCoachHomeTurn({
         idAtSend,
       ),
     );
-    const saved = liveExchangeSaved({
-      newestId: newestMessageId(fresh?.pages.map((p) => p.messages) ?? []),
-      idAtSend,
-      streaming: false,
-    });
-    if (saved) return "saved";
-    return read ? "nothing" : "unread";
+    const messages = fresh?.pages.map((p) => p.messages) ?? [];
+    if (replySavedAfter(messages, idAtSend)) return "saved";
+    if (!read) return "unread";
+    return questionSavedAfter(messages, idAtSend) ? "question" : "nothing";
   };
 
   const finishReply = (fullText: string, blocks?: CoachBlock[]) => {
@@ -152,6 +159,10 @@ export function useCoachHomeTurn({
     };
     void refreshTurn().then((outcome) => {
       if (outcome === "saved") return;
+      if (outcome === "question") {
+        letGo();
+        return;
+      }
       // No words and no cards: the server had nothing to answer and took the
       // question back out (a tap on a search card another device already
       // used). Nothing will arrive to end the turn.
@@ -173,6 +184,7 @@ export function useCoachHomeTurn({
         return;
       }
       refreshSoon((last) => {
+        if (last === "question") letGo();
         // The chat was read and the turn is not in it: a reply cut short,
         // which the server did not keep. Unread, the words stay.
         if (last !== "nothing") return;
@@ -216,10 +228,18 @@ export function useCoachHomeTurn({
   });
 
   // Saved: hand the exchange to the timeline (set during render, so the
-  // same frame never draws it twice).
+  // same frame never draws it twice). An answer on screen or a photo on its
+  // way waits for the saved answer: the question can be saved well before.
+  const awaitsReply =
+    (pendingReply !== null || photoKind !== null) &&
+    !replySavedAfter(pages, idAtSend);
   if (
     sentText !== null &&
-    liveExchangeSaved({ newestId, idAtSend, streaming: isStreaming })
+    liveExchangeSaved({
+      newestId,
+      idAtSend,
+      streaming: isStreaming || awaitsReply,
+    })
   ) {
     setSentText(null);
     setPendingReply(null);
@@ -243,7 +263,6 @@ export function useCoachHomeTurn({
   // A photo or a scanned barcode: the same live exchange as a typed
   // message (the user's turn at once, handed to the timeline once saved),
   // with the photo's named steps in place of the stream.
-  const [photoKind, setPhotoKind] = useState<CoachSendKind | null>(null);
   const photoAnnounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelPhotoAnnounce = () => {
     if (photoAnnounce.current) clearTimeout(photoAnnounce.current);
@@ -272,9 +291,7 @@ export function useCoachHomeTurn({
     refreshTimers.current.length = 0;
   }, [lateAfter]);
   /** `onLast` hears how the last look went, if the answer never came. */
-  const refreshSoon = (
-    onLast?: (outcome: "saved" | "nothing" | "unread") => void,
-  ) => {
+  const refreshSoon = (onLast?: (outcome: RefreshOutcome) => void) => {
     if (!mountedRef.current) return;
     LATE_REFRESH_MS.forEach((ms, i) => {
       const last = i === LATE_REFRESH_MS.length - 1;
@@ -310,6 +327,7 @@ export function useCoachHomeTurn({
         setLateAfter(undefined);
         setPhotoKind(kind);
         setIdAtSend(newestId);
+        setLoadedAtSend(pages.length > 0);
         setSentText(
           kind === "barcode" ? COACH_BARCODE_USER_TEXT : COACH_PHOTO_USER_TEXT,
         );
@@ -397,6 +415,7 @@ export function useCoachHomeTurn({
     handoffRef.current = handoff;
     finderTapRef.current = finderAction !== undefined;
     setIdAtSend(newestId);
+    setLoadedAtSend(pages.length > 0);
     setSentText(text);
     // Offer write cards, and tell the Coach how the live card stands now.
     const liveCardEdits = openCard?.edits && {
@@ -436,6 +455,9 @@ export function useCoachHomeTurn({
     clearDailyLimit: () => setAtDailyLimit(false),
     /** The question in flight; null when no turn is. */
     sentText,
+    /** The timeline already draws that question. */
+    questionSaved:
+      sentText !== null && loadedAtSend && questionSavedAfter(pages, idAtSend),
     pendingReply,
     photoKind,
     isStreaming,

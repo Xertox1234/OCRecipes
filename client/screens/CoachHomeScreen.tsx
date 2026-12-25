@@ -411,6 +411,7 @@ export default function CoachHomeScreen() {
     atDailyLimit,
     clearDailyLimit,
     sentText,
+    questionSaved,
     pendingReply,
     photoKind,
     isStreaming,
@@ -994,6 +995,7 @@ export default function CoachHomeScreen() {
     sentText === null ? null : (
       <CoachLiveExchange
         sentText={sentText}
+        questionSaved={questionSaved}
         photoKind={photoKind}
         isStreaming={isStreaming}
         textStore={textStore}

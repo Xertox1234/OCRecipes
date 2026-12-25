@@ -16,12 +16,15 @@ import { type StreamTextStore, useStreamText } from "@/hooks/useCoachStream";
 
 export function CoachLiveExchange({
   sentText,
+  questionSaved,
   photoKind,
   isStreaming,
   textStore,
   pendingReply,
 }: {
   sentText: string;
+  /** The timeline already draws the question. */
+  questionSaved: boolean;
   /** A photo or barcode on its way: its named steps replace the stream. */
   photoKind: CoachSendKind | null;
   isStreaming: boolean;
@@ -32,7 +35,9 @@ export function CoachLiveExchange({
   const { content, status } = useStreamText(textStore);
   return (
     <View style={styles.live}>
-      <ChatBubble role="user" content={sentText} animateEntry />
+      {questionSaved ? null : (
+        <ChatBubble role="user" content={sentText} animateEntry />
+      )}
       {photoKind !== null ? (
         <PhotoThinking kind={photoKind} />
       ) : isStreaming ? (
