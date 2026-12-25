@@ -1,15 +1,16 @@
 # OCRecipes design direction
 
-**Status: keep the current design (owner ruling 2026-10-29).** The identity pass proposed on
-2026-10-21 is closed: the owner is happy with the current look and chose none of the five
-directions on the canvas, and asked that no ideas be borrowed from them.
+**Status: moving to "Line" (owner approved 2026-12-24).** Spec: `docs/superpowers/specs/2026-12-24-line-redesign-design.md`. It replaces the 2026-10-29
+"keep the current design" ruling. Until a stage ships, the app still shows the old look.
 
 ## Rules
 
-- Follow `client/constants/theme.ts` and the existing shared components for colours, type,
-  spacing and motion. Restyle within those tokens; match neighbouring screens.
-- **Don't propose another identity pass**, and don't restyle screens toward any of the canvas
-  directions (no label-style panels, no receipt styling).
+- Follow `client/constants/theme.ts` and the existing shared components for colours, type, spacing and
+  motion. Stage 1 changes the values there, not each screen.
+- White in light, near-black in dark, never cream. One accent, which the user picks. Main buttons are
+  `text` colour, not the accent.
+- Coach cards are one row that opens a part at a time. No controls hidden in sentences.
+- Screens outside the Coach keep their layouts until their own mockups are approved.
 - The 2026-10-09 list-entrance rulings still apply: staggered entrance on the cookbook list and
   cookbook detail only, none on recipe-finder rows.
 

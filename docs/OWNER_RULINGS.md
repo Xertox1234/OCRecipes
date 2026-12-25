@@ -81,7 +81,14 @@ user data.
   carry no allergy warnings.
 - **Coach food card** (2026-11-15): counted units ("egg", "slice") keep the coach's own estimate;
   don't add a per-unit weight to the `log_food_item` tool.
-- **Keep the current design** (2026-10-29). No identity pass or redesign; don't borrow ideas from
+- **The app is redesigned as "Line"** (2026-12-24; owner approved the spec). Replaces "Keep the current
+  design" below, "Not a redesign" and the "stage" in "The Coach becomes the app", and the message box,
+  user bubble and coach mark lines of 2026-12-14 and 2026-12-15. No cream, no Poppins. A Coach card is
+  one row that opens a part at a time. People choose from seven colours; orange (`#B5451C`) is the
+  starting one. Text stays small. Controls hidden in rolling sentences are rejected: don't propose them
+  again. Order: colours and lettering in the whole app, then the chat, the cards, new mini apps, then
+  other screens with their own mockups. Spec: `docs/superpowers/specs/2026-12-24-line-redesign-design.md`.
+- **Keep the current design** (2026-10-29; REPLACED 2026-12-24 by the line above). No identity pass or redesign; don't borrow ideas from
   the old direction boards. Restyle within `client/constants/theme.ts` and existing shared
   components, matching neighbouring screens.
 - **Coach chat: five held-back changes approved** (2026-12-14), partly overriding the line above

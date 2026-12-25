@@ -1,6 +1,6 @@
 # Line: the OCRecipes redesign
 
-Status: draft, waiting for the owner's approval. Nothing is built.
+Status: approved by the owner 2026-12-24. Nothing is built yet.
 Mockups (they work, tap them): https://claude.ai/artifact/WcTisaqQavZHPAKv2389xW
 
 Builds on Coach v2 Phases 1 to 5. Once approved, it replaces these rulings:
