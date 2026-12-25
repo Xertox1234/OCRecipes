@@ -35,8 +35,9 @@ export function renderKeyboardAwareScroll(props: ScrollViewProps) {
   return (
     <KeyboardAwareScrollViewCompat
       {...props}
-      // Room for a line of help under the field.
-      bottomOffset={Spacing["4xl"]}
+      // Room for a line of help under the field. Measured from the text, which
+      // iOS places higher than it is by the height of the field's label.
+      bottomOffset={Spacing["4xl"] + Spacing["2xl"]}
     />
   );
 }
