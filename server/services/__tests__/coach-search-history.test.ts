@@ -205,7 +205,7 @@ describe("search_history (Coach v2 Phase 5)", () => {
     expect(
       await look({ words: "soup", from: "2026-12-17", to: "2026-12-23" }),
     ).toMatchObject({
-      message: expect.stringMatching(/nothing in those days.*week/i),
+      message: expect.stringMatching(/^no other record in those days.*week/i),
       chat: [{ date: "2026-12-16" }],
     });
     for (const find of [storage.findInCoachChat, storage.findLoggedFood]) {

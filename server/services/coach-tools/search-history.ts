@@ -128,7 +128,7 @@ const searchHistoryTool = defineTool({
       ...(wider &&
         !nothing && {
           message:
-            "Nothing in those days, so this looked up to a week before and after them. Say which day each result is from.",
+            "No other record in those days besides messages you already have, so this looked up to a week before and after them. Say which day each result is from.",
         }),
       chat: said.results.map((r) => ({
         date: civilDateString(new Date(r.createdAt), tz),
