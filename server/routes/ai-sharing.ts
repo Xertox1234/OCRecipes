@@ -6,6 +6,10 @@ import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { forgetAiSharing } from "../lib/ai-sharing-gate";
 import { ErrorCode } from "@shared/constants/error-codes";
+import {
+  AI_SHARING_VERSION,
+  UNVERSIONED_AI_SHARING_VERSION,
+} from "@shared/lib/ai-sharing";
 import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
 import { handleRouteError } from "./_helpers";
 
@@ -15,7 +19,15 @@ import { handleRouteError } from "./_helpers";
  * AI call is made (`server/lib/ai-sharing-gate.ts`).
  */
 
-const answerSchema = z.object({ allowed: z.boolean() });
+const answerSchema = z.object({
+  allowed: z.boolean(),
+  /** The list the app showed. The server ships first, so none is newer. */
+  version: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}(\.\d)?$/)
+    .refine((v) => v <= AI_SHARING_VERSION)
+    .default(UNVERSIONED_AI_SHARING_VERSION),
+});
 
 // Inlined (not the crudRateLimit const) so CodeQL's js/missing-rate-limiting
 // query can trace them — see server/routes/photos.ts. Same as crudRateLimit:
@@ -57,8 +69,8 @@ export function register(app: Express): void {
     limiter(),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
-        const { allowed } = answerSchema.parse(req.body);
-        const status = await storage.setAiSharing(req.userId, allowed);
+        const { allowed, version } = answerSchema.parse(req.body);
+        const status = await storage.setAiSharing(req.userId, allowed, version);
         if (!status) {
           return sendError(res, 404, "User not found", ErrorCode.NOT_FOUND);
         }

@@ -3,7 +3,11 @@ import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { AI_RECIPIENTS, AI_SHARED_DATA } from "@shared/lib/ai-sharing";
+import {
+  AI_RECIPIENTS,
+  AI_SHARED_DATA,
+  isAiSharingOutdated,
+} from "@shared/lib/ai-sharing";
 
 import { ThemedText } from "@/components/ThemedText";
 import { OnboardingFooterFade } from "@/components/OnboardingChrome";
@@ -40,7 +44,7 @@ export default function AiSharingScreen({
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const navigation = useNavigation();
-  const { answer } = useAiSharing();
+  const { status, answer } = useAiSharing();
   const [saving, setSaving] = useState(false);
 
   // Promise handlers, not try/finally: React Compiler does not compile a
@@ -114,6 +118,12 @@ export default function AiSharingScreen({
             by AI companies outside OCRecipes. Before anything is sent, here is
             who they are and what they receive.
           </ThemedText>
+          {status && isAiSharingOutdated(status) ? (
+            <ThemedText type="body" style={styles.centered}>
+              This list has changed since you said yes, so we&apos;re asking
+              again.
+            </ThemedText>
+          ) : null}
         </View>
 
         <ThemedText

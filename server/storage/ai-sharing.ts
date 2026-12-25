@@ -1,11 +1,7 @@
 import { users } from "@shared/schema";
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import {
-  AI_SHARING_VERSION,
-  type AiSharingEvent,
-  type AiSharingStatus,
-} from "@shared/lib/ai-sharing";
+import type { AiSharingEvent, AiSharingStatus } from "@shared/lib/ai-sharing";
 import { db } from "../db";
 
 /**
@@ -20,16 +16,19 @@ function historyEntry(event: AiSharingEvent) {
 
 function toStatus(row: {
   aiSharingAllowedAt: Date | null;
+  aiSharingVersion: string | null;
   aiSharingHistory: AiSharingEvent[];
 }): AiSharingStatus {
   return {
     allowed: row.aiSharingAllowedAt !== null,
     answered: row.aiSharingHistory.length > 0,
+    version: row.aiSharingVersion,
   };
 }
 
 const STATUS_COLUMNS = {
   aiSharingAllowedAt: users.aiSharingAllowedAt,
+  aiSharingVersion: users.aiSharingVersion,
   aiSharingHistory: users.aiSharingHistory,
 };
 
@@ -53,7 +52,9 @@ export async function isAiSharingAllowed(userId: string): Promise<boolean> {
 }
 
 /**
- * Record the user's answer. A repeated "yes" keeps the first record; a "no"
+ * Record the user's answer to the list with this `version`. A repeated "yes"
+ * keeps the first record, unless it is to a newer list: then the version moves
+ * up and the history says so. A "no"
  * is logged as "withdrawn" after a yes and "declined" the first time
  * otherwise, and a repeated "no" changes nothing. Each CASE
  * reads the row as it was before this update, so the write is one statement.
@@ -61,18 +62,22 @@ export async function isAiSharingAllowed(userId: string): Promise<boolean> {
 export async function setAiSharing(
   userId: string,
   allowed: boolean,
+  version: string,
 ): Promise<AiSharingStatus | undefined> {
   const now = new Date();
   const at = now.toISOString();
   const wasAllowed = sql`${users.aiSharingAllowedAt} IS NOT NULL`;
+  // Nothing new: already allowed, for this list or a later one. Compared by
+  // bytes, as the app does; the database's own order skips punctuation.
+  const known = sql`(${wasAllowed} AND COALESCE(${users.aiSharingVersion}, '') COLLATE "C" >= ${version})`;
   const append = (event: AiSharingEvent) =>
     sql`${users.aiSharingHistory} || ${historyEntry(event)}`;
 
   const set = allowed
     ? {
         aiSharingAllowedAt: sql`COALESCE(${users.aiSharingAllowedAt}, ${now})`,
-        aiSharingVersion: sql`CASE WHEN ${wasAllowed} THEN ${users.aiSharingVersion} ELSE ${AI_SHARING_VERSION} END`,
-        aiSharingHistory: sql`CASE WHEN ${wasAllowed} THEN ${users.aiSharingHistory} ELSE ${append({ event: "granted", at, version: AI_SHARING_VERSION })} END`,
+        aiSharingVersion: sql`CASE WHEN ${known} THEN ${users.aiSharingVersion} ELSE ${version} END`,
+        aiSharingHistory: sql`CASE WHEN ${known} THEN ${users.aiSharingHistory} ELSE ${append({ event: "granted", at, version })} END`,
       }
     : {
         aiSharingAllowedAt: null,
