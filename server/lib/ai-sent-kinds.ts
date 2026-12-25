@@ -1,5 +1,5 @@
 import type { AiSentKind } from "@shared/lib/ai-sends";
-import type { UserProfile } from "@shared/schema";
+import type { ChatMessage, UserProfile } from "@shared/schema";
 import { AI_SEND_SOURCES, type AiSendSource } from "./ai-send-log";
 
 type Profile = UserProfile | null | undefined;
@@ -40,4 +40,17 @@ export function sentWithProfile(
 /** The message being answered, and the chat before it when there is some. */
 export function chatSentKinds(earlierCount: number): AiSentKind[] {
   return earlierCount > 0 ? ["message", "earlier_messages"] : ["message"];
+}
+
+/** A photo sent to recipe chat is replayed as what the AI read from it. */
+export function photoSentKinds(history: ChatMessage[]): AiSentKind[] {
+  return history.some(
+    ({ metadata }) =>
+      !!metadata &&
+      typeof metadata === "object" &&
+      "imageAnalysis" in metadata &&
+      metadata.imageAnalysis === true,
+  )
+    ? ["photo_result"]
+    : [];
 }

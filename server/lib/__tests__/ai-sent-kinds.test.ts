@@ -157,8 +157,9 @@ describe("what a request with the profile in it holds", () => {
           days: 1,
           householdSize: 1,
         }),
-      ["goals", "pantry"],
-      WHOLE_PROFILE,
+      // The prompt always says how many they cook for.
+      ["cooking_habits", "goals", "pantry"],
+      ["allergies", "diet"],
     ],
     [
       "suggestions",
@@ -251,6 +252,11 @@ describe("what a chat's helper requests hold", () => {
       () => extractQuery("curry", { dietType: "vegan" }),
       ["diet", "message"],
     ],
+    [
+      "search, grown from an earlier message",
+      () => extractQuery("curry. no nuts", { holdsEarlier: true }),
+      ["earlier_messages", "message"],
+    ],
     ["offer, first", () => extractOfferDetails("curry", []), ["message"]],
     [
       "offer, later",
@@ -280,6 +286,16 @@ describe("what a chat's helper requests hold", () => {
           generateRecipeChatResponse([...earlier, ...said], EMPTY, "a screen"),
         ),
       ["earlier_messages", "message", "screen"],
+    ],
+    [
+      "recipe chat, holding more than the messages show",
+      () =>
+        drain(
+          generateRecipeChatResponse(said, EMPTY, undefined, {
+            alsoHolds: ["earlier_messages", "photo_result"],
+          }),
+        ),
+      ["earlier_messages", "message", "photo_result"],
     ],
     [
       "recipe chat, a remix",

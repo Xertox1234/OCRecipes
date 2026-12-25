@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseSpiceLevel } from "@shared/constants/recipe-attributes";
 import type { SpiceLevel } from "@shared/schemas/recipe-finder";
+import type { AiSentKind } from "@shared/lib/ai-sends";
 import type { ChatMessage, UserProfile } from "@shared/schema";
 import {
   detectAllergens,
@@ -390,6 +391,8 @@ export async function* generateRecipeChatResponse(
   options?: {
     systemPromptOverride?: string;
     allergenDetail?: "basic" | "extended";
+    /** For the log: kinds in the messages that their number doesn't show. */
+    alsoHolds?: AiSentKind[];
   },
 ): AsyncGenerator<RecipeChatSSEEvent> {
   const systemPrompt =
@@ -424,14 +427,17 @@ export async function* generateRecipeChatResponse(
         timeout: OPENAI_TIMEOUT_HEAVY_MS,
         logged: {
           sent: [
-            ...chatSentKinds(conversationMessages.length - 1),
-            ...profileSentKinds(userProfile),
-            // The remix prompt holds the recipe, and not the screen.
-            ...(options?.systemPromptOverride
-              ? (["recipe"] as const)
-              : imageAnalysis
-                ? (["screen"] as const)
-                : []),
+            ...new Set<AiSentKind>([
+              ...chatSentKinds(conversationMessages.length - 1),
+              ...(options?.alsoHolds ?? []),
+              ...profileSentKinds(userProfile),
+              // The remix prompt holds the recipe, and not the screen.
+              ...(options?.systemPromptOverride
+                ? (["recipe"] as const)
+                : imageAnalysis
+                  ? (["screen"] as const)
+                  : []),
+            ]),
           ],
         },
       },

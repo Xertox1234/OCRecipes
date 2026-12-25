@@ -119,7 +119,7 @@ describe("logAiSend in a chat turn", () => {
       setAiTurn("recipe_chat");
       logAiSend("finder-extract-query", ["openrouter"]);
     });
-    expect(logged()[0].sent).toEqual(["message", "diet"]);
+    expect(logged()[0].sent).toEqual(["message", "earlier_messages", "diet"]);
   });
 
   it("links the message once it is saved", () => {

@@ -171,7 +171,10 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
 
   "finder-classify-turn": { occasion: "coach", sent: ["message", "recipe"] },
   "finder-ask-clarifying": FINDER,
-  "finder-extract-query": { occasion: "coach", sent: ["message", "diet"] },
+  "finder-extract-query": {
+    occasion: "coach",
+    sent: ["message", "earlier_messages", "diet"],
+  },
   "finder-extract-offer": FINDER,
   "finder-dish-follow-ups": FINDER,
 

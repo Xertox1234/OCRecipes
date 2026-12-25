@@ -3443,6 +3443,9 @@ describe("handleCoachChat — recipe finder (Coach Pro, flag on)", () => {
     expect(vi.mocked(generateRecipeChatResponse).mock.calls[0][0]).toEqual([
       { role: "user", content: "Create a recipe for: chicken" },
     ]);
+    expect(
+      vi.mocked(generateRecipeChatResponse).mock.calls[0][3],
+    ).toMatchObject({ alsoHolds: ["earlier_messages"] });
     expect(storage.createChatMessage).toHaveBeenCalledWith(
       1,
       "user-42",

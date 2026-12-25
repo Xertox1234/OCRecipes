@@ -42,7 +42,11 @@ export function rawQuery(text: string): RecipeQuery {
 
 export async function extractQuery(
   text: string,
-  context: { dietType?: string | null } = {},
+  context: {
+    dietType?: string | null;
+    /** For the log: `text` grew from an earlier message. */
+    holdsEarlier?: boolean;
+  } = {},
 ): Promise<RecipeQuery> {
   // sanitizeContextField also strips zero-width/bidi chars (user text here).
   const sanitized = sanitizeContextField(text, 2000);
@@ -77,7 +81,12 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
       },
       {
         timeout: OPENAI_TIMEOUT_FAST_MS,
-        logged: { sent: context.dietType ? ["message", "diet"] : ["message"] },
+        logged: {
+          sent: [
+            ...chatSentKinds(context.holdsEarlier ? 1 : 0),
+            ...(context.dietType ? (["diet"] as const) : []),
+          ],
+        },
       },
     );
     content = response.choices[0]?.message?.content;
