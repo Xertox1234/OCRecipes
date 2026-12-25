@@ -184,6 +184,78 @@ describe("search_history (Coach v2 Phase 5)", () => {
     });
   });
 
+  // "Last week" is often read as the last seven days.
+  it("looks a week wider when the words are not in the days given", async () => {
+    vi.mocked(storage.findInCoachChat).mockResolvedValueOnce({
+      results: [],
+      hasMore: false,
+    });
+    vi.mocked(storage.findInCoachChat).mockResolvedValueOnce({
+      results: [
+        {
+          messageId: 3,
+          createdAt: "2026-12-16T19:00:00.000Z",
+          role: "assistant",
+          text: "A lentil soup would use up those carrots.",
+          lines: [],
+        },
+      ],
+      hasMore: false,
+    });
+    expect(
+      await look({ words: "soup", from: "2026-12-17", to: "2026-12-23" }),
+    ).toMatchObject({
+      message: expect.stringMatching(/^no other record in those days.*week/i),
+      chat: [{ date: "2026-12-16" }],
+    });
+    for (const find of [storage.findInCoachChat, storage.findLoggedFood]) {
+      expect(find).toHaveBeenCalledTimes(2);
+      expect(find).toHaveBeenLastCalledWith(
+        "user-1",
+        expect.objectContaining({
+          words: ["soup"],
+          from: new Date("2026-12-10T07:00:00.000Z"),
+          // A week on is past today, so up to now.
+          until: undefined,
+        }),
+      );
+    }
+    // The second look leaves out the same messages.
+    const again = vi.mocked(storage.findInCoachChat).mock.calls[1][1];
+    expect(again.leaveOut?.(SAFETY_CRISIS_FALLBACK_MESSAGE)).toBe(true);
+  });
+
+  it("says no record when the wider look finds nothing either", async () => {
+    expect(
+      await look({ words: "soup", from: "2026-12-01", to: "2026-12-02" }),
+    ).toMatchObject({ message: expect.stringMatching(/^no record found/i) });
+    expect(storage.findLoggedFood).toHaveBeenLastCalledWith(
+      "user-1",
+      expect.objectContaining({
+        from: new Date("2026-11-24T07:00:00.000Z"),
+        until: new Date("2026-12-10T07:00:00.000Z"),
+      }),
+    );
+  });
+
+  it.each([
+    ["days without words", { from: "2026-12-01", to: "2026-12-02" }],
+    ["words without days", { words: "soup" }],
+  ])("looks once for %s", async (_name, args) => {
+    await look(args);
+    expect(storage.findInCoachChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks once when the days given hold something", async () => {
+    vi.mocked(storage.findLoggedFood).mockResolvedValue({
+      foods: [{ name: "Soup", mealType: null, loggedAt: new Date() }],
+      hasMore: false,
+    });
+    const found = await look({ words: "soup", from: "2026-12-20" });
+    expect(found).not.toHaveProperty("message");
+    expect(storage.findLoggedFood).toHaveBeenCalledTimes(1);
+  });
+
   it("says that finding nothing is not proof", async () => {
     expect(await look({ words: "soup", from: null, to: null })).toMatchObject({
       message: expect.stringMatching(/no record.*not mean/i),
