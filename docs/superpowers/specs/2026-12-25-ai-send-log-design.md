@@ -39,11 +39,11 @@ One thing that happened, not one AI request. A Coach question that needs four re
 | Typed or spoken food       | no              | Food text logging; transcription, if it is ever switched on                           |
 | Recipe or meal ideas       | no              | Generated recipes, meal ideas, pantry meal plans, substitutions, suggestions          |
 | Voice call                 | no              | One entry per call, if realtime voice is switched on                                  |
-| Recipe or cookbook picture | yes             | The picture, and the request that chooses its style                                   |
+| Recipe or cookbook picture | recipes only    | The picture, and the request that chooses its style                                   |
 | Weekly report              | yes             | One report                                                                            |
 | Day note                   | yes             | One note. The day-notes change adds it                                                |
 
-"Sent by the app" follows from the entry's kind, so it can't disagree with it.
+"Sent by the app" follows from what the entry holds, so it can't disagree with it. A cookbook cover is only made when the user asks, so it says "You asked for a cookbook cover" instead.
 
 ## What is stored
 

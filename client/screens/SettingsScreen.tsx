@@ -121,6 +121,12 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     subtitle: "Who receives your data, and turning it on or off",
   },
   {
+    id: "aiSends",
+    icon: "upload",
+    label: "What was sent to AI",
+    subtitle: "A list of the last 90 days",
+  },
+  {
     id: "withdrawHealthConsent",
     icon: "shield-off",
     label: "Withdraw health-data consent",
@@ -361,6 +367,9 @@ export default function SettingsScreen() {
           break;
         case "coachReminders":
           navigation.navigate("CoachReminders");
+          break;
+        case "aiSends":
+          navigation.navigate("AiSends");
           break;
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
@@ -956,6 +965,8 @@ const styles = StyleSheet.create({
   },
   settingsLabel: {
     fontSize: 15,
+    // Else a long one runs into the icon at the end of its row.
+    flexShrink: 1,
   },
   settingsSubtitle: {
     fontSize: 13,

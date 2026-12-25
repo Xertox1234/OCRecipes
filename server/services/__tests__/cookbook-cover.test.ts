@@ -318,6 +318,16 @@ describe("generateCookbookCover — provider fallback", () => {
     expect(opts?.negativePrompt).toContain("chalkboard");
   });
 
+  it("is logged as holding the cookbook, not a recipe", async () => {
+    vi.mocked(generateImage).mockResolvedValue(Buffer.from("img"));
+
+    await generateCookbookCover("Sunday Bakes");
+
+    expect(vi.mocked(generateImage).mock.calls[0]?.[0].logged).toEqual({
+      sent: ["cookbook"],
+    });
+  });
+
   it("returns null when Runware returns no image", async () => {
     vi.mocked(generateImage).mockResolvedValue(null);
 
@@ -564,6 +574,18 @@ describe("generateCoverCandidates", () => {
 
   beforeEach(() => {
     runwareState.configured = true;
+  });
+
+  it("logs each picture as holding the cookbook, not a recipe", async () => {
+    mockCompletion(
+      JSON.stringify({ subjects: Array(4).fill("a loaf of rye bread") }),
+    );
+    vi.mocked(generateImage).mockResolvedValue(Buffer.from("img"));
+
+    await generateCoverCandidates(input);
+
+    const logged = vi.mocked(generateImage).mock.calls.map((c) => c[0].logged);
+    expect(logged).toEqual(Array(4).fill({ sent: ["cookbook"] }));
   });
 
   it("never lets an injected request reach the image model", async () => {

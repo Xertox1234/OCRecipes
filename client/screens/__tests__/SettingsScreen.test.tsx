@@ -598,6 +598,15 @@ describe("SettingsScreen — AI features", () => {
     expect(screen.getByText("On")).toBeTruthy();
   });
 
+  it("opens what was sent to AI, also with AI features off", () => {
+    aiSharing.status = { allowed: false, answered: true };
+    renderComponent(<SettingsScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "What was sent to AI" }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("AiSends");
+  });
+
   it("says when AI features are off", () => {
     aiSharing.status = { allowed: false, answered: true };
     renderComponent(<SettingsScreen />);
