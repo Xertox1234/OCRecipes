@@ -80,7 +80,10 @@ export function updateUse(key: string, patch: Partial<ButtonUse>): void {
 export const tapped = (key: string, patch: Partial<ButtonUse>): void =>
   updateUse(key, { ...patch, tappedAt: state.sends });
 
-/** The chat's next message went out, which ends every Undo, sent or failed. */
+/**
+ * The next message went out from the chat, which ends every Undo, sent or
+ * failed. Words spoken in a voice call don't come through here.
+ */
 export const messageSent = (): void =>
   setState({ ...state, sends: state.sends + 1 });
 
@@ -94,6 +97,23 @@ const current = () => state;
 
 export const useButtonUses = (): ButtonUses =>
   useSyncExternalStore(subscribe, current);
+
+/**
+ * The places of a reply's cards that were tapped since the last message, as
+ * text so a row is redrawn only when they change.
+ */
+const tappedPlaces = (messageId: number): string =>
+  [...state.uses]
+    .filter(([, use]) => use.tappedAt === state.sends)
+    .map(([key]) => key.split(":"))
+    .filter(([id]) => id === String(messageId))
+    .map(([, blockIndex]) => blockIndex)
+    .join();
+
+export function useTappedPlaces(messageId: number): ReadonlySet<number> {
+  const places = useSyncExternalStore(subscribe, () => tappedPlaces(messageId));
+  return new Set(places ? places.split(",").map(Number) : []);
+}
 
 /** The save a button still stands for, of the server's word and this phone's. */
 export function usedNow(

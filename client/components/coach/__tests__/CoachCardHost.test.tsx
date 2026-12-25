@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 import React from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachCardHost } from "../CoachCardHost";
+import {
+  buttonKey,
+  messageSent,
+  resetButtonUses,
+  tapped,
+  updateUse,
+} from "@/lib/composed-uses";
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 
 // Today's card bodies are tested on their own; here a stand-in shows which
@@ -398,6 +406,55 @@ describe("CoachCardHost", () => {
       const { rerender } = renderComponent(<CoachCardHost {...old} />);
       rerender(<CoachCardHost {...old} askText={null} />);
       expect(screen.queryByText("ask again")).toBeNull();
+    });
+  });
+
+  describe("a card the Coach put together", () => {
+    beforeEach(resetButtonUses);
+    const composed = (live: boolean, messageId = 5) => (
+      <CoachCardHost
+        {...search}
+        messageId={messageId}
+        blocks={[COMPOSED_CARD_SAMPLES.SATURDAY]}
+        // A card this app can't read came before it.
+        places={[1]}
+        content="Saturday"
+        live={live}
+        liveCardId={null}
+        replyInFlight={false}
+        usedKeys={new Set()}
+        onAction={vi.fn()}
+        onQuickReply={vi.fn()}
+        cardEdits={{}}
+        onWriteCardEdit={vi.fn()}
+      />
+    );
+    const open = () => screen.queryByText("card composed_card read-only");
+    const key = buttonKey({ messageId: 5, blockIndex: 1 }, "main", 0);
+
+    it("folds on an older reply", () => {
+      renderComponent(composed(false));
+      expect(open()).toBeNull();
+      expect(screen.getByRole("button")).toBeTruthy();
+    });
+
+    it("stays open for what a tap during the answer did, until the next message", () => {
+      act(() => messageSent());
+      const { rerender } = renderComponent(composed(true));
+      act(() => tapped(key, { busy: "save" }));
+      rerender(composed(false));
+      expect(open()).toBeTruthy();
+      // The save failed after the answer: the card is there to say so.
+      act(() => updateUse(key, { busy: null, error: "That didn't save." }));
+      expect(open()).toBeTruthy();
+      act(() => messageSent());
+      expect(open()).toBeNull();
+    });
+
+    it("folds when only another reply's card was tapped", () => {
+      act(() => tapped(key, { busy: "save" }));
+      renderComponent(composed(false, 55));
+      expect(open()).toBeNull();
     });
   });
 

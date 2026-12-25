@@ -28,6 +28,7 @@ import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { useTappedPlaces } from "@/lib/composed-uses";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { isFinderBlockType } from "@shared/schemas/recipe-finder";
@@ -95,6 +96,13 @@ function CoachCardHostInner({
   useEffect(() => {
     if (justOpened !== null) focusForScreenReader(openedRef);
   }, [justOpened]);
+
+  // Tapped while the Coach answered: it stays open for what came of that,
+  // and its Undo, until the next message.
+  const tappedPlaces = useTappedPlaces(messageId);
+  const isTapped = (block: CoachBlock, index: number) =>
+    block.type === "composed_card" &&
+    tappedPlaces.has(places?.[index] ?? index);
 
   const isLiveCard = (block: CoachBlock) =>
     block.type === "write_card" && block.cardId === liveCardId;
@@ -201,7 +209,7 @@ function CoachCardHostInner({
         if (live) {
           return slot("card", card(block, index, true));
         }
-        if (drawsOwnLine(block)) {
+        if (drawsOwnLine(block) || isTapped(block, index)) {
           return slot("card", card(block, index, false));
         }
         if (!shownWhenFolded(block)) return null;
