@@ -11,6 +11,7 @@ import { QUERY_KEYS } from "@/lib/query-keys";
 const { stream, main, photo } = vi.hoisted(() => ({
   photo: {
     options: null as null | {
+      onStart: (kind: "photo") => void;
       onSettled: (
         conversationId: number,
         failure: { atDailyLimit: boolean; chatGone?: boolean } | null,
@@ -20,6 +21,7 @@ const { stream, main, photo } = vi.hoisted(() => ({
     },
   },
   stream: {
+    isStreaming: false,
     startStream: vi.fn(),
     options: null as null | {
       trackText?: boolean;
@@ -38,7 +40,7 @@ vi.mock("@/hooks/useCoachStream", () => ({
     stream.options = options;
     return {
       startStream: stream.startStream,
-      isStreaming: false,
+      isStreaming: stream.isStreaming,
       textStore: {},
     };
   },
@@ -565,6 +567,119 @@ describe("useCoachHomeTurn", () => {
         "Couldn't load the reply. Check your connection.",
       );
     });
+  });
+});
+
+/** The chat is read again while the Coach answers: a card was saved. */
+describe("useCoachHomeTurn: the question saved before the answer", () => {
+  const row = (id: number, role: "user" | "assistant") => ({
+    id,
+    conversationId: 7,
+    role,
+    content: "words",
+    createdAt: "2026-12-22T12:00:00Z",
+  });
+  const old = row(10, "assistant");
+  const asked = [row(11, "user"), old];
+  const answered = [row(12, "assistant"), ...asked];
+
+  function open() {
+    const client = new QueryClient();
+    const store = (messages: typeof asked) =>
+      client.setQueryData(["/api/chat/timeline"], {
+        pages: [{ messages }],
+        pageParams: [undefined],
+      });
+    const hook = renderHook(
+      ({ messages }: { messages: typeof asked }) =>
+        useCoachHomeTurn({
+          pages: [messages],
+          openCard: null,
+          scrollToEnd: vi.fn(),
+          openScanner: vi.fn(),
+          onPickFailure: vi.fn(),
+        }),
+      {
+        initialProps: { messages: [old] },
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    return { ...hook, store };
+  }
+
+  beforeEach(() => {
+    main.data = { id: 7 };
+  });
+  afterEach(() => {
+    stream.isStreaming = false;
+    vi.useRealTimers();
+    vi.mocked(refreshCoachTimeline).mockReset().mockResolvedValue(true);
+  });
+
+  /** Asked, saved early, then answered; the read after that is still out. */
+  async function finishWithReadOut() {
+    let read: (ok: boolean) => void = () => {};
+    vi.mocked(refreshCoachTimeline)
+      .mockReset()
+      .mockReturnValueOnce(new Promise((r) => (read = r)))
+      .mockResolvedValue(false);
+    const view = open();
+    await act(async () => void (await view.result.current.send("a soup")));
+    stream.isStreaming = true;
+    view.store(asked);
+    view.rerender({ messages: asked });
+    expect(view.result.current.sentText).toBe("a soup");
+    expect(view.result.current.questionSaved).toBe(true);
+    stream.isStreaming = false;
+    await act(async () => stream.options?.onDone("Try this soup."));
+    return { ...view, read };
+  }
+
+  it("holds the answer until its own saved copy is there", async () => {
+    const { result, rerender, store, read } = await finishWithReadOut();
+    expect(result.current.pendingReply).toBe("Try this soup.");
+    expect(result.current.sentText).toBe("a soup");
+    store(answered);
+    rerender({ messages: answered });
+    expect(result.current.sentText).toBeNull();
+    expect(result.current.pendingReply).toBeNull();
+    await act(async () => read(true));
+    expect(result.current.error).toBeNull();
+  });
+
+  it("keeps the answer on screen when the chat can't be read", async () => {
+    vi.useFakeTimers();
+    const { result, read } = await finishWithReadOut();
+    await act(async () => read(false));
+    await act(async () => vi.advanceTimersByTime(15000));
+    expect(result.current.pendingReply).toBe("Try this soup.");
+    expect(result.current.inputText).toBe("");
+  });
+
+  it("lets go when the server kept the question and not the answer", async () => {
+    const { result, read } = await finishWithReadOut();
+    await act(async () => read(true));
+    expect(result.current.sentText).toBeNull();
+    expect(result.current.inputText).toBe("");
+  });
+
+  it("keeps a photo's steps up until its answer is there", async () => {
+    const { result, rerender } = open();
+    act(() => photo.options?.onStart("photo"));
+    rerender({ messages: asked });
+    expect(result.current.photoKind).toBe("photo");
+    expect(result.current.sentText).not.toBeNull();
+    rerender({ messages: answered });
+    expect(result.current.sentText).toBeNull();
+  });
+
+  it("does not take the last question for the one on its way", async () => {
+    const { result, rerender } = open();
+    rerender({ messages: asked });
+    await act(async () => void (await result.current.send("a soup")));
+    expect(result.current.questionSaved).toBe(false);
   });
 });
 
