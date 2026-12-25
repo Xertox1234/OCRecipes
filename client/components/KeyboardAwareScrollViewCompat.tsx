@@ -32,5 +32,11 @@ export function KeyboardAwareScrollViewCompat({
  * app behind the keyboard, so a plain list leaves its last rows covered.
  */
 export function renderKeyboardAwareScroll(props: ScrollViewProps) {
-  return <KeyboardAwareScrollViewCompat {...props} bottomOffset={Spacing.lg} />;
+  return (
+    <KeyboardAwareScrollViewCompat
+      {...props}
+      // Room for a line of help under the field.
+      bottomOffset={Spacing["4xl"]}
+    />
+  );
 }
