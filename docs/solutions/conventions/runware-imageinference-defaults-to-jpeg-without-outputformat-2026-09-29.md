@@ -27,11 +27,11 @@ phones and a 1024² JPEG is several times smaller than the same PNG, so keep JPE
 
 `generateImage()` (`server/lib/runware.ts`) never sets `outputFormat` on its `imageInference`
 request, so every image it returns is JPEG-encoded regardless of what the caller does with the
-bytes. `scripts/generate-app-assets.ts` writes that buffer straight to `assets/images/icon.png`
+bytes. Until 2026-12-25 `scripts/generate-app-assets.ts` wrote that buffer straight to `assets/images/icon.png`
 and (via a byte-for-byte copy) `assets/images/android-icon-foreground.png`, producing files that
 are genuinely JPEG data under a `.png` name — `expo-doctor`'s config-schema check fails on the
 extension/content mismatch, and any consumer that reads magic bytes (not just the extension) will
-choke on them. The same defect independently affects `assets/images/favicon.png` and
+choke on them. The same defect independently affected `assets/images/favicon.png` and
 `assets/images/splash-icon.png` (same script, same code path).
 
 Contrast with `removeBackground()` in the same file, which calls the `imageBackgroundRemoval`
@@ -39,10 +39,9 @@ task and explicitly sets `outputFormat: "PNG"` (`server/lib/runware.ts:138`) —
 promises "a transparent-background PNG." That call site proves the API respects the field when
 given it; `generateImage()` simply never passes it.
 
-A `.png`-magic-byte guard added later to `scripts/generate-app-assets.ts` (`PNG_MAGIC`,
-`MIN_PNG_SIZE_BYTES`) does not fix this: it validates the buffer Runware returns, and a JPEG
-buffer with no PNG magic bytes should fail that guard today — it only failed to catch the original
-icon assets because they were generated and committed before the guard existed.
+A `.png`-magic-byte guard added later to that script (`PNG_MAGIC`, `MIN_PNG_SIZE_BYTES`) did not
+fix this: it validated the buffer Runware returned. It missed the original icon assets only because
+they were generated and committed before the guard existed. The script now draws the logo itself.
 
 ## Examples
 

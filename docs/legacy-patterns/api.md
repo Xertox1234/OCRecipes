@@ -2394,7 +2394,7 @@ async function generateAssetImage(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// In scripts/generate-ingredient-icons.ts
+// In a script
 import { loadEnv } from "vite";
 loadEnv("production", process.cwd());
 

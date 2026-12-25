@@ -1384,7 +1384,7 @@ export async function generateIcon(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// scripts/generate-ingredient-icons.ts
+// In a script
 import { loadEnv } from "vite";
 import { generateIcon } from "../server/services/image-generation";
 
@@ -1402,7 +1402,7 @@ export async function generateIcon(prompt: string): Promise<Buffer> {
   return result.imageBuffer;
 }
 
-// scripts/generate-ingredient-icons.ts
+// In a script
 import { loadEnv } from "vite";
 
 loadEnv("production", process.cwd());

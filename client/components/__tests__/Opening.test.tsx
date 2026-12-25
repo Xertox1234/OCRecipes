@@ -17,11 +17,28 @@ const clock = vi.hoisted(() => ({
   setActive: vi.fn(),
 }));
 
+/** What the cover was given that a web page can't show. */
+const cover = vi.hoisted(() => ({
+  layOut: undefined as (() => void) | undefined,
+  flattened: undefined as boolean | undefined,
+}));
+
 vi.mock("react-native-reanimated", async (importOriginal) => {
-  const { useRef } = await import("react");
+  const { createElement, useRef } = await import("react");
   const real = await importOriginal<typeof import("react-native-reanimated")>();
+  const RealView = real.default.View as React.ComponentType<
+    Record<string, unknown>
+  >;
+  const View = (props: Record<string, unknown>) => {
+    if (props.testID === "opening") {
+      cover.layOut = props.onLayout as () => void;
+      cover.flattened = props.needsOffscreenAlphaCompositing as boolean;
+    }
+    return createElement(RealView, props);
+  };
   return {
     ...real,
+    default: { ...real.default, View },
     // Kept between renders, as the real one is.
     useSharedValue: (init: unknown) => {
       const ref = useRef(init);
@@ -80,6 +97,7 @@ describe("Opening", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clock.setActive.mockClear();
+    splash.hide.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -130,9 +148,35 @@ describe("Opening", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("starts its clock when it is on screen, not before", () => {
+  it("takes over from the still picture once it is on screen, not before", () => {
     setup(true);
     expect(clock.autostart).toBe(false);
+    expect(splash.hide).not.toHaveBeenCalled();
+    expect(clock.setActive).not.toHaveBeenCalled();
+    act(() => cover.layOut?.());
+    expect(splash.hide).toHaveBeenCalledTimes(1);
+    expect(clock.setActive).toHaveBeenCalledWith(true);
+    // Turning the phone lays it out again.
+    act(() => cover.layOut?.());
+    expect(splash.hide).toHaveBeenCalledTimes(1);
+    expect(clock.setActive).toHaveBeenCalledTimes(1);
+  });
+
+  it("fades as one picture, so nothing behind the bowl shows on Android", () => {
+    setup(true);
+    expect(cover.flattened).toBe(true);
+  });
+
+  it("hides the first bowl once the page's own colour covers it", () => {
+    const { container } = setup(true);
+    const firstBowl = () =>
+      container
+        .querySelector(`path[fill="${LOGO_COLOURS.icon.bowl}"]`)
+        ?.closest("div");
+    at(0);
+    expect(firstBowl()?.style.opacity).toBe("1");
+    at(1.27);
+    expect(firstBowl()?.style.opacity).toBe("0");
   });
 
   it("only fades with Reduce Motion", () => {

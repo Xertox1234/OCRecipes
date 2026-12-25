@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, useColorScheme } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 import { NavigationContainer } from "@react-navigation/native";
@@ -33,7 +33,7 @@ import { linking, flushPendingNotificationUrl } from "@/navigation/linking";
 import { navigationRef } from "@/navigation/navigationRef";
 import { navigationThemeFor } from "@/navigation/navigation-theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { Opening } from "@/components/Opening";
+import { OpeningShell } from "@/components/OpeningShell";
 import { Colors } from "@/constants/theme";
 import { AuthProvider, useAuthContext } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -146,8 +146,6 @@ function OpeningGate({ onReady }: { onReady: (pageColour: string) => void }) {
   return null;
 }
 
-const NoFallback = () => null;
-
 export default function App() {
   // Set up the Android notification channel once at app startup (no-op on
   // iOS). Coach reminder taps are routed through the `linking` config's
@@ -174,82 +172,58 @@ export default function App() {
   const systemPage =
     Colors[useColorScheme() === "dark" ? "dark" : "light"].backgroundRoot;
   const [page, setPage] = useState<string | null>(null);
-  const [opened, setOpened] = useState(false);
-  const endOpening = useCallback(() => {
-    SplashScreen.hide();
-    setOpened(true);
-  }, []);
-
-  // A failed or endless font load must not keep anyone out: continue with the
-  // system fonts.
-  const showApp = fontsLoaded || fontError !== null || opened;
-
-  const app = (
-    <SafeAreaProvider>
-      <ErrorBoundary
-        onError={(err) => {
-          reportError(err, "ErrorBoundary");
-          // The error screen is what there is to show.
-          setPage(systemPage);
-        }}
-      >
-        <PersistQueryClientProvider
-          client={queryClient}
-          persistOptions={{
-            persister: asyncStoragePersister,
-            maxAge: 24 * 60 * 60 * 1000,
-            buster: PERSIST_BUSTER,
-            dehydrateOptions: {
-              shouldDehydrateQuery: (query) =>
-                defaultShouldDehydrateQuery(query) &&
-                PERSISTED_QUERY_KEYS.has(query.queryKey[0]),
-              // Only paused mutations that can resume after a restart (a
-              // default mutationFn is registered for their key) — see N4.
-              shouldDehydrateMutation: shouldDehydrateResumableMutation,
-            },
-          }}
-          // Release the durable-sweep restore gate once the persisted cache has
-          // settled — on BOTH success and failure. A session teardown awaits this
-          // before queryClient.clear() so an in-flight restore can't rehydrate the
-          // prior user's data after the clear (cross-user leak on a shared device).
-          // onError covers a corrupt/oversized blob so a failed restore can't wedge
-          // teardown. (These are provider props, NOT persistOptions fields.)
-          // onSuccess also resumes the restored paused mutations (N4).
-          onSuccess={handleQueryCacheRestored}
-          onError={handleQueryCacheRestoreFailed}
-        >
-          <AuthProvider>
-            <PremiumProvider>
-              <ThemeProvider>
-                <AppContent />
-                <OpeningGate onReady={setPage} />
-              </ThemeProvider>
-            </PremiumProvider>
-          </AuthProvider>
-        </PersistQueryClientProvider>
-      </ErrorBoundary>
-    </SafeAreaProvider>
-  );
 
   return (
-    <>
-      {showApp && app}
-      {!opened && (
+    <OpeningShell
+      fontsSettled={fontsLoaded || fontError !== null}
+      page={page}
+      fallbackColour={systemPage}
+    >
+      <SafeAreaProvider>
         <ErrorBoundary
-          FallbackComponent={NoFallback}
           onError={(err) => {
-            reportError(err, "Opening");
-            endOpening();
+            reportError(err, "ErrorBoundary");
+            // The error screen is what there is to show.
+            setPage(systemPage);
           }}
         >
-          <Opening
-            ready={page !== null}
-            pageColour={page ?? systemPage}
-            onDone={endOpening}
-          />
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{
+              persister: asyncStoragePersister,
+              maxAge: 24 * 60 * 60 * 1000,
+              buster: PERSIST_BUSTER,
+              dehydrateOptions: {
+                shouldDehydrateQuery: (query) =>
+                  defaultShouldDehydrateQuery(query) &&
+                  PERSISTED_QUERY_KEYS.has(query.queryKey[0]),
+                // Only paused mutations that can resume after a restart (a
+                // default mutationFn is registered for their key) — see N4.
+                shouldDehydrateMutation: shouldDehydrateResumableMutation,
+              },
+            }}
+            // Release the durable-sweep restore gate once the persisted cache has
+            // settled — on BOTH success and failure. A session teardown awaits this
+            // before queryClient.clear() so an in-flight restore can't rehydrate the
+            // prior user's data after the clear (cross-user leak on a shared device).
+            // onError covers a corrupt/oversized blob so a failed restore can't wedge
+            // teardown. (These are provider props, NOT persistOptions fields.)
+            // onSuccess also resumes the restored paused mutations (N4).
+            onSuccess={handleQueryCacheRestored}
+            onError={handleQueryCacheRestoreFailed}
+          >
+            <AuthProvider>
+              <PremiumProvider>
+                <ThemeProvider>
+                  <AppContent />
+                  <OpeningGate onReady={setPage} />
+                </ThemeProvider>
+              </PremiumProvider>
+            </AuthProvider>
+          </PersistQueryClientProvider>
         </ErrorBoundary>
-      )}
-    </>
+      </SafeAreaProvider>
+    </OpeningShell>
   );
 }
 

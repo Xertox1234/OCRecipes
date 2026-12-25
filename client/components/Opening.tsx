@@ -192,12 +192,19 @@ export function Opening({
   const pageBowlStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, frame.get().grow / 0.08),
   }));
+  // Then the first bowl goes, or it shows as a thin line around the page's.
+  const firstBowlStyle = useAnimatedStyle(() => ({
+    opacity: frame.get().grow < 0.08 ? 1 : 0,
+  }));
 
   return (
     <Animated.View
       testID="opening"
       onLayout={takeOver}
       pointerEvents={pageShown ? "none" : "auto"}
+      // Android fades each layer by itself without this, and the bowl and the
+      // colour behind it show through the page.
+      needsOffscreenAlphaCompositing
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[
@@ -222,7 +229,9 @@ export function Opening({
           frame={frame}
         />
         <Animated.View style={[styles.bowl, bowlStyle]}>
-          <Bowl colour={colours.bowl} />
+          <Animated.View style={firstBowlStyle}>
+            <Bowl colour={colours.bowl} />
+          </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, pageBowlStyle]}>
             <Bowl colour={pageColour} />
           </Animated.View>

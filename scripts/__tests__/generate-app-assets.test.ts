@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 
@@ -83,6 +84,21 @@ describe("the asset files", () => {
       expect(far).toBeGreaterThan(75);
       expect(far).toBeLessThan(96);
     }
+  });
+
+  // After changing the logo or its colours: npx tsx scripts/generate-app-assets.ts
+  it.each(ASSETS)("$file is what the script draws today", async (a) => {
+    const pixels = (image: string | Buffer) =>
+      sharp(image).ensureAlpha().raw().toBuffer();
+    const saved = await pixels(join(__dirname, "../../assets/images", a.file));
+    const drawn = await pixels(await renderAsset(a));
+    expect(saved).toHaveLength(drawn.length);
+    // Edges may be smoothed a little differently on another computer.
+    let different = 0;
+    for (let i = 0; i < drawn.length; i++) {
+      if (Math.abs(saved[i] - drawn[i]) > 40) different++;
+    }
+    expect(different / drawn.length).toBeLessThan(0.0005);
   });
 
   it("gives the same bytes every time", async () => {
