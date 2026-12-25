@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { searchSnippet, shownText } from "../chat-search-text";
 
 describe("shownText", () => {
@@ -41,6 +41,17 @@ describe("searchSnippet", () => {
     expect(
       searchSnippet(`${"soup ".repeat(60)}lentil soup`, ["lentil", "soup"]),
     ).toContain("lentil");
+  });
+
+  it("is the start of a long message when there are no words, without searching it", () => {
+    const search = vi.spyOn(String.prototype, "matchAll");
+    try {
+      const snippet = searchSnippet("before ".repeat(100), []);
+      expect(snippet).toMatch(/^(before )+before…$/);
+      expect(search).not.toHaveBeenCalled();
+    } finally {
+      search.mockRestore();
+    }
   });
 
   it("keeps a word found at the very end", () => {

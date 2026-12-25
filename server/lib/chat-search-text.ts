@@ -62,7 +62,8 @@ export function searchSnippet(
 ): string {
   const plain = text.replace(/\s+/g, " ").trim();
   if (plain.length <= length) return plain;
-  const found = bestMatch(plain, words, length);
+  // No words is every place: the start, without a search.
+  const found = words.length ? bestMatch(plain, words, length) : undefined;
   const at = found?.index ?? 0;
   // Whole words only where there is a space to cut at, the found one inside.
   const space = at <= BEFORE ? -1 : plain.indexOf(" ", at - BEFORE - 1);

@@ -8,7 +8,7 @@ import {
   civilDateToInstant,
 } from "../../lib/civil-date";
 import { storage } from "../../storage";
-import { matchesDisorderedEating } from "../coach-intent-classifier";
+import { matchesEatingHarm } from "../coach-intent-classifier";
 import {
   defineTool,
   invalidArgs,
@@ -22,11 +22,11 @@ const CHAT_LISTED = 8;
 const MEALS_LISTED = 20;
 
 /**
- * An unrelated word must not bring back what the user said of self-harm or
- * disordered eating (one pattern has both), or the fixed reply it got.
+ * An unrelated word must not bring back what the user said of self-harm,
+ * disordered eating or starving, or the fixed reply it got.
  */
 const isSensitive = (message: string) =>
-  isSafetyReplyText(message) || matchesDisorderedEating(message);
+  isSafetyReplyText(message) || matchesEatingHarm(message);
 
 const searchHistorySchema = z.object({
   words: z.string().max(CHAT_SEARCH_MAX).nullish(),
@@ -119,7 +119,7 @@ const searchHistoryTool = defineTool({
       meals: eaten.foods.map((f) => ({
         date: civilDateString(f.loggedAt, tz),
         name: sanitizeUserInput(f.name),
-        mealType: f.mealType,
+        mealType: f.mealType && sanitizeUserInput(f.mealType),
       })),
       moreMeals: eaten.hasMore,
     };

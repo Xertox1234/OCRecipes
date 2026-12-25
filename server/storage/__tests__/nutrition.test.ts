@@ -45,7 +45,6 @@ const {
   getDailyLogs,
   createDailyLog,
   getDailySummary,
-  findLoggedFood,
   getDailyLogItems,
   getMostEatenFoods,
   getDailyScanCount,
@@ -56,6 +55,7 @@ const {
   deleteSavedItem,
   createScannedItemWithLog,
 } = await import("../nutrition");
+const { findLoggedFood } = await import("../logged-food");
 
 let tx: NodePgDatabase<typeof schema>;
 let testUser: schema.User;

@@ -17,6 +17,7 @@ import * as mfa from "./mfa";
 import * as mfaEmail from "./mfa-email";
 import * as accountImages from "./account-images";
 import * as dishImagesStorage from "./dish-images";
+import * as loggedFood from "./logged-food";
 import * as nutrition from "./nutrition";
 import * as mealPlans from "./meal-plans";
 import * as mealPlanWeek from "./meal-plan-week";
@@ -190,7 +191,7 @@ export const storage = {
   getFrequentItems: nutrition.getFrequentItems,
   getDailyLogs: nutrition.getDailyLogs,
   getDailyLogItems: nutrition.getDailyLogItems,
-  findLoggedFood: nutrition.findLoggedFood,
+  findLoggedFood: loggedFood.findLoggedFood,
   getDailyLogsInRange: nutrition.getDailyLogsInRange,
   getMostEatenFoods: nutrition.getMostEatenFoods,
   createDailyLog: nutrition.createDailyLog,
