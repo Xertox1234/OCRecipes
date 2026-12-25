@@ -86,8 +86,13 @@ user data.
   user bubble and coach mark lines of 2026-12-14 and 2026-12-15. No cream, no Poppins. A Coach card is
   one row that opens a part at a time. People choose from seven colours; orange (`#B5451C`) is the
   starting one. Text stays small. Controls hidden in rolling sentences are rejected: don't propose them
-  again. Order: colours and lettering in the whole app, then the chat, the cards, new mini apps, then
-  other screens with their own mockups. Spec: `docs/superpowers/specs/2026-12-24-line-redesign-design.md`.
+  again. **Picked 2026-12-24 and 25:** calm motion (no bounce, no confetti); one line that waits, fills
+  and ticks, with solid small controls; food is logged with a slide; the logo is "Words" (two lines above
+  a bowl) with the name in Lexend, always orange; pages have a Coach button, not a message line; scanning is
+  an icon, not a wide button; the recipe page keeps a full-width photo and all of today's functions; each
+  person's avatar is a different colour; the rebuilt Coach's cards are restyled, not rebuilt. Order:
+  colours, lettering and logo, then the shared controls, the chat, the cards, new mini apps, then the other
+  screens. Spec: `docs/superpowers/specs/2026-12-24-line-redesign-design.md`.
 - **Keep the current design** (2026-10-29; REPLACED 2026-12-24 by the line above). No identity pass or redesign; don't borrow ideas from
   the old direction boards. Restyle within `client/constants/theme.ts` and existing shared
   components, matching neighbouring screens.

@@ -1,7 +1,7 @@
 # OCRecipes design direction
 
 **Status: moving to "Line" (owner approved 2026-12-24).** Spec: `docs/superpowers/specs/2026-12-24-line-redesign-design.md`. It replaces the 2026-10-29
-"keep the current design" ruling. Until a stage ships, the app still shows the old look.
+"keep the current design" ruling. Each part's numbers: `docs/superpowers/specs/2026-12-25-line-parts.md`. Until a stage ships, the app still shows the old look.
 
 ## Rules
 

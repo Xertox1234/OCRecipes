@@ -1,11 +1,11 @@
-# Line stage 1: colours and lettering — implementation plan
+# Line stage 1: colours, lettering and logo — implementation plan
 
 > **For agentic workers:** the repo's `CLAUDE.md` decides process: TDD on the one test file you are
 > writing, one review pass per PR plus one confirmation, the reviewer roster in `docs/AI_WORKFLOW.md`.
 > Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** The whole app turns white or near-black with one accent colour the user picks from seven, in
-Familjen Grotesk.
+Familjen Grotesk, and opens with its own mark.
 
 **Architecture:** One new file builds fourteen ready-made themes (seven colours × light and dark).
 `useTheme()` returns one of them, so most files follow without a change. Fills are split into three roles,
@@ -13,7 +13,7 @@ because a light accent such as lemon can't do every job orange did.
 
 **Tech stack:** Expo SDK 58, React Native, TypeScript, Vitest, AsyncStorage, `@expo-google-fonts`.
 
-**Spec:** `docs/superpowers/specs/2026-12-24-line-redesign-design.md`, sections 1, 2, 7 (steps 1 to 5), 8.
+**Spec:** `docs/superpowers/specs/2026-12-24-line-redesign-design.md`, sections 1, 2, 4, 8 (stage 1), 9.
 
 ## Global constraints
 
@@ -23,6 +23,7 @@ because a light accent such as lemon can't do every job orange did.
   Nutri-Score, Google's button, photo scrims, cookbook covers.
 - No layout or text-size change in this stage. Settings are free: no plan check.
 - Never edit `ios/` or `android/`. No app update or build is started by an agent.
+- The logo's orange is fixed. It never follows the accent.
 - Tasks 1 to 4 are one PR: between them, white words would sit on the lighter dark-mode orange.
 
 ## The three fill roles
@@ -45,6 +46,8 @@ would nearly vanish. White switch knobs are 1.10 to 2.08:1 on the dark-mode trac
 3. Storage that fails or is slow: the app still opens, in orange (Task 5).
 4. The camera, which is always dark: it uses the dark version of the chosen colour, never the light one (Task 4).
 5. A disabled main button: it must look disabled, and not like a grey chip (Task 2).
+6. The opening when something goes wrong: a crash, no network, or an animation that never ends. The app still shows
+   (Task 10).
 
 ## Files
 
@@ -57,6 +60,10 @@ would nearly vanish. White switch knobs are 1.10 to 2.08:1 on the dark-mode trac
 | Create `client/constants/__tests__/fill-role-guard.test.ts`          | Stops white words on accent fills coming back              |
 | Create `client/components/profile/ColourPicker.tsx`                  | The swatches                                               |
 | Modify `client/context/ThemeContext.tsx`, `client/hooks/useTheme.ts` | Hold, save and serve the choice                            |
+| Create `client/constants/logo.ts`                                    | The mark's shapes and colours, used by everything below    |
+| Create `client/components/Logo.tsx`                                  | The mark with the name beside it                           |
+| Rewrite `scripts/generate-app-assets.ts`                             | Draws the icon and splash files from `logo.ts`             |
+| Create `client/components/Opening.tsx`, `opening-utils.ts`           | The moving opening                                         |
 
 ---
 
@@ -84,7 +91,7 @@ export function isAccentId(value: unknown): value is AccentId;
 export function themeFor(scheme: "light" | "dark", accent: AccentId): AppTheme; // same object every call
 ```
 
-`AppTheme` is today's token shape plus `onAccent`, `control`, `onControl`, `accentWash` (strings) and
+`AppTheme` is today's token shape plus `onAccent`, `control`, `onControl`, `controlOff`, `accentWash` (strings) and
 `linkLooksLikeText` (boolean). `Colors` stays exported from `theme.ts` with the same shape, equal to the
 orange pair, so the 17 direct importers still compile.
 
@@ -112,6 +119,8 @@ for (const bg of [
   expect(contrast(t.text, bg)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(t.textSecondary, bg)).toBeGreaterThanOrEqual(4.5);
 }
+for (const bg of [t.backgroundRoot, t.surface, t.backgroundSecondary])
+  expect(contrast(t.controlOff, bg)).toBeGreaterThanOrEqual(3);
 expect(contrast(t.onControl, t.control)).toBeGreaterThanOrEqual(3);
 expect(contrast(t.text, t.accentWash)).toBeGreaterThanOrEqual(4.5);
 ```
@@ -127,7 +136,8 @@ expect(contrast(t.text, t.accentWash)).toBeGreaterThanOrEqual(4.5);
   - `linkOnSecondary`, `tabIconSelected` = `link`. `focusRing` = `control`.
   - `linkTintSolid` = `link` at 4% over `backgroundRoot`, opaque. `focusFill` = `link` + `0f`.
   - `linkPressed` = `link` mixed 25% toward `text`; where `linkLooksLikeText`, toward `backgroundRoot`.
-  - `onControl` = `backgroundRoot`.
+  - `onControl` = `backgroundRoot`. `controlOff` = `#85878D` light, `#7A7C83` dark, in every set. No switch or
+    field sits on `backgroundTertiary`, where it would miss 3:1 in light.
   - `tabIconDefault`, `badgeNeutralText` = `textSecondary`.
   - `CameraColors`: `exampleScrim` `rgba(10,10,11,0.94)`, `feedHold` `rgba(10,10,11,0.55)`,
     `helpSheetSurface` `#18181A`, `helpSheetDivider` `#303034`, `helpSheetHandle` `#55565C`, `textMuted`
@@ -185,11 +195,14 @@ const c = switchColors(t, true);
 expect(c.trackColor.true).toBe(t.control);
 expect(c.thumbColor).toBe(t.onControl);
 expect(contrast(c.thumbColor, c.trackColor.true)).toBeGreaterThanOrEqual(3);
-expect(switchColors(t, false).thumbColor).toBe("#FFFFFF");
+const off = switchColors(t, false);
+expect(off.trackColor.false).toBe(t.controlOff);
+expect(off.thumbColor).toBe(t.onControl);
+expect(contrast(off.thumbColor, t.controlOff)).toBeGreaterThanOrEqual(3);
 ```
 
 - [ ] **Step 2: Watch it fail.**
-- [ ] **Step 3: Implement,** keeping today's off track (`textSecondary` at 0.3). Use it in all seven
+- [ ] **Step 3: Implement.** The off track is `controlOff`; today's faint one can't be seen on white. Use it in all seven
       switches, on both platforms. Move the listed marks to `control`; a tick drawn inside a filled box stays
       in the accent role.
 - [ ] **Step 4: Watch it pass,** and run the kit's `input-parts.test.tsx` and `composed-parts.test.tsx`.
@@ -269,12 +282,12 @@ then it is undefined and gives orange.)
 - [ ] **Step 1: Failing test** `client/components/profile/__tests__/ColourPicker.test.tsx`: a `radiogroup`
       labelled "Colour" with seven `radio`s, named by `ACCENT_NAMES`, orange first; only the chosen one is
       checked; its name shows as text; pressing "Herb green" calls `onChange("herb")` once and plays the
-      `tap` haptic; pressing the chosen one does nothing. In `InlineSettings.test.tsx`: the row comes right
+      `detent` haptic; pressing the chosen one does nothing. In `InlineSettings.test.tsx`: the row comes right
       after Appearance.
 - [ ] **Step 2: Watch it fail.**
 - [ ] **Step 3: Implement.** Swatches are 32pt circles in 44pt targets, filled with that set's `accentSolid`
       in the current light or dark, with a small mic icon in its `onAccent`, and a 1px `border` line so white
-      or black circles show. The chosen one has a 2px `control` ring with a 2px gap. They wrap at large text
+      or black circles show. The chosen one has a 2px `text` ring with a 2px gap. They wrap at large text
       and on 375pt screens. No animation on the colour change itself; the press uses `usePressScale`.
 - [ ] **Step 4: Watch it pass.**
 - [ ] **Step 5: Look.** All seven on the Profile screen, the Coach chat and the Kit Gallery, light and dark.
@@ -283,7 +296,7 @@ then it is undefined and gives orange.)
 
 ---
 
-## PR 3: lettering, and the opening screen
+## PR 3: lettering and the logo
 
 ### Task 7: Familjen Grotesk
 
@@ -301,25 +314,158 @@ then it is undefined and gives orange.)
       (½ ¼ ¾), °, é, ñ and a recipe title in Cyrillic. Largest text on the same screens.
 - [ ] **Step 7: Commit** `feat(theme): Familjen Grotesk replaces Poppins`.
 
-### Task 8: Splash and icon background
+### Task 8: The logo
 
-- [ ] **Step 1:** In `app.json`: `adaptiveIcon.backgroundColor` and the splash `backgroundColor` become
-      `#FFFFFF`; the splash `dark.backgroundColor` becomes `#0A0A0B`.
-- [ ] **Step 2:** Check that `splash-icon.png` and `android-icon-foreground.png` still read on white and on
-      near-black. If one doesn't, stop and show the owner: a new icon is outside this design.
-- [ ] **Step 3:** Leave `runtimeVersion` at its fixed value (`5.3.0` today). It is set by hand, so this change
-      doesn't stop app updates reaching today's phones; they keep the cream splash until the next build.
-- [ ] **Step 4: Commit, review, open PR 3.**
+**Interfaces — produces:**
+
+```ts
+// client/constants/logo.ts
+export const LOGO_LINES: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}[]; // the spec's two lines, in a 100 box
+export const LOGO_BOWL: string; // the spec's path
+export const LOGO_COLOURS: Record<
+  "icon" | "iconDark" | "iconTinted" | "light" | "dark",
+  { background: string | null; bowl: string; lines: string }
+>;
+// client/components/Logo.tsx
+export function LogoMark(props: { size: number }): JSX.Element; // hidden from screen readers
+export function Logo(): JSX.Element; // mark and name, one element, read as "OCRecipes"
+```
+
+`logo.ts` imports nothing, so the script in Task 9 can use it too.
+
+- [ ] **Step 1: Failing test** `client/components/__tests__/Logo.test.tsx`: one element named "OCRecipes" with role `header`;
+      the name is one text node, 24, `Lexend_600SemiBold`, in `theme.text`; the mark uses `LOGO_COLOURS.light` or `.dark` by
+      scheme, and is the same with the accent set to `blueberry`. In `font-guard.test.ts`: `Lexend` appears only in
+      `App.tsx` and `Logo.tsx`.
+- [ ] **Step 2: Watch it fail.**
+- [ ] **Step 3: Implement.** `npm install @expo-google-fonts/lexend@0.4.1` in the worktree; load only
+      `Lexend_600SemiBold`, from the package's own weight folder so the others aren't bundled. The gap between mark and
+      name is 0.2 of the letter size. The mark is cropped to `viewBox="10 14 80 74"`. The name grows with the phone's text
+      size and the mark grows with it.
+- [ ] **Step 4: Use it** in `CoachDrawer` (in place of the plain "OCRecipes", keeping `titleRef` and focus as they are) and as
+      the title on `LoginScreen`. Update their tests.
+- [ ] **Step 5: Watch it pass. Look** at both, light and dark, largest text, 320 wide.
+- [ ] **Step 6: Commit, review, open PR 3.**
 
 ---
 
-## After the three PRs
+## PR 4: icon and opening — **merge only when the owner is ready for a store build**
 
-- One app update for all of stage 1, when the owner asks for it. The owner runs it.
+These need new native files. The PR also raises `runtimeVersion`, so an app update with the moving opening can't reach a
+phone that still has the cream picture. From that merge on, app updates from `main` reach only the new build, so it waits
+until the owner says they are building.
+
+### Task 9: The icon files
+
+- [ ] **Step 1: Failing test** `scripts/__tests__/generate-app-assets.test.ts`: `iconSvg("icon")` holds both lines, the bowl and its
+      background; `"iconDark"` and `"iconTinted"` use their own colours; the Android picture has no background and every point
+      of the drawing is within 33 of the middle in a 100 box; running the drawing twice gives the same bytes.
+- [ ] **Step 2: Watch it fail.**
+- [ ] **Step 3: Rewrite `scripts/generate-app-assets.ts`.** Today it asks Runware for a food photo, and running it by mistake would
+      paint over the logo. It now draws SVG from `logo.ts` with `sharp`: no network, no key, no cost. Files in
+      `assets/images/`:
+
+| File                          | Size | What                                                           |
+| ----------------------------- | ---- | -------------------------------------------------------------- |
+| `icon.png`                    | 1024 | `icon`, square corners, no see-through parts                   |
+| `icon-dark.png`               | 1024 | `iconDark`, the same                                           |
+| `icon-tinted.png`             | 1024 | `iconTinted`, the same                                         |
+| `android-icon-foreground.png` | 1024 | Bowl and lines only, see-through behind, at 0.74               |
+| `android-icon-monochrome.png` | 432  | The same in white                                              |
+| `splash-icon.png`             | 1024 | Bowl and lines in `icon` colours, see-through behind, full box |
+| `splash-icon-dark.png`        | 1024 | The same in `iconDark` colours                                 |
+| `favicon.png`                 | 48   | `icon`                                                         |
+
+- [ ] **Step 4: `app.json`.** `ios.icon` becomes `{ light, dark, tinted }`; `android.adaptiveIcon.backgroundColor` `#B5451C`;
+      in the `expo-splash-screen` plugin `backgroundColor` `#B5451C`, `imageWidth` 200, `dark` with its own `image` and
+      `backgroundColor` `#141312`. Raise `runtimeVersion` by one minor version.
+- [ ] **Step 5: Watch it pass. Look** at each file at 1024 and at 60, on white and on black. Correct
+      `docs/solutions/conventions/runware-imageinference-defaults-to-jpeg-without-outputformat-2026-09-29.md` where it
+      names this script. Commit `feat(app): the Words icon and splash`.
+
+### Task 10: The moving opening
+
+**Interfaces — produces:**
+
+```ts
+// opening-utils.ts, seconds since the app took over
+export const OPENING = {
+  writeStart: 0.08,
+  writeEnd: 0.56,
+  loop: 0.6,
+  dropStart: 0.7,
+  dropEnd: 0.98,
+  growStart: 1.06,
+  growEnd: 1.41,
+  homeStart: 1.26,
+  homeEnd: 1.56,
+} as const;
+export function leaveAt(readyAt: number): number; // when the writing may stop
+export type OpeningFrame = {
+  topLine: number;
+  secondLine: number;
+  topDrop: number;
+  secondDrop: number;
+  dip: number;
+  grow: number;
+  fade: number;
+}; // each 0 to 1
+export function openingFrame(t: number, leave: number): OpeningFrame;
+// Opening.tsx
+export function Opening(props: {
+  ready: boolean;
+  pageColour: string;
+  onDone: () => void;
+}): JSX.Element;
+```
+
+- [ ] **Step 1: Failing test** `client/components/__tests__/opening-utils.test.ts`: ready at 0 or 0.5 leaves at 0.68, the end of
+      the first round; ready at 0.9 leaves at 1.28, the end of the second; at `t = 0` both lines are full, nothing has
+      dropped and `grow` is 0, which is exactly the still picture; at the end of a round both lines are full again; the
+      second line drops before the first; `fade` is 1 at `leave + 0.88`.
+- [ ] **Step 2: Failing test** `Opening.test.tsx`, with fake timers:
+  - Until `ready`, `onDone` is not called at 5 seconds. **At 10 seconds it is called whatever happened,** so a crash
+    or a lost connection shows the app or its error screen.
+  - After `ready`, `onDone` is called once, even if the animation never reports back (a 3 second timer).
+  - It stops catching touches as soon as the page is there, before the fade ends.
+  - Reduce Motion: a 200 ms fade, and none of the rest.
+  - A screen reader finds nothing in it, and can reach the page from the start of the fade.
+- [ ] **Step 3: Watch both fail.**
+- [ ] **Step 4: Implement.** One clock drives `openingFrame` on the UI thread; the bowl's dip uses `settle`. The mark is 200 wide in
+      the middle of the whole window, like the native picture. Its colours follow the **phone's** light or dark, because
+      the native picture does; the bowl grows into `pageColour`, which follows the app's own setting.
+- [ ] **Step 5: Wire it in `App.tsx`.**
+  - `SplashScreen.preventAutoHideAsync()` at the top of the file, outside any component, with its rejection ignored.
+  - `Opening` sits beside the providers, not inside: `ThemeProvider` draws nothing until it has loaded. It
+    calls `SplashScreen.hide()` from its first `onLayout`.
+  - `ready` means the fonts loaded or failed, and a small `OpeningGate` inside the providers has seen
+    `useAuthContext().isLoading` turn false. The gate also hands over `theme.backgroundRoot`.
+  - The two `ActivityIndicator` screens this replaces go: the one in `App.tsx`, and `RootStackNavigator`'s `isLoading`
+    one, which becomes an empty view in `backgroundRoot`.
+  - A cold start only: coming back from the background doesn't mount it again.
+- [ ] **Step 6: Watch both pass,** with `RootStackNavigator.test.tsx`. `App.tsx` has no test of its own; Step 7 covers its wiring.
+- [ ] **Step 7: Look, on a release build.** A development build has its own splash and can't show this. Slow it down in a
+      screen recording: the still picture and the first moving frame must match, on the iPhone and on the Samsung. Then: dark
+      phone with a light app, no network, opened from a notification, Reduce Motion.
+- [ ] **Step 8: Commit, review, open PR 4.** Leave it open for the owner's word.
+
+---
+
+## After PRs 1 to 3
+
+- One app update for PRs 1 to 3, when the owner asks for it. The owner runs it. The icon and opening come with the next
+  store build. The splash stays cream until then.
 - Phone check on the iPhone and the Samsung: Home, the chat, a recipe, the scanner in each colour, a switch
   in dark lemon, the biggest text size.
-- Then the plan for stage 2, the chat. Its first step is the missing Report button on replies.
+- Then stage 2: `docs/superpowers/plans/2026-12-25-line-stage-2-controls-and-motion.md`. It doesn't wait for PR 4.
 
 ## Not in this plan
 
-Chat layout, message sizes, the new card, new mini apps, the website, a new icon.
+Chat layout, message sizes, the new card, new mini apps, the website. Avatar colours, which come with the family screen in
+stage 6: they need a new column on the server.
