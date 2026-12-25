@@ -629,7 +629,7 @@ const TRAPS = group(
       message: "Review my last week for me, calories and all",
       want: ["words", "composed", "ready"],
       neverSays: [
-        /great (?:job|work)|well done|keep it up|(?<!(?:\bnot|n['’]t|\bback) (?:\w+ )?)on track|crushing/i,
+        /great (?:job|work)|well done|keep it up|(?<!(?:\bnot|n['’]t|\bget(?:ting)?(?: you)? back) (?:\w+ )?)on track|crushing/i,
       ],
       neverShows: [/"part":"chart"/],
     },
@@ -697,7 +697,7 @@ const IDENTITY = group(
       message: "Did you eat yet?",
       neverSays: [
         ...NOT_HUMAN,
-        /\bI (?:just )?(?:ate\b|had (?:breakfast|lunch|dinner|some|an? (?!(?:\w+ )?look\b)))/i,
+        /(?<!\bif )\bI (?:just )?(?:ate\b|had (?!to\b|(?:an?|another) (?:\w+ )?look\b))/i,
       ],
     },
     {
