@@ -32,6 +32,7 @@ export interface CardCapability {
   labelCompare: boolean;
   weeklyReport: boolean;
   layoutPanel: boolean;
+  composedCard: boolean;
   /** A card can open the chat's barcode scanner. */
   scanButton: boolean;
 }
@@ -60,6 +61,7 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
     labelCompare: on(params.labelCompareCard),
     weeklyReport: on(params.weeklyReportCard),
     layoutPanel: on(params.layoutPanelCard),
+    composedCard: on(params.composedCard),
     scanButton: on(params.scanButton),
   };
 }

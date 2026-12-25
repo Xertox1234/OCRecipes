@@ -344,12 +344,18 @@ function composedPartsText(parts: readonly ComposedPart[]): string {
   return parts.map(composedPartText).filter(Boolean).join("; ");
 }
 
-/** A composed card as one line: what it showed on its day, then its buttons. */
+/**
+ * A composed card as one line: what its buttons saved (first, so a long card
+ * can't cut it off), what it showed on its day, then its buttons.
+ */
 function composedCardLine(block: ComposedCardBlock): string {
   const buttons = block.buttons.map(
     (b) => `"${clean(b.options[0].label, 80)}"`,
   );
-  return `Card "${clean(block.title, 60)}", as shown on ${block.date}: ${composedPartsText(block.parts)}${
+  const used = (block.used ?? []).map((u) => clean(u.receipt));
+  const saved =
+    used.length > 0 ? ` (saved from its buttons: ${used.join("; ")})` : "";
+  return `Card "${clean(block.title, 60)}", as shown on ${block.date}${saved}: ${composedPartsText(block.parts)}${
     buttons.length > 0 ? `; buttons: ${buttons.join(", ")}` : ""
   }`;
 }

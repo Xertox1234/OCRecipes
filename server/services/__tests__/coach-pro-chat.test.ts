@@ -1,3 +1,4 @@
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import type { AllergenId } from "@shared/constants/allergens";
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -106,6 +107,7 @@ vi.mock("../../storage", () => ({
     claimSpoonacularSearch: vi.fn(),
     countInspiredSuggestionsSince: vi.fn().mockResolvedValue(0),
     getWriteCardsByIds: vi.fn(),
+    getComposedSaves: vi.fn(),
   },
 }));
 
@@ -295,6 +297,7 @@ function setupDefaultStorage() {
   vi.mocked(storage.setCoachCachedResponse).mockResolvedValue(undefined);
   // Re-seeded on every test: a test that makes it reject must not leak.
   vi.mocked(storage.getWriteCardsByIds).mockReset().mockResolvedValue([]);
+  vi.mocked(storage.getComposedSaves).mockReset().mockResolvedValue([]);
 }
 
 // ── Tests ───────────────────────────────────────────────────
@@ -788,6 +791,60 @@ describe("handleCoachChat", () => {
       expect(passed.at(-1)).toEqual({ role: "user", content });
       // No write card in the window: no extra read.
       expect(storage.getWriteCardsByIds).not.toHaveBeenCalled();
+    });
+
+    describe("what a composed card's buttons saved (Coach v2 Phase 5)", () => {
+      const composed = [COMPOSED_CARD_SAMPLES.SATURDAY];
+      const history = () =>
+        withCards(composed).map((m, i) => ({
+          ...m,
+          id: 40 + i,
+          conversationId: 1,
+        }));
+      const sent = async () => {
+        vi.mocked(storage.getChatMessages).mockResolvedValue(history());
+        const events = await collectEvents(
+          handleCoachChat(makeParams({ content })),
+        );
+        const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+        return { events, reply: passed[1].content };
+      };
+
+      it("tells the Coach what was saved", async () => {
+        vi.mocked(storage.getComposedSaves).mockResolvedValue([
+          {
+            id: CARD_ID,
+            userId: "user-42",
+            conversationId: 1,
+            kind: "food",
+            status: "saved",
+            payload: { names: ["Rye toast"] },
+            edits: {},
+            savedRefs: {
+              composed: {
+                messageId: 41,
+                blockIndex: 0,
+                buttonId: "main",
+                choice: 0,
+              },
+            },
+            savedAt: new Date(),
+            createdAt: new Date(),
+          },
+        ]);
+        expect((await sent()).reply).toContain(
+          "(saved from its buttons: Logged Rye toast again)",
+        );
+        expect(storage.getComposedSaves).toHaveBeenCalledWith("user-42", [1]);
+      });
+
+      it("still replies, and still names the card, when that read fails", async () => {
+        vi.mocked(storage.getComposedSaves).mockRejectedValue(new Error("db"));
+        const { events, reply } = await sent();
+        expect(reply).toContain('Card "Saturday dinner"');
+        expect(reply).not.toContain("saved from its buttons");
+        expect(events.some((e) => e.type === "content")).toBe(true);
+      });
     });
 
     it("the notebook extractor gets the plain history", async () => {

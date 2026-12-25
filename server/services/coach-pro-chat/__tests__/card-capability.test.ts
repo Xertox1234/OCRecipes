@@ -40,6 +40,16 @@ describe("deriveCardCapability", () => {
   });
 });
 
+describe("the composed card (Coach v2 Phase 5)", () => {
+  it("is on only for Coach Pro with write cards", () => {
+    const on = (p: Partial<CoachChatParams>) =>
+      deriveCardCapability(params({ composedCard: true, ...p })).composedCard;
+    expect(on({ writeCards: true })).toBe(true);
+    expect(on({})).toBe(false);
+    expect(on({ writeCards: true, isCoachPro: false })).toBe(false);
+  });
+});
+
 describe("cardToolOptions", () => {
   const cap = deriveCardCapability(
     params({

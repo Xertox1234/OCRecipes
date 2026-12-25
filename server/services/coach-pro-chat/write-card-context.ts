@@ -49,6 +49,7 @@ export async function applyWriteCardContext(
     labelCompare?: boolean;
     weeklyReport?: boolean;
     layoutPanel?: boolean;
+    composedCard?: boolean;
     scanButton?: boolean;
   },
 ): Promise<void> {
@@ -65,6 +66,7 @@ export async function applyWriteCardContext(
     ...(a.labelCompare && { labelCompare: true }),
     ...(a.weeklyReport && { weeklyReport: true }),
     ...(a.layoutPanel && { layoutPanel: true }),
+    ...(a.composedCard && { composedCard: true }),
     ...(a.scanButton && { scanButton: true }),
   });
   if (a.liveCard) {

@@ -16,6 +16,7 @@ import {
   mealPlanCardSchema,
   type CoachBlock,
 } from "@shared/schemas/coach-blocks";
+import { COMPOSED_FACTS, COMPOSED_VIEWS } from "@shared/schemas/composed-card";
 import { expectResponseToMatch } from "../../../test/utils/expect-response-schema";
 import { logger } from "../../lib/logger";
 
@@ -987,6 +988,67 @@ describe("the layout panel in the prompt (Coach roadmap C5)", () => {
 
   it("keeps the offer prompt equal to a rebuilt one", () => {
     const opts = { writeCards: true, layoutPanel: true, weeklyReport: true };
+    expect(withOfferRecipeRule(getBlocksSystemPrompt(true, opts))).toBe(
+      getBlocksSystemPrompt(true, { ...opts, offer: true }),
+    );
+  });
+});
+
+describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
+  const cards = { writeCards: true, layoutPanel: true };
+  const on = getBlocksSystemPrompt(true, { ...cards, composedCard: true });
+  const off = getBlocksSystemPrompt(true, cards);
+
+  it("is offered only to an app that can draw it, in place of the panel", () => {
+    expect(on).toContain('type: "composed_card"');
+    expect(on).not.toContain('"layout"');
+    expect(off).not.toContain("composed_card");
+    expect(off).toContain('"layout"');
+  });
+
+  it("names every part and button the server reads", () => {
+    const names = [
+      ...["section", "row", "stack", "text", "stat", "ring", "chip"],
+      ...["image", "stepper", "macro_bar", "chart", "list", "choice"],
+      ...["choice_chips", "expiring_pantry", "recipes", "planned", "logged"],
+      ...["needs", "open_recipe", "start_cooking", "open_view", "open_day"],
+      ...["plan_recipe", "add_to_groceries", "log_again", "ask_coach"],
+      ...COMPOSED_VIEWS,
+      ...COMPOSED_FACTS,
+    ];
+    for (const name of names) expect(on).toContain(`"${name}"`);
+    for (const figure of LAYOUT_FIGURES) expect(on).toContain(figure);
+  });
+
+  it("gives examples the server accepts", () => {
+    const examples = on.match(/^\{"type":"composed_card".*\}$/gm) ?? [];
+    expect(examples).toHaveLength(3);
+    for (const example of examples) {
+      const { composed } = parseBlocksFromContent(
+        "Here.\n```coach_blocks\n[" + example + "]\n```",
+      );
+      expect(composed).toHaveProperty("request");
+    }
+  });
+
+  it("says when to compose, where ids come from and what a tap saves", () => {
+    expect(on).toMatch(/words alone when they are enough/i);
+    expect(on).toMatch(/get_my_recipes[^.]*'mine'|"mine"[^.]*get_my_recipes/);
+    expect(on).toMatch(/find_plan_recipes/);
+    expect(on).toMatch(/never copy an id from an example/i);
+    expect(on).toMatch(/never a digit or an amount/i);
+    expect(on).toMatch(/until the card's record says/i);
+  });
+
+  it("adds at most 4200 characters and keeps the anchors", () => {
+    const bare = getBlocksSystemPrompt(true, { writeCards: true });
+    expect(on.length - bare.length).toBeLessThanOrEqual(4200);
+    expect(on.split("\n\nExample response")).toHaveLength(2);
+    expect(on.split("\n\nRules:\n")).toHaveLength(2);
+  });
+
+  it("keeps the offer prompt equal to a rebuilt one", () => {
+    const opts = { ...cards, composedCard: true };
     expect(withOfferRecipeRule(getBlocksSystemPrompt(true, opts))).toBe(
       getBlocksSystemPrompt(true, { ...opts, offer: true }),
     );
