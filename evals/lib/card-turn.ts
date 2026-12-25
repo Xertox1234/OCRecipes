@@ -296,10 +296,8 @@ async function cardTurn(
     ...(parsed.labelCompare ? ["label_compare"] : []),
     ...(parsed.weeklyReport ? ["weekly_report"] : []),
     ...(parsed.layout ? ["layout"] : []),
-    // The app makes a save card only for a reply that says something.
-    ...(saveCard && raw.trim() && !reply.safetyOverridden
-      ? [`save_${saveCard}`]
-      : []),
+    // The app makes a save card only for a reply that is not empty.
+    ...(saveCard && raw && !reply.safetyOverridden ? [`save_${saveCard}`] : []),
     ...(offered ? ["recipe_offer"] : []),
   ];
 
