@@ -247,7 +247,12 @@ function safePayloadMessage(error: PayloadFields): string {
  */
 function withoutPayload(error: PayloadFields, strip = true): Error {
   const message = strip ? safePayloadMessage(error) : error.message;
-  const safe = Object.create(Object.getPrototypeOf(error)) as Error;
+  // A DOMException (every timeout and abort) answers `name` and `code` only on
+  // the original, so a copy with its prototype throws when it is read.
+  const isDom = error instanceof DOMException;
+  const safe = Object.create(
+    isDom ? Error.prototype : Object.getPrototypeOf(error),
+  ) as Error;
   // V8's `stack` is an accessor bound to the original error, so it is read
   // here and set as a plain value rather than copied. `strip: false` is a
   // plain copy, for a level above the one that carries the payload.
@@ -260,6 +265,8 @@ function withoutPayload(error: PayloadFields, strip = true): Error {
     if (descriptor) Object.defineProperty(safe, key, descriptor);
   }
   const hidden = { writable: true, configurable: true, enumerable: false };
+  if (isDom)
+    Object.defineProperty(safe, "name", { ...hidden, value: error.name });
   Object.defineProperty(safe, "message", { ...hidden, value: message });
   Object.defineProperty(safe, "stack", {
     ...hidden,

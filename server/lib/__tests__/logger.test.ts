@@ -388,6 +388,19 @@ describe("logger + AsyncLocalStorage integration", () => {
       expect(safe.cause).not.toHaveProperty("error");
     });
 
+    it("a provider error caused by a timeout is logged with the timeout's words", async () => {
+      const { toError } = await import("../logger");
+      const failed = Object.assign(await providerError(moderationBlock), {
+        cause: new DOMException("aborted due to timeout", "TimeoutError"),
+      });
+      // The caller's toError, then the serializer: the copy is copied again.
+      const logged = await viaRootLogger(toError(failed));
+      expect(logged).toContain("aborted due to timeout");
+      expect(logged).toContain("403");
+      expect(logged).not.toContain("ZZMARKER");
+      expect(toError(failed).cause).toMatchObject({ name: "TimeoutError" });
+    });
+
     it("an APIError whose message is the JSON body gets a fixed message", async () => {
       const { toError } = await import("../logger");
       const err = await providerError({
