@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { Keyboard } from "react-native";
 import { fireEvent, screen } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { CoachDrawer } from "../CoachDrawer";
@@ -52,7 +53,7 @@ describe("CoachDrawer", () => {
       />,
     );
     expect(focus).toHaveBeenCalledTimes(1);
-    expect(focus.mock.calls[0][0]).not.toBe(back);
+    expect(focus.mock.calls[0][0].current).toBe(screen.getByRole("header"));
     rerender(
       <CoachDrawer
         open={false}
@@ -62,6 +63,17 @@ describe("CoachDrawer", () => {
       />,
     );
     expect(focus).toHaveBeenLastCalledWith(back);
+  });
+
+  it("puts the keyboard away on opening, so it can't cover the rows", () => {
+    const dismiss = vi.spyOn(Keyboard, "dismiss");
+    const { rerender } = renderComponent(
+      <CoachDrawer open={false} onClose={vi.fn()} onSelect={vi.fn()} />,
+    );
+    expect(dismiss).not.toHaveBeenCalled();
+    rerender(<CoachDrawer open onClose={vi.fn()} onSelect={vi.fn()} />);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    dismiss.mockRestore();
   });
 
   it("draws nothing while shut", () => {

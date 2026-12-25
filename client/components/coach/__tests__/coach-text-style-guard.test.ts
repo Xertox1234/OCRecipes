@@ -6,7 +6,7 @@ import { describe, it, expect } from "vitest";
 // Coach chat audit 2026-12-11 (impeccable, native). The app has no default
 // font, so a raw <Text> whose style names a size or weight but no fontFamily
 // renders in the system face (SF Pro / Roboto) while the bubbles beside it are
-// Poppins; a bare fontWeight on a Poppins face also fakes the weight on
+// Familjen Grotesk; a bare fontWeight on a Familjen Grotesk face also fakes the weight on
 // Android. The Coach's icons are Feather like the rest of the app, white text
 // uses `theme.buttonText`, and a text-size cap is the shared constrained value
 // except where a box truly cannot grow.
@@ -64,7 +64,7 @@ describe("Coach text style guard", () => {
     expect(FILES.length).toBeGreaterThanOrEqual(30);
   });
 
-  it("every text style that sets a size or weight names a Poppins face", () => {
+  it("every text style that sets a size or weight names a Familjen Grotesk face", () => {
     const offenders = FILES.flatMap((path) =>
       untypedTextStyles(readFileSync(path, "utf8")).map(
         (obj) => `${rel(path)}: ${obj.replace(/\s+/g, " ")}`,

@@ -19,9 +19,9 @@ export const GRID_COLUMN_PEEK = 20;
 /** Day columns visible at once on a phone. */
 export const GRID_VISIBLE_COLUMNS = 3;
 /** Day columns visible at once on a tablet-wide content column. */
-export const GRID_VISIBLE_COLUMNS_WIDE = 5;
-/** Content width from which the grid shows the wide column count. */
-export const GRID_WIDE_MIN_WIDTH = 600;
+export const GRID_VISIBLE_COLUMNS_WIDE = 4;
+/** Content width from which the grid shows the wide column count. Keep it under MAX_CONTENT_WIDTH. */
+export const GRID_WIDE_MIN_WIDTH = 540;
 
 export interface GridLayout {
   /** Whole day columns beside the labels, before the peek. */
@@ -35,7 +35,7 @@ export interface GridLayout {
 
 /**
  * The grid's columns at a given content width: three day columns plus a peek
- * of the next on a phone, five on a tablet. The end padding is the gap, the
+ * of the next on a phone, four on a tablet. The end padding is the gap, the
  * peek and the rounding left over, so the content's scroll end lands on a
  * whole column: at the end of the week the first visible day sits flush with
  * the labels, with no sliver of the day before it.

@@ -880,9 +880,9 @@ tester.run(
 
 // ─── no-fontweight-without-fontfamily ──────────────────────────────────────
 //
-// Each Poppins face is its own font (Poppins_600SemiBold, …). A style that asks
+// Each face is its own font (FamiljenGrotesk_600SemiBold, …). A style that asks
 // for a heavy weight without naming one of them can draw in the system font:
-// seen on iOS, where ThemedText's Poppins_400Regular plus fontWeight "600" fell
+// seen on iOS, where ThemedText's regular face plus fontWeight "600" fell
 // back. The weight belongs in fontFamily.
 tester.run(
   "no-fontweight-without-fontfamily",
@@ -901,7 +901,7 @@ tester.run(
       // A system font chosen on purpose keeps its weight.
       `const s = { fontFamily: Fonts?.serif, fontWeight: "600" };`,
       `const s = { fontFamily: family, fontWeight: "600" };`,
-      // 800 and 900 have no Poppins face of their own: bold is the match.
+      // 800 and 900 have no face of their own: bold is the match.
       `const s = { fontFamily: FontFamily.bold, fontWeight: "800" };`,
       `const s = { fontWeight: isBold && "400" };`,
     ],
@@ -949,7 +949,7 @@ tester.run(
         errors: [{ messageId: "useFontFamily", data: { family: "bold" } }],
       },
       {
-        // A Poppins face of another weight: the face wins and the weight is
+        // A face of another weight: the face wins and the weight is
         // dropped (QuickLogDrawer's logAllText, fixed by hand in this sweep).
         code: `const s = { fontFamily: FontFamily.medium, fontWeight: "600" };`,
         errors: [

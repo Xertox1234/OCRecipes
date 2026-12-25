@@ -285,6 +285,7 @@ const styles = StyleSheet.create({
   },
   dayName: {
     fontSize: 11,
+    lineHeight: 14,
     fontFamily: FontFamily.medium,
   },
   dayNumRow: {
@@ -294,6 +295,7 @@ const styles = StyleSheet.create({
   },
   dayNum: {
     fontSize: 16,
+    lineHeight: 20,
     fontFamily: FontFamily.semiBold,
   },
   cellSlot: {

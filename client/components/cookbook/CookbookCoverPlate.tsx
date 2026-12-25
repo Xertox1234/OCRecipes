@@ -86,11 +86,12 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  * chosen. With art, the art replaces the cloth and a scrim keeps the ink
  * readable.
  *
- * The serif is deliberate and scoped to this one surface. The app bundles only
- * Poppins; `Fonts.serif` resolves to the platform's own book face (New York on
- * iOS, Noto Serif on Android) at zero bundle cost. Everything else on the
- * screen stays Poppins — the cover is a simulated printed artifact, so it gets
- * print type and the UI around it does not.
+ * The serif is deliberate and scoped to this one surface. The app bundles
+ * only Familjen Grotesk and the logo's own font; `Fonts.serif` resolves to
+ * the platform's own book face (New York on iOS, Noto Serif on Android) at
+ * zero bundle cost. Everything else on the screen stays Familjen Grotesk: the
+ * cover is a simulated printed artifact, so it gets print type and the UI
+ * around it does not.
  *
  * Hidden from the accessibility tree on purpose: the title duplicates the name
  * field directly below it, and a live preview would announce on every
