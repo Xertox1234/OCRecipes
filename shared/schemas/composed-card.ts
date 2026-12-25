@@ -84,7 +84,10 @@ const optionsOf = <T extends z.ZodType>(target: T) =>
     .max(COMPOSED_MAX_CHIPS);
 
 /** Unique on the card; a tap names it, and the server looks it up here. */
-const buttonId = z.string().regex(/^(main|second|row-\d{1,3})$/);
+export const composedButtonIdSchema = z
+  .string()
+  .regex(/^(main|second|row-\d{1,3})$/);
+const buttonId = composedButtonIdSchema;
 
 const recipeTarget = z.object({ recipe: composedRecipeRefSchema });
 
@@ -248,7 +251,7 @@ const listPart = z.object({
 
 /** Does the pantry hold it: yes, no, or there but the amount can't be told. */
 export const COMPOSED_NEED_STATES = ["have", "need", "check"] as const;
-const needsPart = z.object({
+export const composedNeedsSchema = z.object({
   part: z.literal("needs"),
   recipe: namedRecipe,
   /** The people the recipe's amounts are for; null when it doesn't say. */
@@ -316,7 +319,7 @@ const LEAVES = [
   macroBarPart,
   chartPart,
   listPart,
-  needsPart,
+  composedNeedsSchema,
   choicePart,
   choiceChipsPart,
 ] as const;
@@ -360,6 +363,18 @@ export const composedPartSchema = z.discriminatedUnion("part", [
 export type ComposedPart = z.infer<typeof composedPartSchema>;
 export type ComposedLeaf = z.infer<typeof leaf>;
 
+/** A saving button that was used, and what it did. */
+export const composedUsedSchema = z.object({
+  buttonId,
+  /** 0 for a button that does the same whatever is picked. */
+  choice: z.number().int().nonnegative(),
+  /** The save's own id, which Undo names. */
+  cardId: z.uuid(),
+  receipt: z.string().min(1),
+  canUndo: z.boolean(),
+});
+export type ComposedUsed = z.infer<typeof composedUsedSchema>;
+
 export const composedCardBlockSchema = z.object({
   type: z.literal("composed_card"),
   title: z.string().min(1).max(COMPOSED_TEXT_MAX.title),
@@ -368,5 +383,7 @@ export const composedCardBlockSchema = z.object({
   parts: parts(composedPartSchema),
   /** The main button, then the second one. */
   buttons: z.array(composedButtonSchema).max(2),
+  /** Added when a saved card is read back, never stored with it. */
+  used: z.array(composedUsedSchema).optional(),
 });
 export type ComposedCardBlock = z.infer<typeof composedCardBlockSchema>;

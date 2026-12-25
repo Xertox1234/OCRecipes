@@ -13,10 +13,9 @@ import {
 import {
   insertGroceryListItemsUnderCap,
   createGroceryListWithLimitCheck,
-  deleteGroceryList,
-  deleteGroceryListItem,
   getGroceryLists,
   getUncheckedGroceryListItems,
+  undoGroceryAdd,
   verifyGroceryListOwnership,
 } from "../../storage/grocery-lists";
 import { getPantryItems } from "../../storage/pantry";
@@ -234,14 +233,15 @@ export async function revertGrocerySave(
 ): Promise<void> {
   const refs = card.savedRefs;
   if (!refs?.listId) return;
-  if (refs.createdListId) {
-    // Items cascade with the list this save created.
-    await deleteGroceryList(refs.createdListId, card.userId, tx);
-    return;
-  }
-  for (const id of refs.groceryItemIds ?? []) {
-    await deleteGroceryListItem(id, refs.listId, card.userId, tx);
-  }
+  await undoGroceryAdd(
+    {
+      listId: refs.listId,
+      groceryItemIds: refs.groceryItemIds ?? [],
+      createdList: refs.createdListId !== undefined,
+    },
+    card.userId,
+    tx,
+  );
 }
 
 function groceryReceiptListTitle(
