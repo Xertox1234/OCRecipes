@@ -1,7 +1,7 @@
 # Line: the OCRecipes redesign
 
-Status: first version approved by the owner 2026-12-24. Revised 2026-12-25 with the motion picks, the logo,
-the chat cards and every other screen; **the revision waits for the owner's OK.** Nothing is built yet.
+Status: approved by the owner. First version 2026-12-24; revised 2026-12-25 with the motion picks, the logo, the chat cards and
+every other screen, and approved again the same day. Nothing is built yet.
 
 | Where to look                                | Link                                              |
 | -------------------------------------------- | ------------------------------------------------- |
