@@ -136,13 +136,13 @@ export default function NotebookScreen() {
           </ThemedText>
           <Pressable
             onPress={() => handleConfirm(item.id, item.text)}
-            style={[styles.pill, { backgroundColor: theme.accentSolid }]}
+            style={[styles.pill, { backgroundColor: theme.text }]}
             accessibilityRole="button"
             accessibilityLabel={`Yes, that's right: ${item.text}`}
           >
             <ThemedText
               type="small"
-              style={[styles.pillText, { color: theme.buttonText }]}
+              style={[styles.pillText, { color: theme.backgroundRoot }]}
             >
               Yes
             </ThemedText>
@@ -285,12 +285,10 @@ export default function NotebookScreen() {
             accessibilityRole="button"
             accessibilityLabel="Add something for Coach to know"
           >
-            <View
-              style={[styles.newBtn, { backgroundColor: theme.accentSolid }]}
-            >
+            <View style={[styles.newBtn, { backgroundColor: theme.text }]}>
               <ThemedText
                 type="small"
-                style={[styles.newBtnText, { color: theme.buttonText }]}
+                style={[styles.newBtnText, { color: theme.backgroundRoot }]}
               >
                 + Add
               </ThemedText>

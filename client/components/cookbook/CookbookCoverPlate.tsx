@@ -35,6 +35,8 @@ import {
 } from "@/constants/animations";
 import { resolveImageUrl } from "@/lib/query-client";
 import {
+  COVER_CLOTH,
+  COVER_INK,
   COVER_ASPECT_RATIO,
   isCoverTitlePlaceholder,
   resolveCoverSubtitle,
@@ -80,10 +82,9 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  * proportion, with a spine band, a debossed keyline, the page block showing
  * at the fore-edge, and the title set live in a serif face.
  *
- * Empty, the board is the app's terracotta (`accentSolid`, the AA-safe fill in
- * both themes) with cream ink — the theme's own cream: `backgroundRoot` in
- * light, `text` in dark. With art, the art replaces the cloth and the ink
- * turns white over a scrim.
+ * Empty, the board is terracotta cloth with white ink, whatever accent is
+ * chosen. With art, the art replaces the cloth and a scrim keeps the ink
+ * readable.
  *
  * The serif is deliberate and scoped to this one surface. The app bundles only
  * Poppins; `Fonts.serif` resolves to the platform's own book face (New York on
@@ -121,10 +122,7 @@ export function CookbookCoverPlate({
   const subtitle = resolveCoverSubtitle(description);
   const isPlaceholder = isCoverTitlePlaceholder(name);
 
-  const cream = isDark ? theme.text : theme.backgroundRoot;
-  // The scrim under the title is a fixed dark gradient in both themes, so the
-  // ink is always white over art — `buttonText` is #FFFFFF in light and dark.
-  const ink = artUri ? theme.buttonText : cream;
+  const ink = COVER_INK;
 
   // Animating width/height (rather than a scale transform) keeps the keyline
   // hairline-thin and the title crisp at both sizes. Seeded at the incoming
@@ -237,9 +235,7 @@ export function CookbookCoverPlate({
           style={[
             styles.board,
             {
-              backgroundColor: artUri
-                ? theme.backgroundSecondary
-                : theme.accentSolid,
+              backgroundColor: artUri ? theme.backgroundSecondary : COVER_CLOTH,
               shadowOpacity: isDark ? 0.5 : 0.22,
             },
           ]}
@@ -258,7 +254,7 @@ export function CookbookCoverPlate({
               // than a flat fill.
               <LinearGradient
                 colors={[
-                  withOpacity(cream, 0.16),
+                  withOpacity(ink, 0.16),
                   "transparent",
                   "rgba(0,0,0,0.18)",
                 ]}
@@ -285,7 +281,7 @@ export function CookbookCoverPlate({
             <View
               style={[
                 styles.spineCrease,
-                { backgroundColor: withOpacity(cream, 0.28) },
+                { backgroundColor: withOpacity(ink, 0.28) },
               ]}
             />
 
@@ -298,10 +294,10 @@ export function CookbookCoverPlate({
               <View
                 style={[
                   styles.armedBadge,
-                  { backgroundColor: withOpacity(cream, 0.2) },
+                  { backgroundColor: withOpacity(ink, 0.2) },
                 ]}
               >
-                <Feather name="feather" size={12} color={cream} />
+                <Feather name="feather" size={12} color={ink} />
               </View>
             ) : null}
 

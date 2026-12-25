@@ -78,7 +78,7 @@ export const DayCalorieSummary = React.memo(function DayCalorieSummary({
         <View
           style={[
             styles.fill,
-            { width: `${progress * 100}%`, backgroundColor: theme.accentSolid },
+            { width: `${progress * 100}%`, backgroundColor: theme.control },
           ]}
         />
       </View>

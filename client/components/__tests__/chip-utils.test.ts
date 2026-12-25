@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 
+import { ACCENT_IDS, themeFor, type AppTheme } from "@/constants/accents";
 import { Colors, withOpacity } from "@/constants/theme";
 import {
   compositeOver,
@@ -25,7 +26,7 @@ const VARIANTS: ChipVariant[] = ["outline", "filled", "tab", "filter"];
 // Every surface a Chip is placed on: the page, a card, a secondary card, and
 // the `text @ 0.04` panels Coach blocks draw (RecipeQuestions, RecipeAdjust)
 // over the page or over a card.
-function surfaces(t: (typeof Colors)["light"]): Record<string, string> {
+function surfaces(t: AppTheme): Record<string, string> {
   return {
     backgroundRoot: t.backgroundRoot,
     surface: t.surface,
@@ -42,8 +43,13 @@ function surfaces(t: (typeof Colors)["light"]): Record<string, string> {
 }
 
 describe("getChipVariantColors", () => {
-  describe.each(["light", "dark"] as const)("%s theme", (mode) => {
-    const t = Colors[mode];
+  describe.each(
+    ACCENT_IDS.flatMap((accent) => [
+      ["light", accent] as const,
+      ["dark", accent] as const,
+    ]),
+  )("%s theme, %s", (mode, accent) => {
+    const t = themeFor(mode, accent);
     for (const variant of VARIANTS) {
       for (const selected of [false, true]) {
         for (const [name, base] of Object.entries(surfaces(t))) {
@@ -56,6 +62,34 @@ describe("getChipVariantColors", () => {
             expect(ratio).toBeGreaterThanOrEqual(4.5);
           });
         }
+      }
+    }
+  });
+
+  it.each(ACCENT_IDS)("%s: every selected chip is filled", (accent) => {
+    for (const mode of ["light", "dark"] as const) {
+      const t = themeFor(mode, accent);
+      for (const variant of VARIANTS) {
+        const c = getChipVariantColors(variant, true, t);
+        expect(c.backgroundColor, variant).toBe(t.accentSolid);
+        expect(c.textColor, variant).toBe(t.onAccent);
+      }
+    }
+  });
+
+  // A chip whose words are plain text colour looks like a label, so it gets
+  // an outline; elsewhere the coloured words say it can be tapped.
+  it.each(ACCENT_IDS)("%s: an unselected filled chip looks tappable", (id) => {
+    for (const mode of ["light", "dark"] as const) {
+      const t = themeFor(mode, id);
+      const c = getChipVariantColors("filled", false, t);
+      if (t.linkLooksLikeText) {
+        expect(c.borderWidth).toBe(1);
+        expect(contrastRatio(c.borderColor, t.surface)).toBeGreaterThanOrEqual(
+          3,
+        );
+      } else {
+        expect(c.borderWidth).toBe(0);
       }
     }
   });
@@ -126,11 +160,11 @@ describe("getChipVariantColors", () => {
       });
     };
 
-    it("a per-channel blend flashes on the outline chip (control)", () => {
-      const t = Colors.light;
-      const off = getChipVariantColors("outline", false, t).backgroundColor;
-      const on = getChipVariantColors("outline", true, t).backgroundColor;
-      expect(flashes(naive, off, on, t.backgroundRoot)).toBe(true);
+    it("a per-channel blend flashes from see-through to a pale tint (control)", () => {
+      const { link, linkTintSolid, backgroundRoot } = Colors.light;
+      expect(
+        flashes(naive, withOpacity(link, 0), linkTintSolid, backgroundRoot),
+      ).toBe(true);
     });
 
     describe.each(["light", "dark"] as const)("%s theme", (mode) => {

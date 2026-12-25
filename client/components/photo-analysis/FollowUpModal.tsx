@@ -119,7 +119,7 @@ export function FollowUpModal({
           <Button
             onPress={handleSubmit}
             disabled={!answer.trim()}
-            style={{ flex: 1, backgroundColor: theme.successSolid }}
+            style={{ flex: 1 }}
           >
             Continue
           </Button>

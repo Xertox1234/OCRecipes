@@ -237,9 +237,9 @@ export const UnifiedRecipeCard = React.memo(function UnifiedRecipeCard({
       </Pressable>
       <View style={[styles.addButton, { backgroundColor: theme.accentSolid }]}>
         {adding ? (
-          <ActivityIndicator size="small" color={theme.buttonText} />
+          <ActivityIndicator size="small" color={theme.onAccent} />
         ) : (
-          <Feather name={iconName} size={18} color={theme.buttonText} />
+          <Feather name={iconName} size={18} color={theme.onAccent} />
         )}
       </View>
     </Pressable>

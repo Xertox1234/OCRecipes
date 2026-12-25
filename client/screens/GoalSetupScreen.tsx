@@ -700,10 +700,7 @@ export default function GoalSetupScreen() {
               onPress={handleCalculate}
               loading={calculateMutation.isPending}
               accessibilityLabel="Calculate my goals"
-              style={[
-                styles.calculateButton,
-                { backgroundColor: theme.accentSolid },
-              ]}
+              style={styles.calculateButton}
             >
               Calculate My Goals
             </Button>
@@ -912,10 +909,7 @@ export default function GoalSetupScreen() {
                 onPress={handleSave}
                 loading={saveMutation.isPending}
                 accessibilityLabel="Save my goals"
-                style={[
-                  styles.saveButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={styles.saveButton}
               >
                 Save My Goals
               </Button>

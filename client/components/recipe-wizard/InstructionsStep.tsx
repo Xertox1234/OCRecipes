@@ -106,7 +106,7 @@ const InstructionRowView = React.memo(function InstructionRowView({
           style={[styles.badge, { backgroundColor: theme.accentSolid }]}
           accessibilityLabel={`Step ${index + 1}`}
         >
-          <Text style={[styles.badgeText, { color: theme.buttonText }]}>
+          <Text style={[styles.badgeText, { color: theme.onAccent }]}>
             {index + 1}
           </Text>
         </View>
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   badgeText: {
-    // color applied dynamically via theme.buttonText
+    // color applied dynamically via theme.onAccent
     fontFamily: FontFamily.semiBold,
     fontSize: 12,
     lineHeight: 16,

@@ -182,11 +182,13 @@ export function RecipeExtractionReviewCard({
 
       <Pressable
         onPress={onSave}
-        style={[styles.actionButton, { backgroundColor: theme.accentSolid }]}
+        style={[styles.actionButton, { backgroundColor: theme.text }]}
         accessibilityRole="button"
         accessibilityLabel="Review and save recipe"
       >
-        <ThemedText style={styles.actionButtonText}>
+        <ThemedText
+          style={[styles.actionButtonText, { color: theme.backgroundRoot }]}
+        >
           Review &amp; Save
         </ThemedText>
       </Pressable>
@@ -276,7 +278,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   actionButtonText: {
-    color: "#FFFFFF", // hardcoded
     fontSize: 16,
     fontFamily: FontFamily.semiBold,
   },

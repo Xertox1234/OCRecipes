@@ -44,7 +44,7 @@ export function OnboardingProgressBar({
         <ProgressSegment
           key={i}
           filled={i <= currentStep}
-          filledColor={theme.accentSolid}
+          filledColor={theme.control}
           unfilledColor={theme.backgroundTertiary}
         />
       ))}

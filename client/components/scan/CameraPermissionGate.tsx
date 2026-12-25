@@ -66,12 +66,14 @@ export function CameraPermissionGate({
         {copy.body}
       </Text>
       <TouchableOpacity
-        style={[styles.permissionBtn, { backgroundColor: theme.accentSolid }]}
+        style={[styles.permissionBtn, { backgroundColor: theme.text }]}
         onPress={onAction}
         accessibilityLabel={copy.actionLabel}
         accessibilityRole="button"
       >
-        <Text style={[styles.permissionBtnText, { color: theme.buttonText }]}>
+        <Text
+          style={[styles.permissionBtnText, { color: theme.backgroundRoot }]}
+        >
           {copy.action}
         </Text>
       </TouchableOpacity>
@@ -105,8 +107,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   permissionBody: { fontSize: 15, textAlign: "center", lineHeight: 22 },
-  // Fill and text colour come from the theme (accentSolid: 5.48:1 under
-  // white). The old hardcoded #007AFF was about 4:1, below AA for 16px text.
+  // Fill and text colour come from the theme.
   permissionBtn: {
     borderRadius: 12,
     paddingHorizontal: 32,

@@ -182,7 +182,7 @@ export function PortionRuler({
           </Animated.View>
           <View
             pointerEvents="none"
-            style={[styles.needle, { backgroundColor: theme.link }]}
+            style={[styles.needle, { backgroundColor: theme.control }]}
           />
         </View>
       </GestureDetector>

@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
 
 import { Colors } from "@/constants/theme";
-import { getBackgroundColorForElevation, getBadgeColors } from "../card-utils";
+import {
+  getBackgroundColorForElevation,
+  getBadgeColors,
+  getCardBorder,
+} from "../card-utils";
 
 /** WCAG relative luminance contrast ratio of two #RRGGBB colors. */
 function contrast(a: string, b: string): number {
@@ -31,6 +35,21 @@ const lightTheme = {
 };
 
 describe("card-utils", () => {
+  describe("getCardBorder", () => {
+    it("draws a line round a white card on the white page", () => {
+      expect(getCardBorder(1, false, Colors.light)).toEqual({
+        borderWidth: 1,
+        borderColor: Colors.light.border,
+      });
+    });
+
+    it("draws none where the card's fill already differs from the page", () => {
+      expect(getCardBorder(2, false, Colors.light)).toBeUndefined();
+      expect(getCardBorder(3, false, Colors.light)).toBeUndefined();
+      expect(getCardBorder(1, true, Colors.dark)).toBeUndefined();
+    });
+  });
+
   describe("getBackgroundColorForElevation", () => {
     it("returns the surface token for elevation 1", () => {
       expect(getBackgroundColorForElevation(1, lightTheme)).toBe("#FFFFFF");
@@ -40,8 +59,11 @@ describe("card-utils", () => {
       "elevation-1 card is visibly distinct from backgroundRoot in the %s theme",
       (mode) => {
         const theme = Colors[mode];
-        expect(getBackgroundColorForElevation(1, theme)).not.toBe(
-          theme.backgroundRoot,
+        const sameFill =
+          getBackgroundColorForElevation(1, theme) === theme.backgroundRoot;
+        // White on white needs its line; a fill of its own doesn't.
+        expect(getCardBorder(1, mode === "dark", theme) !== undefined).toBe(
+          sameFill,
         );
       },
     );

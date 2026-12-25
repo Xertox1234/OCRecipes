@@ -67,13 +67,15 @@ export const ParsedFoodPreview = React.memo(function ParsedFoodPreview({
         style={({ pressed }) => [
           styles.logAllButton,
           {
-            backgroundColor: theme.accentSolid,
+            backgroundColor: theme.text,
             opacity: pressed || isLogging || logAllDisabled ? 0.7 : 1,
           },
         ]}
       >
-        <Feather name="check" size={18} color={theme.buttonText} />
-        <ThemedText style={[styles.logAllText, { color: theme.buttonText }]}>
+        <Feather name="check" size={18} color={theme.backgroundRoot} />
+        <ThemedText
+          style={[styles.logAllText, { color: theme.backgroundRoot }]}
+        >
           {logAllLabel ?? `Log All (${items.length})`}
         </ThemedText>
       </Pressable>

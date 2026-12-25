@@ -412,7 +412,7 @@ export default function EditDietaryProfileScreen({
                   <ThemedText
                     type="small"
                     style={{
-                      color: selected ? theme.buttonText : theme.text,
+                      color: selected ? theme.onAccent : theme.text,
                       fontFamily: selected
                         ? FontFamily.semiBold
                         : FontFamily.regular,
@@ -619,7 +619,7 @@ export default function EditDietaryProfileScreen({
                   <ThemedText
                     type="small"
                     style={{
-                      color: selected ? theme.buttonText : theme.text,
+                      color: selected ? theme.onAccent : theme.text,
                       fontFamily: selected
                         ? FontFamily.semiBold
                         : FontFamily.regular,
@@ -786,7 +786,6 @@ export default function EditDietaryProfileScreen({
           onPress={handleSavePress}
           loading={isSaving}
           accessibilityLabel={isSaving ? "Saving changes" : "Save Changes"}
-          style={{ backgroundColor: theme.accentSolid }}
         >
           Save Changes
         </Button>

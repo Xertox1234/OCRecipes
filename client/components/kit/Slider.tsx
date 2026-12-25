@@ -151,7 +151,11 @@ export function Slider({
             ]}
           >
             <Animated.View
-              style={[styles.fill, { backgroundColor: theme.link }, fillStyle]}
+              style={[
+                styles.fill,
+                { backgroundColor: theme.control },
+                fillStyle,
+              ]}
             />
           </View>
           <Animated.View

@@ -183,7 +183,7 @@ export default function RecipeAIGenerateScreen() {
               style={[
                 styles.reviewButton,
                 {
-                  backgroundColor: theme.accentSolid,
+                  backgroundColor: theme.text,
                   borderRadius: BorderRadius.sm,
                 },
               ]}
@@ -191,7 +191,7 @@ export default function RecipeAIGenerateScreen() {
               accessibilityLabel="Review"
             >
               <ThemedText
-                style={[styles.buttonText, { color: theme.buttonText }]}
+                style={[styles.buttonText, { color: theme.backgroundRoot }]}
               >
                 Review
               </ThemedText>
@@ -276,7 +276,7 @@ export default function RecipeAIGenerateScreen() {
           style={[
             styles.generateButton,
             {
-              backgroundColor: theme.accentSolid,
+              backgroundColor: theme.text,
               borderRadius: BorderRadius.sm,
               opacity: isDisabled ? 0.5 : 1,
             },
@@ -289,13 +289,13 @@ export default function RecipeAIGenerateScreen() {
         >
           {isPending ? (
             <ThemedText
-              style={[styles.buttonText, { color: theme.buttonText }]}
+              style={[styles.buttonText, { color: theme.backgroundRoot }]}
             >
               A recipe is on its way
             </ThemedText>
           ) : (
             <ThemedText
-              style={[styles.buttonText, { color: theme.buttonText }]}
+              style={[styles.buttonText, { color: theme.backgroundRoot }]}
             >
               Generate Recipe
             </ThemedText>

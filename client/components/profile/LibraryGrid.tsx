@@ -8,7 +8,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { usePremiumContext } from "@/context/PremiumContext";
-import { Spacing, BorderRadius, FontFamily, Shadows } from "@/constants/theme";
+import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
 import {
   LIBRARY_ITEMS,
   visibleLibraryItems,
@@ -35,7 +35,7 @@ const LibraryCard = React.memo(function LibraryCard({
   locked: boolean;
   onItemPress: (item: LibraryItem) => void;
 }) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const handlePress = useCallback(() => onItemPress(item), [onItemPress, item]);
 
   return (
@@ -51,9 +51,7 @@ const LibraryCard = React.memo(function LibraryCard({
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: theme.surface },
-        // Light: a soft lift off the parchment. Dark: shadows vanish, so a
-        // hairline border carries the edge.
-        isDark ? { borderWidth: 1, borderColor: theme.border } : Shadows.small,
+        { borderWidth: 1, borderColor: theme.border },
         pressed && { opacity: 0.7 },
       ]}
     >

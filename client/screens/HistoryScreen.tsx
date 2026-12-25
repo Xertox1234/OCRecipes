@@ -163,6 +163,7 @@ const HistoryItem = React.memo(function HistoryItem({
             icon: item.isFavourited ? "heart" : "heart",
             label: item.isFavourited ? "Unfavourite" : "Favourite",
             backgroundColor: theme.accentSolid,
+            color: theme.onAccent,
             onAction: () => onFavourite(item.id),
           }}
         >

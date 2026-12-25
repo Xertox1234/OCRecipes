@@ -254,14 +254,11 @@ export default function FavouriteRecipesScreen() {
                   haptics.impact();
                   void refetch();
                 }}
-                style={[
-                  styles.retryButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.retryButton, { backgroundColor: theme.text }]}
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading favourites"
               >
-                <ThemedText style={{ color: theme.buttonText }}>
+                <ThemedText style={{ color: theme.backgroundRoot }}>
                   Try Again
                 </ThemedText>
               </Pressable>

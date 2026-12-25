@@ -34,7 +34,7 @@ const CURATED_IMAGE_HEIGHT = 120;
 
 export const CuratedRecipeCarousel = React.memo(
   function CuratedRecipeCarousel() {
-    const { theme, isDark } = useTheme();
+    const { theme } = useTheme();
     const cardWidth = curatedCardWidth(useContentWidth());
     const snapInterval = cardWidth + Spacing.md;
     const navigation = useNavigation<HomeScreenNavigationProp>();
@@ -70,8 +70,8 @@ export const CuratedRecipeCarousel = React.memo(
             <View
               style={[
                 styles.card,
-                { backgroundColor: theme.surface, shadowColor: theme.text },
-                isDark && { borderWidth: 1, borderColor: theme.border },
+                { backgroundColor: theme.surface },
+                { borderWidth: 1, borderColor: theme.border },
               ]}
             >
               {/* Hero image */}
@@ -102,7 +102,7 @@ export const CuratedRecipeCarousel = React.memo(
           </PressableScale>
         );
       },
-      [handlePress, theme, isDark, cardWidth],
+      [handlePress, theme, cardWidth],
     );
 
     const keyExtractor = useCallback(
@@ -183,10 +183,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: BorderRadius.card,
     overflow: "hidden",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
   },
   image: {
     width: "100%",

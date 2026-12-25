@@ -184,7 +184,7 @@ describe("CoachChatBase — composer lift", () => {
     );
     const style = getByTestId("coach-composer-field").getAttribute("style");
     expect(style).toContain("background-color: rgb(255, 255, 255)");
-    expect(style).toContain("border-color: rgb(217, 207, 195)");
+    expect(style).toContain("border-color: rgb(220, 221, 224)");
   });
 
   // Owner's Samsung, 2026-12-15: a fully round capsule grew rounder ends as

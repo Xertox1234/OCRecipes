@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   AccessibilityInfo,
-  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -15,11 +14,12 @@ import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollV
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
 import { SecondFactorField } from "@/components/SecondFactorField";
+import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAuthContext } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { Spacing } from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { secondFactorErrorMessage } from "@/lib/second-factor-utils";
 import {
@@ -118,13 +118,7 @@ export default function TwoStepCodeScreen({ route, navigation }: Props) {
               disabled={busy}
               accessibilityLabel={TRUST_LABEL}
               accessibilityHint="For 90 days, signing in with your password on this phone won't ask for a code"
-              trackColor={{
-                false: withOpacity(theme.textSecondary, 0.3),
-                true: theme.link,
-              }}
-              thumbColor={
-                Platform.OS === "android" ? theme.buttonText : undefined
-              }
+              {...switchColors(theme, trust)}
             />
           </View>
         ) : null}

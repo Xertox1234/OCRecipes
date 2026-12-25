@@ -100,11 +100,13 @@ export const RecipeQuestions = React.memo(function RecipeQuestions({
         accessibilityState={{ disabled: !canSubmit }}
         style={[
           styles.submit,
-          { backgroundColor: theme.accentSolid },
+          { backgroundColor: theme.text },
           !canSubmit && styles.inactive,
         ]}
       >
-        <ThemedText style={[styles.submitText, { color: theme.buttonText }]}>
+        <ThemedText
+          style={[styles.submitText, { color: theme.backgroundRoot }]}
+        >
           Search with these
         </ThemedText>
       </Pressable>

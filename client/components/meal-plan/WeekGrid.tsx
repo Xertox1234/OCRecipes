@@ -72,7 +72,7 @@ const DayHeader = React.memo(function DayHeader({
         maxScale={GRID_MAX_FONT_SCALE}
         style={[
           styles.dayName,
-          { color: day.isToday ? theme.buttonText : theme.textSecondary },
+          { color: day.isToday ? theme.onAccent : theme.textSecondary },
         ]}
       >
         {dayName}
@@ -83,7 +83,7 @@ const DayHeader = React.memo(function DayHeader({
           maxScale={GRID_MAX_FONT_SCALE}
           style={[
             styles.dayNum,
-            { color: day.isToday ? theme.buttonText : theme.text },
+            { color: day.isToday ? theme.onAccent : theme.text },
           ]}
         >
           {day.date.getDate()}
@@ -91,7 +91,7 @@ const DayHeader = React.memo(function DayHeader({
         <Feather
           name="chevron-right"
           size={12}
-          color={day.isToday ? theme.buttonText : theme.textSecondary}
+          color={day.isToday ? theme.onAccent : theme.textSecondary}
           accessibilityElementsHidden
           importantForAccessibility="no"
         />

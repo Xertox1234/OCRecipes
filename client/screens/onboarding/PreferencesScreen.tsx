@@ -118,7 +118,7 @@ export default function PreferencesScreen() {
                   <ThemedText
                     type="small"
                     style={{
-                      color: selected ? theme.buttonText : theme.text,
+                      color: selected ? theme.onAccent : theme.text,
                       fontFamily: selected
                         ? FontFamily.semiBold
                         : FontFamily.regular,
@@ -161,9 +161,9 @@ export default function PreferencesScreen() {
                     styles.cuisineChip,
                     {
                       backgroundColor: selected
-                        ? theme.error
+                        ? theme.errorSolid
                         : theme.backgroundDefault,
-                      borderColor: selected ? theme.error : theme.border,
+                      borderColor: selected ? theme.errorSolid : theme.border,
                     },
                   ]}
                 >

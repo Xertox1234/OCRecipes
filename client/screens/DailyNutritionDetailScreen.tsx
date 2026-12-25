@@ -267,16 +267,16 @@ export default function DailyNutritionDetailScreen() {
           accessibilityLabel="Retry loading nutrition data"
           style={({ pressed }) => [
             styles.retryButton,
-            { backgroundColor: theme.accentSolid, opacity: pressed ? 0.8 : 1 },
+            { backgroundColor: theme.text, opacity: pressed ? 0.8 : 1 },
           ]}
         >
           <Feather
             name="refresh-cw"
             size={16}
-            color={theme.buttonText}
+            color={theme.backgroundRoot}
             accessible={false}
           />
-          <Text style={[styles.retryText, { color: theme.buttonText }]}>
+          <Text style={[styles.retryText, { color: theme.backgroundRoot }]}>
             Retry
           </Text>
         </Pressable>

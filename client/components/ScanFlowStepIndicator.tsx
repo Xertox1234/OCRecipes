@@ -40,7 +40,7 @@ export function ScanFlowStepIndicator({
         <StepSegment
           key={i}
           active={i < currentStep}
-          activeColor={theme.accentSolid}
+          activeColor={theme.control}
           inactiveColor={theme.backgroundTertiary}
         />
       ))}

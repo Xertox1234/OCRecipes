@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, FontFamily, withOpacity } from "@/constants/theme";
+import { Spacing, FontFamily } from "@/constants/theme";
 import { STEP_TEXT_LINE_HEIGHT } from "./recipe-detail-utils";
 
 /**
@@ -28,7 +28,7 @@ export function RecipeInstructions({
   /** Rendered inside the list after the steps (e.g. Tools Required). */
   children?: React.ReactNode;
 }) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
 
   if (!instructions || instructions.length === 0) return null;
 
@@ -44,24 +44,10 @@ export function RecipeInstructions({
   ];
   const stepCircle = (i: number) => (
     <View
-      style={[
-        styles.stepCircle,
-        {
-          // Dark: a tint vanishes on the page, so the badge is solid accent
-          // with white numerals (accentSolid is kept dark for AA on white).
-          backgroundColor: isDark
-            ? theme.accentSolid
-            : withOpacity(theme.accentSolid, 0.16),
-        },
-      ]}
+      style={[styles.stepCircle, { backgroundColor: theme.accentSolid }]}
       accessible={false}
     >
-      <ThemedText
-        style={[
-          styles.stepNumber,
-          { color: isDark ? theme.buttonText : theme.text },
-        ]}
-      >
+      <ThemedText style={[styles.stepNumber, { color: theme.onAccent }]}>
         {i + 1}
       </ThemedText>
     </View>

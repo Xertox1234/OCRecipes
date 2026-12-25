@@ -13,14 +13,15 @@ import Animated from "react-native-reanimated";
 import { ThemedText } from "@/components/ThemedText";
 import {
   buttonBoxStyle,
+  buttonVariantColors,
   compactButtonBoxStyle,
+  DISABLED_OPACITY,
   disabledLook,
+  type ButtonVariant,
 } from "@/components/button-utils";
 import { usePressScale } from "@/hooks/usePressScale";
 import { useTheme } from "@/hooks/useTheme";
 import { BorderRadius, Spacing, FontFamily } from "@/constants/theme";
-
-type ButtonVariant = "primary" | "secondary" | "outline" | "ghost";
 
 interface ButtonProps {
   onPress?: () => void;
@@ -63,7 +64,6 @@ export function Button({
 }: ButtonProps) {
   const compact = size === "compact";
   const { theme } = useTheme();
-  const linkText = onSecondary ? theme.linkOnSecondary : theme.link;
   const isDisabled = disabled || loading;
   const {
     animatedStyle,
@@ -71,52 +71,8 @@ export function Button({
     onPressOut: handlePressOut,
   } = usePressScale(0.98, { enabled: !isDisabled });
 
-  // Get variant-specific styles
-  const getVariantStyles = (): {
-    backgroundColor: string;
-    textColor: string;
-    borderColor?: string;
-    borderWidth?: number;
-  } => {
-    switch (variant) {
-      case "primary":
-        return {
-          backgroundColor: theme.accentSolid,
-          textColor: theme.buttonText,
-        };
-      case "secondary":
-        return {
-          backgroundColor: theme.backgroundSecondary,
-          textColor: theme.text,
-        };
-      case "outline":
-        return {
-          backgroundColor: "transparent",
-          textColor: linkText,
-          borderColor: theme.link,
-          borderWidth: 1.5,
-        };
-      case "ghost":
-        return {
-          backgroundColor: "transparent",
-          textColor: linkText,
-        };
-      default:
-        return {
-          backgroundColor: theme.accentSolid,
-          textColor: theme.buttonText,
-        };
-    }
-  };
-
-  const look = disabledLook(variant, { disabled, loading });
-  const variantStyles =
-    look === "neutral"
-      ? {
-          backgroundColor: theme.backgroundTertiary,
-          textColor: theme.textSecondary,
-        }
-      : getVariantStyles();
+  const look = disabledLook({ disabled, loading });
+  const variantStyles = buttonVariantColors(variant, theme, onSecondary);
 
   // Derive accessibility label from children if not provided
   const derivedLabel =
@@ -140,7 +96,7 @@ export function Button({
           backgroundColor: variantStyles.backgroundColor,
           borderColor: variantStyles.borderColor,
           borderWidth: variantStyles.borderWidth,
-          opacity: look === "dim" ? 0.5 : 1,
+          opacity: look === "dim" ? DISABLED_OPACITY : 1,
         },
         style,
         animatedStyle,

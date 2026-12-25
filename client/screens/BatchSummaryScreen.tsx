@@ -25,6 +25,7 @@ import { getBatchSettledAnnouncement } from "./BatchSummaryScreen-utils";
 import { useBatchConfirm } from "@/hooks/useBatchConfirm";
 import { SwipeableRow } from "@/components/SwipeableRow";
 import { PressableScale } from "@/components/PressableScale";
+import { DISABLED_OPACITY } from "@/components/button-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useToast } from "@/context/ToastContext";
@@ -411,7 +412,8 @@ export default function BatchSummaryScreen() {
         style={[
           styles.confirmButton,
           {
-            backgroundColor: canConfirm ? theme.accentSolid : theme.border,
+            backgroundColor: theme.text,
+            opacity: canConfirm || isSaving ? 1 : DISABLED_OPACITY,
           },
         ]}
         accessibilityRole="button"
@@ -423,9 +425,9 @@ export default function BatchSummaryScreen() {
         accessibilityState={{ disabled: !canConfirm, busy: isSaving }}
       >
         {isSaving ? (
-          <ActivityIndicator color={theme.buttonText} size="small" />
+          <ActivityIndicator color={theme.backgroundRoot} size="small" />
         ) : (
-          <Text style={[styles.confirmText, { color: theme.buttonText }]}>
+          <Text style={[styles.confirmText, { color: theme.backgroundRoot }]}>
             {pendingCount > 0
               ? `Waiting for ${pendingCount} item${pendingCount !== 1 ? "s" : ""}...`
               : `Add ${resolvedItems.length} item${resolvedItems.length !== 1 ? "s" : ""} to ${getDestinationLabel(destination)}`}

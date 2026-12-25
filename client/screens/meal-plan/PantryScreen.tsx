@@ -383,15 +383,15 @@ export default function PantryScreen() {
           </ThemedText>
           <PressableScale
             onPress={() => setShowUpgradeModal(true)}
-            style={[
-              styles.upgradeButton,
-              { backgroundColor: theme.accentSolid },
-            ]}
+            style={[styles.upgradeButton, { backgroundColor: theme.text }]}
             accessibilityRole="button"
             accessibilityLabel="Upgrade to premium"
           >
             <ThemedText
-              style={[styles.upgradeButtonText, { color: theme.buttonText }]}
+              style={[
+                styles.upgradeButtonText,
+                { color: theme.backgroundRoot },
+              ]}
             >
               Upgrade
             </ThemedText>
@@ -619,7 +619,7 @@ export default function PantryScreen() {
               accessibilityRole="button"
               accessibilityLabel="Add item to pantry"
             >
-              <Feather name="plus" size={20} color={theme.buttonText} />
+              <Feather name="plus" size={20} color={theme.onAccent} />
             </PressableScale>
           </View>
         }

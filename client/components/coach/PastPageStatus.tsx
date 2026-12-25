@@ -72,7 +72,11 @@ export function PastPageStatus({
             {`${failed} `}
             <ThemedText
               type="caption"
-              style={[styles.strong, { color: theme.link }]}
+              style={[
+                styles.strong,
+                { color: theme.link },
+                theme.linkLooksLikeText && styles.underlined,
+              ]}
             >
               Try again
             </ThemedText>
@@ -95,4 +99,5 @@ const styles = StyleSheet.create({
   retry: { minHeight: 44 },
   words: { textAlign: "center" },
   strong: { fontFamily: FontFamily.semiBold, fontWeight: "600" },
+  underlined: { textDecorationLine: "underline" },
 });

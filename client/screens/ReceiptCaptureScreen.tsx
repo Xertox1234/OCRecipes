@@ -20,6 +20,7 @@ import { useNavigation, useIsFocused } from "@react-navigation/native";
 import { ThemedText } from "@/components/ThemedText";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { EmptyState } from "@/components/EmptyState";
+import { useCameraTheme } from "@/hooks/useCameraTheme";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePremiumContext } from "@/context/PremiumContext";
@@ -48,6 +49,7 @@ export default function ReceiptCaptureScreen() {
   useMarkFeatureUsed("receiptScan");
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const cameraTheme = useCameraTheme();
   const haptics = useHaptics();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -317,10 +319,7 @@ export default function ReceiptCaptureScreen() {
               void Linking.openSettings();
             }
           }}
-          style={[
-            styles.permissionButton,
-            { backgroundColor: theme.accentSolid },
-          ]}
+          style={[styles.permissionButton, { backgroundColor: theme.text }]}
           accessibilityRole="button"
           accessibilityLabel={
             permission?.canAskAgain
@@ -329,7 +328,10 @@ export default function ReceiptCaptureScreen() {
           }
         >
           <ThemedText
-            style={[styles.permissionButtonText, { color: theme.buttonText }]}
+            style={[
+              styles.permissionButtonText,
+              { color: theme.backgroundRoot },
+            ]}
           >
             {permission?.canAskAgain ? "Grant Permission" : "Open Settings"}
           </ThemedText>
@@ -470,15 +472,12 @@ export default function ReceiptCaptureScreen() {
             )}
             <Pressable
               onPress={handleDone}
-              style={[
-                styles.doneButton,
-                { backgroundColor: theme.accentSolid },
-              ]}
+              style={[styles.doneButton, { backgroundColor: cameraTheme.text }]}
               accessibilityRole="button"
               accessibilityLabel={`Done with ${photos.length} photo${photos.length > 1 ? "s" : ""}`}
             >
               <ThemedText
-                style={[styles.doneText, { color: theme.buttonText }]}
+                style={[styles.doneText, { color: cameraTheme.backgroundRoot }]}
               >
                 Done ({photos.length})
               </ThemedText>

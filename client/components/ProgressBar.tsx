@@ -59,7 +59,7 @@ export function ProgressBar({
           {
             width: `${percentage}%`,
             borderRadius,
-            backgroundColor: color ?? theme.accentSolid,
+            backgroundColor: color ?? theme.control,
           },
         ]}
       />

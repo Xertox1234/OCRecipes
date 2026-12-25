@@ -22,12 +22,13 @@ import { scheduleOnRN } from "react-native-worklets";
 import { PressableScale } from "@/components/PressableScale";
 import { ScanFlagBadge } from "@/components/ScanFlagBadge";
 import { announceTogether } from "@/lib/announce-together";
+import { useCameraTheme } from "@/hooks/useCameraTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import {
   bannerEntrySpring,
   contentRevealTimingConfig,
 } from "@/constants/animations";
-import { CameraColors, Colors, FontFamily } from "@/constants/theme";
+import { CameraColors, FontFamily } from "@/constants/theme";
 import type { ScanPhase } from "../types/scan-phase";
 import {
   getBarcodeLockActions,
@@ -140,6 +141,7 @@ export function ProductChip({
   onRetryLookup,
   onTypeBarcode,
 }: Props) {
+  const theme = useCameraTheme();
   const insets = useSafeAreaInsets();
   const { reducedMotion } = useAccessibility();
   const translateY = useSharedValue(reducedMotion ? 0 : OFF_SCREEN_Y);
@@ -346,7 +348,11 @@ export function ProductChip({
 
   return (
     <Animated.View
-      style={[styles.chip, { bottom: chipBottom }, animStyle]}
+      style={[
+        styles.chip,
+        { bottom: chipBottom, backgroundColor: theme.surface },
+        animStyle,
+      ]}
       // The busy card is a status, not a modal (ScanScreen's productChipVisible
       // excludes "classifying" too): keep the shutter and close reachable.
       accessibilityViewIsModal={variant !== "classifying"}
@@ -396,7 +402,10 @@ export function ProductChip({
                 // Name still loading: a skeleton line, never "Loading…".
                 <View
                   testID="found-card-name-skeleton"
-                  style={styles.skeleton}
+                  style={[
+                    styles.skeleton,
+                    { backgroundColor: theme.backgroundTertiary },
+                  ]}
                   accessible={false}
                   importantForAccessibility="no"
                 />
@@ -719,7 +728,9 @@ function ChipButton({
   busy?: boolean;
   children: string;
 }) {
+  const theme = useCameraTheme();
   const [pressed, setPressed] = useState(false);
+  const label = tone === "accent" ? theme.onAccent : CameraColors.text;
   return (
     <PressableScale
       scaleTo={tone === "link" ? 1 : 0.96}
@@ -734,19 +745,23 @@ function ChipButton({
       accessibilityState={{ busy, disabled: busy }}
       style={[
         tone === "accent"
-          ? styles.btnAccent
+          ? [styles.btnAccent, { backgroundColor: theme.accentSolid }]
           : tone === "ghost"
-            ? styles.btnGhost
+            ? [styles.btnGhost, { backgroundColor: theme.backgroundTertiary }]
             : styles.btnTextLink,
         style,
         pressed && styles.btnPressed,
       ]}
     >
       {busy ? (
-        <ActivityIndicator size="small" color={CameraColors.text} />
+        <ActivityIndicator size="small" color={label} />
       ) : (
         <Text
-          style={tone === "link" ? styles.btnTextLinkText : styles.btnCardText}
+          style={
+            tone === "link"
+              ? styles.btnTextLinkText
+              : [styles.btnCardText, { color: label }]
+          }
           // Two lines, not one: half-width buttons at large Dynamic Type
           // would otherwise truncate "Next: nutrition →" mid-word.
           numberOfLines={2}
@@ -812,8 +827,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 16,
     right: 16,
-    // The warm dark card surface (spec: #2C2420, not neutral grey).
-    backgroundColor: Colors.dark.surface,
     borderRadius: 20,
     padding: 14,
     gap: 10,
@@ -863,7 +876,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   btnPrimaryText: {
-    color: "#1C1410", // hardcoded — warm ink on the white camera-overlay button
+    color: "#101113", // hardcoded — ink on the white camera-overlay button
     fontFamily: FontFamily.semiBold,
     fontSize: 15,
   },
@@ -928,7 +941,6 @@ const styles = StyleSheet.create({
     width: "70%",
     borderRadius: 6,
     marginTop: 6,
-    backgroundColor: Colors.dark.backgroundTertiary,
   },
   actionRow: {
     flexDirection: "row",
@@ -937,8 +949,6 @@ const styles = StyleSheet.create({
   },
   actionFlex: { flex: 1 },
   btnAccent: {
-    // accentSolid, not link: the AA-safe fill under white text in dark mode.
-    backgroundColor: Colors.dark.accentSolid,
     borderRadius: 999,
     minHeight: 44,
     paddingHorizontal: 14,
@@ -946,7 +956,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   btnGhost: {
-    backgroundColor: Colors.dark.backgroundTertiary,
     borderRadius: 999,
     minHeight: 44,
     paddingHorizontal: 14,
@@ -954,7 +963,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   btnCardText: {
-    color: CameraColors.text,
     fontSize: 15,
     fontFamily: FontFamily.semiBold,
     // A label that wraps to a second line stays centred in its button.

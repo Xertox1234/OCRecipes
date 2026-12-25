@@ -115,7 +115,7 @@ const SuggestionCard = React.memo(function SuggestionCard({
         style={({ pressed }) => [
           styles.pickButton,
           {
-            backgroundColor: theme.accentSolid,
+            backgroundColor: theme.text,
             opacity: pressed ? 0.85 : 1,
           },
         ]}
@@ -123,7 +123,7 @@ const SuggestionCard = React.memo(function SuggestionCard({
         accessibilityLabel={`Pick ${suggestion.title}`}
       >
         <ThemedText
-          style={[styles.pickButtonText, { color: theme.buttonText }]}
+          style={[styles.pickButtonText, { color: theme.backgroundRoot }]}
         >
           Pick
         </ThemedText>
@@ -235,7 +235,7 @@ const PopularPickCard = React.memo(function PopularPickCard({
         style={({ pressed }) => [
           styles.pickButton,
           {
-            backgroundColor: theme.accentSolid,
+            backgroundColor: theme.text,
             opacity: pressed ? 0.85 : 1,
           },
         ]}
@@ -243,7 +243,7 @@ const PopularPickCard = React.memo(function PopularPickCard({
         accessibilityLabel={`Pick ${pick.title}`}
       >
         <ThemedText
-          style={[styles.pickButtonText, { color: theme.buttonText }]}
+          style={[styles.pickButtonText, { color: theme.backgroundRoot }]}
         >
           Pick
         </ThemedText>

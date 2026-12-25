@@ -74,7 +74,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
           style={({ pressed }) => [
             styles.button,
             {
-              backgroundColor: theme.accentSolid,
+              backgroundColor: theme.text,
               opacity: pressed ? 0.9 : 1,
               transform: reducedMotion
                 ? undefined
@@ -84,7 +84,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
         >
           <ThemedText
             type="body"
-            style={[styles.buttonText, { color: theme.buttonText }]}
+            style={[styles.buttonText, { color: theme.backgroundRoot }]}
           >
             Try Again
           </ThemedText>

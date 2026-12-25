@@ -317,7 +317,7 @@ export function VoicePanel({ talk }: { talk: HoldToTalk }) {
             key={i}
             style={[
               styles.bar,
-              { height: 4 + h * 28, backgroundColor: theme.link },
+              { height: 4 + h * 28, backgroundColor: theme.control },
             ]}
           />
         ))}

@@ -308,7 +308,7 @@ export default function FrontLabelConfirmScreen() {
             entering={FadeInUp}
             style={[styles.toast, { backgroundColor: theme.accentSolid }]}
           >
-            <ThemedText style={styles.toastText}>
+            <ThemedText style={[styles.toastText, { color: theme.onAccent }]}>
               Updated with AI analysis
             </ThemedText>
           </Animated.View>
@@ -499,7 +499,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
   },
   toastText: {
-    color: "#FFFFFF", // hardcoded
     fontSize: 13,
     fontFamily: FontFamily.semiBold,
   },

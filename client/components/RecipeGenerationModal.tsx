@@ -407,14 +407,15 @@ export function RecipeGenerationModal({
                   styles.toggleTrack,
                   {
                     backgroundColor: shareToPublic
-                      ? theme.accentSolid
-                      : theme.backgroundTertiary,
+                      ? theme.control
+                      : theme.controlOff,
                   },
                 ]}
               >
                 <View
                   style={[
                     styles.toggleThumb,
+                    { backgroundColor: theme.onControl },
                     { transform: [{ translateX: shareToPublic ? 20 : 0 }] },
                   ]}
                 />
@@ -434,7 +435,7 @@ export function RecipeGenerationModal({
               {
                 backgroundColor: isPending
                   ? theme.backgroundSecondary
-                  : theme.accentSolid,
+                  : theme.text,
               },
             ]}
             // The label carries the pending copy too: a screen reader reads
@@ -458,11 +459,11 @@ export function RecipeGenerationModal({
               </ThemedText>
             ) : (
               <>
-                <Feather name="zap" size={20} color={theme.buttonText} />
+                <Feather name="zap" size={20} color={theme.backgroundRoot} />
                 <ThemedText
                   type="body"
                   style={{
-                    color: theme.buttonText,
+                    color: theme.backgroundRoot,
                     marginLeft: Spacing.sm,
                     fontFamily: FontFamily.semiBold,
                   }}
@@ -588,7 +589,6 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: "#FFFFFF", // hardcoded: toggle thumb requires static white in StyleSheet.create
   },
   generateButton: {
     flexDirection: "row",

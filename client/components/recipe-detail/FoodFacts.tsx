@@ -7,7 +7,6 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
-  Shadows,
   withOpacity,
 } from "@/constants/theme";
 import foodFactsData from "@/data/food-facts.json";
@@ -72,10 +71,11 @@ export function FoodFacts({ ingredientNames }: { ingredientNames: string[] }) {
         style={[
           styles.factList,
           { backgroundColor: theme.surface },
-          isDark
-            ? // Dark: surface sits close to the page; a brighter edge lifts it.
-              { borderWidth: 1, borderColor: withOpacity(theme.text, 0.16) }
-            : Shadows.small,
+          {
+            borderWidth: 1,
+            // Dark: surface sits close to the page; a brighter edge lifts it.
+            borderColor: isDark ? withOpacity(theme.text, 0.16) : theme.border,
+          },
         ]}
       >
         {facts.map((fact, i) => (

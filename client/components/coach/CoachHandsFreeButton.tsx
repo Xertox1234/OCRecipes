@@ -37,7 +37,7 @@ export default function CoachHandsFreeButton({ onPress, disabled }: Props) {
       <Feather
         name="headphones"
         size={18}
-        color={theme.buttonText}
+        color={theme.onAccent}
         accessible={false}
       />
     </PressableScale>

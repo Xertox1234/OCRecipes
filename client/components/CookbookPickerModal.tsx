@@ -229,7 +229,6 @@ export function CookbookPickerModal({
           isCreating={isCreating}
           createAccessibilityLabel="Create cookbook and save recipe"
           accentColor={theme.link}
-          fillColor={theme.accentSolid}
         />
       }
     >

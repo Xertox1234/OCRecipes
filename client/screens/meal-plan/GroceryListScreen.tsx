@@ -241,14 +241,14 @@ function GroceryItemRow({
           styles.checkbox,
           {
             borderColor: item.isChecked
-              ? theme.accentSolid
+              ? theme.control
               : withOpacity(theme.text, 0.3),
-            backgroundColor: item.isChecked ? theme.accentSolid : "transparent",
+            backgroundColor: item.isChecked ? theme.control : "transparent",
           },
         ]}
       >
         {item.isChecked && (
-          <Feather name="check" size={12} color={theme.buttonText} />
+          <Feather name="check" size={12} color={theme.onControl} />
         )}
       </View>
       <IngredientIcon
@@ -875,7 +875,7 @@ export default function GroceryListScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Add item to list"
               >
-                <Feather name="plus" size={20} color={theme.buttonText} />
+                <Feather name="plus" size={20} color={theme.onAccent} />
               </Pressable>
             </View>
             {addPreview ? (
@@ -941,17 +941,14 @@ export default function GroceryListScreen() {
           </ThemedText>
           <Pressable
             onPress={handleAddToPantry}
-            style={[
-              styles.pantrySnackbarBtn,
-              { backgroundColor: theme.accentSolid },
-            ]}
+            style={[styles.pantrySnackbarBtn, { backgroundColor: theme.text }]}
             accessibilityRole="button"
             accessibilityLabel={`Add ${pantryPromptItem.name} to pantry`}
           >
             <ThemedText
               style={[
                 styles.pantrySnackbarBtnText,
-                { color: theme.buttonText },
+                { color: theme.backgroundRoot },
               ]}
             >
               Yes

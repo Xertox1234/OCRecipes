@@ -425,12 +425,15 @@ export default function ReceiptReviewScreen() {
         </ThemedText>
         <Pressable
           onPress={() => navigation.goBack()}
-          style={[styles.retryButton, { backgroundColor: theme.accentSolid }]}
+          style={[styles.retryButton, { backgroundColor: theme.text }]}
           accessibilityRole="button"
           accessibilityLabel="Try again"
         >
           <ThemedText
-            style={{ color: theme.buttonText, fontFamily: FontFamily.semiBold }}
+            style={{
+              color: theme.backgroundRoot,
+              fontFamily: FontFamily.semiBold,
+            }}
           >
             Try Again
           </ThemedText>
@@ -462,12 +465,15 @@ export default function ReceiptReviewScreen() {
         </ThemedText>
         <Pressable
           onPress={() => navigation.replace("ReceiptMealPlan", {})}
-          style={[styles.retryButton, { backgroundColor: theme.accentSolid }]}
+          style={[styles.retryButton, { backgroundColor: theme.text }]}
           accessibilityRole="button"
           accessibilityLabel="Generate meal plan"
         >
           <ThemedText
-            style={{ color: theme.buttonText, fontFamily: FontFamily.semiBold }}
+            style={{
+              color: theme.backgroundRoot,
+              fontFamily: FontFamily.semiBold,
+            }}
           >
             Plan Meals
           </ThemedText>
@@ -512,12 +518,15 @@ export default function ReceiptReviewScreen() {
         </ThemedText>
         <Pressable
           onPress={() => navigation.goBack()}
-          style={[styles.retryButton, { backgroundColor: theme.accentSolid }]}
+          style={[styles.retryButton, { backgroundColor: theme.text }]}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
           <ThemedText
-            style={{ color: theme.buttonText, fontFamily: FontFamily.semiBold }}
+            style={{
+              color: theme.backgroundRoot,
+              fontFamily: FontFamily.semiBold,
+            }}
           >
             Go Back
           </ThemedText>
@@ -566,7 +575,7 @@ export default function ReceiptReviewScreen() {
           style={[styles.toast, { backgroundColor: theme.accentSolid }]}
           accessibilityLiveRegion="polite"
         >
-          <ThemedText style={styles.toastText}>
+          <ThemedText style={[styles.toastText, { color: theme.onAccent }]}>
             Updated with AI analysis
           </ThemedText>
         </Animated.View>
@@ -589,7 +598,7 @@ export default function ReceiptReviewScreen() {
           style={[
             styles.confirmButton,
             {
-              backgroundColor: theme.accentSolid,
+              backgroundColor: theme.text,
               opacity: confirmMutation.isPending ? 0.6 : 1,
             },
           ]}
@@ -600,10 +609,10 @@ export default function ReceiptReviewScreen() {
           }}
         >
           {confirmMutation.isPending ? (
-            <ActivityIndicator size="small" color={theme.buttonText} />
+            <ActivityIndicator size="small" color={theme.backgroundRoot} />
           ) : (
             <ThemedText
-              style={[styles.confirmText, { color: theme.buttonText }]}
+              style={[styles.confirmText, { color: theme.backgroundRoot }]}
             >
               Add to Pantry ({items.length} items)
             </ThemedText>
@@ -741,7 +750,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
   },
   toastText: {
-    color: "#FFFFFF", // hardcoded
     fontSize: 13,
     fontFamily: FontFamily.semiBold,
   },

@@ -139,8 +139,8 @@ is orange words on their light patch, 4.7:1.
 - **New token `onControl`**, the knob or tick drawn on `control`. Same as `backgroundRoot` in every set.
 - **New token `controlOff`**, `#85878D` light and `#7A7C83` dark: a switch that is off, and the outline of a
   text field. At least 3:1 on the page, because `border` is too faint to be the only sign of a control.
-- **Lemon in light, and all black, have black words,** so colour alone can't mark what is tappable. In
-  those sets suggestions get an outline and links inside a sentence are underlined. In every set a
+- **Lemon and all black have words in the text colour,** light and dark, so colour alone can't mark what is
+  tappable. In those sets suggestions get an outline and links inside a sentence are underlined. In every set a
   selected chip is filled (`accentSolid` with `onAccent`), not tinted.
 - **Colours read outside `useTheme()`** need moving by hand: 21 files besides `useTheme` import `Colors` directly (some
   only for its type), and 84 lines hold a fixed colour. Those that are right to stay fixed (the Google

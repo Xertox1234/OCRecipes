@@ -15,7 +15,11 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { usePressScale } from "@/hooks/usePressScale";
 import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
-import { getBackgroundColorForElevation, getBadgeColors } from "./card-utils";
+import {
+  getBackgroundColorForElevation,
+  getBadgeColors,
+  getCardBorder,
+} from "./card-utils";
 
 type BadgeVariant = "default" | "success" | "warning" | "error" | "info";
 
@@ -97,15 +101,18 @@ export function Card({
 
   const cardBackgroundColor = getBackgroundColorForElevation(elevation, theme);
 
-  const shadowStyle = isDark
-    ? {}
-    : {
-        shadowColor: "#000", // hardcoded
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 8,
-        elevation: 2,
-      };
+  const border = getCardBorder(elevation, isDark, theme);
+  // An outlined card needs no shadow, and in dark a shadow doesn't show.
+  const shadowStyle =
+    border || isDark
+      ? {}
+      : {
+          shadowColor: "#000", // hardcoded
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.08,
+          shadowRadius: 8,
+          elevation: 2,
+        };
 
   const content = (
     <>
@@ -174,6 +181,7 @@ export function Card({
     {
       backgroundColor: cardBackgroundColor,
     },
+    border,
     style,
   ];
 

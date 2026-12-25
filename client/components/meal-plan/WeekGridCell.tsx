@@ -201,11 +201,11 @@ export const WeekGridCell = React.memo(function WeekGridCell({
           importantForAccessibility="no-hide-descendants"
         >
           {cell.family.badge.kind === "shared" ? (
-            <Feather name="users" size={11} color={theme.buttonText} />
+            <Feather name="users" size={11} color={theme.onAccent} />
           ) : (
             <ThemedText
               maxScale={GRID_MAX_FONT_SCALE}
-              style={[styles.badgeInitial, { color: theme.buttonText }]}
+              style={[styles.badgeInitial, { color: theme.onAccent }]}
             >
               {cell.family.badge.initial}
             </ThemedText>

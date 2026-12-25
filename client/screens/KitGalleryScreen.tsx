@@ -109,7 +109,7 @@ function MotionLab() {
       </KitText>
       <View style={[styles.track, { backgroundColor: theme.surface }]}>
         <Animated.View
-          style={[styles.dot, { backgroundColor: theme.link }, dotStyle]}
+          style={[styles.dot, { backgroundColor: theme.control }, dotStyle]}
         />
       </View>
       <Row wrap>

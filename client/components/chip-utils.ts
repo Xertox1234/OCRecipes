@@ -2,11 +2,12 @@
  * Chip colours per variant and selected state. Extracted from Chip so a test
  * can check every label's contrast — no React or RN dependencies.
  */
-import { Colors, withOpacity } from "@/constants/theme";
+import type { AppTheme } from "@/constants/accents";
+import { withOpacity } from "@/constants/theme";
 
 export type ChipVariant = "outline" | "filled" | "tab" | "filter";
 
-type Theme = (typeof Colors)["light"];
+type Theme = AppTheme;
 
 export interface ChipVariantColors {
   backgroundColor: string;
@@ -86,33 +87,31 @@ export function getChipVariantColors(
         : withOpacity(theme.text, 0.06),
       borderWidth: 0,
       borderColor: "transparent",
-      textColor: selected ? theme.buttonText : theme.text,
+      textColor: selected ? theme.onAccent : theme.text,
     };
   }
 
-  // A chip can sit on any surface — page, card, secondary card, a Coach
-  // block's tinted panel — so wherever it carries `link` text its fill is the
-  // opaque `linkTintSolid`, never a translucent link tint (that picks up the
-  // surface below and fails 4.5:1 on backgroundSecondary and tinted panels).
   if (variant === "filter") {
     return {
       backgroundColor: selected
-        ? theme.linkTintSolid
+        ? theme.accentSolid
         : withOpacity(theme.text, 0.04),
       borderWidth: 1,
-      borderColor: selected ? theme.link : withOpacity(theme.text, 0.1),
-      textColor: selected ? theme.link : theme.textSecondary,
+      borderColor: selected ? theme.control : withOpacity(theme.text, 0.1),
+      textColor: selected ? theme.onAccent : theme.textSecondary,
     };
   }
 
   if (variant === "filled") {
-    // No border, so selected needs more than a fill change: it takes the
-    // tab variant's selected look.
+    // A chip can sit on any surface, so unselected it carries `link` text on
+    // the opaque `linkTintSolid`, never a translucent tint (that picks up the
+    // surface below and fails 4.5:1). Where `link` is plain text colour, only
+    // the outline says the chip can be tapped.
     return {
       backgroundColor: selected ? theme.accentSolid : theme.linkTintSolid,
-      borderWidth: 0,
-      borderColor: "transparent",
-      textColor: selected ? theme.buttonText : theme.link,
+      borderWidth: theme.linkLooksLikeText ? 1 : 0,
+      borderColor: theme.linkLooksLikeText ? theme.control : "transparent",
+      textColor: selected ? theme.onAccent : theme.link,
     };
   }
 
@@ -121,10 +120,10 @@ export function getChipVariantColors(
     // Unselected is see-through; Chip fades it with mixPremultiplied, so the
     // alpha-0 end's RGB never shows.
     backgroundColor: selected
-      ? theme.linkTintSolid
-      : withOpacity(theme.link, 0),
+      ? theme.accentSolid
+      : withOpacity(theme.accentSolid, 0),
     borderWidth: 1,
-    borderColor: theme.link,
-    textColor: selected ? theme.link : theme.text,
+    borderColor: theme.control,
+    textColor: selected ? theme.onAccent : theme.text,
   };
 }

@@ -197,7 +197,7 @@ export function RecipeFilterBar({
             >
               <ThemedText
                 maxScale={MAX_FONT_SCALE_CONSTRAINED}
-                style={[styles.filterBadgeText, { color: theme.buttonText }]}
+                style={[styles.filterBadgeText, { color: theme.onAccent }]}
               >
                 {activeFilterCount}
               </ThemedText>

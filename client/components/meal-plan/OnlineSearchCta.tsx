@@ -31,9 +31,6 @@ export function OnlineSearchCta({
   retryable = true,
 }: OnlineSearchCtaProps) {
   const { theme } = useTheme();
-  // Brand accent for text/icons/tints is `theme.link` (terracotta; see
-  // client/constants/theme.ts:19 — "Use `link` for text/icons/tints,
-  // accentSolid for fills"). There is NO `theme.primary` key — do not use one.
   const accent = theme.link;
 
   if (state === "hidden") return null;

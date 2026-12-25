@@ -50,7 +50,7 @@ puts them in the app, after both phones and the owner have said yes.
 | Modify `Toggle.tsx`                                                          | Our own switch. Only the Kit Gallery uses this file today |
 | Create `CheckCircle.tsx`, `Heart.tsx`, `Tabs.tsx`                            | Tick, heart, sliding choice                               |
 | Create `CountStepper.tsx`                                                    | Beside `Stepper`, which `ComposedCard` uses               |
-| Create `StringSlider.tsx`, `slider-line-utils.ts`                            | Beside `Slider` and `PortionRuler`, which are live too    |
+| Create `StringSlider.tsx`, `slider-line-utils.ts`                            | Beside `PortionRuler` (live) and `Slider` (Gallery only)  |
 | Create `SlideToLog.tsx`, `slide-to-log-utils.ts`                             | Throw to log, slide back to undo                          |
 | Create `WaitingLine.tsx`                                                     | A drawing with words beside it                            |
 | Create `ExpandCard.tsx`, `expand-card-utils.ts`                              | Row, parts, buttons                                       |
@@ -69,7 +69,9 @@ tests. When stage 4 has moved the last card off them, list them for the owner; d
 - [ ] **Step 1: Failing test** in `__tests__/motion.test.ts`: `KIT_SPRINGS` has exactly `snappy`, `settle`, `morph`,
       `string`; `string` is `{ damping: 7, stiffness: 900, mass: 1 }`; every spring states `mass`; for all but `string`,
       `damping / (2 * Math.sqrt(stiffness * mass))` is at least 0.79, which is what keeps them from visibly overshooting.
-- [ ] **Step 2: Watch it fail.** `npx vitest run client/components/kit/__tests__/motion.test.ts`
+      Update `client/constants/__tests__/kit-motion.test.ts` too: `NAMES` lists `string`, not `celebrate`, and `string` is
+      the one spring allowed to bounce.
+- [ ] **Step 2: Watch both fail.** `npx vitest run client/components/kit/__tests__/motion.test.ts client/constants/__tests__/kit-motion.test.ts`
 - [ ] **Step 3: Implement.** Remove `celebrate` from the type, the values and `KitGalleryScreen`'s list; add `string`.
 - [ ] **Step 4: Watch it pass. Commit** `feat(kit): the slider line's spring in, the bouncing one out`.
 

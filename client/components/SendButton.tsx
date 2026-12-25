@@ -57,7 +57,7 @@ export function SendButton({
         <Feather
           name="send"
           size={iconSize}
-          color={canSend ? theme.buttonText : theme.textSecondary}
+          color={canSend ? theme.onAccent : theme.textSecondary}
         />
       )}
     </PressableScale>

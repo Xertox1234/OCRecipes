@@ -1,6 +1,6 @@
 import { useContext, createContext } from "react";
 import { useColorScheme } from "react-native";
-import { Colors } from "@/constants/theme";
+import { DEFAULT_ACCENT, themeFor, type AccentId } from "@/constants/accents";
 
 type ThemePreference = "light" | "dark" | "system";
 
@@ -37,11 +37,13 @@ export function useTheme() {
     themeCtx?.colorScheme ?? (systemColorScheme === "dark" ? "dark" : "light");
 
   const isDark = resolvedColorScheme === "dark";
-  const theme = Colors[resolvedColorScheme];
+  const accent: AccentId = DEFAULT_ACCENT;
+  const theme = themeFor(resolvedColorScheme, accent);
 
   return {
     theme,
     isDark,
     colorScheme: resolvedColorScheme,
+    accent,
   };
 }

@@ -9,6 +9,13 @@ export const COVER_TITLE_PLACEHOLDER = "Untitled";
 /** Book proportion — the plate and the generated art both use 3:4. */
 export const COVER_ASPECT_RATIO = 3 / 4;
 
+/**
+ * The cloth of a cover with no art, and what is printed on it. A cover is an
+ * object with its own colours, so it never follows the chosen accent.
+ */
+export const COVER_CLOTH = "#B5451C"; // hardcoded: 5.5:1 under white
+export const COVER_INK = "#FFFFFF"; // hardcoded
+
 /** Plate width at rest, and while a field is focused (keyboard up). */
 export const COVER_WIDTH_RESTING = 232;
 export const COVER_WIDTH_COMPACT = 132;

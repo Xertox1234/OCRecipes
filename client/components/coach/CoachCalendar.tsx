@@ -129,7 +129,7 @@ function DayCell({
             (picked || date === today) && styles.strong,
             {
               color: picked
-                ? theme.buttonText
+                ? theme.onAccent
                 : toCome
                   ? theme.textSecondary
                   : theme.text,

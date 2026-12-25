@@ -150,11 +150,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
       style={[
         styles.card,
         { backgroundColor: theme.surface },
-        // Light mode lifts the card with a shadow; dark mode, where a shadow
-        // does not show, draws its edge.
-        isDark
-          ? { borderWidth: 1, borderColor: theme.border }
-          : styles.cardShadow,
+        { borderWidth: 1, borderColor: theme.border },
       ]}
     >
       <Pressable
@@ -202,7 +198,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
             <View
               style={[styles.addDisc, { backgroundColor: theme.accentSolid }]}
             >
-              <Feather name="plus" size={18} color={theme.buttonText} />
+              <Feather name="plus" size={18} color={theme.onAccent} />
             </View>
           </Pressable>
         ) : null}
@@ -286,14 +282,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     borderRadius: BorderRadius.card,
     overflow: "hidden",
-  },
-  cardShadow: {
-    // Same depth as the shared Card in light mode; dark mode separates by tone.
-    shadowColor: "#000", // hardcoded
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 1,
   },
   header: {
     flexDirection: "row",

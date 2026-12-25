@@ -38,6 +38,20 @@ export function getBackgroundColorForElevation(
   }
 }
 
+/**
+ * A `surface` card is white on a white page in light mode, so it needs a line.
+ * The other tiers have their own fill, and dark cards are lighter than the page.
+ */
+export function getCardBorder(
+  elevation: number,
+  isDark: boolean,
+  theme: { border: string },
+): { borderWidth: number; borderColor: string } | undefined {
+  return elevation === 1 && !isDark
+    ? { borderWidth: 1, borderColor: theme.border }
+    : undefined;
+}
+
 /** Badge background and text colors by variant. */
 export function getBadgeColors(
   variant: BadgeVariant,

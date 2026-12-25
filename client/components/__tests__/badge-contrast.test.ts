@@ -60,7 +60,7 @@ const surfaceNames = ["backgroundRoot", "surface"] as const;
 
 interface Case {
   label: string;
-  colorKey: keyof (typeof Colors)["light"];
+  colorKey: Exclude<keyof (typeof Colors)["light"], "linkLooksLikeText">;
   opacity: number;
 }
 

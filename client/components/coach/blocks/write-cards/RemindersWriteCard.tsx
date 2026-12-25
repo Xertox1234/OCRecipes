@@ -1,9 +1,10 @@
 import React from "react";
-import { Platform, StyleSheet, Switch, View } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
+import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { Spacing } from "@/constants/theme";
 import { remindersValues } from "@shared/lib/coach-write-card-math";
 import {
   REMINDER_LABELS,
@@ -59,13 +60,7 @@ export function RemindersWriteCard({ payload, edits, onEdit }: Props) {
                 nextValues[i] = next;
                 onEdit({ ...edits, on: nextValues });
               }}
-              trackColor={{
-                false: withOpacity(theme.textSecondary, 0.3),
-                true: theme.link,
-              }}
-              thumbColor={
-                Platform.OS === "android" ? theme.buttonText : undefined
-              }
+              {...switchColors(theme, values[i])}
             />
           </View>
         );

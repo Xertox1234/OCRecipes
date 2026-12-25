@@ -719,10 +719,7 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
           {canCook && (
             <PressableScale
               onPress={handleCookPress}
-              style={[
-                styles.cookButton,
-                { backgroundColor: theme.accentSolid },
-              ]}
+              style={[styles.cookButton, { backgroundColor: theme.text }]}
               accessibilityRole="button"
               accessibilityLabel="Start cooking"
               accessibilityHint={
@@ -734,10 +731,10 @@ export function RecipeDetailContent(props: RecipeDetailContentProps) {
               <Ionicons
                 name="restaurant-outline"
                 size={18}
-                color={theme.buttonText}
+                color={theme.backgroundRoot}
               />
               <ThemedText
-                style={[styles.cookButtonText, { color: theme.buttonText }]}
+                style={[styles.cookButtonText, { color: theme.backgroundRoot }]}
               >
                 Start Cooking
               </ThemedText>

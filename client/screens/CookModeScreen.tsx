@@ -171,14 +171,13 @@ export default function CookModeScreen() {
               </Text>
               <Pressable
                 onPress={refetch}
-                style={[
-                  styles.primaryButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.primaryButton, { backgroundColor: theme.text }]}
                 accessibilityRole="button"
                 accessibilityLabel="Try again"
               >
-                <Text style={[styles.primaryText, { color: theme.buttonText }]}>
+                <Text
+                  style={[styles.primaryText, { color: theme.backgroundRoot }]}
+                >
                   Try Again
                 </Text>
               </Pressable>
@@ -368,12 +367,12 @@ export default function CookModeScreen() {
           style={[
             styles.primaryButton,
             styles.footerPrimary,
-            { backgroundColor: theme.accentSolid },
+            { backgroundColor: theme.text },
           ]}
           accessibilityRole="button"
           accessibilityLabel={isLast ? "Finish cooking" : "Next step"}
         >
-          <Text style={[styles.primaryText, { color: theme.buttonText }]}>
+          <Text style={[styles.primaryText, { color: theme.backgroundRoot }]}>
             {isLast ? "Done" : "Next"}
           </Text>
         </Pressable>

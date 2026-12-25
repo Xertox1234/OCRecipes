@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Switch, View } from "react-native";
 
 import { ThemedText } from "@/components/ThemedText";
+import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing } from "@/constants/theme";
 import { useKitHaptics } from "./useKitHaptics";
@@ -48,12 +49,7 @@ export function Toggle({
         }}
         accessibilityLabel={label}
         accessibilityHint={hint}
-        trackColor={{
-          false: theme.backgroundTertiary,
-          true: theme.accentSolid,
-        }}
-        thumbColor={theme.surface}
-        ios_backgroundColor={theme.backgroundTertiary}
+        {...switchColors(theme, value)}
       />
     </View>
   );

@@ -77,7 +77,7 @@ export function GoalChart({ facts }: { facts: WeeklyFacts }) {
                 <ThemedText
                   style={[
                     styles.chipText,
-                    { color: selected ? theme.buttonText : theme.text },
+                    { color: selected ? theme.onAccent : theme.text },
                   ]}
                 >
                   {LABEL[n]}

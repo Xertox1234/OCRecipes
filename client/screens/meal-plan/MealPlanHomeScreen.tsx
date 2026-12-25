@@ -500,15 +500,13 @@ export default function MealPlanHomeScreen() {
                   importantForAccessibility="no-hide-descendants"
                   style={[
                     styles.expiringBadge,
-                    // accentSolid is the same in both themes, so white on it
-                    // stays 5.48:1; the dark theme's calorieAccent gave 2.31.
                     { backgroundColor: theme.accentSolid },
                   ]}
                 >
                   <ThemedText
                     style={[
                       styles.expiringBadgeText,
-                      { color: theme.buttonText },
+                      { color: theme.onAccent },
                     ]}
                   >
                     {action.badgeCount}

@@ -71,7 +71,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
   expanded = false,
   onToggleExpand,
 }: CarouselRecipeCardProps) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const cardWidth = useCarouselCardWidth();
   const { reducedMotion, screenReaderEnabled } = useAccessibility();
   const haptics = useHaptics();
@@ -204,10 +204,9 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
         layout={reducedMotion ? undefined : LinearTransition.duration(200)}
         style={[
           styles.card,
-          // One lifted surface for photo and text: a shadow in light, a
-          // hairline border in dark where a shadow can't show.
-          { backgroundColor: theme.surface, shadowColor: theme.text },
-          isDark && { borderWidth: 1, borderColor: theme.border },
+          // One outlined surface for photo and text.
+          { backgroundColor: theme.surface },
+          { borderWidth: 1, borderColor: theme.border },
         ]}
       >
         {/* Hero image */}
@@ -265,7 +264,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
             <View
               style={[
                 styles.remixBadge,
-                // Near-opaque (0.9) fill under a white icon — accentSolid (not
+                // Near-opaque (0.9) fill under the `onAccent` icon — accentSolid (not
                 // link) so the glyph clears contrast; the one withOpacity exception.
                 { backgroundColor: withOpacity(theme.accentSolid, 0.9) },
               ]}
@@ -275,7 +274,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
               <Ionicons
                 name="shuffle-outline"
                 size={10}
-                color="#FFFFFF" // hardcoded — always white on colored badge
+                color={theme.onAccent}
                 accessible={false}
               />
             </View>
@@ -387,11 +386,6 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: BorderRadius.card,
     overflow: "hidden",
-    // Shadow
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
   },
   imageContainer: {
     position: "relative",

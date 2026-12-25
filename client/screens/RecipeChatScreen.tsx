@@ -797,7 +797,7 @@ export default function RecipeChatScreen() {
               ) : (
                 <ThemedText
                   style={[
-                    isUser ? { color: theme.buttonText } : undefined,
+                    isUser ? { color: theme.onAccent } : undefined,
                     isError ? { color: theme.error } : undefined,
                   ]}
                 >

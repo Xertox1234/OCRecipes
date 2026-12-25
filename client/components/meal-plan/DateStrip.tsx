@@ -51,7 +51,7 @@ export const DateStripItem = React.memo(function DateStripItem({
       <ThemedText
         style={[
           styles.dateStripDayName,
-          { color: isSelected ? theme.buttonText : theme.textSecondary },
+          { color: isSelected ? theme.onAccent : theme.textSecondary },
         ]}
       >
         {dayName}
@@ -59,14 +59,14 @@ export const DateStripItem = React.memo(function DateStripItem({
       <ThemedText
         style={[
           styles.dateStripDayNum,
-          { color: isSelected ? theme.buttonText : theme.text },
+          { color: isSelected ? theme.onAccent : theme.text },
         ]}
       >
         {dayNum}
       </ThemedText>
       {hasItems && !isSelected && (
         <View
-          style={[styles.dateStripDot, { backgroundColor: theme.accentSolid }]}
+          style={[styles.dateStripDot, { backgroundColor: theme.control }]}
         />
       )}
     </PressableScale>

@@ -529,7 +529,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
   },
   browseButtonText: {
-    color: "#FFFFFF", // hardcoded — always white text on colored button
     fontSize: 15,
     fontFamily: FontFamily.semiBold,
   },

@@ -536,7 +536,7 @@ export default function NutritionDetailScreen() {
                 style={({ pressed }) => [
                   styles.manualSearchButton,
                   {
-                    backgroundColor: theme.accentSolid,
+                    backgroundColor: theme.text,
                     opacity: isSearching || !manualSearchQuery.trim() ? 0.5 : 1,
                   },
                   pressed && { opacity: 0.7 },
@@ -547,7 +547,10 @@ export default function NutritionDetailScreen() {
                 accessibilityRole="button"
               >
                 {isSearching ? (
-                  <ActivityIndicator size="small" color={theme.buttonText} />
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.backgroundRoot}
+                  />
                 ) : (
                   // Decorative — the Pressable's own accessibilityLabel above
                   // already conveys the action; hide the icon per
@@ -555,7 +558,7 @@ export default function NutritionDetailScreen() {
                   <Feather
                     name="arrow-right"
                     size={20}
-                    color={theme.buttonText}
+                    color={theme.backgroundRoot}
                     accessible={false}
                   />
                 )}

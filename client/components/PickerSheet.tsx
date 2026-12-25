@@ -145,8 +145,6 @@ interface PickerCreateFooterProps {
   createAccessibilityLabel: string;
   /** "New …" button border, icon and text. */
   accentColor: string;
-  /** Create button fill (carries `theme.buttonText`). */
-  fillColor: string;
 }
 
 /** The pickers' create-new footer: a "New …" button that opens a name input. */
@@ -164,7 +162,6 @@ export function PickerCreateFooter({
   isCreating,
   createAccessibilityLabel,
   accentColor,
-  fillColor,
 }: PickerCreateFooterProps) {
   const { theme } = useTheme();
 
@@ -195,7 +192,7 @@ export function PickerCreateFooter({
           style={[
             styles.createButton,
             {
-              backgroundColor: fillColor,
+              backgroundColor: theme.text,
               opacity: isCreating ? 0.6 : 1,
             },
           ]}
@@ -203,9 +200,11 @@ export function PickerCreateFooter({
           accessibilityLabel={createAccessibilityLabel}
         >
           {isCreating ? (
-            <ActivityIndicator size="small" color={theme.buttonText} />
+            <ActivityIndicator size="small" color={theme.backgroundRoot} />
           ) : (
-            <ThemedText style={{ color: theme.buttonText }}>Create</ThemedText>
+            <ThemedText style={{ color: theme.backgroundRoot }}>
+              Create
+            </ThemedText>
           )}
         </Pressable>
       </View>

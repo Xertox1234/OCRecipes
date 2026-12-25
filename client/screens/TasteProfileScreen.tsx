@@ -135,7 +135,7 @@ export default function TasteProfileScreen() {
             <ThemedText
               type="small"
               style={{
-                color: selectedIds.size > 0 ? theme.buttonText : theme.link,
+                color: selectedIds.size > 0 ? theme.onAccent : theme.link,
                 fontFamily: FontFamily.semiBold,
               }}
             >

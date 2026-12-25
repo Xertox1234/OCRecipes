@@ -51,7 +51,7 @@ export function YourWeekCard({
         </ThemedText>
         {unseen && (
           <View style={[styles.badge, { backgroundColor: theme.accentSolid }]}>
-            <ThemedText style={[styles.badgeText, { color: theme.buttonText }]}>
+            <ThemedText style={[styles.badgeText, { color: theme.onAccent }]}>
               New
             </ThemedText>
           </View>

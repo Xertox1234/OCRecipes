@@ -143,14 +143,18 @@ export default function RecipeTextImportScreen() {
             </ThemedText>
             <Pressable
               onPress={retry}
-              style={[
-                styles.actionButton,
-                { backgroundColor: theme.accentSolid },
-              ]}
+              style={[styles.actionButton, { backgroundColor: theme.text }]}
               accessibilityRole="button"
               accessibilityLabel="Try again"
             >
-              <ThemedText style={styles.actionButtonText}>Try Again</ThemedText>
+              <ThemedText
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.backgroundRoot },
+                ]}
+              >
+                Try Again
+              </ThemedText>
             </Pressable>
             <Pressable
               onPress={handleUrlImport}
@@ -201,7 +205,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   actionButtonText: {
-    color: "#FFFFFF", // hardcoded
     fontSize: 16,
     fontFamily: FontFamily.semiBold,
   },

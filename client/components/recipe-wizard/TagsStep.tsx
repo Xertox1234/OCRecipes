@@ -124,7 +124,7 @@ export default function TagsStep({ tags, setTags }: TagsStepProps) {
                   style={[
                     styles.chipText,
                     {
-                      color: isActive ? theme.buttonText : theme.text,
+                      color: isActive ? theme.onAccent : theme.text,
                     },
                   ]}
                 >

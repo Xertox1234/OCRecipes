@@ -475,11 +475,11 @@ export default function CoachCookPanel({
               style={[
                 styles.action,
                 styles.next,
-                { backgroundColor: theme.accentSolid },
+                { backgroundColor: theme.text },
               ]}
             >
               <ThemedText
-                style={[styles.strong, { color: theme.buttonText }]}
+                style={[styles.strong, { color: theme.backgroundRoot }]}
                 maxScale={MAX_FONT_SCALE_CONSTRAINED}
               >
                 {last ? "Done" : "Next"}

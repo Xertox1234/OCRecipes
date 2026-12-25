@@ -85,7 +85,7 @@ export const RecipeOffer = React.memo(function RecipeOffer({
               style={[
                 styles.button,
                 filled
-                  ? { backgroundColor: theme.accentSolid }
+                  ? { backgroundColor: theme.text }
                   : { borderWidth: 1, borderColor: theme.link },
                 !isActive && styles.inactive,
               ]}
@@ -93,7 +93,11 @@ export const RecipeOffer = React.memo(function RecipeOffer({
               <ThemedText
                 style={[
                   styles.buttonText,
-                  { color: filled ? theme.buttonText : theme.linkOnSecondary },
+                  {
+                    color: filled
+                      ? theme.backgroundRoot
+                      : theme.linkOnSecondary,
+                  },
                 ]}
               >
                 {label}

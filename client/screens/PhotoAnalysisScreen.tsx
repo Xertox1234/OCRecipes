@@ -375,10 +375,7 @@ export default function PhotoAnalysisScreen() {
                       disabled={selectedItems.size === 0}
                       loading={isConfirming || isPrepPending}
                       accessibilityLabel={`Log ${selectedItems.size} items to today`}
-                      style={[
-                        styles.primaryButton,
-                        { backgroundColor: theme.successSolid },
-                      ]}
+                      style={styles.primaryButton}
                     >
                       {`Log ${selectedItems.size} Item${selectedItems.size !== 1 ? "s" : ""} to Today`}
                     </Button>
@@ -416,10 +413,7 @@ export default function PhotoAnalysisScreen() {
                   <Button
                     onPress={handleGenerateRecipe}
                     accessibilityLabel="Generate recipe from detected ingredients"
-                    style={[
-                      styles.primaryButton,
-                      { backgroundColor: theme.successSolid },
-                    ]}
+                    style={styles.primaryButton}
                   >
                     Generate Recipe
                   </Button>
@@ -428,14 +422,10 @@ export default function PhotoAnalysisScreen() {
                 {/* Non-logging intents: Done button */}
                 {!showLogButton && (
                   <Button
+                    variant="secondary"
                     onPress={handleDone}
                     accessibilityLabel="Done"
-                    style={[
-                      styles.primaryButton,
-                      {
-                        backgroundColor: theme.backgroundSecondary,
-                      },
-                    ]}
+                    style={styles.primaryButton}
                   >
                     Done
                   </Button>

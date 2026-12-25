@@ -144,7 +144,7 @@ export function ScanFAB({ menuOpen, onOpen, onClose }: ScanFABProps) {
           },
         ]}
       >
-        <Feather name="plus" size={28} color={theme.buttonText} />
+        <Feather name="plus" size={28} color={theme.onAccent} />
       </AnimatedPressable>
     </>
   );
