@@ -39,6 +39,9 @@ import {
   CheckCircle,
   CountStepper,
   Heart,
+  LineDrawing,
+  StringSlider,
+  type LineShape,
   Tabs,
   Toggle,
   MacroBar,
@@ -318,6 +321,78 @@ function SolidControlsLab() {
           <Heart saved={saved} />
         </Row>
       </Pressable>
+    </Section>
+  );
+}
+
+const DRAWINGS: LineShape[] = [
+  "flat",
+  "jar",
+  "basket",
+  "pan",
+  "bowl",
+  "receipt",
+  "arrow",
+  "tick",
+];
+const PORTION_WORDS: Record<number, string> = {
+  0.5: "Half",
+  1: "One",
+  1.5: "1½",
+  2: "Double",
+};
+
+/** The line that draws, and the line that bends. */
+function LineLab() {
+  const { theme } = useTheme();
+  const [drawing, setDrawing] = useState(0);
+  const [working, setWorking] = useState(true);
+  const [portion, setPortion] = useState(1);
+  const [protein, setProtein] = useState(110);
+  return (
+    <Section title="The line">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Next drawing, now ${DRAWINGS[drawing]}`}
+        onPress={() => setDrawing((drawing + 1) % DRAWINGS.length)}
+        style={{ alignItems: "center" }}
+      >
+        <LineDrawing
+          shape={DRAWINGS[drawing]}
+          running={working}
+          width={180}
+          strokeWidth={4}
+        />
+      </Pressable>
+      <Row>
+        <LineDrawing shape={DRAWINGS[drawing]} width={40} strokeWidth={2.4} />
+        <LineDrawing
+          shape={DRAWINGS[drawing]}
+          width={40}
+          strokeWidth={2.4}
+          color={theme.text}
+        />
+      </Row>
+      <Toggle label="Working" value={working} onChange={setWorking} />
+      <StringSlider
+        label="How much did you have?"
+        value={portion}
+        min={0.5}
+        max={2}
+        step={0.25}
+        labels={(v) => PORTION_WORDS[v]}
+        format={(v) => v.toFixed(2)}
+        onChange={setPortion}
+      />
+      <StringSlider
+        label="Daily protein target"
+        value={protein}
+        min={50}
+        max={200}
+        step={5}
+        format={(v) => `${v} g`}
+        onChange={setProtein}
+      />
     </Section>
   );
 }
@@ -667,6 +742,7 @@ export default function KitGalleryScreen() {
 
       <NumbersLab />
       <SolidControlsLab />
+      <LineLab />
       <InputsLab />
 
       <FeedbackLab />

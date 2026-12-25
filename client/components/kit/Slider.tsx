@@ -16,7 +16,7 @@ import { positionFromValue, stepBy, valueFromPosition } from "./input-utils";
 
 const THUMB = 28;
 
-interface SliderProps {
+export interface SliderProps {
   label: string;
   value: number;
   min: number;
