@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import React from "react";
+import { renderHook, waitFor } from "@testing-library/react";
 import * as RN from "react-native";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { themeFor } from "@/constants/accents";
+import { ThemeProvider } from "@/context/ThemeContext";
 import { useTheme } from "../useTheme";
+
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: { getItem: vi.fn(), setItem: vi.fn() },
+}));
 
 describe("useTheme", () => {
   afterEach(() => {
@@ -54,5 +63,26 @@ describe("useTheme", () => {
     expect(lightResult.current.theme.text).not.toBe(
       darkResult.current.theme.text,
     );
+  });
+
+  it("is orange without a provider", () => {
+    vi.spyOn(RN, "useColorScheme").mockReturnValue("light");
+    const { result } = renderHook(() => useTheme());
+    expect(result.current.accent).toBe("orange");
+    expect(result.current.theme).toBe(themeFor("light", "orange"));
+  });
+
+  it("uses the saved colour in the saved light or dark", async () => {
+    vi.spyOn(RN, "useColorScheme").mockReturnValue("light");
+    vi.mocked(AsyncStorage.getItem).mockImplementation((key: string) =>
+      Promise.resolve(key === "@ocrecipes/accent" ? "herb" : "dark"),
+    );
+    const { result } = renderHook(() => useTheme(), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(ThemeProvider, null, children),
+    });
+    await waitFor(() => expect(result.current).not.toBeNull());
+    expect(result.current.accent).toBe("herb");
+    expect(result.current.theme).toBe(themeFor("dark", "herb"));
   });
 });

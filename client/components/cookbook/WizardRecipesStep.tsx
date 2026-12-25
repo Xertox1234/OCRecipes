@@ -263,7 +263,7 @@ function RecipeRow({
           styles.check,
           checked
             ? {
-                backgroundColor: theme.accentSolid,
+                backgroundColor: theme.control,
                 borderColor: theme.control,
               }
             : { borderColor: theme.border },
@@ -273,7 +273,7 @@ function RecipeRow({
           <Feather
             name="check"
             size={14}
-            color={theme.onAccent}
+            color={theme.onControl}
             accessible={false}
           />
         ) : null}

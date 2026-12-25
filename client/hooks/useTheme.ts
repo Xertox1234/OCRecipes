@@ -9,6 +9,8 @@ interface ThemeContextType {
   colorScheme: "light" | "dark";
   isDark: boolean;
   setPreference: (pref: ThemePreference) => Promise<void>;
+  accent: AccentId;
+  setAccent: (next: AccentId) => Promise<void>;
 }
 
 // Default context with undefined value - always exists so hooks can be called unconditionally
@@ -37,7 +39,7 @@ export function useTheme() {
     themeCtx?.colorScheme ?? (systemColorScheme === "dark" ? "dark" : "light");
 
   const isDark = resolvedColorScheme === "dark";
-  const accent: AccentId = DEFAULT_ACCENT;
+  const accent: AccentId = themeCtx?.accent ?? DEFAULT_ACCENT;
   const theme = themeFor(resolvedColorScheme, accent);
 
   return {
