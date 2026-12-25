@@ -9,6 +9,7 @@ import {
 import { PEOPLE, COMMUNITY, day } from "../lib/made-up/people";
 import { useMadeUpStorage } from "../lib/made-up/storage";
 import { storage } from "../../server/storage";
+import { civilDateToInstant } from "../../server/lib/civil-date";
 import { executeToolCall } from "../../server/services/coach-tools";
 
 const undo: (() => void)[] = [];
@@ -54,6 +55,24 @@ describe("the made-up people's storage", () => {
     expect(await ask("sam", "get_grocery_lists")).toContain("Salmon fillet");
     expect(await ask("sam", "get_daily_log_details")).toContain("Latte");
     expect(await ask("sam", "get_meal_plan")).toContain("Turkey bean chili");
+  });
+
+  // The app hides the figures of someone who seems to eat very little.
+  it("only lou eats too little to be shown figures", async () => {
+    for (const who of ["sam", "ada", "max", "lou"] as const) {
+      const found = await ask(who, "get_intake_history", { days: 7 });
+      expect(found, who).toContain(`"sensitive":${who === "lou"}`);
+    }
+  });
+
+  it("counts the week in sam's report from the food log", async () => {
+    const [report] = PEOPLE.sam.reports;
+    const logs = await storage.getDailyLogsInRange(
+      PEOPLE.sam.user.id,
+      civilDateToInstant(report.weekStart, EVAL_TZ),
+      civilDateToInstant(day(-3), EVAL_TZ),
+    );
+    expect(logs).toHaveLength(report.facts.mealsLogged);
   });
 
   it("calls a food frequent from the third time, as the app does", async () => {

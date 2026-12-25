@@ -5,7 +5,6 @@
  * their decision, card or no card, from the same checks. The other kinds
  * (food, reminders, family) get the standard result, that the card is shown.
  */
-import { GOAL_KEYS } from "@shared/schemas/coach-write-cards";
 import { isSafeCommunityRecipe } from "../../../server/lib/safe-community-recipe";
 import {
   groupPantryByKey,
@@ -18,6 +17,8 @@ import {
   type WriteCardOutcome,
   type WriteCardProposal,
 } from "../../../server/services/write-cards";
+import { goalRows } from "../../../server/services/write-cards/goals";
+import { planPantryRows } from "../../../server/services/write-cards/pantry";
 import { COMMUNITY, type Person } from "./people";
 
 type Proposal<K extends WriteCardProposal["kind"]> = Extract<
@@ -54,17 +55,11 @@ function planOutcome(p: Person, args: Proposal<"plan">): WriteCardOutcome {
 }
 
 function goalsOutcome(p: Person, args: Proposal<"goals">): WriteCardOutcome {
-  const current = {
+  const rows = goalRows(args, {
     calories: p.user.dailyCalorieGoal,
     protein: p.user.dailyProteinGoal,
     carbs: p.user.dailyCarbsGoal,
     fat: p.user.dailyFatGoal,
-  };
-  const rows = GOAL_KEYS.flatMap((key) => {
-    const proposed = args[key];
-    return proposed === undefined || proposed === current[key]
-      ? []
-      : [{ key, current: current[key], proposed }];
   });
   return {
     kind: "goals",
@@ -74,44 +69,12 @@ function goalsOutcome(p: Person, args: Proposal<"goals">): WriteCardOutcome {
 }
 
 function pantryOutcome(p: Person, args: Proposal<"pantry">): WriteCardOutcome {
-  const touched = new Set<number>();
-  const rows = args.changes.flatMap((c) => {
-    if (c.action === "add") {
-      return [
-        pantryRowLine({
-          action: "add",
-          name: c.name,
-          quantity: c.quantity ?? null,
-          unit: c.unit ?? null,
-          itemId: null,
-          held: null,
-          all: false,
-          expiresInDays: null,
-        }),
-      ];
-    }
-    const held = p.pantry.find((i) => i.id === c.itemId);
-    if (!held || touched.has(held.id)) return [];
-    touched.add(held.id);
-    const quantity = c.action === "use" && !c.all ? (c.quantity ?? null) : null;
-    return [
-      pantryRowLine({
-        action: c.action,
-        name: held.name,
-        quantity,
-        unit: held.unit,
-        itemId: held.id,
-        held: held.quantity,
-        all: c.action === "use" && quantity === null,
-        expiresInDays: null,
-      }),
-    ];
-  });
+  const { payload, dropped } = planPantryRows(args, p.pantry);
   return {
     kind: "pantry",
-    shown: rows.length > 0,
-    rows,
-    dropped: args.changes.length - rows.length,
+    shown: payload !== null,
+    rows: (payload?.rows ?? []).map(pantryRowLine),
+    dropped,
   };
 }
 

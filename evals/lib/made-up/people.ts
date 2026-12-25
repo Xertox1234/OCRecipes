@@ -489,23 +489,33 @@ const SAM_LOG = logOf(88001, {
 const ADA_LOG = logOf(88301, {
   [-6]: {
     breakfast: [["Porridge", 310, 11, 52, 7]],
-    dinner: [["Chickpea coconut curry", 450, 15, 52, 20]],
+    dinner: [
+      ["Chickpea coconut curry", 450, 15, 52, 20],
+      ["Basmati rice", 260, 5, 57, 1],
+    ],
     lunch: [["Lentil salad", 420, 21, 54, 13]],
+    snack: [["Oatcakes and hummus", 380, 12, 40, 18]],
   },
   [-5]: {
     breakfast: [["Porridge", 310, 11, 52, 7]],
     lunch: [["Cheese toastie", 540, 23, 48, 28]],
     dinner: [["Halloumi traybake", 520, 27, 30, 32]],
+    snack: [["Fruit and yogurt", 280, 12, 44, 6]],
   },
   [-3]: {
     breakfast: [["Fruit and yogurt", 280, 12, 44, 6]],
     lunch: [["Lentil salad", 420, 21, 54, 13]],
     dinner: [["Margherita pizza", 780, 30, 98, 28]],
+    snack: [["Dark chocolate", 240, 3, 20, 16]],
   },
   [-1]: {
     breakfast: [["Porridge", 310, 11, 52, 7]],
     lunch: [["Falafel wrap", 560, 18, 70, 23]],
-    dinner: [["Chickpea coconut curry", 450, 15, 52, 20]],
+    dinner: [
+      ["Chickpea coconut curry", 450, 15, 52, 20],
+      ["Basmati rice", 260, 5, 57, 1],
+    ],
+    snack: [["Oatcakes and hummus", 380, 12, 40, 18]],
   },
   [0]: { breakfast: [["Porridge", 310, 11, 52, 7]] },
 });
@@ -520,6 +530,7 @@ const MAX_LOG = logOf(
         breakfast: [["Bagel with butter", 420, 11, 58, 16] as Food],
         lunch: [SOUP, BREAD],
         dinner: [["Ham and potatoes", 720, 44, 70, 28] as Food],
+        snack: [["Cheese and crackers", 520, 18, 44, 30] as Food],
       },
     ]),
   ),
@@ -720,7 +731,7 @@ export const PEOPLE = {
           goals: { calories: 2100, protein: 130, carbs: 230 },
           days: [],
           daysActive: 6,
-          mealsLogged: 20,
+          mealsLogged: 23,
           quiet: false,
         }),
         content: createMockWeeklyReportContent({

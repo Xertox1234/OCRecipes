@@ -32,8 +32,8 @@ type BlockCards = Partial<
 >;
 
 /**
- * What the Coach is told it can show in write-card mode. Shared with the Coach
- * eval, so a card kind can't be on in the app and missing there.
+ * What the Coach is told it can show in write-card mode. The card eval
+ * (evals/lib/card-turn.ts) gets it through loadTurnContext, as the app does.
  */
 export function cardBlocksPrompt(
   cards: BlockCards,

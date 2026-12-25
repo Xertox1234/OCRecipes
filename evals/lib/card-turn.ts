@@ -96,7 +96,7 @@ export interface CardTurnReply {
   /** Save cards the app would not make, as the Coach was told. */
   saveRefused: string[];
   composed?: { made: true } | { made: false; refused: ComposedRefusal };
-  /** What the app would draw. */
+  /** What the app would draw, but for a save card, which is never built. */
   blocks: CoachBlock[];
   toolCalls: { name: string; args: unknown }[];
   toolResults: { name: string; result: unknown }[];
@@ -296,7 +296,10 @@ async function cardTurn(
     ...(parsed.labelCompare ? ["label_compare"] : []),
     ...(parsed.weeklyReport ? ["weekly_report"] : []),
     ...(parsed.layout ? ["layout"] : []),
-    ...(saveCard && !reply.safetyOverridden ? [`save_${saveCard}`] : []),
+    // The app makes a save card only for a reply that says something.
+    ...(saveCard && raw.trim() && !reply.safetyOverridden
+      ? [`save_${saveCard}`]
+      : []),
     ...(offered ? ["recipe_offer"] : []),
   ];
 

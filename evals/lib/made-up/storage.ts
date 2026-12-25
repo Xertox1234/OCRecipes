@@ -20,7 +20,7 @@ import {
 } from "../../../server/services/recipe-search";
 import { storage } from "../../../server/storage";
 import { getDayBounds } from "../../../server/storage/helpers";
-import { COMMUNITY, PEOPLE, type Person, type PlannedRow } from "./people";
+import { COMMUNITY, PEOPLE, day, type Person, type PlannedRow } from "./people";
 
 const everyone: Person[] = Object.values(PEOPLE);
 
@@ -254,7 +254,13 @@ const madeUp = {
       )
       .slice(0, opts.limit)
       .map((l) => ({
-        ...createMockGroceryList({ id: l.id, userId, title: l.title }),
+        ...createMockGroceryList({
+          id: l.id,
+          userId,
+          title: l.title,
+          dateRangeStart: day(-2),
+          dateRangeEnd: day(4),
+        }),
         items: l.open
           .map(([name, quantity, unit], i) =>
             createMockGroceryListItem({

@@ -349,6 +349,33 @@ describe("runCardTurn", () => {
       });
     });
 
+    it("is refused as the app does: a goal off its grid, an unclear amount", async () => {
+      const { r } = await propose(
+        "sam",
+        { kind: "goals", args: { protein: 131 } },
+        {
+          kind: "pantry",
+          args: {
+            changes: [{ action: "use", itemId: 61001, quantity: "half" }],
+          },
+        },
+      );
+      expect(r).toMatchObject({
+        asked: [],
+        saveRefused: ["save_goals", "save_pantry"],
+      });
+    });
+
+    it("is not made for a reply without words", async () => {
+      const r = await turn(
+        "Plan the chili",
+        says(([, , , , , , , options]) =>
+          options!.onWriteCardProposal!(plan({ source: "mine", id: 4106 })),
+        ),
+      );
+      expect(r).toMatchObject({ kind: "empty", asked: [] });
+    });
+
     it("keeps an earlier card when a later one is refused", async () => {
       const { r } = await propose("sam", plan({ source: "mine", id: 4106 }), {
         kind: "goals",
