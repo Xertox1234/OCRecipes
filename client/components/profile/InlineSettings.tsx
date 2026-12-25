@@ -130,7 +130,7 @@ export const InlineSettings = React.memo(function InlineSettings({
                 value={family.value}
                 onValueChange={family.onToggle}
                 disabled={family.disabled}
-                {...switchColors(theme)}
+                {...switchColors(theme, family.value)}
               />
             </View>
             <View style={[styles.divider, { backgroundColor: theme.border }]} />

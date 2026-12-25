@@ -220,7 +220,7 @@ export default function CoachRemindersScreen() {
                     accessibilityHint={item.description}
                     value={isEnabled}
                     onValueChange={() => handleToggle(item.key, isMuted)}
-                    {...switchColors(theme)}
+                    {...switchColors(theme, isEnabled)}
                     disabled={isUpdatingMute}
                   />
                 </View>

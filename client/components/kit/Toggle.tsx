@@ -49,7 +49,7 @@ export function Toggle({
         }}
         accessibilityLabel={label}
         accessibilityHint={hint}
-        {...switchColors(theme)}
+        {...switchColors(theme, value)}
       />
     </View>
   );

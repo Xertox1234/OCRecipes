@@ -141,7 +141,7 @@ function SettingsCard() {
                     },
                   );
                 }}
-                {...switchColors(theme)}
+                {...switchColors(theme, shown[s.key])}
               />
             </View>
             {i < SETTINGS.length - 1 && (

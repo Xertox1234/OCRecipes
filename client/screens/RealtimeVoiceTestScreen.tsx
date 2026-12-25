@@ -284,7 +284,7 @@ export default function RealtimeVoiceTestScreen() {
           value={speaker}
           onValueChange={toggleSpeaker}
           accessibilityLabel="Loudspeaker"
-          {...switchColors(theme)}
+          {...switchColors(theme, speaker)}
         />
       </View>
 

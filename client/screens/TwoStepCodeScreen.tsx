@@ -118,7 +118,7 @@ export default function TwoStepCodeScreen({ route, navigation }: Props) {
               disabled={busy}
               accessibilityLabel={TRUST_LABEL}
               accessibilityHint="For 90 days, signing in with your password on this phone won't ask for a code"
-              {...switchColors(theme)}
+              {...switchColors(theme, trust)}
             />
           </View>
         ) : null}

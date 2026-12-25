@@ -60,7 +60,7 @@ export function RemindersWriteCard({ payload, edits, onEdit }: Props) {
                 nextValues[i] = next;
                 onEdit({ ...edits, on: nextValues });
               }}
-              {...switchColors(theme)}
+              {...switchColors(theme, values[i])}
             />
           </View>
         );
