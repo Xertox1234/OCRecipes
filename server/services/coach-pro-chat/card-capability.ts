@@ -1,4 +1,5 @@
 import type { CoachIntent } from "../coach-intent-classifier";
+import type { CardTurnFlags } from "./card-request";
 import type { CoachChatParams } from "./types";
 
 /** The card kinds the app can opt into beyond the always-on write cards. */
@@ -38,7 +39,9 @@ export interface CardCapability {
 }
 
 /** Write cards ride on Coach Pro's blocks; the free tier never gets them. */
-export function deriveCardCapability(params: CoachChatParams): CardCapability {
+export function deriveCardCapability(
+  params: CardTurnFlags & Pick<CoachChatParams, "isCoachPro">,
+): CardCapability {
   const enabled = !!params.writeCards && params.isCoachPro;
   const on = (flag?: boolean) => enabled && !!flag;
   const kinds = new Set<OptionalCardKind>();
