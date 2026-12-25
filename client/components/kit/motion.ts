@@ -120,3 +120,36 @@ const DROP_FULL = {
 export function dropTransitions(reducedMotion: boolean) {
   return reducedMotion ? DOCK_REDUCED : DROP_FULL;
 }
+
+const ROW_GAP_MS = 34;
+/** Past this many, rows land together: a long list must not keep you waiting. */
+const MAX_LANDING_ROWS = 12;
+
+const { damping, stiffness, mass } = KIT_SPRINGS.settle as Required<
+  Pick<WithSpringConfig, "damping" | "stiffness" | "mass">
+>;
+const EXPAND_LAYOUT = LinearTransition.springify()
+  .damping(damping)
+  .stiffness(stiffness)
+  .mass(mass);
+const EXPAND_ROWS = Array.from({ length: MAX_LANDING_ROWS }, (_, i) =>
+  FadeInDown.springify()
+    .damping(damping)
+    .stiffness(stiffness)
+    .mass(mass)
+    .delay(i * ROW_GAP_MS),
+);
+
+/**
+ * A card opening a part (`ExpandCard`): the outline grows with `settle` and
+ * the part's rows land one after another. Nothing under Reduce Motion.
+ */
+export function expandTransitions(reducedMotion: boolean) {
+  return {
+    layout: reducedMotion ? undefined : EXPAND_LAYOUT,
+    row: (index: number) =>
+      reducedMotion
+        ? undefined
+        : EXPAND_ROWS[Math.min(index, MAX_LANDING_ROWS - 1)],
+  };
+}
