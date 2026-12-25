@@ -52,9 +52,10 @@ export default function AiSharingScreen({
   // the words must not change while a new yes closes the screen.
   const [asksAgain] = useState(() => !!status && isAiSharingOutdated(status));
 
-  // On top of the app, it closes itself.
+  /** On to the next step of onboarding; on top of the app, it closes itself. */
   const close = () => {
-    if (navigation.canGoBack()) navigation.goBack();
+    if (onAnswered) onAnswered();
+    else if (navigation.canGoBack()) navigation.goBack();
   };
 
   // Promise handlers, not try/finally: React Compiler does not compile a
@@ -64,8 +65,7 @@ export default function AiSharingScreen({
     answer(allowed).then(
       () => {
         setSaving(false);
-        if (onAnswered) onAnswered();
-        else close();
+        close();
       },
       (err: unknown) => {
         setSaving(false);

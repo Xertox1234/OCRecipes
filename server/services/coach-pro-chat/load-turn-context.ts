@@ -59,6 +59,8 @@ export interface TurnContext {
    * so card text is never saved as a note. The same array on the free tier.
    */
   replyHistory: PromptMessage[];
+  /** The saved messages `replyHistory` holds, after trimming. */
+  replyMessageIds: number[];
   /** Non-opening-brief rows in `history`; ≤ 1 means the first user turn. */
   turnCount: number;
   questionHash: string | null;
@@ -237,6 +239,7 @@ export async function loadTurnContext(
   // Drop oldest tool-result messages first, then oldest assistant messages,
   // to keep total history under the budget. The last user message is always
   // preserved.
+  const untrimmed = replyHistory;
   const plainHistory = messageHistory;
   messageHistory = truncateHistoryToBudget(
     messageHistory,
@@ -248,6 +251,12 @@ export async function loadTurnContext(
     replyHistory === plainHistory
       ? messageHistory
       : truncateHistoryToBudget(replyHistory, DEFAULT_HISTORY_TOKEN_BUDGET);
+
+  // Trimming drops whole messages and keeps the rest as they are.
+  const kept = new Set(replyHistory);
+  const replyMessageIds = keptRows
+    .filter((_, i) => kept.has(untrimmed[i]))
+    .map((m) => m.id);
 
   // Check cache for predefined questions (no screenContext = universal answer).
   // Pro responses are excluded because they inject a per-user notebook and
@@ -293,6 +302,7 @@ export async function loadTurnContext(
     context,
     messageHistory,
     replyHistory,
+    replyMessageIds,
     turnCount,
     questionHash,
     cachedResponse,

@@ -65,17 +65,21 @@ const SAVED_CLAUSE_IN_TEXT = new RegExp(
 );
 
 /**
- * `text` on one line, sanitised, and without the words only the record may
- * use: its opener and "saved from its buttons". They go last and until none
- * is left: joining lines or removing one copy can put another together.
+ * `text` without the words only the record may use: its opener and "saved
+ * from its buttons". Repeated until none is left: joining lines or removing
+ * one copy can put another together.
  */
-function oneLineWithoutOpener(text: string, max: number): string {
-  let out = sanitizeSingleLineField(text, max);
+function withoutRecordWords(text: string): string {
+  let out = text;
   for (let before = ""; before !== out; ) {
     before = out;
     out = out.replace(OPENER, "").replace(SAVED_CLAUSE_IN_TEXT, "");
   }
   return out;
+}
+
+function oneLineWithoutOpener(text: string, max: number): string {
+  return withoutRecordWords(sanitizeSingleLineField(text, max));
 }
 
 /**
@@ -348,7 +352,10 @@ function composedPartText(part: ComposedPart): string {
 }
 
 function composedPartsText(parts: readonly ComposedPart[]): string {
-  return parts.map(composedPartText).filter(Boolean).join("; ");
+  // Joined fields can put the record's words together again.
+  return withoutRecordWords(
+    parts.map(composedPartText).filter(Boolean).join("; "),
+  );
 }
 
 /**

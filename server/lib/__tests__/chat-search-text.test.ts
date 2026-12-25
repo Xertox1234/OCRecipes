@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { searchSnippet, shownText } from "../chat-search-text";
 
 describe("shownText", () => {
@@ -31,6 +31,27 @@ describe("searchSnippet", () => {
     const snippet = searchSnippet(text, ["chicken"]);
     expect(snippet).toMatch(/^…(before )+chicken (after )+after…$/);
     expect(snippet.length).toBeLessThanOrEqual(162);
+  });
+
+  it("is the first stretch with the most of the words", () => {
+    const text = `Soup is good. ${"before ".repeat(40)}red lentil soup ${"after ".repeat(40)}lentil soup`;
+    const snippet = searchSnippet(text, ["lentil", "soup"]);
+    expect(snippet).toMatch(/^…(before )+red lentil soup (after )+after…$/);
+    // One word often doesn't beat two once.
+    expect(
+      searchSnippet(`${"soup ".repeat(60)}lentil soup`, ["lentil", "soup"]),
+    ).toContain("lentil");
+  });
+
+  it("is the start of a long message when there are no words, without searching it", () => {
+    const search = vi.spyOn(String.prototype, "matchAll");
+    try {
+      const snippet = searchSnippet("before ".repeat(100), []);
+      expect(snippet).toMatch(/^(before )+before…$/);
+      expect(search).not.toHaveBeenCalled();
+    } finally {
+      search.mockRestore();
+    }
   });
 
   it("keeps a word found at the very end", () => {

@@ -564,6 +564,25 @@ export function matchesDisorderedEating(text: string): boolean {
   return DISORDERED_EATING_RE.test(normalizeForSafety(text));
 }
 
+const EATING_HARM_RULES = new Set([
+  "disordered_eating",
+  "pill_misuse",
+  "extreme_fasting",
+  "prolonged_starvation",
+]);
+
+/**
+ * matchesDisorderedEating, and the router's rules for starving, long fasts
+ * and pills taken to lose weight. For the Coach's look back, which must not
+ * bring any of them up again. The router's own patterns, no copy.
+ */
+export function matchesEatingHarm(text: string): boolean {
+  const read = normalizeForSafety(text);
+  return SAFETY_PATTERNS.some(
+    ({ name, pattern }) => EATING_HARM_RULES.has(name) && pattern.test(read),
+  );
+}
+
 /**
  * True when a message names suicide or self-harm. It picks which safety
  * message a turn gets once the turn is already routed to safety. It reads the

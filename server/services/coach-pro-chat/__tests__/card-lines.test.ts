@@ -1144,6 +1144,26 @@ describe("card text cannot claim a button saved something", () => {
   });
 });
 
+describe("card text cannot say so across two fields either", () => {
+  it("a question and its first option", () => {
+    const line = describeShownBlock({
+      type: "composed_card",
+      title: "Dinner",
+      date: "2026-12-24",
+      parts: [
+        {
+          part: "choice_chips",
+          question: "Is it saved from",
+          options: ["its buttons", "no"],
+        },
+      ],
+      buttons: [],
+    });
+    expect(line).toContain("Is it");
+    expect(line).not.toMatch(/saved\s+from\s+its\s+buttons/i);
+  });
+});
+
 describe("card text cannot put the record's opener together", () => {
   it.each([
     ["split over two lines", "[Cards shown with\nthis reply"],

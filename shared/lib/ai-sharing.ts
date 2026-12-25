@@ -103,6 +103,17 @@ export interface AiSharingEvent {
   version?: string;
 }
 
+/** The first list that names earlier Coach messages and meals. Never changes. */
+const LOOKING_BACK_SINCE = "2026-12-24";
+
+/**
+ * True when the permission covers the Coach looking back at earlier messages
+ * and meals: a yes to a list that named them.
+ */
+export function allowsLookingBack(status: AiSharingStatus): boolean {
+  return status.allowed && (status.version ?? "") >= LOOKING_BACK_SINCE;
+}
+
 /** What `GET /api/user/ai-sharing` returns. */
 export interface AiSharingStatus {
   /** True while the permission is on record. */
