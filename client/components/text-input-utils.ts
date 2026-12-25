@@ -124,3 +124,35 @@ export function getFloatedLabelBounds(g: LabelledInputGeometry): {
     bottom: boxTop + centerInset + scaledHeight,
   };
 }
+
+/**
+ * How far a floating label follows the system text size: 2x is the 200% that
+ * WCAG 1.4.4 asks for. Past that a name such as "Confirm password" no longer
+ * fits its field; the value itself keeps growing.
+ */
+export const LABEL_MAX_FONT_SCALE = 2;
+
+/**
+ * The label's vertical numbers at a system text size.
+ *
+ * The label grows with the text but its row above the value (`inputPaddingTop`)
+ * is a fixed 26pt, so from about 1.15x the floated label printed over the
+ * value. `extraTop` is the room the field adds above the value; the label
+ * rests that much lower and floats up to the same top edge as at 1x.
+ */
+export function scaledLabelGeometry(fontScale: number): {
+  extraTop: number;
+  labelRestTop: number;
+  labelFloatTranslateY: number;
+} {
+  const g = LABELLED_INPUT_GEOMETRY;
+  const growth = Math.min(Math.max(fontScale, 1), LABEL_MAX_FONT_SCALE) - 1;
+  const extraTop = growth * g.labelLineHeight * g.labelFloatScale;
+  // A taller label also shrinks further toward its own middle as it floats.
+  const extraInset = (growth * g.labelLineHeight * (1 - g.labelFloatScale)) / 2;
+  return {
+    extraTop,
+    labelRestTop: g.labelRestTop + extraTop,
+    labelFloatTranslateY: g.labelFloatTranslateY - extraTop - extraInset,
+  };
+}

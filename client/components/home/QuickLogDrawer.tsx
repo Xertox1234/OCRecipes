@@ -283,6 +283,8 @@ export function QuickLogDrawer({
       <FocusField
         focus={inputFocus}
         label={INPUT_LABEL}
+        // Stops before the submit (36), mic (44) and camera (36) buttons.
+        labelRight={Spacing.sm + 36 + 44 + 36 + Spacing.xs * 3}
         hasValue={session.inputText.length > 0}
         style={[
           styles.inputRow,

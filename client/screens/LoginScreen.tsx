@@ -662,6 +662,8 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: "row",
+    // At large text the link drops under the question.
+    flexWrap: "wrap",
     justifyContent: "center",
     alignItems: "center",
     gap: Spacing.sm,

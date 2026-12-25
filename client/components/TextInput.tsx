@@ -111,6 +111,14 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(
       containerFlat.padding;
     const containerLeft =
       typeof containerPadding === "number" ? containerPadding : Spacing.md;
+    const containerPaddingRight =
+      containerFlat.paddingRight ??
+      containerFlat.paddingHorizontal ??
+      containerFlat.padding;
+    const containerRight =
+      typeof containerPaddingRight === "number"
+        ? containerPaddingRight
+        : Spacing.md;
     const textInset = leftIcon ? ICON_SIZE + Spacing.sm : Spacing.lg;
 
     const placeholderColor = theme.textSecondary;
@@ -125,6 +133,7 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(
         ]}
         label={label}
         labelLeft={containerLeft + textInset}
+        labelRight={containerRight + (rightIcon ? ICON_SIZE + Spacing.sm : 0)}
         hasValue={effectiveValue.length > 0}
         error={hasError}
       >

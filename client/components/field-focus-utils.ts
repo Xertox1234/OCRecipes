@@ -81,16 +81,38 @@ export function splitFieldStyle(style: object): {
  */
 export const FIELD_INPUT_FILL: TextStyle = { flexGrow: 1, flexShrink: 1 };
 
+/** The type size `LABELLED_INPUT_GEOMETRY`'s 18pt value line was drawn for. */
+const LABELLED_BASE_FONT_SIZE = 14;
+
 /**
- * The value text's vertical padding and line height under a floated label —
- * spread into a labelled input's own text style (a wrapper field whose inner
- * input has `focusRing={false}`), so the value sits under the label's row.
+ * The value text's vertical padding and line height under a floated label, for
+ * a value drawn at `fontSize`. Larger type gets a line in the same proportion
+ * (18pt cut the top off 16pt type); the space below gives that up, so the
+ * field keeps its height.
  */
-export const LABELLED_INPUT_TEXT: TextStyle = {
-  paddingTop: LABELLED_INPUT_GEOMETRY.inputPaddingTop,
-  paddingBottom: LABELLED_INPUT_GEOMETRY.inputPaddingBottom,
-  lineHeight: LABELLED_INPUT_GEOMETRY.inputLineHeight,
-};
+export function labelledInputText(fontSize: number): {
+  paddingTop: number;
+  paddingBottom: number;
+  lineHeight: number;
+} {
+  const g = LABELLED_INPUT_GEOMETRY;
+  const lineHeight = Math.max(
+    g.inputLineHeight,
+    Math.round((fontSize * g.inputLineHeight) / LABELLED_BASE_FONT_SIZE),
+  );
+  return {
+    paddingTop: g.inputPaddingTop,
+    paddingBottom: g.inputPaddingBottom - (lineHeight - g.inputLineHeight),
+    lineHeight,
+  };
+}
+
+/**
+ * `labelledInputText` at the usual 14pt — spread into a labelled input's own
+ * text style (a wrapper field whose inner input has `focusRing={false}`), so
+ * the value sits under the label's row.
+ */
+export const LABELLED_INPUT_TEXT = labelledInputText(LABELLED_BASE_FONT_SIZE);
 
 /**
  * The input's text style once a floating label sits in its field: the value
@@ -104,7 +126,10 @@ export function labelFieldText(text: TextStyle): {
 } {
   const left = text.paddingLeft ?? text.paddingHorizontal ?? text.padding;
   return {
-    text: { ...text, ...LABELLED_INPUT_TEXT },
+    text: {
+      ...text,
+      ...labelledInputText(text.fontSize ?? LABELLED_BASE_FONT_SIZE),
+    },
     labelLeft: typeof left === "number" ? left : 0,
   };
 }

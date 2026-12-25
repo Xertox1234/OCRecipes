@@ -21,7 +21,7 @@ import { InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { FocusField } from "@/components/FocusField";
 import { useFieldFocus } from "@/components/useFieldFocus";
-import { LABELLED_INPUT_TEXT } from "@/components/field-focus-utils";
+import { labelledInputText } from "@/components/field-focus-utils";
 import {
   LABELLED_INPUT_GEOMETRY,
   resolvePlaceholder,
@@ -167,8 +167,8 @@ export default function RecipeBrowserScreen() {
 
   const [searchText, setSearchText] = useState(searchQuery || "");
   const searchFocus = useFieldFocus();
-  // The floating label cannot be capped or bounded from here, so at large text
-  // the hint moves into the input, which ends before the microphone.
+  // At large text a short hint in the input replaces the floating label: the bar
+  // needs no label row, and the input ends before the microphone.
   const largeText = stackCardRow(useWindowDimensions().fontScale);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [filters, setFilters] = useState<RecipeFilters>(DEFAULT_FILTERS);
@@ -726,7 +726,7 @@ export default function RecipeBrowserScreen() {
             onBlur={searchFocus.onBlur}
             style={[
               styles.searchInput,
-              largeText ? styles.searchInputLargeText : LABELLED_INPUT_TEXT,
+              largeText ? styles.searchInputLargeText : labelledInputText(15),
               { color: theme.text },
             ]}
             // The label rests where the placeholder would; it shows once floated.

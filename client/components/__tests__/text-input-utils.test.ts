@@ -8,6 +8,8 @@ import {
   getFloatedLabelBounds,
   getInputFirstLineBounds,
   getContainerContentHeight,
+  scaledLabelGeometry,
+  LABEL_MAX_FONT_SCALE,
 } from "../text-input-utils";
 
 describe("shouldFloatLabel", () => {
@@ -105,6 +107,40 @@ describe("labelled input geometry", () => {
       5,
     );
   });
+});
+
+describe("scaledLabelGeometry", () => {
+  const g = LABELLED_INPUT_GEOMETRY;
+
+  it("changes nothing at the normal text size or smaller", () => {
+    for (const fontScale of [0.82, 1]) {
+      expect(scaledLabelGeometry(fontScale)).toEqual({
+        extraTop: 0,
+        labelRestTop: g.labelRestTop,
+        labelFloatTranslateY: g.labelFloatTranslateY,
+      });
+    }
+  });
+
+  // iOS runs to 3.12x; the label stops growing at LABEL_MAX_FONT_SCALE.
+  it.each([1.12, 1.35, 1.64, 2, 2.35, 3.12])(
+    "keeps the floated label clear of the value at %sx text",
+    (fontScale) => {
+      const scaled = scaledLabelGeometry(fontScale);
+      const floated = getFloatedLabelBounds({
+        ...g,
+        labelRestTop: scaled.labelRestTop,
+        labelFloatTranslateY: scaled.labelFloatTranslateY,
+        labelLineHeight:
+          g.labelLineHeight * Math.min(fontScale, LABEL_MAX_FONT_SCALE),
+      });
+      const valueTop = g.inputPaddingTop + scaled.extraTop;
+      expect(valueTop - floated.bottom).toBeGreaterThanOrEqual(2);
+      expect(floated.top).toBeGreaterThanOrEqual(0);
+      // At rest it still sits on the value's own line.
+      expect(scaled.labelRestTop).toBe(valueTop);
+    },
+  );
 });
 
 describe("resolveInputAccessibilityLabel", () => {
