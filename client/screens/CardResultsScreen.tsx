@@ -8,7 +8,8 @@
  * clock reads the eval's day while the screen is open.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ChatBubble } from "@/components/ChatBubble";
@@ -17,6 +18,7 @@ import type { FinderContext } from "@/components/coach/blocks";
 import { Button, KitText } from "@/components/kit";
 import type { AdjustChoicesStore } from "@/components/recipe-finder/recipe-offer-utils";
 import { Spacing } from "@/constants/theme";
+import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -41,7 +43,10 @@ const CHOICES: AdjustChoicesStore = new Map();
 
 /** Every read stays off, the ones that bring their own fetch too. */
 function quietClient(): QueryClient {
-  const client = new QueryClient();
+  const client = new QueryClient({
+    // Never called; without one, a read that relies on the app's own warns.
+    defaultOptions: { queries: { queryFn: () => null } },
+  });
   const usual = client.defaultQueryOptions.bind(client);
   client.defaultQueryOptions = ((options: Parameters<typeof usual>[0]) => ({
     ...usual(options),
@@ -53,6 +58,10 @@ function quietClient(): QueryClient {
 export default function CardResultsScreen() {
   const { theme } = useTheme();
   const headerInset = useHeaderContentInset(Spacing.lg);
+  const navigation = useNavigation();
+  const budget = useBottomBudget();
+  // On iOS the screen opens over the floating Coach button; not on Android.
+  const bottom = Platform.OS === "ios" ? Spacing.lg : budget;
   const [client] = useState(quietClient);
   const [step, setStep] = useState<PictureStep | null>(null);
   const [failed, setFailed] = useState(false);
@@ -97,16 +106,28 @@ export default function CardResultsScreen() {
   }, [ask, step]);
 
   const picture = step && !step.done ? step.picture : null;
+  const close = (
+    <Button
+      size="compact"
+      variant="outline"
+      onPress={() => navigation.goBack()}
+    >
+      Close
+    </Button>
+  );
   return (
     <ScrollView
       ref={scroll}
       style={{ backgroundColor: theme.backgroundRoot }}
-      contentContainerStyle={[styles.content, { paddingTop: headerInset }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: headerInset, paddingBottom: bottom },
+      ]}
       onLayout={(e) => {
-        size.current.view = e.nativeEvent.layout.height - headerInset;
+        size.current.view = e.nativeEvent.layout.height - headerInset - bottom;
       }}
       onContentSizeChange={(_width, height) => {
-        size.current.height = height - headerInset;
+        size.current.height = height - headerInset - bottom;
       }}
     >
       {failed ? (
@@ -117,9 +138,13 @@ export default function CardResultsScreen() {
           <Button size="compact" onPress={() => void ask("")}>
             Try again
           </Button>
+          {close}
         </>
       ) : step?.done ? (
-        <KitText>All pictures are taken.</KitText>
+        <>
+          <KitText>All pictures are taken.</KitText>
+          {close}
+        </>
       ) : picture ? (
         <QueryClientProvider client={client}>
           <View key={picture.id} style={styles.turn}>
@@ -157,6 +182,6 @@ export default function CardResultsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
+  content: { paddingHorizontal: Spacing.lg },
   turn: { gap: Spacing.sm },
 });

@@ -11,6 +11,7 @@
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import { createServer } from "http";
+import * as os from "os";
 import * as path from "path";
 import { parseArgs } from "util";
 
@@ -63,11 +64,17 @@ function setLook(look: Look) {
 }
 
 function takePicture(file: string) {
-  if (ios)
-    execFileSync("xcrun", ["simctl", "io", ios, "screenshot", file], {
-      stdio: "ignore",
-    });
-  else fs.writeFileSync(file, adb("exec-out", "screencap", "-p"));
+  if (!ios) {
+    fs.writeFileSync(file, adb("exec-out", "screencap", "-p"));
+    return;
+  }
+  // The simulator may not write to an external drive, so by way of a temporary file.
+  const temp = path.join(os.tmpdir(), `card-picture-${process.pid}.png`);
+  execFileSync("xcrun", ["simctl", "io", ios, "screenshot", temp], {
+    stdio: "ignore",
+  });
+  fs.copyFileSync(temp, file);
+  fs.unlinkSync(temp);
 }
 
 let look = 0;

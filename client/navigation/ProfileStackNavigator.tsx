@@ -288,6 +288,8 @@ export default function ProfileStackNavigator() {
           component={CardResultsScreen}
           options={{
             title: "Card results",
+            // Over the floating Coach button, which would hide part of a card.
+            presentation: "fullScreenModal",
             headerTitle: () => (
               <HeaderTitle title="Card results" showIcon={false} />
             ),

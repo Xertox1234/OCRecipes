@@ -37,6 +37,13 @@ const answer = (s: PictureStep) =>
   fetched.mockResolvedValueOnce({ json: async () => s });
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+const goBack = vi.hoisted(() => vi.fn());
+vi.mock("@react-navigation/native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@react-navigation/native")>()),
+  useNavigation: () => ({ goBack }),
+}));
+vi.mock("@/hooks/useBottomBudget", () => ({ useBottomBudget: () => 0 }));
+
 describe("CardResultsScreen", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -51,6 +58,7 @@ describe("CardResultsScreen", () => {
   });
 
   it("draws the saved numbers on the eval's day and loads nothing", async () => {
+    const logged = vi.spyOn(console, "error");
     answer(step("week", { blocks: [WEEK], note: "a note" }));
     const { unmount } = renderComponent(<CardResultsScreen />);
     await wait(0);
@@ -59,6 +67,7 @@ describe("CardResultsScreen", () => {
     expect(document.body.textContent).toMatch(/985/);
     expect(new Date().getFullYear()).toBe(2027);
     expect(fetched).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/queryFn/);
     unmount();
     expect(new Date().getFullYear()).not.toBe(2027);
   });
@@ -78,6 +87,9 @@ describe("CardResultsScreen", () => {
     expect(screen.getByText("All pictures are taken.")).toBeTruthy();
     await wait(5000);
     expect(fetched).toHaveBeenCalledTimes(3);
+    // It covers the tab bar and has no Back button.
+    screen.getByText("Close").click();
+    expect(goBack).toHaveBeenCalledTimes(1);
   });
 
   it("says how to start the script when it is not there", async () => {
