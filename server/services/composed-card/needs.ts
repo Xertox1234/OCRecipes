@@ -86,12 +86,17 @@ export const needsPart = (
 export const toBuy = (rows: NeedRow[]) =>
   rows.filter((r) => r.state !== "have");
 
+/** As many as a grocery card holds. */
+export const GROCERY_MAX_ITEMS = 40;
+
 /** The words of a button that buys them. */
 export function groceryWords(rows: NeedRow[]): { label: string; off?: true } {
   const { length } = toBuy(rows);
-  return length === 0
-    ? { label: "Nothing to buy", off: true }
-    : {
-        label: `Add ${length} ${length === 1 ? "item" : "items"} to groceries`,
-      };
+  if (length === 0) return { label: "Nothing to buy", off: true };
+  if (length > GROCERY_MAX_ITEMS) {
+    return { label: "Too many items to add at once", off: true };
+  }
+  return {
+    label: `Add ${length} ${length === 1 ? "item" : "items"} to groceries`,
+  };
 }

@@ -27,7 +27,13 @@ import { afterWriteCardSave, WriteCardEditError } from "../write-cards";
 import { LISTS_OFFERED, performGrocerySave } from "../write-cards/grocery";
 import { buildPlanPayload, performPlanSave } from "../write-cards/plan";
 import { fireAndForget } from "../../lib/fire-and-forget";
-import { groceryWords, needsFor, needsPart, toBuy } from "./needs";
+import {
+  GROCERY_MAX_ITEMS,
+  groceryWords,
+  needsFor,
+  needsPart,
+  toBuy,
+} from "./needs";
 import { readSources, recipeKey, type ComposedContext } from "./sources";
 import { usedOf } from "./used";
 
@@ -49,7 +55,6 @@ const saves = (b: ComposedButton): b is SavingButton =>
   b.action === "log_again";
 
 /** What a grocery save card holds (groceryCardPayloadSchema). */
-const GROCERY_MAX_ITEMS = 40;
 const GROCERY_MAX_UNIT = 40;
 const NEW_LIST_NAME = "Coach list";
 

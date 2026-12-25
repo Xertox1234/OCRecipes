@@ -30,6 +30,9 @@ vi.mock("../../../db", () => ({
 
 const { tapComposedCard, readNeedsNow } = await import("../tap");
 const { withUsedButtons } = await import("../used");
+const { getComposedSave, saveFromComposedCard } = await import(
+  "../../../storage/composed-card-saves"
+);
 const { undoWriteCard, createWriteCard, getLiveWriteCard } = await import(
   "../../../storage/coach-write-cards"
 );
@@ -148,6 +151,8 @@ const undo = (id: string) =>
   undoWriteCard(id, user.id, (t, c) => revertWriteCardSave(t, c));
 
 beforeEach(async () => {
+  // A save words its receipt by its own clock ("Saturday", then "tomorrow").
+  vi.useFakeTimers({ toFake: ["Date"], now });
   tx = await setupTestTransaction();
   user = await createTestUser(tx);
   other = await createTestUser(tx);
@@ -179,10 +184,36 @@ beforeEach(async () => {
     .insert(schema.pantryItems)
     .values([{ userId: user.id, name: "beans", quantity: "2", unit: "can" }]);
 });
-afterEach(rollbackTestTransaction);
+afterEach(async () => {
+  vi.useRealTimers();
+  await rollbackTestTransaction();
+});
 afterAll(closeTestPool);
 
 describe("a tap on a button that saves", () => {
+  it("keeps one user's save and message from another at the storage layer", async () => {
+    const message = await reply([planButton()]);
+    await tap(message);
+    const key = {
+      messageId: message.id,
+      blockIndex: 1,
+      buttonId: "main" as const,
+      choice: 0,
+    };
+    expect(await getComposedSave(user.id, conversationId, key)).toBeDefined();
+    expect(
+      await getComposedSave(other.id, conversationId, key),
+    ).toBeUndefined();
+    const perform = vi.fn(async () => ({}));
+    expect(
+      await saveFromComposedCard(
+        { userId: other.id, conversationId, kind: "plan", payload: {}, key },
+        perform,
+      ),
+    ).toBeUndefined();
+    expect(perform).not.toHaveBeenCalled();
+  });
+
   it("plans the meal the card offered, once however often it is tapped", async () => {
     const message = await reply([planButton()]);
     const first = await tap(message);
@@ -387,6 +418,34 @@ describe("Add to groceries", () => {
       readNeedsNow({ messageId: message.id, blockIndex: 1, people: 8 }, ctx()),
     ).rejects.toThrow("no longer says how many it serves");
     expect(await groceries()).toEqual([]);
+  });
+
+  it("offers no button for more items than one save holds", async () => {
+    const pad = (count: number, herb: string) =>
+      tx.insert(schema.recipeIngredients).values(
+        Array.from({ length: count }, (_, i) => ({
+          recipeId,
+          name: `${herb} ${i}`,
+          quantity: null,
+          unit: null,
+        })),
+      );
+    const message = await reply([groceryButton()], needs(4));
+    const words = async () =>
+      (
+        await readNeedsNow(
+          { messageId: message.id, blockIndex: 1, people: 4 },
+          ctx(),
+        )
+      ).groceries;
+    const start = Number(/\d+/.exec((await words()).label)?.[0]);
+    await pad(40 - start, "spice");
+    expect(await words()).toEqual({ label: "Add 40 items to groceries" });
+    await pad(1, "herb");
+    expect(await words()).toEqual({
+      label: "Too many items to add at once",
+      off: true,
+    });
   });
 
   it("says so when there is nothing left to buy", async () => {

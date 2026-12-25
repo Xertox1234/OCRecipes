@@ -108,13 +108,18 @@ export async function saveFromComposedCard(
     const [message] = await tx
       .select({ id: chatMessages.id })
       .from(chatMessages)
+      .innerJoin(
+        chatConversations,
+        eq(chatMessages.conversationId, chatConversations.id),
+      )
       .where(
         and(
           eq(chatMessages.id, key.messageId),
           eq(chatMessages.conversationId, input.conversationId),
+          eq(chatConversations.userId, input.userId),
         ),
       )
-      .for("update");
+      .for("update", { of: chatMessages });
     if (!message) return undefined;
     const earlier = await getComposedSave(
       input.userId,

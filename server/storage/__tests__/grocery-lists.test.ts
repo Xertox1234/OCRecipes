@@ -36,6 +36,7 @@ const {
   insertGroceryListItemsUnderCap,
   updateGroceryListItemChecked,
   deleteGroceryListItem,
+  undoGroceryAdd,
   updateGroceryListItemPantryFlag,
 } = await import("../grocery-lists");
 
@@ -247,6 +248,49 @@ describe("grocery-lists storage", () => {
 
       const found = await getGroceryListWithItems(list.id, testUser.id);
       expect(found).toBeDefined();
+    });
+  });
+
+  describe("undoGroceryAdd", () => {
+    async function added() {
+      const list = await createGroceryList({
+        userId: testUser.id,
+        title: "Coach list",
+        dateRangeStart: "2025-06-15",
+        dateRangeEnd: "2025-06-21",
+      });
+      const item = await addGroceryListItem({
+        groceryListId: list.id,
+        name: "beans",
+      });
+      return {
+        list,
+        refs: { listId: list.id, groceryItemIds: [item.id], createdList: true },
+      };
+    }
+    const names = async (listId: number) =>
+      (await getGroceryListWithItems(listId, testUser.id))?.items.map(
+        (i) => i.name,
+      );
+
+    it("takes back its items, and the list it made once that is empty", async () => {
+      const { list, refs } = await added();
+      await undoGroceryAdd(refs, testUser.id);
+      expect(await names(list.id)).toBeUndefined();
+    });
+
+    it("keeps the list while something added by hand is on it", async () => {
+      const { list, refs } = await added();
+      await addGroceryListItem({ groceryListId: list.id, name: "bread" });
+      await undoGroceryAdd(refs, testUser.id);
+      expect(await names(list.id)).toEqual(["bread"]);
+    });
+
+    it("changes nothing on another user's list (IDOR)", async () => {
+      const otherUser = await createTestUser(tx);
+      const { list, refs } = await added();
+      await undoGroceryAdd(refs, otherUser.id);
+      expect(await names(list.id)).toEqual(["beans"]);
     });
   });
 

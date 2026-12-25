@@ -42,7 +42,7 @@ export type ComposedNeedsRequest = z.infer<typeof composedNeedsRequestSchema>;
 
 export const composedNeedsNowSchema = z.object({
   needs: composedNeedsSchema,
-  /** The words of the button that buys them; off with nothing to buy. */
+  /** The words of the button that buys them; off with nothing to buy, or too much. */
   groceries: z.object({ label: z.string(), off: z.literal(true).optional() }),
 });
 export type ComposedNeedsNow = z.infer<typeof composedNeedsNowSchema>;
