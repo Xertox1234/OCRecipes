@@ -284,7 +284,7 @@ export default function QuickLogScreen() {
               style={({ pressed }) => [
                 styles.parseButton,
                 {
-                  backgroundColor: theme.accentSolid,
+                  backgroundColor: theme.text,
                   opacity:
                     pressed || session.isParsing || !session.inputText.trim()
                       ? 0.6
@@ -293,14 +293,18 @@ export default function QuickLogScreen() {
               ]}
             >
               {session.isParsing ? (
-                <ActivityIndicator size="small" color={theme.buttonText} />
+                <ActivityIndicator size="small" color={theme.backgroundRoot} />
               ) : (
                 <>
-                  <Feather name="search" size={18} color={theme.buttonText} />
+                  <Feather
+                    name="search"
+                    size={18}
+                    color={theme.backgroundRoot}
+                  />
                   <ThemedText
                     style={[
                       styles.parseButtonText,
-                      { color: theme.buttonText },
+                      { color: theme.backgroundRoot },
                     ]}
                   >
                     Parse

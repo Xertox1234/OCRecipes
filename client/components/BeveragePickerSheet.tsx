@@ -520,14 +520,14 @@ export function BeveragePickerSheet({
                     ? "Continue with selected additions"
                     : "Skip additions"
                 }
-                style={[
-                  styles.skipButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.skipButton, { backgroundColor: theme.text }]}
               >
                 <ThemedText
                   type="body"
-                  style={[styles.skipButtonText, { color: theme.buttonText }]}
+                  style={[
+                    styles.skipButtonText,
+                    { color: theme.backgroundRoot },
+                  ]}
                 >
                   {modifiers.length > 0 ? "Continue" : "Skip"}
                 </ThemedText>
@@ -639,7 +639,7 @@ export function BeveragePickerSheet({
                   styles.customSubmit,
                   {
                     backgroundColor: customInput.trim()
-                      ? theme.accentSolid
+                      ? theme.text
                       : withOpacity(theme.text, 0.1),
                   },
                 ]}
@@ -650,7 +650,7 @@ export function BeveragePickerSheet({
                     styles.skipButtonText,
                     {
                       color: customInput.trim()
-                        ? theme.buttonText
+                        ? theme.backgroundRoot
                         : theme.textSecondary,
                     },
                   ]}

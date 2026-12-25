@@ -78,14 +78,14 @@ export function EmptyState({
           style={({ pressed }) => [
             styles.actionButton,
             {
-              backgroundColor: theme.accentSolid,
+              backgroundColor: theme.text,
               opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
           <ThemedText
             type="body"
-            style={[styles.actionText, { color: theme.buttonText }]}
+            style={[styles.actionText, { color: theme.backgroundRoot }]}
           >
             {actionLabel}
           </ThemedText>

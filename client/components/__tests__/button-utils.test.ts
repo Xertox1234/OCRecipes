@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
   buttonBoxStyle,
+  buttonVariantColors,
   compactButtonBoxStyle,
   disabledLook,
 } from "../button-utils";
+import { ACCENT_IDS, themeFor } from "@/constants/accents";
 import { Spacing, Typography } from "@/constants/theme";
 
 // A fixed 52pt height clipped the label at the iOS accessibility text sizes
@@ -57,33 +59,29 @@ describe("compactButtonBoxStyle", () => {
 });
 
 describe("disabledLook", () => {
-  // A filled button greyed to half opacity read as broken, not unavailable
-  // (pale salmon in light mode, muddy brown in dark), so a disabled filled
-  // button turns neutral. A busy one keeps its colour: it is working.
-  it("turns a disabled filled button neutral", () => {
-    expect(disabledLook("primary", { disabled: true, loading: false })).toBe(
-      "neutral",
-    );
+  // A black button at 40% reads as unavailable. The old grey fill looked like
+  // the grey chips and secondary buttons that CAN be pressed.
+  it("dims a disabled button", () => {
+    expect(disabledLook({ disabled: true, loading: false })).toBe("dim");
   });
 
-  it("dims a disabled outline or ghost button", () => {
-    expect(disabledLook("outline", { disabled: true, loading: false })).toBe(
-      "dim",
-    );
-    expect(disabledLook("ghost", { disabled: true, loading: false })).toBe(
-      "dim",
-    );
-  });
-
-  it("dims a loading button, whatever its variant", () => {
-    expect(disabledLook("primary", { disabled: false, loading: true })).toBe(
-      "dim",
-    );
+  it("dims a loading button", () => {
+    expect(disabledLook({ disabled: false, loading: true })).toBe("dim");
   });
 
   it("leaves an enabled button alone", () => {
-    expect(disabledLook("primary", { disabled: false, loading: false })).toBe(
-      "none",
-    );
+    expect(disabledLook({ disabled: false, loading: false })).toBe("none");
+  });
+});
+
+describe("buttonVariantColors", () => {
+  it.each(ACCENT_IDS)("%s: the main button is the text colour", (accent) => {
+    for (const scheme of ["light", "dark"] as const) {
+      const t = themeFor(scheme, accent);
+      expect(buttonVariantColors("primary", t, false)).toEqual({
+        backgroundColor: t.text,
+        textColor: t.backgroundRoot,
+      });
+    }
   });
 });

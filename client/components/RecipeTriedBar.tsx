@@ -55,7 +55,7 @@ export function RecipeTriedBar({ recipeId }: Props) {
     });
   };
 
-  const fg = triedByMe ? theme.buttonText : theme.link;
+  const fg = triedByMe ? theme.onAccent : theme.link;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}>

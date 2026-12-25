@@ -310,17 +310,17 @@ export function UpgradeModal({
               style={({ pressed }) => [
                 styles.ctaButton,
                 {
-                  backgroundColor: theme.accentSolid,
+                  backgroundColor: theme.text,
                   opacity: ctaDisabled ? 0.6 : pressed ? 0.85 : 1,
                 },
               ]}
             >
               {inProgress ? (
-                <ActivityIndicator color={theme.buttonText} size="small" />
+                <ActivityIndicator color={theme.backgroundRoot} size="small" />
               ) : (
                 <ThemedText
                   type="body"
-                  style={[styles.ctaText, { color: theme.buttonText }]}
+                  style={[styles.ctaText, { color: theme.backgroundRoot }]}
                 >
                   {ctaLabel}
                 </ThemedText>

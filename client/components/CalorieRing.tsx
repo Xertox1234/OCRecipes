@@ -73,7 +73,7 @@ export const CalorieRing = React.memo(function CalorieRing({
               y2="1"
             >
               <Stop offset="0%" stopColor={theme.calorieAccent} />
-              <Stop offset="100%" stopColor={theme.accentSolid} />
+              <Stop offset="100%" stopColor={theme.control} />
             </LinearGradient>
           </Defs>
           {/* Track */}

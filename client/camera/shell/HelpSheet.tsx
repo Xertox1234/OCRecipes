@@ -16,12 +16,12 @@ import type {
 } from "@gorhom/bottom-sheet";
 import { Feather } from "@expo/vector-icons";
 import { PressableScale } from "@/components/PressableScale";
+import { useCameraTheme } from "@/hooks/useCameraTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import { helpSheetSpringConfig } from "@/constants/animations";
 import {
   CameraColors,
-  Colors,
   FontFamily,
   MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
@@ -41,9 +41,6 @@ const TYPE_NUMBER_TIP: Tip = {
   icon: "hash",
   text: "Barcode won't read? Type the number",
 };
-
-// Sheet content and the link both read as accent text on the dark surface.
-const ACCENT_TEXT = Colors.dark.link;
 
 interface HelpSheetProps {
   visible: boolean;
@@ -73,6 +70,7 @@ export function HelpSheet({
   onShowExample,
   onClose,
 }: HelpSheetProps) {
+  const theme = useCameraTheme();
   const haptics = useHaptics();
   const sheetRef = useRef<BottomSheetModalType>(null);
   // No-bounce spring for the slide up and the drop away (spec motion plan).
@@ -140,7 +138,7 @@ export function HelpSheet({
           style={styles.link}
         >
           <Text
-            style={styles.linkText}
+            style={[styles.linkText, { color: theme.link }]}
             maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
           >
             Show the example again →
@@ -161,7 +159,7 @@ export function HelpSheet({
             <Feather
               name={tip.icon}
               size={16}
-              color={ACCENT_TEXT}
+              color={theme.link}
               accessible={false}
             />
             <Text
@@ -199,7 +197,6 @@ const styles = StyleSheet.create({
   },
   link: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   linkText: {
-    color: ACCENT_TEXT,
     fontFamily: FontFamily.semiBold,
     fontSize: 14,
   },

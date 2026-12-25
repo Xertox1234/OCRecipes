@@ -90,7 +90,7 @@ const RecipeCard = React.memo(function RecipeCard({
           ]}
         >
           {selected && (
-            <Feather name="check" size={14} color={theme.buttonText} />
+            <Feather name="check" size={14} color={theme.onAccent} />
           )}
         </View>
       </View>

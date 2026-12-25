@@ -4,26 +4,10 @@ import {
   getCancelButtonStyle,
   getDefaultLabels,
 } from "../confirmation-modal-utils";
+import { themeFor } from "@/constants/accents";
 
-const lightTheme = {
-  error: "#D32F2F",
-  errorSolid: "#D32F2F",
-  link: "#B5451C",
-  accentSolid: "#B5451C",
-  buttonText: "#FFFFFF",
-  backgroundSecondary: "#EEE6DA",
-  text: "#1C1410",
-};
-
-const darkTheme = {
-  error: "#F16360",
-  errorSolid: "#D32F2F",
-  link: "#E07050",
-  accentSolid: "#B5451C",
-  buttonText: "#FFFFFF",
-  backgroundSecondary: "#2C2420",
-  text: "#F5EFE6",
-};
+const lightTheme = themeFor("light", "orange");
+const darkTheme = themeFor("dark", "orange");
 
 describe("getConfirmButtonStyle", () => {
   it("returns error color for destructive", () => {
@@ -40,33 +24,28 @@ describe("getConfirmButtonStyle", () => {
     expect(result.backgroundColor).not.toBe(darkTheme.error);
   });
 
-  it("returns accentSolid color for non-destructive (light)", () => {
-    const result = getConfirmButtonStyle(false, lightTheme);
-    expect(result.backgroundColor).toBe("#B5451C");
-    expect(result.textColor).toBe("#FFFFFF");
-  });
-
-  it("returns accentSolid (not link) for non-destructive in dark mode", () => {
-    // Regression guard for the dark-mode AA fix: the confirm button fill must be
-    // accentSolid (#B5451C, 5.48:1 on white) — NOT link (#E07050, 3.18:1 fail).
-    const result = getConfirmButtonStyle(false, darkTheme);
-    expect(result.backgroundColor).toBe("#B5451C");
-    expect(result.backgroundColor).not.toBe(darkTheme.link);
-    expect(result.textColor).toBe("#FFFFFF");
-  });
+  it.each([lightTheme, darkTheme])(
+    "gives a plain confirm the main button's colours, not the accent",
+    (theme) => {
+      expect(getConfirmButtonStyle(false, theme)).toEqual({
+        backgroundColor: theme.text,
+        textColor: theme.backgroundRoot,
+      });
+    },
+  );
 });
 
 describe("getCancelButtonStyle", () => {
   it("returns secondary background with text color", () => {
     const result = getCancelButtonStyle(lightTheme);
-    expect(result.backgroundColor).toBe("#EEE6DA");
-    expect(result.textColor).toBe("#1C1410");
+    expect(result.backgroundColor).toBe(lightTheme.backgroundSecondary);
+    expect(result.textColor).toBe(lightTheme.text);
   });
 
   it("uses dark theme colors", () => {
     const result = getCancelButtonStyle(darkTheme);
-    expect(result.backgroundColor).toBe("#2C2420");
-    expect(result.textColor).toBe("#F5EFE6");
+    expect(result.backgroundColor).toBe(darkTheme.backgroundSecondary);
+    expect(result.textColor).toBe(darkTheme.text);
   });
 });
 

@@ -34,7 +34,7 @@ export function CookTimerButton({
   const now = useSecondsClock(started !== undefined && "endsAt" in started);
   const { state, time, hint, spoken } = timerView(timer, started, now);
   const on = state === "running";
-  const color = on ? theme.buttonText : theme.text;
+  const color = on ? theme.onAccent : theme.text;
   return (
     <View style={styles.wrap}>
       <Pressable

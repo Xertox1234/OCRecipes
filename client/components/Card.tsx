@@ -15,7 +15,11 @@ import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { usePressScale } from "@/hooks/usePressScale";
 import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
-import { getBackgroundColorForElevation, getBadgeColors } from "./card-utils";
+import {
+  getBackgroundColorForElevation,
+  getBadgeColors,
+  getCardBorder,
+} from "./card-utils";
 
 type BadgeVariant = "default" | "success" | "warning" | "error" | "info";
 
@@ -174,6 +178,7 @@ export function Card({
     {
       backgroundColor: cardBackgroundColor,
     },
+    getCardBorder(elevation, isDark, theme),
     style,
   ];
 

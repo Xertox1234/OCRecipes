@@ -202,7 +202,7 @@ export const MealSlotSection = React.memo(function MealSlotSection({
             <View
               style={[styles.addDisc, { backgroundColor: theme.accentSolid }]}
             >
-              <Feather name="plus" size={18} color={theme.buttonText} />
+              <Feather name="plus" size={18} color={theme.onAccent} />
             </View>
           </Pressable>
         ) : null}

@@ -168,11 +168,7 @@ export default function GoalsScreen() {
                         { backgroundColor: theme.accentSolid },
                       ]}
                     >
-                      <Feather
-                        name="check"
-                        size={14}
-                        color={theme.buttonText}
-                      />
+                      <Feather name="check" size={14} color={theme.onAccent} />
                     </View>
                   ) : (
                     <View
@@ -242,11 +238,7 @@ export default function GoalsScreen() {
                         { backgroundColor: theme.accentSolid },
                       ]}
                     >
-                      <Feather
-                        name="check"
-                        size={14}
-                        color={theme.buttonText}
-                      />
+                      <Feather name="check" size={14} color={theme.onAccent} />
                     </View>
                   ) : (
                     <View

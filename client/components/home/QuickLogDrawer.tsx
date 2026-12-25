@@ -323,8 +323,8 @@ export function QuickLogDrawer({
           style={({ pressed }) => [
             styles.iconButton,
             {
-              borderColor: canSubmit ? theme.accentSolid : theme.border,
-              backgroundColor: canSubmit ? theme.accentSolid : "transparent",
+              borderColor: canSubmit ? theme.text : theme.border,
+              backgroundColor: canSubmit ? theme.text : "transparent",
               opacity: pressed ? 0.7 : 1,
             },
           ]}
@@ -335,7 +335,7 @@ export function QuickLogDrawer({
             <Feather
               name="arrow-right"
               size={20}
-              color={canSubmit ? theme.buttonText : theme.textSecondary}
+              color={canSubmit ? theme.backgroundRoot : theme.textSecondary}
               accessible={false}
             />
           )}
@@ -436,16 +436,16 @@ export function QuickLogDrawer({
               style={({ pressed }) => [
                 styles.logAllButton,
                 {
-                  backgroundColor: theme.accentSolid,
+                  backgroundColor: theme.text,
                   opacity: pressed || session.isSubmitting ? 0.7 : 1,
                 },
               ]}
             >
               {session.isSubmitting ? (
-                <ActivityIndicator size="small" color={theme.buttonText} />
+                <ActivityIndicator size="small" color={theme.backgroundRoot} />
               ) : (
                 <ThemedText
-                  style={[styles.logAllText, { color: theme.buttonText }]}
+                  style={[styles.logAllText, { color: theme.backgroundRoot }]}
                 >
                   Log All
                 </ThemedText>

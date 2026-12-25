@@ -76,7 +76,7 @@ export function CoverActionButton({
     }
   };
 
-  const contentColor = selected ? theme.buttonText : theme.link;
+  const contentColor = selected ? theme.onAccent : theme.link;
 
   return (
     <AnimatedPressable

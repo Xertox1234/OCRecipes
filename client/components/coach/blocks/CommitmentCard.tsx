@@ -151,7 +151,7 @@ const CommitmentCard = React.memo(function CommitmentCard({
             style={[
               styles.acceptBtn,
               {
-                backgroundColor: theme.accentSolid,
+                backgroundColor: theme.text,
                 opacity: accept.isPending ? 0.6 : 1,
               },
             ]}
@@ -165,7 +165,7 @@ const CommitmentCard = React.memo(function CommitmentCard({
               busy: accept.isPending,
             }}
           >
-            <Text style={[styles.acceptText, { color: theme.buttonText }]}>
+            <Text style={[styles.acceptText, { color: theme.backgroundRoot }]}>
               Accept
             </Text>
           </PressableScale>

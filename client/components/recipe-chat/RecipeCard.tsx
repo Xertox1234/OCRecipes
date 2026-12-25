@@ -346,13 +346,13 @@ function RecipeCardInner({
                 <Feather
                   name={isSaved ? "check" : "bookmark"}
                   size={16}
-                  color={isSaved ? theme.buttonText : cardColors.link}
+                  color={isSaved ? theme.onAccent : cardColors.link}
                 />
               )}
               <ThemedText
                 type="body"
                 style={{
-                  color: isSaved ? theme.buttonText : cardColors.link,
+                  color: isSaved ? theme.onAccent : cardColors.link,
                   marginLeft: Spacing.xs,
                   // At the largest text the words wrap instead of pushing
                   // the icon out of the button.

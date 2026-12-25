@@ -74,7 +74,7 @@ const MealPlanCard = React.memo(function MealPlanCard({
 
       {expanded && (
         <PressableScale
-          style={[styles.addBtn, { backgroundColor: theme.accentSolid }]}
+          style={[styles.addBtn, { backgroundColor: theme.text }]}
           onPress={() => {
             onTap?.("add_plan");
             onAction?.({ type: "add_meal_plan", plan: block.days });
@@ -82,7 +82,7 @@ const MealPlanCard = React.memo(function MealPlanCard({
           accessibilityRole="button"
           accessibilityLabel="Add to meal plan"
         >
-          <Text style={[styles.addBtnText, { color: theme.buttonText }]}>
+          <Text style={[styles.addBtnText, { color: theme.backgroundRoot }]}>
             Add to Meal Plan
           </Text>
         </PressableScale>

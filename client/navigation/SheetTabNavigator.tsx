@@ -369,13 +369,13 @@ function CoachButton({
         <Feather
           name="message-circle"
           size={18}
-          color={theme.buttonText}
+          color={theme.onAccent}
           accessible={false}
           importantForAccessibility="no-hide-descendants"
         />
         <ThemedText
           type="body"
-          style={[styles.coachButtonText, { color: theme.buttonText }]}
+          style={[styles.coachButtonText, { color: theme.onAccent }]}
         >
           Coach
         </ThemedText>

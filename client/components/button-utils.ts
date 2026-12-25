@@ -2,7 +2,10 @@
  * Pure style values for Button. Extracted for testability — no React or RN
  * dependencies.
  */
+import type { AppTheme } from "@/constants/accents";
 import { Spacing, Typography } from "@/constants/theme";
+
+export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost";
 
 /**
  * The button's box. 52pt is a minimum, not a fixed height: the label has no
@@ -28,18 +31,51 @@ export const compactButtonBoxStyle = {
   paddingVertical: Spacing.sm,
 } as const;
 
+/** Opacity of a button that is disabled or busy. */
+export const DISABLED_OPACITY = 0.4;
+
 /**
- * How a button shows that it cannot be pressed. A disabled filled (primary)
- * button turns `neutral`: a grey fill with secondary text. At half opacity
- * the brand fill read as broken rather than unavailable (pale salmon in light
- * mode, muddy brown in dark). Every other disabled button, and any busy
- * button, keeps its colours and `dim`s to half opacity.
+ * How a button shows that it cannot be pressed: the same colours, at
+ * DISABLED_OPACITY. Not a grey fill, which looks like a secondary button.
  */
-export function disabledLook(
-  variant: string,
-  state: { disabled: boolean; loading: boolean },
-): "neutral" | "dim" | "none" {
-  if (state.loading) return "dim";
-  if (!state.disabled) return "none";
-  return variant === "primary" ? "neutral" : "dim";
+export function disabledLook(state: {
+  disabled: boolean;
+  loading: boolean;
+}): "dim" | "none" {
+  return state.disabled || state.loading ? "dim" : "none";
+}
+
+/**
+ * A button's colours. The main button is the text colour, not the accent: the
+ * accent marks what is chosen or live, and a light one can't carry white words.
+ */
+export function buttonVariantColors(
+  variant: ButtonVariant,
+  theme: AppTheme,
+  onSecondary: boolean,
+): {
+  backgroundColor: string;
+  textColor: string;
+  borderColor?: string;
+  borderWidth?: number;
+} {
+  const linkText = onSecondary ? theme.linkOnSecondary : theme.link;
+  switch (variant) {
+    case "primary":
+      return { backgroundColor: theme.text, textColor: theme.backgroundRoot };
+    case "secondary":
+      return {
+        backgroundColor: theme.backgroundSecondary,
+        textColor: theme.text,
+      };
+    case "outline":
+      return {
+        backgroundColor: "transparent",
+        textColor: linkText,
+        borderColor: theme.link,
+        borderWidth: 1.5,
+      };
+    case "ghost":
+      return { backgroundColor: "transparent", textColor: linkText };
+  }
 }

@@ -275,7 +275,7 @@ export const CarouselRecipeCard = React.memo(function CarouselRecipeCard({
               <Ionicons
                 name="shuffle-outline"
                 size={10}
-                color="#FFFFFF" // hardcoded — always white on colored badge
+                color={theme.onAccent}
                 accessible={false}
               />
             </View>

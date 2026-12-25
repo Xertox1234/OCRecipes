@@ -320,11 +320,13 @@ export const RecipeAdjust = React.memo(function RecipeAdjust({
           accessibilityState={{ disabled: !isActive }}
           style={[
             styles.button,
-            { backgroundColor: theme.accentSolid },
+            { backgroundColor: theme.text },
             !isActive && styles.inactive,
           ]}
         >
-          <ThemedText style={[styles.buttonText, { color: theme.buttonText }]}>
+          <ThemedText
+            style={[styles.buttonText, { color: theme.backgroundRoot }]}
+          >
             Generate
           </ThemedText>
         </PressableScale>

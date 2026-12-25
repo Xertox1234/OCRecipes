@@ -137,7 +137,7 @@ export default function TastePicksScreen() {
           <ThemedText
             type="small"
             style={{
-              color: chipActive ? theme.buttonText : theme.link,
+              color: chipActive ? theme.onAccent : theme.link,
               fontFamily: FontFamily.semiBold,
             }}
           >

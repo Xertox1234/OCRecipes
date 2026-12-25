@@ -63,7 +63,7 @@ export function CoachCookDock({
       ? Math.min(...running.map((t) => timerSecondsLeft(t, now)))
       : null;
   const { entering, exiting } = dockTransitions(reducedMotion);
-  const color = theme.buttonText;
+  const color = theme.onAccent;
   return (
     <Animated.View
       entering={entering}

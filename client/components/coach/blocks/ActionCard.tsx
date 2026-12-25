@@ -87,7 +87,11 @@ const ActionCard = React.memo(function ActionCard({
       ? theme.successSolid
       : state === "error"
         ? theme.errorSolid
-        : theme.accentSolid;
+        : theme.text;
+  const buttonFg =
+    state === "success" || state === "error"
+      ? theme.buttonText
+      : theme.backgroundRoot;
 
   return (
     <View style={[styles.container, coachCardSurface(theme)]}>
@@ -107,11 +111,9 @@ const ActionCard = React.memo(function ActionCard({
         accessibilityState={{ disabled: state !== "idle" }}
       >
         {state === "loading" ? (
-          <ActivityIndicator size="small" color={theme.buttonText} />
+          <ActivityIndicator size="small" color={buttonFg} />
         ) : (
-          <Text style={[styles.buttonText, { color: theme.buttonText }]}>
-            {label}
-          </Text>
+          <Text style={[styles.buttonText, { color: buttonFg }]}>{label}</Text>
         )}
       </PressableScale>
     </View>

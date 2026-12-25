@@ -47,7 +47,7 @@ const RecipeCard = React.memo(function RecipeCard({
       </View>
       <View style={styles.actions}>
         <PressableScale
-          style={[styles.primaryBtn, { backgroundColor: theme.accentSolid }]}
+          style={[styles.primaryBtn, { backgroundColor: theme.text }]}
           onPress={() => {
             onTap?.("view");
             onAction?.({
@@ -62,7 +62,9 @@ const RecipeCard = React.memo(function RecipeCard({
           accessibilityLabel={`View recipe: ${recipe.title}`}
           hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
         >
-          <Text style={[styles.primaryBtnText, { color: theme.buttonText }]}>
+          <Text
+            style={[styles.primaryBtnText, { color: theme.backgroundRoot }]}
+          >
             View
           </Text>
         </PressableScale>

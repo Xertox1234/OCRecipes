@@ -197,7 +197,6 @@ export function GroceryListPickerModal({
           isCreating={isCreating}
           createAccessibilityLabel="Create list and add item"
           accentColor={theme.success}
-          fillColor={theme.success}
         />
       }
     >

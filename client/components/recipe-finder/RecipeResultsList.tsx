@@ -220,7 +220,7 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
             const label = FINDER_BUTTON_LABELS[button];
             const locked = lockedButtons.includes(button);
             const filled = button === "generate";
-            const fg = filled ? theme.buttonText : theme.linkOnSecondary;
+            const fg = filled ? theme.backgroundRoot : theme.linkOnSecondary;
             return (
               <Pressable
                 key={button}
@@ -234,7 +234,7 @@ export const RecipeResultsList = React.memo(function RecipeResultsList({
                 style={[
                   styles.button,
                   filled
-                    ? { backgroundColor: theme.accentSolid }
+                    ? { backgroundColor: theme.text }
                     : { borderWidth: 1, borderColor: theme.link },
                   !isActive && styles.inactive,
                 ]}

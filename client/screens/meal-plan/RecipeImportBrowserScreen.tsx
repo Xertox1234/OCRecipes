@@ -47,7 +47,6 @@ const MANUAL_EXTRACT_TIMEOUT_MS = 3_000;
 
 const NO_RECIPE_MESSAGE =
   "No recipe on this page yet — sign in or open the recipe, then try again.";
-const ON_ACCENT = "#FFFFFF"; // hardcoded — white on the accent button
 const FAILED_MESSAGE = "Couldn't import this page. Please try again.";
 const LOAD_FAILED_MESSAGE =
   "This page didn't load. Check your connection, then tap Reload.";
@@ -376,15 +375,17 @@ export default function RecipeImportBrowserScreen() {
           <Pressable
             onPress={handleFoundImport}
             disabled={importing}
-            style={[styles.foundBar, { backgroundColor: theme.accentSolid }]}
+            style={[styles.foundBar, { backgroundColor: theme.text }]}
             accessibilityRole="button"
             accessibilityLabel="Import this recipe"
             accessibilityState={{ disabled: importing }}
           >
             {importing ? (
-              <ActivityIndicator color={ON_ACCENT} />
+              <ActivityIndicator color={theme.backgroundRoot} />
             ) : (
-              <ThemedText style={styles.foundBarText}>
+              <ThemedText
+                style={[styles.foundBarText, { color: theme.backgroundRoot }]}
+              >
                 ✓ Recipe found · Import
               </ThemedText>
             )}
@@ -443,7 +444,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   foundBarText: {
-    color: "#FFFFFF", // hardcoded — always white text on colored button
     fontSize: 16,
     fontFamily: FontFamily.semiBold,
   },

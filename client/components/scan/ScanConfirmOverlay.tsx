@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DISABLED_OPACITY } from "@/components/button-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { ThemedText } from "@/components/ThemedText";
 import {
@@ -210,10 +211,12 @@ export function ScanConfirmOverlay({
               style={({ pressed }) => [
                 styles.confirmLogButton,
                 {
-                  backgroundColor: confirmCard.isError
-                    ? withOpacity(theme.link, 0.4)
-                    : theme.accentSolid,
-                  opacity: pressed || confirmCard.isLogging ? 0.7 : 1,
+                  backgroundColor: theme.text,
+                  opacity: confirmCard.isError
+                    ? DISABLED_OPACITY
+                    : pressed || confirmCard.isLogging
+                      ? 0.7
+                      : 1,
                 },
               ]}
               accessibilityLabel={
@@ -228,11 +231,11 @@ export function ScanConfirmOverlay({
               }}
             >
               {confirmCard.isLogging ? (
-                <ActivityIndicator size="small" color={theme.buttonText} />
+                <ActivityIndicator size="small" color={theme.backgroundRoot} />
               ) : (
                 <ThemedText
                   style={{
-                    color: theme.buttonText,
+                    color: theme.backgroundRoot,
                     fontSize: 14,
                     fontFamily: FontFamily.medium,
                   }}

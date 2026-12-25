@@ -9,16 +9,15 @@ import Animated, {
 import { Feather } from "@expo/vector-icons";
 import { PressableScale } from "@/components/PressableScale";
 import { useAccessibility } from "@/hooks/useAccessibility";
+import { useCameraTheme } from "@/hooks/useCameraTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { stepCheckSpringConfig } from "@/constants/animations";
-import { CameraColors, Colors, FontFamily } from "@/constants/theme";
+import { CameraColors, FontFamily } from "@/constants/theme";
 import type { StepTabView } from "./barcode-flow";
 
 // Matches the design's on-dark check green (dark `success`) and ProductChip's
 // reviewCheck.
 const DONE_COLOR = "#4CAF7D"; // hardcoded — camera overlay, cannot use theme
-
-const ACTIVE_FILL = Colors.dark.accentSolid;
 
 const TAB_ICONS: Record<StepTabView["id"], keyof typeof Feather.glyphMap> = {
   barcode: "maximize",
@@ -40,6 +39,7 @@ interface TabProps {
 }
 
 function StepTab({ tab, onRedo, announce }: TabProps) {
+  const theme = useCameraTheme();
   const { reducedMotion } = useAccessibility();
   const haptics = useHaptics();
   const [pressed, setPressed] = useState(false);
@@ -81,7 +81,7 @@ function StepTab({ tab, onRedo, announce }: TabProps) {
   const isActive = state === "active";
   const isDone = state === "done";
   const color = isActive
-    ? CameraColors.text
+    ? theme.onAccent
     : isDone
       ? DONE_COLOR
       : CameraColors.textMuted;
@@ -111,7 +111,7 @@ function StepTab({ tab, onRedo, announce }: TabProps) {
       accessibilityState={{ selected: isActive, disabled: !tab.tappable }}
       style={[
         styles.tab,
-        isActive && styles.tabActive,
+        isActive && { backgroundColor: theme.accentSolid },
         pressed && styles.tabPressed,
       ]}
     >
@@ -156,7 +156,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: CameraColors.overlayDark,
   },
-  tabActive: { backgroundColor: ACTIVE_FILL },
   tabPressed: { opacity: 0.6 },
   label: { fontSize: 12, fontFamily: FontFamily.semiBold, marginTop: 2 },
   sublabel: { fontSize: 10, opacity: 0.8 },

@@ -1,7 +1,6 @@
 import React from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { ThemedText } from "@/components/ThemedText";
 import { InlineError } from "@/components/InlineError";
 import { PressableScale } from "@/components/PressableScale";
+import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
@@ -141,13 +141,7 @@ function SettingsCard() {
                     },
                   );
                 }}
-                trackColor={{
-                  false: withOpacity(theme.textSecondary, 0.3),
-                  true: theme.link,
-                }}
-                thumbColor={
-                  Platform.OS === "android" ? theme.buttonText : undefined
-                }
+                {...switchColors(theme)}
               />
             </View>
             {i < SETTINGS.length - 1 && (
@@ -244,7 +238,7 @@ export default function WeeklyReportsScreen() {
                   style={[styles.badge, { backgroundColor: theme.accentSolid }]}
                 >
                   <ThemedText
-                    style={[styles.badgeText, { color: theme.buttonText }]}
+                    style={[styles.badgeText, { color: theme.onAccent }]}
                   >
                     New
                   </ThemedText>

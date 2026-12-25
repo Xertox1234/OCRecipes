@@ -415,14 +415,11 @@ export default function GroceryListsScreen() {
                   haptics.impact();
                   void refetch();
                 }}
-                style={[
-                  styles.generateButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.generateButton, { backgroundColor: theme.text }]}
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading grocery lists"
               >
-                <ThemedText style={{ color: theme.buttonText }}>
+                <ThemedText style={{ color: theme.backgroundRoot }}>
                   Try Again
                 </ThemedText>
               </PressableScale>
@@ -511,14 +508,14 @@ export default function GroceryListsScreen() {
                   style={[
                     styles.generateButton,
                     {
-                      backgroundColor: theme.accentSolid,
+                      backgroundColor: theme.text,
                       opacity: isCreatingList ? 0.6 : 1,
                     },
                   ]}
                   accessibilityRole="button"
                   accessibilityLabel="Generate grocery list"
                 >
-                  <ThemedText style={{ color: theme.buttonText }}>
+                  <ThemedText style={{ color: theme.backgroundRoot }}>
                     {isCreatingList ? "Generating..." : "Generate"}
                   </ThemedText>
                 </PressableScale>

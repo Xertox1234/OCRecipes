@@ -100,7 +100,6 @@ export function GroceryAmountPicker({
             isCreating={false}
             createAccessibilityLabel="Use this amount"
             accentColor={theme.link}
-            fillColor={theme.accentSolid}
           />
         </>
       }

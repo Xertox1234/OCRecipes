@@ -10,6 +10,10 @@ import Animated from "react-native-reanimated";
 import { ThemedText } from "@/components/ThemedText";
 import { PressableScale } from "@/components/PressableScale";
 import { SkeletonBox, SkeletonProvider } from "@/components/SkeletonLoader";
+import {
+  COVER_CLOTH,
+  COVER_INK,
+} from "@/components/cookbook/cookbook-cover-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAccessibility } from "@/hooks/useAccessibility";
@@ -32,7 +36,7 @@ export default function CookbookListScreen() {
   const navigation = useNavigation<CookbookListScreenNavigationProp>();
   const headerHeight = useHeaderHeight();
   const tabBarHeight = useSafeTabBarHeight();
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const haptics = useHaptics();
   const { reducedMotion } = useAccessibility();
   const toast = useToast();
@@ -135,16 +139,13 @@ export default function CookbookListScreen() {
                 style={[
                   styles.cover,
                   styles.coverEmpty,
-                  { backgroundColor: theme.accentSolid },
+                  { backgroundColor: COVER_CLOTH },
                 ]}
               >
                 <Feather
                   name="book"
                   size={14}
-                  color={withOpacity(
-                    isDark ? theme.text : theme.backgroundRoot,
-                    0.85,
-                  )}
+                  color={withOpacity(COVER_INK, 0.85)}
                   accessible={false}
                 />
               </View>
@@ -183,7 +184,7 @@ export default function CookbookListScreen() {
         </Animated.View>
       );
     },
-    [theme, isDark, haptics, navigation, handleDelete, reducedMotion],
+    [theme, haptics, navigation, handleDelete, reducedMotion],
   );
 
   if (isLoading) {
@@ -291,15 +292,21 @@ export default function CookbookListScreen() {
                   haptics.impact();
                   void refetch();
                 }}
-                style={[
-                  styles.createButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.createButton, { backgroundColor: theme.text }]}
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading cookbooks"
               >
-                <Feather name="refresh-cw" size={16} color={theme.buttonText} />
-                <ThemedText style={styles.createButtonText}>
+                <Feather
+                  name="refresh-cw"
+                  size={16}
+                  color={theme.backgroundRoot}
+                />
+                <ThemedText
+                  style={[
+                    styles.createButtonText,
+                    { color: theme.backgroundRoot },
+                  ]}
+                >
                   Try Again
                 </ThemedText>
               </PressableScale>
@@ -324,15 +331,17 @@ export default function CookbookListScreen() {
                   haptics.impact();
                   navigation.navigate("CookbookCreate");
                 }}
-                style={[
-                  styles.createButton,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.createButton, { backgroundColor: theme.text }]}
                 accessibilityRole="button"
                 accessibilityLabel="Create cookbook"
               >
-                <Feather name="plus" size={16} color={theme.buttonText} />
-                <ThemedText style={styles.createButtonText}>
+                <Feather name="plus" size={16} color={theme.backgroundRoot} />
+                <ThemedText
+                  style={[
+                    styles.createButtonText,
+                    { color: theme.backgroundRoot },
+                  ]}
+                >
                   Create Cookbook
                 </ThemedText>
               </PressableScale>
@@ -421,7 +430,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
   },
   createButtonText: {
-    color: "#FFFFFF", // hardcoded — always white text on colored button
     fontSize: 15,
     fontFamily: FontFamily.semiBold,
   },

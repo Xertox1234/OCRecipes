@@ -417,7 +417,7 @@ export default function WizardShell({
                 {
                   backgroundColor:
                     i < currentStep
-                      ? theme.accentSolid
+                      ? theme.control
                       : withOpacity(theme.link, 0.12),
                 },
               ]}
@@ -507,14 +507,14 @@ export default function WizardShell({
           style={[
             styles.navButton,
             styles.nextButton,
-            { backgroundColor: theme.accentSolid },
+            { backgroundColor: theme.text },
             currentStep === STEP_TITLE && styles.fullWidth,
             createMutation.isPending && { opacity: 0.6 },
           ]}
           accessibilityRole="button"
           accessibilityLabel={nextButtonLabel}
         >
-          <Text style={[styles.navButtonText, { color: theme.buttonText }]}>
+          <Text style={[styles.navButtonText, { color: theme.backgroundRoot }]}>
             {createMutation.isPending ? "Saving..." : nextButtonLabel}
           </Text>
         </Pressable>

@@ -289,7 +289,7 @@ export default function ReceiptMealPlanScreen() {
                     style={[
                       styles.dayOptionText,
                       {
-                        color: isSelected ? theme.buttonText : theme.text,
+                        color: isSelected ? theme.onAccent : theme.text,
                       },
                     ]}
                   >
@@ -319,21 +319,21 @@ export default function ReceiptMealPlanScreen() {
 
           <PressableScale
             onPress={handleGenerate}
-            style={[
-              styles.generateButton,
-              { backgroundColor: theme.accentSolid },
-            ]}
+            style={[styles.generateButton, { backgroundColor: theme.text }]}
             accessibilityRole="button"
             accessibilityLabel="Generate meal plan"
           >
             <Feather
               name="zap"
               size={18}
-              color={theme.buttonText}
+              color={theme.backgroundRoot}
               style={{ marginRight: Spacing.xs }}
             />
             <ThemedText
-              style={[styles.generateButtonText, { color: theme.buttonText }]}
+              style={[
+                styles.generateButtonText,
+                { color: theme.backgroundRoot },
+              ]}
             >
               Generate Meal Plan
             </ThemedText>
@@ -437,7 +437,7 @@ export default function ReceiptMealPlanScreen() {
           style={[
             styles.saveButton,
             {
-              backgroundColor: theme.accentSolid,
+              backgroundColor: theme.text,
               opacity: saveMutation.isPending || totalMealCount === 0 ? 0.6 : 1,
             },
           ]}
@@ -445,10 +445,10 @@ export default function ReceiptMealPlanScreen() {
           accessibilityLabel={`Add ${totalMealCount} meals to plan`}
         >
           {saveMutation.isPending ? (
-            <ActivityIndicator size="small" color={theme.buttonText} />
+            <ActivityIndicator size="small" color={theme.backgroundRoot} />
           ) : (
             <ThemedText
-              style={[styles.saveButtonText, { color: theme.buttonText }]}
+              style={[styles.saveButtonText, { color: theme.backgroundRoot }]}
             >
               Add to Meal Plan ({totalMealCount} meals)
             </ThemedText>

@@ -42,7 +42,6 @@ import { contentWidthScreenLayout } from "@/navigation/ContentWidthLayout";
 import { useAuthContext } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
-import { Colors } from "@/constants/theme";
 import type { PhotoIntent } from "@shared/constants/preparation";
 import type { SignInMethod } from "@shared/types/auth";
 import type {
@@ -299,7 +298,7 @@ export default function RootStackNavigator() {
   if (isLoading) {
     return (
       <View style={[styles.loading, { backgroundColor: theme.backgroundRoot }]}>
-        <ActivityIndicator size="large" color={Colors.light.success} />
+        <ActivityIndicator size="large" color={theme.control} />
       </View>
     );
   }

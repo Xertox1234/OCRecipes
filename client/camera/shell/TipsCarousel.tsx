@@ -298,10 +298,10 @@ export function TipsCarousel({ onDone }: TipsCarouselProps) {
         onPress={handleNext}
         accessibilityRole="button"
         accessibilityLabel={ctaLabel}
-        style={[styles.cta, { backgroundColor: theme.accentSolid }]}
+        style={[styles.cta, { backgroundColor: theme.text }]}
       >
         <Text
-          style={[styles.ctaText, { color: theme.buttonText }]}
+          style={[styles.ctaText, { color: theme.backgroundRoot }]}
           maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
         >
           {ctaLabel}

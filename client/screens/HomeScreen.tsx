@@ -672,7 +672,7 @@ export default function HomeScreen() {
                 style={[
                   styles.miniFill,
                   {
-                    backgroundColor: theme.accentSolid,
+                    backgroundColor: theme.control,
                     width: `${calorieProgress(budget.foodCalories, budget.calorieGoal) * 100}%`,
                   },
                 ]}

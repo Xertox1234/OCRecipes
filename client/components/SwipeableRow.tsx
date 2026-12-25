@@ -37,6 +37,8 @@ interface SwipeableRowProps {
     /** For the inline button, when `label` alone does not say which row. */
     spokenLabel?: string;
     backgroundColor: string;
+    /** Icon and label on the fill; white unless the fill is the accent. */
+    color?: string;
     onAction: () => void;
   };
   /** Left swipe action (revealed when swiping right) */
@@ -45,6 +47,7 @@ interface SwipeableRowProps {
     label: string;
     spokenLabel?: string;
     backgroundColor: string;
+    color?: string;
     onAction: () => void;
   };
 }
@@ -247,6 +250,7 @@ function RightActionContainer({
         icon={action.icon}
         label={action.label}
         backgroundColor={action.backgroundColor}
+        color={action.color}
         onPress={onPress}
       />
     </Animated.View>
@@ -275,6 +279,7 @@ function LeftActionContainer({
         icon={action.icon}
         label={action.label}
         backgroundColor={action.backgroundColor}
+        color={action.color}
         onPress={onPress}
       />
     </Animated.View>

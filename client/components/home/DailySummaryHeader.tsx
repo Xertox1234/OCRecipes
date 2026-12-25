@@ -142,7 +142,7 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
                 style={[
                   styles.progressFill,
                   {
-                    backgroundColor: theme.accentSolid,
+                    backgroundColor: theme.control,
                     width: `${calorieProgress(budget.foodCalories, budget.calorieGoal) * 100}%`,
                   },
                 ]}

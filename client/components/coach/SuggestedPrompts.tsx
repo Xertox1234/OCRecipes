@@ -138,7 +138,7 @@ export const SuggestedPrompts = React.memo(function SuggestedPrompts({
                   accessible={false}
                 >
                   <ThemedText
-                    style={[styles.proBadgeText, { color: theme.buttonText }]}
+                    style={[styles.proBadgeText, { color: theme.onAccent }]}
                   >
                     Pro
                   </ThemedText>
@@ -158,13 +158,16 @@ export const SuggestedPrompts = React.memo(function SuggestedPrompts({
             style={({ pressed }) => [
               styles.teachingAction,
               {
-                backgroundColor: theme.accentSolid,
+                backgroundColor: theme.text,
                 opacity: pressed ? 0.85 : 1,
               },
             ]}
           >
             <ThemedText
-              style={[styles.teachingActionText, { color: theme.buttonText }]}
+              style={[
+                styles.teachingActionText,
+                { color: theme.backgroundRoot },
+              ]}
             >
               {answered.actionLabel}
             </ThemedText>

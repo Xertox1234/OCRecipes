@@ -183,7 +183,7 @@ export function SpeedDial({ actions, onClose }: SpeedDialProps) {
                 <Feather
                   name={action.icon as keyof typeof Feather.glyphMap}
                   size={20}
-                  color={theme.buttonText}
+                  color={theme.onAccent}
                   accessible={false}
                 />
               </Pressable>

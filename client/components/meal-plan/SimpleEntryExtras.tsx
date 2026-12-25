@@ -152,12 +152,12 @@ export function SimpleEntryExtras({
             accessibilityLabel="Add drink or side"
           >
             {pendingName != null && pendingName === trimmed ? (
-              <ActivityIndicator size="small" color={theme.buttonText} />
+              <ActivityIndicator size="small" color={theme.onAccent} />
             ) : (
               <Feather
                 name="plus"
                 size={18}
-                color={canSubmit ? theme.buttonText : theme.textSecondary}
+                color={canSubmit ? theme.onAccent : theme.textSecondary}
                 accessible={false}
               />
             )}

@@ -4,15 +4,15 @@ import {
   View,
   Pressable,
   AccessibilityInfo,
-  Platform,
   Switch,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
+import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
-import { Spacing, withOpacity } from "@/constants/theme";
+import { Spacing } from "@/constants/theme";
 import type { ThemePreference } from "@/context/ThemeContext";
 
 const THEME_LABELS: Record<ThemePreference, string> = {
@@ -130,13 +130,7 @@ export const InlineSettings = React.memo(function InlineSettings({
                 value={family.value}
                 onValueChange={family.onToggle}
                 disabled={family.disabled}
-                trackColor={{
-                  false: withOpacity(theme.textSecondary, 0.3),
-                  true: theme.link,
-                }}
-                thumbColor={
-                  Platform.OS === "android" ? "#FFFFFF" : undefined // hardcoded
-                }
+                {...switchColors(theme)}
               />
             </View>
             <View style={[styles.divider, { backgroundColor: theme.border }]} />

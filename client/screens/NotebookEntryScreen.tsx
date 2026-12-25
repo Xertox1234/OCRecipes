@@ -481,7 +481,7 @@ export default function NotebookEntryScreen() {
             style={[
               styles.saveBtn,
               {
-                backgroundColor: theme.accentSolid,
+                backgroundColor: theme.text,
                 opacity: canSave ? 1 : 0.4,
               },
             ]}
@@ -491,7 +491,7 @@ export default function NotebookEntryScreen() {
           >
             <ThemedText
               type="small"
-              style={[styles.saveBtnText, { color: theme.buttonText }]}
+              style={[styles.saveBtnText, { color: theme.backgroundRoot }]}
             >
               {isSaving ? "Saving…" : "Save"}
             </ThemedText>
@@ -534,7 +534,7 @@ export default function NotebookEntryScreen() {
                         styles.typeChipText,
                         {
                           color:
-                            type === t ? theme.buttonText : theme.textSecondary,
+                            type === t ? theme.onAccent : theme.textSecondary,
                         },
                       ]}
                     >
@@ -690,17 +690,17 @@ export default function NotebookEntryScreen() {
           <View style={styles.actionRow}>
             {(entry.type === "commitment" || entry.type === "goal") && (
               <Pressable
-                style={[
-                  styles.actionBtn,
-                  { backgroundColor: theme.accentSolid },
-                ]}
+                style={[styles.actionBtn, { backgroundColor: theme.text }]}
                 onPress={handleMarkComplete}
                 accessibilityRole="button"
                 accessibilityLabel="Mark complete"
               >
                 <ThemedText
                   type="small"
-                  style={[styles.actionBtnText, { color: theme.buttonText }]}
+                  style={[
+                    styles.actionBtnText,
+                    { color: theme.backgroundRoot },
+                  ]}
                 >
                   Mark Complete
                 </ThemedText>

@@ -113,8 +113,8 @@ export function Chip({
       on.borderColor,
     ),
   }));
-  // Text fades with the background — the tab variant swaps to white text on
-  // the accent fill, which would flash white-on-pale if it snapped.
+  // Text fades with the background — the label swaps to
+  // `onAccent` on the accent fill, which would flash on pale if it snapped.
   const animatedTextStyle = useAnimatedStyle(() => ({
     color: interpolateColor(
       selectProgress.value,

@@ -83,11 +83,15 @@ export function chartSeries(
  * only 1.1:1 apart in luminance).
  */
 export function dataBarStyle(
-  theme: { link: string; textSecondary: string },
+  theme: { control: string; textSecondary: string },
   highlighted: boolean,
 ): { backgroundColor: string; borderColor: string; borderWidth: number } {
   return highlighted
-    ? { backgroundColor: theme.link, borderColor: theme.link, borderWidth: 0 }
+    ? {
+        backgroundColor: theme.control,
+        borderColor: theme.control,
+        borderWidth: 0,
+      }
     : {
         backgroundColor: "transparent",
         borderColor: theme.textSecondary,

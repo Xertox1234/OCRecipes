@@ -22,12 +22,12 @@ import type {
 } from "@gorhom/bottom-sheet";
 import { FocusBottomSheetTextInput } from "@/components/FocusBottomSheetTextInput";
 import { PressableScale } from "@/components/PressableScale";
+import { useCameraTheme } from "@/hooks/useCameraTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
 import { helpSheetSpringConfig } from "@/constants/animations";
 import {
   CameraColors,
-  Colors,
   FontFamily,
   MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
@@ -58,6 +58,7 @@ export function ManualBarcodeSheet({
   onClose,
   allowCaseCodes = true,
 }: ManualBarcodeSheetProps) {
+  const theme = useCameraTheme();
   const haptics = useHaptics();
   const sheetRef = useRef<BottomSheetModalType>(null);
   const animationConfigs = useBottomSheetSpringConfigs(helpSheetSpringConfig);
@@ -150,12 +151,17 @@ export function ManualBarcodeSheet({
           accessibilityRole="button"
           accessibilityLabel="Look up barcode"
           accessibilityState={{ disabled: !canSubmit }}
-          style={[styles.submit, !canSubmit && styles.submitDisabled]}
+          style={[
+            styles.submit,
+            { backgroundColor: theme.accentSolid },
+            !canSubmit && styles.submitDisabled,
+          ]}
         >
           <View>
             <Text
               style={[
                 styles.submitText,
+                { color: theme.onAccent },
                 !canSubmit && styles.submitTextDisabled,
               ]}
               maxFontSizeMultiplier={MAX_FONT_SCALE_CONSTRAINED}
@@ -208,12 +214,10 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.dark.accentSolid,
   },
-  // Muted fill and text: visibly inert next to the terracotta enabled state.
+  // Muted fill and text: visibly inert next to the accent fill when enabled.
   submitDisabled: { backgroundColor: CameraColors.helpSheetDivider },
   submitText: {
-    color: CameraColors.text,
     fontFamily: FontFamily.semiBold,
     fontSize: 16,
   },

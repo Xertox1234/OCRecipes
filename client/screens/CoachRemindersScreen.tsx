@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
+import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
@@ -219,13 +220,7 @@ export default function CoachRemindersScreen() {
                     accessibilityHint={item.description}
                     value={isEnabled}
                     onValueChange={() => handleToggle(item.key, isMuted)}
-                    trackColor={{
-                      false: withOpacity(theme.textSecondary, 0.3),
-                      true: theme.link,
-                    }}
-                    thumbColor={
-                      Platform.OS === "android" ? "#FFFFFF" : undefined // hardcoded
-                    }
+                    {...switchColors(theme)}
                     disabled={isUpdatingMute}
                   />
                 </View>

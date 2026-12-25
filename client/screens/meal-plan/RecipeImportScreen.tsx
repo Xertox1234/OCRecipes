@@ -297,14 +297,18 @@ export default function RecipeImportScreen() {
                 importing, and an empty link says what's missing. */}
             <Pressable
               onPress={handleImport}
-              style={[
-                styles.actionButton,
-                { backgroundColor: theme.accentSolid },
-              ]}
+              style={[styles.actionButton, { backgroundColor: theme.text }]}
               accessibilityRole="button"
               accessibilityLabel="Import recipe"
             >
-              <ThemedText style={styles.actionButtonText}>Import</ThemedText>
+              <ThemedText
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.backgroundRoot },
+                ]}
+              >
+                Import
+              </ThemedText>
             </Pressable>
           </>
         )}
@@ -353,12 +357,17 @@ export default function RecipeImportScreen() {
               style={[
                 styles.actionButton,
                 styles.errorAction,
-                { backgroundColor: theme.accentSolid },
+                { backgroundColor: theme.text },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Open site and sign in"
             >
-              <ThemedText style={styles.actionButtonText}>
+              <ThemedText
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.backgroundRoot },
+                ]}
+              >
                 Open site and sign in
               </ThemedText>
             </Pressable>
@@ -408,12 +417,19 @@ export default function RecipeImportScreen() {
               style={[
                 styles.actionButton,
                 styles.errorAction,
-                { backgroundColor: theme.accentSolid },
+                { backgroundColor: theme.text },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Try again"
             >
-              <ThemedText style={styles.actionButtonText}>Try Again</ThemedText>
+              <ThemedText
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.backgroundRoot },
+                ]}
+              >
+                Try Again
+              </ThemedText>
             </Pressable>
             <Pressable
               onPress={handleCreateManually}
@@ -474,7 +490,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   actionButtonText: {
-    color: "#FFFFFF", // hardcoded — always white text on colored button
     fontSize: 16,
     fontFamily: FontFamily.semiBold,
   },

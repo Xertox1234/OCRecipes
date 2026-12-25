@@ -23,6 +23,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { CameraView, useCameraPermissions, useCamera } from "@/camera";
 import { useConfirmationModal } from "@/components/ConfirmationModal";
 import { useBatchScan } from "@/context/BatchScanContext";
+import { useCameraTheme } from "@/hooks/useCameraTheme";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { usePremiumCamera } from "@/hooks/usePremiumFeatures";
@@ -47,6 +48,7 @@ export default function BatchScanScreen() {
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const cameraTheme = useCameraTheme();
   const haptics = useHaptics();
   const { confirm, ConfirmationModal, behindContentA11yProps } =
     useConfirmationModal();
@@ -224,10 +226,7 @@ export default function BatchScanScreen() {
               void Linking.openSettings();
             }
           }}
-          style={[
-            styles.permissionButton,
-            { backgroundColor: theme.accentSolid },
-          ]}
+          style={[styles.permissionButton, { backgroundColor: theme.text }]}
           accessibilityRole="button"
           accessibilityLabel={
             permission?.canAskAgain
@@ -236,7 +235,10 @@ export default function BatchScanScreen() {
           }
         >
           <Text
-            style={[styles.permissionButtonText, { color: theme.buttonText }]}
+            style={[
+              styles.permissionButtonText,
+              { color: theme.backgroundRoot },
+            ]}
           >
             {permission?.canAskAgain ? "Grant Permission" : "Open Settings"}
           </Text>
@@ -337,17 +339,23 @@ export default function BatchScanScreen() {
             styles.doneButton,
             {
               bottom: insets.bottom + Spacing.xl,
-              backgroundColor: theme.accentSolid,
+              backgroundColor: cameraTheme.text,
             },
           ]}
           accessibilityRole="button"
           accessibilityLabel={`Done, review ${itemCount} scanned item${itemCount !== 1 ? "s" : ""}`}
           {...behindContentA11yProps}
         >
-          <Text style={[styles.doneText, { color: theme.buttonText }]}>
+          <Text
+            style={[styles.doneText, { color: cameraTheme.backgroundRoot }]}
+          >
             Done ({itemCount})
           </Text>
-          <Feather name="arrow-right" size={18} color={theme.buttonText} />
+          <Feather
+            name="arrow-right"
+            size={18}
+            color={cameraTheme.backgroundRoot}
+          />
         </Pressable>
       )}
 

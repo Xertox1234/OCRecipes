@@ -175,7 +175,7 @@ export default function DietTypeScreen() {
                       { backgroundColor: theme.accentSolid },
                     ]}
                   >
-                    <Feather name="check" size={14} color={theme.buttonText} />
+                    <Feather name="check" size={14} color={theme.onAccent} />
                   </View>
                 ) : null}
               </SelectableTile>
