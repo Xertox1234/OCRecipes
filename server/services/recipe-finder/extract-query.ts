@@ -1,5 +1,6 @@
 // server/services/recipe-finder/extract-query.ts
 import { aiChat } from "../../lib/ai-client";
+import { chatSentKinds } from "../../lib/ai-sent-kinds";
 import { z } from "zod";
 import { OPENAI_TIMEOUT_FAST_MS } from "../../lib/openai";
 import {
@@ -41,7 +42,11 @@ export function rawQuery(text: string): RecipeQuery {
 
 export async function extractQuery(
   text: string,
-  context: { dietType?: string | null } = {},
+  context: {
+    dietType?: string | null;
+    /** For the log: `text` grew from an earlier message. */
+    holdsEarlier?: boolean;
+  } = {},
 ): Promise<RecipeQuery> {
   // sanitizeContextField also strips zero-width/bidi chars (user text here).
   const sanitized = sanitizeContextField(text, 2000);
@@ -74,7 +79,15 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
           { role: "user", content: sanitized },
         ],
       },
-      { timeout: OPENAI_TIMEOUT_FAST_MS },
+      {
+        timeout: OPENAI_TIMEOUT_FAST_MS,
+        logged: {
+          sent: [
+            ...chatSentKinds(context.holdsEarlier ? 1 : 0),
+            ...(context.dietType ? (["diet"] as const) : []),
+          ],
+        },
+      },
     );
     content = response.choices[0]?.message?.content;
   } catch (error) {
@@ -163,7 +176,10 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
           },
         ],
       },
-      { timeout: OPENAI_TIMEOUT_FAST_MS },
+      {
+        timeout: OPENAI_TIMEOUT_FAST_MS,
+        logged: { sent: chatSentKinds(history.length) },
+      },
     );
     const content = response.choices[0]?.message?.content;
     if (!content) return failed();

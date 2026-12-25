@@ -2941,7 +2941,7 @@ export const aiSends = pgTable(
     userId: varchar("user_id")
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
-    /** The HTTP request, or an id of its own for work that has none. */
+    /** The server's own id for one request or piece of work (`aiEventId`). */
     requestId: text("request_id").notNull(),
     occasion: text("occasion").notNull().$type<AiSendOccasion>(),
     sent: text("sent").array().default([]).notNull(),

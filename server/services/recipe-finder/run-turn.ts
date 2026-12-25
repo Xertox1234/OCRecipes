@@ -1,5 +1,7 @@
 // server/services/recipe-finder/run-turn.ts
 import { randomUUID } from "node:crypto";
+import type { AiSentKind } from "@shared/lib/ai-sends";
+import { photoSentKinds } from "../../lib/ai-sent-kinds";
 import type { ChatMessage, UserProfile } from "@shared/schema";
 import {
   INSPIRED_DAILY_CARD_CAP,
@@ -67,6 +69,8 @@ export type FinderTurnResult =
       kind: "generate";
       request: string;
       messages: GenerationMessages;
+      /** For the log: what `messages` holds from before this turn. */
+      alsoHolds: AiSentKind[];
       allergenDetail?: "extended";
     };
 
@@ -202,6 +206,12 @@ async function executeFinderStepUnscreened(
         kind: "generate",
         request: step.flow.request,
         allergenDetail: "extended",
+        alsoHolds: [
+          "earlier_messages",
+          ...(step.flow.details?.fromConversation
+            ? photoSentKinds(ctx.history)
+            : []),
+        ],
         messages: buildFinderGenerationMessages({
           mode: "adjusted",
           dish: step.flow.dish ?? step.flow.query.q,
@@ -225,6 +235,9 @@ async function executeFinderStepUnscreened(
     case "search_community": {
       const query = await extractQuery(step.request, {
         dietType: ctx.profile?.dietType ?? null,
+        // A flow's request keeps what the user asked for in earlier turns.
+        holdsEarlier:
+          !!ctx.latest && step.request.startsWith(ctx.latest.flow.request),
       });
       try {
         const items = await findCommunity(query, ctx.userId, step.excludeIds);
@@ -315,6 +328,8 @@ async function executeFinderStepUnscreened(
   return {
     kind: "generate",
     request: outcome.request,
+    // Only a flow that was already open gets here.
+    alsoHolds: ["earlier_messages"],
     messages: buildFinderGenerationMessages({
       mode: "fresh",
       request: outcome.request,

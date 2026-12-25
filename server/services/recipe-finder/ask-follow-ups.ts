@@ -1,5 +1,6 @@
 // server/services/recipe-finder/ask-follow-ups.ts
 import { aiChat } from "../../lib/ai-client";
+import { chatSentKinds } from "../../lib/ai-sent-kinds";
 import { OPENAI_TIMEOUT_FAST_MS } from "../../lib/openai";
 import {
   sanitizeContextField,
@@ -62,7 +63,10 @@ ${SYSTEM_PROMPT_BOUNDARY}`,
           },
         ],
       },
-      { timeout: OPENAI_TIMEOUT_FAST_MS },
+      {
+        timeout: OPENAI_TIMEOUT_FAST_MS,
+        logged: { sent: chatSentKinds(transcript.length) },
+      },
     );
     const content = response.choices[0]?.message?.content;
     if (!content) return [];

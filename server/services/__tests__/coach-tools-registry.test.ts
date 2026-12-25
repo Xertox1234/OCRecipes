@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { executeToolCall, getToolDefinitions } from "../coach-tools";
+import { AI_LOOKED_UP_KINDS } from "@shared/lib/ai-sends";
+import {
+  executeToolCall,
+  getToolDefinitions,
+  lookedUpBy,
+} from "../coach-tools";
 
 vi.mock("../../storage", () => ({ storage: {} }));
 vi.mock("../nutrition-lookup", () => ({ lookupNutrition: vi.fn() }));
@@ -56,12 +61,63 @@ function offeredNames(opts: {
   goalsCard?: boolean;
   remindersCard?: boolean;
   familyCard?: boolean;
+  familyAllergyCard?: boolean;
+  familyRead?: boolean;
   historySearch?: boolean;
 }) {
   return getToolDefinitions(opts).map((t) =>
     "function" in t ? t.function.name : "",
   );
 }
+
+describe("what each tool lets the AI see, for the log of AI sends", () => {
+  // Read from each tool's result, so a change here means its result changed.
+  it.each([
+    ["lookup_nutrition", ["food_facts"]],
+    ["search_recipes", ["shared_recipes"]],
+    ["get_daily_log_details", ["food_log"]],
+    ["log_food_item", []],
+    ["get_pantry_items", ["pantry"]],
+    ["get_grocery_lists", ["groceries"]],
+    ["get_meal_plan", ["meal_plan"]],
+    ["add_to_meal_plan", ["my_recipes", "shared_recipes"]],
+    ["add_to_grocery_list", ["pantry"]],
+    ["get_substitutions", ["allergies", "diet", "goals"]],
+    ["get_my_recipes", ["my_recipes"]],
+    ["find_plan_recipes", ["shared_recipes"]],
+    ["get_recent_scans", ["scans"]],
+    ["get_weekly_reports", ["weekly_reports"]],
+    ["get_intake_history", ["food_log", "goals"]],
+    ["update_pantry", ["pantry"]],
+    ["set_nutrition_goals", ["goals"]],
+    ["set_reminders", ["reminders"]],
+    ["add_family_member", ["family"]],
+    ["get_family", ["family"]],
+    ["add_family_allergy", ["family"]],
+    ["search_history", ["earlier_messages", "food_log"]],
+  ])("%s", (name, kinds) => {
+    expect(lookedUpBy(name)).toEqual(kinds);
+    for (const kind of kinds) expect(AI_LOOKED_UP_KINDS).toContain(kind);
+  });
+
+  it("covers every tool the Coach can be offered", () => {
+    const all = offeredNames({
+      writeCards: true,
+      pantryCard: true,
+      goalsCard: true,
+      remindersCard: true,
+      familyCard: true,
+      familyAllergyCard: true,
+      familyRead: true,
+      historySearch: true,
+    });
+    expect(all).toHaveLength(22);
+  });
+
+  it("is nothing for a tool that does not exist", () => {
+    expect(lookedUpBy("made_up")).toEqual([]);
+  });
+});
 
 describe("coach tool registry: offered and executable are one rule", () => {
   it.each(OPTION_SETS)(

@@ -1,4 +1,5 @@
 import { aiChat } from "../lib/ai-client";
+import { sentWithProfile } from "../lib/ai-sent-kinds";
 import crypto from "crypto";
 import { z } from "zod";
 import type { UserProfile } from "@shared/schema";
@@ -210,7 +211,12 @@ Respond with JSON: { "suggestions": [...] }`;
         temperature: 0.5,
         max_completion_tokens: 3000,
       },
-      { timeout: OPENAI_TIMEOUT_HEAVY_MS },
+      {
+        timeout: OPENAI_TIMEOUT_HEAVY_MS,
+        logged: {
+          sent: sentWithProfile("meal-suggestions", input.userProfile),
+        },
+      },
     );
   } catch (error) {
     log.error({ err: toError(error) }, "meal suggestions API error");

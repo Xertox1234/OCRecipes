@@ -19,6 +19,7 @@ import { findInspired } from "../find-inspired";
 import { askClarifying } from "../ask-clarifying";
 import { askDishFollowUps } from "../ask-follow-ups";
 import { STANDARD_SAFETY_MESSAGE } from "../../../lib/ai-safety";
+import { createMockChatMessage } from "../../../__tests__/factories";
 
 vi.mock("../../../storage", () => ({
   storage: {
@@ -195,7 +196,38 @@ describe("executeFinderStep", () => {
       messages: [
         { role: "user", content: "Create a recipe for: Mediterranean" },
       ],
+      // The stored request, not the words of this turn.
+      alsoHolds: ["earlier_messages"],
     });
+  });
+
+  it("tells the log whether a search grew from an earlier message", async () => {
+    vi.mocked(extractQuery).mockResolvedValue({ q: "x" });
+    vi.mocked(findCommunity).mockResolvedValue([]);
+    const latest = {
+      type: "recipe_results" as const,
+      source: "community" as const,
+      items: [],
+      actions: [],
+      notice: null,
+      flow,
+    };
+    const search = (request: string) =>
+      executeFinderStep(
+        {
+          kind: "search_community",
+          request,
+          round: 0,
+          excludeIds: [],
+          priorShownIds: [],
+        },
+        ctx({ latest }),
+      );
+    await search("Tacos");
+    await search("Mediterranean. no nuts");
+    expect(
+      vi.mocked(extractQuery).mock.calls.map(([, c]) => c?.holdsEarlier),
+    ).toEqual([false, true]);
   });
 
   it("generate at the daily limit → blocked block (generate_limit), no generation", async () => {
@@ -421,6 +453,38 @@ describe("executeFinderStep: offer steps", () => {
     expect(out.messages[out.messages.length - 1].content).toContain(
       "Create a recipe for:",
     );
+  });
+
+  it("names a photo's result when the recipe is made from the chat", async () => {
+    vi.mocked(storage.claimRecipeGeneration).mockResolvedValue(true);
+    const history = [
+      createMockChatMessage({
+        role: "user",
+        content: "eggs, rice",
+        metadata: { imageAnalysis: true },
+      }),
+    ];
+    const kinds = async (fromConversation: boolean) => {
+      const block = {
+        ...adjustBlock,
+        flow: {
+          ...adjustBlock.flow,
+          details: { ingredients: [], fromConversation },
+        },
+      };
+      const out = await executeFinderStep(
+        {
+          kind: "generate_with_settings",
+          flow: block.flow,
+          settings: adjustBlock.prefill,
+          answers: [],
+        },
+        ctx({ offer: true, latest: block, history }),
+      );
+      return out.kind === "generate" ? out.alsoHolds : out.kind;
+    };
+    expect(await kinds(true)).toEqual(["earlier_messages", "photo_result"]);
+    expect(await kinds(false)).toEqual(["earlier_messages"]);
   });
 
   it("generate_with_settings with an un-offered answer → ignored, no claim", async () => {

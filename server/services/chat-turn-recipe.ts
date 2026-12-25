@@ -25,6 +25,8 @@ import {
   type GenerationMessages,
 } from "./recipe-finder";
 import type { TurnContext } from "./chat-turn";
+import type { AiSentKind } from "@shared/lib/ai-sends";
+import { photoSentKinds } from "../lib/ai-sent-kinds";
 
 export async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
   const {
@@ -46,6 +48,7 @@ export async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
   // ─── RECIPE FINDER STEP (RecipeChef, flag on) ────────
   let finderGeneration: GenerationMessages | null = null;
   let finderAllergenDetail: "extended" | undefined;
+  let finderAlsoHolds: AiSentKind[] | undefined;
   if (recipeFinderInput) {
     const finderProfile = await storage.getUserProfile(req.userId);
     const { step, latest } = prepareFinderTurn(
@@ -113,6 +116,7 @@ export async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
     } else if (turn.kind === "generate") {
       finderGeneration = turn.messages;
       finderAllergenDetail = turn.allergenDetail;
+      finderAlsoHolds = turn.alsoHolds;
       // A round-1 search that found nothing falls through to
       // Generate: update the thinking bubble.
       if (step.kind !== "generate") {
@@ -167,16 +171,11 @@ export async function streamRecipeTurn(ctx: TurnContext): Promise<void> {
     contextMessages,
     profile,
     sanitizedScreenContext,
-    remixPromptOverride || finderAllergenDetail
-      ? {
-          ...(remixPromptOverride
-            ? { systemPromptOverride: remixPromptOverride }
-            : {}),
-          ...(finderAllergenDetail
-            ? { allergenDetail: finderAllergenDetail }
-            : {}),
-        }
-      : undefined,
+    {
+      systemPromptOverride: remixPromptOverride,
+      allergenDetail: finderAllergenDetail,
+      alsoHolds: finderAlsoHolds ?? photoSentKinds(history),
+    },
   )) {
     // `aborted` flips here only via the byte cap or the SSE timeout — a
     // client disconnect never sets it on this path.

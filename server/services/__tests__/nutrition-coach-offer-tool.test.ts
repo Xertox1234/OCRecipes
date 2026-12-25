@@ -27,6 +27,7 @@ vi.mock("../coach-tools", () => ({
     },
   ]),
   executeToolCall: vi.fn(),
+  lookedUpBy: vi.fn(() => []),
   MAX_TOOL_CALLS_PER_RESPONSE: 5,
   serviceUnavailable: vi.fn(),
 }));

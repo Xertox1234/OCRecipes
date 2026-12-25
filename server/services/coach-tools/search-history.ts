@@ -44,6 +44,7 @@ const searchHistorySchema = z.object({
  */
 const searchHistoryTool = defineTool({
   name: NAME,
+  looksUp: ["earlier_messages", "food_log"],
   available: (opts) => !!opts.historySearch,
   definition: () => ({
     type: "function",

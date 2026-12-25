@@ -35,6 +35,7 @@ function addFamilyMemberDescription(opts: ExecuteToolOptions): string {
 // has family profiles. It sees nothing of the user's stored profiles.
 const addFamilyMemberTool = defineTool({
   name: "add_family_member",
+  looksUp: ["family"],
   available: (opts) => !!opts.writeCards && !!opts.familyCard,
   // Built per turn: it names get_family and add_family_allergy only when the
   // turn offers them, and keeps the "cannot see" rule when it cannot read.
@@ -75,6 +76,7 @@ const addFamilyMemberTool = defineTool({
 // allergen names are the user's own words, so each passes the prompt sanitizer.
 const getFamilyTool = defineTool({
   name: "get_family",
+  looksUp: ["family"],
   available: (opts) => !!opts.familyRead,
   definition: () => ({
     type: "function",
@@ -121,6 +123,7 @@ const getFamilyTool = defineTool({
 // hears only the card's line or why there is none.
 const addFamilyAllergyTool = defineTool({
   name: "add_family_allergy",
+  looksUp: ["family"],
   available: (opts) => !!opts.writeCards && !!opts.familyAllergyCard,
   definition: () => ({
     type: "function",

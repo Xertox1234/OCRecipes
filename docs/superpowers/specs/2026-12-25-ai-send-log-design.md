@@ -80,6 +80,10 @@ shows which ones.
   feature without them doesn't compile. The Coach's list is made from the same data as its prompt: with no
   allergies on the profile, allergies aren't listed. What the Coach looked up comes from the tools it ran,
   with a similar table by tool name.
+- **One entry per chat turn.** A question can use several features (the finder, a substitution lookup), so the
+  route marks the request as a Coach or recipe-chat turn and every send in it goes to that entry. Pictures keep
+  their own.
+- **The id is the server's own.** A caller can choose the request id, so grouping by it could merge two questions.
 - **Layers.** `server/lib/` can't read storage, so the server installs the writer at start, as it does for
   the permission check.
 
