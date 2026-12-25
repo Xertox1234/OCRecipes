@@ -4,6 +4,7 @@ import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderComponent } from "../../../../../test/utils/render-component";
 import CommitmentCard from "../CommitmentCard";
+import { Colors } from "@/constants/theme";
 import type { CommitmentCard as CommitmentCardType } from "@shared/schemas/coach-blocks";
 
 const { mockTriggerPop, mockNotesOff } = vi.hoisted(() => ({
@@ -180,10 +181,10 @@ describe("CommitmentCard", () => {
     expect(acceptButton()).toBeTruthy();
   });
 
-  it("Accept is white on the solid accent fill (M1)", () => {
+  it("Accept is a main button: page colour on the text colour", () => {
     renderComponent(<CommitmentCard block={baseBlock} />);
     expect(acceptButton()!.dataset.style).toContain(
-      '"backgroundColor":"#B5451C"',
+      `"backgroundColor":"${Colors.light.text}"`,
     );
     expect(getComputedStyle(screen.getByText("Accept")).color).toBe(
       "rgb(255, 255, 255)",

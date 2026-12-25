@@ -93,8 +93,8 @@ export const TextInput = forwardRef<TextInputInstance, TextInputProps>(
 
     // Figma design colors
     const backgroundColor = isDark
-      ? theme.backgroundSecondary // #2C2420 in dark
-      : theme.backgroundDefault; // #FAF6F0 in light
+      ? theme.backgroundSecondary
+      : theme.backgroundDefault;
     const hasError = !!error;
     // The 1px edge at rest; focus and error draw FocusField's ring over it.
     const borderColor = hasError

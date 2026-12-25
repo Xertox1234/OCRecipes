@@ -9,7 +9,6 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
-  Shadows,
   withOpacity,
 } from "@/constants/theme";
 import type { ProfileWidgetsResponse } from "@shared/schemas/profile-hub";
@@ -23,7 +22,7 @@ export const MiniWidgetRow = React.memo(function MiniWidgetRow({
   widgets,
   onCaloriePress,
 }: MiniWidgetRowProps) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const { dailyBudget } = widgets;
 
   const calorieProgress =
@@ -44,9 +43,7 @@ export const MiniWidgetRow = React.memo(function MiniWidgetRow({
         style={({ pressed }) => [
           styles.widget,
           { backgroundColor: theme.surface },
-          isDark
-            ? { borderWidth: 1, borderColor: theme.border }
-            : Shadows.small,
+          { borderWidth: 1, borderColor: theme.border },
           pressed && { opacity: 0.7 },
         ]}
       >
@@ -59,8 +56,8 @@ export const MiniWidgetRow = React.memo(function MiniWidgetRow({
             size={48}
             strokeWidth={5}
             progress={calorieProgress}
-            trackColor={withOpacity(theme.calorieAccent, 0.15)}
-            strokeColor={theme.calorieAccent}
+            trackColor={withOpacity(theme.control, 0.15)}
+            strokeColor={theme.control}
           >
             <ThemedText style={[styles.ringValue, { color: theme.text }]}>
               {caloriePercent}%

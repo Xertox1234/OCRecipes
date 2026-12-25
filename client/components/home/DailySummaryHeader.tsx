@@ -15,7 +15,6 @@ import {
   Spacing,
   FontFamily,
   BorderRadius,
-  Shadows,
   withOpacity,
 } from "@/constants/theme";
 import {
@@ -100,9 +99,7 @@ export const DailySummaryHeader = React.memo(function DailySummaryHeader({
             style={({ pressed }) => [
               styles.calorieCard,
               { backgroundColor: theme.surface },
-              isDark
-                ? { borderWidth: 1, borderColor: theme.border }
-                : Shadows.small,
+              { borderWidth: 1, borderColor: theme.border },
               pressed && { opacity: 0.7 },
             ]}
           >

@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { View, StyleSheet } from "react-native";
-import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import Animated, {
   useSharedValue,
   useAnimatedProps,
@@ -64,18 +64,6 @@ export const CalorieRing = React.memo(function CalorieRing({
     >
       <View style={styles.ringWrapper}>
         <Svg width={RING_SIZE} height={RING_SIZE}>
-          <Defs>
-            <LinearGradient
-              id="calorieRingGradient"
-              x1="0"
-              y1="0"
-              x2="1"
-              y2="1"
-            >
-              <Stop offset="0%" stopColor={theme.calorieAccent} />
-              <Stop offset="100%" stopColor={theme.control} />
-            </LinearGradient>
-          </Defs>
           {/* Track */}
           <Circle
             cx={RING_SIZE / 2}
@@ -90,7 +78,7 @@ export const CalorieRing = React.memo(function CalorieRing({
             cx={RING_SIZE / 2}
             cy={RING_SIZE / 2}
             r={RADIUS}
-            stroke="url(#calorieRingGradient)"
+            stroke={theme.control}
             strokeWidth={STROKE_WIDTH}
             fill="none"
             strokeLinecap="round"

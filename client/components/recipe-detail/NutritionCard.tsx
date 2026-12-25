@@ -6,7 +6,6 @@ import {
   Spacing,
   BorderRadius,
   FontFamily,
-  Shadows,
   withOpacity,
   MAX_FONT_SCALE_CONSTRAINED,
 } from "@/constants/theme";
@@ -79,10 +78,11 @@ export function NutritionCard({ nutrition }: { nutrition: NutritionData }) {
         style={[
           styles.nutritionCard,
           { backgroundColor: theme.surface },
-          isDark
-            ? // Dark: surface sits close to the page; a brighter edge lifts it.
-              { borderWidth: 1, borderColor: withOpacity(theme.text, 0.16) }
-            : Shadows.small,
+          {
+            borderWidth: 1,
+            // Dark: surface sits close to the page; a brighter edge lifts it.
+            borderColor: isDark ? withOpacity(theme.text, 0.16) : theme.border,
+          },
         ]}
       >
         <NutritionStat

@@ -82,7 +82,6 @@ import {
   FAB_SIZE,
   FontFamily,
   BorderRadius,
-  Shadows,
   withOpacity,
 } from "@/constants/theme";
 import { UpgradeModal } from "@/components/UpgradeModal";
@@ -777,14 +776,11 @@ export default function HomeScreen() {
                 style={[
                   styles.sectionCard,
                   { backgroundColor: theme.surface },
-                  isDark
-                    ? { borderWidth: 1, borderColor: theme.border }
-                    : Shadows.small,
+                  { borderWidth: 1, borderColor: theme.border },
                 ]}
               >
                 {/* Inner clip: an open drawer's tinted body keeps the card's
-                    rounded corners (clipping the outer view would cut its iOS
-                    shadow). */}
+                    rounded corners. */}
                 <View style={styles.sectionCardClip}>
                   {getActionsByGroup(key).map((action, i) => (
                     <React.Fragment key={action.id}>
