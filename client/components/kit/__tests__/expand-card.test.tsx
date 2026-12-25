@@ -8,7 +8,19 @@ import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { ExpandCard, type ExpandCardPart } from "../ExpandCard";
 
-const { focus } = vi.hoisted(() => ({ focus: vi.fn() }));
+const { focus, device } = vi.hoisted(() => ({
+  focus: vi.fn(),
+  device: { fontScale: 1 },
+}));
+vi.mock("react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-native")>()),
+  useWindowDimensions: () => ({
+    width: 402,
+    height: 874,
+    scale: 3,
+    fontScale: device.fontScale,
+  }),
+}));
 vi.mock("@/lib/a11y-focus", () => ({ focusForScreenReader: focus }));
 // Animations that finish, so what closed is taken away.
 vi.mock("../motion", async (importOriginal) => ({
@@ -48,7 +60,10 @@ const measure = (el: HTMLElement | null, height: number) => {
   );
 };
 
-beforeEach(() => focus.mockClear());
+beforeEach(() => {
+  focus.mockClear();
+  device.fontScale = 1;
+});
 
 describe("ExpandCard", () => {
   it("opens its row, then one part at a time", () => {
@@ -163,6 +178,22 @@ describe("ExpandCard", () => {
     expect(positionOf(screen.getByText("Lentils"))).toBe("absolute");
     press("Steps");
     expect(positionOf(screen.getByText("Boil"))).toBe("absolute");
+  });
+
+  it("gives large text its whole width, and cuts nothing off", () => {
+    const lines = () => reactProps(screen.getByText("Lemon dal")).numberOfLines;
+    const headingRuns = () =>
+      StyleSheet.flatten(
+        reactProps(screen.getByText("Ingredients").parentElement!)
+          .style as ViewStyle,
+      )?.flexDirection;
+    const { all, rerender } = draw({ startsOpenAt: "b" });
+    expect(lines()).toBe(2);
+    expect(headingRuns()).toBe("row");
+    device.fontScale = 3.1;
+    rerender(<ExpandCard {...all} />);
+    expect(lines()).toBeUndefined();
+    expect(headingRuns()).toBe("column");
   });
 
   it("still opens and closes under Reduce Motion", () => {

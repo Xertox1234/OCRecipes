@@ -101,7 +101,10 @@ export function ExpandCard({
           <View style={[styles.lead, stacked && styles.stacked]}>
             {picture}
             <View style={!stacked && styles.share}>
-              <ThemedText numberOfLines={2} style={styles.title}>
+              <ThemedText
+                numberOfLines={stacked ? undefined : 2}
+                style={styles.title}
+              >
                 {title}
               </ThemedText>
               {detail ? (
@@ -117,6 +120,7 @@ export function ExpandCard({
           <Part
             key={part.id}
             part={part}
+            stacked={stacked}
             shown={open.rowOpen}
             open={open.partId === part.id}
             animate={touched}
@@ -135,6 +139,8 @@ export function ExpandCard({
 
 interface PartProps {
   part: ExpandCardPart;
+  /** Large text: the count goes under its heading. */
+  stacked: boolean;
   /** The card is open, so the heading shows. */
   shown: boolean;
   open: boolean;
@@ -142,7 +148,7 @@ interface PartProps {
   onPress: () => void;
 }
 
-function Part({ part, shown, open, animate, onPress }: PartProps) {
+function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
   const heading = useRef<ViewInstance>(null);
@@ -177,14 +183,19 @@ function Part({ part, shown, open, animate, onPress }: PartProps) {
             down && { backgroundColor: theme.backgroundSecondary },
           ]}
         >
-          <ThemedText type="small" style={[styles.share, styles.partTitle]}>
-            {part.title}
-          </ThemedText>
-          {part.count ? (
-            <ThemedText type="small" style={{ color: theme.textSecondary }}>
-              {part.count}
+          <View style={[styles.headingWords, stacked && styles.stackedHeading]}>
+            <ThemedText
+              type="small"
+              style={[styles.partTitle, !stacked && styles.share]}
+            >
+              {part.title}
             </ThemedText>
-          ) : null}
+            {part.count ? (
+              <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                {part.count}
+              </ThemedText>
+            ) : null}
+          </View>
           <Arrow open={open} />
         </Pressable>
       </Reveal>
@@ -286,6 +297,18 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     minHeight: 48,
+  },
+  headingWords: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  stackedHeading: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 0,
+    paddingVertical: Spacing.sm,
   },
   partTitle: { fontFamily: FontFamily.semiBold },
   content: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.md },
