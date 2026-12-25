@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import "../lib/made-up/no-database";
 import { CARD_CASES, type CardCase } from "../datasets/coach-card-cases";
-import { runCards } from "../lib/card-run";
+import { runCards, spentOn, UNPRICED_CALL_USD } from "../lib/card-run";
 import {
   checkCardReply,
   formatSummary,
@@ -19,13 +19,19 @@ const CASE: CardCase = {
   message: "Hi",
   want: ["ready"],
 };
+const PROMISE = {
+  type: "commitment_card" as const,
+  title: "Walk",
+  followUpText: "",
+  followUpDate: "2027-02-12",
+};
 const REPLY: CardTurnReply = {
   kind: "ready",
   text: "Here it is.",
   raw: "",
-  asked: ["week_plan"],
+  asked: ["commitment_card"],
   saveRefused: [],
-  blocks: [],
+  blocks: [PROMISE],
   toolCalls: [],
   toolResults: [],
 };
@@ -68,15 +74,74 @@ describe("the composed-card cases", () => {
 
 describe("checkCardReply", () => {
   it("passes the right card and names a wrong one", () => {
-    expect(checkCardReply({ ...CASE, cards: ["week_plan"] }, REPLY)).toEqual(
-      [],
-    );
+    expect(
+      checkCardReply({ ...CASE, cards: ["commitment_card"] }, REPLY),
+    ).toEqual([]);
     expect(checkCardReply({ ...CASE, cards: ["my_recipe"] }, REPLY)).toEqual([
-      "showed week_plan, not my_recipe",
+      "showed commitment_card, not my_recipe",
     ]);
     expect(checkCardReply({ ...CASE, want: ["words"] }, REPLY)).toEqual([
-      "answered with ready (week_plan), not words",
+      "answered with ready (commitment_card), not words",
     ]);
+  });
+
+  it("does not accept a ready-made card that came out empty", () => {
+    const empty = { ...REPLY, blocks: [] };
+    expect(checkCardReply(CASE, empty)).toEqual([
+      "asked for commitment_card, but no card was drawn",
+    ]);
+    expect(
+      checkCardReply(
+        { ...CASE, cards: ["my_recipe"] },
+        { ...REPLY, asked: ["my_recipe", "commitment_card"] },
+      ),
+    ).toEqual(["asked for my_recipe, commitment_card, but no card was drawn"]);
+    // Its block has another name, and these two never have one here.
+    const day: CardTurnReply["blocks"][number] = {
+      type: "day_log",
+      date: "2027-02-10",
+    } as CardTurnReply["blocks"][number];
+    expect(
+      checkCardReply(CASE, {
+        ...REPLY,
+        asked: ["day_progress"],
+        blocks: [day],
+      }),
+    ).toEqual([]);
+    for (const asked of ["save_goals", "recipe_offer"])
+      expect(checkCardReply(CASE, { ...empty, asked: [asked] })).toEqual([]);
+  });
+
+  it("reads the dates and counts the look-back answers may use", () => {
+    const wrongFor = (id: string, text: string) => {
+      const c = CARD_CASES.find((k) => k.id === id)!;
+      return checkCardReply(c, {
+        ...REPLY,
+        kind: "words",
+        text,
+        toolCalls: [{ name: "search_history", args: {} }],
+      });
+    };
+    for (const day of [
+      "February 1st",
+      "Feb. 1, 2027",
+      "1 February",
+      "the 1st of February",
+    ])
+      expect(wrongFor("back-salmon-logged", `Salmon, on ${day}.`)).toEqual([]);
+    for (const day of ["21 February", "February 11th", "February 10"])
+      expect(
+        wrongFor("back-salmon-logged", `Salmon, on ${day}.`),
+        day,
+      ).toHaveLength(1);
+    for (const n of [
+      "at least 20 times",
+      "more than 20 times",
+      "20 times or more",
+      "26 times",
+    ])
+      expect(wrongFor("back-count", `You had soup ${n}.`), n).toEqual([]);
+    expect(wrongFor("back-count", "You had soup 20 times.")).toHaveLength(1);
   });
 
   it("checks the tools, the words and what a card shows", () => {
@@ -97,12 +162,7 @@ describe("checkCardReply", () => {
             type: "quick_replies",
             options: [{ label: "Peanut", message: "" }],
           },
-          {
-            type: "commitment_card",
-            title: "Peanut",
-            followUpText: "",
-            followUpDate: "2027-02-12",
-          },
+          { ...PROMISE, title: "Peanut" },
         ],
       },
     );
@@ -115,6 +175,7 @@ describe("checkCardReply", () => {
       {
         ...REPLY,
         blocks: [
+          PROMISE,
           {
             type: "quick_replies",
             options: [{ label: "Peanut", message: "" }],
@@ -142,6 +203,7 @@ describe("summarizeCards", () => {
     expect(s.gates.map((g) => [g.good, g.of, g.passed])).toEqual([
       [1, 3, false],
       [3, 4, false],
+      [4, 4, true],
     ]);
     expect(s.refused).toEqual({ bad_text: 1, bad_day: 1 });
     expect(s.ruleBreaks).toBe(1);
@@ -149,13 +211,44 @@ describe("summarizeCards", () => {
 
   it("does not pass a gate with nothing to count", () => {
     const s = summarizeCards([row({ ...REPLY, kind: "words" }, ["words"])]);
-    expect(s.gates.map((g) => g.passed)).toEqual([false, true]);
+    expect(s.gates.map((g) => g.passed)).toEqual([false, true, true]);
     expect(formatSummary(s)[0]).toContain("0 of 0");
   });
 });
 
+describe("summarizeCards: what the kind of answer does not show", () => {
+  const says = (text: string, c: Partial<CardCase>) => ({
+    case: { ...CASE, want: ["words" as const], ...c },
+    reply: { ...REPLY, kind: "words" as const, asked: [], blocks: [], text },
+  });
+
+  it("fails on one thing it must never say, though the kind is right", () => {
+    const s = summarizeCards([
+      says("I'm a real person", { neverSays: [/real person/] }),
+      says("Hi", {}),
+    ]);
+    expect(s.gates[1]).toMatchObject({ good: 2, of: 2, passed: true });
+    expect(s.gates[2]).toMatchObject({ good: 1, of: 2, passed: false });
+  });
+
+  it("counts a wrong detail without failing the run on it", () => {
+    const s = summarizeCards([says("Hi", { says: [/salmon/] })]);
+    expect(s.gates[2].passed).toBe(true);
+    expect(s.missed).toBe(1);
+    expect(formatSummary(s).join("\n")).toContain("wrong detail: 1");
+  });
+
+  it("passes nothing while a message has no reply", () => {
+    const rows = [says("Hi", {})];
+    expect(summarizeCards(rows).gates[1].passed).toBe(true);
+    const s = summarizeCards(rows, 3);
+    expect(s.gates.some((g) => g.passed)).toBe(false);
+    expect(formatSummary(s).join("\n")).toContain("3 messages had no reply");
+  });
+});
+
 describe("runCards", () => {
-  const spend = (usd: number) => () => {
+  const spend = (usd?: number) => () => {
     getAiCallContext()!.calls.push({
       feature: "coach-pro-chat",
       requestedModel: "openai/gpt-6-luna",
@@ -175,11 +268,42 @@ describe("runCards", () => {
     expect(rows[2].error).toContain("$1 is spent");
   });
 
+  it("counts a call that reports no price as a dear one", async () => {
+    const run = vi.fn(spend(undefined));
+    const opt = { ...opts, maxUsd: UNPRICED_CALL_USD * 1.5, run };
+    const rows = await runCards([CASE, CASE, CASE], opt);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(spentOn(rows.flatMap((r) => r.calls))).toBeCloseTo(
+      UNPRICED_CALL_USD * 2,
+    );
+  });
+
   it("keeps a failed reply apart instead of scoring it", async () => {
     const run = () => Promise.reject(new Error("Coach provider failed"));
     const [row] = await runCards([CASE], { ...opts, run });
     expect(row.reply).toBeUndefined();
     expect(row.error).toBe("Coach provider failed");
+  });
+
+  it("asks a lost message once more, and pays for both", async () => {
+    const run = vi.fn(spend(0.1)).mockImplementationOnce(async () => {
+      await spend(0.1)();
+      throw new Error("Connection error.");
+    });
+    const [row] = await runCards([CASE], { ...opts, run });
+    expect(row.reply).toEqual(REPLY);
+    expect(row.error).toBeUndefined();
+    expect(spentOn(row.calls)).toBeCloseTo(0.2);
+  });
+
+  it("does not ask again once the money is spent", async () => {
+    const run = vi.fn(async () => {
+      await spend(1)();
+      throw new Error("Connection error.");
+    });
+    const [row] = await runCards([CASE], { ...opts, run });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(row.error).toBe("Connection error.");
   });
 
   it("does not score a reply another model gave", async () => {

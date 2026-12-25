@@ -14,6 +14,9 @@ import * as path from "path";
  *   npm run eval:cards -- --max-usd 1      paid, with a limit on the spend
  *     --candidate "coach-pro-chat=google/gemini-3.8-flash"   the other model
  *
+ * It exits 0 only when every message got a reply and every pass mark is met, so
+ * a run of a few cases can fail for having no composed card to count.
+ *
  * EVAL_CASES, EVAL_SAMPLES_PER_CASE and EVAL_PARALLELISM work as in the others.
  */
 
@@ -62,6 +65,8 @@ async function standIn(sizes: number[]) {
 async function main() {
   if (process.env.NODE_ENV === "production")
     stop("refusing to run evals with NODE_ENV=production");
+  const joined = process.argv.find((a) => /^--(?:candidate|max-usd)=/.test(a));
+  if (joined) stop(`write "${joined.replace("=", " ")}", with a space`);
   const dry = process.argv.includes("--dry");
   const maxUsd = dry ? Infinity : Number(flag("--max-usd"));
   if (!dry && !(maxUsd > 0))
@@ -105,6 +110,13 @@ async function main() {
   if (only && cases.length !== only.length)
     stop("EVAL_CASES names a case that does not exist");
   const candidate = flag("--candidate");
+  // A mistake here stops the run before anything is spent.
+  const overrides = candidate === undefined ? {} : parseCandidate(candidate);
+  const other = Object.keys(overrides).filter((f) => f !== "coach-pro-chat");
+  if (other.length)
+    stop(
+      `--candidate: this eval only calls coach-pro-chat, not ${other.join()}`,
+    );
   const startedAt = new Date();
   startClockAt(EVAL_NOW);
   await makeUpStorage();
@@ -113,7 +125,7 @@ async function main() {
     samples: whole("EVAL_SAMPLES_PER_CASE", 10),
     parallel: whole("EVAL_PARALLELISM", 10),
     maxUsd,
-    overrides: candidate ? parseCandidate(candidate) : {},
+    overrides,
     run: (c) => runCardTurn({ history: [], ...c }),
     onRow: (r) => process.stdout.write(r.error ? "!" : "."),
   });
@@ -172,7 +184,7 @@ async function main() {
       console.log(`LEFT OUT ${r.id}: ${r.composed.refused}`);
     if (r.toRead.length) console.log(`READ ${r.id}: ${r.toRead.join(", ")}`);
   }
-  const summary = summarizeCards(scored);
+  const summary = summarizeCards(scored, failed.length);
   const usd = spentOn(rows.flatMap((r) => r.calls));
   const model =
     rows.flatMap((r) => r.calls).find((k) => k.answeredModel)?.answeredModel ??
@@ -203,7 +215,7 @@ async function main() {
     ),
   );
   console.log(`Saved to ${file}`);
-  process.exit(failed.length ? 1 : 0);
+  process.exit(summary.gates.every((g) => g.passed) ? 0 : 1);
 }
 
 void main();

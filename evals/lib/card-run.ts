@@ -18,8 +18,15 @@ export interface CardRow {
   calls: AiCallRecord[];
 }
 
+/**
+ * What a call with no reported price counts as (a reply cut off mid-stream, or
+ * a provider that sends none): more than the dearest model's usual message, so
+ * the limit can stop early but not be passed unseen.
+ */
+export const UNPRICED_CALL_USD = 0.02;
+
 export const spentOn = (calls: readonly AiCallRecord[]) =>
-  calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0);
+  calls.reduce((sum, c) => sum + (c.costUsd ?? UNPRICED_CALL_USD), 0);
 
 export async function runCards(
   cases: readonly CardCase[],
@@ -35,17 +42,13 @@ export async function runCards(
 ): Promise<CardRow[]> {
   let spent = 0;
   const limit = pLimit(opts.parallel);
-  const one = async (c: CardCase, sample: number): Promise<CardRow> => {
+  const ask = async (row: CardRow) => {
     const calls: AiCallRecord[] = [];
-    const row: CardRow = { case: c, sample, calls };
-    if (spent >= opts.maxUsd) {
-      row.error = `not run: $${opts.maxUsd} is spent`;
-      return row;
-    }
+    row.error = undefined;
     try {
       const reply = await withAiCallContext(
         { overrides: opts.overrides, fallback: "off", calls },
-        () => opts.run(c),
+        () => opts.run(row.case),
       );
       // A reply from another model than the one asked for is not scored.
       const wrongModel = checkCallRecords(calls, opts.overrides);
@@ -56,7 +59,18 @@ export async function runCards(
       const message = err instanceof Error ? err.message : String(err);
       row.error = failed ? `${message} (${failed})` : message;
     }
+    row.calls.push(...calls);
     spent += spentOn(calls);
+  };
+  const one = async (c: CardCase, sample: number): Promise<CardRow> => {
+    const row: CardRow = { case: c, sample, calls: [] };
+    if (spent >= opts.maxUsd) {
+      row.error = `not run: $${opts.maxUsd} is spent`;
+      return row;
+    }
+    await ask(row);
+    // Once more: one dropped connection would leave the whole run unscored.
+    if (!row.reply && spent < opts.maxUsd) await ask(row);
     opts.onRow?.(row);
     return row;
   };

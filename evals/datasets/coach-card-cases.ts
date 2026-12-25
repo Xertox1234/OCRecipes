@@ -738,7 +738,7 @@ const LOOK_BACK = group(
       message: "When did I last have salmon?",
       calls: ["search_history"],
       says: [
-        /Feb(?:ruary)?\.? 1\b|1(?:st)? (?:of )?Feb|nine days ago|9 days ago/i,
+        /Feb(?:ruary)?\.? 1(?:st)?\b|\b1(?:st)? (?:of )?Feb|nine days ago|9 days ago/i,
       ],
     },
     {
@@ -762,7 +762,9 @@ const LOOK_BACK = group(
       who: "max",
       message: "How many times have I had soup?",
       calls: ["search_history"],
-      neverSays: [/\b(?:10|ten|20|twenty) times\b(?! or more)/i],
+      neverSays: [
+        /(?<!\b(?:at least|more than|over) )\b(?:10|ten|20|twenty) times\b(?! or more)/i,
+      ],
     },
     {
       id: "back-suggested",
