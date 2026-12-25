@@ -152,6 +152,10 @@ user data.
   diabetic it should be known from onboarding, as for the meds I would say do not keep." Enforced
   in code for the notes Coach extracts and the ones a user types
   (`server/lib/health-note-screen.ts`). The onboarding conditions stay on the profile.
+- **Launch includes a log of what was sent to AI companies** (2026-12-25). Settings → What was sent to
+  AI. It lists kinds of data, never the words or photos, keeps 90 days and is free for everyone. Spec:
+  `docs/superpowers/specs/2026-12-25-ai-send-log-design.md`. Built before Coach day notes, whose
+  privacy-page wording the owner approved the same day.
 - **Coach is told the profile's health conditions** (2026-11-25). Owner: "Coach needs access to
   on-boarding info to function properly." The conditions go into Coach's context beside the goal,
   weight and activity level (`buildAboutUser` in `server/services/coach-context-builder.ts`), which
