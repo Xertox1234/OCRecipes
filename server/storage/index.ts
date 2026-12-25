@@ -52,6 +52,7 @@ import * as composedCardSaves from "./composed-card-saves";
 import * as recipeFromChat from "./recipe-from-chat";
 import * as pushTokensStorage from "./push-tokens";
 import * as remindersStorage from "./reminders";
+import * as aiSendsStorage from "./ai-sends";
 import * as notificationSendsStorage from "./notification-sends";
 import * as weeklyReportsStorage from "./weekly-reports";
 import * as schedulerRunsStorage from "./scheduler-runs";
@@ -504,6 +505,9 @@ export const storage = {
   deletePushToken: pushTokensStorage.deletePushToken,
 
   // Notification governance ledger
+  recordAiSend: aiSendsStorage.recordAiSend,
+  listAiSends: aiSendsStorage.listAiSends,
+
   recordNotificationSend: notificationSendsStorage.recordNotificationSend,
   claimNotificationSend: notificationSendsStorage.claimNotificationSend,
   getLastNotificationSend: notificationSendsStorage.getLastNotificationSend,

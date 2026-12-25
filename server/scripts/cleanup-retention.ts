@@ -15,6 +15,8 @@
  *     `created_at`, like the daily logs they are built from)
  *   - `pending_reminders` — reminders the user has seen or acted on
  *     (retention: 90d after `acknowledged_at`; no active-user exemption)
+ *   - `ai_sends` — what was sent to AI companies (retention: 90d; no
+ *     active-user exemption)
  *   - `inspired_suggestions` — expired unchosen idea cards + photos (24h TTL)
  *
  * Safety:
@@ -59,6 +61,7 @@ import {
   SCANNED_ITEMS_RETENTION_DAYS,
   COACH_WEEKLY_REPORTS_RETENTION_DAYS,
   ACKNOWLEDGED_REMINDERS_RETENTION_DAYS,
+  AI_SENDS_RETENTION_DAYS,
   cutoffFor,
   daysToMs,
 } from "../lib/retention-policy";
@@ -97,6 +100,7 @@ const ALLOWED_IDENTIFIERS = new Set<string>([
   "created_at",
   "pending_reminders",
   "acknowledged_at",
+  "ai_sends",
 ]);
 
 function assertAllowedIdentifier(name: string): void {
@@ -337,6 +341,8 @@ export async function purgeExpiredMfaRows(
  *     or acted on it. A NULL `acknowledged_at` never compares as older than
  *     the cutoff, so a reminder still waiting is never purged. No exemption:
  *     a spent reminder is no use to an active user either.
+ *   - `ai_sends`: by `created_at`, after 90 days. No exemption: the log's
+ *     screen and the privacy page say 90 days to everyone.
  */
 export async function purgeCoachRows(
   database: RetentionDb,
@@ -363,6 +369,17 @@ export async function purgeCoachRows(
       "acknowledged_at",
       "user_id",
       ACKNOWLEDGED_REMINDERS_RETENTION_DAYS,
+      [],
+      now,
+      batchSize,
+    ),
+    await purgeDomain(
+      database,
+      "ai_sends",
+      "ai_sends",
+      "created_at",
+      "user_id",
+      AI_SENDS_RETENTION_DAYS,
       [],
       now,
       batchSize,

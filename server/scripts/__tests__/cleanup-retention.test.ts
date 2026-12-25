@@ -211,6 +211,7 @@ describe("runRetentionCleanup", () => {
       { rowCount: 11 },
       { rowCount: 2 },
       { rowCount: 6 },
+      { rowCount: 9 },
       { rowCount: 3 },
       { rowCount: 4 },
     ]);
@@ -225,13 +226,16 @@ describe("runRetentionCleanup", () => {
       "scanned_items",
       "coach_weekly_reports",
       "pending_reminders",
+      "ai_sends",
       "mfa_challenges",
       "mfa_trusted_devices",
     ]);
-    expect(results.map((r) => r.rowsDeleted)).toEqual([5, 7, 11, 2, 6, 3, 4]);
+    expect(results.map((r) => r.rowsDeleted)).toEqual([
+      5, 7, 11, 2, 6, 9, 3, 4,
+    ]);
 
-    // Active-user query + 3 single-batch deletes + 2 coach steps + 2 2FA steps.
-    expect(execute).toHaveBeenCalledTimes(8);
+    // Active-user query + 3 single-batch deletes + 3 coach steps + 2 2FA steps.
+    expect(execute).toHaveBeenCalledTimes(9);
   });
 
   it("purges expired idea cards after the retention domains", async () => {
@@ -250,7 +254,7 @@ describe("runRetentionCleanup", () => {
       db,
       new Date("2026-05-11T00:00:00Z"),
     );
-    expect(results).toHaveLength(7);
+    expect(results).toHaveLength(8);
   });
 
   it("loops until a batch returns fewer rows than BATCH_SIZE", async () => {
@@ -269,8 +273,8 @@ describe("runRetentionCleanup", () => {
       new Date("2026-05-11T00:00:00Z"),
     );
     expect(results[0].rowsDeleted).toBe(2250);
-    // ...plus 2 coach steps and 2 2FA steps.
-    expect(execute).toHaveBeenCalledTimes(10);
+    // ...plus 3 coach steps and 2 2FA steps.
+    expect(execute).toHaveBeenCalledTimes(11);
   });
 
   it("preserves rows within the retention window", async () => {

@@ -57,6 +57,7 @@ import {
   cookbookCoverGenerationLog,
   recipeFinderClaims,
   notificationSends,
+  aiSends,
 } from "@shared/schema";
 import { db } from "../db";
 import { eq, inArray, asc, desc } from "drizzle-orm";
@@ -154,6 +155,7 @@ export const EXPORTED_USER_TABLES: readonly string[] = [
   "cookbook_cover_generation_log",
   "recipe_finder_claims",
   "notification_sends",
+  "ai_sends",
   "chat_message_reports",
   "recipe_reports",
 ];
@@ -245,6 +247,8 @@ export interface UserDataExport {
   };
   /** Which kinds of notification were sent, and when. */
   notificationsSent: Record<string, unknown>[];
+  /** Kinds of data sent to AI companies: when, for what and to whom. */
+  sentToAi: Record<string, unknown>[];
   /** AI replies the person reported: which reply, the reason, when. */
   chatMessageReports: Record<string, unknown>[];
   /** Shared recipes the person reported: which recipe, the reason, when. */
@@ -325,6 +329,7 @@ export async function getUserDataExport(
     coverLogRows,
     finderClaimRows,
     notificationRows,
+    aiSendRows,
     messageReportRows,
     recipeReportRows,
   ] = await Promise.all([
@@ -551,6 +556,18 @@ export async function getUserDataExport(
       .orderBy(desc(notificationSends.sentAt)),
     db
       .select({
+        occasion: aiSends.occasion,
+        sent: aiSends.sent,
+        lookedUp: aiSends.lookedUp,
+        companies: aiSends.companies,
+        messageId: aiSends.messageId,
+        createdAt: aiSends.createdAt,
+      })
+      .from(aiSends)
+      .where(eq(aiSends.userId, userId))
+      .orderBy(desc(aiSends.id)),
+    db
+      .select({
         messageId: chatMessageReports.messageId,
         reason: chatMessageReports.reason,
         createdAt: chatMessageReports.createdAt,
@@ -663,6 +680,7 @@ export async function getUserDataExport(
       cookbookCoverGenerations: coverLogRows,
     },
     notificationsSent: notificationRows,
+    sentToAi: aiSendRows,
     chatMessageReports: messageReportRows,
     recipeReports: recipeReportRows,
   };
