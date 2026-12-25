@@ -94,7 +94,8 @@ function average(complete: IntakeDay[], macro: Macro): number | null {
 const finishedDays = (days: IntakeDay[], today: string) =>
   days.filter((d) => d.date !== today);
 
-/** The averages a card shows for these days, for the Coach to quote. */
+/** The averages a card over these same days shows, for the Coach to quote. A
+ * card for today alone is the exception: it counts today. */
 export function cardAverages(
   days: IntakeDay[],
   today: string,

@@ -736,6 +736,45 @@ describe("generateCoachProResponse", () => {
     expect(result).toBe("I couldn't rank it.\n\nHere are your two.");
   });
 
+  it("adds no break when the words after a lookup bring their own space", async () => {
+    vi.mocked(aiChat)
+      .mockResolvedValueOnce(
+        createMockStream([
+          { content: "I couldn't rank it." },
+          {
+            tool_calls: [
+              {
+                index: 0,
+                id: "call_1",
+                function: {
+                  name: "lookup_nutrition",
+                  arguments: '{"query":"rice"}',
+                },
+              },
+            ],
+          },
+          { finish_reason: "tool_calls" },
+        ]) as any,
+      )
+      .mockResolvedValueOnce(
+        createMockStream([
+          { content: " Here are " },
+          { content: "your two." },
+          { finish_reason: "stop" },
+        ]) as any,
+      );
+    vi.mocked(executeToolCall).mockResolvedValue({ calories: 200 });
+
+    const result = await collectStream(
+      generateCoachProResponse(
+        [{ role: "user" as const, content: "rank them" }],
+        DEFAULT_CONTEXT,
+        "user-1",
+      ),
+    );
+    expect(result).toBe("I couldn't rank it. Here are your two.");
+  });
+
   it("builds multi-round conversation with tool results", async () => {
     // Round 1: tool call with partial text
     const round1Stream = createMockStream([

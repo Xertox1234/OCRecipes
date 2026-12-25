@@ -144,7 +144,8 @@ const daysFigure = z.enum(["missed_days", "best_day"]);
 const daysAsText = z.looseObject({ text: daysFigure });
 function daysNamedAsText(raw: unknown): unknown {
   const named = daysAsText.safeParse(raw);
-  if (!named.success) return raw;
+  // Two figures in one part: the schema refuses it, rather than pick one.
+  if (!named.success || named.data.figure != null) return raw;
   const { text: figure, ...rest } = named.data;
   return { ...rest, figure };
 }

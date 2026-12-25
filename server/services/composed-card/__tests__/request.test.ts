@@ -68,6 +68,14 @@ describe("readComposedRequest", () => {
     }
   });
 
+  it("refuses a part that names two different days figures", () => {
+    const parts = [
+      { part: "text", text: "missed_days", figure: "best_day" },
+      stat,
+    ];
+    expect(refused(card({ parts }))).toBe("bad_text");
+  });
+
   it("refuses any other name from the code written as words", () => {
     const parts = [stat, { part: "text", text: "Your protein_avg" }];
     expect(refused(card({ parts }))).toBe("bad_text");

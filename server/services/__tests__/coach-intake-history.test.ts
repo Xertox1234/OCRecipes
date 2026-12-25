@@ -156,6 +156,16 @@ describe("get_intake_history (Coach: several days in one call)", () => {
     }
   });
 
+  it("says when its averages are a card's own", () => {
+    const def = getToolDefinitions({ writeCards: true }).find(
+      (d) => d.type === "function" && d.function.name === "get_intake_history",
+    );
+    const text = def?.type === "function" ? def.function.description : "";
+    // A card over another run of days, or over today, has another average.
+    expect(text).toContain("read as many days as the card's window");
+    expect(text).toContain("a card for today alone counts today");
+  });
+
   it("marks a day with nothing logged as not logged, with no goal flags", async () => {
     vi.mocked(storage.getDailySummary).mockResolvedValue(summary(0, 0, 0));
     const out = await run({ days: 1, endDate: "2026-11-20" });
