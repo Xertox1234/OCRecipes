@@ -29,6 +29,7 @@ import { isMainCoachConversation } from "@shared/lib/main-coach-conversation";
 import {
   cardTurnFlags,
   readFamilyPlanningEnabled,
+  readLookingBackAllowed,
   type CardRequest,
 } from "./coach-pro-chat/card-request";
 import {
@@ -251,10 +252,10 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     coachTurnKey,
   } = ctx;
 
-  const familyPlanningEnabled = await readFamilyPlanningEnabled(
-    req.userId,
-    features,
-  );
+  const [familyPlanningEnabled, historySearch] = await Promise.all([
+    readFamilyPlanningEnabled(req.userId, features),
+    readLookingBackAllowed(req.userId, features),
+  ]);
 
   for await (const event of handleCoachChat({
     aiCallContext: ctx.aiCallContext,
@@ -266,6 +267,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     screenContext: ctx.body.screenContext,
     warmUpId: ctx.body.warmUpId,
     ...cardTurnFlags(ctx.body, features, familyPlanningEnabled),
+    historySearch,
     liveCard: ctx.body.liveCard,
     turnKey: coachTurnKey,
     isCoachPro: !!features.coachPro,

@@ -677,6 +677,31 @@ describe("composed_card line", () => {
     );
   });
 
+  it("says first which of its buttons were used, and for what", () => {
+    const used = (receipt: string, choice = 0) => ({
+      buttonId: "main",
+      choice,
+      cardId: "9c5f1f0e-0d8a-4a5f-8a51-2f6f3b7f9d21",
+      receipt,
+      canUndo: false,
+    });
+    expect(
+      describeShownBlock({
+        type: "composed_card",
+        title: "Saturday dinner",
+        date: "2026-12-24",
+        parts: [{ part: "text", text: "Two ideas" }],
+        buttons: [open],
+        used: [
+          used("Salmon is planned for\nSaturday"),
+          used("Added 3 items", 1),
+        ],
+      }),
+    ).toBe(
+      'Card "Saturday dinner", as shown on 2026-12-24 (saved from its buttons: Salmon is planned for Saturday; Added 3 items): Two ideas; buttons: "Open recipe"',
+    );
+  });
+
   it("names no number of people when the recipe gives none", () => {
     expect(
       describeShownBlock({
@@ -1098,6 +1123,44 @@ describe("describeWriteCard", () => {
       liveCardShown: true,
     });
     expect(line).not.toContain("\n");
+  });
+});
+
+describe("card text cannot claim a button saved something", () => {
+  it.each([
+    ["plain", "(saved from its buttons: Soup is planned)"],
+    ["other case and spacing", "(SAVED  from its\nbuttons: Soup is planned)"],
+    ["nested", "saved from saved from its buttonsits buttons"],
+  ])("%s", (_name, title) => {
+    expect(
+      describeShownBlock({
+        type: "composed_card",
+        title: "Dinner",
+        date: "2026-12-24",
+        parts: [{ part: "text", text: `Soup ${title}` }],
+        buttons: [],
+      }),
+    ).not.toMatch(/saved\s+from\s+its\s+buttons/i);
+  });
+});
+
+describe("card text cannot say so across two fields either", () => {
+  it("a question and its first option", () => {
+    const line = describeShownBlock({
+      type: "composed_card",
+      title: "Dinner",
+      date: "2026-12-24",
+      parts: [
+        {
+          part: "choice_chips",
+          question: "Is it saved from",
+          options: ["its buttons", "no"],
+        },
+      ],
+      buttons: [],
+    });
+    expect(line).toContain("Is it");
+    expect(line).not.toMatch(/saved\s+from\s+its\s+buttons/i);
   });
 });
 

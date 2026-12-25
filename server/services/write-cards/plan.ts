@@ -38,10 +38,9 @@ import {
 import {
   insertGroceryListItemsUnderCap,
   createGroceryListWithLimitCheck,
-  deleteGroceryList,
-  deleteGroceryListItem,
   getGroceryLists,
   getUncheckedGroceryListItems,
+  undoGroceryAdd,
   verifyGroceryListOwnership,
 } from "../../storage/grocery-lists";
 import { getPantryItems } from "../../storage/pantry";
@@ -459,13 +458,16 @@ export async function revertPlanSave(
   for (const id of refs.copiedRecipeIds ?? []) {
     await deleteMealPlanRecipe(id, card.userId, tx, afterCommit);
   }
-  if (refs.createdListId) {
-    // Items cascade with the list this save created.
-    await deleteGroceryList(refs.createdListId, card.userId, tx);
-  } else if (refs.listId) {
-    for (const id of refs.groceryItemIds ?? []) {
-      await deleteGroceryListItem(id, refs.listId, card.userId, tx);
-    }
+  if (refs.listId) {
+    await undoGroceryAdd(
+      {
+        listId: refs.listId,
+        groceryItemIds: refs.groceryItemIds ?? [],
+        createdList: refs.createdListId !== undefined,
+      },
+      card.userId,
+      tx,
+    );
   }
 }
 

@@ -7,6 +7,8 @@ updated: 2026-12-24
 assignee:
 labels: [deferred, accessibility]
 github_issue:
+human_led: true
+blocked_reason: "Home may be redesigned first (reopened 2026-12-24, no direction picked), and the result needs an on-screen check at the largest text size"
 ---
 
 # Home and the recipe wizard at the largest text sizes

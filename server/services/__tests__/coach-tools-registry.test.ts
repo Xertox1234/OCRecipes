@@ -23,6 +23,8 @@ const OPTION_SETS = [
   { writeCards: true, pantryCard: true, goalsCard: true, remindersCard: true },
   { familyCard: true },
   { writeCards: true, familyCard: true },
+  { historySearch: true },
+  { writeCards: true, historySearch: true },
 ];
 
 const ALL_TOOL_NAMES = [
@@ -45,6 +47,7 @@ const ALL_TOOL_NAMES = [
   "set_nutrition_goals",
   "set_reminders",
   "add_family_member",
+  "search_history",
 ];
 
 function offeredNames(opts: {
@@ -53,6 +56,7 @@ function offeredNames(opts: {
   goalsCard?: boolean;
   remindersCard?: boolean;
   familyCard?: boolean;
+  historySearch?: boolean;
 }) {
   return getToolDefinitions(opts).map((t) =>
     "function" in t ? t.function.name : "",
@@ -115,7 +119,11 @@ describe("coach tool registry: offered and executable are one rule", () => {
         remindersCard: true,
         familyCard: true,
       }),
-    ).toEqual(ALL_TOOL_NAMES);
+    ).toEqual(ALL_TOOL_NAMES.slice(0, 19));
+    expect(offeredNames({ historySearch: true })).toEqual([
+      ...ALL_TOOL_NAMES.slice(0, 10),
+      "search_history",
+    ]);
     expect(offeredNames({ writeCards: true, familyCard: true })).toEqual([
       ...ALL_TOOL_NAMES.slice(0, 15),
       "add_family_member",

@@ -92,6 +92,14 @@ export interface ExecuteToolOptions {
    * request. get_family is refused without it; no write-card mode needed.
    */
   familyRead?: boolean;
+  /**
+   * The Coach may look back at earlier messages and meals: the user's AI
+   * permission is to a list that names them, read per request. search_history
+   * is refused without it; no write-card mode needed.
+   */
+  historySearch?: boolean;
+  /** The messages already in the prompt, which search_history leaves out. */
+  seenMessageIds?: readonly number[];
   /** Receives each validated write-tool call in write-card mode. */
   onWriteCardProposal?: (
     p: WriteCardProposal,

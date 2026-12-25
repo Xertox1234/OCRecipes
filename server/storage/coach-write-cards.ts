@@ -431,6 +431,17 @@ export async function undoWriteCard(
 
     await revert(tx, card);
 
+    if (card.savedRefs?.composed) {
+      // Saved by a button on a composed card: it was never a card of its own
+      // in the chat, so there is nothing to reopen.
+      const [closed] = await tx
+        .update(coachWriteCards)
+        .set({ status: "expired", savedRefs: null, savedAt: null })
+        .where(eq(coachWriteCards.id, id))
+        .returning();
+      return { status: "undone", card: closed };
+    }
+
     const [otherLive] = await tx
       .select()
       .from(coachWriteCards)

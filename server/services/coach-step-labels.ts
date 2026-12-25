@@ -33,6 +33,7 @@ const PLAIN_LABELS: Record<string, string> = {
   add_family_member: "Preparing a family member…",
   add_family_allergy: "Preparing a family allergy…",
   get_family: "Checking your family…",
+  search_history: "Looking back…",
   get_substitutions: "Finding substitutes…",
 };
 
@@ -133,6 +134,12 @@ function rawToolStep(
       return v
         ? { label: `Reading your log for ${v}…`, trail: `log for ${v}` }
         : { label: "Reading today's log…", trail: "today's log" };
+    }
+    case "search_history": {
+      const v = capValue(args.words);
+      return v
+        ? { label: `Looking back for ${v}…`, trail: `your history for ${v}` }
+        : { label: "Looking back…", trail: "your history" };
     }
     case "get_intake_history":
       return { label: "Checking your recent days…", trail: "your recent days" };

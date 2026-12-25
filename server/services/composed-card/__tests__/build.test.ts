@@ -504,6 +504,8 @@ describe("the model's sentence with a pick in it", () => {
       "You should stop taking:",
       "You should stop taking: {choice}",
       "You should stop taking ({choice})",
+      "You should stop taking '{choice}'",
+      "You should stop taking \u2018{choice}\u2019",
     ]) {
       expect(await asking(text, ["insulin", "it"]), text).toEqual({
         refused: "unsafe_words",

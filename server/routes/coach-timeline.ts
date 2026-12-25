@@ -8,6 +8,7 @@ import { ErrorCode } from "@shared/constants/error-codes";
 import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
+import { withUsedButtons } from "../services/composed-card/used";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
 import { civilDateToInstant, parseTimezone } from "../lib/civil-date";
 import { ipKeyGenerator, resolveRateLimitMax } from "./_rate-limiters";
@@ -144,9 +145,14 @@ export function register(app: Express): void {
             return savedTz ? parseTimezone(savedTz) : null;
           },
         );
+        const marked = await withUsedButtons(
+          messages,
+          req.userId,
+          parseTimezone(req.headers["x-timezone"]),
+        );
         // metadata.ai is for us, never the app (Coach v2 step 1).
         res.json({
-          messages: messages.map(toClientChatMessage),
+          messages: marked.map(toClientChatMessage),
           hasMore: page.hasMore,
           hasNewer: page.hasNewer,
         });

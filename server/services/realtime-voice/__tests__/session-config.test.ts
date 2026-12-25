@@ -39,6 +39,7 @@ function cap(kinds: OptionalCardKind[], enabled = true): CardCapability {
     labelCompare: false,
     weeklyReport: false,
     layoutPanel: false,
+    composedCard: false,
     scanButton: false,
   };
 }
@@ -102,6 +103,8 @@ describe("voiceToolOptions", () => {
     );
     expect(names).not.toContain("add_family_member");
     expect(names).toContain("get_family");
+    // The privacy page doesn't say that a call looks back.
+    expect(names).not.toContain("search_history");
   });
 });
 

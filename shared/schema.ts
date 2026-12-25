@@ -1688,6 +1688,14 @@ export interface CoachWriteCardSavedRefs {
   loggedAtOnce?: true;
   /** Saved by the user's spoken yes on a Coach voice call (V3), not a tap. */
   savedBy?: "voice";
+  /** Saved by a button on a card the Coach put together (Coach v2 Phase 5):
+   *  which one, so a second tap finds it. Undo closes such a row for good. */
+  composed?: {
+    messageId: number;
+    blockIndex: number;
+    buttonId: string;
+    choice: number;
+  };
   scannedItemIds?: number[];
   groceryItemIds?: number[];
   createdListId?: number;

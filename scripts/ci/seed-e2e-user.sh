@@ -63,10 +63,18 @@ fi
 # onboarding and the server refuses AI calls until it says yes; a seeded
 # account that never answered would have its first AI request refused and the
 # AI-sharing question opened on top of the flow.
+# The version is the list the app shows; a yes to an older one is asked again
+# when the app starts, over the flow too.
+AI_VERSION=$(sed -n 's/^export const AI_SHARING_VERSION = "\(.*\)";$/\1/p' \
+  "$(dirname "$0")/../../shared/lib/ai-sharing.ts")
+if [ -z "$AI_VERSION" ]; then
+  echo "::error::AI_SHARING_VERSION not found in shared/lib/ai-sharing.ts"
+  exit 1
+fi
 AI_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$BACKEND_URL/api/user/ai-sharing" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $TOKEN" \
-  -d '{"allowed":true}')
+  -d "{\"allowed\":true,\"version\":\"$AI_VERSION\"}")
 if [ "$AI_CODE" != "200" ]; then
   echo "::error::Seed AI-sharing answer returned HTTP $AI_CODE — $USERNAME would have its AI requests refused"
   exit 1

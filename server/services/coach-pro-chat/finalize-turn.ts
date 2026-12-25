@@ -117,8 +117,11 @@ export async function allergyCardFromBlocks(
   return { blocks: [...blocks.filter((_, i) => i !== allergyAt), card], card };
 }
 
-/** Coach Pro: parse blocks, build the write card, lead with the trail. */
-async function proReplyBlocks(
+/**
+ * Coach Pro: parse blocks, build the write card, lead with the trail. The card
+ * eval calls it too, so it scores the cards a user would see.
+ */
+export async function proReplyBlocks(
   params: CoachChatParams,
   turn: TurnContext,
   reply: ReplyResult,

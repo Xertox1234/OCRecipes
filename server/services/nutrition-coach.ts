@@ -56,7 +56,8 @@ const writeCardToolLists = new Map<string, readonly ChatCompletionTool[]>();
 
 /**
  * The hoisted list for a turn's extra tools: a write-card turn's card kinds
- * and/or `familyRead` (A4), which is a read tool and needs no write-card mode.
+ * and/or `familyRead` (A4) and `historySearch`, which are read tools and need
+ * no write-card mode.
  */
 function writeCardToolList(
   writeCards: boolean,
@@ -66,20 +67,22 @@ function writeCardToolList(
   familyCard: boolean,
   familyAllergyCard: boolean,
   familyRead: boolean,
+  historySearch: boolean,
 ): readonly ChatCompletionTool[] {
   if (
     !goalsCard &&
     !remindersCard &&
     !familyCard &&
     !familyAllergyCard &&
-    !familyRead
+    !familyRead &&
+    !historySearch
   ) {
     if (!writeCards) return TOOL_DEFINITIONS;
     return pantryCard
       ? PANTRY_CARD_TOOL_DEFINITIONS
       : WRITE_CARD_TOOL_DEFINITIONS;
   }
-  const key = `${writeCards}|${pantryCard}|${goalsCard}|${remindersCard}|${familyCard}|${familyAllergyCard}|${familyRead}`;
+  const key = `${writeCards}|${pantryCard}|${goalsCard}|${remindersCard}|${familyCard}|${familyAllergyCard}|${familyRead}|${historySearch}`;
   let list = writeCardToolLists.get(key);
   if (!list) {
     list = Object.freeze(
@@ -91,6 +94,7 @@ function writeCardToolList(
         familyCard,
         familyAllergyCard,
         familyRead,
+        historySearch,
       }),
     );
     writeCardToolLists.set(key, list);
@@ -298,14 +302,18 @@ export async function* generateCoachProResponse(
     familyAllergyCard?: boolean;
     /** The Coach may read the family (A4); a read tool, no write-card mode needed. */
     familyRead?: boolean;
+    /** The Coach may look back at earlier messages and meals; a read tool too. */
+    historySearch?: boolean;
+    /** The saved messages that `messages` holds, for looking back at others. */
+    seenMessageIds?: readonly number[];
     onWriteCardProposal?: ExecuteToolOptions["onWriteCardProposal"];
     planRecipePool?: ExecuteToolOptions["planRecipePool"];
     /** The prompt's clock; defaults to the real one. The Coach Pro eval pins it per case. */
     now?: Date;
     /**
      * Coach Pro eval only (audit 2026-11-24, M30): a read tool's result from
-     * the case's fixtures, so no database is needed. Return undefined to run
-     * the tool. Never consulted for a write-card tool, which always runs its
+     * the case's fixtures, so no database is needed; a promise is waited
+     * for. Return undefined to run the tool. Never consulted for a write-card tool, which always runs its
      * real argument checks and result wording.
      */
     readToolResult?: (name: string, args: Record<string, unknown>) => unknown;
@@ -354,6 +362,7 @@ export async function* generateCoachProResponse(
     !!options?.familyCard,
     !!options?.familyAllergyCard,
     !!options?.familyRead,
+    !!options?.historySearch,
   );
   const baseTools = isRecipeFinderEnabled()
     ? toolList.filter(
@@ -620,7 +629,7 @@ export async function* generateCoachProResponse(
           options?.readToolResult &&
           !WRITE_CARD_TOOL_NAMES.has(tc.function.name)
         ) {
-          const fixture = options.readToolResult(
+          const fixture = await options.readToolResult(
             tc.function.name,
             args as Record<string, unknown>,
           );
@@ -632,8 +641,11 @@ export async function* generateCoachProResponse(
           userId,
           {
             tz,
-            // A read tool: offered outside write-card mode too.
+            // Read tools: offered outside write-card mode too.
             ...(options?.familyRead ? { familyRead: true } : {}),
+            ...(options?.historySearch
+              ? { historySearch: true, seenMessageIds: options.seenMessageIds }
+              : {}),
             // Write-card fields only in write-card mode.
             ...(options?.writeCards
               ? {

@@ -1,3 +1,4 @@
+import { COMPOSED_CARD_SAMPLES } from "@shared/constants/composed-card-samples";
 import type { AllergenId } from "@shared/constants/allergens";
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -106,6 +107,7 @@ vi.mock("../../storage", () => ({
     claimSpoonacularSearch: vi.fn(),
     countInspiredSuggestionsSince: vi.fn().mockResolvedValue(0),
     getWriteCardsByIds: vi.fn(),
+    getComposedSaves: vi.fn(),
   },
 }));
 
@@ -295,6 +297,7 @@ function setupDefaultStorage() {
   vi.mocked(storage.setCoachCachedResponse).mockResolvedValue(undefined);
   // Re-seeded on every test: a test that makes it reject must not leak.
   vi.mocked(storage.getWriteCardsByIds).mockReset().mockResolvedValue([]);
+  vi.mocked(storage.getComposedSaves).mockReset().mockResolvedValue([]);
 }
 
 // ── Tests ───────────────────────────────────────────────────
@@ -623,6 +626,45 @@ describe("handleCoachChat", () => {
       expect(passed).toEqual([{ role: "user", content: "What about dinner?" }]);
     });
 
+    it("tells the look back which messages the model already has", async () => {
+      const [asked, answered, now] = sitting();
+      // Too long to keep: trimmed from the prompt, so the look back may find it.
+      const long = createMockChatMessage({
+        role: "assistant",
+        content: "a long list ".repeat(4000),
+        createdAt: new Date("2026-12-16T17:58:00Z"),
+      });
+      const before = createMockChatMessage({
+        role: "user",
+        content: "List everything",
+        createdAt: new Date("2026-12-16T17:57:00Z"),
+      });
+      const rows = [asked, answered, before, long, now].map((m, i) => ({
+        ...m,
+        id: 10 + i,
+      }));
+      vi.mocked(storage.getChatMessages).mockResolvedValue(rows);
+      await collectEvents(
+        handleCoachChat(
+          makeParams({
+            content: "What about dinner?",
+            isCoachPro: true,
+            mainConversation: true,
+            historySearch: true,
+          }),
+        ),
+      );
+      const call = vi.mocked(generateCoachProResponse).mock.calls[0];
+      expect(call[0].map((m) => m.content)).toEqual([
+        "List everything",
+        "What about dinner?",
+      ]);
+      expect(call[7]).toMatchObject({
+        historySearch: true,
+        seenMessageIds: [12, 14],
+      });
+    });
+
     it("keeps the main conversation's title on its first turn", async () => {
       vi.mocked(storage.getChatMessages).mockResolvedValue([
         createMockChatMessage({ role: "user", content: "Hi Coach" }),
@@ -788,6 +830,60 @@ describe("handleCoachChat", () => {
       expect(passed.at(-1)).toEqual({ role: "user", content });
       // No write card in the window: no extra read.
       expect(storage.getWriteCardsByIds).not.toHaveBeenCalled();
+    });
+
+    describe("what a composed card's buttons saved (Coach v2 Phase 5)", () => {
+      const composed = [COMPOSED_CARD_SAMPLES.SATURDAY];
+      const history = () =>
+        withCards(composed).map((m, i) => ({
+          ...m,
+          id: 40 + i,
+          conversationId: 1,
+        }));
+      const sent = async () => {
+        vi.mocked(storage.getChatMessages).mockResolvedValue(history());
+        const events = await collectEvents(
+          handleCoachChat(makeParams({ content })),
+        );
+        const passed = vi.mocked(generateCoachProResponse).mock.calls[0][0];
+        return { events, reply: passed[1].content };
+      };
+
+      it("tells the Coach what was saved", async () => {
+        vi.mocked(storage.getComposedSaves).mockResolvedValue([
+          {
+            id: CARD_ID,
+            userId: "user-42",
+            conversationId: 1,
+            kind: "food",
+            status: "saved",
+            payload: { names: ["Rye toast"] },
+            edits: {},
+            savedRefs: {
+              composed: {
+                messageId: 41,
+                blockIndex: 0,
+                buttonId: "main",
+                choice: 0,
+              },
+            },
+            savedAt: new Date("2026-12-24T18:00:00Z"),
+            createdAt: new Date("2026-12-24T18:00:00Z"),
+          },
+        ]);
+        expect((await sent()).reply).toContain(
+          "(saved from its buttons: Logged Rye toast again, on 2026-12-24)",
+        );
+        expect(storage.getComposedSaves).toHaveBeenCalledWith("user-42", [1]);
+      });
+
+      it("still replies, and still names the card, when that read fails", async () => {
+        vi.mocked(storage.getComposedSaves).mockRejectedValue(new Error("db"));
+        const { events, reply } = await sent();
+        expect(reply).toContain('Card "Saturday dinner"');
+        expect(reply).not.toContain("saved from its buttons");
+        expect(events.some((e) => e.type === "content")).toBe(true);
+      });
     });
 
     it("the notebook extractor gets the plain history", async () => {

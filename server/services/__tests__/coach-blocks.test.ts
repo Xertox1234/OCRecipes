@@ -16,6 +16,13 @@ import {
   mealPlanCardSchema,
   type CoachBlock,
 } from "@shared/schemas/coach-blocks";
+import {
+  COMPOSED_FACTS,
+  COMPOSED_MAX_PARTS,
+  COMPOSED_PLAN_AHEAD_DAYS,
+  COMPOSED_TEXT_MAX,
+  COMPOSED_VIEWS,
+} from "@shared/schemas/composed-card";
 import { expectResponseToMatch } from "../../../test/utils/expect-response-schema";
 import { logger } from "../../lib/logger";
 
@@ -987,6 +994,132 @@ describe("the layout panel in the prompt (Coach roadmap C5)", () => {
 
   it("keeps the offer prompt equal to a rebuilt one", () => {
     const opts = { writeCards: true, layoutPanel: true, weeklyReport: true };
+    expect(withOfferRecipeRule(getBlocksSystemPrompt(true, opts))).toBe(
+      getBlocksSystemPrompt(true, { ...opts, offer: true }),
+    );
+  });
+});
+
+describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
+  const cards = { writeCards: true, layoutPanel: true };
+  const on = getBlocksSystemPrompt(true, { ...cards, composedCard: true });
+  const off = getBlocksSystemPrompt(true, cards);
+
+  it("is offered only to an app that can draw it, in place of the panel", () => {
+    expect(on).toContain('type: "composed_card"');
+    expect(on).not.toContain('"layout"');
+    expect(off).not.toContain("composed_card");
+    expect(off).toContain('"layout"');
+  });
+
+  it("names every part and button the server reads", () => {
+    const names = [
+      ...["section", "row", "stack", "text", "stat", "ring", "chip"],
+      ...["image", "stepper", "macro_bar", "chart", "list", "choice"],
+      ...["choice_chips", "expiring_pantry", "recipes", "planned", "logged"],
+      ...["needs", "open_recipe", "start_cooking", "open_view", "open_day"],
+      ...["plan_recipe", "add_to_groceries", "log_again", "ask_coach"],
+      ...COMPOSED_VIEWS,
+      ...COMPOSED_FACTS,
+    ];
+    for (const name of names) expect(on).toContain(`"${name}"`);
+    for (const figure of LAYOUT_FIGURES) expect(on).toContain(figure);
+  });
+
+  it("gives examples the server accepts", () => {
+    const examples = on.match(/^\{"type":"composed_card".*\}$/gm) ?? [];
+    expect(examples).toHaveLength(3);
+    for (const example of examples) {
+      const { composed } = parseBlocksFromContent(
+        "Here.\n```coach_blocks\n[" + example + "]\n```",
+      );
+      expect(composed).toHaveProperty("request");
+    }
+  });
+
+  it("says when to compose, where ids come from and what a tap saves", () => {
+    expect(on).toMatch(/words alone when they are enough/i);
+    expect(on).toMatch(/get_my_recipes[^.]*'mine'|"mine"[^.]*get_my_recipes/);
+    expect(on).toMatch(/find_plan_recipes/);
+    expect(on).toMatch(/never copy an id or a date from an example/i);
+    expect(on).toMatch(/never a digit or an amount/i);
+    expect(on).toMatch(/until the card's record says/i);
+  });
+
+  it("looks for a dish the user names in their recipes before offering one", () => {
+    const own = getBlocksSystemPrompt(true, { ...cards, myRecipe: true });
+    expect(own).toMatch(
+      /when they name a dish they are making.*look for it with get_my_recipes first/,
+    );
+    expect(own).toMatch(/offer a new recipe only when it is not there/);
+    expect(on).toMatch(
+      /when they name dishes to compare or choose between, look for them with get_my_recipes/,
+    );
+  });
+
+  it("gives a card that only compares a button that uses the choice", () => {
+    expect(on).toContain(
+      'also when they only want to compare: then {"action":"open_recipe","recipe":"choice"}',
+    );
+  });
+
+  it("names titles that keep amounts and the number of people out", () => {
+    expect(on).toContain(
+      '"Your last two weeks" and "Chili for more people", not "Last 14 days", "Chili for 6"',
+    );
+  });
+
+  it("states the limits that make the server refuse a whole card", () => {
+    const { title, text, label, chip, ask } = COMPOSED_TEXT_MAX;
+    expect(ask).toBe(title);
+    expect(on).toContain(
+      `title, question or button text ${title} characters, text ${text}, label ${label}, chip or option ${chip}`,
+    );
+    expect(on).toContain("date (not after today)");
+    expect(on).toContain(
+      `date (today to ${COMPOSED_PLAN_AHEAD_DAYS} days ahead)`,
+    );
+    expect(on).toContain(
+      `up to ${COMPOSED_MAX_PARTS} parts, counting every listed recipe, id, option and button`,
+    );
+    expect(on).toContain('of: "needs", recipe } (one per card)');
+    expect(on).toMatch(
+      /or a date from an example: work dates out from USER CONTEXT/,
+    );
+  });
+
+  it("keeps the follow-up chips with a composed card", () => {
+    expect(on).toMatch(/another card \(quick_replies still go with it\)/);
+  });
+
+  it("says the text must stand without the card, and who plans meals", () => {
+    expect(on).toMatch(/your text must answer without it/);
+    expect(on).toMatch(/to put meals in the plan use add_to_meal_plan/i);
+  });
+
+  it("takes over the week's numbers from inline_chart", () => {
+    const week = { ...cards, weekProgress: true };
+    const tail = "keep inline_chart for protein or other numbers over a week";
+    expect(getBlocksSystemPrompt(true, week)).toContain(tail);
+    const composed = getBlocksSystemPrompt(true, {
+      ...week,
+      composedCard: true,
+    });
+    expect(composed).not.toContain(tail);
+    expect(composed).toContain(
+      "for a review of protein or other numbers over a week use a composed_card",
+    );
+  });
+
+  it("adds at most 5000 characters and keeps the anchors", () => {
+    const bare = getBlocksSystemPrompt(true, { writeCards: true });
+    expect(on.length - bare.length).toBeLessThanOrEqual(5000);
+    expect(on.split("\n\nExample response")).toHaveLength(2);
+    expect(on.split("\n\nRules:\n")).toHaveLength(2);
+  });
+
+  it("keeps the offer prompt equal to a rebuilt one", () => {
+    const opts = { ...cards, composedCard: true };
     expect(withOfferRecipeRule(getBlocksSystemPrompt(true, opts))).toBe(
       getBlocksSystemPrompt(true, { ...opts, offer: true }),
     );

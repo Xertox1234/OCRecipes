@@ -11,7 +11,9 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 
-import ComposedCard from "@/components/coach/blocks/ComposedCard";
+import ComposedCard, {
+  useComposedPicks,
+} from "@/components/coach/blocks/ComposedCard";
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
@@ -310,6 +312,11 @@ function madeOn(card: ComposedCardBlock, date: string): ComposedCardBlock {
   );
 }
 
+function SampleCard({ block }: { block: ComposedCardBlock }) {
+  const picks = useComposedPicks(block);
+  return <ComposedCard block={block} {...picks} onTap={() => {}} />;
+}
+
 function ComposedCardsLab() {
   const today = useLocalToday();
   const { TONIGHT, PROTEIN, SATURDAY, CHILI } = COMPOSED_CARD_SAMPLES;
@@ -320,18 +327,11 @@ function ComposedCardsLab() {
       </KitText>
       {[TONIGHT, PROTEIN, SATURDAY, CHILI, COMPOSED_CARD_OTHER_PARTS].map(
         (card) => (
-          <ComposedCard
-            key={card.title}
-            block={madeOn(card, today)}
-            onTap={() => {}}
-          />
+          <SampleCard key={card.title} block={madeOn(card, today)} />
         ),
       )}
       <KitText variant="secondary">One from an earlier day:</KitText>
-      <ComposedCard
-        block={madeOn(TONIGHT, dayBefore(today))}
-        onTap={() => {}}
-      />
+      <SampleCard block={madeOn(TONIGHT, dayBefore(today))} />
     </>
   );
 }

@@ -24,16 +24,11 @@ function onGrid(key: GoalKey, value: number): number {
   return Math.min(max, Math.max(min, snapped));
 }
 
-/**
- * One row per goal the Coach proposed that would change. Throws when none
- * would, so the turn shows no card.
- */
-export async function buildGoalsPayload(
+/** One row per goal the Coach proposed that would change. */
+export function goalRows(
   args: SetGoalsCardArgs,
-  userId: string,
-): Promise<GoalsCardPayload> {
-  const current = await getUserGoals(userId);
-  if (!current) throw new WriteCardEditError("No goals to change.");
+  current: Record<GoalKey, number | null>,
+): GoalsCardPayload["rows"] {
   const rows: GoalsCardPayload["rows"] = [];
   for (const key of GOAL_KEYS) {
     const asked = args[key];
@@ -42,6 +37,17 @@ export async function buildGoalsPayload(
     if (proposed === current[key]) continue;
     rows.push({ key, current: current[key], proposed });
   }
+  return rows;
+}
+
+/** Throws when no goal would change, so the turn shows no card. */
+export async function buildGoalsPayload(
+  args: SetGoalsCardArgs,
+  userId: string,
+): Promise<GoalsCardPayload> {
+  const current = await getUserGoals(userId);
+  if (!current) throw new WriteCardEditError("No goals to change.");
+  const rows = goalRows(args, current);
   if (rows.length === 0) {
     throw new WriteCardEditError("These are already the user's goals.");
   }

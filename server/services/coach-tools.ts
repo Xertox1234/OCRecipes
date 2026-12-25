@@ -30,6 +30,7 @@ import { createHash } from "crypto";
 import { logger } from "../lib/logger";
 import { GOALS_TOOLS } from "./coach-tools/goals";
 import { GROCERY_TOOLS } from "./coach-tools/grocery";
+import { HISTORY_SEARCH_TOOLS } from "./coach-tools/search-history";
 import { INTAKE_HISTORY_TOOLS } from "./coach-tools/intake-history";
 import { NUTRITION_TOOLS } from "./coach-tools/nutrition";
 import { PANTRY_TOOLS } from "./coach-tools/pantry";
@@ -75,6 +76,7 @@ const ALL_TOOLS: CoachToolEntry[] = [
   ...WEEKLY_REPORT_TOOLS,
   ...REMINDER_TOOLS,
   ...FAMILY_TOOLS,
+  ...HISTORY_SEARCH_TOOLS,
 ];
 
 const TOOL_ORDER = [
@@ -99,6 +101,7 @@ const TOOL_ORDER = [
   "add_family_member",
   "get_family",
   "add_family_allergy",
+  "search_history",
 ] as const;
 
 const TOOL_REGISTRY: CoachToolEntry[] = TOOL_ORDER.map((name) => {
@@ -114,7 +117,8 @@ const TOOL_REGISTRY: CoachToolEntry[] = TOOL_ORDER.map((name) => {
  * and adds the two recipe-id tools a plan card needs; `pantryCard` adds
  * update_pantry; `goalsCard` adds set_nutrition_goals; `remindersCard` adds
  * set_reminders; `familyCard` adds add_family_member; `familyAllergyCard` adds
- * add_family_allergy (A4); `familyRead` adds get_family (a read tool: no write-card mode needed). Without them the list is exactly the original ten, so an
+ * add_family_allergy (A4); `familyRead` adds get_family and `historySearch`
+ * adds search_history (read tools: no write-card mode needed). Without them the list is exactly the original ten, so an
  * older app is unaffected.
  */
 export function getToolDefinitions(
@@ -126,6 +130,7 @@ export function getToolDefinitions(
     familyCard?: boolean;
     familyAllergyCard?: boolean;
     familyRead?: boolean;
+    historySearch?: boolean;
   } = {},
 ): ChatCompletionTool[] {
   return TOOL_REGISTRY.filter((t) => t.available(opts)).map((t) =>

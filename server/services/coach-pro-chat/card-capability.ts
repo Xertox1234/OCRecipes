@@ -1,4 +1,5 @@
 import type { CoachIntent } from "../coach-intent-classifier";
+import type { CardTurnFlags } from "./card-request";
 import type { CoachChatParams } from "./types";
 
 /** The card kinds the app can opt into beyond the always-on write cards. */
@@ -32,12 +33,15 @@ export interface CardCapability {
   labelCompare: boolean;
   weeklyReport: boolean;
   layoutPanel: boolean;
+  composedCard: boolean;
   /** A card can open the chat's barcode scanner. */
   scanButton: boolean;
 }
 
 /** Write cards ride on Coach Pro's blocks; the free tier never gets them. */
-export function deriveCardCapability(params: CoachChatParams): CardCapability {
+export function deriveCardCapability(
+  params: CardTurnFlags & Pick<CoachChatParams, "isCoachPro">,
+): CardCapability {
   const enabled = !!params.writeCards && params.isCoachPro;
   const on = (flag?: boolean) => enabled && !!flag;
   const kinds = new Set<OptionalCardKind>();
@@ -60,6 +64,7 @@ export function deriveCardCapability(params: CoachChatParams): CardCapability {
     labelCompare: on(params.labelCompareCard),
     weeklyReport: on(params.weeklyReportCard),
     layoutPanel: on(params.layoutPanelCard),
+    composedCard: on(params.composedCard),
     scanButton: on(params.scanButton),
   };
 }

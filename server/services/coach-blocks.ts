@@ -1,5 +1,10 @@
 // server/services/coach-blocks.ts
 import {
+  COMPOSED_MAX_PARTS,
+  COMPOSED_PLAN_AHEAD_DAYS,
+  COMPOSED_TEXT_MAX,
+} from "@shared/schemas/composed-card";
+import {
   coachBlockSchema,
   suggestionListSchema,
   type CoachBlock,
@@ -319,13 +324,37 @@ const GROCERY_LIST_RULE =
 const MY_RECIPE_LINE =
   '- my_recipe: { type: "my_recipe", recipeId: id } (the app shows one recipe from the user\'s own library, with its ingredients and steps and a button to start cooking it)';
 const MY_RECIPE_RULE =
-  "- When the user asks to see, open or cook a recipe they have saved, call get_my_recipes, then use one my_recipe block with an id from that result; never guess an id, and never use a recipe_card for it. Their saved recipes are yours to show: the recipe finder and offer_recipe are only for recipes they do not have yet. One reply shows one recipe: if they name no dish, pick one that fits what they said, and not one whose allergens conflict with an allergy in USER CONTEXT. If a query finds nothing, try once more with one word of the title. If there is still no such recipe, write no my_recipe block and say you did not find it in their own recipe library, and that you cannot see recipes they only marked as a favourite. The card lists the ingredients and steps, so say in a few words why it fits rather than repeating them, and never write out ingredients or steps the result did not give you";
+  "- When the user asks to see, open or cook a recipe they have saved, call get_my_recipes, then use one my_recipe block with an id from that result; never guess an id, and never use a recipe_card for it. Their saved recipes are yours to show: the recipe finder and offer_recipe are only for recipes they do not have yet. So when they name a dish they are making, or ask what goes in it or how much, look for it with get_my_recipes first, even if they do not say it is saved; offer a new recipe only when it is not there. One reply shows one recipe: if they name no dish, pick one that fits what they said, and not one whose allergens conflict with an allergy in USER CONTEXT. If a query finds nothing, try once more with one word of the title. If there is still no such recipe, write no my_recipe block and say you did not find it in their own recipe library, and that you cannot see recipes they only marked as a favourite. The card lists the ingredients and steps, so say in a few words why it fits rather than repeating them, and never write out ingredients or steps the result did not give you";
 /** Coach roadmap C5: a panel of figures the server reads, named, never written. */
 const LAYOUT_LINE =
   '- layout: { type: "layout", title, window: "today"|"7d"|"14d"|"28d", pieces } (the app fills in up to 6 pieces: { piece: "headline"|"ring"|"trend"|"note", figure, label? }, { piece: "stat_row", figures: [2-3 figures] } or { piece: "pair", items: [two single pieces] })';
 const LAYOUT_RULE = [
   '- A panel is for a review or a "how did I do" over a stretch; keep day_progress and week_progress for a quick total. Never put a panel and a week_progress in one reply. For a past week, use weekly_report when it is offered. Pick figures by piece. headline: days_logged, protein_days_met, calorie_days_met or an average (calories_avg, protein_avg, carbs_avg, fat_avg). ring: calories_vs_goal, protein_vs_goal, carbs_vs_goal, fat_vs_goal. trend: calories_by_day, protein_by_day, carbs_by_day, fat_by_day. note: missed_days, best_day. stat_row: 2-3 averages. today takes no trend or note. You write only the title and labels, never a digit or a number: the app fills in every number, so do not repeat them. For example:',
   '{"type":"layout","title":"Your week","window":"7d","pieces":[{"piece":"headline","figure":"days_logged"},{"piece":"pair","items":[{"piece":"ring","figure":"protein_vs_goal"},{"piece":"ring","figure":"calories_vs_goal"}]},{"piece":"trend","figure":"protein_by_day"},{"piece":"note","figure":"missed_days"}]}',
+].join("\n");
+
+/**
+ * Coach v2 Phase 5: a card the Coach puts together. It takes the layout
+ * panel's place: a review over a stretch is one of the things it can hold.
+ * Every name here is one `composed-card/request.ts` reads.
+ */
+const COMPOSED_LINE = [
+  `- composed_card: { type: "composed_card", title, window?: "today"|"7d"|"14d"|"28d", parts: [part], buttons?: [up to 2 buttons] } (the app fills in every number, name and picture). A recipe is { "source": "mine"|"community", "id": id }. It holds up to ${COMPOSED_MAX_PARTS} parts, counting every listed recipe, id, option and button. A part is one of:`,
+  '  - group: { part: "section", title?, parts }, { part: "row", parts } (up to 3 small parts side by side: text, stat, ring, chip, image, stepper), { part: "stack", parts }',
+  '  - from the food log: { part: "stat", figure, label? }, { part: "ring", figure, label? }, { part: "chart", figure, label? }, { part: "text", figure: "missed_days"|"best_day" }, { part: "macro_bar", recipe? }',
+  '  - words and recipes: { part: "text", text }, { part: "chip", text }, { part: "image", recipe }, { part: "stat", recipe, fact: "calories"|"protein"|"minutes" }',
+  '  - lists: { part: "list", of: "expiring_pantry" }, { part: "list", of: "recipes", recipes, button?: "open_recipe"|"start_cooking" }, { part: "list", of: "planned", ids, button? }, { part: "list", of: "logged", date, mealType?, button?: "log_again" }, { part: "list", of: "needs", recipe } (one per card)',
+  '  - to pick or change, one per card: { part: "choice", recipes: [2-3], facts: ["calories","protein","minutes","to_buy"] }, { part: "choice_chips", question, options: [2-5] }; and { part: "stepper", people? }, only beside a needs list',
+  `  A button is { action: "open_recipe"|"start_cooking"|"add_to_groceries", recipe }, { action: "plan_recipe", recipe, date (today to ${COMPOSED_PLAN_AHEAD_DAYS} days ahead), mealType }, { action: "log_again", date, mealType }, { action: "open_view", view: "today"|"week"|"groceries"|"pantry" }, { action: "open_day", date (not after today) } or { action: "ask_coach", text }; for the recipe picked in a choice, write recipe: "choice"`,
+].join("\n");
+const COMPOSED_RULE = [
+  "- Answer in words alone when they are enough, and use a ready-made card when one fits. Use one composed_card only to compare, to choose, to scale a recipe to more or fewer people, to review a stretch of days, or to bring two kinds of the user's own data together. Read the recipes or days it is about with your tools first: when they name dishes to compare or choose between, look for them with get_my_recipes, even if they do not say they are saved. Never put it in a reply with another card (quick_replies still go with it) or a write tool. Ask a lone question with quick_replies, not choice_chips. To put meals in the plan use add_to_meal_plan; compose only to help them pick one. The card may be left out, so your text must answer without it.",
+  `- In a composed_card you write only the title, labels, words and questions, never a digit or an amount, not even spelled out, in the title too: "Your last two weeks" and "Chili for more people", not "Last 14 days", "Chili for 6" or "Dinners near 500 calories"; the longest title, question or button text ${COMPOSED_TEXT_MAX.title} characters, text ${COMPOSED_TEXT_MAX.text}, label ${COMPOSED_TEXT_MAX.label}, chip or option ${COMPOSED_TEXT_MAX.chip}; the one number you may set is people, when the user said it. Figures: a stat takes calories_vs_goal, protein_vs_goal, carbs_vs_goal, fat_vs_goal, days_logged, calories_avg, protein_avg, carbs_avg, fat_avg, protein_days_met or calorie_days_met; a ring takes a _vs_goal; a chart takes calories_by_day, protein_by_day, carbs_by_day or fat_by_day. Every choice needs a button that uses it, also when they only want to compare: then {"action":"open_recipe","recipe":"choice"}. A choice_chips needs one with {choice} in an ask_coach text for what was picked.`,
+  '- Every id in it comes from a tool result or a card record in this chat, never a guess, and never copy an id or a date from an example: work dates out from USER CONTEXT. "mine" ids come from get_my_recipes or the recipe in a get_meal_plan item, "community" ids from find_plan_recipes when they are planning a meal, planned ids from get_meal_plan items. With no id, leave the part out. Leave out a recipe whose allergens conflict with an allergy in USER CONTEXT.',
+  "- The plan, groceries and log again buttons save only when the user taps them: never say it is done until the card's record says it was saved from its buttons. For example:",
+  '{"type":"composed_card","title":"Saturday dinner","parts":[{"part":"choice","recipes":[{"source":"community","id":21},{"source":"mine","id":11}],"facts":["calories","protein","to_buy"]}],"buttons":[{"action":"plan_recipe","recipe":"choice","date":"2026-12-26","mealType":"dinner"}]}',
+  '{"type":"composed_card","title":"Chili for more people","parts":[{"part":"list","of":"needs","recipe":{"source":"mine","id":11}},{"part":"stepper","people":6}],"buttons":[{"action":"add_to_groceries","recipe":{"source":"mine","id":11}}]}',
+  '{"type":"composed_card","title":"Your protein lately","window":"7d","parts":[{"part":"stat","figure":"protein_vs_goal"},{"part":"chart","figure":"protein_by_day"},{"part":"choice_chips","question":"Which meal is easiest to change?","options":["Breakfast","Lunch","Snacks"]}],"buttons":[{"action":"ask_coach","text":"Show me {choice} ideas"}]}',
 ].join("\n");
 
 // The Coach has no tool that returns many days at once (get_daily_log_details
@@ -348,6 +377,11 @@ const WEEK_PROGRESS_LINE =
   '- week_progress: { type: "week_progress" } (the app fills in the calories of the last seven days, today included, against the calorie goal, and keeps them up to date; it is not the calendar week)';
 const WEEK_PROGRESS_RULE =
   "- For how the last seven days went for calories, use one week_progress block, not an inline_chart, and call it the last seven days, not this week. Its numbers stay current, so say in words how the week went rather than repeating its numbers, and only from the days your tools or context showed you; if you have not looked at those days, say the card shows them rather than guessing how the week went. It shows calories only; keep inline_chart for protein or other numbers over a week";
+/** The week rule's last words once the Coach can compose a card. */
+const WEEK_RULE_COMPOSED_TAIL = [
+  "keep inline_chart for protein or other numbers over a week",
+  "for a review of protein or other numbers over a week use a composed_card",
+] as const;
 const COMMITMENT_CARD_LINE =
   '- commitment_card: { type: "commitment_card", title, followUpText, followUpDate: "YYYY-MM-DD" }';
 const NOTES_PAUSED_RULE =
@@ -389,6 +423,8 @@ export function getBlocksSystemPrompt(
     weeklyReport?: boolean;
     /** The app can draw a layout_panel card (C5). */
     layoutPanel?: boolean;
+    /** The app can draw a composed card (Coach v2 Phase 5); replaces the panel. */
+    composedCard?: boolean;
     /** A card can open the chat's barcode scanner. */
     scanButton?: boolean;
   } = {},
@@ -405,7 +441,11 @@ export function getBlocksSystemPrompt(
   const planned = opts.weekPlan ? withWeekPlan(reported) : reported;
   const listed = opts.groceryList ? withGroceryList(planned) : planned;
   const owned = opts.myRecipe ? withMyRecipe(listed) : listed;
-  const panelled = opts.layoutPanel ? withLayoutPanel(owned) : owned;
+  const panelled = opts.composedCard
+    ? withComposedCard(owned)
+    : opts.layoutPanel
+      ? withLayoutPanel(owned)
+      : owned;
   const withCards = opts.scanButton ? withScanButton(panelled) : panelled;
   if (!opts.notesPaused) return withCards;
   // Coach's notes are paused (no health consent on record): a commitment card
@@ -477,6 +517,14 @@ function withLayoutPanel(prompt: string): string {
   return prompt
     .replace("\n\nRules:\n", `\n${LAYOUT_LINE}\n\nRules:\n`)
     .replace("\n\nExample response", `\n${LAYOUT_RULE}\n\nExample response`);
+}
+
+/** Offers the composed card after the block list's last line, with its rules. */
+function withComposedCard(prompt: string): string {
+  return prompt
+    .replace(...WEEK_RULE_COMPOSED_TAIL)
+    .replace("\n\nRules:\n", `\n${COMPOSED_LINE}\n\nRules:\n`)
+    .replace("\n\nExample response", `\n${COMPOSED_RULE}\n\nExample response`);
 }
 
 /** Tells the Coach where scanning is, with the card that opens it. */

@@ -8,7 +8,7 @@ import {
 import type { CoachProChunk } from "../nutrition-coach";
 import type { CoachContext } from "../coach-prompt";
 import { aiChat } from "../../lib/ai-client";
-import { executeToolCall } from "../coach-tools";
+import { executeToolCall, getToolDefinitions } from "../coach-tools";
 import {
   ONE_CARD_PER_REPLY_RESULT,
   foodCardResult,
@@ -348,6 +348,62 @@ describe("generateCoachProResponse", () => {
       { role: "user", content: "USER:user prompt" },
     ]);
   });
+
+  it.each([false, true])(
+    "offers looking back and lets it run (write cards: %s)",
+    async (writeCards) => {
+      vi.mocked(getToolDefinitions).mockClear();
+      vi.mocked(executeToolCall).mockResolvedValue({ chat: [] });
+      vi.mocked(aiChat)
+        .mockResolvedValueOnce(
+          createMockStream([
+            {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "call_look",
+                  function: {
+                    name: "search_history",
+                    arguments: '{"words":"soup"}',
+                  },
+                },
+              ],
+            },
+            { finish_reason: "tool_calls" },
+          ]) as any,
+        )
+        .mockResolvedValueOnce(
+          createMockStream([
+            { content: "You had soup." },
+            { finish_reason: "stop" },
+          ]) as any,
+        );
+      await collectStream(
+        generateCoachProResponse(
+          [{ role: "user", content: "What did I say about soup?" }],
+          DEFAULT_CONTEXT,
+          "user-1",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { writeCards, historySearch: true, seenMessageIds: [4, 5] },
+        ),
+      );
+      expect(getToolDefinitions).toHaveBeenCalledWith(
+        expect.objectContaining({ writeCards, historySearch: true }),
+      );
+      expect(executeToolCall).toHaveBeenLastCalledWith(
+        "search_history",
+        { words: "soup" },
+        "user-1",
+        expect.objectContaining({
+          historySearch: true,
+          seenMessageIds: [4, 5],
+        }),
+      );
+    },
+  );
 
   it("executes tool calls and continues conversation", async () => {
     // First API call: model requests a tool call
@@ -2115,6 +2171,27 @@ describe("Coach Pro eval seams", () => {
       "log_food_item",
     ]);
     expect(toolContent("call_write")).toEqual({ real: true });
+  });
+
+  it("waits for a read tool's result that comes later", async () => {
+    lookupThenText();
+    vi.mocked(executeToolCall).mockResolvedValue({ real: true });
+    await collectStream(
+      generateCoachProResponse(
+        [{ role: "user", content: "log 2 eggs" }],
+        DEFAULT_CONTEXT,
+        "user-1",
+        undefined,
+        undefined,
+        undefined,
+        "UTC",
+        {
+          writeCards: true,
+          readToolResult: () => Promise.resolve({ fixture: "egg" }),
+        },
+      ),
+    );
+    expect(toolContent("call_read")).toEqual({ fixture: "egg" });
   });
 
   it("a read tool with no fixture runs as before", async () => {

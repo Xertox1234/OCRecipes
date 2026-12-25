@@ -28,6 +28,7 @@ import { Receipt } from "@/components/kit/Receipt";
 import { receiptSpoken } from "@/components/kit/receipt-utils";
 import { Spacing } from "@/constants/theme";
 import { focusForScreenReader } from "@/lib/a11y-focus";
+import { useTappedPlaces } from "@/lib/composed-uses";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { WriteCardEdits } from "@shared/schemas/coach-write-cards";
 import { isFinderBlockType } from "@shared/schemas/recipe-finder";
@@ -43,6 +44,7 @@ import {
 function CoachCardHostInner({
   messageId,
   blocks,
+  places,
   content,
   live,
   liveCardId,
@@ -59,6 +61,11 @@ function CoachCardHostInner({
 }: {
   messageId: number;
   blocks: readonly CoachBlock[];
+  /**
+   * Each block's place in the stored message, where that is not its own
+   * index: the server counts the cards this app can't read (`storedPlaces`).
+   */
+  places?: readonly number[];
   content: string;
   /** The newest Coach reply: its cards are open and act. */
   live: boolean;
@@ -90,6 +97,13 @@ function CoachCardHostInner({
     if (justOpened !== null) focusForScreenReader(openedRef);
   }, [justOpened]);
 
+  // Tapped while the Coach answered: it stays open and acts until the next
+  // message, for its Undo, or to try again after a failure.
+  const tappedPlaces = useTappedPlaces(messageId);
+  const isTapped = (block: CoachBlock, index: number) =>
+    block.type === "composed_card" &&
+    tappedPlaces.has(places?.[index] ?? index);
+
   const isLiveCard = (block: CoachBlock) =>
     block.type === "write_card" && block.cardId === liveCardId;
   // Nothing to draw takes no space either.
@@ -106,7 +120,7 @@ function CoachCardHostInner({
         block={block}
         blockKey={key}
         messageId={messageId}
-        blockIndex={index}
+        blockIndex={places?.[index] ?? index}
         messageContent={content}
         // A search button is one use: off as soon as an answer is on its way.
         isActive={
@@ -192,7 +206,7 @@ function CoachCardHostInner({
         if (isLiveCard(block)) {
           return slot("card", card(block, index, true));
         }
-        if (live) {
+        if (live || isTapped(block, index)) {
           return slot("card", card(block, index, true));
         }
         if (drawsOwnLine(block)) {

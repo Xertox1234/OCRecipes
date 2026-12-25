@@ -22,6 +22,7 @@ import {
   dailyLogs,
   savedItems,
   favouriteScannedItems,
+  familyProfiles,
   mealPlanItems,
   mealPlanRecipes,
   users,
@@ -54,6 +55,7 @@ const {
   deleteSavedItem,
   createScannedItemWithLog,
 } = await import("../nutrition");
+const { findLoggedFood } = await import("../logged-food");
 
 let tx: NodePgDatabase<typeof schema>;
 let testUser: schema.User;
@@ -643,6 +645,127 @@ describe("nutrition storage", () => {
         await getDailyLogItems(testUser.id, new Date(), "UTC"),
       ).toHaveLength(1);
       expect(await getDailyLogItems(other.id, new Date(), "UTC")).toEqual([]);
+    });
+  });
+
+  // Coach v2 Phase 5: what the Coach's look back reads.
+  describe("findLoggedFood", () => {
+    const logFood = async (
+      productName: string,
+      day: number,
+      over: Partial<schema.InsertDailyLog> = {},
+    ) => {
+      const item = await insertScannedItem(testUser.id, { productName });
+      await insertDailyLog(testUser.id, {
+        scannedItemId: item.id,
+        loggedAt: new Date(Date.UTC(2026, 10, day, 12)),
+        ...over,
+      });
+      return item;
+    };
+    const names = async (
+      words: string[],
+      over: { from?: Date; until?: Date } = {},
+      userId = testUser.id,
+    ) =>
+      (await findLoggedFood(userId, { words, limit: 10, ...over })).foods.map(
+        (f) => f.name,
+      );
+
+    it("finds foods and recipes with every word, newest first, without figures", async () => {
+      await logFood("Chicken Soup", 3);
+      await logFood("Chicken wrap", 4);
+      const recipe = await insertMealPlanRecipe(testUser.id, {
+        title: "Soup with chicken",
+      });
+      await insertDailyLog(testUser.id, {
+        recipeId: recipe.id,
+        mealType: null,
+        loggedAt: new Date(Date.UTC(2026, 10, 5, 12)),
+      });
+
+      expect(
+        await findLoggedFood(testUser.id, {
+          words: ["chicken", "soup"],
+          limit: 10,
+        }),
+      ).toEqual({
+        foods: [
+          {
+            name: "Soup with chicken",
+            mealType: null,
+            loggedAt: new Date(Date.UTC(2026, 10, 5, 12)),
+          },
+          {
+            name: "Chicken Soup",
+            mealType: "lunch",
+            loggedAt: new Date(Date.UTC(2026, 10, 3, 12)),
+          },
+        ],
+        hasMore: false,
+      });
+    });
+
+    it("reads a stretch from its start up to its end", async () => {
+      for (const day of [1, 2, 3, 4]) await logFood(`Day ${day}`, day);
+      expect(
+        await names([], {
+          from: new Date(Date.UTC(2026, 10, 2, 12)),
+          until: new Date(Date.UTC(2026, 10, 4, 12)),
+        }),
+      ).toEqual(["Day 3", "Day 2"]);
+    });
+
+    it("takes nothing but an apostrophe for an apostrophe", async () => {
+      await logFood("Mom’s stew", 1);
+      await logFood("Mom's stew", 2);
+      await logFood("Momos stew", 3);
+      expect(await names(["mom's"])).toEqual(["Mom's stew", "Mom’s stew"]);
+      // What it doesn't match takes no place in the list.
+      expect(
+        await findLoggedFood(testUser.id, { words: ["mom's"], limit: 1 }),
+      ).toMatchObject({ foods: [{ name: "Mom's stew" }], hasMore: true });
+    });
+
+    it("says when there is more", async () => {
+      await logFood("Soup one", 1);
+      await logFood("Soup two", 2);
+      expect(
+        await findLoggedFood(testUser.id, { words: ["soup"], limit: 1 }),
+      ).toMatchObject({ foods: [{ name: "Soup two" }], hasMore: true });
+    });
+
+    it("leaves out what was deleted, another user's, and a family member's meal", async () => {
+      const gone = await logFood("Soup gone", 1);
+      await softDeleteScannedItem(gone.id, testUser.id);
+      const samItem = await insertScannedItem(testUser.id, {
+        productName: "Soup for Sam",
+      });
+      const [sam] = await getTestTx()
+        .insert(familyProfiles)
+        .values({ userId: testUser.id, name: "Sam" })
+        .returning();
+      const [planned] = await getTestTx()
+        .insert(mealPlanItems)
+        .values({
+          userId: testUser.id,
+          scannedItemId: samItem.id,
+          plannedDate: "2026-11-02",
+          mealType: "lunch",
+          audience: "profile",
+          familyProfileId: sam.id,
+        })
+        .returning();
+      await insertDailyLog(testUser.id, {
+        scannedItemId: samItem.id,
+        mealPlanItemId: planned.id,
+      });
+      expect(await names(["soup"])).toEqual([]);
+
+      await logFood("Soup mine", 3);
+      expect(await names(["soup"])).toEqual(["Soup mine"]);
+      const other = await createTestUser(getTestTx());
+      expect(await names(["soup"], {}, other.id)).toEqual([]);
     });
   });
 

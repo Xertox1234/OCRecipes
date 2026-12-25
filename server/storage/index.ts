@@ -17,6 +17,7 @@ import * as mfa from "./mfa";
 import * as mfaEmail from "./mfa-email";
 import * as accountImages from "./account-images";
 import * as dishImagesStorage from "./dish-images";
+import * as loggedFood from "./logged-food";
 import * as nutrition from "./nutrition";
 import * as mealPlans from "./meal-plans";
 import * as mealPlanWeek from "./meal-plan-week";
@@ -47,6 +48,7 @@ import * as profileHub from "./profile-hub";
 import * as coachNotebook from "./coach-notebook";
 import * as coachNotebookMemory from "./coach-notebook-memory";
 import * as coachWriteCards from "./coach-write-cards";
+import * as composedCardSaves from "./composed-card-saves";
 import * as recipeFromChat from "./recipe-from-chat";
 import * as pushTokensStorage from "./push-tokens";
 import * as remindersStorage from "./reminders";
@@ -189,6 +191,7 @@ export const storage = {
   getFrequentItems: nutrition.getFrequentItems,
   getDailyLogs: nutrition.getDailyLogs,
   getDailyLogItems: nutrition.getDailyLogItems,
+  findLoggedFood: loggedFood.findLoggedFood,
   getDailyLogsInRange: nutrition.getDailyLogsInRange,
   getMostEatenFoods: nutrition.getMostEatenFoods,
   createDailyLog: nutrition.createDailyLog,
@@ -302,6 +305,7 @@ export const storage = {
   getCoachTimeline: coachTimeline.getCoachTimeline,
   getCoachDays: coachDays.getCoachDays,
   searchCoachChat: chatSearch.searchCoachChat,
+  findInCoachChat: chatSearch.findInCoachChat,
   createChatMessageWithLimitCheck: chat.createChatMessageWithLimitCheck,
   createFinderUserMessage: chatQuota.createFinderUserMessage,
   claimRecipeGeneration: chatQuota.claimRecipeGeneration,
@@ -471,6 +475,12 @@ export const storage = {
   getLatestLoggedFoodCard: coachWriteCards.getLatestLoggedFoodCard,
   getWriteCardsByIds: coachWriteCards.getWriteCardsByIds,
   withdrawWriteCard: coachWriteCards.withdrawWriteCard,
+  getOwnReply: composedCardSaves.getOwnReply,
+  getComposedSave: composedCardSaves.getComposedSave,
+  getComposedSaves: composedCardSaves.getComposedSaves,
+  saveFromComposedCard: composedCardSaves.saveFromComposedCard,
+  getEntriesToLogAgain: composedCardSaves.getEntriesToLogAgain,
+  logEntriesAgain: composedCardSaves.logEntriesAgain,
   getConfirmedNotebookEntries: coachNotebookMemory.getConfirmedNotebookEntries,
   clearNotebook: coachNotebookMemory.clearNotebook,
   updateMoodScore: coachNotebookMemory.updateMoodScore,

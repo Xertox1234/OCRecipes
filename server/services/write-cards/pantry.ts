@@ -90,7 +90,14 @@ export async function planPantryCard(
   args: UpdatePantryCardArgs,
   userId: string,
 ): Promise<PantryCardPlan> {
-  const pantry = await getPantryItems(userId, MAX_PANTRY_ITEMS);
+  return planPantryRows(args, await getPantryItems(userId, MAX_PANTRY_ITEMS));
+}
+
+/** The card for these changes to this pantry. */
+export function planPantryRows(
+  args: UpdatePantryCardArgs,
+  pantry: PantryItem[],
+): PantryCardPlan {
   const byId = new Map(pantry.map((p) => [p.id, p]));
   const touched = new Set<number>();
   const rows: Row[] = [];

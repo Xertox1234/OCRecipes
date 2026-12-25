@@ -4,6 +4,7 @@
  * voice call route (V3), so a new card kind reaches both at once.
  */
 import { z } from "zod";
+import { allowsLookingBack } from "@shared/lib/ai-sharing";
 import type { PremiumFeatures } from "@shared/types/premium";
 import { storage } from "../../storage";
 import { logger, toError } from "../../lib/logger";
@@ -71,6 +72,28 @@ export async function readFamilyPlanningEnabled(
     logger.warn(
       { err: toError(err) },
       "family planning switch read failed; off for this turn",
+    );
+    return false;
+  }
+}
+
+/**
+ * Whether the user's AI permission covers looking back at earlier messages and
+ * meals. A failed read leaves it off for this turn. Typed chat only: a voice
+ * call goes to another company, which the privacy page doesn't say gets this.
+ */
+export async function readLookingBackAllowed(
+  userId: string,
+  features: Pick<PremiumFeatures, "coachPro">,
+): Promise<boolean> {
+  if (!features.coachPro) return false;
+  try {
+    const status = await storage.getAiSharingStatus(userId);
+    return !!status && allowsLookingBack(status);
+  } catch (err) {
+    logger.warn(
+      { err: toError(err) },
+      "AI permission read failed; no looking back this turn",
     );
     return false;
   }

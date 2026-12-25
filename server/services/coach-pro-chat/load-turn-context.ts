@@ -1,3 +1,4 @@
+import { withUsedButtons } from "../composed-card/used";
 import { storage } from "../../storage";
 import type { CoachContext } from "../coach-prompt";
 import { assembleCoachContext } from "../coach-context-builder";
@@ -58,6 +59,8 @@ export interface TurnContext {
    * so card text is never saved as a note. The same array on the free tier.
    */
   replyHistory: PromptMessage[];
+  /** The saved messages `replyHistory` holds, after trimming. */
+  replyMessageIds: number[];
   /** Non-opening-brief rows in `history`; ≤ 1 means the first user turn. */
   turnCount: number;
   questionHash: string | null;
@@ -94,6 +97,7 @@ export async function loadTurnContext(
     weeklyReportCard?: boolean;
     /** The app can draw the layout panel (C5). */
     layoutPanelCard?: boolean;
+    composedCard?: boolean;
     /** A card can open the chat's barcode scanner. */
     scanButton?: boolean;
     intent: CoachIntent;
@@ -186,6 +190,7 @@ export async function loadTurnContext(
       labelCompare: a.labelCompareCard,
       weeklyReport: a.weeklyReportCard,
       layoutPanel: a.layoutPanelCard,
+      composedCard: a.composedCard,
       scanButton: a.scanButton,
     });
   }
@@ -234,6 +239,7 @@ export async function loadTurnContext(
   // Drop oldest tool-result messages first, then oldest assistant messages,
   // to keep total history under the budget. The last user message is always
   // preserved.
+  const untrimmed = replyHistory;
   const plainHistory = messageHistory;
   messageHistory = truncateHistoryToBudget(
     messageHistory,
@@ -245,6 +251,12 @@ export async function loadTurnContext(
     replyHistory === plainHistory
       ? messageHistory
       : truncateHistoryToBudget(replyHistory, DEFAULT_HISTORY_TOKEN_BUDGET);
+
+  // Trimming drops whole messages and keeps the rest as they are.
+  const kept = new Set(replyHistory);
+  const replyMessageIds = keptRows
+    .filter((_, i) => kept.has(untrimmed[i]))
+    .map((m) => m.id);
 
   // Check cache for predefined questions (no screenContext = universal answer).
   // Pro responses are excluded because they inject a per-user notebook and
@@ -290,6 +302,7 @@ export async function loadTurnContext(
     context,
     messageHistory,
     replyHistory,
+    replyMessageIds,
     turnCount,
     questionHash,
     cachedResponse,
@@ -327,13 +340,26 @@ async function withStoredCardRecords(
       );
     }
   }
+  // What the buttons of a composed card saved, for that card's line.
+  let marked = rows;
+  try {
+    marked = await withUsedButtons(rows, a.userId, a.tz, {
+      now: a.now,
+      exactDates: true,
+    });
+  } catch (err) {
+    log.warn(
+      { err: toError(err) },
+      "coach card record: used buttons read failed",
+    );
+  }
   // The records are an extra: a stored row no code expects (an unknown card
   // kind, say) must not cost the user their reply.
   try {
     const byId = new Map(
       cards.map((c) => [c.id, closeIfDayOver(c, a.tz, a.now)]),
     );
-    const lines = rows.map((m) =>
+    const lines = marked.map((m) =>
       cardLinesFor(blocksOf(m), byId, { liveCardShown: a.liveCardShown }),
     );
     // Coach roadmap C2: a tap is a pointer the app sent. It resolves only
