@@ -1028,7 +1028,7 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
 
   it("gives examples the server accepts", () => {
     const examples = on.match(/^\{"type":"composed_card".*\}$/gm) ?? [];
-    expect(examples).toHaveLength(2);
+    expect(examples).toHaveLength(3);
     for (const example of examples) {
       const { composed } = parseBlocksFromContent(
         "Here.\n```coach_blocks\n[" + example + "]\n```",
@@ -1044,6 +1044,29 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
     expect(on).toMatch(/never copy an id or a date from an example/i);
     expect(on).toMatch(/never a digit or an amount/i);
     expect(on).toMatch(/until the card's record says/i);
+  });
+
+  it("looks for a dish the user names in their recipes before offering one", () => {
+    const own = getBlocksSystemPrompt(true, { ...cards, myRecipe: true });
+    expect(own).toMatch(
+      /when they name a dish they are making.*look for it with get_my_recipes first/,
+    );
+    expect(own).toMatch(/offer a new recipe only when it is not there/);
+    expect(on).toMatch(
+      /when they name dishes to compare or choose between, look for them with get_my_recipes/,
+    );
+  });
+
+  it("gives a card that only compares a button that uses the choice", () => {
+    expect(on).toContain(
+      'also when they only want to compare: then {"action":"open_recipe","recipe":"choice"}',
+    );
+  });
+
+  it("names titles that keep amounts and the number of people out", () => {
+    expect(on).toContain(
+      '"Your last two weeks" and "Chili for more people", not "Last 14 days", "Chili for 6"',
+    );
   });
 
   it("states the limits that make the server refuse a whole card", () => {
@@ -1088,9 +1111,9 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
     );
   });
 
-  it("adds at most 4350 characters and keeps the anchors", () => {
+  it("adds at most 5000 characters and keeps the anchors", () => {
     const bare = getBlocksSystemPrompt(true, { writeCards: true });
-    expect(on.length - bare.length).toBeLessThanOrEqual(4350);
+    expect(on.length - bare.length).toBeLessThanOrEqual(5000);
     expect(on.split("\n\nExample response")).toHaveLength(2);
     expect(on.split("\n\nRules:\n")).toHaveLength(2);
   });
