@@ -93,7 +93,7 @@ export function themeFor(scheme: "light" | "dark", accent: AccentId): AppTheme; 
 
 `AppTheme` is today's token shape plus `onAccent`, `control`, `onControl`, `controlOff`, `accentWash` (strings) and
 `linkLooksLikeText` (boolean). `Colors` stays exported from `theme.ts` with the same shape, equal to the
-orange pair, so the 19 direct importers still compile.
+orange pair, so the 21 direct importers still compile.
 
 - [ ] **Step 1: Write the failing test** `client/constants/__tests__/accents.test.ts`. Reuse the
       `contrast` helper already used by `theme.test.ts`. For each `AccentId` × scheme:
@@ -212,8 +212,9 @@ expect(contrast(off.thumbColor, t.controlOff)).toBeGreaterThanOrEqual(3);
 ### Task 4: Words on accent fills, the camera, and a guard
 
 **Interfaces — produces:** `useCameraTheme(): AppTheme` = `themeFor("dark", useTheme().accent ?? DEFAULT_ACCENT)`.
-It reads `useTheme()` so the many tests that mock that hook keep working. (`accent` arrives in Task 5; until
-then it is undefined and gives orange.)
+It reads `useTheme()` so the many tests that mock that hook keep working. This task adds
+`accent: DEFAULT_ACCENT` to what `useTheme()` returns, so it type-checks; Task 5 makes it the chosen one. The
+`??` is for tests whose mock leaves `accent` out.
 
 - [ ] **Step 1: Failing guard test** `fill-role-guard.test.ts`, reading source like
       `status-text-colour-guard.test.ts`:
@@ -223,7 +224,7 @@ then it is undefined and gives orange.)
   - No `color: "#FFFFFF"` or `"#FFF"` outside an allowlist with a reason for each file: camera overlays,
     photo scrims in `CarouselRecipeCard`, the menu rating badges in `MenuScanResultScreen`.
   - No use of `Colors.light.` or `Colors.dark.` outside `client/constants/`, except
-    `allergen-badge-utils.ts` and `example-art.tsx` (fixed on purpose).
+    `allergen-badge-utils.ts`, `example-art.tsx` and `ExampleCard.tsx` (fixed on purpose).
 - [ ] **Step 2: Watch it fail** with the list of files to fix.
 - [ ] **Step 3: Move every remaining `buttonText` on an accent fill to `onAccent`.** That covers
       `chip-utils` (tab and filled), selected days, badges, step numbers, `SendButton`, `ScanFAB`,
@@ -235,8 +236,8 @@ then it is undefined and gives orange.)
 - [ ] **Step 5: Links inside a sentence** are underlined when `linkLooksLikeText`. Find them with
       `grep -rnE 'type="link"|color: theme\.link\b' client --include='*.tsx'`; only links with words beside
       them in the same line of text, not rows or buttons.
-- [ ] **Step 6: Camera.** `StepTabs`, `ManualBarcodeSheet`, `ProductChip`, `HelpSheet` and `TipsCarousel`
-      read `useCameraTheme()`; module-level constants and `StyleSheet` entries that used `Colors.dark.*`
+- [ ] **Step 6: Camera.** `StepTabs`, `ManualBarcodeSheet`, `ProductChip` and `HelpSheet` (not `TipsCarousel`:
+      it follows light and dark, so it stays on `useTheme()`) read `useCameraTheme()`; module-level constants and `StyleSheet` entries that used `Colors.dark.*`
       move into the component. `ProductChip:866` ink becomes `#101113`. `RootStackNavigator:302` uses
       `theme.control`.
 - [ ] **Step 7: Run** the guard, `chip-utils`, `quick-replies-utils`, `badge-contrast`, `card-utils`,

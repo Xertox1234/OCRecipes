@@ -142,7 +142,7 @@ is orange words on their light patch, 4.7:1.
 - **Lemon in light, and all black, have black words,** so colour alone can't mark what is tappable. In
   those sets suggestions get an outline and links inside a sentence are underlined. In every set a
   selected chip is filled (`accentSolid` with `onAccent`), not tinted.
-- **Colours read outside `useTheme()`** need moving by hand: 17 files import `Colors` directly (some
+- **Colours read outside `useTheme()`** need moving by hand: 21 files besides `useTheme` import `Colors` directly (some
   only for its type), and 84 lines hold a fixed colour. Those that are right to stay fixed (the Google
   button, camera overlays, cookbook covers) stay.
 - **The choice is saved on the phone** by `ThemeProvider`, beside light/dark, and is there before the

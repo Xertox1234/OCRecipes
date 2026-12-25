@@ -147,7 +147,7 @@ Seven round swatches on Profile, right under Appearance. One tap recolours the w
 How much you ate. The line bends to your thumb, and shivers once when you let go.
 
 - Filled part `control`, the rest `border`, handle `backgroundRoot` with a `control` ring. The dots hop as you pass them.
-- Drag anywhere along it: the handle comes to the thumb. Quarter servings, from a few bites to 3.
+- Drag anywhere along it: the handle comes to the thumb. Quarter steps, half to double, as now (`PORTION_STEPS`).
 - The photo grows and the numbers roll as you move. Haptic `detent` per step, at most every 40 ms.
 - Springs: handle `snappy`, the bend `string`.
 - Screen readers: adjustable, and it says "One and a half servings", not 1.5.
@@ -230,10 +230,11 @@ Sending: your words lift out of the line and become the message.
 
 Hold to talk. The mic swells with your voice and your words appear above it.
 
-- Hold to talk, let go to send. Slide left past 90 to throw it away: the mic turns `text` colour first, as a warning.
+- Hold to talk, let go to send. Slide left past 96 to throw it away: the mic turns `text` colour first, as a warning.
+- Slide up past 64 to lock it and talk hands-free, as now.
 - The bloom follows the real loudness, in `control` at 16% and 28%.
 - Haptic `confirm` at the start, `warning` when it is about to be thrown away.
-- Nothing heard: "I didn't catch that", and the mic is ready again.
+- Nothing heard: "Didn't catch that. Try again.", as now, and the mic is ready again.
 - Screen readers: tap to start, tap to stop. **Reduce Motion:** a still ring while listening.
 
 ### Messages
@@ -253,7 +254,7 @@ Every Coach card. It arrives as one row; tap for its parts, one open at a time.
 
 - Row: title 16/600, second line 14, a 60 round picture. Outline `border`, radius 16, no shadow.
 - Buttons sit under the card, open or closed: at most three, one of them main.
-- **The exception is a card that saves something.** Its Save only appears once everything it saves can be seen. If it removes something, or changes goals, allergies or family, it arrives open.
+- **The exception is a card that saves something.** Its Save only appears once everything it saves can be seen. If it removes something, or changes goals, allergies, family or reminders, it arrives open.
 - Rows land one after another with `settle`, 34 ms apart. The chat keeps the card in view as it grows.
 - Screen readers hear "expanded" or "collapsed", and focus moves into the part.
 - To see the whole recipe on its own page, use GrowCard.

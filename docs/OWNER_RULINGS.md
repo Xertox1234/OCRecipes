@@ -83,7 +83,7 @@ user data.
   don't add a per-unit weight to the `log_food_item` tool.
 - **The app is redesigned as "Line"** (2026-12-24; owner approved the spec). Replaces "Keep the current
   design" below, "Not a redesign" and the "stage" in "The Coach becomes the app", and the message box,
-  user bubble and coach mark lines of 2026-12-14 and 2026-12-15. No cream, no Poppins. A Coach card is
+  user bubble, greeting lockup and coach mark lines of 2026-12-14 and 2026-12-15. No cream, no Poppins. A Coach card is
   one row that opens a part at a time. People choose from seven colours; orange (`#B5451C`) is the
   starting one. Text stays small. Controls hidden in rolling sentences are rejected: don't propose them
   again. **Picked 2026-12-24 and 25:** calm motion (no bounce, no confetti); one line that waits, fills
