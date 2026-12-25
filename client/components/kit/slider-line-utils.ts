@@ -33,11 +33,14 @@ export function stringPaths(
   };
 }
 
-/** The number in "1.5" or "1,170"; null when there is anything else in it. */
+/**
+ * The number in "1.5" or "1,170"; null when there is anything else in it, or
+ * a comma anywhere but between thousands.
+ */
 export function plainNumber(
   text: string,
 ): { value: number; decimals: number } | null {
-  if (!/^\d[\d,]*(\.\d+)?$/.test(text)) return null;
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text)) return null;
   return {
     value: Number(text.replace(/,/g, "")),
     decimals: text.split(".")[1]?.length ?? 0,

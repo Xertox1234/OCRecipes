@@ -90,7 +90,9 @@ export function SlideToLog({
   useEffect(() => {
     if (before.current === state) return;
     before.current = state;
-    if (state === "logged") {
+    if (state === "saving") {
+      AccessibilityInfo.announceForAccessibility("Saving");
+    } else if (state === "logged") {
       haptic("success");
       AccessibilityInfo.announceForAccessibility("Logged");
     }
@@ -105,6 +107,16 @@ export function SlideToLog({
   const slid = () => {
     setSlides((n) => n + 1);
     finish();
+  };
+  /** A finger is on it. A keyboard's press comes with no touch at all. */
+  const touched = useRef(false);
+  const lift = () => {
+    // After the press that this touch ends with.
+    setTimeout(() => (touched.current = false), 0);
+  };
+  const press = () => {
+    if (touched.current) tap();
+    else finish();
   };
   const tap = () => {
     if (slidThisTouch.get()) {
@@ -192,7 +204,9 @@ export function SlideToLog({
     <GestureDetector gesture={pan}>
       <Pressable
         onLayout={onLayout}
-        onPress={tap}
+        onPressIn={() => (touched.current = true)}
+        onPressOut={lift}
+        onPress={press}
         disabled={!live}
         // A press from a screen reader does the job at once. iPhones send it
         // as a tap of its own, Android as the "activate" action.

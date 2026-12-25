@@ -9,7 +9,10 @@ import type { LineShape } from "./line-shapes";
 
 const WIDTH = 96;
 
-/** What is being done right now, in words, under a line that is doing it. */
+/**
+ * What is being done right now, in words, under a line that is doing it. It
+ * says each new step aloud; whoever shows it says that waiting has begun.
+ */
 export function WaitingLine({
   words,
   shape,

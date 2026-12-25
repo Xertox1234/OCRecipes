@@ -38,7 +38,7 @@ const PLUCK = -6;
 
 const DOT = 5;
 const MAX_DOTS = 13;
-/** How near the handle must be to lift a dot, and how far it lifts. */
+/** How near the handle must be to push a dot down, and how far it goes. */
 const HOP_REACH = 22;
 const HOP = 7;
 const WORD_WIDTH = 72;
@@ -53,7 +53,7 @@ interface StringSliderProps extends SliderProps {
 
 /**
  * A slider on a line that bends to the thumb and shivers once when it lets
- * go. Touch it anywhere and the handle comes to the finger. One adjustable
+ * go. Drag anywhere along it and the handle comes to the finger. One adjustable
  * control for screen readers.
  */
 export function StringSlider({
@@ -251,7 +251,7 @@ export function StringSlider({
             <AnimatedPath
               animatedProps={restProps}
               fill="none"
-              stroke={theme.border}
+              stroke={theme.controlOff}
               strokeWidth={LINE}
               strokeLinecap="round"
             />

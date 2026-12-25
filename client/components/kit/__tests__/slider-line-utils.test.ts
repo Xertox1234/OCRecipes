@@ -36,5 +36,9 @@ describe("plainNumber", () => {
     expect(plainNumber("110 g")).toBeNull();
     expect(plainNumber("Half")).toBeNull();
     expect(plainNumber("-3")).toBeNull();
+    expect(plainNumber("12,345,678")?.value).toBe(12345678);
+    // A comma for the decimals, as in much of Europe, is not a thousand.
+    expect(plainNumber("1,5")).toBeNull();
+    expect(plainNumber("12,50")).toBeNull();
   });
 });

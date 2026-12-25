@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
@@ -55,6 +55,14 @@ const slide = (by: number, velocityX = 0, canceled = false) => {
   });
   act(() => gesture().onDeactivate({ canceled, velocityX }));
 };
+/** A finger: the press comes with a touch down first and an up after. */
+const touch = () => {
+  fireEvent.mouseDown(rail());
+  fireEvent.click(rail());
+  fireEvent.mouseUp(rail());
+};
+/** An Android keyboard's Enter: a press, and no touch. */
+const enter = () => fireEvent.click(rail());
 /** As VoiceOver sends it, then as TalkBack does. */
 const pressByReader = {
   ios: () => (reactProps(rail()).onAccessibilityTap as () => void)(),
@@ -88,7 +96,9 @@ beforeEach(() => {
   impact.mockClear();
   notification.mockClear();
 });
+const phone = Platform.OS;
 afterEach(() => {
+  Platform.OS = phone;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -97,29 +107,46 @@ describe("SlideToLog", () => {
   it.each(["ios", "android"] as const)(
     "is one named button that a screen reader presses once (%s)",
     (platform) => {
+      Platform.OS = platform;
       const { onLog } = draw();
+      // TalkBack only sends the actions that a control lists.
+      expect(reactProps(rail()).accessibilityActions).toEqual(
+        platform === "android" ? [{ name: "activate" }] : undefined,
+      );
       expect(rail().getAttribute("aria-label")).toBe(NAME);
       act(pressByReader[platform]);
       expect(onLog).toHaveBeenCalledTimes(1);
     },
   );
 
+  it("logs on one press of a keyboard, also after a tap or a slide", () => {
+    const { onLog } = draw();
+    enter();
+    expect(onLog).toHaveBeenCalledTimes(1);
+    fireEvent.mouseDown(rail());
+    slide(60);
+    fireEvent.mouseUp(rail());
+    act(() => void vi.advanceTimersByTime(1));
+    enter();
+    expect(onLog).toHaveBeenCalledTimes(2);
+  });
+
   it("shows how on the first tap, and logs on a second within 3 seconds", () => {
     const { onLog } = draw();
-    fireEvent.click(rail());
+    touch();
     expect(onLog).not.toHaveBeenCalled();
     expect(screen.getByText("Tap again to log")).toBeDefined();
     act(() => void vi.advanceTimersByTime(2999));
-    fireEvent.click(rail());
+    touch();
     expect(onLog).toHaveBeenCalledTimes(1);
   });
 
   it("forgets the first tap after 3 seconds", () => {
     const { onLog } = draw();
-    fireEvent.click(rail());
+    touch();
     act(() => void vi.advanceTimersByTime(3000));
     expect(screen.getByText("Slide to log")).toBeDefined();
-    fireEvent.click(rail());
+    touch();
     expect(onLog).not.toHaveBeenCalled();
   });
 
@@ -135,10 +162,10 @@ describe("SlideToLog", () => {
     // The phone sends the press as well, when the finger lifts on the rail.
     const { onLog } = draw();
     slide(60);
-    fireEvent.click(rail());
+    touch();
     expect(screen.getByText("Slide to log")).toBeDefined();
     act(() => gesture().onBegin());
-    fireEvent.click(rail());
+    touch();
     expect(screen.getByText("Tap again to log")).toBeDefined();
     expect(onLog).not.toHaveBeenCalled();
   });
@@ -161,7 +188,7 @@ describe("SlideToLog", () => {
     const { onLog, change } = draw();
     change({ state: "saving" });
     expect(gesture().enabled).toBe(false);
-    fireEvent.click(rail());
+    touch();
     act(pressByReader.ios);
     act(pressByReader.android);
     expect(onLog).not.toHaveBeenCalled();
@@ -176,15 +203,22 @@ describe("SlideToLog", () => {
     expect(onLog).toHaveBeenCalledTimes(2);
   });
 
-  it("plays success when it is logged, not when the finger lifts", () => {
+  it("says that it is saving, then that it is logged", () => {
     const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const { change } = draw();
+    change({ state: "saving" });
+    expect(say.mock.calls).toEqual([["Saving"]]);
+    change({ state: "logged" });
+    expect(say.mock.calls).toEqual([["Saving"], ["Logged"]]);
+  });
+
+  it("plays success when it is logged, not when the finger lifts", () => {
     const { change } = draw();
     slide(150);
     change({ state: "saving" });
     expect(notification).not.toHaveBeenCalled();
     change({ state: "logged" });
     expect(notification).toHaveBeenCalledExactlyOnceWith("success");
-    expect(say).toHaveBeenCalledExactlyOnceWith("Logged");
   });
 
   it("is silent when it is first drawn as logged, as in an old chat", () => {
@@ -204,11 +238,18 @@ describe("SlideToLog", () => {
     expect(onUndo).toHaveBeenCalledTimes(2);
   });
 
+  it("undoes on one tap", () => {
+    const onUndo = vi.fn();
+    draw({ state: "logged", onUndo });
+    touch();
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
   it("stays put once Undo is over", () => {
     const { onLog } = draw({ state: "logged" });
     expect(screen.getByText("Logged")).toBeDefined();
     expect(gesture().enabled).toBe(false);
-    fireEvent.click(rail());
+    touch();
     expect(onLog).not.toHaveBeenCalled();
   });
 });

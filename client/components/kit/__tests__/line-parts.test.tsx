@@ -3,6 +3,7 @@ import React from "react";
 import { act, screen } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
+import { themeFor } from "@/constants/accents";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { LineDrawing } from "../LineDrawing";
@@ -155,6 +156,17 @@ describe("StringSlider", () => {
     );
     const row = screen.getByText("110 g").parentElement as HTMLElement;
     expect(row.style.flexWrap).toBe("wrap");
+  });
+
+  it("draws the rest of its line dark enough to see where it ends", () => {
+    const { view } = draw();
+    const strokes = [...view.container.querySelectorAll("path")].map((p) =>
+      p.getAttribute("stroke"),
+    );
+    expect(strokes).toEqual([
+      themeFor("light", "orange").controlOff,
+      themeFor("light", "orange").control,
+    ]);
   });
 
   it("has a dot for each step, unless there are too many to see", () => {
