@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { screen } from "@testing-library/react";
+import * as RN from "react-native";
 import { renderComponent } from "../../../test/utils/render-component";
 import { ACCENT_IDS, themeFor, type AccentId } from "@/constants/accents";
 import { LOGO_BOWL, LOGO_COLOURS, LOGO_LINES } from "@/constants/logo";
@@ -95,5 +96,17 @@ describe("the drawing", () => {
       light: { background: null, bowl: "#B5451C", lines: "#E39A78" },
       dark: { background: null, bowl: "#FF7A45", lines: "#8F4A2F" },
     });
+  });
+
+  it("stops growing at 1.4 times, so it fits the Coach's side menu", () => {
+    const real = RN.useWindowDimensions();
+    const size = vi
+      .spyOn(RN, "useWindowDimensions")
+      .mockReturnValue({ ...real, fontScale: 3 });
+    const { container } = renderComponent(<Logo />);
+    expect(
+      Number(container.querySelector("svg")?.getAttribute("height")),
+    ).toBeCloseTo(24 * 1.15 * 1.4);
+    size.mockRestore();
   });
 });

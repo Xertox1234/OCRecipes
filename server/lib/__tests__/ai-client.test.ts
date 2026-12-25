@@ -107,6 +107,7 @@ function makeDeps(overrides: Partial<AiChatDeps> = {}) {
     vertex: { chat: { completions: { create: vi.fn() } } },
     breaker: new CircuitBreaker(),
     vertexBreaker: new CircuitBreaker(),
+    logSend: vi.fn(),
     report: vi.fn(),
     log: { info: vi.fn(), warn: vi.fn() },
     sleep: vi.fn().mockResolvedValue(undefined),
@@ -2463,5 +2464,83 @@ describe("call records carry route, timing, cost and tool names", () => {
       await collect(stream);
     });
     expect(c.calls[0].timeToFirstTokenMs).toBe(100);
+  });
+});
+
+// The "What was sent to AI" log: each route a request takes is recorded as it
+// leaves, so a failed or stopped request is listed too.
+describe("aiChat: the log of what was sent", () => {
+  const V = "test-vertex-row" as unknown as AiFeature;
+  const create = (client: AiChatDeps["openrouter"]) =>
+    vi.mocked(client!.chat.completions.create);
+  async function* chunks() {
+    yield { model: "m", choices: [{ index: 0, delta: { content: "hi" } }] };
+  }
+
+  it("records OpenRouter and its host before the request leaves", async () => {
+    const deps = makeDeps();
+    create(deps.openrouter).mockImplementation(async () => {
+      expect(deps.logSend).toHaveBeenCalledTimes(1);
+      return completion("openai/gpt-4o-mini", "Azure");
+    });
+    await createAiChat(deps)(F, params);
+    expect(vi.mocked(deps.logSend).mock.calls).toEqual([
+      [F, ["openrouter", "azure"]],
+    ]);
+  });
+
+  it("adds Google when the backup takes over", async () => {
+    const deps = makeDeps();
+    create(deps.openrouter).mockRejectedValue(apiError(500));
+    create(deps.vertex).mockResolvedValue(completion("gemini"));
+    await createAiChat(deps)(F, params);
+    expect(vi.mocked(deps.logSend).mock.calls).toEqual([
+      [F, ["openrouter", "azure"]],
+      [F, ["google-vertex"]],
+    ]);
+  });
+
+  it("records both routes of a row that starts at Google", async () => {
+    const deps = makeDeps();
+    create(deps.vertex).mockRejectedValue(apiError(500));
+    create(deps.openrouter).mockResolvedValue(completion("gemini"));
+    await createAiChat(deps)(V, params);
+    expect(vi.mocked(deps.logSend).mock.calls).toEqual([
+      [V, ["google-vertex"]],
+      [V, ["openrouter", "google-vertex"]],
+    ]);
+  });
+
+  it("records streams on both routes", async () => {
+    const deps = makeDeps();
+    create(deps.openrouter).mockRejectedValue(apiError(500));
+    create(deps.vertex).mockResolvedValue(chunks());
+    await createAiChat(deps)(F, { ...params, stream: true });
+    expect(vi.mocked(deps.logSend).mock.calls).toEqual([
+      [F, ["openrouter", "azure"]],
+      [F, ["google-vertex"]],
+    ]);
+  });
+
+  it("keeps a request that was stopped", async () => {
+    const deps = makeDeps();
+    const controller = new AbortController();
+    create(deps.openrouter).mockImplementation(async () => {
+      controller.abort();
+      throw new OpenAI.APIUserAbortError();
+    });
+    await expect(
+      createAiChat(deps)(F, params, { signal: controller.signal }),
+    ).rejects.toThrow();
+    expect(deps.logSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("records nothing for a route it skips", async () => {
+    const deps = makeDeps({ openrouter: null });
+    create(deps.vertex).mockResolvedValue(completion("gemini"));
+    await createAiChat(deps)(F, params);
+    expect(vi.mocked(deps.logSend).mock.calls).toEqual([
+      [F, ["google-vertex"]],
+    ]);
   });
 });

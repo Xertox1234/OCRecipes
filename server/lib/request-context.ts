@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Request, Response, NextFunction } from "express";
 
@@ -19,6 +20,15 @@ export function setRequestUserId(userId: string): void {
   if (ctx) {
     ctx.userId = userId;
   }
+}
+
+/**
+ * Run work that belongs to one user but has no signed-in request, such as a
+ * scheduled job, under a request id of its own. The AI-sharing gate and the
+ * log of what was sent then see whose data it is.
+ */
+export function runForUser<T>(userId: string, fn: () => T): T {
+  return als.run({ requestId: randomUUID(), userId }, fn);
 }
 
 /**

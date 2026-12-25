@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { fetch, FormData, WebSocket } from "undici";
 import type { RealtimeSessionCreateRequest } from "openai/resources/realtime/realtime";
 import { AI_DAILY_CAPS } from "@shared/types/premium";
+import { logAiSend } from "../../lib/ai-send-log";
 import { logger } from "../../lib/logger";
 import { storage } from "../../storage";
 import type { ExecuteToolOptions } from "../coach-tools/types";
@@ -57,6 +58,7 @@ export async function placeCall(
   const form = new FormData();
   form.set("sdp", sdp);
   form.set("session", JSON.stringify(session));
+  logAiSend("voice-call", ["openai"]);
   const res = await fetchImpl(CALLS_URL, {
     method: "POST",
     headers: {

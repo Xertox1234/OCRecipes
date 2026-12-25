@@ -41,6 +41,8 @@ import {
 } from "./openai";
 import { createVertexClient } from "./vertex-client";
 import { assertAiSharingAllowed } from "./ai-sharing-gate";
+import { logAiSend } from "./ai-send-log";
+import type { AiSendHost } from "./ai-send-log";
 import { createServiceLogger } from "./logger";
 import { reportError } from "./error-reporter";
 
@@ -97,6 +99,8 @@ export interface AiChatDeps {
   breaker: CircuitBreaker;
   /** Separate from `breaker` (= OpenRouter health): one route's outage never trips the other. */
   vertexBreaker: CircuitBreaker;
+  /** Logs that a feature's request is about to leave for these hosts. */
+  logSend: (feature: AiFeature, hosts: AiSendHost[]) => void;
   report: (error: Error, context: string) => void;
   log: {
     info(obj: object, msg: string): void;
@@ -558,7 +562,11 @@ export function createAiChat(deps: AiChatDeps): AiChat {
             false,
           );
         }
-        const res = await deps.openrouter.chat.completions.create(
+        const res = await send(
+          deps.openrouter,
+          "openrouter",
+          feature,
+          requestedModel,
           body,
           options,
         );
@@ -620,6 +628,28 @@ export function createAiChat(deps: AiChatDeps): AiChat {
         return backup(err, kind);
       }
     }
+  }
+
+  /**
+   * The one place a request leaves from, so that none skips the log. It is
+   * logged first: a request that fails or is stopped was still sent.
+   */
+  function send(
+    client: AiChatClient,
+    route: "openrouter" | "vertex",
+    feature: AiFeature,
+    model: string,
+    body: Record<string, unknown>,
+    options: AiChatOptions | undefined,
+  ): Promise<unknown> {
+    const host = hostForModel(model);
+    deps.logSend(
+      feature,
+      route === "vertex"
+        ? ["google-vertex"]
+        : ["openrouter", ...(host ? [host] : [])],
+    );
+    return client.chat.completions.create(body, options);
   }
 
   /** `client`, but a 429 is retried once after VERTEX_BUSY_RETRY_MS. */
@@ -753,7 +783,14 @@ export function createAiChat(deps: AiChatDeps): AiChat {
           true,
         );
       }
-      const res = await vertex.chat.completions.create(body, options);
+      const res = await send(
+        vertex,
+        "vertex",
+        feature,
+        backup.model,
+        body,
+        options,
+      );
       deps.vertexBreaker.recordSuccess();
       const model = answeredModel(res);
       recordBackup(model, "vertex", true, completionOutcome(res));
@@ -844,7 +881,14 @@ export function createAiChat(deps: AiChatDeps): AiChat {
       vertexFailure = "circuit-open";
     } else {
       try {
-        const res = await deps.vertex.chat.completions.create(adapted, options);
+        const res = await send(
+          deps.vertex,
+          "vertex",
+          feature,
+          requestedModel,
+          adapted,
+          options,
+        );
         deps.vertexBreaker.recordSuccess();
         const model = answeredModel(res);
         record(model, "vertex", false, {
@@ -908,7 +952,11 @@ export function createAiChat(deps: AiChatDeps): AiChat {
       }
       try {
         // OpenRouter gets the caller's history, never the Vertex placeholder.
-        const res = await deps.openrouter.chat.completions.create(
+        const res = await send(
+          deps.openrouter,
+          "openrouter",
+          feature,
+          requestedModel,
           {
             ...adaptParams(params, row.adapt, override?.set),
             model: requestedModel,
@@ -1003,7 +1051,11 @@ export function createAiChat(deps: AiChatDeps): AiChat {
     record: RecordCall,
     fellBack: boolean,
   ): Promise<AsyncIterable<ChatCompletionChunk>> {
-    const source = (await client.chat.completions.create(
+    const source = (await send(
+      client,
+      provider,
+      feature,
+      requestedModel,
       body,
       options,
     )) as AsyncIterable<ChatCompletionChunk>;
@@ -1064,6 +1116,7 @@ function defaultDeps(): AiChatDeps {
     vertex: createVertexClient(),
     breaker: new CircuitBreaker(),
     vertexBreaker: new CircuitBreaker(),
+    logSend: logAiSend,
     report: (error, context) => reportError(error, context),
     log: createServiceLogger("ai-client"),
   };

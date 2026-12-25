@@ -102,7 +102,7 @@ const DayHeader = React.memo(function DayHeader({
 
 /**
  * The Plan tab's week: meal labels fixed on the left, seven day columns
- * scrolling sideways (three visible plus a peek of the next on a phone, five
+ * scrolling sideways (three visible plus a peek of the next on a phone, four
  * on a tablet), and each day's
  * planned calories along the bottom. Opens on today's column.
  */

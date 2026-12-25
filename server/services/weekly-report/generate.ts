@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import { TIER_FEATURES } from "@shared/types/premium";
 import { logger, toError } from "../../lib/logger";
 import { isAiSharingAllowedFor } from "../../lib/ai-sharing-gate";
+import { runForUser } from "../../lib/request-context";
 import { civilDateString, civilDateToInstant } from "../../lib/civil-date";
 import { notify } from "../notifications/notify";
 import { buildWeeklyFacts } from "./facts";
@@ -113,12 +114,12 @@ export async function generateWeeklyReportForUser(
 
   // A scheduled job has no signed-in request, so aiChat's own gate can't see
   // this user: check their AI-sharing permission here. Without it the report
-  // still saves, with the template text and no AI call.
+  // still saves, with the template text and no AI call. `runForUser` names the
+  // owner to the gate and to the log of what was sent, one id per report.
   const aiAllowed = await isAiSharingAllowedFor(userId);
-  const { content, source, aiFault } = await writeWeeklyReport(facts, {
-    aiAllowed,
-    userId,
-  });
+  const { content, source, aiFault } = await runForUser(userId, () =>
+    writeWeeklyReport(facts, { aiAllowed, userId }),
+  );
   const row = await storage.insertWeeklyReport(userId, {
     weekStart: week.weekStart,
     weekEnd: week.weekEnd,

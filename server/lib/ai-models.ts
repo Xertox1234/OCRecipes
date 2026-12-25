@@ -201,12 +201,13 @@ export type AiFeature = keyof typeof AI_FEATURES;
  * never route elsewhere — e.g. OpenRouter also serves gpt-6-luna on Amazon
  * Bedrock. Adding a provider here requires a privacy-policy update first.
  */
-export const PINNED_HOSTS: Readonly<Record<string, string>> = {
+export const PINNED_HOSTS: Readonly<Record<string, PinnedHost>> = {
   openai: "azure",
   google: "google-vertex",
 };
+export type PinnedHost = "azure" | "google-vertex";
 
-export function hostForModel(model: string): string | undefined {
+export function hostForModel(model: string): PinnedHost | undefined {
   const slash = model.indexOf("/");
   if (slash < 1) return undefined;
   const provider = model.slice(0, slash);

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { logger } from "./logger";
 import { assertAiSharingAllowed } from "./ai-sharing-gate";
+import { logAiSend } from "./ai-send-log";
 import { saveRecipeImage } from "./image-store";
 import { detectImageMimeType } from "./image-mime";
 import { z } from "zod";
@@ -95,6 +96,7 @@ export async function generateImage(
   );
 
   try {
+    logAiSend("picture", ["runware"]);
     const response = await fetch(RUNWARE_API_URL, {
       method: "POST",
       headers: {
@@ -182,6 +184,7 @@ export async function removeBackground(
   try {
     const inputBase64 = imageBuffer.toString("base64");
 
+    logAiSend("picture-cutout", ["runware"]);
     const response = await fetch(RUNWARE_API_URL, {
       method: "POST",
       headers: {
