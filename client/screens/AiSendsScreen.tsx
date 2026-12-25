@@ -17,6 +17,7 @@ import {
   entryLabel,
   entrySummary,
   entryTime,
+  noonOf,
   occasionWords,
   sendRows,
 } from "@/components/ai-sends/ai-sends-utils";
@@ -29,6 +30,7 @@ import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useAiSends } from "@/hooks/useAiSends";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { useTheme } from "@/hooks/useTheme";
 import { getDeviceTimezone } from "@/lib/timezone";
@@ -135,7 +137,11 @@ export default function AiSendsScreen() {
   // The screen stays open behind the Coach's tab.
   useRefreshOnFocus(retry);
   const tz = getDeviceTimezone();
-  const rows = useMemo(() => sendRows(sends, new Date(), tz), [sends, tz]);
+  const today = useLocalToday();
+  const rows = useMemo(
+    () => sendRows(sends, noonOf(today), tz),
+    [sends, today, tz],
+  );
   const quiet = { color: theme.textSecondary };
 
   const footer =

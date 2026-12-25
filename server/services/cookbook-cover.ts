@@ -359,6 +359,7 @@ export async function generateCookbookCover(
       const buffer = await runwareGenerateImage({
         prompt,
         negativePrompt: COVER_NEGATIVE_PROMPT,
+        logged: { sent: ["cookbook"] },
         width: COVER_WIDTH,
         height: COVER_HEIGHT,
       });
@@ -570,6 +571,7 @@ export async function generateCoverCandidates(
       runwareGenerateImage({
         prompt: buildCoverPrompt(subject, input.style),
         negativePrompt: COVER_NEGATIVE_PROMPT,
+        logged: { sent: ["cookbook"] },
         width: COVER_WIDTH,
         height: COVER_HEIGHT,
         checkContent: true,

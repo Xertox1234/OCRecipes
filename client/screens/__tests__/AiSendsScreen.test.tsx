@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 
 import type { AiSendEntry } from "@shared/schemas/ai-sends";
 import { renderComponent } from "../../../test/utils/render-component";
@@ -52,7 +52,12 @@ const LEAD =
   "What OCRecipes sent to AI companies for you in the last 90 days. Your words and photos aren't copied here.";
 const LOOKUPS = /Barcode and food lookups go to food databases/;
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(new Date("2026-12-25T19:00:00.000Z"));
+});
+afterEach(() => vi.useRealTimers());
 
 describe("AiSendsScreen", () => {
   it("lists the entries by day and opens one", () => {
@@ -66,6 +71,16 @@ describe("AiSendsScreen", () => {
     );
     expect(navigate).toHaveBeenCalledWith("AiSend", { entry: entry() });
     expect(screen.getByText(LOOKUPS)).toBeTruthy();
+  });
+
+  it("moves Today on when midnight passes", () => {
+    vi.setSystemTime(new Date("2026-12-20T19:30:00.000Z"));
+    show();
+    expect(screen.getByText("Today")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+    });
+    expect(screen.getByText("Yesterday")).toBeTruthy();
   });
 
   it("marks what the app sent by itself", () => {

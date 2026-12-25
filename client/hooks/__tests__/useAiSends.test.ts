@@ -23,8 +23,9 @@ const page = (ids: number[], nextCursor: number | null = null) => ({
 });
 const answer = (body: unknown) =>
   apiRequest.mockResolvedValueOnce({ json: async () => body });
-const setup = () => {
+const setup = (retry: number | false = false) => {
   const { wrapper, queryClient } = createQueryWrapper();
+  queryClient.setDefaultOptions({ queries: { retry, retryDelay: 1 } });
   return { ...renderHook(() => useAiSends(), { wrapper }), queryClient };
 };
 
@@ -122,6 +123,21 @@ describe("useAiSends", () => {
     act(() => result.current.loadMore());
     await waitFor(() => expect(result.current.sends).toHaveLength(2));
     expect(result.current.more).toBe("idle");
+  });
+
+  it("losing the connection while older entries load blames only those", async () => {
+    answer(page([5], 5));
+    const { result } = setup(1);
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    let fail = (_: Error) => {};
+    apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.more).toBe("loading"));
+    act(() => onlineManager.setOnline(false));
+    // A retry waits for the connection instead of failing.
+    act(() => fail(new Error("offline")));
+    await waitFor(() => expect(result.current.more).toBe("failed"));
+    expect(result.current.isOutdated).toBe(false);
   });
 
   it("is not kept on the phone", async () => {

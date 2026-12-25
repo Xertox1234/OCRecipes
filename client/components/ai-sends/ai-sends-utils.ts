@@ -217,6 +217,9 @@ function dayName(day: string, now: Date, tz: string): string {
     : fullDay(day, dayKey(now, tz));
 }
 
+/** `useLocalToday`'s day as a moment in it, so "Today" moves at midnight. */
+export const noonOf = (today: string): Date => new Date(`${today}T12:00:00`);
+
 export const entryWhen = (instant: string, now: Date, tz: string): string =>
   `${dayName(dayKey(instant, tz), now, tz)}, ${entryTime(instant, tz)}`;
 

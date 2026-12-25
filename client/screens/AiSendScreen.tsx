@@ -8,6 +8,7 @@ import {
   companyRole,
   entryWhen,
   lookedUpLines,
+  noonOf,
   occasionWords,
   sentLines,
 } from "@/components/ai-sends/ai-sends-utils";
@@ -15,6 +16,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type { ProfileStackParamList } from "@/navigation/ProfileStackNavigator";
@@ -65,6 +67,7 @@ function Section({ title, lines }: { title: string; lines: Line[] }) {
 /** One entry of what was sent to AI. The list hands it over whole. */
 export default function AiSendScreen() {
   const { theme } = useTheme();
+  const today = useLocalToday();
   const { entry } =
     useRoute<RouteProp<ProfileStackParamList, "AiSend">>().params;
   const headerInset = useHeaderContentInset(Spacing.lg);
@@ -82,7 +85,7 @@ export default function AiSendScreen() {
     >
       <ThemedText type="h3">{title}</ThemedText>
       <ThemedText type="small" style={{ color: theme.textSecondary }}>
-        {entryWhen(entry.createdAt, new Date(), getDeviceTimezone())}
+        {entryWhen(entry.createdAt, noonOf(today), getDeviceTimezone())}
       </ThemedText>
       {byApp ? (
         <ThemedText type="small" style={styles.byApp}>
