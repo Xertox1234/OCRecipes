@@ -110,6 +110,9 @@ export function useCoachHomeTurn({
   // The newest saved message when the question went out; the live exchange
   // is drawn by the screen until something newer reaches the timeline.
   const [idAtSend, setIdAtSend] = useState<number | null>(null);
+  // Without the chat at send time, an old question can't be told from the new
+  // one: the live copy then stays.
+  const [loadedAtSend, setLoadedAtSend] = useState(false);
   const newestId = newestMessageId(pages);
 
   const invalidateAll = (keys: readonly QueryKey[]) => {
@@ -324,6 +327,7 @@ export function useCoachHomeTurn({
         setLateAfter(undefined);
         setPhotoKind(kind);
         setIdAtSend(newestId);
+        setLoadedAtSend(pages.length > 0);
         setSentText(
           kind === "barcode" ? COACH_BARCODE_USER_TEXT : COACH_PHOTO_USER_TEXT,
         );
@@ -411,6 +415,7 @@ export function useCoachHomeTurn({
     handoffRef.current = handoff;
     finderTapRef.current = finderAction !== undefined;
     setIdAtSend(newestId);
+    setLoadedAtSend(pages.length > 0);
     setSentText(text);
     // Offer write cards, and tell the Coach how the live card stands now.
     const liveCardEdits = openCard?.edits && {
@@ -451,7 +456,8 @@ export function useCoachHomeTurn({
     /** The question in flight; null when no turn is. */
     sentText,
     /** The timeline already draws that question. */
-    questionSaved: sentText !== null && questionSavedAfter(pages, idAtSend),
+    questionSaved:
+      sentText !== null && loadedAtSend && questionSavedAfter(pages, idAtSend),
     pendingReply,
     photoKind,
     isStreaming,

@@ -583,7 +583,7 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
   const asked = [row(11, "user"), old];
   const answered = [row(12, "assistant"), ...asked];
 
-  function open() {
+  function open(messages: typeof asked | null = [old]) {
     const client = new QueryClient();
     const store = (messages: typeof asked) =>
       client.setQueryData(["/api/chat/timeline"], {
@@ -591,16 +591,16 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
         pageParams: [undefined],
       });
     const hook = renderHook(
-      ({ messages }: { messages: typeof asked }) =>
+      (props: { messages: typeof asked | null }) =>
         useCoachHomeTurn({
-          pages: [messages],
+          pages: props.messages ? [props.messages] : [],
           openCard: null,
           scrollToEnd: vi.fn(),
           openScanner: vi.fn(),
           onPickFailure: vi.fn(),
         }),
       {
-        initialProps: { messages: [old] },
+        initialProps: { messages },
         wrapper: ({ children }) => (
           <QueryClientProvider client={client}>{children}</QueryClientProvider>
         ),
@@ -673,6 +673,35 @@ describe("useCoachHomeTurn: the question saved before the answer", () => {
     expect(result.current.sentText).not.toBeNull();
     rerender({ messages: answered });
     expect(result.current.sentText).toBeNull();
+  });
+
+  it("lets go when the last look finds the question alone", async () => {
+    vi.useFakeTimers();
+    const { result, read } = await finishWithReadOut();
+    await act(async () => read(false));
+    expect(result.current.sentText).toBe("a soup");
+    vi.mocked(refreshCoachTimeline).mockResolvedValue(true);
+    await act(async () => vi.advanceTimersByTime(15000));
+    expect(result.current.sentText).toBeNull();
+    expect(result.current.pendingReply).toBeNull();
+    expect(result.current.inputText).toBe("");
+  });
+
+  it("keeps a question sent before the chat had loaded", async () => {
+    const { result, rerender } = open(null);
+    await act(async () => void (await result.current.send("a soup")));
+    stream.isStreaming = true;
+    rerender({ messages: asked });
+    expect(result.current.sentText).toBe("a soup");
+    expect(result.current.questionSaved).toBe(false);
+  });
+
+  it("knows the first question of an empty chat", async () => {
+    const { result, rerender } = open([]);
+    await act(async () => void (await result.current.send("a soup")));
+    stream.isStreaming = true;
+    rerender({ messages: [row(1, "user")] });
+    expect(result.current.questionSaved).toBe(true);
   });
 
   it("does not take the last question for the one on its way", async () => {
