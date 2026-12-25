@@ -16,7 +16,11 @@ import {
   mealPlanCardSchema,
   type CoachBlock,
 } from "@shared/schemas/coach-blocks";
-import { COMPOSED_FACTS, COMPOSED_VIEWS } from "@shared/schemas/composed-card";
+import {
+  COMPOSED_FACTS,
+  COMPOSED_TEXT_MAX,
+  COMPOSED_VIEWS,
+} from "@shared/schemas/composed-card";
 import { expectResponseToMatch } from "../../../test/utils/expect-response-schema";
 import { logger } from "../../lib/logger";
 
@@ -1022,7 +1026,7 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
 
   it("gives examples the server accepts", () => {
     const examples = on.match(/^\{"type":"composed_card".*\}$/gm) ?? [];
-    expect(examples).toHaveLength(3);
+    expect(examples).toHaveLength(2);
     for (const example of examples) {
       const { composed } = parseBlocksFromContent(
         "Here.\n```coach_blocks\n[" + example + "]\n```",
@@ -1035,9 +1039,41 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
     expect(on).toMatch(/words alone when they are enough/i);
     expect(on).toMatch(/get_my_recipes[^.]*'mine'|"mine"[^.]*get_my_recipes/);
     expect(on).toMatch(/find_plan_recipes/);
-    expect(on).toMatch(/never copy an id from an example/i);
+    expect(on).toMatch(/never copy an id or a date from an example/i);
     expect(on).toMatch(/never a digit or an amount/i);
     expect(on).toMatch(/until the card's record says/i);
+  });
+
+  it("states the limits that make the server refuse a whole card", () => {
+    const { title, text, label, chip, ask } = COMPOSED_TEXT_MAX;
+    expect(ask).toBe(title);
+    expect(on).toContain(
+      `title, question or button text ${title} characters, text ${text}, label ${label}, chip or option ${chip}`,
+    );
+    expect(on).toContain("date (not after today)");
+    expect(on).toContain('of: "needs", recipe } (one per card)');
+    expect(on).toMatch(
+      /or a date from an example: work dates out from USER CONTEXT/,
+    );
+  });
+
+  it("says the text must stand without the card, and who plans meals", () => {
+    expect(on).toMatch(/your text must answer without it/);
+    expect(on).toMatch(/to put meals in the plan use add_to_meal_plan/i);
+  });
+
+  it("takes over the week's numbers from inline_chart", () => {
+    const week = { ...cards, weekProgress: true };
+    const tail = "keep inline_chart for protein or other numbers over a week";
+    expect(getBlocksSystemPrompt(true, week)).toContain(tail);
+    const composed = getBlocksSystemPrompt(true, {
+      ...week,
+      composedCard: true,
+    });
+    expect(composed).not.toContain(tail);
+    expect(composed).toContain(
+      "for a review of protein or other numbers over a week use a composed_card",
+    );
   });
 
   it("adds at most 4200 characters and keeps the anchors", () => {
