@@ -1017,6 +1017,17 @@ describe("Coach Tools Service", () => {
     expect(JSON.stringify(out)).not.toMatch(INJECTED);
   });
 
+  it("get_grocery_lists tells the model a wrong name still returns lists", () => {
+    const tool = getToolDefinitions().find(
+      (t) =>
+        (t as { function: { name: string } }).function.name ===
+        "get_grocery_lists",
+    );
+    expect(JSON.stringify(tool)).toContain(
+      "If none match, the most recent lists are returned.",
+    );
+  });
+
   it("get_grocery_lists stays empty for a user without lists", async () => {
     vi.mocked(storage.getGroceryListsWithOpenItems)
       .mockResolvedValueOnce([])

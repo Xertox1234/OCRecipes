@@ -83,7 +83,7 @@ const getGroceryListsTool = defineTool({
           listName: {
             type: "string",
             description:
-              "Part of a list's title, to read only matching lists. Omit for the most recent lists.",
+              "Part of a list's title, to read only matching lists. If none match, the most recent lists are returned. Omit for the most recent lists.",
           },
         },
         required: [],
