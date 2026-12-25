@@ -167,18 +167,27 @@ export function StringSlider({
     setLength(w);
   };
 
-  const line = () => {
-    "worklet";
-    return stringPaths(
+  // Each reads the values itself: Reanimated redraws for the values it finds
+  // in the updater, and does not look inside a helper that reads them.
+  const middle = BEND_ROOM + HEIGHT / 2;
+  const filledProps = useAnimatedProps(() => ({
+    d: stringPaths(
       EDGE + pos.get() + lag.get(),
       bend.get(),
       EDGE,
       EDGE + span.get(),
-      BEND_ROOM + HEIGHT / 2,
-    );
-  };
-  const filledProps = useAnimatedProps(() => ({ d: line().filled }));
-  const restProps = useAnimatedProps(() => ({ d: line().rest }));
+      middle,
+    ).filled,
+  }));
+  const restProps = useAnimatedProps(() => ({
+    d: stringPaths(
+      EDGE + pos.get() + lag.get(),
+      bend.get(),
+      EDGE,
+      EDGE + span.get(),
+      middle,
+    ).rest,
+  }));
   const handleStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: pos.get() + lag.get() },
