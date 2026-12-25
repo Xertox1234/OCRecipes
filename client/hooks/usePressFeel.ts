@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import type { GestureResponderEvent, ViewStyle } from "react-native";
+import {
+  Platform,
+  type GestureResponderEvent,
+  type ViewStyle,
+} from "react-native";
 import {
   useAnimatedStyle,
   useSharedValue,
@@ -11,6 +15,7 @@ import { kitAnimate, useKitMotion } from "@/components/kit/motion";
 const SUNK = 0.94;
 const DIMMED = 0.7;
 const MAX_TILT = 9;
+const PERSPECTIVE = 500;
 /** Wider than this and a button tips less, or its far end would swing. */
 const FULL_TILT_WIDTH = 90;
 
@@ -32,6 +37,29 @@ export function pressTilt(
     rotateY:
       (across - 0.5) * 2 * MAX_TILT * Math.min(1, FULL_TILT_WIDTH / width),
   };
+}
+
+/**
+ * A tilt (in degrees) and a scale as one matrix that draws the same shape but
+ * has no depth. iOS sorts views beside each other by depth and cuts them where
+ * they cross, so with depth a tipped button slices through its neighbours.
+ */
+export function flatPress(
+  rotateX: number,
+  rotateY: number,
+  scale: number,
+): number[] {
+  "worklet";
+  const a = (rotateX * Math.PI) / 180;
+  const b = (rotateY * Math.PI) / 180;
+  const away = scale / PERSPECTIVE;
+  return [
+    ...[scale * Math.cos(b), scale * Math.sin(b) * Math.sin(a), 0],
+    away * Math.sin(b) * Math.cos(a),
+    ...[0, scale * Math.cos(a), 0, -away * Math.sin(a)],
+    ...[0, 0, 1, 0],
+    ...[0, 0, 0, 1],
+  ];
 }
 
 /**
@@ -74,16 +102,23 @@ export function usePressFeel({ enabled = true }: { enabled?: boolean } = {}): {
     if (!enabled) pressed.set(0);
   }, [enabled, pressed]);
 
+  // Android reads its camera from a matrix's depth, so it needs the list.
+  const flat = Platform.OS === "ios";
   const animatedStyle = useAnimatedStyle(() => {
     const down = pressed.get();
     const move = reducedMotion ? 0 : down;
+    const tiltX = rotateX.get() * move;
+    const tiltY = rotateY.get() * move;
+    const scale = 1 - (1 - SUNK) * move;
     return {
-      transform: [
-        { perspective: 500 },
-        { rotateX: `${rotateX.get() * move}deg` },
-        { rotateY: `${rotateY.get() * move}deg` },
-        { scale: 1 - (1 - SUNK) * move },
-      ],
+      transform: flat
+        ? [{ matrix: flatPress(tiltX, tiltY, scale) }]
+        : [
+            { perspective: PERSPECTIVE },
+            { rotateX: `${tiltX}deg` },
+            { rotateY: `${tiltY}deg` },
+            { scale },
+          ],
       // Left out when off, where the button's own dimming decides.
       ...(reducedMotion && enabled
         ? { opacity: 1 - (1 - DIMMED) * down }
