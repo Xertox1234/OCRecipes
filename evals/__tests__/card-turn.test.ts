@@ -376,6 +376,18 @@ describe("runCardTurn", () => {
       expect(r).toMatchObject({ kind: "empty", asked: [] });
     });
 
+    it("is made for a reply of spaces, as in the app", async () => {
+      const r = await turn(
+        "Plan the chili",
+        says(
+          ([, , , , , , , options]) =>
+            options!.onWriteCardProposal!(plan({ source: "mine", id: 4106 })),
+          text(" "),
+        ),
+      );
+      expect(r.asked).toEqual(["save_plan"]);
+    });
+
     it("keeps an earlier card when a later one is refused", async () => {
       const { r } = await propose("sam", plan({ source: "mine", id: 4106 }), {
         kind: "goals",
