@@ -52,6 +52,7 @@ export default function LiveComposedCard({
     block,
     place,
     live && !replyInFlight,
+    replyInFlight,
   );
   const counted = countedNeeds(block);
   const needsNow = useNeedsNow(

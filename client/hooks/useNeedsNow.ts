@@ -30,7 +30,8 @@ export function useNeedsNow(
   }, [people]);
   // Each number has its own answer, so a late one can't be another's.
   const { data } = useQuery({
-    queryKey: [PATH, messageId, blockIndex, people],
+    // Under the pantry's key: whatever changes the pantry refreshes this too.
+    queryKey: ["/api/pantry", "needs", messageId, blockIndex, people],
     queryFn: async () => {
       const body: ComposedNeedsRequest = {
         messageId,
@@ -43,7 +44,6 @@ export function useNeedsNow(
       return composedNeedsNowSchema.parse(await res.json());
     },
     enabled: people !== null && rested === people,
-    // The pantry can change on another screen.
     staleTime: 60_000,
     retry: false,
     meta: { silentError: true },

@@ -91,6 +91,23 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const noButton = (name: string | RegExp) =>
   expect(screen.queryByRole("button", { name })).toBeNull();
 const PLAN = "Plan Lemon salmon for dinner on Saturday";
+/** A chat of two pages, so its newest is read by itself, drawn or not. */
+const chat = () => {
+  const client = new QueryClient();
+  client.setQueryData(COACH_TIMELINE_KEY, {
+    pages: [
+      { messages: [{ id: lastMessage }], hasMore: true },
+      { messages: [{ id: 1 }], hasMore: false },
+    ],
+    pageParams: [undefined, lastMessage],
+  });
+  const inChat = (block: ComposedCardBlock, over?: RowProps) => (
+    <QueryClientProvider client={client}>
+      {row(block, over)}
+    </QueryClientProvider>
+  );
+  return { client, inChat };
+};
 
 describe("a saving button", () => {
   it("sends only where it is, and folds to its receipt with Undo", async () => {
@@ -208,6 +225,55 @@ describe("Undo", () => {
     ).toBeDefined();
   });
 
+  it("believes the chat when no answer came", async () => {
+    const { client, inChat } = chat();
+    api.mockResolvedValueOnce(answer(PLANNED));
+    api.mockResolvedValue(answer({ messages: [], hasMore: false }));
+    renderComponent(inChat(SATURDAY));
+    fireEvent.click(button(PLAN));
+    await screen.findByText(PLANNED.receipt);
+    // It got through, but its answer was lost, and at first the chat too.
+    api.mockRejectedValue(new TypeError("Network request failed"));
+    fireEvent.click(button(`Undo: ${PLANNED.receipt}`));
+    await screen.findByText(/^Can't tell if that was undone/);
+    expect(screen.getByText(PLANNED.receipt)).toBeDefined();
+    // The next read lists no such save.
+    api.mockResolvedValue(answer({ messages: [], hasMore: false }));
+    await act(async () => {
+      await client.fetchQuery({
+        queryKey: COACH_TIMELINE_KEY,
+        queryFn: () => ({
+          pages: [{ messages: [], hasMore: false }],
+          pageParams: [undefined],
+        }),
+      });
+    });
+    await waitFor(() => expect(button(PLAN)).toBeDefined());
+    expect(screen.queryByText(PLANNED.receipt)).toBeNull();
+  });
+
+  it("stays for a save made while the Coach answers", async () => {
+    const { inChat } = chat();
+    api.mockResolvedValueOnce(answer(PLANNED));
+    api.mockResolvedValue(answer({ messages: [], hasMore: false }));
+    const { rerender } = renderComponent(
+      inChat(SATURDAY, { replyInFlight: true }),
+    );
+    fireEvent.click(button(PLAN));
+    await screen.findByText(PLANNED.receipt);
+    expect(button(/^Undo/)).toBeDefined();
+    // The answer is there: this is an older reply's card now.
+    const older = { onAction: undefined };
+    const read = (canUndo: boolean) => ({
+      ...SATURDAY,
+      used: [{ ...PLANNED, canUndo }],
+    });
+    rerender(inChat(read(true), older));
+    expect(button(/^Undo/)).toBeDefined();
+    rerender(inChat(read(false), older));
+    noButton(/^Undo/);
+  });
+
   it("ends with the next message, and on older cards", () => {
     const used = { ...SATURDAY, used: [PLANNED] };
     const { rerender } = renderComponent(row(used));
@@ -236,18 +302,7 @@ describe("a save that fails", () => {
   });
 
   it("does not claim that nothing changed when no answer came", async () => {
-    const client = new QueryClient();
-    // Two pages, so the newest is read by itself, drawn or not.
-    client.setQueryData(COACH_TIMELINE_KEY, {
-      pages: [
-        { messages: [{ id: lastMessage }], hasMore: true },
-        { messages: [{ id: 1 }], hasMore: false },
-      ],
-      pageParams: [undefined, lastMessage],
-    });
-    const inChat = (block: ComposedCardBlock) => (
-      <QueryClientProvider client={client}>{row(block)}</QueryClientProvider>
-    );
+    const { inChat } = chat();
     api.mockRejectedValueOnce(new TypeError("Network request failed"));
     api.mockResolvedValue(answer({ messages: [], hasMore: false }));
     const { rerender } = renderComponent(inChat(SATURDAY));
@@ -354,6 +409,29 @@ describe("the people counter", () => {
     expect(screen.getByLabelText("3 1/2 cans beans")).toBeDefined();
     expect(button("Add to groceries")).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks again when the pantry changed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { client, inChat } = chat();
+    api.mockResolvedValueOnce(
+      answer({
+        ...forPeople(3),
+        groceries: { label: "Nothing to buy", off: true },
+      }),
+    );
+    api.mockResolvedValue(answer(forPeople(3)));
+    renderComponent(inChat(CHILI));
+    more();
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    await screen.findByRole("button", { name: "Nothing to buy" });
+    // What every screen that changes the pantry does.
+    await act(() => client.invalidateQueries({ queryKey: ["/api/pantry"] }));
+    expect(
+      await screen.findByRole("button", { name: "Add 3 items to groceries" }),
+    ).toBeDefined();
   });
 
   it("asks nothing on an older card", () => {

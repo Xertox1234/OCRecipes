@@ -17,7 +17,7 @@ import {
   undoFailure,
 } from "@/components/coach/blocks/write-cards/save-card-utils";
 import { useHaptics } from "@/hooks/useHaptics";
-import { refreshAfterSave } from "@/hooks/useWriteCard";
+import { refreshAfterSave, rereadAfterSave } from "@/hooks/useWriteCard";
 import { ApiError, OfflineError } from "@/lib/api-error";
 import {
   readUse,
@@ -69,10 +69,11 @@ async function save(
   key: string,
   kind: SavedKind,
   tap: ComposedTapRequest,
+  late: boolean,
 ): Promise<boolean | null> {
   // The store, not a render's copy: two taps can come before a redraw.
   if (readUse(key).busy) return null;
-  updateUse(key, { busy: "save", error: null, undone: false });
+  updateUse(key, { busy: "save", error: null, undone: false, late });
   try {
     const used = composedUsedSchema.parse(
       await post("/api/coach/composed/tap", tap),
@@ -116,7 +117,14 @@ async function undo(
     if (!alreadyUndone(err)) {
       const { message, retry, stale } = undoFailure(err);
       updateUse(key, { busy: null, undoError: message, undoOver: !retry });
-      if (stale) refresh(queryClient, kind, place);
+      if (stale) {
+        // It may have been undone: once the chat was read again, it knows.
+        const holds = (m: { id: number }) => m.id === place.messageId;
+        void rereadAfterSave(queryClient, kind, holds).then(() => {
+          const { busy: again, used } = readUse(key);
+          if (!again && used?.cardId === cardId) updateUse(key, { used: null });
+        });
+      }
       return true;
     }
   }
@@ -145,6 +153,7 @@ export function useComposedButtons(
   place: ComposedPlace,
   /** The newest reply's card, with nothing sent since. */
   canUndo: boolean,
+  replyInFlight: boolean,
 ) {
   const queryClient = useQueryClient();
   const haptics = useHaptics();
@@ -167,7 +176,7 @@ export function useComposedButtons(
       line: used && {
         receipt: used.receipt,
         onUndo:
-          canUndo && used.canUndo && !use?.undoOver
+          (canUndo || use?.late) && used.canUndo && !use?.undoOver
             ? () => void onUndo(key, kind, used)
             : undefined,
         undoing: use?.busy === "undo",
@@ -190,6 +199,7 @@ export function useComposedButtons(
       buttonKey(place, button.id, choice),
       kind,
       { ...place, buttonId: button.id, choice, people },
+      replyInFlight,
     );
     if (saved === null) return;
     haptics.notification(

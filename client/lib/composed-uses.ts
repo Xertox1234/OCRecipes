@@ -31,6 +31,8 @@ export interface ButtonUse {
   undoError: string | null;
   /** The server refused: Undo can't work any more. */
   undoOver: boolean;
+  /** Saved after the next message was sent, which ends only earlier Undos. */
+  late: boolean;
 }
 
 const UNUSED: ButtonUse = {
@@ -41,6 +43,7 @@ const UNUSED: ButtonUse = {
   error: null,
   undoError: null,
   undoOver: false,
+  late: false,
 };
 
 export type ButtonUses = ReadonlyMap<string, ButtonUse>;

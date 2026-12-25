@@ -121,6 +121,20 @@ export async function refreshAfterSave(
 }
 
 /**
+ * The same, and resolves once the chat was really read: now, or at a later
+ * read when this one fails. Outside React, as the card can scroll away.
+ */
+export async function rereadAfterSave(
+  queryClient: QueryClient,
+  kind: WriteCardKind | undefined,
+  holds: HoldsCard,
+): Promise<void> {
+  if (!(await refreshAfterSave(queryClient, kind, holds))) {
+    await nextTimelineRead(queryClient);
+  }
+}
+
+/**
  * Save and Undo for one Coach write card (spec 2026-11-09). The server saves
  * from the card it stored; this sends only the user's edits. On success the
  * chat's messages are refetched so every card shows its current state, and
@@ -133,11 +147,8 @@ export function useWriteCard(cardId: string, kind?: WriteCardKind) {
   const refresh = () =>
     refreshAfterSave(queryClient, kind, holdsWriteCard(cardId));
 
-  // Refreshes, and resolves once the chat was really read: now, or at a later
-  // read when this one fails. Outside React, as the card can scroll away.
-  const reread = async (): Promise<void> => {
-    if (!(await refresh())) await nextTimelineRead(queryClient);
-  };
+  const reread = () =>
+    rereadAfterSave(queryClient, kind, holdsWriteCard(cardId));
 
   async function save(
     edits: Record<string, unknown>,
