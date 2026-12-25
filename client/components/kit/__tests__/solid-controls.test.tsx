@@ -2,7 +2,7 @@
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 
-import { Colors } from "@/constants/theme";
+import { ACCENT_IDS, themeFor, type AccentId } from "@/constants/accents";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { reactProps } from "../../../../test/utils/react-props";
 import { CheckCircle } from "../CheckCircle";
@@ -26,7 +26,22 @@ vi.mock("react-native-reanimated", async (importOriginal) => ({
     colours[at < 0.5 ? 0 : 1],
 }));
 
-const theme = Colors.light;
+const look = vi.hoisted(() => ({
+  scheme: "light" as "light" | "dark",
+  accent: "orange",
+}));
+vi.mock("@/hooks/useTheme", () => ({
+  useTheme: () => ({ theme: themeFor(look.scheme, look.accent as AccentId) }),
+}));
+/** Every colour choice, light and dark. */
+const LOOKS = (["light", "dark"] as const).flatMap((scheme) =>
+  ACCENT_IDS.map((accent) => ({ scheme, accent })),
+);
+const wear = (next: (typeof LOOKS)[number]) => {
+  Object.assign(look, next);
+  return themeFor(next.scheme, next.accent);
+};
+
 const html = () => document.body.innerHTML;
 /** A colour as the DOM writes it. */
 const rgb = (hex: string) => {
@@ -38,6 +53,7 @@ const rgb = (hex: string) => {
 beforeEach(() => {
   selection.mockClear();
   impact.mockClear();
+  wear({ scheme: "light", accent: "orange" });
 });
 
 describe("Toggle", () => {
@@ -103,7 +119,8 @@ describe("Toggle", () => {
     expect(control().getAttribute("aria-checked")).toBe("true");
   });
 
-  it("has a solid track for off and for on", () => {
+  it.each(LOOKS)("has a solid track, off and on ($scheme $accent)", (next) => {
+    const theme = wear(next);
     const { view } = draw();
     expect(html()).toContain(rgb(theme.controlOff));
     view.unmount();
@@ -123,15 +140,51 @@ describe("CheckCircle and Heart", () => {
     expect(container.querySelector("[role],[aria-label]")).toBeNull();
   });
 
-  it("draws an empty ring, then a filled circle with its tick", () => {
-    const { container, unmount } = renderComponent(
-      <CheckCircle checked={false} />,
+  /** The scaled part that fills, and the line that draws on it. */
+  type Drawn = { transform?: { scale: number }[]; backgroundColor?: string };
+  const styleOf = (el: Element) => (reactProps(el).style ?? {}) as Drawn;
+  const fillOf = (c: HTMLElement) => {
+    const fill = [...c.querySelectorAll("div")].find(
+      (el) => styleOf(el).transform,
     );
-    expect(container.innerHTML).toContain(rgb(theme.textSecondary));
-    unmount();
+    if (!fill) throw new Error("Nothing here fills");
+    return fill;
+  };
+  const scaleOf = (c: HTMLElement) => styleOf(fillOf(c)).transform?.[0].scale;
+  const tickOf = (c: HTMLElement) =>
+    reactProps(c.querySelector("path")!).animatedProps;
+
+  it("draws an empty ring, then a filled circle with its tick", () => {
+    const empty = renderComponent(<CheckCircle checked={false} />);
+    expect(scaleOf(empty.container)).toBe(0);
+    expect(tickOf(empty.container)).toEqual({ strokeDashoffset: 19 });
+    empty.unmount();
     const done = renderComponent(<CheckCircle checked />);
-    expect(done.container.innerHTML).toContain(rgb(theme.control));
-    expect(done.container.innerHTML).toContain(theme.onControl);
+    expect(scaleOf(done.container)).toBe(1);
+    expect(tickOf(done.container)).toEqual({ strokeDashoffset: 0 });
+  });
+
+  it("fills the heart only when saved", () => {
+    const empty = renderComponent(<Heart saved={false} />);
+    expect(scaleOf(empty.container)).toBe(0);
+    empty.unmount();
+    const { container } = renderComponent(<Heart saved />);
+    expect(scaleOf(container)).toBe(1);
+  });
+
+  it.each(LOOKS)("uses the control colours ($scheme $accent)", (next) => {
+    const theme = wear(next);
+    const { container, unmount } = renderComponent(<CheckCircle checked />);
+    expect(container.innerHTML).toContain(rgb(theme.textSecondary));
+    expect(styleOf(fillOf(container)).backgroundColor).toBe(theme.control);
+    expect(reactProps(container.querySelector("path")!).stroke).toBe(
+      theme.onControl,
+    );
+    unmount();
+    const heart = renderComponent(<Heart saved />);
+    expect(
+      reactProps(fillOf(heart.container).querySelector("path")!).fill,
+    ).toBe(theme.control);
   });
 });
 
@@ -160,6 +213,9 @@ describe("Tabs", () => {
       "Lunch",
       "Dinner",
     ]);
+    // The second set of words, drawn on the block, is only for the eye.
+    const [, onBlock] = screen.getAllByText("Breakfast");
+    expect(onBlock.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(radios.map((r) => r.getAttribute("aria-selected"))).toEqual([
       "false",
       "true",

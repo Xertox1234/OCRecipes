@@ -132,12 +132,13 @@ export function Tabs<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  track: { minHeight: 50, borderRadius: 16, padding: INSET },
+  // Only the block is inset top and bottom: a choice is as tall as the track.
+  track: { minHeight: 50, borderRadius: 16, paddingHorizontal: INSET },
   // The block counts from the left in every language.
   row: { flex: 1, flexDirection: "row", direction: "ltr" },
   choice: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 50,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
@@ -145,11 +146,12 @@ const styles = StyleSheet.create({
   word: { fontFamily: FontFamily.semiBold, textAlign: "center" },
   block: {
     position: "absolute",
-    top: 0,
-    bottom: 0,
+    top: INSET,
+    bottom: INSET,
     left: 0,
     borderRadius: 12,
     overflow: "hidden",
   },
-  over: { position: "absolute", top: 0, bottom: 0, left: 0 },
+  // As tall as the row, so its words sit exactly on the ones below.
+  over: { position: "absolute", top: -INSET, bottom: -INSET, left: 0 },
 });
