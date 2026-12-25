@@ -143,6 +143,13 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     devOnly: true,
   },
   {
+    id: "cardResults",
+    icon: "image",
+    label: "Card results",
+    subtitle: "Development builds only",
+    devOnly: true,
+  },
+  {
     id: "coachV2",
     icon: "message-circle",
     label: "New Coach home (preview)",
@@ -357,6 +364,9 @@ export default function SettingsScreen() {
           break;
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
+          break;
+        case "cardResults":
+          navigation.navigate("CardResults");
           break;
         case "coachV2": {
           const next = !coachV2.enabled;
