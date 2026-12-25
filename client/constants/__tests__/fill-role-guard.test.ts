@@ -45,6 +45,7 @@ const FIXED_WHITE_ALLOWED = new Set([
 const DIRECT_THEME_ALLOWED = new Set([
   "camera/shell/ExampleCard.tsx", // ink on the fixed white button
   "camera/shell/example-art.tsx", // a drawing with its own colours
+  "components/ScanFlagBadge.tsx", // a fixed scheme over the camera; no accent colours
   "components/allergen-badge-utils.ts", // dark ink on the amber fill
 ]);
 
@@ -122,7 +123,7 @@ describe("fill roles", () => {
   });
 
   it("reads no theme directly outside the listed files", () => {
-    check(using(/\bColors\.(?:light|dark)\./), DIRECT_THEME_ALLOWED);
+    check(using(/\bColors\s*(?:\[|\.(?:light|dark)\b)/), DIRECT_THEME_ALLOWED);
   });
 
   // `Button` picks its fill and its words as a pair. A caller that replaces

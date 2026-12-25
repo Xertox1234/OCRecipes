@@ -12,8 +12,10 @@ import { ThemedText } from "@/components/ThemedText";
 import { Card } from "@/components/Card";
 import { switchColors } from "@/components/switch-utils";
 import { useTheme } from "@/hooks/useTheme";
+import type { AccentId } from "@/constants/accents";
 import { Spacing } from "@/constants/theme";
 import type { ThemePreference } from "@/context/ThemeContext";
+import { ColourPicker } from "./ColourPicker";
 
 const THEME_LABELS: Record<ThemePreference, string> = {
   system: "System",
@@ -43,6 +45,8 @@ interface InlineSettingsProps {
   themePreference: ThemePreference;
   onThemeToggle: () => void;
   onDietaryProfile: () => void;
+  accent: AccentId;
+  onAccentChange: (next: AccentId) => void;
   family?: FamilySettings;
 }
 
@@ -50,6 +54,8 @@ export const InlineSettings = React.memo(function InlineSettings({
   themePreference,
   onThemeToggle,
   onDietaryProfile,
+  accent,
+  onAccentChange,
   family,
 }: InlineSettingsProps) {
   const { theme } = useTheme();
@@ -102,7 +108,7 @@ export const InlineSettings = React.memo(function InlineSettings({
                 with no accessibility elements after a sign-out from this
                 screen (bisected to PR 2202; the cause inside React Native is
                 not known). */}
-            <View style={styles.row}>
+            <View style={[styles.row, styles.rowWraps]}>
               <View style={styles.rowLeft}>
                 <Feather
                   name="users"
@@ -175,7 +181,11 @@ export const InlineSettings = React.memo(function InlineSettings({
           accessibilityLabel={`Appearance: ${THEME_LABELS[themePreference]}`}
           accessibilityRole="button"
           accessibilityHint={`Currently ${THEME_LABELS[themePreference]}. Tap to switch to ${THEME_LABELS[nextMode]}`}
-          style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            styles.row,
+            styles.rowWraps,
+            pressed && { opacity: 0.7 },
+          ]}
         >
           <View style={styles.rowLeft}>
             <Feather
@@ -196,6 +206,10 @@ export const InlineSettings = React.memo(function InlineSettings({
             {THEME_LABELS[themePreference]}
           </ThemedText>
         </Pressable>
+
+        <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+        <ColourPicker value={accent} onChange={onAccentChange} />
       </Card>
     </View>
   );
@@ -217,12 +231,19 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     minHeight: 48,
   },
+  // The switch or value drops under its label at large text sizes, where it
+  // was pushed off the card.
+  rowWraps: {
+    flexWrap: "wrap",
+  },
   rowLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.md,
+    flexShrink: 1,
   },
   label: {
+    flexShrink: 1,
     fontSize: 15,
   },
   value: {

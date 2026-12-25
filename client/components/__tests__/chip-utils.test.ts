@@ -160,11 +160,19 @@ describe("getChipVariantColors", () => {
       });
     };
 
-    it("a per-channel blend flashes from see-through to a pale tint (control)", () => {
+    it("fades from see-through to a pale tint without the flash a per-channel blend gives", () => {
       const { link, linkTintSolid, backgroundRoot } = Colors.light;
       expect(
         flashes(naive, withOpacity(link, 0), linkTintSolid, backgroundRoot),
       ).toBe(true);
+      expect(
+        flashes(
+          mixPremultiplied,
+          withOpacity(link, 0),
+          linkTintSolid,
+          backgroundRoot,
+        ),
+      ).toBe(false);
     });
 
     describe.each(["light", "dark"] as const)("%s theme", (mode) => {

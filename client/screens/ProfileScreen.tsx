@@ -24,6 +24,7 @@ import { LibraryGrid } from "@/components/profile/LibraryGrid";
 import { ProfileWeekCard } from "@/components/weekly-report/YourWeekCard";
 import { InlineSettings } from "@/components/profile/InlineSettings";
 import { useProfileData } from "@/hooks/useProfileData";
+import { useThemePreference } from "@/context/ThemeContext";
 import { useFamilySwitch } from "@/hooks/useFamilySwitch";
 import { useScrollLinkedHeader } from "@/hooks/useScrollLinkedHeader";
 import { useColumnBleed } from "@/hooks/useContentWidth";
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
     handleDietaryProfile,
     handleCloseUpgradeModal,
   } = useProfileData();
+  const { accent, setAccent } = useThemePreference();
 
   // The free-plan press reuses the locked-tile prompt (Warning haptic, upgrade modal).
   const family = useFamilySwitch({ onLocked: handleLockedPress });
@@ -314,6 +316,8 @@ export default function ProfileScreen() {
             themePreference={themePreference}
             onThemeToggle={handleThemeToggle}
             onDietaryProfile={handleDietaryProfile}
+            accent={accent}
+            onAccentChange={setAccent}
             family={family}
           />
         </Animated.View>

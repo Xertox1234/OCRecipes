@@ -30,6 +30,8 @@ describe("InlineSettings — appearance toggle announcement", () => {
           themePreference="system"
           onThemeToggle={onThemeToggle}
           onDietaryProfile={vi.fn()}
+          accent="orange"
+          onAccentChange={vi.fn()}
         />,
       );
 
@@ -41,11 +43,37 @@ describe("InlineSettings — appearance toggle announcement", () => {
   );
 });
 
+describe("InlineSettings — colour", () => {
+  it("comes right after Appearance and reports the pick", () => {
+    const onAccentChange = vi.fn();
+    renderComponent(
+      <InlineSettings
+        themePreference="system"
+        onThemeToggle={vi.fn()}
+        onDietaryProfile={vi.fn()}
+        accent="orange"
+        onAccentChange={onAccentChange}
+      />,
+    );
+    const stops = [
+      ...document.querySelectorAll('[role="button"], button, [role="radio"]'),
+    ].map((el) => el.getAttribute("aria-label"));
+    const appearance = stops.indexOf("Appearance: System");
+    expect(appearance).toBeGreaterThanOrEqual(0);
+    expect(stops[appearance + 1]).toBe("Original orange");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Blueberry" }));
+    expect(onAccentChange).toHaveBeenCalledWith("blueberry");
+  });
+});
+
 describe("InlineSettings — family planning rows", () => {
   const baseProps = {
     themePreference: "system" as const,
     onThemeToggle: vi.fn(),
     onDietaryProfile: vi.fn(),
+    accent: "orange" as const,
+    onAccentChange: vi.fn(),
   };
   const family = {
     visible: true,
