@@ -12,6 +12,7 @@ import {
   newerPageCursor,
   olderPageCursor,
   pastStartIndex,
+  questionSavedAfter,
   replySavedAfter,
   timelineBody,
   topVisibleDay,
@@ -218,6 +219,29 @@ describe("timelineBody", () => {
 
   it("shows the list while the first page loads", () => {
     expect(timelineBody({ ...base, isPending: true })).toBe("list");
+  });
+});
+
+describe("questionSavedAfter", () => {
+  const row = (id: number, role: "user" | "assistant") => ({
+    id,
+    conversationId: 7,
+    role,
+    content: "",
+    createdAt: "2026-12-16T12:00:00Z",
+  });
+
+  it("is true once a question newer than the send is in the timeline", () => {
+    const before = [row(10, "assistant"), row(9, "user")];
+    expect(questionSavedAfter([before], 10)).toBe(false);
+    expect(questionSavedAfter([[row(11, "user"), ...before]], 10)).toBe(true);
+    const answered = [row(12, "assistant"), row(11, "user")];
+    expect(questionSavedAfter([answered, before], 10)).toBe(true);
+    expect(questionSavedAfter([[row(11, "assistant")], before], 10)).toBe(
+      false,
+    );
+    expect(questionSavedAfter([[row(1, "user")]], null)).toBe(true);
+    expect(questionSavedAfter([], null)).toBe(false);
   });
 });
 

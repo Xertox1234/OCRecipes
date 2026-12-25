@@ -223,6 +223,20 @@ export function liveExchangeSaved(a: {
 }
 
 /**
+ * A question newer than `after` is in the loaded timeline. The chat can be
+ * read again while the Coach answers (a card was saved), which brings the
+ * question before its answer.
+ */
+export function questionSavedAfter(
+  pages: readonly (readonly TimelineMessage[])[],
+  after: number | null,
+): boolean {
+  return pages.some((page) =>
+    page.some((m) => m.role === "user" && (after === null || m.id > after)),
+  );
+}
+
+/**
  * A Coach reply newer than `after` is in the loaded timeline (`after` null:
  * any reply). A photo's question is saved before its answer, so the newest
  * message alone does not say the answer is there.
