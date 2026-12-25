@@ -60,9 +60,10 @@ All four of these are what the owner wants every future design to protect:
 ## Brand Commitments
 
 - Name: OCRecipes. The AI assistant is called "Coach".
-- **Keep the current design** (owner ruling 2026-10-29): no identity pass or redesign; restyle
-  within `client/constants/theme.ts` and the existing shared components, matching neighbouring
-  screens. `DESIGN.md` records the screens and is the visual authority.
+- **The "Line" redesign** (owner ruling 2026-12-24): white or near-black screens, one accent colour the
+  user picks from seven (orange to start), small text, cards that open a part at a time. The logo is "Words": two lines above a
+  bowl, with the name in Lexend. `DESIGN.md`
+  and `docs/superpowers/specs/2026-12-24-line-redesign-design.md` are the visual authority.
 
 ## Evidence on Hand
 
