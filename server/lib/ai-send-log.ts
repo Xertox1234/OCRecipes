@@ -88,7 +88,14 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
 
   "recipe-chat": {
     occasion: "recipe_chat",
-    sent: ["message", "earlier_messages", "recipe", "photo_result", ...DIETARY],
+    sent: [
+      "message",
+      "earlier_messages",
+      "recipe",
+      "photo_result",
+      "screen",
+      ...DIETARY,
+    ],
   },
   "recipe-chat-image": { occasion: "recipe_chat", sent: ["photo"] },
 
@@ -120,14 +127,17 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
   },
   "ingredient-substitution": {
     occasion: "ideas",
-    sent: ["recipe", ...DIETARY],
+    sent: ["recipe", "goals", ...DIETARY],
   },
   "suggestion-generate": { occasion: "ideas", sent: ["food_item", ...DIETARY] },
   "suggestion-instructions": {
     occasion: "ideas",
     sent: ["food_item", ...DIETARY],
   },
-  "inspired-suggestions": { occasion: "ideas", sent: ["request", ...DIETARY] },
+  "inspired-suggestions": {
+    occasion: "ideas",
+    sent: ["request", "goals", ...DIETARY],
+  },
   "canonical-editorial": {
     occasion: "ideas",
     sent: ["recipe"],

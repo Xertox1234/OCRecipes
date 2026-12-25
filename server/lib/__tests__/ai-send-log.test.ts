@@ -109,6 +109,33 @@ describe("AI_SEND_SOURCES", () => {
     }
   });
 
+  it("names goals for every feature whose file reads the user's goal", () => {
+    const files = fs
+      .readdirSync("server/services", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts") && !f.includes("__tests__"));
+    const features = files.flatMap((file) => {
+      const text = fs.readFileSync(`server/services/${file}`, "utf8");
+      if (!/\bprimaryGoal\b|\bdailyCalorieGoal\b/.test(text)) return [];
+      return [...text.matchAll(/\baiChat\(\s*"([a-z-]+)"/g)].map((m) => m[1]);
+    });
+    expect(features.sort()).toEqual([
+      "ingredient-substitution",
+      "inspired-suggestions",
+      "menu-scan",
+      "pantry-meal-plan",
+    ]);
+    for (const feature of features) {
+      expect(
+        AI_SEND_SOURCES[feature as keyof typeof AI_SEND_SOURCES].sent,
+        feature,
+      ).toContain("goals");
+    }
+  });
+
+  it("names the screen for recipe chat, which gets it with the message", () => {
+    expect(AI_SEND_SOURCES["recipe-chat"].sent).toContain("screen");
+  });
+
   // A new name here needs a reason: its requests are listed for nobody.
   it("lets only scripts and shared recipe content go out with no user", () => {
     const allowed = Object.entries(AI_SEND_SOURCES)

@@ -130,8 +130,8 @@ export type WeeklyReportAiFault = "call" | "reply" | null;
 
 /**
  * `aiAllowed` is the user's AI-sharing permission (privacy audit H3). This
- * runs from the scheduler, outside any signed-in request, so aiChat's own
- * request-context gate cannot see the user — the caller must check.
+ * runs from the scheduler, not a signed-in request: `generate.ts` calls it
+ * inside `runForUser`, so aiChat's own gate sees the user too.
  *
  * An AI fault is a warn here, per user, and is named in the result: the
  * scheduler counts them and raises one error for the run. Logging an error
