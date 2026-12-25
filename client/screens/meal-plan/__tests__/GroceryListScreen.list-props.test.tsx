@@ -12,6 +12,7 @@
 import React from "react";
 import { renderComponent } from "../../../../test/utils/render-component";
 import { FLATLIST_DEFAULTS } from "@/constants/performance";
+import { renderKeyboardAwareScroll } from "@/components/KeyboardAwareScrollViewCompat";
 import GroceryListScreen from "../GroceryListScreen";
 
 const { captured } = vi.hoisted(() => ({
@@ -84,5 +85,12 @@ describe("GroceryListScreen — SectionList virtualization props (perf audit L1)
     );
     expect(captured.props?.windowSize).toBe(FLATLIST_DEFAULTS.windowSize);
     expect(captured.props?.removeClippedSubviews).toBe(false);
+  });
+
+  it("scrolls the add field clear of the keyboard", () => {
+    renderComponent(<GroceryListScreen />);
+    expect(captured.props?.renderScrollComponent).toBe(
+      renderKeyboardAwareScroll,
+    );
   });
 });

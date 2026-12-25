@@ -3,6 +3,18 @@ import { BackHandler, Platform } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 
+/** Asks each mounted sheet whether the next Android back is its own. */
+const backClaims = new Set<() => boolean>();
+
+/**
+ * Whether an open sheet would take Android back. For a listener that acts on
+ * back for the whole app: listeners are asked newest first, and it can be
+ * newer than the sheet's.
+ */
+export function isSheetTakingBack(): boolean {
+  return [...backClaims].some((claims) => claims());
+}
+
 export interface UseSheetBackHandlerResult {
   /**
    * Wire this onto the BottomSheetModal's own `onChange` prop. Required for
@@ -156,17 +168,23 @@ export function useSheetBackHandler(
   useEffect(() => {
     if (Platform.OS !== "android") return;
 
+    const takesBack = () =>
+      (isOpenRef.current || stateIsOpenRef.current === true) &&
+      isFocusedRef.current;
+    backClaims.add(takesBack);
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        const isOpenNow = isOpenRef.current || stateIsOpenRef.current === true;
-        if (!isOpenNow || !isFocusedRef.current) return false;
+        if (!takesBack()) return false;
         sheetRef.current?.dismiss();
         return true;
       },
     );
 
-    return () => subscription.remove();
+    return () => {
+      backClaims.delete(takesBack);
+      subscription.remove();
+    };
   }, [sheetRef]);
 
   return { onSheetChange, onSheetAnimate };

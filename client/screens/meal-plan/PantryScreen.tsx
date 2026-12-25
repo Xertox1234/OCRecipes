@@ -16,6 +16,7 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { FocusTextInput } from "@/components/FocusTextInput";
+import { renderKeyboardAwareScroll } from "@/components/KeyboardAwareScrollViewCompat";
 import { InlineMicButton } from "@/components/InlineMicButton";
 import { useVoiceField } from "@/hooks/useVoiceField";
 import { Feather } from "@expo/vector-icons";
@@ -442,6 +443,7 @@ export default function PantryScreen() {
       <SectionList
         {...FLATLIST_DEFAULTS}
         {...behindContentA11yProps}
+        renderScrollComponent={renderKeyboardAwareScroll}
         sections={sections}
         keyExtractor={(item) => String(item.id)}
         renderItem={({ item }) => (
@@ -650,6 +652,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   listTitle: {
+    // The room beside the button: sized to its words, a Samsung cut "Pantry".
+    flex: 1,
     fontSize: 20,
     fontFamily: FontFamily.bold,
     marginBottom: Spacing.xs,

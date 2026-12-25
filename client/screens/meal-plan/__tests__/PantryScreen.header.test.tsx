@@ -19,6 +19,7 @@ import React from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { AccessibilityInfo } from "react-native";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { renderKeyboardAwareScroll } from "@/components/KeyboardAwareScrollViewCompat";
 import PantryScreen from "../PantryScreen";
 
 const nav = vi.hoisted(() => ({
@@ -60,6 +61,9 @@ vi.mock("@/hooks/usePantry", () => ({
   useDeletePantryItem: () => ({ mutate: vi.fn() }),
 }));
 
+const list = vi.hoisted(() => ({
+  renderScrollComponent: undefined as unknown,
+}));
 // The shared SectionList mock drops ListHeaderComponent, where the Scan
 // Receipt button and its tip live, and ListEmptyComponent; render both here.
 vi.mock("react-native", async (importOriginal) => {
@@ -67,16 +71,20 @@ vi.mock("react-native", async (importOriginal) => {
   const SectionList = ({
     ListHeaderComponent,
     ListEmptyComponent,
+    renderScrollComponent,
   }: {
     ListHeaderComponent?: React.ReactNode;
     ListEmptyComponent?: React.ReactNode;
-  }) =>
-    React.createElement(
+    renderScrollComponent?: unknown;
+  }) => {
+    list.renderScrollComponent = renderScrollComponent;
+    return React.createElement(
       "div",
       null,
       ListHeaderComponent ?? null,
       ListEmptyComponent ?? null,
     );
+  };
   // Absent from the shared mock; a bare module mock must name it.
   const RefreshControl = () => null;
   return { ...actual, SectionList, RefreshControl };
@@ -149,6 +157,13 @@ function renderOn(routeName: string, isOpen: boolean) {
   nav.setOptions.mockClear();
   renderComponent(<PantryScreen />);
 }
+
+describe("PantryScreen -- the add field", () => {
+  it("scrolls clear of the keyboard", () => {
+    renderOn("Pantry", false);
+    expect(list.renderScrollComponent).toBe(renderKeyboardAwareScroll);
+  });
+});
 
 describe("PantryScreen -- MealPlanStack route (no custom headerLeft)", () => {
   it("leaves the native back button visible while the sheet is closed", () => {

@@ -60,6 +60,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { CoachSheetFrame, SHEET_OPEN_MS } from "@/navigation/CoachSheetFrame";
 import { useCoachV2 } from "@/hooks/useCoachV2";
+import { isSheetTakingBack } from "@/hooks/useSheetBackHandler";
 import { isCookStepOpen } from "@/lib/chat-cook-session";
 import { mainTabsLayout } from "@/lib/coach-v2-storage";
 import {
@@ -256,6 +257,8 @@ function SheetTabNavigator({
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       // A root-stack modal (Scan, a detail sheet) over the tabs owns back.
       if (!navigation.isFocused()) return false;
+      // An open sheet closes first, on any area. Its listener is often older.
+      if (isSheetTakingBack()) return false;
       // An open cooking step docks. Its listener was added first, so asked
       // last, when cooking started on a recipe's page over the chat.
       if (sheetOpen && isCookStepOpen()) return false;

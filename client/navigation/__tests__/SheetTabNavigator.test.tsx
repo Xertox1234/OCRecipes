@@ -10,9 +10,14 @@ import {
   useNavigationBuilder,
 } from "@react-navigation/native";
 import * as RN from "react-native";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { withTiming } from "react-native-reanimated";
 import { renderComponent } from "../../../test/utils/render-component";
 import { setCookStepOpen } from "@/lib/chat-cook-session";
+import {
+  useSheetBackHandler,
+  type UseSheetBackHandlerResult,
+} from "@/hooks/useSheetBackHandler";
 import { SHEET_OPEN_MS } from "../CoachSheetFrame";
 import { createSheetTabNavigator } from "../SheetTabNavigator";
 
@@ -107,6 +112,18 @@ const page = (label: string) =>
     );
   };
 
+/** A sheet the chat's screen owns, or null. */
+let chatSheet: React.ReactNode = null;
+function ChatPage() {
+  const Coach = page("Coach");
+  return (
+    <>
+      {Coach()}
+      {chatSheet}
+    </>
+  );
+}
+
 type Tabs = {
   HomeTab: undefined;
   MealPlanTab: undefined;
@@ -127,7 +144,7 @@ const Stack = createNavigatorFactory(BareStack)();
 function CoachStack() {
   return (
     <Stack.Navigator>
-      <Stack.Screen name="Chat" component={page("Coach")} />
+      <Stack.Screen name="Chat" component={ChatPage} />
       <Stack.Screen name="Pushed" component={page("Grocery list")} />
     </Stack.Navigator>
   );
@@ -236,6 +253,7 @@ beforeEach(() => {
   mockAccessibility.reducedMotion = false;
   mockCoachV2.enabled = false;
   backListeners = [];
+  chatSheet = null;
   animatedStyles.made = [];
   vi.spyOn(RN.BackHandler, "addEventListener").mockImplementation(
     (_event, listener) => {
@@ -401,6 +419,41 @@ describe("SheetTabNavigator with the Coach v2 switch on", () => {
     expect(pressBack()).toBe(false);
     expect(exitApp).not.toHaveBeenCalled();
     setCookStepOpen(false);
+    expect(pressBack()).toBe(true);
+    expect(exitApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes an open sheet on Android back, whichever listened first", () => {
+    const exitApp = vi.fn();
+    Object.assign(RN.BackHandler, { exitApp });
+    const originalOS = RN.Platform.OS;
+    RN.Platform.OS = "android";
+    onTestFinished(() => {
+      RN.Platform.OS = originalOS;
+    });
+    const dismiss = vi.fn();
+    const sheetRef = React.createRef<BottomSheetModal | null>();
+    // @ts-expect-error -- test double; only `.dismiss` is exercised
+    sheetRef.current = { dismiss };
+    let sheet: UseSheetBackHandlerResult | undefined;
+    function Sheet() {
+      const result = useSheetBackHandler(sheetRef);
+      React.useEffect(() => {
+        sheet = result;
+      });
+      return null;
+    }
+    chatSheet = <Sheet />;
+    // The sheet listens first (a child's effects run first), so the tabs are
+    // asked before it.
+    renderComponent(<App />);
+    act(() => sheet?.onSheetAnimate(-1, 0));
+
+    expect(pressBack()).toBe(true);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(exitApp).not.toHaveBeenCalled();
+
+    act(() => sheet?.onSheetChange(-1));
     expect(pressBack()).toBe(true);
     expect(exitApp).toHaveBeenCalledTimes(1);
   });
