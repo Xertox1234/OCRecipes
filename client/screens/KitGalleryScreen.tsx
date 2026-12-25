@@ -36,6 +36,10 @@ import {
   SkeletonCard,
   Slider,
   Stepper,
+  CheckCircle,
+  CountStepper,
+  Heart,
+  Tabs,
   Toggle,
   MacroBar,
   Morph,
@@ -253,6 +257,70 @@ function FeedbackLab() {
 }
 
 type Oil = "none" | "light" | "lots";
+
+const MEALS = [
+  { value: "breakfast", label: "Breakfast" },
+  { value: "lunch", label: "Lunch" },
+  { value: "dinner", label: "Dinner" },
+];
+
+/** The line's solid controls. */
+function SolidControlsLab() {
+  const [meal, setMeal] = useState("breakfast");
+  const [people, setPeople] = useState(2);
+  const [remind, setRemind] = useState(false);
+  const [done, setDone] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Section title="Solid controls">
+      <Tabs label="Meal" options={MEALS} value={meal} onChange={setMeal} />
+      <Row spread>
+        <KitText variant="secondary">People</KitText>
+        <CountStepper
+          label="People"
+          value={people}
+          min={1}
+          max={12}
+          onChange={setPeople}
+        />
+      </Row>
+      <Toggle label="Remind me to cook" value={remind} onChange={setRemind} />
+      <Toggle
+        label="Save that fails"
+        hint="Goes over, then back after a second"
+        value={false}
+        onChange={() =>
+          new Promise<void>((_, reject) =>
+            setTimeout(() => reject(new Error("offline")), 1000),
+          )
+        }
+      />
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel="Red lentils"
+        accessibilityState={{ checked: done }}
+        onPress={() => setDone(!done)}
+        style={{ minHeight: 44, justifyContent: "center" }}
+      >
+        <Row spread>
+          <KitText>Red lentils</KitText>
+          <CheckCircle checked={done} />
+        </Row>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={saved ? "Remove from favourites" : "Save recipe"}
+        onPress={() => setSaved(!saved)}
+        style={{ minHeight: 44, justifyContent: "center" }}
+      >
+        <Row spread>
+          <KitText>Lemon dal</KitText>
+          <Heart saved={saved} />
+        </Row>
+      </Pressable>
+    </Section>
+  );
+}
 
 function InputsLab() {
   const [protein, setProtein] = useState(110);
@@ -598,6 +666,7 @@ export default function KitGalleryScreen() {
       <ComposedPartsLab />
 
       <NumbersLab />
+      <SolidControlsLab />
       <InputsLab />
 
       <FeedbackLab />
