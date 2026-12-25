@@ -9,6 +9,7 @@
 
 import { MEAL_TYPES } from "@shared/constants/meal-types";
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
+import type { AiLookedUpKind } from "@shared/lib/ai-sends";
 import { z } from "zod";
 import { isValidCalendarDate } from "../../utils/date-validation";
 import type {
@@ -121,6 +122,12 @@ export interface ToolContext {
 
 export interface CoachToolEntry {
   name: string;
+  /**
+   * The kinds of data its result can hold, which the AI then receives: for
+   * the log of AI sends. Empty when the result only repeats the AI's own
+   * words back.
+   */
+  looksUp: readonly AiLookedUpKind[];
   /** Whether this tool is offered AND executable for this turn. */
   available: (opts: ExecuteToolOptions) => boolean;
   /** The model-facing definition; write-card mode swaps some of them. */
@@ -132,6 +139,7 @@ export interface CoachToolEntry {
 
 interface ToolSpec<S extends z.ZodType> {
   name: string;
+  looksUp: readonly AiLookedUpKind[];
   available?: (opts: ExecuteToolOptions) => boolean;
   definition: (opts: ExecuteToolOptions) => ChatCompletionTool;
   argsSchema: S | ((opts: ExecuteToolOptions) => S);
@@ -151,6 +159,7 @@ export function defineTool<S extends z.ZodType>(
       : spec.argsSchema;
   return {
     name: spec.name,
+    looksUp: spec.looksUp,
     available: spec.available ?? (() => true),
     definition: spec.definition,
     argsSchema: schemaFor,

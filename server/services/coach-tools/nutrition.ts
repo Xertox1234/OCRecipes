@@ -47,6 +47,7 @@ const getSubstitutionsSchema = z.object({
 
 const lookupNutritionTool = defineTool({
   name: "lookup_nutrition",
+  looksUp: ["food_facts"],
   definition: () => ({
     type: "function",
     function: {
@@ -93,6 +94,7 @@ const lookupNutritionTool = defineTool({
 
 const getDailyLogDetailsTool = defineTool({
   name: "get_daily_log_details",
+  looksUp: ["food_log"],
   definition: () => ({
     type: "function",
     function: {
@@ -222,6 +224,7 @@ const logFoodItemCardDefinition = (): ChatCompletionTool => ({
 
 const logFoodItemTool = defineTool({
   name: "log_food_item",
+  looksUp: [],
   definition: (opts) =>
     opts.writeCards
       ? logFoodItemCardDefinition()
@@ -300,6 +303,8 @@ const logFoodItemTool = defineTool({
 
 const getSubstitutionsTool = defineTool({
   name: "get_substitutions",
+  // Its summary of the profile.
+  looksUp: ["allergies", "diet"],
   definition: () => ({
     type: "function",
     function: {

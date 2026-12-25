@@ -7,14 +7,22 @@
  *
  * It stores kinds of data, never the data. The lists below name everything a
  * feature can send, whether or not this user has it: naming too much is the
- * safe way to be wrong.
+ * safe way to be wrong. The Coach's replies name exactly what they hold, and
+ * what the Coach looked up, with the request (`AiSendDetail`).
+ *
+ * A chat turn is one entry, whatever features it used: the route marks the
+ * request (`setAiTurn`). Pictures stay entries of their own.
  *
  * Like the AI-sharing gate, it finds the user in the request context, and the
  * server installs the writer at boot because `lib/` cannot reach storage.
  * Without a writer (scripts, evals) nothing is recorded.
  */
 import { AI_RECIPIENTS } from "@shared/lib/ai-sharing";
-import type { AiSendOccasion, AiSentKind } from "@shared/lib/ai-sends";
+import type {
+  AiLookedUpKind,
+  AiSendOccasion,
+  AiSentKind,
+} from "@shared/lib/ai-sends";
 import type { AiFeature } from "./ai-models";
 import { reportError } from "./error-reporter";
 import { getRequestContext } from "./request-context";
@@ -28,6 +36,12 @@ export type AiSendSource =
   | "voice-call";
 
 export type AiSendHost = (typeof AI_RECIPIENTS)[number]["host"];
+
+/** What one request holds, from a caller that knows it exactly. */
+export interface AiSendDetail {
+  sent: AiSentKind[];
+  lookedUp: AiLookedUpKind[];
+}
 
 interface SourceEntry {
   occasion: AiSendOccasion;
@@ -43,7 +57,10 @@ interface SourceEntry {
 /** What `buildDietaryContext` puts in a prompt. */
 const DIETARY = ["allergies", "diet", "cooking_habits"] as const;
 
-/** Everything `buildUserContextLines` can put in the Coach's prompt. */
+/**
+ * Everything `buildUserContextLines` can put in the Coach's prompt. A reply
+ * passes its exact list instead (`coachSentKinds`); a voice call uses this.
+ */
 const COACH: SourceEntry = {
   occasion: "coach",
   sent: [
@@ -178,7 +195,7 @@ interface AiSendEntry {
   requestId: string;
   occasion: AiSendOccasion;
   sent: AiSentKind[];
-  lookedUp: string[];
+  lookedUp: AiLookedUpKind[];
   companies: string[];
   messageId: number | null;
 }
@@ -202,7 +219,11 @@ const nameOf = new Map<string, string>(
  * Logs that `source` is about to send to `hosts`. The AI request never waits
  * for it and never fails with it: a fault is reported to us instead.
  */
-export function logAiSend(source: AiSendSource, hosts: AiSendHost[]): void {
+export function logAiSend(
+  source: AiSendSource,
+  hosts: AiSendHost[],
+  detail?: AiSendDetail,
+): void {
   if (!writer) return;
   const { occasion, sent, withoutUser } = AI_SEND_SOURCES[source];
   const ctx = getRequestContext();
@@ -212,15 +233,16 @@ export function logAiSend(source: AiSendSource, hosts: AiSendHost[]): void {
     }
     return;
   }
+  const turn = occasion === "picture" ? undefined : ctx.aiTurn;
   try {
     writer({
       userId: ctx.userId,
-      requestId: ctx.requestId,
-      occasion,
-      sent: [...sent],
-      lookedUp: [],
+      requestId: ctx.aiEventId,
+      occasion: turn?.occasion ?? occasion,
+      sent: [...(detail?.sent ?? sent)],
+      lookedUp: [...(detail?.lookedUp ?? [])],
       companies: hosts.map((host) => nameOf.get(host) ?? host),
-      messageId: null,
+      messageId: turn?.messageId ?? null,
     }).catch(fault);
   } catch (error) {
     fault(error);

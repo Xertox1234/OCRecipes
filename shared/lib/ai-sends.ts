@@ -23,6 +23,7 @@ export type AiSendOccasion = (typeof AI_SEND_OCCASIONS)[number];
  */
 export const AI_SENT_KINDS = [
   "message",
+  /** The chat before it, with what its cards showed. */
   "earlier_messages",
   /** What the user asked for, typed or picked, outside a chat. */
   "request",
@@ -63,3 +64,31 @@ export const AI_SENT_KINDS = [
   "screen",
 ] as const;
 export type AiSentKind = (typeof AI_SENT_KINDS)[number];
+
+/**
+ * What an entry says the Coach looked up with its tools, whose results the AI
+ * receives. Kinds of data again, and never renamed or reused.
+ */
+export const AI_LOOKED_UP_KINDS = [
+  "earlier_messages",
+  /** What the user logged, by day. */
+  "food_log",
+  "scans",
+  "my_recipes",
+  /** Recipes other people shared. */
+  "shared_recipes",
+  "meal_plan",
+  "groceries",
+  "pantry",
+  "goals",
+  "weekly_reports",
+  /** Which Coach reminders are on. */
+  "reminders",
+  /** Family members' names and allergies. */
+  "family",
+  "allergies",
+  "diet",
+  /** Nutrition facts of a food, not about the user. */
+  "food_facts",
+] as const;
+export type AiLookedUpKind = (typeof AI_LOOKED_UP_KINDS)[number];

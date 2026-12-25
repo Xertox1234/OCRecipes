@@ -11,7 +11,7 @@ import {
   resetAiSendLogForTests,
 } from "../ai-send-log";
 import { reportError } from "../error-reporter";
-import { runForUser } from "../request-context";
+import { runForUser, setAiTurn, setAiTurnMessage } from "../request-context";
 
 vi.mock("../error-reporter", () => ({ reportError: vi.fn() }));
 
@@ -91,6 +91,73 @@ describe("logAiSend", () => {
       }),
       "ai-send-log",
     );
+  });
+});
+
+describe("logAiSend in a chat turn", () => {
+  const logged = () => writer.mock.calls.map(([send]) => send);
+
+  it("files every request of a turn under the chat it came from", () => {
+    runForUser("user-1", () => {
+      setAiTurn("coach");
+      logAiSend("recipe-chat", ["openrouter"]);
+      logAiSend("ingredient-substitution", ["openrouter"]);
+    });
+    runForUser("user-1", () => {
+      setAiTurn("recipe_chat");
+      logAiSend("finder-extract-query", ["openrouter"]);
+    });
+    expect(logged().map((s) => s.occasion)).toEqual([
+      "coach",
+      "coach",
+      "recipe_chat",
+    ]);
+  });
+
+  it("still names what each request itself held", () => {
+    runForUser("user-1", () => {
+      setAiTurn("recipe_chat");
+      logAiSend("finder-extract-query", ["openrouter"]);
+    });
+    expect(logged()[0].sent).toEqual(["message", "diet"]);
+  });
+
+  it("links the message once it is saved", () => {
+    runForUser("user-1", () => {
+      setAiTurn("recipe_chat");
+      logAiSend("finder-classify-turn", ["openrouter"]);
+      setAiTurnMessage(42);
+      logAiSend("recipe-chat", ["openrouter"]);
+    });
+    expect(logged().map((s) => s.messageId)).toEqual([null, 42]);
+  });
+
+  it.each(["picture", "picture-cutout", "image-art-direction"] as const)(
+    "keeps %s an entry of its own, with no message",
+    (source) => {
+      runForUser("user-1", () => {
+        setAiTurn("recipe_chat");
+        setAiTurnMessage(42);
+        logAiSend(source, ["runware"]);
+      });
+      expect(logged()[0]).toMatchObject({
+        occasion: "picture",
+        messageId: null,
+      });
+    },
+  );
+
+  it("takes the exact kinds when the caller knows them", () => {
+    runForUser("user-1", () =>
+      logAiSend("coach-pro-chat", ["openrouter"], {
+        sent: ["message", "food_today"],
+        lookedUp: ["pantry"],
+      }),
+    );
+    expect(logged()[0]).toMatchObject({
+      sent: ["message", "food_today"],
+      lookedUp: ["pantry"],
+    });
   });
 });
 

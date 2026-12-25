@@ -6,6 +6,7 @@ import { defineTool, type CoachToolEntry } from "./types";
 // can draw the reminders card (it lists the kind).
 const setRemindersTool = defineTool({
   name: "set_reminders",
+  looksUp: ["reminders"],
   available: (opts) => !!opts.writeCards && !!opts.remindersCard,
   definition: () => ({
     type: "function",

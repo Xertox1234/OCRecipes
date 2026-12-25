@@ -112,6 +112,7 @@ function compactMealPlanItems(
 
 const getMealPlanTool = defineTool({
   name: "get_meal_plan",
+  looksUp: ["meal_plan"],
   definition: () => ({
     type: "function",
     function: {
@@ -229,6 +230,8 @@ const addToMealPlanCardDefinition = (): ChatCompletionTool => ({
 
 const addToMealPlanTool = defineTool({
   name: "add_to_meal_plan",
+  // The card's meals come back by title.
+  looksUp: ["my_recipes", "shared_recipes"],
   definition: (opts) =>
     opts.writeCards
       ? addToMealPlanCardDefinition()

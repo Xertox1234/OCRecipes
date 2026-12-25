@@ -47,11 +47,12 @@ export async function recordAiSend(
     })
     .onConflictDoUpdate({
       target: [aiSends.userId, aiSends.requestId, aiSends.occasion],
-      // Not message_id: the event keeps the one it began with.
       set: {
         sent: merged(aiSends.sent, "sent"),
         lookedUp: merged(aiSends.lookedUp, "looked_up"),
         companies: merged(aiSends.companies, "companies"),
+        // A chat can ask the AI something before the message is saved.
+        messageId: sql`COALESCE(${aiSends.messageId}, excluded.message_id)`,
       },
     });
 }

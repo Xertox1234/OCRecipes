@@ -42,7 +42,7 @@ import {
 import { createVertexClient } from "./vertex-client";
 import { assertAiSharingAllowed } from "./ai-sharing-gate";
 import { logAiSend } from "./ai-send-log";
-import type { AiSendHost } from "./ai-send-log";
+import type { AiSendDetail, AiSendHost } from "./ai-send-log";
 import { createServiceLogger } from "./logger";
 import { reportError } from "./error-reporter";
 
@@ -79,6 +79,8 @@ export interface AiChatOptions {
   /** The Vertex backup leg's timeout, when it needs longer than `timeout`. */
   backupTimeout?: number;
   signal?: AbortSignal;
+  /** What the request holds, for the log, when it differs per call. */
+  logged?: AiSendDetail;
 }
 
 export interface AiChatClient {
@@ -100,7 +102,11 @@ export interface AiChatDeps {
   /** Separate from `breaker` (= OpenRouter health): one route's outage never trips the other. */
   vertexBreaker: CircuitBreaker;
   /** Logs that a feature's request is about to leave for these hosts. */
-  logSend: (feature: AiFeature, hosts: AiSendHost[]) => void;
+  logSend: (
+    feature: AiFeature,
+    hosts: AiSendHost[],
+    detail: AiSendDetail | undefined,
+  ) => void;
   report: (error: Error, context: string) => void;
   log: {
     info(obj: object, msg: string): void;
@@ -642,14 +648,17 @@ export function createAiChat(deps: AiChatDeps): AiChat {
     body: Record<string, unknown>,
     options: AiChatOptions | undefined,
   ): Promise<unknown> {
+    // `logged` is ours, never the SDK's.
+    const { logged, ...sdkOptions } = options ?? {};
     const host = hostForModel(model);
     deps.logSend(
       feature,
       route === "vertex"
         ? ["google-vertex"]
         : ["openrouter", ...(host ? [host] : [])],
+      logged,
     );
-    return client.chat.completions.create(body, options);
+    return client.chat.completions.create(body, logged ? sdkOptions : options);
   }
 
   /** `client`, but a 429 is retried once after VERTEX_BUSY_RETRY_MS. */
