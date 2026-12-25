@@ -18,6 +18,8 @@ import {
 } from "@shared/schemas/coach-blocks";
 import {
   COMPOSED_FACTS,
+  COMPOSED_MAX_PARTS,
+  COMPOSED_PLAN_AHEAD_DAYS,
   COMPOSED_TEXT_MAX,
   COMPOSED_VIEWS,
 } from "@shared/schemas/composed-card";
@@ -1051,10 +1053,20 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
       `title, question or button text ${title} characters, text ${text}, label ${label}, chip or option ${chip}`,
     );
     expect(on).toContain("date (not after today)");
+    expect(on).toContain(
+      `date (today to ${COMPOSED_PLAN_AHEAD_DAYS} days ahead)`,
+    );
+    expect(on).toContain(
+      `up to ${COMPOSED_MAX_PARTS} parts, counting every listed recipe, id, option and button`,
+    );
     expect(on).toContain('of: "needs", recipe } (one per card)');
     expect(on).toMatch(
       /or a date from an example: work dates out from USER CONTEXT/,
     );
+  });
+
+  it("keeps the follow-up chips with a composed card", () => {
+    expect(on).toMatch(/another card \(quick_replies still go with it\)/);
   });
 
   it("says the text must stand without the card, and who plans meals", () => {
@@ -1076,9 +1088,9 @@ describe("the composed card in the prompt (Coach v2 Phase 5)", () => {
     );
   });
 
-  it("adds at most 4200 characters and keeps the anchors", () => {
+  it("adds at most 4350 characters and keeps the anchors", () => {
     const bare = getBlocksSystemPrompt(true, { writeCards: true });
-    expect(on.length - bare.length).toBeLessThanOrEqual(4200);
+    expect(on.length - bare.length).toBeLessThanOrEqual(4350);
     expect(on.split("\n\nExample response")).toHaveLength(2);
     expect(on.split("\n\nRules:\n")).toHaveLength(2);
   });

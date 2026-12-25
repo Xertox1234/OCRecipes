@@ -828,12 +828,12 @@ describe("handleCoachChat", () => {
                 choice: 0,
               },
             },
-            savedAt: new Date(),
-            createdAt: new Date(),
+            savedAt: new Date("2026-12-24T18:00:00Z"),
+            createdAt: new Date("2026-12-24T18:00:00Z"),
           },
         ]);
         expect((await sent()).reply).toContain(
-          "(saved from its buttons: Logged Rye toast again)",
+          "(saved from its buttons: Logged Rye toast again, on 2026-12-24)",
         );
         expect(storage.getComposedSaves).toHaveBeenCalledWith("user-42", [1]);
       });

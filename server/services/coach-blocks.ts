@@ -1,5 +1,9 @@
 // server/services/coach-blocks.ts
-import { COMPOSED_TEXT_MAX } from "@shared/schemas/composed-card";
+import {
+  COMPOSED_MAX_PARTS,
+  COMPOSED_PLAN_AHEAD_DAYS,
+  COMPOSED_TEXT_MAX,
+} from "@shared/schemas/composed-card";
 import {
   coachBlockSchema,
   suggestionListSchema,
@@ -335,16 +339,16 @@ const LAYOUT_RULE = [
  * Every name here is one `composed-card/request.ts` reads.
  */
 const COMPOSED_LINE = [
-  '- composed_card: { type: "composed_card", title, window?: "today"|"7d"|"14d"|"28d", parts: [part], buttons?: [up to 2 buttons] } (the app fills in every number, name and picture). A recipe is { "source": "mine"|"community", "id": id }. A part is one of:',
+  `- composed_card: { type: "composed_card", title, window?: "today"|"7d"|"14d"|"28d", parts: [part], buttons?: [up to 2 buttons] } (the app fills in every number, name and picture). A recipe is { "source": "mine"|"community", "id": id }. It holds up to ${COMPOSED_MAX_PARTS} parts, counting every listed recipe, id, option and button. A part is one of:`,
   '  - group: { part: "section", title?, parts }, { part: "row", parts } (up to 3 small parts side by side: text, stat, ring, chip, image, stepper), { part: "stack", parts }',
   '  - from the food log: { part: "stat", figure, label? }, { part: "ring", figure, label? }, { part: "chart", figure, label? }, { part: "text", figure: "missed_days"|"best_day" }, { part: "macro_bar", recipe? }',
   '  - words and recipes: { part: "text", text }, { part: "chip", text }, { part: "image", recipe }, { part: "stat", recipe, fact: "calories"|"protein"|"minutes" }',
   '  - lists: { part: "list", of: "expiring_pantry" }, { part: "list", of: "recipes", recipes, button?: "open_recipe"|"start_cooking" }, { part: "list", of: "planned", ids, button? }, { part: "list", of: "logged", date, mealType?, button?: "log_again" }, { part: "list", of: "needs", recipe } (one per card)',
   '  - to pick or change, one per card: { part: "choice", recipes: [2-3], facts: ["calories","protein","minutes","to_buy"] }, { part: "choice_chips", question, options: [2-5] }; and { part: "stepper", people? }, only beside a needs list',
-  '  A button is { action: "open_recipe"|"start_cooking"|"add_to_groceries", recipe }, { action: "plan_recipe", recipe, date, mealType }, { action: "log_again", date, mealType }, { action: "open_view", view: "today"|"week"|"groceries"|"pantry" }, { action: "open_day", date (not after today) } or { action: "ask_coach", text }; for the recipe picked in a choice, write recipe: "choice"',
+  `  A button is { action: "open_recipe"|"start_cooking"|"add_to_groceries", recipe }, { action: "plan_recipe", recipe, date (today to ${COMPOSED_PLAN_AHEAD_DAYS} days ahead), mealType }, { action: "log_again", date, mealType }, { action: "open_view", view: "today"|"week"|"groceries"|"pantry" }, { action: "open_day", date (not after today) } or { action: "ask_coach", text }; for the recipe picked in a choice, write recipe: "choice"`,
 ].join("\n");
 const COMPOSED_RULE = [
-  "- Answer in words alone when they are enough, and use a ready-made card when one fits. Use one composed_card only to compare, to choose, to scale a recipe to more or fewer people, to review a stretch of days, or to bring two kinds of the user's own data together. Never put it in a reply with another card or a write tool. Ask a lone question with quick_replies, not choice_chips. To put meals in the plan use add_to_meal_plan; compose only to help them pick one. The card may be left out, so your text must answer without it.",
+  "- Answer in words alone when they are enough, and use a ready-made card when one fits. Use one composed_card only to compare, to choose, to scale a recipe to more or fewer people, to review a stretch of days, or to bring two kinds of the user's own data together. Never put it in a reply with another card (quick_replies still go with it) or a write tool. Ask a lone question with quick_replies, not choice_chips. To put meals in the plan use add_to_meal_plan; compose only to help them pick one. The card may be left out, so your text must answer without it.",
   `- In a composed_card you write only the title, labels, words and questions, never a digit or an amount, not even spelled out; the longest title, question or button text ${COMPOSED_TEXT_MAX.title} characters, text ${COMPOSED_TEXT_MAX.text}, label ${COMPOSED_TEXT_MAX.label}, chip or option ${COMPOSED_TEXT_MAX.chip}; the one number you may set is people, when the user said it. Figures: a stat takes calories_vs_goal, protein_vs_goal, carbs_vs_goal, fat_vs_goal, days_logged, calories_avg, protein_avg, carbs_avg, fat_avg, protein_days_met or calorie_days_met; a ring takes a _vs_goal; a chart takes calories_by_day, protein_by_day, carbs_by_day or fat_by_day. Every choice needs a button that uses it, with {choice} in an ask_coach text for what was picked.`,
   '- Every id in it comes from a tool result or a card record in this chat, never a guess, and never copy an id or a date from an example: work dates out from USER CONTEXT. "mine" ids come from get_my_recipes or the recipe in a get_meal_plan item, "community" ids from find_plan_recipes when they are planning a meal, planned ids from get_meal_plan items. With no id, leave the part out. Leave out a recipe whose allergens conflict with an allergy in USER CONTEXT.',
   "- The plan, groceries and log again buttons save only when the user taps them: never say it is done until the card's record says it was saved from its buttons. For example:",

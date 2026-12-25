@@ -17,6 +17,20 @@ export const logAgainPayloadSchema = z.object({
   names: z.array(z.string()).min(1),
 });
 
+/**
+ * The receipt for the Coach, which reads it on any later day: with the date
+ * of the meal, or of the save, where a person reads "tomorrow".
+ */
+function datedReceiptFor(card: CoachWriteCard, tz: string): string {
+  const row =
+    card.kind === "plan" ? readCardPayload(card, "plan")?.rows[0] : undefined;
+  if (row) {
+    return `${row.recipe.title} is planned for ${row.plannedDate} ${row.mealType}`;
+  }
+  const saved = civilDateString(card.savedAt ?? card.createdAt, tz);
+  return `${receiptFor(card, saved)}, on ${saved}`;
+}
+
 function receiptFor(card: CoachWriteCard, today: string): string {
   if (card.kind === "plan") {
     const row = readCardPayload(card, "plan")?.rows[0];
@@ -42,6 +56,7 @@ export function usedOf(
   card: CoachWriteCard,
   tz: string,
   now: Date,
+  exactDates = false,
 ): ComposedUsed | null {
   const from = card.savedRefs?.composed;
   if (!from) return null;
@@ -49,7 +64,9 @@ export function usedOf(
     buttonId: from.buttonId,
     choice: from.choice,
     cardId: card.id,
-    receipt: receiptFor(card, civilDateString(now, tz)),
+    receipt: exactDates
+      ? datedReceiptFor(card, tz)
+      : receiptFor(card, civilDateString(now, tz)),
     canUndo: undoWindowOpen(card, now),
   };
 }
@@ -72,7 +89,14 @@ export async function withUsedButtons(
   messages: ChatMessage[],
   userId: string,
   tz: string,
-  { now = new Date() }: { now?: Date } = {},
+  {
+    now = new Date(),
+    exactDates,
+  }: {
+    now?: Date;
+    /** Receipts for the Coach, with dates where a person reads "tomorrow". */
+    exactDates?: boolean;
+  } = {},
 ): Promise<ChatMessage[]> {
   const holding = messages.filter((m) => blocksOf(m).some(isComposed));
   if (holding.length === 0) return messages;
@@ -97,7 +121,12 @@ export async function withUsedButtons(
         blocks: blocks.map((b, i) => {
           const cards = used.get(`${m.id}:${i}`);
           return isComposed(b) && cards
-            ? { ...b, used: cards.flatMap((c) => usedOf(c, tz, now) ?? []) }
+            ? {
+                ...b,
+                used: cards.flatMap(
+                  (c) => usedOf(c, tz, now, exactDates) ?? [],
+                ),
+              }
             : b;
         }),
       },

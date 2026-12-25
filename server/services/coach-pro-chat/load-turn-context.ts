@@ -333,7 +333,10 @@ async function withStoredCardRecords(
   // What the buttons of a composed card saved, for that card's line.
   let marked = rows;
   try {
-    marked = await withUsedButtons(rows, a.userId, a.tz, { now: a.now });
+    marked = await withUsedButtons(rows, a.userId, a.tz, {
+      now: a.now,
+      exactDates: true,
+    });
   } catch (err) {
     log.warn(
       { err: toError(err) },

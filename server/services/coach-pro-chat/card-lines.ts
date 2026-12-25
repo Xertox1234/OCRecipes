@@ -57,16 +57,23 @@ const OPENER = new RegExp(
   "gi",
 );
 
+/** What a composed card's line says of its buttons, which the prompt trusts. */
+const SAVED_CLAUSE = "saved from its buttons";
+const SAVED_CLAUSE_IN_TEXT = new RegExp(
+  SAVED_CLAUSE.replace(/ /g, "\\s+"),
+  "gi",
+);
+
 /**
- * `text` on one line, sanitised, and without the record's opener. The
- * opener goes last and until none is left: joining lines or removing one
- * copy can put another together.
+ * `text` on one line, sanitised, and without the words only the record may
+ * use: its opener and "saved from its buttons". They go last and until none
+ * is left: joining lines or removing one copy can put another together.
  */
 function oneLineWithoutOpener(text: string, max: number): string {
   let out = sanitizeSingleLineField(text, max);
   for (let before = ""; before !== out; ) {
     before = out;
-    out = out.replace(OPENER, "");
+    out = out.replace(OPENER, "").replace(SAVED_CLAUSE_IN_TEXT, "");
   }
   return out;
 }
@@ -353,8 +360,7 @@ function composedCardLine(block: ComposedCardBlock): string {
     (b) => `"${clean(b.options[0].label, 80)}"`,
   );
   const used = (block.used ?? []).map((u) => clean(u.receipt));
-  const saved =
-    used.length > 0 ? ` (saved from its buttons: ${used.join("; ")})` : "";
+  const saved = used.length > 0 ? ` (${SAVED_CLAUSE}: ${used.join("; ")})` : "";
   return `Card "${clean(block.title, 60)}", as shown on ${block.date}${saved}: ${composedPartsText(block.parts)}${
     buttons.length > 0 ? `; buttons: ${buttons.join(", ")}` : ""
   }`;
