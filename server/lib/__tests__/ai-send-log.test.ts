@@ -132,8 +132,15 @@ describe("AI_SEND_SOURCES", () => {
     }
   });
 
-  it("names the screen for recipe chat, which gets it with the message", () => {
-    expect(AI_SEND_SOURCES["recipe-chat"].sent).toContain("screen");
+  // Data that reaches a prompt from another file, so it is easy to miss.
+  it.each([
+    ["recipe-chat", "screen"], // sent with the message
+    ["recipe-generate", "photo_result"], // a cooking session's ingredients
+    ["ingredient-substitution", "photo_result"], // the same
+    ["inspired-suggestions", "recipe_titles"], // found on other sites
+    ["coach-weekly-report", "recent_food"], // meal patterns
+  ] as const)("%s names %s", (source, kind) => {
+    expect(AI_SEND_SOURCES[source].sent).toContain(kind);
   });
 
   // A new name here needs a reason: its requests are listed for nobody.

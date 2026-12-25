@@ -1,7 +1,9 @@
 /**
  * The recorder of the "What was sent to AI" log (spec
  * docs/superpowers/specs/2026-12-25-ai-send-log-design.md). Every place a
- * request leaves for an AI company calls `logAiSend` just before it does.
+ * request leaves for an AI company calls `logAiSend` just before it does, but
+ * for the realtime voice test (`services/realtime-voice-test.ts`): it is always
+ * off in production and sends nothing of the user's itself.
  *
  * It stores kinds of data, never the data. The lists below name everything a
  * feature can send, whether or not this user has it: naming too much is the
@@ -83,7 +85,7 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
   },
   "coach-weekly-report": {
     occasion: "weekly_report",
-    sent: ["food_totals", "goals", "recipe_titles"],
+    sent: ["food_totals", "recent_food", "goals", "recipe_titles"],
   },
 
   "recipe-chat": {
@@ -116,7 +118,10 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
   "front-label-scan": PHOTO,
   "cooking-ingredient-photo": PHOTO,
 
-  "recipe-generate": { occasion: "ideas", sent: ["request", ...DIETARY] },
+  "recipe-generate": {
+    occasion: "ideas",
+    sent: ["request", "photo_result", ...DIETARY],
+  },
   "meal-suggestions": {
     occasion: "ideas",
     sent: ["goals", "food_today", "planned_meals", "recipe_titles", ...DIETARY],
@@ -127,7 +132,7 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
   },
   "ingredient-substitution": {
     occasion: "ideas",
-    sent: ["recipe", "goals", ...DIETARY],
+    sent: ["recipe", "photo_result", "goals", ...DIETARY],
   },
   "suggestion-generate": { occasion: "ideas", sent: ["food_item", ...DIETARY] },
   "suggestion-instructions": {
@@ -136,7 +141,7 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
   },
   "inspired-suggestions": {
     occasion: "ideas",
-    sent: ["request", "goals", ...DIETARY],
+    sent: ["request", "recipe_titles", "goals", ...DIETARY],
   },
   "canonical-editorial": {
     occasion: "ideas",
