@@ -10,7 +10,7 @@ import { scheduleOnUI } from "react-native-worklets";
 import { ThemedText, type ThemedTextProps } from "@/components/ThemedText";
 import { formatStat } from "./display-utils";
 import { kitAnimate, useKitMotion } from "./motion";
-import { countPlaces, rollingDigit } from "./rolling-number-utils";
+import { countPlaces, openPlace, rollingDigit } from "./rolling-number-utils";
 
 type ThemedTextType = NonNullable<ThemedTextProps["type"]>;
 
@@ -125,7 +125,7 @@ function Rolling({
             <React.Fragment key={place}>
               <Place
                 place={place}
-                canHide={above > 0}
+                decimals={decimals}
                 width={zero ? zero + (comma ? commaWidth : 0) : undefined}
                 roll={roll}
                 along={along}
@@ -178,18 +178,14 @@ function showing(roll: SharedValue<Roll>, along: SharedValue<number>): number {
 /** One digit's column. It opens and closes as the number gains or loses it. */
 function Place({
   place,
-  canHide,
+  decimals,
   width,
   roll,
   along,
   children,
-}: PlaceProps & { canHide: boolean; width: number | undefined }) {
+}: PlaceProps & { decimals: number; width: number | undefined }) {
   const style = useAnimatedStyle(() => {
-    const value = showing(roll, along);
-    const open =
-      canHide && value < Math.pow(10, place)
-        ? rollingDigit(value, place).shift
-        : 1;
+    const open = openPlace(showing(roll, along), place, decimals);
     return width === undefined
       ? { opacity: open }
       : { opacity: open, width: width * open };

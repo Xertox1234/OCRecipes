@@ -26,8 +26,11 @@ describe("RollingNumber", () => {
   it("has a column for each digit, and keeps its comma and point", () => {
     const view = renderComponent(<RollingNumber value={1170} />);
     expect(screen.getAllByText(/^0\s*1\s*2/)).toHaveLength(4);
-    expect(view.container.textContent).toContain(",");
-    view.rerender(<RollingNumber value={0.5} decimals={1} />);
+    // One of them only measures a comma's width, and never shows.
+    expect(screen.getAllByText(",")).toHaveLength(2);
+    view.rerender(<RollingNumber key="small" value={170} />);
+    expect(screen.getAllByText(",")).toHaveLength(1);
+    view.rerender(<RollingNumber key="part" value={0.5} decimals={1} />);
     expect(heard()).toEqual(["0.5"]);
     expect(view.container.textContent).toContain(".");
   });

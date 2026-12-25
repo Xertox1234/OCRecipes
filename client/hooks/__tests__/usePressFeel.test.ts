@@ -160,6 +160,18 @@ describe("usePressFeel", () => {
     expect(result.current.animatedStyle).toEqual({ ...REST, opacity: 0.7 });
   });
 
+  it("keeps a button's own dimming under Reduce Motion", () => {
+    vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    const { result, rerender } = renderHook((props) => usePressFeel(props), {
+      initialProps: { enabled: true, opacity: 1 },
+    });
+    act(() => result.current.onPressIn(pressAt(190, 248)));
+    rerender({ enabled: false, opacity: 0.5 });
+    rerender({ enabled: false, opacity: 0.5 });
+    // Written, not left out: Reanimated keeps the last value of a missing key.
+    expect(result.current.animatedStyle).toEqual({ ...REST, opacity: 0.5 });
+  });
+
   it("does nothing when it is not enabled", () => {
     const { result, rerender } = renderHook(() =>
       usePressFeel({ enabled: false }),

@@ -65,9 +65,13 @@ export function flatPress(
 /**
  * The kit's press: sinks and tips toward the thumb, and springs back. Under
  * Reduce Motion it only dims. Put `animatedStyle` last on an animated
- * pressable and wire both handlers.
+ * pressable and wire both handlers. A control with an `opacity` of its own
+ * (dimmed while disabled, say) passes it here too.
  */
-export function usePressFeel({ enabled = true }: { enabled?: boolean } = {}): {
+export function usePressFeel({
+  enabled = true,
+  opacity = 1,
+}: { enabled?: boolean; opacity?: number } = {}): {
   animatedStyle: AnimatedStyle<ViewStyle>;
   onPressIn: (e: GestureResponderEvent) => void;
   onPressOut: () => void;
@@ -119,9 +123,9 @@ export function usePressFeel({ enabled = true }: { enabled?: boolean } = {}): {
             { rotateY: `${tiltY}deg` },
             { scale },
           ],
-      // Left out when off, where the button's own dimming decides.
-      ...(reducedMotion && enabled
-        ? { opacity: 1 - (1 - DIMMED) * down }
+      // Written at rest too: Reanimated keeps the last value of a missing key.
+      ...(reducedMotion
+        ? { opacity: opacity * (1 - (1 - DIMMED) * down) }
         : null),
     };
   });
