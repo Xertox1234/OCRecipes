@@ -18,11 +18,15 @@ export interface WeekBar {
   value: number;
   /** The bar's height, 0 to 1 of the chart. */
   height: number;
+  /** More than 10% over the goal: closer than that counts as on it. */
   over: boolean;
   logged: boolean;
   /** For VoiceOver: "Friday: 1,850 calories". */
   spoken: string;
 }
+
+/** The weekly report's rule for a met calorie goal (weekly-report/facts.ts). */
+const OVER_TOLERANCE = 0.1;
 
 /** 1420.4 → "1,420". */
 function whole(n: number): string {
@@ -90,7 +94,7 @@ export function weekBars(
       ? "Today"
       : d.toLocaleDateString("en-US", { weekday: "long" });
     const logged = value > 0;
-    const over = Math.round(value) > Math.round(goal);
+    const over = Math.round(value) - goal > OVER_TOLERANCE * goal;
     return {
       date,
       label,
