@@ -20,6 +20,8 @@ const NAME = "search_history";
 /** Sent with every later step of the reply, so only the newest few. */
 const CHAT_LISTED = 8;
 const MEALS_LISTED = 20;
+/** How far past the days asked for a second look goes when they hold nothing. */
+const WIDER_DAYS = 7;
 
 /**
  * An unrelated word must not bring back what the user said of self-harm,
@@ -85,30 +87,49 @@ const searchHistoryTool = defineTool({
       return invalidArgs(NAME, "from must not be after to");
     }
     const today = civilDateString(new Date(), tz);
-    const what = {
-      words,
-      from: from ? civilDateToInstant(from, tz) : undefined,
-      // Up to now when the last day is today or later.
-      until:
-        to && to < today
-          ? civilDateToInstant(addCivilDays(to, 1), tz)
-          : undefined,
+    const find = async (first?: string | null, last?: string | null) => {
+      const what = {
+        words,
+        from: first ? civilDateToInstant(first, tz) : undefined,
+        // Up to now when the last day is today or later.
+        until:
+          last && last < today
+            ? civilDateToInstant(addCivilDays(last, 1), tz)
+            : undefined,
+      };
+      const [said, eaten] = await Promise.all([
+        storage.findInCoachChat(userId, {
+          ...what,
+          limit: CHAT_LISTED,
+          except: opts.seenMessageIds,
+          leaveOut: isSensitive,
+        }),
+        storage.findLoggedFood(userId, { ...what, limit: MEALS_LISTED }),
+      ]);
+      const nothing = said.results.length === 0 && eaten.foods.length === 0;
+      return { said, eaten, nothing };
     };
-    const [said, eaten] = await Promise.all([
-      storage.findInCoachChat(userId, {
-        ...what,
-        limit: CHAT_LISTED,
-        except: opts.seenMessageIds,
-        leaveOut: isSensitive,
-      }),
-      storage.findLoggedFood(userId, { ...what, limit: MEALS_LISTED }),
-    ]);
-    const nothing = said.results.length === 0 && eaten.foods.length === 0;
+
+    let found = await find(from, to);
+    // "Last week" is often read as the last seven days, which misses its start.
+    const wider = found.nothing && words.length > 0 && !!(from || to);
+    if (wider) {
+      found = await find(
+        from && addCivilDays(from, -WIDER_DAYS),
+        to && to < today ? addCivilDays(to, WIDER_DAYS) : to,
+      );
+    }
+    const { said, eaten, nothing } = found;
     return {
       ...(nothing && {
         message:
           "No record found. That does not mean it did not happen. If you searched by words, try one other word once; otherwise tell the user you found no record of it.",
       }),
+      ...(wider &&
+        !nothing && {
+          message:
+            "Nothing in those days, so this looked up to a week before and after them. Say which day each result is from.",
+        }),
       chat: said.results.map((r) => ({
         date: civilDateString(new Date(r.createdAt), tz),
         from: r.role === "user" ? "user" : "coach",
