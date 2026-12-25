@@ -6,11 +6,17 @@ import type { CardCase } from "../datasets/coach-card-cases";
 import type { ComposedRefusal } from "../../server/services/composed-card/request";
 import type { CardTurnReply } from "./card-turn";
 
+/** Cards the app draws under another name than the one the Coach asks with. */
+const DRAWN_AS: Record<string, string> = {
+  day_progress: "day_log",
+  layout: "layout_panel",
+};
+
 /** Whether an asked-for card came out, not only its request. */
 function drawn(card: string, r: CardTurnReply): boolean {
   // Never built here: a save card needs the database, an offer its own flow.
   if (card.startsWith("save_") || card === "recipe_offer") return true;
-  const type = card === "day_progress" ? "day_log" : card;
+  const type = DRAWN_AS[card] ?? card;
   return r.blocks.some((b) => b.type === type);
 }
 
