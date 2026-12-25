@@ -64,18 +64,21 @@ function EntryRow({
       style={({ pressed }) => [
         styles.row,
         { backgroundColor: theme.backgroundSecondary },
+        stacked && styles.stackedRow,
         first && styles.firstRow,
         last && styles.lastRow,
         !first && [styles.divided, { borderTopColor: theme.border }],
         pressed && { opacity: 0.7 },
       ]}
     >
-      <Feather
-        name={icon}
-        size={20}
-        color={theme.textSecondary}
-        accessible={false}
-      />
+      <View style={[styles.icon, { backgroundColor: theme.backgroundDefault }]}>
+        <Feather
+          name={icon}
+          size={18}
+          color={theme.textSecondary}
+          accessible={false}
+        />
+      </View>
       <View style={styles.words}>
         <ThemedText type="small" style={styles.title}>
           {title}
@@ -84,9 +87,11 @@ function EntryRow({
           {entrySummary(entry)}
         </ThemedText>
         {byApp ? (
-          <ThemedText type="caption" style={styles.title}>
-            {BY_APP}
-          </ThemedText>
+          <View
+            style={[styles.tag, { backgroundColor: theme.backgroundDefault }]}
+          >
+            <ThemedText type="caption">{BY_APP}</ThemedText>
+          </View>
         ) : null}
         {stacked ? time : null}
       </View>
@@ -219,6 +224,7 @@ const styles = StyleSheet.create({
     minHeight: 64,
     padding: Spacing.md,
   },
+  stackedRow: { alignItems: "flex-start" },
   firstRow: {
     borderTopLeftRadius: BorderRadius.card,
     borderTopRightRadius: BorderRadius.card,
@@ -228,10 +234,24 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: BorderRadius.card,
   },
   divided: { borderTopWidth: StyleSheet.hairlineWidth },
+  icon: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   words: { flex: 1, gap: 2 },
+  tag: {
+    alignSelf: "flex-start",
+    marginTop: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.full,
+  },
   title: { fontFamily: FontFamily.semiBold },
   failed: { gap: Spacing.md, marginTop: Spacing.lg },
   loading: { marginTop: Spacing.xl },
-  nothing: { marginTop: Spacing.xl, textAlign: "center" },
+  nothing: { marginTop: Spacing.xl },
   end: { marginTop: Spacing.lg },
 });
