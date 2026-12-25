@@ -5,12 +5,18 @@
  * of what is on screen.
  *
  * The cards show the numbers saved with the reply: nothing here loads, and the
- * clock reads the eval's day while the screen is open.
+ * clock reads the eval's day while the screen is open. That moves it for the
+ * whole app, so the screen waits until no food log is queued, and marks what
+ * the app read meanwhile as old when it closes.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import { CoachCardHost } from "@/components/coach/CoachCardHost";
@@ -21,6 +27,7 @@ import { Spacing } from "@/constants/theme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useTheme } from "@/hooks/useTheme";
+import { loadQueue } from "@/lib/offline-queue";
 import {
   CARD_PICTURES_PORT,
   type PictureStep,
@@ -30,6 +37,9 @@ import { startClockAt } from "@shared/lib/moved-clock";
 const STEP_URL = `http://localhost:${CARD_PICTURES_PORT}/step`;
 /** Entrances and fonts have come to rest by then. */
 const SETTLE_MS = 1200;
+
+const NO_SCRIPT =
+  "No picture script. Start it with npm run eval:cards:pictures.";
 
 const nothing = () => {};
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -66,7 +76,7 @@ function quietClient(): QueryClient {
 }
 
 export default function CardResultsScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const headerInset = useHeaderContentInset(Spacing.lg);
   const navigation = useNavigation();
   const budget = useBottomBudget();
@@ -74,16 +84,28 @@ export default function CardResultsScreen() {
   const bottom = Platform.OS === "ios" ? Spacing.lg : budget;
   const [client] = useState(quietClient);
   const [step, setStep] = useState<PictureStep | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const appClient = useQueryClient();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const size = useRef({ height: 0, view: 0 });
+  // Kept aside: a change of look or inset must not ask a second time.
+  const shown = useRef("");
+  const inset = useRef(0);
+  useEffect(() => {
+    shown.current = isDark ? "dark" : "light";
+    inset.current = headerInset + bottom;
+  }, [bottom, headerInset, isDark]);
   const open = useRef(true);
   const undoClock = useRef<(() => void) | null>(null);
 
   const ask = useCallback(async (query: string) => {
+    if (loadQueue().length > 0) {
+      setProblem("Food logs are waiting to be sent. Go online first.");
+      return;
+    }
     const next = await fetchStep(query);
     if (!open.current) return;
-    setFailed(!next);
+    setProblem(next ? null : NO_SCRIPT);
     if (!next) return;
     // Before the first card is drawn, so none sees the real day.
     if (!next.done && !undoClock.current) {
@@ -98,17 +120,22 @@ export default function CardResultsScreen() {
     return () => {
       clearTimeout(timer);
       open.current = false;
-      undoClock.current?.();
+      if (!undoClock.current) return;
+      undoClock.current();
       undoClock.current = null;
+      void appClient.invalidateQueries();
     };
-  }, [ask]);
+  }, [appClient, ask]);
 
   useEffect(() => {
     if (!step || step.done) return;
     scroll.current?.scrollTo({ y: step.y, animated: false });
     const timer = setTimeout(() => {
       const { height, view } = size.current;
-      void ask(`?height=${Math.round(height)}&view=${Math.round(view)}`);
+      const sizes = [height, view].map((n) =>
+        Math.max(0, Math.round(n - inset.current)),
+      );
+      void ask(`?height=${sizes[0]}&view=${sizes[1]}&look=${shown.current}`);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [ask, step]);
@@ -132,17 +159,15 @@ export default function CardResultsScreen() {
         { paddingTop: headerInset, paddingBottom: bottom },
       ]}
       onLayout={(e) => {
-        size.current.view = e.nativeEvent.layout.height - headerInset - bottom;
+        size.current.view = e.nativeEvent.layout.height;
       }}
       onContentSizeChange={(_width, height) => {
-        size.current.height = height - headerInset - bottom;
+        size.current.height = height;
       }}
     >
-      {failed ? (
+      {problem ? (
         <>
-          <KitText>
-            {"No picture script. Start it with npm run eval:cards:pictures."}
-          </KitText>
+          <KitText>{problem}</KitText>
           <Button size="compact" onPress={() => void ask("")}>
             Try again
           </Button>
@@ -155,7 +180,13 @@ export default function CardResultsScreen() {
         </>
       ) : picture ? (
         <QueryClientProvider client={client}>
-          <View key={picture.id} style={styles.turn}>
+          <View
+            key={picture.id}
+            style={styles.turn}
+            // A tap would change later pictures, or save for real.
+            pointerEvents="none"
+            testID="card-results-turn"
+          >
             <KitText variant="caption">{picture.id}</KitText>
             <ChatBubble role="user" content={picture.message} />
             {picture.text.trim().length > 0 ? (

@@ -22,12 +22,17 @@ import {
 } from "../shared/lib/card-pictures";
 import { CARD_CASES } from "./datasets/coach-card-cases";
 import { picturesOf, type SavedCardRun } from "./lib/card-pictures";
-import { EVAL_NOW } from "./lib/made-up/clock";
+import { EVAL_NOW, EVAL_TZ } from "./lib/made-up/clock";
 
 type Look = "light" | "dark";
 const LOOKS: Look[] = ["light", "dark"];
 /** The app has redrawn in the other look by then. */
 const LOOK_MS = 2000;
+/** "2027-02-10T15:30:00": the eval's own day, whatever the device's zone. */
+const NOW = EVAL_NOW.toLocaleString("sv-SE", { timeZone: EVAL_TZ }).replace(
+  " ",
+  "T",
+);
 
 const { values } = parseArgs({
   options: {
@@ -53,6 +58,15 @@ const pictures = picturesOf(
 if (pictures.length === 0) {
   console.error("Nothing to draw");
   process.exit(1);
+}
+
+// Names go by the reply's place in this run, so old ones would stay among them.
+for (const look of LOOKS) {
+  const dir = path.join(out, look);
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
+    console.error(`${dir} is not empty. Give --out a new folder.`);
+    process.exit(1);
+  }
 }
 
 const adb = (...args: string[]) =>
@@ -86,7 +100,7 @@ const current = (y: number): PictureStep =>
   look < LOOKS.length
     ? {
         done: false,
-        now: EVAL_NOW.toISOString(),
+        now: NOW,
         picture: pictures[index],
         y,
       }
@@ -123,6 +137,13 @@ const server = createServer((req, res) => {
   }
   const height = Number(url.searchParams.get("height"));
   const view = Number(url.searchParams.get("view"));
+  const drawn = url.searchParams.get("look");
+  if (drawn && drawn !== LOOKS[look]) {
+    console.error(
+      `The app draws ${drawn}, not ${LOOKS[look]}. Set its theme to System.`,
+    );
+    process.exit(1);
+  }
   // No size: the screen was just opened and shows no reply yet.
   if (!(height > 0 && view > 0)) stop = 0;
   void (

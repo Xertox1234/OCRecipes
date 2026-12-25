@@ -9,7 +9,14 @@ const chart = {
   action: { type: "open_scanner" as const },
   actionLabel: "Open scanner",
 };
-const row = { sample: 1, message: "m", text: "t", blocks: [] };
+const row = {
+  sample: 1,
+  message: "m",
+  text: "t",
+  blocks: [],
+  kind: "words" as const,
+  asked: [],
+};
 const run = (
   results: SavedCardRun["results"],
   noReply: SavedCardRun["noReply"] = [],
@@ -27,6 +34,30 @@ describe("picturesOf", () => {
       String,
     ).map((p) => p.id);
     expect(ids).toEqual(["card", "card-2"]);
+  });
+
+  it("shows a reply whose card never came, and says so", () => {
+    const notes = picturesOf(
+      run([
+        { ...row, id: "cut", kind: "cut_off" },
+        { ...row, id: "none", kind: "empty", text: "" },
+        { ...row, id: "save", kind: "ready", asked: ["save_plan"] },
+        {
+          ...row,
+          id: "drawn",
+          kind: "ready",
+          asked: ["action_card"],
+          blocks: [chart],
+        },
+      ]),
+      String,
+    ).map((p) => p.note);
+    expect(notes).toEqual([
+      "The reply was cut off",
+      "The Coach answered with nothing",
+      "Asked for save_plan, which is not drawn here",
+      null,
+    ]);
   });
 
   it("shows a refused card and why, and a message with no reply", () => {

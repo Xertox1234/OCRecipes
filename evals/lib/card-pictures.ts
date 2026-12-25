@@ -5,11 +5,26 @@ import type { CardTurnReply } from "./card-turn";
 export interface SavedCardRun {
   model: string;
   noReply: { id: string }[];
-  results: (Pick<CardTurnReply, "text" | "blocks" | "composed"> & {
+  results: (Pick<
+    CardTurnReply,
+    "text" | "blocks" | "composed" | "kind" | "asked"
+  > & {
     id: string;
     sample: number;
     message: string;
   })[];
+}
+
+/** Why a reply shows no card, or less than it asked for; null when it drew. */
+function noteFor(reply: SavedCardRun["results"][number]): string | null {
+  const { kind, asked, blocks, composed } = reply;
+  if (composed?.made === false)
+    return `The server left a card out: ${composed.refused}`;
+  if (kind === "cut_off") return "The reply was cut off";
+  if (kind === "empty") return "The Coach answered with nothing";
+  if (asked.length > 0 && !blocks.some((b) => b.type !== "quick_replies"))
+    return `Asked for ${asked.join(", ")}, which is not drawn here`;
+  return null;
 }
 
 /**
@@ -21,20 +36,17 @@ export function picturesOf(
   messageOf: (id: string) => string,
 ): CardPicture[] {
   const drawn = run.results
+    .map((reply) => ({ reply, note: noteFor(reply) }))
     .filter(
-      ({ blocks, composed }) =>
-        composed?.made === false ||
-        blocks.some((b) => b.type !== "quick_replies"),
+      ({ reply, note }) =>
+        note !== null || reply.blocks.some((b) => b.type !== "quick_replies"),
     )
-    .map(({ id, sample, message, text, blocks, composed }) => ({
+    .map(({ reply: { id, sample, message, text, blocks }, note }) => ({
       id: sample > 1 ? `${id}-${sample}` : id,
       message,
       text,
       blocks,
-      note:
-        composed?.made === false
-          ? `The server left a card out: ${composed.refused}`
-          : null,
+      note,
     }));
   const lost = run.noReply.map(({ id }) => ({
     id,

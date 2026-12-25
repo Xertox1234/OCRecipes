@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { act, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { PictureStep } from "@shared/lib/card-pictures";
 import { renderComponent } from "../../../test/utils/render-component";
+import { reactProps } from "../../../test/utils/react-props";
 import CardResultsScreen from "../CardResultsScreen";
 
 vi.mock("@/hooks/useHeaderContentInset", () => ({
@@ -20,7 +22,7 @@ const WEEK: CoachBlock = {
 };
 const step = (id: string, extra = {}): PictureStep => ({
   done: false,
-  now: "2027-02-10T22:30:00Z",
+  now: "2027-02-10T15:30:00",
   y: 0,
   picture: {
     id,
@@ -41,6 +43,11 @@ const goBack = vi.hoisted(() => vi.fn());
 vi.mock("@react-navigation/native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@react-navigation/native")>()),
   useNavigation: () => ({ goBack }),
+}));
+const queue = vi.hoisted(() => ({ waiting: [] as unknown[] }));
+vi.mock("@/lib/offline-queue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/offline-queue")>()),
+  loadQueue: () => queue.waiting,
 }));
 vi.mock("@/hooks/useBottomBudget", () => ({ useBottomBudget: () => 0 }));
 
@@ -72,6 +79,37 @@ describe("CardResultsScreen", () => {
     expect(new Date().getFullYear()).not.toBe(2027);
   });
 
+  it("does not move the clock while food logs wait to be sent", async () => {
+    // They would look weeks old, and be dropped.
+    queue.waiting = [{}];
+    renderComponent(<CardResultsScreen />);
+    await wait(0);
+    queue.waiting = [];
+    expect(screen.getByText(/waiting to be sent/)).toBeTruthy();
+    expect(fetched).not.toHaveBeenCalled();
+    expect(new Date().getFullYear()).not.toBe(2027);
+    answer(step("one"));
+    await act(async () => screen.getByText("Try again").click());
+    expect(screen.getByText("asked one")).toBeTruthy();
+  });
+
+  it("lets no tap change a card, and marks what was read meanwhile as old", async () => {
+    answer(step("week", { blocks: [WEEK] }));
+    const client = new QueryClient();
+    client.setQueryData(["/api/x"], 1);
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <CardResultsScreen />
+      </QueryClientProvider>,
+    );
+    await wait(0);
+    const turn = screen.getByTestId("card-results-turn");
+    expect(reactProps(turn).pointerEvents).toBe("none");
+    expect(client.getQueryState(["/api/x"])?.isInvalidated).toBe(false);
+    unmount();
+    expect(client.getQueryState(["/api/x"])?.isInvalidated).toBe(true);
+  });
+
   it("asks for the next once it has settled, until there is none", async () => {
     answer(step("one"));
     answer(step("two"));
@@ -80,7 +118,9 @@ describe("CardResultsScreen", () => {
     await wait(0);
     expect(screen.getByText("asked one")).toBeTruthy();
     await wait(1200);
-    expect(fetched.mock.calls[1][0]).toMatch(/\/step\?height=\d+&view=\d+$/);
+    expect(fetched.mock.calls[1][0]).toMatch(
+      /\/step\?height=\d+&view=\d+&look=light$/,
+    );
     expect(screen.getByText("asked two")).toBeTruthy();
     expect(screen.queryByText("asked one")).toBeNull();
     await wait(1200);

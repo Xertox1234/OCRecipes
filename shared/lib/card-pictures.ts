@@ -15,7 +15,10 @@ export interface CardPicture {
   note: string | null;
 }
 
-/** What the script answers: draw this, scrolled to here, or stop. */
+/**
+ * What the script answers: draw this, scrolled to here, or stop. `now` is the
+ * eval's local date and time with no zone, so any device shows the eval's day.
+ */
 export type PictureStep =
   | { done: true }
   | { done: false; now: string; picture: CardPicture; y: number };
