@@ -8,16 +8,15 @@ import {
 /**
  * `GET /api/user/ai-sends`. An app older than the server can meet a name it
  * doesn't know: it becomes "other", so the entry never looks complete when
- * it isn't.
+ * it isn't. In the order of the shared list, "other" last: an entry merged
+ * from several requests has them in any order.
  */
 const names = <T extends string>(known: readonly T[]) =>
-  z
-    .array(z.string())
-    .transform((list): (T | "other")[] => [
-      ...new Set(
-        list.map((name) => known.find((one) => one === name) ?? "other"),
-      ),
-    ]);
+  z.array(z.string()).transform((list): (T | "other")[] => {
+    const named: (T | "other")[] = known.filter((one) => list.includes(one));
+    const isAllKnown = named.length === new Set(list).size;
+    return isAllKnown ? named : [...named, "other"];
+  });
 
 export const aiSendEntrySchema = z.object({
   id: z.number().int(),

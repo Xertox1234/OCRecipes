@@ -83,6 +83,47 @@ describe("useAiSends", () => {
     expect(result.current.more).toBe("idle");
   });
 
+  it("says when the list it shows could not be refreshed", async () => {
+    answer(page([1]));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.isOutdated).toBe(false);
+    apiRequest.mockRejectedValueOnce(new Error("no"));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.isOutdated).toBe(true));
+    expect(result.current.sends).toHaveLength(1);
+    answer(page([2, 1]));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.sends).toHaveLength(2));
+    expect(result.current.isOutdated).toBe(false);
+  });
+
+  it("doesn't call an old empty list empty until a new read says so", async () => {
+    answer(page([]));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    let fail = (_: Error) => {};
+    apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.status).toBe("loading"));
+    act(() => fail(new Error("no")));
+    await waitFor(() => expect(result.current.status).toBe("failed"));
+  });
+
+  it("offline at the end of a page, says so, and goes on when asked", async () => {
+    answer(page([5], 5));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    act(() => onlineManager.setOnline(false));
+    act(() => result.current.loadMore());
+    expect(result.current.more).toBe("failed");
+    act(() => onlineManager.setOnline(true));
+    answer(page([4]));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.sends).toHaveLength(2));
+    expect(result.current.more).toBe("idle");
+  });
+
   it("is not kept on the phone", async () => {
     answer(page([1]));
     const { result, queryClient } = setup();

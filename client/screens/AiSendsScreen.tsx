@@ -13,11 +13,11 @@ import { Feather } from "@expo/vector-icons";
 
 import {
   BY_APP,
-  OCCASION_WORDS,
   type SendRow,
   entryLabel,
   entrySummary,
   entryTime,
+  occasionWords,
   sendRows,
 } from "@/components/ai-sends/ai-sends-utils";
 import { Button } from "@/components/Button";
@@ -29,6 +29,7 @@ import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useAiSends } from "@/hooks/useAiSends";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { useTheme } from "@/hooks/useTheme";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type { ProfileStackParamList } from "@/navigation/ProfileStackNavigator";
@@ -50,7 +51,7 @@ function EntryRow({
   // Beside the words at the accessibility text sizes, the time would leave
   // them a few letters wide.
   const stacked = stackCardRow(useWindowDimensions().fontScale);
-  const { title, icon, byApp } = OCCASION_WORDS[entry.occasion];
+  const { title, icon, byApp } = occasionWords(entry);
   const time = (
     <ThemedText type="caption" style={{ color: theme.textSecondary }}>
       {entryTime(entry.createdAt, tz)}
@@ -129,7 +130,10 @@ export default function AiSendsScreen() {
   const navigation = useNavigation<Nav>();
   const headerInset = useHeaderContentInset(Spacing.lg);
   const bottomBudget = useBottomBudget();
-  const { status, sends, hasMore, more, loadMore, retry } = useAiSends();
+  const { status, sends, isOutdated, hasMore, more, loadMore, retry } =
+    useAiSends();
+  // The screen stays open behind the Coach's tab.
+  useRefreshOnFocus(retry);
   const tz = getDeviceTimezone();
   const rows = useMemo(() => sendRows(sends, new Date(), tz), [sends, tz]);
   const quiet = { color: theme.textSecondary };
@@ -155,7 +159,12 @@ export default function AiSendsScreen() {
         message="Couldn't load older entries. Check your connection."
         onPress={loadMore}
       />
-    ) : hasMore ? undefined : (
+    ) : hasMore ? (
+      // Scrolling to the end loads them; this is for when that didn't.
+      <Button variant="secondary" onPress={loadMore} style={styles.older}>
+        Load older entries
+      </Button>
+    ) : (
       <View>
         {sends.length === 0 ? (
           <ThemedText type="body" style={styles.nothing}>
@@ -192,10 +201,18 @@ export default function AiSendsScreen() {
         )
       }
       ListHeaderComponent={
-        <ThemedText type="small" style={quiet}>
-          What OCRecipes sent to AI companies for you in the last 90 days. Your
-          words and photos aren&apos;t copied here.
-        </ThemedText>
+        <View>
+          <ThemedText type="small" style={quiet}>
+            What OCRecipes sent to AI companies for you in the last 90 days.
+            Your words and photos aren&apos;t copied here.
+          </ThemedText>
+          {isOutdated ? (
+            <TryAgain
+              message="Couldn't refresh this list. The newest entries may be missing."
+              onPress={retry}
+            />
+          ) : null}
+        </View>
       }
       ListFooterComponent={footer}
       // After a failure only the button asks again: else each scroll would.
@@ -252,6 +269,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: FontFamily.semiBold },
   failed: { gap: Spacing.md, marginTop: Spacing.lg },
   loading: { marginTop: Spacing.xl },
+  older: { marginTop: Spacing.lg },
   nothing: { marginTop: Spacing.xl },
   end: { marginTop: Spacing.lg },
 });

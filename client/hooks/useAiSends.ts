@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { onlineManager, useInfiniteQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "@/lib/query-client";
@@ -33,6 +33,7 @@ export function useAiSends() {
     isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
+    isRefetchError,
     fetchNextPage,
     refetch,
   } = useInfiniteQuery({
@@ -57,27 +58,43 @@ export function useAiSends() {
         : NONE,
     [data],
   );
-  const status: "loading" | "ready" | "failed" = data
+  // Offline, a read waits: not one to watch.
+  const isPaused = fetchStatus === "paused";
+  const hasFailed = isPaused || (isError && !isFetching);
+  // An old empty list proves nothing: the user may have asked the Coach since.
+  const isKnown = sends.length > 0 || (data && !hasFailed && !isFetching);
+  const status: "loading" | "ready" | "failed" = isKnown
     ? "ready"
-    : // Offline, a first read waits: not one to watch.
-      fetchStatus === "paused" || (isError && !isFetching)
+    : hasFailed
       ? "failed"
       : "loading";
-  const more: "idle" | "loading" | "failed" = isFetchingNextPage
-    ? "loading"
-    : isFetchNextPageError && !isFetching
+
+  const [isMoreOffline, setIsMoreOffline] = useState(false);
+  const more: "idle" | "loading" | "failed" =
+    isMoreOffline ||
+    (isFetchNextPageError && !isFetching) ||
+    (isFetchingNextPage && isPaused)
       ? "failed"
-      : "idle";
+      : isFetchingNextPage
+        ? "loading"
+        : "idle";
 
   const loadMore = useCallback(() => {
+    if (!hasNextPage || isFetching) return;
     // Offline it would wait for a connection, and the tap seem lost.
-    if (!hasNextPage || isFetching || !onlineManager.isOnline()) return;
-    void fetchNextPage();
+    const isOnline = onlineManager.isOnline();
+    setIsMoreOffline(!isOnline);
+    if (isOnline) void fetchNextPage();
   }, [hasNextPage, isFetching, fetchNextPage]);
 
   return {
     status,
     sends,
+    /** The entries shown are from before: reading them again failed. */
+    isOutdated:
+      sends.length > 0 &&
+      !isFetchingNextPage &&
+      (isPaused || (isRefetchError && !isFetching)),
     hasMore: hasNextPage,
     more,
     loadMore,

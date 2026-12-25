@@ -44,6 +44,26 @@ export const OCCASION_WORDS: Record<AiSendOccasion | "other", OccasionWords> = {
   other: { title: "Something newer than this app", icon: "help-circle" },
 };
 
+/**
+ * Covers are logged as pictures too, but only ever made on the user's tap.
+ * Only a cover's request holds a cookbook's name.
+ */
+const COVER: OccasionWords = {
+  title: "You asked for a cookbook cover",
+  icon: "image",
+};
+
+export const occasionWords = ({
+  occasion,
+  sent,
+}: Pick<AiSendEntry, "occasion" | "sent">): OccasionWords =>
+  occasion === "picture" && sent.includes("cookbook")
+    ? COVER
+    : OCCASION_WORDS[occasion];
+
+export const isByApp = (entry: AiSendEntry): boolean =>
+  occasionWords(entry).byApp ?? false;
+
 export const BY_APP = "Sent by the app";
 
 /** `short` is for the list, `line` for the entry itself. */
@@ -170,6 +190,14 @@ export function entrySummary({ sent, lookedUp }: AiSendEntry): string {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
+/** In the order the AI permission screen has them, unknown ones last. */
+export function companiesOf({ companies }: AiSendEntry): string[] {
+  const known = AI_RECIPIENTS.map((one) => one.name).filter((name) =>
+    companies.includes(name),
+  );
+  return [...new Set([...known, ...companies])];
+}
+
 /** What the company did, or null for one this app doesn't know. */
 export const companyRole = (name: string): string | null =>
   AI_RECIPIENTS.find((one) => one.name === name)?.role ?? null;
@@ -194,7 +222,7 @@ export const entryWhen = (instant: string, now: Date, tz: string): string =>
 
 /** A row as one stop for screen readers. */
 export function entryLabel(entry: AiSendEntry, tz: string): string {
-  const { title, byApp } = OCCASION_WORDS[entry.occasion];
+  const { title, byApp } = occasionWords(entry);
   return [
     title,
     byApp ? BY_APP : null,

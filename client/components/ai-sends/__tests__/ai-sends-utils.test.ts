@@ -4,12 +4,14 @@ import {
   AI_SENT_KINDS,
 } from "@shared/lib/ai-sends";
 import { AI_RECIPIENTS } from "@shared/lib/ai-sharing";
-import type { AiSendEntry } from "@shared/schemas/ai-sends";
+import { type AiSendEntry, aiSendEntrySchema } from "@shared/schemas/ai-sends";
 
 import {
   OCCASION_WORDS,
+  companiesOf,
   companyRole,
   entryLabel,
+  isByApp,
   entrySummary,
   entryWhen,
   lookedUpLines,
@@ -81,6 +83,35 @@ describe("the words of an entry", () => {
     for (const { name, role } of AI_RECIPIENTS)
       expect(companyRole(name)).toBe(role);
     expect(companyRole("Someone New")).toBeNull();
+  });
+});
+
+describe("an entry of several requests", () => {
+  // Merging them, the database gives the names back in any order.
+  const merged = aiSendEntrySchema.parse({
+    ...entry(),
+    sent: ["allergies", "newer_name", "goals", "message"],
+    lookedUp: ["pantry", "food_log"],
+    companies: ["Someone New", "OpenRouter"],
+  });
+
+  it("lists what was sent in the same order every time", () => {
+    expect(merged.sent).toEqual(["message", "goals", "allergies", "other"]);
+    expect(merged.lookedUp).toEqual(["food_log", "pantry"]);
+    expect(companiesOf(merged)).toEqual(["OpenRouter", "Someone New"]);
+  });
+});
+
+describe("who started it", () => {
+  it("is the user for a cookbook cover, and the app for a recipe picture", () => {
+    const cover = entry({ occasion: "picture", sent: ["cookbook", "request"] });
+    expect(isByApp(cover)).toBe(false);
+    expect(entryLabel(cover, TZ)).toMatch(/^You asked for a cookbook cover\. /);
+    expect(entryLabel(cover, TZ)).not.toContain("Sent by the app");
+    expect(isByApp(entry({ occasion: "picture", sent: ["recipe"] }))).toBe(
+      true,
+    );
+    expect(isByApp(entry())).toBe(false);
   });
 });
 

@@ -4,10 +4,11 @@ import { type RouteProp, useRoute } from "@react-navigation/native";
 
 import {
   BY_APP,
-  OCCASION_WORDS,
+  companiesOf,
   companyRole,
   entryWhen,
   lookedUpLines,
+  occasionWords,
   sentLines,
 } from "@/components/ai-sends/ai-sends-utils";
 import { ThemedText } from "@/components/ThemedText";
@@ -68,7 +69,7 @@ export default function AiSendScreen() {
     useRoute<RouteProp<ProfileStackParamList, "AiSend">>().params;
   const headerInset = useHeaderContentInset(Spacing.lg);
   const bottomBudget = useBottomBudget();
-  const { title, byApp } = OCCASION_WORDS[entry.occasion];
+  const { title, byApp } = occasionWords(entry);
 
   return (
     <ScrollView
@@ -98,7 +99,7 @@ export default function AiSendScreen() {
       />
       <Section
         title="Who received it"
-        lines={entry.companies.map((name) => ({
+        lines={companiesOf(entry).map((name) => ({
           text: name,
           detail: companyRole(name),
         }))}

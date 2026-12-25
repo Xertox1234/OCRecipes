@@ -7,12 +7,14 @@ import { renderComponent } from "../../../test/utils/render-component";
 import AiSendScreen from "../AiSendScreen";
 import AiSendsScreen from "../AiSendsScreen";
 
-const { log, navigate, params } = vi.hoisted(() => ({
+const { focus, log, navigate, params } = vi.hoisted(() => ({
+  focus: vi.fn(),
   log: { value: {} as Record<string, unknown> },
   navigate: vi.fn(),
   params: { value: {} as Record<string, unknown> },
 }));
 vi.mock("@/hooks/useAiSends", () => ({ useAiSends: () => log.value }));
+vi.mock("@/hooks/useRefreshOnFocus", () => ({ useRefreshOnFocus: focus }));
 vi.mock("@/lib/timezone", () => ({
   getDeviceTimezone: () => "America/Phoenix",
 }));
@@ -39,6 +41,7 @@ const show = (over: Record<string, unknown> = {}) => {
     sends: [entry()],
     hasMore: false,
     more: "idle",
+    isOutdated: false,
     loadMore,
     retry,
     ...over,
@@ -90,6 +93,25 @@ describe("AiSendsScreen", () => {
     expect(screen.queryByText(/Nothing has been sent/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalled();
+  });
+
+  it("reads again when the user comes back to it", () => {
+    show();
+    expect(focus).toHaveBeenCalledWith(retry);
+  });
+
+  it("says when what it shows may be old", () => {
+    show({ isOutdated: true });
+    expect(screen.getByText("You asked the Coach")).toBeTruthy();
+    expect(screen.getByText(/Couldn't refresh this list/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it("never just stops when there is more", () => {
+    show({ hasMore: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load older entries" }));
+    expect(loadMore).toHaveBeenCalled();
   });
 
   it("says older entries failed, and keeps the ones it has", () => {
