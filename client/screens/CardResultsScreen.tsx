@@ -12,6 +12,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   QueryClient,
   QueryClientProvider,
@@ -55,7 +56,12 @@ const CHOICES: AdjustChoicesStore = new Map();
 async function fetchStep(query: string): Promise<PictureStep | null> {
   try {
     const res = await fetch(STEP_URL + query);
-    return (await res.json()) as PictureStep;
+    const step = (await res.json()) as PictureStep;
+    // A bad date would break the clock of the whole app.
+    const usable =
+      step.done === true ||
+      (Number.isFinite(Date.parse(step.now)) && !!step.picture);
+    return usable ? step : null;
   } catch {
     return null;
   }
@@ -81,7 +87,8 @@ export default function CardResultsScreen() {
   const navigation = useNavigation();
   const budget = useBottomBudget();
   // On iOS the screen opens over the floating Coach button; not on Android.
-  const bottom = Platform.OS === "ios" ? Spacing.lg : budget;
+  const insets = useSafeAreaInsets();
+  const bottom = Platform.OS === "ios" ? insets.bottom + Spacing.lg : budget;
   const [client] = useState(quietClient);
   const [step, setStep] = useState<PictureStep | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -153,6 +160,7 @@ export default function CardResultsScreen() {
   return (
     <ScrollView
       ref={scroll}
+      accessibilityViewIsModal
       style={{ backgroundColor: theme.backgroundRoot }}
       contentContainerStyle={[
         styles.content,

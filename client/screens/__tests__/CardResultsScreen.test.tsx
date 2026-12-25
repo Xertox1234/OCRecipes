@@ -51,6 +51,8 @@ vi.mock("@/lib/offline-queue", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/useBottomBudget", () => ({ useBottomBudget: () => 0 }));
 
+const realDate = globalThis.Date;
+
 describe("CardResultsScreen", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -72,11 +74,11 @@ describe("CardResultsScreen", () => {
     expect(screen.getByText("asked week")).toBeTruthy();
     expect(screen.getByText("a note")).toBeTruthy();
     expect(document.body.textContent).toMatch(/985/);
-    expect(new Date().getFullYear()).toBe(2027);
+    expect(new Date().toDateString()).toBe("Wed Feb 10 2027");
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/queryFn/);
     unmount();
-    expect(new Date().getFullYear()).not.toBe(2027);
+    expect(globalThis.Date).toBe(realDate);
   });
 
   it("does not move the clock while food logs wait to be sent", async () => {
@@ -87,10 +89,18 @@ describe("CardResultsScreen", () => {
     queue.waiting = [];
     expect(screen.getByText(/waiting to be sent/)).toBeTruthy();
     expect(fetched).not.toHaveBeenCalled();
-    expect(new Date().getFullYear()).not.toBe(2027);
+    expect(globalThis.Date).toBe(realDate);
     answer(step("one"));
     await act(async () => screen.getByText("Try again").click());
     expect(screen.getByText("asked one")).toBeTruthy();
+  });
+
+  it("does not move the clock for an answer that is not the script's", async () => {
+    fetched.mockResolvedValueOnce({ json: async () => ({ ok: true }) });
+    renderComponent(<CardResultsScreen />);
+    await wait(0);
+    expect(globalThis.Date).toBe(realDate);
+    expect(screen.getByText(/No picture script/)).toBeTruthy();
   });
 
   it("lets no tap change a card, and marks what was read meanwhile as old", async () => {

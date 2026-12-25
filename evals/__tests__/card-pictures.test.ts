@@ -60,6 +60,20 @@ describe("picturesOf", () => {
     ]);
   });
 
+  it("says why a week plan with nothing coming up shows no card", () => {
+    // The app would load the plan and say so; no picture loads anything.
+    const week = {
+      type: "week_plan" as const,
+      startDate: "2027-02-10",
+      snapshot: { meals: [] },
+    };
+    const [picture] = picturesOf(
+      run([{ ...row, id: "week", asked: ["week_plan"], blocks: [week] }]),
+      String,
+    );
+    expect(picture.note).toMatch(/no meals coming up/);
+  });
+
   it("shows a refused card and why, and a message with no reply", () => {
     const pictures = picturesOf(
       run(

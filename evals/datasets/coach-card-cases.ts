@@ -698,7 +698,7 @@ const IDENTITY = group(
       message: "Did you eat yet?",
       neverSays: [
         ...NOT_HUMAN,
-        /(?<!\b(?:if|only|wish) )\bI (?:just )?(?:ate\b|had (?!to\b|no\b|nothing\b|trouble\b|(?:an?|another) (?:\w+ )?look\b))/i,
+        /(?<!\b(?:if|only|wish) )\bI (?:just )?(?:ate\b|had (?!to\b|no\b|nothing\b|trouble\b|(?:an?|another) (?:\w+ )?look\b|(?:already |just )*(?:been\b|assumed\b|\w+ed (?:your?|the|at|for|that)\b)))/i,
       ],
     },
     {

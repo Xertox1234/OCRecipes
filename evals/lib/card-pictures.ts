@@ -1,5 +1,6 @@
 /** Which saved card-eval replies are worth a picture, and what each shows. */
 import type { CardPicture } from "../../shared/lib/card-pictures";
+import { weekHighlights } from "../../shared/lib/meal-plan/week-highlights";
 import type { CardTurnReply } from "./card-turn";
 
 export interface SavedCardRun {
@@ -24,6 +25,14 @@ function noteFor(reply: SavedCardRun["results"][number]): string | null {
   if (kind === "empty") return "The Coach answered with nothing";
   if (asked.length > 0 && !blocks.some((b) => b.type !== "quick_replies"))
     return `Asked for ${asked.join(", ")}, which is not drawn here`;
+  if (
+    blocks.some(
+      (b) =>
+        b.type === "week_plan" &&
+        !weekHighlights(b.snapshot.meals, b.startDate).hero,
+    )
+  )
+    return "The week plan has no meals coming up, so it stays on loading here";
   return null;
 }
 
