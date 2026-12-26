@@ -60,8 +60,11 @@ export interface TurnContext {
    * so card text is never saved as a note. The same array on the free tier.
    */
   replyHistory: PromptMessage[];
-  /** The saved messages `replyHistory` holds, after trimming. */
-  replyMessageIds: number[];
+  /**
+   * What the look-back search leaves out: the saved messages `replyHistory`
+   * holds, after trimming, and the exchange a Regenerate is replacing.
+   */
+  searchExceptIds: number[];
   /** Non-opening-brief rows in `history`; ≤ 1 means the first user turn. */
   turnCount: number;
   questionHash: string | null;
@@ -140,7 +143,8 @@ export async function loadTurnContext(
   ] = await Promise.all([
     storage.getUserProfile(userId),
     storage.getDailySummary(userId, today, tz),
-    a.finderHistory ?? storage.getChatMessages(conversationId, 20, userId),
+    a.finderHistory ??
+      storage.getChatMessages(conversationId, 20, userId, params.replaced),
     proOnly(
       isCoachPro,
       () => storage.getDailyLogsInRange(userId, sevenDaysAgo, today),
@@ -267,6 +271,13 @@ export async function loadTurnContext(
   const replyMessageIds = keptRows
     .filter((_, i) => kept.has(untrimmed[i]))
     .map((m) => m.id);
+  const { replaced } = params;
+  const replacedIds =
+    replaced && params.historySearch
+      ? (await storage.getChatMessages(conversationId, 20, userId))
+          .map((m) => m.id)
+          .filter((id) => id >= replaced.from && id < replaced.before)
+      : [];
 
   // Check cache for predefined questions (no screenContext = universal answer).
   // Pro responses are excluded because they inject a per-user notebook and
@@ -290,7 +301,8 @@ export async function loadTurnContext(
     : null;
 
   let cachedResponse: string | null = null;
-  if (questionHash) {
+  // Asked again: they have that answer. The new one then takes its place.
+  if (questionHash && !params.replaced) {
     cachedResponse = await storage.getCoachCachedResponse(userId, questionHash);
   }
 
@@ -312,7 +324,7 @@ export async function loadTurnContext(
     context,
     messageHistory,
     replyHistory,
-    replyMessageIds,
+    searchExceptIds: [...replyMessageIds, ...replacedIds],
     turnCount,
     questionHash,
     cachedResponse,

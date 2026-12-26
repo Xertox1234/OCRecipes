@@ -3,6 +3,7 @@ import type { FinderAction } from "@shared/schemas/recipe-finder";
 import type { CoachChatUser } from "../coach-context-builder";
 import type { FinderFeatures } from "../recipe-finder";
 import type { AiCallContext } from "../../lib/ai-call-context";
+import type { ReplacedExchange } from "../../storage/chat-quota";
 
 /** SSE event yielded by the coach chat service. */
 export type CoachChatEvent =
@@ -38,6 +39,8 @@ export interface CoachChatParams {
   mainConversation?: boolean;
   screenContext?: string;
   warmUpId?: string;
+  /** Regenerate: the exchange this turn replaces, which the Coach never sees. */
+  replaced?: ReplacedExchange;
   isCoachPro: boolean;
   turnKey?: string;
   user: CoachChatUser;

@@ -18,7 +18,12 @@ export async function resolveFinderEntry(
   const { conversationId, userId, content, finder } = params;
   if (!finder || !params.isCoachPro) return { entry: null };
 
-  const recent = await storage.getChatMessages(conversationId, 20, userId);
+  const recent = await storage.getChatMessages(
+    conversationId,
+    20,
+    userId,
+    params.replaced,
+  );
   const entry = decideCoachFinderEntry(
     recent,
     content,

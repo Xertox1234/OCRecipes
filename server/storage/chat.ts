@@ -7,13 +7,13 @@ import {
 } from "@shared/schema";
 import type { ChatMessageReportReason } from "@shared/constants/chat-message-report";
 import { db } from "../db";
-import { eq, desc, and, sql, inArray, ilike } from "drizzle-orm";
+import { eq, desc, and, gte, lt, or, sql, inArray, ilike } from "drizzle-orm";
 import { escapeLike } from "./helpers";
 import {
   ConversationLimitError,
   MAX_CONVERSATIONS_PER_USER,
 } from "./chat-errors";
-import { lockUser } from "./chat-quota";
+import { lockUser, type ReplacedExchange } from "./chat-quota";
 import { insertChatMessage } from "./chat-search-lines";
 
 type ChatMessageRole = "user" | "assistant" | "system";
@@ -203,6 +203,8 @@ export async function getChatMessages(
   conversationId: number,
   limit = 100,
   userId: string,
+  /** Left out: the exchange a Regenerate is replacing. */
+  replaced?: ReplacedExchange,
 ): Promise<ChatMessage[]> {
   // Fetch the newest `limit` rows (desc, with an `id` tiebreak since rows
   // inserted in the same transaction can share a `createdAt`), then reverse
@@ -221,6 +223,12 @@ export async function getChatMessages(
       and(
         eq(chatMessages.conversationId, conversationId),
         eq(chatConversations.userId, userId),
+        replaced
+          ? or(
+              lt(chatMessages.id, replaced.from),
+              gte(chatMessages.id, replaced.before),
+            )
+          : undefined,
       ),
     )
     .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))

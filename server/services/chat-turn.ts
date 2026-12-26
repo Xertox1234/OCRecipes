@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import type { Response } from "express";
 import { storage } from "../storage";
+import type { ReplacedExchange } from "../storage/chat-quota";
 import {
   CoachProviderFailureError,
   EmptyCoachReplyError,
@@ -63,6 +64,7 @@ export interface TurnInput {
     screenContext?: string;
     warmUpId?: string;
     turnKey?: string;
+    regenerateOf?: number;
     /** Coach write cards (spec 2026-11-09) and the kinds the app draws. */
     writeCards?: CardRequest["writeCards"];
     cardKinds?: CardRequest["cardKinds"];
@@ -184,6 +186,8 @@ export async function runTurn(input: TurnInput): Promise<void> {
     await CONVERSATION_CONFIG[input.conversationType].stream(ctx);
 
     if (!state.aborted) {
+      // Before the app hears it is over: it re-reads the chat then.
+      await settleReplaced(ctx);
       // Coach v2 step 1: the id the reply's metadata.ai is saved under, so a
       // bug report can name the turn.
       sink.send(isCoachPath ? { done: true, requestId } : { done: true });
@@ -226,6 +230,7 @@ export async function runTurn(input: TurnInput): Promise<void> {
     } else {
       logger.error({ err: toError(error) }, "chat streaming error");
     }
+    if (!state.aborted) await settleReplaced(ctx);
     if (!state.aborted)
       sink.sendIfOpen({ error: "Failed to generate response" });
   } finally {
@@ -233,7 +238,41 @@ export async function runTurn(input: TurnInput): Promise<void> {
   }
 
   await settleAbortedCoachTurn(ctx);
+  // Last, once a stopped turn's partial answer is saved or refunded.
+  if (state.aborted) await settleReplaced(ctx);
   res.end();
+}
+
+/** Regenerate: the exchange this turn replaces. */
+function replacedExchange({
+  body,
+  userMessage,
+}: TurnInput): ReplacedExchange | undefined {
+  return body.regenerateOf === undefined
+    ? undefined
+    : { from: body.regenerateOf, before: userMessage.id };
+}
+
+/**
+ * Ends a Regenerate (`settleRegenerate`). A failure leaves both exchanges in
+ * the chat, which loses nothing.
+ */
+async function settleReplaced(ctx: TurnContext): Promise<void> {
+  const replaced = replacedExchange(ctx);
+  if (!replaced) return;
+  try {
+    await storage.settleRegenerate(
+      ctx.req.userId,
+      ctx.conversationId,
+      replaced,
+      ctx.coachTurnKey,
+    );
+  } catch (err) {
+    logger.error(
+      { err: toError(err), conversationId: ctx.conversationId },
+      "failed to settle a regenerated coach turn",
+    );
+  }
 }
 
 async function streamCoachTurn(ctx: TurnContext): Promise<void> {
@@ -266,6 +305,7 @@ async function streamCoachTurn(ctx: TurnContext): Promise<void> {
     mainConversation: isMainCoachConversation(ctx.conversation),
     screenContext: ctx.body.screenContext,
     warmUpId: ctx.body.warmUpId,
+    replaced: replacedExchange(ctx),
     ...cardTurnFlags(ctx.body, features, familyPlanningEnabled),
     historySearch,
     liveCard: ctx.body.liveCard,
