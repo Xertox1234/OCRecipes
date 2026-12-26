@@ -135,6 +135,7 @@ export async function addGroceryItemToPantryAtomically(
   groceryListId: number,
 ): Promise<PantryItem | undefined | "limit_reached"> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, item.userId);
     const room = await lockPantryAndGetRoom(tx, item.userId);
     if (room < 1) return "limit_reached";
     const [claimed] = await tx

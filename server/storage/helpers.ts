@@ -118,9 +118,12 @@ export function getMonthBounds(
 
 /**
  * Holds the user's row, so an account delete waits for this transaction.
- * Take it before any other row: a delete takes the users row first and then
- * the rows that hang on it, and a write that already held one of those would
- * deadlock with it. False when the account is gone.
+ * Take it before the rows that go with the user (a foreign key cascade): the
+ * delete takes the users row first, so a write that already held one of those
+ * would deadlock with it. False when the account is gone.
+ *
+ * Not for the user's own community recipes or store purchases: `deleteUser`
+ * changes those before the users row, so holding this first would deadlock.
  *
  * Others may hold it at the same time, so don't ask for FOR UPDATE on the
  * users row later in the transaction: two writers would wait for each other.

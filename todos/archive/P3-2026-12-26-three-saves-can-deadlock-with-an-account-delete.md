@@ -33,4 +33,4 @@ The Coach's saves had this fault and now take the user's row first with `holdUse
 ### 2026-12-26
 
 - Filed from the review of PR 2589.
-- Done, with two more saves that had the same order: `addMealPlanItem` and `toggleFavouriteRecipe`.
+- Done, with four more saves that had the same order: `addMealPlanItem`, `addGroceryItemToPantryAtomically`, `updateGroceryListItemAmountForUser` and starring a personal recipe.

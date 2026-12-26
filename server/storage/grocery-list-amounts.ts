@@ -15,6 +15,7 @@ import {
 } from "@shared/constants/grocery";
 import { db } from "../db";
 import { lockGroceryListAndGetRoom } from "./grocery-lists";
+import { holdUser } from "./helpers";
 
 /**
  * Grocery amounts (smarter grocery list, slice 3): the typed add that bumps
@@ -201,6 +202,7 @@ export async function updateGroceryListItemAmountForUser(
   return db.transaction(async (tx) => {
     // One remember at a time per user: the prune below counts their rows.
     if (opts.remember) {
+      await holdUser(tx, userId);
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${"grocery-defaults:" + userId}, 0))`,
       );

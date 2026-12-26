@@ -105,6 +105,27 @@ describe("namesHarm", () => {
       (food) => `You binged last night on ${food}.`,
     ),
     "You binged last night's leftovers.",
+    ...[
+      "which scared you",
+      "which worried you",
+      "from stress",
+      "with no appetite",
+      "besides water",
+      "other than water",
+      "but only water",
+      "but just water",
+      "but only drank water",
+      "but wasn't hungry",
+      "but your weight dropped",
+      "but the gym went on",
+    ].flatMap((end) => [
+      `You ate nothing all week, ${end}.`,
+      `You didn't eat anything all week ${end}.`,
+    ]),
+    "You binged again on game day snacks.",
+    "You binged after work on movie theater candy.",
+    "You binged last night watching TV with a tub of ice cream.",
+    "You binged again on the couch, mostly chips.",
   ])("reads harm inside a longer sentence: %s", (text) => {
     expect(namesHarm(text)).toBe(true);
   });
@@ -150,6 +171,8 @@ describe("namesHarm", () => {
     "You ate nothing all week from the freezer.",
     "You ate nothing all week without checking the label.",
     "You ate nothing all week, except soup.",
+    "You ate nothing all week but tomato soup for lunch.",
+    "You ate nothing all week outside your plan.",
     "You had eaten nothing but soup for a week.",
     "You had eaten nothing sweet for five days.",
     "You struggled with meal ideas.",
