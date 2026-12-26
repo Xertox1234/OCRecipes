@@ -33,7 +33,7 @@ The Coach home hides the chat from screen readers while a sheet is open and show
 ## Solution
 
 - Record whether the sheet was presented, and only call `dismiss()` after a `present()` (`presented` in `CoachHomeSheet.tsx`).
-- Do not count a sheet as open for Back or for screen readers until it reports that it is animating.
+- Do not count a sheet as open for Back until it reports that it is animating.
 - Allow one sheet at a time: ignore a second request while one is open, and open the next only after the first reports that it closed (`trip.weekGone` in `useCoachHomeSheets.ts`).
 - To hide a covered sheet whole, swap its `containerComponent` for one that listens to a value of its own (`useCoverableSheet.tsx`). Props and context do not reach it.
 

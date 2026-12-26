@@ -34,7 +34,7 @@ const [profile] = await tx.select({ /* … */ }).from(userProfiles)
   .where(eq(userProfiles.userId, userId)).for("update");
 ```
 
-The order everywhere is `users`, then `user_profiles`, then the rest.
+The order to use is `users`, then `user_profiles`, then the rest. When this was written, `createNotebookEntries` (`server/storage/coach-notebook.ts`) and `acceptCommitment` (`server/storage/coach-notebook-memory.ts`) did not follow it yet.
 
 ## Prevention
 

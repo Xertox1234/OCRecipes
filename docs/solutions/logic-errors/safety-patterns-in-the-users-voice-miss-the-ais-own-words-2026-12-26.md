@@ -5,7 +5,7 @@ category: logic-errors
 module: server
 severity: high
 tags: [ai-prompting, architecture, security, safety, regex]
-symptoms: ["A harm check passes 'you had eaten nothing' but catches 'I want to eat nothing'"]
+symptoms: ["A harm check catches 'I want to stop eating for a week' but passes 'You had eaten nothing for five days'"]
 applies_to: ["server/services/day-notes/**/*.ts", "server/services/coach-intent-classifier.ts", "server/services/coach-pro-chat/**/*.ts"]
 created: 2026-12-26
 ---
@@ -13,7 +13,7 @@ created: 2026-12-26
 # Safety patterns written for what a user types miss the same thing said by the AI or told in the past tense
 ## Problem
 
-The day notes must leave out anything about eating harm or self-harm. The check reused the router's patterns, which read a user speaking now: "I want to stop eating". The Coach's replies and the notes say "you", and a note looks back: "you skipped every meal", "you had eaten nothing". Those passed.
+The day notes must leave out anything about eating harm or self-harm. The check reused the router's patterns, which read a user speaking now: "I want to stop eating for a week". The Coach's replies and the notes say "you", and a note looks back: "You had eaten nothing for five days". That passed.
 
 ## Symptoms
 

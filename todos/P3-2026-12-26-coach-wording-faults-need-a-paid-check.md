@@ -8,6 +8,7 @@ assignee:
 labels: [deferred, ai-prompting, coach]
 github_issue:
 human_led: true
+blocked_reason: "Needs a paid eval run; the owner approves the price first"
 ---
 
 # Coach wording faults seen in the card eval, to fix with a paid check
