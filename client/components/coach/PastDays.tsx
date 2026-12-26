@@ -226,12 +226,11 @@ export function PastDays() {
               </Button>
             </>
           ) : (
-            data.enabled &&
-            !data.waitingFor && (
-              <ThemedText type="small" style={{ color: theme.textSecondary }}>
-                No notes yet. The first one comes the day after you chat.
-              </ThemedText>
-            )
+            <ThemedText type="small" style={{ color: theme.textSecondary }}>
+              {data.enabled && !data.waitingFor
+                ? "No notes yet. The first one comes the day after you chat."
+                : "No notes yet."}
+            </ThemedText>
           )}
         </>
       )}

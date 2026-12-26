@@ -197,6 +197,15 @@ describe("Past days", () => {
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it.each([
+    ["off", { enabled: false }],
+    ["waiting", { waitingFor: "ai" as const }],
+  ])("promises no first note while it is %s", async (_, now) => {
+    saved = { ...saved, ...now, notes: [] };
+    show();
+    expect(await screen.findByText("No notes yet.")).toBeTruthy();
+  });
+
   it("shows four days, then the rest", async () => {
     saved = {
       ...saved,
