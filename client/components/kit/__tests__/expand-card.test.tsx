@@ -132,6 +132,12 @@ describe("ExpandCard", () => {
     expect(focus).not.toHaveBeenCalled();
   });
 
+  it("offers no retry when a failed part cannot be retried", () => {
+    draw({ startsOpenAt: "a", parts: [{ ...PARTS[0], state: "failed" }] });
+    expect(screen.getByText("This didn't load.")).toBeDefined();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
   it("keeps a part that failed or is loading to itself", () => {
     const onRetry = vi.fn();
     draw({

@@ -232,6 +232,10 @@ function Part({ part, stacked, shown, open, animate, onPress }: PartProps) {
                 <SkeletonBox width="70%" height={12} />
               </SkeletonProvider>
             </View>
+          ) : state === "failed" && !part.onRetry ? (
+            <View style={styles.failed}>
+              <ThemedText type="small">{"This didn't load."}</ThemedText>
+            </View>
           ) : state === "failed" ? (
             <Pressable
               onPress={() => {
