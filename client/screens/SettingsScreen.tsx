@@ -34,6 +34,7 @@ import {
   WITHDRAW_HEALTH_CONSENT_PROMPT,
   type CoachNotesChoice,
 } from "@/lib/health-consent";
+import { useDayNotes } from "@/hooks/useDayNotes";
 import { useNotebookEntries } from "@/hooks/useNotebook";
 import { AI_SHARING_OFF_PROMPT } from "@shared/lib/ai-sharing";
 import { useAiSharing } from "@/hooks/useAiSharing";
@@ -104,6 +105,12 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
   { id: "tasteProfile", icon: "star", label: "Taste Profile" },
   { id: "goals", icon: "target", label: "Nutrition Goals" },
   { id: "coachReminders", icon: "bell", label: "Coach Reminders" },
+  {
+    id: "coachKnows",
+    icon: "book-open",
+    label: "What Coach knows",
+    subtitle: "Its notes about you and your past days",
+  },
   { id: "subscription", icon: "credit-card", label: "Subscription" },
   { id: "signInMethods", icon: "key", label: "Sign-in methods" },
   { id: "changeEmail", icon: "mail", label: "Change Email" },
@@ -235,7 +242,9 @@ export default function SettingsScreen() {
   // archived and rejected notes, which Coach never reads: an account with
   // only those is not asked and keeps them.
   const { data: coachNotes } = useNotebookEntries();
-  const hasNoCoachNotes = coachNotes !== undefined && coachNotes.length === 0;
+  const { data: dayNotes } = useDayNotes();
+  const hasNoCoachNotes =
+    coachNotes?.length === 0 && dayNotes?.notes.length === 0;
   const [notesQuestionDue, setNotesQuestionDue] = useState(false);
   useEffect(() => {
     if (!notesQuestionDue || isOpen) return;
@@ -367,6 +376,9 @@ export default function SettingsScreen() {
           break;
         case "coachReminders":
           navigation.navigate("CoachReminders");
+          break;
+        case "coachKnows":
+          navigation.navigate("NotebookScreen");
           break;
         case "aiSends":
           navigation.navigate("AiSends");

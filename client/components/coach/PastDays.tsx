@@ -26,8 +26,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type { DayNotesResponse } from "@shared/schemas/day-notes";
 
-/** As many as the Coach gets with a message; the rest on a tap. */
-const DAYS_SHOWN = 7;
+/** The notebook follows below; the rest on a tap. */
+const DAYS_SHOWN = 4;
 
 const HINT =
   "Coach writes a short note about each day you chat, so it can pick up where you left off.";
@@ -95,6 +95,20 @@ export function PastDays() {
 
   return (
     <View style={styles.section}>
+      {data && isPro && (
+        <View
+          style={[styles.card, { backgroundColor: theme.backgroundSecondary }]}
+        >
+          <Toggle
+            label="Remember past days"
+            hint={
+              data.enabled && data.waitingFor ? WAITING[data.waitingFor] : HINT
+            }
+            value={data.enabled}
+            onChange={(next) => switchNotes(next)}
+          />
+        </View>
+      )}
       <ThemedText
         type="caption"
         style={[styles.title, { color: theme.textSecondary }]}
@@ -119,25 +133,7 @@ export function PastDays() {
         </>
       ) : (
         <>
-          {isPro ? (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: theme.backgroundSecondary },
-              ]}
-            >
-              <Toggle
-                label="Remember past days"
-                hint={
-                  data.enabled && data.waitingFor
-                    ? WAITING[data.waitingFor]
-                    : HINT
-                }
-                value={data.enabled}
-                onChange={(next) => switchNotes(next)}
-              />
-            </View>
-          ) : (
+          {!isPro && (
             <ThemedText type="small" style={{ color: theme.textSecondary }}>
               Without Pro, Coach doesn&apos;t use these notes or write new ones.
             </ThemedText>
@@ -230,7 +226,7 @@ export function PastDays() {
 const olderLabel = (n: number) => `Show ${n} older ${n === 1 ? "day" : "days"}`;
 
 const styles = StyleSheet.create({
-  section: { gap: Spacing.sm },
+  section: { gap: Spacing.sm, paddingBottom: Spacing.lg },
   title: {
     fontFamily: FontFamily.semiBold,
     letterSpacing: 0.6,

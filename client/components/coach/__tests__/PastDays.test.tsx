@@ -177,7 +177,16 @@ describe("Past days", () => {
     expect(await screen.findByText(/No notes yet/)).toBeTruthy();
   });
 
-  it("shows seven days, then the rest", async () => {
+  // As drawn: the switch, then the notes.
+  it("starts with the switch", async () => {
+    show();
+    const position = (await theSwitch()).compareDocumentPosition(
+      screen.getByRole("header"),
+    );
+    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows four days, then the rest", async () => {
     saved = {
       ...saved,
       notes: Array.from({ length: 9 }, (_, i) => ({
@@ -186,9 +195,9 @@ describe("Past days", () => {
       })),
     };
     show();
-    expect(await screen.findByText("Note 6.")).toBeTruthy();
-    expect(screen.queryByText("Note 7.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 older days" }));
+    expect(await screen.findByText("Note 3.")).toBeTruthy();
+    expect(screen.queryByText("Note 4.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 5 older days" }));
     expect(screen.getByText("Note 8.")).toBeTruthy();
   });
 

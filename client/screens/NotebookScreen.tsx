@@ -24,7 +24,12 @@ import { PastDays } from "@/components/coach/PastDays";
 import { ThemedText } from "@/components/ThemedText";
 import { EmptyState, OfflineEmptyState } from "@/components/EmptyState";
 import { isPausedWithoutData } from "@/components/empty-state-utils";
-import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
+} from "@/constants/theme";
 import {
   groupForPage,
   type PageItem,
@@ -269,7 +274,13 @@ export default function NotebookScreen() {
       ]}
     >
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <ThemedText type="h4">What Coach knows</ThemedText>
+        <ThemedText
+          type="h4"
+          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+          style={styles.title}
+        >
+          What Coach knows
+        </ThemedText>
         <View style={styles.headerActions}>
           <PressableScale
             onPress={() => navigation.navigate("NotebookEntry", {})}
@@ -280,6 +291,7 @@ export default function NotebookScreen() {
             <View style={[styles.newBtn, { backgroundColor: theme.text }]}>
               <ThemedText
                 type="small"
+                maxScale={MAX_FONT_SCALE_CONSTRAINED}
                 style={[styles.newBtnText, { color: theme.backgroundRoot }]}
               >
                 + Add
@@ -305,6 +317,8 @@ export default function NotebookScreen() {
           { paddingBottom: insets.bottom + Spacing.lg },
         ]}
       >
+        {/* Loads on its own: an empty or failed notebook must not hide it. */}
+        <PastDays />
         {!isLoading && !isError && (
           <ThemedText
             type="small"
@@ -315,8 +329,6 @@ export default function NotebookScreen() {
           </ThemedText>
         )}
         {body}
-        {/* Loads on its own: an empty or failed notebook must not hide it. */}
-        <PastDays />
         {hasEntries && (
           <Pressable
             onPress={handleClear}
@@ -346,6 +358,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  title: { flexShrink: 1 },
   headerActions: { flexDirection: "row", alignItems: "center" },
   newTarget: { minHeight: 44, justifyContent: "center" },
   closeBtn: {

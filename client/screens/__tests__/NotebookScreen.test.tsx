@@ -181,6 +181,15 @@ describe("What Coach knows", () => {
     expect(screen.getByTestId("past-days")).toBeTruthy();
   });
 
+  // Under a long notebook nobody would find the switch.
+  it("puts past days above the notebook", () => {
+    renderWith([entry(2, "preference", "User avoids dairy")]);
+    const position = screen
+      .getByTestId("past-days")
+      .compareDocumentPosition(screen.getByText("You avoid dairy"));
+    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("says that Clear everything takes the past days too", () => {
     const alert = vi.spyOn(Alert, "alert");
     alert.mockClear();
@@ -206,6 +215,13 @@ describe("What Coach knows", () => {
 // Accessibility audit 2026-11-21: + Add was a ~28pt pill and Close a 24pt
 // icon, both leaning on a hitSlop the header's bounds clip.
 describe("What Coach knows — header touch targets", () => {
+  // At the largest text the title pushed Close off this full-screen page.
+  it("lets the title give way to the buttons", () => {
+    renderWith([]);
+    const title = screen.getByText("What Coach knows");
+    expect(title.style.flexShrink).toBe("1");
+  });
+
   it.each(["Add something for Coach to know", "Close"])(
     "%s is a real 44pt box",
     (label) => {
