@@ -126,6 +126,7 @@ vi.mock("@/hooks/useNotebook", () => ({
     data: notebook.entries,
     isFetching: notebook.isFetching,
     isError: notebook.isError,
+    errorUpdateCount: notebook.failures,
     refetch: refetchNotes,
   }),
 }));
@@ -148,6 +149,7 @@ vi.mock("@/hooks/useDayNotes", () => ({
     data: notebook.days && { notes: notebook.days },
     isFetching: notebook.areDaysFetching,
     isError: notebook.areDaysFailed,
+    errorUpdateCount: notebook.dayFailures,
     refetch: refetchNotes,
   }),
 }));
@@ -184,6 +186,8 @@ const { healthConsent, notebook, mockWithdrawConsent, mockCheckAuth } =
       isError: false,
       areDaysFetching: false,
       areDaysFailed: false,
+      failures: 0,
+      dayFailures: 0,
       isPro: true,
     },
     healthConsent: { given: false },
@@ -694,7 +698,19 @@ describe("SettingsScreen — AI features", () => {
     ],
     ["shows it when a Free user's notes can't be read", { isError: true }, 1],
     ["shows it when the past days can't be read", { areDaysFailed: true }, 1],
+    // `isError` is false again meanwhile.
+    [
+      "keeps it while the failed notes are read again",
+      { entries: undefined, failures: 1 },
+      1,
+    ],
+    [
+      "keeps it while the failed past days are read again",
+      { days: undefined, dayFailures: 1 },
+      1,
+    ],
     ["hides it from a Free user without any", {}, 0],
+    ["hides it once a failed read found none", { failures: 1 }, 0],
   ])("%s", (_, has, shown) => {
     const before = { ...notebook };
     Object.assign(notebook, { isPro: false, entries: [], days: [] }, has);

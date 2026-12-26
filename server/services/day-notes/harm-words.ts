@@ -69,6 +69,8 @@ const PRESENT: Record<string, string> = {
   ceased: "cease",
   refused: "refuse",
   ate: "eat",
+  eaten: "eat",
+  binged: "binge",
   lost: "lose",
   dropped: "drop",
   stayed: "stay",

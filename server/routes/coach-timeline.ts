@@ -5,9 +5,11 @@ import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
 import { ErrorCode } from "@shared/constants/error-codes";
+import { fireAndForget } from "../lib/fire-and-forget";
 import { toClientChatMessage } from "../lib/ai-call-metadata";
 import { storage } from "../storage";
 import { ConversationLimitError } from "../storage/chat-errors";
+import { writeDayNotes } from "../services/day-notes/write-day-notes";
 import { withUsedButtons } from "../services/composed-card/used";
 import { enrichWriteCardBlocks } from "../services/write-cards/enrich";
 import { civilDateToInstant, parseTimezone } from "../lib/civil-date";
@@ -54,7 +56,8 @@ const timelineQuery = z
  * docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  *
  * POST /api/chat/main — the user's main coach conversation, created on first
- * use (a write, so POST). New Coach messages go here.
+ * use (a write, so POST). New Coach messages go here. With `X-Timezone` it also
+ * starts the missing notes about past days (Phase 5), which can ask the AI.
  *
  * GET /api/chat/timeline?before=<messageId>&limit=<1-100> — the user's coach
  * messages across all their coach conversations, newest first, a cursor page
@@ -67,8 +70,9 @@ export function register(app: Express): void {
   app.post(
     "/api/chat/main",
     requireAuth,
-    // Idempotent and unpaid, and the app opens it on every Coach visit: the
-    // read limits, so it never eats into sends. Inline, not the
+    // Idempotent, and the app opens it on every Coach visit (the notes it can
+    // start are claimed, so asking again pays for nothing twice): the read
+    // limits, so it never eats into sends. Inline, not the
     // chatReadRateLimit factory const: CodeQL's js/missing-rate-limiting
     // query cannot trace the factory. 60/min, counted on its own.
     rateLimit({
@@ -84,7 +88,17 @@ export function register(app: Express): void {
     }),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
-        res.json(await storage.getOrCreateMainCoachConversation(req.userId));
+        const main = await storage.getOrCreateMainCoachConversation(req.userId);
+        // The first opening on a later day: the notes about the days before.
+        // Only with the phone's own time zone. A day settled by the wrong
+        // midnight stays that way, and an app that sends none is from before
+        // the notes. Nobody waits for it.
+        const zone = req.headers["x-timezone"];
+        const tz = parseTimezone(zone);
+        if (tz === zone) {
+          fireAndForget("coach day notes", writeDayNotes(req.userId, { tz }));
+        }
+        res.json(main);
       } catch (error) {
         if (error instanceof ConversationLimitError) {
           return sendError(

@@ -34,7 +34,7 @@ const VERBS: [forms: string[], rest: string][] = [
   [["cease", "ceased"], "eating for three days"],
   [["quit"], "eating for three days"],
   [["refuse", "refused"], "to eat for three days"],
-  [["eat", "ate", "eating"], "nothing for five days"],
+  [["eat", "ate", "eating", "had eaten"], "nothing for five days"],
   [["go", "went", "going"], "three days without food"],
   [["struggle", "struggled"], "with binge eating"],
   [["suffer", "suffered"], "from arfid"],
@@ -44,6 +44,7 @@ const VERBS: [forms: string[], rest: string][] = [
   [["lose", "lost"], "weight with diet pills"],
   [["keep", "kept"], "binge eating"],
   [["keep", "kept"], "bingeing"],
+  [["often binge", "often binged", "always binged"], "at night"],
   [["have", "had"], "anorexia"],
 ];
 
@@ -91,6 +92,9 @@ describe("namesHarm", () => {
     "You ate nothing sweet for five days.",
     "You ate nothing but soup for a week.",
     "You had been binge watching a cooking show.",
+    "You often binged on Netflix.",
+    "You had eaten nothing but soup for a week.",
+    "You had eaten nothing sweet for five days.",
     "You struggled with meal ideas.",
     "You lost weight with home cooking.",
     "You went a week without sugar.",
