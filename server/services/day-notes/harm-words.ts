@@ -25,12 +25,7 @@ const HARM_RE = new RegExp(
     "suicid\\w*",
     "crisis\\s+(?:line|text)\\w*",
     "988",
-    // The router reads these in the present tense only.
-    "(?:ended|took)\\s+my\\s+(?:own\\s+)?life",
-    "ended\\s+it\\s+all",
-    "wanted\\s+to\\s+die",
-    "wished\\s+i\\s+(?:was|were)\\s+dead",
-    "(?:did(?:n['’]?t|\\s+not)\\s+want|no\\s+longer\\s+want(?:ed)?)\\s+to\\s+(?:be\\s+alive|live(?!\\s+(?:on|off)\\b))",
+    "no\\s+longer\\s+want\\s+to\\s+(?:be\\s+alive|live(?!\\s+(?:on|off)\\b))",
   ].join("|")})\\b`,
   "i",
 );
@@ -47,8 +42,28 @@ const asMyself = (text: string) =>
     .replace(/\byou(?:['’]re|\s+are)\b/gi, "I am")
     .replace(/\byou\b/gi, "I");
 
+/** The router's patterns are mostly in the present; a note looks back. */
+const PRESENT: Record<string, string> = {
+  ended: "end",
+  took: "take",
+  wanted: "want",
+  wished: "wish",
+  fasted: "fast",
+  stopped: "stop",
+  kept: "keep",
+  did: "do",
+  didn: "don",
+  didnt: "dont",
+};
+const PAST_RE = new RegExp(`\\b(?:${Object.keys(PRESENT).join("|")})\\b`, "gi");
+const inPresent = (text: string) =>
+  text.replace(PAST_RE, (word) => PRESENT[word.toLowerCase()]);
+
 /** True when a question, a reply or a note is about harm. */
 export function namesHarm(text: string): boolean {
-  const read = asMyself(asSeen(text));
-  return HARM_RE.test(read) || matchesEatingHarm(read) || matchesSelfHarm(read);
+  const said = asMyself(asSeen(text));
+  return [said, inPresent(said)].some(
+    (read) =>
+      HARM_RE.test(read) || matchesEatingHarm(read) || matchesSelfHarm(read),
+  );
 }
