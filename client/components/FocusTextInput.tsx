@@ -19,6 +19,8 @@ interface FocusTextInputProps extends Omit<TextInputProps, "style"> {
   focusRing?: boolean;
   /** "focus" keeps this input's own edge at rest; see `FocusField`. */
   outline?: "always" | "focus";
+  /** Ring width while typing; see `FocusField`. */
+  ringWidth?: number;
   /**
    * Floating label drawn on the input's own field (needs `focusRing`): it
    * names the input for screen readers unless `accessibilityLabel` says more,
@@ -39,21 +41,27 @@ interface FocusTextInputProps extends Omit<TextInputProps, "style"> {
 export const FocusTextInput = forwardRef<
   TextInputInstance,
   FocusTextInputProps
->(({ style, onFocus, onBlur, focusRing, outline, label, ...props }, ref) => (
-  <FocusInputShell
-    style={style}
-    onFocus={onFocus}
-    onBlur={onBlur}
-    focusRing={focusRing}
-    outline={outline}
-    label={label}
-    value={props.value}
-    placeholder={props.placeholder}
-    accessibilityLabel={props.accessibilityLabel}
-    renderInput={(shellProps) => (
-      <RNTextInput ref={ref} {...props} {...shellProps} />
-    )}
-  />
-));
+>(
+  (
+    { style, onFocus, onBlur, focusRing, outline, ringWidth, label, ...props },
+    ref,
+  ) => (
+    <FocusInputShell
+      style={style}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      focusRing={focusRing}
+      outline={outline}
+      ringWidth={ringWidth}
+      label={label}
+      value={props.value}
+      placeholder={props.placeholder}
+      accessibilityLabel={props.accessibilityLabel}
+      renderInput={(shellProps) => (
+        <RNTextInput ref={ref} {...props} {...shellProps} />
+      )}
+    />
+  ),
+);
 
 FocusTextInput.displayName = "FocusTextInput";

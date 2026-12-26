@@ -22,6 +22,8 @@ interface FocusBottomSheetTextInputProps
   focusRing?: boolean;
   /** "focus" keeps this input's own edge at rest; see `FocusField`. */
   outline?: "always" | "focus";
+  /** Ring width while typing; see `FocusField`. */
+  ringWidth?: number;
   /**
    * Floating label drawn on the input's own field (needs `focusRing`): it
    * names the input for screen readers unless `accessibilityLabel` says more,
@@ -39,27 +41,33 @@ interface FocusBottomSheetTextInputProps
 export const FocusBottomSheetTextInput = forwardRef<
   TextInputInstance,
   FocusBottomSheetTextInputProps
->(({ style, onFocus, onBlur, focusRing, outline, label, ...props }, ref) => {
-  // gorhom 5.2 still types its ref with gesture-handler 2's TextInput; under
-  // gesture-handler 3 the ref it hands back is RN's TextInputInstance.
-  const sheetRef = ref as SheetInputRef;
+>(
+  (
+    { style, onFocus, onBlur, focusRing, outline, ringWidth, label, ...props },
+    ref,
+  ) => {
+    // gorhom 5.2 still types its ref with gesture-handler 2's TextInput; under
+    // gesture-handler 3 the ref it hands back is RN's TextInputInstance.
+    const sheetRef = ref as SheetInputRef;
 
-  return (
-    <FocusInputShell
-      style={style}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      focusRing={focusRing}
-      outline={outline}
-      label={label}
-      value={props.value}
-      placeholder={props.placeholder}
-      accessibilityLabel={props.accessibilityLabel}
-      renderInput={(shellProps) => (
-        <BottomSheetTextInput ref={sheetRef} {...props} {...shellProps} />
-      )}
-    />
-  );
-});
+    return (
+      <FocusInputShell
+        style={style}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        focusRing={focusRing}
+        outline={outline}
+        ringWidth={ringWidth}
+        label={label}
+        value={props.value}
+        placeholder={props.placeholder}
+        accessibilityLabel={props.accessibilityLabel}
+        renderInput={(shellProps) => (
+          <BottomSheetTextInput ref={sheetRef} {...props} {...shellProps} />
+        )}
+      />
+    );
+  },
+);
 
 FocusBottomSheetTextInput.displayName = "FocusBottomSheetTextInput";

@@ -111,6 +111,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("ReceiptReviewScreen — item fields", () => {
+  it("a name reads as words until it is edited; the quantity has an edge", () => {
+    mockScan.state = "success";
+    mockScan.result = aiMilk;
+    renderComponent(<ReceiptReviewScreen />);
+    const outlineBy = (label: RegExp) =>
+      screen
+        .getByLabelText(label)
+        .parentElement?.querySelector('[data-testid="focus-field-outline"]');
+    expect(outlineBy(/^Item name: Milk/)).toBeNull();
+    expect(outlineBy(/^Quantity for Milk/)).not.toBeNull();
+  });
+});
+
 describe("ReceiptReviewScreen — accessibility", () => {
   it("the loading state is modal and announces loading", () => {
     vi.useFakeTimers();

@@ -284,6 +284,8 @@ export default function ReceiptReviewScreen() {
           >
             <View style={styles.itemMain}>
               <FocusTextInput
+                // Reads as words in the list until it is tapped.
+                outline="focus"
                 style={[styles.itemName, { color: theme.text }]}
                 value={item.name}
                 onChangeText={(text) => handleUpdateName(item.id, text)}

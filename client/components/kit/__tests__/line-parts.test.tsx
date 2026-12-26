@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 
 import { ACCENT_IDS, themeFor, type AccentId } from "@/constants/accents";
@@ -15,10 +16,15 @@ interface Pan {
   onUpdate: (e: object) => void;
   onFinalize: (e: object) => void;
 }
-const { selection, pan, look } = vi.hoisted(() => ({
+interface Tap {
+  enabled?: boolean;
+  onActivate: (e: object) => void;
+}
+const { selection, pan, tap, look } = vi.hoisted(() => ({
   look: { scheme: "light" as "light" | "dark", accent: "orange" },
   selection: vi.fn(),
   pan: { current: null as unknown },
+  tap: { current: null as unknown },
 }));
 vi.mock("@/hooks/useTheme", () => ({
   useTheme: () => ({ theme: themeFor(look.scheme, look.accent as AccentId) }),
@@ -29,6 +35,7 @@ vi.mock("@/hooks/useHaptics", () => ({
 vi.mock("react-native-gesture-handler", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   usePanGesture: (config: unknown) => (pan.current = config),
+  useTapGesture: (config: unknown) => (tap.current = config),
 }));
 // Shared values that last from one render to the next, as the real ones do.
 vi.mock("react-native-reanimated", async (importOriginal) => {
@@ -46,6 +53,7 @@ vi.mock("react-native-reanimated", async (importOriginal) => {
 });
 
 const gesture = () => pan.current as Pan;
+const tapped = () => tap.current as Tap;
 /** The slider is 330 wide, so its line is 300: 30 points a step. */
 const WIDTH = 330;
 const layOut = (label: string) =>
@@ -155,6 +163,31 @@ describe("StringSlider", () => {
     expect(onCommit).not.toHaveBeenCalled();
     act(() => gesture().onFinalize(at(230)));
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it("goes to a tap, and saves it once", () => {
+    const { onChange, onCommit } = draw();
+    act(() => tapped().onActivate(at(255)));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(8);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(8);
+    expect(selection).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing for a tap where it already is", () => {
+    const { onChange, onCommit } = draw();
+    act(() => tapped().onActivate(at(166)));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  // VoiceOver's double-tap is a touch at the middle of the control.
+  it("takes no taps while a screen reader is on", async () => {
+    const spy = vi
+      .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+      .mockResolvedValue(true);
+    draw();
+    await waitFor(() => expect(tapped().enabled).toBe(false));
+    spy.mockRestore();
   });
 
   it("saves nothing when the drag never began, as when the chat scrolls", () => {

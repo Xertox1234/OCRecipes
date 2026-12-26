@@ -1088,7 +1088,9 @@ export default function RecipeChatScreen() {
         ]}
       >
         <FocusTextInput
+          // As light as the Coach's composer.
           outline="focus"
+          ringWidth={1}
           value={inputText}
           onChangeText={setInputText}
           placeholder={
