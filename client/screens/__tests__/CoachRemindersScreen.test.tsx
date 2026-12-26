@@ -1,15 +1,35 @@
 // @vitest-environment jsdom
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { renderComponent } from "../../../test/utils/render-component";
 import CoachRemindersScreen from "../CoachRemindersScreen";
 
-const { mockApiRequest } = vi.hoisted(() => ({ mockApiRequest: vi.fn() }));
+const { mockApiRequest, mockPermission, mockToastSuccess } = vi.hoisted(() => ({
+  mockApiRequest: vi.fn(),
+  mockPermission: {
+    state: "on" as "unknown" | "on" | "off",
+    turnOn: vi.fn(),
+  },
+  mockToastSuccess: vi.fn(),
+}));
 
 vi.mock("@/lib/query-client", () => ({ apiRequest: mockApiRequest }));
 vi.mock("@/context/ToastContext", () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+  useToast: () => ({
+    success: mockToastSuccess,
+    error: vi.fn(),
+    info: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/useNotificationPermission", () => ({
+  useNotificationPermission: () => mockPermission,
 }));
 
 const LABELS = [
@@ -35,6 +55,7 @@ function switchStates() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPermission.state = "on";
 });
 
 describe("CoachRemindersScreen", () => {
@@ -168,5 +189,70 @@ describe("CoachRemindersScreen — a toggle holds its new position", () => {
     renderComponent(<CoachRemindersScreen />);
     expect(screen.queryAllByRole("switch")).toHaveLength(0);
     expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+});
+
+// Two of these reminders are phone notifications. With the phone's permission
+// off, their switches read "on" while nothing could ever arrive.
+describe("CoachRemindersScreen — notifications off on this phone", () => {
+  const NOTICE = "Notifications are off on this phone";
+  const TURN_ON = { name: "Turn on notifications" };
+
+  async function renderReady() {
+    mockProfile(null);
+    renderComponent(<CoachRemindersScreen />);
+    await waitFor(() => screen.getAllByRole("switch"));
+  }
+
+  it.each(["on", "unknown"] as const)(
+    "says nothing when the permission is %s",
+    async (state) => {
+      mockPermission.state = state;
+      await renderReady();
+      expect(screen.queryByText(NOTICE)).toBeNull();
+      expect(screen.queryByRole("button", TURN_ON)).toBeNull();
+    },
+  );
+
+  it("offers to turn them on, and says so once they are", async () => {
+    mockPermission.state = "off";
+    mockPermission.turnOn.mockResolvedValue(true);
+    await renderReady();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", TURN_ON));
+    });
+
+    expect(mockPermission.turnOn).toHaveBeenCalledTimes(1);
+    expect(mockToastSuccess).toHaveBeenCalledWith("Notifications are on");
+  });
+
+  it("does not claim they are on after a no", async () => {
+    mockPermission.state = "off";
+    mockPermission.turnOn.mockResolvedValue(false);
+    await renderReady();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", TURN_ON));
+    });
+    expect(mockToastSuccess).not.toHaveBeenCalled();
+  });
+});
+
+// "Meal logging nudges" and "Daily check-in" have only the in-app channel
+// (server/services/notifications/registry.ts).
+describe("CoachRemindersScreen — says where each reminder shows up", () => {
+  it.each([
+    ["Meal logging nudges", /in your Coach chat/],
+    ["Daily check-in", /in your Coach chat/],
+    ["Commitment follow-ups", /^A notification /],
+    ["Expiring food", /^A notification /],
+  ])("%s", async (label, where) => {
+    mockProfile(null);
+    renderComponent(<CoachRemindersScreen />);
+    const control = await waitFor(() =>
+      screen.getByRole("switch", { name: label }),
+    );
+    expect(within(control).getByText(where)).toBeTruthy();
   });
 });

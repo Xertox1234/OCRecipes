@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { AppState, Linking } from "react-native";
+
+import { useNotificationPermission } from "../useNotificationPermission";
+
+const { getPermissionsAsync, requestPermissionsAsync, registerPushToken } =
+  vi.hoisted(() => ({
+    getPermissionsAsync: vi.fn(),
+    requestPermissionsAsync: vi.fn(),
+    registerPushToken: vi.fn(),
+  }));
+vi.mock("expo-notifications", () => ({
+  getPermissionsAsync,
+  requestPermissionsAsync,
+}));
+vi.mock("@/lib/push-token-registration", () => ({ registerPushToken }));
+
+const GRANTED = { status: "granted", canAskAgain: true };
+const NOT_ASKED = { status: "undetermined", canAskAgain: true };
+const BLOCKED = { status: "denied", canAskAgain: false };
+
+let onAppState: ((state: string) => void) | undefined;
+let openSettings: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  registerPushToken.mockResolvedValue("ExponentPushToken[x]");
+  onAppState = undefined;
+  vi.spyOn(AppState, "addEventListener").mockImplementation(
+    (_event, listener) => {
+      onAppState = listener as (state: string) => void;
+      return { remove: vi.fn() } as ReturnType<
+        typeof AppState.addEventListener
+      >;
+    },
+  );
+  openSettings = vi.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+});
+
+async function renderSettled(expected: "on" | "off") {
+  const view = renderHook(() => useNotificationPermission());
+  await waitFor(() => expect(view.result.current.state).toBe(expected));
+  return view;
+}
+
+describe("useNotificationPermission", () => {
+  it("claims nothing until the phone has answered", async () => {
+    getPermissionsAsync.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useNotificationPermission());
+    expect(result.current.state).toBe("unknown");
+  });
+
+  it("only reads on opening: it never asks by itself", async () => {
+    getPermissionsAsync.mockResolvedValue(NOT_ASKED);
+    await renderSettled("off");
+    expect(requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(registerPushToken).not.toHaveBeenCalled();
+  });
+
+  it("asks when turned on, then registers this phone", async () => {
+    getPermissionsAsync.mockResolvedValue(NOT_ASKED);
+    requestPermissionsAsync.mockResolvedValue(GRANTED);
+    const { result } = await renderSettled("off");
+
+    let answer: boolean | undefined;
+    await act(async () => {
+      answer = await result.current.turnOn();
+    });
+
+    expect(answer).toBe(true);
+    expect(result.current.state).toBe("on");
+    expect(registerPushToken).toHaveBeenCalledWith({ prompt: false });
+    expect(openSettings).not.toHaveBeenCalled();
+  });
+
+  it("stays off, and registers nothing, when the user says no", async () => {
+    getPermissionsAsync.mockResolvedValue(NOT_ASKED);
+    requestPermissionsAsync.mockResolvedValue(BLOCKED);
+    const { result } = await renderSettled("off");
+
+    let answer: boolean | undefined;
+    await act(async () => {
+      answer = await result.current.turnOn();
+    });
+
+    expect(answer).toBe(false);
+    expect(result.current.state).toBe("off");
+    expect(registerPushToken).not.toHaveBeenCalled();
+  });
+
+  // The phone shows no dialog once it has been refused for good.
+  it("opens the phone's settings when it may not ask again", async () => {
+    getPermissionsAsync.mockResolvedValue(BLOCKED);
+    const { result } = await renderSettled("off");
+
+    await act(async () => {
+      await result.current.turnOn();
+    });
+
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it("registers this phone when the user comes back having allowed it in settings", async () => {
+    getPermissionsAsync.mockResolvedValue(BLOCKED);
+    const { result } = await renderSettled("off");
+
+    getPermissionsAsync.mockResolvedValue(GRANTED);
+    await act(async () => onAppState?.("active"));
+
+    await waitFor(() => expect(result.current.state).toBe("on"));
+    expect(registerPushToken).toHaveBeenCalledWith({ prompt: false });
+  });
+
+  // Launch already registers a phone that is allowed (auth-session.ts).
+  it("does not register again on every return when already on", async () => {
+    getPermissionsAsync.mockResolvedValue(GRANTED);
+    await renderSettled("on");
+    await act(async () => onAppState?.("active"));
+    expect(registerPushToken).not.toHaveBeenCalled();
+  });
+
+  it("claims nothing when the phone's answer cannot be read", async () => {
+    getPermissionsAsync.mockRejectedValue(new Error("native"));
+    const { result } = renderHook(() => useNotificationPermission());
+    await act(async () => {});
+    expect(result.current.state).toBe("unknown");
+  });
+});
