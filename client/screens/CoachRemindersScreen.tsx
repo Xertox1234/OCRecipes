@@ -126,7 +126,7 @@ function NotificationsOffNotice() {
         { backgroundColor: theme.backgroundSecondary },
       ]}
     >
-      <ThemedText style={styles.noticeTitle}>
+      <ThemedText accessibilityRole="header" style={styles.noticeTitle}>
         Notifications are off on this phone
       </ThemedText>
       <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
