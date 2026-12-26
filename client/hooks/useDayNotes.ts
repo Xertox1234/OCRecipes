@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@/lib/query-client";
-import { getDeviceTimezone } from "@/lib/timezone";
 import {
   type DayNotesResponse,
   dayNotesResponseSchema,
@@ -79,14 +78,7 @@ export const useForgetAllDayNotes = (options: Options<void> = {}) =>
 
 export const useSwitchDayNotes = (options: Options<boolean> = {}) =>
   useDayNotesChange(
-    (enabled: boolean) =>
-      // Turned on again, the server counts from the phone's next day.
-      apiRequest(
-        "PUT",
-        PATH,
-        { enabled },
-        { headers: { "X-Timezone": getDeviceTimezone() } },
-      ),
+    (enabled: boolean) => apiRequest("PUT", PATH, { enabled }),
     (saved, enabled) => ({ ...saved, enabled }),
     options,
   );

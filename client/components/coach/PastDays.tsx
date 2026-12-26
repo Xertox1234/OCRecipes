@@ -22,8 +22,10 @@ import {
 } from "@/hooks/useDayNotes";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { useTheme } from "@/hooks/useTheme";
 import { getDeviceTimezone } from "@/lib/timezone";
+import { openAiSharing } from "@/navigation/openAiSharing";
 import type { DayNotesResponse } from "@shared/schemas/day-notes";
 
 /** The notebook follows below; the rest on a tap. */
@@ -33,7 +35,7 @@ const HINT =
   "Coach writes a short note about each day you chat, so it can pick up where you left off.";
 const WAITING: Record<NonNullable<DayNotesResponse["waitingFor"]>, string> = {
   health: "Waiting until you agree to share health details with Coach.",
-  ai: "Waiting until AI features are allowed in Settings.",
+  ai: "Waiting for your AI permission to cover past days.",
 };
 
 /**
@@ -48,6 +50,8 @@ export function PastDays() {
   const today = useLocalToday();
   const [isAllShown, setIsAllShown] = useState(false);
   const { data, isError, refetch } = useDayNotes();
+  // Back from the AI question.
+  useRefreshOnFocus(() => void refetch());
 
   const nameOf = (day: string) =>
     dayName(day, noonOf(today), getDeviceTimezone());
@@ -107,6 +111,18 @@ export function PastDays() {
             value={data.enabled}
             onChange={(next) => switchNotes(next)}
           />
+          {data.enabled && data.waitingFor === "ai" && (
+            <Pressable
+              onPress={openAiSharing}
+              accessibilityRole="button"
+              accessibilityLabel="Review AI permission"
+              style={styles.link}
+            >
+              <ThemedText type="small" style={{ color: theme.link }}>
+                Review AI permission
+              </ThemedText>
+            </Pressable>
+          )}
         </View>
       )}
       <ThemedText

@@ -119,13 +119,9 @@ const CLAIM_STALE_MS = 60 * 60_000;
 /** Read before the turns about safety are left out. */
 const MESSAGES_READ_MAX = 120;
 
-/** The days a note may still be written for, oldest first, and today. */
-function lookBackDates(now: Date, tz: string): string[] {
-  const today = civilDateString(now, tz);
-  return Array.from({ length: LOOK_BACK_DAYS + 1 }, (_, i) =>
-    addCivilDays(today, i - LOOK_BACK_DAYS),
-  );
-}
+/** `last` and the `count` days before it, oldest first. */
+const daysUpTo = (last: string, count: number): string[] =>
+  Array.from({ length: count + 1 }, (_, i) => addCivilDays(last, i - count));
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -182,7 +178,7 @@ export async function claimNextDayNote(
   { tz, now }: { tz: string; now: Date },
 ): Promise<DayNoteClaim | null> {
   // Today's start is the end of the last.
-  const dates = lookBackDates(now, tz);
+  const dates = daysUpTo(civilDateString(now, tz), LOOK_BACK_DAYS);
   const starts = dates.map((date) => civilDateToInstant(date, tz));
 
   return db.transaction(async (tx) => {
@@ -309,13 +305,15 @@ export async function finishDayNote(
 /**
  * The user's switch. False without a profile.
  *
- * Turned on again, the days so far are settled without a note, today too: what
- * was said while the notes were off is never sent to be written about.
+ * Turned on again, every day that has begun anywhere is settled without a
+ * note: what was said while the notes were off is never sent to be written
+ * about, whatever time zone the phone is in later. So the first note can be
+ * about tomorrow or the day after.
  */
 export async function setDayNotesEnabled(
   userId: string,
   enabled: boolean,
-  { tz, now }: { tz: string; now: Date },
+  now: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     const profile = await lockProfile(tx, userId);
@@ -329,7 +327,12 @@ export async function setDayNotesEnabled(
       await tx
         .insert(chatDaySummaries)
         .values(
-          lookBackDates(now, tz).map((day) => ({
+          // The first place on earth to begin a day, and two days more at the
+          // other end for the last.
+          daysUpTo(
+            civilDateString(now, "Pacific/Kiritimati"),
+            LOOK_BACK_DAYS + 2,
+          ).map((day) => ({
             userId,
             day,
             state: "none" as const,

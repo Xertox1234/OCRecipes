@@ -6,7 +6,6 @@ import { allowsLookingBack } from "@shared/lib/ai-sharing";
 import type { DayNotesResponse } from "@shared/schemas/day-notes";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 import { sendError } from "../lib/api-errors";
-import { parseTimezone } from "../lib/civil-date";
 import { storage } from "../storage";
 import { crudRateLimit } from "./_rate-limiters";
 import { formatZodError, handleRouteError } from "./_helpers";
@@ -61,7 +60,7 @@ export function register(app: Express): void {
         const isSet = await storage.setDayNotesEnabled(
           req.userId,
           parsed.data.enabled,
-          { tz: parseTimezone(req.headers["x-timezone"]), now: new Date() },
+          new Date(),
         );
         if (!isSet) {
           return sendError(res, 404, "Profile not found", ErrorCode.NOT_FOUND);

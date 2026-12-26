@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
 import { useToast } from "@/context/ToastContext";
@@ -47,6 +48,7 @@ export default function NotebookScreen() {
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NotebookScreenNavigationProp>();
+  const isPro = usePremiumFeature("coachPro");
 
   const {
     data: entries,
@@ -282,22 +284,24 @@ export default function NotebookScreen() {
           What Coach knows
         </ThemedText>
         <View style={styles.headerActions}>
-          <PressableScale
-            onPress={() => navigation.navigate("NotebookEntry", {})}
-            style={styles.newTarget}
-            accessibilityRole="button"
-            accessibilityLabel="Add something for Coach to know"
-          >
-            <View style={[styles.newBtn, { backgroundColor: theme.text }]}>
-              <ThemedText
-                type="small"
-                maxScale={MAX_FONT_SCALE_CONSTRAINED}
-                style={[styles.newBtnText, { color: theme.backgroundRoot }]}
-              >
-                + Add
-              </ThemedText>
-            </View>
-          </PressableScale>
+          {isPro && (
+            <PressableScale
+              onPress={() => navigation.navigate("NotebookEntry", {})}
+              style={styles.newTarget}
+              accessibilityRole="button"
+              accessibilityLabel="Add something for Coach to know"
+            >
+              <View style={[styles.newBtn, { backgroundColor: theme.text }]}>
+                <ThemedText
+                  type="small"
+                  maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                  style={[styles.newBtnText, { color: theme.backgroundRoot }]}
+                >
+                  + Add
+                </ThemedText>
+              </View>
+            </PressableScale>
+          )}
           <Pressable
             onPress={() => navigation.goBack()}
             style={({ pressed }) => [
@@ -324,8 +328,9 @@ export default function NotebookScreen() {
             type="small"
             style={[styles.lede, { color: theme.textSecondary }]}
           >
-            Coach uses these to tailor advice. Remove anything that&apos;s
-            wrong.
+            {isPro
+              ? "Coach uses these to tailor advice. Remove anything that's wrong."
+              : "Without Pro, Coach doesn't use these. You can still see and remove them."}
           </ThemedText>
         )}
         {body}

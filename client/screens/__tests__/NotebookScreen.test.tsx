@@ -30,6 +30,10 @@ vi.mock("@/hooks/useNotebook", () => ({
   useClearNotebook: () => ({ mutate: m.clear }),
 }));
 
+const { pro } = vi.hoisted(() => ({ pro: { is: true } }));
+vi.mock("@/hooks/usePremiumFeatures", () => ({
+  usePremiumFeature: () => pro.is,
+}));
 vi.mock("@/components/coach/PastDays", () => ({
   PastDays: () => <div data-testid="past-days" />,
 }));
@@ -149,6 +153,24 @@ describe("What Coach knows", () => {
     }[];
     buttons.find((b) => b.text === "Clear everything")?.onPress?.();
     expect(m.clear).toHaveBeenCalledTimes(1);
+  });
+
+  // The Coach reads the notebook with Pro only.
+  it("doesn't promise Free users that Coach uses these", () => {
+    pro.is = false;
+    renderWith([entry(2, "preference", "User avoids dairy")]);
+    pro.is = true;
+    expect(
+      screen.getByText(
+        "Without Pro, Coach doesn't use these. You can still see and remove them.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Add something for Coach to know" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "You avoid dairy" }),
+    ).toBeTruthy();
   });
 
   it("Add stays", () => {

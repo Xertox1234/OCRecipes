@@ -36,6 +36,8 @@ import {
 } from "@/lib/health-consent";
 import { useDayNotes } from "@/hooks/useDayNotes";
 import { useNotebookEntries } from "@/hooks/useNotebook";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { AI_SHARING_OFF_PROMPT } from "@shared/lib/ai-sharing";
 import { useAiSharing } from "@/hooks/useAiSharing";
 import { openAiSharing } from "@/navigation/openAiSharing";
@@ -241,10 +243,28 @@ export default function SettingsScreen() {
   // "What Coach knows" screen is known to be empty. That list leaves out
   // archived and rejected notes, which Coach never reads: an account with
   // only those is not asked and keeps them.
-  const { data: coachNotes } = useNotebookEntries();
-  const { data: dayNotes } = useDayNotes();
+  // Coach writes both while the user chats, so they are read again when this
+  // screen comes back; until then the lists aren't known to be empty.
+  const notebook = useNotebookEntries();
+  const dayNotes = useDayNotes();
+  useRefreshOnFocus(() => {
+    void notebook.refetch();
+    void dayNotes.refetch();
+  });
   const hasNoCoachNotes =
-    coachNotes?.length === 0 && dayNotes?.notes.length === 0;
+    !notebook.isFetching &&
+    !dayNotes.isFetching &&
+    notebook.data?.length === 0 &&
+    dayNotes.data?.notes.length === 0;
+  // The Coach reads and writes notes with Pro only. Without it the way to
+  // them stays while there may be any to see or delete.
+  const isPro = usePremiumFeature("coachPro");
+  const showsCoachKnows =
+    isPro ||
+    notebook.isError ||
+    dayNotes.isError ||
+    !!notebook.data?.length ||
+    !!dayNotes.data?.notes.length;
   const [notesQuestionDue, setNotesQuestionDue] = useState(false);
   useEffect(() => {
     if (!notesQuestionDue || isOpen) return;
@@ -536,6 +556,7 @@ export default function SettingsScreen() {
     (item) =>
       (!item.iosOnly || Platform.OS === "ios") &&
       (!item.devOnly || __DEV__) &&
+      (item.id !== "coachKnows" || showsCoachKnows) &&
       (!item.internalOnly || isInternalBuild() || kitUnlocked) &&
       // Nothing to withdraw until the consent is on record.
       (item.id !== "withdrawHealthConsent" || healthConsented),

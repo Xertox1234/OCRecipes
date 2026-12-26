@@ -122,12 +122,30 @@ vi.mock("@/hooks/useHealthConsent", () => ({
 }));
 
 vi.mock("@/hooks/useNotebook", () => ({
-  useNotebookEntries: () => ({ data: notebook.entries }),
+  useNotebookEntries: () => ({
+    data: notebook.entries,
+    refetch: refetchNotes,
+  }),
+}));
+
+vi.mock("@/hooks/useRefreshOnFocus", () => ({
+  useRefreshOnFocus: (refetch: () => void) => {
+    onFocus.refetch = refetch;
+  },
+}));
+vi.mock("@/hooks/usePremiumFeatures", () => ({
+  usePremiumFeature: () => notebook.isPro,
+}));
+const { refetchNotes, onFocus } = vi.hoisted(() => ({
+  refetchNotes: vi.fn(),
+  onFocus: { refetch: () => {} },
 }));
 
 vi.mock("@/hooks/useDayNotes", () => ({
   useDayNotes: () => ({
     data: notebook.days && { notes: notebook.days },
+    isFetching: notebook.isFetching,
+    refetch: refetchNotes,
   }),
 }));
 
@@ -159,6 +177,8 @@ const { healthConsent, notebook, mockWithdrawConsent, mockCheckAuth } =
     notebook: {
       entries: [] as { id: number }[] | undefined,
       days: [] as { day: string }[] | undefined,
+      isFetching: false,
+      isPro: true,
     },
     healthConsent: { given: false },
     mockWithdrawConsent: vi.fn(),
@@ -579,6 +599,23 @@ describe("SettingsScreen — withdraw health-data consent", () => {
       expect(question?.title).toBe("Delete Coach's notes too?");
     });
 
+    // A note can have been written since the list was read.
+    it("asks too while the list is being read again", () => {
+      notebook.entries = [];
+      notebook.isFetching = true;
+      const question = confirmWithdrawal();
+      notebook.isFetching = false;
+
+      expect(question?.title).toBe("Delete Coach's notes too?");
+    });
+
+    it("reads both lists again when the screen comes back", () => {
+      renderComponent(<SettingsScreen />);
+      refetchNotes.mockClear();
+      onFocus.refetch();
+      expect(refetchNotes).toHaveBeenCalledTimes(2);
+    });
+
     it("asks too when the notes have not loaded", () => {
       notebook.entries = undefined;
       const question = confirmWithdrawal();
@@ -635,6 +672,20 @@ describe("SettingsScreen — AI features", () => {
     renderComponent(<SettingsScreen />);
     fireEvent.click(screen.getByRole("button", { name: "What Coach knows" }));
     expect(mockNavigate).toHaveBeenCalledWith("NotebookScreen");
+  });
+
+  it.each([
+    ["shows it to a Free user with notes", [{ id: 1 }], 1],
+    ["hides it from a Free user without any", [], 0],
+  ])("%s", (_, entries, shown) => {
+    notebook.isPro = false;
+    notebook.entries = entries;
+    renderComponent(<SettingsScreen />);
+    notebook.isPro = true;
+    notebook.entries = [];
+    expect(
+      screen.queryAllByRole("button", { name: "What Coach knows" }),
+    ).toHaveLength(shown);
   });
 
   it("says when AI features are off", () => {

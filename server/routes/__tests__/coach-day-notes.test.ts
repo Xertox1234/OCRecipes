@@ -72,15 +72,13 @@ describe("GET /api/coach/day-notes", () => {
 describe("PUT /api/coach/day-notes", () => {
   it.each([true, false])("sets the switch to %s", async (enabled) => {
     vi.mocked(storage.setDayNotesEnabled).mockResolvedValue(true);
-    const res = await request(app)
-      .put(PATH)
-      .set("X-Timezone", "America/Phoenix")
-      .send({ enabled });
+    const res = await request(app).put(PATH).send({ enabled });
     expect(res.status).toBe(204);
-    expect(storage.setDayNotesEnabled).toHaveBeenCalledWith("1", enabled, {
-      tz: "America/Phoenix",
-      now: expect.any(Date),
-    });
+    expect(storage.setDayNotesEnabled).toHaveBeenCalledWith(
+      "1",
+      enabled,
+      expect.any(Date),
+    );
   });
 
   it("answers 404 for a user without a profile", async () => {

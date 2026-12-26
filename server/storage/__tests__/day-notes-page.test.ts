@@ -37,7 +37,6 @@ const tz = "America/Phoenix";
 // 11:00 in Phoenix.
 const NOW = new Date("2026-12-24T18:00:00Z");
 const TOMORROW = new Date("2026-12-25T18:00:00Z");
-const DAY_AFTER = new Date("2026-12-26T18:00:00Z");
 
 let tx: NodePgDatabase<typeof schema>;
 let user: schema.User;
@@ -79,7 +78,7 @@ const days = async (userId = user.id) =>
 const claimDay = async (now: Date) =>
   (await claimNextDayNote(user.id, { tz, now }))?.day ?? null;
 const turn = (enabled: boolean, now = NOW) =>
-  setDayNotesEnabled(user.id, enabled, { tz, now });
+  setDayNotesEnabled(user.id, enabled, now);
 
 describe("getDayNotes", () => {
   it("returns every written note, newest first, and the switch", async () => {
@@ -158,11 +157,26 @@ describe("setDayNotesEnabled", () => {
     await turn(true);
     expect(await claimDay(NOW)).toBeNull();
     expect(await claimDay(TOMORROW)).toBeNull();
-    // The day after counts.
-    await say("2026-12-25T17:00:00Z");
-    expect(await claimDay(DAY_AFTER)).toBe("2026-12-25");
+    // The 25th had already begun in Kiritimati. The 26th counts.
+    await say("2026-12-26T17:00:00Z");
+    expect(await claimDay(new Date("2026-12-27T18:00:00Z"))).toBe("2026-12-26");
     expect(await days()).toEqual(["2026-12-20"]);
   });
+
+  // Said while it was off, on the evening of the 24th in Los Angeles: in New
+  // York or Auckland that is the 25th.
+  it.each(["America/New_York", "Pacific/Auckland", "Pacific/Kiritimati"])(
+    "writes nothing said while it was off after a flight to %s",
+    async (there) => {
+      await turn(false);
+      await say("2026-12-25T05:30:00Z");
+      await turn(true, new Date("2026-12-25T06:00:00Z"));
+      for (const day of [26, 27, 28]) {
+        const now = new Date(`2026-12-${day}T18:00:00Z`);
+        expect(await claimNextDayNote(user.id, { tz: there, now })).toBeNull();
+      }
+    },
+  );
 
   it("changes nothing when it was on already", async () => {
     await say("2026-12-23T17:00:00Z");
@@ -172,9 +186,7 @@ describe("setDayNotesEnabled", () => {
 
   it("is false without a profile, and touches no other user", async () => {
     const other = await createTestUser(tx);
-    expect(await setDayNotesEnabled(other.id, false, { tz, now: NOW })).toBe(
-      false,
-    );
+    expect(await setDayNotesEnabled(other.id, false, NOW)).toBe(false);
     const rows = await tx
       .select()
       .from(userProfiles)

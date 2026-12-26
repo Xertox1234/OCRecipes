@@ -6,7 +6,8 @@ import { renderComponent } from "../../../../test/utils/render-component";
 import { createQueryWrapper } from "../../../../test/utils/query-wrapper";
 import { PastDays } from "../PastDays";
 
-const { api, toast, pro } = vi.hoisted(() => ({
+const { api, toast, pro, openAiSharing } = vi.hoisted(() => ({
+  openAiSharing: vi.fn(),
   api: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   pro: { is: true },
@@ -14,6 +15,8 @@ const { api, toast, pro } = vi.hoisted(() => ({
 vi.mock("@/lib/query-client", () => ({
   apiRequest: (...args: unknown[]) => api(...args),
 }));
+vi.mock("@/navigation/openAiSharing", () => ({ openAiSharing }));
+vi.mock("@/hooks/useRefreshOnFocus", () => ({ useRefreshOnFocus: vi.fn() }));
 vi.mock("@/lib/timezone", () => ({ getDeviceTimezone: () => "UTC" }));
 vi.mock("@/context/ToastContext", () => ({ useToast: () => toast }));
 vi.mock("@/hooks/usePremiumFeatures", () => ({
@@ -131,16 +134,13 @@ describe("Past days", () => {
     alert.mockRestore();
   });
 
-  it("switches the notes off with the phone's time zone", async () => {
+  it("switches the notes off", async () => {
     show();
     fireEvent.click(await theSwitch());
     await waitFor(() =>
-      expect(api).toHaveBeenCalledWith(
-        "PUT",
-        "/api/coach/day-notes",
-        { enabled: false },
-        { headers: { "X-Timezone": "UTC" } },
-      ),
+      expect(api).toHaveBeenCalledWith("PUT", "/api/coach/day-notes", {
+        enabled: false,
+      }),
     );
     await waitFor(async () =>
       expect((await theSwitch()).getAttribute("aria-checked")).toBe("false"),
@@ -163,12 +163,23 @@ describe("Past days", () => {
 
   it.each([
     ["health", /health details/],
-    ["ai", /AI features/],
+    ["ai", /AI permission to cover/],
   ] as const)("says what it waits for: %s", async (waitingFor, words) => {
     saved = { ...saved, waitingFor };
     show();
     await theSwitch();
     expect(screen.getByText(words)).toBeTruthy();
+  });
+
+  // The permission can be off, or a yes to an older list: Settings would only
+  // offer to turn that one off.
+  it("opens the AI question it waits for", async () => {
+    saved = { ...saved, waitingFor: "ai" };
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Review AI permission" }),
+    );
+    expect(openAiSharing).toHaveBeenCalled();
   });
 
   it("says when the first note comes", async () => {

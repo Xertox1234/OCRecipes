@@ -105,6 +105,8 @@ appId: com.ocrecipes.app
       - scrollUntilVisible:
           element: "Sign Out"
           direction: DOWN
+          # Clear of the tab bar, which floats over the list.
+          centerElement: true
       - tapOn: "Sign Out"
       # In-app ConfirmationModal sheet (issue #908). This was a native
       # Alert.alert, which the CI simulator intermittently rendered ON SCREEN
