@@ -188,6 +188,8 @@ user data.
   (2026-12-26, owner: "No this cannot wait. Add missing pieces then delete"). Replaces the 2026-12-09
   ruling that Lock Screen cook mode waits for M1 to M3. The same answer sets the order for the old
   Coach: add what the new one is missing first, then delete the old one, after the owner has seen the list.
+  iPhone cooking timers ring through silent and Focus with Apple's alarm (AlarmKit, iOS 26 and up; owner,
+  same day).
 
 ## AI providers
 

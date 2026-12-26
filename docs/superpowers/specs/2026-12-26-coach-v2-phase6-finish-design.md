@@ -1,6 +1,7 @@
 # Coach v2, Phase 6: finish
 
-Status: waiting for the owner's approval. No app code before that. Reviewed by the advisor 2026-12-26.
+Status: drawings and spec approved by the owner 2026-12-26, with Apple's alarm for iPhone timers. The delete
+list (P4) still needs its own yes.
 Mockups: https://claude.ai/artifact/1k5Azfp5hKJQb6qGG6g7vV (numbers below are the drawings' numbers).
 Plan: "How we build the new Coach chat", Phase 6. Builds on Phases 4 and 5.
 
@@ -65,7 +66,7 @@ ring is its own part.
 | How           | A notification is set on the phone for the moment each timer ends. Pausing, cancelling, finishing the recipe or signing out removes it. No server. Sign-out already clears every scheduled notification; the note in that code, that Coach reminders are the only ones, is updated.                                                                                                                                                                                           |
 | Asking (11)   | At the first timer, once, inside the cook card. "Not now" leaves timers as they are today. If the answer is no, the card says timers only ring in the app, with a way to phone settings.                                                                                                                                                                                                                                                                                      |
 | App open      | The app says it, as now, also while another page is in front, as long as the chat has been opened since the app started. The notification is hidden then, so it doesn't ring twice. If the chat isn't loaded yet, nothing would speak, so the timer's notification is let through. Coach reminders stay hidden as ruled.                                                                                                                                                      |
-| iPhone        | **First:** the normal notification, which stays silent when the iPhone is on silent or in a Focus. **With the new build, iOS 26 and up (suggested):** Apple's own alarm (AlarmKit), which rings through silent and Focus. It needs its own permission and a small module of ours. The app must not speak over it; the trial settles which one is heard while the app is open. Older iPhones keep the normal notification.                                                     |
+| iPhone        | **First:** the normal notification, which stays silent when the iPhone is on silent or in a Focus. **With the new build, iOS 26 and up (owner, 2026-12-26):** Apple's own alarm (AlarmKit), which rings through silent and Focus. It needs its own permission and a small module of ours. The app must not speak over it; the trial settles which one is heard while the app is open. Older iPhones keep the normal notification.                                             |
 | Samsung       | The timer uses Android's alarm-clock delivery (`alarmClock`), as some makers delay the normal kind by minutes. That needs "Alarms & reminders" (`SCHEDULE_EXACT_ALARM`), off for new installs, and a new build. So "Turn on" asks twice on Samsung: notifications, then that settings page. Without it Android can ring up to an hour late, and the app says so. The stronger permission is meant for alarm and calendar apps, and Google can refuse an app that asks for it. |
 | Samsung sound | A new "Cooking timers" notification group, since an existing group can't be changed.                                                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -144,8 +145,6 @@ ring is its own part.
 
 ## What needs the owner
 
-- Approve the drawings and this spec.
-- **iPhone on silent:** use Apple's alarm so a timer rings anyway (suggested), or keep the normal sound.
 - A yes to the final delete list, before P4.
 - The app update at stop 1.
 - Trial builds for both phones at P7. The iPhone one probably needs signing set up for the new widget part
