@@ -3,7 +3,12 @@ import { renderHook } from "@testing-library/react";
 import * as Reanimated from "react-native-reanimated";
 
 import { KIT_SPRINGS } from "@/constants/kit-motion";
-import { dockTransitions, kitAnimate, useKitMotion } from "../motion";
+import {
+  dockTransitions,
+  kitAnimate,
+  rowLanding,
+  useKitMotion,
+} from "../motion";
 
 describe("kitAnimate", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -47,5 +52,13 @@ describe("dockTransitions", () => {
     expect(dockTransitions(false).entering).toBe(Reanimated.FadeInDown);
     expect(dockTransitions(true).entering).toBe(Reanimated.FadeIn);
     expect(dockTransitions(true).exiting).toBe(Reanimated.FadeOut);
+  });
+});
+
+describe("rowLanding", () => {
+  it("lands every row of a long list, and none under Reduce Motion", () => {
+    expect(rowLanding(0, false)).toBeDefined();
+    expect(rowLanding(40, false)).toBeDefined();
+    expect(rowLanding(0, true)).toBeUndefined();
   });
 });

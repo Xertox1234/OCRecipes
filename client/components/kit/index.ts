@@ -7,6 +7,7 @@
 export { Stack, Row, Section } from "./Layout";
 export { KitText, type KitTextVariant } from "./KitText";
 export { Stat, type StatAccent } from "./Stat";
+export { RollingNumber } from "./RollingNumber";
 export { Ring } from "./Ring";
 export { MacroBar } from "./MacroBar";
 export { Chart } from "./Chart";
@@ -19,14 +20,24 @@ export { Chip } from "@/components/Chip";
 export { useKitHaptics } from "./useKitHaptics";
 export { kitAnimate, useKitMotion } from "./motion";
 export { Slider } from "./Slider";
+export { StringSlider } from "./StringSlider";
+export { LineDrawing } from "./LineDrawing";
+export { SlideToLog, type SlideToLogState } from "./SlideToLog";
+export { WaitingLine } from "./WaitingLine";
+export type { LineShape } from "./line-shapes";
 export { Stepper } from "./Stepper";
 export { PortionRuler } from "./PortionRuler";
 export { ChoiceChips, type Choice } from "./ChoiceChips";
 export { PictureChoice, type PictureOption } from "./PictureChoice";
 export { Toggle } from "./Toggle";
+export { CheckCircle } from "./CheckCircle";
+export { Heart } from "./Heart";
+export { Tabs } from "./Tabs";
+export { CountStepper } from "./CountStepper";
 export { Morph } from "./Morph";
 export { Receipt } from "./Receipt";
 export { SkeletonCard } from "./Skeleton";
 // Today's Button already has the press spring, loading state and the 44pt
 // "compact" size every Coach card uses.
 export { Button } from "@/components/Button";
+export { ExpandCard, type ExpandCardPart } from "./ExpandCard";

@@ -31,6 +31,7 @@ import {
 import { endSseQuietly } from "../lib/sse";
 import { parseTimezone } from "../lib/civil-date";
 import { logger } from "../lib/logger";
+import { setAiTurn, setAiTurnMessage } from "../lib/request-context";
 import { buildCoachBrief } from "../services/coach-brief";
 import {
   openingBriefMetadata,
@@ -83,6 +84,8 @@ export async function admitTurn({
   | "finderHistory"
   | "recipeFinderInput"
 > | null> {
+  // Before anything here can ask the AI (`classifyTurn` does).
+  setAiTurn(conversationType === "coach" ? "coach" : "recipe_chat");
   const isRecipeChat = conversationType === "recipe";
   const isRemixChat = conversationType === "remix";
   const config = CONVERSATION_CONFIG[conversationType];
@@ -237,6 +240,7 @@ export async function admitTurn({
       return null;
     }
   }
+  setAiTurnMessage(message.id);
   return {
     userMessage: message,
     finderEnabled,

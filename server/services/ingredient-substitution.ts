@@ -6,6 +6,8 @@
  */
 
 import { aiChat } from "../lib/ai-client";
+import type { AiSentKind } from "@shared/lib/ai-sends";
+import { profileSentKinds } from "../lib/ai-sent-kinds";
 import { z } from "zod";
 import type { UserProfile } from "@shared/schema";
 import {
@@ -315,10 +317,23 @@ function buildExclusionList(
     : "";
 }
 
+/** What a request for swaps holds, for the log of AI sends. */
+function swapSentKinds(
+  ingredients: CookingSessionIngredient[],
+  profile: UserProfile | null | undefined,
+): AiSentKind[] {
+  const sent = profileSentKinds(profile).filter((k) => k !== "cooking_habits");
+  if (profile?.primaryGoal) sent.push("goals");
+  if (ingredients.some((i) => i.photoId)) sent.push("photo_result");
+  if (ingredients.some((i) => !i.photoId)) sent.push("recipe");
+  return sent;
+}
+
 async function getAiSubstitutions(
   ingredients: CookingSessionIngredient[],
   allIngredients: CookingSessionIngredient[],
   profileSummary: string,
+  sent: AiSentKind[],
   userAllergies: { name: string; severity: AllergySeverity }[] = [],
 ): Promise<SubstitutionSuggestion[]> {
   const ingredientList = ingredients
@@ -387,7 +402,7 @@ Respond with JSON only:
       response_format: { type: "json_object" },
       max_completion_tokens: 1500,
     },
-    { timeout: OPENAI_TIMEOUT_HEAVY_MS },
+    { timeout: OPENAI_TIMEOUT_HEAVY_MS, logged: { sent } },
   );
 
   const rawContent = response.choices[0]?.message?.content;
@@ -485,6 +500,7 @@ export async function getSubstitutions(
         needsAi,
         ingredients,
         profileSummary,
+        swapSentKinds(ingredients, userProfile),
         userAllergies,
       );
     } catch (error) {

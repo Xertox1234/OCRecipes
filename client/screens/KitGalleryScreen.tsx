@@ -17,6 +17,7 @@ import ComposedCard, {
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
+import { usePressFeel } from "@/hooks/usePressFeel";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { BorderRadius, Spacing } from "@/constants/theme";
@@ -35,10 +36,22 @@ import {
   SkeletonCard,
   Slider,
   Stepper,
+  CheckCircle,
+  CountStepper,
+  Heart,
+  LineDrawing,
+  ExpandCard,
+  SlideToLog,
+  WaitingLine,
+  type SlideToLogState,
+  StringSlider,
+  type LineShape,
+  Tabs,
   Toggle,
   MacroBar,
   Morph,
   Ring,
+  RollingNumber,
   Row,
   Section,
   Stack,
@@ -53,7 +66,8 @@ import {
 } from "@shared/constants/composed-card-samples";
 import type { ComposedCardBlock } from "@shared/schemas/composed-card";
 
-const SPRINGS: KitSpringName[] = ["snappy", "settle", "morph", "celebrate"];
+const SPRINGS: KitSpringName[] = ["snappy", "settle", "morph", "string"];
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const HAPTICS: KitHaptic[] = [
   "tap",
   "detent",
@@ -71,15 +85,22 @@ function GalleryButton({
   onPress: () => void;
 }) {
   const { theme } = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = usePressFeel();
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.button, { backgroundColor: theme.backgroundTertiary }]}
+      style={[
+        styles.button,
+        { backgroundColor: theme.backgroundTertiary },
+        animatedStyle,
+      ]}
     >
       <ThemedText type="small">{label}</ThemedText>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -121,6 +142,36 @@ function MotionLab() {
         {HAPTICS.map((h) => (
           <GalleryButton key={h} label={h} onPress={() => haptic(h)} />
         ))}
+      </Row>
+    </Section>
+  );
+}
+
+function NumbersLab() {
+  const [left, setLeft] = useState(1170);
+  const [servings, setServings] = useState(1.5);
+  return (
+    <Section title="Rolling numbers">
+      <RollingNumber type="h1" value={left} spoken={`${left} calories left`} />
+      <Row wrap>
+        {[-540, -90, 90, 540].map((by) => (
+          <GalleryButton
+            key={by}
+            label={by > 0 ? `+${by}` : `−${-by}`}
+            onPress={() => setLeft(Math.max(0, left + by))}
+          />
+        ))}
+      </Row>
+      <RollingNumber type="h3" value={servings} decimals={1} />
+      <Row wrap>
+        <GalleryButton
+          label="Less"
+          onPress={() => setServings(Math.max(0, servings - 0.5))}
+        />
+        <GalleryButton
+          label="More"
+          onPress={() => setServings(servings + 0.5)}
+        />
       </Row>
     </Section>
   );
@@ -213,6 +264,239 @@ function FeedbackLab() {
 }
 
 type Oil = "none" | "light" | "lots";
+
+const MEALS = [
+  { value: "breakfast", label: "Breakfast" },
+  { value: "lunch", label: "Lunch" },
+  { value: "dinner", label: "Dinner" },
+];
+
+/** The line's solid controls. */
+function SolidControlsLab() {
+  const [meal, setMeal] = useState("breakfast");
+  const [people, setPeople] = useState(2);
+  const [remind, setRemind] = useState(false);
+  const [done, setDone] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Section title="Solid controls">
+      <Tabs label="Meal" options={MEALS} value={meal} onChange={setMeal} />
+      <Row spread>
+        <KitText variant="secondary">People</KitText>
+        <CountStepper
+          label="People"
+          value={people}
+          min={1}
+          max={12}
+          onChange={setPeople}
+        />
+      </Row>
+      <Toggle label="Remind me to cook" value={remind} onChange={setRemind} />
+      <Toggle
+        label="Save that fails"
+        hint="Goes over, then back after a second"
+        value={false}
+        onChange={() =>
+          new Promise<void>((_, reject) =>
+            setTimeout(() => reject(new Error("offline")), 1000),
+          )
+        }
+      />
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel="Red lentils"
+        accessibilityState={{ checked: done }}
+        onPress={() => setDone(!done)}
+        style={{ minHeight: 44, justifyContent: "center" }}
+      >
+        <Row spread>
+          <KitText>Red lentils</KitText>
+          <CheckCircle checked={done} />
+        </Row>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={saved ? "Remove from favourites" : "Save recipe"}
+        onPress={() => setSaved(!saved)}
+        style={{ minHeight: 44, justifyContent: "center" }}
+      >
+        <Row spread>
+          <KitText>Lemon dal</KitText>
+          <Heart saved={saved} />
+        </Row>
+      </Pressable>
+    </Section>
+  );
+}
+
+const DRAWINGS: LineShape[] = [
+  "flat",
+  "jar",
+  "basket",
+  "pan",
+  "bowl",
+  "receipt",
+  "arrow",
+  "tick",
+];
+const PORTION_WORDS: Record<number, string> = {
+  0.5: "Half",
+  1: "One",
+  1.5: "1½",
+  2: "Double",
+};
+
+const WAITS: { words: string; shape: LineShape }[] = [
+  { words: "Looking in your pantry", shape: "jar" },
+  { words: "Finding recipes", shape: "pan" },
+  { words: "Adding up the day", shape: "receipt" },
+];
+
+const DAL = ["1 cup red lentils", "1 lemon", "2 cloves garlic", "1 tsp cumin"];
+const LONG_LIST = Array.from({ length: 15 }, (_, i) => `Item ${i + 1}`);
+
+/** The card that opens a part at a time, and what it does when things go wrong. */
+function ExpandLab() {
+  const [notes, setNotes] = useState<"failed" | "loading" | "ready">("failed");
+  const lines = (items: string[]) => (
+    <>
+      {items.map((item, i) => (
+        <ListRow key={item} title={item} first={i === 0} />
+      ))}
+    </>
+  );
+  return (
+    <Section title="The expanding card">
+      <ExpandCard
+        title="Lemon dal with spinach and toasted cumin seeds"
+        detail="35 min, 420 cal"
+        picture={<Picture url={null} size="thumb" />}
+        parts={[
+          { id: "food", title: "Ingredients", count: "4", content: lines(DAL) },
+          {
+            id: "long",
+            title: "A long list",
+            count: "15",
+            content: lines(LONG_LIST),
+          },
+          {
+            id: "notes",
+            title: "Notes",
+            content: <ThemedText type="small">Better the next day.</ThemedText>,
+            state: notes,
+            onRetry: () => {
+              setNotes("loading");
+              setTimeout(() => setNotes("ready"), 1200);
+            },
+          },
+        ]}
+        actions={<Button size="compact">Cook this</Button>}
+      />
+      <ExpandCard
+        title="Your new goals"
+        detail="Open both to save"
+        startsOpenAt="now"
+        needsSeen={["now", "next"]}
+        parts={[
+          { id: "now", title: "Protein", content: lines(["90 g to 110 g"]) },
+          { id: "next", title: "Calories", content: lines(["1,900 to 1,950"]) },
+        ]}
+        actions={<Button size="compact">Save goals</Button>}
+      />
+    </Section>
+  );
+}
+
+/** Logging by sliding, and what waiting looks like. */
+function SlideLab() {
+  const [log, setLog] = useState<SlideToLogState>("ready");
+  const [failing, setFailing] = useState<SlideToLogState>("ready");
+  const [wait, setWait] = useState(0);
+  const save = (set: (s: SlideToLogState) => void, end: SlideToLogState) => {
+    set("saving");
+    setTimeout(() => set(end), 700);
+  };
+  return (
+    <Section title="Slide to log">
+      <SlideToLog
+        state={log}
+        onLog={() => save(setLog, "logged")}
+        onUndo={() => setLog("ready")}
+        accessibilityLabel="Log Greek yoghurt, 150 calories"
+      />
+      <SlideToLog
+        state={failing}
+        onLog={() => save(setFailing, "ready")}
+        label="This one fails"
+        accessibilityLabel="Log something that fails"
+      />
+      <SlideToLog
+        state="logged"
+        onLog={() => {}}
+        accessibilityLabel="Log lentil soup, 320 calories"
+      />
+      <WaitingLine {...WAITS[wait]} />
+      <Button size="compact" onPress={() => setWait((wait + 1) % WAITS.length)}>
+        Next step
+      </Button>
+    </Section>
+  );
+}
+
+/** The line that draws, and the line that bends. */
+function LineLab() {
+  const { theme } = useTheme();
+  const [drawing, setDrawing] = useState(0);
+  const [working, setWorking] = useState(true);
+  const [portion, setPortion] = useState(1);
+  const [protein, setProtein] = useState(110);
+  return (
+    <Section title="The line">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Next drawing, now ${DRAWINGS[drawing]}`}
+        onPress={() => setDrawing((drawing + 1) % DRAWINGS.length)}
+        style={{ alignItems: "center" }}
+      >
+        <LineDrawing
+          shape={DRAWINGS[drawing]}
+          running={working}
+          width={180}
+          strokeWidth={4}
+        />
+      </Pressable>
+      <Row>
+        <LineDrawing shape={DRAWINGS[drawing]} width={40} strokeWidth={2.4} />
+        <LineDrawing
+          shape={DRAWINGS[drawing]}
+          width={40}
+          strokeWidth={2.4}
+          color={theme.text}
+        />
+      </Row>
+      <Toggle label="Working" value={working} onChange={setWorking} />
+      <StringSlider
+        label="How much did you have?"
+        value={portion}
+        min={0.5}
+        max={2}
+        step={0.25}
+        labels={(v) => PORTION_WORDS[v]}
+        format={(v) => v.toFixed(2)}
+        onChange={setPortion}
+      />
+      <StringSlider
+        label="Daily protein target"
+        value={protein}
+        min={50}
+        max={200}
+        step={5}
+        format={(v) => `${v} g`}
+        onChange={setProtein}
+      />
+    </Section>
+  );
+}
 
 function InputsLab() {
   const [protein, setProtein] = useState(110);
@@ -557,6 +841,11 @@ export default function KitGalleryScreen() {
       <ComposedCardsLab />
       <ComposedPartsLab />
 
+      <NumbersLab />
+      <SolidControlsLab />
+      <LineLab />
+      <SlideLab />
+      <ExpandLab />
       <InputsLab />
 
       <FeedbackLab />

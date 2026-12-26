@@ -8,6 +8,7 @@ import TwoStepSetupScreen from "@/screens/TwoStepSetupScreen";
 import type { TwoStepSetupMode } from "@/screens/TwoStepSetupScreen-utils";
 import ChangePasswordScreen from "@/screens/ChangePasswordScreen";
 import type { SocialProvider } from "@shared/types/auth";
+import type { AiSendEntry } from "@shared/schemas/ai-sends";
 import SavedItemsScreen from "@/screens/SavedItemsScreen";
 import HistoryScreen from "@/screens/HistoryScreen";
 import ItemDetailScreen from "@/screens/ItemDetailScreen";
@@ -25,6 +26,8 @@ import FamilyProfilesScreen from "@/screens/FamilyProfilesScreen";
 import FamilyProfileEditScreen from "@/screens/FamilyProfileEditScreen";
 import WeeklyReportScreen from "@/screens/WeeklyReportScreen";
 import WeeklyReportsScreen from "@/screens/WeeklyReportsScreen";
+import AiSendsScreen from "@/screens/AiSendsScreen";
+import AiSendScreen from "@/screens/AiSendScreen";
 import RealtimeVoiceTestScreen from "@/screens/RealtimeVoiceTestScreen";
 import CardResultsScreen from "@/screens/CardResultsScreen";
 import KitGalleryScreen from "@/screens/KitGalleryScreen";
@@ -79,6 +82,9 @@ export type ProfileStackParamList = LibraryRoutes & {
   WeeklyReport: { id: number };
   /** Past weekly reports, trends and report settings. */
   WeeklyReports: undefined;
+  /** What was sent to AI companies, and one entry of it. */
+  AiSends: undefined;
+  AiSend: { entry: AiSendEntry };
   /** Dev-only realtime voice test (Coach roadmap V3, step 1). */
   RealtimeVoiceTest: undefined;
   CardResults: undefined;
@@ -219,6 +225,22 @@ export default function ProfileStackNavigator() {
             <HeaderTitle title="Weekly report" showIcon={false} />
           ),
         }}
+      />
+      <Stack.Screen
+        name="AiSends"
+        component={AiSendsScreen}
+        options={{
+          title: "What was sent to AI",
+          headerTitle: () => (
+            <HeaderTitle title="What was sent to AI" showIcon={false} />
+          ),
+        }}
+      />
+      <Stack.Screen
+        name="AiSend"
+        component={AiSendScreen}
+        // The screen's own heading says what it was.
+        options={{ title: "", headerTitle: "" }}
       />
       <Stack.Screen
         name="GroceryLists"

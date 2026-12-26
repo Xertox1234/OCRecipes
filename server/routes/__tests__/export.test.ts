@@ -35,6 +35,7 @@ function buildExport() {
     tastePicks: [],
     recipeTries: [],
     coachNotebook: [],
+    coachDayNotes: [],
     menuScans: [],
     receiptScans: [],
     recipeDismissals: [],

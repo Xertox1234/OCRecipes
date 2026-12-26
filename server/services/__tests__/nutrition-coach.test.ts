@@ -8,7 +8,11 @@ import {
 import type { CoachProChunk } from "../nutrition-coach";
 import type { CoachContext } from "../coach-prompt";
 import { aiChat } from "../../lib/ai-client";
-import { executeToolCall, getToolDefinitions } from "../coach-tools";
+import {
+  executeToolCall,
+  getToolDefinitions,
+  lookedUpBy,
+} from "../coach-tools";
 import {
   ONE_CARD_PER_REPLY_RESULT,
   foodCardResult,
@@ -37,6 +41,7 @@ vi.mock("../coach-tools", () => ({
     },
   ]),
   executeToolCall: vi.fn(),
+  lookedUpBy: vi.fn(() => []),
   MAX_TOOL_CALLS_PER_RESPONSE: 5,
   serviceUnavailable: vi.fn((toolName: string) => ({
     error: true,
@@ -457,6 +462,55 @@ describe("generateCoachProResponse", () => {
       "user-1",
       { tz: "UTC" },
     );
+  });
+
+  it("tells the log what each request holds: lookups only once they are sent, and never a failed one", async () => {
+    const call = (index: number, name: string) => ({
+      index,
+      id: `call_${index}`,
+      function: { name, arguments: "{}" },
+    });
+    vi.mocked(lookedUpBy).mockImplementation((name) =>
+      name === "get_pantry_items" ? ["pantry"] : ["groceries"],
+    );
+    vi.mocked(executeToolCall).mockImplementation(async (name) => {
+      if (name === "get_grocery_lists") throw new Error("down");
+      return { items: [] };
+    });
+    vi.mocked(aiChat)
+      .mockResolvedValueOnce(
+        createMockStream([
+          {
+            tool_calls: [
+              call(0, "get_pantry_items"),
+              call(1, "get_grocery_lists"),
+            ],
+          },
+          { finish_reason: "tool_calls" },
+        ]) as any,
+      )
+      .mockResolvedValueOnce(
+        createMockStream([
+          { content: "Done." },
+          { finish_reason: "stop" },
+        ]) as any,
+      );
+    await collectStream(
+      generateCoachProResponse(
+        [{ role: "user", content: "What do I have?" }],
+        { ...DEFAULT_CONTEXT, moodBand: "low" },
+        "user-1",
+      ),
+    );
+    const logged = vi
+      .mocked(aiChat)
+      .mock.calls.map(([, , options]) => options?.logged);
+    expect(logged[0]?.sent).toEqual(
+      expect.arrayContaining(["message", "food_today", "mood"]),
+    );
+    expect(logged[0]?.sent).not.toContain("earlier_messages");
+    expect(logged[0]?.lookedUp).toEqual([]);
+    expect(logged[1]?.lookedUp).toEqual(["pantry"]);
   });
 
   it("yields a tool_calls chunk before the tools run, not deferred to the next content chunk", async () => {
@@ -1318,6 +1372,26 @@ describe("generateCoachResponse", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(containsUnsafeCoachAdvice).mockReturnValue(false);
+  });
+
+  it("tells the log what the request holds", async () => {
+    vi.mocked(aiChat).mockResolvedValue(
+      createMockStream([{ content: "Hi." }, { finish_reason: "stop" }]) as any,
+    );
+    await collectStream(
+      generateCoachResponse(
+        [
+          { role: "user", content: "Hi" },
+          { role: "assistant", content: "Hello" },
+          { role: "user", content: "Lunch?" },
+        ],
+        DEFAULT_CONTEXT,
+      ),
+    );
+    expect(vi.mocked(aiChat).mock.calls.at(-1)?.[2]?.logged).toMatchObject({
+      sent: expect.arrayContaining(["message", "earlier_messages"]),
+      lookedUp: [],
+    });
   });
 
   it("sanitizes all message roles before sending history to OpenAI", async () => {

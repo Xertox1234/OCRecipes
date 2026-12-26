@@ -78,6 +78,24 @@ describe("ai_sends (real DB)", () => {
     ]);
   });
 
+  it("links the message when only a later request knows it, and keeps it", async () => {
+    const [conversation] = await tx
+      .insert(chatConversations)
+      .values({ userId: user.id, title: "t", type: "recipe" })
+      .returning();
+    const [message] = await tx
+      .insert(chatMessages)
+      .values({ conversationId: conversation.id, role: "user", content: "hi" })
+      .returning();
+    const linked = async () => (await listAiSends(user.id)).sends[0].messageId;
+    await send();
+    expect(await linked()).toBeNull();
+    await send({ messageId: message.id });
+    expect(await linked()).toBe(message.id);
+    await send();
+    expect(await linked()).toBe(message.id);
+  });
+
   it("keeps two events of one request apart", async () => {
     await send();
     await send({ occasion: "picture" });

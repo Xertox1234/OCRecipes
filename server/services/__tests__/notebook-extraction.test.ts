@@ -434,6 +434,7 @@ describe("Notebook Extraction", () => {
       "After a binge, the user fasts the next day.",
       "User skips breakfast to make up for a big dinner.",
       "Eats less the next day to make up for overeating.",
+      "Makes up for dessert by skipping dinner.",
     ])(
       "drops a habit of skipping food to make up for eating: %s",
       async (content) => {

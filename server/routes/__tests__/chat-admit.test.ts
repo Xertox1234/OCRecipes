@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Response } from "express";
 import type { ChatMessage } from "@shared/schema";
 import type { AuthenticatedRequest } from "../../middleware/auth";
@@ -12,6 +12,12 @@ import {
 } from "../../services/recipe-finder";
 import type { TurnFeatures } from "../../services/chat-turn";
 import { admitTurn, type AdmitTurnArgs } from "../chat-admit";
+import {
+  installAiSendWriter,
+  logAiSend,
+  resetAiSendLogForTests,
+} from "../../lib/ai-send-log";
+import { runForUser } from "../../lib/request-context";
 import { buildCoachBrief } from "../../services/coach-brief";
 import type { RenderedBrief } from "@shared/lib/opening-brief";
 
@@ -102,6 +108,47 @@ beforeEach(() => {
   vi.mocked(storage.createChatMessageWithLimitCheck).mockResolvedValue(
     userMessage,
   );
+});
+
+describe("admitTurn — the log of what was sent to AI", () => {
+  const writer = vi.fn().mockResolvedValue(undefined);
+  beforeEach(() => installAiSendWriter(writer));
+  afterEach(resetAiSendLogForTests);
+
+  it.each([
+    ["coach", "coach"],
+    ["recipe", "recipe_chat"],
+    ["remix", "recipe_chat"],
+  ] as const)(
+    "a %s message's later requests are one %s entry with its message",
+    async (conversationType, occasion) => {
+      vi.mocked(decideRecipeChefEntry).mockReturnValue({ kind: "legacy" });
+      await runForUser("u1", async () => {
+        await admitTurn(args({ conversationType }));
+        logAiSend("recipe-chat", ["openrouter"]);
+      });
+      expect(writer).toHaveBeenLastCalledWith(
+        expect.objectContaining({ occasion, messageId: 501 }),
+      );
+    },
+  );
+
+  it("the request that sorts a message, before it is saved, is a recipe chat's too", async () => {
+    vi.mocked(decideRecipeChefEntry).mockReturnValue({
+      kind: "classify",
+      recipeTitle: "Soup",
+    });
+    vi.mocked(classifyTurn).mockImplementation(async () => {
+      logAiSend("finder-classify-turn", ["openrouter"]);
+      return "other";
+    });
+    await runForUser("u1", () =>
+      admitTurn(args({ conversationType: "recipe" })),
+    );
+    expect(writer).toHaveBeenCalledWith(
+      expect.objectContaining({ occasion: "recipe_chat", messageId: null }),
+    );
+  });
 });
 
 describe("admitTurn — finder action gate", () => {

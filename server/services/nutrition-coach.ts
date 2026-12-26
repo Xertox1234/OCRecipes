@@ -13,6 +13,7 @@ import { createServiceLogger, toError } from "../lib/logger";
 import {
   getToolDefinitions,
   executeToolCall,
+  lookedUpBy,
   MAX_TOOL_CALLS_PER_RESPONSE,
   serviceUnavailable,
   type ExecuteToolOptions,
@@ -21,13 +22,18 @@ import { classifyIntent, type CoachIntent } from "./coach-intent-classifier";
 import { isRecipeFinderEnabled } from "./recipe-finder/config";
 import { OFFER_RECIPE_TOOL } from "./recipe-finder/offer";
 import { withOfferRecipeRule } from "./coach-blocks";
-import { buildSystemPrompt, type CoachContext } from "./coach-prompt";
+import {
+  buildSystemPrompt,
+  coachSentKinds,
+  type CoachContext,
+} from "./coach-prompt";
 import { releasableLength } from "./coach-sentence-release";
 import {
   ONE_CARD_PER_REPLY_RESULT,
   WRITE_CARD_TOOL_NAMES,
   isCardOnScreen,
 } from "./write-cards/results";
+import type { AiLookedUpKind } from "@shared/lib/ai-sends";
 import type { UserProfile } from "@shared/schema";
 
 const log = createServiceLogger("nutrition-coach");
@@ -163,6 +169,11 @@ function prepareCoachMessages(
   return messages.map((m) => ({ role: m.role, content: clean(m) }));
 }
 
+/** A lookup that failed: its result holds none of the user's data. */
+function isToolError(result: unknown): boolean {
+  return typeof result === "object" && result !== null && "error" in result;
+}
+
 export async function* generateCoachResponse(
   messages: { role: "user" | "assistant" | "system"; content: string }[],
   context: CoachContext,
@@ -205,7 +216,14 @@ export async function* generateCoachResponse(
         max_completion_tokens: 1500,
         temperature: 0.5,
       },
-      { timeout: OPENAI_TIMEOUT_STREAM_MS, signal: abortSignal },
+      {
+        timeout: OPENAI_TIMEOUT_STREAM_MS,
+        signal: abortSignal,
+        logged: {
+          sent: coachSentKinds(context, messages.length),
+          lookedUp: [],
+        },
+      },
     );
   } catch (error) {
     if (abortSignal?.aborted) {
@@ -385,6 +403,10 @@ export async function* generateCoachProResponse(
     tool_call_id?: string;
   }[] = [{ role: "system", content: systemPrompt }, ...sanitizedMessages];
 
+  // For the log of AI sends. A result reaches the AI with the next request.
+  const sent = coachSentKinds(promptContext, messages.length);
+  const lookedUp = new Set<AiLookedUpKind>();
+
   let toolCallCount = 0;
   let fullResponse = "";
 
@@ -400,7 +422,11 @@ export async function* generateCoachProResponse(
           max_completion_tokens: 1500,
           temperature: 0.5,
         },
-        { timeout: OPENAI_TIMEOUT_STREAM_MS, signal: abortSignal },
+        {
+          timeout: OPENAI_TIMEOUT_STREAM_MS,
+          signal: abortSignal,
+          logged: { sent, lookedUp: [...lookedUp] },
+        },
       );
     } catch (error) {
       if (abortSignal?.aborted) {
@@ -705,6 +731,9 @@ export async function* generateCoachProResponse(
     }
 
     for (const { tc, result } of toolResults) {
+      if (!isToolError(result)) {
+        for (const kind of lookedUpBy(tc.function.name)) lookedUp.add(kind);
+      }
       conversation.push({
         role: "tool",
         content: JSON.stringify(result),

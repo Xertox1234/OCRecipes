@@ -7,9 +7,8 @@ vi.mock("@/navigation/navigationRef", () => ({
   navigationRef: mockNavigationRef,
 }));
 
-const { openCoachConversation, openCoachWithMessage } = await import(
-  "../openCoachConversation"
-);
+const { openCoachAtMessage, openCoachConversation, openCoachWithMessage } =
+  await import("../openCoachConversation");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,6 +41,26 @@ describe("openCoachConversation", () => {
   it("does nothing before the navigation container is ready", () => {
     mockNavigationRef.isReady.mockReturnValue(false);
     openCoachConversation(5);
+    expect(mockNavigationRef.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("openCoachAtMessage", () => {
+  it("opens the one CoachPro on that message", () => {
+    openCoachAtMessage(7);
+    expect(mockNavigationRef.navigate).toHaveBeenCalledWith(
+      "Main",
+      {
+        screen: "CoachTab",
+        params: { screen: "CoachPro", params: { messageId: 7 }, pop: true },
+      },
+      { pop: true },
+    );
+  });
+
+  it("does nothing before the navigation container is ready", () => {
+    mockNavigationRef.isReady.mockReturnValue(false);
+    openCoachAtMessage(7);
     expect(mockNavigationRef.navigate).not.toHaveBeenCalled();
   });
 });

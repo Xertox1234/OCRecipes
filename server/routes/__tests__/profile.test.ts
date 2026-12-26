@@ -614,7 +614,7 @@ describe("Profile Routes", () => {
       expect(vi.mocked(storage.updateUserProfile).mock.calls[0][2]).toBe(true);
     });
 
-    it("PUT never forwards client-supplied consent-record or mood columns", async () => {
+    it("PUT never forwards consent-record, mood or Coach-memory columns", async () => {
       vi.mocked(storage.updateUserProfile).mockResolvedValue(
         unconsentedProfile,
       );
@@ -630,6 +630,7 @@ describe("Profile Routes", () => {
           moodScore: 1,
           moodUpdatedAt: "1999-01-01T00:00:00Z",
           notebookClearedAt: null,
+          dayNotesEnabled: false,
         });
 
       expect(res.status).toBe(200);

@@ -14,14 +14,15 @@ import type {
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase1-kit-design.md
  */
 
-export type KitSpringName = "snappy" | "settle" | "morph" | "celebrate";
+export type KitSpringName = "snappy" | "settle" | "morph" | "string";
 
 /**
  * - snappy: presses, toggles, chips; fast and flat.
  * - settle: cards and sheets landing; calm, no visible bounce.
  * - morph: a preview card growing into its full view. Provisional until the
  *   Samsung morph test (PR #2368) reports; tune here only.
- * - celebrate: a success pop; the one spring allowed to bounce.
+ * - string: the slider's line when the thumb lets go; a quick shiver, and the
+ *   one spring allowed to bounce.
  *
  * Every spring states mass: Reanimated 4 fills an omitted mass with 4.
  */
@@ -29,7 +30,7 @@ export const KIT_SPRINGS: Record<KitSpringName, WithSpringConfig> = {
   snappy: { damping: 22, stiffness: 300, mass: 0.6 },
   settle: { damping: 26, stiffness: 220, mass: 1 },
   morph: { damping: 22, stiffness: 180, mass: 1 },
-  celebrate: { damping: 8, stiffness: 260, mass: 0.7 },
+  string: { damping: 7, stiffness: 900, mass: 1 },
 };
 
 /** Cross-fade length for parts that fade instead of move under Reduce Motion. */

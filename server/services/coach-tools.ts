@@ -25,6 +25,7 @@
  * weekly report card), and the card-gated write tools.
  */
 
+import type { AiLookedUpKind } from "@shared/lib/ai-sends";
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { createHash } from "crypto";
 import { logger } from "../lib/logger";
@@ -136,6 +137,11 @@ export function getToolDefinitions(
   return TOOL_REGISTRY.filter((t) => t.available(opts)).map((t) =>
     t.definition(opts),
   );
+}
+
+/** What a tool's result can hold (`looksUp`); nothing for a made-up name. */
+export function lookedUpBy(toolName: string): readonly AiLookedUpKind[] {
+  return TOOL_REGISTRY.find((t) => t.name === toolName)?.looksUp ?? [];
 }
 
 /** Loose type for tool arguments — callers pass raw JSON-decoded objects. */

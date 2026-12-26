@@ -198,6 +198,7 @@ const madeUp = {
   // What a turn reads besides: notes, and cards still open in the chat.
   getActiveNotebookEntries: (userId) => personOf(userId).notebook,
   getCommitmentsWithDueFollowUp: () => [],
+  getDayNotesForCoach: () => [],
   getLiveWriteCard: () => undefined,
   getLatestLoggedFoodCard: () => undefined,
 

@@ -34,7 +34,10 @@ import {
   WITHDRAW_HEALTH_CONSENT_PROMPT,
   type CoachNotesChoice,
 } from "@/lib/health-consent";
+import { useDayNotes } from "@/hooks/useDayNotes";
 import { useNotebookEntries } from "@/hooks/useNotebook";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
+import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { AI_SHARING_OFF_PROMPT } from "@shared/lib/ai-sharing";
 import { useAiSharing } from "@/hooks/useAiSharing";
 import { openAiSharing } from "@/navigation/openAiSharing";
@@ -104,6 +107,12 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
   { id: "tasteProfile", icon: "star", label: "Taste Profile" },
   { id: "goals", icon: "target", label: "Nutrition Goals" },
   { id: "coachReminders", icon: "bell", label: "Coach Reminders" },
+  {
+    id: "coachKnows",
+    icon: "book-open",
+    label: "What Coach knows",
+    subtitle: "Its notes about you and your past days",
+  },
   { id: "subscription", icon: "credit-card", label: "Subscription" },
   { id: "signInMethods", icon: "key", label: "Sign-in methods" },
   { id: "changeEmail", icon: "mail", label: "Change Email" },
@@ -119,6 +128,12 @@ const SETTINGS_ITEMS: SettingsItemConfig[] = [
     icon: "cpu",
     label: "AI features",
     subtitle: "Who receives your data, and turning it on or off",
+  },
+  {
+    id: "aiSends",
+    icon: "upload",
+    label: "What was sent to AI",
+    subtitle: "A list of the last 90 days",
   },
   {
     id: "withdrawHealthConsent",
@@ -228,8 +243,34 @@ export default function SettingsScreen() {
   // "What Coach knows" screen is known to be empty. That list leaves out
   // archived and rejected notes, which Coach never reads: an account with
   // only those is not asked and keeps them.
-  const { data: coachNotes } = useNotebookEntries();
-  const hasNoCoachNotes = coachNotes !== undefined && coachNotes.length === 0;
+  // Coach writes both while the user chats, so they are read again when this
+  // screen comes back; until then the lists aren't known to be empty.
+  const notebook = useNotebookEntries();
+  const dayNotes = useDayNotes();
+  useRefreshOnFocus(() => {
+    void notebook.refetch();
+    void dayNotes.refetch();
+  });
+  const hasNoCoachNotes =
+    !notebook.isFetching &&
+    !dayNotes.isFetching &&
+    // Failed to read again: the empty list is an old one.
+    !notebook.isError &&
+    !dayNotes.isError &&
+    notebook.data?.length === 0 &&
+    dayNotes.data?.notes.length === 0;
+  // The Coach reads and writes notes with Pro only. Without it the way to
+  // them stays while there may be any to see or delete.
+  const isPro = usePremiumFeature("coachPro");
+  // `isError` alone is false while a list that never loaded is read again.
+  const isUnread = (list: typeof notebook | typeof dayNotes) =>
+    list.isError || (!list.data && list.errorUpdateCount > 0);
+  const showsCoachKnows =
+    isPro ||
+    isUnread(notebook) ||
+    isUnread(dayNotes) ||
+    !!notebook.data?.length ||
+    !!dayNotes.data?.notes.length;
   const [notesQuestionDue, setNotesQuestionDue] = useState(false);
   useEffect(() => {
     if (!notesQuestionDue || isOpen) return;
@@ -361,6 +402,12 @@ export default function SettingsScreen() {
           break;
         case "coachReminders":
           navigation.navigate("CoachReminders");
+          break;
+        case "coachKnows":
+          navigation.navigate("NotebookScreen");
+          break;
+        case "aiSends":
+          navigation.navigate("AiSends");
           break;
         case "realtimeVoiceTest":
           navigation.navigate("RealtimeVoiceTest");
@@ -515,6 +562,7 @@ export default function SettingsScreen() {
     (item) =>
       (!item.iosOnly || Platform.OS === "ios") &&
       (!item.devOnly || __DEV__) &&
+      (item.id !== "coachKnows" || showsCoachKnows) &&
       (!item.internalOnly || isInternalBuild() || kitUnlocked) &&
       // Nothing to withdraw until the consent is on record.
       (item.id !== "withdrawHealthConsent" || healthConsented),
@@ -956,6 +1004,8 @@ const styles = StyleSheet.create({
   },
   settingsLabel: {
     fontSize: 15,
+    // Else a long one runs into the icon at the end of its row.
+    flexShrink: 1,
   },
   settingsSubtitle: {
     fontSize: 13,

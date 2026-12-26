@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
+import { usePremiumFeature } from "@/hooks/usePremiumFeatures";
 import { useTheme } from "@/hooks/useTheme";
 import { PressableScale } from "@/components/PressableScale";
 import { useToast } from "@/context/ToastContext";
@@ -20,10 +21,16 @@ import {
   useRejectNotebookEntries,
   useClearNotebook,
 } from "@/hooks/useNotebook";
+import { PastDays } from "@/components/coach/PastDays";
 import { ThemedText } from "@/components/ThemedText";
 import { EmptyState, OfflineEmptyState } from "@/components/EmptyState";
 import { isPausedWithoutData } from "@/components/empty-state-utils";
-import { Spacing, BorderRadius, FontFamily } from "@/constants/theme";
+import {
+  Spacing,
+  BorderRadius,
+  FontFamily,
+  MAX_FONT_SCALE_CONSTRAINED,
+} from "@/constants/theme";
 import {
   groupForPage,
   type PageItem,
@@ -41,6 +48,7 @@ export default function NotebookScreen() {
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NotebookScreenNavigationProp>();
+  const isPro = usePremiumFeature("coachPro");
 
   const {
     data: entries,
@@ -77,7 +85,7 @@ export default function NotebookScreen() {
   const handleClear = () =>
     Alert.alert(
       "Clear everything Coach knows?",
-      "Coach will forget all your goals, preferences and the things you're trying. This can't be undone.",
+      "Coach will forget all your goals, preferences, the things you're trying and its notes about past days. This can't be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -197,6 +205,7 @@ export default function NotebookScreen() {
       </View>
     );
 
+  const hasEntries = !isLoading && !isError && !isEmpty;
   let body: React.ReactNode;
   if (isLoading) {
     body = <ActivityIndicator style={styles.loading} color={theme.link} />;
@@ -254,16 +263,6 @@ export default function NotebookScreen() {
             </ThemedText>
           </View>
         )}
-        <Pressable
-          onPress={handleClear}
-          style={styles.clear}
-          accessibilityRole="button"
-          accessibilityLabel="Clear everything Coach knows"
-        >
-          <ThemedText type="small" style={{ color: theme.link }}>
-            Clear everything Coach knows
-          </ThemedText>
-        </Pressable>
       </>
     );
   }
@@ -277,23 +276,32 @@ export default function NotebookScreen() {
       ]}
     >
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <ThemedText type="h4">What Coach knows</ThemedText>
+        <ThemedText
+          type="h4"
+          maxScale={MAX_FONT_SCALE_CONSTRAINED}
+          style={styles.title}
+        >
+          What Coach knows
+        </ThemedText>
         <View style={styles.headerActions}>
-          <PressableScale
-            onPress={() => navigation.navigate("NotebookEntry", {})}
-            style={styles.newTarget}
-            accessibilityRole="button"
-            accessibilityLabel="Add something for Coach to know"
-          >
-            <View style={[styles.newBtn, { backgroundColor: theme.text }]}>
-              <ThemedText
-                type="small"
-                style={[styles.newBtnText, { color: theme.backgroundRoot }]}
-              >
-                + Add
-              </ThemedText>
-            </View>
-          </PressableScale>
+          {isPro && (
+            <PressableScale
+              onPress={() => navigation.navigate("NotebookEntry", {})}
+              style={styles.newTarget}
+              accessibilityRole="button"
+              accessibilityLabel="Add something for Coach to know"
+            >
+              <View style={[styles.newBtn, { backgroundColor: theme.text }]}>
+                <ThemedText
+                  type="small"
+                  maxScale={MAX_FONT_SCALE_CONSTRAINED}
+                  style={[styles.newBtnText, { color: theme.backgroundRoot }]}
+                >
+                  + Add
+                </ThemedText>
+              </View>
+            </PressableScale>
+          )}
           <Pressable
             onPress={() => navigation.goBack()}
             style={({ pressed }) => [
@@ -313,16 +321,31 @@ export default function NotebookScreen() {
           { paddingBottom: insets.bottom + Spacing.lg },
         ]}
       >
+        {/* Loads on its own: an empty or failed notebook must not hide it. */}
+        <PastDays />
         {!isLoading && !isError && (
           <ThemedText
             type="small"
             style={[styles.lede, { color: theme.textSecondary }]}
           >
-            Coach uses these to tailor advice. Remove anything that&apos;s
-            wrong.
+            {isPro
+              ? "Coach uses these to tailor advice. Remove anything that's wrong."
+              : "Without Pro, Coach doesn't use these in chat. You can still see and remove them."}
           </ThemedText>
         )}
         {body}
+        {hasEntries && (
+          <Pressable
+            onPress={handleClear}
+            style={styles.clear}
+            accessibilityRole="button"
+            accessibilityLabel="Clear everything Coach knows"
+          >
+            <ThemedText type="small" style={{ color: theme.link }}>
+              Clear everything Coach knows
+            </ThemedText>
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );
@@ -334,12 +357,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     // Header stays 56pt: the 44pt targets below plus 6pt either side (it was
     // 12pt either side around the 32pt + Add pill).
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  title: { flexShrink: 1 },
   headerActions: { flexDirection: "row", alignItems: "center" },
   newTarget: { minHeight: 44, justifyContent: "center" },
   closeBtn: {

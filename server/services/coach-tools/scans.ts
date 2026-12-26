@@ -22,6 +22,7 @@ function text(value: string | null): string | null {
  */
 const getRecentScansTool = defineTool({
   name: "get_recent_scans",
+  looksUp: ["scans"],
   available: (opts) => !!opts.writeCards,
   definition: () => ({
     type: "function",

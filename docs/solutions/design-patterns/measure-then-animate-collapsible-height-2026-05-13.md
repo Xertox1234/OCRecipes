@@ -6,7 +6,7 @@ module: client
 tags: [react-native, animation, reanimated, collapse, layout]
 applies_to: [client/components/**/*.tsx, client/screens/**/*.tsx, client/hooks/**/*.ts]
 created: '2026-05-13'
-last_updated: '2026-09-29'
+last_updated: '2026-12-25'
 ---
 
 # Measure-then-animate collapsible height — always an explicit height, never "auto"
@@ -24,6 +24,10 @@ instead of hand-rolling this.
   layout when an animated property is removed. (This doc's 2026-05-13 version recommended a `-1`
   → `"auto"` sentinel. The live hook replaced that approach, and the code example it cited no
   longer exists.)
+- Give the content wrapper `position: "absolute"` with a full width. In the flow of a parent 0 high
+  it measures as 0, so a section that starts closed never opens. jsdom tests pass anyway, because
+  they supply the height themselves: open it on a simulator. (`MicronutrientSection`
+  had this fault until 2026-12-25: its heading said "expanded" and nothing opened.)
 - Measure the content wrapper with `onLayout`. Ignore zero-height measurements, and keep the
   latest measurement in a shared value so a later toggle animates to the current size.
 - On the first non-zero measurement, snap (no animation) to `isExpanded ? measured : 0`. After

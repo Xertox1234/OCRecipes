@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { storage } from "../storage";
 import { aiChat } from "../lib/ai-client";
+import type { AiSentKind } from "@shared/lib/ai-sends";
+import { profileSentKinds } from "../lib/ai-sent-kinds";
 import { OPENAI_TIMEOUT_HEAVY_MS } from "../lib/openai";
 import { sanitizeUserInput, SYSTEM_PROMPT_BOUNDARY } from "../lib/ai-safety";
 import { createServiceLogger, toError } from "../lib/logger";
@@ -86,6 +88,7 @@ export async function analyzeMenuPhoto(
 ): Promise<MenuAnalysisResult> {
   // Fetch user data once — reused for both AI context and allergen detection
   let userContext = "";
+  const sent: AiSentKind[] = ["photo"];
   let userAllergies: { name: string; severity: AllergySeverity }[] = [];
   try {
     const [user, profile] = await Promise.all([
@@ -116,6 +119,16 @@ export async function analyzeMenuPhoto(
           `Food dislikes: ${dislikes.map((d) => sanitizeUserInput(String(d))).join(", ")}`,
         );
       }
+      if (
+        user.dailyCalorieGoal ||
+        user.dailyProteinGoal ||
+        profile?.primaryGoal
+      ) {
+        sent.push("goals");
+      }
+      sent.push(
+        ...profileSentKinds(profile).filter((k) => k !== "cooking_habits"),
+      );
       if (parts.length > 0) {
         userContext = `\n\nUser context for personalized recommendations:\n${parts.join("\n")}`;
       }
@@ -159,7 +172,7 @@ export async function analyzeMenuPhoto(
         max_completion_tokens: 4096,
         temperature: 0.3,
       },
-      { timeout: OPENAI_TIMEOUT_HEAVY_MS },
+      { timeout: OPENAI_TIMEOUT_HEAVY_MS, logged: { sent } },
     );
   } catch (error) {
     log.error({ err: toError(error) }, "menu analysis API error");

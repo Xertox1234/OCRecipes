@@ -71,6 +71,7 @@ function compactGroceryList(
 
 const getGroceryListsTool = defineTool({
   name: "get_grocery_lists",
+  looksUp: ["groceries"],
   definition: () => ({
     type: "function",
     function: {
@@ -154,6 +155,8 @@ const addToGroceryListCardDefinition = (): ChatCompletionTool => ({
 
 const addToGroceryListTool = defineTool({
   name: "add_to_grocery_list",
+  // Names what the pantry already has.
+  looksUp: ["pantry"],
   definition: (opts) =>
     opts.writeCards
       ? addToGroceryListCardDefinition()

@@ -25,6 +25,7 @@ const getIntakeHistorySchema = z.object({
  */
 const getIntakeHistoryTool = defineTool({
   name: "get_intake_history",
+  looksUp: ["food_log", "goals"],
   available: (opts) => !!opts.writeCards,
   definition: () => ({
     type: "function",

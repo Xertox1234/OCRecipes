@@ -30,6 +30,23 @@ export function openCoachConversation(conversationId: number): void {
 }
 
 /**
+ * Open the new Coach's chat at one of its messages. Same route as
+ * openCoachConversation. The new Coach reads the one-shot `messageId`; today's
+ * CoachPro doesn't know it, so offer this only with `coachV2` on.
+ */
+export function openCoachAtMessage(messageId: number): void {
+  if (!navigationRef.isReady()) return;
+  navigationRef.navigate(
+    "Main",
+    {
+      screen: "CoachTab",
+      params: { screen: "CoachPro", params: { messageId }, pop: true },
+    },
+    { pop: true },
+  );
+}
+
+/**
  * Open a NEW Coach chat that starts with `message` (sent as the user's first
  * message). Same root-spelled route as openCoachConversation, with the same
  * nested `pop: true` back to the existing CoachPro, which reads the one-shot

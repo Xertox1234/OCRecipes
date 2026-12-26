@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { logger } from "./logger";
 import { assertAiSharingAllowed } from "./ai-sharing-gate";
-import { logAiSend } from "./ai-send-log";
+import { type AiSendDetail, logAiSend } from "./ai-send-log";
 import { saveRecipeImage } from "./image-store";
 import { detectImageMimeType } from "./image-mime";
 import { z } from "zod";
@@ -57,6 +57,8 @@ export interface GenerateImageOptions {
   checkContent?: boolean;
   /** Abort after this long. Defaults to RUNWARE_TIMEOUT_MS. */
   timeoutMs?: number;
+  /** What the prompt was made from, for the log, when it isn't a recipe. */
+  logged?: AiSendDetail;
 }
 
 /**
@@ -96,7 +98,7 @@ export async function generateImage(
   );
 
   try {
-    logAiSend("picture", ["runware"]);
+    logAiSend("picture", ["runware"], options.logged);
     const response = await fetch(RUNWARE_API_URL, {
       method: "POST",
       headers: {

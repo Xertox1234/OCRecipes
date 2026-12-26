@@ -122,7 +122,36 @@ vi.mock("@/hooks/useHealthConsent", () => ({
 }));
 
 vi.mock("@/hooks/useNotebook", () => ({
-  useNotebookEntries: () => ({ data: notebook.entries }),
+  useNotebookEntries: () => ({
+    data: notebook.entries,
+    isFetching: notebook.isFetching,
+    isError: notebook.isError,
+    errorUpdateCount: notebook.failures,
+    refetch: refetchNotes,
+  }),
+}));
+
+vi.mock("@/hooks/useRefreshOnFocus", () => ({
+  useRefreshOnFocus: (refetch: () => void) => {
+    onFocus.refetch = refetch;
+  },
+}));
+vi.mock("@/hooks/usePremiumFeatures", () => ({
+  usePremiumFeature: () => notebook.isPro,
+}));
+const { refetchNotes, onFocus } = vi.hoisted(() => ({
+  refetchNotes: vi.fn(),
+  onFocus: { refetch: () => {} },
+}));
+
+vi.mock("@/hooks/useDayNotes", () => ({
+  useDayNotes: () => ({
+    data: notebook.days && { notes: notebook.days },
+    isFetching: notebook.areDaysFetching,
+    isError: notebook.areDaysFailed,
+    errorUpdateCount: notebook.dayFailures,
+    refetch: refetchNotes,
+  }),
 }));
 
 vi.mock("@/hooks/useAiSharing", () => ({
@@ -150,7 +179,17 @@ vi.mock("@/context/PremiumContext", () => ({
 
 const { healthConsent, notebook, mockWithdrawConsent, mockCheckAuth } =
   vi.hoisted(() => ({
-    notebook: { entries: [] as { id: number }[] | undefined },
+    notebook: {
+      entries: [] as { id: number }[] | undefined,
+      days: [] as { day: string }[] | undefined,
+      isFetching: false,
+      isError: false,
+      areDaysFetching: false,
+      areDaysFailed: false,
+      failures: 0,
+      dayFailures: 0,
+      isPro: true,
+    },
     healthConsent: { given: false },
     mockWithdrawConsent: vi.fn(),
     mockCheckAuth: vi.fn(),
@@ -556,6 +595,42 @@ describe("SettingsScreen — withdraw health-data consent", () => {
       expect(mockWithdrawConsent).toHaveBeenCalledWith("keep");
     });
 
+    // Notes about past days are Coach's notes too.
+    it.each([
+      ["there are only notes about past days", [{ day: "2026-12-23" }]],
+      ["the notes about past days have not loaded", undefined],
+    ])("asks too when %s", (_, days) => {
+      notebook.entries = [];
+      notebook.days = days;
+      const question = confirmWithdrawal();
+      notebook.days = [];
+
+      expect(mockWithdrawConsent).not.toHaveBeenCalled();
+      expect(question?.title).toBe("Delete Coach's notes too?");
+    });
+
+    // A note can have been written since the empty list was read.
+    it.each([
+      ["the notebook is being read again", "isFetching"],
+      ["the past days are being read again", "areDaysFetching"],
+      ["the notebook could not be read again", "isError"],
+      ["the past days could not be read again", "areDaysFailed"],
+    ] as const)("asks too when %s", (_, state) => {
+      notebook.entries = [];
+      notebook[state] = true;
+      const question = confirmWithdrawal();
+      notebook[state] = false;
+
+      expect(question?.title).toBe("Delete Coach's notes too?");
+    });
+
+    it("reads both lists again when the screen comes back", () => {
+      renderComponent(<SettingsScreen />);
+      refetchNotes.mockClear();
+      onFocus.refetch();
+      expect(refetchNotes).toHaveBeenCalledTimes(2);
+    });
+
     it("asks too when the notes have not loaded", () => {
       notebook.entries = undefined;
       const question = confirmWithdrawal();
@@ -596,6 +671,54 @@ describe("SettingsScreen — AI features", () => {
       screen.getByRole("button", { name: "AI features, on" }),
     ).toBeTruthy();
     expect(screen.getByText("On")).toBeTruthy();
+  });
+
+  it("opens what was sent to AI, also with AI features off", () => {
+    aiSharing.status = { allowed: false, answered: true };
+    renderComponent(<SettingsScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "What was sent to AI" }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("AiSends");
+  });
+
+  // The new Coach has no other way to it.
+  it("opens What Coach knows", () => {
+    renderComponent(<SettingsScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "What Coach knows" }));
+    expect(mockNavigate).toHaveBeenCalledWith("NotebookScreen");
+  });
+
+  it.each([
+    ["shows it to a Free user with notes", { entries: [{ id: 1 }] }, 1],
+    [
+      "shows it to a Free user with only past days",
+      { days: [{ day: "2026-12-23" }] },
+      1,
+    ],
+    ["shows it when a Free user's notes can't be read", { isError: true }, 1],
+    ["shows it when the past days can't be read", { areDaysFailed: true }, 1],
+    // `isError` is false again meanwhile.
+    [
+      "keeps it while the failed notes are read again",
+      { entries: undefined, failures: 1 },
+      1,
+    ],
+    [
+      "keeps it while the failed past days are read again",
+      { days: undefined, dayFailures: 1 },
+      1,
+    ],
+    ["hides it from a Free user without any", {}, 0],
+    ["hides it once a failed read found none", { failures: 1 }, 0],
+  ])("%s", (_, has, shown) => {
+    const before = { ...notebook };
+    Object.assign(notebook, { isPro: false, entries: [], days: [] }, has);
+    renderComponent(<SettingsScreen />);
+    Object.assign(notebook, before);
+    expect(
+      screen.queryAllByRole("button", { name: "What Coach knows" }),
+    ).toHaveLength(shown);
   });
 
   it("says when AI features are off", () => {

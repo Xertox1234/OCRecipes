@@ -64,7 +64,7 @@ export const WITHDRAW_HEALTH_CONSENT_PROMPT = {
 export const COACH_NOTES_AT_WITHDRAWAL_PROMPT = {
   title: "Delete Coach's notes too?",
   message:
-    "Coach has saved notes about you from your chats, and some may mention your health. Coach won't use them unless you agree to the health-data consent again. Delete them now, or keep them: you can still see and delete them under Coach → What Coach knows.",
+    "Coach has saved notes about you from your chats, and some may mention your health. Coach won't use them unless you agree to the health-data consent again. Delete them now, or keep them: you can still see and delete them in Settings → What Coach knows.",
   confirmLabel: "Delete notes",
   cancelLabel: "Keep notes",
   destructive: true,

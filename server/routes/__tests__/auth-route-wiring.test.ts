@@ -17,6 +17,7 @@ import { register as registerCookbooks } from "../cookbooks";
 import { register as registerCarousel } from "../carousel";
 import { register as registerExport } from "../export";
 import { register as registerNotebook } from "../notebook";
+import { register as registerCoachDayNotes } from "../coach-day-notes";
 import { register as registerSavedItems } from "../saved-items";
 import { register as registerRecipeCommunity } from "../recipe-community";
 
@@ -122,6 +123,18 @@ const PROTECTED_ROUTES: readonly {
     register: registerNotebook,
     method: "get",
     path: "/api/coach/notebook",
+  },
+  {
+    group: "coach-day-notes",
+    register: registerCoachDayNotes,
+    method: "get",
+    path: "/api/coach/day-notes",
+  },
+  {
+    group: "coach-day-notes",
+    register: registerCoachDayNotes,
+    method: "delete",
+    path: "/api/coach/day-notes",
   },
   {
     group: "saved-items",

@@ -34,6 +34,7 @@ function sanitizePantryItems(
 
 const getPantryItemsTool = defineTool({
   name: "get_pantry_items",
+  looksUp: ["pantry"],
   definition: () => ({
     type: "function",
     function: {
@@ -73,6 +74,7 @@ const getPantryItemsTool = defineTool({
 // card (it lists the kind) and a plan that includes the pantry.
 const updatePantryTool = defineTool({
   name: "update_pantry",
+  looksUp: ["pantry"],
   available: (opts) => !!opts.writeCards && !!opts.pantryCard,
   definition: () => ({
     type: "function",

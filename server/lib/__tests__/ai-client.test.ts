@@ -2485,7 +2485,7 @@ describe("aiChat: the log of what was sent", () => {
     });
     await createAiChat(deps)(F, params);
     expect(vi.mocked(deps.logSend).mock.calls).toEqual([
-      [F, ["openrouter", "azure"]],
+      [F, ["openrouter", "azure"], undefined],
     ]);
   });
 
@@ -2495,8 +2495,8 @@ describe("aiChat: the log of what was sent", () => {
     create(deps.vertex).mockResolvedValue(completion("gemini"));
     await createAiChat(deps)(F, params);
     expect(vi.mocked(deps.logSend).mock.calls).toEqual([
-      [F, ["openrouter", "azure"]],
-      [F, ["google-vertex"]],
+      [F, ["openrouter", "azure"], undefined],
+      [F, ["google-vertex"], undefined],
     ]);
   });
 
@@ -2506,8 +2506,8 @@ describe("aiChat: the log of what was sent", () => {
     create(deps.openrouter).mockResolvedValue(completion("gemini"));
     await createAiChat(deps)(V, params);
     expect(vi.mocked(deps.logSend).mock.calls).toEqual([
-      [V, ["google-vertex"]],
-      [V, ["openrouter", "google-vertex"]],
+      [V, ["google-vertex"], undefined],
+      [V, ["openrouter", "google-vertex"], undefined],
     ]);
   });
 
@@ -2517,8 +2517,8 @@ describe("aiChat: the log of what was sent", () => {
     create(deps.vertex).mockResolvedValue(chunks());
     await createAiChat(deps)(F, { ...params, stream: true });
     expect(vi.mocked(deps.logSend).mock.calls).toEqual([
-      [F, ["openrouter", "azure"]],
-      [F, ["google-vertex"]],
+      [F, ["openrouter", "azure"], undefined],
+      [F, ["google-vertex"], undefined],
     ]);
   });
 
@@ -2535,12 +2535,31 @@ describe("aiChat: the log of what was sent", () => {
     expect(deps.logSend).toHaveBeenCalledTimes(1);
   });
 
+  it("passes the caller's exact kinds to the log on both routes, and never to the AI library", async () => {
+    const deps = makeDeps();
+    create(deps.openrouter).mockRejectedValue(apiError(500));
+    create(deps.vertex).mockResolvedValue(completion("gemini"));
+    const logged = {
+      sent: ["message" as const],
+      lookedUp: ["pantry" as const],
+    };
+    await createAiChat(deps)(F, params, { timeout: 5000, logged });
+    expect(
+      vi.mocked(deps.logSend).mock.calls.map(([, , kinds]) => kinds),
+    ).toEqual([logged, logged]);
+    for (const client of [deps.openrouter, deps.vertex]) {
+      const options = create(client).mock.calls[0][1];
+      expect(options).toMatchObject({ timeout: expect.any(Number) });
+      expect(options).not.toHaveProperty("logged");
+    }
+  });
+
   it("records nothing for a route it skips", async () => {
     const deps = makeDeps({ openrouter: null });
     create(deps.vertex).mockResolvedValue(completion("gemini"));
     await createAiChat(deps)(F, params);
     expect(vi.mocked(deps.logSend).mock.calls).toEqual([
-      [F, ["google-vertex"]],
+      [F, ["google-vertex"], undefined],
     ]);
   });
 });

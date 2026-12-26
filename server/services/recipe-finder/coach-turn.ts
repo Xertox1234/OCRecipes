@@ -5,6 +5,7 @@
 // yields only conversational text — the card arrives on the post-`done`
 // refetch, so the route's CoachChatEvent ternary needs no new arm.
 import { isOpeningBriefMessage } from "@shared/lib/opening-brief";
+import type { AiSentKind } from "@shared/lib/ai-sends";
 import type { ChatMessage } from "@shared/schema";
 import type { CoachBlock } from "@shared/schemas/coach-blocks";
 import type { CoachChatEvent } from "../coach-pro-chat";
@@ -126,6 +127,7 @@ export async function* runCoachFinderTurn(
   const profile = await storage.getUserProfile(p.userId);
   let generation: GenerationMessages;
   let allergenDetail: "extended" | undefined;
+  let alsoHolds: AiSentKind[] | undefined;
 
   if (p.entry.kind === "refine") {
     yield { type: "status", label: "Updating your recipe…" };
@@ -193,16 +195,15 @@ export async function* runCoachFinderTurn(
     // claimed recipe unpersisted.
     generation = turn.messages;
     allergenDetail = turn.allergenDetail;
+    alsoHolds = turn.alsoHolds;
   }
 
   const reply = emptyRecipeReply();
-  // Only the adjusted (offer-flag) path asks for extended allergen detail;
-  // every other call keeps today's two-argument shape.
-  const events = allergenDetail
-    ? generateRecipeChatResponse(generation, profile, undefined, {
-        allergenDetail,
-      })
-    : generateRecipeChatResponse(generation, profile);
+  // Only the adjusted (offer-flag) path asks for extended allergen detail.
+  const events = generateRecipeChatResponse(generation, profile, undefined, {
+    allergenDetail,
+    alsoHolds,
+  });
   for await (const event of events) foldRecipeEvent(reply, event);
   // Output screen. This reply is saved here and never passes through the
   // coach reply's own screen. Nothing was shown yet, so a hit is saved and

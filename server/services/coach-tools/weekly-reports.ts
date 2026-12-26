@@ -19,6 +19,7 @@ const getWeeklyReportsSchema = z.object({
  */
 const getWeeklyReportsTool = defineTool({
   name: "get_weekly_reports",
+  looksUp: ["weekly_reports"],
   available: (opts) => !!opts.writeCards,
   definition: () => ({
     type: "function",

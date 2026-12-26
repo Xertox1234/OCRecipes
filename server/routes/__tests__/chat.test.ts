@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { EventEmitter } from "node:events";
 import express, { type Request, type Response } from "express";
+import type { ChatMessage } from "@shared/schema";
 import request from "supertest";
 import { buildCoachBrief } from "../../services/coach-brief";
 
@@ -2470,6 +2471,9 @@ describe("Chat Routes", () => {
         expect(vi.mocked(generateRecipeChatResponse).mock.calls[0][0]).toEqual([
           { role: "user", content: "Create a recipe for: Mediterranean" },
         ]);
+        expect(
+          vi.mocked(generateRecipeChatResponse).mock.calls[0][3],
+        ).toMatchObject({ alsoHolds: ["earlier_messages"] });
         expect(res.text).toContain('"status":"Creating your recipe…"');
         expect(storage.createChatMessage).toHaveBeenCalledWith(
           1,
@@ -2478,6 +2482,24 @@ describe("Chat Routes", () => {
           "Here you go!",
           { metadataVersion: 1, recipe, allergenWarning: null, imageUrl: null },
         );
+      });
+
+      it("tells the log when the chat holds a photo's result", async () => {
+        const said = createMockChatMessage({ role: "user", content: "rice" });
+        const photo = createMockChatMessage({
+          role: "user",
+          content: "eggs, rice",
+          metadata: { imageAnalysis: true },
+        });
+        const kinds = async (history: ChatMessage[]) => {
+          vi.mocked(generateRecipeChatResponse).mockClear();
+          vi.mocked(storage.getChatMessages).mockResolvedValue(history);
+          await send({ content: "Make me fried rice, please" });
+          return vi.mocked(generateRecipeChatResponse).mock.calls[0]?.[3]
+            ?.alsoHolds;
+        };
+        expect(await kinds([photo, said])).toEqual(["photo_result"]);
+        expect(await kinds([said])).toEqual([]);
       });
 
       it("Generate at the daily limit explains the limit and does not generate", async () => {

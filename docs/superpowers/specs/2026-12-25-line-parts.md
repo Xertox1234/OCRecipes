@@ -146,7 +146,7 @@ Seven round swatches on Profile, right under Appearance. One tap recolours the w
 
 How much you ate. The line bends to your thumb, and shivers once when you let go.
 
-- Filled part `control`, the rest `border`, handle `backgroundRoot` with a `control` ring. The dots hop as you pass them.
+- Filled part `control`, the rest `controlOff` (`border` is too faint to show where the line ends), handle `backgroundRoot` with a `control` ring. The dots hop as you pass them.
 - Drag anywhere along it: the handle comes to the thumb. Quarter steps, half to double, as now (`PORTION_STEPS`).
 - The photo grows and the numbers roll as you move. Haptic `detent` per step, at most every 40 ms.
 - Springs: handle `snappy`, the bend `string`.

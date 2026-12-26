@@ -58,6 +58,7 @@ import {
   recipeFinderClaims,
   notificationSends,
   aiSends,
+  chatDaySummaries,
 } from "@shared/schema";
 import { db } from "../db";
 import { eq, inArray, asc, desc } from "drizzle-orm";
@@ -135,6 +136,7 @@ export const EXPORTED_USER_TABLES: readonly string[] = [
   "taste_picks",
   "recipe_tries",
   "coach_notebook",
+  "chat_day_summaries",
   "menu_scans",
   "receipt_scans",
   "recipe_dismissals",
@@ -213,6 +215,8 @@ export interface UserDataExport {
   tastePicks: Record<string, unknown>[];
   recipeTries: Record<string, unknown>[];
   coachNotebook: Record<string, unknown>[];
+  /** The Coach's notes about past days; a day without words has none kept. */
+  coachDayNotes: Record<string, unknown>[];
   menuScans: Record<string, unknown>[];
   receiptScans: Record<string, unknown>[];
   recipeDismissals: Record<string, unknown>[];
@@ -309,6 +313,7 @@ export async function getUserDataExport(
     tastePickRows,
     recipeTryRows,
     coachNotebookRows,
+    dayNoteRows,
     menuScanRows,
     receiptScanRows,
     recipeDismissalRows,
@@ -433,6 +438,16 @@ export async function getUserDataExport(
       .from(recipeTries)
       .where(eq(recipeTries.userId, userId)),
     db.select().from(coachNotebook).where(eq(coachNotebook.userId, userId)),
+    db
+      .select({
+        day: chatDaySummaries.day,
+        state: chatDaySummaries.state,
+        text: chatDaySummaries.text,
+        createdAt: chatDaySummaries.createdAt,
+      })
+      .from(chatDaySummaries)
+      .where(eq(chatDaySummaries.userId, userId))
+      .orderBy(desc(chatDaySummaries.day)),
     db.select().from(menuScans).where(eq(menuScans.userId, userId)),
     db.select().from(receiptScans).where(eq(receiptScans.userId, userId)),
     db
@@ -650,6 +665,7 @@ export async function getUserDataExport(
     tastePicks: tastePickRows,
     recipeTries: recipeTryRows,
     coachNotebook: coachNotebookRows.map(sanitizeNotebookEntry),
+    coachDayNotes: dayNoteRows,
     menuScans: menuScanRows,
     receiptScans: receiptScanRows,
     recipeDismissals: recipeDismissalRows,

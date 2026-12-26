@@ -87,7 +87,7 @@ describe("Menu Analysis", () => {
 
       await analyzeMenuPhoto("abc123data", "user-1");
 
-      expect(mockCreate.mock.calls[0]![2]).toEqual({ timeout: 60_000 });
+      expect(mockCreate.mock.calls[0]![2]).toMatchObject({ timeout: 60_000 });
       expect(mockCreate).toHaveBeenCalledWith(
         "menu-scan",
         expect.objectContaining({

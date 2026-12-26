@@ -6,6 +6,8 @@ import { defineTool, type CoachToolEntry } from "./types";
 // goals card (it lists the kind).
 const setNutritionGoalsTool = defineTool({
   name: "set_nutrition_goals",
+  // The card's line shows today's goals beside the new ones.
+  looksUp: ["goals"],
   available: (opts) => !!opts.writeCards && !!opts.goalsCard,
   definition: () => ({
     type: "function",

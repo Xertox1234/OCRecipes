@@ -39,11 +39,11 @@ One thing that happened, not one AI request. A Coach question that needs four re
 | Typed or spoken food       | no              | Food text logging; transcription, if it is ever switched on                           |
 | Recipe or meal ideas       | no              | Generated recipes, meal ideas, pantry meal plans, substitutions, suggestions          |
 | Voice call                 | no              | One entry per call, if realtime voice is switched on                                  |
-| Recipe or cookbook picture | yes             | The picture, and the request that chooses its style                                   |
+| Recipe or cookbook picture | recipes only    | The picture, and the request that chooses its style                                   |
 | Weekly report              | yes             | One report                                                                            |
 | Day note                   | yes             | One note. The day-notes change adds it                                                |
 
-"Sent by the app" follows from the entry's kind, so it can't disagree with it.
+"Sent by the app" follows from what the entry holds, so it can't disagree with it. A cookbook cover is only made when the user asks, so it says "You asked for a cookbook cover" instead.
 
 ## What is stored
 
@@ -80,6 +80,10 @@ shows which ones.
   feature without them doesn't compile. The Coach's list is made from the same data as its prompt: with no
   allergies on the profile, allergies aren't listed. What the Coach looked up comes from the tools it ran,
   with a similar table by tool name.
+- **One entry per chat turn.** A question can use several features (the finder, a substitution lookup), so the
+  route marks the request as a Coach or recipe-chat turn and every send in it goes to that entry. Pictures keep
+  their own.
+- **The id is the server's own.** A caller can choose the request id, so grouping by it could merge two questions.
 - **Layers.** `server/lib/` can't read storage, so the server installs the writer at start, as it does for
   the permission check.
 

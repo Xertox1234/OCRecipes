@@ -225,5 +225,27 @@ describe("runware", () => {
         );
       },
     );
+
+    it("a picture can say what it holds", async () => {
+      const runware = await load();
+      const { runForUser } = await import("../request-context");
+      const { installAiSharingLookup } = await import("../ai-sharing-gate");
+      const { installAiSendWriter } = await import("../ai-send-log");
+      installAiSharingLookup(async () => true);
+      const writer = vi.fn().mockResolvedValue(undefined);
+      installAiSendWriter(writer);
+      mockFetch.mockRejectedValue(new Error("offline"));
+
+      await runForUser("user-1", () =>
+        runware.generateImage({
+          prompt: "soup",
+          logged: { sent: ["cookbook"] },
+        }),
+      );
+
+      expect(writer).toHaveBeenCalledWith(
+        expect.objectContaining({ occasion: "picture", sent: ["cookbook"] }),
+      );
+    });
   });
 });

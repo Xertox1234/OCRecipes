@@ -366,6 +366,8 @@ export const userProfileInputSchema = insertUserProfileSchema
     // Stamped only by "Clear everything Coach knows"; a client that could
     // reset it would let a late note write through again.
     notebookClearedAt: true,
+    // The day notes switch: not a dietary field, so not saved through here.
+    dayNotesEnabled: true,
     // Written only by PUT /api/family-planning, behind the premium gate.
     familyPlanningEnabled: true,
   })

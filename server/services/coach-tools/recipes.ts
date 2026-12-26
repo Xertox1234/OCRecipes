@@ -17,6 +17,7 @@ const getMyRecipesSchema = z.object({
 
 const searchRecipesTool = defineTool({
   name: "search_recipes",
+  looksUp: ["shared_recipes"],
   definition: () => ({
     type: "function",
     function: {
@@ -76,6 +77,7 @@ const searchRecipesTool = defineTool({
 // The two recipe-id tools a plan card needs exist only in write-card mode.
 const getMyRecipesTool = defineTool({
   name: "get_my_recipes",
+  looksUp: ["my_recipes"],
   available: (opts) => !!opts.writeCards,
   definition: () => ({
     type: "function",
@@ -134,6 +136,7 @@ const getMyRecipesTool = defineTool({
 
 const findPlanRecipesTool = defineTool({
   name: "find_plan_recipes",
+  looksUp: ["shared_recipes"],
   available: (opts) => !!opts.writeCards,
   definition: () => ({
     type: "function",

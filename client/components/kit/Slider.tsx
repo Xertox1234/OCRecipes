@@ -16,7 +16,7 @@ import { positionFromValue, stepBy, valueFromPosition } from "./input-utils";
 
 const THUMB = 28;
 
-interface SliderProps {
+export interface SliderProps {
   label: string;
   value: number;
   min: number;
@@ -176,7 +176,13 @@ export function Slider({
 
 const styles = StyleSheet.create({
   wrap: { gap: Spacing.xs },
-  header: { flexDirection: "row", justifyContent: "space-between" },
+  // Large text has no room for both, so the value drops to a second line.
+  header: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: Spacing.sm,
+  },
   hit: { height: 44, justifyContent: "center" },
   // Outlines at 3:1 on every surface (WCAG 1.4.11); the fills alone are not.
   track: {

@@ -1,3 +1,4 @@
+import type { AiSentKind } from "@shared/lib/ai-sends";
 import { createHash } from "crypto";
 import { civilDateString } from "../lib/civil-date";
 import {
@@ -43,6 +44,8 @@ export interface CoachContext {
   notebookSummary?: string;
   /** Everything else from the notebook: may shape advice, never said out loud. */
   notebookBackground?: string;
+  /** The section about earlier days, whole (day-notes-prompt.ts). */
+  dayNotes?: string;
   /** Coarse mood band (shared/lib/mood.ts); shapes approach, never spoken. */
   moodBand?: "low" | "neutral" | "good";
   /**
@@ -584,6 +587,10 @@ export function buildUserContextLines(
     );
   }
 
+  if (context.dayNotes) {
+    parts.push("", context.dayNotes);
+  }
+
   if (context.moodBand) {
     parts.push(
       "",
@@ -600,6 +607,75 @@ export function buildUserContextLines(
   }
 
   return parts;
+}
+
+type AboutUser = NonNullable<CoachContext["aboutUser"]>;
+
+// What each field above is, for the log of AI sends. A new field does not
+// compile until it is named here; null is the app's own text.
+const CONTEXT_KINDS: Record<
+  Exclude<keyof CoachContext, "dietaryProfile" | "aboutUser">,
+  AiSentKind | null
+> = {
+  goals: "goals",
+  todayIntake: "food_today",
+  todayFoodsSummary: "food_today",
+  mealPatternSummary: "recent_food",
+  frequentFoodsSummary: "recent_food",
+  screenContext: "screen",
+  dueCommitmentsSummary: "coach_notes",
+  notebookSummary: "coach_notes",
+  notebookBackground: "coach_notes",
+  dayNotes: "coach_notes",
+  moodBand: "mood",
+  liveWriteCard: "earlier_messages",
+  blocksPrompt: null,
+  notesPaused: null,
+};
+const DIETARY_KINDS: Record<keyof CoachContext["dietaryProfile"], AiSentKind> =
+  { dietType: "diet", dislikes: "diet", allergies: "allergies" };
+const ABOUT_USER_KINDS: Record<keyof AboutUser, AiSentKind> = {
+  primaryGoal: "goals",
+  weightKg: "body",
+  goalWeightKg: "body",
+  measurementUnit: "body",
+  activityLevel: "body",
+  healthConditions: "health_conditions",
+  cuisinePreferences: "cooking_habits",
+  cookingSkillLevel: "cooking_habits",
+  cookingTimeAvailable: "cooking_habits",
+  householdSize: "cooking_habits",
+};
+
+/**
+ * The kinds of data in a Coach request, for the log of AI sends: those of the
+ * user's data that `buildUserContextLines` prints, and the chat.
+ */
+export function coachSentKinds(
+  context: CoachContext,
+  messageCount: number,
+): AiSentKind[] {
+  const kinds = new Set<AiSentKind>(["message"]);
+  if (messageCount > 1) kinds.add("earlier_messages");
+  const add = <K extends string>(
+    data: Partial<Record<K, unknown>>,
+    kindOf: Record<K, AiSentKind | null>,
+  ) => {
+    for (const field in kindOf) {
+      const value = data[field];
+      const isEmpty =
+        value === undefined ||
+        value === null ||
+        value === "" ||
+        (Array.isArray(value) && value.length === 0);
+      const kind = kindOf[field];
+      if (kind && !isEmpty) kinds.add(kind);
+    }
+  };
+  add(context, CONTEXT_KINDS);
+  add(context.dietaryProfile, DIETARY_KINDS);
+  add(context.aboutUser ?? {}, ABOUT_USER_KINDS);
+  return [...kinds];
 }
 
 /** Fixed reference time — makes the template hash deterministic across restarts. */
@@ -673,7 +749,7 @@ export const TEMPLATE_FINGERPRINT_CONTEXTS: readonly CoachContext[] = [
  * Returns a stable hex hash of the system prompt template.
  * Memoized for the process lifetime — automatically changes when the
  * prompt prose is edited, eliminating the manual COACH_CACHE_VERSION bump.
- * Sections built outside this file (blocksPrompt, liveWriteCard) are Pro
+ * Sections built outside this file (blocksPrompt, liveWriteCard, dayNotes) are Pro
  * only, and the cache is free only, so they are not part of the hash.
  */
 export function getSystemPromptTemplateVersion(): string {
