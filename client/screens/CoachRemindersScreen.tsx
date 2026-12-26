@@ -130,8 +130,8 @@ function NotificationsOffNotice() {
         Notifications are off on this phone
       </ThemedText>
       <ThemedText style={[styles.subtitle, { color: theme.textSecondary }]}>
-        Goal follow-ups, expiring food and your weekly report can only reach you
-        here once they are on.
+        Turn them on to be told about goal follow-ups, expiring food and your
+        weekly report when the app is closed.
       </ThemedText>
       <Button size="compact" onSecondary onPress={() => void handlePress()}>
         Turn on notifications
