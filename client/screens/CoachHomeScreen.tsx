@@ -355,7 +355,12 @@ export default function CoachHomeScreen() {
 
   // The newest Coach reply's cards are open and act; so does the live write
   // card wherever it is. Older cards fold to receipts.
-  const liveReplyId = useMemo(() => latestAssistantId(rows), [rows]);
+  // While one is replaced it is still that one, out of sight: the reply above
+  // it does not open its cards for a moment.
+  const liveReplyId = useMemo(
+    () => (replaced ? replaced.to : latestAssistantId(rows)),
+    [replaced, rows],
+  );
   // The docked "Today" line steps aside while today's day log is on screen.
   const dayLogReplyId = todayLogReply(liveReplyId, blocksByMessage, today);
   const [dayLogVisible, setDayLogVisible] = useState(false);
@@ -710,10 +715,10 @@ export default function CoachHomeScreen() {
   // Read aloud under a reply: the phone's own voice, so Free has it too. It
   // stops for the mic, a new question, and when the chat is left.
   const { speak, stop: stopReading, speakingMessageId } = useTTS();
-  const readAloudOff = micOn || sending || !isFocused;
+  const readAloudOff = micOn || !isFocused;
   useEffect(() => {
-    if (readAloudOff) stopReading();
-  }, [readAloudOff, stopReading]);
+    if (readAloudOff || sending) stopReading();
+  }, [readAloudOff, sending, stopReading]);
   const onSpeak = useCallback(
     (id: number, words: string) => {
       speak(id, words);

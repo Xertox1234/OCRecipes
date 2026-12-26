@@ -750,6 +750,8 @@ describe("CoachHomeScreen: under a reply", () => {
       cardGoes: false,
     });
     expect(keys()).toEqual(["day-2026-12-22", "msg-4"]);
+    // The reply above does not turn into the newest one meanwhile.
+    expect(list.props.extraData).toMatchObject({ liveReplyId: 6 });
     // The turn still counts from the newest message the server had.
     expect(turn.pages).toEqual([[answer, asked, reply]]);
     turn.sentText = null;
