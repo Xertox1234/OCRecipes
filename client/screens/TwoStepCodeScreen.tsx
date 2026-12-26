@@ -1,11 +1,5 @@
 import React, { useState } from "react";
-import {
-  AccessibilityInfo,
-  Pressable,
-  StyleSheet,
-  Switch,
-  View,
-} from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -14,7 +8,7 @@ import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollV
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
 import { SecondFactorField } from "@/components/SecondFactorField";
-import { switchColors } from "@/components/switch-utils";
+import { Toggle } from "@/components/kit/Toggle";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useAuthContext } from "@/context/AuthContext";
@@ -105,22 +99,13 @@ export default function TwoStepCodeScreen({ route, navigation }: Props) {
         />
 
         {showTrustSwitch(purpose) ? (
-          <View style={styles.trustRow}>
-            <ThemedText type="body" style={styles.flex}>
-              {TRUST_LABEL}
-            </ThemedText>
-            <Switch
-              value={trust}
-              onValueChange={(v) => {
-                haptics.selection();
-                setTrust(v);
-              }}
-              disabled={busy}
-              accessibilityLabel={TRUST_LABEL}
-              accessibilityHint="For 90 days, signing in with your password on this phone won't ask for a code"
-              {...switchColors(theme, trust)}
-            />
-          </View>
+          <Toggle
+            label={TRUST_LABEL}
+            hint="For 90 days, signing in with your password on this phone won't ask for a code"
+            value={trust}
+            onChange={setTrust}
+            busy={busy}
+          />
         ) : null}
 
         <Pressable
@@ -145,7 +130,5 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   content: { paddingHorizontal: Spacing.lg, gap: Spacing.xl },
   header: { gap: Spacing.sm },
-  trustRow: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
-  flex: { flex: 1 },
   restart: { alignSelf: "center", paddingVertical: Spacing.sm },
 });

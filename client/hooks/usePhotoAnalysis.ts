@@ -429,7 +429,6 @@ export function usePhotoAnalysis(imageUri: string, intent: PhotoIntent) {
   };
 
   const handleGenerateRecipe = () => {
-    haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
     setShowRecipeModal(true);
   };
 

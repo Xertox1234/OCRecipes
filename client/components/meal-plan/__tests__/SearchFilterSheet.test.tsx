@@ -2,36 +2,28 @@
 import React from "react";
 import { screen, fireEvent, act } from "@testing-library/react";
 import { renderComponent } from "../../../../test/utils/render-component";
+import { reactProps } from "../../../../test/utils/react-props";
+import type { StringSlider } from "@/components/kit/StringSlider";
 import { SearchFilterSheet } from "../SearchFilterSheet";
 
-interface MockSliderProps {
-  testID?: string;
-  onValueChange?: (val: number) => void;
-  accessibilityValue?: { text?: string };
-}
+type SliderProps = React.ComponentProps<typeof StringSlider>;
 
-// Latest props each slider rendered with, keyed by testID, so a test can drive
-// a drag (onValueChange) and read the announced accessibilityValue.
+// The latest props each slider was drawn with, so a test can drag it. The
+// real slider still draws, so what it says is read from the screen.
 const { sliderProps } = vi.hoisted(() => ({
-  sliderProps: new Map<string, MockSliderProps>(),
+  sliderProps: new Map<string, unknown>(),
 }));
-
-vi.mock("@react-native-community/slider", () => {
-  // `require` is used here instead of `import` because vi.mock factories are
-  // hoisted to the top of the file before any ES module imports are evaluated.
-  // Using `import` inside a hoisted factory would reference an unresolved binding.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const React = require("react");
+vi.mock("@/components/kit/StringSlider", async (importOriginal) => {
+  const { StringSlider: Real } =
+    await importOriginal<typeof import("@/components/kit/StringSlider")>();
   return {
-    __esModule: true,
-    default: (props: MockSliderProps) => {
-      sliderProps.set(props.testID ?? "slider", props);
-      return React.createElement("div", {
-        "data-testid": props.testID ?? "slider",
-      });
+    StringSlider: (props: SliderProps) => {
+      sliderProps.set(props.testID ?? "", props);
+      return <Real {...props} />;
     },
   };
 });
+const slider = (testID: string) => sliderProps.get(testID) as SliderProps;
 
 // The real palette: Chip reads tokens (linkTintSolid…) a hand-picked subset
 // would miss.
@@ -180,7 +172,8 @@ describe("SearchFilterSheet — live slider value follows committed filters", ()
   }
 
   function announced(testID: string) {
-    return sliderProps.get(testID)?.accessibilityValue?.text;
+    const { accessibilityValue } = reactProps(screen.getByTestId(testID));
+    return (accessibilityValue as { text: string }).text;
   }
 
   it.each([
@@ -217,7 +210,7 @@ describe("SearchFilterSheet — live slider value follows committed filters", ()
       const { rerender } = renderSheet({ ...baseFilters, [key]: committed });
       expect(announced(testID)).toBe(committedText);
 
-      act(() => sliderProps.get(testID)?.onValueChange?.(dragged));
+      act(() => slider(testID).onChange(dragged));
       expect(announced(testID)).toBe(draggedText);
 
       // An unrelated filter change leaves the live (dragged) value alone.
@@ -241,6 +234,34 @@ describe("SearchFilterSheet — live slider value follows committed filters", ()
         />,
       );
       expect(announced(testID)).toBe(anyText);
+    },
+  );
+
+  it.each([
+    ["prep-time-slider", "maxPrepTime", 30],
+    ["calories-slider", "maxCalories", 400],
+    ["protein-slider", "minProtein", 20],
+  ] as const)(
+    "%s: filters only once the finger lifts, and zero means no limit",
+    (testID, key, value) => {
+      const onFiltersChange = vi.fn();
+      renderComponent(
+        <SearchFilterSheet
+          filters={baseFilters}
+          onFiltersChange={onFiltersChange}
+          onReset={vi.fn()}
+          activeFilterCount={0}
+        />,
+      );
+      act(() => slider(testID).onChange(value));
+      expect(onFiltersChange).not.toHaveBeenCalled();
+      act(() => slider(testID).onCommit?.(value));
+      expect(onFiltersChange).toHaveBeenLastCalledWith({
+        ...baseFilters,
+        [key]: value,
+      });
+      act(() => slider(testID).onCommit?.(0));
+      expect(onFiltersChange).toHaveBeenLastCalledWith(baseFilters);
     },
   );
 });

@@ -374,11 +374,10 @@ export default function MealPlanHomeScreen() {
   }, [haptics, navigation]);
 
   const handlePlanFromPantry = useCallback(() => {
-    haptics.selection();
     navigation.navigate("ReceiptMealPlan", {
       startDate: getPantryPlanStartDate(weekDates, today),
     });
-  }, [haptics, navigation, weekDates, today]);
+  }, [navigation, weekDates, today]);
 
   // Premium, and hidden (not locked) while the plan is still unknown.
   const canPlanFromPantry = features.aiMealSuggestions && !planUnknown;

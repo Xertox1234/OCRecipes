@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { StyleSheet, type ViewStyle } from "react-native";
+import * as Reanimated from "react-native-reanimated";
 import { renderComponent } from "../../../test/utils/render-component";
 import { DISABLED_OPACITY } from "../button-utils";
 import { Button } from "../Button";
@@ -36,6 +37,13 @@ describe("Button — how off looks", () => {
       expect(look?.backgroundColor).toBe(lookOf({})?.backgroundColor);
     },
   );
+
+  // The press writes its own opacity there, after the button's.
+  it("stays dim under Reduce Motion", () => {
+    const spy = vi.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    expect(lookOf({ disabled: true })?.opacity).toBe(DISABLED_OPACITY);
+    spy.mockRestore();
+  });
 
   it("is drawn in full otherwise", () => {
     expect(lookOf({})?.opacity).toBe(1);

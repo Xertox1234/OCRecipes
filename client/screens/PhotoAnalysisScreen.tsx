@@ -412,6 +412,7 @@ export default function PhotoAnalysisScreen() {
                 {intent === "recipe" && (
                   <Button
                     onPress={handleGenerateRecipe}
+                    haptic="confirm"
                     accessibilityLabel="Generate recipe from detected ingredients"
                     style={styles.primaryButton}
                   >

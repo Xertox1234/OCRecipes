@@ -321,7 +321,6 @@ export default function LabelAnalysisScreen() {
 
   const handleLog = useCallback(() => {
     if (!sessionId) return;
-    haptics.impact(Haptics.ImpactFeedbackStyle.Medium);
     if (verificationMode && verifyBarcode) {
       verifyLog(sessionId);
     } else {
@@ -329,7 +328,6 @@ export default function LabelAnalysisScreen() {
     }
   }, [
     sessionId,
-    haptics,
     verificationMode,
     verifyBarcode,
     confirmLog,
@@ -615,6 +613,7 @@ export default function LabelAnalysisScreen() {
             onPress={
               logButtonPresentation.mode === "failed" ? retryUpload : handleLog
             }
+            haptic={logButtonPresentation.mode === "failed" ? "tap" : "confirm"}
             disabled={logButtonPresentation.disabled}
             loading={logButtonPresentation.loading}
             style={{ flex: 1 }}

@@ -21,12 +21,11 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
-import { switchColors } from "@/components/switch-utils";
+import { Toggle } from "@/components/kit/Toggle";
 import { useTheme } from "@/hooks/useTheme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
@@ -278,15 +277,7 @@ export default function RealtimeVoiceTestScreen() {
         the model heard itself.
       </ThemedText>
 
-      <View style={styles.row}>
-        <ThemedText type="body">Loudspeaker</ThemedText>
-        <Switch
-          value={speaker}
-          onValueChange={toggleSpeaker}
-          accessibilityLabel="Loudspeaker"
-          {...switchColors(theme, speaker)}
-        />
-      </View>
+      <Toggle label="Loudspeaker" value={speaker} onChange={toggleSpeaker} />
 
       {live || status === "connecting" ? (
         <Button variant="secondary" onPress={stop}>
@@ -351,11 +342,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     gap: Spacing.md,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
   },
   log: {
     borderRadius: BorderRadius.md,

@@ -149,7 +149,7 @@ describe("CoachChatBase — list edges", () => {
 
 // Batch 2 (owner 2026-12-14): the focused composer read heavy.
 describe("CoachChatBase — composer focus ring", () => {
-  it("draws a 1pt ring, lighter than the shared 1.5pt", () => {
+  it("draws a 1pt ring, lighter than the shared one", () => {
     const { getByTestId } = renderComponent(
       <CoachChatBase {...base}>{null}</CoachChatBase>,
     );

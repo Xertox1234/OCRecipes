@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -12,7 +11,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { ThemedText } from "@/components/ThemedText";
 import { InlineError } from "@/components/InlineError";
 import { PressableScale } from "@/components/PressableScale";
-import { switchColors } from "@/components/switch-utils";
+import { Toggle } from "@/components/kit/Toggle";
 import { useTheme } from "@/hooks/useTheme";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
@@ -56,7 +55,6 @@ const SETTINGS: {
 
 function SettingsCard() {
   const { theme } = useTheme();
-  const haptics = useHaptics();
   const toast = useToast();
   const { data, isError, refetch } = useWeeklyReportSettings();
   const { mutate, isPending, variables } = useUpdateWeeklyReportSettings();
@@ -106,42 +104,24 @@ function SettingsCard() {
         // Push follows the report: say so, rather than a dimmed switch with
         // no reason.
         const blocked = s.key === "pushEnabled" && !shown.reportEnabled;
-        const description = blocked ? PUSH_BLOCKED_TEXT : s.description;
         return (
           <View key={s.key}>
             <View style={styles.settingRow}>
-              {/* Hidden from screen readers: the Switch is the one stop and
-                  carries the label, state and any disabled reason. */}
-              <View
-                style={styles.settingText}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                <ThemedText style={styles.settingLabel}>{s.label}</ThemedText>
-                <ThemedText
-                  style={[styles.small, { color: theme.textSecondary }]}
-                >
-                  {description}
-                </ThemedText>
-              </View>
-              <Switch
-                accessibilityLabel={
-                  blocked ? `${s.label}, ${description}` : s.label
-                }
-                accessibilityHint={blocked ? undefined : description}
+              <Toggle
+                label={s.label}
+                hint={s.description}
+                disabledReason={blocked ? PUSH_BLOCKED_TEXT : undefined}
                 value={shown[s.key]}
-                disabled={isPending || blocked}
-                onValueChange={(v) => {
-                  haptics.selection();
+                busy={isPending}
+                onChange={(v) =>
                   mutate(
                     { [s.key]: v },
                     {
                       onError: () =>
                         toast.error("Couldn't change that. Please try again."),
                     },
-                  );
-                }}
-                {...switchColors(theme, shown[s.key])}
+                  )
+                }
               />
             </View>
             {i < SETTINGS.length - 1 && (
@@ -298,14 +278,7 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontFamily: FontFamily.semiBold, fontSize: 11 },
   settings: { borderRadius: BorderRadius.lg, overflow: "hidden" },
-  settingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: Spacing.md,
-    gap: Spacing.md,
-  },
-  settingText: { flex: 1, gap: 2 },
-  settingLabel: { fontFamily: FontFamily.medium, fontSize: 15 },
+  settingRow: { padding: Spacing.md },
   small: { fontSize: 12, lineHeight: 17 },
   divider: { height: 1, marginLeft: Spacing.md },
   link: { minHeight: 44, minWidth: 44, justifyContent: "center" },

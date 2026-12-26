@@ -33,7 +33,8 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import type { RouteProp } from "@react-navigation/native";
 import Animated from "react-native-reanimated";
-import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
+import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScrollLinkedHeader } from "@/hooks/useScrollLinkedHeader";
 import { useAccessibility } from "@/hooks/useAccessibility";
 import { useSheetBackHandler } from "@/hooks/useSheetBackHandler";
@@ -174,6 +175,7 @@ export default function RecipeBrowserScreen() {
   const [filters, setFilters] = useState<RecipeFilters>(DEFAULT_FILTERS);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const filterSheetRef = React.useRef<BottomSheetModal>(null);
+  const insets = useSafeAreaInsets();
 
   // Host prop bundle (backdrop, themed background, handle indicator, and the
   // accessible={false} iOS a11y fix — see useSheetHostProps' own JSDoc). No
@@ -192,7 +194,7 @@ export default function RecipeBrowserScreen() {
 
   // Android TalkBack background focus trap (iOS already trapped via
   // accessibilityViewIsModal on the filter sheet's own content root — the
-  // BottomSheetView inside the BottomSheetModal below). Opened synchronously
+  // BottomSheetScrollView inside the BottomSheetModal below). Opened synchronously
   // alongside .present() where the filter icon is pressed; released only once
   // BottomSheetModal's own onDismiss confirms the sheet has fully closed
   // (post close-animation, the same asymmetric bias useSheetBackHandler
@@ -529,8 +531,7 @@ export default function RecipeBrowserScreen() {
     [toggleFavourite],
   );
 
-  // No haptic here: every sheet control that calls this has already ticked
-  // (Chip on a selectable press, the sliders on release).
+  // No haptic here: every sheet control that calls this has already ticked.
   const handleFiltersChange = useCallback((next: SearchFilters) => {
     setFilters((prev) => ({ ...prev, advanced: next }));
   }, []);
@@ -951,12 +952,19 @@ export default function RecipeBrowserScreen() {
       <BottomSheetModal
         ref={filterSheetRef}
         snapPoints={["70%"]}
+        topInset={insets.top}
         onChange={handleFilterSheetChange}
         onAnimate={handleFilterSheetAnimate}
         onDismiss={handleFilterSheetClosed}
         {...sheetHostProps}
       >
-        <BottomSheetView accessibilityViewIsModal>
+        {/* Scrolls for large text, where the filters are taller than a phone. */}
+        <BottomSheetScrollView
+          testID="recipe-filter-scroll"
+          bounces={false}
+          accessibilityViewIsModal
+          contentContainerStyle={{ paddingBottom: insets.bottom }}
+        >
           <SearchFilterSheet
             filters={filters.advanced}
             onFiltersChange={handleFiltersChange}
@@ -968,7 +976,7 @@ export default function RecipeBrowserScreen() {
             }}
             activeFilterCount={activeFilterCount}
           />
-        </BottomSheetView>
+        </BottomSheetScrollView>
       </BottomSheetModal>
 
       <UpgradeModal

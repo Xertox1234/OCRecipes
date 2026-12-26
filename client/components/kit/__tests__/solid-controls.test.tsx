@@ -99,6 +99,36 @@ describe("Toggle", () => {
     expect(impact).not.toHaveBeenCalled();
   });
 
+  it("takes no presses while busy, at full strength", () => {
+    const { onChange } = draw({ busy: true });
+    const control = screen.getByRole("switch");
+    fireEvent.click(control);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(control.getAttribute("aria-busy")).toBe("true");
+    expect(html()).not.toContain("opacity: 0.4");
+  });
+
+  it("says why it is off-limits, in the label and in words you can read", () => {
+    const { onChange } = draw({ disabledReason: "Turn on the report first." });
+    const control = screen.getByRole("switch", {
+      name: "Remind me, Turn on the report first.",
+    });
+    expect(control.getAttribute("aria-disabled")).toBe("true");
+    expect(control.getAttribute("aria-hint")).toBeNull();
+    expect(screen.queryByText("At 6 pm")).toBeNull();
+    fireEvent.click(control);
+    expect(onChange).not.toHaveBeenCalled();
+    // Only the switch is dimmed, never the reason.
+    let el: HTMLElement | null = screen.getByText("Turn on the report first.");
+    for (; el; el = el.parentElement) expect(el.style.opacity).toBe("");
+    expect(html()).toContain("opacity: 0.4");
+  });
+
+  it("carries a test id and an icon", () => {
+    draw({ testID: "my-switch", icon: "users" });
+    expect(screen.getByTestId("my-switch").getAttribute("role")).toBe("switch");
+  });
+
   it("goes over at once, and back if saving fails", async () => {
     let fail: (e: Error) => void = () => {};
     draw({ onChange: () => new Promise<void>((_, no) => (fail = no)) });

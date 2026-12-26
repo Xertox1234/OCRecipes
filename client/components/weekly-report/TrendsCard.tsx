@@ -141,6 +141,8 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
+    // Large text: the weeks drop below the title.
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "baseline",
   },

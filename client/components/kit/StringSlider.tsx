@@ -8,12 +8,18 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+} from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 
 import { ThemedText } from "@/components/ThemedText";
 import { KIT_SPRINGS } from "@/constants/kit-motion";
 import { MAX_FONT_SCALE_CONSTRAINED, Spacing } from "@/constants/theme";
+import { useAccessibility } from "@/hooks/useAccessibility";
 import { useTheme } from "@/hooks/useTheme";
 import { positionFromValue, stepBy, valueFromPosition } from "./input-utils";
 import { kitAnimate, useKitMotion } from "./motion";
@@ -49,12 +55,19 @@ interface StringSliderProps extends SliderProps {
   onCommit?: (value: number) => void;
   /** Words under some of the steps ("Half"). */
   labels?: (value: number) => string | undefined;
+  /** `false` for one in a group where the others have too many to draw. */
+  dots?: boolean;
+  /** For screen readers, where they need fuller words than fit above it. */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  spoken?: (value: number) => string;
+  testID?: string;
 }
 
 /**
  * A slider on a line that bends to the thumb and shivers once when it lets
- * go. Drag anywhere along it and the handle comes to the finger. One adjustable
- * control for screen readers.
+ * go. Drag anywhere along it, or tap, and the handle comes to the finger. One
+ * adjustable control for screen readers.
  */
 export function StringSlider({
   label,
@@ -66,9 +79,15 @@ export function StringSlider({
   onCommit,
   format = String,
   labels,
+  dots = true,
+  accessibilityLabel = label,
+  accessibilityHint,
+  spoken = format,
+  testID,
 }: StringSliderProps) {
   const { theme } = useTheme();
   const { reducedMotion } = useKitMotion();
+  const { screenReaderEnabled } = useAccessibility();
   const haptic = useKitHaptics();
   /** The line's own length. */
   const [length, setLength] = useState(0);
@@ -159,6 +178,29 @@ export function StringSlider({
     },
   });
 
+  const tap = useTapGesture({
+    // VoiceOver's double-tap is a touch at the middle, which would set that.
+    enabled: !screenReaderEnabled,
+    // Further than this is a scroll.
+    maxDistance: 10,
+    onActivate: (e) => {
+      const w = span.get();
+      const next = valueFromPosition(e.x - EDGE, w, min, max, step);
+      if (next === last.get()) return;
+      last.set(next);
+      pos.set(
+        kitAnimate(
+          positionFromValue(next, w, min, max),
+          "snappy",
+          reducedMotion,
+        ),
+      );
+      scheduleOnRN(report, next);
+      scheduleOnRN(commit, next);
+    },
+  });
+  const touch = useCompetingGestures(pan, tap);
+
   const onLayout = (e: LayoutChangeEvent) => {
     const w = Math.max(e.nativeEvent.layout.width - EDGE * 2, 0);
     span.set(w);
@@ -205,7 +247,7 @@ export function StringSlider({
 
   const stops = step > 0 ? Math.round((max - min) / step) + 1 : 0;
   const values =
-    stops > 1 && stops <= MAX_DOTS
+    dots && stops > 1 && stops <= MAX_DOTS
       ? Array.from({ length: stops }, (_, i) => stepBy(min, i, min, max, step))
       : [];
   const words = values.map((v) => labels?.(v));
@@ -228,14 +270,16 @@ export function StringSlider({
           <ThemedText type="small">{shown}</ThemedText>
         )}
       </View>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={touch}>
         <View
+          testID={testID}
           onLayout={onLayout}
           style={styles.hit}
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel={label}
-          accessibilityValue={{ min, max, now: value, text: shown }}
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          accessibilityValue={{ min, max, now: value, text: spoken(value) }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={(e) =>
             nudge(e.nativeEvent.actionName === "increment" ? 1 : -1)

@@ -5,6 +5,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
+import { Feather } from "@expo/vector-icons";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
@@ -29,6 +30,12 @@ interface ToggleProps {
    */
   onChange: (next: boolean) => void | Promise<void>;
   disabled?: boolean;
+  /** Why it can't be used now, shown and spoken in place of the hint. */
+  disabledReason?: string;
+  /** Takes no presses while something saves, without dimming. */
+  busy?: boolean;
+  icon?: React.ComponentProps<typeof Feather>["name"];
+  testID?: string;
 }
 
 /** A labelled on/off row. All of it is the switch. */
@@ -38,6 +45,10 @@ export function Toggle({
   value,
   onChange,
   disabled,
+  disabledReason,
+  busy,
+  icon,
+  testID,
 }: ToggleProps) {
   const { theme } = useTheme();
   const haptic = useKitHaptics();
@@ -88,27 +99,51 @@ export function Toggle({
     };
   });
 
+  const off = !!disabled || !!disabledReason;
+  const second = disabledReason ?? hint;
   return (
     <Pressable
+      testID={testID}
       onPress={press}
       onPressIn={() => hold(1)}
       onPressOut={() => hold(0)}
-      disabled={disabled}
+      disabled={off || !!busy}
       accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ checked: on, disabled: !!disabled }}
-      style={[styles.row, disabled && styles.disabled]}
+      accessibilityLabel={
+        disabledReason ? `${label}, ${disabledReason}` : label
+      }
+      accessibilityHint={disabledReason ? undefined : hint}
+      accessibilityState={{
+        checked: on,
+        disabled: off || !!busy,
+        busy: !!busy,
+      }}
+      style={[styles.row, off && !disabledReason && styles.disabled]}
     >
+      {icon ? (
+        <Feather
+          name={icon}
+          size={20}
+          color={theme.textSecondary}
+          accessible={false}
+        />
+      ) : null}
       <View style={styles.text}>
         <ThemedText type="body">{label}</ThemedText>
-        {hint ? (
+        {second ? (
           <ThemedText type="caption" style={{ color: theme.textSecondary }}>
-            {hint}
+            {second}
           </ThemedText>
         ) : null}
       </View>
-      <Animated.View style={[styles.track, trackStyle]}>
+      <Animated.View
+        style={[
+          styles.track,
+          // The reason stays readable, so only the switch dims.
+          disabledReason ? styles.disabled : null,
+          trackStyle,
+        ]}
+      >
         <Animated.View
           style={[styles.knob, { backgroundColor: theme.onControl }, knobStyle]}
         />

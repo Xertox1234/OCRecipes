@@ -6,7 +6,9 @@ import {
   compositeOver,
 } from "../../../test/utils/wcag-contrast";
 import {
+  FIELD_OUTLINE_WIDTH,
   FOCUS_RING_WIDTH,
+  fieldEdge,
   labelFieldText,
   LABELLED_INPUT_TEXT,
   labelledInputText,
@@ -16,9 +18,10 @@ import {
 } from "../field-focus-utils";
 
 describe("FOCUS_RING_WIDTH", () => {
-  // Lighter focus look, app-wide (owner 2026-12-14).
-  it("is a 1.5px ring", () => {
-    expect(FOCUS_RING_WIDTH).toBe(1.5);
+  // Line redesign, approved 2026-12-25; it was 1.5 from 2026-12-14.
+  it("is a 2.5 ring over a 1.5 outline", () => {
+    expect(FOCUS_RING_WIDTH).toBe(2.5);
+    expect(FIELD_OUTLINE_WIDTH).toBe(1.5);
   });
 });
 
@@ -49,6 +52,36 @@ describe("resolveFieldColors", () => {
       resolveFieldColors({ hasError: false, errorColor: "E", ringColor: "R" })
         .ring,
     ).toBe("R");
+  });
+});
+
+describe("fieldEdge", () => {
+  it("draws over the caller's own border and hides it", () => {
+    expect(fieldEdge({ borderWidth: 1, borderColor: "c" })).toEqual({
+      inset: -1,
+      hidden: { borderColor: "transparent" },
+    });
+  });
+
+  it("changes nothing on a field with no border", () => {
+    expect(fieldEdge({ borderRadius: 8 })).toEqual({ inset: 0, hidden: null });
+  });
+});
+
+// The outline is the only sign that this is a field, so it needs 3:1 on
+// every page and sheet colour a field sits on (WCAG 1.4.11).
+describe("the outline at rest", () => {
+  it.each(
+    (["light", "dark"] as const).flatMap((mode) =>
+      (["backgroundRoot", "backgroundDefault", "surface"] as const).map(
+        (page) => [mode, page] as const,
+      ),
+    ),
+  )("%s: is at least 3:1 on %s", (mode, page) => {
+    const palette = Colors[mode];
+    expect(
+      contrastRatio(palette.controlOff, palette[page]),
+    ).toBeGreaterThanOrEqual(3);
   });
 });
 

@@ -101,7 +101,9 @@ user data.
   its chips, overriding the 2026-11-08 brief spec; REVERSED later the same day: the empty chat
   shows no starter prompts, and the brief is a plain bubble with only its answer chips); one composer capsule with the camera and
   headphones inside the field; a softer user bubble and a real coach mark instead of the avatar
-  dot; a lighter focus ring app-wide; the tab bar hides while the iOS keyboard is up.
+  dot; a lighter focus ring app-wide (REPLACED 2026-12-25 by the approved Line plan: a grey outline
+  at rest and a thicker ring while typing; chat composers keep the light one); the tab bar hides
+  while the iOS keyboard is up.
 - **Coach empty chat: greeting lockup** (2026-12-14, after chat-app research): the coach mark
   above the centred greeting, the day's recap as a grey line under it; the bubble holds only the
   check-in question, white with a hairline (never the user's tan), right on the composer with its

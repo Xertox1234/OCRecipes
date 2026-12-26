@@ -57,6 +57,13 @@ beforeEach(() => {
 });
 
 describe("FocusTextInput", () => {
+  it("draws a lighter ring when asked", () => {
+    renderComponent(<FocusTextInput ringWidth={1} style={callerStyle} />);
+    expect(
+      screen.getByTestId("focus-field-ring").getAttribute("style"),
+    ).toContain("border-width: 1px");
+  });
+
   it("renders an input and forwards props", () => {
     renderComponent(
       <FocusTextInput placeholder="Type here" accessibilityLabel="Notes" />,

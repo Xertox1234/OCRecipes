@@ -405,6 +405,8 @@ export default function ItemDetailScreen() {
           <Button
             variant="outline"
             onPress={() => handleQuickLog(item)}
+            // The handler plays its own: History's rows share it.
+            haptic="none"
             accessibilityHint="Opens Quick Log with the name filled in"
           >
             Log again

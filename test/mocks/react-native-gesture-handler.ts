@@ -56,6 +56,8 @@ export const Gesture = {
 export const useTapGesture = (_config?: unknown) => new GestureMock();
 export const usePanGesture = (_config?: unknown) => new GestureMock();
 export const usePinchGesture = (_config?: unknown) => new GestureMock();
+export const useCompetingGestures = (..._gestures: unknown[]) =>
+  new GestureMock();
 export const useSimultaneousGestures = (..._gestures: unknown[]) =>
   new GestureMock();
 
@@ -88,5 +90,6 @@ export default {
   useTapGesture,
   usePanGesture,
   usePinchGesture,
+  useCompetingGestures,
   useSimultaneousGestures,
 };

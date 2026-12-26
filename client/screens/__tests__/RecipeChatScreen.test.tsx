@@ -214,6 +214,15 @@ beforeEach(() => {
   };
 });
 
+describe("RecipeChatScreen — composer edge", () => {
+  it("keeps the light ring, with no outline at rest", () => {
+    renderComponent(<RecipeChatScreen />);
+    const ring = screen.getByTestId("focus-field-ring").getAttribute("style");
+    expect(ring).toContain("border-width: 1px");
+    expect(screen.queryByTestId("focus-field-outline")).toBeNull();
+  });
+});
+
 describe("RecipeChatScreen — safe back navigation", () => {
   // A cold-start deep link to recipe-chat/:conversationId can land this
   // screen as the stack's sole entry — goBack() would be a silent no-op.

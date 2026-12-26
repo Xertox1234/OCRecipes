@@ -33,6 +33,8 @@ interface FocusInputShellProps {
   onFocus?: TextInputProps["onFocus"];
   onBlur?: TextInputProps["onBlur"];
   focusRing?: boolean;
+  outline?: "always" | "focus";
+  ringWidth?: number;
   label?: string;
   value?: string;
   placeholder?: string;
@@ -54,6 +56,8 @@ export function FocusInputShell({
   onFocus,
   onBlur,
   focusRing = true,
+  outline,
+  ringWidth,
   label,
   value,
   placeholder,
@@ -75,6 +79,8 @@ export function FocusInputShell({
     <FocusField
       focus={field}
       style={box}
+      outline={outline}
+      ringWidth={ringWidth}
       label={label}
       hasValue={(value?.length ?? 0) > 0}
       labelLeft={labelled?.labelLeft}

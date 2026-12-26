@@ -389,4 +389,16 @@ describe("RecipeBrowserScreen — touch targets meet the 44pt minimum (P2-2026-0
       mockSearchState.value = withResults;
     }
   });
+
+  it("the filter sheet scrolls, so Reset stays reachable at large text", async () => {
+    const { getByTestId } = renderComponent(<RecipeBrowserScreen />);
+
+    await waitFor(() => {
+      expect(getByTestId("recipe-filter-scroll")).toBeDefined();
+    });
+    // Still the trap for VoiceOver.
+    expect(getByTestId("recipe-filter-scroll").getAttribute("aria-modal")).toBe(
+      "true",
+    );
+  });
 });
