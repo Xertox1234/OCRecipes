@@ -20,6 +20,7 @@ import {
   useRejectNotebookEntries,
   useClearNotebook,
 } from "@/hooks/useNotebook";
+import { PastDays } from "@/components/coach/PastDays";
 import { ThemedText } from "@/components/ThemedText";
 import { EmptyState, OfflineEmptyState } from "@/components/EmptyState";
 import { isPausedWithoutData } from "@/components/empty-state-utils";
@@ -77,7 +78,7 @@ export default function NotebookScreen() {
   const handleClear = () =>
     Alert.alert(
       "Clear everything Coach knows?",
-      "Coach will forget all your goals, preferences and the things you're trying. This can't be undone.",
+      "Coach will forget all your goals, preferences, the things you're trying and its notes about past days. This can't be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -197,6 +198,7 @@ export default function NotebookScreen() {
       </View>
     );
 
+  const hasEntries = !isLoading && !isError && !isEmpty;
   let body: React.ReactNode;
   if (isLoading) {
     body = <ActivityIndicator style={styles.loading} color={theme.link} />;
@@ -254,16 +256,6 @@ export default function NotebookScreen() {
             </ThemedText>
           </View>
         )}
-        <Pressable
-          onPress={handleClear}
-          style={styles.clear}
-          accessibilityRole="button"
-          accessibilityLabel="Clear everything Coach knows"
-        >
-          <ThemedText type="small" style={{ color: theme.link }}>
-            Clear everything Coach knows
-          </ThemedText>
-        </Pressable>
       </>
     );
   }
@@ -323,6 +315,20 @@ export default function NotebookScreen() {
           </ThemedText>
         )}
         {body}
+        {/* Loads on its own: an empty or failed notebook must not hide it. */}
+        <PastDays />
+        {hasEntries && (
+          <Pressable
+            onPress={handleClear}
+            style={styles.clear}
+            accessibilityRole="button"
+            accessibilityLabel="Clear everything Coach knows"
+          >
+            <ThemedText type="small" style={{ color: theme.link }}>
+              Clear everything Coach knows
+            </ThemedText>
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );

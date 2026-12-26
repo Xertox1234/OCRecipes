@@ -30,6 +30,10 @@ vi.mock("@/hooks/useNotebook", () => ({
   useClearNotebook: () => ({ mutate: m.clear }),
 }));
 
+vi.mock("@/components/coach/PastDays", () => ({
+  PastDays: () => <div data-testid="past-days" />,
+}));
+
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate, goBack: vi.fn() }),
 }));
@@ -165,6 +169,26 @@ describe("What Coach knows", () => {
     expect(
       screen.queryByRole("button", { name: "Clear everything Coach knows" }),
     ).toBeNull();
+  });
+
+  // The notes about past days load on their own.
+  it.each([
+    ["an empty notebook", [], {}],
+    ["a notebook that can't load", undefined, { isError: true }],
+    ["a notebook with entries", [entry(2, "preference", "No dairy")], {}],
+  ])("shows past days with %s", (_, data, extra) => {
+    renderWith(data, extra);
+    expect(screen.getByTestId("past-days")).toBeTruthy();
+  });
+
+  it("says that Clear everything takes the past days too", () => {
+    const alert = vi.spyOn(Alert, "alert");
+    alert.mockClear();
+    renderWith([entry(2, "preference", "User avoids dairy")]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear everything Coach knows" }),
+    );
+    expect(alert.mock.calls[0][1]).toMatch(/notes about past days/);
   });
 
   it("shows an error with a retry when the entries fail to load", () => {

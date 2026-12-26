@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { DAY_NOTES_KEY } from "@/hooks/useDayNotes";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
 
@@ -166,7 +167,7 @@ export function useRejectNotebookEntries() {
   });
 }
 
-/** "Clear everything Coach knows": every entry and the mood score. */
+/** "Clear everything Coach knows": also its notes about past days. */
 export function useClearNotebook() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -175,6 +176,7 @@ export function useClearNotebook() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["/api/coach/notebook"] });
+      void queryClient.invalidateQueries({ queryKey: DAY_NOTES_KEY });
     },
     meta: { silentError: true },
   });
