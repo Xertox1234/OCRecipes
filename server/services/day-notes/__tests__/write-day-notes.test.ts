@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMockChatCompletion } from "../../../__tests__/factories";
 import { aiChat } from "../../../lib/ai-client";
 import { logger } from "../../../lib/logger";
 import {
@@ -38,11 +39,8 @@ const claim = (day: string, content = "Dinner ideas?") => ({
 });
 const GRANTED = { allowed: true, answered: true, version: "2026-12-24" };
 
-const answer = (content: string | null) =>
-  ({ choices: [{ message: { content } }] }) as unknown as Awaited<
-    ReturnType<typeof aiChat>
-  >;
-const note = (text: string | null) => answer(JSON.stringify({ note: text }));
+const note = (text: string | null) =>
+  createMockChatCompletion(JSON.stringify({ note: text }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -144,9 +142,9 @@ describe("writeDayNotes", () => {
   it.each([
     ["nothing to say", note(null)],
     ["a note that fails the checks", note("You want 1500 calories.")],
-    ["broken JSON", answer("You liked")],
-    ["another shape", answer('{"text":"You liked soup."}')],
-    ["no answer", answer(null)],
+    ["broken JSON", createMockChatCompletion("You liked")],
+    ["another shape", createMockChatCompletion('{"text":"You liked soup."}')],
+    ["no answer", createMockChatCompletion(null)],
   ])("settles the day without a note: %s", async (_, reply) => {
     vi.mocked(storage.claimNextDayNote).mockResolvedValueOnce(
       claim("2026-12-23"),
@@ -160,17 +158,27 @@ describe("writeDayNotes", () => {
     );
   });
 
-  it("logs why a note was thrown away, never its words", async () => {
-    vi.mocked(storage.claimNextDayNote).mockResolvedValueOnce(
-      claim("2026-12-23"),
-    );
-    vi.mocked(aiChat).mockResolvedValue(note("You are allergic to peanuts."));
-    await run();
-    expect(logger.info).toHaveBeenCalledWith(
-      { reason: "allergy", day: "2026-12-23" },
-      expect.any(String),
-    );
-  });
+  // The logger adds the user's id to every line: "allergy" or "harm" beside it
+  // would be a health record of its own.
+  it.each([
+    ["You are allergic to peanuts.", "content"],
+    ["You purged after dinner.", "content"],
+    ["You asked for diabetic-friendly lunches.", "content"],
+    ["You planned 3 dinners.", "number"],
+    ["a".repeat(400), "length"],
+  ])(
+    "logs no health reason for a thrown-away note: %s",
+    async (text, reason) => {
+      vi.mocked(storage.claimNextDayNote).mockResolvedValueOnce(
+        claim("2026-12-23"),
+      );
+      vi.mocked(aiChat).mockResolvedValue(note(text));
+      await run();
+      expect(vi.mocked(logger.info).mock.calls).toEqual([
+        [{ reason }, expect.any(String)],
+      ]);
+    },
+  );
 
   it("stops at a failed call, leaves the claim, and doesn't throw", async () => {
     vi.mocked(storage.claimNextDayNote).mockResolvedValue(claim("2026-12-23"));

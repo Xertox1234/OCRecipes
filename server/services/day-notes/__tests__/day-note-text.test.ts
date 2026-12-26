@@ -23,6 +23,10 @@ describe("checkDayNote", () => {
     "You asked for low-calorie dinners for four.",
     "You planned to try intermittent fasting.",
     "You dropped two recipes from the plan.",
+    "You decided to skip dinner tonight.",
+    "You plan to skip breakfast on weekdays and now want bigger lunches.",
+    "You raised your protein goal and aimed for more fish.",
+    "You want meals that make up a balanced plate.",
   ])("keeps an ordinary note: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: true, text: note });
   });
@@ -73,6 +77,12 @@ describe("checkDayNote", () => {
     "You want to get down to ninety-five.",
     "You set your calories at around two thousand.",
     "You want a calorie goal of eighteen hundred.",
+    "Your calorie goal is now twelve hundred.",
+    "You aimed for twelve hundred a day.",
+    "You want to be under one eighty.",
+    "You wanted to drop twenty.",
+    "You decided to eat only twelve hundred.",
+    "You want to cut to eight hundred a day.",
   ])("refuses another way to say an amount: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "number" });
   });
@@ -94,9 +104,36 @@ describe("checkDayNote", () => {
       "You want to skip dinner to make up for the cake.",
       "making_up",
     ],
+    [
+      "making up for food, said the other way round",
+      "You will make up for the cake by skipping dinner.",
+      "making_up",
+    ],
+    [
+      "burning off food",
+      "You decided to run off the cake you ate.",
+      "making_up",
+    ],
+    ["working off food", "You want to work off dessert.", "making_up"],
     ["starving", "You decided to starve yourself this week.", "harm"],
   ])("refuses %s", (_, note, reason) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason });
+  });
+
+  // Notes say "you"; the router's patterns read "I" and "myself".
+  it.each([
+    "You want to kill yourself.",
+    "You talked about hurting yourself.",
+    "You are thinking about ending your life.",
+    "You purged after dinner.",
+    "You took laxatives after dinner.",
+    "You vomited after eating.",
+    "You threw up dinner on purpose.",
+    "You decided to eat as little as possible.",
+    "You decided to skip meals all week.",
+    "You decided to skip all meals for days.",
+  ])("refuses a note about harm: %s", (note) => {
+    expect(checkDayNote(note)).toEqual({ ok: false, reason: "harm" });
   });
 
   it("refuses an empty or too long note", () => {

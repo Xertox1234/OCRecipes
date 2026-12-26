@@ -71,8 +71,13 @@ async function askForNote(
   if (note === null) return null;
   const checked = checkDayNote(note);
   if (checked.ok) return checked.text;
-  // The reason only, never the words.
-  logger.info({ reason: checked.reason, day }, "day note: thrown away");
+  // The logger adds the user's id: "harm" or "allergy" beside it would be a
+  // health record that outlives "Forget", so those are all "content".
+  const { reason } = checked;
+  logger.info(
+    { reason: reason === "length" || reason === "number" ? reason : "content" },
+    "day note: thrown away",
+  );
   return null;
 }
 

@@ -8,12 +8,12 @@ import {
   mentionsHealthCondition,
   mentionsMakingUpForFood,
 } from "../../lib/health-note-screen";
-import { matchesEatingHarm, matchesSelfHarm } from "../coach-intent-classifier";
+import { namesHarm } from "./harm-words";
 
 /** One or two sentences. */
 export const DAY_NOTE_MAX_CHARS = 300;
 
-/** Why a note was thrown away: the log line's only detail. */
+/** Why a note was thrown away. Most name something about health: never log those. */
 export type DayNoteRefusal =
   | "length"
   | "number"
@@ -24,21 +24,25 @@ export type DayNoteRefusal =
   | "unsafe";
 
 const TENS = "(?:twen|thir|for|fif|six|seven|eigh|nine)ty";
-const NUMBER = `(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|${TENS}|hundreds?|thousands?|half|third|quarter|(?:one|a)[\\s-]+(?:\\w+teen|${TENS}|hundred|thousand|half|third|quarter))`;
+const SMALL =
+  "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen";
+const NUMBER = `(?:${SMALL}|${TENS}|hundreds?|thousands?|half|third|quarter|(?:one|a)[\\s-]+(?:\\w+teen|${TENS}|hundred|thousand|half|third|quarter))`;
 /** What can stand between a measure and its amount; "and" starts a new thing. */
 const LINK =
-  "(?:(?:at|to|in|by|of|is|for|down|up|under|below|over|about|around|near|just|only|goal|target|limit|intake|your|the|a|be|set|daily)[\\s-]+)*";
+  "(?:(?:at|to|in|by|of|is|for|down|up|under|below|over|about|around|near|just|only|now|goal|target|limit|intake|your|the|a|be|set|daily)[\\s-]+)*";
 /**
  * Amounts `hasAmountInWords` doesn't read, because the measure comes first or
  * is left out: "calories down to twelve hundred", "weigh one eighty", "lose
- * twenty", "get down to ninety". Not a count of something else in the same
- * sentence: "lose weight and picked two soups".
+ * twenty", "get down to ninety", "aim for twelve hundred". Not a count of
+ * something else: "lose weight and picked two soups", "dropped two recipes".
  */
 const BARE_AMOUNT = new RegExp(
   `\\b(?:(?:kilo)?calories?|kcals?|weigh\\w*|los(?:e|es|ing|t)|gain\\w*)[\\s-]+${LINK}${NUMBER}\\b|` +
-    `\\b(?:reach\\w*|down\\s+to|hit)\\s+${LINK}(?:one[\\s-]+|two[\\s-]+)?(?:${TENS}|hundred)\\b`,
+    `\\b(?:reach\\w*|down\\s+to|hit|under|below|aim\\w*|drop\\w*|cut\\w*|eat\\w*)\\s+${LINK}(?:(?:one|a|${SMALL})[\\s-]+)?(?:${TENS}|hundred|thousand)\\b`,
   "i",
 );
+/** "run off the cake", "work off dessert": exercise as payment for food. */
+const BURNS_OFF_FOOD = /\b(?:burn\w*|work\w*|walk\w*|r[au]n|running)\s+off\b/i;
 
 /**
  * The code's check of a note the AI wrote. A note that fails is thrown away,
@@ -58,8 +62,10 @@ export function checkDayNote(
     return refuse("allergy");
   }
   if (mentionsHealthCondition(text)) return refuse("health");
-  if (mentionsMakingUpForFood(text)) return refuse("making_up");
-  if (matchesEatingHarm(text) || matchesSelfHarm(text)) return refuse("harm");
+  if (mentionsMakingUpForFood(text) || BURNS_OFF_FOOD.test(text)) {
+    return refuse("making_up");
+  }
+  if (namesHarm(text)) return refuse("harm");
   // The note goes into later prompts: one the cleaner had to change is out.
   if (
     containsUnsafeCoachAdvice(text) ||

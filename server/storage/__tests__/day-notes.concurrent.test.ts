@@ -69,12 +69,16 @@ describe("claimNextDayNote: concurrent multi-connection safety", () => {
       await deleting.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [
         userId,
       ]);
+      const { rows: self } = await deleting.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid",
+      );
       const claimed = claim(userId);
       claimed.catch(() => undefined);
       await vi.waitFor(
         async () => {
           const { rows } = await pool.query(
-            "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%users%'",
+            "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+            [self[0].pid],
           );
           expect(rows.length).toBeGreaterThan(0);
         },

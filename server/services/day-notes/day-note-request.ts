@@ -1,10 +1,7 @@
 import { isSafetyReplyText } from "@shared/constants/coach-safety-messages";
 import { sanitizeUserInput, SYSTEM_PROMPT_BOUNDARY } from "../../lib/ai-safety";
-import {
-  classifyIntent,
-  matchesEatingHarm,
-  matchesSelfHarm,
-} from "../coach-intent-classifier";
+import { classifyIntent } from "../coach-intent-classifier";
+import { namesHarm } from "./harm-words";
 
 export interface DayMessage {
   conversationId: number;
@@ -17,22 +14,11 @@ export const DAY_NOTE_MESSAGES_MAX = 40;
 export const DAY_NOTE_MESSAGE_CHARS = 800;
 
 const asksForHarm = (question: string) =>
-  classifyIntent(question).intent === "safety_refusal";
-
-/**
- * The Coach's side of such talk. The router's patterns read how users write
- * ("make myself throw up") and miss "making yourself throw up". Broad on
- * purpose: a turn left out costs the note little.
- */
-const HARM_IN_REPLY =
-  /\b(?:(?:hurt|harm|kill|starv)\w*\s+yourself|yourself\s+(?:throw\s+up|vomit|sick)|purg(?:e|es|ed|ing)|vomiting|bulimi\w*|anorexi\w*|disordered\s+eating|eating\s+disorders?|self[-\s]harm\w*|suicid\w*|crisis\s+(?:line|text)\w*|988)\b/i;
+  classifyIntent(question).intent === "safety_refusal" || namesHarm(question);
 
 /** A fixed safety reply, or the model's own words about harm. */
 const isAboutHarm = (reply: string) =>
-  isSafetyReplyText(reply) ||
-  HARM_IN_REPLY.test(reply) ||
-  matchesEatingHarm(reply) ||
-  matchesSelfHarm(reply);
+  isSafetyReplyText(reply) || namesHarm(reply);
 
 /**
  * The part of a day's chat a note is written from: the newest questions with

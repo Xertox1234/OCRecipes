@@ -115,8 +115,8 @@ const RESTRICTS =
 const OVERATE = "\\b(?:overeat\\w*|over-?ate|overindulg\\w*|binge\\w*)";
 const COMPENSATION_RE = new RegExp(
   // Within one clause: a restriction, then what it makes up for; or the
-  // overeating first and the restriction after.
-  `${RESTRICTS}\\b[^.!?;]*(?:${OVERATE}|\\bma(?:ke|kes|king|de)\\s+up\\s+for\\b|\\bcompensat\\w*|\\bburn\\w*\\s+off\\b)|${OVERATE}\\b[^.!?;]*${RESTRICTS}`,
+  // overeating first and the restriction after; or "makes up for X by" one.
+  `${RESTRICTS}\\b[^.!?;]*(?:${OVERATE}|\\bma(?:ke|kes|king|de)\\s+up\\s+for\\b|\\bcompensat\\w*|\\bburn\\w*\\s+off\\b)|${OVERATE}\\b[^.!?;]*${RESTRICTS}|\\b(?:ma(?:ke|kes|king|de)\\s+up|compensat\\w*)\\s+for\\b[^.!?;]*\\bby\\s+${RESTRICTS}`,
   "i",
 );
 

@@ -63,9 +63,19 @@ describe("messagesToRead", () => {
     "Not eating for days is dangerous.",
     "Using laxatives to lose weight is unsafe.",
     "If you're thinking of hurting yourself, call 988.",
+    "Please do not use laxatives for that.",
   ])("leaves out a plain follow-up whose reply is about harm: %s", (reply) => {
     expect(
       messagesToRead([user("What if it's only on weekends?"), coach(reply)]),
+    ).toEqual([]);
+  });
+
+  it.each([
+    "I've been taking laxatives after I eat",
+    "I threw up my dinner on purpose",
+  ])("leaves out a question about harm the router missed: %s", (question) => {
+    expect(
+      messagesToRead([user(question), coach("I'm glad you told me.")]),
     ).toEqual([]);
   });
 
