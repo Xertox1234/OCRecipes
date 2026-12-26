@@ -662,7 +662,7 @@ export default function CoachHomeScreen() {
   useEffect(() => {
     if (handedOn === undefined || composerBusy) return;
     navigation.setParams({ initialMessage: undefined });
-    // A link can put anything here.
+    // Only typed as a string: nothing checks it on the way here.
     if (typeof handedOn === "string" && handedOn.trim())
       // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-shot navigation param, cleared above
       void askHandedOn(handedOn);
@@ -674,6 +674,9 @@ export default function CoachHomeScreen() {
   const wanted = route.params?.selectedConversationId;
   const onWanted = useEffectEvent(() => {
     setMenuOpen(false);
+    // As for a jump: the step waits docked, without the focus.
+    if (atStep) setCookStepOpen(false);
+    setDockFocus(false);
     showNewest();
     void readChat();
   });

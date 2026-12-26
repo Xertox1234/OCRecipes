@@ -1491,12 +1491,15 @@ describe("CoachHomeScreen: the search", () => {
   // and the reply was made elsewhere since this chat was last read.
   it("reads the chat again when opened for another conversation", async () => {
     turn.readChat.mockClear();
+    past.close.mockClear();
     route.params = { selectedConversationId: 12 };
     route.setParams.mockImplementation(() => {
       route.params = undefined;
     });
     await act(async () => render(<CoachHomeScreen />));
     expect(turn.readChat).toHaveBeenCalledTimes(1);
+    // On the newest messages, from wherever the chat was.
+    expect(past.close).toHaveBeenCalledTimes(1);
     expect(route.setParams).toHaveBeenCalledWith({
       selectedConversationId: undefined,
     });
@@ -1865,6 +1868,19 @@ describe("CoachHomeScreen: cooking", () => {
     // Scrolled away from the day log, only cooking hides the line.
     act(() => list.props.onAwayFromEndChange(true));
     expect(line.props.hidden).toBe(true);
+  });
+
+  it("docks the step when opened for a reply, which it would cover", async () => {
+    const view = tapCard(start);
+    expect(chatHidden()).toBe("true");
+    route.params = { selectedConversationId: 12 };
+    route.setParams.mockImplementation(() => {
+      route.params = undefined;
+    });
+    await act(async () => view.rerender(<CoachHomeScreen />));
+    expect(chatHidden()).not.toBe("true");
+    expect(screen.getByText("docked")).toBeTruthy();
+    expect(getChatCook()).not.toBeNull();
   });
 
   it("leaves the call bar its own room, and hides behind the + menu", () => {
