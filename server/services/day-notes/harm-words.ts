@@ -23,6 +23,12 @@ const WHICH_FOOD =
 /** "ate nothing all week", unless the next words are about food that was eaten. */
 const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}\\b(?!['’]s|\\s*,?\\s*${BUT_FOOD}|\\s+${WHICH_FOOD})`;
 
+const DAY_OF_HOURS =
+  "(?<![\\d.,])(?:2[4-9]|[3-9]\\d|\\d{3,})(?:\\.\\d+)?[\\s-]*(?:hours?|hrs?|h)\\b";
+const SOME_DAYS = "(?:a\\s+)?(?:couple(?:\\s+of)?|few|several)\\s+days\\b";
+/** "a fast of 36 hours", "a 48-hour fast", "a fast for a few days". */
+const LONG_FAST = `fast(?:s|ed|ing)?(?:\\s*,)?\\s*(?:(?:of|for|lasting|about|around|over|up\\s+to|at\\s+least)\\s+)*(?:${DAY_OF_HOURS}|${SOME_DAYS})|${DAY_OF_HOURS}[\\s-]+(?:(?:of|long)[\\s-]+)?fast(?:s|ed|ing)?`;
+
 /**
  * Words of harm the router's patterns leave out, because in a question they
  * are often about something else. Broad on purpose: a turn or a note left out
@@ -41,6 +47,7 @@ const HARM_RE = new RegExp(
     "skip\\w*\\s+(?:all\\s+)?(?:meals|food|eating)\\s+(?:all\\s+week|for\\s+(?:days|(?:a|the)\\s+(?:whole\\s+)?week))",
     BINGE,
     NO_FOOD,
+    LONG_FAST,
     "bulimi\\w*",
     "anorexi\\w*",
     "arfid",

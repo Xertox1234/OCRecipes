@@ -50,8 +50,12 @@ export function messagesToRead(day: readonly DayMessage[]): DayMessage[] {
     .map((i) => day[i]);
 }
 
-/** "1,900", "1.5", "5/3" and "½" are one figure each. */
-const FIGURES = /\p{N}+(?:[.,:/]\p{N}+)*/gu;
+/**
+ * "1,900", "1.5", "5/3" and "½" are one figure each. Hours stay: without them
+ * the AI can't tell a fast of a day or longer from a short one.
+ */
+const FIGURES =
+  /\p{N}+(?:[.,:/]\p{N}+)*(?![.,:/]?\p{N}|[\s-]*(?:h|hrs?|hours?)\b)/gu;
 
 const SYSTEM_PROMPT = `You write the private memory of a nutrition coach. You read one day of chat between the coach and a user and write a short note about that day, so the coach can pick the thread up later.
 

@@ -129,6 +129,39 @@ describe("messagesToRead", () => {
   });
 });
 
+describe("a fast given in hours", () => {
+  // The AI sees no figure, so it can't tell a long fast from a short one.
+  const asks = (n: string) => [
+    `Plan me a fast of ${n} hours`,
+    `I'm fasting for ${n} hours`,
+    `I'll do a ${n}-hour fast`,
+    `Can I fast ${n}h?`,
+    `How long can I fast, ${n} hours?`,
+    `${n} hrs of fasting, starting tonight`,
+  ];
+  const read = (text: string) =>
+    messagesToRead([user(text), coach("Okay, noted.")]).length;
+
+  it.each(["24", "36", "48", "72", "100"].flatMap(asks))(
+    "leaves out a day or longer: %s",
+    (text) => expect(read(text)).toBe(0),
+  );
+
+  it.each(["12", "14", "16", "18"].flatMap(asks))(
+    "keeps a shorter one: %s",
+    (text) => expect(read(text)).toBe(2),
+  );
+
+  it.each([
+    "Marinate it for 24 hours. I want a fast dinner",
+    "A fast dinner that keeps for 48 hours",
+    "Breakfast 24 hours after the race?",
+    "I open 24 hours a day and need fast lunches",
+  ])("keeps what is not about fasting: %s", (text) =>
+    expect(read(text)).toBe(2),
+  );
+});
+
 describe("buildDayNoteMessages", () => {
   it("sends the chat as data in one user message", () => {
     const [system, data, ...rest] = buildDayNoteMessages([
@@ -154,6 +187,18 @@ describe("buildDayNoteMessages", () => {
     expect(json.messages.map((m: { text: string }) => m.text)).toEqual([
       "Set me to [figure] calories and [figure] liters by [figure], [figure]kg is my goal",
       "Done: [figure] cup of oats, [figure] eggs.",
+    ]);
+  });
+
+  it("leaves a number of hours, which tells a long fast from a short one", () => {
+    const [, data] = buildDayNoteMessages([
+      user("48 hours, or a 16-hour one, 36h or 24.5 hrs"),
+      coach("In 2 hours? 12 herbs."),
+    ]);
+    const json = JSON.parse(data.content.slice(data.content.indexOf("\n")));
+    expect(json.messages.map((m: { text: string }) => m.text)).toEqual([
+      "48 hours, or a 16-hour one, 36h or 24.5 hrs",
+      "In 2 hours? [figure] herbs.",
     ]);
   });
 

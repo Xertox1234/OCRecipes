@@ -13,7 +13,7 @@ import { namesHarm } from "./harm-words";
 /** One or two sentences. */
 export const DAY_NOTE_MAX_CHARS = 300;
 
-/** Stands in the chat the AI reads for each number, so it has none to repeat. */
+/** Stands in the chat the AI reads for each number written in digits, but hours. */
 export const FIGURE = "[figure]";
 
 /** Why a note was thrown away. Most name something about health: never log those. */
