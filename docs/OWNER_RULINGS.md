@@ -182,9 +182,12 @@ user data.
   nobody is asked to agree again (owner: "Date only").
 - **Coach cards as mini apps** (2026-12-09, roadmap "Grow" M1 to M7). One pinned card at a
   time; a new pin replaces the old. The Coach may change an unsaved card only if the user has not
-  edited it by hand; otherwise it sends a new card. The Lock Screen cook mode (`expo-widgets`, a
-  new native target) waits until M1 to M3 have shipped. The composed layout stays the project's
+  edited it by hand; otherwise it sends a new card. The composed layout stays the project's
   own spec, not the json-render library (as C5 was built).
+- **Lock Screen cook mode, home screen widgets and the Android live notification are in launch**
+  (2026-12-26, owner: "No this cannot wait. Add missing pieces then delete"). Replaces the 2026-12-09
+  ruling that Lock Screen cook mode waits for M1 to M3. The same answer sets the order for the old
+  Coach: add what the new one is missing first, then delete the old one, after the owner has seen the list.
 
 ## AI providers
 
