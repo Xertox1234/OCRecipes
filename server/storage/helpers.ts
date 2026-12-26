@@ -1,4 +1,6 @@
-import { type SQL, sql } from "drizzle-orm";
+import { type SQL, eq, sql } from "drizzle-orm";
+import { users } from "@shared/schema";
+import type { db } from "../db";
 import { APOSTROPHES } from "@shared/lib/chat-search";
 import { civilDateString, civilMidnightUtcMs } from "../lib/civil-date";
 
@@ -112,4 +114,25 @@ export function getMonthBounds(
   const endUtcMs = civilMidnightUtcMs(nextMonthYear, nextMonth, 1, tz) - 1;
 
   return { startOfMonth: new Date(startUtcMs), endOfMonth: new Date(endUtcMs) };
+}
+
+/**
+ * Holds the user's row, so an account delete waits for this transaction.
+ * Take it before any other row: a delete takes the users row first and then
+ * the rows that hang on it, and a write that already held one of those would
+ * deadlock with it. False when the account is gone.
+ *
+ * Others may hold it at the same time, so don't ask for FOR UPDATE on the
+ * users row later in the transaction: two writers would wait for each other.
+ */
+export async function holdUser(
+  tx: Pick<typeof db, "select">,
+  userId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("key share");
+  return rows.length > 0;
 }

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../db";
+import { holdUser } from "./helpers";
 import {
   coachWriteCards,
   type CoachWriteCard,
@@ -87,6 +88,7 @@ export async function createWriteCard(input: {
   previous: { id: string; status: "replaced" | "expired" } | null;
 }> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, input.userId);
     const [live] = await tx
       .select()
       .from(coachWriteCards)
@@ -148,6 +150,7 @@ export async function createLoggedWriteCard(
   previous: { id: string; status: "replaced" } | null;
 }> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, input.userId);
     const [live] = await tx
       .select()
       .from(coachWriteCards)
@@ -368,6 +371,7 @@ export async function saveWriteCard(
   edits?: Record<string, unknown>,
 ): Promise<SaveWriteCardResult> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, userId);
     const [card] = await tx
       .select()
       .from(coachWriteCards)
@@ -417,6 +421,7 @@ export async function undoWriteCard(
   isClosed: (card: CoachWriteCard) => boolean = () => false,
 ): Promise<UndoWriteCardResult> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, userId);
     const [card] = await tx
       .select()
       .from(coachWriteCards)

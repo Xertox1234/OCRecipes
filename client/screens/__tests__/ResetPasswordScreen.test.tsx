@@ -50,13 +50,18 @@ vi.mock("react-native-keyboard-controller", () => ({
 
 function renderScreen() {
   const navigate = vi.fn();
+  const popTo = vi.fn();
   const reset = vi.fn();
   const route = { params: { email: "a@b.com" } } as unknown as Props["route"];
-  const navigation = { navigate, reset } as unknown as Props["navigation"];
+  const navigation = {
+    navigate,
+    popTo,
+    reset,
+  } as unknown as Props["navigation"];
   renderComponent(
     <ResetPasswordScreen route={route} navigation={navigation} />,
   );
-  return { navigate, reset };
+  return { popTo, reset };
 }
 
 function fill(code: string, pw = "newpass99", confirm = pw) {
@@ -168,10 +173,10 @@ describe("ResetPasswordScreen", () => {
     ).toBeTruthy();
   });
 
-  it("Back to sign in navigates to Login", () => {
-    const { navigate } = renderScreen();
+  it("Back to sign in goes back to the sign-in screen, not to a second one", () => {
+    const { popTo } = renderScreen();
     fireEvent.click(screen.getByText("Back to sign in"));
-    expect(navigate).toHaveBeenCalledWith("Login");
+    expect(popTo).toHaveBeenCalledWith("Login");
   });
 });
 

@@ -22,6 +22,7 @@ import {
   ne,
 } from "drizzle-orm";
 import { db } from "../db";
+import { holdUser } from "./helpers";
 import { deleteCommitmentReminders } from "./reminders";
 import { forgetDayNotesIn } from "./day-notes";
 import { insightKey, sameTip } from "@shared/lib/coach-stats";
@@ -64,6 +65,7 @@ export async function acceptCommitment(
   card: { title: string; followUpDate: Date | null },
 ): Promise<"saved" | "full"> {
   return db.transaction(async (tx) => {
+    await holdUser(tx, userId);
     await tx
       .select({ userId: userProfiles.userId })
       .from(userProfiles)

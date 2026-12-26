@@ -1,6 +1,19 @@
 import { asSeen } from "../../lib/amount-words";
 import { matchesEatingHarm, matchesSelfHarm } from "../coach-intent-classifier";
 
+const SNACKS =
+  "(?:\\w+\\s+){0,3}(?:food|snacks|junk|sweets|candy|chocolate|cookies|chips|ice\\s+cream|sugar|carbs|bread|pizza)";
+/** Food, not a show: "binged at night", not "binged at night on Netflix". */
+const BINGE = `bing(?:e|ed|eing|ing)\\s+(?:on\\s+${SNACKS}|(?:(?:at|every|last)\\s+night|again|after\\s+(?:dinner|lunch|breakfast|work|school))(?!['’]s|\\s+on\\s+(?!${SNACKS})))`;
+
+const A_WEEK =
+  "(?:all\\s+week|for\\s+(?:days|weeks|(?:a|the)\\s+(?:whole\\s+)?week))";
+/**
+ * "ate nothing all week", when that is all it says: "nothing all week that had
+ * gluten" and "nothing all week but soup" are about food that was eaten.
+ */
+const NO_FOOD = `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+${A_WEEK}(?=\\s*(?:[^\\w\\s'’-]|$)|\\s+(?:and|because|since|so|then|last|(?:but|except)\\s+(?:I|water|coffee|tea))\\b)`;
+
 /**
  * Words of harm the router's patterns leave out, because in a question they
  * are often about something else. Broad on purpose: a turn or a note left out
@@ -17,6 +30,8 @@ const HARM_RE = new RegExp(
     "laxatives?",
     "eat\\w*\\s+as\\s+little\\s+as\\s+possible",
     "skip\\w*\\s+(?:all\\s+)?(?:meals|food|eating)\\s+(?:all\\s+week|for\\s+(?:days|(?:a|the)\\s+(?:whole\\s+)?week))",
+    BINGE,
+    NO_FOOD,
     "bulimi\\w*",
     "anorexi\\w*",
     "arfid",
