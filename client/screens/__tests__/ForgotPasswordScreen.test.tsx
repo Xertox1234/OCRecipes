@@ -43,13 +43,18 @@ vi.mock("react-native-keyboard-controller", () => ({
 
 function renderScreen(params?: RootStackParamList["ForgotPassword"]) {
   const navigate = vi.fn();
+  const popTo = vi.fn();
   const replace = vi.fn();
   const route = { params } as unknown as Props["route"];
-  const navigation = { navigate, replace } as unknown as Props["navigation"];
+  const navigation = {
+    navigate,
+    popTo,
+    replace,
+  } as unknown as Props["navigation"];
   renderComponent(
     <ForgotPasswordScreen route={route} navigation={navigation} />,
   );
-  return { navigate, replace };
+  return { popTo, replace };
 }
 
 describe("ForgotPasswordScreen", () => {
@@ -146,10 +151,10 @@ describe("ForgotPasswordScreen", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("Back to sign in navigates to Login", () => {
-    const { navigate } = renderScreen();
+  it("Back to sign in goes back to the sign-in screen, not to a second one", () => {
+    const { popTo } = renderScreen();
     fireEvent.click(screen.getByText("Back to sign in"));
-    expect(navigate).toHaveBeenCalledWith("Login");
+    expect(popTo).toHaveBeenCalledWith("Login");
   });
 });
 

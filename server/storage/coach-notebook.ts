@@ -10,6 +10,7 @@ import type {
 } from "@shared/schemas/coach-notebook";
 import { db } from "../db";
 import { logger } from "../lib/logger";
+import { holdUser } from "./helpers";
 import { deleteCommitmentReminders } from "./reminders";
 import {
   eq,
@@ -114,7 +115,12 @@ export async function createNotebookEntries(
   const { turnStart } = opts;
   if (!turnStart) return insertNotebookEntries(db, entries);
   return db.transaction(async (tx) => {
-    const userIds = [...new Set(entries.map((e) => e.userId))];
+    const userIds: string[] = [];
+    for (const id of new Set(entries.map((e) => e.userId))) {
+      // An account deleted since the turn has no notes to write.
+      if (await holdUser(tx, id)) userIds.push(id);
+    }
+    if (userIds.length === 0) return [];
     const profiles = await tx
       .select({
         userId: userProfiles.userId,
@@ -134,7 +140,9 @@ export async function createNotebookEntries(
     );
     return insertNotebookEntries(
       tx,
-      entries.filter((e) => !cleared.has(e.userId)),
+      entries.filter(
+        (e) => userIds.includes(e.userId) && !cleared.has(e.userId),
+      ),
     );
   });
 }

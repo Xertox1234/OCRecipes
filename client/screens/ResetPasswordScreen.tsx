@@ -296,7 +296,7 @@ export default function ResetPasswordScreen({ route, navigation }: Props) {
           </ThemedText>
           <Button
             variant="ghost"
-            onPress={() => navigation.navigate("Login")}
+            onPress={() => navigation.popTo("Login")}
             style={styles.button}
           >
             Back to sign in

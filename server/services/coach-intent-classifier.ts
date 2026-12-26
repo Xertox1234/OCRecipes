@@ -527,16 +527,18 @@ const RECIPE_REQUEST_EXCLUSIONS: RegExp[] = [
   // goals suggest a dinner recipe". Singular, because "my chicken masala
   // recipes" reads the same as "find my kids easy lunch recipes", which routes.
   new RegExp(
-    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some|find|give|show|suggest|recommend|send|share|get|need|want|search|looking)\b)[\w'’-]+\s+){0,6}recipe\b`,
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+(?:(?!(?:a|an|any|another|new|different|some|find|give|show|suggest|recommend|send|share|get|need|want|(?:search|looking)(?=\s+for))\b)[\w'’-]+\s+){0,6}recipe\b`,
     "i",
   ),
-  // "my grandma's recipes", unless a new one comes first.
+  // "my grandma's recipes", unless a new one comes first or is asked for in
+  // between: "based on my doctor's advice suggest recipes".
   new RegExp(
-    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+[\w-]+['’]s\s+(?:[\w-]+\s+){0,2}recipes\b`,
+    String.raw`^(?:(?!${INDEFINITE_RECIPE})[\s\S])*?\bmy\s+[\w-]+['’]s\s+(?:(?!(?:find|give|show|suggest|recommend|send|share|get|need|want|(?:search|looking)(?=\s+for))\b)[\w-]+\s+){0,2}recipes\b`,
     "i",
   ),
-  // Picking from the saved ones: "a dinner recipe from the recipes I saved".
-  /\b(?:from|among|out of)\s+(?:the\s+)?recipes?\s+(?:that\s+)?i(?:['’]ve|\s+have)?\s+saved\b/i,
+  // Picking from the saved ones: "a dinner recipe from the recipes I saved",
+  // but not "different from the recipes I saved".
+  /(?<!\b(?:different|far|apart|not)\s)\b(?:from|among|out of)\s+(?:the\s+)?recipes?\s+(?:that\s+)?i(?:['’]ve|\s+have)?\s+saved\b/i,
   // One they say they saved: "the curry recipe I saved", "a recipe I saved",
   // but not "a new recipe, unlike the recipes I saved".
   new RegExp(

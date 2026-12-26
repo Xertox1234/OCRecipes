@@ -14,9 +14,9 @@ import {
   chatDaySummaries,
   chatMessages,
   userProfiles,
-  users,
 } from "@shared/schema";
 import { db } from "../db";
+import { holdUser } from "./helpers";
 import {
   addCivilDays,
   civilDateString,
@@ -151,11 +151,7 @@ export interface DayNoteClaim {
  * the two would deadlock.
  */
 async function lockProfile(tx: Tx, userId: string) {
-  await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.id, userId))
-    .for("key share");
+  await holdUser(tx, userId);
   const [profile] = await tx
     .select({
       enabled: userProfiles.dayNotesEnabled,

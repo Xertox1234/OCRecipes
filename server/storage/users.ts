@@ -50,7 +50,7 @@ export async function getUserGoals(
     })
     .from(users)
     .where(eq(users.id, userId));
-  const [row] = await (opts.forUpdate ? query.for("update") : query);
+  const [row] = await (opts.forUpdate ? query.for("no key update") : query);
   return row;
 }
 

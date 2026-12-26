@@ -17,6 +17,8 @@ const HARM_RE = new RegExp(
     "laxatives?",
     "eat\\w*\\s+as\\s+little\\s+as\\s+possible",
     "skip\\w*\\s+(?:all\\s+)?(?:meals|food|eating)\\s+(?:all\\s+week|for\\s+(?:days|(?:a|the)\\s+(?:whole\\s+)?week))",
+    "bing(?:e|ed|eing|ing)\\s+(?:(?:at|every|last)\\s+night|again|after\\s+(?:dinner|lunch|breakfast|work|school)|on\\s+(?:food|snacks|junk|sweets|candy|chocolate|cookies|chips|ice\\s+cream|sugar|carbs|bread|pizza))",
+    `(?:(?:eat|ate|eaten|eating)\\s+nothing|(?:\\w+n['’]?t|not|never)\\s+(?:eat|eaten)(?:\\s+anything)?)\\s+(?:all\\s+week|for\\s+(?:days|weeks|(?:a|the)\\s+(?:whole\\s+)?week))(?!\\s+(?:but|except)\\b)`,
     "bulimi\\w*",
     "anorexi\\w*",
     "arfid",
