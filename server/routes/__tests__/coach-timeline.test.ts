@@ -9,6 +9,7 @@ import {
   createMockChatMessage,
 } from "../../__tests__/factories";
 import { ConversationLimitError } from "../../storage/chat-errors";
+import { writeDayNotes } from "../../services/day-notes/write-day-notes";
 
 vi.mock("../../storage", () => ({
   storage: {
@@ -22,6 +23,9 @@ vi.mock("../../services/composed-card/used", () => ({
 }));
 vi.mock("../../services/write-cards/enrich", () => ({
   enrichWriteCardBlocks: vi.fn(async (messages: unknown) => messages),
+}));
+vi.mock("../../services/day-notes/write-day-notes", () => ({
+  writeDayNotes: vi.fn(async () => undefined),
 }));
 vi.mock("../../middleware/auth");
 vi.mock("express-rate-limit");
@@ -58,6 +62,39 @@ describe("POST /api/chat/main", () => {
       .post("/api/chat/main")
       .set("Authorization", "Bearer token");
     expect(res.status).toBe(409);
+    expect(writeDayNotes).not.toHaveBeenCalled();
+  });
+
+  describe("the notes about past days", () => {
+    beforeEach(() => {
+      vi.mocked(storage.getOrCreateMainCoachConversation).mockResolvedValue(
+        createMockChatConversation({ id: 7 }),
+      );
+    });
+
+    it("starts writing them by the phone's days, and doesn't wait", async () => {
+      vi.mocked(writeDayNotes).mockReturnValueOnce(new Promise(() => {}));
+      const res = await request(createApp())
+        .post("/api/chat/main")
+        .set("X-Timezone", "America/Phoenix");
+      expect(res.status).toBe(200);
+      expect(writeDayNotes).toHaveBeenCalledTimes(1);
+      expect(writeDayNotes).toHaveBeenCalledWith("1", {
+        tz: "America/Phoenix",
+      });
+    });
+
+    // A day settled by the wrong midnight stays that way. Apps from before the
+    // notes send no zone, and must not start a paid request.
+    it.each([
+      ["no time zone", undefined],
+      ["a time zone nobody knows", "Mars/Olympus"],
+    ])("writes none with %s", async (_, zone) => {
+      const call = request(createApp()).post("/api/chat/main");
+      const res = await (zone ? call.set("X-Timezone", zone) : call);
+      expect(res.status).toBe(200);
+      expect(writeDayNotes).not.toHaveBeenCalled();
+    });
   });
 });
 

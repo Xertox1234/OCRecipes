@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createQueryWrapper } from "../../../test/utils/query-wrapper";
+import { useMainCoachConversation } from "../useCoachTimeline";
+
+const { apiRequest, day } = vi.hoisted(() => ({
+  apiRequest: vi.fn(),
+  day: { today: "2026-12-24" },
+}));
+vi.mock("@/lib/query-client", () => ({ apiRequest }));
+vi.mock("@/lib/timezone", () => ({
+  getDeviceTimezone: () => "America/Phoenix",
+}));
+vi.mock("@/hooks/useLocalToday", () => ({ useLocalToday: () => day.today }));
+
+const open = () => {
+  const { wrapper } = createQueryWrapper();
+  return renderHook(() => useMainCoachConversation(), { wrapper });
+};
+const settle = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  day.today = "2026-12-24";
+  apiRequest.mockResolvedValue({ json: async () => ({ id: 7 }) });
+});
+
+// The server starts the notes about past days on this call.
+describe("useMainCoachConversation", () => {
+  it("says where the phone is", async () => {
+    const { result } = open();
+    await waitFor(() => expect(result.current.data).toEqual({ id: 7 }));
+    expect(apiRequest).toHaveBeenCalledWith(
+      "POST",
+      "/api/chat/main",
+      undefined,
+      { headers: { "X-Timezone": "America/Phoenix" } },
+    );
+  });
+
+  it("opens the chat once a day, however often the screen draws", async () => {
+    const { result, rerender } = open();
+    await waitFor(() => expect(result.current.data).toBeTruthy());
+    rerender();
+    await settle();
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens it again on a new day, and keeps the chat meanwhile", async () => {
+    const { result, rerender } = open();
+    await waitFor(() => expect(result.current.data).toBeTruthy());
+    apiRequest.mockReturnValue(new Promise(() => {}));
+    day.today = "2026-12-25";
+    rerender();
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+    expect(result.current.data).toEqual({ id: 7 });
+    rerender();
+    await settle();
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the chat when that fails", async () => {
+    const { result, rerender } = open();
+    await waitFor(() => expect(result.current.data).toBeTruthy());
+    apiRequest.mockRejectedValue(new Error("offline"));
+    day.today = "2026-12-25";
+    rerender();
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(result.current.data).toEqual({ id: 7 });
+  });
+});

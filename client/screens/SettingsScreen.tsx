@@ -262,10 +262,13 @@ export default function SettingsScreen() {
   // The Coach reads and writes notes with Pro only. Without it the way to
   // them stays while there may be any to see or delete.
   const isPro = usePremiumFeature("coachPro");
+  // `isError` alone is false while a list that never loaded is read again.
+  const isUnread = (list: typeof notebook | typeof dayNotes) =>
+    list.isError || (!list.data && list.errorUpdateCount > 0);
   const showsCoachKnows =
     isPro ||
-    notebook.isError ||
-    dayNotes.isError ||
+    isUnread(notebook) ||
+    isUnread(dayNotes) ||
     !!notebook.data?.length ||
     !!dayNotes.data?.notes.length;
   const [notesQuestionDue, setNotesQuestionDue] = useState(false);

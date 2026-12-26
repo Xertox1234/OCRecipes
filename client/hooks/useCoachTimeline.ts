@@ -3,6 +3,7 @@
  * messages go to, and the timeline of every coach message, paged backwards.
  * Spec: docs/superpowers/specs/2026-12-16-coach-v2-phase2-home-design.md
  */
+import { useEffect, useRef } from "react";
 import {
   type InfiniteData,
   type QueryClient,
@@ -10,6 +11,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
+import { useLocalToday } from "@/hooks/useLocalToday";
 import { apiRequest } from "@/lib/query-client";
 import { getDeviceTimezone } from "@/lib/timezone";
 import {
@@ -23,17 +25,32 @@ export const MAIN_COACH_KEY = ["/api/chat/main"] as const;
 export const COACH_TIMELINE_KEY = ["/api/chat/timeline"] as const;
 export const TIMELINE_PAGE_SIZE = 50;
 
-/** The id of the user's main coach conversation (found or made once). */
+/**
+ * The id of the user's main coach conversation (found or made once). Asked for
+ * again on a new day, also when the app was never closed: with the phone's
+ * time zone the server then writes its notes about the days before.
+ */
 export function useMainCoachConversation() {
-  return useQuery<{ id: number }>({
+  const today = useLocalToday();
+  const query = useQuery<{ id: number }>({
     queryKey: MAIN_COACH_KEY,
     queryFn: async () => {
-      const res = await apiRequest("POST", "/api/chat/main");
+      const res = await apiRequest("POST", "/api/chat/main", undefined, {
+        headers: { "X-Timezone": getDeviceTimezone() },
+      });
       return res.json();
     },
     staleTime: Infinity,
     meta: { silentError: true },
   });
+  const { refetch } = query;
+  const askedOn = useRef(today);
+  useEffect(() => {
+    if (askedOn.current === today) return;
+    askedOn.current = today;
+    void refetch();
+  }, [today, refetch]);
+  return query;
 }
 
 /** Where a page is read from; the newest messages without one. */
