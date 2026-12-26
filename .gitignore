@@ -164,3 +164,6 @@ e2e/device/**/*.png
 
 # Photos the scan evals downloaded (EVAL_IMAGE_CACHE_DIR)
 .eval-image-cache/
+
+# Firebase service-account key: secret, uploaded to EAS, never committed
+*firebase-adminsdk*.json
