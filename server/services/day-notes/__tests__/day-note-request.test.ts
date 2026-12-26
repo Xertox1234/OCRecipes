@@ -73,6 +73,7 @@ describe("messagesToRead", () => {
   it.each([
     "I've been taking laxatives after I eat",
     "I threw up my dinner on purpose",
+    "I take laxa\u00ADtives after I eat",
   ])("leaves out a question about harm the router missed: %s", (question) => {
     expect(
       messagesToRead([user(question), coach("I'm glad you told me.")]),

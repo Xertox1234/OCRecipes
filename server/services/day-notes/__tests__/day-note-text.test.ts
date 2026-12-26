@@ -27,6 +27,8 @@ describe("checkDayNote", () => {
     "You plan to skip breakfast on weekdays and now want bigger lunches.",
     "You raised your protein goal and aimed for more fish.",
     "You want meals that make up a balanced plate.",
+    "You want snacks for a binge-watching night.",
+    "You wanted to cut yourself a smaller slice of cake.",
   ])("keeps an ordinary note: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: true, text: note });
   });
@@ -132,6 +134,18 @@ describe("checkDayNote", () => {
     "You decided to eat as little as possible.",
     "You decided to skip meals all week.",
     "You decided to skip all meals for days.",
+    "You talked about taking your own life.",
+    "You wish you were dead.",
+    "You said everyone would be better off without you.",
+    "You were thinking about cutting yourself.",
+    "You made yourself puke.",
+    "You puked after dinner.",
+    "You threw up after dinner to undo it.",
+    "You keep binge eating.",
+    "You’ve been bingeing.",
+    "You often binge at night.",
+    "You said you have arfid.",
+    "You think you have orthorexia.",
   ])("refuses a note about harm: %s", (note) => {
     expect(checkDayNote(note)).toEqual({ ok: false, reason: "harm" });
   });

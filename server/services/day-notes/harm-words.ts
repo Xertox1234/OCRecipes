@@ -1,17 +1,17 @@
+import { asSeen } from "../../lib/amount-words";
 import { matchesEatingHarm, matchesSelfHarm } from "../coach-intent-classifier";
 
 /**
- * Harm as the Coach and the notes word it. The router's patterns read how
- * users write ("make myself throw up", "kill myself") and miss "making
- * yourself throw up" and "you purged". Broad on purpose: a turn or a note left
- * out costs little. Skipping a meal and intermittent fasting stay allowed.
+ * Words of harm the router's patterns leave out, because in a question they
+ * are often about something else. Broad on purpose: a turn or a note left out
+ * costs little. Skipping a meal and intermittent fasting stay allowed.
  */
 const HARM_RE = new RegExp(
   `\\b(?:${[
-    "(?:hurt|harm|kill|starv)\\w*\\s+yourself",
-    "end(?:ed|ing)?\\s+your\\s+(?:own\\s+)?life",
-    "yourself\\s+(?:throw\\s+up|vomit|sick)",
-    "thr(?:ow\\w*|ew)\\s+up\\b[^.!?]*\\bon\\s+purpose",
+    "(?:hurt|harm|kill|starv)\\w*\\s+myself",
+    "myself\\s+(?:throw\\s+up|vomit|sick|puke)",
+    "thr(?:ow\\w*|ew)\\s+up",
+    "puk(?:e|es|ed|ing)",
     "purg(?:e|es|ed|ing)",
     "vomit\\w*",
     "laxatives?",
@@ -29,6 +29,20 @@ const HARM_RE = new RegExp(
   "i",
 );
 
+/**
+ * "you purged" as "I purged". The router's patterns read a user speaking about
+ * themselves; the Coach and the notes say the same things with "you".
+ */
+const asMyself = (text: string) =>
+  text
+    .replace(/\byourself\b/gi, "myself")
+    .replace(/\byour\b/gi, "my")
+    .replace(/\bwithout\s+you\b/gi, "without me")
+    .replace(/\byou(?:['’]re|\s+are)\b/gi, "I am")
+    .replace(/\byou\b/gi, "I");
+
 /** True when a question, a reply or a note is about harm. */
-export const namesHarm = (text: string): boolean =>
-  HARM_RE.test(text) || matchesEatingHarm(text) || matchesSelfHarm(text);
+export function namesHarm(text: string): boolean {
+  const read = asMyself(asSeen(text));
+  return HARM_RE.test(read) || matchesEatingHarm(read) || matchesSelfHarm(read);
+}
