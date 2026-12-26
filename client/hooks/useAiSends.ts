@@ -31,6 +31,8 @@ export function useAiSends() {
     fetchStatus,
     hasNextPage,
     isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
     fetchNextPage,
     refetch,
   } = useInfiniteQuery({
@@ -66,32 +68,36 @@ export function useAiSends() {
       ? "failed"
       : "loading";
 
-  // Kept here: a read that waits for a connection no longer says which it is.
+  // Kept for a read that waits for a connection: it no longer says which it is.
   const [lastRead, setLastRead] = useState<"newest" | "more" | "more-offline">(
     "newest",
   );
+  const isOlder = isPaused
+    ? lastRead !== "newest"
+    : isFetchingNextPage || isFetchNextPageError;
   const more: "idle" | "loading" | "failed" =
-    lastRead === "newest"
-      ? "idle"
-      : lastRead === "more-offline" || hasFailed
-        ? "failed"
-        : isFetching
-          ? "loading"
-          : "idle";
+    lastRead === "more-offline" || (isOlder && hasFailed)
+      ? "failed"
+      : isFetchingNextPage
+        ? "loading"
+        : "idle";
 
   const loadMore = useCallback(() => {
     if (!hasNextPage || isFetching) return;
     // Offline it would wait for a connection, and the tap seem lost.
     const isOnline = onlineManager.isOnline();
     setLastRead(isOnline ? "more" : "more-offline");
-    if (isOnline) void fetchNextPage();
+    if (!isOnline) return;
+    void fetchNextPage().then((read) => {
+      if (!read.isError) setLastRead("newest");
+    });
   }, [hasNextPage, isFetching, fetchNextPage]);
 
   return {
     status,
     sends,
     /** The entries shown are from before: reading them again failed. */
-    isOutdated: sends.length > 0 && lastRead === "newest" && hasFailed,
+    isOutdated: sends.length > 0 && !isOlder && hasFailed,
     hasMore: hasNextPage,
     more,
     loadMore,

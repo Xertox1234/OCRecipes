@@ -31,6 +31,7 @@ const {
   week,
   grocery,
   navigate,
+  route,
   voice,
   finderOptions,
   sendFinderAction,
@@ -94,7 +95,11 @@ const {
     picking: false,
   },
   menu: {
-    props: {} as { onSelect: (area: object) => void; returnFocusRef?: object },
+    props: {} as {
+      open?: boolean;
+      onSelect: (area: object) => void;
+      returnFocusRef?: object;
+    },
   },
   lists: { value: { data: undefined as { id: number }[] | undefined } },
   /** What a tap on the stand-in card asks for. */
@@ -124,6 +129,8 @@ const {
     },
   },
   navigate: vi.fn(),
+  /** What the screen was opened with. */
+  route: { params: undefined as object | undefined, setParams: vi.fn() },
   timeline: { value: {} as Record<string, unknown> },
   past: {
     value: null as object | null,
@@ -201,9 +208,11 @@ vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => phone.focused,
   useNavigation: () => ({
     navigate,
+    setParams: route.setParams,
     addListener: () => () => {},
     getParent: () => undefined,
   }),
+  useRoute: () => ({ params: route.params }),
 }));
 vi.mock("@/navigation/navigationRef", () => ({
   navigationRef: { isReady: () => false, navigate: vi.fn() },
@@ -1103,6 +1112,100 @@ describe("CoachHomeScreen: the search", () => {
     expect(bar()?.textContent).toContain("2 of 3");
     expect(drawn(4)).toBe(true);
     expect(drawn(9)).toBe(false);
+  });
+
+  describe("opened on a message from another screen", () => {
+    const around4 = {
+      key: "past-1",
+      anchor: { around: 4 },
+      pages: [[{ ...reply, id: 4 }]],
+      hasOlder: false,
+      hasNewer: true,
+      older: "idle",
+      newer: "idle",
+      loadOlder: vi.fn(),
+      loadNewer: vi.fn(),
+    };
+    const askFor = (messageId: unknown) => {
+      route.params = { messageId };
+      route.setParams.mockImplementation(() => {
+        route.params = undefined;
+      });
+    };
+    const openOn = async (messageId: unknown) => {
+      askFor(messageId);
+      return act(async () => render(<CoachHomeScreen />));
+    };
+    afterEach(() => {
+      route.params = undefined;
+      past.value = null;
+    });
+
+    it("goes there once and outlines it, without the search's bar", async () => {
+      past.value = around4;
+      await openOn(4);
+      expect(past.open).toHaveBeenCalledTimes(1);
+      expect(past.open).toHaveBeenCalledWith({ around: 4 });
+      expect(route.setParams).toHaveBeenCalledWith({ messageId: undefined });
+      expect(drawn(4)).toBe(true);
+      expect(drawn(9)).toBe(false);
+      expect(bar()).toBeNull();
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it("drops the outline once the chat is back at today", async () => {
+      past.value = around4;
+      const { rerender } = await openOn(4);
+      expect(drawn(4)).toBe(true);
+      past.value = null;
+      rerender(<CoachHomeScreen />);
+      expect(drawn(4)).toBe(false);
+    });
+
+    it("leaves no outline when a later search for it ends", async () => {
+      past.value = around4;
+      await openOn(4);
+      fireEvent.click(button("Search the chat"));
+      await act(async () => void (await finding.props?.onOpen(4)));
+      expect(bar()).not.toBeNull();
+      act(() => turn.scrollToEnd());
+      expect(bar()).toBeNull();
+      expect(drawn(4)).toBe(false);
+    });
+
+    it("closes what is over the chat, and ends a search", async () => {
+      const { rerender } = render(<CoachHomeScreen />);
+      const arrive = async () => {
+        askFor(4);
+        await act(async () => rerender(<CoachHomeScreen />));
+      };
+      fireEvent.click(screen.getByTestId("coach-day"));
+      expect(screen.queryByText("calendar")).not.toBeNull();
+      await arrive();
+      expect(screen.queryByText("calendar")).toBeNull();
+
+      fireEvent.click(button("Menu"));
+      expect(menu.props.open).toBe(true);
+      finding.ended.mockClear();
+      await arrive();
+      expect(menu.props.open).toBe(false);
+      expect(finding.ended).toHaveBeenCalled();
+    });
+
+    it.each([
+      ["failed", /didn't open/],
+      ["nothing", /isn't there any more/],
+    ] as const)("says it when that ends %s", async (how, words) => {
+      past.open.mockResolvedValueOnce(how);
+      await openOn(4);
+      expect(toastError).toHaveBeenCalledWith(expect.stringMatching(words));
+    });
+
+    it("ignores what is no message id", async () => {
+      await openOn("4");
+      expect(past.open).not.toHaveBeenCalled();
+      expect(route.setParams).toHaveBeenCalledWith({ messageId: undefined });
+    });
   });
 
   it("redraws the rows when the outline moves", async () => {

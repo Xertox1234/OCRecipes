@@ -140,6 +140,59 @@ describe("useAiSends", () => {
     expect(result.current.isOutdated).toBe(false);
   });
 
+  it("a refresh by itself that fails isn't blamed on the older entries", async () => {
+    answer(page([5], 5));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    answer(page([4]));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.sends).toHaveLength(2));
+
+    let fail = (_: Error) => {};
+    apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3));
+    expect(result.current.more).toBe("idle");
+    act(() => fail(new Error("no")));
+    await waitFor(() => expect(result.current.isOutdated).toBe(true));
+    expect(result.current.more).toBe("idle");
+  });
+
+  it("nor one that waits for a connection, after older entries came", async () => {
+    answer(page([5], 5));
+    const { result } = setup(1);
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    answer(page([4]));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.sends).toHaveLength(2));
+
+    let fail = (_: Error) => {};
+    apiRequest.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3));
+    act(() => onlineManager.setOnline(false));
+    act(() => fail(new Error("offline")));
+    await waitFor(() => expect(result.current.isOutdated).toBe(true));
+    expect(result.current.more).toBe("idle");
+  });
+
+  it("nor one that fails after the older entries failed", async () => {
+    answer(page([5], 5));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    apiRequest.mockRejectedValueOnce(new Error("no"));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.more).toBe("failed"));
+
+    apiRequest.mockRejectedValueOnce(new Error("no"));
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(result.current.isOutdated).toBe(true));
+    expect(result.current.more).toBe("idle");
+  });
+
   it("is not kept on the phone", async () => {
     answer(page([1]));
     const { result, queryClient } = setup();

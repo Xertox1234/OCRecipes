@@ -12,14 +12,17 @@ import {
   occasionWords,
   sentLines,
 } from "@/components/ai-sends/ai-sends-utils";
+import { Button } from "@/components/Button";
 import { ThemedText } from "@/components/ThemedText";
 import { BorderRadius, FontFamily, Spacing } from "@/constants/theme";
 import { useBottomBudget } from "@/hooks/useBottomBudget";
+import { useCoachV2 } from "@/hooks/useCoachV2";
 import { useHeaderContentInset } from "@/hooks/useHeaderContentInset";
 import { useLocalToday } from "@/hooks/useLocalToday";
 import { useTheme } from "@/hooks/useTheme";
 import { getDeviceTimezone } from "@/lib/timezone";
 import type { ProfileStackParamList } from "@/navigation/ProfileStackNavigator";
+import { openCoachAtMessage } from "@/navigation/openCoachConversation";
 
 interface Line {
   text: string;
@@ -73,6 +76,10 @@ export default function AiSendScreen() {
   const headerInset = useHeaderContentInset(Spacing.lg);
   const bottomBudget = useBottomBudget();
   const { title, byApp } = occasionWords(entry);
+  // The recipe chat's messages are not in the Coach's chat.
+  const { enabled: coachV2 } = useCoachV2();
+  const messageId =
+    coachV2 && entry.occasion === "coach" ? entry.messageId : null;
 
   return (
     <ScrollView
@@ -107,6 +114,15 @@ export default function AiSendScreen() {
           detail: companyRole(name),
         }))}
       />
+      {messageId !== null ? (
+        <Button
+          variant="secondary"
+          onPress={() => openCoachAtMessage(messageId)}
+          style={styles.open}
+        >
+          Open this in the chat
+        </Button>
+      ) : null}
     </ScrollView>
   );
 }
@@ -114,6 +130,7 @@ export default function AiSendScreen() {
 const styles = StyleSheet.create({
   byApp: { fontFamily: FontFamily.semiBold },
   section: { marginTop: Spacing.xl, gap: Spacing.sm },
+  open: { marginTop: Spacing.xl },
   heading: { fontFamily: FontFamily.semiBold },
   card: { borderRadius: BorderRadius.card, paddingHorizontal: Spacing.md },
   line: { paddingVertical: Spacing.md, gap: 2 },

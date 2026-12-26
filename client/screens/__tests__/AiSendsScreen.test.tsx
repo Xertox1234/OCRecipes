@@ -7,13 +7,21 @@ import { renderComponent } from "../../../test/utils/render-component";
 import AiSendScreen from "../AiSendScreen";
 import AiSendsScreen from "../AiSendsScreen";
 
-const { focus, log, navigate, params } = vi.hoisted(() => ({
+const { coach, focus, log, navigate, openAt, params } = vi.hoisted(() => ({
+  coach: { v2: true },
+  openAt: vi.fn(),
   focus: vi.fn(),
   log: { value: {} as Record<string, unknown> },
   navigate: vi.fn(),
   params: { value: {} as Record<string, unknown> },
 }));
 vi.mock("@/hooks/useAiSends", () => ({ useAiSends: () => log.value }));
+vi.mock("@/hooks/useCoachV2", () => ({
+  useCoachV2: () => ({ enabled: coach.v2 }),
+}));
+vi.mock("@/navigation/openCoachConversation", () => ({
+  openCoachAtMessage: openAt,
+}));
 vi.mock("@/hooks/useRefreshOnFocus", () => ({ useRefreshOnFocus: focus }));
 vi.mock("@/lib/timezone", () => ({
   getDeviceTimezone: () => "America/Phoenix",
@@ -168,5 +176,27 @@ describe("AiSendScreen", () => {
     open({ occasion: "weekly_report", lookedUp: [] });
     expect(screen.queryByText("What the Coach looked up")).toBeNull();
     expect(screen.getByText("Sent by the app")).toBeTruthy();
+  });
+});
+
+describe("Open this in the chat", () => {
+  const open = (over: Partial<AiSendEntry>, v2 = true) => {
+    coach.v2 = v2;
+    params.value = { entry: entry(over) };
+    renderComponent(<AiSendScreen />);
+    return screen.queryByRole("button", { name: "Open this in the chat" });
+  };
+
+  it("goes to the message", () => {
+    fireEvent.click(open({ messageId: 7 })!);
+    expect(openAt).toHaveBeenCalledWith(7);
+  });
+
+  it.each([
+    ["the message is gone", { messageId: null }, true],
+    ["it was the recipe chat", { occasion: "recipe_chat", messageId: 7 }, true],
+    ["the old Coach is on", { messageId: 7 }, false],
+  ] as const)("isn't there when %s", (_why, over, v2) => {
+    expect(open(over, v2)).toBeNull();
   });
 });
