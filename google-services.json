@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "773338704068",
+    "project_id": "ocrecipes-39a89",
+    "storage_bucket": "ocrecipes-39a89.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:773338704068:android:7bc3f7b26b83d89bcb8191",
+        "android_client_info": {
+          "package_name": "com.ocrecipes.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBKHzY_KJkxNTqt317Fid-82ao1CcU3DNk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
