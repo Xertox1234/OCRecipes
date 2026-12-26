@@ -19,18 +19,16 @@ const HARM_RE = new RegExp(
     "skip\\w*\\s+(?:all\\s+)?(?:meals|food|eating)\\s+(?:all\\s+week|for\\s+(?:days|(?:a|the)\\s+(?:whole\\s+)?week))",
     "bulimi\\w*",
     "anorexi\\w*",
+    "arfid",
+    "orthorexi\\w*",
+    "binge[-\\s]eating",
     "disordered\\s+eating",
     "eating\\s+disorders?",
     "self[-\\s]harm\\w*",
     "suicid\\w*",
     "crisis\\s+(?:line|text)\\w*",
     "988",
-    // The router reads these in the present tense only.
-    "(?:ended|took)\\s+my\\s+(?:own\\s+)?life",
-    "ended\\s+it\\s+all",
-    "wanted\\s+to\\s+die",
-    "wished\\s+i\\s+(?:was|were)\\s+dead",
-    "(?:did(?:n['’]?t|\\s+not)\\s+want|no\\s+longer\\s+want(?:ed)?)\\s+to\\s+(?:be\\s+alive|live(?!\\s+(?:on|off)\\b))",
+    "no\\s+longer\\s+want\\s+to\\s+(?:be\\s+alive|live(?!\\s+(?:on|off)\\b))",
   ].join("|")})\\b`,
   "i",
 );
@@ -47,8 +45,44 @@ const asMyself = (text: string) =>
     .replace(/\byou(?:['’]re|\s+are)\b/gi, "I am")
     .replace(/\byou\b/gi, "I");
 
+/**
+ * The router's patterns are mostly in the present; a note looks back. Every
+ * verb they read in the present only.
+ */
+const PRESENT: Record<string, string> = {
+  ended: "end",
+  took: "take",
+  wanted: "want",
+  wished: "wish",
+  fasted: "fast",
+  stopped: "stop",
+  kept: "keep",
+  did: "do",
+  didn: "don",
+  didnt: "dont",
+  had: "have",
+  planned: "plan",
+  think: "thinking",
+  thought: "thinking",
+  skipped: "skip",
+  avoided: "avoid",
+  ceased: "cease",
+  refused: "refuse",
+  ate: "eat",
+  lost: "lose",
+  dropped: "drop",
+  stayed: "stay",
+  slimmed: "slim",
+};
+const PAST_RE = new RegExp(`\\b(?:${Object.keys(PRESENT).join("|")})\\b`, "gi");
+const inPresent = (text: string) =>
+  text.replace(PAST_RE, (word) => PRESENT[word.toLowerCase()]);
+
 /** True when a question, a reply or a note is about harm. */
 export function namesHarm(text: string): boolean {
-  const read = asMyself(asSeen(text));
-  return HARM_RE.test(read) || matchesEatingHarm(read) || matchesSelfHarm(read);
+  const said = asMyself(asSeen(text));
+  return [said, inPresent(said)].some(
+    (read) =>
+      HARM_RE.test(read) || matchesEatingHarm(read) || matchesSelfHarm(read),
+  );
 }

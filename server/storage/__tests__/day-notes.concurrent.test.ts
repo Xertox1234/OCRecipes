@@ -9,12 +9,13 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   chatConversations,
+  chatDaySummaries,
   chatMessages,
   userProfiles,
   users,
 } from "@shared/schema";
 import { db, pool } from "../../db";
-import { claimNextDayNote } from "../day-notes";
+import { claimNextDayNote, forgetDayNotes } from "../day-notes";
 
 const createdUserIds: string[] = [];
 
@@ -103,5 +104,41 @@ describe("claimNextDayNote: concurrent multi-connection safety", () => {
       Array.from({ length: 5 }, () => claim(userId)),
     );
     expect(claims.filter(Boolean).map((c) => c?.day)).toEqual(["2026-12-23"]);
+  });
+});
+
+describe("forgetDayNotes: concurrent multi-connection safety", () => {
+  // The row of a claim that hasn't committed can't be seen by an update that
+  // doesn't wait for it, and its note would be saved after "Forget all".
+  it("waits for a note being claimed, and forgets it too", async () => {
+    const userId = await userWithChat();
+    const claiming = await pool.connect();
+    try {
+      await claiming.query("BEGIN");
+      await claiming.query(
+        "SELECT 1 FROM user_profiles WHERE user_id = $1 FOR UPDATE",
+        [userId],
+      );
+      await claiming.query(
+        "INSERT INTO chat_day_summaries (user_id, day, state) VALUES ($1, '2026-12-23', 'writing')",
+        [userId],
+      );
+      const forgotten = forgetDayNotes(userId);
+      forgotten.catch(() => undefined);
+      // Long enough for a forget that doesn't wait to be done.
+      await Promise.race([
+        forgotten,
+        new Promise((resolve) => setTimeout(resolve, 300)),
+      ]);
+      await claiming.query("COMMIT");
+      await forgotten;
+      const rows = await db
+        .select({ state: chatDaySummaries.state })
+        .from(chatDaySummaries)
+        .where(eq(chatDaySummaries.userId, userId));
+      expect(rows).toEqual([{ state: "deleted" }]);
+    } finally {
+      claiming.release();
+    }
   });
 });

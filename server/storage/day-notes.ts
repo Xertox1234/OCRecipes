@@ -27,14 +27,68 @@ import {
  * Deletes the words of every day note, also of one being written now. The
  * rows stay, so those days aren't written again from the chat.
  */
-export async function forgetDayNotes(
+export async function forgetDayNotes(userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Waits for a claim that hasn't committed: its row can't be seen yet.
+    await lockProfile(tx, userId);
+    await forgetDayNotesIn(tx, userId);
+  });
+}
+
+/** `forgetDayNotes` for a transaction that holds the profile row already. */
+export async function forgetDayNotesIn(
+  tx: Pick<Tx, "update">,
   userId: string,
-  executor: Pick<typeof db, "update"> = db,
 ): Promise<void> {
-  await executor
+  await tx
     .update(chatDaySummaries)
     .set({ state: "deleted", text: null, updatedAt: new Date() })
     .where(eq(chatDaySummaries.userId, userId));
+}
+
+/** Deletes the words of one day's note, for good. False without a row. */
+export async function forgetDayNote(
+  userId: string,
+  day: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(chatDaySummaries)
+    .set({ state: "deleted", text: null, updatedAt: new Date() })
+    .where(
+      and(eq(chatDaySummaries.userId, userId), eq(chatDaySummaries.day, day)),
+    )
+    .returning({ day: chatDaySummaries.day });
+  return rows.length > 0;
+}
+
+/**
+ * The user's switch and every note kept, newest first, for "What Coach
+ * knows". Without the consent or the switch too: what is kept can be seen and
+ * deleted. The Coach reads `getDayNotesForCoach`.
+ */
+export async function getDayNotes(
+  userId: string,
+): Promise<{ enabled: boolean; notes: { day: string; text: string }[] }> {
+  const [[profile], rows] = await Promise.all([
+    db
+      .select({ enabled: userProfiles.dayNotesEnabled })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, userId)),
+    db
+      .select({ day: chatDaySummaries.day, text: chatDaySummaries.text })
+      .from(chatDaySummaries)
+      .where(
+        and(
+          eq(chatDaySummaries.userId, userId),
+          eq(chatDaySummaries.state, "ready"),
+        ),
+      )
+      .orderBy(desc(chatDaySummaries.day)),
+  ]);
+  return {
+    enabled: profile?.enabled ?? true,
+    notes: rows.flatMap(({ day, text }) => (text ? [{ day, text }] : [])),
+  };
 }
 
 /** How many notes the Coach gets with a message. */
@@ -73,6 +127,10 @@ const LOOK_BACK_DAYS = 30;
 const CLAIM_STALE_MS = 60 * 60_000;
 /** Read before the turns about safety are left out. */
 const MESSAGES_READ_MAX = 120;
+
+/** `last` and the `count` days before it, oldest first. */
+const daysUpTo = (last: string, count: number): string[] =>
+  Array.from({ length: count + 1 }, (_, i) => addCivilDays(last, i - count));
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -128,11 +186,8 @@ export async function claimNextDayNote(
   userId: string,
   { tz, now }: { tz: string; now: Date },
 ): Promise<DayNoteClaim | null> {
-  const today = civilDateString(now, tz);
-  // Oldest first, and today's start as the end of the last.
-  const dates = Array.from({ length: LOOK_BACK_DAYS + 1 }, (_, i) =>
-    addCivilDays(today, i - LOOK_BACK_DAYS),
-  );
+  // Today's start is the end of the last.
+  const dates = daysUpTo(civilDateString(now, tz), LOOK_BACK_DAYS);
   const starts = dates.map((date) => civilDateToInstant(date, tz));
 
   return db.transaction(async (tx) => {
@@ -253,5 +308,58 @@ export async function finishDayNote(
           eq(chatDaySummaries.state, "writing"),
         ),
       );
+  });
+}
+
+/**
+ * The user's switch. False without a profile.
+ *
+ * Turned on again, every day that has begun anywhere is settled without a
+ * note: what was said while the notes were off is never sent to be written
+ * about, whatever time zone the phone is in later. So the first note can be
+ * about tomorrow or the day after.
+ */
+export async function setDayNotesEnabled(
+  userId: string,
+  enabled: boolean,
+  now: Date,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const profile = await lockProfile(tx, userId);
+    if (!profile) return false;
+    if (profile.enabled === enabled) return true;
+    await tx
+      .update(userProfiles)
+      .set({ dayNotesEnabled: enabled, updatedAt: now })
+      .where(eq(userProfiles.userId, userId));
+    if (enabled) {
+      await tx
+        .insert(chatDaySummaries)
+        .values(
+          // The first place on earth to begin a day, and two days more at the
+          // other end for the last.
+          daysUpTo(
+            civilDateString(now, "Pacific/Kiritimati"),
+            LOOK_BACK_DAYS + 2,
+          ).map((day) => ({
+            userId,
+            day,
+            state: "none" as const,
+          })),
+        )
+        .onConflictDoNothing();
+      // Also a write left unfinished: tried again after a flight west, that
+      // day would reach over what was said while the notes were off.
+      await tx
+        .update(chatDaySummaries)
+        .set({ state: "none", updatedAt: now })
+        .where(
+          and(
+            eq(chatDaySummaries.userId, userId),
+            eq(chatDaySummaries.state, "writing"),
+          ),
+        );
+    }
+    return true;
   });
 }

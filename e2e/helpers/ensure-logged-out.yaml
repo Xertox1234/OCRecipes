@@ -101,6 +101,12 @@ appId: com.ocrecipes.app
       # Gear button on ProfileCard (a11y label "Settings"); Settings is a
       # ProfileStack screen
       - tapOn: "Settings"
+      # The row sits below the first screenful.
+      - scrollUntilVisible:
+          element: "Sign Out"
+          direction: DOWN
+          # Clear of the tab bar, which floats over the list.
+          centerElement: true
       - tapOn: "Sign Out"
       # In-app ConfirmationModal sheet (issue #908). This was a native
       # Alert.alert, which the CI simulator intermittently rendered ON SCREEN

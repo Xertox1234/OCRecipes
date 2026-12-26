@@ -47,10 +47,15 @@ it.each([
 );
 
 it("clear deletes everything and refreshes", async () => {
-  const { wrapper } = createQueryWrapper();
+  const { wrapper, queryClient } = createQueryWrapper();
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const { result } = renderHook(() => useClearNotebook(), { wrapper });
   await act(async () => {
     await result.current.mutateAsync();
   });
   expect(mockApiRequest).toHaveBeenCalledWith("DELETE", "/api/coach/notebook");
+  // The server forgets the notes about past days with it.
+  for (const key of ["/api/coach/notebook", "/api/coach/day-notes"]) {
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+  }
 });

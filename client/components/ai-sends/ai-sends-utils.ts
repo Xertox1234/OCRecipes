@@ -210,7 +210,7 @@ export const entryTime = (instant: string, tz: string): string =>
   }).format(new Date(instant));
 
 /** Today, Yesterday, else the day's full name. */
-function dayName(day: string, now: Date, tz: string): string {
+export function dayName(day: string, now: Date, tz: string): string {
   const near = dayLabel(day, now, tz);
   return near === "Today" || near === "Yesterday"
     ? near
