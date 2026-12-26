@@ -6,6 +6,7 @@ module: shared
 tags: [database, harness, git, github, stacked-prs, merge, migrations, railway, drizzle]
 applies_to: ["migrations/**", "shared/schema.ts"]
 created: 2026-10-05
+last_updated: 2026-12-26
 ---
 
 # Landing a stacked PR series
@@ -33,6 +34,21 @@ done
 
 Then prove the result: `git diff <main-before> origin/main` must equal the branch's own
 delta (same file set and line counts).
+
+### When the parent was squashed anyway
+
+One stacked branch under review, squash-merged, then the next branch: this is what the Coach v2
+work did for weeks (2026-12). Merging `main` into the child reports conflicts in files the parent
+already settled. They are false when `main` holds exactly what was reviewed, so prove that first:
+
+```bash
+git diff --quiet <reviewed parent head> origin/main -- <the conflicted files> && echo identical
+```
+
+Only then keep the child's side of those files (`git checkout --ours -- <files>`), commit, and
+check that the result has the same content as the commit you tested
+(`git diff --quiet <tested child head> HEAD`, when `main` got nothing else meanwhile). Not
+identical means somebody else changed the file: merge it by hand.
 
 ## 2. Retarget the child before merging its parent — then re-set its base AFTER
 
