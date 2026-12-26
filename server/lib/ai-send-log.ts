@@ -104,6 +104,7 @@ export const AI_SEND_SOURCES: Readonly<Record<AiSendSource, SourceEntry>> = {
     occasion: "weekly_report",
     sent: ["food_totals", "recent_food", "goals", "recipe_titles"],
   },
+  "coach-day-note": { occasion: "day_note", sent: ["earlier_messages"] },
 
   "recipe-chat": {
     occasion: "recipe_chat",

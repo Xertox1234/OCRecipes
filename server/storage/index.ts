@@ -53,6 +53,7 @@ import * as recipeFromChat from "./recipe-from-chat";
 import * as pushTokensStorage from "./push-tokens";
 import * as remindersStorage from "./reminders";
 import * as aiSendsStorage from "./ai-sends";
+import * as dayNotes from "./day-notes";
 import * as notificationSendsStorage from "./notification-sends";
 import * as weeklyReportsStorage from "./weekly-reports";
 import * as schedulerRunsStorage from "./scheduler-runs";
@@ -507,6 +508,8 @@ export const storage = {
   // The log of what was sent to AI companies
   recordAiSend: aiSendsStorage.recordAiSend,
   listAiSends: aiSendsStorage.listAiSends,
+  claimNextDayNote: dayNotes.claimNextDayNote,
+  finishDayNote: dayNotes.finishDayNote,
 
   // Notification governance ledger
   recordNotificationSend: notificationSendsStorage.recordNotificationSend,
