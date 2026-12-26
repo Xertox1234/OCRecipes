@@ -78,8 +78,8 @@ interface FocusFieldProps {
  * The look shared by every text field: an outline at rest
  * (`theme.controlOff`); on focus a light fill (`theme.focusFill`) fades in
  * under the input and a thicker ring (`theme.control`) over it, all following
- * the visible field's corner radius and covering its own border. Wrap the element that draws the field — never put a ring on the
- * inner input as well.
+ * the visible field's corner radius and covering its own border. Wrap the
+ * element that draws the field — never put a ring on the inner input as well.
  */
 export function FocusField({
   focus,

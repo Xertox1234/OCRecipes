@@ -212,6 +212,8 @@ describe("StringSlider", () => {
     expect(screen.getByText("Half")).toBeDefined();
     view.rerender(<StringSlider {...all} max={100} />);
     expect(screen.queryAllByTestId("slider-dot")).toHaveLength(0);
+    view.rerender(<StringSlider {...all} dots={false} />);
+    expect(screen.queryAllByTestId("slider-dot")).toHaveLength(0);
   });
 });
 

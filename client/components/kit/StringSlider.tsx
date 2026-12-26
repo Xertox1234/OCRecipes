@@ -49,6 +49,8 @@ interface StringSliderProps extends SliderProps {
   onCommit?: (value: number) => void;
   /** Words under some of the steps ("Half"). */
   labels?: (value: number) => string | undefined;
+  /** `false` for one in a group where the others have too many to draw. */
+  dots?: boolean;
   /** For screen readers, where they need fuller words than fit above it. */
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -71,6 +73,7 @@ export function StringSlider({
   onCommit,
   format = String,
   labels,
+  dots = true,
   accessibilityLabel = label,
   accessibilityHint,
   spoken = format,
@@ -214,7 +217,7 @@ export function StringSlider({
 
   const stops = step > 0 ? Math.round((max - min) / step) + 1 : 0;
   const values =
-    stops > 1 && stops <= MAX_DOTS
+    dots && stops > 1 && stops <= MAX_DOTS
       ? Array.from({ length: stops }, (_, i) => stepBy(min, i, min, max, step))
       : [];
   const words = values.map((v) => labels?.(v));

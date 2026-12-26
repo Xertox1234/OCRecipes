@@ -151,6 +151,7 @@ export function SearchFilterSheet({
         <StringSlider
           testID="protein-slider"
           label="Min protein"
+          dots={false}
           value={liveMinProtein}
           min={0}
           max={60}
